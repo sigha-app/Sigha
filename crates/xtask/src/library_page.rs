@@ -83,6 +83,10 @@ const AREAS: &[(&str, &[&str])] = &[
         ],
     ),
     (
+        "Projective line",
+        &["p1_"],
+    ),
+    (
         "Trigonometry",
         &["sine_addition", "tangent_addition", "circle_parametrisation"],
     ),

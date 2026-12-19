@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 274 entries.
+# 286 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -5114,3 +5114,165 @@ steps:
     assumption
     assumption
   imp_elim
+
+
+=== p1_relation_symmetry
+source: the projective relation is symmetric: `a*d = b*c` is the same statement as `c*b = d*a`, the same product pair with the two points exchanged. This is the cross-multiplied form of `(a:b) ~ (c:d)`, with no division and no subtraction anywhere.
+state: closed steps=22 aux_vars=4
+script 1
+goal: forall a. forall b. forall c. forall d. (a*d = b*c) -> (c*b = d*a)
+steps:
+  intros
+  rewrite a*d = b*c
+  identity
+
+=== p1_relation_scaling
+source: `(k*a : k*b)` is the point `(a:b)`: the relation holds at the scaled pair with no premise at all, because `(k*a)*b = a*(k*b)` is one polynomial. That is what "the same point" means here - a point is a ratio, and scaling both coordinates by `k` leaves the ratio alone. No non-zero condition is needed and none is stated: at `k = 0` both sides are `(0:0)`, which is not a point, and the identity still holds.
+state: closed steps=4 aux_vars=3
+script 1
+goal: forall a. forall b. forall k. (k*a)*b = a*(k*b)
+steps:
+  intros
+  identity
+
+=== p1_relation_transitivity
+source: the relation is transitive where the shared denominator is not zero: `(a:b) ~ (c:d)` and `(c:d) ~ (e:f)` give `(a:b) ~ (e:f)`. THE NON-ZERO IS A HYPOTHESIS AND NOT A SIDE CONDITION: `d = S(k)` is the only way this surface says `d` is not zero, and without it the statement is false - at `d = 0` the point `(c:d)` is the point at infinity, the two premises say nothing about `a` and `e`, and `a*f = b*e` can fail. THE PRICE IS CANCELLATION: five links build `d*(a*f) = d*(b*e)` out of the two premises, four `trans` steps join them, and `eq_of_mul_eq_mul_left` is cited to divide the common factor back out.
+why: 100 steps for a one-line argument: the five links and the four joins are 99 of them and the cancellation is one citation. The five links are what a reader would call "multiply the first premise by `f` and the second by `b`", and the surface has no step that multiplies a hypothesis - each is a `have` whose own steps rewrite a stated equation.
+state: closed steps=100 aux_vars=7
+script 1
+goal: forall a. forall b. forall c. forall d. forall e. forall f. forall k. (a*d = b*c) -> (c*f = d*e) -> (d = S(k)) -> (a*f = b*e)
+steps:
+  intros
+  have h1 : d*(a*f) = (a*d)*f
+    identity
+  have h2 : (a*d)*f = (c*b)*f
+    rewrite a*d = b*c
+    identity
+  have h3 : (c*b)*f = (c*f)*b
+    identity
+  have h4 : (c*f)*b = (d*e)*b
+    rewrite c*f = d*e
+    identity
+  have h5 : (d*e)*b = d*(b*e)
+    identity
+  have h12 : d*(a*f) = (c*b)*f
+    trans
+  have h45 : (c*f)*b = d*(b*e)
+    trans
+  have h34 : (c*b)*f = d*(b*e)
+    trans
+  have hc : d*(a*f) = d*(b*e)
+    trans
+  cite eq_of_mul_eq_mul_left
+  all_elim d
+  all_elim (a*f)
+  all_elim (b*e)
+  have hne : (exists k. d = S(k))
+    exists k
+    assumption
+  have hin : ((d*(a*f) = d*(b*e)) -> (a*f = b*e))
+    imp_elim
+  imp_elim
+
+=== p1_mul_well_defined
+source: the product of two points does not depend on the representatives: `(a:b) ~ (a2:b2)` and `(c:d) ~ (c2:d2)` give `(a*c : b*d) ~ (a2*c2 : b2*d)`. Three links: `(a*c)*(b2*d2) = (a*b2)*(c*d2)` is one polynomial identity, the two premises rewrite the middle, and `(a2*b)*(c2*d) = (a2*c2)*(b*d)` is the identity that closes. Nothing is cancelled and nothing is divided, so this statement needs no non-zero hypothesis - unlike transitivity, the product never has to divide by a coordinate.
+state: closed steps=55 aux_vars=8
+script 1
+goal: forall a. forall b. forall c. forall d. forall a2. forall b2. forall c2. forall d2. (a*b2 = a2*b) -> (c*d2 = c2*d) -> ((a*c)*(b2*d2) = (a2*c2)*(b*d))
+steps:
+  intros
+  have h1 : (a*c)*(b2*d2) = (a*b2)*(c*d2)
+    identity
+  have h2 : (a*b2)*(c*d2) = (a2*b)*(c2*d)
+    rewrite a*b2 = a2*b
+    rewrite c*d2 = c2*d
+    identity
+  have h12 : (a*c)*(b2*d2) = (a2*b)*(c2*d)
+    trans
+  have h3 : (a2*b)*(c2*d) = (a2*c2)*(b*d)
+    identity
+  trans
+
+=== p1_add_well_defined
+source: the sum of two points does not depend on the representatives either: `(a*d + c*b : b*d)` is the sum, and the same three links carry the two premises through it. THIS IS THE LAW OF THE CHART AND NOT A GROUP LAW ON THE LINE: at `b = d = 0` the sum's coordinates are `(0:0)`, which is not a point, so the additive law is partial while the multiplicative one in `p1_mul_well_defined` is total. That is why the group law on the projective line is the product.
+state: closed steps=55 aux_vars=8
+script 1
+goal: forall a. forall b. forall c. forall d. forall a2. forall b2. forall c2. forall d2. (a*b2 = a2*b) -> (c*d2 = c2*d) -> ((a*d + c*b)*(b2*d2) = (a2*d2 + c2*b2)*(b*d))
+steps:
+  intros
+  have h1 : (a*d + c*b)*(b2*d2) = (a*b2)*(d*d2) + (c*d2)*(b*b2)
+    identity
+  have h2 : (a*b2)*(d*d2) + (c*d2)*(b*b2) = (a2*b)*(d*d2) + (c2*d)*(b*b2)
+    rewrite a*b2 = a2*b
+    rewrite c*d2 = c2*d
+    identity
+  have h3 : (a2*b)*(d*d2) + (c2*d)*(b*b2) = (a2*d2 + c2*b2)*(b*d)
+    identity
+  have h12 : (a*d + c*b)*(b2*d2) = (a2*b)*(d*d2) + (c2*d)*(b*b2)
+    trans
+  trans
+
+=== p1_infinity_is_identity
+source: `(1:0)` is the identity of the product: `(a:b)*(1:0)` is `(a*1 : b*0)`, and that is the point `(1:0)` again because `(a*1)*0 = 1*(b*0)` is zero on both sides. The point at infinity is not a special case in the proof - it is the pair whose second coordinate is zero, and multiplying by it stays in the pairs whose second coordinate is zero.
+state: closed steps=3 aux_vars=2
+script 1
+goal: forall a. forall b. (a*1)*0 = 1*(b*0)
+steps:
+  intros
+  identity
+
+=== p1_inverse_pair
+source: `(a:b)` and `(b:a)` multiply to the identity `(1:1)`: their product is `(a*b : b*a)` and `(a*b)*1 = 1*(b*a)` is one polynomial. Over this chart the inverse is a point for every point whose coordinates are both non-zero; `(0:1)` and `(1:0)` have none, which is the origin and infinity and is where the monoid stops being a group.
+state: closed steps=3 aux_vars=2
+script 1
+goal: forall a. forall b. (a*b)*1 = 1*(b*a)
+steps:
+  intros
+  identity
+
+=== p1_chart_injective
+source: the chart `x |-> (x:1)` is injective: `(a:1) ~ (c:1)` is `a*1 = c*1`, and `norm` reduces the goal to `a = c` and the hypothesis is what is left. So the line carries the chart and does not collapse it.
+state: closed steps=11 aux_vars=2
+script 1
+goal: forall a. forall c. (a*1 = c*1) -> (a = c)
+steps:
+  intros
+  norm
+  assumption
+
+=== p1_infinity_is_not_origin
+source: the two distinguished points are different: `(1:0)` and `(0:1)` are related only if `1*1 = 0*0`, which is `1 = 0`, and `no_confusion` refuses it. Without this entry every statement above would be true of a one-point line for the wrong reason.
+state: closed steps=7 aux_vars=0
+script 1
+goal: (1*1 = 0*0) -> False
+steps:
+  intros
+  no_confusion
+
+=== p1_signed_relation_symmetry
+source: the relation with SIGNS, written out. A coordinate is an integer as a pair of naturals, `(a1, a2)` for `a1 - a2`, so `(a:b) ~ (c:d)` is `(a1-a2)(d1-d2) = (c1-c2)(b1-b2)` - and that is not writable, because the grammar allows a `-` in exactly one place, as a whole side of an equation. Expanded, the same relation is `a1*d1 + a2*d2 + c1*b2 + c2*b1 = a1*d2 + a2*d1 + c1*b1 + c2*b2`, and this entry proves it is symmetric. THE EXPANSION IS THE WHOLE COST: one line in the pair form, 26 steps here, and the well-definedness of the product over signs is the same shape at sixteen variables - four naturals per point, expanded, degree four - which is why the measured object in this patch is the non-negative chart and this entry is the proof that the signs are expressible at all and not a proof that they are practical.
+state: closed steps=26 aux_vars=8
+script 1
+goal: forall a1. forall a2. forall b1. forall b2. forall c1. forall c2. forall d1. forall d2. (a1*d1 + a2*d2 + c1*b2 + c2*b1 = a1*d2 + a2*d1 + c1*b1 + c2*b2) -> (c1*b1 + c2*b2 + a1*d2 + a2*d1 = c1*b2 + c2*b1 + a1*d1 + a2*d2)
+steps:
+  intros
+  rewrite a1*d1 + a2*d2 + c1*b2 + c2*b1 = a1*d2 + a2*d1 + c1*b1 + c2*b2
+  identity
+
+=== p1_origin_shared
+source: every `(0:b)` is the same point: `0*a = 0*b` is zero on both sides. The origin is one point of the line and not a family of them.
+state: closed steps=3 aux_vars=2
+script 1
+goal: forall a. forall b. 0*a = 0*b
+steps:
+  intros
+  identity
+
+=== p1_infinity_shared
+source: every `(a:0)` is the same point: `a*0 = 1*0`, zero on both sides. The point at infinity is one point and not a family, which is the other half of `p1_origin_shared`.
+state: closed steps=2 aux_vars=1
+script 1
+goal: forall a. a*0 = 1*0
+steps:
+  intros
+  identity

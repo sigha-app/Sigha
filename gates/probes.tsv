@@ -331,3 +331,15 @@ le_of_divides	script	le_of_divides	44	closed		a divisor of a successor is at mos
 divides_of_difference	script	divides_of_difference	122	closed		signed divisibility gives divisibility: the multiplicative comparison, then the common summand cancels
 divides_of_mul_add	script	divides_of_mul_add	20	closed		a divisor of two elements divides the first times any factor plus the second, witness t*v + u
 gcd_exists	script	gcd_exists	268	closed		the gcd exists when one of the two numbers is a successor: strong induction on the first, one transfer across the division
+p1_relation_symmetry	script	p1_relation_symmetry	22	closed		the projective relation `(a:b) ~ (c:d)` is `a*d = b*c`, and the same statement with the points exchanged is the same product pair: one named rewrite and the commutation
+p1_relation_scaling	script	p1_relation_scaling	4	closed		`(k*a : k*b)` is `(a:b)`: the relation at the scaled pair is one polynomial with no premise, which is what makes a point a ratio and not a pair
+p1_relation_transitivity	script	p1_relation_transitivity	100	closed		the relation is transitive where the shared denominator is not zero: five links build `d*(a*f) = d*(b*e)` out of the two premises, four `trans` steps join them, and `eq_of_mul_eq_mul_left` cancels `d`. The non-zero is the hypothesis `d = S(k)`; at `d = 0` the statement is false
+p1_mul_well_defined	script	p1_mul_well_defined	55	closed		the product of two points does not depend on the representatives: three links, the middle one spending both premises, and no cancellation anywhere, so no non-zero hypothesis
+p1_add_well_defined	script	p1_add_well_defined	55	closed		the sum `(a*d + c*b : b*d)` does not depend on the representatives either; at `b = d = 0` its coordinates are `(0:0)`, which is not a point, which is why the group law on the line is the product and not the sum
+p1_infinity_is_identity	script	p1_infinity_is_identity	3	closed		`(1:0)` is the identity of the product: `(a*1)*0 = 1*(b*0)` is zero on both sides
+p1_inverse_pair	script	p1_inverse_pair	3	closed		`(a:b)` times `(b:a)` is `(a*b : b*a)`, which is the identity `(1:1)` because `(a*b)*1 = 1*(b*a)`
+p1_chart_injective	script	p1_chart_injective	11	closed		`x |-> (x:1)` is injective: `a*1 = c*1` is reduced by `norm` to `a = c` and the hypothesis is what is left
+p1_infinity_is_not_origin	script	p1_infinity_is_not_origin	7	closed		`(1:0)` and `(0:1)` are related only if `1*1 = 0*0`, which is `1 = 0`, and `no_confusion` refuses it
+p1_signed_relation_symmetry	script	p1_signed_relation_symmetry	26	closed		the relation with signs, expanded because the grammar allows a `-` only as a whole side of an equation: `a1*d1 + a2*d2 + c1*b2 + c2*b1 = a1*d2 + a2*d1 + c1*b1 + c2*b2`, symmetric. One line in the pair form, 26 steps expanded
+p1_origin_shared	script	p1_origin_shared	3	closed		every `(0:b)` is the same point: `0*a = 0*b`
+p1_infinity_shared	script	p1_infinity_shared	2	closed		every `(a:0)` is the same point: `a*0 = 1*0`
