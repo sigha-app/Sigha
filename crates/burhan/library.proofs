@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 208 entries.
+# 209 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -3171,7 +3171,7 @@ steps:
   identity
 
 === cancel_common_summand_right
-source: a common summand cancels on the right: from `x + a = b + a` conclude `x = b`. It is `171_cancel_common_summand` reached from the other side, and the whole entry is the two commutations that make the common summand sit on the left, where 171 wants it. The frame carries `x + a = b + a`; 171 wants `a + x = a + b`, so the hypothesis's left side is commuted to `a + x` and its right side to `a + b`, each by a `have` that `identity` closes and a `rewrite_in` that spends it. THE `have` CANNOT BE SKIPPED: `rewrite_in` takes an equation the frame already states, and writing the commutation directly refuses with "no hypothesis states add(x, a) = add(a, x)". THE COST IS 171'S, NOT THIS ENTRY'S: 31 of the 38 steps are 171's own body, expanded where it is cited, so nothing shorter than 31 exists on this route and a caller pays it again. Measured at 38 steps and 3 aux vars; the two commutations are 4 steps of that and the rest is the citation. WHAT THIS DOES NOT SAY: it cancels addition only. A common factor does not cancel in this tree, because the product is not cancellative over the naturals, and a common summand under a product is not the same statement.
+source: a common summand cancels on the right: from `x + a = b + a` conclude `x = b`. It is `171_cancel_common_summand` reached from the other side, and the whole entry is the two commutations that make the common summand sit on the left, where 171 wants it. The frame carries `x + a = b + a`; 171 wants `a + x = a + b`, so the hypothesis's left side is commuted to `a + x` and its right side to `a + b`, each by a `have` that `identity` closes and a `rewrite_in` that spends it. THE `have` CANNOT BE SKIPPED: `rewrite_in` takes an equation the frame already states, and writing the commutation directly refuses with "no hypothesis states add(x, a) = add(a, x)". THE COST IS 171'S, NOT THIS ENTRY'S: 31 of the 38 steps are 171's own body, expanded where it is cited, so nothing shorter than 31 exists on this route and a caller pays it again. Measured at 38 steps and 3 aux vars; the two commutations are 4 steps of that and the rest is the citation. WHAT THIS DOES NOT SAY: it cancels addition only, and a common summand under a product is not the same statement. IT DOES NOT FOLLOW THAT A COMMON FACTOR CANNOT CANCEL, and the sentence that stood here said it could not: that was wrong. Multiplication by a positive natural is injective, so `D*x = D*y` with `D = S(e)` does give `x = y`, and `D*x <= D*y` with `D = S(e)` gives `x <= y`. What is missing is the lemma, not the mathematics - there is no entry for it in this library, and the claim that the product is not cancellative over the naturals is false as stated.
 state: closed steps=38 aux_vars=3
 script 1
 goal: forall x. forall a. forall b. (x + a = b + a) -> (x = b)
@@ -3228,3 +3228,39 @@ steps:
   all_elim (p*q + q*q)
   all_elim (p*p + p*q + q*q)
   imp_elim
+
+=== clifford_sixty_degree_order_six
+source: the order of the sixty degree generator, recorded as canonical forms because it cannot be recorded as a negation. `J = (1,1,0)` in the three-coordinate basis, where `(a,b,c)` is `a + b*w + c*w*w` and two triples that differ by adding the same `t` to all three are the same element. The product is the cyclic convolution `c0 = a0*b0 + a1*b2 + a2*b1`, `c1 = a0*b1 + a1*b0 + a2*b2`, `c2 = a0*b2 + a1*b1 + a2*b0`, so the raw powers are `J^2 = (0,1,0)`, `J^3 = (0,1,1)`, `J^4 = (1,1,2)`, `J^5 = (3,2,3)`, `J^6 = (2,1,1)`, and the canonical forms subtract the least coordinate: `(0,1,0)`, `(0,1,1)`, `(0,0,1)`, `(1,0,1)`, `(1,0,0)`. EACH OF THE FIFTEEN EQUATIONS IS `raw = canonical + t` WITH THE SAME `t` IN ITS TRIPLE, and that is the whole statement: the common `t` is what says the raw triple and the canonical one are the same element, and a reader who reads the fifteen as fifteen facts has missed that each triple carries one number. ORDER EXACTLY SIX IS NOT STATED HERE AND CANNOT BE: `J^6 = 1` says the sixth power is the identity, and that the fifth and below are not would need `J^5 <> 1` and the rest, which is a negation - `false` is refused because this kernel has no propositional atoms, and `add_distinct` and `mul_distinct` are still owed. So the canonical forms are how the order is recorded, and a reader who wants the order reads five different canonical forms followed by `(1,0,0)`. WHAT THIS DOES NOT SAY: it says nothing about `J` to any power above six, and nothing about the rotation it generates; `J^6 = 1` with `J^k <> 1` for `k < 6` is the group statement and only the first half is here. No minus sign appears anywhere in the fifteen: the only negative in the chain is `J^3 = (-1,0)`, and squaring it is a difference inside a product, which this grammar refuses - measured, `(0 - 1)*(0 - 1) = 1 - 0` refuses with "a difference is one side of an integer equality". The three-coordinate route is why there is no minus: the reduction carries the sign as a common `t`.
+state: closed steps=29 aux_vars=0
+script 1
+goal: ((0 = 0 + 0) /\ ((1 = 1 + 0) /\ ((0 = 0 + 0) /\ ((0 = 0 + 0) /\ ((1 = 1 + 0) /\ ((1 = 1 + 0) /\ ((1 = 0 + 1) /\ ((1 = 0 + 1) /\ ((2 = 1 + 1) /\ ((3 = 1 + 2) /\ ((2 = 0 + 2) /\ ((3 = 1 + 2) /\ ((2 = 1 + 1) /\ ((1 = 0 + 1) /\ (1 = 0 + 1)))))))))))))))
+steps:
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  identity

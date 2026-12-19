@@ -264,3 +264,4 @@ cancel_common_summand_right	script	cancel_common_summand_right	38	closed		the ca
 clifford_sixty_degree_relation	script	clifford_sixty_degree_relation	3	closed		the 60-degree relation J*J + 1 = J, not the orthogonal one
 clifford_sixty_degree_cube	script	clifford_sixty_degree_cube	3	closed		J cubed plus one is zero, with minus one as a numeral on one side
 normz_plus_basis	script	normz_plus_basis	45	closed		the NormZ relation consumed as a polynomial in the plus basis
+clifford_sixty_degree_order_six	script	clifford_sixty_degree_order_six	29	closed		the six canonical powers of the 60-degree generator, no minus anywhere
