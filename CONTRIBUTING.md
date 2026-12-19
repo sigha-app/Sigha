@@ -874,6 +874,37 @@ the covering either, and it is false on the square - at `(0,N)` it reads
 `9 <= 1`. A bound that holds at one candidate does not hold at the point, and a
 statement that fixes the bound to the point is a different theorem.
 
+### An equation spent inside a product has to be doubled
+
+`rewrite` matches a subterm and `identity` compares two polynomials, so an
+equation about a sum has nowhere to land in a goal that carries the same relation
+only under a product.
+
+The measured case: a region condition gives `c + e = q + a`, and the branch's
+goal, once `norm` has expanded it, carries `c*e` and `e*e` and no `c + e`. The
+equation has no occurrence to rewrite, and `identity` refuses with two different
+polynomials whose difference is exactly the relation, unspent.
+
+The fix is a statement shape, not a tactic: multiply the equation by the factors
+it has to reach, and each product is an equality between sums again.
+
+    (c + e)*e = (q + a)*e
+    (c + e)*q = (q + a)*q
+
+Expanded, `c*e + e*e = q*e + a*e` matches a sub-polynomial of the goal, so
+`rewrite left` spends it. Measured on the branch's polynomial: with the two
+doubled equations as premises it closes in 44 steps; with the undoubled equation
+alone it does not close at all.
+
+What this does not say: doubling fixes the identity, not the branch. The
+undoubled equation still has to be derived from the region condition, and that
+derivation needs a cancellation - `171_cancel_common_summand`, one `have` per
+hypothesis that has to be re-ordered and one `rewrite_in` per substitution -
+which cost 163 steps in the same branch. The whole branch came to 396, against 95
+in the older tree, so the branch was not added. The rule is about where an
+equation can be spent; the price of a branch is the cancellation.
+
+
 ### A `le` an entry produces must bind `k`
 
 Every `a <= b` in this surface elaborates to `exists k. a + k = b`, so the binder
