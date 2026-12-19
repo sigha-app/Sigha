@@ -139,6 +139,7 @@ const AREAS: &[(&str, &[&str])] = &[
     (
         "Order and induction",
         &[
+            "int_",
             "le_",
             "eq_of_",
             "descent_",
