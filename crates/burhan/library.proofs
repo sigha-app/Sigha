@@ -1057,7 +1057,7 @@ steps:
 
 === le_of_mul_le_mul_left
 source: multiplication by a positive factor cancels under `<=`: from `D*x <= D*y` and `D = S(k)` conclude `x <= y`. THE HYPOTHESIS IS A SUCCESSOR AND NOT `D > 0`: the surface has no `>` and no `<`, and `D = S(k)` is the shape the proof can spend, because the contradiction needs `D` to BE a successor and not merely to be above one. THE ROUTE IS THE CONTRAPOSITIVE THROUGH `le_total`, and that citation is the only comparability the library has: the left disjunct is the goal, and the right one splits on its witness - at a zero witness the numbers are equal and the goal is the same statement, and at a successor the gap itself is a successor, so substituting `x = y + S(k)` into the premise `D*x + kd = D*y` gives `D*y + D*k + D + kd = D*y`, and `171_cancel_common_summand` at the common summand `D*y` gives `D + (D*k + kd) = 0`, which `no_confusion` refuses against `D = S(kd0)`. THE CANCELLATION IS 171 AND NOT `cancel_common_summand_right`: 171 is 31 kernel steps where the right-hand wrapper is 38, and the wrapper exists only because 171 wants its common summand on the left. THE `have` FOR THE CANCELLATION'S PREMISE IS NOT OPTIONAL: the equation has to be `D*y + X = D*y + 0` exactly, with `D*y` as a summand on both sides, and the two `rewrite right` steps are what put `x` and then `D*y` where the instance can read them; `subst` would rewrite both sides at once and the left side carries the summand the right one does not. WHAT THIS DOES NOT SAY: it cancels a POSITIVE factor only - at `D = 0` the statement is false, since `0*x <= 0*y` holds for every pair and `x <= y` does not - and it is cancellation under `<=` and not under `=`; the equality form is `eq_of_mul_eq_mul_left`.
-state: closed steps=161 aux_vars=5
+state: closed steps=152 aux_vars=5
 script 1
 goal: forall D. forall x. forall y. (exists k. D = S(k)) -> (Le(D*x, D*y)) -> (Le(x, y))
 steps:
@@ -1084,10 +1084,7 @@ steps:
     identity
   have hzero : D + (D*k + kd) = 0
     cite 171_cancel_common_summand
-    all_elim D*y
-    all_elim (D + (D*k + kd))
-    all_elim 0
-    imp_elim
+    elim D*y (D + (D*k + kd)) 0
   rewrite_in D = S(kd0)
   have hfalse : False
     no_confusion
@@ -1095,7 +1092,7 @@ steps:
 
 === eq_of_mul_eq_mul_left
 source: a positive factor cancels under `=`: from `D*x = D*y` and `D = S(k)` conclude `x = y`. This is the equality form of `le_of_mul_le_mul_left` and it is the stronger of the two, since `<=` is an existential and `=` is not. THE ORDER LEMMA IS CITED AND NOT RE-DERIVED: `D*x = D*y` gives `D*x <= D*y` with the witness `0` by `norm` on the frame's own equation, so one citation of `le_of_mul_le_mul_left` at `D`, `x`, `y` produces `x <= y`, and the rest is what to do with the witness. THE WITNESS IS WHAT COSTS THE CASE SPLIT: `x + m = y` and the equation give `D*x + D*m = D*y = D*x`, so `171_cancel_common_summand` at the common summand `D*y` gives `D*m = 0`; at `m = 0` the goal is `x = y` after `norm`, and at `m = S(m')` the equation is `D*S(m') = 0`, which with `D = S(kd0)` is `S(kd0)*S(m') = 0`, a successor against zero, and `no_confusion` refuses it. THE COMMON SUMMAND IS `D*y` AND NOT `D*x` FOR THE CAPTURE RULE: 171's binders are `a`, `x`, `b`, so `all_elim (D*x)` is refused by capture, and the `have` that puts `D*y` on the left of both sides is the price of that - `symmetry`, one `rewrite left`, `norm`, `assumption`. WHAT THIS DOES NOT SAY: it cancels a POSITIVE factor only, and at `D = 0` the statement is false because `0*x = 0*y` holds for every pair; and it says nothing about a factor that is not a successor, since the surface has no third kind of number.
-state: closed steps=182 aux_vars=5
+state: closed steps=173 aux_vars=5
 script 1
 goal: forall D. forall x. forall y. (exists k. D = S(k)) -> (D*x = D*y) -> (x = y)
 steps:
@@ -1129,10 +1126,7 @@ steps:
     assumption
   have hDm : D*m = 0
     cite 171_cancel_common_summand
-    all_elim D*y
-    all_elim D*m
-    all_elim 0
-    imp_elim
+    elim D*y D*m 0
   cases m
   norm
   assumption
@@ -1606,7 +1600,7 @@ steps:
 
 === eisenstein_norm_at_quotient
 source: the transfer the sharp bound needs and the covering does not give: from the three norm equations - `qn + nr = pr` for the remainder, `S(Dp) + nb = pb` for the divisor, `qnorm + nrho = prho` for the product with the conjugate - and the multiplicativity of the norm written as one polynomial identity, conclude `qn*S(Dp) = qnorm`. THE IDENTITY IS A HYPOTHESIS AND NOT A STEP: the four polynomials are the caller's, so what is true of them is the caller's to state; here the identity is rearranged once into `pr*pb + nr*nb + nrho = prho + (pr*nb + nr*pb)`, which is `(pr - nr)*(pb - nb) = prho - nrho` with no subtraction written, and every step below spends it rather than re-deriving it. THE ROUTE IS TWO CANCELLATIONS: `(qn + nr)*(S(Dp) + nb) = pr*pb` by rewriting the two equations in, then expanded and joined to the identity, which leaves `(qn*S(Dp) + qnorm) + K = prho + K` at `K = (qn*nb + (nr*S(Dp) + nr*nb)) + nr*nb`; `cancel_common_summand_right` spends `K` and then `mn`-shaped second copy spends the second, and the goal is `qn*S(Dp) = qnorm`. THE SHARP BOUND COMES WITH IT AND IS NOT A SECOND ENTRY: from `3*qnorm <= S(Dp)*S(Dp)` (the caller's bound, taken as an existential premise and opened once) and the transfer, `S(Dp)*(3*qn) + w = S(Dp)*S(Dp)` is one rewrite, and `le_of_mul_le_mul_left` cancels the positive factor `S(Dp)` to give `3*qn <= S(Dp)` - the bound with the divisor's norm `S(Dp)` and not with its square. steps 290 against 297 for the tighter spelling: the wide hypothesis drops one have (hM) and one shifted witness.
-state: closed steps=290 aux_vars=9
+state: closed steps=272 aux_vars=9
 script 1
 goal: forall qn. forall nr. forall pr. forall Dp. forall nb. forall pb. forall mn. forall ss. forall qnorm. (qn + nr = pr) -> (S(Dp) + nb = pb) -> (qnorm + mn = ss) -> (pr*pb + nr*nb + mn = ss + (pr*nb + nr*pb)) -> (3*qnorm <= S(Dp)*S(Dp) (witness w)) -> (3*qn <= S(Dp) (witness m))
 steps:
@@ -1639,18 +1633,12 @@ steps:
     trans
   have hI : qn*S(Dp) + mn = ss
     cite cancel_common_summand_right
-    all_elim (qn*S(Dp) + mn)
-    all_elim ((qn*nb + (nr*S(Dp) + nr*nb)) + nr*nb)
-    all_elim ss
-    imp_elim
+    elim (qn*S(Dp) + mn) ((qn*nb + (nr*S(Dp) + nr*nb)) + nr*nb) ss
   have hJ : qn*S(Dp) + mn = qnorm + mn
     trans
   have hN : qn*S(Dp) = qnorm
     cite cancel_common_summand_right
-    all_elim (qn*S(Dp))
-    all_elim mn
-    all_elim qnorm
-    imp_elim
+    elim (qn*S(Dp)) mn qnorm
   have hK : 3*(qn*S(Dp)) = 3*qnorm
     rewrite qn*S(Dp) = qnorm
     identity
@@ -1699,7 +1687,7 @@ steps:
 
 === eisenstein_divmod_natural
 source: sharp division by a natural number in Z[w], with the remainder carried as a signed pair and the bound stated at the divisor's own norm. THE DIVISOR IS THE NATURAL `S(Dp)` AND THE BOUND IS `3*N(r) <= S(Dp)*S(Dp)`, which is `3*N(r) <= N(beta)` at beta = S(Dp): the hexagonal bound and not a weaker one. THE COVERING IS CALLED AT THE BOX SIDE `S(Dp)` AND NOT AT `Dp`, and that is the whole entry: the modulus is `S(Dp)`, so a reflection that subtracts the box side has to subtract `S(Dp)` too - at box side `Dp` the shift is by `Dp` while the quotient moves by `S(Dp)` and no quotient is integral. `signed_division` gives the residues at `S(u) <= S(Dp)`, so the covering's premise is reached by adding one to both sides of that bound, which is one `subst` and one `identity`. THE FIVE BRANCHES ARE THE COVERING'S FIVE DISJUNCTS, and in each one the candidate `(m,n)` is the residual written up to a unit, so the norm transfers and the residual's own spelling is chosen per branch: `(m,0),(n,0)` on the identity branch, `(0,n),(m,n)` where the first coordinate leaves the box, `(m,n),(0,n)` where the second does, and `(0,m),(0,n)` where both do. The two coordinate equations are the reduction equations with the branch's own shift absorbed by the quotient, and each one is a `subst` plus one association (`02_assoc_add`) and, where the branch equation is written the other way round, one commutativity step. WHAT THIS DOES NOT SAY: the divisor is a natural. An arbitrary `beta` needs the product with its conjugate, the division by `N(beta)` this entry provides, and the cancellation `3*N(r)*N(beta) <= N(beta)*N(beta) -> 3*N(r) <= N(beta)` that needs `N(beta)` nonzero.
-state: closed steps=773 aux_vars=5
+state: closed steps=755 aux_vars=5
 script 1
 goal: forall a1. forall a2. forall b1. forall b2. forall Dp. exists Q1. exists Q1m. exists Q2. exists Q2m. exists R1. exists R1m. exists R2. exists R2m. exists qn. ((a1 + Q1m*S(Dp) + R1m = a2 + Q1*S(Dp) + R1) /\ ((b1 + Q2m*S(Dp) + R2m = b2 + Q2*S(Dp) + R2) /\ ((qn + (2*R1*R1m + (R1*R2 + R1m*R2m)) + 2*R2*R2m = (R1*R1 + R1m*R1m) + (R2*R2 + R2m*R2m) + (R1*R2m + R1m*R2)) /\ (3*qn <= S(Dp)*S(Dp) (witness w)))))
 steps:
@@ -1781,10 +1769,7 @@ steps:
     identity
   have t2 : (m = n + v)
     cite cancel_common_summand_right
-    all_elim m
-    all_elim u
-    all_elim (n + v)
-    imp_elim
+    elim m u (n + v)
   have cs : (m*m + n*n = qnorm + m*n)
     symmetry (qnorm + m*n = m*m + n*n)
     assumption
@@ -1828,10 +1813,7 @@ steps:
     identity
   have t2c : (m = u + n)
     cite cancel_common_summand_right
-    all_elim m
-    all_elim v
-    all_elim (u + n)
-    imp_elim
+    elim m v (u + n)
   have cs2 : (m*m + n*n = qnorm + m*n)
     symmetry (qnorm + m*n = m*m + n*n)
     assumption
@@ -2780,7 +2762,7 @@ steps:
 
 === covering_regions
 source: the four regions cover the square, stated as the disjunction a branch needs: for `p`, `q` in `[0,N]`, either `(x,y)` is in the pentagon `R`, or `(N+q-p, N-p)` is, or `(N+p-q, N-q)` is, or `(N-p, N-q)` is. Each region's conditions are the pentagon's three inequalities written at that candidate. THE DECISION IS FIVE `le_total` CALLS AND SIX LEAVES: `p+q` against `N`, `2q` against `p+N`, `2p` against `q+N`, `q` against `2p`, `p` against `2q`. Four leaves are direct - the conditions are the branch hypotheses themselves - and two need an order fact that `edge_order_below` and `edge_order_above` supply, with `edge_le_swap` and `edge_le_swap_right` for the mirrored instances. NO `obtain` HAPPENS AT THE USE SITE: the branch hypotheses are `<=` and are discharged by `imp_elim` directly, which is what keeps the frame clean between sibling branches. Checked by enumeration, `N` from 1 to 40, every integer point of `[0,N]^2`: 23,820 points, none in no region, every named candidate in `R`, none violating the bound. That check is a check on the statement, never the reason it is true. WHAT THIS DOES NOT SAY: it says nothing about the bound - it names a candidate, and the bound at that candidate is `corner_bound`'s and the branches' job.
-state: closed steps=222 aux_vars=3
+state: closed steps=204 aux_vars=3
 script 1
 goal: forall p. forall q. forall N. (Le(p, N)) -> (Le(q, N)) -> (((Le(2*p, q+N)) /\ (Le(2*q, p+N)) /\ (Le(p+q, N))) \/ ((Le(2*q, p)) /\ (Le(q+N, 2*p))) \/ ((Le(2*p, q)) /\ (Le(p+N, 2*q))) \/ ((Le(N, p+q)) /\ (Le(q, 2*p)) /\ (Le(p, 2*q))))
 steps:
@@ -2820,10 +2802,7 @@ steps:
   and_intro
   have hs1 : Le(q + p, N)
     cite edge_le_swap
-    all_elim p
-    all_elim q
-    all_elim N
-    imp_elim
+    elim p q N
   cite edge_order_below
   all_elim q
   all_elim p
@@ -2866,10 +2845,7 @@ steps:
   assumption
   have hs2 : Le(N, q + p)
     cite edge_le_swap_right
-    all_elim p
-    all_elim q
-    all_elim N
-    imp_elim
+    elim p q N
   exact_law edge_order_above
 === 171_cancel_common_summand
 state: closed steps=31 aux_vars=5
@@ -3103,7 +3079,7 @@ steps:
   assumption
 source: the over-half sheet in the same shape as 173 and 174 - the same five witnesses and the same conjunction - so that the four cases can be joined by or_elim. Above half means 2*d >= S(b), and d is replaced by its complement e with d + e = S(b): above half on d is below half on e, so the bound runs on e exactly as it does in 173/174 and only the quotient moves up by one. Witnesses qp = S(q), qm = 0, wp = 0, wm = e, k2 = k. The first conjunct is a + e = s + q*S(b) + S(b) = s + S(q)*S(b) by the two hypotheses, the second is 0*e = 0, and the third is 2*e + k = S(b) as given. WHAT THIS DOES NOT SAY: it takes the decomposition a = s + q*S(b) + d and the two bounds as hypotheses, so it does not produce them and does not prove that every a has such a d and e; that split is the division, and it is not here.
 === 180_rounding_both_halves
-state: closed steps=85 aux_vars=7
+state: closed steps=64 aux_vars=7
 script 1
 goal: forall a. forall s. forall b. forall d. forall e. forall q. forall k0. (((a = s + d) /\ (2*d + k0 = S(b))) \/ ((a = s + q*S(b) + d) /\ ((d + e = S(b)) /\ (2*e + k0 = S(b))))) -> exists qp. exists qm. exists wp. exists wm. exists k2. ((a + wm + qm*S(b) = qp*S(b) + wp + s) /\ (wp*wm = 0) /\ (2*(wp + wm) + k2 = S(b)))
 steps:
@@ -3120,14 +3096,7 @@ steps:
     imp_elim
   imp_elim
   cite 179_over_half_sheet
-  all_elim a
-  all_elim s
-  all_elim b
-  all_elim q
-  all_elim d
-  all_elim e
-  all_elim k0
-  imp_elim
+  elim a s b q d e k0
 source: the two halves joined: whichever decomposition the value comes with - the under-half one (a = s + d, bound 2*d + k0 = S(b)) or the over-half one (a = s + q*S(b) + d with the complement d + e = S(b)), the five witnesses exist. or_elim splits the disjunction; the under-half branch splits its conjunction with one cases, cites 173 and instantiates at the five variables, and discharges the two-premise theorem by having the inner arrow first; the over-half branch cites 179 and discharges its single premise directly. WHAT THIS DOES NOT SAY: it takes the decomposition as a hypothesis, so it does not prove that every a has one - that is the division and it is not here; and the disjunction is over the two decompositions, not over the sign and the half separately, so the four-way refinement the division needs is not this statement.
 === 181_rounding_pair_swap
 state: closed steps=78 aux_vars=8
@@ -3199,7 +3168,7 @@ steps:
 
 === edge_cancel
 source: the cancellation a difference witness needs, once: from `b0 + b1 = b2` and `b2 + b3 = 2*b0` conclude `b1 + b3 = b0`. It is `171_cancel_common_summand` with the common summand made visible, and making it visible is the whole entry - the frame carries `b2 + b3 = 2*b0` and the cancellation wants `b0 + (b1 + b3) = b0 + b0`, so `b2` has to become `b0 + b1` first (`rewrite_in`), `2*b0` has to become `b0 + b0` (a `have` by `identity` and a second `rewrite_in`), and the sum has to be re-associated into `(b0 + b1) + b3` (a third). Then `171` cancels `b0`. THE BINDERS ARE `b0`-`b3` AND NOT `u`, `v`: an entry that a use site instantiates twice with the two names swapped has to keep its own binders out of the way, or the second instantiation is refused with a capture. Measured at 58 steps, of which the three `rewrite_in` steps are 39. WHAT THIS DOES NOT SAY: it says nothing about `2*u` and `u + u` being the same TERM - they are the same polynomial and different terms, which is why the `have` is needed at all, and a reader who writes the premise as `u + (dq + a) = u + u` in one step will meet a refusal. It also does not do the second half of the branch: `2*dq + a = v` is `identity` plus the same rewrites and is not in this entry.
-state: closed steps=58 aux_vars=4
+state: closed steps=49 aux_vars=4
 script 1
 goal: forall b0. forall b1. forall b2. forall b3. (b0 + b1 = b2) -> (b2 + b3 = 2*b0) -> (b1 + b3 = b0)
 steps:
@@ -3215,10 +3184,7 @@ steps:
     identity
   rewrite_in (b0 + b1) + b3 = b0 + (b1 + b3)
   cite 171_cancel_common_summand
-  all_elim b0
-  all_elim (b1 + b3)
-  all_elim b0
-  imp_elim
+  elim b0 (b1 + b3) b0
 
 === covering_square
 source: the covering of the square, assembled: for a point `(u,v)` with `u <= N` and `v <= N` there is a candidate `(m,n)` whose coordinates are tied to `u`, `v` and `N`, and the sharp bound holds there. The decision is `covering_regions` (222); each of the four regions is then closed by the entry that already carries its bound - `corner_bound` for A, `edge_branch_b` for B and, with `u` and `v` swapped, for C, and `edge_branch_d` for D. THE LINKS ARE FIVE, NOT FOUR: D's candidate is `(N-u, N-v)`, and the two ways of reaching it - through `u <= v` and through `v <= u` - produce the two coordinates in the two orders, so the last disjunct ties `m` to `v` and `n` to `u`. Every disjunct still ties both coordinates to the point, so the sentence is not the vacuous one; the fifth is a spelling of D, not a fifth candidate. D IS STILL THE WHOLE PRICE, AND IT IS NOW PAID IN SUBSTITUTIONS: A, B and C are citations and their links are one `rewrite` each, while D needs the difference witness `dq` (`u + dq = v` or `v + dq = u`), and turning it into the two equations `edge_branch_d` takes is `edge_cancel` (58, cited twice) plus, for each equation, TWO SUBSTITUTIONS AND ONE `identity` - `2*dq + a3 = v` is `subst v = u + dq`, `subst u = dq + a3`, `identity`, and the witness link `(f3+dq) + u = N` is `subst N = v + f3`, `subst v = u + dq`, `subst u = dq + a3`, `identity`. A substitution spends every occurrence at once for about three rules, which is why the chains that used to walk these steps with `have ... identity` plus `rewrite left` are gone. THE WITNESS IS THE REMAINDER TIMES A UNIT: the links tie `(m,n)` to the point `(u,v)`, and the point is the remainder's coordinates; the four candidates are the four units applied after the shift, so `3*N(witness) <= N*N` is `3*N(remainder) <= N(divisor)`. THE STEP THIS ENTRY DOES NOT MAKE, AND THE NEXT ONE TO BUILD: getting the point. `Z[w]`'s coordinates are signed pairs in this tree (`NormZ(a1,b1,a2,b2,n)`), and this covering lives on the natural square `[0,N]^2`, so the two are not the same space: the missing step reduces a signed coordinate `a1 - b1` into `[0,N)` - stated without subtraction as `exists q. exists r. (a1 + q*N = b1 + r) /\ (r < N)` - and it is NOT a citation of `euclidean_division`, because the case `a1 < b1` divides a difference rather than a number. That step is unmeasured; `normz_bridge` (16) is the half of the connection that IS measured. WHAT THIS DOES NOT SAY: it says nothing about `alpha` and `beta` - this is the covering of a square of sides `N`, and the step from an element of `Z[w]` to a point of that square is `eisenstein_division`'s, not this entry's. It also does not say the candidate is the nearest point; it says one of the four is in the pentagon, which is weaker and is what the bound needs. THE PRICE: 588 steps, of which `covering_regions` is 222 and D's two cases are about 190. It was 836 before the four derivations in D were re-spelled as substitutions and the two reassociations were dropped, and 863 before the `corner_bound` citation at A became `exact_law`, which is 27 steps on its own. WHAT THE 248 STEPS WERE: `identity` fell from 98 rules to 28, `subst_eq` from 148 to 60, `refl` from 44 to 24, and no statement changed - the old bodies derived each equation by naming an intermediate equality and then rewriting the goal with it, at about five rules per `rewrite`, where the substitution rewrites the goal with the hypothesis itself and needs no intermediate.
@@ -3537,7 +3503,7 @@ steps:
 
 === cancel_common_summand_right
 source: a common summand cancels on the right: from `x + a = b + a` conclude `x = b`. It is `171_cancel_common_summand` reached from the other side, and the whole entry is the two commutations that make the common summand sit on the left, where 171 wants it. The frame carries `x + a = b + a`; 171 wants `a + x = a + b`, so the hypothesis's left side is commuted to `a + x` and its right side to `a + b`, each by a `have` that `identity` closes and a `rewrite_in` that spends it. THE `have` CANNOT BE SKIPPED: `rewrite_in` takes an equation the frame already states, and writing the commutation directly refuses with "no hypothesis states add(x, a) = add(a, x)". THE COST IS 171'S, NOT THIS ENTRY'S: 31 of the 38 steps are 171's own body, expanded where it is cited, so nothing shorter than 31 exists on this route and a caller pays it again. Measured at 38 steps and 3 aux vars; the two commutations are 4 steps of that and the rest is the citation. WHAT THIS DOES NOT SAY: it cancels addition only, and a common summand under a product is not the same statement. IT DOES NOT FOLLOW THAT A COMMON FACTOR CANNOT CANCEL, and the sentence that stood here said it could not: that was wrong. Multiplication by a positive natural is injective, so `D*x = D*y` with `D = S(e)` does give `x = y`, and `D*x <= D*y` with `D = S(e)` gives `x <= y`. What is missing is the lemma, not the mathematics - there is no entry for it in this library, and the claim that the product is not cancellative over the naturals is false as stated.
-state: closed steps=38 aux_vars=3
+state: closed steps=29 aux_vars=3
 script 1
 goal: forall x. forall a. forall b. (x + a = b + a) -> (x = b)
 steps:
@@ -3549,10 +3515,7 @@ steps:
     identity
   rewrite_in b + a = a + b
   cite 171_cancel_common_summand
-  all_elim a
-  all_elim x
-  all_elim b
-  imp_elim
+  elim a x b
 
 === clifford_sixty_degree_relation
 source: the sixty degree relation, and it is NOT the orthogonal one. Every `clifford_` entry in this library is orthogonal: `(e1*e2)^2 + 1 = 0` is `i^2 = -1`, which gives the Gaussian integers. The generator here is `J = 1 + omega`, a primitive sixth root, whose relation is `J^2 - J + 1 = 0` - written with addition only, `J^2 + 1 = J`, and that is Eisenstein. THE TWO COORDINATES ARE THE WHOLE ENTRY. With `(a + b*w)(c + d*w) = (a*c - b*d) + (a*d + b*c - b*d)*w` at `(a,b) = (c,d) = (1,1)`, `J*J` has coordinates `1*1 - 1*1 = 0` and `1*1 + 1*1 - 1*1 = 1`, so `J*J = omega`; and `omega + 1 = (0 + 1, 1 + 0) = (1,1) = J`. Each coordinate is a difference, so each is written with the difference as a whole side - `1*1 - 1*1 = 1 - 1` says the first coordinate plus one is one, and `(1*1 + 1*1) - (1*1) = 1 - 0` says the second is one. WHAT THIS DOES NOT SAY: it is a numeral statement, a constant fact like `eisenstein_seven_splits`, and not a law about a variable - `J*J + 1 = J` with `J` free is not a polynomial identity and this entry does not claim it. It also does not say the relation is minimal, or that `J` generates a ring; it records one element and its square.
@@ -3576,7 +3539,7 @@ steps:
 
 === normz_plus_basis
 source: the `NormZ` relation consumed as a polynomial. `NormZ(a1,b1,a2,b2,n)` is `n + negative = positive` with `negative = 2*(a1*b1) + (a1*a2 + b1*b2) + 2*(a2*b2)` and `positive = a1*a1 + b1*b1 + (a2*a2 + b2*b2) + (a1*b2 + b1*a2)`, so at `(p+q, 0, q, 0)` it says `n + (p+q)*q = (p+q)*(p+q) + q*q`, and the entry concludes `n = p*p + p*q + q*q`. THREE THINGS ARE LOAD-BEARING AND NONE OF THEM IS OBVIOUS. `norm` comes first, and it is what strips the zero terms: without it the hypothesis is still carrying `2*((p+q)*0)` and the rest, and nothing after it matches. Then two `have` by `identity` and a `rewrite_in` each: the first re-associates the right side into `(p*p + p*q + q*q) + (p*q + q*q)`, the second turns `(p+q)*q` into `p*q + q*q`, and after them the hypothesis is a common summand added to both sides. Then `cite cancel_common_summand_right` with the `all_elim` order `n`, then `p*q + q*q`, then `p*p + p*q + q*q`: reversed, `imp_elim` refuses with "no hypothesis is an arrow into the goal". THE NAMES ARE `p` AND `q` AND NOT `a` AND `b`: the lemma's binders are `x a b`, and a term containing `a` or `b` is refused in `all_elim` by the capture rule. THE SIGNED VERSION IS NOT WRITABLE: the signed bound enters a product, and a difference inside a product is not a term - so this entry is the plus basis only, and the minus basis has no counterpart here. Measured at 45 steps, aux_vars 3, assumptions 0.
-state: closed steps=45 aux_vars=3
+state: closed steps=36 aux_vars=3
 script 1
 goal: forall p. forall q. forall n. (NormZ(p+q, 0, q, 0, n)) -> (n = p*p + p*q + q*q)
 steps:
@@ -3589,10 +3552,7 @@ steps:
     identity
   rewrite_in (p+q)*q = p*q + q*q
   cite cancel_common_summand_right
-  all_elim n
-  all_elim (p*q + q*q)
-  all_elim (p*p + p*q + q*q)
-  imp_elim
+  elim n (p*q + q*q) (p*p + p*q + q*q)
 
 === clifford_sixty_degree_order_six
 source: the order of the sixty degree generator, recorded as canonical forms because it cannot be recorded as a negation. `J = (1,1,0)` in the three-coordinate basis, where `(a,b,c)` is `a + b*w + c*w*w` and two triples that differ by adding the same `t` to all three are the same element. The product is the cyclic convolution `c0 = a0*b0 + a1*b2 + a2*b1`, `c1 = a0*b1 + a1*b0 + a2*b2`, `c2 = a0*b2 + a1*b1 + a2*b0`, so the raw powers are `J^2 = (0,1,0)`, `J^3 = (0,1,1)`, `J^4 = (1,1,2)`, `J^5 = (3,2,3)`, `J^6 = (2,1,1)`, and the canonical forms subtract the least coordinate: `(0,1,0)`, `(0,1,1)`, `(0,0,1)`, `(1,0,1)`, `(1,0,0)`. EACH OF THE FIFTEEN EQUATIONS IS `raw = canonical + t` WITH THE SAME `t` IN ITS TRIPLE, and that is the whole statement: the common `t` is what says the raw triple and the canonical one are the same element, and a reader who reads the fifteen as fifteen facts has missed that each triple carries one number. ORDER EXACTLY SIX IS NOT STATED HERE AND CANNOT BE: `J^6 = 1` says the sixth power is the identity, and that the fifth and below are not would need `J^5 <> 1` and the rest, which is a negation - `false` is refused because this kernel has no propositional atoms, and `add_distinct` and `mul_distinct` are still owed. So the canonical forms are how the order is recorded, and a reader who wants the order reads five different canonical forms followed by `(1,0,0)`. WHAT THIS DOES NOT SAY: it says nothing about `J` to any power above six, and nothing about the rotation it generates; `J^6 = 1` with `J^k <> 1` for `k < 6` is the group statement and only the first half is here. No minus sign appears anywhere in the fifteen: the only negative in the chain is `J^3 = (-1,0)`, and squaring it is a difference inside a product, which this grammar refuses - measured, `(0 - 1)*(0 - 1) = 1 - 0` refuses with "a difference is one side of an integer equality". The three-coordinate route is why there is no minus: the reduction carries the sign as a common `t`.
@@ -3697,7 +3657,7 @@ steps:
 
 === covering_norm_witness
 source: the link between the covering's polynomial bound and the norm carried as a variable, with the covering's own witness reused. The covering gives `3*(m*m + n*n) + k = N*N + 3*(m*n)`; the product bound gives `m*n + q = m*m + n*n`, so `qnorm` is `q` and `3*q + 3*(m*n) = 3*(m*m + n*n)` turns the covering's equation into `3*q + k = N*N` with the SAME `k`. No new proof, one cancellation. WHAT THIS DOES NOT SAY: it does not produce the covering's hypotheses, so a caller still owes `u <= N`, `v <= N` and the disjunction of candidates; and it says nothing about which candidate the covering picked.
-state: closed steps=104 aux_vars=6
+state: closed steps=95 aux_vars=6
 script 1
 goal: forall N. forall u. forall v. forall m. forall n. forall kk. (Le(u, N)) -> (Le(v, N)) -> (((m = u) /\ (n = v)) \/ ((m + u = N + v) /\ (u + n = N)) \/ ((m + v = N + u) /\ (v + n = N)) \/ ((m + u = N) /\ (v + n = N)) \/ ((m + v = N) /\ (u + n = N))) -> (3*(m*m + n*n) + kk = N*N + 3*(m*n)) -> exists qnorm. ((qnorm + m*n = m*m + n*n) /\ (3*qnorm + kk = N*N))
 steps:
@@ -3729,10 +3689,7 @@ steps:
     assumption
   rewrite_in (3*(m*n) + 3*q) + kk = (3*q + kk) + 3*(m*n)
   cite cancel_common_summand_right
-  all_elim (3*q + kk)
-  all_elim (3*(m*n))
-  all_elim N*N
-  imp_elim
+  elim (3*q + kk) (3*(m*n)) N*N
 === covering_norm_bound
 source: the box to the norm bound in one entry, with the norm carried as a variable: a natural point `(u,v)` in the box of side `N` has a candidate `(m,n)` from the covering whose norm is at most `N*N/3`. It is `covering_square` for the candidate and `covering_norm_witness` for the link, and the link reuses the covering's own witness, so there is no second proof of the bound. THE NORM IS AN EQUATION AND NOT A `NormZ`: written as `NormZ(m, 0, n, 0, x)` the coordinate `n` is renamed by the normaliser to the fifth argument's name and the term is unusable, so the difference-free spelling `x + m*n = m*m + n*n` is what the statement carries. WHAT THIS DOES NOT SAY: it does not choose the candidate, and it says nothing about the remainder's own coordinates - a caller with a signed pair still owes the reduction that puts it in the box.
 state: closed steps=110 aux_vars=3
@@ -3840,21 +3797,17 @@ steps:
 
 === covering_norm_bound_succ
 source: the box to the norm bound with the order premises in successor form, which is the form `euclidean_division` and `signed_division` produce. It is `le_of_succ_le` twice and then `covering_norm_bound`, so the successor spelling costs the bridge and nothing else. WHAT THIS DOES NOT SAY: it still takes the point `(u,v)` as given, so the reduction of a signed pair into the box is the caller's.
-state: closed steps=63 aux_vars=3
+state: closed steps=51 aux_vars=3
 script 1
 goal: forall N. forall u. forall v. (Le(S(u), S(N))) -> (Le(S(v), S(N))) -> exists m. exists n. exists qnorm. (((((m = u) /\ (n = v)) \/ ((m + u = N + v) /\ (u + n = N)) \/ ((m + v = N + u) /\ (v + n = N)) \/ ((m + u = N) /\ (v + n = N)) \/ ((m + v = N) /\ (u + n = N)))) /\ (qnorm + m*n = m*m + n*n) /\ (Le(3*qnorm, N*N)))
 steps:
   intros
   have p1 : (Le(u, N))
     cite le_of_succ_le
-    all_elim u
-    all_elim N
-    imp_elim
+    elim u N
   have p2 : (Le(v, N))
     cite le_of_succ_le
-    all_elim v
-    all_elim N
-    imp_elim
+    elim v N
   cite covering_norm_bound
   all_elim N
   all_elim u
@@ -3985,7 +3938,7 @@ steps:
 
 === sum_of_squares_zero
 source: a sum of two squares that vanishes has both squares zero. THE ZERO COORDINATE IS THE EASY ONE and the other is where the work is: at `p = 0` the hypothesis is `0*0 + q*q = 0`, which is not `q*q = 0` until `0*0 + q*q` is rewritten to `q*q` - a `have` by `identity` and a `rewrite_in`, and then `square_zero` cited at `q`. THE TWO SUCCESSOR BRANCHES ARE REFUTED, NOT SOLVED: `succ_product` twice turns `S(p)*S(p) + S(q)*S(q) = 0` into a sum with a successor in it, `norm` carries that successor out, and `no_confusion` refuses it. Measured at 107 steps and 6 aux vars: the two expansions and the two frame resets are most of it, and the citation is 42 of the 107. WHAT THIS DOES NOT SAY: nothing about a square of a difference - `(a - b)` is not a term here - so the positivity of `a*a - a*b + b*b` does not follow from this entry and needs its own case split on which of the two coordinates is larger.
-state: closed steps=107 aux_vars=6
+state: closed steps=104 aux_vars=6
 script 1
 goal: forall p. forall q. (p*p + q*q = 0) -> (p = 0 /\ q = 0)
 steps:
@@ -3997,8 +3950,7 @@ steps:
     identity
   rewrite_in 0*0 + q*q = q*q
   cite square_zero
-  all_elim q
-  imp_elim
+  elim q
   intros
   cases q
   and_intro
@@ -4019,7 +3971,7 @@ steps:
 
 === am_gm_equality
 source: the equality case of AM-GM, in the one shape a cancellation can reach: if `a*a + (a+k)*(a+k) = a*(a+k) + a*(a+k)` then `k = 0`. THE SHAPE IS THE STATEMENT: the hypothesis is `(a+k)^2 + a^2 = 2*a*(a+k)`, whose difference is `k*k`, and the entry's whole work is getting that difference into a position where `171_cancel_common_summand` can see it - two `have` by `identity` re-associate each side so that the common summand `(a*a + a*k) + (a*a + a*k)` stands alone, and the right side is written with the `+ 0` the cancellation law's premise needs, which is the `b = 0` case a reader will not guess. THE CANCELLATION IS THE LEMMA'S AND NOT THIS ENTRY'S: `171` is cited at the summand, then `k*k`, then `0`, in that order - the first binder is the summand. Then `square_zero` finishes. Measured at 49 steps and 2 aux vars, of which the two `identity` steps are the re-association and the rest is the citation. WHAT THIS DOES NOT SAY: it says nothing about `a*a - a*b + b*b`, which is not this shape - the minus form needs its own split on which of the two coordinates is larger, and that split is what `norm_zero` owes.
-state: closed steps=49 aux_vars=2
+state: closed steps=37 aux_vars=2
 script 1
 goal: forall a. forall k. (a*a + (a+k)*(a+k) = a*(a+k) + a*(a+k)) -> (k = 0)
 steps:
@@ -4032,13 +3984,9 @@ steps:
   rewrite_in a*(a+k) + a*(a+k) = ((a*a + a*k) + (a*a + a*k)) + 0
   have hk : (k*k = 0)
     cite 171_cancel_common_summand
-    all_elim ((a*a + a*k) + (a*a + a*k))
-    all_elim k*k
-    all_elim 0
-    imp_elim
+    elim ((a*a + a*k) + (a*a + a*k)) k*k 0
   cite square_zero
-  all_elim k
-  imp_elim
+  elim k
 
 === am_gm_two
 source: AM >= GM for two numbers, in the one shape this surface can state: `4*a*b <= (a+b)*(a+b)`, which is `2*sqrt(a*b) <= a+b` with the division and the root multiplied away. THE SPLIT IS THE STATEMENT'S OWN: the difference between the sides is `(b-a)*(b-a)`, and this surface has no subtraction to write it with, so the proof is a case split on `le_total`. In the branch `a <= b` the gap `k` at `b = a + k` is the witness squared, `k*k`, and `subst` then leaves one polynomial; in the branch `b <= a` it is `j*j` at `a = b + j`, the same shape with the letters exchanged. Two `identity` steps close it, and there is no induction anywhere. WHAT THIS DOES NOT SAY: it does not state AM >= GM as a ratio or a root, which the surface cannot write, and it does not say when the two sides are equal - that is `am_gm_equality`, the `k = 0` case of the same difference. Measured at 33 steps and 2 aux vars.
@@ -4081,16 +4029,13 @@ steps:
 
 === cancel_common_sum
 source: cancel a common summand on the left of an equation, with no normalisation of its own: `A + X = A + Y` gives `X = Y`, and the whole proof is `171_cancel_common_summand` cited with the summand first. IT IS HERE BECAUSE THE MATCH IS SYNTACTIC: `171` is stated over `a x b`, so a caller whose common summand is a compound term has to name it as the first `all_elim` argument, and a caller whose variables are called `a`, `x` or `b` is refused by the capture rule - measured, the refusal is "the term would be captured by a binder". This entry carries the summand as `A` so a caller's names never collide with it. WHAT THIS DOES NOT SAY: it does not reshape a hypothesis. A hypothesis whose two sides are equal polynomials with a common part interleaved somewhere other than the left has to be brought to this shape by the caller - a `have` whose statement is a polynomial identity, then one `rewrite_in` per occurrence - and that reshaping is the caller's cost, not this entry's. 22 steps and 3 aux vars.
-state: closed steps=22 aux_vars=3
+state: closed steps=13 aux_vars=3
 script 1
 goal: forall A. forall X. forall Y. (A + X = A + Y) -> (X = Y)
 steps:
   intros
   cite 171_cancel_common_summand
-  all_elim A
-  all_elim X
-  all_elim Y
-  imp_elim
+  elim A X Y
 
 === sum_zero_left
 source: one half of a vanishing sum, on its own: `p + q = 0` gives `p = 0`. THE CONJUNCTION IS THE POINT: `sum_two_zero` states both halves at once, and a conjunction is only consumable when the goal is that conjunction, so a caller that needs one half cannot reach it. This is the same statement with one conclusion, which is what a `have` can state. The proof is the case on `p` and, at a successor, the `norm` that turns `S(p) + q = 0` into the constructor equation `no_confusion` refuses. Measured at 20 steps and 4 aux vars - cheaper than the conjunction it comes from, because nothing is carried twice. WHAT THIS DOES NOT SAY: nothing about which of the two summands vanishes, which is `sum_zero_right`, and nothing about products.
@@ -4120,7 +4065,7 @@ steps:
 
 === eisenstein_form_zero
 source: the norm's positive definiteness in the same-sign case: with both coordinates written as a base plus a distance - `a1 = b1 + (i + t)` and `a2 = b2 + i` - a zero norm forces both distances to zero. THE SHAPE IS `i*i - i*t + t*t = 0`, and the entry's cost is the removal of the base variables: the norm's equation carries `b1` and `b2` interleaved with the distances, and `norm` alone does not cancel them. THE CANCELLATION IS TWO `have` AND TWO `rewrite_in`: the first states the positive side as `B + (i*i - i*t + t*t)` and the second the negative side as `B + 0`, where `B` is the part the two sides share - computed from the kernel's own spelling of the hypothesis, not written by hand, because the normal form groups coefficients and orders monomials in a way no hand-written polynomial matches - and then `cancel_common_sum` gives `0 = i*i - i*t + t*t`, `symmetry` turns it round, and the three terms come apart with `sum_zero_left`, `sum_zero_right` and `square_zero`. THE SIGN IS THE POINT: this is the case where the two coordinates have the SAME sign, so the form is `i*i - i*t + t*t` and the terms do not all add; the opposite-sign case is `i*i + i*t + t*t`, where the same three citations finish without the cancellation mattering. WHAT THIS DOES NOT SAY: nothing about the opposite-sign case, nothing about a coordinate whose sign is not known, and nothing about the norm of a sum. Measured at 200 steps and 4 aux vars - the price of one case, and the honest measure of what a zero test on this encoding costs.
-state: closed steps=200 aux_vars=4
+state: closed steps=167 aux_vars=4
 script 1
 goal: forall b1. forall b2. forall i. forall t. NormZ(b1 + (i + t), b1, b2 + i, b2, 0) -> (i = 0 /\ t = 0)
 steps:
@@ -4134,42 +4079,31 @@ steps:
   rewrite_in (((((b1 + (i + t))*b1) + ((b1 + (i + t))*b1)) + (((b1 + (i + t))*(b2 + i)) + (b1*b2))) + (((b2 + i)*b2) + ((b2 + i)*b2))) = (2*b1*b1 + 2*b1*b2 + 3*b1*i + 2*b1*t + 2*b2*b2 + 3*b2*i + b2*t + i*i + i*t) + 0
   have hN : (0 = (i*i + i*t + t*t))
     cite cancel_common_sum
-    all_elim (2*b1*b1 + 2*b1*b2 + 3*b1*i + 2*b1*t + 2*b2*b2 + 3*b2*i + b2*t + i*i + i*t)
-    all_elim 0
-    all_elim (i*i + i*t + t*t)
-    imp_elim
+    elim (2*b1*b1 + 2*b1*b2 + 3*b1*i + 2*b1*t + 2*b2*b2 + 3*b2*i + b2*t + i*i + i*t) 0 (i*i + i*t + t*t)
   symmetry
   norm
   have hleft : (i*i + i*t = 0)
     cite sum_zero_left
-    all_elim (i*i + i*t)
-    all_elim (t*t)
-    imp_elim
+    elim (i*i + i*t) (t*t)
   have hi2 : (i*i = 0)
     cite sum_zero_left
-    all_elim (i*i)
-    all_elim (i*t)
-    imp_elim
+    elim (i*i) (i*t)
   have hi : (i = 0)
     cite square_zero
-    all_elim i
-    imp_elim
+    elim i
   have hright : (t*t = 0)
     cite sum_zero_right
-    all_elim (i*i + i*t)
-    all_elim (t*t)
-    imp_elim
+    elim (i*i + i*t) (t*t)
   have ht : (t = 0)
     cite square_zero
-    all_elim t
-    imp_elim
+    elim t
   and_intro
   assumption
   assumption
 
 === eisenstein_form_zero_opp
 source: the norm's positive definiteness in the opposite-sign case: with the first coordinate a base plus a distance and the second a base minus one - `a1 = b1 + (i + t)` and `a2 + i = b2` - a zero norm forces both distances to zero. THE FORM IS `3*i*i + 3*i*t + t*t`, every term positive, so nothing has to be cancelled but the base variables: the same two `have` and two `rewrite_in` as `eisenstein_form_zero` remove the shared part, `cancel_common_sum` and `symmetry` leave the distance equation, and the three terms come apart with `sum_zero_left` and `sum_zero_right`. THE COEFFICIENT IS THE EXTRA COST: the distance form has a `3` on two of its terms, and `square_zero` needs `i*i` and not `3*i*i`, so the entry rewrites `3*i*i` to `i*i + i*i + i*i` by an identity and peels the copies - 250 steps against 200 for the same-sign case, and the fifty are the coefficient. WHAT THIS DOES NOT SAY: nothing about the same-sign case, and nothing about a sign that is not known in advance - choosing between the two cases is `le_total`'s job at the caller.
-state: closed steps=250 aux_vars=4
+state: closed steps=205 aux_vars=4
 script 1
 goal: forall b1. forall a2. forall i. forall t. NormZ(b1 + (i + t), b1, a2, a2 + i, 0) -> (i = 0 /\ t = 0)
 steps:
@@ -4183,55 +4117,40 @@ steps:
   rewrite_in (((((b1 + (i + t))*b1) + ((b1 + (i + t))*b1)) + (((b1 + (i + t))*a2) + (b1*(a2 + i)))) + ((a2*(a2 + i)) + (a2*(a2 + i)))) = (2*a2*a2 + 2*a2*b1 + 3*a2*i + a2*t + 2*b1*b1 + 3*b1*i + 2*b1*t) + 0
   have hN : (0 = (3*i*i + 3*i*t + t*t))
     cite cancel_common_sum
-    all_elim (2*a2*a2 + 2*a2*b1 + 3*a2*i + a2*t + 2*b1*b1 + 3*b1*i + 2*b1*t)
-    all_elim 0
-    all_elim (3*i*i + 3*i*t + t*t)
-    imp_elim
+    elim (2*a2*a2 + 2*a2*b1 + 3*a2*i + a2*t + 2*b1*b1 + 3*b1*i + 2*b1*t) 0 (3*i*i + 3*i*t + t*t)
   symmetry
   norm
   have hleft : (3*i*i + 3*i*t = 0)
     cite sum_zero_left
-    all_elim (3*i*i + 3*i*t)
-    all_elim (t*t)
-    imp_elim
+    elim (3*i*i + 3*i*t) (t*t)
   have htail : (t*t = 0)
     cite sum_zero_right
-    all_elim (3*i*i + 3*i*t)
-    all_elim (t*t)
-    imp_elim
+    elim (3*i*i + 3*i*t) (t*t)
   have ht : (t = 0)
     cite square_zero
-    all_elim t
-    imp_elim
+    elim t
   have hi3 : (3*i*i = 0)
     cite sum_zero_left
-    all_elim (3*i*i)
-    all_elim (3*i*t)
-    imp_elim
+    elim (3*i*i) (3*i*t)
   have h3 : (3*i*i = (i*i + i*i) + i*i)
     identity
   rewrite_in 3*i*i = (i*i + i*i) + i*i
   have hi2 : (i*i + i*i = 0)
     cite sum_zero_left
-    all_elim (i*i + i*i)
-    all_elim (i*i)
-    imp_elim
+    elim (i*i + i*i) (i*i)
   have hi1 : (i*i = 0)
     cite sum_zero_left
-    all_elim (i*i)
-    all_elim (i*i)
-    imp_elim
+    elim (i*i) (i*i)
   have hi : (i = 0)
     cite square_zero
-    all_elim i
-    imp_elim
+    elim i
   and_intro
   assumption
   assumption
 
 === eisenstein_form_zero_neg
 source: the same-sign zero test with the sign carried the other way: both coordinates written as a base minus a distance, `NormZ(p, p + (i + t), q, q + i, 0)`, so the form is again `i*i - i*t + t*t`. THE NAMES ARE THE ENTRY'S FIRST FACT: the bases are `p` and `q` and not `b1` and `b2`, because a definition in this tree expands by substituting its parameters in order, so an argument whose term mentions a later parameter is captured - measured: `NormZ(b1, b1 + (i + t), a2, a2 + i, 0)` gives the difference `i*i` and not `i*i + i*t + t*t`, because the first argument's `b1` is replaced by the second argument. THE REST IS `eisenstein_form_zero`'s proof: two `have`, two `rewrite_in`, `cancel_common_sum`, `symmetry`, and the three terms come apart with `sum_zero_left`, `sum_zero_right` and `square_zero`. Measured at 228 steps and 4 aux vars. WHAT THIS DOES NOT SAY: nothing about the opposite-sign case, and nothing about a sign that is not known in advance - that choice is `le_total`'s at the caller.
-state: closed steps=228 aux_vars=4
+state: closed steps=186 aux_vars=4
 script 1
 goal: forall p. forall q. forall i. forall t. NormZ(p, p + (i + t), q, q + i, 0) -> (i = 0 /\ t = 0)
 steps:
@@ -4245,44 +4164,30 @@ steps:
   rewrite_in ((((p*(p + (i + t))) + (p*(p + (i + t)))) + ((p*q) + ((p + (i + t))*(q + i)))) + ((q*(q + i)) + (q*(q + i)))) = (i*i + 3*i*p + 3*i*q + i*t + 2*p*p + 2*p*q + 2*p*t + 2*q*q + q*t) + 0
   have hN : (0 = (i*i + i*t + t*t))
     cite cancel_common_sum
-    all_elim (i*i + 3*i*p + 3*i*q + i*t + 2*p*p + 2*p*q + 2*p*t + 2*q*q + q*t)
-    all_elim 0
-    all_elim (i*i + i*t + t*t)
-    imp_elim
+    elim (i*i + 3*i*p + 3*i*q + i*t + 2*p*p + 2*p*q + 2*p*t + 2*q*q + q*t) 0 (i*i + i*t + t*t)
   symmetry
   norm
   have hp_head : (((i*i) + (i*t)) = 0)
     cite sum_zero_left
-    all_elim (((i*i) + (i*t)))
-    all_elim ((t*t))
-    imp_elim
+    elim (((i*i) + (i*t))) ((t*t))
   have hp_tail : ((t*t) = 0)
     cite sum_zero_right
-    all_elim (((i*i) + (i*t)))
-    all_elim ((t*t))
-    imp_elim
+    elim (((i*i) + (i*t))) ((t*t))
   have hpt_var : (t = 0)
     cite square_zero
-    all_elim t
-    imp_elim
+    elim t
   have hph_head : ((i*i) = 0)
     cite sum_zero_left
-    all_elim ((i*i))
-    all_elim ((i*t))
-    imp_elim
+    elim ((i*i)) ((i*t))
   have hph_tail : ((i*t) = 0)
     cite sum_zero_right
-    all_elim ((i*i))
-    all_elim ((i*t))
-    imp_elim
+    elim ((i*i)) ((i*t))
   have hpht_var : (t = 0)
     cite square_zero
-    all_elim t
-    imp_elim
+    elim t
   have hphh_var : (i = 0)
     cite square_zero
-    all_elim i
-    imp_elim
+    elim i
   and_intro
   assumption
   assumption
@@ -4673,7 +4578,7 @@ steps:
   identity
 === normz_zero_eq
 source: the norm's positive definiteness over the signed pair: a point whose norm is zero is the origin. The form is x*x - x*y + y*y at x = a1 - c1 and y = a2 - c2, and a difference is not a term here, so the proof is the four sign cases le_total gives twice: the same-sign cases split again on which distance is larger and cite eisenstein_form_zero and eisenstein_form_zero_neg, while the two mixed cases have no entry and are done by hand, where the base variables cancel out of the norm's own polynomial and sum_zero_left, sum_zero_right and square_zero take x*x + x*y + y*y = 0 apart. THE SWAPPED SPELLING IS A REWRITE, NOT AN ASSUMPTION: eisenstein_form_zero binds b1 and b2, so a term containing either is refused by all_elim, which is why the coordinates here are c1 and c2; the case that needs the other order states the swapped norm as a have and reaches it by rewriting the norm equation's two sides into that spelling. WHAT THIS DOES NOT SAY: nothing about a norm zero in one coordinate and unknown in the other. Measured at 1198 kernel steps and 4 aux vars, which is 155 fewer than the 1353 it was: seven of the nine `symmetry` steps in the script named the one equation they reverse, and a named reversal spends the equation it needs instead of every equation in the frame. Each was measured on its own: 15, 15, 30, 25, 15, 40, 15. Two `symmetry` steps are still unnamed - the two that feed `sum_zero_left` - and the equation each of them needs is the next measurement this entry owes.
-state: closed steps=1198 aux_vars=4
+state: closed steps=1180 aux_vars=4
 script 1
 goal: forall a1. forall c1. forall a2. forall c2. NormZ(a1,c1,a2,c2,0) -> ((a1 = c1) /\ (a2 = c2))
 steps:
@@ -4787,10 +4692,7 @@ steps:
     identity
   have hform : (0 = x*x + x*y + y*y)
     cite cancel_common_sum
-    all_elim (((a1*(a1 + x) + a1*(a1 + x)) + (a1*(c2 + y) + (a1 + x)*c2)) + ((c2 + y)*c2 + (c2 + y)*c2))
-    all_elim 0
-    all_elim (x*x + x*y + y*y)
-    imp_elim
+    elim (((a1*(a1 + x) + a1*(a1 + x)) + (a1*(c2 + y) + (a1 + x)*c2)) + ((c2 + y)*c2 + (c2 + y)*c2)) 0 (x*x + x*y + y*y)
   symmetry
   cite sum_zero_left
   all_elim (x*x + x*y)
@@ -4851,10 +4753,7 @@ steps:
     identity
   have hform : (0 = x*x + x*y + y*y)
     cite cancel_common_sum
-    all_elim ((((c1 + x)*c1 + (c1 + x)*c1) + ((c1 + x)*a2 + c1*(a2 + y))) + (a2*(a2 + y) + a2*(a2 + y)))
-    all_elim 0
-    all_elim (x*x + x*y + y*y)
-    imp_elim
+    elim ((((c1 + x)*c1 + (c1 + x)*c1) + ((c1 + x)*a2 + c1*(a2 + y))) + (a2*(a2 + y) + a2*(a2 + y))) 0 (x*x + x*y + y*y)
   symmetry
   cite sum_zero_left
   all_elim (x*x + x*y)
@@ -5037,7 +4936,7 @@ steps:
 
 === sqrt_exists_bound
 source: every natural has a square root rounded down: `k*k + r = n` and `S(n) + d = S(k)*S(k)`, so `k*k <= n < (k+1)*(k+1)`. BOTH BOUNDS ARE EQUATIONS WITH A WRITTEN WITNESS and neither is a `<=`: the shape is what the surface can use, and a caller gets the slack `r` and the gap `d` rather than a comparison. THE INDUCTION IS STRONG AND THE SPLIT IS ON THE SLACK: at `n` the hypothesis hands back `k` with `S(n) + d = S(k)*S(k)`, and `split d` is the whole case analysis - `d = 0` means `S(n)` is the next square, so `k` rises by one and `d` becomes `2*S(k)`; `d = S(d')` means the same `k` still fits, with `r` rising by one. THERE IS NO SEARCH AND NO DECISION: the bound `k <= n` that a search would need never appears, because the witness is carried forward one step at a time rather than looked for. WHAT THIS DOES NOT SAY: it does not give a square root of an arbitrary number with a remainder condition on the root itself, and it says nothing about roots of non-squares beyond the gap `d` it hands back.
-state: closed steps=149 aux_vars=8
+state: closed steps=146 aux_vars=8
 script 1
 goal: forall n. exists k. exists r. exists d. ((k*k + r = n) /\ (S(n) + d = S(k)*S(k)))
 steps:
@@ -5053,8 +4952,7 @@ steps:
     exists 0
     identity
   have ih : (exists k. exists r. exists d. ((k*k + r = n) /\ (S(n) + d = S(k)*S(k))))
-    all_elim n
-    imp_elim
+    elim n
   obtain k
   obtain r
   obtain d
@@ -5083,15 +4981,14 @@ steps:
   identity
 === no_descending_divisors
 source: there is no infinite descending chain of divisors: if every `i` with `Dvd(d, i)` has a smaller `j` with `Dvd(d, j)`, then no `n` has `Dvd(d, n)`. This is the descent the bounded search needs, and it is the well-foundedness of `<` written as a step a script can take. The proof is strong induction on `n`, and it names the hypothesis it instantiates: after `induction` and `intros` the frame holds two universals - the strong hypothesis and the premise - and the step that spends the premise takes the newest, so the strong hypothesis is named by its statement. The witnesses are opened at fresh names `p` and `t` and not at the names the statement binds, because the strong hypothesis contains those binders and an instantiation at one of them would be refused as a capture. WHAT THIS DOES NOT SAY: it does not say every divisor has a smaller divisor - that is the premise, and it is false at `d = 0`. It says the premise and a divisor cannot both hold, which is what a search that descends needs.
-state: closed steps=55 aux_vars=3
+state: closed steps=46 aux_vars=3
 script 1
 goal: forall n. forall d. (forall i. Dvd(d, i) -> exists j. exists w. (Dvd(d, j) /\ S(j) + w = i)) -> (Dvd(d, n) -> False)
 steps:
   induction
   intros
   have hd : exists j. exists w. (Dvd(d, j) /\ S(j) + w = n)
-    all_elim n
-    imp_elim
+    elim n
   obtain p
   obtain t
   and_left
@@ -5100,11 +4997,9 @@ steps:
     exists t
     assumption
   have h1 : forall d. (forall i. Dvd(d, i) -> exists j. exists w. (Dvd(d, j) /\ S(j) + w = i)) -> (Dvd(d, p) -> False)
-    all_elim (forall m. (exists k. S(m) + k = n) -> (forall d. (forall i. Dvd(d, i) -> exists j. exists w. (Dvd(d, j) /\ S(j) + w = i)) -> (Dvd(d, m) -> False))) p
-    imp_elim
+    elim (forall m. (exists k. S(m) + k = n) -> (forall d. (forall i. Dvd(d, i) -> exists j. exists w. (Dvd(d, j) /\ S(j) + w = i)) -> (Dvd(d, m) -> False))) p
   have h3 : Dvd(d, p) -> False
-    all_elim d
-    imp_elim
+    elim d
   imp_elim
 
 === bigo_n_quadratic
@@ -5376,7 +5271,7 @@ steps:
 
 === divides_of_difference
 source: a divisibility written as a difference is a divisibility: `e*wm + r = e*wp` gives `Dvd(e, r)`. THE SIGNED FORM IS WHAT THE REMAINDER STEP HANDS BACK and the plain form is what a caller needs, so this is the bridge and it is the one entry in the library that crosses it. THE MONOTONICITY IS CITED AND NOT RE-DERIVED: `e*wm + r = e*wp` gives `e*wm <= e*wp` with the witness `r`, `le_of_mul_le_mul_left` turns it into `wm <= wp` once `e` is a successor, and the witness `s` of that comparison is the quotient: `e*wp = e*wm + e*s`, so the hypothesis is `e*wm + r = e*wm + e*s` and `171_cancel_common_summand` at `e*wm` gives `r = e*s`. THE ZERO CASE IS THE SPLIT: at `e = 0` the hypothesis is `r = 0` and the quotient is `0`, which is why the entry splits on `e` rather than asking the caller for a successor. THE THREE SHAPES THE STEPS NEED ARE THE POINT: `le_of_mul_le_mul_left` wants the product comparison with the summand FIRST, `171` wants the common summand first on both sides, and `trans` is what joins the two equations without a rewrite, which is the expensive step here. Measured at 122 steps and 7 aux vars. WHAT THIS DOES NOT SAY: it does not give the quotient as a difference of the two witnesses, which is the witness the mathematics suggests and the surface cannot write.
-state: closed steps=122 aux_vars=7
+state: closed steps=113 aux_vars=7
 script 1
 goal: forall e. forall wm. forall r. forall wp. (e*wm + r = e*wp) -> Dvd(e,r)
 steps:
@@ -5409,10 +5304,7 @@ steps:
     trans
   have hr : r = S(e)*s
     cite 171_cancel_common_summand
-    all_elim (S(e)*wm)
-    all_elim r
-    all_elim (S(e)*s)
-    imp_elim
+    elim (S(e)*wm) r (S(e)*s)
   symmetry (r = S(e)*s)
   assumption
 
@@ -5431,7 +5323,7 @@ steps:
   identity
 === gcd_exists
 source: the greatest common divisor of two naturals exists whenever one of them is a successor: `(exists k. S(k) = a) \/ (exists k. S(k) = b)` gives `exists d. Gcd(d, a, b)`. THE PROOF IS STRONG INDUCTION ON THE FIRST NUMBER AND ONE TRANSFER: at `a = 0` the gcd is `b` itself, and at `a = S(a)` the division `b = qd*S(a) + rd` with `rd < S(a)` is cited, the strong hypothesis gives the gcd `dd` of the pair `(rd, S(a))`, and `dd` is carried across to `(S(a), b)` - it divides `S(a)` already, it divides `b` because `b = qd*S(a) + rd` and it divides both summands (`divides_of_mul_add`), and every common divisor `e` of `S(a)` and `b` divides `rd`, which puts it under the hypothesis's own bound `e <= dd`. THE REMAINDER STEP IS THE ALGEBRA AND NOT A CITATION: with `S(a) = e*u` and `b = e*v`, `e*(qd*u) + rd = qd*(e*u) + rd = b = e*v`, so `divides_of_difference` at `(e, qd*u, rd, v)` gives `e | rd`. Citing `common_divisor_remainder_step` and converting its signed conclusion instead measures 298 steps against these 268, on the same proof with everything else equal, so the entry is not spent here: the fact is the same one and the caller pays for the citation. NOTHING DESCENDS BY DIVISORS, so `no_descending_divisors` is not cited either - the descent is the division's own `rd < S(a)`, which the strong hypothesis reads as its bound. THE NAMES ARE FRESH BECAUSE THE STATEMENT'S ARE TAKEN: `qd`, `rd` and `dd` are not `q`, `r` and `d` because `euclidean_division` and the strong hypothesis bind those, and an instantiation at a name one of them binds is refused as a capture rather than renamed - the statement's own binders are `alpha` and `beta` for the same reason, since `euclidean_division` binds `a` and `b` and the dividend has to be written at the statement's second variable. THE CASE THAT IS NOT THERE: `a = b = 0` is excluded by the premise, and it has to be - every `e` divides zero, so no divisor is greatest there and `Gcd(d, 0, 0)` is false at every `d`. WHAT THIS DOES NOT SAY: it does not say the gcd is unique, which needs `nat_trichotomy` and is not in the library, and it does not name a function `gcd` - it says the relation `Gcd` is inhabited, which is what a reduced fraction needs before it can pick the divisor.
-state: closed steps=268 aux_vars=8
+state: closed steps=262 aux_vars=8
 script 1
 goal: forall alpha. forall beta. ((exists k. S(k) = alpha) \/ (exists k. S(k) = beta)) -> exists d. Gcd(d,alpha,beta)
 steps:
@@ -5453,9 +5345,7 @@ steps:
   intros
   and_right
   cite le_of_divides
-  all_elim e
-  all_elim k
-  imp_elim
+  elim e k
   cite euclidean_division
   all_elim beta
   all_elim alpha
@@ -5580,7 +5470,7 @@ steps:
 
 === divmod_unique_quotient
 source: the quotient in a division with remainder is unique: two `DivMod` facts about the same `a` and `k` have the same `q`. THE PROOF IS TRICHOTOMY AND ONE ARITHMETIC LEMMA, and the ordering is what makes it cheap: `trans` joins the two `a = q*k + r` equations at `a` in ONE step (it searches the frame for two equations meeting at a middle term, which a `rewrite` cannot do), `nat_trichotomy` gives `q1 = q2` as its FIRST disjunct so that branch closes by `assumption`, and each of the other two branches is the same argument: `obtain` the difference, flip it with `symmetry` BEFORE any `have` (the selectors read the newest hypothesis, so a `have` added early would move the one `symmetry` acts on), rewrite it into the `a` equation, cancel `q*k` with `cancel_common_sum`, and the remainder is then `k` plus a multiple of `k`, which the divisor equation turns into `0 = S(...)` and `no_confusion` spends. EVERY RESHAPING IS A `have` OF A POLYNOMIAL IDENTITY: `identity` closes each one, because it normalises sums and products of anything and never looks at the hypotheses - that is why the two branches need no distribution lemma. WHAT THIS DOES NOT SAY: nothing about existence (that is `euclidean_division`), and nothing about the remainder being unique, which is the same argument on the other coordinate.
-state: closed steps=345 aux_vars=8
+state: closed steps=309 aux_vars=8
 script 1
 goal: forall a. forall k. forall q1. forall r1. forall w1. forall q2. forall r2. forall w2. (DivMod(a, k, q1, r1, w1) -> (DivMod(a, k, q2, r2, w2) -> q1 = q2))
 steps:
@@ -5617,10 +5507,7 @@ steps:
   rewrite_in (S(q1) + dd)*k + r2 = q1*k + (k + (dd*k + r2))
   have hr : (r1 = k + (dd*k + r2))
     cite cancel_common_sum
-    all_elim (q1*k)
-    all_elim r1
-    all_elim (k + (dd*k + r2))
-    imp_elim
+    elim (q1*k) r1 (k + (dd*k + r2))
   have h3r : (S(r1) + w1 = k)
     assumption
   rewrite_in r1 = k + (dd*k + r2)
@@ -5632,10 +5519,7 @@ steps:
     identity
   have hz : (0 = S(dd*k + r2) + w1)
     cite cancel_common_sum
-    all_elim k
-    all_elim 0
-    all_elim (S(dd*k + r2) + w1)
-    imp_elim
+    elim k 0 (S(dd*k + r2) + w1)
   have f : False
     no_confusion
   false_elim
@@ -5651,10 +5535,7 @@ steps:
   rewrite_in (S(q2) + ee)*k + r1 = q2*k + (k + (ee*k + r1))
   have hr2 : (r2 = k + (ee*k + r1))
     cite cancel_common_sum
-    all_elim (q2*k)
-    all_elim r2
-    all_elim (k + (ee*k + r1))
-    imp_elim
+    elim (q2*k) r2 (k + (ee*k + r1))
   have h2rb : (S(r2) + w2 = k)
     assumption
   rewrite_in r2 = k + (ee*k + r1)
@@ -5666,10 +5547,7 @@ steps:
     identity
   have hzb : (0 = S(ee*k + r1) + w2)
     cite cancel_common_sum
-    all_elim k
-    all_elim 0
-    all_elim (S(ee*k + r1) + w2)
-    imp_elim
+    elim k 0 (S(ee*k + r1) + w2)
   have fb : False
     no_confusion
   false_elim
@@ -6000,7 +5878,7 @@ steps:
 
 === q_pos_eq_trans
 source: Cross-multiplied equality is transitive, and this is the one entry of the family that needs a denominator nonzero. From `a*d = c*b` and `c*f = e*d` multiply the first by `f` and the second by `b`: both sides meet at `(c*f)*b`, so `d*(a*f) = d*(e*b)`, and `eq_of_mul_eq_mul_left` cancels `d` because it is a successor. WITHOUT THE PREMISE THE STATEMENT IS FALSE, and `q_pos_eq_trans_needs_nonzero` is the refutation at `d = 0`. THE `have tail` IS NOT DECORATION: `imp_elim` refuses to chain an arrow into an arrow and says so, so the tail arrow is built as a `have` and spent once. THE COST IS FRAME PLUMBING AND NOT ALGEBRA, measured: the census of the 87 is `imp_intro=15, assume=15, imp_elim=14` for the eight `have`s against `subst_eq=17` for the two rewrites, `identity=12`, `cite=1` and `all_elim=3`. The chain alone, with the premise and the citation removed, is `q_pos_eq_trans_multiplied`'s 37 plus the two identities and the two `trans` joins, and it measures 61 - so the cancellation and its tail arrow cost the other 26, and there is no route under 60 for the plain statement.
-state: closed steps=87 aux_vars=6
+state: closed steps=78 aux_vars=6
 script 1
 goal: forall a. forall b. forall c. forall d. forall e. forall f. ((exists k. d = S(k)) -> ((a*d = c*b) -> ((c*f = e*d) -> (a*f = e*b))))
 steps:
@@ -6023,10 +5901,7 @@ steps:
     trans
   have tail : ((d*(a*f) = d*(e*b)) -> (a*f = e*b))
     cite eq_of_mul_eq_mul_left
-    all_elim d
-    all_elim (a*f)
-    all_elim (e*b)
-    imp_elim
+    elim d (a*f) (e*b)
   imp_elim
 
 === q_pos_eq_trans_multiplied
@@ -6502,7 +6377,7 @@ steps:
 
 === gf7_remainder_unique
 source: the remainder of a division by seven is unique, so the representative an operation returns is a function of the two inputs and not of the quotient chosen. Two divisions of the same `a` by 7 are `a = q*7 + r` with `S(r) + w = 7` and `a = qp*7 + rp` with `S(rp) + wp = 7`, and the proof compares the two quotients by `le_total`. On the side where `q + u = qp` the dividend equation becomes `q*7 + r = (q + u)*7 + rp`, which is `q*7 + r = q*7 + (u*7 + rp)` by distributivity, so `171_cancel_common_summand` gives `r = u*7 + rp`: at `u = 0` the remainders are equal, and at `u = S(u)` the remainder would be at least seven while `S(r) + w = 7` says it is at most six, which is the cancellation at 7 again followed by a successor against zero. The other side is the same argument with the two divisions exchanged. WHAT THIS DOES NOT SAY: it is modulus seven and not a general divisor, because the numeral 7 is what lets `S(u)*7` be read as `7 + u*7` without an induction on the quotient; a general `k` needs the same step with `k` a variable, which is a different proof. It says nothing about existence - that is `euclidean_division` - and nothing about the quotient, only the remainder.
-state: closed steps=460 aux_vars=13
+state: closed steps=442 aux_vars=13
 script 1
 goal: forall a. forall q. forall r. forall w. forall qp. forall rp. forall wp. ((a = q*7 + r) /\ (S(r) + w = 7)) -> ((a = qp*7 + rp) /\ (S(rp) + wp = 7)) -> (r = rp)
 steps:
@@ -6529,10 +6404,7 @@ steps:
     trans
   have h3 : (r = u*7 + rp)
     cite 171_cancel_common_summand
-    all_elim (q*7)
-    all_elim r
-    all_elim (u*7 + rp)
-    imp_elim
+    elim (q*7) r (u*7 + rp)
   have h4 : (u*7 + rp = rp)
     split u
     identity
@@ -6572,10 +6444,7 @@ steps:
     trans
   have h3 : (rp = u*7 + r)
     cite 171_cancel_common_summand
-    all_elim (qp*7)
-    all_elim rp
-    all_elim (u*7 + r)
-    imp_elim
+    elim (qp*7) rp (u*7 + r)
   have h4 : (u*7 + r = r)
     split u
     identity
@@ -7283,7 +7152,7 @@ steps:
 
 === pow_six_multiple_is_one
 source: a base whose sixth power is one has every sixth power one: `a^6 = 1` gives `a^(6*m) = 1`. Strong induction on `m`; the base is `a^0 = 1`, and the successor step writes `a^(6*S(m))` as `(a^(6*m)) * (a^6)` - the defining clause of the power, because `6*S(m)` is the numeral sum `6m+6` - and then spends the induction hypothesis and the hypothesis on the two factors. The two equations the step needs are `have` statements: `identity` proves the product equation and `subst` walks the two factors to one, and `trans` joins them at the product. THE THREE NUMBERS THE DEPTH FUEL WAS MEASURED AT, because the fuel is spent on the addition of a literal and not on a power: the sum `1^6 + 2^6 + 3^6 + 4^6 + 5^6 + 6^6` in one `identity` refuses at the first reduction with `the head reduction nests deeper than 512 steps`; folded two terms at a time with `have` and `subst`, `1^6 + 2^6 = 65` closes and `65 + 3^6 = 794` closes, and `794 + 4^6 = 4890` refuses with the same sentence. So two folds are possible and the wall arrives at the addend 4096. `gf7_fermat_sum_depth` pins the first of the three numbers as a row that must refuse. WHAT THIS DOES NOT SAY: it says nothing about an exponent that is not a multiple of six, which is `pow_six_plus_remainder`, and it does not produce `a^6 = 1` - the six `gf7_fermat_*` entries are where that hypothesis comes from, one numeral at a time.
-state: closed steps=60 aux_vars=7
+state: closed steps=54 aux_vars=7
 script 1
 goal: forall j. forall a. (a ^ 6 = 1) -> (a ^ (6 * j) = 1)
 steps:
@@ -7296,11 +7165,9 @@ steps:
     exists 0
     identity
   have ihx : forall a. (a ^ 6 = 1) -> (a ^ (6 * j) = 1)
-    all_elim j
-    imp_elim
+    elim j
   have hj : a ^ (6 * j) = 1
-    all_elim a
-    imp_elim
+    elim a
   have he : a ^ (6 * S(j)) = (a ^ (6 * j)) * (a ^ 6)
     identity
   have hm : (a ^ (6 * j)) * (a ^ 6) = 1
@@ -7311,7 +7178,7 @@ steps:
 
 === pow_six_plus_remainder
 source: the exponent splits at six: with `a^6 = 1`, `a^(6*m + r) = a^r` for every `m` and every `r`. `pow_add` splits the exponent into `6m` and `r`, `pow_six_multiple_is_one` turns the first factor into one, and one times `a^r` is `a^r`; `trans` joins the two equations at the product and no induction is needed here, because the induction is the lemma's. THIS IS THE GENERAL SHAPE THE SIX `gf7_fermat_*` CASES ARE INSTANCES OF: an exponent written `6m + r` costs what `r` costs, which is the statement a calculator prints steps for. WHAT THIS DOES NOT SAY: it does not sum over the elements. The surface has no fold and no list, so the termwise form is what is written and the product over the carrier that Fermat's little theorem needs is not expressible here - the same reason the analysis unit is not.
-state: closed steps=46 aux_vars=3
+state: closed steps=40 aux_vars=3
 script 1
 goal: forall j. forall r. forall a. (a ^ 6 = 1) -> (a ^ (6 * j + r) = a ^ r)
 steps:
@@ -7324,9 +7191,7 @@ steps:
     assumption
   cite pow_six_multiple_is_one
   have hj : a ^ (6 * j) = 1
-    all_elim j
-    all_elim a
-    imp_elim
+    elim j a
   have hm : (a ^ (6 * j)) * (a ^ r) = a ^ r
     subst a ^ (6 * j) = 1
     identity
@@ -7511,7 +7376,7 @@ steps:
 
 === gf2_remainder_unique
 source: the remainder of a division by two is unique, so the representative an operation returns is a function of the two inputs and not of the quotient chosen. Two divisions of the same `a` by 2 are `a = q*2 + r` with `S(r) + w = 2` and `a = qp*2 + rp` with `S(rp) + wp = 2`, and the proof compares the two quotients by `le_total`. On the side where `q + u = qp` the dividend equation becomes `q*2 + r = (q + u)*2 + rp`, which is `q*2 + r = q*2 + (u*2 + rp)` by distributivity, so `171_cancel_common_summand` gives `r = u*2 + rp`: at `u = 0` the remainders are equal, and at `u = S(u)` the remainder would be at least two while `S(r) + w = 2` says it is at most one, which is the cancellation at 2 again followed by a successor against zero. The other side is the same argument with the two divisions exchanged. THE SCRIPT IS `gf7_remainder_unique` WITH THE MODULUS WRITTEN 2 AND NOT 7, and it costs the same 460 kernel steps: what the argument needs is a numeral modulus that a successor multiple can be split at, not the size of the field. WHAT THIS DOES NOT SAY: it is modulus two and not a general divisor, for the same reason the mod 7 entry records - a general `k` needs an induction on the quotient. It says nothing about existence, which is `euclidean_division`.
-state: closed steps=460 aux_vars=13
+state: closed steps=442 aux_vars=13
 script 1
 goal: forall a. forall q. forall r. forall w. forall qp. forall rp. forall wp. ((a = q*2 + r) /\ (S(r) + w = 2)) -> ((a = qp*2 + rp) /\ (S(rp) + wp = 2)) -> (r = rp)
 steps:
@@ -7538,10 +7403,7 @@ steps:
     trans
   have h3 : (r = u*2 + rp)
     cite 171_cancel_common_summand
-    all_elim (q*2)
-    all_elim r
-    all_elim (u*2 + rp)
-    imp_elim
+    elim (q*2) r (u*2 + rp)
   have h4 : (u*2 + rp = rp)
     split u
     identity
@@ -7581,10 +7443,7 @@ steps:
     trans
   have h3 : (rp = u*2 + r)
     cite 171_cancel_common_summand
-    all_elim (qp*2)
-    all_elim rp
-    all_elim (u*2 + r)
-    imp_elim
+    elim (qp*2) rp (u*2 + r)
   have h4 : (u*2 + r = r)
     split u
     identity
@@ -8158,7 +8017,7 @@ steps:
 
 === pow_ge_one
 source: a power of something at least one is at least one: `1 <= b -> 1 <= b^e`, stated with its witness so the comparison is an equation. Induction on the exponent, and the two steps that make it work are `carry`, because the zero branch does not use the witness it was handed and `exists_elim` refuses a branch that does not assume the body, and the strong hypothesis at the predecessor with the witness `0`. The successor step is `b^S(k) = b^k * b = (1 + g)*(1 + f) = 1 + (g + f + g*f)`, which is why the witness is that sum. WHAT THIS DOES NOT SAY: it does not bound a power by anything except 1, and it needs its base to be at least 1 - at `b = 0` the statement is false for a positive exponent.
-state: closed steps=121 aux_vars=7
+state: closed steps=115 aux_vars=7
 script 1
 goal: forall e. forall b. (exists f. 1 + f = b) -> (exists g. 1 + g = b ^ e)
 steps:
@@ -8178,11 +8037,9 @@ steps:
     exists 0
     identity
   have ihk : forall b. (exists f. 1 + f = b) -> (exists g. 1 + g = b ^ e)
-    all_elim e
-    imp_elim
+    elim e
   have inst : exists g. 1 + g = b ^ e
-    all_elim b
-    imp_elim
+    elim b
   obtain g
   carry (1 + g = b ^ e)
   have hg : b ^ e = 1 + g
@@ -8212,7 +8069,7 @@ steps:
 
 === pow_add
 source: exponents add: `b^(x + y) = b^x * b^y`. Induction on `x`, and the successor step is the defining clause twice - `b^S(x+y) = b^(x+y) * b` on the left and `b^S(x) = b^x * b` on the right - after which the two sides differ only in the order of three factors. The strong hypothesis is used at the predecessor with the witness `0`. WHAT THIS DOES NOT SAY: the exponent has to be a natural written as a sum of two terms; nothing here multiplies two powers of different bases.
-state: closed steps=60 aux_vars=9
+state: closed steps=57 aux_vars=9
 script 1
 goal: forall x. forall y. forall b. b ^ (x + y) = (b ^ x) * (b ^ y)
 steps:
@@ -8225,8 +8082,7 @@ steps:
     exists 0
     identity
   have ih : forall y. forall b. b ^ (x + y) = (b ^ x) * (b ^ y)
-    all_elim x
-    imp_elim
+    elim x
   have inst : b ^ (x + y) = (b ^ x) * (b ^ y)
     all_elim y
     all_elim b
@@ -8236,7 +8092,7 @@ steps:
 
 === pow_ge_base
 source: a power of at least one, at a positive exponent, is at least the base: `b >= 1` and `d >= 1` give `b^d >= b`. This is the entry the separation between `^` and `<=` was blocking: before it, no entry in the library had a power and a comparison in the same statement. The step is `b^d = b^S(e) = b^e * b` with `b^e = 1 + g`, so the witness is `g*b` and `b + g*b = (1+g)*b`. It spends `pow_ge_one` for the `1 + g`, which is why that entry exists. Two rewrites of the same equation are needed and not one: `rewrite` replaces one occurrence per step and the left side has two `b`s. WHAT THIS DOES NOT SAY: it does not compare two different powers, and it says nothing at a zero exponent - `b^0 = 1` is not at least `b` unless `b = 1`.
-state: closed steps=107 aux_vars=2
+state: closed steps=101 aux_vars=2
 script 1
 goal: forall b. forall d. (exists f. 1 + f = b) -> (exists e. 1 + e = d) -> (exists t. b + t = b ^ d)
 steps:
@@ -8249,9 +8105,7 @@ steps:
   obtain f first
   cite pow_ge_one
   have inst : exists g. 1 + g = b ^ e
-    all_elim e
-    all_elim b
-    imp_elim
+    elim e b
   obtain g
   carry (1 + g = b ^ e)
   exists (g*b)
@@ -8454,7 +8308,7 @@ steps:
   no_confusion
 === circle_gap_norm
 source: the gap equation behind the circle: if the two coordinates are written as a base plus a gap, `p + k` and `r + j`, and the sum of their squares is the radius squared, then the two gaps are themselves a point of that circle - `k*k + j*j = n`. THE WORK IS ONE CANCELLATION AND NOT TWO SQUARES EXPANDED: two `have` by `identity` put each side of the hypothesis into `(common) + (the gap part)` and `(common)` shape, one `rewrite_in` each spends them, and the whole of the algebra is `cancel_common_summand_right` at the common summand. The two identities are the reason it is cheap: `(p+k)^2 + p^2` and `2*p*(p+k)` are the same polynomial up to the common `2*(p*p) + 2*(p*k)`, and the surface can say that with `identity` because it is an identity and not a hypothesis. WHAT THIS DOES NOT SAY: nothing about which of the two coordinates is larger, and nothing about the radius - `n` is free, so the same entry serves every radius and the radius is the caller's. It is the step that lets a signed statement reach the quadrant: a caller who has split each coordinate on its order substitutes the gap and is left with this premise.
-state: closed steps=40 aux_vars=5
+state: closed steps=31 aux_vars=5
 script 1
 goal: forall n. forall p. forall k. forall r. forall j. (p*p + (p+k)*(p+k) + r*r + (r+j)*(r+j) = n + 2*(p*(p+k)) + 2*(r*(r+j))) -> (k*k + j*j = n)
 steps:
@@ -8466,13 +8320,10 @@ steps:
     identity
   rewrite_in n + 2*(p*(p+k)) + 2*(r*(r+j)) = n + (2*(p*p) + 2*(p*k) + 2*(r*r) + 2*(r*j))
   cite cancel_common_summand_right
-  all_elim (k*k + j*j)
-  all_elim (2*(p*p) + 2*(p*k) + 2*(r*r) + 2*(r*j))
-  all_elim n
-  imp_elim
+  elim (k*k + j*j) (2*(p*p) + 2*(p*k) + 2*(r*r) + 2*(r*j)) n
 === circle_ring_one
 source: the points of the circle of radius one in the ring, which is the count the quadrant entry cannot state: `(p - q)^2 + (u - v)^2 = 1` has exactly four solutions, and they are written as four difference equations - `p = q + 1`, `q = p + 1`, `u = v + 1`, `v = u + 1` - because the surface has no minus sign and a signed coordinate is a difference of two naturals. THE STATEMENT IS NOT ABOUT THE PAIR (p,q): every pair with `p = q + 1` represents the same integer, so the entry counts the integers and not the spellings, which is why it is a disjunction over differences rather than over pairs. THE PROOF IS FOUR SIGN CASES AND NOT A TREE OVER THE RING: `le_total` splits each coordinate on which side is larger, `subst` writes the larger as the smaller plus a gap, `circle_gap_norm` says the two gaps are a point of the same circle, and `circle_radius_one` then enumerates the gaps. WHAT THE TWO SUBSTITUTIONS COST: `subst` moves the goal only, so the hypothesis is carried across by `rewrite_in` at each occurrence - three per variable, because `q` occurs twice in `q*q` and once in `2*(p*q)` - and the hypothesis is first re-stated by a `have ... assumption` so the rewrite lands on a copy rather than on the frame's original. WHAT THIS DOES NOT SAY: it says nothing about a circle of any other radius, and the arithmetic that reads `4` off the four disjuncts is a reader's count and not a step. Measured on 2808cd15: 834 kernel steps, 4 aux vars, 217 steps.
-state: closed steps=834 aux_vars=4
+state: closed steps=750 aux_vars=4
 script 1
 goal: forall p. forall q. forall u. forall v. (p*p + q*q + u*u + v*v = 1 + 2*(p*q) + 2*(u*v)) -> ((p = q + 1 /\ u = v) \/ ((q = p + 1 /\ u = v) \/ ((p = q /\ u = v + 1) \/ ((p = q /\ v = u + 1)))))
 steps:
@@ -8501,17 +8352,10 @@ steps:
   rewrite_in v = u + j
   have hd : (k*k + j*j = 1)
     cite circle_gap_norm
-    all_elim 1
-    all_elim p
-    all_elim k
-    all_elim u
-    all_elim j
-    imp_elim
+    elim 1 p k u j
   have hd2 : (((k = 1 /\ j = 0) \/ ((k = 0 /\ j = 1))))
     cite circle_radius_one
-    all_elim k
-    all_elim j
-    imp_elim
+    elim k j
   or_elim
   and_left
   and_right
@@ -8551,17 +8395,10 @@ steps:
   rewrite_in 2*((v+j)*v) = 2*(v*(v+j))
   have hd : (k*k + j*j = 1)
     cite circle_gap_norm
-    all_elim 1
-    all_elim p
-    all_elim k
-    all_elim v
-    all_elim j
-    imp_elim
+    elim 1 p k v j
   have hd2 : (((k = 1 /\ j = 0) \/ ((k = 0 /\ j = 1))))
     cite circle_radius_one
-    all_elim k
-    all_elim j
-    imp_elim
+    elim k j
   or_elim
   and_left
   and_right
@@ -8608,17 +8445,10 @@ steps:
   rewrite_in 2*((q+k)*q) = 2*(q*(q+k))
   have hd : (k*k + j*j = 1)
     cite circle_gap_norm
-    all_elim 1
-    all_elim q
-    all_elim k
-    all_elim u
-    all_elim j
-    imp_elim
+    elim 1 q k u j
   have hd2 : (((k = 1 /\ j = 0) \/ ((k = 0 /\ j = 1))))
     cite circle_radius_one
-    all_elim k
-    all_elim j
-    imp_elim
+    elim k j
   or_elim
   and_left
   and_right
@@ -8663,17 +8493,10 @@ steps:
   rewrite_in 2*((v+j)*v) = 2*(v*(v+j))
   have hd : (k*k + j*j = 1)
     cite circle_gap_norm
-    all_elim 1
-    all_elim q
-    all_elim k
-    all_elim v
-    all_elim j
-    imp_elim
+    elim 1 q k v j
   have hd2 : (((k = 1 /\ j = 0) \/ ((k = 0 /\ j = 1))))
     cite circle_radius_one
-    all_elim k
-    all_elim j
-    imp_elim
+    elim k j
   or_elim
   and_left
   and_right
@@ -8696,7 +8519,7 @@ steps:
 
 === circle_ring_three
 source: the points of the circle of radius three in the ring: `(p - q)^2 + (u - v)^2 = 9` has exactly four solutions, the two axes with their signs, and the entry states them as four difference equations because a signed coordinate is a difference here. It is `circle_ring_one` at 9: the four sign cases, the gap lemma at `n = 9`, and `circle_radius_three` for the gaps, and the four disjuncts are the two axes and their two directions. THE INERTNESS OF 3 IS STILL NOT A HYPOTHESIS: the enumeration `circle_radius_three` is what says the gaps are (3,0) or (0,3), so the entry spends the fact that 3 does not split rather than assuming it. WHAT THIS DOES NOT SAY: nothing about which primes split - the split table's rows are the `gaussian_split_*` entries - and nothing about the count in any ring with a unit other than 1 and -1. Measured on 2808cd15: 834 kernel steps, 4 aux vars, 217 steps.
-state: closed steps=834 aux_vars=4
+state: closed steps=750 aux_vars=4
 script 1
 goal: forall p. forall q. forall u. forall v. (p*p + q*q + u*u + v*v = 9 + 2*(p*q) + 2*(u*v)) -> ((p = q + 3 /\ u = v) \/ ((q = p + 3 /\ u = v) \/ ((p = q /\ u = v + 3) \/ ((p = q /\ v = u + 3)))))
 steps:
@@ -8725,17 +8548,10 @@ steps:
   rewrite_in v = u + j
   have hd : (k*k + j*j = 9)
     cite circle_gap_norm
-    all_elim 9
-    all_elim p
-    all_elim k
-    all_elim u
-    all_elim j
-    imp_elim
+    elim 9 p k u j
   have hd2 : (((k = 3 /\ j = 0) \/ ((k = 0 /\ j = 3))))
     cite circle_radius_three
-    all_elim k
-    all_elim j
-    imp_elim
+    elim k j
   or_elim
   and_left
   and_right
@@ -8775,17 +8591,10 @@ steps:
   rewrite_in 2*((v+j)*v) = 2*(v*(v+j))
   have hd : (k*k + j*j = 9)
     cite circle_gap_norm
-    all_elim 9
-    all_elim p
-    all_elim k
-    all_elim v
-    all_elim j
-    imp_elim
+    elim 9 p k v j
   have hd2 : (((k = 3 /\ j = 0) \/ ((k = 0 /\ j = 3))))
     cite circle_radius_three
-    all_elim k
-    all_elim j
-    imp_elim
+    elim k j
   or_elim
   and_left
   and_right
@@ -8832,17 +8641,10 @@ steps:
   rewrite_in 2*((q+k)*q) = 2*(q*(q+k))
   have hd : (k*k + j*j = 9)
     cite circle_gap_norm
-    all_elim 9
-    all_elim q
-    all_elim k
-    all_elim u
-    all_elim j
-    imp_elim
+    elim 9 q k u j
   have hd2 : (((k = 3 /\ j = 0) \/ ((k = 0 /\ j = 3))))
     cite circle_radius_three
-    all_elim k
-    all_elim j
-    imp_elim
+    elim k j
   or_elim
   and_left
   and_right
@@ -8887,17 +8689,10 @@ steps:
   rewrite_in 2*((v+j)*v) = 2*(v*(v+j))
   have hd : (k*k + j*j = 9)
     cite circle_gap_norm
-    all_elim 9
-    all_elim q
-    all_elim k
-    all_elim v
-    all_elim j
-    imp_elim
+    elim 9 q k v j
   have hd2 : (((k = 3 /\ j = 0) \/ ((k = 0 /\ j = 3))))
     cite circle_radius_three
-    all_elim k
-    all_elim j
-    imp_elim
+    elim k j
   or_elim
   and_left
   and_right
@@ -8920,7 +8715,7 @@ steps:
 
 === circle_ring_five
 source: the points of the circle of radius five in the ring, and this is the entry where the count is twelve: `(p - q)^2 + (u - v)^2 = 25` has four points in the quadrant - the two axes and (3,4), (4,3) - and each interior point carries four sign variants while each axis point carries two, so the ring has 2*2 + 4*2 = 12. THE DISJUNCTION IS THE COUNT: twelve difference equations, four from each interior point and two from each axis point, and the four sign cases each contribute the ones their own orientation can produce - case `q = p + k, v = u + j` reaches `q = p + 5`, `q = p + 3` with `v = u + 4`, `q = p + 4` with `v = u + 3` and `p = q` with `v = u + 5`, and the other three cases reach the rest. THE FIVE IS THE SPLIT PRIME AND THE ENTRY DOES NOT CITE IT: `gaussian_split_factor_5` states `2*2 + 1*1 = 5`, the factor of the radius, and the points here are the radius 25's; the step between them is the norm's multiplicativity and the enumeration is cheaper. WHAT THIS DOES NOT SAY: nothing about r = 25 - the quadrant entry at 625 refuses at the kernel's head-reduction limit and this one inherits that wall, so the ring count 20 that the divisor formula gives for 625 is not proved in this tree. Measured on 2808cd15: 1262 kernel steps, 4 aux vars, 365 steps.
-state: closed steps=1262 aux_vars=4
+state: closed steps=1178 aux_vars=4
 script 1
 goal: forall p. forall q. forall u. forall v. (p*p + q*q + u*u + v*v = 25 + 2*(p*q) + 2*(u*v)) -> ((p = q + 5 /\ u = v) \/ ((q = p + 5 /\ u = v) \/ ((p = q + 3 /\ u = v + 4) \/ ((p = q + 3 /\ v = u + 4) \/ ((q = p + 3 /\ u = v + 4) \/ ((q = p + 3 /\ v = u + 4) \/ ((p = q + 4 /\ u = v + 3) \/ ((p = q + 4 /\ v = u + 3) \/ ((q = p + 4 /\ u = v + 3) \/ ((q = p + 4 /\ v = u + 3) \/ ((p = q /\ u = v + 5) \/ ((p = q /\ v = u + 5)))))))))))))
 steps:
@@ -8949,17 +8744,10 @@ steps:
   rewrite_in v = u + j
   have hd : (k*k + j*j = 25)
     cite circle_gap_norm
-    all_elim 25
-    all_elim p
-    all_elim k
-    all_elim u
-    all_elim j
-    imp_elim
+    elim 25 p k u j
   have hd2 : (((k = 5 /\ j = 0) \/ ((k = 3 /\ j = 4) \/ ((k = 4 /\ j = 3) \/ ((k = 0 /\ j = 5))))))
     cite circle_radius_five
-    all_elim k
-    all_elim j
-    imp_elim
+    elim k j
   or_elim
   and_left
   and_right
@@ -9039,17 +8827,10 @@ steps:
   rewrite_in 2*((v+j)*v) = 2*(v*(v+j))
   have hd : (k*k + j*j = 25)
     cite circle_gap_norm
-    all_elim 25
-    all_elim p
-    all_elim k
-    all_elim v
-    all_elim j
-    imp_elim
+    elim 25 p k v j
   have hd2 : (((k = 5 /\ j = 0) \/ ((k = 3 /\ j = 4) \/ ((k = 4 /\ j = 3) \/ ((k = 0 /\ j = 5))))))
     cite circle_radius_five
-    all_elim k
-    all_elim j
-    imp_elim
+    elim k j
   or_elim
   and_left
   and_right
@@ -9134,17 +8915,10 @@ steps:
   rewrite_in 2*((q+k)*q) = 2*(q*(q+k))
   have hd : (k*k + j*j = 25)
     cite circle_gap_norm
-    all_elim 25
-    all_elim q
-    all_elim k
-    all_elim u
-    all_elim j
-    imp_elim
+    elim 25 q k u j
   have hd2 : (((k = 5 /\ j = 0) \/ ((k = 3 /\ j = 4) \/ ((k = 4 /\ j = 3) \/ ((k = 0 /\ j = 5))))))
     cite circle_radius_five
-    all_elim k
-    all_elim j
-    imp_elim
+    elim k j
   or_elim
   and_left
   and_right
@@ -9225,17 +8999,10 @@ steps:
   rewrite_in 2*((v+j)*v) = 2*(v*(v+j))
   have hd : (k*k + j*j = 25)
     cite circle_gap_norm
-    all_elim 25
-    all_elim q
-    all_elim k
-    all_elim v
-    all_elim j
-    imp_elim
+    elim 25 q k v j
   have hd2 : (((k = 5 /\ j = 0) \/ ((k = 3 /\ j = 4) \/ ((k = 4 /\ j = 3) \/ ((k = 0 /\ j = 5))))))
     cite circle_radius_five
-    all_elim k
-    all_elim j
-    imp_elim
+    elim k j
   or_elim
   and_left
   and_right
@@ -9495,7 +9262,7 @@ steps:
 
 === divmod_remainder_unique
 source: division with remainder by any modulus has one remainder: two divisions of the same `a` by the same `k` agree on `r`, with `k` a VARIABLE and not a numeral. This is `gf7_remainder_unique` with the modulus written as a name, and the argument survives because nothing in it ever reads the modulus as a numeral: the step that needed seven to be a numeral there - `S(u)*k = k + u*k` - is a polynomial identity at any `k`, and the two cancellations are at the common summand `q*k` and at `k`. NO INDUCTION ON THE QUOTIENT IS NEEDED and no positivity hypothesis is carried: at `k = 0` the premise `S(r) + w = 0` is a successor against zero, so the statement holds there for the wrong reason and the proof does not care. WHAT THIS DOES NOT SAY: it says nothing about existence - `euclidean_division` is the existence half, stated for a successor divisor - and it does not identify the quotient, only the remainder.
-state: closed steps=461 aux_vars=14
+state: closed steps=443 aux_vars=14
 script 1
 goal: forall a. forall k. forall q. forall r. forall w. forall qp. forall rp. forall wp. ((a = q*k + r) /\ (S(r) + w = k)) -> ((a = qp*k + rp) /\ (S(rp) + wp = k)) -> (r = rp)
 steps:
@@ -9522,10 +9289,7 @@ steps:
     trans
   have h3 : (r = u*k + rp)
     cite 171_cancel_common_summand
-    all_elim (q*k)
-    all_elim r
-    all_elim (u*k + rp)
-    imp_elim
+    elim (q*k) r (u*k + rp)
   have h4 : (u*k + rp = rp)
     split u
     identity
@@ -9565,10 +9329,7 @@ steps:
     trans
   have h3 : (rp = u*k + r)
     cite 171_cancel_common_summand
-    all_elim (qp*k)
-    all_elim rp
-    all_elim (u*k + r)
-    imp_elim
+    elim (qp*k) rp (u*k + r)
   have h4 : (u*k + r = r)
     split u
     identity
@@ -10707,7 +10468,7 @@ steps:
 
 === divides_of_remainder
 source: a divisor of `S(dd)*bb` divides the remainder times `bb`, when `S(dd)` is `qq*S(zz) + S(rr)`: `S(zz)` divides `S(rr)*bb`. THE EQUATION IS THE PRODUCT OF THE DIVISION BY `bb`: `(qq*S(zz) + S(rr))*bb = S(zz)*(qq*bb) + S(rr)*bb`, and `S(dd)*bb` is the witness product of the hypothesis, so `divides_of_difference` at `(S(zz), qq*bb, S(rr)*bb, w)` gives the conclusion. THE `subst` IS THE STEP THAT MAKES THE EQUATION: `rewrite` reaches one occurrence per side and its polynomial fallback rewrites the product backwards, which was measured as a refusal before `subst` replaced it. Measured at 43 kernel steps and 5 aux vars on 7ef8b3de.
-state: closed steps=43 aux_vars=5
+state: closed steps=31 aux_vars=5
 script 1
 goal: forall zz. forall dd. forall qq. forall rr. forall bb. (S(dd) = qq*S(zz) + S(rr)) -> Dvd(S(zz), S(dd)*bb) -> Dvd(S(zz), S(rr)*bb)
 steps:
@@ -10719,15 +10480,11 @@ steps:
   have h2 : S(zz)*(qq*bb) + S(rr)*bb = S(zz)*w
     trans
   cite divides_of_difference
-  all_elim S(zz)
-  all_elim (qq*bb)
-  all_elim (S(rr)*bb)
-  all_elim w
-  imp_elim
+  elim S(zz) (qq*bb) (S(rr)*bb) w
 
 === divides_of_remainder_p
 source: the same step with the divisor as the dividend: if `S(zz)` is `qq*S(dd) + S(rr)` and `S(zz)` divides `S(dd)*bb`, then `S(zz)` divides `S(rr)*bb`. THE MULTIPLICATION IS BY `bb` AND NOT BY `S(bb)`: `S(zz)*bb = qq*(S(dd)*bb) + S(rr)*bb`, so the middle term is the hypothesis's own product and one substitution opens it. The three equations are joined by `trans` and the last one is turned round by `symmetry` because `divides_of_difference` wants the product on the right. Measured at 109 kernel steps and 5 aux vars on 7ef8b3de.
-state: closed steps=109 aux_vars=5
+state: closed steps=97 aux_vars=5
 script 1
 goal: forall zz. forall dd. forall qq. forall rr. forall bb. (S(zz) = qq*S(dd) + S(rr)) -> Dvd(S(zz), S(dd)*bb) -> Dvd(S(zz), S(rr)*bb)
 steps:
@@ -10750,11 +10507,7 @@ steps:
     symmetry
     assumption
   cite divides_of_difference
-  all_elim S(zz)
-  all_elim (qq*w)
-  all_elim (S(rr)*bb)
-  all_elim bb
-  imp_elim
+  elim S(zz) (qq*w) (S(rr)*bb) bb
 
 === divides_of_one_factor
 source: a factor of one contributes nothing: `S(dd) = 1` and `S(zz)` divides `S(dd)*bb` give `S(zz)` divides `bb`. THE CHAIN IS THREE EQUATIONS AND NOT A REWRITE: the witness equation `S(zz)*w = S(dd)*bb` is the first, `S(dd)*bb = 1*bb` is the second by substitution, and `1*bb = bb` is the third, so two `trans` steps carry the witness to `S(zz)*w = bb` and `exists w` spends it. THE `subst` IS INSIDE THE `have`: the outer goal does not mention `S(dd)`, so a top-level `subst` refuses with "the equation does not occur in the goal". Measured at 32 kernel steps and 3 aux vars on 7ef8b3de.
@@ -10995,7 +10748,7 @@ steps:
 
 === three_square_remainder_two
 source: a multiple of three is never two more than a multiple of three: `3*a = 3*b + 2` has no solution. THE PROOF IS TRICHOTOMY AND ONE CANCELLATION, and the order of the three branches is what makes it cheap: `nat_trichotomy` gives `a = b` first, and there the equation is already two sides sharing `3*b`, so one `have` of `3*b + 0 = 3*b + 2` and `cancel_common_sum` at `3*b` leave `0 = 2`, which `no_confusion` refuses. The two strict branches are the same argument one step out: `b = S(a) + d` turns the right side into `3*a + (3 + 3*d) + 2` and `a = S(b) + d` turns the left into `3*b + (3 + 3*d)`, and each is cancelled at `3*b` or `3*a` before the residual equation - `0 = 3 + 3*d + 2` in one case and `3 + 3*d = 2` in the other - is refused by the same eliminator, which peels the successor chain until the two sides separate. THE REWRITE THAT MAKES THE STRICT BRANCHES WORK IS `symmetry` BEFORE `rewrite_in`: `rewrite_in` reads the frame newest first and spends the first hypothesis that carries the equation's left side as a subterm, so the flipped equation has to be in the frame and the hypothesis to be rewritten has to be re-assumed after it - the `have h0 : (3*a = 3*b + 2)` with `assumption` is that re-assumption and not a restatement. WHAT THIS DOES NOT SAY: nothing about division - the statement is arithmetic over the naturals and names no quotient, so it is the arithmetic every residue argument needs and not a decision procedure for one.
-state: closed steps=166 aux_vars=2
+state: closed steps=139 aux_vars=2
 script 1
 goal: forall a. forall b. (3*a = 3*b + 2) -> False
 steps:
@@ -11009,10 +10762,7 @@ steps:
     identity
   have hz : (0 = 2)
     cite cancel_common_sum
-    all_elim (3*b)
-    all_elim 0
-    all_elim 2
-    imp_elim
+    elim (3*b) 0 2
   no_confusion
   or_elim
   obtain d
@@ -11024,10 +10774,7 @@ steps:
     identity
   have hz : (0 = 3 + 3*d + 2)
     cite cancel_common_sum
-    all_elim (3*a)
-    all_elim 0
-    all_elim (3 + 3*d + 2)
-    imp_elim
+    elim (3*a) 0 (3 + 3*d + 2)
   no_confusion
   obtain d
   symmetry (S(b) + d = a)
@@ -11038,15 +10785,12 @@ steps:
     identity
   have hz : (3 + 3*d = 2)
     cite cancel_common_sum
-    all_elim (3*b)
-    all_elim (3 + 3*d)
-    all_elim 2
-    imp_elim
+    elim (3*b) (3 + 3*d) 2
   no_confusion
 
 === three_square_remainder_one
 source: a multiple of three plus one is never two more than a multiple of three: `3*a + 1 = 3*b + 2` has no solution. THE SAME THREE BRANCHES AS `three_square_remainder_two` AND THE SAME CANCELLATION, at the residual `1 = 2`, `1 = 3 + 3*d + 2` and `3 + 3*d + 1 = 2`. THE ONE PLACE THE GROUPING MATTERS: in the branch where the second multiple is the larger one, the reshaped hypothesis has to be written `3*b + (3 + 3*d + 1)` and not `3*b + (3 + 3*d) + 1`, because `cancel_common_sum` is cited at `3*b` and its premise is matched against the hypothesis as a term - the two spellings are the same number and are not the same term, and the wider one refuses. WHAT THIS DOES NOT SAY: nothing about a remainder of one meeting a remainder of one, which is the case `3*a + 1 = 3*b + 1` and is true; this entry is the collision of the residues one and two.
-state: closed steps=167 aux_vars=2
+state: closed steps=140 aux_vars=2
 script 1
 goal: forall a. forall b. (3*a + 1 = 3*b + 2) -> False
 steps:
@@ -11060,10 +10804,7 @@ steps:
     identity
   have hz : (1 = 2)
     cite cancel_common_sum
-    all_elim (3*b)
-    all_elim 1
-    all_elim 2
-    imp_elim
+    elim (3*b) 1 2
   no_confusion
   or_elim
   obtain d
@@ -11075,10 +10816,7 @@ steps:
     identity
   have hz : (1 = 3 + 3*d + 2)
     cite cancel_common_sum
-    all_elim (3*a)
-    all_elim 1
-    all_elim (3 + 3*d + 2)
-    imp_elim
+    elim (3*a) 1 (3 + 3*d + 2)
   no_confusion
   obtain d
   symmetry (S(b) + d = a)
@@ -11089,15 +10827,12 @@ steps:
     identity
   have hz : (3 + 3*d + 1 = 2)
     cite cancel_common_sum
-    all_elim (3*b)
-    all_elim (3 + 3*d + 1)
-    all_elim 2
-    imp_elim
+    elim (3*b) (3 + 3*d + 1) 2
   no_confusion
 
 === eisenstein_form_avoids_two_mod_three
 source: no pair of naturals solves `x*x + 3*(y*y) = 3*q + 2`, which is the form `x*x + 3*y*y` never taking a value that is two mod three. THE DIVISION IS `euclidean_division` AT THE DIVISOR THREE AND IT IS USED FOR THE RESIDUE, NOT FOR THE QUOTIENT: `x = qq*3 + r` with `S(r) + w = 3`, and the four constructor cases of `r` are the four residues. THE CASES ARE `split r` AND NOT `cases r`: `r` came out of an existential, so it is free in the goal, and `cases` on a free variable generalises the whole frame into one implication chain - measured, the second branch of `cases r` here starts from an empty frame and has to re-introduce every hypothesis by hand. `split r` keeps the frame and is the word this entry needs; the third split is the residue three and it is not a residue at all, because `S(S(S(S(r)))) + w = 3` is a successor against three and `norm` followed by `no_confusion` refuses it. EACH RESIDUE IS ONE `have` OF A POLYNOMIAL IDENTITY AND ONE CITATION: at the residue zero the square is `3*(3*qq*qq) + 0`, at one it is `3*(3*qq*qq + 2*qq) + 1`, at two it is `3*(3*qq*qq + 4*qq + 1) + 1`, and the two collisions with the equation's `3*q + 2` are `three_square_remainder_two` and `three_square_remainder_one`. The `have h3` in each branch is the transport from `(qq*3 + r)*(qq*3 + r)` to the factored multiple, and `identity` closes it because it normalises both sides of the goal against the frame's equation rather than only against itself. WHAT THIS DOES NOT SAY: it does not name the residue as a function of `x` - the tree has no mod - and it says nothing about the plus-basis form `x*x + x*y + y*y`, which is a different statement about the same ring.
-state: closed steps=239 aux_vars=12
+state: closed steps=221 aux_vars=12
 script 1
 goal: forall x. forall y. forall q. (x*x + 3*(y*y) = 3*q + 2) -> False
 steps:
@@ -11114,31 +10849,25 @@ steps:
   have h3 : (3*(3*qq*qq + y*y) = 3*q + 2)
     identity
   cite three_square_remainder_two
-  all_elim (3*qq*qq + y*y)
-  all_elim q
-  imp_elim
+  elim (3*qq*qq + y*y) q
   split r
   rewrite_in x = qq*S(2) + S(0)
   have h3 : (3*(3*qq*qq + 2*qq + y*y) + 1 = 3*q + 2)
     identity
   cite three_square_remainder_one
-  all_elim (3*qq*qq + 2*qq + y*y)
-  all_elim q
-  imp_elim
+  elim (3*qq*qq + 2*qq + y*y) q
   split r
   rewrite_in x = qq*S(2) + S(S(0))
   have h3 : (3*(3*qq*qq + 4*qq + 1 + y*y) + 1 = 3*q + 2)
     identity
   cite three_square_remainder_one
-  all_elim (3*qq*qq + 4*qq + 1 + y*y)
-  all_elim q
-  imp_elim
+  elim (3*qq*qq + 4*qq + 1 + y*y) q
   norm
   no_confusion
 
 === eisenstein_two_mod_three_unsplit
 source: the theorem this group exists for: a prime that is two mod three is not of the form `x*x + 3*(y*y)`. The primality is carried and not spent - the statement is true of every number that is two mod three, and the hypothesis is written because the sentence a reader wants is the one about primes; a script that dropped `PrimeNat(p)` would prove the stronger statement and say the same thing about the prime. THE LINK IS ONE `trans`: `x*x + 3*(y*y) = p` and `p = 3*q + 2` meet at `p`, so the equation the citation needs is one step and not a rewrite. WHAT THIS DOES NOT SAY: it is the negative half of the hexagonal splitting law and not the law. The positive half - `p = 1 mod 3` gives a solution - is not here, is not `eisenstein_seven_splits` (one constant, not a family), and needs the cube root of unity modulo `p` and the Euclidean division in `Z[w]` that the tree does not yet have.
-state: closed steps=30 aux_vars=4
+state: closed steps=21 aux_vars=4
 script 1
 goal: forall p. PrimeNat(p) -> forall q. (p = 3*q + 2) -> forall x. forall y. (x*x + 3*(y*y) = p) -> False
 steps:
@@ -11146,10 +10875,7 @@ steps:
   have h : (x*x + 3*(y*y) = 3*q + 2)
     trans
   cite eisenstein_form_avoids_two_mod_three
-  all_elim x
-  all_elim y
-  all_elim q
-  imp_elim
+  elim x y q
 
 === eisenstein_plus_form_rotation
 source: the plus-basis form `Q(x,y) = x*x + x*y + y*y` does not change under the sixty-degree rotation `(x,y) -> (x, -x-y)`, written with the negative coordinate absorbed: `Q(x, -x-y) = x*x - x*(x+y) + (x+y)*(x+y) = (x+y)*(x+y) - x*y`, which is the right side here. THE ABSORPTION IS THE POINT: the surface has no negative term, so the move cannot be stated as a substitution - `-x-y` is not a term and a square of a difference is refused - and what is written instead is the identity the substitution would produce. THE OTHER MOVE IS NOT AN ENTRY: `(x,y) -> (y,x)` is `x*x + x*y + y*y = y*y + y*x + x*x`, which is commutativity and closes at the same three steps, so a caller has it by `identity` and a row for it would be a row measuring nothing. WHAT THIS DOES NOT SAY: it says nothing about the two moves generating the six units, and nothing about what a caller wants them for - the pair of them is how a second coordinate is made even, and that argument is written on `eisenstein_plus_form_bridge` rather than here.
@@ -11174,7 +10900,7 @@ steps:
   identity
 
 === gcd_step
-state: closed steps=186 aux_vars=6
+state: closed steps=174 aux_vars=6
 script 1
 goal: forall d. forall a. forall b. forall qd. forall r. Gcd(d,a,b) -> (b = qd*a + r) -> Gcd(d,r,a)
 steps:
@@ -11196,11 +10922,7 @@ steps:
     rewrite a = d*u
     identity
   cite divides_of_difference
-  all_elim d
-  all_elim (qd*u)
-  all_elim r
-  all_elim v
-  imp_elim
+  elim d (qd*u) r v
   assumption
   intro e
   intro hpre
@@ -11415,7 +11137,7 @@ steps:
   false_elim
 
 === bezout_nat
-state: closed steps=456 aux_vars=4
+state: closed steps=438 aux_vars=4
 script 1
 goal: forall a. forall d. forall b. Gcd(d,a,b) -> (exists k. S(k) = a) -> (exists k. S(k) = b) -> exists x. exists y. ((a*x + d = b*y) \/ (b*x + d = a*y))
 steps:
@@ -11492,16 +11214,11 @@ steps:
       identity
     have hz : (0 = w + w2)
       cite cancel_common_sum
-      all_elim a
-      all_elim 0
-      all_elim (w + w2)
-      imp_elim
+      elim a 0 (w + w2)
     have hc : (w = 0 /\ w2 = 0)
       symmetry (0 = w + w2)
       cite sum_two_zero
-      all_elim w
-      all_elim w2
-      imp_elim
+      elim w w2
     and_left (w = 0 /\ w2 = 0)
     subst w = 0
     identity
@@ -11526,8 +11243,7 @@ steps:
       imp_elim
     imp_elim
   have hIH : (forall d. forall b. Gcd(d,rd,b) -> (exists k. S(k) = rd) -> (exists k. S(k) = b) -> (exists x. exists y. ((rd*x + d = b*y) \/ (b*x + d = rd*y))))
-    all_elim (forall m. (exists k. S(m) + k = a) -> (forall d. forall b. Gcd(d,m,b) -> (exists k. S(k) = m) -> (exists k. S(k) = b) -> (exists x. exists y. ((m*x + d = b*y) \/ (b*x + d = m*y))))) rd
-    imp_elim
+    elim (forall m. (exists k. S(m) + k = a) -> (forall d. forall b. Gcd(d,m,b) -> (exists k. S(k) = m) -> (exists k. S(k) = b) -> (exists x. exists y. ((m*x + d = b*y) \/ (b*x + d = m*y))))) rd
   all_elim d
   all_elim a
   have h2 : ((exists k. S(k) = rd) -> ((exists k. S(k) = a) -> (exists x. exists y. ((rd*x + d = a*y) \/ (a*x + d = rd*y)))))

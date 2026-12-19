@@ -110,13 +110,13 @@ shoelace_quadrilateral_splits	script	shoelace_quadrilateral_splits	9	closed		the
 shoelace_pentagon_splits	script	shoelace_pentagon_splits	11	closed		the shoelace sum of a pentagon is the sum of the doubled areas of the three triangles a fan from one vertex cuts it into
 parallelogram_law	script	parallelogram_law	5	closed		the parallelogram law: the squares of the two diagonals add to twice the squares of the two sides, with |u-v|^2 expanded because the grammar has no difference inside a term
 parallelogram_bound	script	parallelogram_bound	14	closed		the parallelogram bound with the witness spelled out: 3*(a*a+b*b) <= 3*(a*a)+3*(a*b) from `b + j = a`, carried by `rewrite_in` on an equation hypothesis
-circle_gap_norm	script	circle_gap_norm	40	closed		the gap equation of the circle: coordinates written as a base plus a gap leave the two gaps on the same circle, one cancellation at the common summand
+circle_gap_norm	script	circle_gap_norm	31	closed		the gap equation of the circle: coordinates written as a base plus a gap leave the two gaps on the same circle, one cancellation at the common summand
 circle_parametrisation	script	circle_parametrisation	2	closed		the rational point on the unit circle satisfies the circle equation, with (1 - t*t)^2 expanded because the grammar has no subtraction inside a term
 circle_radius_one	script	circle_radius_one	109	closed		the circle of radius one over the naturals: a*a + b*b = 1 has exactly (1,0) and (0,1), nine leaves of split and no bound lemma
 circle_radius_three	script	circle_radius_three	389	closed		the circle of radius three over the naturals: a*a + b*b = 9 has exactly (3,0) and (0,3), nothing off the axes, twenty-five leaves
-circle_ring_one	script	circle_ring_one	834	closed		the circle of radius one in the ring: (p-q)^2 + (u-v)^2 = 1 has exactly four solutions, stated as four difference equations, four sign cases and no minus sign
-circle_ring_three	script	circle_ring_three	834	closed		the circle of radius three in the ring: (p-q)^2 + (u-v)^2 = 9 has exactly four solutions, the two axes with their signs
-circle_ring_five	script	circle_ring_five	1262	closed		the circle of radius five in the ring: (p-q)^2 + (u-v)^2 = 25 has exactly twelve solutions, four sign variants at each interior point and two at each axis point
+circle_ring_one	script	circle_ring_one	750	closed		the circle of radius one in the ring: (p-q)^2 + (u-v)^2 = 1 has exactly four solutions, stated as four difference equations, four sign cases and no minus sign
+circle_ring_three	script	circle_ring_three	750	closed		the circle of radius three in the ring: (p-q)^2 + (u-v)^2 = 9 has exactly four solutions, the two axes with their signs
+circle_ring_five	script	circle_ring_five	1178	closed		the circle of radius five in the ring: (p-q)^2 + (u-v)^2 = 25 has exactly twelve solutions, four sign variants at each interior point and two at each axis point
 circle_radius_five	script	circle_radius_five	892	closed		the circle of radius five over the naturals: a*a + b*b = 25 has exactly (5,0), (3,4), (4,3) and (0,5), forty-nine leaves
 sine_addition_parametrised	script	sine_addition_parametrised	3	closed		the sine addition law cleared of denominators: the numerator of s1*c2 + c1*s2 factors as 2*(t1 + t2)*(1 - t1*t2)
 divmod_sandwich_lower	script	divmod_sandwich_lower	22	closed		the lower half of the sandwich: q*(k+1) + r = a from a = q*(k+1) + r, which is q*(k+1) <= a with r as the witness
@@ -161,8 +161,8 @@ refute_one_le_zero	script	refute_one_le_zero	9	closed		1 <= 0 is false, so <= do
 add_monotone	script	add_monotone	26	closed		adding a term to both sides keeps <=, the same witness
 mul_monotone	script	mul_monotone	26	closed		multiplying both sides keeps <=, the witness times the factor
 le_total	script	le_total	86	closed		every two naturals are comparable, by a split on the left one and on its witness
-le_of_mul_le_mul_left	script	le_of_mul_le_mul_left	161	closed		multiplication by a positive factor cancels under <=, through le_total and 171
-eq_of_mul_eq_mul_left	script	eq_of_mul_eq_mul_left	182	closed		multiplication by a positive factor cancels under =, citing le_of_mul_le_mul_left and splitting the witness
+le_of_mul_le_mul_left	script	le_of_mul_le_mul_left	152	closed		multiplication by a positive factor cancels under <=, through le_total and 171
+eq_of_mul_eq_mul_left	script	eq_of_mul_eq_mul_left	173	closed		multiplication by a positive factor cancels under =, citing le_of_mul_le_mul_left and splitting the witness
 pythagoras	script	pythagoras	32	closed		the right angle as a dot product: the premise spent on both sides, `identity` closes
 four_norm	script	four_norm	3	closed		4*N(x,y) = (2x-y)^2 + 3*y^2, by `identity`
 sharp_bound_attained	script	sharp_bound_attained	1	closed		the sharp constant attained at the corner point: 3*(1+2) = 3*3
@@ -184,7 +184,7 @@ strassen_c22	script	strassen_c22	9	closed		the (2,2) entry of Strassen's product
 clifford_polarization	script	clifford_polarization	5	closed		the polarization identity for Q(x, y) = x*x + x*y + y*y: 2*B(u, v) = Q(u + v) - Q(u) - Q(v)
 eisenstein_norm_multiplicative	script	eisenstein_norm_multiplicative	5	closed		the Eisenstein norm a*a - a*b + b*b is multiplicative: N(a,b)*N(c,d) is N of the product, with the product's coordinates expanded because each is a difference
 eisenstein_divmod_instance	script	eisenstein_divmod_instance	10	closed		one division with remainder in Z[w] at the divisor 2: the point 3 + 2*w, the corner 1 + w, the remainder 1, and 3*N(remainder) <= N(divisor)
-eisenstein_divmod_natural	script	eisenstein_divmod_natural	773	closed		sharp division by a natural in Z[w]: alpha = M*q + r with 3*N(r) <= M*M, the five covering branches, and the covering called at box side S(Dp) because the modulus is S(Dp)
+eisenstein_divmod_natural	script	eisenstein_divmod_natural	755	closed		sharp division by a natural in Z[w]: alpha = M*q + r with 3*N(r) <= M*M, the five covering branches, and the covering called at box side S(Dp) because the modulus is S(Dp)
 eisenstein_seven_splits	script	eisenstein_seven_splits	5	closed		7 splits in Z[w]: 7 = (3 + w)*(2 - w) with the two factors conjugate, the product's coordinates 7 and 0, and the two norms equal at 7
 eisenstein_distributivity	script	eisenstein_distributivity	9	closed		the multiplication distributes over addition, with (a + c) and (b + d) kept factored: the reason this is statable where associativity is not
 sub_shift	script	sub_shift	4	closed		a pair is its integer up to a common shift: a - b = (a + s) - (b + s)
@@ -249,7 +249,7 @@ nine_fourths_bound_instance_3x3	script	nine_fourths_bound_instance_3x3	2	closed	
 177_over_half_divisibility	script	177_over_half_divisibility	234	closed		the over-half divisibility
 178_no_fixed_point_of_succ	script	178_no_fixed_point_of_succ	181	closed		the k = S(k) branch refuted
 179_over_half_sheet	script	179_over_half_sheet	72	closed		the over-half sheet in the sheets shape
-180_rounding_both_halves	script	180_rounding_both_halves	85	closed		the two halves joined
+180_rounding_both_halves	script	180_rounding_both_halves	64	closed		the two halves joined
 181_rounding_pair_swap	script	181_rounding_pair_swap	78	closed		the pair swapped, the bound unchanged
 182_pair_product	script	182_pair_product	11	closed		the product of two pairs, signed coordinates
 corner_arm_a	script	corner_arm_a	64	closed		region A as a bound, by substitution and identity, no citation
@@ -261,12 +261,12 @@ rotation_norm	script	rotation_norm	3	closed		the unit rotation is a change of sp
 edge_transfer	script	edge_transfer	169	closed		the region conditions moved to the rotated coordinates, once
 edge_branch_b	script	edge_branch_b	68	closed		branch B of the covering: transfer then corner_bound
 edge_branch_d	script	edge_branch_d	70	closed		the far corner: transfer then corner_bound, through a difference
-covering_regions	script	covering_regions	222	closed		the four regions cover the square, five le_total calls and six leaves
+covering_regions	script	covering_regions	204	closed		the four regions cover the square, five le_total calls and six leaves
 edge_le_swap	script	edge_le_swap	16	closed		the sum inside an inequality swaps sides, one commutation
 edge_le_swap_right	script	edge_le_swap_right	16	closed		the same swap with the sum on the right
 edge_order_below	script	edge_order_below	76	closed		the region-B order condition from the lower half, by 171
 edge_order_above	script	edge_order_above	77	closed		the region-B order condition from the upper half, no cancellation
-edge_cancel	script	edge_cancel	58	closed		the cancellation a difference witness needs, once
+edge_cancel	script	edge_cancel	49	closed		the cancellation a difference witness needs, once
 covering_square	script	covering_square	588	closed		the square covered: one of four candidates, linked, with the bound
 normz_bridge	script	normz_bridge	16	closed		the signed norm bridged to the multiplied bound
 edge_reduce	script	edge_reduce	257	closed		the coordinate reduced to a remainder in [0,N), the sign in the disjunction
@@ -275,34 +275,34 @@ le_parallelogram_upper	script	le_parallelogram_upper	6	closed		the parallelogram
 le_parallelogram_lower	script	le_parallelogram_lower	6	closed		the parallelogram bound's lower half, in the witness's letters
 parallelogram_no_premise	refused	script 1\ngoal: forall a. forall b. forall N. (3*(a*a + b*b) <= N*N + 3*(a*b) (witness k))\nsteps:\n  intros\n  cite 20_le_self_add\n  all_elim a\n  all_elim b\n  imp_elim	5	no hypothesis is an arrow into the goal		the norm bound without a modulus must be refused
 norm_shear_product	script	norm_shear_product	3	closed		the determinant of two shears, with the q1*q2 cancelled
-cancel_common_summand_right	script	cancel_common_summand_right	38	closed		the cancellation 171 does from the left, reached from the right
+cancel_common_summand_right	script	cancel_common_summand_right	29	closed		the cancellation 171 does from the left, reached from the right
 clifford_sixty_degree_relation	script	clifford_sixty_degree_relation	3	closed		the 60-degree relation J*J + 1 = J, not the orthogonal one
 clifford_sixty_degree_cube	script	clifford_sixty_degree_cube	3	closed		J cubed plus one is zero, with minus one as a numeral on one side
-normz_plus_basis	script	normz_plus_basis	45	closed		the NormZ relation consumed as a polynomial in the plus basis
+normz_plus_basis	script	normz_plus_basis	36	closed		the NormZ relation consumed as a polynomial in the plus basis
 clifford_sixty_degree_order_six	script	clifford_sixty_degree_order_six	29	closed		the six canonical powers of the 60-degree generator, no minus anywhere
 div_neg	script	div_neg	142	closed		the residue of a negative number modulo a successor, written as an equation and never as a subtraction
 signed_division	script	signed_division	153	closed		a signed coordinate reduced modulo a successor, with the sign carried by a disjunction of two equations
 square_pair_bound	script	square_pair_bound	45	closed		a product is at most the sum of the squares, with the witness written out in each branch
-covering_norm_witness	script	covering_norm_witness	104	closed		the covering's polynomial bound turned into a bound on the norm carried as a variable, reusing the covering's own witness
+covering_norm_witness	script	covering_norm_witness	95	closed		the covering's polynomial bound turned into a bound on the norm carried as a variable, reusing the covering's own witness
 covering_norm_bound	script	covering_norm_bound	110	closed		the box to the norm bound: the covering's candidate, the norm as a variable, and no second proof of the bound
 le_of_succ_le	script	le_of_succ_le	20	closed		successor form of an order gives the plain one, with the same witness; the injection is no_confusion
-covering_norm_bound_succ	script	covering_norm_bound_succ	63	closed		the box to the norm bound with the order premises in successor form, which is what the division entries produce
+covering_norm_bound_succ	script	covering_norm_bound_succ	51	closed		the box to the norm bound with the order premises in successor form, which is what the division entries produce
 signed_pair_norm_bound	script	signed_pair_norm_bound	123	closed		the whole route from a signed pair to the sharp bound on naturals, both divisions and the covering
 covering_norm_bound_no_norm	refused	script 1\ngoal: forall N. forall u. forall v. (exists k. u + k = N) -> (exists k. v + k = N) -> exists m. exists n. exists qnorm. ((((m = u) /\ (n = v)) \/ ((m + u = N + v) /\ (u + n = N)) \/ ((m + v = N + u) /\ (v + n = N)) \/ ((m + u = N) /\ (v + n = N)) \/ ((m + v = N) /\ (u + n = N))) /\ (3*qnorm <= N*N (witness w)))\nsteps:\n  intros\n  exact_law covering_norm_bound	2	which is not that statement at any substitution of its 3 binder(s)		the norm bound with the norm left untied to the coordinates must be refused
 descent_lemma	script	descent_lemma	38	closed		the sharp bound's descent: 3*N(r) <= N(a) and N(a) >= 1 give N(r) < N(a), by a case on N(r); the general Eisenstein division is a premise and not a cited entry
-no_descending_divisors	script	no_descending_divisors	55	closed		no infinite descending chain of divisors, by strong induction with the strong hypothesis named
+no_descending_divisors	script	no_descending_divisors	46	closed		no infinite descending chain of divisors, by strong induction with the strong hypothesis named
 bezout_step_identity	script	bezout_step_identity	23	closed		the algebra of one Bezout step: alpha = q*beta + r and g' = s'*beta + t'*r give (t')*alpha + (s' - t'*q)*beta = g', one polynomial identity over twenty naturals
 divides_sum_of_multiples	script	divides_sum_of_multiples	124	closed		a divisor of two elements divides their sum: alpha = u*d and beta = v*d give alpha + beta = (u+v)*d, with the frame read by three cases and the equations named
 square_zero	script	square_zero	42	closed		a vanishing square is zero: p*p = 0 gives p = 0, by cases on p and succ_product plus no_confusion
-sum_of_squares_zero	script	sum_of_squares_zero	107	closed		a vanishing sum of two squares has both zero: one branch by square_zero, the two successor branches refused by succ_product, norm and no_confusion
-am_gm_equality	script	am_gm_equality	49	closed		the equality case of AM-GM: (a+k)^2 + a^2 = 2*a*(a+k) gives k = 0, by two re-associations and 171_cancel_common_summand at the summand
+sum_of_squares_zero	script	sum_of_squares_zero	104	closed		a vanishing sum of two squares has both zero: one branch by square_zero, the two successor branches refused by succ_product, norm and no_confusion
+am_gm_equality	script	am_gm_equality	37	closed		the equality case of AM-GM: (a+k)^2 + a^2 = 2*a*(a+k) gives k = 0, by two re-associations and 171_cancel_common_summand at the summand
 sum_two_zero	script	sum_two_zero	38	closed		a vanishing sum of two naturals has both zero: the frame is reset by each goal split, so the hypothesis comes back by intros and norm carries it to no_confusion
-cancel_common_sum	script	cancel_common_sum	22	closed		A + X = A + Y gives X = Y by 171 cited at the summand; the entry exists so a caller's variable names never collide with 171's binders
+cancel_common_sum	script	cancel_common_sum	13	closed		A + X = A + Y gives X = Y by 171 cited at the summand; the entry exists so a caller's variable names never collide with 171's binders
 sum_zero_left	script	sum_zero_left	20	closed		one half of a vanishing sum, stated alone because a conjunction's half cannot be a have statement
 sum_zero_right	script	sum_zero_right	20	closed		the other half of a vanishing sum, the mirror of sum_zero_left
-eisenstein_form_zero	script	eisenstein_form_zero	200	closed		the norm's positive definiteness in the same-sign case: a zero norm forces both distances to zero, by removing the base variables with two have and cancel_common_sum
-eisenstein_form_zero_opp	script	eisenstein_form_zero_opp	250	closed		the norm's positive definiteness in the opposite-sign case: the form is 3*i*i + 3*i*t + t*t, and the coefficient 3 costs the fifty steps this entry has over the same-sign one
-eisenstein_form_zero_neg	script	eisenstein_form_zero_neg	228	closed		the same-sign zero test with both coordinates written as a base minus a distance; the bases are p and q because NormZ captures a name that is also a later parameter
+eisenstein_form_zero	script	eisenstein_form_zero	167	closed		the norm's positive definiteness in the same-sign case: a zero norm forces both distances to zero, by removing the base variables with two have and cancel_common_sum
+eisenstein_form_zero_opp	script	eisenstein_form_zero_opp	205	closed		the norm's positive definiteness in the opposite-sign case: the form is 3*i*i + 3*i*t + t*t, and the coefficient 3 costs the fifty steps this entry has over the same-sign one
+eisenstein_form_zero_neg	script	eisenstein_form_zero_neg	186	closed		the same-sign zero test with both coordinates written as a base minus a distance; the bases are p and q because NormZ captures a name that is also a later parameter
 eisenstein_triple_parallelogram	script	eisenstein_triple_parallelogram	7	closed		the parallelogram law of the hexagonal lattice in the triple basis
 eisenstein_pair_parallelogram	script	eisenstein_pair_parallelogram	9	closed		the same identity with every coordinate a signed pair
 eisenstein_centroid_is_sharp	script	eisenstein_centroid_is_sharp	10	closed		the identity's equality case: three remainders at exactly a third
@@ -327,9 +327,9 @@ divmod_branch_omega	script	divmod_branch_omega	26	closed		the other rotation ove
 eisenstein_conj_pair	script	eisenstein_conj_pair	9	closed		conjugation as a pair of signed pairs, no subtraction
 eisenstein_preimage	script	eisenstein_preimage	113	closed		the preimage: the product of two pairs reduced in both coordinates
 common_divisor_remainder_step	script	common_divisor_remainder_step	21	closed		the hard direction of the divisor-divides-the-remainder step, in the signed form of divisibility, because the plain witness needs a subtraction the surface refuses
-normz_zero_eq	script	normz_zero_eq	1198	closed		the norm is zero only at the origin: four sign cases, the same-sign ones split on the larger distance, the mixed ones by hand
+normz_zero_eq	script	normz_zero_eq	1180	closed		the norm is zero only at the origin: four sign cases, the same-sign ones split on the larger distance, the mixed ones by hand
 gcd_bezout_zero	script	gcd_bezout_zero	94	closed		the base of gcd with Bezout at norm zero, g = beta, s = 0, t = 1, citing normz_zero_eq
-sqrt_exists_bound	script	sqrt_exists_bound	149	closed		the square root rounded down, both bounds as equations with written witnesses: strong induction on n, and `split d` on the slack is the whole case analysis, so there is no search
+sqrt_exists_bound	script	sqrt_exists_bound	146	closed		the square root rounded down, both bounds as equations with written witnesses: strong induction on n, and `split d` on the slack is the whole case analysis, so there is no search
 bigo_n_quadratic	script	bigo_n_quadratic	12	closed		exists C. forall n. exists k. n + k = C*(n*n) - n is O(n*n) at C = 1, and `split n` is the whole case analysis: 0 at 0, n*n + n at S(n)
 littleo_n_quadratic	script	littleo_n_quadratic	15	closed		forall k. exists N. forall n. (exists j. N + j = n) -> (exists m. k*n + m = n*n) - n is o(n*n): N = k, the witness is n*j, and the distance j is the whole proof
 nat_trichotomy	script	nat_trichotomy	99	closed		two naturals: equal, or one below the other, both orderings as witnesses; the weak rule is what lets the hypothesis be used at the very b the step is about
@@ -340,14 +340,14 @@ signed_pair_norm	script	signed_pair_norm	241	closed		the norm of a signed pair
 signed_pair_product	script	signed_pair_product	15	closed		a product of signed pairs
 signed_pair_norm_at_shift	script	signed_pair_norm_at_shift	13	closed		the norm of a signed pair at a shift
 le_of_divides	script	le_of_divides	44	closed		a divisor of a successor is at most it, by splitting the quotient and refusing the zero branch
-divides_of_difference	script	divides_of_difference	122	closed		signed divisibility gives divisibility: the multiplicative comparison, then the common summand cancels
+divides_of_difference	script	divides_of_difference	113	closed		signed divisibility gives divisibility: the multiplicative comparison, then the common summand cancels
 divides_of_mul_add	script	divides_of_mul_add	20	closed		a divisor of two elements divides the first times any factor plus the second, witness t*v + u
-gcd_exists	script	gcd_exists	268	closed		the gcd exists when one of the two numbers is a successor: strong induction on the first, one transfer across the division
+gcd_exists	script	gcd_exists	262	closed		the gcd exists when one of the two numbers is a successor: strong induction on the first, one transfer across the division
 in_interval_upper	script	in_interval_upper	56	closed		the interval with both ends as witnesses survives a larger upper end: the selectors name the conjunction, and the upper witness becomes j + w
 sum_of_base	script	sum_of_base	2	closed		the doubled sum over no terms is the first term: one polynomial
 sum_of_step	script	sum_of_step	19	closed		the recursion clause over the closed body: one named rewrite of the hypothesis, then identity
 sum_of_doubling	script	sum_of_doubling	18	closed		the sum of 0..n doubled is n*(n+1), with no division by two and no induction
-divmod_unique_quotient	script	divmod_unique_quotient	345	closed		the quotient is unique: trans joins the two remainder equations, nat_trichotomy makes the equal branch free, and each other branch cancels q*k and ends in no_confusion
+divmod_unique_quotient	script	divmod_unique_quotient	309	closed		the quotient is unique: trans joins the two remainder equations, nat_trichotomy makes the equal branch free, and each other branch cancels q*k and ends in no_confusion
 eisenstein_split_unit_7	script	eisenstein_split_unit_7	7	closed		the two nontrivial cube roots of unity mod 7: 2 and 4, each a cube at 1 + 7*k, inverse to each other, and 2 + 4 + 1 = 7
 eisenstein_split_unit_13	script	eisenstein_split_unit_13	7	closed		the two nontrivial cube roots of unity mod 13: 3 and 9, each a cube at 1 + 13*k, inverse to each other, and 3 + 9 + 1 = 13
 eisenstein_split_unit_19	script	eisenstein_split_unit_19	7	closed		the two nontrivial cube roots of unity mod 19: 7 and 11, each a cube at 1 + 19*k, inverse to each other, and 7 + 11 + 1 = 19
@@ -376,7 +376,7 @@ gaussian_ramified_two	script	gaussian_ramified_two	1	closed		2 is ramified: 2 = 
 gaussian_norm_multiplicative	script	gaussian_norm_multiplicative	5	closed		the norm of a product is the product of the norms: (a*a + b*b)(c*c + d*d) = (ac - bd)^2 + (ad + bc)^2, with the difference inside a product
 q_pos_eq_refl	script	q_pos_eq_refl	3	closed		forall a. forall b. a*b = a*b
 q_pos_eq_symm	script	q_pos_eq_symm	11	closed		forall a. forall b. forall c. forall d. (a*d = c*b) -> (c*b = a*d)
-q_pos_eq_trans	script	q_pos_eq_trans	87	closed		forall a. forall b. forall c. forall d. forall e. forall f. ((exists k. d = S(k)) -> ((a*d = c*b) -> ((c*f ...
+q_pos_eq_trans	script	q_pos_eq_trans	78	closed		forall a. forall b. forall c. forall d. forall e. forall f. ((exists k. d = S(k)) -> ((a*d = c*b) -> ((c*f ...
 q_pos_eq_trans_multiplied	script	q_pos_eq_trans_multiplied	37	closed		forall a. forall b. forall c. forall d. forall e. forall f. (a*d = c*b) -> (c*f = e*d) -> ((c*f)*(a*d) = (c...
 q_pos_eq_trans_needs_nonzero	script	q_pos_eq_trans_needs_nonzero	14	closed		((1*0 = 0*1) /\ (0*1 = 0*0)) /\ ((1*1 = 0*1) -> False)
 q_pos_add_well_defined	script	q_pos_add_well_defined	39	closed		forall a. forall b. forall c. forall d. forall ap. forall bp. forall cp. forall dp. (a*bp = ap*b) -> (c*dp ...
@@ -421,7 +421,7 @@ q_ord_add_neg	script	q_ord_add_neg	10	closed		forall p. forall m. forall q. fora
 q_ord_mul_inverse	script	q_ord_mul_inverse	22	closed		forall p. forall m. forall q. forall w. ((m + w = p) -> (p*(q*w) = q*(w*w) + m*(q*w)))
 q_ord_le_trans	script	q_ord_le_trans	74	closed		forall p. forall m. forall q. forall pp. forall mp. forall qp. forall ppp. forall mpp. forall qpp. forall k...
 q_ord_nonneg_mul	script	q_ord_nonneg_mul	23	closed		forall p. forall m. forall pp. forall mp. forall w1. forall w2. ((m + w1 = p) -> ((mp + w2 = pp) -> (p*pp +...
-gf7_remainder_unique	script	gf7_remainder_unique	460	closed		two divisions of the same number by seven have the same remainder
+gf7_remainder_unique	script	gf7_remainder_unique	442	closed		two divisions of the same number by seven have the same remainder
 gf7_add_welldefined	script	gf7_add_welldefined	53	closed		a + b has one remainder, so the sum is a value
 gf7_mul_welldefined	script	gf7_mul_welldefined	53	closed		a*b has one remainder, so the product is a value
 gf7_carrier	script	gf7_carrier	46	closed		the carrier is 0 to 6, and 7 is not in it
@@ -444,13 +444,13 @@ gf7_fermat_4	script	gf7_fermat_4	5	closed		a^6 = 1 at a = 4: 4096 = 585*7 + 1
 gf7_fermat_5	script	gf7_fermat_5	5	closed		a^6 = 1 at a = 5: 15625 = 2232*7 + 1
 gf7_fermat_6	script	gf7_fermat_6	5	closed		a^6 = 1 at a = 6: 46656 = 6665*7 + 1
 gf7_fermat_sum	script	gf7_fermat_sum	385	closed		the sum of the six sixth powers is a division by seven with remainder six, on the term and not on 67171
-pow_six_multiple_is_one	script	pow_six_multiple_is_one	60	closed		a^6 = 1 gives a^(6*m) = 1, by induction on m
-pow_six_plus_remainder	script	pow_six_plus_remainder	46	closed		a^6 = 1 gives a^(6*m + r) = a^r, the general shape of the six cases
+pow_six_multiple_is_one	script	pow_six_multiple_is_one	54	closed		a^6 = 1 gives a^(6*m) = 1, by induction on m
+pow_six_plus_remainder	script	pow_six_plus_remainder	40	closed		a^6 = 1 gives a^(6*m + r) = a^r, the general shape of the six cases
 pow_six_plus_remainder_off_by_one	refused	script 1\ngoal: forall j. forall r. forall a. (a ^ 6 = 1) -> (a ^ (6 * j + r) = a ^ (r + 1))\nsteps:\n  intros\n  cite pow_add\n  have hp : a ^ (6 * j + r) = (a ^ (6 * j)) * (a ^ r)\n    all_elim (6 * j)\n    all_elim r\n    all_elim a\n    assumption\n  cite pow_six_multiple_is_one\n  have hj : a ^ (6 * j) = 1\n    all_elim j\n    all_elim a\n    imp_elim\n  have hm : (a ^ (6 * j)) * (a ^ r) = a ^ r\n    subst a ^ (6 * j) = 1\n    identity\n  trans	7	no two hypotheses chain from the goal's left side to its right		the general shape with the exponent off by one: the same proof has nothing to join at trans
 gf7_fermat_sum_depth	refused	script 1\ngoal: exists q. exists w. DivMod(1 ^ 6 + 2 ^ 6 + 3 ^ 6 + 4 ^ 6 + 5 ^ 6 + 6 ^ 6, 7, q, 6, w)\nsteps:\n  exists 9595\n  exists 0\n  and_intro\n  have h : 9595 = 9595\n    identity\n  rewrite 9595 = 9595	5	the head reduction nests deeper than 512 steps		the sum of the six sixth powers in one step: the depth fuel refuses it, and the refusal is recorded and not worked around
 gf2_carrier	script	gf2_carrier	26	closed		the carrier is 0 and 1, and 2 is not in it
 gf2_zero_ne_one	script	gf2_zero_ne_one	3	closed		0 and 1 are different elements of the field
-gf2_remainder_unique	script	gf2_remainder_unique	460	closed		two divisions of the same number by two have the same remainder
+gf2_remainder_unique	script	gf2_remainder_unique	442	closed		two divisions of the same number by two have the same remainder
 gf2_add_welldefined	script	gf2_add_welldefined	53	closed		a + b has one remainder, so the sum is a value
 gf2_mul_welldefined	script	gf2_mul_welldefined	53	closed		a*b has one remainder, so the product is a value
 gf2_add_zero	script	gf2_add_zero	9	closed		a + 0 = a on the carrier
@@ -464,14 +464,14 @@ gf2_add_inverse	script	gf2_add_inverse	60	closed		every element has an additive 
 gf2_mul_inverse	script	gf2_mul_inverse	70	closed		every non-zero element has a multiplicative inverse in the carrier
 gf2_negation	script	gf2_negation	11	closed		x + 1 is the negation: 0 + 1 = 1 and 1 + 1 = 0
 gf2_or_polynomial	script	gf2_or_polynomial	91	closed		x + y + x*y is 0, 1, 1, 1 at the four pairs, which is OR
-pow_ge_one	script	pow_ge_one	121	closed		a power of something at least one is at least one, by induction with carry in the zero branch
+pow_ge_one	script	pow_ge_one	115	closed		a power of something at least one is at least one, by induction with carry in the zero branch
 mul_mono	script	mul_mono	48	closed		multiplication monotone in both arguments at once, witness x*c + a*y + x*y
-pow_add	script	pow_add	60	closed		exponents add: b^(x+y) = b^x * b^y, by induction on x
-pow_ge_base	script	pow_ge_base	107	closed		a power of at least one at a positive exponent is at least the base, witness g*b
+pow_add	script	pow_add	57	closed		exponents add: b^(x+y) = b^x * b^y, by induction on x
+pow_ge_base	script	pow_ge_base	101	closed		a power of at least one at a positive exponent is at least the base, witness g*b
 gf2_and_or_tables	script	gf2_and_or_tables	127	closed		AND is x*y and OR is x + y + x*y, four rows each
 gf7_carrier_exhausts	script	gf7_carrier_exhausts	131	closed		every element below seven is one of 0 to 6
 gf2_carrier_exhausts	script	gf2_carrier_exhausts	46	closed		every element below two is 0 or 1
-divmod_remainder_unique	script	divmod_remainder_unique	461	closed		two divisions of one number by one modulus have the same remainder, for a variable modulus
+divmod_remainder_unique	script	divmod_remainder_unique	443	closed		two divisions of one number by one modulus have the same remainder, for a variable modulus
 gf2_unary_tables	script	gf2_unary_tables	159	closed		the four unary functions are 0, 1, x and x + 1, written as coefficient pairs
 real_lift_identity	script	real_lift_identity	2	closed		forall a. lift(\x. x, quot(a)) = a
 gf7_power_sum_one	script	gf7_power_sum_one	5	closed		the first powers of the seven elements add to zero in GF(7)
@@ -509,23 +509,23 @@ dvd_dec	script	dvd_dec	175	closed		every divisor either divides the number or it
 no_multiple_below	script	no_multiple_below	221	closed		a positive multiple of a positive number is above it, so a small number is not a multiple
 lt_mul_right	script	lt_mul_right	18	closed		multiplying a bound on the right keeps a strict inequality
 remainder_below	script	remainder_below	27	closed		a remainder under a division is below the divisor
-divides_of_remainder	script	divides_of_remainder	43	closed		a divisor of the number divides the remainder of the division
-divides_of_remainder_p	script	divides_of_remainder_p	109	closed		the same at the other side of the division, with the divisor and the quotient swapped
+divides_of_remainder	script	divides_of_remainder	31	closed		a divisor of the number divides the remainder of the division
+divides_of_remainder_p	script	divides_of_remainder_p	97	closed		the same at the other side of the division, with the divisor and the quotient swapped
 divides_of_one_factor	script	divides_of_one_factor	32	closed		a divisor of a product with one factor equal to one divides the other factor
 euclid_product	script	euclid_product	736	closed		a prime dividing a product divides one of the two factors, through the division
 euclid_lemma	script	euclid_lemma	72	closed		the lemma itself: a prime dividing a product divides one of the factors
 am_gm_two	script	am_gm_two	33	closed		AM >= GM for two numbers without a division or a root: 4*a*b <= (a+b)*(a+b), split on le_total and closed by the gap squared
 le_mean_between	script	le_mean_between	18	closed		the mean lies between the ends without a division: a <= b gives 2*a <= a+b and a+b <= 2*b, both at the gap itself
-three_square_remainder_two	script	three_square_remainder_two	166	closed		a multiple of three is never two more than a multiple of three: 3*a = 3*b + 2 has no solution, by trichotomy and one cancellation per branch
-three_square_remainder_one	script	three_square_remainder_one	167	closed		a multiple of three plus one is never two more than a multiple of three: 3*a + 1 = 3*b + 2 has no solution, the same three branches at the residual one against two
-eisenstein_form_avoids_two_mod_three	script	eisenstein_form_avoids_two_mod_three	239	closed		the form x*x + 3*(y*y) never takes a value that is two mod three: euclidean division at three, the residue split into four constructor cases, and each residue a citation
-eisenstein_two_mod_three_unsplit	script	eisenstein_two_mod_three_unsplit	30	closed		a prime that is two mod three is not of the form x*x + 3*y*y, the negative half of the hexagonal splitting law
+three_square_remainder_two	script	three_square_remainder_two	139	closed		a multiple of three is never two more than a multiple of three: 3*a = 3*b + 2 has no solution, by trichotomy and one cancellation per branch
+three_square_remainder_one	script	three_square_remainder_one	140	closed		a multiple of three plus one is never two more than a multiple of three: 3*a + 1 = 3*b + 2 has no solution, the same three branches at the residual one against two
+eisenstein_form_avoids_two_mod_three	script	eisenstein_form_avoids_two_mod_three	221	closed		the form x*x + 3*(y*y) never takes a value that is two mod three: euclidean division at three, the residue split into four constructor cases, and each residue a citation
+eisenstein_two_mod_three_unsplit	script	eisenstein_two_mod_three_unsplit	21	closed		a prime that is two mod three is not of the form x*x + 3*y*y, the negative half of the hexagonal splitting law
 eisenstein_plus_form_rotation	script	eisenstein_plus_form_rotation	3	closed		the plus-basis form is fixed by the sixty-degree rotation, with the negative coordinate absorbed: x*x + x*y + y*y = (x+y)*(x+y) - x*y
 eisenstein_plus_form_bridge	script	eisenstein_plus_form_bridge	7	closed		the bridge to x*x + 3*y*y at an even second coordinate, and 4*Q = (2x+y)^2 + 3y^2 at every point, with the parity obligation recorded and not spent
-gcd_step	script	gcd_step	186	closed		the Euclidean step keeps the gcd: a gcd of two numbers is the gcd of the second and the remainder
+gcd_step	script	gcd_step	174	closed		the Euclidean step keeps the gcd: a gcd of two numbers is the gcd of the second and the remainder
 dvd_trans	script	dvd_trans	56	closed		divisibility is transitive
 least_step2	script	least_step2	155	closed		the least divisor above two steps down: a divisor of the number below the bound gives a smaller one
 prime_of_least	script	prime_of_least	340	closed		the least divisor above two is prime
-bezout_nat	script	bezout_nat	456	closed		a gcd of two positive numbers is a difference of multiples, the Bezout identity without subtraction
-eisenstein_norm_at_quotient	script	eisenstein_norm_at_quotient	290	closed		the norm of a quotient in the ring, bounded by three times it against the square of the divisor
+bezout_nat	script	bezout_nat	438	closed		a gcd of two positive numbers is a difference of multiples, the Bezout identity without subtraction
+eisenstein_norm_at_quotient	script	eisenstein_norm_at_quotient	272	closed		the norm of a quotient in the ring, bounded by three times it against the square of the divisor
 eisenstein_norm_multiplicative_at_conjugate	script	eisenstein_norm_multiplicative_at_conjugate	9	closed		the norm is multiplicative at the conjugate, the shape a division needs and the ring multiplication does not give
