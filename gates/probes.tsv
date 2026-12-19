@@ -477,3 +477,11 @@ gf7_power_sum_three	script	gf7_power_sum_three	5	closed		the cubes of the seven 
 gf7_power_sum_four	script	gf7_power_sum_four	15	closed		the fourth powers of the seven elements add to zero in GF(7)
 gf7_power_sum_five	script	gf7_power_sum_five	20	closed		the fifth powers of the seven elements add to zero in GF(7)
 gf7_power_sum_six	script	gf7_power_sum_six	20	closed		the sixth powers of the seven elements add to six, which is minus one
+det2_pair	script	det2_pair	7	closed		the two-by-two determinant as a signed pair, which exists
+det2_adj	script	det2_adj	11	closed		A*adj(A) = det(A)*I for the two-by-two, off the diagonal by commutativity
+det3_pair	script	det3_pair	12	closed		the three-by-three determinant as a signed pair, six terms
+det3_mul	script	det3_mul	19	closed		det(AB) = det(A)*det(B) for the three-by-three, eighteen variables
+det3_adj	script	det3_adj	26	closed		A*adj(A) = det(A)*I for the three-by-three, nine equations
+adj2_pairs	script	adj2_pairs	15	closed		the two-by-two adjugate exists as four signed pairs
+adj3_pairs	script	adj3_pairs	62	closed		the three-by-three adjugate exists as nine signed pairs, transposed
+det2_invertible	script	det2_invertible	327	closed		a nonzero determinant gives a two-sided inverse, adjugate over determinant

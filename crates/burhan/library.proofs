@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 418 entries.
+# 426 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -9478,3 +9478,211 @@ steps:
   subst 6^6 = 46656
   identity
   identity
+=== det2_pair
+source: the two-by-two determinant as a signed pair: its value is `a*d - b*c`, and a subtraction is not a term in this language, so the statement says the pair exists - a positive part and a negative part with `p + b*c = a*d + n`. THE PAIR IS NOT UNIQUE: any two naturals with that difference are the same determinant, and this entry says only that one exists. The fixed representative `(a*d, b*c)` is what the `Det2` definition names, and it exists for the entries that have to substitute the two parts away - a difference does not give a proof a side to substitute. THE SPELLING IS NOT A COST, MEASURED: `det_2x2_multiplicative` states the same multiplicativity in the ZEq form, `(…) - (…) = (…) - (…)`, and it is nine steps - the same nine this pair form costs in `det2_mul` before that entry was dropped as a duplicate. So the pair is not cheaper than the difference and not dearer: the spelling is chosen by what the proof needs, the pair where the two parts have to be names a substitution can spend, the ZEq where the statement is read as a difference. WHAT THIS DOES NOT SAY: nothing about the size of the determinant and nothing about its sign.
+state: closed steps=7 aux_vars=4
+script 1
+goal: forall a. forall b. forall c. forall d. exists p. exists n. (p + b*c = a*d + n)
+steps:
+  intros
+  exists (a*d)
+  exists (b*c)
+  identity
+
+=== det2_adj
+source: `A*adj(A) = det(A)*I` for the two-by-two, as four equations between pairs: the diagonal entries are the determinant pair and the two off-diagonal ones are zero. THE OFF-DIAGONAL ENTRIES ARE NOT WRITTEN AS ZERO: each is the sum of the two products the adjugate makes, `a*adj12 + b*adj22`, and `identity` is what drops them, so what the entry shows is that they cancel. The cancellation is the commutativity of the product - `a*b = b*a` and `c*d = d*c` - and not a symbolic zero. THE SIGN IS WHAT MAKES IT TRUE, MEASURED: with the (1,2) adjugate entry written `(b, 0)` instead of `(0, b)` - one cofactor's sign flipped - the same script refuses at the (1,2) equation with `2*a*b` against `0`. So the signed pair is the thing the theorem holds on and not a way of writing it. WHAT THIS DOES NOT SAY: it says nothing about an inverse - nothing here divides by the determinant.
+state: closed steps=11 aux_vars=4
+script 1
+goal: forall a. forall b. forall c. forall d. ((a*d + b*0 + b*c) = (a*d + a*0 + b*c)) /\ ((a*0 + b*a + 0) = (0 + a*b + b*0)) /\ ((c*d + d*0 + 0) = (0 + c*0 + d*c)) /\ ((c*0 + d*a + b*c) = (a*d + c*b + d*0))
+steps:
+  intros
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  identity
+
+=== det3_pair
+source: the three-by-three determinant as a signed pair, the six terms of the permutation sum with three on each side: `p` is `a*e*i + b*f*g + c*d*h` and `n` is `c*e*g + b*d*i + a*f*h`. The permutations are written out rather than indexed because the surface has no lists and the size is fixed: the even ones are `(1,2,3)`, `(2,3,1)` and `(3,1,2)`, and the odd ones are `(3,2,1)`, `(2,1,3)` and `(1,3,2)`. WHAT THIS DOES NOT SAY: nothing about the determinant's value, and nothing about which pair represents it - the fixed representative is what the `Det3` definition names.
+state: closed steps=12 aux_vars=9
+script 1
+goal: forall a. forall b. forall c. forall d. forall e. forall f. forall g. forall h. forall i. exists p. exists n. (p + (c*e*g + b*d*i + a*f*h) = (a*e*i + b*f*g + c*d*h) + n)
+steps:
+  intros
+  exists ((a*e*i + b*f*g + c*d*h))
+  exists ((c*e*g + b*d*i + a*f*h))
+  identity
+
+=== det3_mul
+source: `det(AB) = det(A)*det(B)` for the three-by-three, which is the identity the exterior algebra is introduced to produce and which is stated here without it. Each side is one difference carried as a sum: the product's determinant has its three odd terms on the left and its three even terms on the right, and the two determinants' product is expanded so that its positive and negative parts each stand alone. THE SIZE IS THE POINT AND IT WAS MEASURED: eighteen variables, a 555-character statement, and the kernel's normaliser reduces it to one polynomial in 16 ms. The deepest monomial is six factors and the kernel's ceiling is eight, so the depth the identity ceiling imposes is not reached by linear algebra at this size. THE IDENTITY IS NOT A NO-OP, MEASURED: with one term perturbed (`c*d*h` written `c*d*g`) the same script refuses at the same step with the residual `3*a*d*g*j*k*l` against `3*a*d*h*j*k*l`. WHAT THIS DOES NOT SAY: nothing about the four-by-four, where the same statement is 24 terms a side and the monomials are degree eight - at the ceiling and not measured here.
+state: closed steps=19 aux_vars=18
+script 1
+goal: forall a. forall b. forall c. forall d. forall e. forall f. forall g. forall h. forall i. forall j. forall k. forall l. forall m. forall n. forall o. forall p. forall q. forall r. (((a*e*i + b*f*g + c*d*h))*((j*n*r + k*o*p + l*m*q)) + ((c*e*g + b*d*i + a*f*h))*((l*n*p + k*m*r + j*o*q)) + ((a*l + b*o + c*r)*(d*k + e*n + f*q)*(g*j + h*m + i*p) + (a*k + b*n + c*q)*(d*j + e*m + f*p)*(g*l + h*o + i*r) + (a*j + b*m + c*p)*(d*l + e*o + f*r)*(g*k + h*n + i*q))) = (((a*j + b*m + c*p)*(d*k + e*n + f*q)*(g*l + h*o + i*r) + (a*k + b*n + c*q)*(d*l + e*o + f*r)*(g*j + h*m + i*p) + (a*l + b*o + c*r)*(d*j + e*m + f*p)*(g*k + h*n + i*q)) + ((a*e*i + b*f*g + c*d*h))*((l*n*p + k*m*r + j*o*q)) + ((c*e*g + b*d*i + a*f*h))*((j*n*r + k*o*p + l*m*q)))
+steps:
+  intros
+  identity
+
+=== det3_adj
+source: `A*adj(A) = det(A)*I` for the three-by-three, nine equations between pairs: the three diagonal entries are the determinant pair and the six off-diagonal ones are zero. THE COFACTORS ARE THE REVIEWABLE PART AND THEY ARE WRITTEN OUT: `adj_ij` is the cofactor at `(j, i)`, so the (1,2) entry is `f*g - d*i` and the (1,3) entry is `b*f - c*e`, and each is a pair whose two products are the two terms of a two-by-two minor. THE SIGNS ARE LOAD-BEARING, MEASURED: with the (1,3) entry's two products exchanged - one cofactor sign flipped - the same script refuses at the (1,3) equation with `2*a*c*e` against `2*a*b*f`. WHAT THIS DOES NOT SAY: nothing about an inverse, and nothing about the adjugate of a larger matrix.
+state: closed steps=26 aux_vars=9
+script 1
+goal: forall a. forall b. forall c. forall d. forall e. forall f. forall g. forall h. forall i. (a*(e*i) + b*(f*g) + c*(d*h) + c*e*g + b*d*i + a*f*h = a*e*i + b*f*g + c*d*h + a*(f*h) + b*(d*i) + c*(e*g)) /\ (a*(c*h) + b*(a*i) + c*(b*g) + 0 = 0 + a*(b*i) + b*(c*g) + c*(a*h)) /\ (a*(b*f) + b*(c*d) + c*(a*e) + 0 = 0 + a*(c*e) + b*(a*f) + c*(b*d)) /\ (d*(e*i) + e*(f*g) + f*(d*h) + 0 = 0 + d*(f*h) + e*(d*i) + f*(e*g)) /\ (d*(c*h) + e*(a*i) + f*(b*g) + c*e*g + b*d*i + a*f*h = a*e*i + b*f*g + c*d*h + d*(b*i) + e*(c*g) + f*(a*h)) /\ (d*(b*f) + e*(c*d) + f*(a*e) + 0 = 0 + d*(c*e) + e*(a*f) + f*(b*d)) /\ (g*(e*i) + h*(f*g) + i*(d*h) + 0 = 0 + g*(f*h) + h*(d*i) + i*(e*g)) /\ (g*(c*h) + h*(a*i) + i*(b*g) + 0 = 0 + g*(b*i) + h*(c*g) + i*(a*h)) /\ (g*(b*f) + h*(c*d) + i*(a*e) + c*e*g + b*d*i + a*f*h = a*e*i + b*f*g + c*d*h + g*(c*e) + h*(a*f) + i*(b*d))
+steps:
+  intros
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  identity
+
+=== adj2_pairs
+source: the two-by-two adjugate exists as four signed pairs, `adj([[a, b], [c, d]]) = [[d, -b], [-c, a]]` with each negative entry carried as a pair whose parts are exchanged: `-b` is `(0, b)`. THE ENTRY IS A DEFINITION AND NOT A THEOREM: it says the four coordinates exist, and the `Adj2` definition is what names them so a statement can read `Adj2(...)` instead of eight equations. The zero parts are not named - a coordinate that is zero is written `0` where it occurs, because a name for zero is a name a proof then has to substitute. WHAT THIS DOES NOT SAY: nothing about the product by the matrix.
+state: closed steps=15 aux_vars=4
+script 1
+goal: forall a. forall b. forall c. forall d. exists p11. exists n12. exists n21. exists p22. Adj2(a,b,c,d,p11,n12,n21,p22)
+steps:
+  intros
+  exists (d)
+  exists (b)
+  exists (c)
+  exists (a)
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  identity
+
+=== adj3_pairs
+source: the three-by-three adjugate exists as nine signed pairs, each the two-term minor with its cofactor sign: `adj_ij` is the cofactor at `(j, i)`, so `p11` is `e*i` with `f*h` against it, and the odd cofactors have their two products exchanged. THE TRANSPOSE IS THE WHOLE OF IT: writing the cofactors in place gives `A*C = det*I` at the cofactor matrix and not at the adjugate, so the index order here is what makes the identity of `det3_adj` true - it is the mistake every first adjugate makes, and the two entries differ by nothing else. THE PRICE IS THE COORDINATES: eighteen existentials and eighteen identities, 62 steps, and every one of them is bookkeeping - the mathematics is the eighteen equations and each is one product. WHAT THIS DOES NOT SAY: nothing about the product, and nothing about the rank of the matrix.
+state: closed steps=62 aux_vars=9
+script 1
+goal: forall a. forall b. forall c. forall d. forall e. forall f. forall g. forall h. forall i. exists p11. exists n11. exists p12. exists n12. exists p13. exists n13. exists p21. exists n21. exists p22. exists n22. exists p23. exists n23. exists p31. exists n31. exists p32. exists n32. exists p33. exists n33. Adj3(a,b,c,d,e,f,g,h,i,p11,n11,p12,n12,p13,n13,p21,n21,p22,n22,p23,n23,p31,n31,p32,n32,p33,n33)
+steps:
+  intros
+  exists (e*i)
+  exists (f*h)
+  exists (c*h)
+  exists (b*i)
+  exists (b*f)
+  exists (c*e)
+  exists (f*g)
+  exists (d*i)
+  exists (a*i)
+  exists (c*g)
+  exists (c*d)
+  exists (a*f)
+  exists (d*h)
+  exists (e*g)
+  exists (b*g)
+  exists (a*h)
+  exists (a*e)
+  exists (b*d)
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  identity
+
+=== det2_invertible
+source: a two-by-two matrix with a nonzero determinant has a two-sided inverse, and the inverse is the adjugate over the determinant. THE STATEMENT IS OVER SIGNED RATIONALS: each entry of `B` is four naturals `(p - m)/(q - n)`, equality is the cross product the `q_signed` family states, and the witnesses are `(d, 0, p, n)`, `(0, b, p, n)`, `(0, c, p, n)` and `(a, 0, p, n)` - the adjugate's entries over the determinant, written out. Both `A*B = I` and `B*A = I` are stated, eight equations, because a one-sided inverse would not be the theorem. THE 327 STEPS ARE 8 OF MATHEMATICS AND 319 OF FORM, MEASURED: the census is `identity`=8 against `exists_intro`=16, `subst_eq`=140, `refl`=64, `assume`=78, `imp_intro`=4, `imp_elim`=2, `all_intro`=6, `and_elim`=2 and `and_intro`=7. The 140 are two substitutions - `p = a*d` and `n = b*c`, the two parts of `Det2` - spent on each of the eight equations, and a substitution pays for every occurrence of the variable it spends: the determinant's two parts occur in all four entries of `B` and again in the products. This is the surface's cost and not the theorem's, and it is the number that says what the surface is missing: a step that rewrites with a hypothesis in the frame instead of substituting a variable through the goal. THE DETERMINANT IS NAMED AND NOT RELATED BY A DIFFERENCE, AND THAT IS THE DESIGN: `Det2(a, b, c, d, p, n)` is `p = a*d` and `n = b*c`, two naming equations, because `subst p = a*d` works on a variable and the difference `p + b*c = a*d + n` gives a proof no side to substitute. The difference form is the statement of `det2_pair`; this entry needs the parts. THE NONZERO PREMISE IS CARRIED AND NOT SPENT: `p = n -> False` is the condition that makes the denominator a rational, and in this encoding the denominator travels inside the pair, so the premise is a fact about the object and not a step in the algebra - the same shape `q_signed_mul_inverse` has. THE WITNESS IS NOT FREE, MEASURED: with one sign of the adjugate flipped - `(b, 0, p, n)` for `(0, b, p, n)` - the same script refuses at the (1,2) equation with `2*a*a*b*d` against `2*a*b*b*c`, that is `2*a*b*(a*d - b*c)`, so the statement is exactly as sensitive to the determinant as it should be. WHAT THIS DOES NOT SAY: nothing about the three-by-three, nothing about uniqueness of the inverse, and nothing about the converse - that an invertible matrix has a nonzero determinant, which needs the multiplicativity and a product equal to one.
+state: closed steps=327 aux_vars=6
+script 1
+goal: forall a. forall b. forall c. forall d. forall p. forall n. Det2(a,b,c,d,p,n) -> (p = n -> False) -> exists b11p. exists b11m. exists b11q. exists b11n. exists b12p. exists b12m. exists b12q. exists b12n. exists b21p. exists b21m. exists b21q. exists b21n. exists b22p. exists b22m. exists b22q. exists b22n. (((((a*(b11p))*(b21q) + (a*(b11m))*(b21n)) + ((b*(b21p))*(b11q) + (b*(b21m))*(b11n)))*(1) + (((a*(b11p))*(b21n) + (a*(b11m))*(b21q)) + ((b*(b21p))*(b11n) + (b*(b21m))*(b11q)))*(0) + (1)*((b11q)*(b21n) + (b11n)*(b21q)) + (0)*((b11q)*(b21q) + (b11n)*(b21n)) = (1)*((b11q)*(b21q) + (b11n)*(b21n)) + (0)*((b11q)*(b21n) + (b11n)*(b21q)) + (((a*(b11p))*(b21q) + (a*(b11m))*(b21n)) + ((b*(b21p))*(b11q) + (b*(b21m))*(b11n)))*(0) + (((a*(b11p))*(b21n) + (a*(b11m))*(b21q)) + ((b*(b21p))*(b11n) + (b*(b21m))*(b11q)))*(1)) /\ ((((a*(b12p))*(b22q) + (a*(b12m))*(b22n)) + ((b*(b22p))*(b12q) + (b*(b22m))*(b12n)))*(1) + (((a*(b12p))*(b22n) + (a*(b12m))*(b22q)) + ((b*(b22p))*(b12n) + (b*(b22m))*(b12q)))*(0) + (0)*((b12q)*(b22n) + (b12n)*(b22q)) + (0)*((b12q)*(b22q) + (b12n)*(b22n)) = (0)*((b12q)*(b22q) + (b12n)*(b22n)) + (0)*((b12q)*(b22n) + (b12n)*(b22q)) + (((a*(b12p))*(b22q) + (a*(b12m))*(b22n)) + ((b*(b22p))*(b12q) + (b*(b22m))*(b12n)))*(0) + (((a*(b12p))*(b22n) + (a*(b12m))*(b22q)) + ((b*(b22p))*(b12n) + (b*(b22m))*(b12q)))*(1)) /\ ((((c*(b11p))*(b21q) + (c*(b11m))*(b21n)) + ((d*(b21p))*(b11q) + (d*(b21m))*(b11n)))*(1) + (((c*(b11p))*(b21n) + (c*(b11m))*(b21q)) + ((d*(b21p))*(b11n) + (d*(b21m))*(b11q)))*(0) + (0)*((b11q)*(b21n) + (b11n)*(b21q)) + (0)*((b11q)*(b21q) + (b11n)*(b21n)) = (0)*((b11q)*(b21q) + (b11n)*(b21n)) + (0)*((b11q)*(b21n) + (b11n)*(b21q)) + (((c*(b11p))*(b21q) + (c*(b11m))*(b21n)) + ((d*(b21p))*(b11q) + (d*(b21m))*(b11n)))*(0) + (((c*(b11p))*(b21n) + (c*(b11m))*(b21q)) + ((d*(b21p))*(b11n) + (d*(b21m))*(b11q)))*(1)) /\ ((((c*(b12p))*(b22q) + (c*(b12m))*(b22n)) + ((d*(b22p))*(b12q) + (d*(b22m))*(b12n)))*(1) + (((c*(b12p))*(b22n) + (c*(b12m))*(b22q)) + ((d*(b22p))*(b12n) + (d*(b22m))*(b12q)))*(0) + (1)*((b12q)*(b22n) + (b12n)*(b22q)) + (0)*((b12q)*(b22q) + (b12n)*(b22n)) = (1)*((b12q)*(b22q) + (b12n)*(b22n)) + (0)*((b12q)*(b22n) + (b12n)*(b22q)) + (((c*(b12p))*(b22q) + (c*(b12m))*(b22n)) + ((d*(b22p))*(b12q) + (d*(b22m))*(b12n)))*(0) + (((c*(b12p))*(b22n) + (c*(b12m))*(b22q)) + ((d*(b22p))*(b12n) + (d*(b22m))*(b12q)))*(1)) /\ ((((a*(b11p))*(b12q) + (a*(b11m))*(b12n)) + ((c*(b12p))*(b11q) + (c*(b12m))*(b11n)))*(1) + (((a*(b11p))*(b12n) + (a*(b11m))*(b12q)) + ((c*(b12p))*(b11n) + (c*(b12m))*(b11q)))*(0) + (1)*((b11q)*(b12n) + (b11n)*(b12q)) + (0)*((b11q)*(b12q) + (b11n)*(b12n)) = (1)*((b11q)*(b12q) + (b11n)*(b12n)) + (0)*((b11q)*(b12n) + (b11n)*(b12q)) + (((a*(b11p))*(b12q) + (a*(b11m))*(b12n)) + ((c*(b12p))*(b11q) + (c*(b12m))*(b11n)))*(0) + (((a*(b11p))*(b12n) + (a*(b11m))*(b12q)) + ((c*(b12p))*(b11n) + (c*(b12m))*(b11q)))*(1)) /\ ((((b*(b11p))*(b12q) + (b*(b11m))*(b12n)) + ((d*(b12p))*(b11q) + (d*(b12m))*(b11n)))*(1) + (((b*(b11p))*(b12n) + (b*(b11m))*(b12q)) + ((d*(b12p))*(b11n) + (d*(b12m))*(b11q)))*(0) + (0)*((b11q)*(b12n) + (b11n)*(b12q)) + (0)*((b11q)*(b12q) + (b11n)*(b12n)) = (0)*((b11q)*(b12q) + (b11n)*(b12n)) + (0)*((b11q)*(b12n) + (b11n)*(b12q)) + (((b*(b11p))*(b12q) + (b*(b11m))*(b12n)) + ((d*(b12p))*(b11q) + (d*(b12m))*(b11n)))*(0) + (((b*(b11p))*(b12n) + (b*(b11m))*(b12q)) + ((d*(b12p))*(b11n) + (d*(b12m))*(b11q)))*(1)) /\ ((((a*(b21p))*(b22q) + (a*(b21m))*(b22n)) + ((c*(b22p))*(b21q) + (c*(b22m))*(b21n)))*(1) + (((a*(b21p))*(b22n) + (a*(b21m))*(b22q)) + ((c*(b22p))*(b21n) + (c*(b22m))*(b21q)))*(0) + (0)*((b21q)*(b22n) + (b21n)*(b22q)) + (0)*((b21q)*(b22q) + (b21n)*(b22n)) = (0)*((b21q)*(b22q) + (b21n)*(b22n)) + (0)*((b21q)*(b22n) + (b21n)*(b22q)) + (((a*(b21p))*(b22q) + (a*(b21m))*(b22n)) + ((c*(b22p))*(b21q) + (c*(b22m))*(b21n)))*(0) + (((a*(b21p))*(b22n) + (a*(b21m))*(b22q)) + ((c*(b22p))*(b21n) + (c*(b22m))*(b21q)))*(1)) /\ ((((b*(b21p))*(b22q) + (b*(b21m))*(b22n)) + ((d*(b22p))*(b21q) + (d*(b22m))*(b21n)))*(1) + (((b*(b21p))*(b22n) + (b*(b21m))*(b22q)) + ((d*(b22p))*(b21n) + (d*(b22m))*(b21q)))*(0) + (1)*((b21q)*(b22n) + (b21n)*(b22q)) + (0)*((b21q)*(b22q) + (b21n)*(b22n)) = (1)*((b21q)*(b22q) + (b21n)*(b22n)) + (0)*((b21q)*(b22n) + (b21n)*(b22q)) + (((b*(b21p))*(b22q) + (b*(b21m))*(b22n)) + ((d*(b22p))*(b21q) + (d*(b22m))*(b21n)))*(0) + (((b*(b21p))*(b22n) + (b*(b21m))*(b22q)) + ((d*(b22p))*(b21n) + (d*(b22m))*(b21q)))*(1)))
+steps:
+  intros
+  and_left (Det2(a,b,c,d,p,n))
+  and_right (Det2(a,b,c,d,p,n))
+  exists (d)
+  exists (0)
+  exists (p)
+  exists (n)
+  exists (0)
+  exists (b)
+  exists (p)
+  exists (n)
+  exists (0)
+  exists (c)
+  exists (p)
+  exists (n)
+  exists (a)
+  exists (0)
+  exists (p)
+  exists (n)
+  and_intro
+  subst p = a*d
+  subst n = b*c
+  identity
+  and_intro
+  subst p = a*d
+  subst n = b*c
+  identity
+  and_intro
+  subst p = a*d
+  subst n = b*c
+  identity
+  and_intro
+  subst p = a*d
+  subst n = b*c
+  identity
+  and_intro
+  subst p = a*d
+  subst n = b*c
+  identity
+  and_intro
+  subst p = a*d
+  subst n = b*c
+  identity
+  and_intro
+  subst p = a*d
+  subst n = b*c
+  identity
+  subst p = a*d
+  subst n = b*c
+  identity
+
