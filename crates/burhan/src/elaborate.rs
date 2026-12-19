@@ -118,6 +118,15 @@ pub fn expr_with(term: &STerm, env: &Env, self_name: Option<&str>) -> Result<Ter
         STerm::Ident(name) => Ok(Term::var(name)),
         STerm::Add(left, right) => Ok(expr_with(left, env, self_name)? + expr_with(right, env, self_name)?),
         STerm::Mul(left, right) => Ok(expr_with(left, env, self_name)? * expr_with(right, env, self_name)?),
+        // `a ^ b` in a term position. The kernel's `pow` is a declared function with
+        // its two clauses, so a power is a term wherever a term goes - and until this
+        // arm existed the only place `^` could stand was the whole left side of an
+        // equation, which made `a ^ 2 * b` unwritable and every binomial expansion
+        // after the square impossible to state.
+        STerm::Pow(base, exponent) => Ok(Term::pow(
+            expr_with(base, env, self_name)?,
+            expr_with(exponent, env, self_name)?,
+        )),
         STerm::Succ(inner) => Ok(Term::succ(expr_with(inner, env, self_name)?)),
         STerm::App(head, args) => match head.as_ref() {
             STerm::Ident(name) if Some(name.as_str()) == self_name => Ok(Term::call(
@@ -182,8 +191,9 @@ pub fn prop(term: &STerm) -> Result<Prop, String> {
 /// against the proposition-valued definitions it wrote before this point.
 pub fn prop_in(term: &STerm, env: &Env, defs: &Defs) -> Result<Prop, String> {
     match term {
-        // `a ^ b = c` is the kernel's `Pow(a, b, c)`: a power is a relation and
-        // not a term, so this is the one place a `Pow` may appear.
+        // `a ^ b = c` is `pow(a, b) = c`. The term reader accepts a `Pow` in any
+        // position now, so this arm and the general one below agree; it stays as the
+        // statement of what the equation means.
         STerm::Eq(left, right) => match left.as_ref() {
             STerm::Pow(base, exponent) => Ok(Prop::Eq(
                 Term::call(
