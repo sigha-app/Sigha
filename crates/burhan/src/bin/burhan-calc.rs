@@ -20,9 +20,79 @@ fn usage() {
     eprintln!("       burhan-calc --artifact \"<statement>\"   print the artifact text only");
     eprintln!("       burhan-calc --check <file>              replay an artifact text");
     eprintln!("       burhan-calc --simplify \"<term>\"       the canonical form, add and mul only");
+    eprintln!("       burhan-calc --schema \"<template>\" n1 n2 ...   the template at each number, one row each");
     eprintln!();
     eprintln!("a statement is the statement position of the source language, with every free");
     eprintln!("name a natural-number variable: a + b = b + a is forall a. forall b. a + b = b + a");
+}
+
+/// `--schema "<template>" n1 n2 ...`: fill the `#` hole in the template with each
+/// number and answer the sentence that comes out.
+///
+/// THE SUBSTITUTION IS IN THE TEXT AND NOT IN THE TERMS: `#` is replaced by the
+/// decimal spelling before the sentence is read, so nothing here builds a `Term`,
+/// and the kernel is not touched. A template is a law written once and a row is
+/// one instance of it - which is what makes a schema counted rather than asserted.
+///
+/// One row per number: the number, `proved` or `unclosed`, the steps, the engine.
+/// An unclosed row carries the calculator's own report of the first goal nobody
+/// closed, indented under it. The last line is `k/m closed`, and the exit code is
+/// 0 when every row closed, 1 when one did not, 2 when the template or the usage
+/// is wrong.
+fn schema(template: &str, numbers: &[String]) -> ExitCode {
+    let mut closed = 0usize;
+    for raw in numbers {
+        let Ok(n) = raw.parse::<u128>() else {
+            eprintln!("schema: `{raw}` is not a decimal number");
+            return ExitCode::from(2);
+        };
+        let text = template.replace('#', &n.to_string());
+        match burhan::calc::answer(&text) {
+            Ok(answer) => match &answer {
+                burhan::calc::Answer::Proved(proved) => {
+                    closed += 1;
+                    println!(
+                        "{n}\tproved\t{}\t{}",
+                        proved.report.steps,
+                        proved.engine.name()
+                    );
+                }
+                burhan::calc::Answer::Unclosed(_) => {
+                    println!("{n}\tunclosed\t-\t-");
+                    for line in burhan::calc::render(&answer).lines() {
+                        // The search line is a diagnostic and can run to
+                        // kilobytes; the row is the verdict and the goal below
+                        // it is what the caller reads. Truncation is marked.
+                        // The cut is at a character boundary, not at byte 160: a
+                        // line with a multi-byte character in it would panic on a
+                        // byte slice, and the report below is the one thing this
+                        // row exists to carry.
+                        if line.starts_with("search: ") && line.len() > 160 {
+                            let cut = line
+                                .char_indices()
+                                .map(|(at, _)| at)
+                                .take_while(|at| *at <= 160)
+                                .last()
+                                .unwrap_or(0);
+                            println!("\t{} ... (truncated, {} bytes)", &line[..cut], line.len());
+                        } else {
+                            println!("\t{line}");
+                        }
+                    }
+                }
+            },
+            Err(error) => {
+                println!("{n}\terror\t-\t-");
+                println!("\t{error}");
+            }
+        }
+    }
+    println!("{closed}/{} closed", numbers.len());
+    if closed == numbers.len() {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::from(1)
+    }
 }
 
 fn main() -> ExitCode {
@@ -37,6 +107,26 @@ fn main() -> ExitCode {
             return ExitCode::from(2);
         };
         return check(path);
+    }
+    if args[0] == "--schema" {
+        let Some(template) = args.get(1) else {
+            usage();
+            return ExitCode::from(2);
+        };
+        if !template.contains('#') {
+            eprintln!("schema: the template has no `#` hole to fill");
+            return ExitCode::from(2);
+        }
+        let numbers: Vec<String> = args[2..]
+            .iter()
+            .filter(|a| !a.starts_with("--"))
+            .cloned()
+            .collect();
+        if numbers.is_empty() {
+            eprintln!("schema: no numbers given");
+            return ExitCode::from(2);
+        }
+        return schema(template, &numbers);
     }
     if args[0] == "--simplify" {
         let text = args[1..].join(" ");
