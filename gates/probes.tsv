@@ -320,3 +320,4 @@ gcd_bezout_zero	script	gcd_bezout_zero	94	closed		the base of gcd with Bezout at
 sqrt_exists_bound	script	sqrt_exists_bound	149	closed		the square root rounded down, both bounds as equations with written witnesses: strong induction on n, and `split d` on the slack is the whole case analysis, so there is no search
 bigo_n_quadratic	script	bigo_n_quadratic	12	closed		exists C. forall n. exists k. n + k = C*(n*n) - n is O(n*n) at C = 1, and `split n` is the whole case analysis: 0 at 0, n*n + n at S(n)
 littleo_n_quadratic	script	littleo_n_quadratic	15	closed		forall k. exists N. forall n. (exists j. N + j = n) -> (exists m. k*n + m = n*n) - n is o(n*n): N = k, the witness is n*j, and the distance j is the whole proof
+nat_trichotomy	script	nat_trichotomy	99	closed		two naturals: equal, or one below the other, both orderings as witnesses; the weak rule is what lets the hypothesis be used at the very b the step is about

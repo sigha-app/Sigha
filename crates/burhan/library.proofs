@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 263 entries.
+# 264 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -4721,4 +4721,45 @@ steps:
   exists (n*j)
   symmetry
   subst
+  identity
+
+=== nat_trichotomy
+source: every two naturals are equal, or the first is below the second, or the second is below the first, with both orderings written as witnesses: `a = b \/ (exists k. S(a) + k = b) \/ (exists k. S(b) + k = a)`. THE INDUCTION IS THE WEAK RULE AND THAT IS WHAT MAKES IT WORK: `cases a` hands the step a hypothesis at `a` with NO bound to prove, so the hypothesis can be instantiated at the very `b` the step is about - the strong rule's guarded hypothesis would ask for `b < S a` first, which is the thing being proved. The split is on `b` inside, and the two zero cases are the two orderings with the witness handed back. THE SUCCESSOR CASE IS THE ONLY WORK: the hypothesis at `b` is a disjunction of a disjunction, so two `or_elim`s peel it, and each of the three leaves is one `rewrite` and one `identity`. WHAT THIS DOES NOT SAY: nothing about `<=`, and nothing about how to turn two refusals into an equality - this statement IS that step, and it is what a proof that two quotients agree spends.
+state: closed steps=99 aux_vars=10
+script 1
+goal: forall a. forall b. (a = b) \/ ((exists k. S(a) + k = b) \/ (exists k. S(b) + k = a))
+steps:
+  cases a
+  intro b
+  split b
+  left
+  identity
+  right
+  left
+  exists b
+  identity
+  intro
+  intros
+  split b
+  right
+  right
+  exists a
+  identity
+  all_elim b
+  or_elim
+  left
+  rewrite a = b
+  identity
+  or_elim
+  right
+  left
+  obtain kk
+  exists kk
+  rewrite S(a) + kk = b
+  identity
+  right
+  right
+  obtain kk
+  exists kk
+  rewrite S(b) + kk = a
   identity
