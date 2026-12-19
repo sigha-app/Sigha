@@ -41,3 +41,13 @@ zero_times	1	2
 three_quarters_squares	4	5	
 square_bound_pair	4	7	
 route_c	5	104	
+eisenstein_triple_parallelogram	6	7	
+eisenstein_pair_parallelogram	8	9	
+eisenstein_centroid_is_sharp	1	10	
+three_candidates_smallest	6	56	
+bound_assumed_at_a_candidate	6	35	the six aux vars are the statement's six binders: it names nr, nx, ny, T, a and b, and dropping any of them changes what the entry says
+eisenstein_triple_candidates_miss_by_three	0	18	no auxiliary variable at all: the entry has no binders, and the numeral is the whole statement
+five_translates_sum_reaches_eighteen	0	18	the sum over the five translates is 18 against 5 at the corner, and at least 12 in general, so min <= average cannot reach the bound; recorded as the negative result of the averaging route
+four_norm_matrix	3	17	u is a free variable and not slack: it is the substitution target that carries 2*a to u + b, so the aux count cannot drop and 17 is the floor this spelling has
+rectangular_cover_needs_infinitely_many	0	17	the numeral records the box corner 7/3 against the cap 4/3; the impossibility of a finite axis-aligned refinement is geometric and is argued in the entry, not counted here
+covering_square	3	588	the statements are unchanged and the two D cases are now substitutions instead of rewrite chains; what is left is five disjuncts under four citations, and each citation discharges its hypotheses one arrow at a time
