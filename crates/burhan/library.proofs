@@ -1,22 +1,20 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 509 entries.
+# 510 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
 # statement came from. It never names a file - there is no script on disk behind
 # an entry, and a path here would point at nothing.
 #
-# One proof in the tree is not an entry yet, and this is the record of it:
-# - `strong_from_weak` (crates/burhan/src/induction.rs, pinned by an instrument row
-#   at 72 kernel steps and 9 aux vars): it derives the strong rule from
-#   `induction_on` at the accumulated property
-#   `all m. m < n -> p m`. A script states a closed goal and the surface has no
-#   predicate variable, so there is nothing here for a script to state: `induction`
-#   calls `nat_strong_ind`, which is the rule this proof derives, and `cases` gives
-#   the two constructors rather than a motive that is not the goal's own. It is not
-#   expressible as a script until the surface has a property variable.
+# No proof in the tree lives outside this file. The paragraph that used to stand
+# here named `strong_from_weak` as a proof in `crates/burhan/src/induction.rs`,
+# pinned by an instrument row at 72 kernel steps and 9 aux vars: the function is
+# not in that file and no such row is in `gates/`, so the sentence described a
+# proof that had been deleted. What `induction.rs` still builds is the split
+# `all n. n = 0 \/ exists j. n = S j` in `case_split`, and its statement is the
+# entry `zero_or_succ` below, re-derived from its script by `probes --check`.
 
 === 01_comm_add
 state: closed steps=3 aux_vars=2
@@ -385,6 +383,21 @@ script 1
 goal: forall n. 2*n = n + n
 steps:
   intros
+  identity
+
+=== zero_or_succ
+source: every natural is zero or a successor, from the primitive `induction_on` and nothing else: at zero the left disjunct is `refl`, and at `S n` the right disjunct takes `n` as its own witness. This is the split `case_split` in `crates/burhan/src/induction.rs` builds by hand, and until this entry existed that proof was a function in the tree and not a row in the library: the same statement now has a script, so `probes --check` re-derives it instead of a test asserting a number.
+state: closed steps=10 aux_vars=3
+script 1
+goal: forall n. (n = 0) \/ (exists j. n = S(j))
+steps:
+  intros
+  cases n
+  left
+  identity
+  intros
+  right
+  exists n
   identity
 
 === rewrite_inside_a_product
