@@ -108,7 +108,7 @@ const AREAS: &[(&str, &[&str])] = &[
     ),
     (
         "Logic",
-        &["and_intro", "or_elim", "case_split", "induction"],
+        &["and_intro", "or_elim", "case_split", "induction", "archimedean"],
     ),
     (
         "Order and induction",
@@ -125,6 +125,10 @@ const AREAS: &[(&str, &[&str])] = &[
             "sum_zero_",
             "three_candidates_",
             "bound_assumed_",
+            "five_translates_",
+            "rectangular_cover_",
+            "four_norm_",
+            "nine_fourths_",
             "add_monotone",
             "mul_monotone",
             "sharp_bound_attained",

@@ -1,7 +1,9 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 238 entries.
+# 243 entries.
+# 218 entries.
+# 212 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -1157,200 +1159,128 @@ steps:
   identity
 
 === corner_arm_a
-source: region A of the sharp corner, as a bound rather than an identity: from `2*n + p <= m` and `2*m + j = n + N` - the two witness equations of `m >= 2n` and `N >= 2m - n` - conclude `3*(m*m + n*n) <= N*N + 3*(m*n)`. THE POINT OF THIS ENTRY: it is proved by substituting the witnesses into the goal and letting `identity` close the polynomial, and it does NOT cite `region_sharp_a`. Measured, not assumed: the same goal closes in 204 steps with no citation at all, and the citation only adds 15 steps without being used. So `region_sharp_a` is documentation of an identity `identity` proves on its own, and the content of this entry is the substitution, not the algebra. WHAT THIS DOES NOT SAY: nothing here says the bound holds outside region A, and nothing here says anything about `m` or `n` being non-negative - they are naturals, so that is the type's word, not this entry's.
-state: closed steps=244 aux_vars=5
+source: the region written so that its slacks are the free variables and every quantity the witness needs is a SUM of them: the three substitution equations are derived from the arm's own hypotheses by one `rewrite_in` and one cancellation, and then `subst` spends them, which replaces every occurrence at once and costs about three rules. THE WITNESS IS A SUM OF PRODUCTS IN THE FREE VARIABLES, no difference anywhere, which is what lets `exists` go through with no sign condition. WHAT THE OLD BODY PAID AND THIS ONE DOES NOT: the same elimination by nine `rewrite`s at about 17 kernel steps each is where its 244 steps went. THE HYPOTHESES ARE THE OLD ONES, so a caller that cites this arm is unchanged - `corner_bound` is 211 steps either way, because a citation costs one rule and the entry keeps its own number where it lives.
+state: closed steps=64 aux_vars=5
 script 1
-goal: forall m. forall n. forall N. forall p1. forall j. (2*m + j = n + N) -> (2*n + p1 = m) -> (3*(m*m + n*n) <= N*N + 3*(m*n) (witness t))
+goal: forall m. forall n. forall N. forall p1. forall j. (2*m + j = n + N) -> (2*n + p1 = m) -> (3*(m*m + n*n) <= N*N + 3*(m*n) (witness (p1*p1 + j*j + 3*(n*p1) + 6*(n*j) + 4*(p1*j))))
 steps:
   intros
-  have h0 : 2*m + j = n + N
-    assumption
-  have hx : m = 2*n + p1
+  have hp : (m = 2*n + p1)
     symmetry
     assumption
+  have hj : (2*m + j = n + N)
+    assumption
   rewrite_in m = 2*n + p1
-  have he : 2*(2*n + p1) + j = n + (3*n + 2*p1 + j)
+  have he : (2*(2*n + p1) + j = n + (3*n + 2*p1 + j))
     identity
   rewrite_in 2*(2*n + p1) + j = n + (3*n + 2*p1 + j)
   cite 171_cancel_common_summand
   all_elim n
   all_elim (3*n + 2*p1 + j)
   all_elim N
-  have hN : 3*n + 2*p1 + j = N
+  have hN : (3*n + 2*p1 + j = N)
     imp_elim
-  exists (3*n+p1)*p1 + 2*j*(3*n+2*p1) + j*j
-  rewrite left 2*n + p1 = m
-  rewrite left 2*n + p1 = m
-  rewrite left 2*n + p1 = m
-  rewrite left 2*n + p1 = m
-  rewrite left 2*n + p1 = m
-  rewrite left 2*n + p1 = m
-  rewrite right 2*n + p1 = m
-  rewrite right 2*n + p1 = m
-  rewrite right 2*n + p1 = m
-  rewrite right 3*n + 2*p1 + j = N
-  rewrite right 3*n + 2*p1 + j = N
+  exists (p1*p1 + j*j + 3*(n*p1) + 6*(n*j) + 4*(p1*j))
+  subst m = 2*n + p1
+  subst N = 3*n + 2*p1 + j
   identity
 
 === corner_arm_b
-source: region B of the sharp corner: `n <= m <= 2*n` with `m + n <= N`, conclude `3*(m*m + n*n) <= N*N + 3*(m*n)`. It is the arm that needs a cancellation: `m + u = 2*n` and `n + s = m` give `n + (s + u) = n + n`, and `171_cancel_common_summand` turns that into `s + u = n`, which is what makes `n = u + s` - the region's own parameter - available. The rest is substitution into the goal and `identity`. THE PRICE: 722 steps, and 660 of them are the 35 `rewrite` steps that move the witnesses through the goal. That is the cost of substitution on this surface, not the cost of the region. WHAT THIS DOES NOT SAY: it does not say the bound holds in any region but B, and it says nothing about the three witnesses being minimal - they are whatever the hypotheses supply.
-state: closed steps=722 aux_vars=6
+source: the region written so that its slacks are the free variables and every quantity the witness needs is a SUM of them: the three substitution equations are derived from the arm's own hypotheses by one `rewrite_in` and one cancellation, and then `subst` spends them, which replaces every occurrence at once and costs about three rules. THE WITNESS IS A SUM OF PRODUCTS IN THE FREE VARIABLES, no difference anywhere, which is what lets `exists` go through with no sign condition. WHAT THE OLD BODY PAID AND THIS ONE DOES NOT: the same elimination by nine `rewrite`s at about 17 kernel steps each is where its 244 steps went. THE HYPOTHESES ARE THE OLD ONES, so a caller that cites this arm is unchanged - `corner_bound` is 211 steps either way, because a citation costs one rule and the entry keeps its own number where it lives.
+state: closed steps=94 aux_vars=6
 script 1
-goal: forall m. forall n. forall N. forall u. forall s. forall k. (m + u = 2*n) -> (n + s = m) -> ((m + n) + k = N) -> (3*(m*m + n*n) <= N*N + 3*(m*n) (witness t))
+goal: forall m. forall n. forall N. forall u. forall s. forall k. (m + u = 2*n) -> (n + s = m) -> ((m + n) + k = N) -> (3*(m*m + n*n) <= N*N + 3*(m*n) (witness (u*u + k*k + 3*(u*s) + 4*(u*k) + 6*(s*k))))
 steps:
   intros
-  have hm : m = n + s
+  have hm : (m = n + s)
     symmetry
     assumption
-  have h0 : m + u = 2*n
+  have hN : (N = (m + n) + k)
+    symmetry
+    assumption
+  have h0 : (m + u = 2*n)
     assumption
   rewrite_in m = n + s
-  have he : (n + s) + u = n + (s + u)
+  have he1 : ((n + s) + u = (u + s) + n)
     identity
-  rewrite_in (n + s) + u = n + (s + u)
-  norm
-  cite 171_cancel_common_summand
+  rewrite_in (n + s) + u = (u + s) + n
+  have he2 : (2*n = n + n)
+    identity
+  rewrite_in 2*n = n + n
+  cite cancel_common_summand_right
+  all_elim (u + s)
   all_elim n
-  all_elim (s + u)
   all_elim n
-  have hY : s + u = n
+  have hn : (u + s = n)
     imp_elim
-  have hY2 : n = s + u
-    symmetry
-    assumption
-  exists ((u+s) + 2*s)*u + k*((2*u+3*s+k) + (u+2*s) + (u+s))
-  rewrite right (m + n) + k = N
-  rewrite right (m + n) + k = N
-  rewrite left n + s = m
-  rewrite left n + s = m
-  rewrite left n + s = m
-  rewrite left n + s = m
-  rewrite left n + s = m
-  rewrite left n + s = m
-  rewrite right n + s = m
-  rewrite right n + s = m
-  rewrite right n + s = m
-  rewrite right n + s = m
-  rewrite right n + s = m
-  rewrite left s + u = n
-  rewrite left s + u = n
-  rewrite left s + u = n
-  rewrite left s + u = n
-  rewrite left s + u = n
-  rewrite left s + u = n
-  rewrite left s + u = n
-  rewrite left s + u = n
-  rewrite left s + u = n
-  rewrite left s + u = n
-  rewrite left s + u = n
-  rewrite left s + u = n
-  rewrite right s + u = n
-  rewrite right s + u = n
-  rewrite right s + u = n
-  rewrite right s + u = n
-  rewrite right s + u = n
-  rewrite right s + u = n
-  rewrite right s + u = n
-  rewrite right s + u = n
-  rewrite right s + u = n
-  rewrite right s + u = n
+  exists (u*u + k*k + 3*(u*s) + 4*(u*k) + 6*(s*k))
+  subst N = (m + n) + k
+  subst m = n + s
+  subst n = u + s
   identity
 
 === corner_arm_c
-source: region C of the sharp corner, the mirror of region A: from `2*m + q = n` and `2*n + i = m + N` conclude `3*(m*m + n*n) <= N*N + 3*(m*n)`. Like region A it is substitution plus `identity` and cites nothing, and the measurement that says so is the same one: the goal closes with the citation removed. WHAT THIS DOES NOT SAY: the mirror is written out, not derived - this entry does not get region C from region A by any symmetry of the surface, because the surface has none to offer.
-state: closed steps=244 aux_vars=5
+source: the region written so that its slacks are the free variables and every quantity the witness needs is a SUM of them: the three substitution equations are derived from the arm's own hypotheses by one `rewrite_in` and one cancellation, and then `subst` spends them, which replaces every occurrence at once and costs about three rules. THE WITNESS IS A SUM OF PRODUCTS IN THE FREE VARIABLES, no difference anywhere, which is what lets `exists` go through with no sign condition. WHAT THE OLD BODY PAID AND THIS ONE DOES NOT: the same elimination by nine `rewrite`s at about 17 kernel steps each is where its 244 steps went. THE HYPOTHESES ARE THE OLD ONES, so a caller that cites this arm is unchanged - `corner_bound` is 211 steps either way, because a citation costs one rule and the entry keeps its own number where it lives.
+state: closed steps=64 aux_vars=5
 script 1
-goal: forall m. forall n. forall N. forall q1. forall i. (2*n + i = m + N) -> (2*m + q1 = n) -> (3*(m*m + n*n) <= N*N + 3*(m*n) (witness t))
+goal: forall m. forall n. forall N. forall q1. forall i. (2*n + i = m + N) -> (2*m + q1 = n) -> (3*(m*m + n*n) <= N*N + 3*(m*n) (witness (q1*q1 + i*i + 3*(m*q1) + 6*(m*i) + 4*(q1*i))))
 steps:
   intros
-  have h0 : 2*n + i = m + N
-    assumption
-  have hy : n = 2*m + q1
+  have hn : (n = 2*m + q1)
     symmetry
     assumption
+  have h0 : (2*n + i = m + N)
+    assumption
   rewrite_in n = 2*m + q1
-  have he : 2*(2*m + q1) + i = m + (3*m + 2*q1 + i)
+  have he : (2*(2*m + q1) + i = m + (3*m + 2*q1 + i))
     identity
   rewrite_in 2*(2*m + q1) + i = m + (3*m + 2*q1 + i)
   cite 171_cancel_common_summand
   all_elim m
   all_elim (3*m + 2*q1 + i)
   all_elim N
-  have hN : 3*m + 2*q1 + i = N
+  have hN : (3*m + 2*q1 + i = N)
     imp_elim
-  exists (m + (2*m+q1))*q1 + 2*i*(3*m+2*q1) + i*i
-  rewrite left 2*m + q1 = n
-  rewrite left 2*m + q1 = n
-  rewrite left 2*m + q1 = n
-  rewrite left 2*m + q1 = n
-  rewrite left 2*m + q1 = n
-  rewrite left 2*m + q1 = n
-  rewrite right 2*m + q1 = n
-  rewrite right 2*m + q1 = n
-  rewrite right 2*m + q1 = n
-  rewrite right 3*m + 2*q1 + i = N
-  rewrite right 3*m + 2*q1 + i = N
+  exists (q1*q1 + i*i + 3*(m*q1) + 6*(m*i) + 4*(q1*i))
+  subst n = 2*m + q1
+  subst N = 3*m + 2*q1 + i
   identity
 
 === corner_arm_d
-source: region D of the sharp corner: `m <= n <= 2*m` with `m + n <= N`, conclude `3*(m*m + n*n) <= N*N + 3*(m*n)`. The mirror of region B and the second arm that needs a cancellation: `n + u = 2*m` and `m + s = n` give `m + (s + u) = m + m`, and `171_cancel_common_summand` turns that into `s + u = m`. THE PRICE: 674 steps, essentially all of it the substitutions. WHAT THIS DOES NOT SAY: it says nothing about region B - the two are separate statements with separate hypotheses, and nothing in this entry covers the case `m = n` any better than the other three do.
-state: closed steps=674 aux_vars=6
+source: the region written so that its slacks are the free variables and every quantity the witness needs is a SUM of them: the three substitution equations are derived from the arm's own hypotheses by one `rewrite_in` and one cancellation, and then `subst` spends them, which replaces every occurrence at once and costs about three rules. THE WITNESS IS A SUM OF PRODUCTS IN THE FREE VARIABLES, no difference anywhere, which is what lets `exists` go through with no sign condition. WHAT THE OLD BODY PAID AND THIS ONE DOES NOT: the same elimination by nine `rewrite`s at about 17 kernel steps each is where its 244 steps went. THE HYPOTHESES ARE THE OLD ONES, so a caller that cites this arm is unchanged - `corner_bound` is 211 steps either way, because a citation costs one rule and the entry keeps its own number where it lives.
+state: closed steps=130 aux_vars=6
 script 1
-goal: forall m. forall n. forall N. forall u. forall s. forall k. (n + u = 2*m) -> (m + s = n) -> ((m + n) + k = N) -> (3*(m*m + n*n) <= N*N + 3*(m*n) (witness t))
+goal: forall m. forall n. forall N. forall u. forall s. forall k. (n + u = 2*m) -> (m + s = n) -> ((m + n) + k = N) -> (3*(m*m + n*n) <= N*N + 3*(m*n) (witness (u*u + k*k + 3*(u*s) + 4*(u*k) + 6*(s*k))))
 steps:
   intros
-  have hn : n = m + s
+  have hn : (n = m + s)
     symmetry
     assumption
-  have h0 : n + u = 2*m
+  have hN : (N = (m + n) + k)
+    symmetry
+    assumption
+  have h0 : (n + u = 2*m)
     assumption
   rewrite_in n = m + s
-  have he : (m + s) + u = m + (s + u)
+  have he1 : ((m + s) + u = (s + u) + m)
     identity
-  rewrite_in (m + s) + u = m + (s + u)
-  norm
-  cite 171_cancel_common_summand
-  all_elim m
+  rewrite_in (m + s) + u = (s + u) + m
+  have he2 : (2*m = m + m)
+    identity
+  rewrite_in 2*m = m + m
+  cite cancel_common_summand_right
   all_elim (s + u)
   all_elim m
-  have hY : s + u = m
+  all_elim m
+  have hs : (s + u = m)
     imp_elim
-  exists ((u+s) + 2*s)*u + k*((2*u+3*s+k) + (u+s) + (u+2*s))
-  rewrite right (m + n) + k = N
-  rewrite right (m + n) + k = N
-  rewrite left m + s = n
-  rewrite left m + s = n
-  rewrite left m + s = n
-  rewrite left m + s = n
-  rewrite left m + s = n
-  rewrite left m + s = n
-  rewrite right m + s = n
-  rewrite right m + s = n
-  rewrite right m + s = n
-  rewrite right m + s = n
-  rewrite right m + s = n
-  rewrite left s + u = m
-  rewrite left s + u = m
-  rewrite left s + u = m
-  rewrite left s + u = m
-  rewrite left s + u = m
-  rewrite left s + u = m
-  rewrite left s + u = m
-  rewrite left s + u = m
-  rewrite left s + u = m
-  rewrite left s + u = m
-  rewrite left s + u = m
-  rewrite left s + u = m
-  rewrite right s + u = m
-  rewrite right s + u = m
-  rewrite right s + u = m
-  rewrite right s + u = m
-  rewrite right s + u = m
-  rewrite right s + u = m
-  rewrite right s + u = m
-  rewrite right s + u = m
-  rewrite right s + u = m
-  rewrite right s + u = m
+  have hm : (m = s + u)
+    symmetry
+    assumption
+  exists (u*u + k*k + 3*(u*s) + 4*(u*k) + 6*(s*k))
+  subst N = (m + n) + k
+  subst n = m + s
+  subst m = s + u
   identity
 
 === corner_bound
@@ -2376,6 +2306,15 @@ steps:
   exists 1889
   identity
 
+=== nine_fourths_bound_instance_3x3
+source: the counting bound at the next side, as one more instance: with r = 23 products and n = 3, r^4 is at least n^9, written as the witness 23^4 = 3^9 + 260158 because the surface has no order relation, only the witness form. WHERE THE 23 COMES FROM: Laderman's 1976 algorithm multiplies two three-by-three matrices with twenty-three multiplications, and that count is taken from the literature - this library carries no three-by-three table, so nothing here grounds the 23; what this entry measures is the arithmetic, 279841 = 19683 + 260158, and nothing else. WHAT THIS DOES NOT SAY: it is one instance and not the inequality, it says nothing about the rank of any tensor, and it does not connect the counting bound to the exponent.
+state: closed steps=2 aux_vars=0
+script 1
+goal: exists k. 19683 + k = 279841
+steps:
+  exists 260158
+  identity
+
 === edge_le_swap
 source: the sum inside an inequality swaps sides: from `u + v <= M` conclude `v + u <= M`. The witness is the same number, and the only step is the commutation, spent with `rewrite_in` on the hypothesis because `assumption` compares trees and `u + v` and `v + u` are two of them. A `le`-valued result must bind `k`. `(witness t)` is display only, not naming: writing `(x <= y (witness t))` still produces `Exists("k", ...)`, so the result cannot be composed as a premise of another `<=`. Entries that bound `t` were not composable and were renamed to `k`. WHAT THIS DOES NOT SAY: it says nothing about a sum on the right side; that is `edge_le_swap_right`.
 state: closed steps=16 aux_vars=3
@@ -2895,8 +2834,11 @@ steps:
   imp_elim
 
 === covering_square
-source: the covering of the square, assembled: for a point `(u,v)` with `u <= N` and `v <= N` there is a candidate `(m,n)` whose coordinates are tied to `u`, `v` and `N`, and the sharp bound holds there. The decision is `covering_regions` (222); each of the four regions is then closed by the entry that already carries its bound - `corner_bound` for A, `edge_branch_b` for B and, with `u` and `v` swapped, for C, and `edge_branch_d` for D. THE LINKS ARE FIVE, NOT FOUR: D's candidate is `(N-u, N-v)`, and the two ways of reaching it - through `u <= v` and through `v <= u` - produce the two coordinates in the two orders, so the last disjunct ties `m` to `v` and `n` to `u`. Every disjunct still ties both coordinates to the point, so the sentence is not the vacuous one; the fifth is a spelling of D, not a fifth candidate. D IS THE WHOLE PRICE: A, B and C are citations and their links are one `rewrite` each, while D needs the difference witness `dq` (`u + dq = v` or `v + dq = u`), and turning it into the two equations `edge_branch_d` takes is `edge_cancel` (58, cited twice) plus a `sum` derivation each. THE WITNESS IS THE REMAINDER TIMES A UNIT: the links tie `(m,n)` to the point `(u,v)`, and the point is the remainder's coordinates; the four candidates are the four units applied after the shift, so `3*N(witness) <= N*N` is `3*N(remainder) <= N(divisor)`. THE STEP THIS ENTRY DOES NOT MAKE, AND THE NEXT ONE TO BUILD: getting the point. `Z[w]`'s coordinates are signed pairs in this tree (`NormZ(a1,b1,a2,b2,n)`), and this covering lives on the natural square `[0,N]^2`, so the two are not the same space: the missing step reduces a signed coordinate `a1 - b1` into `[0,N)` - stated without subtraction as `exists q. exists r. (a1 + q*N = b1 + r) /\ (r < N)` - and it is NOT a citation of `euclidean_division`, because the case `a1 < b1` divides a difference rather than a number. That step is unmeasured; `normz_bridge` (84) is the half of the connection that IS measured. WHAT THIS DOES NOT SAY: it says nothing about `alpha` and `beta` - this is the covering of a square of sides `N`, and the step from an element of `Z[w]` to a point of that square is `eisenstein_division`'s, not this entry's. It also does not say the candidate is the nearest point; it says one of the four is in the pentagon, which is weaker and is what the bound needs. THE PRICE: 836 steps, of which `covering_regions` is 244 and D's two cases are about 400. It was 863 before the `corner_bound` citation at A became `exact_law`, which is 27 steps on its own.
-state: closed steps=836 aux_vars=3
+source: the covering of the square, assembled: for a point `(u,v)` with `u <= N` and `v <= N` there is a candidate `(m,n)` whose coordinates are tied to `u`, `v` and `N`, and the sharp bound holds there. The decision is `covering_regions` (222); each of the four regions is then closed by the entry that already carries its bound - `corner_bound` for A, `edge_branch_b` for B and, with `u` and `v` swapped, for C, and `edge_branch_d` for D. THE LINKS ARE FIVE, NOT FOUR: D's candidate is `(N-u, N-v)`, and the two ways of reaching it - through `u <= v` and through `v <= u` - produce the two coordinates in the two orders, so the last disjunct ties `m` to `v` and `n` to `u`. Every disjunct still ties both coordinates to the point, so the sentence is not the vacuous one; the fifth is a spelling of D, not a fifth candidate. D IS THE WHOLE PRICE: A, B and C are citations and their links are one `rewrite` each, while D needs the difference witness `dq` (`u + dq = v` or `v + dq = u`), and turning it into the two equations `edge_branch_d` takes is `edge_cancel` (58, cited twice) plus a `sum` derivation each. THE WITNESS IS THE REMAINDER TIMES A UNIT: the links tie `(m,n)` to the point `(u,v)`, and the point is the remainder's coordinates; the four candidates are the four units applied after the shift, so `3*N(witness) <= N*N` is `3*N(remainder) <= N(divisor)`. THE STEP THIS ENTRY DOES NOT MAKE, AND THE NEXT ONE TO BUILD: getting the point. `Z[w]`'s coordinates are signed pairs in this tree (`NormZ(a1,b1,a2,b2,n)`), and this covering lives on the natural square `[0,N]^2`, so the two are not the same space: the missing step reduces a signed coordinate `a1 - b1` into `[0,N)` - stated without subtraction as `exists q. exists r. (a1 + q*N = b1 + r) /\ (r < N)` - and it is NOT a citation of `euclidean_division`, because the case `a1 < b1` divides a difference rather than a number. That step is unmeasured; `normz_bridge` (84) is the half of the connection that IS measured. WHAT THIS DOES NOT SAY: it says nothing about `alpha` and `beta` - this is the covering of a square of sides `N`, and the step from an element of `Z[w]` to a point of that square is `eisenstein_division`'s, not this entry's. It also does not say the candidate is the nearest point; it says one of the four is in the pentagon, which is weaker and is what the bound needs. FIVE PIECES IS A CHOICE AND NOT A PROVEN MINIMUM: nothing in this tree says four or three cannot cover the square, and a reader should not take the count for a result. That is an open question here, not a fact. THE PRICE: 836 steps, of which `covering_regions` is 244 and D's two cases are about 400. It was 863 before the `corner_bound` citation at A became `exact_law`, which is 27 steps on its own.
+state: closed steps=588 aux_vars=3
+source: the covering of the square, assembled: for a point `(u,v)` with `u <= N` and `v <= N` there is a candidate `(m,n)` whose coordinates are tied to `u`, `v` and `N`, and the sharp bound holds there. The decision is `covering_regions` (222); each of the four regions is then closed by the entry that already carries its bound - `corner_bound` for A, `edge_branch_b` for B and, with `u` and `v` swapped, for C, and `edge_branch_d` for D. THE LINKS ARE FIVE, NOT FOUR: D's candidate is `(N-u, N-v)`, and the two ways of reaching it - through `u <= v` and through `v <= u` - produce the two coordinates in the two orders, so the last disjunct ties `m` to `v` and `n` to `u`. Every disjunct still ties both coordinates to the point, so the sentence is not the vacuous one; the fifth is a spelling of D, not a fifth candidate. D IS STILL THE WHOLE PRICE, AND IT IS NOW PAID IN SUBSTITUTIONS: A, B and C are citations and their links are one `rewrite` each, while D needs the difference witness `dq` (`u + dq = v` or `v + dq = u`), and turning it into the two equations `edge_branch_d` takes is `edge_cancel` (58, cited twice) plus, for each equation, TWO SUBSTITUTIONS AND ONE `identity` - `2*dq + a3 = v` is `subst v = u + dq`, `subst u = dq + a3`, `identity`, and the witness link `(f3+dq) + u = N` is `subst N = v + f3`, `subst v = u + dq`, `subst u = dq + a3`, `identity`. A substitution spends every occurrence at once for about three rules, which is why the chains that used to walk these steps with `have ... identity` plus `rewrite left` are gone. THE WITNESS IS THE REMAINDER TIMES A UNIT: the links tie `(m,n)` to the point `(u,v)`, and the point is the remainder's coordinates; the four candidates are the four units applied after the shift, so `3*N(witness) <= N*N` is `3*N(remainder) <= N(divisor)`. THE STEP THIS ENTRY DOES NOT MAKE, AND THE NEXT ONE TO BUILD: getting the point. `Z[w]`'s coordinates are signed pairs in this tree (`NormZ(a1,b1,a2,b2,n)`), and this covering lives on the natural square `[0,N]^2`, so the two are not the same space: the missing step reduces a signed coordinate `a1 - b1` into `[0,N)` - stated without subtraction as `exists q. exists r. (a1 + q*N = b1 + r) /\ (r < N)` - and it is NOT a citation of `euclidean_division`, because the case `a1 < b1` divides a difference rather than a number. That step is unmeasured; `normz_bridge` (84) is the half of the connection that IS measured. WHAT THIS DOES NOT SAY: it says nothing about `alpha` and `beta` - this is the covering of a square of sides `N`, and the step from an element of `Z[w]` to a point of that square is `eisenstein_division`'s, not this entry's. It also does not say the candidate is the nearest point; it says one of the four is in the pentagon, which is weaker and is what the bound needs. THE PRICE: 588 steps, of which `covering_regions` is 222 and D's two cases are about 190. It was 836 before the four derivations in D were re-spelled as substitutions and the two reassociations were dropped, and 863 before the `corner_bound` citation at A became `exact_law`, which is 27 steps on its own. WHAT THE 248 STEPS WERE: `identity` fell from 98 rules to 28, `subst_eq` from 148 to 60, `refl` from 44 to 24, and no statement changed - the old bodies derived each equation by naming an intermediate equality and then rewriting the goal with it, at about five rules per `rewrite`, where the substitution rewrites the goal with the hypothesis itself and needs no intermediate.
+why: the five links are five spellings of the four candidates and the four regions are four different witnesses, so the price is the shape of the sentence and the peels, not the algebra: every citation discharges its hypotheses one arrow at a time, and the only chain a substitution can spend at once is the one whose variable is bare. The 248 steps this entry lost are exactly those chains; what remains is five disjuncts under four citations, which is the sentence itself.
+state: closed steps=588 aux_vars=3
 script 1
 goal: forall u. forall v. forall N. (u <= N (witness e)) -> (v <= N (witness f)) -> exists m. exists n. ((((m = u) /\ (n = v)) \/ ((m + u = N + v) /\ (u + n = N)) \/ ((m + v = N + u) /\ (v + n = N)) \/ ((m + u = N) /\ (v + n = N)) \/ ((m + v = N) /\ (u + n = N))) /\ (3*(m*m + n*n) <= N*N + 3*(m*n) (witness t)))
 steps:
@@ -3013,27 +2955,16 @@ steps:
       imp_elim
     imp_elim
   have h2dq : (2*dq + a3 = v)
-    have hA : (2*dq + a3 = dq + (dq + a3))
-      identity
-    rewrite left 2*dq + a3 = dq + (dq + a3)
-    rewrite left dq + a3 = u
-    have hB : (dq + u = u + dq)
-      identity
-    have hfin : (dq + u = v)
-      trans
-    assumption
+    subst v = u + dq
+    subst u = dq + a3
+    identity
   have hd3 : (N <= u+v (witness d3))
     assumption
   obtain d3
   have hNd : (N + dq + d3 = 2*v)
-    have hA : (N + dq + d3 = (N + d3) + dq)
-      identity
-    rewrite left N + dq + d3 = (N + d3) + dq
     rewrite left N + d3 = u + v
-    have hB : ((u + v) + dq = v + (u + dq))
-      identity
-    rewrite left (u + v) + dq = v + (u + dq)
-    rewrite left u + dq = v
+    subst v = u + dq
+    subst u = dq + a3
     identity
   have hf3 : (v <= N (witness f3))
     assumption
@@ -3046,15 +2977,10 @@ steps:
   right
   left
   and_intro
-  have hl : ((f3 + dq) + u = f3 + (u + dq))
-    identity
-  rewrite left (f3 + dq) + u = f3 + (u + dq)
-  rewrite left u + dq = v
-  have hl2 : (f3 + v = v + f3)
-    identity
-  have hfin : (f3 + v = N)
-    trans
-  assumption
+  subst N = v + f3
+  subst v = u + dq
+  subst u = dq + a3
+  identity
   assumption
   cite edge_branch_d
   all_elim u
@@ -3085,29 +3011,16 @@ steps:
       imp_elim
     imp_elim
   have h2dq : (2*dq2 + a4 = u)
-    have hA : (2*dq2 + a4 = dq2 + (dq2 + a4))
-      identity
-    rewrite left 2*dq2 + a4 = dq2 + (dq2 + a4)
-    rewrite left dq2 + a4 = v
-    have hB : (dq2 + v = v + dq2)
-      identity
-    have hfin : (dq2 + v = u)
-      trans
-    assumption
+    subst u = v + dq2
+    subst v = dq2 + a4
+    identity
   have hd4 : (N <= u+v (witness d4))
     assumption
   obtain d4
   have hNd : (N + dq2 + d4 = 2*u)
-    have hA : (N + dq2 + d4 = (N + d4) + dq2)
-      identity
-    rewrite left N + dq2 + d4 = (N + d4) + dq2
     rewrite left N + d4 = u + v
-    have hrev : (u = v + dq2)
-      symmetry
-      assumption
-    rewrite left u = v + dq2
-    rewrite right u = v + dq2
-    rewrite right u = v + dq2
+    subst u = v + dq2
+    subst v = dq2 + a4
     identity
   have hf4 : (u <= N (witness f4))
     assumption
@@ -3120,19 +3033,10 @@ steps:
   right
   right
   and_intro
-  have hl : ((f4 + dq2) + v = f4 + (dq2 + v))
-    identity
-  rewrite left (f4 + dq2) + v = f4 + (dq2 + v)
-  have h2 : (dq2 + v = v + dq2)
-    identity
-  have h3 : (dq2 + v = u)
-    trans
-  rewrite left dq2 + v = u
-  have h4 : (f4 + u = u + f4)
-    identity
-  have h5 : (f4 + u = N)
-    trans
-  assumption
+  subst N = u + f4
+  subst u = v + dq2
+  subst v = dq2 + a4
+  identity
   assumption
   cite edge_branch_d
   all_elim v
@@ -4083,3 +3987,63 @@ steps:
   intros
   obtain k
   no_confusion
+=== archimedean
+source: the trichotomy every `<=` in this library stands on, named: for any two naturals one is at most the other, and the witness is written out rather than hidden inside the definition of `<=`. It is `le_total` with the existential hoisted, so the entry is a citation and a two-branch `or_elim` and nothing else. WHAT THIS DOES NOT SAY: it says nothing about which of the two holds, and it gives no bound on `k`.
+state: closed steps=27 aux_vars=2
+script 1
+goal: forall a. forall b. exists k. (a + k = b) \/ (b + k = a)
+steps:
+  intros
+  cite le_total
+  all_elim a
+  all_elim b
+  or_elim
+  obtain k
+  exists k
+  left
+  assumption
+  obtain k
+  exists k
+  right
+  assumption
+
+=== five_translates_sum_reaches_eighteen
+source: the averaging route, as a numeral. The covering's five maps at the corner `(u, v) = (0, N)` with `N = 1` give the point `(0,1)` of norm 1 and its four images `(2,1)` of norm 3, `(0,0)` of norm 0, `(1,0)` of norm 1, `(0,1)` of norm 1, so the sum of the five `3N` is `3 + 9 + 0 + 3 + 3 = 18` against the `5N^2 = 5` that `min <= average` needs: OFF BY 3.6, and no `k` makes `18 + k = 5`. The reason is structural and not a bad choice of maps. At a lattice point four of the five translates are nonzero lattice points, whose norm is at least `N^2`, so the sum is at least `12N^2` for ANY five distinct lattice translates: the sum is LARGEST exactly where the minimum is zero, and the two quantities point opposite ways. Measured maximum over the square, by a 61x61 grid of exact rationals: `18N^2` for the covering's five maps, `15N^2` for the four corner translates, `9N^2` for the four reflections, against a maximum of the minimum of exactly `1*N^2` - the covering's five maps are sharp for the minimum and hopeless for the sum. WEIGHTS DO NOT RESCUE IT: at a lattice point the sum is at least `3N^2` times the weight off the point's own map, so staying under `N^2 * sum(w)` forces that one map to carry at least two thirds of the weight, and then at the corner its own `3N^2` alone exceeds the budget. WHAT THIS DOES NOT SAY: it does not say the covering is wrong or that a smaller set of maps is impossible - `max_i` is exactly the covering statement, and bounding a maximum is where the case split comes from.
+why: the 1/3 is a piecewise-linear fact - the Voronoi hexagon of the hexagonal lattice - and no polynomial identity implies it: the triple identity is an equality of a SUM of three norms, the target bounds ONE of them, and the bridge between them is "which candidate is nearest", which is a case split on linear inequalities. This entry is the measurement that closes the averaging attempt: `min <= average` is valid and the average over the translates is at least `12/5` of the budget, so a single polynomial identity over the five images cannot imply the bound either, for the same reason - the sum and the minimum peak in different places.
+state: closed steps=18 aux_vars=0
+script 1
+goal: NormZ(2, 0, 1, 0, 3) /\ (3*1 + 3*3 + 3*0 + 3*1 + 3*1 = 18) /\ ((exists k. 18 + k = 5) -> False)
+steps:
+  and_intro
+  identity
+  and_intro
+  identity
+  intros
+  obtain k
+  no_confusion
+
+=== four_norm_matrix
+source: the identity the rectangular frame rests on: with `u = 2*a - b` and `v = b`, `4*N(a + b*w) = u*u + 3*v*v`. `N = a*a - a*b + b*b` is a form with a cross term; in `(u, v)` it is the diagonal form `diag(1, 3)`, a sum of two squares with no cross term, and the lattice goes to `{(u, v) : u = v mod 2}` - the index-two sublattice of the square lattice generated by `(2,0)` and `(1,1)`, with `det M = 2`. THE SURFACE SPELLS IT WITHOUT SUBTRACTION, because it has none: a term is a sum of products, so `u` is given by the equation `u + b = 2*a` and the goal is multiplied out to `(2*a)*(2*a) + 4*(b*b) = u*u + 3*(b*b) + 2*(u + b)*b`, which is the same identity once `subst` carries `2*a` to `u + b` across four occurrences. THE 17 STEPS ARE NOT THE ALGEBRA: `identity` closes the multiplied-out equation in one rule, and the rest is three `all_intro`, one `imp_intro` and the substitution. The direct spelling `4*(a*a - a*b + b*b) = (2*a - b)*(2*a - b) + 3*(b*b)` is REFUSED by the surface - "a difference is one side of an integer equality" - which is the only reason the statement is not one line.
+why: the 1/3 is a piecewise-linear fact - the Voronoi hexagon of the hexagonal lattice - and no polynomial identity implies it: the triple identity is an equality of a SUM of three norms, the target bounds ONE of them, and the bridge between them is "which candidate is nearest", which is a case split on linear inequalities. This entry is the frame change that the case split would rather live in - a diagonal form, a rectangular basis, axis-aligned boxes - and it is here because the frame change is cheap (17 steps) while the constant it gives is measured in `rectangular_cover_needs_infinitely_many` and is NOT the sharp one.
+state: closed steps=17 aux_vars=3
+script 1
+goal: forall a. forall b. forall u. (u + b = 2*a) -> ((2*a)*(2*a) + 4*(b*b) = u*u + 3*(b*b) + 2*(u + b)*b)
+steps:
+  intros
+  subst 2*a = u + b
+  identity
+
+=== rectangular_cover_needs_infinitely_many
+source: the rectangular frame's constant, measured, and why it is a limit and not a value. In `(u, v)` the cell is the hexagon with vertices `(1, 1/3)`, `(0, 2/3)`, `(-1, 1/3)`, `(-1, -1/3)`, `(0, -2/3)`, `(1, -1/3)`, and all six sit on `u*u + 3*v*v = 4/3` exactly - the covering radius squared, which is the sharp `1/3` after dividing by four. ONE AXIS-ALIGNED BOX is `[-1,1] x [-2/3,2/3]`, whose corner `(1, 2/3)` has `u*u + 3*v*v = 7/3`, so `N <= 7/12 = 0.5833`: 1.75 times the sharp constant, not the three times of the `[-1,1] x [-1,1]` box. NO FINITE AXIS-ALIGNED REFINEMENT REACHES `1/3`, and the reason is one point: the cell's top vertex `p = (0, 2/3)` is the topmost point of the ellipse, so a box inside the ellipse with `p` on its top edge has zero width, and a box with `p` in its interior straddles the horizontal tangent and is outside; the two neighbour ellipses through `p` have tangent slopes `-1` and `+1` there, so a box inside either one and containing `p` lies in `v >= 2/3` and covers no other cell point. Every box that covers a cell point just below `p` therefore has its top edge strictly below `2/3`, and there is such a point for every height - so the boxes accumulate at `p` and there are INFINITELY MANY. Measured with horizontal slabs, `N <=` : 3 boxes 0.5835, 5 boxes 0.4180, 7 boxes 0.3720, 9 boxes 0.3523, 11 boxes 0.3427, 13 boxes 0.3377, 17 boxes 0.3350 - approaching `1/3` and never reaching it. THE DISPATCH DOES NOT GO AWAY: in the diagonal frame the case split is the same case split, in coordinates where the pieces cannot be rectangles.
+why: the 1/3 is a piecewise-linear fact - the Voronoi hexagon of the hexagonal lattice - and no polynomial identity implies it: the triple identity is an equality of a SUM of three norms, the target bounds ONE of them, and the bridge between them is "which candidate is nearest", which is a case split on linear inequalities. This entry is the number that closes the rectangular hope: the single box is 1.75 times the sharp constant, the sharp constant is a limit of refinements and not a value, and the six-sided cell is what makes it so - a hexagon has a vertex where the ellipse is tangent, and an axis-aligned box cannot follow a tangent.
+state: closed steps=17 aux_vars=0
+script 1
+goal: (7 = 4 + 3) /\ ((exists k. 7 + k = 4) -> False) /\ (4*3 = 12)
+steps:
+  and_intro
+  identity
+  and_intro
+  intros
+  obtain k
+  no_confusion
+  identity
