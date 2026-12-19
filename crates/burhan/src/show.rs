@@ -142,9 +142,9 @@ pub fn show(p: &Prop) -> String {
             format!("({}) = ({})", se(a), se(c))
         }
         Prop::Eq(a, c) => format!("{} = {}", se(a), se(c)),
-        Prop::Imp(p, q) => format!("({} -> {})", show(p), show(q)),
-        Prop::And(p, q) => format!("({} /\\ {})", show(p), show(q)),
-        Prop::Or(p, q) => format!("({} \\/ {})", show(p), show(q)),
+        Prop::Imp(p, q) => format!("({} -> {})", operand(p), operand(q)),
+        Prop::And(p, q) => format!("({} /\\ {})", operand(p), operand(q)),
+        Prop::Or(p, q) => format!("({} \\/ {})", operand(p), operand(q)),
         Prop::False => "False".to_string(),
         Prop::All(x, body) => format!("forall {}. {}", x, show(body)),
         Prop::Exists(x, body) => format!("exists {}. {}", x, show(body)),
@@ -155,6 +155,22 @@ pub fn show(p: &Prop) -> String {
         ),
     }
 }
+/// A proposition as the operand of a binary connective.
+///
+/// A binder takes everything to its right, so `exists x. p \/ q` is
+/// `exists x. (p \/ q)` and not the disjunction of `exists x. p` and `q`. The
+/// parentheses are what says which of the two was printed, and without them the
+/// text of `(exists x. p) \/ q` and the text of `exists x. (p \/ q)` are one
+/// string that reads back as the second. Every side of `->`, `/\` and `\/` is
+/// printed through this, and nothing else needs it: a binder's own body is a
+/// `/\`, a `\/` or a `->` already carrying its parentheses.
+fn operand(p: &Prop) -> String {
+    match p {
+        Prop::All(_, _) | Prop::Exists(_, _) => format!("({})", show(p)),
+        _ => show(p),
+    }
+}
+
 /// A term as one line of text. The chain reader prints with this too, so a
 /// term reads the same wherever it is printed.
 /// A binder, as text, in a function of its own.

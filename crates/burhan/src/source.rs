@@ -1143,8 +1143,14 @@ fn parse_or(c: &mut Cursor<'_>) -> Result<Term, Diagnostic> {
 }
 
 fn parse_eq(c: &mut Cursor<'_>) -> Result<Term, Diagnostic> {
-    // `exists x. p`: the binder is written before the body, and the body runs to
-    // the end of the proposition at this level, the way `forall` does in a goal.
+    // `forall x. p` and `exists x. p`: the binder is written before its body, and
+    // the body runs to the end of the expression the binder is written in - the
+    // parenthesis around it, or the end of the goal. Both are read with
+    // `parse_arrow`, the loosest level here, so a `/\`, a `\/` and a `->` written
+    // after the binder are inside it: `exists x. a = x /\ b = x` binds `x` in both
+    // halves. `exists` was read with `parse_or`, which is the `\/` level, so its
+    // body stopped at the first `/\` (and at the first `->`) and the name it bound
+    // escaped: `exists x. A /\ B` read as `(exists x. A) /\ B`.
     let save = c.pos;
     if c.keyword("forall") {
         c.skip_space();
@@ -1166,7 +1172,7 @@ fn parse_eq(c: &mut Cursor<'_>) -> Result<Term, Diagnostic> {
             return Err(c.error("a binder is closed with `.`: write `exists x. p`"));
         }
         c.advance();
-        let body = parse_or(c)?;
+        let body = parse_arrow(c)?;
         return Ok(Term::Exists(name, Box::new(body)));
     }
     c.pos = save;
@@ -2189,5 +2195,60 @@ mod tests {
         changed.declarations[0].proof = Proof::Tactics(vec![Tactic::Intros]);
         let after = changed.encode().expect("encodes");
         assert_ne!(before, after, "a different proof changes the bytes");
+    }
+
+    /// A binder's body is the whole proposition written in front of it, not its
+    /// first conjunct.
+    ///
+    /// `exists` was read at the `\/` level while `forall` was read at the `->`
+    /// level, so an `exists` body stopped at the first `/\` and at the first `->`
+    /// and the name it bound escaped: `forall a. (exists x. x = a /\ x = a)` came
+    /// back as `forall a. ((exists x. x = a) /\ x = a)`, with `x` free in the second
+    /// half. The library never saw it, because every entry writes `exists x. (` and
+    /// the parenthesis closed the body before the conjunction could end it - which
+    /// is what the fix has to leave alone, so the assertion is that the two
+    /// spellings of one statement read as one term and not only as one printed line.
+    #[test]
+    fn a_binders_body_runs_to_the_end_of_the_proposition() {
+        let term = |text: &str| parse_term_text(text).expect("the term parses");
+        let flat = term(r"exists x. x = 0 /\ x = 0");
+        let bracketed = term(r"exists x. (x = 0 /\ x = 0)");
+        assert_eq!(flat, bracketed, "the conjunction is inside the binder either way");
+        // The shape itself: a reading that agreed with the wrong one twice would
+        // pass the comparison above and still let the name out.
+        let x = Term::Ident("x".to_string());
+        let zero = Term::NatLit(0);
+        let eq = Term::Eq(Box::new(x.clone()), Box::new(zero));
+        assert_eq!(
+            flat,
+            Term::Exists(
+                "x".to_string(),
+                Box::new(Term::And(Box::new(eq.clone()), Box::new(eq)))
+            )
+        );
+        // The case the bug was reported on: the `exists` inside a `forall` body.
+        assert_eq!(
+            term(r"forall a. (exists x. x = a /\ x = a)"),
+            term(r"forall a. (exists x. (x = a /\ x = a))"),
+            "the inner binder takes the conjunction, and the outer one takes the inner one"
+        );
+        // The second shape it was found on: three conjuncts, `d` free in the last two.
+        assert_eq!(
+            term(r"exists d. Le(2, d) /\ Le(d, S(j)) /\ Dvd(d, n)"),
+            term(r"exists d. (Le(2, d) /\ Le(d, S(j)) /\ Dvd(d, n))"),
+            "three conjuncts under one binder, the way the failing statement writes them"
+        );
+        // `->` ended the body the same way, so the arrow sat outside the binder.
+        assert_eq!(
+            term("exists x. x = 0 -> x = 0"),
+            term("exists x. (x = 0 -> x = 0)"),
+            "an arrow after the binder is inside it, the way it is inside a `forall`"
+        );
+        // `\/` was already inside: the `\/` level was the half that was right.
+        assert_eq!(
+            term(r"exists x. x = 0 \/ x = 1"),
+            term(r"exists x. (x = 0 \/ x = 1)"),
+            "a disjunction after the binder was inside it before the fix and still is"
+        );
     }
 }

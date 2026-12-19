@@ -15,6 +15,13 @@
 #            `canonical` and `scope` lines, and the `input` echo is the only line that
 #            may differ. A `compare` naming a row that does not exist, a row that is not
 #            `term`, or an empty `compare` on a `term` row is an error and not a skip.
+#   goal   - `file` is a statement, read with the grammar a `goal:` line is read with
+#            (`burhan::script::parse_goal`). `compare` names the other `goal` row it
+#            must agree with: the two must read to the same proposition, compared as a
+#            value and not as printed text, because the shape a binder took is the shape
+#            and not the spelling. The rules are the `term` row's: a `compare` naming a
+#            row that does not exist, a row that is not `goal`, or an empty `compare` on
+#            a `goal` row is an error and not a skip.
 # A row that refuses is a true row: it records a statement the canonical part does not
 # cover, and it says so rather than being deleted. Measured at 448c7107.
 # Round four's eight rows. Every number and every refusal below was produced by
@@ -531,3 +538,9 @@ eisenstein_norm_at_quotient	script	eisenstein_norm_at_quotient	272	closed		the n
 eisenstein_norm_multiplicative_at_conjugate	script	eisenstein_norm_multiplicative_at_conjugate	9	closed		the norm is multiplicative at the conjugate, the shape a division needs and the ring multiplication does not give
 eisenstein_norm_at_shift	script	eisenstein_norm_at_shift	73	closed		the norm at a shift, both coordinates and one witness: a common shift per coordinate leaves the norm unchanged
 eisenstein_divmod	script	eisenstein_divmod	426	closed		sharp division by a general element in Z[w] whose norm is S(Dp): alpha = beta*q + r with 3*N(r) <= S(Dp), the covering cited from the natural case and the bound moved from the box side to the divisor
+binder_body_conj_flat	goal	exists x. x = 0 /\ x = 0			binder_body_conj_paren	the `exists` body takes the conjunction: a `/\` after the binder does not end it, so the name stays bound in the second half
+binder_body_conj_paren	goal	exists x. (x = 0 /\ x = 0)			binder_body_conj_flat	the same statement with the parenthesis every library entry writes, and it must read as the same proposition
+binder_body_forall_repro	goal	forall a. (exists x. x = a /\ x = a)			binder_body_forall_repro_paren	the reported minimal repro: the `exists` inside a `forall` body takes the conjunction, and `x` is bound in both halves
+binder_body_forall_repro_paren	goal	forall a. (exists x. (x = a /\ x = a))			binder_body_forall_repro	the same repro with the parenthesis written out, and it must read as the same proposition
+binder_body_arrow_flat	goal	exists x. x = 0 -> x = 0			binder_body_arrow_paren	`->` does not end the body either: the arrow is inside the binder, the way it is inside a `forall`
+binder_body_arrow_paren	goal	exists x. (x = 0 -> x = 0)			binder_body_arrow_flat	the arrow case with the parenthesis written out, and it must read as the same proposition
