@@ -43,6 +43,16 @@ const CHECKS: [(&str, &str); 8] = [
     ("entry-headers", "every entry has one header and one state line, and no state line is headless"),
 ];
 
+/// The checks that guard something the others cannot see.
+///
+/// `entry-headers` compares `proved` with the entries that close on the twenty-four,
+/// so an entry that closes on a layer rule is not counted there: the only gate that
+/// runs it is `library-page`, and an entry whose steps do not build is red there.
+/// Dropping `library-page` from this list would leave every layered entry unguarded
+/// while `tables` still reported all ok, so its absence is a failure and not a
+/// smaller list.
+const REQUIRED: [&str; 1] = ["library-page"];
+
 const USAGE: &str = "usage: cargo xtask tables --check";
 
 pub fn run(args: &[String]) -> i32 {
@@ -67,6 +77,15 @@ pub fn run(args: &[String]) -> i32 {
         return 2;
     }
 
+    for name in REQUIRED {
+        if !CHECKS.iter().any(|(n, _)| *n == name) {
+            eprintln!(
+                "tables: `{name}` is not among the checks, and it is the only gate that runs a \
+                 layered entry: `entry-headers` counts those entries out of `proved`"
+            );
+            return 1;
+        }
+    }
     let mut red: Vec<&str> = Vec::new();
     let mut verdicts: Vec<String> = Vec::new();
     for (name, what) in CHECKS {
