@@ -339,9 +339,17 @@ fn refused_row(root: &Path, row: &Row) -> Result<(), String> {
             row.name
         ));
     }
-    let want_step = format!("step {} ", row.steps);
-    if !out.contains(&want_step) {
-        return Err(format!("{}: refused at a step other than {}: {out}", row.name, row.steps));
+    // A row with an empty step column is a statement the reader refuses before the first
+    // step: a goal that does not read has no step number to name, and leaving those
+    // statements out of this file would leave the grammar's refusals unmeasured.
+    if !row.steps.trim().is_empty() {
+        // The kernel writes `step N (\`tactic\`)` when a tactic refused and `step N:` when
+        // the refusal came from the rule underneath it, so both spellings are the step.
+        let want_step = format!("step {} ", row.steps);
+        let want_rule = format!("step {}:", row.steps);
+        if !out.contains(&want_step) && !out.contains(&want_rule) {
+            return Err(format!("{}: refused at a step other than {}: {out}", row.name, row.steps));
+        }
     }
     if !out.contains(&row.outcome) {
         return Err(format!("{}: refused with a different reason than `{}`: {out}", row.name, row.outcome));
