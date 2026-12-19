@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 190 entries.
+# 191 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -2587,3 +2587,36 @@ steps:
   identity
 source: the product of two Eisenstein integers in signed-pair coordinates, as two equations: with (a + b*w)(c + d*w) = X + Y*w and w*w = -1 - w, X = a*c - b*d and Y = a*d + b*c - b*d. Each coordinate is a difference, so each is carried as a pair and stated as one equation between naturals: X as xp + b*d = a*c + xm and Y as yp + b*d = a*d + b*c + ym. Eleven kernel steps, and both equations are identities once the pairs are named. WHAT THIS DOES NOT SAY: it names the coordinates and proves nothing about them; the pair is the product's shape, not a claim about its size, and the norm of the product is a separate statement (eisenstein_norm_multiplicative).
 
+=== edge_branch_d
+source: branch D of the covering, the far corner: `x + y >= N`, `2*x >= y`, `2*y >= x`, with the shift `y + e = N` and the difference `x + q = y`, conclude the sharp bound at the rotated coordinates `(e+q, e)`, which is `(N-x, N-y)`. It is branch B's statement with one more hypothesis, because the far corner reaches the same `corner_bound` instantiation through a difference rather than directly: `q` is `y - x` and the region conditions supply the two witnesses `2*q + a = y` and `N + q + c = 2*y`. The proof is the same three steps of work - `edge_transfer`, the conjunction's three parts, `corner_bound` - so the far corner costs 97 and not a grinding pass of its own. WHAT THIS DOES NOT SAY: it assumes `x + q = y`, that is `y >= x`. When `x > y` the far corner is this statement with `x` and `y` exchanged, and the covering has to decide which of the two holds before it can name `q`; that decision is in the covering, not here. It also says nothing about the region being covered: the four arms are four instantiations of `corner_bound`, and that they cover the pentagon is a separate claim that this entry does not make.
+state: closed steps=97 aux_vars=7
+script 1
+goal: forall x. forall y. forall N. forall q. forall e. forall a. forall c. (x + q = y) -> (y + e = N) -> (2*q + a = y) -> (N + q + c = 2*y) -> (3*((e+q)*(e+q) + e*e) <= N*N + 3*((e+q)*e) (witness w))
+steps:
+  intros
+  cite edge_transfer
+  all_elim y
+  all_elim q
+  all_elim N
+  all_elim e
+  all_elim a
+  all_elim c
+  have t1 : (2*q + a = y) -> ((N + q + c = 2*y) -> ((2*(e+q) <= e + N (witness w1)) /\ (2*e <= (e+q) + N (witness w2)) /\ ((e+q) + e <= N (witness w3))))
+    imp_elim
+  have t2 : (N + q + c = 2*y) -> ((2*(e+q) <= e + N (witness w1)) /\ (2*e <= (e+q) + N (witness w2)) /\ ((e+q) + e <= N (witness w3)))
+    imp_elim
+  have t3 : ((2*(e+q) <= e + N (witness w1)) /\ (2*e <= (e+q) + N (witness w2)) /\ ((e+q) + e <= N (witness w3)))
+    imp_elim
+  and_left
+  and_right
+  and_left
+  and_right
+  cite corner_bound
+  all_elim (e+q)
+  all_elim e
+  all_elim N
+  have c1 : (2*e <= (e+q) + N (witness w2)) -> (((e+q) + e <= N (witness w3)) -> exists k. 3*((e+q)*(e+q) + e*e) + k = N*N + 3*((e+q)*e))
+    imp_elim
+  have c2 : ((e+q) + e <= N (witness w3)) -> exists k. 3*((e+q)*(e+q) + e*e) + k = N*N + 3*((e+q)*e)
+    imp_elim
+  imp_elim
