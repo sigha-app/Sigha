@@ -687,7 +687,56 @@ fn search_self_check(root: &Path) -> Result<(), String> {
     Ok(())
 }
 
+/// The newest time any file the binary compiles in was written.
+///
+/// `library.proofs` reaches the binary through `include_str!`, so a `target` directory
+/// built before the tree moved carries the library as it was: the numbers it prints are
+/// true of another tree, and they are the ones this gate would report. Every file whose
+/// content the binary carries is listed here, and a file that cannot be read is not
+/// treated as old - it is reported, because a gate that cannot look is not a pass.
+const BINARY_SOURCES: &[&str] =
+    &["crates/burhan/library.proofs", "crates/burhan/src/kernel.rs", "crates/burhan/src/source.rs", "crates/burhan/src/elaborate.rs"];
+
+/// Whether a binary at `binary` is older than the newest of `sources`.
+///
+/// Split from the file reads so the rule can be tested without a tree: `None` is a binary
+/// that is not there, which is not stale but absent, and the run that follows will say so.
+fn older_than_sources(
+    binary: Option<std::time::SystemTime>,
+    newest_source: Option<std::time::SystemTime>,
+) -> Result<(), String> {
+    match (binary, newest_source) {
+        (Some(binary), Some(newest)) if binary < newest => Err(
+            "the binary is older than the tree it is measuring - run cargo build -p burhan --bins"
+                .to_string(),
+        ),
+        _ => Ok(()),
+    }
+}
+
+/// Refuse to measure a tree with a binary that was built before it.
+fn require_fresh_binary(root: &Path) -> Result<(), String> {
+    let binary = std::fs::metadata(root.join("target/debug/burhan-script"))
+        .and_then(|m| m.modified())
+        .ok();
+    let mut newest: Option<std::time::SystemTime> = None;
+    for path in BINARY_SOURCES {
+        let stamp = std::fs::metadata(root.join(path))
+            .and_then(|m| m.modified())
+            .map_err(|e| format!("{path}: {e}"))?;
+        newest = Some(match newest {
+            Some(seen) if seen > stamp => seen,
+            _ => stamp,
+        });
+    }
+    older_than_sources(binary, newest)
+}
+
 pub fn run_check(root: &Path) -> i32 {
+    if let Err(e) = require_fresh_binary(root) {
+        eprintln!("probes: {e}");
+        return 1;
+    }
     let rows = match rows(root) {
         Ok(rows) => rows,
         Err(e) => {
@@ -748,5 +797,40 @@ pub fn run(args: &[String]) -> i32 {
             eprintln!("probes: {e}");
             1
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::{Duration, SystemTime};
+
+    /// The case this guard exists for: a binary built before the tree moved measures the
+    /// library as it was, and its numbers are refused rather than reported.
+    #[test]
+    fn a_binary_older_than_the_tree_is_red() {
+        let built = SystemTime::UNIX_EPOCH + Duration::from_secs(1_000);
+        let moved = built + Duration::from_secs(1);
+        let said = older_than_sources(Some(built), Some(moved))
+            .expect_err("a binary older than its sources is not a measurement");
+        assert!(said.contains("older than the tree"), "{said}");
+        assert!(said.contains("cargo build -p burhan --bins"), "{said}");
+    }
+
+    /// The same timestamps, the other way round: a tree that has not moved since the
+    /// build is the ordinary case and it passes.
+    #[test]
+    fn a_binary_newer_than_the_tree_passes() {
+        let built = SystemTime::UNIX_EPOCH + Duration::from_secs(1_000);
+        assert!(older_than_sources(Some(built), Some(built - Duration::from_secs(1))).is_ok());
+        assert!(older_than_sources(Some(built), Some(built)).is_ok());
+    }
+
+    /// A binary that is not there is not stale: the run after this reports the missing
+    /// program, and calling it stale would name the wrong fault.
+    #[test]
+    fn a_missing_binary_is_not_called_stale() {
+        let moved = SystemTime::UNIX_EPOCH + Duration::from_secs(1_000);
+        assert!(older_than_sources(None, Some(moved)).is_ok());
     }
 }
