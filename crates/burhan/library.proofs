@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 199 entries.
+# 200 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -3100,4 +3100,60 @@ steps:
     rewrite left 3*(p*p + q*q) = 3*(n + p*q)
     rewrite right N*N = 3*n + k
     identity
+  assumption
+
+=== edge_reduce
+source: one coordinate reduced to a remainder in `[0,N)` with the sign carried in the disjunction: for `a1` and `b1` and a modulus `S(N)`, either `a1 + q*S(N) = b1 + r` or `b1 + q*S(N) + r = a1`, with `S(r) <= S(N)`. The direction is decided by `le_total` on `a1` against `b1`, and each branch divides the slack with `euclidean_division`: at `b1 <= a1` the slack `kk` is already the remainder, and at `a1 <= b1` the slack `jj = q1*S(N) + r1` needs the split on `r1` - at zero the quotient is `q1` and the remainder zero, and at a successor the remainder is `S(kk)` where `S(S(r1)) + kk = S(N)`. WHAT THIS DOES NOT SAY: it reduces one coordinate and nothing else; the second coordinate needs its own call, and the pair the two calls leave in one frame is the caller's problem.
+state: closed steps=257 aux_vars=5
+script 1
+goal: forall a1. forall b1. forall N. exists q. exists r. (((a1 + q*S(N) = b1 + r) \/ (b1 + q*S(N) + r = a1)) /\ (S(r) <= S(N) (witness w)))
+steps:
+  intros
+  cite le_total
+  all_elim a1
+  all_elim b1
+  or_elim
+  obtain jj
+  cite euclidean_division
+  all_elim jj
+  all_elim N
+  obtain q1
+  obtain r1
+  cases
+  cases r1
+  exists q1
+  exists 0
+  and_intro
+  left
+  rewrite right a1 + jj = b1
+  rewrite right jj = q1*S(N) + 0
+  identity
+  assumption
+  intros
+  obtain kk
+  exists S(q1)
+  exists S(kk)
+  and_intro
+  left
+  rewrite right a1 + jj = b1
+  rewrite right jj = q1*S(N) + S(r1)
+  rewrite right S(S(r1)) + kk = S(N)
+  identity
+  exists r1
+  rewrite right S(S(r1)) + kk = S(N)
+  identity
+  obtain kk
+  cite euclidean_division
+  all_elim kk
+  all_elim N
+  obtain q0
+  obtain r0
+  cases
+  exists q0
+  exists r0
+  and_intro
+  right
+  rewrite right b1 + kk = a1
+  rewrite right kk = q0*S(N) + r0
+  identity
   assumption
