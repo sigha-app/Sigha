@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 504 entries.
+# 505 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -12324,3 +12324,89 @@ steps:
   and_right (((p1*p1 + p2*(p2 - p1) = 1) -> False) /\ (((p1 = 0) /\ (p2 = 0)) -> False) /\ (forall a1. forall a2. forall b1. forall b2. (exists q1. exists q2. ((p1*q1 - p2*q2 = (a1*b1 - a2*b2)) /\ (p1*q2 + p2*q1 - p2*q2 = (a1*b2 + a2*b1 - a2*b2)))) -> ((exists q1. exists q2. ((p1*q1 - p2*q2 = a1) /\ (p1*q2 + p2*q1 - p2*q2 = a2))) \/ (exists q1. exists q2. ((p1*q1 - p2*q2 = b1) /\ (p1*q2 + p2*q1 - p2*q2 = b2))))))
   and_left ((((p1 = 0) /\ (p2 = 0)) -> False) /\ (forall a1. forall a2. forall b1. forall b2. (exists q1. exists q2. ((p1*q1 - p2*q2 = (a1*b1 - a2*b2)) /\ (p1*q2 + p2*q1 - p2*q2 = (a1*b2 + a2*b1 - a2*b2)))) -> ((exists q1. exists q2. ((p1*q1 - p2*q2 = a1) /\ (p1*q2 + p2*q1 - p2*q2 = a2))) \/ (exists q1. exists q2. ((p1*q1 - p2*q2 = b1) /\ (p1*q2 + p2*q1 - p2*q2 = b2))))))
   assumption
+
+=== eisenstein_prime_dvd_remainder_norm
+source: the congruence the Eisenstein split needs: if the prime divides the divisor's norm (`exists k. p*k = nb`, `nb` being `N(beta)`) and the remainder's norm sits at `p*p` above `N(q)*N(beta)` by a multiple of `p` (`qn + p*c = p*p + nqb` with `nqb = N(q)*N(beta) = N(q*beta)`), then `p` divides the remainder's norm. THE TWO POLYNOMIAL IDENTITIES ARE THE CALLER'S, the same convention as `eisenstein_norm_at_quotient`: they are hypotheses and every step below spends them rather than re-deriving them, so the caller states `N(rho) + p*(2*X - Y) = p*p + N(q*beta)` once from its own coordinate equations and this entry does the arithmetic. THE PROOF IS ONE CASE SPLIT, `le_total` on `c` against `p + m` where `p*m = nqb`: if `c` is the smaller the summand `p*c` cancels and the witness is `j` read off `c + j = p + m`, and if `c` is the larger the extra `p*s` is absorbed and `sum_zero_left` forces `qn = 0`, so zero is the witness. WHAT THE NUMBER MEANS: 45 top-level tactic lines; the 537 is the kernel count, and it is the two `identity` steps expanding polynomials, not the case tree - splitting the entry would split the same expansion and measure the same total.
+state: closed steps=537 aux_vars=6
+script 1
+goal: forall p. forall qn. forall nb. forall nq. forall nqb. forall c. (nq*nb = nqb) -> (qn + p*c = p*p + nqb) -> (exists k. p*k = nb) -> (exists t. p*t = qn)
+steps:
+  intros
+  obtain k
+  have hm : (exists m. p*m = nqb)
+    exists (nq*k)
+    rewrite nq*nb = nqb
+    rewrite p*k = nb
+    identity
+  obtain m
+  have h2 : (qn + p*c = p*p + p*m)
+    rewrite p*m = nqb
+    assumption
+  have h3 : (p*(p+m) = p*p + p*m)
+    cite 03_distrib
+    elim p p m
+  have hkey : (qn + p*c = p*(p+m))
+    trans
+  cite le_total
+  all_elim c
+  all_elim (p+m)
+  or_elim
+  obtain j
+  exists j
+  have hs : (p+m = c + j)
+    symmetry
+    assumption
+  have h4 : (p*(p+m) = p*c + p*j)
+    rewrite p+m = c + j
+    cite 03_distrib
+    elim p c j
+  have h5 : (qn + p*c = p*c + p*j)
+    trans
+  have h6 : (p*c + p*j = p*j + p*c)
+    cite 01_comm_add
+    elim (p*c) (p*j)
+  have h7 : (qn + p*c = p*j + p*c)
+    trans
+  cite cancel_common_summand_right
+  all_elim qn
+  all_elim (p*c)
+  all_elim (p*j)
+  have hq : (qn = p*j)
+    imp_elim
+  symmetry
+  assumption
+  obtain s
+  exists 0
+  have hs : (c = (p+m) + s)
+    symmetry
+    assumption
+  have h4 : (p*c = p*(p+m) + p*s)
+    rewrite c = (p+m) + s
+    identity
+  have h4b : (p*(p+m) + p*s = p*c)
+    symmetry
+    assumption
+  have h5 : (qn + (p*(p+m) + p*s) = p*(p+m))
+    rewrite p*(p+m) + p*s = p*c
+    assumption
+  have h6a : ((qn + p*s) + p*(p+m) = qn + (p*(p+m) + p*s))
+    identity
+  have h6b : (qn + (p*(p+m) + p*s) = 0 + p*(p+m))
+    rewrite qn + (p*(p+m) + p*s) = p*(p+m)
+    identity
+  have h6 : ((qn + p*s) + p*(p+m) = 0 + p*(p+m))
+    trans
+  cite cancel_common_summand_right
+  all_elim (qn + p*s)
+  all_elim (p*(p+m))
+  all_elim 0
+  have hzero : (qn + p*s = 0)
+    imp_elim
+  cite sum_zero_left
+  all_elim qn
+  all_elim (p*s)
+  have hq : (qn = 0)
+    imp_elim
+  symmetry
+  assumption
+
