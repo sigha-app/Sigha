@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 182 entries.
+# 196 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -741,7 +741,7 @@ steps:
 source: the left side of an inequality moves along an equation: `a = b` turns `a + k = c` into `b + k = c`, and `assumption` takes it. The rewrite goes on the goal, which is the only place the surface can spend an equation
 state: closed steps=25 aux_vars=3
 script 1
-goal: forall a. forall b. forall c. a = b -> (exists k. a + k = c) -> (exists t. b + t = c)
+goal: forall a. forall b. forall c. a = b -> (exists k. a + k = c) -> (exists k. b + k = c)
 steps:
   intros
   obtain k
@@ -753,7 +753,7 @@ steps:
 source: the right side of an inequality moves along an equation, and it is the same script with the sum's arguments the other way round
 state: closed steps=27 aux_vars=3
 script 1
-goal: forall a. forall b. forall c. a = b -> (exists k. c + k = a) -> (exists t. c + t = b)
+goal: forall a. forall b. forall c. a = b -> (exists k. c + k = a) -> (exists k. c + k = b)
 steps:
   intros
   obtain k
@@ -1055,6 +1055,356 @@ goal: forall u. forall s. forall k. 3*((u+s)*(u+s) + (u+2*s)*(u+2*s)) + (((u+s) 
 steps:
   intros
   identity
+
+=== corner_arm_a
+source: region A of the sharp corner, as a bound rather than an identity: from `2*n + p <= m` and `2*m + j = n + N` - the two witness equations of `m >= 2n` and `N >= 2m - n` - conclude `3*(m*m + n*n) <= N*N + 3*(m*n)`. THE POINT OF THIS ENTRY: it is proved by substituting the witnesses into the goal and letting `identity` close the polynomial, and it does NOT cite `region_sharp_a`. Measured, not assumed: the same goal closes in 204 steps with no citation at all, and the citation only adds 15 steps without being used. So `region_sharp_a` is documentation of an identity `identity` proves on its own, and the content of this entry is the substitution, not the algebra. WHAT THIS DOES NOT SAY: nothing here says the bound holds outside region A, and nothing here says anything about `m` or `n` being non-negative - they are naturals, so that is the type's word, not this entry's.
+state: closed steps=244 aux_vars=5
+script 1
+goal: forall m. forall n. forall N. forall p1. forall j. (2*m + j = n + N) -> (2*n + p1 = m) -> (3*(m*m + n*n) <= N*N + 3*(m*n) (witness t))
+steps:
+  intros
+  have h0 : 2*m + j = n + N
+    assumption
+  have hx : m = 2*n + p1
+    symmetry
+    assumption
+  rewrite_in m = 2*n + p1
+  have he : 2*(2*n + p1) + j = n + (3*n + 2*p1 + j)
+    identity
+  rewrite_in 2*(2*n + p1) + j = n + (3*n + 2*p1 + j)
+  cite 171_cancel_common_summand
+  all_elim n
+  all_elim (3*n + 2*p1 + j)
+  all_elim N
+  have hN : 3*n + 2*p1 + j = N
+    imp_elim
+  exists (3*n+p1)*p1 + 2*j*(3*n+2*p1) + j*j
+  rewrite left 2*n + p1 = m
+  rewrite left 2*n + p1 = m
+  rewrite left 2*n + p1 = m
+  rewrite left 2*n + p1 = m
+  rewrite left 2*n + p1 = m
+  rewrite left 2*n + p1 = m
+  rewrite right 2*n + p1 = m
+  rewrite right 2*n + p1 = m
+  rewrite right 2*n + p1 = m
+  rewrite right 3*n + 2*p1 + j = N
+  rewrite right 3*n + 2*p1 + j = N
+  identity
+
+=== corner_arm_b
+source: region B of the sharp corner: `n <= m <= 2*n` with `m + n <= N`, conclude `3*(m*m + n*n) <= N*N + 3*(m*n)`. It is the arm that needs a cancellation: `m + u = 2*n` and `n + s = m` give `n + (s + u) = n + n`, and `171_cancel_common_summand` turns that into `s + u = n`, which is what makes `n = u + s` - the region's own parameter - available. The rest is substitution into the goal and `identity`. THE PRICE: 722 steps, and 660 of them are the 35 `rewrite` steps that move the witnesses through the goal. That is the cost of substitution on this surface, not the cost of the region. WHAT THIS DOES NOT SAY: it does not say the bound holds in any region but B, and it says nothing about the three witnesses being minimal - they are whatever the hypotheses supply.
+state: closed steps=722 aux_vars=6
+script 1
+goal: forall m. forall n. forall N. forall u. forall s. forall k. (m + u = 2*n) -> (n + s = m) -> ((m + n) + k = N) -> (3*(m*m + n*n) <= N*N + 3*(m*n) (witness t))
+steps:
+  intros
+  have hm : m = n + s
+    symmetry
+    assumption
+  have h0 : m + u = 2*n
+    assumption
+  rewrite_in m = n + s
+  have he : (n + s) + u = n + (s + u)
+    identity
+  rewrite_in (n + s) + u = n + (s + u)
+  norm
+  cite 171_cancel_common_summand
+  all_elim n
+  all_elim (s + u)
+  all_elim n
+  have hY : s + u = n
+    imp_elim
+  have hY2 : n = s + u
+    symmetry
+    assumption
+  exists ((u+s) + 2*s)*u + k*((2*u+3*s+k) + (u+2*s) + (u+s))
+  rewrite right (m + n) + k = N
+  rewrite right (m + n) + k = N
+  rewrite left n + s = m
+  rewrite left n + s = m
+  rewrite left n + s = m
+  rewrite left n + s = m
+  rewrite left n + s = m
+  rewrite left n + s = m
+  rewrite right n + s = m
+  rewrite right n + s = m
+  rewrite right n + s = m
+  rewrite right n + s = m
+  rewrite right n + s = m
+  rewrite left s + u = n
+  rewrite left s + u = n
+  rewrite left s + u = n
+  rewrite left s + u = n
+  rewrite left s + u = n
+  rewrite left s + u = n
+  rewrite left s + u = n
+  rewrite left s + u = n
+  rewrite left s + u = n
+  rewrite left s + u = n
+  rewrite left s + u = n
+  rewrite left s + u = n
+  rewrite right s + u = n
+  rewrite right s + u = n
+  rewrite right s + u = n
+  rewrite right s + u = n
+  rewrite right s + u = n
+  rewrite right s + u = n
+  rewrite right s + u = n
+  rewrite right s + u = n
+  rewrite right s + u = n
+  rewrite right s + u = n
+  identity
+
+=== corner_arm_c
+source: region C of the sharp corner, the mirror of region A: from `2*m + q = n` and `2*n + i = m + N` conclude `3*(m*m + n*n) <= N*N + 3*(m*n)`. Like region A it is substitution plus `identity` and cites nothing, and the measurement that says so is the same one: the goal closes with the citation removed. WHAT THIS DOES NOT SAY: the mirror is written out, not derived - this entry does not get region C from region A by any symmetry of the surface, because the surface has none to offer.
+state: closed steps=244 aux_vars=5
+script 1
+goal: forall m. forall n. forall N. forall q1. forall i. (2*n + i = m + N) -> (2*m + q1 = n) -> (3*(m*m + n*n) <= N*N + 3*(m*n) (witness t))
+steps:
+  intros
+  have h0 : 2*n + i = m + N
+    assumption
+  have hy : n = 2*m + q1
+    symmetry
+    assumption
+  rewrite_in n = 2*m + q1
+  have he : 2*(2*m + q1) + i = m + (3*m + 2*q1 + i)
+    identity
+  rewrite_in 2*(2*m + q1) + i = m + (3*m + 2*q1 + i)
+  cite 171_cancel_common_summand
+  all_elim m
+  all_elim (3*m + 2*q1 + i)
+  all_elim N
+  have hN : 3*m + 2*q1 + i = N
+    imp_elim
+  exists (m + (2*m+q1))*q1 + 2*i*(3*m+2*q1) + i*i
+  rewrite left 2*m + q1 = n
+  rewrite left 2*m + q1 = n
+  rewrite left 2*m + q1 = n
+  rewrite left 2*m + q1 = n
+  rewrite left 2*m + q1 = n
+  rewrite left 2*m + q1 = n
+  rewrite right 2*m + q1 = n
+  rewrite right 2*m + q1 = n
+  rewrite right 2*m + q1 = n
+  rewrite right 3*m + 2*q1 + i = N
+  rewrite right 3*m + 2*q1 + i = N
+  identity
+
+=== corner_arm_d
+source: region D of the sharp corner: `m <= n <= 2*m` with `m + n <= N`, conclude `3*(m*m + n*n) <= N*N + 3*(m*n)`. The mirror of region B and the second arm that needs a cancellation: `n + u = 2*m` and `m + s = n` give `m + (s + u) = m + m`, and `171_cancel_common_summand` turns that into `s + u = m`. THE PRICE: 674 steps, essentially all of it the substitutions. WHAT THIS DOES NOT SAY: it says nothing about region B - the two are separate statements with separate hypotheses, and nothing in this entry covers the case `m = n` any better than the other three do.
+state: closed steps=674 aux_vars=6
+script 1
+goal: forall m. forall n. forall N. forall u. forall s. forall k. (n + u = 2*m) -> (m + s = n) -> ((m + n) + k = N) -> (3*(m*m + n*n) <= N*N + 3*(m*n) (witness t))
+steps:
+  intros
+  have hn : n = m + s
+    symmetry
+    assumption
+  have h0 : n + u = 2*m
+    assumption
+  rewrite_in n = m + s
+  have he : (m + s) + u = m + (s + u)
+    identity
+  rewrite_in (m + s) + u = m + (s + u)
+  norm
+  cite 171_cancel_common_summand
+  all_elim m
+  all_elim (s + u)
+  all_elim m
+  have hY : s + u = m
+    imp_elim
+  exists ((u+s) + 2*s)*u + k*((2*u+3*s+k) + (u+s) + (u+2*s))
+  rewrite right (m + n) + k = N
+  rewrite right (m + n) + k = N
+  rewrite left m + s = n
+  rewrite left m + s = n
+  rewrite left m + s = n
+  rewrite left m + s = n
+  rewrite left m + s = n
+  rewrite left m + s = n
+  rewrite right m + s = n
+  rewrite right m + s = n
+  rewrite right m + s = n
+  rewrite right m + s = n
+  rewrite right m + s = n
+  rewrite left s + u = m
+  rewrite left s + u = m
+  rewrite left s + u = m
+  rewrite left s + u = m
+  rewrite left s + u = m
+  rewrite left s + u = m
+  rewrite left s + u = m
+  rewrite left s + u = m
+  rewrite left s + u = m
+  rewrite left s + u = m
+  rewrite left s + u = m
+  rewrite left s + u = m
+  rewrite right s + u = m
+  rewrite right s + u = m
+  rewrite right s + u = m
+  rewrite right s + u = m
+  rewrite right s + u = m
+  rewrite right s + u = m
+  rewrite right s + u = m
+  rewrite right s + u = m
+  rewrite right s + u = m
+  rewrite right s + u = m
+  identity
+
+=== corner_bound
+source: the sharp corner assembled from its four arms: from `2*m <= n + N`, `2*n <= m + N` and `m + n <= N` - the region R - conclude `3*(m*m + n*n) <= N*N + 3*(m*n)`. THE REGION IS WRITTEN OUT HERE BECAUSE IT WAS NOT WRITTEN OUT ANYWHERE ELSE: R = {2a <= b+N, 2b <= a+N, a+b <= N}. `region_sharp_a`'s source line counts 8,085 of 8,085 region points without saying what the region is, and the region it means is this one. R IS A PENTAGON, NOT A TRIANGLE: with a, b >= 0 it has five vertices - (0,0), (N/2,0), (2N/3,N/3), (N/3,2N/3), (0,N/2) - and its three unit images cover the whole circle, R over [0,90], wR over [90,225] and w*w*R over [225,360]. Read as a triangle the third of the plane it covers looks wrong and the coverage looks like a gap; it is not. THE HEXAGON IS NOT {3N <= 1}. The level set {3N <= 1} is an ellipse and it is WIDER than the Voronoi cell of 0; points lie between the two, and they belong to a neighbouring cell, not to an uncovered gap. The region this entry and its arms cover is the hexagon, so a reader who substitutes the ellipse will find uncovered points that are not a hole. Checked by enumeration, and the enumeration is a check on the statement, never the reason it is true: 300,000 points in [-0.8,0.8]^2, of which 117,054 lie in the Voronoi cell of 0, and NONE of them is uncovered by R, wR and w*w*R together. The unit cell [0,1]^2 is covered by the four translates of the cell at 0, 1, w and 1+w: 300,000 points, none uncovered. And the bound is ATTAINED on the hexagon - the largest 3N over it is 1.000, at the six vertices (+-2/3,+-1/3) and (+-1/3,+-2/3) - so no weakening of it is available. ALL THREE CONDITIONS ARE NEEDED: on `a+b <= N` alone the bound is false at (0,1,1), where 3*(0*0 + 1*1) = 3 against N*N + 3*0*1 = 1, so a reader who takes the region for the triangle states a false lemma. The split is three `le_total` calls, each arm is cited for its own region, and the two-premise arms are applied by having the inner arrow first - `imp_elim` will not chain two arrows. WHAT THIS DOES NOT SAY: it does not say the bound holds outside R, and it says nothing about which arm a point falls in beyond the split's own order - the arms overlap on their boundaries, so a point on `2*n = m` lies in two of them and the entry takes whichever the split reaches first. It also does not carry the bound to the rotated sectors: the arms are stated for naturals in the positive quadrant, and a point of wR or w*w*R reaches them only after its coordinates are brought back. THAT STEP IS FREE, AND `rotation_norm` IS WHY: the rotated point `(-t, d)` has norm `d*d + d*t + t*t`, the point `(t+d, t)` has norm `(t+d)*(t+d) - (t+d)*t + t*t`, and the two are the same polynomial, so an application stated in `corner_bound`'s own coordinates needs no wrapper and no extra step. The corollary for a reader: there is deliberately no wrapper entry for the rotated sectors, because a wrapper would be a lemma about a change of spelling.
+state: closed steps=211 aux_vars=3
+script 1
+goal: forall m. forall n. forall N. (2*m <= n + N (witness j)) -> (2*n <= m + N (witness i)) -> (m + n <= N (witness k0)) -> (3*(m*m + n*n) <= N*N + 3*(m*n) (witness t))
+steps:
+  intros
+  obtain j first
+  obtain i first
+  obtain k0 first
+  cite le_total
+  all_elim (2*n)
+  all_elim m
+  or_elim
+  obtain p1
+  cite corner_arm_a
+  all_elim m
+  all_elim n
+  all_elim N
+  all_elim p1
+  all_elim j
+  have hinA : (2*n + p1 = m) -> (exists k. 3*(m*m + n*n) + k = N*N + 3*(m*n))
+    imp_elim
+  imp_elim
+  obtain u
+  cite le_total
+  all_elim n
+  all_elim m
+  or_elim
+  obtain s1
+  cite corner_arm_b
+  all_elim m
+  all_elim n
+  all_elim N
+  all_elim u
+  all_elim s1
+  all_elim k0
+  have hinB1 : (n + s1 = m) -> ((m + n) + k0 = N) -> (exists k. 3*(m*m + n*n) + k = N*N + 3*(m*n))
+    imp_elim
+  have hinB2 : ((m + n) + k0 = N) -> (exists k. 3*(m*m + n*n) + k = N*N + 3*(m*n))
+    imp_elim
+  imp_elim
+  obtain s2
+  cite le_total
+  all_elim (2*m)
+  all_elim n
+  or_elim
+  obtain q1
+  cite corner_arm_c
+  all_elim m
+  all_elim n
+  all_elim N
+  all_elim q1
+  all_elim i
+  have hinC : (2*m + q1 = n) -> (exists k. 3*(m*m + n*n) + k = N*N + 3*(m*n))
+    imp_elim
+  imp_elim
+  obtain u2
+  cite corner_arm_d
+  all_elim m
+  all_elim n
+  all_elim N
+  all_elim u2
+  all_elim s2
+  all_elim k0
+  have hinD1 : (m + s2 = n) -> ((m + n) + k0 = N) -> (exists k. 3*(m*m + n*n) + k = N*N + 3*(m*n))
+    imp_elim
+  have hinD2 : ((m + n) + k0 = N) -> (exists k. 3*(m*m + n*n) + k = N*N + 3*(m*n))
+    imp_elim
+  imp_elim
+
+=== rotation_norm
+source: the unit rotation is free, and this is why there is no wrapper: multiplying a pair by `w` sends `(x,y)` to `(-y, x-y)`, and at `x = t+d`, `y = t` that is `(-t, d)` whose norm is `d*d + d*t + t*t`. The point `(t+d, t)` has norm `(t+d)*(t+d) - (t+d)*t + t*t`, and the two are the SAME polynomial - the cross term `3*((t+d)*t)` is the only difference between them. So `3*(d*d + d*t + t*t) <= N*N` and `3*((t+d)*(t+d) + t*t) <= N*N + 3*((t+d)*t)` are one proposition written two ways, and an entry stated in the second form applies to the rotated sector with no step at all. WHAT THIS DOES NOT SAY: it says nothing about the sign of the coordinates - it is an identity between polynomials, so it holds whatever the coordinates mean. It does not carry the region conditions across; that is `corner_bound`'s job and this entry does not do it. And it is the reason a wrapper for the rotated sectors would be a wrapper around a change of spelling, which is why the corner's application is zero steps and not a lemma.
+state: closed steps=3 aux_vars=2
+script 1
+goal: forall t. forall d. 3*(d*d + d*t + t*t) + 3*((t+d)*t) = 3*((t+d)*(t+d) + t*t)
+steps:
+  intros
+  identity
+
+=== edge_transfer
+source: the coordinate transfer for the edge case of the covering, and the lemma that keeps the covering's price down. The region conditions on `(p,q)` are not the region conditions on the rotated coordinates `(n+q, n)`, and moving them across costs a `rewrite` per condition - measured at 45 steps for one. This entry does all three once. The third condition is the one that needs a cancellation: `p + n = N` and `N + q + c = 2*p` give `(p+n) + q + c = p + p`, and `171_cancel_common_summand` turns that into `n + q + c = p`, which is what the witness `c` needs. The two `have`s before it are not decoration - `171`'s premise is `p + (n + q + c) = p + p` and the frame carries `((p+n)+q)+c`, which is a different TERM for the same polynomial, and `imp_elim` matches terms. WHAT THIS DOES NOT SAY: it is branch B of the covering and nothing else - the other three branches have their own coordinate relations, and `rot180` is what carries the far corner back to `corner_bound`. It says nothing about the bound itself; `corner_bound` is cited after this, not here.
+state: closed steps=169 aux_vars=6
+script 1
+goal: forall p. forall q. forall N. forall n. forall a. forall c. (p + n = N) -> (2*q + a = p) -> (N + q + c = 2*p) -> ((2*(n+q) <= n + N (witness w1)) /\ (2*n <= (n+q) + N (witness w2)) /\ ((n+q) + n <= N (witness w3)))
+steps:
+  intros
+  and_intro
+  exists a
+  rewrite right p + n = N
+  rewrite right 2*q + a = p
+  identity
+  and_intro
+  exists (p+q)
+  rewrite right p + n = N
+  identity
+  have hN : N = p + n
+    symmetry
+    assumption
+  have h0 : N + q + c = 2*p
+    assumption
+  rewrite_in N = p + n
+  have hA : (p + n) + q + c = p + (n + q + c)
+    identity
+  rewrite_in (p + n) + q + c = p + (n + q + c)
+  have hB : 2*p = p + p
+    identity
+  rewrite_in 2*p = p + p
+  cite 171_cancel_common_summand
+  all_elim p
+  all_elim (n + q + c)
+  all_elim p
+  have hc : n + q + c = p
+    imp_elim
+  exists c
+  rewrite right p + n = N
+  rewrite right n + q + c = p
+  identity
+
+=== edge_branch_b
+source: branch B of the covering, complete: from the region conditions on `(p,q)` - `2*q <= p` and `N + q <= 2*p`, with the coordinate relation `p + e = N` - conclude the sharp bound at the rotated coordinates `(e+q, e)`. It cites `edge_transfer` for the three conditions on `(e+q, e)` and then `corner_bound` for the bound; it proves no algebra of its own, and that is the point - the branch is 95 steps because the transfer is a lemma and not a step repeated four times. THE NAMES ARE LOAD-BEARING: `corner_bound` binds `m`, `n` and `N`, so a coordinate called `n` cannot be substituted into it - `all_elim` refuses with "the term would be captured by a binder". The shift is `e` for that reason, and a reader renaming it back to `n` will meet the refusal. WHAT THIS DOES NOT SAY: it is branch B only. Branch A is `corner_bound` with no transfer at all, branch C is B with the coordinates swapped, and branch D is the far corner, which reaches `corner_bound` through `rot180` rather than through a transfer of its own.
+state: closed steps=95 aux_vars=6
+script 1
+goal: forall p. forall q. forall N. forall e. forall a. forall c. (p + e = N) -> (2*q + a = p) -> (N + q + c = 2*p) -> (3*((e+q)*(e+q) + e*e) <= N*N + 3*((e+q)*e) (witness w))
+steps:
+  intros
+  cite edge_transfer
+  all_elim p
+  all_elim q
+  all_elim N
+  all_elim e
+  all_elim a
+  all_elim c
+  have t1 : (2*q + a = p) -> ((N + q + c = 2*p) -> ((2*(e+q) <= e + N (witness w1)) /\ (2*e <= (e+q) + N (witness w2)) /\ ((e+q) + e <= N (witness w3))))
+    imp_elim
+  have t2 : (N + q + c = 2*p) -> ((2*(e+q) <= e + N (witness w1)) /\ (2*e <= (e+q) + N (witness w2)) /\ ((e+q) + e <= N (witness w3)))
+    imp_elim
+  have t3 : ((2*(e+q) <= e + N (witness w1)) /\ (2*e <= (e+q) + N (witness w2)) /\ ((e+q) + e <= N (witness w3)))
+    imp_elim
+  and_left
+  and_right
+  and_left
+  and_right
+  cite corner_bound
+  all_elim (e+q)
+  all_elim e
+  all_elim N
+  have c1 : (2*e <= (e+q) + N (witness w2)) -> (((e+q) + e <= N (witness w3)) -> exists k. 3*((e+q)*(e+q) + e*e) + k = N*N + 3*((e+q)*e))
+    imp_elim
+  have c2 : ((e+q) + e <= N (witness w3)) -> exists k. 3*((e+q)*(e+q) + e*e) + k = N*N + 3*((e+q)*e)
+    imp_elim
+  imp_elim
 
 === proportionality_symmetry
 source: the cross-multiplied symmetry of a ratio: `a*d = b*c` gives `c*b = d*a`, with no subtraction anywhere and no division. It needs `rewrite`, because `assumption` cannot match `a*d = b*c` against `c*b = d*a` (the two sides are different terms), and the `identity` that follows is the commutation.
@@ -1934,6 +2284,178 @@ steps:
   exists 1889
   identity
 
+=== edge_le_swap
+source: the sum inside an inequality swaps sides: from `u + v <= M` conclude `v + u <= M`. The witness is the same number, and the only step is the commutation, spent with `rewrite_in` on the hypothesis because `assumption` compares trees and `u + v` and `v + u` are two of them. A `le`-valued result must bind `k`. `(witness t)` is display only, not naming: writing `(x <= y (witness t))` still produces `Exists("k", ...)`, so the result cannot be composed as a premise of another `<=`. Entries that bound `t` were not composable and were renamed to `k`. WHAT THIS DOES NOT SAY: it says nothing about a sum on the right side; that is `edge_le_swap_right`.
+state: closed steps=16 aux_vars=3
+script 1
+goal: forall u. forall v. forall M. (u + v <= M (witness kk)) -> (v + u <= M (witness w))
+steps:
+  intros
+  obtain kk first
+  exists kk
+  have he : u + v = v + u
+    identity
+  rewrite_in u + v = v + u
+  assumption
+
+=== edge_le_swap_right
+source: the same swap with the sum on the right: from `M <= u + v` conclude `M <= v + u`. Same witness, same one step, and the same reason it is an entry and not a citation of `le_congr_right`. WHAT THIS DOES NOT SAY: it does not swap the left side; that is `edge_le_swap`.
+state: closed steps=16 aux_vars=3
+script 1
+goal: forall u. forall v. forall M. (M <= u + v (witness kk)) -> (M <= v + u (witness w))
+steps:
+  intros
+  obtain kk first
+  exists kk
+  have he : u + v = v + u
+    identity
+  rewrite_in u + v = v + u
+  assumption
+
+=== edge_order_below
+source: the region-B order condition derived from the lower half: from `u + v <= M` and `v + M <= 2u` conclude `2v <= u`. THE PREMISES ARE `<=` AND NOT EQUATIONS ON PURPOSE: a caller discharges them with the branch hypotheses it already has, by `imp_elim`, so no `obtain` happens at the use site - and a `le` left in the frame by a sibling branch is what makes `obtain` unusable there. Inside, the two witnesses are opened, `M` is replaced by its value, and `171_cancel_common_summand` at `a = u` finishes. THE BINDERS ARE `u`, `v` AND NOT `p`, `q`: a caller that needs the mirrored statement instantiates `u := q` and `v := p`, and with `p` and `q` as this entry's own binders that substitution would be captured. WHAT THIS DOES NOT SAY: it says nothing about the upper half; that is `edge_order_above`.
+state: closed steps=76 aux_vars=3
+script 1
+goal: forall u. forall v. forall M. (u + v <= M (witness kk)) -> (v + M <= 2*u (witness jj)) -> (2*v <= u (witness w))
+steps:
+  intros
+  obtain k0 first
+  obtain j2 first
+  exists (k0 + j2)
+  have hN : M = (u + v) + k0
+    symmetry
+    assumption
+  rewrite_in M = (u + v) + k0
+  norm
+  have he : (v + ((u + v) + k0)) + j2 = u + (2*v + (k0 + j2))
+    identity
+  rewrite_in (v + ((u + v) + k0)) + j2 = u + (2*v + (k0 + j2))
+  cite 171_cancel_common_summand
+  all_elim u
+  all_elim ((v + v) + (k0 + j2))
+  all_elim u
+  norm
+  imp_elim
+
+=== edge_order_above
+source: the region-B order condition derived from the upper half: from `M <= u + v` and `2v <= u` conclude `v+M <= 2u`. No cancellation: the goal is reshaped into `(h2b + (v+v)) + u = 2u` and the second premise is spent on the right side, because `2u` and `u+u` are one polynomial. The premises are `<=` for the reason `edge_order_below` gives, and the binders are `u`, `v` for the same reason. WHAT THIS DOES NOT SAY: it does not give `2v <= u`; a branch that needs both needs both entries.
+state: closed steps=77 aux_vars=3
+script 1
+goal: forall u. forall v. forall M. (M <= u + v (witness gg)) -> (2*v <= u (witness hh)) -> (v + M <= 2*u (witness w))
+steps:
+  intros
+  obtain g first
+  obtain h2b first
+  exists (g + h2b)
+  have he : (v + M) + (g + h2b) = v + (M + g) + h2b
+    identity
+  rewrite left (v + M) + (g + h2b) = v + (M + g) + h2b
+  rewrite left M + g = u + v
+  have he2 : v + (u + v) + h2b = (h2b + (v + v)) + u
+    identity
+  rewrite left v + (u + v) + h2b = (h2b + (v + v)) + u
+  rewrite right 2*v + h2b = u
+  identity
+
+=== covering_regions
+source: the four regions cover the square, stated as the disjunction a branch needs: for `p`, `q` in `[0,N]`, either `(x,y)` is in the pentagon `R`, or `(N+q-p, N-p)` is, or `(N+p-q, N-q)` is, or `(N-p, N-q)` is. Each region's conditions are the pentagon's three inequalities written at that candidate. THE DECISION IS FIVE `le_total` CALLS AND SIX LEAVES: `p+q` against `N`, `2q` against `p+N`, `2p` against `q+N`, `q` against `2p`, `p` against `2q`. Four leaves are direct - the conditions are the branch hypotheses themselves - and two need an order fact that `edge_order_below` and `edge_order_above` supply, with `edge_le_swap` and `edge_le_swap_right` for the mirrored instances. NO `obtain` HAPPENS AT THE USE SITE: the branch hypotheses are `<=` and are discharged by `imp_elim` directly, which is what keeps the frame clean between sibling branches. Checked by enumeration, `N` from 1 to 40, every integer point of `[0,N]^2`: 23,820 points, none in no region, every named candidate in `R`, none violating the bound. That check is a check on the statement, never the reason it is true. WHAT THIS DOES NOT SAY: it says nothing about the bound - it names a candidate, and the bound at that candidate is `corner_bound`'s and the branches' job.
+state: closed steps=244 aux_vars=3
+script 1
+goal: forall p. forall q. forall N. (p <= N (witness e)) -> (q <= N (witness f)) -> (((2*p <= q+N (witness w1)) /\ (2*q <= p+N (witness w2)) /\ (p+q <= N (witness w3))) \/ ((2*q <= p (witness w4)) /\ (q+N <= 2*p (witness w5))) \/ ((2*p <= q (witness w6)) /\ (p+N <= 2*q (witness w7))) \/ ((N <= p+q (witness w8)) /\ (q <= 2*p (witness w9)) /\ (p <= 2*q (witness w10))))
+steps:
+  intros
+  cite le_total
+  all_elim (p + q)
+  all_elim N
+  or_elim
+  cite le_total
+  all_elim (2*q)
+  all_elim (p + N)
+  or_elim
+  cite le_total
+  all_elim (2*p)
+  all_elim (q + N)
+  or_elim
+  left
+  and_intro
+  assumption
+  and_intro
+  assumption
+  assumption
+  right
+  left
+  and_intro
+  cite edge_order_below
+  all_elim p
+  all_elim q
+  all_elim N
+  have hin1 : (q + N <= 2*p (witness x1)) -> (2*q <= p (witness x2))
+    imp_elim
+  imp_elim
+  assumption
+  right
+  right
+  left
+  and_intro
+  have hs1 : q + p <= N (witness y1)
+    cite edge_le_swap
+    all_elim p
+    all_elim q
+    all_elim N
+    imp_elim
+  cite edge_order_below
+  all_elim q
+  all_elim p
+  all_elim N
+  have hin2 : (p + N <= 2*q (witness x3)) -> (2*p <= q (witness x4))
+    imp_elim
+  imp_elim
+  assumption
+  cite le_total
+  all_elim q
+  all_elim (2*p)
+  or_elim
+  cite le_total
+  all_elim p
+  all_elim (2*q)
+  or_elim
+  right
+  right
+  right
+  and_intro
+  assumption
+  and_intro
+  assumption
+  assumption
+  right
+  left
+  and_intro
+  assumption
+  cite edge_order_above
+  all_elim p
+  all_elim q
+  all_elim N
+  have hin3 : (2*q <= p (witness x5)) -> (q + N <= 2*p (witness x6))
+    imp_elim
+  imp_elim
+  right
+  right
+  left
+  and_intro
+  assumption
+  have hs2 : N <= q + p (witness y2)
+    cite edge_le_swap_right
+    all_elim p
+    all_elim q
+    all_elim N
+    imp_elim
+  cite edge_order_above
+  all_elim q
+  all_elim p
+  all_elim N
+  have hin4 : (2*p <= q (witness x7)) -> (p + N <= 2*q (witness x8))
+    imp_elim
+  imp_elim
 === 171_cancel_common_summand
 state: closed steps=31 aux_vars=5
 script 1
@@ -2237,3 +2759,36 @@ steps:
   identity
 source: the product of two Eisenstein integers in signed-pair coordinates, as two equations: with (a + b*w)(c + d*w) = X + Y*w and w*w = -1 - w, X = a*c - b*d and Y = a*d + b*c - b*d. Each coordinate is a difference, so each is carried as a pair and stated as one equation between naturals: X as xp + b*d = a*c + xm and Y as yp + b*d = a*d + b*c + ym. Eleven kernel steps, and both equations are identities once the pairs are named. WHAT THIS DOES NOT SAY: it names the coordinates and proves nothing about them; the pair is the product's shape, not a claim about its size, and the norm of the product is a separate statement (eisenstein_norm_multiplicative).
 
+=== edge_branch_d
+source: branch D of the covering, the far corner: `x + y >= N`, `2*x >= y`, `2*y >= x`, with the shift `y + e = N` and the difference `x + q = y`, conclude the sharp bound at the rotated coordinates `(e+q, e)`, which is `(N-x, N-y)`. It is branch B's statement with one more hypothesis, because the far corner reaches the same `corner_bound` instantiation through a difference rather than directly: `q` is `y - x` and the region conditions supply the two witnesses `2*q + a = y` and `N + q + c = 2*y`. The proof is the same three steps of work - `edge_transfer`, the conjunction's three parts, `corner_bound` - so the far corner costs 97 and not a grinding pass of its own. WHAT THIS DOES NOT SAY: it assumes `x + q = y`, that is `y >= x`. When `x > y` the far corner is this statement with `x` and `y` exchanged, and the covering has to decide which of the two holds before it can name `q`; that decision is in the covering, not here. It also says nothing about the region being covered: the four arms are four instantiations of `corner_bound`, and that they cover the pentagon is a separate claim that this entry does not make.
+state: closed steps=97 aux_vars=7
+script 1
+goal: forall x. forall y. forall N. forall q. forall e. forall a. forall c. (x + q = y) -> (y + e = N) -> (2*q + a = y) -> (N + q + c = 2*y) -> (3*((e+q)*(e+q) + e*e) <= N*N + 3*((e+q)*e) (witness w))
+steps:
+  intros
+  cite edge_transfer
+  all_elim y
+  all_elim q
+  all_elim N
+  all_elim e
+  all_elim a
+  all_elim c
+  have t1 : (2*q + a = y) -> ((N + q + c = 2*y) -> ((2*(e+q) <= e + N (witness w1)) /\ (2*e <= (e+q) + N (witness w2)) /\ ((e+q) + e <= N (witness w3))))
+    imp_elim
+  have t2 : (N + q + c = 2*y) -> ((2*(e+q) <= e + N (witness w1)) /\ (2*e <= (e+q) + N (witness w2)) /\ ((e+q) + e <= N (witness w3)))
+    imp_elim
+  have t3 : ((2*(e+q) <= e + N (witness w1)) /\ (2*e <= (e+q) + N (witness w2)) /\ ((e+q) + e <= N (witness w3)))
+    imp_elim
+  and_left
+  and_right
+  and_left
+  and_right
+  cite corner_bound
+  all_elim (e+q)
+  all_elim e
+  all_elim N
+  have c1 : (2*e <= (e+q) + N (witness w2)) -> (((e+q) + e <= N (witness w3)) -> exists k. 3*((e+q)*(e+q) + e*e) + k = N*N + 3*((e+q)*e))
+    imp_elim
+  have c2 : ((e+q) + e <= N (witness w3)) -> exists k. 3*((e+q)*(e+q) + e*e) + k = N*N + 3*((e+q)*e)
+    imp_elim
+  imp_elim

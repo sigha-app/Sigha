@@ -236,3 +236,17 @@ strassen_bound_instance	script	strassen_bound_instance	2	closed		one instance of
 180_rounding_both_halves	script	180_rounding_both_halves	85	closed		the two halves joined
 181_rounding_pair_swap	script	181_rounding_pair_swap	78	closed		the pair swapped, the bound unchanged
 182_pair_product	script	182_pair_product	11	closed		the product of two pairs, signed coordinates
+corner_arm_a	script	corner_arm_a	244	closed		region A as a bound, by substitution and identity, no citation
+corner_arm_b	script	corner_arm_b	722	closed		region B as a bound, with the cancellation the region needs
+corner_arm_c	script	corner_arm_c	244	closed		region C as a bound, the mirror of A
+corner_arm_d	script	corner_arm_d	674	closed		region D as a bound, with the cancellation the region needs
+corner_bound	script	corner_bound	211	closed		the four arms assembled over the region R
+rotation_norm	script	rotation_norm	3	closed		the unit rotation is a change of spelling, not a step
+edge_transfer	script	edge_transfer	169	closed		the region conditions moved to the rotated coordinates, once
+edge_branch_b	script	edge_branch_b	95	closed		branch B of the covering: transfer then corner_bound
+edge_branch_d	script	edge_branch_d	97	closed		the far corner: transfer then corner_bound, through a difference
+covering_regions	script	covering_regions	244	closed		the four regions cover the square, five le_total calls and six leaves
+edge_le_swap	script	edge_le_swap	16	closed		the sum inside an inequality swaps sides, one commutation
+edge_le_swap_right	script	edge_le_swap_right	16	closed		the same swap with the sum on the right
+edge_order_below	script	edge_order_below	76	closed		the region-B order condition from the lower half, by 171
+edge_order_above	script	edge_order_above	77	closed		the region-B order condition from the upper half, no cancellation

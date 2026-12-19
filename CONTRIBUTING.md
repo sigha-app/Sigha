@@ -821,6 +821,133 @@ a binder", because the induction hypothesis has to be about the same statement.
 over the rest. For a statement with two variables, `cases` on one of them is the
 step that works, and `induction` is the step that refuses.
 
+**`identity` proves every polynomial identity, so an entry that states one is
+documentation.** `region_sharp_a` states
+`3*((2b+q)*(2b+q) + b*b) + ((3b+q)*q + 2*r*(3b+2*q) + r*r) =
+(3b+2q+r)*(3b+2q+r) + 3*((2b+q)*b)`, and `identity` closes that in four steps
+with nothing else in the frame. That is a true statement about a true identity
+and a weak one about the library: the entry records a fact the kernel already
+knows. Measured on the corner: the region-A arm reaches the bound in 204 steps
+with no citation, and 219 with `cite region_sharp_a` added, so the citation
+costs 15 steps and buys nothing - the arms do not cite the region entries, and
+a source line should not say the bound rests on them. What the arms do spend is
+substitution: 660 of `corner_arm_b`'s 722 steps are `rewrite`. Take
+`region_sharp_*` for the region written down, and take the substitution for the
+reason.
+
+**A citation costs three steps, whatever the entry cost.** Measured on
+`61415d35` with `./target/debug/burhan-script`: `corner_bound` is 211 steps as an
+entry, and citing it once costs 34, twice 37, four times 43; `corner_region` is
+46, and citing it once costs 34, twice 37, three times 40; `region_sharp_a` is 4,
+and citing it once costs 19, six times 31. The increment is three kernel steps
+per `cite` in all three rows, so the cited script is not re-run - an entry's own
+price is paid once, when it is proved, and every later use pays three steps for
+the theorem. Two consequences a reader should carry. Splitting a proof into
+entries is nearly free at the point of reuse, so a block that a second script
+needs should be an entry rather than a copy. And the three steps are the citation
+alone: the plumbing around it - one `all_elim` per binder, one `have` per inner
+arrow because `imp_elim` does not chain, one `imp_elim` per premise - is what a
+use costs on top, and a three-premise use of `corner_bound` cost 34 in total.
+
+### An existential with no link is a true sentence with no content
+
+The covering statement was written, reported, and measured before anyone checked
+what it said:
+
+    forall x y N. (x <= N) -> (y <= N) -> exists m. exists n. 3*(m*m+n*n) <= N*N + 3*(m*n)
+
+It is vacuous. `m = n = 0` satisfies `0 <= N*N` for every `N`, so the sentence is
+provable without using `x` or `y` at all and says nothing about a covering. A
+script built on it would have closed, and the number it produced would have
+counted as progress.
+
+The witness has to be tied to the point, or the sentence has no subject:
+
+    exists m. exists n. <the equations that tie m and n to x, y, N> /\
+      3*(m*m + n*n) <= N*N + 3*(m*n)
+
+and the equations are what names the candidate - `m + x = N + y` and `n + x = N`
+for the translate by `N`, and so on. Without them there is nothing to cover.
+
+The second half of the same lesson: `3*N(r) <= N*N` with `r = (x-N, y)` is not
+the covering either, and it is false on the square - at `(0,N)` it reads
+`9 <= 1`. A bound that holds at one candidate does not hold at the point, and a
+statement that fixes the bound to the point is a different theorem.
+
+### An equation spent inside a product has to be doubled
+
+`rewrite` matches a subterm and `identity` compares two polynomials, so an
+equation about a sum has nowhere to land in a goal that carries the same relation
+only under a product.
+
+The measured case: a region condition gives `c + e = q + a`, and the branch's
+goal, once `norm` has expanded it, carries `c*e` and `e*e` and no `c + e`. The
+equation has no occurrence to rewrite, and `identity` refuses with two different
+polynomials whose difference is exactly the relation, unspent.
+
+The fix is a statement shape, not a tactic: multiply the equation by the factors
+it has to reach, and each product is an equality between sums again.
+
+    (c + e)*e = (q + a)*e
+    (c + e)*q = (q + a)*q
+
+Expanded, `c*e + e*e = q*e + a*e` matches a sub-polynomial of the goal, so
+`rewrite left` spends it. Measured on the branch's polynomial: with the two
+doubled equations as premises it closes in 44 steps; with the undoubled equation
+alone it does not close at all.
+
+What this does not say: doubling fixes the identity, not the branch. The
+undoubled equation still has to be derived from the region condition, and that
+derivation needs a cancellation - `171_cancel_common_summand`, one `have` per
+hypothesis that has to be re-ordered and one `rewrite_in` per substitution -
+which cost 163 steps in the same branch. The whole branch came to 396, against 95
+in the older tree, so the branch was not added. The rule is about where an
+equation can be spent; the price of a branch is the cancellation.
+
+
+### A `le` an entry produces must bind `k`
+
+Every `a <= b` in this surface elaborates to `exists k. a + k = b`, so the binder
+is `k` in a goal, in a premise, and in a hypothesis. An entry whose conclusion
+binds the witness under another name produces a proposition nothing can use: the
+`exists t. ...` it hands back is not the `exists k. ...` a `<=` written at the use
+site elaborates to, and `imp_elim` refuses with a goal and an arrow that print the
+same inequality. Measured on `le_congr_left`, whose conclusion was written
+`exists t. b + t = c`: it could not discharge the premise of any entry that takes
+a `<=`. `le_congr_left` and `le_congr_right` now bind `k`, at the same step counts,
+25 and 27.
+
+The `(witness name)` annotation on a `<=` is display and does not rename the
+binder - measured: a goal written `(q + p <= N (witness t))` prints as
+`Exists("k", ...)`. So there is no way to write a `<=` whose binder is anything
+but `k`, and no way to consume one that is.
+
+### Two refusals that charge for spelling, measured 19 December 2026
+
+Both are refusals about the shape a term was written in rather than about the
+mathematics, and both cost a proof that has to work around them.
+
+**`assumption` is syntactic.** It matches a hypothesis only when the goal is the
+same tree. `(a+b)+c` against `a+(b+c)`, and `a+b` against `b+a`, both refuse with
+`no hypothesis states the goal` while the frame holds exactly the same equation.
+The workaround that works is `have` the reordering by `identity` and then
+`rewrite_in` it, and it costs 13 steps: 13 steps for an associativity, on a
+surface whose `identity` closes that same equation in three when it is the goal.
+A proof that needs four reorderings pays 52 for nothing.
+
+**`imp_elim` names the goal and not the difference.** When it refuses it prints
+`no hypothesis is an arrow into the goal, and none is an arrow whose consequent
+has the goal as an instance`, and the frame printed beside that message can hold
+the arrow whose consequent differs from the goal only in the spelling of the
+existential's binder or in `2*q` against `q+q`. Five attempts in one night went
+into guessing which of the two spellings the rule wanted. The message that would
+have ended it names the arrow's consequent and the goal side by side.
+
+The general form: a term is a tree here, and every rule that compares two terms
+compares trees, so a proof pays for the tree it wrote rather than for the
+statement it meant. `rewrite` matching a sub-polynomial is the exception, and it
+is the reason a named `rewrite` reaches where the bare one does not.
+
 ## A measurement record: the Z[ω] rounding lemma
 
 The library entry this was written for is not in the patch. The measurement is,
@@ -924,6 +1051,59 @@ A flat chain of `forall` is fine, and a parenthesised `exists` is fine; a parent
 
 This is the same absence as `trans`'s, from the other side: `trans` chains two equations and no more, and `imp_elim` spends one arrow and no more. A step that spends a chain - of equations or of premises - would close both, and it is not in the surface.
 
+`corner_bound` is the second example and the heavier one: three branches have two premises and one has three, so it carries four `have`s of inner arrows in 211 steps. Writing those `have` statements out also measures something the display hides - `(witness t)` in a goal is a label on the `le` and does not rename the existential's binder, which stays `k`. An inner arrow written `exists t. ...` therefore does not match the arrow the cited entry produced, and `imp_elim` refuses it as "no hypothesis is an arrow into the goal". Write the inner arrow with `exists k. ...`, or with the same `(witness t)` the entry's goal uses, and it matches.
+
+And the inner arrow has to name the entry's own binder. `imp_elim` compares the
+goal against each arrow's consequent and refuses with "no hypothesis is an arrow
+into the goal, and none is an arrow whose consequent has the goal as an instance"
+- and it prints the arrow, not the difference. A `have` written
+`exists v. A + v = B` against a cited conclusion whose existential binds `k` is
+exactly that refusal, because the two propositions differ by a bound-variable
+name and nothing in the message says so. It cost five attempts in one night.
+Write the inner arrow with the binder the entry produced (`exists k. A + k = B`);
+`(witness t)` on a goal does not rename that binder, it is a label on the `le`.
+
+**`obtain` takes the last hypothesis, and opening one blocks the next.** `obtain x` (`kernel.rs:4205`) pops the last hypothesis, requires it to be an existential, and puts the body back where it was - so the body is now the last hypothesis, and a second bare `obtain` refuses with "the last hypothesis is not an existential". A statement with three existential premises therefore needs the other end of the frame: `obtain x first` (`source.rs:1224-1244`, `kernel.rs:4182`) removes the FIRST hypothesis instead and pushes the body at the end, so three calls with `first` open all three in order. `corner_bound` needs exactly that - `2*m <= n + N`, `2*n <= m + N` and `m + n <= N` are three existentials, and the bare form opens the last one and then stops. The library had the word already (`le_trans`, `obtain kk first`); what it did not have was the reason written down.
+
+**A difference is one side of an integer equality.** Subtraction is carried as a
+pair of naturals - `a - b` is the integer the pair stands for, and a pair is that
+integer up to a common shift (`sub_shift`) - and the grammar lets a `-` appear in
+exactly one place: as a whole side of an equation, `a - b = c - d`, read as
+`a + d = c + b`. Measured, four attempts:
+
+    (x*x + N*N) - (2*(x*N)) = (N*N + x*x) - (2*(N*x))     3 steps, closes
+    (x + N) - N = (x - 0)                                 3 steps, closes
+    2*(x-N)                                               refuses: "a difference
+        is one side of an integer equality: write `a - b = c - d`"
+    a difference inside a larger term                     same message
+
+So `(x-N)*(x-N)` is not a term, `2*(x-N)` is not a term, and `3*N(x-N, y)` is
+not a term. A bound on a signed remainder cannot be written `3*(...) <= N*N`; it
+has to be cross-multiplied, with the difference on one side and the products on
+the other. `sharp_bound_crossed` is named for the shape for that reason, and its
+source line says the shape is the surface's word and not a choice of style.
+
+## The shape of the goal decides whether the proof is possible
+
+Four times in one night a proof looked blocked and was not. The surface was
+complete each time; the statement was written in a shape it cannot carry. The
+pattern is the same, and the repair is always to restate the goal, never to add a
+rule:
+
+- `mul_cancel` is missing, so the bound was stated multiplied -
+  `4*(N(r)*N) + k = 3*(N*N)` - instead of in a cancelled form.
+- `trans` chains two equations and no more, so the middle term was written where
+  the goal already had it rather than reached through a third.
+- A wrapper for the rotated sectors looked like a lemma. The rotated norm and the
+  unrotated one are the same polynomial, so the wrapper would have been a lemma
+  about a change of spelling, and it does not exist (`rotation_norm`).
+- A difference is one side of an integer equality, so a bound on a signed
+  remainder is cross-multiplied rather than written as an inequality.
+
+Read the list as one rule: a blocked proof is a question about the statement
+first and about the kernel second. Before reaching for a new entry, check whether
+the goal can be written in a shape the surface carries.
+
 ## Naming and shape rules, measured 19 December 2026
 
 Five things that refuse with a message that reads like a mathematical failure
@@ -950,3 +1130,46 @@ but is not one. Each was measured; each cost an attempt.
    different terms. `imp_elim` refuses with `no hypothesis states the arrow's
    premise` while the frame holds exactly the same facts in a different tree.
    Match the sheet's own tree, not its facts.
+## Two rules the covering cost, measured 19 December 2026
+
+The covering of the pentagon is four regions, each reaching one statement -
+`corner_bound` - through a change of coordinates. Building it taught two rules
+that the entries do not state on their own.
+
+**1. An operation that repeats with the same equations in every branch is a
+lemma, paid once and not once per branch.** Moving one region condition from
+`(x,y)` to the rotated coordinates costs 45 steps and 5 aux vars: `exists a`,
+`rewrite right p + n = N`, `rewrite right 2*q + a = p`, `identity`. Grinding
+that in place is 3 conditions times 45, times 4 branches: 540. Lifted to
+`edge_transfer` (169 steps) it is paid once, and each branch that cites it is
+95 or 97 steps total, algebra included. The same lift then cost nothing twice
+more: branch C's goal is branch B's statement alpha-renamed, so `all_elim` at
+`(y,x)` covers it and no entry is written, and branch A is `corner_bound`
+itself with no transfer at all. Four regions, three proofs, because the second
+one was already the general statement.
+
+**2. A negative coefficient in the difference says the extra variable is not
+extra.** The alternative was to expand the norm in `(x,y,N)` and stay in three
+variables: for the branch, `3*N(r) <= N*N` becomes
+
+    3*(x*x) + 3*(N*N) + 3*(N*y) + 3*(y*y) <= (N*N) + 6*(x*N) + 3*(x*y)
+
+and it is true - at the sharp point `(2/3, 1/3)` with `N = 1` both sides are
+`17/3`. It is also not provable from the region conditions by a rewrite and an
+`identity`, because the difference of the two sides, in the branch's own
+parameters, is
+
+    -2*q*q + 2*p*q + p*p + 3*y*q + 3*p*y
+
+with a negative leading coefficient. The slack cannot come out of that
+numerator as written; it needs the substitution `q' = y + p - q`, and that
+substitution is `x <= N`, the region condition itself. So the second pair of
+coordinates is not a convenience added to the statement - it is the shape in
+which the region is readable. A negative coefficient in the difference is the
+signal: the variable that looks extra is the one the hypothesis is stated in.
+
+WHAT THESE RULES DO NOT SAY: they are read off one covering, in one library,
+with the numbers above. They do not say every repeated operation is cheaper as
+a lemma - a two-step operation repeated twice is a wash - and they do not say a
+negative coefficient always means a substitution exists; here it did, and the
+substitution was already one of the hypotheses.
