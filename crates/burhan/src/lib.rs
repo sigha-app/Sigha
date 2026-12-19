@@ -15,6 +15,7 @@ pub mod cells;
 pub mod chain;
 pub mod data;
 pub mod defs;
+pub mod eisenstein;
 pub mod elaborate;
 pub mod environment;
 pub mod induction;
