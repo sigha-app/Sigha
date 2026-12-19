@@ -637,6 +637,166 @@ fn value(a: &Term, b: &Term, k: &Term, n: &Term) -> Prop {
     Prop::Eq(n.clone(), (k.clone() * k.clone()) + (a.clone() * b.clone()))
 }
 
+
+/// `Det2(a, b, c, d, p, n)`: the determinant of the 2x2 `[[a, b], [c, d]]` as the
+/// pair `(p, n)`.
+///
+/// `p` is the positive part `a*d` and `n` is the negative part `b*c`, which is the
+/// one signed shape this tree gives a value it cannot write as a term: `p - n` is
+/// `a*d - b*c`, and a subtraction is never a term here. The two rows name the parts
+/// instead of relating them by a difference, so a proof can substitute `p` and `n`
+/// away and be left with the polynomial - which is what the multiplicativity entry
+/// does, and what a difference `p + b*c = a*d + n` would not let it do.
+pub fn det2(a: &Term, b: &Term, c: &Term, d: &Term, p: &Term, n: &Term) -> Prop {
+    conj(vec![
+        Prop::Eq(p.clone(), a.clone() * d.clone()),
+        Prop::Eq(n.clone(), b.clone() * c.clone()),
+    ])
+}
+
+/// `Det3(a, b, c, d, e, f, g, h, i, p, n)`: the determinant of the 3x3 as a pair.
+///
+/// The six terms of the permutation sum, three with a plus and three with a minus:
+/// `p` is `a*e*i + b*f*g + c*d*h` and `n` is `c*e*g + b*d*i + a*f*h`. The three
+/// positives are the even permutations `(1,2,3)`, `(2,3,1)`, `(3,1,2)` and the three
+/// negatives are the odd ones `(3,2,1)`, `(2,1,3)`, `(1,3,2)`, written out rather
+/// than indexed because the surface has no lists and `n` is fixed.
+pub fn det3(
+    a: &Term, b: &Term, c: &Term,
+    d: &Term, e: &Term, f: &Term,
+    g: &Term, h: &Term, i: &Term,
+    p: &Term, n: &Term,
+) -> Prop {
+    let positive = (a.clone() * e.clone() * i.clone())
+        + (b.clone() * f.clone() * g.clone())
+        + (c.clone() * d.clone() * h.clone());
+    let negative = (c.clone() * e.clone() * g.clone())
+        + (b.clone() * d.clone() * i.clone())
+        + (a.clone() * f.clone() * h.clone());
+    conj(vec![Prop::Eq(p.clone(), positive), Prop::Eq(n.clone(), negative)])
+}
+
+/// `Mul2(a, b, c, d, e, f, g, h, r11, r12, r21, r22)`: the product of two 2x2
+/// matrices, entry by entry.
+///
+/// `[[a, b], [c, d]] * [[e, f], [g, h]] = [[r11, r12], [r21, r22]]`, each `r` named
+/// by the sum that makes it. The product is a relation and not a term because the
+/// surface has no matrix: a caller that needs the product's entries to be `subst`ed
+/// or `rewrite`d needs them as names, and a sum written inline cannot be either.
+pub fn mul2(
+    a: &Term, b: &Term, c: &Term, d: &Term,
+    e: &Term, f: &Term, g: &Term, h: &Term,
+    r11: &Term, r12: &Term, r21: &Term, r22: &Term,
+) -> Prop {
+    conj(vec![
+        Prop::Eq(r11.clone(), a.clone() * e.clone() + b.clone() * g.clone()),
+        Prop::Eq(r12.clone(), a.clone() * f.clone() + b.clone() * h.clone()),
+        Prop::Eq(r21.clone(), c.clone() * e.clone() + d.clone() * g.clone()),
+        Prop::Eq(r22.clone(), c.clone() * f.clone() + d.clone() * h.clone()),
+    ])
+}
+
+/// `Mul3(a..i, j..r, r11..r33)`: the product of two 3x3 matrices, entry by entry.
+///
+/// The same relation one size up: each entry of the product is the sum of three
+/// products, named rather than written, for the reason `Mul2` gives. Nine entries
+/// and nine names, which is why the row has twenty-seven parameters and the
+/// statement that cites it is long even though nothing in it is hard.
+#[allow(clippy::too_many_arguments)]
+pub fn mul3(
+    a: &Term, b: &Term, c: &Term,
+    d: &Term, e: &Term, f: &Term,
+    g: &Term, h: &Term, i: &Term,
+    j: &Term, k: &Term, l: &Term,
+    m: &Term, n: &Term, o: &Term,
+    p: &Term, q: &Term, r: &Term,
+    r11: &Term, r12: &Term, r13: &Term,
+    r21: &Term, r22: &Term, r23: &Term,
+    r31: &Term, r32: &Term, r33: &Term,
+) -> Prop {
+    conj(vec![
+        Prop::Eq(r11.clone(), a.clone() * j.clone() + b.clone() * m.clone() + c.clone() * p.clone()),
+        Prop::Eq(r12.clone(), a.clone() * k.clone() + b.clone() * n.clone() + c.clone() * q.clone()),
+        Prop::Eq(r13.clone(), a.clone() * l.clone() + b.clone() * o.clone() + c.clone() * r.clone()),
+        Prop::Eq(r21.clone(), d.clone() * j.clone() + e.clone() * m.clone() + f.clone() * p.clone()),
+        Prop::Eq(r22.clone(), d.clone() * k.clone() + e.clone() * n.clone() + f.clone() * q.clone()),
+        Prop::Eq(r23.clone(), d.clone() * l.clone() + e.clone() * o.clone() + f.clone() * r.clone()),
+        Prop::Eq(r31.clone(), g.clone() * j.clone() + h.clone() * m.clone() + i.clone() * p.clone()),
+        Prop::Eq(r32.clone(), g.clone() * k.clone() + h.clone() * n.clone() + i.clone() * q.clone()),
+        Prop::Eq(r33.clone(), g.clone() * l.clone() + h.clone() * o.clone() + i.clone() * r.clone()),
+    ])
+}
+
+/// `Adj2(a, b, c, d, p11, n11, p12, n12, p21, n21, p22, n22)`: the adjugate of the
+/// 2x2 as four signed pairs.
+///
+/// `adj([[a, b], [c, d]]) = [[d, -b], [-c, a]]`, and a negative entry is the pair
+/// with its parts exchanged: `-b` is `(0, b)`. The cofactors are written out - the
+/// entry `(i, j)` is the cofactor at `(j, i)`, which is the transpose that makes
+/// `A*adj(A) = det(A)*I` hold rather than `A*C = det*I` at the cofactor matrix.
+#[allow(clippy::too_many_arguments)]
+pub fn adj2(
+    a: &Term, b: &Term, c: &Term, d: &Term,
+    p11: &Term, n12: &Term, n21: &Term, p22: &Term,
+) -> Prop {
+    conj(vec![
+        Prop::Eq(p11.clone(), d.clone()),
+        Prop::Eq(n12.clone(), b.clone()),
+        Prop::Eq(n21.clone(), c.clone()),
+        Prop::Eq(p22.clone(), a.clone()),
+    ])
+}
+
+/// `Adj3(a..i, p11, n11, ..., p33, n33)`: the adjugate of the 3x3 as nine signed
+/// pairs, each a 2x2 determinant with its cofactor sign.
+///
+/// `adj_ij` is the cofactor at `(j, i)`: the 2x2 minor with the other row and column
+/// removed, and the sign `(i+j)` even puts the minor's product first and the odd
+/// puts it second. Nothing is subtracted: a negative cofactor is the pair with the
+/// two products exchanged.
+#[allow(clippy::too_many_arguments)]
+pub fn adj3(
+    a: &Term, b: &Term, c: &Term,
+    d: &Term, e: &Term, f: &Term,
+    g: &Term, h: &Term, i: &Term,
+    p11: &Term, n11: &Term, p12: &Term, n12: &Term, p13: &Term, n13: &Term,
+    p21: &Term, n21: &Term, p22: &Term, n22: &Term, p23: &Term, n23: &Term,
+    p31: &Term, n31: &Term, p32: &Term, n32: &Term, p33: &Term, n33: &Term,
+) -> Prop {
+    conj(vec![
+        Prop::Eq(p11.clone(), e.clone() * i.clone()),
+        Prop::Eq(n11.clone(), f.clone() * h.clone()),
+        Prop::Eq(p12.clone(), c.clone() * h.clone()),
+        Prop::Eq(n12.clone(), b.clone() * i.clone()),
+        Prop::Eq(p13.clone(), b.clone() * f.clone()),
+        Prop::Eq(n13.clone(), c.clone() * e.clone()),
+        Prop::Eq(p21.clone(), f.clone() * g.clone()),
+        Prop::Eq(n21.clone(), d.clone() * i.clone()),
+        Prop::Eq(p22.clone(), a.clone() * i.clone()),
+        Prop::Eq(n22.clone(), c.clone() * g.clone()),
+        Prop::Eq(p23.clone(), c.clone() * d.clone()),
+        Prop::Eq(n23.clone(), a.clone() * f.clone()),
+        Prop::Eq(p31.clone(), d.clone() * h.clone()),
+        Prop::Eq(n31.clone(), e.clone() * g.clone()),
+        Prop::Eq(p32.clone(), b.clone() * g.clone()),
+        Prop::Eq(n32.clone(), a.clone() * h.clone()),
+        Prop::Eq(p33.clone(), a.clone() * e.clone()),
+        Prop::Eq(n33.clone(), b.clone() * d.clone()),
+    ])
+}
+
+/// The conjunction of a list, right-nested.
+///
+/// The shape a definition with more than one equation has, built in one place so
+/// the rows read as a list and not as a tree of `Prop::And`. An empty list is not a
+/// case: every row here states at least one equation.
+fn conj(mut parts: Vec<Prop>) -> Prop {
+    let last = parts.pop().expect("a definition states at least one equation");
+    parts.into_iter().rev().fold(last, |rest, part| {
+        Prop::And(Box::new(part), Box::new(rest))
+    })
+}
+
 /// The definitions a statement may name, one row each.
 ///
 /// A definition is a function that builds a proposition from names, and this is
@@ -711,6 +871,76 @@ pub fn table() -> Defs {
             "R2",
             vec!["B", "N", "cy", "r2"],
             r2(&v("B"), &v("N"), &v("cy"), &v("r2")),
+        ),
+        (
+            "Det2",
+            vec!["a", "b", "c", "d", "p", "n"],
+            det2(&v("a"), &v("b"), &v("c"), &v("d"), &v("p"), &v("n")),
+        ),
+        (
+            "Det3",
+            vec!["a", "b", "c", "d", "e", "f", "g", "h", "i", "p", "n"],
+            det3(
+                &v("a"), &v("b"), &v("c"),
+                &v("d"), &v("e"), &v("f"),
+                &v("g"), &v("h"), &v("i"),
+                &v("p"), &v("n"),
+            ),
+        ),
+        (
+            "Mul2",
+            vec![
+                "a", "b", "c", "d", "e", "f", "g", "h", "r11", "r12", "r21", "r22",
+            ],
+            mul2(
+                &v("a"), &v("b"), &v("c"), &v("d"),
+                &v("e"), &v("f"), &v("g"), &v("h"),
+                &v("r11"), &v("r12"), &v("r21"), &v("r22"),
+            ),
+        ),
+        (
+            "Mul3",
+            vec![
+                "a", "b", "c", "d", "e", "f", "g", "h", "i",
+                "j", "k", "l", "m", "n", "o", "p", "q", "r",
+                "r11", "r12", "r13", "r21", "r22", "r23", "r31", "r32", "r33",
+            ],
+            mul3(
+                &v("a"), &v("b"), &v("c"),
+                &v("d"), &v("e"), &v("f"),
+                &v("g"), &v("h"), &v("i"),
+                &v("j"), &v("k"), &v("l"),
+                &v("m"), &v("n"), &v("o"),
+                &v("p"), &v("q"), &v("r"),
+                &v("r11"), &v("r12"), &v("r13"),
+                &v("r21"), &v("r22"), &v("r23"),
+                &v("r31"), &v("r32"), &v("r33"),
+            ),
+        ),
+        (
+            "Adj2",
+            vec!["a", "b", "c", "d", "p11", "n12", "n21", "p22"],
+            adj2(
+                &v("a"), &v("b"), &v("c"), &v("d"),
+                &v("p11"), &v("n12"), &v("n21"), &v("p22"),
+            ),
+        ),
+        (
+            "Adj3",
+            vec![
+                "a", "b", "c", "d", "e", "f", "g", "h", "i",
+                "p11", "n11", "p12", "n12", "p13", "n13",
+                "p21", "n21", "p22", "n22", "p23", "n23",
+                "p31", "n31", "p32", "n32", "p33", "n33",
+            ],
+            adj3(
+                &v("a"), &v("b"), &v("c"),
+                &v("d"), &v("e"), &v("f"),
+                &v("g"), &v("h"), &v("i"),
+                &v("p11"), &v("n11"), &v("p12"), &v("n12"), &v("p13"), &v("n13"),
+                &v("p21"), &v("n21"), &v("p22"), &v("n22"), &v("p23"), &v("n23"),
+                &v("p31"), &v("n31"), &v("p32"), &v("n32"), &v("p33"), &v("n33"),
+            ),
         ),
     ];
     let mut table = Defs::default();

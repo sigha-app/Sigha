@@ -75,6 +75,10 @@ const AREAS: &[(&str, &[&str])] = &[
         ],
     ),
     (
+        "Algebra",
+        &["det2_", "det3_", "adj2_", "adj3_"],
+    ),
+    (
         "Linear algebra",
         &[
             "kronecker_",
