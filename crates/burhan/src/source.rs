@@ -221,6 +221,24 @@ pub enum Tactic {
     /// other look like a rewrite that is not converging, and the assembled bound
     /// needed `D` inside `6*(D*D)` on the right while the left carried it too.
     RewriteOnSide(bool, Term, Term),
+    /// `subst`: substitute in EVERY occurrence at once, from the last hypothesis,
+    /// which is an equation.
+    ///
+    /// `rewrite` is not this step. It reaches one occurrence per side per step, and
+    /// its polynomial fallback tries the reverse orientation first, so two
+    /// consecutive steps can undo each other: substituting `a := b + j` across a goal
+    /// that mentions `a` three times does not converge, and the two sides end up one
+    /// term apart. Measured on `b + j = a -> 3*(a*a + b*b) <= 3*(a*a) + 3*(a*b)`:
+    /// four rewrites, no closure.
+    ///
+    /// This is substitution of equals and nothing wider. Every occurrence of the
+    /// equation's left side becomes its right side, on both sides of the goal, in the
+    /// forward direction only - the reverse orientation is never tried, which is what
+    /// keeps a step from spending itself backwards.
+    Subst,
+    /// `subst <a> = <b>`: the same step with the equation written down, the way
+    /// `rewrite <a> = <b>` names its hypothesis.
+    SubstOn(Term, Term),
     /// `exists <witness>`: an `Exists` goal, proved by its body at that term.
     ///
     /// The step is `exists_intro` and nothing more: the witness is written in the
@@ -658,6 +676,8 @@ fn encode_tactic(tactic: &Tactic) -> String {
             encode_term(a),
             encode_term(b)
         ),
+        Tactic::Subst => "subst".into(),
+        Tactic::SubstOn(a, b) => format!("subst {} = {}", encode_term(a), encode_term(b)),
         Tactic::Exists(witness) => format!("exists {}", encode_term(witness)),
         Tactic::Obtain(fresh) => format!("obtain {fresh}"),
         Tactic::ObtainFirst(fresh) => format!("obtain {fresh} first"),
@@ -1388,6 +1408,22 @@ fn parse_tactics(c: &mut Cursor<'_>) -> Result<Vec<Tactic>, Diagnostic> {
                     }
                 } else {
                     tactics.push(Tactic::Rewrite);
+                }
+            }
+            "subst" => {
+                // `subst <a> = <b>` names the equation; a bare `subst` reads the
+                // last hypothesis, which is the same read `rewrite` does.
+                if c.line == line_start && c.peek().is_some() && c.peek() != Some('\n') && c.peek() != Some(')') {
+                    match parse_term(c)? {
+                        Term::Eq(a, b) => tactics.push(Tactic::SubstOn(*a, *b)),
+                        _ => {
+                            return Err(c.error(
+                                "a `subst` names an equation: write `subst a = b`",
+                            ))
+                        }
+                    }
+                } else {
+                    tactics.push(Tactic::Subst);
                 }
             }
             "false_elim" => tactics.push(Tactic::FalseElim),

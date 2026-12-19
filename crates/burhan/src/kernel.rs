@@ -3163,6 +3163,121 @@ fn sub_poly(goal: &Poly, part: &Poly) -> Option<Poly> {
     Some(rest)
 }
 
+/// What a step hands back: the goal after it, and the builder that turns a proof of
+/// that goal into a proof of the goal the step was written against.
+type StepBuild<'e> = Box<dyn FnOnce(Thm) -> Result<Thm, Error> + 'e>;
+
+/// `subst <a> = <b>`: the goal with EVERY occurrence of `a` replaced by `b`.
+///
+/// This is the step `rewrite` is not. `rewrite` reaches one occurrence per side per
+/// step, and its polynomial fallback tries the reverse orientation first, so two
+/// consecutive steps can undo each other: substituting `a := b + j` across a goal
+/// that mentions `a` three times does not converge. Measured on
+/// `b + j = a -> 3*(a*a + b*b) <= 3*(a*a) + 3*(a*b)`: four rewrites, and the two
+/// sides end one term apart.
+///
+/// The step itself is substitution of equals and nothing wider: the whole
+/// proposition rewritten forward, which is one `subst_eq`. The reverse substitution
+/// is checked rather than assumed - writing `b` back over `a` on the new sides gives
+/// the sides the goal stated exactly when `b` did not already occur on them - and when
+/// it does not, the positions the step wrote are recorded and the discharge
+/// substitutes at them, a rule per occurrence instead of one. The forward direction
+/// is the only direction tried; a step that also searched backwards is the defect
+/// this one exists to avoid.
+fn subst_goal<'e>(
+    env: &'e Env,
+    from: &Term,
+    to: &Term,
+    goal: &Prop,
+    number: usize,
+    flip: bool,
+) -> Result<(Prop, StepBuild<'e>), String> {
+    if binder_captures(goal, to) {
+        return Err(format!(
+            "step {number} (`subst {} = {}`): `{}` would be captured by a binder in the goal, \
+             and this refuses rather than renames",
+            crate::show::show_term(from),
+            crate::show::show_term(to),
+            crate::show::show_term(to)
+        ));
+    }
+    let new_goal = rewrite_prop(goal, from, to);
+    if new_goal == *goal {
+        return Err(format!(
+            "step {number} (`subst {} = {}`): the equation does not occur in the goal",
+            crate::show::show_term(from),
+            crate::show::show_term(to)
+        ));
+    }
+    // Whether writing `b` back for `a` over the new goal is the exact inverse of what
+    // the step wrote. It is not when `b` already occurred where the step wrote, which
+    // is the case the positions below are for.
+    let exact = rewrite_prop(&new_goal, to, from) == *goal;
+    // Deepest first: an occurrence inside another occurrence has to be put back
+    // before the one that contains it, or the outer substitution replaces the term
+    // the inner path was about.
+    let (mut paths_l, mut paths_r) = if exact || !matches!(goal, Prop::Eq(_, _)) {
+        (Vec::new(), Vec::new())
+    } else {
+        match goal {
+            Prop::Eq(l, r) => (term_paths(l, from), term_paths(r, from)),
+            _ => (Vec::new(), Vec::new()),
+        }
+    };
+    paths_l.sort_by_key(|p| std::cmp::Reverse(p.len()));
+    paths_r.sort_by_key(|p| std::cmp::Reverse(p.len()));
+    // The hypothesis as the frame states it: the equation the step named, or the
+    // same equation the other way round, which is how a premise arrives from an
+    // existential (`b <= a` opens as `b + j = a`). The substitution still runs in one
+    // direction - `a` becomes `b` - and the flip costs one `sym`.
+    let h = if flip {
+        Prop::Eq(to.clone(), from.clone())
+    } else {
+        Prop::Eq(from.clone(), to.clone())
+    };
+    let goal_is_eq = matches!(goal, Prop::Eq(_, _));
+    let to_shown = crate::show::show_term(to);
+    let build: Box<dyn FnOnce(Thm) -> Result<Thm, Error> + 'e> = Box::new(move |t| {
+        let eq = assume(env, &h)?;
+        let eq = if flip { sym(env, &eq)? } else { eq };
+        // Backwards: the proof is of the goal after the substitution and the step
+        // hands back the goal before it.
+        if exact {
+            return subst_eq(env, &eq, &t, Side::Both, true);
+        }
+        if !goal_is_eq {
+            return Err(Error::Refused(format!(
+                "subst: `{to_shown}` already occurs in the goal, and only an equation goal can \
+                 be put back one occurrence at a time"
+            )));
+        }
+        let back = sym(env, &eq)?;
+        let mut t = t;
+        for path in &paths_l {
+            t = subst_eq_at(env, &back, &t, Side::Left, path)?;
+        }
+        for path in &paths_r {
+            t = subst_eq_at(env, &back, &t, Side::Right, path)?;
+        }
+        Ok(t)
+    });
+    Ok((new_goal, build))
+}
+
+/// Whether substituting `to` would be captured by a binder in `p`: a binder whose
+/// name occurs in the term written under it would take a free variable for its own,
+/// and the substitution refuses instead of renaming.
+fn binder_captures(p: &Prop, to: &Term) -> bool {
+    match p {
+        Prop::Eq(_, _) | Prop::False => false,
+        Prop::All(x, b) | Prop::Exists(x, b) => mentions(to, x) || binder_captures(b, to),
+        Prop::Imp(a, b) | Prop::And(a, b) | Prop::Or(a, b) => {
+            binder_captures(a, to) || binder_captures(b, to)
+        }
+        Prop::Call(_, _) => false,
+    }
+}
+
 /// `rewrite <a> = <b>` where the equation bites a sub-polynomial, not a subterm.
 ///
 /// After `rewrite n = q*(k0 + 1) + r` the goal is `(q*(k0+1)+r)+1 = (q+1)*(k0+1)+0`,
@@ -3683,6 +3798,73 @@ fn run_steps<'e>(
                 };
                 let (new_goal, build) =
                     sub_polynomial_rewrite(env, &left, &right, &goal, number, named_side)?;
+                goal = new_goal;
+                builds.push(build);
+            }
+            T::Subst | T::SubstOn(_, _) => {
+                // The equation, and then every occurrence of its left side replaced
+                // by its right side in one step. `subst <a> = <b>` names the equation
+                // the way `rewrite <a> = <b>` does; a bare `subst` reads the last
+                // hypothesis, and neither ever tries the reverse orientation.
+                let (from, to, flip) = match step {
+                    T::SubstOn(a, b) => {
+                        let left = crate::elaborate::expr(a)
+                            .map_err(|e| format!("step {number} (`subst`): {e}"))?;
+                        let right = crate::elaborate::expr(b)
+                            .map_err(|e| format!("step {number} (`subst`): {e}"))?;
+                        let want = Prop::Eq(left.clone(), right.clone());
+                        let flip = if hyps.contains(&want) {
+                            false
+                        } else if hyps
+                            .iter()
+                            .any(|h| *h == Prop::Eq(right.clone(), left.clone()))
+                        {
+                            true
+                        } else {
+                            let frame: Vec<String> = hyps
+                                .iter()
+                                .filter_map(|h| match h {
+                                    Prop::Eq(a, b) => Some(format!(
+                                        "{} = {}",
+                                        crate::show::show_term(a),
+                                        crate::show::show_term(b)
+                                    )),
+                                    _ => {
+                                        sigha_base::law!(catchall);
+                                        None
+                                    }
+                                })
+                                .collect();
+                            return Err(format!(
+                                "step {number} (`subst {} = {}`): no hypothesis states that \
+                                 equation; the equations in the frame are: {}",
+                                crate::show::show_term(&left),
+                                crate::show::show_term(&right),
+                                if frame.is_empty() {
+                                    "none".to_string()
+                                } else {
+                                    frame.join("; ")
+                                }
+                            ));
+                        };
+                        (left, right, flip)
+                    }
+                    _ => {
+                        let Some(h) = hyps.last().cloned() else {
+                            return Err(format!(
+                                "step {number} (`subst`): there is no hypothesis to substitute \
+                                 with"
+                            ));
+                        };
+                        let Prop::Eq(a, b) = h else {
+                            return Err(format!(
+                                "step {number} (`subst`): the last hypothesis is not an equation"
+                            ));
+                        };
+                        (a, b, false)
+                    }
+                };
+                let (new_goal, build) = subst_goal(env, &from, &to, &goal, number, flip)?;
                 goal = new_goal;
                 builds.push(build);
             }
@@ -5097,6 +5279,45 @@ mod citation_tests {
 
         let again = run_script(&env, &entry_text).expect("the entry still proves");
         assert_eq!((again.steps(), again.aux_vars()), (35, 4), "the entry's number did not move");
+    }
+
+    /// `subst` replaces every occurrence in one step, which is the thing `rewrite`
+    /// cannot do: `rewrite` reaches one occurrence per side per step and its
+    /// polynomial fallback tries the reverse orientation, so substituting `a := b + j`
+    /// across a goal that mentions `a` three times does not converge.
+    ///
+    /// The parallelogram bound is the measured case. Five `rewrite` steps and
+    /// `identity` refuse, with the two sides one term apart; `subst` closes the same
+    /// statement in ten kernel steps.
+    #[test]
+    fn subst_replaces_every_occurrence_in_one_step() {
+        let env = Env::nat();
+        let bound = "script 1\ngoal: forall a. forall b. forall j. (b + j = a) -> (3*(a*a + b*b) <= 3*(a*a) + 3*(a*b) (witness k))\nsteps:\n  intros\n  subst a = b + j\n  exists (3*(b*j))\n  identity\n";
+        let proved = run_script(&env, bound).expect("the bound proves");
+        assert_eq!(proved.steps(), 10, "four intros, the substitution, the witness and the decision");
+
+        let rewritten = "script 1\ngoal: forall a. forall b. forall j. (b + j = a) -> (3*(a*a + b*b) <= 3*(a*a) + 3*(a*b) (witness k))\nsteps:\n  intros\n  exists (3*(b*j))\n  rewrite left b + j = a\n  rewrite left b + j = a\n  rewrite left b + j = a\n  rewrite right b + j = a\n  rewrite right b + j = a\n  identity\n";
+        assert!(run_script(&env, rewritten).is_err(), "the one-occurrence route does not close");
+
+        // The equation is read from the frame in its own orientation too, and the
+        // substitution still runs one way: `a` becomes `b + j` and never back.
+        let flipped = "script 1\ngoal: forall a. forall b. forall j. (b + j = a) -> (a + a = (b + j) + (b + j))\nsteps:\n  intros\n  subst a = b + j\n  rfl\n";
+        assert!(run_script(&env, flipped).is_ok(), "the frame's orientation is found");
+    }
+
+    /// A substitution the step cannot make refuses instead of reporting a step that
+    /// changed nothing: one captured by a binder, and one whose equation is not in the
+    /// goal.
+    #[test]
+    fn subst_refuses_what_it_cannot_do() {
+        let env = Env::nat();
+        let capture = "script 1\ngoal: forall a. forall b. forall j. (a = b + j) -> (exists j. a = b + j)\nsteps:\n  intros\n  subst a = b + j\n  exists j\n  identity\n";
+        let err = run_script(&env, capture).expect_err("a captured substitution refuses");
+        assert!(err.contains("captured"), "{err}");
+
+        let missing = "script 1\ngoal: forall a. forall b. forall c. (a = b) -> (c = c)\nsteps:\n  intros\n  subst a = b\n  rfl\n";
+        let err = run_script(&env, missing).expect_err("an equation that does not occur refuses");
+        assert!(err.contains("does not occur"), "{err}");
     }
 }
 

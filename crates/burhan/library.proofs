@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 200 entries.
+# 201 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -545,6 +545,19 @@ goal: forall x1. forall y1. forall x2. forall y2. forall x3. forall y3. forall x
 steps:
   intros
   identity
+
+=== parallelogram_bound
+source: the parallelogram bound with the witness a corner needs: if `a` is `b + j` then 3*(a*a + b*b) <= 3*(a*a) + 3*(a*b), because the difference 3*b*b + 3*b*j - 3*a*b is zero once `a` is `b + j`. The carrier is `rewrite_in`, and it is the only one: `imp_elim` closes a goal and never puts a result in the frame, and `rewrite` reaches one occurrence of `a` per step and can try the reverse orientation, which is why substituting across three occurrences does not converge. So the bound is first stated as an equation with the witness spelled out, which `identity` closes without the premise, and the substitution of `b + j` for `a` then happens inside that equation. Written as the equation premise and the witness goal, the shape the covering's corner consumes
+state: closed steps=14 aux_vars=3
+script 1
+goal: forall a. forall b. forall j. (b + j = a) -> (3*(a*a + b*b) <= 3*(a*a) + 3*(a*b) (witness k))
+steps:
+  intros
+  have h : 3*(a*a + b*b) + 3*(b*j) = 3*(a*a) + 3*((b + j)*b)
+    identity
+  rewrite_in b + j = a
+  exists (3*(b*j))
+  assumption
 
 === parallelogram_law
 source: the parallelogram law for two vectors over the naturals: the squares of the two diagonals add to twice the squares of the two sides. It needs a difference inside a term, (x1-x2) and (y1-y2), which this grammar has not got, so |u-v|^2 is written expanded with its cross terms carried on the left side's negative sum, and the right side carries the zero difference the equality form demands. In words: (x1+x2)^2 + (y1+y2)^2 + x1^2 + x2^2 + y1^2 + y2^2 minus 2*x1*x2 + 2*y1*y2 is |u+v|^2 + |u-v|^2, and 2*x1^2 + 2*y1^2 + 2*x2^2 + 2*y2^2 is twice the sides.

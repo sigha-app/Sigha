@@ -807,6 +807,31 @@ once. A proof that needs two substitutions, one after the other, therefore needs
 a `have` between them: the first `rewrite` changes the goal, and the second needs
 a hypothesis whose sides still match what the goal now says.
 
+**`subst` replaces every occurrence in one step; `rewrite` does not.** `rewrite`
+reaches one occurrence per side per step, and its polynomial fallback tries the
+reverse orientation first, so two consecutive steps can undo each other.
+Measured on the parallelogram bound,
+`b + j = a -> 3*(a*a + b*b) <= 3*(a*a) + 3*(a*b)`: five `rewrite` steps and
+`identity` refuse, and the two sides end one term apart
+(`2a²+ab+aj+3b²+3bj` against `2a²+3ab+b²+2bj+j²`); `subst a = b + j` closes the
+same statement in ten kernel steps. The equation is read from the frame in
+either orientation, because a premise opens as `b + j = a` from `b <= a`, and the
+substitution itself only ever runs one way: `a` becomes `b + j` and never back. A
+substitution that would be captured by a binder refuses, and so does an equation
+that does not occur in the goal.
+
+**A substitution inside a hypothesis goes through `rewrite_in`, and it needs an
+equation.** `imp_elim` closes the goal and never puts a result in the frame, so an
+implication hypothesis cannot be spent into the frame at all. `rewrite_in`
+rewrites a hypothesis that is an equation, one occurrence, from an equation in
+the frame. The route for a bound whose witness mentions the term being replaced:
+state the bound as an equation with the witness spelled out - its `identity`
+closes without the premise - then `rewrite_in b + j = a` substitutes into that
+equation, and `assumption` finishes. Measured: 14 kernel steps with the equation,
+17 when the same statement is written as `<=` and has to be opened with `obtain`
+first, and 10 with `subst` when the goal itself can carry the substitution
+(`intros; subst a = b + j; exists (3*(b*j)); identity`).
+
 **No tactic searches for a witness.** `cases` and `obtain` are elimination, not
 search: they take a variable or a hypothesis apart and hand you the pieces.
 `euclidean_division` does not look for a quotient - it cases the dividend and
