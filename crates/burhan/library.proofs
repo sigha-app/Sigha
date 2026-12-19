@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 456 entries.
+# 462 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -10659,3 +10659,183 @@ steps:
   have hB : (Dvd(S(pi), a*be) -> (Dvd(S(pi),a) \/ Dvd(S(pi),be)))
     imp_elim
   imp_elim
+
+=== three_square_remainder_two
+source: a multiple of three is never two more than a multiple of three: `3*a = 3*b + 2` has no solution. THE PROOF IS TRICHOTOMY AND ONE CANCELLATION, and the order of the three branches is what makes it cheap: `nat_trichotomy` gives `a = b` first, and there the equation is already two sides sharing `3*b`, so one `have` of `3*b + 0 = 3*b + 2` and `cancel_common_sum` at `3*b` leave `0 = 2`, which `no_confusion` refuses. The two strict branches are the same argument one step out: `b = S(a) + d` turns the right side into `3*a + (3 + 3*d) + 2` and `a = S(b) + d` turns the left into `3*b + (3 + 3*d)`, and each is cancelled at `3*b` or `3*a` before the residual equation - `0 = 3 + 3*d + 2` in one case and `3 + 3*d = 2` in the other - is refused by the same eliminator, which peels the successor chain until the two sides separate. THE REWRITE THAT MAKES THE STRICT BRANCHES WORK IS `symmetry` BEFORE `rewrite_in`: `rewrite_in` reads the frame newest first and spends the first hypothesis that carries the equation's left side as a subterm, so the flipped equation has to be in the frame and the hypothesis to be rewritten has to be re-assumed after it - the `have h0 : (3*a = 3*b + 2)` with `assumption` is that re-assumption and not a restatement. WHAT THIS DOES NOT SAY: nothing about division - the statement is arithmetic over the naturals and names no quotient, so it is the arithmetic every residue argument needs and not a decision procedure for one.
+state: closed steps=166 aux_vars=2
+script 1
+goal: forall a. forall b. (3*a = 3*b + 2) -> False
+steps:
+  intros
+  cite nat_trichotomy
+  all_elim a
+  all_elim b
+  or_elim
+  rewrite_in a = b
+  have h : (3*b + 0 = 3*b + 2)
+    identity
+  have hz : (0 = 2)
+    cite cancel_common_sum
+    all_elim (3*b)
+    all_elim 0
+    all_elim 2
+    imp_elim
+  no_confusion
+  or_elim
+  obtain d
+  symmetry (S(a) + d = b)
+  have h0 : (3*a = 3*b + 2)
+    assumption
+  rewrite_in b = S(a) + d
+  have h2 : (3*a + 0 = 3*a + (3 + 3*d + 2))
+    identity
+  have hz : (0 = 3 + 3*d + 2)
+    cite cancel_common_sum
+    all_elim (3*a)
+    all_elim 0
+    all_elim (3 + 3*d + 2)
+    imp_elim
+  no_confusion
+  obtain d
+  symmetry (S(b) + d = a)
+  have h0 : (3*a = 3*b + 2)
+    assumption
+  rewrite_in a = S(b) + d
+  have h2 : (3*b + (3 + 3*d) = 3*b + 2)
+    identity
+  have hz : (3 + 3*d = 2)
+    cite cancel_common_sum
+    all_elim (3*b)
+    all_elim (3 + 3*d)
+    all_elim 2
+    imp_elim
+  no_confusion
+
+=== three_square_remainder_one
+source: a multiple of three plus one is never two more than a multiple of three: `3*a + 1 = 3*b + 2` has no solution. THE SAME THREE BRANCHES AS `three_square_remainder_two` AND THE SAME CANCELLATION, at the residual `1 = 2`, `1 = 3 + 3*d + 2` and `3 + 3*d + 1 = 2`. THE ONE PLACE THE GROUPING MATTERS: in the branch where the second multiple is the larger one, the reshaped hypothesis has to be written `3*b + (3 + 3*d + 1)` and not `3*b + (3 + 3*d) + 1`, because `cancel_common_sum` is cited at `3*b` and its premise is matched against the hypothesis as a term - the two spellings are the same number and are not the same term, and the wider one refuses. WHAT THIS DOES NOT SAY: nothing about a remainder of one meeting a remainder of one, which is the case `3*a + 1 = 3*b + 1` and is true; this entry is the collision of the residues one and two.
+state: closed steps=167 aux_vars=2
+script 1
+goal: forall a. forall b. (3*a + 1 = 3*b + 2) -> False
+steps:
+  intros
+  cite nat_trichotomy
+  all_elim a
+  all_elim b
+  or_elim
+  rewrite_in a = b
+  have h : (3*b + 1 = 3*b + 2)
+    identity
+  have hz : (1 = 2)
+    cite cancel_common_sum
+    all_elim (3*b)
+    all_elim 1
+    all_elim 2
+    imp_elim
+  no_confusion
+  or_elim
+  obtain d
+  symmetry (S(a) + d = b)
+  have h0 : (3*a + 1 = 3*b + 2)
+    assumption
+  rewrite_in b = S(a) + d
+  have h2 : (3*a + 1 = 3*a + (3 + 3*d + 2))
+    identity
+  have hz : (1 = 3 + 3*d + 2)
+    cite cancel_common_sum
+    all_elim (3*a)
+    all_elim 1
+    all_elim (3 + 3*d + 2)
+    imp_elim
+  no_confusion
+  obtain d
+  symmetry (S(b) + d = a)
+  have h0 : (3*a + 1 = 3*b + 2)
+    assumption
+  rewrite_in a = S(b) + d
+  have h2 : (3*b + (3 + 3*d + 1) = 3*b + 2)
+    identity
+  have hz : (3 + 3*d + 1 = 2)
+    cite cancel_common_sum
+    all_elim (3*b)
+    all_elim (3 + 3*d + 1)
+    all_elim 2
+    imp_elim
+  no_confusion
+
+=== eisenstein_form_avoids_two_mod_three
+source: no pair of naturals solves `x*x + 3*(y*y) = 3*q + 2`, which is the form `x*x + 3*y*y` never taking a value that is two mod three. THE DIVISION IS `euclidean_division` AT THE DIVISOR THREE AND IT IS USED FOR THE RESIDUE, NOT FOR THE QUOTIENT: `x = qq*3 + r` with `S(r) + w = 3`, and the four constructor cases of `r` are the four residues. THE CASES ARE `split r` AND NOT `cases r`: `r` came out of an existential, so it is free in the goal, and `cases` on a free variable generalises the whole frame into one implication chain - measured, the second branch of `cases r` here starts from an empty frame and has to re-introduce every hypothesis by hand. `split r` keeps the frame and is the word this entry needs; the third split is the residue three and it is not a residue at all, because `S(S(S(S(r)))) + w = 3` is a successor against three and `norm` followed by `no_confusion` refuses it. EACH RESIDUE IS ONE `have` OF A POLYNOMIAL IDENTITY AND ONE CITATION: at the residue zero the square is `3*(3*qq*qq) + 0`, at one it is `3*(3*qq*qq + 2*qq) + 1`, at two it is `3*(3*qq*qq + 4*qq + 1) + 1`, and the two collisions with the equation's `3*q + 2` are `three_square_remainder_two` and `three_square_remainder_one`. The `have h3` in each branch is the transport from `(qq*3 + r)*(qq*3 + r)` to the factored multiple, and `identity` closes it because it normalises both sides of the goal against the frame's equation rather than only against itself. WHAT THIS DOES NOT SAY: it does not name the residue as a function of `x` - the tree has no mod - and it says nothing about the plus-basis form `x*x + x*y + y*y`, which is a different statement about the same ring.
+state: closed steps=239 aux_vars=12
+script 1
+goal: forall x. forall y. forall q. (x*x + 3*(y*y) = 3*q + 2) -> False
+steps:
+  intros
+  cite euclidean_division
+  all_elim x
+  all_elim 2
+  obtain qq
+  obtain r
+  cases
+  obtain w
+  split r
+  rewrite_in x = qq*S(2) + 0
+  have h3 : (3*(3*qq*qq + y*y) = 3*q + 2)
+    identity
+  cite three_square_remainder_two
+  all_elim (3*qq*qq + y*y)
+  all_elim q
+  imp_elim
+  split r
+  rewrite_in x = qq*S(2) + S(0)
+  have h3 : (3*(3*qq*qq + 2*qq + y*y) + 1 = 3*q + 2)
+    identity
+  cite three_square_remainder_one
+  all_elim (3*qq*qq + 2*qq + y*y)
+  all_elim q
+  imp_elim
+  split r
+  rewrite_in x = qq*S(2) + S(S(0))
+  have h3 : (3*(3*qq*qq + 4*qq + 1 + y*y) + 1 = 3*q + 2)
+    identity
+  cite three_square_remainder_one
+  all_elim (3*qq*qq + 4*qq + 1 + y*y)
+  all_elim q
+  imp_elim
+  norm
+  no_confusion
+
+=== eisenstein_two_mod_three_unsplit
+source: the theorem this group exists for: a prime that is two mod three is not of the form `x*x + 3*(y*y)`. The primality is carried and not spent - the statement is true of every number that is two mod three, and the hypothesis is written because the sentence a reader wants is the one about primes; a script that dropped `PrimeNat(p)` would prove the stronger statement and say the same thing about the prime. THE LINK IS ONE `trans`: `x*x + 3*(y*y) = p` and `p = 3*q + 2` meet at `p`, so the equation the citation needs is one step and not a rewrite. WHAT THIS DOES NOT SAY: it is the negative half of the hexagonal splitting law and not the law. The positive half - `p = 1 mod 3` gives a solution - is not here, is not `eisenstein_seven_splits` (one constant, not a family), and needs the cube root of unity modulo `p` and the Euclidean division in `Z[w]` that the tree does not yet have.
+state: closed steps=30 aux_vars=4
+script 1
+goal: forall p. PrimeNat(p) -> forall q. (p = 3*q + 2) -> forall x. forall y. (x*x + 3*(y*y) = p) -> False
+steps:
+  intros
+  have h : (x*x + 3*(y*y) = 3*q + 2)
+    trans
+  cite eisenstein_form_avoids_two_mod_three
+  all_elim x
+  all_elim y
+  all_elim q
+  imp_elim
+
+=== eisenstein_plus_form_rotation
+source: the plus-basis form `Q(x,y) = x*x + x*y + y*y` does not change under the sixty-degree rotation `(x,y) -> (x, -x-y)`, written with the negative coordinate absorbed: `Q(x, -x-y) = x*x - x*(x+y) + (x+y)*(x+y) = (x+y)*(x+y) - x*y`, which is the right side here. THE ABSORPTION IS THE POINT: the surface has no negative term, so the move cannot be stated as a substitution - `-x-y` is not a term and a square of a difference is refused - and what is written instead is the identity the substitution would produce. THE OTHER MOVE IS NOT AN ENTRY: `(x,y) -> (y,x)` is `x*x + x*y + y*y = y*y + y*x + x*x`, which is commutativity and closes at the same three steps, so a caller has it by `identity` and a row for it would be a row measuring nothing. WHAT THIS DOES NOT SAY: it says nothing about the two moves generating the six units, and nothing about what a caller wants them for - the pair of them is how a second coordinate is made even, and that argument is written on `eisenstein_plus_form_bridge` rather than here.
+state: closed steps=3 aux_vars=2
+script 1
+goal: forall x. forall y. x*x + x*y + y*y = (x+y)*(x+y) - x*y
+steps:
+  intros
+  identity
+
+
+=== eisenstein_plus_form_bridge
+source: the bridge from the plus-basis form to the form the library states: at an EVEN second coordinate `Q(x, 2*Y) = (x + Y)^2 + 3*Y^2`, and at every point `4*Q(x,y) = (2*x + y)^2 + 3*y^2`. Both sides of both conjuncts are polynomials, so the entry is two `identity` steps and the numbers are the size of the statements and not of a search. THE PARITY IS THE WHOLE CONTENT AND IT IS NOT IN THE SECOND CONJUNCT: `4*Q = (2x+y)^2 + 3y^2` is true at every point and does not by itself give `p = X*X + 3*Y*Y` from `p = Q(x,y)` - the reading back needs `2x+y` and `y` to have the same parity, and they have the same parity exactly when `y` is even, which is the first conjunct. A reader who takes the second conjunct for the equivalence has the arithmetic right and the quantifier wrong. THE PARITY IS BOUGHT WITH THE ROTATION: `Q` is fixed by `(x,y) -> (y,x)` and by `(x,y) -> (x,-x-y)` (`eisenstein_plus_form_rotation`), and those two moves reach an even second coordinate from every point - if `x + y` is even the rotation puts `-(x+y)` there, and if it is odd then one of `x` and `y` is even and either the point or its swap already has an even second coordinate. So the caller's obligation is a parity case split over two moves and no descent, no gcd and no Bezout: this entry records that obligation as the first conjunct rather than paying for a `split` the statement does not carry. THE CONVERSE IS THE SAME EQUATION: `u*u + 3*v*v = Q(u - v, 2*v)` at the shift `u = a + v` is `(a+v)^2 + 3*v^2 = a*a + a*(2*v) + (2*v)^2`, which is the first conjunct read right to left, so no third conjunct is owed. WHAT THIS DOES NOT SAY: it does not decide the parity of a given point, because the surface has no `mod` and the disjunction would have to be written out; and it says nothing about a point whose coordinates are signed, where the rotation would have to be applied to the pair rather than to two naturals.
+state: closed steps=7 aux_vars=4
+script 1
+goal: (forall x. forall Y. x*x + x*(2*Y) + (2*Y)*(2*Y) = (x+Y)*(x+Y) + 3*(Y*Y)) /\ (forall x. forall y. 4*(x*x + x*y + y*y) = (2*x+y)*(2*x+y) + 3*(y*y))
+steps:
+  and_intro
+  intros
+  identity
+  intros
+  identity
