@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 265 entries.
+# 270 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -4776,3 +4776,173 @@ steps:
   exists kk
   subst b = S(r) + kk
   identity
+=== common_gap
+source: two naturals always have a common gap, with the orientation carried as a disjunction instead of a second `le_total`: `a + k = b` or `b + k = a`. It exists so a caller can `obtain` the gap ONCE and then split with `cases`, which `le_total` does not allow because its witness is inside each disjunct. Measured at 27 steps, 2 aux vars.
+state: closed steps=27 aux_vars=2
+script 1
+goal: forall a. forall b. exists k. ((a + k = b) \/ (b + k = a))
+steps:
+  intros
+  cite le_total
+  all_elim a
+  all_elim b
+  or_elim
+  obtain k
+  exists k
+  left
+  assumption
+  obtain k
+  exists k
+  right
+  assumption
+
+=== signed_residue_parts
+source: the reduction of a signed coordinate into the box, with the quotient kept as two parts so the caller has one orientation and no disjunction: `a1 - a2 = (qp - qm)*S(Dp) + u` with `u <= Dp`, written as the equation `a1 + qm*S(Dp) = a2 + qp*S(Dp) + u`. It is `signed_division` with the sign carried by the two parts instead of by a disjunction: the first disjunct takes `qm = 0` and the second takes `qp = 0`, and `norm` strips the zero product so `assumption` can read the equation back. `covering_square`'s own note names this step as the one the covering cannot make and records it as unmeasured; this is that step, measured.
+state: closed steps=74 aux_vars=3
+script 1
+goal: forall Dp. forall a1. forall a2. exists qp. exists qm. exists u. ((S(u) <= S(Dp) (witness e)) /\ (a1 + qm*S(Dp) = a2 + qp*S(Dp) + u))
+steps:
+  intros
+  cite signed_division
+  all_elim Dp
+  all_elim a1
+  all_elim a2
+  obtain q
+  obtain r
+  cases
+  cases
+  exists q
+  exists 0
+  exists r
+  and_intro
+  assumption
+  norm
+  assumption
+  exists 0
+  exists q
+  exists r
+  and_intro
+  assumption
+  norm
+  symmetry
+  assumption
+
+=== signed_pair_norm
+source: the norm of a signed pair as a natural witness, which is what a statement whose remainder is a signed pair needs and what `square_pair_bound` gives only for natural coordinates: `qn + negative = positive` for `NormZ(r1p, r1m, r2p, r2m, qn)`. THE WITNESS IS NAMED PER CASE AND NEVER DERIVED FROM A SUBTRACTION: the pair is split on each coordinate's order, and in the two cases where the two gaps have the same sign the witness is `a*a + a*t + t*t` in the branch where the larger gap is `a + t` - the same shape `square_pair_bound` writes. `common_gap` is what makes the split writable: it hands the gap over once so `cases` can split the orientation afterwards, where `le_total` keeps its witness inside the disjunction and forces an `obtain` in every leaf. WHAT THIS DOES NOT SAY: it says nothing about the size of the norm, only that the natural exists.
+state: closed steps=241 aux_vars=4
+script 1
+goal: forall r1p. forall r1m. forall r2p. forall r2m. exists qn. (qn + (2*r1p*r1m + (r1p*r2p + r1m*r2m)) + 2*r2p*r2m = (r1p*r1p + r1m*r1m) + (r2p*r2p + r2m*r2m) + (r1p*r2m + r1m*r2p))
+steps:
+  intros
+  cite common_gap
+  all_elim r1p
+  all_elim r1m
+  obtain j
+  cases
+  cite common_gap
+  all_elim r2p
+  all_elim r2m
+  obtain kk
+  cases
+  have ha : (r1m = r1p + j)
+    symmetry
+    assumption
+  subst r1m = r1p + j
+  have hb : (r2m = r2p + kk)
+    symmetry
+    assumption
+  subst r2m = r2p + kk
+  cite common_gap
+  all_elim kk
+  all_elim j
+  obtain t
+  cases
+  have hc : (j = kk + t)
+    symmetry
+    assumption
+  subst j = kk + t
+  exists (kk*kk + kk*t + t*t)
+  identity
+  have hd : (kk = j + t)
+    symmetry
+    assumption
+  subst kk = j + t
+  exists (j*j + j*t + t*t)
+  identity
+  have ha2 : (r1m = r1p + j)
+    symmetry
+    assumption
+  subst r1m = r1p + j
+  have hb2 : (r2p = r2m + kk)
+    symmetry
+    assumption
+  subst r2p = r2m + kk
+  exists (j*j + j*kk + kk*kk)
+  identity
+  cite common_gap
+  all_elim r2p
+  all_elim r2m
+  obtain kk
+  cases
+  have he : (r1p = r1m + j)
+    symmetry
+    assumption
+  subst r1p = r1m + j
+  have hf : (r2m = r2p + kk)
+    symmetry
+    assumption
+  subst r2m = r2p + kk
+  exists (j*j + j*kk + kk*kk)
+  identity
+  have he2 : (r1p = r1m + j)
+    symmetry
+    assumption
+  subst r1p = r1m + j
+  have hg : (r2p = r2m + kk)
+    symmetry
+    assumption
+  subst r2p = r2m + kk
+  cite common_gap
+  all_elim kk
+  all_elim j
+  obtain t
+  cases
+  have hh : (j = kk + t)
+    symmetry
+    assumption
+  subst j = kk + t
+  exists (kk*kk + kk*t + t*t)
+  identity
+  have hi : (kk = j + t)
+    symmetry
+    assumption
+  subst kk = j + t
+  exists (j*j + j*t + t*t)
+  identity
+
+=== signed_pair_product
+source: the product of two signed pairs as two equations between sums of naturals, with the four product coordinates handed over as witnesses: `xp - xm` is the first coordinate and `yp - ym` the second, and every monomial appears on the side its sign puts it. THE POINT IS THAT THE PRODUCT'S PARTS BECOME VARIABLES: a caller that has to carry the product through a norm identity needs `xp` and `xm` as names, because a monomial sum written inline cannot be `subst`ed and `rewrite` replaces one occurrence at a time - measured, not assumed: an inline spelling of the same product needed the same rewrite repeated for every copy and never closed.
+state: closed steps=15 aux_vars=8
+script 1
+goal: forall a1p. forall a1m. forall a2p. forall a2m. forall c1p. forall c1m. forall c2p. forall c2m. exists xp. exists xm. exists yp. exists ym. ((xp + (a1p*c1m + a1m*c1p + a2p*c2p + a2m*c2m) = (a1p*c1p + a1m*c1m + a2p*c2m + a2m*c2p) + xm) /\ (yp + (a1p*c2m + a1m*c2p + a2p*c1m + a2m*c1p + a2p*c2p + a2m*c2m) = (a1p*c2p + a1m*c2m + a2p*c1p + a2m*c1m + a2p*c2m + a2m*c2p) + ym))
+steps:
+  intros
+  exists (a1p*c1p + a1m*c1m + a2p*c2m + a2m*c2p)
+  exists (a1p*c1m + a1m*c1p + a2p*c2p + a2m*c2m)
+  exists (a1p*c2p + a1m*c2m + a2p*c1p + a2m*c1m + a2p*c2m + a2m*c2p)
+  exists (a1p*c2m + a1m*c2p + a2p*c1m + a2m*c1p + a2p*c2p + a2m*c2m)
+  and_intro
+  identity
+  identity
+
+=== signed_pair_norm_at_shift
+source: the norm of a signed pair at a shift, which is the step that turns the product's parts into the residue's: if `A = B + u` and `C = D + v` then the NormZ of `(A,B,C,D)` is the NormZ of `(u,0,v,0)`, written as the two parts of one equation so no subtraction appears. It is what lets a caller pass from the reduced product to the residue `(u,v)` without rewriting a hypothesis with a polynomial equation - which is the step that does NOT work in this surface, because `rewrite` replaces one occurrence and the parts appear many times.
+state: closed steps=13 aux_vars=6
+script 1
+goal: forall A. forall B. forall C. forall D. forall u. forall v. (A = B + u) -> (C = D + v) -> ((2*A*B + (A*C + B*D)) + 2*C*D + (u*u + v*v) = ((A*A + B*B) + (C*C + D*D) + (A*D + B*C)) + (u*v))
+steps:
+  intros
+  subst A = B + u
+  subst C = D + v
+  identity
+
