@@ -9,7 +9,7 @@ It exists so that the tree's copy of those tables,
 `crates/sigha-codecs/src/media/video/h264/cabac_init.rs`, can be checked against
 the standard again with one command instead of a re-extraction:
 
-    python3 tools/check-cabac-init.py
+    cargo run -p harness --features checks --bin check_cabac_init
 
 ## The file
 
