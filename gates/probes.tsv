@@ -184,6 +184,7 @@ strassen_c22	script	strassen_c22	9	closed		the (2,2) entry of Strassen's product
 clifford_polarization	script	clifford_polarization	5	closed		the polarization identity for Q(x, y) = x*x + x*y + y*y: 2*B(u, v) = Q(u + v) - Q(u) - Q(v)
 eisenstein_norm_multiplicative	script	eisenstein_norm_multiplicative	5	closed		the Eisenstein norm a*a - a*b + b*b is multiplicative: N(a,b)*N(c,d) is N of the product, with the product's coordinates expanded because each is a difference
 eisenstein_divmod_instance	script	eisenstein_divmod_instance	10	closed		one division with remainder in Z[w] at the divisor 2: the point 3 + 2*w, the corner 1 + w, the remainder 1, and 3*N(remainder) <= N(divisor)
+eisenstein_divmod_natural	script	eisenstein_divmod_natural	773	closed		sharp division by a natural in Z[w]: alpha = M*q + r with 3*N(r) <= M*M, the five covering branches, and the covering called at box side S(Dp) because the modulus is S(Dp)
 eisenstein_seven_splits	script	eisenstein_seven_splits	5	closed		7 splits in Z[w]: 7 = (3 + w)*(2 - w) with the two factors conjugate, the product's coordinates 7 and 0, and the two norms equal at 7
 eisenstein_distributivity	script	eisenstein_distributivity	9	closed		the multiplication distributes over addition, with (a + c) and (b + d) kept factored: the reason this is statable where associativity is not
 sub_shift	script	sub_shift	4	closed		a pair is its integer up to a common shift: a - b = (a + s) - (b + s)
@@ -526,5 +527,5 @@ dvd_trans	script	dvd_trans	56	closed		divisibility is transitive
 least_step2	script	least_step2	155	closed		the least divisor above two steps down: a divisor of the number below the bound gives a smaller one
 prime_of_least	script	prime_of_least	340	closed		the least divisor above two is prime
 bezout_nat	script	bezout_nat	456	closed		a gcd of two positive numbers is a difference of multiples, the Bezout identity without subtraction
-eisenstein_norm_at_quotient	script	eisenstein_norm_at_quotient	297	closed		the norm of a quotient in the ring, bounded by three times it against the square of the divisor
+eisenstein_norm_at_quotient	script	eisenstein_norm_at_quotient	290	closed		the norm of a quotient in the ring, bounded by three times it against the square of the divisor
 eisenstein_norm_multiplicative_at_conjugate	script	eisenstein_norm_multiplicative_at_conjugate	9	closed		the norm is multiplicative at the conjugate, the shape a division needs and the ring multiplication does not give

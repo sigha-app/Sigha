@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 469 entries.
+# 470 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -1605,10 +1605,10 @@ steps:
   identity
 
 === eisenstein_norm_at_quotient
-source: the transfer the sharp bound needs and the covering does not give: from the three norm equations - `qn + nr = pr` for the remainder, `S(Dp) + nb = pb` for the divisor, `qnorm + nrho = prho` for the product with the conjugate - and the multiplicativity of the norm written as one polynomial identity, conclude `qn*S(Dp) = qnorm`. THE IDENTITY IS A HYPOTHESIS AND NOT A STEP: the four polynomials are the caller's, so what is true of them is the caller's to state; here the identity is rearranged once into `pr*pb + nr*nb + nrho = prho + (pr*nb + nr*pb)`, which is `(pr - nr)*(pb - nb) = prho - nrho` with no subtraction written, and every step below spends it rather than re-deriving it. THE ROUTE IS TWO CANCELLATIONS: `(qn + nr)*(S(Dp) + nb) = pr*pb` by rewriting the two equations in, then expanded and joined to the identity, which leaves `(qn*S(Dp) + qnorm) + K = prho + K` at `K = (qn*nb + (nr*S(Dp) + nr*nb)) + nr*nb`; `cancel_common_summand_right` spends `K` and then `mn`-shaped second copy spends the second, and the goal is `qn*S(Dp) = qnorm`. THE SHARP BOUND COMES WITH IT AND IS NOT A SECOND ENTRY: from `3*qnorm <= Dp*Dp` (the covering's own bound, taken as an existential premise and opened once) and the transfer, `S(Dp)*(3*qn) + (w + S(Dp + Dp)) = S(Dp)*S(Dp)` is one identity, and `le_of_mul_le_mul_left` cancels the positive factor `S(Dp)` to give `3*qn <= S(Dp)` - the bound with the divisor's norm `S(Dp)` and not with its square. WHAT THIS DOES NOT SAY: it says nothing about a remainder or a divisor - it is the algebra of the three norms and the covering's bound, and every term in it is the caller's.
-state: closed steps=297 aux_vars=9
+source: the transfer the sharp bound needs and the covering does not give: from the three norm equations - `qn + nr = pr` for the remainder, `S(Dp) + nb = pb` for the divisor, `qnorm + nrho = prho` for the product with the conjugate - and the multiplicativity of the norm written as one polynomial identity, conclude `qn*S(Dp) = qnorm`. THE IDENTITY IS A HYPOTHESIS AND NOT A STEP: the four polynomials are the caller's, so what is true of them is the caller's to state; here the identity is rearranged once into `pr*pb + nr*nb + nrho = prho + (pr*nb + nr*pb)`, which is `(pr - nr)*(pb - nb) = prho - nrho` with no subtraction written, and every step below spends it rather than re-deriving it. THE ROUTE IS TWO CANCELLATIONS: `(qn + nr)*(S(Dp) + nb) = pr*pb` by rewriting the two equations in, then expanded and joined to the identity, which leaves `(qn*S(Dp) + qnorm) + K = prho + K` at `K = (qn*nb + (nr*S(Dp) + nr*nb)) + nr*nb`; `cancel_common_summand_right` spends `K` and then `mn`-shaped second copy spends the second, and the goal is `qn*S(Dp) = qnorm`. THE SHARP BOUND COMES WITH IT AND IS NOT A SECOND ENTRY: from `3*qnorm <= S(Dp)*S(Dp)` (the caller's bound, taken as an existential premise and opened once) and the transfer, `S(Dp)*(3*qn) + w = S(Dp)*S(Dp)` is one rewrite, and `le_of_mul_le_mul_left` cancels the positive factor `S(Dp)` to give `3*qn <= S(Dp)` - the bound with the divisor's norm `S(Dp)` and not with its square. steps 290 against 297 for the tighter spelling: the wide hypothesis drops one have (hM) and one shifted witness.
+state: closed steps=290 aux_vars=9
 script 1
-goal: forall qn. forall nr. forall pr. forall Dp. forall nb. forall pb. forall mn. forall ss. forall qnorm. (qn + nr = pr) -> (S(Dp) + nb = pb) -> (qnorm + mn = ss) -> (pr*pb + nr*nb + mn = ss + (pr*nb + nr*pb)) -> (3*qnorm <= Dp*Dp (witness w)) -> (3*qn <= S(Dp) (witness m))
+goal: forall qn. forall nr. forall pr. forall Dp. forall nb. forall pb. forall mn. forall ss. forall qnorm. (qn + nr = pr) -> (S(Dp) + nb = pb) -> (qnorm + mn = ss) -> (pr*pb + nr*nb + mn = ss + (pr*nb + nr*pb)) -> (3*qnorm <= S(Dp)*S(Dp) (witness w)) -> (3*qn <= S(Dp) (witness m))
 steps:
   intros
   obtain w
@@ -1654,14 +1654,11 @@ steps:
   have hK : 3*(qn*S(Dp)) = 3*qnorm
     rewrite qn*S(Dp) = qnorm
     identity
-  have hQ : S(Dp)*(3*qn) + w = Dp*Dp
+  have hQ : S(Dp)*(3*qn) + w = S(Dp)*S(Dp)
     rewrite 3*(qn*S(Dp)) = 3*qnorm
     assumption
-  have hM : S(Dp)*(3*qn) + (w + S(Dp + Dp)) = S(Dp)*S(Dp)
-    rewrite S(Dp)*(3*qn) + w = Dp*Dp
-    identity
   have hle : (S(Dp)*(3*qn) <= S(Dp)*S(Dp) (witness k))
-    exists (w + S(Dp + Dp))
+    exists w
     assumption
   have hpos : (exists k. S(Dp) = S(k))
     exists Dp
@@ -1673,7 +1670,6 @@ steps:
   have hin : ((S(Dp)*(3*qn) <= S(Dp)*S(Dp) (witness k)) -> (3*qn <= S(Dp) (witness m)))
     imp_elim
   imp_elim
-
 === eisenstein_norm_multiplicative_at_conjugate
 source: the norm is multiplicative for a product with the CONJUGATE, which is the shape a division needs and the shape `eisenstein_signed_norm_multiplicative` does not have: that entry multiplies two pairs with the ring's own product (`q = a*d + b*c - b*d`), while the product a division carries is `r*conj(beta)`, whose second factor has its coordinates swapped and negated. The two coordinates of `conj(beta)` are written as the sums `c1p + c2m` and `c1m + c2p` (the real part is `c1 - c2`) and `c2m`, `c2p` (the imaginary part is `-c2`), so every monomial of the product is a product of one of the remainder's four parts with one of the divisor's eight, and no subtraction appears. THE SIZE IS THE POINT: this identity closes in nine steps at eight atoms, and the same statement written at the twelve atoms a caller's own parts bring - the remainder's parts being sums of the divisor's times the quotient's - does not close at all, because the normaliser gives up before it reaches one polynomial. That is why this is an entry and not a step inside the caller: at eight atoms it is nine rules, and at twelve it is a refusal. WHAT THIS DOES NOT SAY: it says nothing about a remainder being a remainder - it is the multiplicativity of the norm, and every part in it is the caller's.
 state: closed steps=9 aux_vars=8
@@ -1701,6 +1697,263 @@ steps:
   exists 1
   identity
 
+=== eisenstein_divmod_natural
+source: sharp division by a natural number in Z[w], with the remainder carried as a signed pair and the bound stated at the divisor's own norm. THE DIVISOR IS THE NATURAL `S(Dp)` AND THE BOUND IS `3*N(r) <= S(Dp)*S(Dp)`, which is `3*N(r) <= N(beta)` at beta = S(Dp): the hexagonal bound and not a weaker one. THE COVERING IS CALLED AT THE BOX SIDE `S(Dp)` AND NOT AT `Dp`, and that is the whole entry: the modulus is `S(Dp)`, so a reflection that subtracts the box side has to subtract `S(Dp)` too - at box side `Dp` the shift is by `Dp` while the quotient moves by `S(Dp)` and no quotient is integral. `signed_division` gives the residues at `S(u) <= S(Dp)`, so the covering's premise is reached by adding one to both sides of that bound, which is one `subst` and one `identity`. THE FIVE BRANCHES ARE THE COVERING'S FIVE DISJUNCTS, and in each one the candidate `(m,n)` is the residual written up to a unit, so the norm transfers and the residual's own spelling is chosen per branch: `(m,0),(n,0)` on the identity branch, `(0,n),(m,n)` where the first coordinate leaves the box, `(m,n),(0,n)` where the second does, and `(0,m),(0,n)` where both do. The two coordinate equations are the reduction equations with the branch's own shift absorbed by the quotient, and each one is a `subst` plus one association (`02_assoc_add`) and, where the branch equation is written the other way round, one commutativity step. WHAT THIS DOES NOT SAY: the divisor is a natural. An arbitrary `beta` needs the product with its conjugate, the division by `N(beta)` this entry provides, and the cancellation `3*N(r)*N(beta) <= N(beta)*N(beta) -> 3*N(r) <= N(beta)` that needs `N(beta)` nonzero.
+state: closed steps=773 aux_vars=5
+script 1
+goal: forall a1. forall a2. forall b1. forall b2. forall Dp. exists Q1. exists Q1m. exists Q2. exists Q2m. exists R1. exists R1m. exists R2. exists R2m. exists qn. ((a1 + Q1m*S(Dp) + R1m = a2 + Q1*S(Dp) + R1) /\ ((b1 + Q2m*S(Dp) + R2m = b2 + Q2*S(Dp) + R2) /\ ((qn + (2*R1*R1m + (R1*R2 + R1m*R2m)) + 2*R2*R2m = (R1*R1 + R1m*R1m) + (R2*R2 + R2m*R2m) + (R1*R2m + R1m*R2)) /\ (3*qn <= S(Dp)*S(Dp) (witness w)))))
+steps:
+  intros
+  cite signed_residue_parts
+  all_elim Dp
+  all_elim a1
+  all_elim a2
+  obtain qp
+  obtain qm
+  obtain u
+  cases
+  cite signed_residue_parts
+  all_elim Dp
+  all_elim b1
+  all_elim b2
+  obtain q2p
+  obtain q2m
+  obtain v
+  cases
+  have hb : (S(u) <= S(Dp) (witness e))
+    assumption
+  obtain e
+  have p1 : (S(u) <= S(S(Dp)) (witness S(e)))
+    exists S(e)
+    subst S(Dp) = S(u) + e
+    identity
+  have hc : (S(v) <= S(Dp) (witness f))
+    assumption
+  obtain f
+  have p2 : (S(v) <= S(S(Dp)) (witness S(f)))
+    exists S(f)
+    subst S(Dp) = S(v) + f
+    identity
+  cite covering_norm_bound_succ
+  all_elim S(Dp)
+  all_elim u
+  all_elim v
+  have c1 : ((exists k. S(v) + k = S(S(Dp))) -> exists m. exists n. exists qnorm. ((((m = u) /\ (n = v)) \/ ((m + u = S(Dp) + v) /\ (u + n = S(Dp))) \/ ((m + v = S(Dp) + u) /\ (v + n = S(Dp))) \/ ((m + u = S(Dp)) /\ (v + n = S(Dp))) \/ ((m + v = S(Dp)) /\ (u + n = S(Dp)))) /\ ((qnorm + m*n = m*m + n*n) /\ (3*qnorm <= S(Dp)*S(Dp) (witness w)))))
+    imp_elim
+  have c2 : (exists m. exists n. exists qnorm. ((((m = u) /\ (n = v)) \/ ((m + u = S(Dp) + v) /\ (u + n = S(Dp))) \/ ((m + v = S(Dp) + u) /\ (v + n = S(Dp))) \/ ((m + u = S(Dp)) /\ (v + n = S(Dp))) \/ ((m + v = S(Dp)) /\ (u + n = S(Dp)))) /\ ((qnorm + m*n = m*m + n*n) /\ (3*qnorm <= S(Dp)*S(Dp) (witness w)))))
+    imp_elim
+  obtain m
+  obtain n
+  obtain qnorm
+  cases
+  cases
+  or_elim
+  cases
+  exists qp
+  exists qm
+  exists q2p
+  exists q2m
+  exists m
+  exists 0
+  exists n
+  exists 0
+  exists qnorm
+  and_intro
+  subst m = u
+  norm
+  assumption
+  and_intro
+  subst n = v
+  norm
+  assumption
+  and_intro
+  norm
+  assumption
+  assumption
+  or_elim
+  cases
+  have hrev : (S(Dp) = u + n)
+    symmetry (u + n = S(Dp))
+    assumption
+  have t1 : (m + u = (n + v) + u)
+    subst m + u = S(Dp) + v
+    subst S(Dp) = u + n
+    identity
+  have t2 : (m = n + v)
+    cite cancel_common_summand_right
+    all_elim m
+    all_elim u
+    all_elim (n + v)
+    imp_elim
+  have cs : (m*m + n*n = qnorm + m*n)
+    symmetry (qnorm + m*n = m*m + n*n)
+    assumption
+  exists (qp + 1)
+  exists qm
+  exists q2p
+  exists q2m
+  exists 0
+  exists n
+  exists m
+  exists n
+  exists qnorm
+  and_intro
+  subst a1 + qm*S(Dp) = a2 + qp*S(Dp) + u
+  have h1 : ((a2 + qp*S(Dp) + u) + n = (a2 + qp*S(Dp)) + (u + n))
+    cite 02_assoc_add
+    all_elim (a2 + qp*S(Dp))
+    all_elim u
+    all_elim n
+    assumption
+  subst (a2 + qp*S(Dp) + u) + n = (a2 + qp*S(Dp)) + (u + n)
+  subst u + n = S(Dp)
+  identity
+  and_intro
+  subst b1 + q2m*S(Dp) = b2 + q2p*S(Dp) + v
+  subst m = n + v
+  identity
+  and_intro
+  norm
+  subst m*m + n*n = qnorm + m*n
+  identity
+  assumption
+  or_elim
+  cases
+  have hrev2 : (S(Dp) = v + n)
+    symmetry (v + n = S(Dp))
+    assumption
+  have t1c : (m + v = (u + n) + v)
+    subst m + v = S(Dp) + u
+    subst S(Dp) = v + n
+    identity
+  have t2c : (m = u + n)
+    cite cancel_common_summand_right
+    all_elim m
+    all_elim v
+    all_elim (u + n)
+    imp_elim
+  have cs2 : (m*m + n*n = qnorm + m*n)
+    symmetry (qnorm + m*n = m*m + n*n)
+    assumption
+  exists qp
+  exists qm
+  exists (q2p + 1)
+  exists q2m
+  exists m
+  exists n
+  exists 0
+  exists n
+  exists qnorm
+  and_intro
+  subst a1 + qm*S(Dp) = a2 + qp*S(Dp) + u
+  subst m = u + n
+  identity
+  and_intro
+  subst b1 + q2m*S(Dp) = b2 + q2p*S(Dp) + v
+  have h1c : ((b2 + q2p*S(Dp) + v) + n = (b2 + q2p*S(Dp)) + (v + n))
+    cite 02_assoc_add
+    all_elim (b2 + q2p*S(Dp))
+    all_elim v
+    all_elim n
+    assumption
+  subst (b2 + q2p*S(Dp) + v) + n = (b2 + q2p*S(Dp)) + (v + n)
+  subst v + n = S(Dp)
+  identity
+  and_intro
+  norm
+  subst m*m + n*n = qnorm + m*n
+  identity
+  assumption
+  or_elim
+  cases
+  have csd : (m*m + n*n = qnorm + m*n)
+    symmetry (qnorm + m*n = m*m + n*n)
+    assumption
+  exists (qp + 1)
+  exists qm
+  exists (q2p + 1)
+  exists q2m
+  exists 0
+  exists m
+  exists 0
+  exists n
+  exists qnorm
+  and_intro
+  subst a1 + qm*S(Dp) = a2 + qp*S(Dp) + u
+  have h1d : ((a2 + qp*S(Dp) + u) + m = (a2 + qp*S(Dp)) + (u + m))
+    cite 02_assoc_add
+    all_elim (a2 + qp*S(Dp))
+    all_elim u
+    all_elim m
+    assumption
+  subst (a2 + qp*S(Dp) + u) + m = (a2 + qp*S(Dp)) + (u + m)
+  have hcm : (u + m = m + u)
+    identity
+  subst u + m = m + u
+  subst m + u = S(Dp)
+  identity
+  and_intro
+  subst b1 + q2m*S(Dp) = b2 + q2p*S(Dp) + v
+  have h2d : ((b2 + q2p*S(Dp) + v) + n = (b2 + q2p*S(Dp)) + (v + n))
+    cite 02_assoc_add
+    all_elim (b2 + q2p*S(Dp))
+    all_elim v
+    all_elim n
+    assumption
+  subst (b2 + q2p*S(Dp) + v) + n = (b2 + q2p*S(Dp)) + (v + n)
+  subst v + n = S(Dp)
+  identity
+  and_intro
+  norm
+  subst m*m + n*n = qnorm + m*n
+  identity
+  assumption
+  cases
+  have cse : (m*m + n*n = qnorm + m*n)
+    symmetry (qnorm + m*n = m*m + n*n)
+    assumption
+  exists (qp + 1)
+  exists qm
+  exists (q2p + 1)
+  exists q2m
+  exists 0
+  exists n
+  exists 0
+  exists m
+  exists qnorm
+  and_intro
+  subst a1 + qm*S(Dp) = a2 + qp*S(Dp) + u
+  have h1e : ((a2 + qp*S(Dp) + u) + n = (a2 + qp*S(Dp)) + (u + n))
+    cite 02_assoc_add
+    all_elim (a2 + qp*S(Dp))
+    all_elim u
+    all_elim n
+    assumption
+  subst (a2 + qp*S(Dp) + u) + n = (a2 + qp*S(Dp)) + (u + n)
+  subst u + n = S(Dp)
+  identity
+  and_intro
+  subst b1 + q2m*S(Dp) = b2 + q2p*S(Dp) + v
+  have h2e : ((b2 + q2p*S(Dp) + v) + m = (b2 + q2p*S(Dp)) + (v + m))
+    cite 02_assoc_add
+    all_elim (b2 + q2p*S(Dp))
+    all_elim v
+    all_elim m
+    assumption
+  subst (b2 + q2p*S(Dp) + v) + m = (b2 + q2p*S(Dp)) + (v + m)
+  have hcme : (v + m = m + v)
+    identity
+  subst v + m = m + v
+  subst m + v = S(Dp)
+  identity
+  and_intro
+  norm
+  have hcomm : (n*n + m*m = m*m + n*n)
+    identity
+  subst n*n + m*m = m*m + n*n
+  subst m*m + n*n = qnorm + m*n
+  identity
+  assumption
 === eisenstein_seven_splits
 source: 7 splits in Z[w]. It is 1 mod 3, and 7 = (3 + w)*(2 - w), where the two factors are conjugates: the conjugate of 3 + w is 3 + w*w, which is 2 - w because w*w = -1 - w. With that same rule the product's coordinates are the multiplication rule's, a*c - b*d and a*d + b*c - b*d, at (a, b) = (3, 1) and (c, d) = (2, -1): the first is 3*2 + 1*1, because -b*d is +1*1 when d is negative, and the second is -3*1 + 1*2 + 1*1, which vanishes because its two contributions are equal - that equality is the second conjunct, since a coordinate that vanishes has no numeral to be equal to. The third conjunct is the norm of the two factors, 3*3 - 3*1 + 1*1 and 2*2 + 2*1 + 1*1, and they are equal at 7, which is the split stated as a norm: 7 = N(3 + w) = (3 + w)*(2 - w). Every side here is a numeral, so each conjunct is an arithmetic identity and the entry is one constant fact rather than a family - what it is not is a rearrangement, because the coordinates and the norm are computed out from the rule rather than asserted. N(7) = 49 = 7*7 follows from the third conjunct and is not a fourth: 49 = 49 states nothing the equality of the two norms has not already said.
 state: closed steps=5 aux_vars=0
