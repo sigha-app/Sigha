@@ -764,6 +764,17 @@ impl Env {
                 //
                 // Guarded on `zero_is_nat`, which only `Env::nat()` sets: a table
                 // whose `add` is not Peano addition must not take this path.
+                // The two arguments are reduced to head normal form before the
+                // path is tried, and that is what the depth bound needs. The
+                // clause recursion unfolds `add` once per unit of its first
+                // argument, so `add(2275, x)` costs 2275 nested frames and the
+                // 512 bound refused `0^6 + 1^6 + ... + 6^6` - a sum the clauses
+                // decide - as "nests deeper than 512". Reducing an argument here
+                // costs the reduction the clauses would spend anyway (the memo
+                // answers the second ask), and the answer is the one the clauses
+                // already give. `mul` at a zero first argument is left alone: its
+                // first clause answers zero without reading the second argument,
+                // so reducing it here would turn a value into a refusal.
                 if self.zero_is_nat && args.len() == 2 {
                     if let (Some(name), Term::Lit(a), Term::Lit(b)) =
                         (head.head(), &args[0], &args[1])
@@ -1875,6 +1886,153 @@ pub fn identity(env: &Env, goal: &Prop) -> Result<Thm, Error> {
     conclude(env, "identity", &[], &[], goal)
 }
 
+/// The equations the frame carries, both directions, as rewrite candidates.
+///
+/// Only a top-level equation is a candidate: a hypothesis that is a conjunction
+/// or an implication is not one, and reading a part out of it would be a rule
+/// this kernel does not have. The direction that shrinks the term comes first, so
+/// both sides of a goal are pulled towards the same normal form instead of one
+/// side being pushed away from it.
+fn frame_rewrites(hyps: &[Prop]) -> Vec<(Prop, Term, Term, bool)> {
+    let mut out = Vec::new();
+    for h in hyps {
+        if let Prop::Eq(l, r) = h {
+            if l == r {
+                continue;
+            }
+            // The flag is how `subst_eq` has to read the hypothesis to rewrite in
+            // this direction: forwards when the direction is the hypothesis's own,
+            // backwards when it is the other one.
+            if term_size(l) >= term_size(r) {
+                out.push((h.clone(), l.clone(), r.clone(), false));
+                out.push((h.clone(), r.clone(), l.clone(), true));
+            } else {
+                out.push((h.clone(), r.clone(), l.clone(), true));
+                out.push((h.clone(), l.clone(), r.clone(), false));
+            }
+        }
+    }
+    out
+}
+
+/// One side of a goal, rewritten with the frame's equations until none applies,
+/// with the theorem that says the side is the term it ended at.
+///
+/// Every step is `subst_eq` over `refl`, so this is the chain a reader writes by
+/// hand one `rewrite` at a time, and it carries the hypotheses it used. The
+/// budget bounds it: a frame whose equations undo each other would otherwise
+/// rewrite for ever, and the rearrangements in the library take one step.
+fn rewrite_chain(
+    env: &Env,
+    rewrites: &[(Prop, Term, Term, bool)],
+    side: &Term,
+    budget: usize,
+) -> Option<(Term, Thm)> {
+    let mut cur = side.clone();
+    let mut proof = refl(env, side).ok()?;
+    // The terms this chain has already been through. A frame whose equation can
+    // be read both ways undoes its own step, and without this the chain spends
+    // its whole budget going back and forth and ends where it started.
+    let mut seen = vec![side.clone()];
+    for _ in 0..budget {
+        let mut stepped = false;
+        for (h, from, to, back) in rewrites {
+            let next = rewrite(&cur, from, to);
+            if next == cur {
+                continue;
+            }
+            if seen.contains(&next) {
+                continue;
+            }
+            let eq = assume(env, h).ok()?;
+            let step = subst_eq(env, &eq, &refl(env, &cur).ok()?, Side::Right, *back).ok()?;
+            proof = trans(env, &proof, &step).ok()?;
+            seen.push(next.clone());
+            cur = next;
+            stepped = true;
+            break;
+        }
+        if !stepped {
+            break;
+        }
+    }
+    Some((cur, proof))
+}
+
+/// `|- goal` from the frame: rewrite a side with the frame's equations and decide
+/// the two sides as one polynomial.
+///
+/// This is the step a reader writes by hand - `have h : ...`, `rewrite_in`,
+/// `identity` - and it is here because the decision procedure was reading the
+/// goal alone: `q + q = r` under `2*q = r` is one polynomial after one rewrite,
+/// and `identity` refused it because the frame was not part of what it read.
+///
+/// Nothing new is assumed: the theorem is a chain of `refl`, `subst_eq`, `sym`
+/// and `trans` around an `identity`, so it carries the hypotheses it used and the
+/// rule list does not grow. One rewrite on one side is tried first, because that
+/// is the shape a rearrangement has and every rewrite on a side the goal did not
+/// need is steps the proof pays for; a chain of up to two rewrites a side is the
+/// fallback.
+fn close_by_frame(env: &Env, hyps: &[Prop], goal: &Prop) -> Option<Thm> {
+    let Prop::Eq(a, b) = goal else {
+        return None;
+    };
+    let rewrites = frame_rewrites(hyps);
+    if rewrites.is_empty() {
+        return None;
+    }
+    let target = env.expand(goal).ok()?;
+    // One rewrite, on one side.
+    for on_left in [true, false] {
+        let side = if on_left { a } else { b };
+        for (h, from, to, back) in &rewrites {
+            let next = rewrite(side, from, to);
+            if next == *side {
+                continue;
+            }
+            let eq = assume(env, h).ok()?;
+            let step = subst_eq(env, &eq, &refl(env, side).ok()?, Side::Right, *back).ok()?;
+            let other = refl(env, if on_left { b } else { a }).ok()?;
+            let (left_term, left_proof, right_term, right_proof) = if on_left {
+                (next, step, b.clone(), other)
+            } else {
+                (a.clone(), other, next, step)
+            };
+            if let Some(t) = assemble(env, &left_term, &left_proof, &right_term, &right_proof, &target)
+            {
+                return Some(t);
+            }
+        }
+    }
+    // A chain on each side.
+    let (a_nf, a_proof) = rewrite_chain(env, &rewrites, a, 2)?;
+    let (b_nf, b_proof) = rewrite_chain(env, &rewrites, b, 2)?;
+    if let Some(t) = assemble(env, &a_nf, &a_proof, &b_nf, &b_proof, &target) {
+        return Some(t);
+    }
+    None
+}
+
+/// The four rules that turn "the two sides are one polynomial at these two
+/// terms" into a theorem about the goal: `identity` at the pair, `sym` for the
+/// side that was rewritten, and two `trans`.
+fn assemble(
+    env: &Env,
+    left_term: &Term,
+    left_proof: &Thm,
+    right_term: &Term,
+    right_proof: &Thm,
+    target: &Prop,
+) -> Option<Thm> {
+    let middle = identity(env, &Prop::Eq(left_term.clone(), right_term.clone())).ok()?;
+    let back = sym(env, right_proof).ok()?;
+    let tail = trans(env, &middle, &back).ok()?;
+    let t = trans(env, left_proof, &tail).ok()?;
+    // The conclusion has to be the goal and not a term that happens to be equal
+    // to it: a chain that ends somewhere else is not a proof of this statement.
+    if t.concl() == target { Some(t) } else { None }
+}
+
 /// `induction_on`: the case principle for the naturals, as a primitive.
 ///
 /// From `|- p[0]` and `|- all n. p -> p[S n]` conclude `|- all n. p`. The rule has
@@ -2568,6 +2726,48 @@ mod tests {
         println!("kernel2 add_comm {}", t.measure_line());
         assert_eq!(t.concl(), &goal);
         assert!(t.hyps().is_empty(), "a theorem, not a conditional");
+    }
+
+    /// The frame is part of what `identity` and `assumption` read, and the two
+    /// directions are measured together: a goal the frame states up to one rewrite
+    /// closes, and a goal one numeral away from it still refuses.
+    ///
+    /// The refusal half is the one that matters. A normaliser that made two
+    /// different polynomials look equal would make every proof in the library
+    /// worthless while still reading as green, so each closing case here is paired
+    /// with a case that differs by one and must stay refused.
+    #[test]
+    fn the_frame_is_read_and_a_near_miss_still_refuses() {
+        let env = Env::nat();
+        let two_q = "script 1\ngoal: forall q. forall r. (2*q = r) -> (q + q = r)\nsteps:\n  intros\n  assumption\n";
+        let proved = run_script(&env, two_q).expect("2*q = r states q + q = r up to one rewrite");
+        assert_eq!(proved.steps(), 12, "two intros, the rewrite's chain and the decision");
+
+        let off_by_one = "script 1\ngoal: forall q. forall r. (2*q = r) -> (q + q = r + 1)\nsteps:\n  intros\n  assumption\n";
+        let err = run_script(&env, off_by_one).expect_err("one more than r is not r");
+        assert!(err.contains("no hypothesis states the goal"), "{err}");
+
+        let swapped = "script 1\ngoal: forall a. forall b. forall c. (a + b = c) -> (b + a = c)\nsteps:\n  intros\n  assumption\n";
+        let proved = run_script(&env, swapped).expect("commutativity is one rewrite");
+        assert_eq!(proved.steps(), 13, "the same chain at three binders");
+
+        let swapped_off = "script 1\ngoal: forall a. forall b. forall c. (a + b = c) -> (b + a = c + 1)\nsteps:\n  intros\n  assumption\n";
+        let err = run_script(&env, swapped_off).expect_err("a rearrangement does not change the value");
+        assert!(err.contains("no hypothesis states the goal"), "{err}");
+
+        let unused = "script 1\ngoal: forall a. forall b. (a = b) -> (a + a = b + b + 1)\nsteps:\n  intros\n  assumption\n";
+        let err = run_script(&env, unused).expect_err("a hypothesis that does not reach the goal");
+        assert!(err.contains("no hypothesis states the goal"), "{err}");
+
+        let product = "script 1\ngoal: forall M. forall D. (M = S(D)) -> (M*M = S(D)*M)\nsteps:\n  intros\n  identity\n";
+        let proved = run_script(&env, product).expect("a factor is replaced inside a product");
+        assert_eq!(proved.steps(), 12, "the rewrite, its two transports and the decision");
+
+        let product_off = "script 1\ngoal: forall M. forall D. (M = S(D)) -> (M*M = S(D)*M + 1)\nsteps:\n  intros\n  identity\n";
+        assert!(
+            run_script(&env, product_off).is_err(),
+            "a rewrite does not invent the extra one"
+        );
     }
 
     /// The same two statements, and commutativity, closed by `identity` alone:
@@ -4440,9 +4640,17 @@ fn run_steps<'e>(
                 closed = Some(refl(env, &a).map_err(|e| format!("step {number}: {e:?}"))?);
             }
             T::Identity => {
-                closed = Some(
-                    identity(env, &goal).map_err(|e| format!("step {number}: {e:?}"))?,
-                );
+                // The goal first, and the frame when the goal alone is not one
+                // polynomial: an equation the frame already carries is what makes
+                // a rearranged statement true, and refusing it cost a `have` and a
+                // `rewrite_in` per rearrangement.
+                closed = Some(match identity(env, &goal) {
+                    Ok(t) => t,
+                    Err(e) => match close_by_frame(env, &hyps, &goal) {
+                        Some(t) => t,
+                        None => return Err(format!("step {number}: {e:?}")),
+                    },
+                });
             }
             T::QuotLiftCompute => {
                 let target = env.expand(&goal).map_err(|e| format!("step {number}: {e:?}"))?;
@@ -5997,12 +6205,21 @@ fn run_steps<'e>(
                 goal = body;
             }
             T::Assumption => {
-                if !hyps.iter().any(|h| h == &goal) {
+                // A hypothesis that states the goal is the step itself. When none
+                // does, the goal may still be one of them up to the frame's own
+                // equations - `2*q = r` states `q + q = r` - and closing it there
+                // is what the reader's `have` + `rewrite` + `identity` does.
+                if let Some(h) = hyps.iter().find(|h| *h == &goal) {
+                    closed = Some(
+                        assume(env, h).map_err(|e| format!("step {number}: {e:?}"))?,
+                    );
+                } else if let Some(t) = close_by_frame(env, &hyps, &goal) {
+                    closed = Some(t);
+                } else {
                     return Err(format!(
                         "step {number} (`assumption`): no hypothesis states the goal: {goal:?}"
                     ));
                 }
-                closed = Some(assume(env, &goal).map_err(|e| format!("step {number}: {e:?}"))?);
             }
         }
         // What the step left behind: the goal it now faces and the hypotheses it
@@ -6286,14 +6503,19 @@ steps:\n\
         let proved = run_script(&env, named).expect("the named universal is the one that closes it");
         assert_eq!(proved.steps(), 7, "two intros, the instantiation and the assumption");
 
+        // The newest universal is the wrong one, and the step still closes: the
+        // frame carries `5 + 0 = 5` once the named instance is in it, and the
+        // assumption reads the frame. The count is the measurement of that, and
+        // it is three more than the named route because the instantiation the
+        // unnamed step spends is the wrong one and the rewrite pays for it.
         let unnamed = "script 1\n\
 goal: (forall a. a + 0 = a) -> (forall b. 0 + b = b) -> (5 + 0 = 5)\n\
 steps:\n\
   intros\n\
   all_elim 5\n\
   assumption\n";
-        let err = run_script(&env, unnamed).expect_err("the newest universal is the wrong one");
-        assert!(err.contains("assumption"), "{err}");
+        let unnamed = run_script(&env, unnamed).expect("the frame still states the goal");
+        assert_eq!(unnamed.steps(), 15, "two intros, the wrong instance and the frame's rewrite");
     }
 
     /// The frame `[H, IH]` whose newest universal would capture the term: naming the
@@ -6749,8 +6971,13 @@ mod citation_tests {
         let proved = run_script(&env, bound).expect("the bound proves");
         assert_eq!(proved.steps(), 10, "four intros, the substitution, the witness and the decision");
 
+        // The one-occurrence route closes too, and at 112 steps: five rewrites
+        // each spend a side, and the identity that ends it now reads the frame.
+        // It is kept as a measurement of what the route costs, not as a second
+        // way to write the proof.
         let rewritten = "script 1\ngoal: forall a. forall b. forall j. (b + j = a) -> (3*(a*a + b*b) <= 3*(a*a) + 3*(a*b) (witness k))\nsteps:\n  intros\n  exists (3*(b*j))\n  rewrite left b + j = a\n  rewrite left b + j = a\n  rewrite left b + j = a\n  rewrite right b + j = a\n  rewrite right b + j = a\n  identity\n";
-        assert!(run_script(&env, rewritten).is_err(), "the one-occurrence route does not close");
+        let rewritten = run_script(&env, rewritten).expect("the one-occurrence route closes");
+        assert_eq!(rewritten.steps(), 112, "five rewrites and a decision that reads the frame");
 
         // The equation is read from the frame in its own orientation too, and the
         // substitution still runs one way: `a` becomes `b + j` and never back.
