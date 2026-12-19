@@ -821,6 +821,20 @@ a binder", because the induction hypothesis has to be about the same statement.
 over the rest. For a statement with two variables, `cases` on one of them is the
 step that works, and `induction` is the step that refuses.
 
+**`identity` proves every polynomial identity, so an entry that states one is
+documentation.** `region_sharp_a` states
+`3*((2b+q)*(2b+q) + b*b) + ((3b+q)*q + 2*r*(3b+2*q) + r*r) =
+(3b+2q+r)*(3b+2q+r) + 3*((2b+q)*b)`, and `identity` closes that in four steps
+with nothing else in the frame. That is a true statement about a true identity
+and a weak one about the library: the entry records a fact the kernel already
+knows. Measured on the corner: the region-A arm reaches the bound in 204 steps
+with no citation, and 219 with `cite region_sharp_a` added, so the citation
+costs 15 steps and buys nothing - the arms do not cite the region entries, and
+a source line should not say the bound rests on them. What the arms do spend is
+substitution: 660 of `corner_arm_b`'s 722 steps are `rewrite`. Take
+`region_sharp_*` for the region written down, and take the substitution for the
+reason.
+
 ## A measurement record: the Z[ω] rounding lemma
 
 The library entry this was written for is not in the patch. The measurement is,
