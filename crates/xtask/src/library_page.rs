@@ -34,7 +34,7 @@ use std::path::Path;
 const AREAS: &[(&str, &[&str])] = &[
     (
         "Real",
-        &["real_"],
+        &["real_", "seq_"],
     ),
     (
         "Refutation",

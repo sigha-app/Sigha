@@ -105,7 +105,14 @@ pub fn expr(term: &STerm) -> Result<Term, String> {
 /// a name with no application is a variable, unless it is a constructor with no
 /// arguments, which is a symbol and not a variable.
 pub fn expr_in(term: &STerm, env: &Env) -> Result<Term, String> {
-    expr_with(term, env, None)
+    expr_in_scope(term, env, &[])
+}
+
+/// The same, with the names a `forall` in the goal bound: an applied name that is
+/// one of them is a variable of function type and lowers to `Term::App(Var, args)`,
+/// and one that is not is still refused by name.
+pub fn expr_in_scope(term: &STerm, env: &Env, scope: &[String]) -> Result<Term, String> {
+    expr_with_scope(term, env, None, scope)
 }
 
 /// The same, with the name of the function being defined. A call to it lowers to
@@ -113,6 +120,15 @@ pub fn expr_in(term: &STerm, env: &Env) -> Result<Term, String> {
 /// check is the environment's: it refuses a call that does not descend into a
 /// constructor's recursive argument.
 pub fn expr_with(term: &STerm, env: &Env, self_name: Option<&str>) -> Result<Term, String> {
+    expr_with_scope(term, env, self_name, &[])
+}
+
+pub fn expr_with_scope(
+    term: &STerm,
+    env: &Env,
+    self_name: Option<&str>,
+    scope: &[String],
+) -> Result<Term, String> {
     match term {
         STerm::NatLit(value) => Ok(Term::Lit(*value)),
         STerm::Ident(name)
@@ -121,39 +137,39 @@ pub fn expr_with(term: &STerm, env: &Env, self_name: Option<&str>) -> Result<Ter
             Ok(Term::Name(name.clone()))
         }
         STerm::Ident(name) => Ok(Term::var(name)),
-        STerm::Add(left, right) => Ok(expr_with(left, env, self_name)? + expr_with(right, env, self_name)?),
-        STerm::Mul(left, right) => Ok(expr_with(left, env, self_name)? * expr_with(right, env, self_name)?),
+        STerm::Add(left, right) => Ok(expr_with_scope(left, env, self_name, scope)? + expr_with_scope(right, env, self_name, scope)?),
+        STerm::Mul(left, right) => Ok(expr_with_scope(left, env, self_name, scope)? * expr_with_scope(right, env, self_name, scope)?),
         // `a ^ b` in a term position. The kernel's `pow` is a declared function with
         // its two clauses, so a power is a term wherever a term goes - and until this
         // arm existed the only place `^` could stand was the whole left side of an
         // equation, which made `a ^ 2 * b` unwritable and every binomial expansion
         // after the square impossible to state.
         STerm::Pow(base, exponent) => Ok(Term::pow(
-            expr_with(base, env, self_name)?,
-            expr_with(exponent, env, self_name)?,
+            expr_with_scope(base, env, self_name, scope)?,
+            expr_with_scope(exponent, env, self_name, scope)?,
         )),
 
         // The sign is a term in the kernel too, so this is a lowering and not a
         // decision: what `-a` means to a proof is `poly_of`'s business.
-        STerm::Neg(inner) => Ok(Term::Neg(Box::new(expr_with(inner, env, self_name)?))),
+        STerm::Neg(inner) => Ok(Term::Neg(Box::new(expr_with_scope(inner, env, self_name, scope)?))),
         // A binder is a lowering and not a decision: the kernel has the node, and
         // what it means to a proof is beta's business.
         STerm::Lam(name, body) => Ok(Term::Lam(
             name.as_str().into(),
-            Box::new(expr_with(body, env, self_name)?),
+            Box::new(expr_with_scope(body, env, self_name, scope)?),
         )),
-        STerm::Succ(inner) => Ok(Term::succ(expr_with(inner, env, self_name)?)),
+        STerm::Succ(inner) => Ok(Term::succ(expr_with_scope(inner, env, self_name, scope)?)),
         STerm::App(head, args) => match head.as_ref() {
             STerm::Ident(name) if Some(name.as_str()) == self_name => Ok(Term::call(
                 name,
                 args.iter()
-                    .map(|a| expr_with(a, env, self_name))
+                    .map(|a| expr_with_scope(a, env, self_name, scope))
                     .collect::<Result<Vec<Term>, String>>()?,
             )),
             STerm::Ident(name) if env.is_ctor(name) || env.function(name).is_some() => {
                 let arguments = args
                     .iter()
-                    .map(|a| expr_with(a, env, self_name))
+                    .map(|a| expr_with_scope(a, env, self_name, scope))
                     .collect::<Result<Vec<Term>, String>>()?;
                 if let Some(function) = env.function(name) {
                     if function.arity() != arguments.len() {
@@ -177,10 +193,22 @@ pub fn expr_with(term: &STerm, env: &Env, self_name: Option<&str>) -> Result<Ter
                 }
                 Ok(Term::call(name, arguments))
             }
+            // A name the goal's `forall` bound: it is a variable, and a variable of
+            // function type applies. The kernel's `Term::App` takes any term as a
+            // head, and `Env::check_term` accepts one that is not a name; what the
+            // surface lacked was a scope to tell a bound name from a typo, and that
+            // is what `scope` is. A name that is neither a definition nor bound is
+            // still refused, with the same message it had.
+            STerm::Ident(name) if scope.iter().any(|b| b == name) => Ok(Term::App(
+                Box::new(Term::var(name)),
+                args.iter()
+                    .map(|a| expr_with_scope(a, env, self_name, scope))
+                    .collect::<Result<Vec<Term>, String>>()?,
+            )),
             STerm::Ident(name) => Ok(Term::call(
                 name,
                 args.iter()
-                    .map(|a| expr_with(a, env, self_name))
+                    .map(|a| expr_with_scope(a, env, self_name, scope))
                     .collect::<Result<Vec<Term>, String>>()?,
             )),
             other => Err(format!(
@@ -205,12 +233,16 @@ pub fn prop(term: &STerm) -> Result<Prop, String> {
 /// The same, in the environment a file's `inductive` declarations built and
 /// against the proposition-valued definitions it wrote before this point.
 pub fn prop_in(term: &STerm, env: &Env, defs: &Defs) -> Result<Prop, String> {
+    prop_in_scope(term, env, defs, &[])
+}
+
+pub fn prop_in_scope(term: &STerm, env: &Env, defs: &Defs, scope: &[String]) -> Result<Prop, String> {
     // The two places a binder can be introduced by something other than the text the
     // reader wrote - `<=` with a witness, and a definition's expansion - read the names
     // already bound here and pick one that captures nothing. A binder the reader writes
     // inside another of the same name is their own statement and is left alone: it says
     // what it says, and `exists m. ... exists m. ...` is a shape the library writes.
-    prop_bound(term, env, defs, &mut Vec::new())
+    prop_bound(term, env, defs, &mut Vec::new(), scope)
 }
 
 /// A name that no name in `avoid` can capture: the one asked for, or the first numbered
@@ -338,7 +370,13 @@ fn without_capture(prop: Prop, bound: &[String]) -> Result<Prop, String> {
     })
 }
 
-fn prop_bound(term: &STerm, env: &Env, defs: &Defs, bound: &mut Vec<String>) -> Result<Prop, String> {
+fn prop_bound(
+    term: &STerm,
+    env: &Env,
+    defs: &Defs,
+    bound: &mut Vec<String>,
+    scope: &[String],
+) -> Result<Prop, String> {
     match term {
         // `a ^ b = c` is `pow(a, b) = c`. The term reader accepts a `Pow` in any
         // position now, so this arm and the general one below agree; it stays as the
@@ -347,43 +385,43 @@ fn prop_bound(term: &STerm, env: &Env, defs: &Defs, bound: &mut Vec<String>) -> 
             STerm::Pow(base, exponent) => Ok(Prop::Eq(
                 Term::call(
                     "pow",
-                    vec![expr_in(base, env)?, expr_in(exponent, env)?],
+                    vec![expr_in_scope(base, env, scope)?, expr_in_scope(exponent, env, scope)?],
                 ),
-                expr_in(right, env)?,
+                expr_in_scope(right, env, scope)?,
             )),
             _ => {
                 sigha_base::law!(catchall);
-                Ok(Prop::Eq(expr_in(left, env)?, expr_in(right, env)?))
+                Ok(Prop::Eq(expr_in_scope(left, env, scope)?, expr_in_scope(right, env, scope)?))
             }
         },
         STerm::Arrow(left, right) => Ok(Prop::Imp(
-            Box::new(prop_bound(left, env, defs, bound)?),
-            Box::new(prop_bound(right, env, defs, bound)?),
+            Box::new(prop_bound(left, env, defs, bound, scope)?),
+            Box::new(prop_bound(right, env, defs, bound, scope)?),
         )),
         STerm::And(left, right) => Ok(Prop::And(
-            Box::new(prop_bound(left, env, defs, bound)?),
-            Box::new(prop_bound(right, env, defs, bound)?),
+            Box::new(prop_bound(left, env, defs, bound, scope)?),
+            Box::new(prop_bound(right, env, defs, bound, scope)?),
         )),
         STerm::Or(left, right) => Ok(Prop::Or(
-            Box::new(prop_bound(left, env, defs, bound)?),
-            Box::new(prop_bound(right, env, defs, bound)?),
+            Box::new(prop_bound(left, env, defs, bound, scope)?),
+            Box::new(prop_bound(right, env, defs, bound, scope)?),
         )),
         STerm::Exists(name, body) => {
             bound.push(name.clone());
-            let inner = prop_bound(body, env, defs, bound);
+            let inner = prop_bound(body, env, defs, bound, scope);
             bound.pop();
             Ok(Prop::Exists(name.clone(), Box::new(inner?)))
         }
         STerm::All(name, body) => {
             bound.push(name.clone());
-            let inner = prop_bound(body, env, defs, bound);
+            let inner = prop_bound(body, env, defs, bound, scope);
             bound.pop();
             Ok(Prop::All(name.clone(), Box::new(inner?)))
         }
         // `a - b = c - d` is the equation between naturals, `a + d = c + b`.
         STerm::ZEq(a, b, c, d) => Ok(Prop::Eq(
-            expr_in(a, env)? + expr_in(d, env)?,
-            expr_in(c, env)? + expr_in(b, env)?,
+            expr_in_scope(a, env, scope)? + expr_in_scope(d, env, scope)?,
+            expr_in_scope(c, env, scope)? + expr_in_scope(b, env, scope)?,
         )),
         // `x <= y (witness w)` is the existential `exists k. x + k = y`. `<=` is
         // the existential and nothing else: a witness belongs on the thing being
@@ -398,8 +436,8 @@ fn prop_bound(term: &STerm, env: &Env, defs: &Defs, bound: &mut Vec<String>) -> 
         // not a name - `(witness (e + v))`, `(witness 0)` - keeps `k` when `k` is free,
         // and a numbered name when it is not.
         STerm::Le(left, right, witness) => {
-            let left = expr_in(left, env)?;
-            let right = expr_in(right, env)?;
+            let left = expr_in_scope(left, env, scope)?;
+            let right = expr_in_scope(right, env, scope)?;
             let preferred = match witness.as_ref() {
                 STerm::Ident(name) => name.clone(),
                 _ => "k".to_string(),
@@ -422,7 +460,7 @@ fn prop_bound(term: &STerm, env: &Env, defs: &Defs, bound: &mut Vec<String>) -> 
             STerm::Ident(name) if defs.proposition(name).is_some() => {
                 let arguments = args
                     .iter()
-                    .map(|a| expr_in(a, env))
+                    .map(|a| expr_in_scope(a, env, scope))
                     .collect::<Result<Vec<Term>, String>>()?;
                 without_capture(expand(name, &arguments, defs, bound)?, bound)
             }
