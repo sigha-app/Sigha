@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 173 entries.
+# 181 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -1997,3 +1997,229 @@ steps:
   norm
   assumption
 source: the under-half sheet of the rounding lemma, with the zero case inside it rather than beside it. The interface is the witness `d` of `a = s + d`, and nothing here asks `d` to be a successor or to be strictly positive: at `d = 0` the same five witnesses qp = qm = wm = 0, wp = d, k2 = k are valid, because the first conjunct becomes a = d + s, which is the hypothesis up to commutativity, and the third becomes 2*d + k = S(b), which is the second hypothesis after norm reduces d + 0. WHAT THIS DOES NOT SAY: it is the under-half case only, the branch where the remainder has not passed the halfway point; it takes 2*d + k = S(b) as given and does not produce that equation; and it says nothing about the over-half branch, whose witness is a different one.
+
+=== 174_under_half_below
+state: closed steps=40 aux_vars=5
+script 1
+goal: forall a. forall s. forall b. forall e. forall k. (s = a + e) -> (2*e + k = S(b)) -> exists qp. exists qm. exists wp. exists wm. exists k2. ((a + wm + qm*S(b) = qp*S(b) + wp + s) /\ (wp*wm = 0) /\ (2*(wp + wm) + k2 = S(b)))
+steps:
+  intros
+  exists 0
+  exists 0
+  exists 0
+  exists e
+  exists k
+  and_intro
+  rewrite s = a + e
+  identity
+  and_intro
+  identity
+  norm
+  assumption
+source: the other side of the under-half case, the one whose witness points the other way: `s = a + e`, so the difference sits on the left and the sheet carries wm = e where its mirror carries wp = d. The witnesses are qp = qm = wp = 0, wm = e, k2 = k, and again nothing asks `e` to be a successor, so e = 0 is inside this case too. WHAT THIS DOES NOT SAY: it is the under-half branch and it takes 2*e + k = S(b) as given; the over-half branch, where the remainder has passed the halfway point, has a different witness and is not here.
+
+=== 175_over_half_closes
+state: closed steps=163 aux_vars=4
+script 1
+goal: forall r. forall b. forall k2. forall j. (S(r) + k2 = S(b)) -> ((S(b) + j = 2*r) -> (2*S(k2) + j = S(b)))
+steps:
+  intros
+  have hrk : r + k2 = b
+    no_confusion
+  norm
+  have hb : b = r + k2
+    symmetry
+    assumption
+  rewrite_in b = r + k2
+  have hbr : S((r + k2) + j) = r + ((k2 + j) + 1)
+    identity
+  rewrite_in S((r + k2) + j) = r + ((k2 + j) + 1)
+  cite 171_cancel_common_summand
+  all_elim r
+  all_elim ((k2 + j) + 1)
+  all_elim r
+  have hB : (k2 + j) + 1 = r
+    imp_elim
+  rewrite b = r + k2
+  have hr1 : r = (k2 + j) + 1
+    symmetry
+    assumption
+  rewrite r = (k2 + j) + 1
+  identity
+source: the over-half branch closes: from S(r) + k2 = S(b) and S(b) + j = 2*r, the double of S(k2) plus j is S(b). It is the same skeleton as 172 - strip the successor, reduce the second hypothesis, bridge S((r + k2) + j) to r + ((k2 + j) + 1) by identity, cancel with 171_cancel_common_summand - and then it does one thing 172 does not: it rewrites r back through the cancelled equation and closes on identity, which is why it is 163 kernel steps against 172's 95. Measured independently on this tree and agreeing with the critic's number: 163 kernel steps, 4 aux vars, zero assumptions, one citation of 171. WHAT THIS DOES NOT SAY: it is a statement about the natural numbers and carries no ring element, so it does not by itself give the witnesses qp, qm, wp, wm of the rounding lemma; and it takes both hypotheses as given, so it does not produce the division data they describe.
+
+=== 176_rounding_two_sided
+state: closed steps=73 aux_vars=5
+script 1
+goal: forall a. forall s. forall b. forall d. forall k. ((a = s + d) \/ (s = a + d)) -> (2*d + k = S(b)) -> exists qp. exists qm. exists wp. exists wm. exists k2. ((a + wm + qm*S(b) = qp*S(b) + wp + s) /\ (wp*wm = 0) /\ (2*(wp + wm) + k2 = S(b)))
+steps:
+  intros
+  or_elim
+  cite 173_under_half_with_zero
+  all_elim a
+  all_elim s
+  all_elim b
+  all_elim d
+  all_elim k
+  have hin : (2*d + k = S(b)) -> (exists qp. exists qm. exists wp. exists wm. exists k2. ((a + wm + qm*S(b) = qp*S(b) + wp + s) /\ (wp*wm = 0) /\ (2*(wp + wm) + k2 = S(b))))
+    imp_elim
+  imp_elim
+  cite 174_under_half_below
+  all_elim a
+  all_elim s
+  all_elim b
+  all_elim d
+  all_elim k
+  have hin2 : (2*d + k = S(b)) -> (exists qp. exists qm. exists wp. exists wm. exists k2. ((a + wm + qm*S(b) = qp*S(b) + wp + s) /\ (wp*wm = 0) /\ (2*(wp + wm) + k2 = S(b))))
+    imp_elim
+  imp_elim
+source: the two under-half sheets assembled into one statement: whichever side of s the value a falls on, given the difference d and the bound 2*d + k = S(b), the five witnesses exist. The disjunction is split with or_elim, each branch cites its sheet and instantiates it at the five variables, and the two-premise theorem is applied by having the inner arrow first - imp_elim will not chain two arrows, it wants an arrow whose consequent is the goal. WHAT THIS DOES NOT SAY: it is the under-half case in both directions and nothing more. The over-half branch, where the remainder has passed the halfway point, is 175 and is not assembled here; and it takes 2*d + k = S(b) as a hypothesis rather than producing it, so it is the sheet and not the division.
+=== 177_over_half_divisibility
+state: closed steps=234 aux_vars=6
+script 1
+goal: forall n. forall R. forall t. forall k. (4*(S(n)*R) + t = 3*(S(n)*S(n))) -> (3*S(n) + k = 4*R) -> (exists w. 4*R + w = 3*S(n))
+steps:
+  intros
+  cases k
+  exists 0
+  norm
+  symmetry
+  assumption
+  intros
+  have hc : 4*(S(n)*R) = S(n)*(4*R)
+    identity
+  have hm : S(n)*(4*R) = S(n)*(3*S(n) + S(k))
+    symmetry
+    rewrite 3*S(n) + S(k) = 4*R
+    identity
+  rewrite_in 4*(S(n)*R) = S(n)*(4*R)
+  rewrite_in S(n)*(4*R) = S(n)*(3*S(n) + S(k))
+  have he : S(n)*(3*S(n) + S(k)) = 3*(S(n)*S(n)) + S(n)*S(k)
+    identity
+  rewrite_in S(n)*(3*S(n) + S(k)) = 3*(S(n)*S(n)) + S(n)*S(k)
+  have hr : 3*(S(n)*S(n)) + S(n)*S(k) + t = 3*(S(n)*S(n)) + (S(n)*S(k) + t)
+    identity
+  rewrite_in 3*(S(n)*S(n)) + S(n)*S(k) + t = 3*(S(n)*S(n)) + (S(n)*S(k) + t)
+  have hA : 3*(S(n)*S(n)) = 3*(S(n)*S(n)) + 0
+    identity
+  have hz : 3*(S(n)*S(n)) + (S(n)*S(k) + t) = 3*(S(n)*S(n)) + 0
+    trans
+  cite 171_cancel_common_summand
+  all_elim 3*(S(n)*S(n))
+  all_elim (S(n)*S(k) + t)
+  all_elim 0
+  have hz2 : (S(n)*S(k) + t) = 0
+    imp_elim
+  norm
+  no_confusion
+source: the over-half divisibility the rounding needs, from the critic's script, reproduced here at the same number: 234 kernel steps, 6 aux vars, 0 assumptions, one citation of 171. Given 4*(S(n)*R) + t = 3*(S(n)*S(n)) and 3*S(n) + k = 4*R, a w exists with 4*R + w = 3*S(n). The k = 0 branch closes on the hypothesis after norm and symmetry; the successor branch multiplies the divisor equation through S(n), expands, regroups the sum, and cancels the common summand with 171_cancel_common_summand. WHAT THIS DOES NOT SAY: it is the divisibility and not the bound - it produces a w and says nothing about its size; and it takes both hypotheses as given rather than deriving them.
+=== 178_no_fixed_point_of_succ
+state: closed steps=181 aux_vars=4
+script 1
+goal: forall n. forall R. forall t. forall v. (4*(S(n)*R) + t = 3*(S(n)*S(n))) -> (3*S(n) + S(v) = 4*R) -> False
+steps:
+  intros
+  have hc : 4*(S(n)*R) = S(n)*(4*R)
+    identity
+  have hm : S(n)*(4*R) = S(n)*(3*S(n) + S(v))
+    symmetry
+    rewrite 3*S(n) + S(v) = 4*R
+    identity
+  rewrite_in 4*(S(n)*R) = S(n)*(4*R)
+  rewrite_in S(n)*(4*R) = S(n)*(3*S(n) + S(v))
+  have he : S(n)*(3*S(n) + S(v)) = 3*(S(n)*S(n)) + S(n)*S(v)
+    identity
+  rewrite_in S(n)*(3*S(n) + S(v)) = 3*(S(n)*S(n)) + S(n)*S(v)
+  have hr : 3*(S(n)*S(n)) + S(n)*S(v) + t = 3*(S(n)*S(n)) + (S(n)*S(v) + t)
+    identity
+  rewrite_in 3*(S(n)*S(n)) + S(n)*S(v) + t = 3*(S(n)*S(n)) + (S(n)*S(v) + t)
+  have hA : 3*(S(n)*S(n)) = 3*(S(n)*S(n)) + 0
+    identity
+  have hz : 3*(S(n)*S(n)) + (S(n)*S(v) + t) = 3*(S(n)*S(n)) + 0
+    trans
+  cite 171_cancel_common_summand
+  all_elim 3*(S(n)*S(n))
+  all_elim (S(n)*S(v) + t)
+  all_elim 0
+  have hz2 : (S(n)*S(v) + t) = 0
+    imp_elim
+  norm
+  no_confusion
+source: no number is its own successor in this setting: from 4*(S(n)*R) + t = 3*(S(n)*S(n)) and 3*S(n) + S(v) = 4*R the script derives a contradiction, which is the k = S(k) branch of 177 refuted directly. Same skeleton as 177 up to the cancellation, then the cancelled equation S(n)*S(v) + t = 0 is refuted by norm and no_confusion. WHAT THIS DOES NOT SAY: it is a refutation, not a proof that a k exists; and it is about this pair of hypotheses, so it does not state in general that no natural number equals its successor.
+=== 179_over_half_sheet
+state: closed steps=72 aux_vars=7
+script 1
+goal: forall a. forall s. forall b. forall q. forall d. forall e. forall k. ((a = s + q*S(b) + d) /\ (d + e = S(b)) /\ (2*e + k = S(b))) -> exists qp. exists qm. exists wp. exists wm. exists k2. ((a + wm + qm*S(b) = qp*S(b) + wp + s) /\ (wp*wm = 0) /\ (2*(wp + wm) + k2 = S(b)))
+steps:
+  intros
+  cases
+  cases
+  exists (S(q))
+  exists 0
+  exists 0
+  exists e
+  exists k
+  and_intro
+  rewrite a = s + q*S(b) + d
+  rewrite d + e = S(b)
+  identity
+  and_intro
+  identity
+  norm
+  assumption
+source: the over-half sheet in the same shape as 173 and 174 - the same five witnesses and the same conjunction - so that the four cases can be joined by or_elim. Above half means 2*d >= S(b), and d is replaced by its complement e with d + e = S(b): above half on d is below half on e, so the bound runs on e exactly as it does in 173/174 and only the quotient moves up by one. Witnesses qp = S(q), qm = 0, wp = 0, wm = e, k2 = k. The first conjunct is a + e = s + q*S(b) + S(b) = s + S(q)*S(b) by the two hypotheses, the second is 0*e = 0, and the third is 2*e + k = S(b) as given. WHAT THIS DOES NOT SAY: it takes the decomposition a = s + q*S(b) + d and the two bounds as hypotheses, so it does not produce them and does not prove that every a has such a d and e; that split is the division, and it is not here.
+=== 180_rounding_both_halves
+state: closed steps=85 aux_vars=7
+script 1
+goal: forall a. forall s. forall b. forall d. forall e. forall q. forall k0. (((a = s + d) /\ (2*d + k0 = S(b))) \/ ((a = s + q*S(b) + d) /\ ((d + e = S(b)) /\ (2*e + k0 = S(b))))) -> exists qp. exists qm. exists wp. exists wm. exists k2. ((a + wm + qm*S(b) = qp*S(b) + wp + s) /\ (wp*wm = 0) /\ (2*(wp + wm) + k2 = S(b)))
+steps:
+  intros
+  or_elim
+  cases
+  cite 173_under_half_with_zero
+  all_elim a
+  all_elim s
+  all_elim b
+  all_elim d
+  all_elim k0
+  have hin : (2*d + k0 = S(b)) -> (exists qp. exists qm. exists wp. exists wm. exists k2. ((a + wm + qm*S(b) = qp*S(b) + wp + s) /\ (wp*wm = 0) /\ (2*(wp + wm) + k2 = S(b))))
+    imp_elim
+  imp_elim
+  cite 179_over_half_sheet
+  all_elim a
+  all_elim s
+  all_elim b
+  all_elim q
+  all_elim d
+  all_elim e
+  all_elim k0
+  imp_elim
+source: the two halves joined: whichever decomposition the value comes with - the under-half one (a = s + d, bound 2*d + k0 = S(b)) or the over-half one (a = s + q*S(b) + d with the complement d + e = S(b)), the five witnesses exist. or_elim splits the disjunction; the under-half branch splits its conjunction with one cases, cites 173 and instantiates at the five variables, and discharges the two-premise theorem by having the inner arrow first; the over-half branch cites 179 and discharges its single premise directly. WHAT THIS DOES NOT SAY: it takes the decomposition as a hypothesis, so it does not prove that every a has one - that is the division and it is not here; and the disjunction is over the two decompositions, not over the sign and the half separately, so the four-way refinement the division needs is not this statement.
+=== 181_rounding_pair_swap
+state: closed steps=78 aux_vars=8
+script 1
+goal: forall a. forall s. forall b. forall qp. forall qm. forall wp. forall wm. forall k. (s + wm + qm*S(b) = qp*S(b) + wp + a /\ (wp*wm = 0 /\ 2*(wp + wm) + k = S(b))) -> (a + wp + qp*S(b) = qm*S(b) + wm + s /\ (wm*wp = 0 /\ 2*(wm + wp) + k = S(b)))
+steps:
+  intros
+  cases
+  cases
+  and_intro
+  have h1 : a + wp + qp*S(b) = qp*S(b) + wp + a
+    identity
+  have h2 : qp*S(b) + wp + a = s + wm + qm*S(b)
+    symmetry
+    assumption
+  have h3 : s + wm + qm*S(b) = qm*S(b) + wm + s
+    identity
+  have h12 : a + wp + qp*S(b) = s + wm + qm*S(b)
+    trans
+  trans
+  and_intro
+  have g1 : wm*wp = wp*wm
+    identity
+  trans
+  have g2 : 2*(wm + wp) + k = 2*(wp + wm) + k
+    identity
+  trans
+source: the rounding relation read from the other side: if the witnesses put s below a, the same witnesses with the pair swapped put a above s, and the bound is unchanged because the two orders of wp and wm are the same polynomial. From the critic's script, reproduced here at the same number: 78 kernel steps, 8 aux vars, zero mul_cancel, zero new rules. WHAT THIS DOES NOT SAY: it swaps the pair and nothing else - it does not prove the bound, and it does not choose a sign, so it is the symmetry the division needs and not the division.
+
