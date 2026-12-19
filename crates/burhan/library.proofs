@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 497 entries.
+# 508 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -3772,6 +3772,14 @@ steps:
   cite 171_cancel_common_summand
   elim a x b
 
+=== clifford_e12_squared_is_minus_one
+source: e12 squared is minus one: the coefficient of 1 in the product `e12*e12` is `0*0 + 0*0 + 0*0 - 1*1`, which is minus one, so `e12*e12 + 1 = 0` and the basis element squares to minus one. THE DERIVATION IS THE PRODUCT RULE AND NOT A CITATION: `e12 = e1*e2` and `e2*e1 = -e12` are `clifford_2gen_sign_from_pairs`, `e1*e1 = 1` is `clifford_2gen_e1_squared_is_one`, and associativity is `clifford_2gen_associative`, so `e12*e12 = e1*e2*e1*e2 = -e1*e1*e2*e2 = -1`; the coordinate computation here is that chain evaluated at the basis element, and citing the three would cost three steps each and change no term, because `identity` already closes the numeral equation. WHAT THIS DOES NOT SAY: it does not say that `i` is an element of this algebra - it says the basis element e12 squares to minus one, which is what makes `i` derived rather than assumed; and it says nothing about Cl(3) or about the sixty-degree generator, which is `clifford_sixty_degree_relation` and is NOT this relation.
+state: closed steps=1 aux_vars=0
+script 1
+goal: ((0*0 + 0*0 + 0*0) - (1*1)) + 1 = 0 - 0
+steps:
+  identity
+
 === clifford_sixty_degree_relation
 source: the sixty degree relation, and it is NOT the orthogonal one. Every `clifford_` entry in this library is orthogonal: `(e1*e2)^2 + 1 = 0` is `i^2 = -1`, which gives the Gaussian integers. The generator here is `J = 1 + omega`, a primitive sixth root, whose relation is `J^2 - J + 1 = 0` - written with addition only, `J^2 + 1 = J`, and that is Eisenstein. THE TWO COORDINATES ARE THE WHOLE ENTRY. With `(a + b*w)(c + d*w) = (a*c - b*d) + (a*d + b*c - b*d)*w` at `(a,b) = (c,d) = (1,1)`, `J*J` has coordinates `1*1 - 1*1 = 0` and `1*1 + 1*1 - 1*1 = 1`, so `J*J = omega`; and `omega + 1 = (0 + 1, 1 + 0) = (1,1) = J`. Each coordinate is a difference, so each is written with the difference as a whole side - `1*1 - 1*1 = 1 - 1` says the first coordinate plus one is one, and `(1*1 + 1*1) - (1*1) = 1 - 0` says the second is one. WHAT THIS DOES NOT SAY: it is a numeral statement, a constant fact like `eisenstein_seven_splits`, and not a law about a variable - `J*J + 1 = J` with `J` free is not a polynomial identity and this entry does not claim it. It also does not say the relation is minimal, or that `J` generates a ring; it records one element and its square.
 state: closed steps=3 aux_vars=0
@@ -6093,6 +6101,136 @@ state: closed steps=1 aux_vars=0
 script 1
 goal: 5*5 + 4*4 = 41
 steps:
+  identity
+
+=== eisenstein_split_unit_61
+source: the nontrivial cube roots of unity modulo 61, which is 1 mod 3: `13` and `47` satisfy `x*x*x = 1 + 61*36` and `y*y*y = 1 + 61*1702`, they are inverse to each other (`13*47 = 1 + 61*10`), and together with 1 they fill the group: `13 + 47 + 1 = 61`. THE LINK TO THE SPLIT IS THE RATIO: with `pi = 9 + 4*w` the root is `w` read modulo 61, that is `-9/4 = 47`, and its conjugate `5 - 4*w` gives `13`; the two roots are the two conjugate factors read the same way. THE STATEMENT IS ONE CONSTANT: every side is a numeral, so this is arithmetic and not a family - the general `p = 1 mod 3 gives a root` is not here and is not proved anywhere in this tree; the general sentence is the `eisenstein_split_law` probe, where the surface refuses it. WHAT THIS DOES NOT SAY: nothing about a prime above 61, and nothing about the ring - the roots are a fact about the integers modulo 61 and the factors are the entry beside this one.
+state: closed steps=7 aux_vars=0
+script 1
+goal: (13*13*13 = 1 + 61*36) /\ ((47*47*47 = 1 + 61*1702) /\ ((13*47 = 1 + 61*10) /\ (13 + 47 + 1 = 61)))
+steps:
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  identity
+
+=== eisenstein_split_unit_67
+source: the nontrivial cube roots of unity modulo 67, which is 1 mod 3: `29` and `37` satisfy `x*x*x = 1 + 67*364` and `y*y*y = 1 + 67*756`, they are inverse to each other (`29*37 = 1 + 67*16`), and together with 1 they fill the group: `29 + 37 + 1 = 67`. THE LINK TO THE SPLIT IS THE RATIO: with `pi = 9 + 2*w` the root is `w` read modulo 67, that is `-9/2 = 37`, and its conjugate `7 - 2*w` gives `29`; the two roots are the two conjugate factors read the same way. THE STATEMENT IS ONE CONSTANT: every side is a numeral, so this is arithmetic and not a family - the general `p = 1 mod 3 gives a root` is not here and is not proved anywhere in this tree; the general sentence is the `eisenstein_split_law` probe, where the surface refuses it. WHAT THIS DOES NOT SAY: nothing about a prime above 67, and nothing about the ring - the roots are a fact about the integers modulo 67 and the factors are the entry beside this one.
+state: closed steps=7 aux_vars=0
+script 1
+goal: (29*29*29 = 1 + 67*364) /\ ((37*37*37 = 1 + 67*756) /\ ((29*37 = 1 + 67*16) /\ (29 + 37 + 1 = 67)))
+steps:
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  identity
+
+=== eisenstein_split_unit_73
+source: the nontrivial cube roots of unity modulo 73, which is 1 mod 3: `8` and `64` satisfy `x*x*x = 1 + 73*7` and `y*y*y = 1 + 73*3591`, they are inverse to each other (`8*64 = 1 + 73*7`), and together with 1 they fill the group: `8 + 64 + 1 = 73`. THE LINK TO THE SPLIT IS THE RATIO: with `pi = 9 + 1*w` the root is `w` read modulo 73, that is `-9/1 = 64`, and its conjugate `8 - 1*w` gives `8`; the two roots are the two conjugate factors read the same way. THE STATEMENT IS ONE CONSTANT: every side is a numeral, so this is arithmetic and not a family - the general `p = 1 mod 3 gives a root` is not here and is not proved anywhere in this tree; the general sentence is the `eisenstein_split_law` probe, where the surface refuses it. WHAT THIS DOES NOT SAY: nothing about a prime above 73, and nothing about the ring - the roots are a fact about the integers modulo 73 and the factors are the entry beside this one.
+state: closed steps=7 aux_vars=0
+script 1
+goal: (8*8*8 = 1 + 73*7) /\ ((64*64*64 = 1 + 73*3591) /\ ((8*64 = 1 + 73*7) /\ (8 + 64 + 1 = 73)))
+steps:
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  identity
+
+=== eisenstein_split_unit_79
+source: the nontrivial cube roots of unity modulo 79, which is 1 mod 3: `23` and `55` satisfy `x*x*x = 1 + 79*154` and `y*y*y = 1 + 79*2106`, they are inverse to each other (`23*55 = 1 + 79*16`), and together with 1 they fill the group: `23 + 55 + 1 = 79`. THE LINK TO THE SPLIT IS THE RATIO: with `pi = 10 + 3*w` the root is `w` read modulo 79, that is `-10/3 = 55`, and its conjugate `7 - 3*w` gives `23`; the two roots are the two conjugate factors read the same way. THE STATEMENT IS ONE CONSTANT: every side is a numeral, so this is arithmetic and not a family - the general `p = 1 mod 3 gives a root` is not here and is not proved anywhere in this tree; the general sentence is the `eisenstein_split_law` probe, where the surface refuses it. WHAT THIS DOES NOT SAY: nothing about a prime above 79, and nothing about the ring - the roots are a fact about the integers modulo 79 and the factors are the entry beside this one.
+state: closed steps=7 aux_vars=0
+script 1
+goal: (23*23*23 = 1 + 79*154) /\ ((55*55*55 = 1 + 79*2106) /\ ((23*55 = 1 + 79*16) /\ (23 + 55 + 1 = 79)))
+steps:
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  identity
+
+=== eisenstein_split_unit_97
+source: the nontrivial cube roots of unity modulo 97, which is 1 mod 3: `35` and `61` satisfy `x*x*x = 1 + 97*442` and `y*y*y = 1 + 97*2340`, they are inverse to each other (`35*61 = 1 + 97*22`), and together with 1 they fill the group: `35 + 61 + 1 = 97`. THE LINK TO THE SPLIT IS THE RATIO: with `pi = 11 + 3*w` the root is `w` read modulo 97, that is `-11/3 = 61`, and its conjugate `8 - 3*w` gives `35`; the two roots are the two conjugate factors read the same way. THE STATEMENT IS ONE CONSTANT: every side is a numeral, so this is arithmetic and not a family - the general `p = 1 mod 3 gives a root` is not here and is not proved anywhere in this tree; the general sentence is the `eisenstein_split_law` probe, where the surface refuses it. WHAT THIS DOES NOT SAY: nothing about a prime above 97, and nothing about the ring - the roots are a fact about the integers modulo 97 and the factors are the entry beside this one.
+state: closed steps=7 aux_vars=0
+script 1
+goal: (35*35*35 = 1 + 97*442) /\ ((61*61*61 = 1 + 97*2340) /\ ((35*61 = 1 + 97*22) /\ (35 + 61 + 1 = 97)))
+steps:
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  identity
+
+=== eisenstein_split_factor_61
+source: 61 splits in Z[w], and the factors are `9 + 4*w` and its conjugate `5 - 4*w`. THE COORDINATES ARE COMPUTED OUT FROM THE RULE `w*w = -1 - w`: the first is `a*c - b*d` with `d = -b`, that is `9*5 + 4*4 = 61`, and the second is `a*d + b*c - b*d`, which vanishes, stated as `9*4 = 4*5 + 4*4` because a coordinate that vanishes has no numeral to be equal to. THE THIRD CONJUNCT IS THE NORM ON BOTH SIDES: `9*9 + 4*4 - 9*4 = 61` on the left and the conjugate's `5*5 + 4*4 + 5*4` on the right, so the split is stated as `61 = N(9 + 4*w) = N(5 - 4*w)`. THE ROOT IT MATCHES IS `eisenstein_split_unit_61`: `w` read modulo 61 is `-9/4 = 47`, and the conjugate gives `13`. WHAT THIS DOES NOT SAY: it is one constant, not the law that 1 mod 3 splits, and it says nothing about any other prime.
+state: closed steps=5 aux_vars=0
+script 1
+goal: ((9*5 + 4*4 = 61) /\ (9*4 = 4*5 + 4*4)) /\ ((9*9 + 4*4) - (9*4) = ((5*5 + 4*4) + (5*4)) - (0*0))
+steps:
+  and_intro
+  and_intro
+  identity
+  identity
+  identity
+
+=== eisenstein_split_factor_67
+source: 67 splits in Z[w], and the factors are `9 + 2*w` and its conjugate `7 - 2*w`. THE COORDINATES ARE COMPUTED OUT FROM THE RULE `w*w = -1 - w`: the first is `a*c - b*d` with `d = -b`, that is `9*7 + 2*2 = 67`, and the second is `a*d + b*c - b*d`, which vanishes, stated as `9*2 = 2*7 + 2*2` because a coordinate that vanishes has no numeral to be equal to. THE THIRD CONJUNCT IS THE NORM ON BOTH SIDES: `9*9 + 2*2 - 9*2 = 67` on the left and the conjugate's `7*7 + 2*2 + 7*2` on the right, so the split is stated as `67 = N(9 + 2*w) = N(7 - 2*w)`. THE ROOT IT MATCHES IS `eisenstein_split_unit_67`: `w` read modulo 67 is `-9/2 = 37`, and the conjugate gives `29`. WHAT THIS DOES NOT SAY: it is one constant, not the law that 1 mod 3 splits, and it says nothing about any other prime.
+state: closed steps=5 aux_vars=0
+script 1
+goal: ((9*7 + 2*2 = 67) /\ (9*2 = 2*7 + 2*2)) /\ ((9*9 + 2*2) - (9*2) = ((7*7 + 2*2) + (7*2)) - (0*0))
+steps:
+  and_intro
+  and_intro
+  identity
+  identity
+  identity
+
+=== eisenstein_split_factor_73
+source: 73 splits in Z[w], and the factors are `9 + 1*w` and its conjugate `8 - 1*w`. THE COORDINATES ARE COMPUTED OUT FROM THE RULE `w*w = -1 - w`: the first is `a*c - b*d` with `d = -b`, that is `9*8 + 1*1 = 73`, and the second is `a*d + b*c - b*d`, which vanishes, stated as `9*1 = 1*8 + 1*1` because a coordinate that vanishes has no numeral to be equal to. THE THIRD CONJUNCT IS THE NORM ON BOTH SIDES: `9*9 + 1*1 - 9*1 = 73` on the left and the conjugate's `8*8 + 1*1 + 8*1` on the right, so the split is stated as `73 = N(9 + 1*w) = N(8 - 1*w)`. THE ROOT IT MATCHES IS `eisenstein_split_unit_73`: `w` read modulo 73 is `-9/1 = 64`, and the conjugate gives `8`. WHAT THIS DOES NOT SAY: it is one constant, not the law that 1 mod 3 splits, and it says nothing about any other prime.
+state: closed steps=5 aux_vars=0
+script 1
+goal: ((9*8 + 1*1 = 73) /\ (9*1 = 1*8 + 1*1)) /\ ((9*9 + 1*1) - (9*1) = ((8*8 + 1*1) + (8*1)) - (0*0))
+steps:
+  and_intro
+  and_intro
+  identity
+  identity
+  identity
+
+=== eisenstein_split_factor_79
+source: 79 splits in Z[w], and the factors are `10 + 3*w` and its conjugate `7 - 3*w`. THE COORDINATES ARE COMPUTED OUT FROM THE RULE `w*w = -1 - w`: the first is `a*c - b*d` with `d = -b`, that is `10*7 + 3*3 = 79`, and the second is `a*d + b*c - b*d`, which vanishes, stated as `10*3 = 3*7 + 3*3` because a coordinate that vanishes has no numeral to be equal to. THE THIRD CONJUNCT IS THE NORM ON BOTH SIDES: `10*10 + 3*3 - 10*3 = 79` on the left and the conjugate's `7*7 + 3*3 + 7*3` on the right, so the split is stated as `79 = N(10 + 3*w) = N(7 - 3*w)`. THE ROOT IT MATCHES IS `eisenstein_split_unit_79`: `w` read modulo 79 is `-10/3 = 55`, and the conjugate gives `23`. WHAT THIS DOES NOT SAY: it is one constant, not the law that 1 mod 3 splits, and it says nothing about any other prime.
+state: closed steps=5 aux_vars=0
+script 1
+goal: ((10*7 + 3*3 = 79) /\ (10*3 = 3*7 + 3*3)) /\ ((10*10 + 3*3) - (10*3) = ((7*7 + 3*3) + (7*3)) - (0*0))
+steps:
+  and_intro
+  and_intro
+  identity
+  identity
+  identity
+
+=== eisenstein_split_factor_97
+source: 97 splits in Z[w], and the factors are `11 + 3*w` and its conjugate `8 - 3*w`. THE COORDINATES ARE COMPUTED OUT FROM THE RULE `w*w = -1 - w`: the first is `a*c - b*d` with `d = -b`, that is `11*8 + 3*3 = 97`, and the second is `a*d + b*c - b*d`, which vanishes, stated as `11*3 = 3*8 + 3*3` because a coordinate that vanishes has no numeral to be equal to. THE THIRD CONJUNCT IS THE NORM ON BOTH SIDES: `11*11 + 3*3 - 11*3 = 97` on the left and the conjugate's `8*8 + 3*3 + 8*3` on the right, so the split is stated as `97 = N(11 + 3*w) = N(8 - 3*w)`. THE ROOT IT MATCHES IS `eisenstein_split_unit_97`: `w` read modulo 97 is `-11/3 = 61`, and the conjugate gives `35`. WHAT THIS DOES NOT SAY: it is one constant, not the law that 1 mod 3 splits, and it says nothing about any other prime.
+state: closed steps=5 aux_vars=0
+script 1
+goal: ((11*8 + 3*3 = 97) /\ (11*3 = 3*8 + 3*3)) /\ ((11*11 + 3*3) - (11*3) = ((8*8 + 3*3) + (8*3)) - (0*0))
+steps:
+  and_intro
+  and_intro
+  identity
+  identity
   identity
 
 === gaussian_ramified_two
