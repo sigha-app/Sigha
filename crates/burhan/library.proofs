@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 521 entries.
+# 523 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -12873,3 +12873,22 @@ steps:
   identity
   assumption
 
+=== le_trans_gap
+source: transitivity with the two gaps written and the sum constructed: `a + kk = b` and `b + j = c` give `a + (kk + j) = c`. NO EXISTENTIAL AND NO SUBTRACTION: the witness is the term `kk + j` built from the two hypotheses, so the statement says what the old `le_trans` only appeared to say. THE OLD ONE IS VACUOUS, AND THAT IS THE REASON THIS EXISTS: `Le(a, b)` is `exists k. a + k = b` and `-` is a `Neg` node, so the witness can be negative - `Le(1, 0)` closes in 2 steps with `exists (0 - 1)` and `forall n. Le(S(n), n)` in 3 - which means `le_trans` (47 steps) proves nothing. WHAT THIS DOES NOT SAY: it does not say `a <= b`; a caller that has the order as an existential has to open it first and gets a gap it must trust to be a natural. That trust is what `exists_intro` will have to enforce. THE PRICE: 22 steps, and `intros; identity` is the whole of it - the statement is an identity in the two gaps.
+why: the gap is the only content: `kk + j` is the term the caller can spend, and it exists without any search because it is written in the statement.
+state: closed steps=22 aux_vars=5
+script 1
+goal: forall a. forall b. forall c. forall kk. forall j. (a + kk = b) -> (b + j = c) -> (a + (kk + j) = c)
+steps:
+  intros
+  identity
+
+=== add_monotone_gap
+source: monotonicity of addition with the gap carried unchanged: `a + k = b` gives `(a + c) + k = b + c`. THE SAME `k` ON BOTH SIDES, so nothing is invented and nothing is subtracted: adding a constant moves the whole line and leaves the distance alone. THE OLD `add_monotone` (26 steps) concludes `exists t. (a + c) + t = b + c`, which is true for every pair of naturals because the witness can be negative, so it carries no information. WHAT THIS DOES NOT SAY: it says nothing about multiplication - that is `mul_le_cancel_gap`'s job, and that one does not exist yet because its proof needs a case split on which side is larger and `le_total` has no non-vacuous statement. THE PRICE: 14 steps, `intros; identity`.
+why: one substitution of the hypothesis into the goal would do it too; the identity sees the two sides as one polynomial in the gap.
+state: closed steps=14 aux_vars=4
+script 1
+goal: forall a. forall b. forall c. forall k. (a + k = b) -> ((a + c) + k = b + c)
+steps:
+  intros
+  identity
