@@ -624,6 +624,29 @@ pub fn norm_z(a1: &Term, b1: &Term, a2: &Term, b2: &Term, n: &Term) -> Prop {
     Prop::Eq(n.clone() + negative, positive)
 }
 
+/// `Composite(n)`: `n` is a product of two numbers greater than one.
+///
+/// The two factors are existentials, and each bound is `S(1) <= a` - `1 < a`
+/// written as `2 <= a`, which is the only order this surface has. The product is
+/// the equation `n = a*b` and not a term, so the definition states what `n` is
+/// without naming a factor as a function of `n`.
+pub fn composite(n: &Term) -> Prop {
+    let two = Term::succ(Term::lit(1));
+    Prop::Exists(
+        "a".to_string(),
+        Box::new(Prop::Exists(
+            "b".to_string(),
+            Box::new(Prop::And(
+                Box::new(le(&two, &Term::var("a"))),
+                Box::new(Prop::And(
+                    Box::new(le(&two, &Term::var("b"))),
+                    Box::new(Prop::Eq(n.clone(), Term::var("a") * Term::var("b"))),
+                )),
+            )),
+        )),
+    )
+}
+
 /// `b + k = a or a + k = b`: `k` is the distance between the two coordinates.
 fn apart(a: &Term, b: &Term, k: &Term) -> Prop {
     Prop::Or(
@@ -834,6 +857,7 @@ pub fn table() -> Defs {
             gcd(&v("d"), &v("a"), &v("b")),
         ),
         ("PrimeNat", vec!["p"], prime_nat(&v("p"))),
+        ("Composite", vec!["n"], composite(&v("n"))),
         ("Le", vec!["a", "b"], le(&v("a"), &v("b"))),
         ("Below", vec!["m", "n"], below(&v("m"), &v("n"))),
         (

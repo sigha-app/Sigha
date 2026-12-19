@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 438 entries.
+# 454 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -9970,3 +9970,656 @@ steps:
   rewrite min(a + e, b + g) + k1 = b + g
   rewrite min(c + f, d + h) + k2 = c + f
   identity
+
+=== composite_gt_one
+source: a composite is at least two: n = a*b with a >= 2 and b >= 2, so n = (2+x)*(2+y) and the witness 2+2y+2x+xy makes the sum 2 + that equal to the product. The bounds are opened at x and y and the two factors are substituted in, so what identity sees is one polynomial in x and y.
+state: closed steps=44 aux_vars=1
+script 1
+goal: forall n. Composite(n) -> (exists k. S(1) + k = n)
+steps:
+  intros
+  obtain a
+  obtain b
+  and_left
+  obtain x
+  and_right
+  and_left
+  obtain y
+  and_right
+  subst n = a*b
+  symmetry (S(1) + x = a)
+  subst a = S(1) + x
+  symmetry (S(1) + y = b)
+  subst b = S(1) + y
+  exists (S(1) + y + y + x + x + x*y)
+  identity
+
+=== composite_not_prime
+source: a composite is not prime: PrimeNat is the forall over d, and d = a is the divisor that breaks it. The composite premise is opened with `obtain a first` because the prime premise is introduced after it and the plain step opens the newest. The bound at a is instantiated, the arrow is spent to get a = 1 \/ a = n, and each side is refuted: a = 1 against a = S(S(x)), and a = n by cancelling a from a*b = a*1 (eq_of_mul_eq_mul_left, at a successor) to get b = 1 against b = S(S(y)).
+state: closed steps=218 aux_vars=1
+script 1
+goal: forall n. Composite(n) -> PrimeNat(n) -> False
+steps:
+  intros
+  obtain a first
+  obtain b
+  and_left
+  obtain x
+  and_right
+  and_left
+  obtain y
+  and_right
+  all_elim a
+  and_right
+  have haS : a = S(S(x))
+    norm
+    symmetry
+    assumption
+  have hd : (exists q. a*q = n)
+    exists b
+    symmetry (n = a*b)
+    assumption
+  have h : ((a = 1) \/ (a = n))
+    imp_elim ((exists q. a*q = n) -> ((a = 1) \/ (a = n)))
+  or_elim
+  rewrite_in a = S(S(x))
+  no_confusion
+  have hab : a*b = a
+    trans
+  have hm1 : a*1 = a
+    exact_law 17_mul_one
+  have hab1 : a*b = a*1
+    trans
+  cite eq_of_mul_eq_mul_left
+  all_elim a
+  all_elim b
+  all_elim 1
+  have hpre : (exists k. a = S(k))
+    exists (S(x))
+    assumption
+  have hstep : (a*b = a*1) -> (b = 1)
+    imp_elim
+  have hb1 : b = 1
+    imp_elim ((a*b = a*1) -> (b = 1))
+  have hbS : b = S(S(y))
+    norm
+    symmetry
+    assumption
+  rewrite_in b = S(S(y))
+  no_confusion
+
+=== composite_has_proper_divisor
+source: a composite has a proper divisor: the factor a of n = a*b divides n by b, is not 1 (it is S(S(x))), and is not n, which is the same cancellation the not-prime entry uses - a*b = a*1 gives b = 1 against b = S(S(y)). The three conjuncts are the goal's three, and the two refutations are the two arrows intros opens.
+state: closed steps=203 aux_vars=1
+script 1
+goal: forall n. Composite(n) -> (exists d. (Dvd(d,n) /\ (((d = 1) -> False) /\ ((d = n) -> False))))
+steps:
+  intros
+  obtain a
+  obtain b
+  and_left
+  obtain x
+  and_right
+  and_left
+  obtain y
+  and_right
+  have haS : a = S(S(x))
+    norm
+    symmetry
+    assumption
+  exists a
+  and_intro
+  exists b
+  symmetry (n = a*b)
+  assumption
+  and_intro
+  intros
+  rewrite_in a = S(S(x))
+  no_confusion
+  intros
+  have hab : a*b = a
+    trans
+  have hm1 : a*1 = a
+    exact_law 17_mul_one
+  have hab1 : a*b = a*1
+    trans
+  cite eq_of_mul_eq_mul_left
+  all_elim a
+  all_elim b
+  all_elim 1
+  have hpre : (exists k. a = S(k))
+    exists (S(x))
+    assumption
+  have hstep : (a*b = a*1) -> (b = 1)
+    imp_elim
+  have hb1 : b = 1
+    imp_elim ((a*b = a*1) -> (b = 1))
+  have hbS : b = S(S(y))
+    norm
+    symmetry
+    assumption
+  rewrite_in b = S(S(y))
+  no_confusion
+
+=== proper_divisor_implies_composite
+source: a number above one with a proper divisor is composite: d divides n and is neither 1 nor n, so both d and the quotient q are at least two. The two bounds are the two splits: d = 0 would make n = 0 against n > 1, d = 1 is the first arrow, q = 0 makes n = 0 again, and q = 1 makes n = d against the second arrow. Each refuted branch spends the arrow it breaks, and the two branches that survive give the witnesses d and q.
+state: closed steps=243 aux_vars=13
+script 1
+goal: forall n. (exists k. S(1) + k = n) -> (exists d. (Dvd(d,n) /\ (((d = 1) -> False) /\ ((d = n) -> False)))) -> Composite(n)
+steps:
+  intros
+  obtain z first
+  obtain d first
+  and_left
+  obtain q
+  and_right
+  and_left
+  and_right
+  have hd2 : (exists k. S(1) + k = d)
+    split d
+    have hp : 0 = n
+      norm
+      assumption
+    have hf : False
+      imp_elim ((0 = n) -> False)
+    false_elim
+    split d
+    have hp : S(0) = 1
+      identity
+    have hf : False
+      imp_elim ((S(0) = 1) -> False)
+    false_elim
+    exists d
+    identity
+  have hq2 : (exists k. S(1) + k = q)
+    split q
+    have hz : S(S(z)) = 0
+      norm
+      trans
+    have hf : False
+      no_confusion
+    false_elim
+    split q
+    have hm : d*S(0) = d
+      identity
+    have hdn : d = n
+      trans
+    have hf : False
+      imp_elim ((d = n) -> False)
+    false_elim
+    exists q
+    identity
+  exists d
+  exists q
+  and_intro
+  assumption
+  and_intro
+  assumption
+  symmetry (d*q = n)
+  assumption
+
+=== composite_iff_proper_divisor_forward
+source: the forward half of the equivalence: composite gives n > 1 and a proper divisor. Two citations and one and_intro, because both halves are entries beside this one and neither is re-derived here.
+state: closed steps=5 aux_vars=1
+script 1
+goal: forall n. Composite(n) -> ((exists k. S(1) + k = n) /\ (exists d. (Dvd(d,n) /\ (((d = 1) -> False) /\ ((d = n) -> False)))))
+steps:
+  intros
+  and_intro
+  exact_law composite_gt_one
+  exact_law composite_has_proper_divisor
+
+=== composite_iff_proper_divisor_backward
+source: the backward half of the equivalence: n > 1 and a proper divisor give composite. The conjunction is opened from both ends - the bound with and_left and the divisor with and_right - and the entry that does the work is cited and instantiated at n; the two arrows are spent in the order the entry asks for them, which is why the first is named as a have and the second closes.
+state: closed steps=25 aux_vars=1
+script 1
+goal: forall n. ((exists k. S(1) + k = n) /\ (exists d. (Dvd(d,n) /\ (((d = 1) -> False) /\ ((d = n) -> False))))) -> Composite(n)
+steps:
+  intros
+  and_left
+  and_right
+  cite proper_divisor_implies_composite
+  all_elim n
+  have hstep : (exists d. (Dvd(d,n) /\ (((d = 1) -> False) /\ ((d = n) -> False)))) -> Composite(n)
+    imp_elim
+  imp_elim ((exists d. (Dvd(d,n) /\ (((d = 1) -> False) /\ ((d = n) -> False)))) -> Composite(n))
+
+=== not_prime_implies_composite_given_decision
+source: the second direction of the equivalence with the one hypothesis it needs written down: `Composite(n) \/ PrimeNat(n)`. Given that disjunction the direction is six steps - the composite side is the goal itself, and the prime side spends the negation to reach False and then anything. The disjunction is the decision the surface cannot make: it is `Composite(n) \/ not Composite(n)` in disguise, a decision on a statement with an existential, and the only decision rule in the kernel is `nat_lt_dec`. WHAT THIS DOES NOT SAY: it does not decide anything; it records exactly which missing principle would close the equivalence.
+state: closed steps=16 aux_vars=1
+script 1
+goal: forall n. (exists k. S(1) + k = n) -> ((Composite(n) \/ PrimeNat(n)) -> ((PrimeNat(n) -> False) -> Composite(n)))
+steps:
+  intros
+  or_elim
+  assumption
+  have hf : False
+    imp_elim
+  false_elim
+
+=== dvd_dec
+source: divisibility is decidable, for a given d and n and with no decision about whether a divisor exists: d = 0 is decided by n (0*q = n is n = 0), and d = S(d) goes through `euclidean_division` at a = n and b = d, which hands back n = q*S(d) + r with S(r) <= S(d). The remainder is then a constructor split: at r = 0 the quotient q is the witness, and at r = S(r) the divisor cannot divide, because `divmod_remainder_unique` at the modulus S(d) says the remainder of a division is unique, so a second division n = q2*S(d) + 0 would give S(r) = 0. THE POINT OF THE ENTRY: this is the per-d decision a bounded search needs, and it is the piece the tree was missing - `nat_lt_dec` decides an order and nothing else. WHAT THIS DOES NOT SAY: it decides one pair at a time; it says nothing about whether some d divides n, and nothing about primes.
+state: closed steps=175 aux_vars=11
+script 1
+goal: forall d. forall n. (Dvd(d,n) \/ ((Dvd(d,n)) -> False))
+steps:
+  intros
+  split d
+  split n
+  left
+  exists 0
+  identity
+  right
+  intros
+  obtain q
+  norm
+  no_confusion
+  cite euclidean_division
+  all_elim n
+  all_elim d
+  obtain q
+  obtain r
+  and_left
+  and_right
+  obtain w
+  split r
+  left
+  exists q
+  have hc : S(d)*q = q*S(d) + 0
+    identity
+  trans
+  right
+  intros
+  obtain q2
+  have hn : n = S(d)*q2
+    symmetry
+    assumption
+  have h1 : (n = q*S(d) + S(r)) /\ (S(S(r)) + w = S(d))
+    and_intro
+    assumption
+    assumption
+  have h2 : (n = q2*S(d) + 0) /\ (S(0) + d = S(d))
+    and_intro
+    have hc : S(d)*q2 = q2*S(d) + 0
+      identity
+    trans
+    identity
+  cite divmod_remainder_unique
+  all_elim n
+  all_elim (S(d))
+  all_elim q
+  all_elim (S(r))
+  all_elim w
+  all_elim q2
+  all_elim 0
+  all_elim d
+  have hA : (((n = q2*S(d) + 0) /\ (S(0) + d = S(d))) -> (S(r) = 0))
+    imp_elim
+  have hB : S(r) = 0
+    imp_elim
+  no_confusion
+
+=== no_multiple_below
+source: no positive multiple of a number is below it: `S(S(rr)) + kk = pi` and `Dvd(pi, S(rr))` cannot both hold. THE PROOF IS THE CANCELLATION AND NOT AN INDUCTION: `Dvd` gives `pi + w = S(rr)` through `le_of_divides`, `succ_congr` turns that into `S(S(rr)) = S(pi + w)`, and the bound substitutes into the hypothesis to give `S(pi + w) + kk = pi`. The right side is then `pi + (w + (1 + kk))` and the left is `pi`, so `171_cancel_common_summand` strips the common `pi` and `sum_zero_right` leaves `1 + kk = 0`, which `norm` reads as `S(kk) = 0` and `no_confusion` refutes. THE ZERO CASE IS WHY THE STATEMENT NEEDS `S(rr)`: at `rr = 0` the two premises hold together, because `pi` divides zero and `0 < pi`. Measured at 221 kernel steps and 3 aux vars on 7ef8b3de.
+state: closed steps=221 aux_vars=3
+script 1
+goal: forall zz. forall rr. forall kk. (S(S(rr)) + kk = S(zz)) -> Dvd(S(zz), S(rr)) -> False
+steps:
+  intros
+  cite le_of_divides
+  all_elim S(zz)
+  all_elim rr
+  have hq : (exists w. S(zz) + w = S(rr))
+    imp_elim
+  obtain w
+  have e1 : S(S(rr)) = S(S(zz) + w)
+    symmetry
+    succ_congr
+  rewrite_in S(S(rr)) = S(S(zz) + w)
+  have e2 : S(S(zz) + w) + kk = (S(zz) + w + 1) + kk
+    identity
+  have e3 : (S(zz) + w + 1) + kk = S(zz) + (w + (1 + kk))
+    identity
+  have t1 : S(S(zz) + w) + kk = S(zz) + (w + (1 + kk))
+    trans
+  have t2 : S(zz) = S(zz) + (w + (1 + kk))
+    trans
+  have e4 : S(zz) + 0 = S(zz)
+    identity
+  have t3 : S(zz) + 0 = S(zz) + (w + (1 + kk))
+    trans
+  have t4 : S(zz) + (w + (1 + kk)) = S(zz) + 0
+    symmetry
+    assumption
+  cite 171_cancel_common_summand
+  all_elim S(zz)
+  all_elim (w + (1 + kk))
+  all_elim 0
+  have hx : w + (1 + kk) = 0
+    imp_elim
+  cite sum_zero_right
+  all_elim w
+  all_elim (1 + kk)
+  have h1k : 1 + kk = 0
+    imp_elim
+  norm
+  no_confusion
+
+=== lt_mul_right
+source: a strict bound survives multiplication on the right by a successor: `S(rr) + t = dd` gives `S(rr*S(cc)) + t2 = dd*S(cc)`. THE WITNESS IS THE ALGEBRA: with `dd = S(rr) + t`, the right side is `(S(rr) + t)*S(cc) = rr*S(cc) + S(cc) + t*S(cc)`, which is `S(rr*S(cc))` plus `(cc + t*S(cc))` because `S(cc)` is `cc + 1`. THE STEP IS `subst` AND NOT A REWRITE: `rewrite` tries the reverse orientation first and rewrites the product the wrong way, which is the shape that cost four steps elsewhere. Measured at 18 kernel steps and 3 aux vars on 7ef8b3de.
+state: closed steps=18 aux_vars=3
+script 1
+goal: forall rr. forall dd. forall cc. (exists t. S(rr) + t = dd) -> (exists t2. S(rr*S(cc)) + t2 = dd*S(cc))
+steps:
+  intros
+  obtain t
+  have ha : dd = S(rr) + t
+    symmetry
+    assumption
+  subst dd = S(rr) + t
+  exists (cc + t*S(cc))
+  identity
+
+=== remainder_below
+source: the quotient's remainder is below the dividend: `S(rr) + j = S(zz)` and `S(dd) = S(qq)*S(zz) + rr` give `S(rr) + t = S(dd)`. THE WITNESS IS `qq*S(zz) + j + rr`: `S(qq)*S(zz) + rr = qq*S(zz) + S(zz) + rr`, and `S(zz) = S(rr) + j`, so the whole is `S(rr) + (qq*S(zz) + j + rr)`. Both substitutions are `subst`, in that order, because the goal mentions `S(dd)` and only after it is opened does `S(zz)` appear. Measured at 27 kernel steps and 4 aux vars on 7ef8b3de.
+state: closed steps=27 aux_vars=4
+script 1
+goal: forall qq. forall zz. forall rr. forall dd. (exists j. S(rr) + j = S(zz)) -> (S(dd) = S(qq)*S(zz) + rr) -> (exists t. S(rr) + t = S(dd))
+steps:
+  intros
+  obtain j first
+  have hp : S(zz) = S(rr) + j
+    symmetry
+    assumption
+  subst S(dd) = S(qq)*S(zz) + rr
+  subst S(zz) = S(rr) + j
+  exists (qq*(S(rr) + j) + j + rr)
+  identity
+
+=== divides_of_remainder
+source: a divisor of `S(dd)*bb` divides the remainder times `bb`, when `S(dd)` is `qq*S(zz) + S(rr)`: `S(zz)` divides `S(rr)*bb`. THE EQUATION IS THE PRODUCT OF THE DIVISION BY `bb`: `(qq*S(zz) + S(rr))*bb = S(zz)*(qq*bb) + S(rr)*bb`, and `S(dd)*bb` is the witness product of the hypothesis, so `divides_of_difference` at `(S(zz), qq*bb, S(rr)*bb, w)` gives the conclusion. THE `subst` IS THE STEP THAT MAKES THE EQUATION: `rewrite` reaches one occurrence per side and its polynomial fallback rewrites the product backwards, which was measured as a refusal before `subst` replaced it. Measured at 43 kernel steps and 5 aux vars on 7ef8b3de.
+state: closed steps=43 aux_vars=5
+script 1
+goal: forall zz. forall dd. forall qq. forall rr. forall bb. (S(dd) = qq*S(zz) + S(rr)) -> Dvd(S(zz), S(dd)*bb) -> Dvd(S(zz), S(rr)*bb)
+steps:
+  intros
+  obtain w
+  have h1 : S(zz)*(qq*bb) + S(rr)*bb = S(dd)*bb
+    subst S(dd) = qq*S(zz) + S(rr)
+    identity
+  have h2 : S(zz)*(qq*bb) + S(rr)*bb = S(zz)*w
+    trans
+  cite divides_of_difference
+  all_elim S(zz)
+  all_elim (qq*bb)
+  all_elim (S(rr)*bb)
+  all_elim w
+  imp_elim
+
+=== divides_of_remainder_p
+source: the same step with the divisor as the dividend: if `S(zz)` is `qq*S(dd) + S(rr)` and `S(zz)` divides `S(dd)*bb`, then `S(zz)` divides `S(rr)*bb`. THE MULTIPLICATION IS BY `bb` AND NOT BY `S(bb)`: `S(zz)*bb = qq*(S(dd)*bb) + S(rr)*bb`, so the middle term is the hypothesis's own product and one substitution opens it. The three equations are joined by `trans` and the last one is turned round by `symmetry` because `divides_of_difference` wants the product on the right. Measured at 109 kernel steps and 5 aux vars on 7ef8b3de.
+state: closed steps=109 aux_vars=5
+script 1
+goal: forall zz. forall dd. forall qq. forall rr. forall bb. (S(zz) = qq*S(dd) + S(rr)) -> Dvd(S(zz), S(dd)*bb) -> Dvd(S(zz), S(rr)*bb)
+steps:
+  intros
+  obtain w
+  have g1 : S(zz)*bb = qq*(S(dd)*bb) + S(rr)*bb
+    subst S(zz) = qq*S(dd) + S(rr)
+    identity
+  have g2 : qq*(S(dd)*bb) + S(rr)*bb = qq*(S(zz)*w) + S(rr)*bb
+    symmetry
+    subst S(dd)*bb = S(zz)*w
+    identity
+  have g3 : qq*(S(zz)*w) + S(rr)*bb = S(zz)*(qq*w) + S(rr)*bb
+    identity
+  have t1 : S(zz)*bb = qq*(S(zz)*w) + S(rr)*bb
+    trans
+  have t2 : S(zz)*bb = S(zz)*(qq*w) + S(rr)*bb
+    trans
+  have t3 : S(zz)*(qq*w) + S(rr)*bb = S(zz)*bb
+    symmetry
+    assumption
+  cite divides_of_difference
+  all_elim S(zz)
+  all_elim (qq*w)
+  all_elim (S(rr)*bb)
+  all_elim bb
+  imp_elim
+
+=== divides_of_one_factor
+source: a factor of one contributes nothing: `S(dd) = 1` and `S(zz)` divides `S(dd)*bb` give `S(zz)` divides `bb`. THE CHAIN IS THREE EQUATIONS AND NOT A REWRITE: the witness equation `S(zz)*w = S(dd)*bb` is the first, `S(dd)*bb = 1*bb` is the second by substitution, and `1*bb = bb` is the third, so two `trans` steps carry the witness to `S(zz)*w = bb` and `exists w` spends it. THE `subst` IS INSIDE THE `have`: the outer goal does not mention `S(dd)`, so a top-level `subst` refuses with "the equation does not occur in the goal". Measured at 32 kernel steps and 3 aux vars on 7ef8b3de.
+state: closed steps=32 aux_vars=3
+script 1
+goal: forall zz. forall dd. forall bb. (S(dd) = 1) -> Dvd(S(zz), S(dd)*bb) -> Dvd(S(zz), bb)
+steps:
+  intros
+  obtain w
+  have e1 : S(zz)*w = S(dd)*bb
+    assumption
+  have e2 : S(dd)*bb = 1*bb
+    subst S(dd) = 1
+    identity
+  have e3 : 1*bb = bb
+    identity
+  have e5 : S(zz)*w = 1*bb
+    trans
+  have e6 : S(zz)*w = bb
+    trans
+  exists w
+  assumption
+
+=== euclid_product
+source: the product form of Euclid's lemma, and the theorem the direct proof is stated at: for a prime `S(zz)`, if `S(zz)` divides `a*be` then it divides `a` or `be`. THE PROOF IS STRONG INDUCTION ON THE PRODUCT `n = a*be`, WHICH IS THE ONLY MEASURE THAT DESCENDS IN BOTH DIRECTIONS: dividing the first factor leaves a remainder whose product with the second is smaller, and when the first factor is already below the prime the descent has to be on the second factor, which an induction on either factor alone cannot reach. THE FIRST DIVISION IS `euclidean_division` AT `(S(a), zz)`, so the divisor is `S(zz)` itself and the remainder `r` is below it; the zero remainder is the left disjunct, and at `r = S(r)` the `divides_of_remainder` step hands `S(zz) | S(r)*S(be)`. THE QUOTIENT SPLIT IS THE TWO WAYS THE PRODUCT CAN FALL: at `q = S(qd)` the remainder is below the dividend (`remainder_below`), the product `S(r)*S(be)` is strictly smaller (`lt_mul_right`), and the hypothesis at that product gives the disjunction, whose left side is refuted by `no_multiple_below` because the remainder is positive and below the prime. AT `qd = 0` THE FIRST FACTOR IS THE REMAINDER, so it is below the prime, and the descent is on the second factor: `S(zz) | S(a)*S(be)` with `S(a) < S(zz)`, and `euclidean_division` at `(S(zz), a)` divides the prime by that factor. ITS ZERO REMAINDER MAKES `S(a)` A DIVISOR OF THE PRIME, so primality at `d = S(a)` gives `S(a) = 1` or `S(a) = S(zz)`: the second closes the disjunction on the left at once, because `S(a) = S(zz)` is exactly `S(zz) | S(a)`, and the first is `divides_of_one_factor`. ITS SUCCESSOR REMAINDER IS BELOW THE FIRST FACTOR (`le_of_succ_le` is not needed: the bound is already `S(S(r2)) + k2 = S(a)`), so `divides_of_remainder_p` hands `S(zz) | S(r2)*S(be)`, the product is smaller by `lt_mul_right` at `(S(r2), S(a), be)`, and the hypothesis at that product gives the disjunction with the left side refuted by `no_multiple_below` — whose bound `S(S(r2)) + (S(k2) + w) = S(zz)` is the two bounds composed, and is built by `trans` rather than by rewriting a hypothesis, because `rewrite_in` picks the newest hypothesis carrying the left side and rewrote the same one twice when two were meant. THE EQUALITY PREMISE IS REFLEXIVE AT EVERY APPLICATION: the hypothesis is indexed by the product it is applied at, so the caller supplies `a*be = a*be` by `identity` and the work is the strict inequality alone. WHAT THIS DOES NOT SAY: nothing about a composite divisor, and nothing about the gcd - the proof divides by the prime itself and never forms a gcd, which is why it needs neither Bezout nor the uniqueness of the gcd. Measured at 736 kernel steps and 20 aux vars on 7ef8b3de.
+state: closed steps=736 aux_vars=20
+script 1
+goal: forall n. forall zz. forall a. forall be. (a*be = n) -> PrimeNat(S(zz)) -> Dvd(S(zz), a*be) -> (Dvd(S(zz),a) \/ Dvd(S(zz),be))
+steps:
+  induction
+  intros
+  split a
+  left
+  exists 0
+  identity
+  split be
+  right
+  exists 0
+  identity
+  cite euclidean_division
+  all_elim (S(a))
+  all_elim zz
+  obtain qd
+  obtain r
+  and_left
+  and_right
+  obtain w
+  split r
+  left
+  exists qd
+  rewrite S(a) = qd*S(zz) + 0
+  identity
+  split qd
+  norm
+  cite euclidean_division
+  all_elim S(zz)
+  all_elim a
+  obtain q2
+  obtain r2
+  and_left
+  and_right
+  obtain k2
+  split r2
+  have hd2 : Dvd(S(a), S(zz))
+    exists q2
+    rewrite S(zz) = q2*S(a) + 0
+    identity
+  all_elim (forall d. (exists k. 2 + k = S(zz)) /\ (Dvd(d, S(zz)) -> (d = 1 \/ d = S(zz)))) (S(a))
+  and_right
+  have hor : (S(a) = 1 \/ S(a) = S(zz))
+    imp_elim
+  or_elim
+  cite divides_of_one_factor
+  all_elim zz
+  all_elim a
+  all_elim S(be)
+  have hP4 : (Dvd(S(zz), S(a)*S(be)) -> Dvd(S(zz), S(be)))
+    imp_elim
+  have hright : Dvd(S(zz), S(be))
+    imp_elim
+  right
+  assumption
+  left
+  exists 1
+  subst S(a) = S(zz)
+  identity
+  cite divides_of_remainder_p
+  all_elim zz
+  all_elim a
+  all_elim q2
+  all_elim r2
+  all_elim S(be)
+  have hPp : (Dvd(S(zz), S(a)*S(be)) -> Dvd(S(zz), S(r2)*S(be)))
+    imp_elim
+  have hd3 : Dvd(S(zz), S(r2)*S(be))
+    imp_elim
+  have hpre2 : exists t. S(S(r2)) + t = S(a)
+    exists k2
+    assumption
+  cite lt_mul_right
+  all_elim S(r2)
+  all_elim S(a)
+  all_elim be
+  have hlt : exists t2. S(S(r2)*S(be)) + t2 = S(a)*S(be)
+    imp_elim
+  obtain t2
+  have hltn : exists k. S(S(r2)*S(be)) + k = n
+    symmetry (S(a)*S(be) = n)
+    subst n = S(a)*S(be)
+    exists t2
+    assumption
+  all_elim (forall m. (exists k. S(m) + k = n) -> forall zz. forall a. forall be. (a*be = m) -> PrimeNat(S(zz)) -> Dvd(S(zz), a*be) -> (Dvd(S(zz),a) \/ Dvd(S(zz),be))) (S(r2)*S(be))
+  have hP : forall zz. forall a. forall be_0. (a*be_0 = S(r2)*S(be)) -> PrimeNat(S(zz)) -> Dvd(S(zz), a*be_0) -> (Dvd(S(zz),a) \/ Dvd(S(zz),be_0))
+    imp_elim
+  all_elim zz
+  all_elim S(r2)
+  all_elim S(be)
+  have heq2 : S(r2)*S(be) = S(r2)*S(be)
+    identity
+  have hP2 : (PrimeNat(S(zz)) -> Dvd(S(zz), S(r2)*S(be)) -> (Dvd(S(zz),S(r2)) \/ Dvd(S(zz),S(be))))
+    imp_elim
+  have hP3 : (Dvd(S(zz), S(r2)*S(be)) -> (Dvd(S(zz),S(r2)) \/ Dvd(S(zz),S(be))))
+    imp_elim
+  have hRes : (Dvd(S(zz),S(r2)) \/ Dvd(S(zz),S(be)))
+    imp_elim
+  or_elim
+  have a1 : S(S(r2)) + S(k2) = S(S(a))
+    subst S(a) = S(S(r2)) + k2
+    identity
+  have a3 : S(S(a)) = S(S(r))
+    rewrite S(a) = S(r)
+    identity
+  have a2 : S(S(r2)) + S(k2) = S(S(r))
+    trans
+  have a4 : S(S(r2)) + (S(k2) + w) = S(S(r)) + w
+    identity
+  have a5 : S(S(r)) + w = S(zz)
+    assumption
+  have hb2 : S(S(r2)) + (S(k2) + w) = S(zz)
+    trans
+  cite no_multiple_below
+  all_elim zz
+  all_elim r2
+  all_elim (S(k2) + w)
+  have hArr2 : (Dvd(S(zz), S(r2)) -> False)
+    imp_elim
+  have hF2 : False
+    imp_elim
+  false_elim
+  right
+  assumption
+  cite remainder_below
+  all_elim qd
+  all_elim zz
+  all_elim S(r)
+  all_elim a
+  have hpre : exists j. S(S(r)) + j = S(zz)
+    exists w
+    assumption
+  have hAr : (S(a) = S(qd)*S(zz) + S(r) -> exists t. S(S(r)) + t = S(a))
+    imp_elim
+  have hlt : exists t. S(S(r)) + t = S(a)
+    imp_elim
+  cite divides_of_remainder
+  all_elim zz
+  all_elim a
+  all_elim S(qd)
+  all_elim r
+  all_elim S(be)
+  have hPr : (Dvd(S(zz), S(a)*S(be)) -> Dvd(S(zz), S(r)*S(be)))
+    imp_elim
+  have hd3 : Dvd(S(zz), S(r)*S(be))
+    imp_elim
+  cite lt_mul_right
+  all_elim S(r)
+  all_elim S(a)
+  all_elim be
+  have hlt2 : exists t2. S(S(r)*S(be)) + t2 = S(a)*S(be)
+    imp_elim
+  obtain t2
+  have hltn : exists k. S(S(r)*S(be)) + k = n
+    symmetry (S(a)*S(be) = n)
+    subst n = S(a)*S(be)
+    exists t2
+    assumption
+  all_elim (forall m. (exists k. S(m) + k = n) -> forall zz. forall a. forall be. (a*be = m) -> PrimeNat(S(zz)) -> Dvd(S(zz), a*be) -> (Dvd(S(zz),a) \/ Dvd(S(zz),be))) (S(r)*S(be))
+  have hP : forall zz. forall a. forall be_0. (a*be_0 = S(r)*S(be)) -> PrimeNat(S(zz)) -> Dvd(S(zz), a*be_0) -> (Dvd(S(zz),a) \/ Dvd(S(zz),be_0))
+    imp_elim
+  all_elim zz
+  all_elim S(r)
+  all_elim S(be)
+  have heq2 : S(r)*S(be) = S(r)*S(be)
+    identity
+  have hP2 : (PrimeNat(S(zz)) -> Dvd(S(zz), S(r)*S(be)) -> (Dvd(S(zz),S(r)) \/ Dvd(S(zz),S(be))))
+    imp_elim
+  have hP3 : (Dvd(S(zz), S(r)*S(be)) -> (Dvd(S(zz),S(r)) \/ Dvd(S(zz),S(be))))
+    imp_elim
+  have hRes : (Dvd(S(zz),S(r)) \/ Dvd(S(zz),S(be)))
+    imp_elim
+  or_elim
+  cite no_multiple_below
+  all_elim zz
+  all_elim r
+  all_elim w
+  have hArr : (Dvd(S(zz), S(r)) -> False)
+    imp_elim
+  have hF : False
+    imp_elim
+  false_elim
+  right
+  assumption
+
+=== euclid_lemma
+source: Euclid's lemma in the shape the surface states it: for `PrimeNat(pi)`, if `pi` divides `a*be` then it divides `a` or `be`. THE SPLIT IS ON THE PRIME ITSELF, because `euclidean_division` needs its divisor to be a successor and `PrimeNat` does not say `pi` is one: at `pi = 0` the hypothesis is `forall d. (exists k. 2 + k = 0) /\\ ...`, its left conjunct is `2 + k = 0`, `norm` reads that as `S(S(k)) = 0`, and `no_confusion` refutes it. AT `pi = S(pi)` the whole statement is `euclid_product` at `n = a*be` and the same pair, with the equality premise supplied by `identity`. THE BINDER IS `pi` IN BOTH BRANCHES: `split pi` names the predecessor `pi`, so the successor branch is about `S(pi)` and not about a fresh name. Measured at 72 kernel steps and 6 aux vars on 7ef8b3de.
+state: closed steps=72 aux_vars=6
+script 1
+goal: forall pi. forall a. forall be. PrimeNat(pi) -> Dvd(pi, a*be) -> (Dvd(pi,a) \/ Dvd(pi,be))
+steps:
+  intros
+  split pi
+  all_elim (forall d. (exists k. 2 + k = 0) /\ (Dvd(d, 0) -> (d = 1 \/ d = 0))) 0
+  and_left
+  obtain k
+  norm
+  no_confusion
+  cite euclid_product
+  all_elim (a*be)
+  all_elim pi
+  all_elim a
+  all_elim be
+  have hEq : a*be = a*be
+    identity
+  have hA : (PrimeNat(S(pi)) -> Dvd(S(pi), a*be) -> (Dvd(S(pi),a) \/ Dvd(S(pi),be)))
+    imp_elim
+  have hB : (Dvd(S(pi), a*be) -> (Dvd(S(pi),a) \/ Dvd(S(pi),be)))
+    imp_elim
+  imp_elim
