@@ -57,6 +57,7 @@ const AREAS: &[(&str, &[&str])] = &[
             "order_preserved_by_addition",
             "min_exists",
             "even_or_odd",
+            "no_descending_divisors",
         ],
     ),
     (
