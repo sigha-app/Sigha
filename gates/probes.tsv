@@ -545,3 +545,5 @@ binder_body_forall_repro_paren	goal	forall a. (exists x. (x = a /\ x = a))			bin
 binder_body_arrow_flat	goal	exists x. x = 0 -> x = 0			binder_body_arrow_paren	`->` does not end the body either: the arrow is inside the binder, the way it is inside a `forall`
 binder_body_arrow_paren	goal	exists x. (x = 0 -> x = 0)			binder_body_arrow_flat	the arrow case with the parenthesis written out, and it must read as the same proposition
 no_small_divisor	script	no_small_divisor	135	closed		nothing is at once at least two and at most one: the case that closes the least-divisor search at zero
+dvd_sq_prime	script	dvd_sq_prime	289	closed		a divisor of p*p is one, p or p*p when p is prime, by euclid_lemma and two cancellations; the names dd, qq, e and f are the capture rule's price
+prime_dvd_one	script	prime_dvd_one	71	closed		no prime divides one: p | 1 gives p + w = 1 and PrimeNat gives p = 2 + k, and the rewrite has to be given the orientation it spends

@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 473 entries.
+# 475 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -11483,3 +11483,131 @@ steps:
     rewrite 2 + k = d
     assumption
   no_confusion
+
+=== dvd_sq_prime
+source: a divisor of `p*p` is one, `p` or `p*p` when `p` is prime. THE PROOF IS `euclid_lemma` AND TWO CANCELLATIONS: `dd*qq = p*p` says `p | dd*qq`, the lemma splits that into `p | dd` or `p | qq`, and each branch divides once more - `p*e = dd` turns the product into `(p*e)*qq = p*p`, which is `p*(e*qq) = p*p`, and cancelling `p` leaves `e*qq = p`, so `Dvd(e,p)` and `PrimeNat` reads `e = 1` or `e = p`, that is `dd = p` or `dd = p*p`; the other branch is the same argument one letter over, at `dd*f = p`. THE NAMES ARE `dd`, `qq`, `e` AND `f` BECAUSE OF CAPTURE: `d` is the name `PrimeNat` binds and `q` is the name `Dvd` binds, and a statement written at either one renames the binder it meets - measured, a statement at `d` made the cited premise `forall d_0. ...` against a frame that held `forall d. ...`, which is the same statement and not the same term, so `imp_elim` refused it. THE CANCELLATION NEEDS `p` TO BE A SUCCESSOR, and that is `PrimeNat`'s first conjunct, the only place the witness `k` in `hp` is spent. `imp_elim` DOES NOT SPEND AN ARROW WHOSE CONCLUSION IS ANOTHER ARROW, and this entry meets the shape twice: `euclid_lemma` cited at `p, dd, qq` leaves `PrimeNat(p) -> (Dvd(p, dd*qq) -> (...))` and `eq_of_mul_eq_mul_left` leaves `(exists k. p = S(k)) -> (p*(e*qq) = p*p -> e*qq = p)`, and in both the step refuses with "a hypothesis is an arrow whose consequent is another arrow, so this step will not chain it: write a `have` of the tail arrow and spend that" - measured, on this kernel. THE ARROW'S PREMISE BEING IN THE FRAME IS NOT ENOUGH: `imp_elim` takes a hypothesis and a goal and nothing else, so two premises cost one `have` of the tail each time. This is not the same claim as `imp_elim` failing to chain premises in general - an arrow whose conclusion IS the goal is spent in one step, which is every other use in this library. WHAT THIS DOES NOT SAY: nothing about a divisor of `p*p*p`, nothing about `p` composite, and nothing about `d = 0`, which `Dvd` admits and the conclusion excludes - the statement is true there and the proof does not need it, since `0*qq = p*p` is refuted by the arithmetic rather than by a case.
+state: closed steps=289 aux_vars=2
+script 1
+goal: forall p. forall dd. PrimeNat(p) -> Dvd(dd, p*p) -> (dd = 1 \/ (dd = p \/ dd = p*p))
+steps:
+  intros
+  obtain qq
+  have hp2 : (exists k. 2 + k = p)
+    all_elim 0
+    and_left
+    assumption
+  have hp : (exists k. p = S(k))
+    obtain k
+    exists (S(k))
+    symmetry (2 + k = p)
+    identity
+  have hdq : Dvd(p, dd*qq)
+    exists p
+    symmetry (dd*qq = p*p)
+    identity
+  cite euclid_lemma
+  all_elim p
+  all_elim dd
+  all_elim qq
+  have htail : (Dvd(p, dd*qq) -> (Dvd(p,dd) \/ Dvd(p,qq)))
+    imp_elim
+  have hor : (Dvd(p,dd) \/ Dvd(p,qq))
+    imp_elim
+  or_elim
+  obtain e
+  have heq : ((p*e)*qq = p*p)
+    rewrite dd*qq = p*p
+    symmetry (p*e = dd)
+    subst dd = p*e
+    identity
+  have heq2 : (p*(e*qq) = p*p)
+    have hm : ((p*e)*qq = p*(e*qq))
+      identity
+    trans
+  have he : (e*qq = p)
+    cite eq_of_mul_eq_mul_left
+    all_elim p
+    all_elim (e*qq)
+    all_elim p
+    have hstep : (p*(e*qq) = p*p -> e*qq = p)
+      imp_elim
+    imp_elim
+  have hdpe : Dvd(e, p)
+    exists qq
+    assumption
+  have hce : (e = 1 \/ e = p)
+    have himp : (Dvd(e,p) -> (e = 1 \/ e = p))
+      all_elim (forall d. (exists k. 2 + k = p) /\ (Dvd(d,p) -> (d = 1 \/ d = p))) e
+      and_right
+      assumption
+    imp_elim
+  or_elim
+  right
+  left
+  subst dd = p*e
+  subst e = 1
+  identity
+  right
+  right
+  subst dd = p*e
+  subst e = p
+  identity
+  obtain f
+  have hfq : (dd*(p*f) = p*p)
+    rewrite dd*qq = p*p
+    symmetry (p*f = qq)
+    subst qq = p*f
+    identity
+  have hfq2 : (p*(dd*f) = p*p)
+    have hm : (dd*(p*f) = p*(dd*f))
+      identity
+    trans
+  have hd : (dd*f = p)
+    cite eq_of_mul_eq_mul_left
+    all_elim p
+    all_elim (dd*f)
+    all_elim p
+    have hstep : (p*(dd*f) = p*p -> dd*f = p)
+      imp_elim
+    imp_elim
+  have hdp : Dvd(dd, p)
+    exists f
+    assumption
+  have hcd : (dd = 1 \/ dd = p)
+    have himp : (Dvd(dd,p) -> (dd = 1 \/ dd = p))
+      all_elim (forall d. (exists k. 2 + k = p) /\ (Dvd(d,p) -> (d = 1 \/ d = p))) dd
+      and_right
+      assumption
+    imp_elim
+  or_elim
+  left
+  assumption
+  right
+  left
+  assumption
+
+=== prime_dvd_one
+source: no prime divides one: `PrimeNat(p)` and `Dvd(p, S(0))` cannot both hold. THE ORDER IS `le_of_divides` AND THEN THE FIRST CONJUNCT: `p | 1` gives `p + w = S(0)`, so `p` is at most one, and `PrimeNat`'s first conjunct gives `2 + k = p`, so `p` is at least two, and the two are the same number. THE `have` FOR THE SECOND IS WRITTEN AS `p = 2 + k` AND NOT AS `2 + k = p`, which is a measurement and not a style: `rewrite_in` spends the first hypothesis that carries the equation's left side as a subterm, and with both `2 + k = p` and its flip in the frame the flip is spent on the original and the frame ends up with `2 + k = 2 + k` - a true equation that refuses `no_confusion` with "the same-constructor reading gives `S(k) = S(k)`". Asking `PrimeNat` for the orientation the rewrite needs, with a `symmetry` inside the `have`, leaves one equation in the frame and the rewrite lands on `p + w = S(0)`. `trans` does not stand in for the rewrite: the chain would have to go from `(2 + k) + w` through `p + w` to `S(0)`, and the first link is a congruence under `+ w`, which `trans` does not take. `reduce` rather than `norm` carries the rewritten equation into constructor form for `no_confusion`. WHAT THIS DOES NOT SAY: nothing about a composite number dividing one (the statement is about `PrimeNat`, and the arithmetic that refutes it needs only `2 <= p`), and nothing about `Dvd(0, 1)`.
+state: closed steps=71 aux_vars=1
+script 1
+goal: forall p. PrimeNat(p) -> Dvd(p, S(0)) -> False
+steps:
+  intros
+  have hle : (exists w. p + w = S(0))
+    cite le_of_divides
+    all_elim p
+    all_elim 0
+    imp_elim
+  obtain w
+  have hp2 : (exists k. p = 2 + k)
+    all_elim 0
+    and_left
+    obtain k
+    exists k
+    symmetry (2 + k = p)
+    identity
+  obtain k
+  rewrite_in p = 2 + k
+  reduce
+  no_confusion
+
