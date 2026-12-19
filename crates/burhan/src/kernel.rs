@@ -4576,6 +4576,70 @@ fn instance_of(body: &Prop, x: &str, goal: &Prop) -> Option<Term> {
     }
 }
 
+/// A statement a step wrote to name a hypothesis, in the two spellings a frame
+/// may hold it in.
+///
+/// A frame carries no names, so a step that takes `(<statement>)` names the
+/// hypothesis by the statement it IS. The written statement is expanded once,
+/// because a hypothesis in the frame has the definitions spent and the statement
+/// written on the step may name one; the written spelling is kept as well, because
+/// a frame can hold a statement the environment has not expanded, and a statement
+/// that names nothing must not refuse for the wrong reason.
+///
+/// Seven places take this handle - `no_confusion`, the `and_left`/`and_right`
+/// arm, `symmetry`, `imp_elim`, `all_elim`, `carry` and `reduce` - and each of
+/// them carried its own copy of the read, the comparison and the two failures. The
+/// copies had drifted: `carry` expanded the statement a second time to write its
+/// refusal, `reduce` searched from the other end, and `no_confusion` compared one
+/// spelling where the others compared two. What is shared here is the read and the
+/// comparison; the search order, the shape a step needs and the words of every
+/// refusal stay with the step, because those are what the step is.
+struct Handle {
+    /// The statement with the environment's definitions spent on it.
+    expanded: Prop,
+    /// The statement as the script wrote it.
+    written: Prop,
+}
+
+impl Handle {
+    /// Read the statement a step wrote, or `None` when it wrote none.
+    ///
+    /// `word` is the step's own name and `number` its place in the script, because
+    /// the refusal is the one this step has always given and it names the step.
+    fn read(
+        env: &Env,
+        statement: Option<&Prop>,
+        word: &str,
+        number: usize,
+    ) -> Result<Option<Handle>, String> {
+        let Some(written) = statement else {
+            return Ok(None);
+        };
+        Ok(Some(Handle {
+            expanded: env
+                .expand(written)
+                .map_err(|e| format!("step {number} (`{word}`): {e:?}"))?,
+            written: written.clone(),
+        }))
+    }
+
+    /// Whether `h` is the statement this handle names, in either spelling.
+    fn is(&self, h: &Prop) -> bool {
+        h == &self.expanded || h == &self.written
+    }
+
+    /// Whether the frame holds the statement at all.
+    ///
+    /// A named step that found nothing has two failures worth telling apart: the
+    /// statement is not in the frame, or it is there in a shape the step cannot
+    /// use. The first is a script that named the wrong hypothesis, the second is a
+    /// script that named the right one for the wrong step, and the two repairs are
+    /// different scripts.
+    fn present(&self, hyps: &[Prop]) -> bool {
+        hyps.iter().any(|h| self.is(h))
+    }
+}
+
 pub fn run_script_traced<'e>(
     env: &'e Env,
     text: &str,
@@ -4956,13 +5020,7 @@ fn run_steps<'e>(
                 // step always did; with one, only that equation is read, so a branch
                 // that left a hypothesis in front of it can still reach the clash it
                 // is about.
-                let only: Option<Prop> = match statement {
-                    Some(written) => Some(
-                        env.expand(written)
-                            .map_err(|e| format!("step {number} (`no_confusion`): {e:?}"))?,
-                    ),
-                    None => None,
-                };
+                let only = Handle::read(env, statement.as_ref(), "no_confusion", number)?;
                 // The step that makes a `False`. Every hypothesis that is an
                 // equation is tried, newest first, and the two sides are reduced
                 // before the constructor heads are read: `2 ^ 0 = 2` becomes
@@ -4971,7 +5029,12 @@ fn run_steps<'e>(
                 let mut made: Option<Thm> = None;
                 for h in hyps.iter().rev() {
                     if let Some(only) = &only {
-                        if h != only {
+                        // This step has always read the expanded spelling and not the
+                        // written one, and that stays: a frame holds statements with
+                        // the definitions spent, and comparing the written spelling
+                        // too would widen which equations it reads. That would be a
+                        // change to what the step does, not to how it names one.
+                        if h != &only.expanded {
                             continue;
                         }
                     }
@@ -5020,7 +5083,7 @@ fn run_steps<'e>(
                 if made.is_none() {
                     for h in hyps.iter().rev() {
                         if let Some(only) = &only {
-                            if h != only {
+                            if h != &only.expanded {
                                 continue;
                             }
                         }
@@ -5086,8 +5149,8 @@ fn run_steps<'e>(
                     let named = match &only {
                         Some(only) => format!(
                             " (the step named `{}`, and {})",
-                            crate::show::show(only),
-                            if hyps.iter().any(|h| h == only) {
+                            crate::show::show(&only.expanded),
+                            if hyps.iter().any(|h| h == &only.expanded) {
                                 "it is in the frame and is not a clash"
                             } else {
                                 "no hypothesis is that equation"
@@ -5186,13 +5249,7 @@ fn run_steps<'e>(
                 // this surface uses. Definitions are spent on the written statement
                 // first, because a hypothesis in the frame is expanded and the
                 // statement written here may name a definition.
-                let wanted = match statement {
-                    Some(written) => Some(
-                        env.expand(written)
-                            .map_err(|e| format!("step {number} (`{word}`): {e:?}"))?,
-                    ),
-                    None => None,
-                };
+                let wanted = Handle::read(env, statement.as_ref(), word, number)?;
                 let mut found: Option<(Prop, Thm)> = None;
                 for h in hyps.iter().rev() {
                     if let Prop::And(a, b) = h {
@@ -5201,8 +5258,7 @@ fn run_steps<'e>(
                             // spent, so the expanded form is the one that matches;
                             // the written form is accepted too, so a statement that
                             // names nothing cannot refuse for the wrong reason.
-                            let written = statement.as_ref().expect("a statement was written");
-                            if h != wanted && h != written {
+                            if !wanted.is(h) {
                                 continue;
                             }
                         }
@@ -5230,13 +5286,13 @@ fn run_steps<'e>(
                             format!(
                                 "step {number} (`{word}`): the frame has no conjunction, and \
                                  none is {}",
-                                crate::show::show(wanted)
+                                crate::show::show(&wanted.expanded)
                             )
                         } else {
                             format!(
                                 "step {number} (`{word}`): no hypothesis is the conjunction {}; \
                                  the frame's conjunctions are {}",
-                                crate::show::show(wanted),
+                                crate::show::show(&wanted.expanded),
                                 conjunctions.join(", ")
                             )
                         });
@@ -5391,24 +5447,17 @@ fn run_steps<'e>(
                 // read past, and a branch that assumed several equations has no other
                 // way to say which one the proof is about. Same handle `carry`,
                 // `no_confusion` and `imp_elim` take.
-                let only = match statement {
-                    Some(written) => Some((
-                        env.expand(written)
-                            .map_err(|e| format!("step {number} (`symmetry`): {e:?}"))?,
-                        written.clone(),
-                    )),
-                    None => None,
-                };
+                let only = Handle::read(env, statement.as_ref(), "symmetry", number)?;
                 let mut i = 0;
                 while i < hyps.len() {
                     let h = hyps[i].clone();
-                    if let Some((expanded, written)) = &only {
+                    if let Some(only) = &only {
                         // The equation the proof is about may be in the frame the other
                         // way round - a `have` that states the goal's direction is
                         // proved from the hypothesis' direction - and both are the same
                         // step, so both are matched.
-                        let asked = &h == expanded || &h == written;
-                        let flipped = match (&h, expanded) {
+                        let asked = only.is(&h);
+                        let flipped = match (&h, &only.expanded) {
                             (Prop::Eq(l, r), Prop::Eq(x, y)) => r == x && l == y,
                             _ => false,
                         };
@@ -5437,11 +5486,8 @@ fn run_steps<'e>(
                 // apart: the statement is not in the frame, or it is and it is not an
                 // equation. A statement whose reverse is already there is neither - the
                 // frame carries both directions and the step has nothing to add.
-                if let (Some(written), Some((expanded, _))) = (&statement, &only) {
-                    let found = hyps
-                        .iter()
-                        .find(|h| *h == expanded || *h == written)
-                        .cloned();
+                if let (Some(written), Some(only)) = (&statement, &only) {
+                    let found = hyps.iter().find(|h| only.is(*h)).cloned();
                     if found.is_none() {
                         let shown: Vec<String> = hyps.iter().map(crate::show::show).collect();
                         return Err(format!(
@@ -5613,18 +5659,11 @@ fn run_steps<'e>(
                 // statement: two arrows into the same goal differ only by their
                 // premises, and the frame is positional, so the newest is a guess
                 // between them. Same handle `carry` takes, and the same two spellings.
-                let wanted = match statement {
-                    None => None,
-                    Some(written) => Some((
-                        env.expand(written)
-                            .map_err(|e| format!("step {number} (`imp_elim`): {e:?}"))?,
-                        written.clone(),
-                    )),
-                };
+                let wanted = Handle::read(env, statement.as_ref(), "imp_elim", number)?;
                 let arrow = hyps.iter().rev().find_map(|h| {
                     let asked = match &wanted {
                         None => true,
-                        Some((expanded, written)) => h == expanded || h == written,
+                        Some(wanted) => wanted.is(h),
                     };
                     if !asked {
                         return None;
@@ -5656,12 +5695,8 @@ fn run_steps<'e>(
                     // the wrong step.
                     if let Some(written) = statement {
                         let shown = crate::show::show(written);
-                        let present = wanted
-                            .as_ref()
-                            .map(|(expanded, written)| {
-                                hyps.iter().any(|h| h == expanded || h == written)
-                            })
-                            .unwrap_or(false);
+                        let present =
+                            wanted.as_ref().map(|wanted| wanted.present(&hyps)).unwrap_or(false);
                         if present {
                             return Err(format!(
                                 "step {number} (`imp_elim` ({shown})): that hypothesis is in the \
@@ -5783,14 +5818,7 @@ fn run_steps<'e>(
                 // The newest is the wrong one often enough to matter: an instantiation
                 // the newest universal would capture is refused rather than renamed, so
                 // a frame whose order puts the strong hypothesis last loses the step.
-                let wanted = match statement {
-                    None => None,
-                    Some(written) => Some((
-                        env.expand(written)
-                            .map_err(|e| format!("step {number} (`all_elim`): {e:?}"))?,
-                        written.clone(),
-                    )),
-                };
+                let wanted = Handle::read(env, statement.as_ref(), "all_elim", number)?;
                 let found = hyps.iter().rev().find_map(|h| match h {
                     Prop::All(x, body) => {
                         // A named step spends the hypothesis that IS the statement,
@@ -5798,7 +5826,7 @@ fn run_steps<'e>(
                         // two the `carry` handle compares.
                         let asked = match &wanted {
                             None => true,
-                            Some((expanded, written)) => h == expanded || h == written,
+                            Some(wanted) => wanted.is(h),
                         };
                         if asked {
                             Some((x.clone(), (**body).clone(), h.clone()))
@@ -5905,24 +5933,17 @@ fn run_steps<'e>(
                 // refuses a branch that does not assume the body at the fresh
                 // variable, and a branch that does not need the body has no other way
                 // to say so.
-                let h = match statement {
+                let wanted = Handle::read(env, statement.as_ref(), "carry", number)?;
+                let h = match &wanted {
                     None => hyps.first().cloned(),
-                    Some(written) => {
-                        let wanted = env
-                            .expand(written)
-                            .map_err(|e| format!("step {number} (`carry`): {e:?}"))?;
-                        hyps.iter().find(|h| **h == wanted || *h == written).cloned()
-                    }
+                    Some(wanted) => hyps.iter().find(|h| wanted.is(*h)).cloned(),
                 };
                 let Some(h) = h else {
-                    if let Some(written) = statement {
-                        let wanted = env
-                            .expand(written)
-                            .map_err(|e| format!("step {number} (`carry`): {e:?}"))?;
+                    if let Some(wanted) = &wanted {
                         let shown: Vec<String> = hyps.iter().map(crate::show::show).collect();
                         return Err(format!(
                             "step {number} (`carry`): no hypothesis is {}; the frame holds {}",
-                            crate::show::show(&wanted),
+                            crate::show::show(&wanted.expanded),
                             if shown.is_empty() {
                                 "nothing".to_string()
                             } else {
@@ -6018,24 +6039,17 @@ fn run_steps<'e>(
                 // Written with a statement, the equation reduced is that one: a
                 // branch that left a hypothesis behind must not have to be the last
                 // one for the step to reach it.
-                let chosen: Option<usize> = match statement {
+                let wanted = Handle::read(env, statement.as_ref(), "reduce", number)?;
+                let chosen: Option<usize> = match &wanted {
                     None => hyps.len().checked_sub(1),
-                    Some(written) => {
-                        let wanted = env
-                            .expand(written)
-                            .map_err(|e| format!("step {number} (`reduce`): {e:?}"))?;
-                        hyps.iter().rposition(|h| *h == wanted || h == written)
-                    }
+                    Some(wanted) => hyps.iter().rposition(|h| wanted.is(h)),
                 };
                 let Some(at) = chosen else {
-                    if let Some(written) = statement {
-                        let wanted = env
-                            .expand(written)
-                            .map_err(|e| format!("step {number} (`reduce`): {e:?}"))?;
+                    if let Some(wanted) = &wanted {
                         let shown: Vec<String> = hyps.iter().map(crate::show::show).collect();
                         return Err(format!(
                             "step {number} (`reduce`): no hypothesis is {}; the frame holds {}",
-                            crate::show::show(&wanted),
+                            crate::show::show(&wanted.expanded),
                             if shown.is_empty() { "nothing".to_string() } else { shown.join(", ") }
                         ));
                     }
