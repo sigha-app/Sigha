@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 388 entries.
+# 395 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -7556,4 +7556,1033 @@ steps:
   rewrite right 1 + g = b ^ e
   rewrite right 1 + f = b
   rewrite right 1 + f = b
+  identity
+
+=== circle_radius_one
+source: the points of the circle of radius one over the naturals: `a*a + b*b = 1` has exactly the two points (1,0) and (0,1), stated as one disjunction because the surface has no way to count. THE PROOF IS A NINE-LEAF TREE AND NOT A BOUND: `a` is split into 0, 1 and 2+, `b` the same, and each leaf closes either by `identity` on numerals - the two that are points - or by `no_confusion` reading the clash off `2*2 + b*b = 1`. No entry in the tree says `a*a <= 1` forces `a <= 1`, and this one does not need it: the tree spends the bound leaf by leaf, the same choice `eisenstein_plus_norm_two_has_no_solution` records at the preimage of 1. WHAT THIS DOES NOT SAY: it counts nothing, and it is the quadrant and not the ring. The circle of radius one has four points in `Z[i]`, (±1,0) and (0,±1); these two are the ones whose coordinates are both natural, and the other two are multiplication by `-1`, which this surface has no numeral for. The ring's count is 2*2 = 4, and that multiplication is arithmetic in a note rather than a step here. Measured on 2808cd15: 109 kernel steps, 20 aux vars, 20 steps.
+state: closed steps=109 aux_vars=20
+script 1
+goal: forall a. forall b. (a*a + b*b = 1) -> ((a = 1 /\ b = 0) \/ ((a = 0 /\ b = 1)))
+steps:
+  intros
+  split a
+  split b
+  no_confusion
+  split b
+  right
+  and_intro
+  identity
+  identity
+  no_confusion
+  split a
+  split b
+  left
+  and_intro
+  identity
+  identity
+  split b
+  no_confusion
+  no_confusion
+  no_confusion
+
+=== circle_radius_three
+source: the points of the circle of radius three over the naturals: `a*a + b*b = 9` has exactly (3,0) and (0,3), and nothing off the axes - which is the inert prime 3 of `Z[i]` read as an enumeration. 3 is 3 mod 4, so it does not split, and the only representations of 9 are the ones a unit carries onto an axis. THE TREE IS FOUR SPLITS DEEP ON EACH VARIABLE AND THE DEPTH IS THE WHOLE PRICE: `a` and `b` are each split into 0, 1, 2, 3 and 4+, twenty-five leaves, and every leaf off the two axes is one `no_confusion` on a numeral against 9. THE ENTRY CITES NO SPLIT ENTRY AND ASSUMES NO INERTNESS: the fact that 3 is inert is not a hypothesis here, it is what the enumeration finds, which is why the count is a result and not a citation. WHAT THIS DOES NOT SAY: it says nothing about which primes split - `gaussian_split_unit_*` and `gaussian_split_factor_*` are the table's rows for that, and this entry is the r = 3 column of the table rather than the law behind it. In `Z[i]` the count is 2*2 = 4: the same two axes with their signs. Measured on 2808cd15: 389 kernel steps, 62 aux vars, 48 steps.
+state: closed steps=389 aux_vars=62
+script 1
+goal: forall a. forall b. (a*a + b*b = 9) -> ((a = 3 /\ b = 0) \/ ((a = 0 /\ b = 3)))
+steps:
+  intros
+  split a
+  split b
+  no_confusion
+  split b
+  no_confusion
+  split b
+  no_confusion
+  split b
+  right
+  and_intro
+  identity
+  identity
+  no_confusion
+  split a
+  split b
+  no_confusion
+  split b
+  no_confusion
+  split b
+  no_confusion
+  split b
+  no_confusion
+  no_confusion
+  split a
+  split b
+  no_confusion
+  split b
+  no_confusion
+  split b
+  no_confusion
+  split b
+  no_confusion
+  no_confusion
+  split a
+  split b
+  left
+  and_intro
+  identity
+  identity
+  split b
+  no_confusion
+  split b
+  no_confusion
+  split b
+  no_confusion
+  no_confusion
+  no_confusion
+
+=== circle_radius_five
+source: the points of the circle of radius five over the naturals: `a*a + b*b = 25` has exactly (5,0), (3,4), (4,3) and (0,5), which is the split prime 5 = 1 + 2*2 read as an enumeration. The two off-axis points are the factor `2 + i` of norm 5 and its conjugate, each carrying the radius 5, and 3*3 + 4*4 = 25 is that factor squared in norm: `gaussian_norm_multiplicative` at (1,2) twice, which this entry does not cite because the enumeration is cheaper than the theory. SIX SPLITS ON EACH VARIABLE, forty-nine leaves, and four of them are points: `identity` closes the four and `no_confusion` the other forty-five. WHAT THIS DOES NOT SAY: nothing about r = 25, and that is a wall rather than an omission - the same tree at 625 does not close, because the numeral is past the kernel's 512-step head reduction and the step that reduces `25*25 + b*b` refuses with "the head reduction nests deeper than 512 steps". So the count 20 that the divisor formula gives for 625 is not proved in this tree, and the step it is missing is a bound lemma - `a*a + b*b = N*N` forces `a <= N` - which would keep the numerals under 512. In `Z[i]` the count here is 2*2 + 4*2 = 12: the two axes carry two points each and the two interior points carry four.
+state: closed steps=892 aux_vars=128
+script 1
+goal: forall a. forall b. (a*a + b*b = 25) -> ((a = 5 /\ b = 0) \/ ((a = 3 /\ b = 4) \/ ((a = 4 /\ b = 3) \/ ((a = 0 /\ b = 5)))))
+steps:
+  intros
+  split a
+  split b
+  no_confusion
+  split b
+  no_confusion
+  split b
+  no_confusion
+  split b
+  no_confusion
+  split b
+  no_confusion
+  split b
+  right
+  right
+  right
+  and_intro
+  identity
+  identity
+  no_confusion
+  split a
+  split b
+  no_confusion
+  split b
+  no_confusion
+  split b
+  no_confusion
+  split b
+  no_confusion
+  split b
+  no_confusion
+  split b
+  no_confusion
+  no_confusion
+  split a
+  split b
+  no_confusion
+  split b
+  no_confusion
+  split b
+  no_confusion
+  split b
+  no_confusion
+  split b
+  no_confusion
+  split b
+  no_confusion
+  no_confusion
+  split a
+  split b
+  no_confusion
+  split b
+  no_confusion
+  split b
+  no_confusion
+  split b
+  no_confusion
+  split b
+  right
+  left
+  and_intro
+  identity
+  identity
+  split b
+  no_confusion
+  no_confusion
+  split a
+  split b
+  no_confusion
+  split b
+  no_confusion
+  split b
+  no_confusion
+  split b
+  right
+  right
+  left
+  and_intro
+  identity
+  identity
+  split b
+  no_confusion
+  split b
+  no_confusion
+  no_confusion
+  split a
+  split b
+  left
+  and_intro
+  identity
+  identity
+  split b
+  no_confusion
+  split b
+  no_confusion
+  split b
+  no_confusion
+  split b
+  no_confusion
+  split b
+  no_confusion
+  no_confusion
+  no_confusion
+=== circle_gap_norm
+source: the gap equation behind the circle: if the two coordinates are written as a base plus a gap, `p + k` and `r + j`, and the sum of their squares is the radius squared, then the two gaps are themselves a point of that circle - `k*k + j*j = n`. THE WORK IS ONE CANCELLATION AND NOT TWO SQUARES EXPANDED: two `have` by `identity` put each side of the hypothesis into `(common) + (the gap part)` and `(common)` shape, one `rewrite_in` each spends them, and the whole of the algebra is `cancel_common_summand_right` at the common summand. The two identities are the reason it is cheap: `(p+k)^2 + p^2` and `2*p*(p+k)` are the same polynomial up to the common `2*(p*p) + 2*(p*k)`, and the surface can say that with `identity` because it is an identity and not a hypothesis. WHAT THIS DOES NOT SAY: nothing about which of the two coordinates is larger, and nothing about the radius - `n` is free, so the same entry serves every radius and the radius is the caller's. It is the step that lets a signed statement reach the quadrant: a caller who has split each coordinate on its order substitutes the gap and is left with this premise.
+state: closed steps=40 aux_vars=5
+script 1
+goal: forall n. forall p. forall k. forall r. forall j. (p*p + (p+k)*(p+k) + r*r + (r+j)*(r+j) = n + 2*(p*(p+k)) + 2*(r*(r+j))) -> (k*k + j*j = n)
+steps:
+  intros
+  have i1 : (p*p + (p+k)*(p+k) + r*r + (r+j)*(r+j) = (k*k + j*j) + (2*(p*p) + 2*(p*k) + 2*(r*r) + 2*(r*j)))
+    identity
+  rewrite_in p*p + (p+k)*(p+k) + r*r + (r+j)*(r+j) = (k*k + j*j) + (2*(p*p) + 2*(p*k) + 2*(r*r) + 2*(r*j))
+  have i2 : (n + 2*(p*(p+k)) + 2*(r*(r+j)) = n + (2*(p*p) + 2*(p*k) + 2*(r*r) + 2*(r*j)))
+    identity
+  rewrite_in n + 2*(p*(p+k)) + 2*(r*(r+j)) = n + (2*(p*p) + 2*(p*k) + 2*(r*r) + 2*(r*j))
+  cite cancel_common_summand_right
+  all_elim (k*k + j*j)
+  all_elim (2*(p*p) + 2*(p*k) + 2*(r*r) + 2*(r*j))
+  all_elim n
+  imp_elim
+=== circle_ring_one
+source: the points of the circle of radius one in the ring, which is the count the quadrant entry cannot state: `(p - q)^2 + (u - v)^2 = 1` has exactly four solutions, and they are written as four difference equations - `p = q + 1`, `q = p + 1`, `u = v + 1`, `v = u + 1` - because the surface has no minus sign and a signed coordinate is a difference of two naturals. THE STATEMENT IS NOT ABOUT THE PAIR (p,q): every pair with `p = q + 1` represents the same integer, so the entry counts the integers and not the spellings, which is why it is a disjunction over differences rather than over pairs. THE PROOF IS FOUR SIGN CASES AND NOT A TREE OVER THE RING: `le_total` splits each coordinate on which side is larger, `subst` writes the larger as the smaller plus a gap, `circle_gap_norm` says the two gaps are a point of the same circle, and `circle_radius_one` then enumerates the gaps. WHAT THE TWO SUBSTITUTIONS COST: `subst` moves the goal only, so the hypothesis is carried across by `rewrite_in` at each occurrence - three per variable, because `q` occurs twice in `q*q` and once in `2*(p*q)` - and the hypothesis is first re-stated by a `have ... assumption` so the rewrite lands on a copy rather than on the frame's original. WHAT THIS DOES NOT SAY: it says nothing about a circle of any other radius, and the arithmetic that reads `4` off the four disjuncts is a reader's count and not a step. Measured on 2808cd15: 834 kernel steps, 4 aux vars, 217 steps.
+state: closed steps=834 aux_vars=4
+script 1
+goal: forall p. forall q. forall u. forall v. (p*p + q*q + u*u + v*v = 1 + 2*(p*q) + 2*(u*v)) -> ((p = q + 1 /\ u = v) \/ ((q = p + 1 /\ u = v) \/ ((p = q /\ u = v + 1) \/ ((p = q /\ v = u + 1)))))
+steps:
+  intros
+  cite le_total
+  all_elim p
+  all_elim q
+  or_elim
+  obtain k
+  subst q = p + k
+  symmetry (p + k = q)
+  cite le_total
+  all_elim u
+  all_elim v
+  or_elim
+  obtain j
+  subst v = u + j
+  symmetry (u + j = v)
+  have hH : (p*p + q*q + u*u + v*v = 1 + 2*(p*q) + 2*(u*v))
+    assumption
+  rewrite_in q = p + k
+  rewrite_in q = p + k
+  rewrite_in q = p + k
+  rewrite_in v = u + j
+  rewrite_in v = u + j
+  rewrite_in v = u + j
+  have hd : (k*k + j*j = 1)
+    cite circle_gap_norm
+    all_elim 1
+    all_elim p
+    all_elim k
+    all_elim u
+    all_elim j
+    imp_elim
+  have hd2 : (((k = 1 /\ j = 0) \/ ((k = 0 /\ j = 1))))
+    cite circle_radius_one
+    all_elim k
+    all_elim j
+    imp_elim
+  or_elim
+  and_left
+  and_right
+  right
+  left
+  and_intro
+  rewrite k = 1
+  identity
+  rewrite j = 0
+  identity
+  and_left
+  and_right
+  right
+  right
+  right
+  and_intro
+  rewrite k = 0
+  identity
+  rewrite j = 1
+  identity
+  obtain j
+  subst u = v + j
+  symmetry (v + j = u)
+  have hH : (p*p + q*q + u*u + v*v = 1 + 2*(p*q) + 2*(u*v))
+    assumption
+  rewrite_in q = p + k
+  rewrite_in q = p + k
+  rewrite_in q = p + k
+  rewrite_in u = v + j
+  rewrite_in u = v + j
+  rewrite_in u = v + j
+  have c1 : (((p*p + (p+k)*(p+k)) + (v+j)*(v+j)) + v*v = ((p*p + (p+k)*(p+k)) + v*v) + (v+j)*(v+j))
+    identity
+  rewrite_in ((p*p + (p+k)*(p+k)) + (v+j)*(v+j)) + v*v = ((p*p + (p+k)*(p+k)) + v*v) + (v+j)*(v+j)
+  have c2 : (2*((v+j)*v) = 2*(v*(v+j)))
+    identity
+  rewrite_in 2*((v+j)*v) = 2*(v*(v+j))
+  have hd : (k*k + j*j = 1)
+    cite circle_gap_norm
+    all_elim 1
+    all_elim p
+    all_elim k
+    all_elim v
+    all_elim j
+    imp_elim
+  have hd2 : (((k = 1 /\ j = 0) \/ ((k = 0 /\ j = 1))))
+    cite circle_radius_one
+    all_elim k
+    all_elim j
+    imp_elim
+  or_elim
+  and_left
+  and_right
+  right
+  left
+  and_intro
+  rewrite k = 1
+  identity
+  rewrite j = 0
+  identity
+  and_left
+  and_right
+  right
+  right
+  left
+  and_intro
+  rewrite k = 0
+  identity
+  rewrite j = 1
+  identity
+  obtain k
+  subst p = q + k
+  symmetry (q + k = p)
+  cite le_total
+  all_elim u
+  all_elim v
+  or_elim
+  obtain j
+  subst v = u + j
+  symmetry (u + j = v)
+  have hH : (p*p + q*q + u*u + v*v = 1 + 2*(p*q) + 2*(u*v))
+    assumption
+  rewrite_in p = q + k
+  rewrite_in p = q + k
+  rewrite_in p = q + k
+  rewrite_in v = u + j
+  rewrite_in v = u + j
+  rewrite_in v = u + j
+  have c1 : ((q+k)*(q+k) + q*q = q*q + (q+k)*(q+k))
+    identity
+  rewrite_in (q+k)*(q+k) + q*q = q*q + (q+k)*(q+k)
+  have c2 : (2*((q+k)*q) = 2*(q*(q+k)))
+    identity
+  rewrite_in 2*((q+k)*q) = 2*(q*(q+k))
+  have hd : (k*k + j*j = 1)
+    cite circle_gap_norm
+    all_elim 1
+    all_elim q
+    all_elim k
+    all_elim u
+    all_elim j
+    imp_elim
+  have hd2 : (((k = 1 /\ j = 0) \/ ((k = 0 /\ j = 1))))
+    cite circle_radius_one
+    all_elim k
+    all_elim j
+    imp_elim
+  or_elim
+  and_left
+  and_right
+  left
+  and_intro
+  rewrite k = 1
+  identity
+  rewrite j = 0
+  identity
+  and_left
+  and_right
+  right
+  right
+  right
+  and_intro
+  rewrite k = 0
+  identity
+  rewrite j = 1
+  identity
+  obtain j
+  subst u = v + j
+  symmetry (v + j = u)
+  have hH : (p*p + q*q + u*u + v*v = 1 + 2*(p*q) + 2*(u*v))
+    assumption
+  rewrite_in p = q + k
+  rewrite_in p = q + k
+  rewrite_in p = q + k
+  rewrite_in u = v + j
+  rewrite_in u = v + j
+  rewrite_in u = v + j
+  have c1 : ((q+k)*(q+k) + q*q = q*q + (q+k)*(q+k))
+    identity
+  rewrite_in (q+k)*(q+k) + q*q = q*q + (q+k)*(q+k)
+  have c2 : (2*((q+k)*q) = 2*(q*(q+k)))
+    identity
+  rewrite_in 2*((q+k)*q) = 2*(q*(q+k))
+  have c3 : (((q*q + (q+k)*(q+k)) + (v+j)*(v+j)) + v*v = ((q*q + (q+k)*(q+k)) + v*v) + (v+j)*(v+j))
+    identity
+  rewrite_in ((q*q + (q+k)*(q+k)) + (v+j)*(v+j)) + v*v = ((q*q + (q+k)*(q+k)) + v*v) + (v+j)*(v+j)
+  have c4 : (2*((v+j)*v) = 2*(v*(v+j)))
+    identity
+  rewrite_in 2*((v+j)*v) = 2*(v*(v+j))
+  have hd : (k*k + j*j = 1)
+    cite circle_gap_norm
+    all_elim 1
+    all_elim q
+    all_elim k
+    all_elim v
+    all_elim j
+    imp_elim
+  have hd2 : (((k = 1 /\ j = 0) \/ ((k = 0 /\ j = 1))))
+    cite circle_radius_one
+    all_elim k
+    all_elim j
+    imp_elim
+  or_elim
+  and_left
+  and_right
+  left
+  and_intro
+  rewrite k = 1
+  identity
+  rewrite j = 0
+  identity
+  and_left
+  and_right
+  right
+  right
+  left
+  and_intro
+  rewrite k = 0
+  identity
+  rewrite j = 1
+  identity
+
+=== circle_ring_three
+source: the points of the circle of radius three in the ring: `(p - q)^2 + (u - v)^2 = 9` has exactly four solutions, the two axes with their signs, and the entry states them as four difference equations because a signed coordinate is a difference here. It is `circle_ring_one` at 9: the four sign cases, the gap lemma at `n = 9`, and `circle_radius_three` for the gaps, and the four disjuncts are the two axes and their two directions. THE INERTNESS OF 3 IS STILL NOT A HYPOTHESIS: the enumeration `circle_radius_three` is what says the gaps are (3,0) or (0,3), so the entry spends the fact that 3 does not split rather than assuming it. WHAT THIS DOES NOT SAY: nothing about which primes split - the split table's rows are the `gaussian_split_*` entries - and nothing about the count in any ring with a unit other than 1 and -1. Measured on 2808cd15: 834 kernel steps, 4 aux vars, 217 steps.
+state: closed steps=834 aux_vars=4
+script 1
+goal: forall p. forall q. forall u. forall v. (p*p + q*q + u*u + v*v = 9 + 2*(p*q) + 2*(u*v)) -> ((p = q + 3 /\ u = v) \/ ((q = p + 3 /\ u = v) \/ ((p = q /\ u = v + 3) \/ ((p = q /\ v = u + 3)))))
+steps:
+  intros
+  cite le_total
+  all_elim p
+  all_elim q
+  or_elim
+  obtain k
+  subst q = p + k
+  symmetry (p + k = q)
+  cite le_total
+  all_elim u
+  all_elim v
+  or_elim
+  obtain j
+  subst v = u + j
+  symmetry (u + j = v)
+  have hH : (p*p + q*q + u*u + v*v = 9 + 2*(p*q) + 2*(u*v))
+    assumption
+  rewrite_in q = p + k
+  rewrite_in q = p + k
+  rewrite_in q = p + k
+  rewrite_in v = u + j
+  rewrite_in v = u + j
+  rewrite_in v = u + j
+  have hd : (k*k + j*j = 9)
+    cite circle_gap_norm
+    all_elim 9
+    all_elim p
+    all_elim k
+    all_elim u
+    all_elim j
+    imp_elim
+  have hd2 : (((k = 3 /\ j = 0) \/ ((k = 0 /\ j = 3))))
+    cite circle_radius_three
+    all_elim k
+    all_elim j
+    imp_elim
+  or_elim
+  and_left
+  and_right
+  right
+  left
+  and_intro
+  rewrite k = 3
+  identity
+  rewrite j = 0
+  identity
+  and_left
+  and_right
+  right
+  right
+  right
+  and_intro
+  rewrite k = 0
+  identity
+  rewrite j = 3
+  identity
+  obtain j
+  subst u = v + j
+  symmetry (v + j = u)
+  have hH : (p*p + q*q + u*u + v*v = 9 + 2*(p*q) + 2*(u*v))
+    assumption
+  rewrite_in q = p + k
+  rewrite_in q = p + k
+  rewrite_in q = p + k
+  rewrite_in u = v + j
+  rewrite_in u = v + j
+  rewrite_in u = v + j
+  have c1 : (((p*p + (p+k)*(p+k)) + (v+j)*(v+j)) + v*v = ((p*p + (p+k)*(p+k)) + v*v) + (v+j)*(v+j))
+    identity
+  rewrite_in ((p*p + (p+k)*(p+k)) + (v+j)*(v+j)) + v*v = ((p*p + (p+k)*(p+k)) + v*v) + (v+j)*(v+j)
+  have c2 : (2*((v+j)*v) = 2*(v*(v+j)))
+    identity
+  rewrite_in 2*((v+j)*v) = 2*(v*(v+j))
+  have hd : (k*k + j*j = 9)
+    cite circle_gap_norm
+    all_elim 9
+    all_elim p
+    all_elim k
+    all_elim v
+    all_elim j
+    imp_elim
+  have hd2 : (((k = 3 /\ j = 0) \/ ((k = 0 /\ j = 3))))
+    cite circle_radius_three
+    all_elim k
+    all_elim j
+    imp_elim
+  or_elim
+  and_left
+  and_right
+  right
+  left
+  and_intro
+  rewrite k = 3
+  identity
+  rewrite j = 0
+  identity
+  and_left
+  and_right
+  right
+  right
+  left
+  and_intro
+  rewrite k = 0
+  identity
+  rewrite j = 3
+  identity
+  obtain k
+  subst p = q + k
+  symmetry (q + k = p)
+  cite le_total
+  all_elim u
+  all_elim v
+  or_elim
+  obtain j
+  subst v = u + j
+  symmetry (u + j = v)
+  have hH : (p*p + q*q + u*u + v*v = 9 + 2*(p*q) + 2*(u*v))
+    assumption
+  rewrite_in p = q + k
+  rewrite_in p = q + k
+  rewrite_in p = q + k
+  rewrite_in v = u + j
+  rewrite_in v = u + j
+  rewrite_in v = u + j
+  have c1 : ((q+k)*(q+k) + q*q = q*q + (q+k)*(q+k))
+    identity
+  rewrite_in (q+k)*(q+k) + q*q = q*q + (q+k)*(q+k)
+  have c2 : (2*((q+k)*q) = 2*(q*(q+k)))
+    identity
+  rewrite_in 2*((q+k)*q) = 2*(q*(q+k))
+  have hd : (k*k + j*j = 9)
+    cite circle_gap_norm
+    all_elim 9
+    all_elim q
+    all_elim k
+    all_elim u
+    all_elim j
+    imp_elim
+  have hd2 : (((k = 3 /\ j = 0) \/ ((k = 0 /\ j = 3))))
+    cite circle_radius_three
+    all_elim k
+    all_elim j
+    imp_elim
+  or_elim
+  and_left
+  and_right
+  left
+  and_intro
+  rewrite k = 3
+  identity
+  rewrite j = 0
+  identity
+  and_left
+  and_right
+  right
+  right
+  right
+  and_intro
+  rewrite k = 0
+  identity
+  rewrite j = 3
+  identity
+  obtain j
+  subst u = v + j
+  symmetry (v + j = u)
+  have hH : (p*p + q*q + u*u + v*v = 9 + 2*(p*q) + 2*(u*v))
+    assumption
+  rewrite_in p = q + k
+  rewrite_in p = q + k
+  rewrite_in p = q + k
+  rewrite_in u = v + j
+  rewrite_in u = v + j
+  rewrite_in u = v + j
+  have c1 : ((q+k)*(q+k) + q*q = q*q + (q+k)*(q+k))
+    identity
+  rewrite_in (q+k)*(q+k) + q*q = q*q + (q+k)*(q+k)
+  have c2 : (2*((q+k)*q) = 2*(q*(q+k)))
+    identity
+  rewrite_in 2*((q+k)*q) = 2*(q*(q+k))
+  have c3 : (((q*q + (q+k)*(q+k)) + (v+j)*(v+j)) + v*v = ((q*q + (q+k)*(q+k)) + v*v) + (v+j)*(v+j))
+    identity
+  rewrite_in ((q*q + (q+k)*(q+k)) + (v+j)*(v+j)) + v*v = ((q*q + (q+k)*(q+k)) + v*v) + (v+j)*(v+j)
+  have c4 : (2*((v+j)*v) = 2*(v*(v+j)))
+    identity
+  rewrite_in 2*((v+j)*v) = 2*(v*(v+j))
+  have hd : (k*k + j*j = 9)
+    cite circle_gap_norm
+    all_elim 9
+    all_elim q
+    all_elim k
+    all_elim v
+    all_elim j
+    imp_elim
+  have hd2 : (((k = 3 /\ j = 0) \/ ((k = 0 /\ j = 3))))
+    cite circle_radius_three
+    all_elim k
+    all_elim j
+    imp_elim
+  or_elim
+  and_left
+  and_right
+  left
+  and_intro
+  rewrite k = 3
+  identity
+  rewrite j = 0
+  identity
+  and_left
+  and_right
+  right
+  right
+  left
+  and_intro
+  rewrite k = 0
+  identity
+  rewrite j = 3
+  identity
+
+=== circle_ring_five
+source: the points of the circle of radius five in the ring, and this is the entry where the count is twelve: `(p - q)^2 + (u - v)^2 = 25` has four points in the quadrant - the two axes and (3,4), (4,3) - and each interior point carries four sign variants while each axis point carries two, so the ring has 2*2 + 4*2 = 12. THE DISJUNCTION IS THE COUNT: twelve difference equations, four from each interior point and two from each axis point, and the four sign cases each contribute the ones their own orientation can produce - case `q = p + k, v = u + j` reaches `q = p + 5`, `q = p + 3` with `v = u + 4`, `q = p + 4` with `v = u + 3` and `p = q` with `v = u + 5`, and the other three cases reach the rest. THE FIVE IS THE SPLIT PRIME AND THE ENTRY DOES NOT CITE IT: `gaussian_split_factor_5` states `2*2 + 1*1 = 5`, the factor of the radius, and the points here are the radius 25's; the step between them is the norm's multiplicativity and the enumeration is cheaper. WHAT THIS DOES NOT SAY: nothing about r = 25 - the quadrant entry at 625 refuses at the kernel's head-reduction limit and this one inherits that wall, so the ring count 20 that the divisor formula gives for 625 is not proved in this tree. Measured on 2808cd15: 1262 kernel steps, 4 aux vars, 365 steps.
+state: closed steps=1262 aux_vars=4
+script 1
+goal: forall p. forall q. forall u. forall v. (p*p + q*q + u*u + v*v = 25 + 2*(p*q) + 2*(u*v)) -> ((p = q + 5 /\ u = v) \/ ((q = p + 5 /\ u = v) \/ ((p = q + 3 /\ u = v + 4) \/ ((p = q + 3 /\ v = u + 4) \/ ((q = p + 3 /\ u = v + 4) \/ ((q = p + 3 /\ v = u + 4) \/ ((p = q + 4 /\ u = v + 3) \/ ((p = q + 4 /\ v = u + 3) \/ ((q = p + 4 /\ u = v + 3) \/ ((q = p + 4 /\ v = u + 3) \/ ((p = q /\ u = v + 5) \/ ((p = q /\ v = u + 5)))))))))))))
+steps:
+  intros
+  cite le_total
+  all_elim p
+  all_elim q
+  or_elim
+  obtain k
+  subst q = p + k
+  symmetry (p + k = q)
+  cite le_total
+  all_elim u
+  all_elim v
+  or_elim
+  obtain j
+  subst v = u + j
+  symmetry (u + j = v)
+  have hH : (p*p + q*q + u*u + v*v = 25 + 2*(p*q) + 2*(u*v))
+    assumption
+  rewrite_in q = p + k
+  rewrite_in q = p + k
+  rewrite_in q = p + k
+  rewrite_in v = u + j
+  rewrite_in v = u + j
+  rewrite_in v = u + j
+  have hd : (k*k + j*j = 25)
+    cite circle_gap_norm
+    all_elim 25
+    all_elim p
+    all_elim k
+    all_elim u
+    all_elim j
+    imp_elim
+  have hd2 : (((k = 5 /\ j = 0) \/ ((k = 3 /\ j = 4) \/ ((k = 4 /\ j = 3) \/ ((k = 0 /\ j = 5))))))
+    cite circle_radius_five
+    all_elim k
+    all_elim j
+    imp_elim
+  or_elim
+  and_left
+  and_right
+  right
+  left
+  and_intro
+  rewrite k = 5
+  identity
+  rewrite j = 0
+  identity
+  or_elim
+  and_left
+  and_right
+  right
+  right
+  right
+  right
+  right
+  left
+  and_intro
+  rewrite k = 3
+  identity
+  rewrite j = 4
+  identity
+  or_elim
+  and_left
+  and_right
+  right
+  right
+  right
+  right
+  right
+  right
+  right
+  right
+  right
+  left
+  and_intro
+  rewrite k = 4
+  identity
+  rewrite j = 3
+  identity
+  and_left
+  and_right
+  right
+  right
+  right
+  right
+  right
+  right
+  right
+  right
+  right
+  right
+  right
+  and_intro
+  rewrite k = 0
+  identity
+  rewrite j = 5
+  identity
+  obtain j
+  subst u = v + j
+  symmetry (v + j = u)
+  have hH : (p*p + q*q + u*u + v*v = 25 + 2*(p*q) + 2*(u*v))
+    assumption
+  rewrite_in q = p + k
+  rewrite_in q = p + k
+  rewrite_in q = p + k
+  rewrite_in u = v + j
+  rewrite_in u = v + j
+  rewrite_in u = v + j
+  have c1 : (((p*p + (p+k)*(p+k)) + (v+j)*(v+j)) + v*v = ((p*p + (p+k)*(p+k)) + v*v) + (v+j)*(v+j))
+    identity
+  rewrite_in ((p*p + (p+k)*(p+k)) + (v+j)*(v+j)) + v*v = ((p*p + (p+k)*(p+k)) + v*v) + (v+j)*(v+j)
+  have c2 : (2*((v+j)*v) = 2*(v*(v+j)))
+    identity
+  rewrite_in 2*((v+j)*v) = 2*(v*(v+j))
+  have hd : (k*k + j*j = 25)
+    cite circle_gap_norm
+    all_elim 25
+    all_elim p
+    all_elim k
+    all_elim v
+    all_elim j
+    imp_elim
+  have hd2 : (((k = 5 /\ j = 0) \/ ((k = 3 /\ j = 4) \/ ((k = 4 /\ j = 3) \/ ((k = 0 /\ j = 5))))))
+    cite circle_radius_five
+    all_elim k
+    all_elim j
+    imp_elim
+  or_elim
+  and_left
+  and_right
+  right
+  left
+  and_intro
+  rewrite k = 5
+  identity
+  rewrite j = 0
+  identity
+  or_elim
+  and_left
+  and_right
+  right
+  right
+  right
+  right
+  left
+  and_intro
+  rewrite k = 3
+  identity
+  rewrite j = 4
+  identity
+  or_elim
+  and_left
+  and_right
+  right
+  right
+  right
+  right
+  right
+  right
+  right
+  right
+  left
+  and_intro
+  rewrite k = 4
+  identity
+  rewrite j = 3
+  identity
+  and_left
+  and_right
+  right
+  right
+  right
+  right
+  right
+  right
+  right
+  right
+  right
+  right
+  left
+  and_intro
+  rewrite k = 0
+  identity
+  rewrite j = 5
+  identity
+  obtain k
+  subst p = q + k
+  symmetry (q + k = p)
+  cite le_total
+  all_elim u
+  all_elim v
+  or_elim
+  obtain j
+  subst v = u + j
+  symmetry (u + j = v)
+  have hH : (p*p + q*q + u*u + v*v = 25 + 2*(p*q) + 2*(u*v))
+    assumption
+  rewrite_in p = q + k
+  rewrite_in p = q + k
+  rewrite_in p = q + k
+  rewrite_in v = u + j
+  rewrite_in v = u + j
+  rewrite_in v = u + j
+  have c1 : ((q+k)*(q+k) + q*q = q*q + (q+k)*(q+k))
+    identity
+  rewrite_in (q+k)*(q+k) + q*q = q*q + (q+k)*(q+k)
+  have c2 : (2*((q+k)*q) = 2*(q*(q+k)))
+    identity
+  rewrite_in 2*((q+k)*q) = 2*(q*(q+k))
+  have hd : (k*k + j*j = 25)
+    cite circle_gap_norm
+    all_elim 25
+    all_elim q
+    all_elim k
+    all_elim u
+    all_elim j
+    imp_elim
+  have hd2 : (((k = 5 /\ j = 0) \/ ((k = 3 /\ j = 4) \/ ((k = 4 /\ j = 3) \/ ((k = 0 /\ j = 5))))))
+    cite circle_radius_five
+    all_elim k
+    all_elim j
+    imp_elim
+  or_elim
+  and_left
+  and_right
+  left
+  and_intro
+  rewrite k = 5
+  identity
+  rewrite j = 0
+  identity
+  or_elim
+  and_left
+  and_right
+  right
+  right
+  right
+  left
+  and_intro
+  rewrite k = 3
+  identity
+  rewrite j = 4
+  identity
+  or_elim
+  and_left
+  and_right
+  right
+  right
+  right
+  right
+  right
+  right
+  right
+  left
+  and_intro
+  rewrite k = 4
+  identity
+  rewrite j = 3
+  identity
+  and_left
+  and_right
+  right
+  right
+  right
+  right
+  right
+  right
+  right
+  right
+  right
+  right
+  right
+  and_intro
+  rewrite k = 0
+  identity
+  rewrite j = 5
+  identity
+  obtain j
+  subst u = v + j
+  symmetry (v + j = u)
+  have hH : (p*p + q*q + u*u + v*v = 25 + 2*(p*q) + 2*(u*v))
+    assumption
+  rewrite_in p = q + k
+  rewrite_in p = q + k
+  rewrite_in p = q + k
+  rewrite_in u = v + j
+  rewrite_in u = v + j
+  rewrite_in u = v + j
+  have c1 : ((q+k)*(q+k) + q*q = q*q + (q+k)*(q+k))
+    identity
+  rewrite_in (q+k)*(q+k) + q*q = q*q + (q+k)*(q+k)
+  have c2 : (2*((q+k)*q) = 2*(q*(q+k)))
+    identity
+  rewrite_in 2*((q+k)*q) = 2*(q*(q+k))
+  have c3 : (((q*q + (q+k)*(q+k)) + (v+j)*(v+j)) + v*v = ((q*q + (q+k)*(q+k)) + v*v) + (v+j)*(v+j))
+    identity
+  rewrite_in ((q*q + (q+k)*(q+k)) + (v+j)*(v+j)) + v*v = ((q*q + (q+k)*(q+k)) + v*v) + (v+j)*(v+j)
+  have c4 : (2*((v+j)*v) = 2*(v*(v+j)))
+    identity
+  rewrite_in 2*((v+j)*v) = 2*(v*(v+j))
+  have hd : (k*k + j*j = 25)
+    cite circle_gap_norm
+    all_elim 25
+    all_elim q
+    all_elim k
+    all_elim v
+    all_elim j
+    imp_elim
+  have hd2 : (((k = 5 /\ j = 0) \/ ((k = 3 /\ j = 4) \/ ((k = 4 /\ j = 3) \/ ((k = 0 /\ j = 5))))))
+    cite circle_radius_five
+    all_elim k
+    all_elim j
+    imp_elim
+  or_elim
+  and_left
+  and_right
+  left
+  and_intro
+  rewrite k = 5
+  identity
+  rewrite j = 0
+  identity
+  or_elim
+  and_left
+  and_right
+  right
+  right
+  left
+  and_intro
+  rewrite k = 3
+  identity
+  rewrite j = 4
+  identity
+  or_elim
+  and_left
+  and_right
+  right
+  right
+  right
+  right
+  right
+  right
+  left
+  and_intro
+  rewrite k = 4
+  identity
+  rewrite j = 3
+  identity
+  and_left
+  and_right
+  right
+  right
+  right
+  right
+  right
+  right
+  right
+  right
+  right
+  right
+  left
+  and_intro
+  rewrite k = 0
+  identity
+  rewrite j = 5
   identity
