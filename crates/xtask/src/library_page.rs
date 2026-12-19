@@ -127,6 +127,7 @@ const AREAS: &[(&str, &[&str])] = &[
             "sum_zero_",
             "three_candidates_",
             "bound_assumed_",
+            "nat_trichotomy",
             "five_translates_",
             "rectangular_cover_",
             "four_norm_",
