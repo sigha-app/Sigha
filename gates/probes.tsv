@@ -526,3 +526,5 @@ dvd_trans	script	dvd_trans	56	closed		divisibility is transitive
 least_step2	script	least_step2	155	closed		the least divisor above two steps down: a divisor of the number below the bound gives a smaller one
 prime_of_least	script	prime_of_least	340	closed		the least divisor above two is prime
 bezout_nat	script	bezout_nat	456	closed		a gcd of two positive numbers is a difference of multiples, the Bezout identity without subtraction
+eisenstein_norm_at_quotient	script	eisenstein_norm_at_quotient	297	closed		the norm of a quotient in the ring, bounded by three times it against the square of the divisor
+eisenstein_norm_multiplicative_at_conjugate	script	eisenstein_norm_multiplicative_at_conjugate	9	closed		the norm is multiplicative at the conjugate, the shape a division needs and the ring multiplication does not give
