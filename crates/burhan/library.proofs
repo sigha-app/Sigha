@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 480 entries.
+# 482 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -11890,3 +11890,89 @@ steps:
   rewrite_in p = 2 + k
   reduce
   no_confusion
+
+
+=== prime_divisor
+state: closed steps=135 aux_vars=1
+script 1
+goal: forall n. Le(2, n) -> (exists p. (PrimeNat(p) /\ Dvd(p, n)))
+steps:
+  intro n
+  intro h2
+  cite search
+  all_elim (forall j. forall n. Le(2, n) -> ((exists c. (Le(2, c) /\ Le(c, j) /\ Dvd(c, n) /\ (forall g. (Le(2, g) /\ Le(S(g), c)) -> (Dvd(g, n) -> False)))) \/ (forall d. (Le(2, d) /\ Le(d, j)) -> (Dvd(d, n) -> False)))) n
+  all_elim (forall n_0. Le(2, n_0) -> ((exists c. (Le(2, c) /\ Le(c, n) /\ Dvd(c, n_0) /\ (forall g. (Le(2, g) /\ Le(S(g), c)) -> (Dvd(g, n_0) -> False)))) \/ (forall d. (Le(2, d) /\ Le(d, n)) -> (Dvd(d, n_0) -> False)))) n
+  have hor : ((exists c. (Le(2, c) /\ Le(c, n) /\ Dvd(c, n) /\ (forall g. (Le(2, g) /\ Le(S(g), c)) -> (Dvd(g, n) -> False)))) \/ (forall d. (Le(2, d) /\ Le(d, n)) -> (Dvd(d, n) -> False)))
+    imp_elim
+  or_elim
+  obtain c
+  and_left (Le(2, c) /\ Le(c, n) /\ Dvd(c, n) /\ (forall g. (Le(2, g) /\ Le(S(g), c)) -> (Dvd(g, n) -> False)))
+  and_right (Le(2, c) /\ Le(c, n) /\ Dvd(c, n) /\ (forall g. (Le(2, g) /\ Le(S(g), c)) -> (Dvd(g, n) -> False)))
+  have h2c : (Le(2, c))
+    assumption
+  and_left (Le(c, n) /\ Dvd(c, n) /\ (forall g. (Le(2, g) /\ Le(S(g), c)) -> (Dvd(g, n) -> False)))
+  and_right (Le(c, n) /\ Dvd(c, n) /\ (forall g. (Le(2, g) /\ Le(S(g), c)) -> (Dvd(g, n) -> False)))
+  have hcn : (Le(c, n))
+    assumption
+  and_left (Dvd(c, n) /\ (forall g. (Le(2, g) /\ Le(S(g), c)) -> (Dvd(g, n) -> False)))
+  and_right (Dvd(c, n) /\ (forall g. (Le(2, g) /\ Le(S(g), c)) -> (Dvd(g, n) -> False)))
+  have hdc : (Dvd(c, n))
+    assumption
+  have hmin : (forall g. (Le(2, g) /\ Le(S(g), c)) -> (Dvd(g, n) -> False))
+    assumption
+  exists c
+  and_intro
+  cite prime_of_least
+  all_elim (forall n. forall m. Le(2, m) -> Dvd(m, n) -> (forall g. (Le(2, g) /\ Le(S(g), m)) -> (Dvd(g, n) -> False)) -> PrimeNat(m)) n
+  all_elim (forall m. Le(2, m) -> Dvd(m, n) -> (forall g. (Le(2, g) /\ Le(S(g), m)) -> (Dvd(g, n) -> False)) -> PrimeNat(m)) c
+  have hL : (Le(2, c) -> (Dvd(c, n) -> ((forall g. (Le(2, g) /\ Le(S(g), c)) -> (Dvd(g, n) -> False)) -> PrimeNat(c))))
+    assumption
+  have hA : (Dvd(c, n) -> ((forall g. (Le(2, g) /\ Le(S(g), c)) -> (Dvd(g, n) -> False)) -> PrimeNat(c)))
+    imp_elim
+  have hB : ((forall g. (Le(2, g) /\ Le(S(g), c)) -> (Dvd(g, n) -> False)) -> PrimeNat(c))
+    imp_elim
+  imp_elim
+  assumption
+  cite le_refl
+  all_elim (forall a. exists k. a + k = a) n
+  have hln : (Le(n, n))
+    assumption
+  cite 17_mul_one
+  all_elim (forall n. n * 1 = n) n
+  have hdn : (Dvd(n, n))
+    exists 1
+    assumption
+  all_elim (forall d. (Le(2, d) /\ Le(d, n)) -> (Dvd(d, n) -> False)) n
+  have hpre : (Le(2, n) /\ Le(n, n))
+    and_intro
+    assumption
+    assumption
+  have harrow : ((Le(2, n) /\ Le(n, n)) -> (Dvd(n, n) -> False))
+    assumption
+  have hdnf : (Dvd(n, n) -> False)
+    imp_elim
+  have hfalse : (False)
+    imp_elim
+  false_elim
+
+=== pow_dvd_mono
+state: closed steps=96 aux_vars=3
+script 1
+goal: forall r. forall s. forall t. Le(s, t) -> Dvd(r^s, r^t)
+steps:
+  intro r
+  intro s
+  intro t
+  intro hle
+  obtain k
+  exists (r^k)
+  rewrite s + k = t
+  cite pow_add
+  all_elim (forall x. forall y. forall b. b ^ (x + y) = (b ^ x) * (b ^ y)) s
+  all_elim (forall y. forall b. b ^ (s + y) = (b ^ s) * (b ^ y)) k
+  all_elim (forall b. b ^ (s + k) = (b ^ s) * (b ^ k)) r
+  symmetry (s + k = t)
+  rewrite t = s + k
+  rewrite r ^ (s + k) = (r ^ s) * (r ^ k)
+  rewrite t = s + k
+  rfl
