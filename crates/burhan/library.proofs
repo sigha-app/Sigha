@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 482 entries.
+# 488 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -11976,3 +11976,58 @@ steps:
   rewrite r ^ (s + k) = (r ^ s) * (r ^ k)
   rewrite t = s + k
   rfl
+
+
+=== int_difference_composes
+source: two differences add by adding the positive parts and the negative parts: the statement a reader writes as (a-b) + (c-d) = (a+c) - (b+d). It is the composition of differences that makes the integers a ring rather than a set of pairs, and it is decided as one polynomial in a, b, c, d: the sign is a coefficient and not a node, so the two sides are the same four monomials with the same signs. WHAT THIS DOES NOT SAY: it says nothing about the natural-number subtraction the library already uses, which is truncated - a - b is 0 when b is larger - and this statement is false under that reading, because the right side would be cut at zero. The two are not built on each other and neither replaces the other.
+state: closed steps=5 aux_vars=4
+script 1
+goal: forall a. forall b. forall c. forall d. ((a - b) + (c - d) = (a + c) - (b + d))
+steps:
+  intros
+  identity
+
+=== int_difference_square
+source: the difference of two squares over the signed reading: (a-b)*(a+b) = a*a - b*b. It is the smallest statement that needs the sign to pass through a product, which is where a decision procedure that treated a difference as an opaque node would fail; here the sign is a coefficient and the product of the two factors expands to the same two monomials on both sides. WHAT THIS DOES NOT SAY: it does not give the factorization - it proves the product equals the difference, not that every difference of squares is such a product - and it says nothing about the truncated subtraction of the naturals.
+state: closed steps=3 aux_vars=2
+script 1
+goal: forall a. forall b. ((a - b)*(a + b) = a*a - b*b)
+steps:
+  intros
+  identity
+
+=== int_neg_add
+source: a sign distributes through a sum: -(a + b) = (-a) + (-b). The step that makes a difference a sum with a sign on each summand, which is the shape the rest of the integer entries are written in. WHAT THIS DOES NOT SAY: it is the sign over a sum and not over a product - that is `int_neg_mul` - and it does not introduce subtraction as a defined function, because the surface has no `sub` and the sign is a node of the term.
+state: closed steps=3 aux_vars=2
+script 1
+goal: forall a. forall b. (-(a + b) = (-a) + (-b))
+steps:
+  intros
+  identity
+
+=== int_neg_mul
+source: a sign passes through a product: (-a)*b = -(a*b). With `int_neg_add` this is what lets a signed product be read as a polynomial with signed coefficients, and it is the case a matcher on the tree shape would refuse: the two sides are a product of a sign and a sign over a product. WHAT THIS DOES NOT SAY: it is one sign, not two - the double sign (-a)*(-b) = a*b follows from this twice and is not stated here - and it says nothing about division, which the naturals do not have.
+state: closed steps=3 aux_vars=2
+script 1
+goal: forall a. forall b. ((-a)*b = -(a*b))
+steps:
+  intros
+  identity
+
+=== int_sub_self
+source: a number less itself is zero over the signed reading, which is the axiom the truncated reading does not have: there a - a is zero as well, but so is every a - b with b larger, and the two readings agree on this one statement and disagree on the rest. It is recorded because it is the smallest entry that pins the reading. WHAT THIS DOES NOT SAY: it does not say a - b = 0 implies a = b, which is false over the truncated reading and is not provable over the signed one without a cancellation the surface does not carry as a rule.
+state: closed steps=2 aux_vars=1
+script 1
+goal: forall a. (a - a = 0)
+steps:
+  intros
+  identity
+
+=== int_difference_nests
+source: a difference of differences is a difference: (a-b) - (c-d) = (a+d) - (b+c). It is the shape a proof reaches after two substitutions into `int_difference_composes`, and it is written out because the intermediate form a reader produces is not the form the decision procedure closes in one step. WHAT THIS DOES NOT SAY: it is not associativity of a subtraction function - the surface has no such function - and it does not state the corresponding rule for three nested differences, which is the same polynomial argument at more binders.
+state: closed steps=5 aux_vars=4
+script 1
+goal: forall a. forall b. forall c. forall d. ((a - b) - (c - d) = (a + d) - (b + c))
+steps:
+  intros
+  identity

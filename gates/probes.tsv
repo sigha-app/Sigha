@@ -563,3 +563,9 @@ dvd_sq_prime	script	dvd_sq_prime	289	closed		a divisor of p*p is one, p or p*p w
 prime_dvd_one	script	prime_dvd_one	71	closed		no prime divides one: p | 1 gives p + w = 1 and PrimeNat gives p = 2 + k, and the rewrite has to be given the orientation it spends
 prime_divisor	script	prime_divisor	135	closed		every n at least two has a prime divisor: the least divisor the search hands back is prime, and the no-divisor branch contradicts n dividing itself
 pow_dvd_mono	script	pow_dvd_mono	96	closed		a smaller power divides a larger one: if s + k = t then a^k is the cofactor, which is pow_add read backwards
+int_difference_composes	script	int_difference_composes	5	closed		two differences compose: (a-b) + (c-d) = (a+c) - (b+d)
+int_difference_square	script	int_difference_square	3	closed		the difference of two squares, over the signed reading
+int_neg_add	script	int_neg_add	3	closed		the sign distributes through a sum
+int_neg_mul	script	int_neg_mul	3	closed		a sign passes through a product
+int_sub_self	script	int_sub_self	2	closed		a number less itself is zero, over the signed reading
+int_difference_nests	script	int_difference_nests	5	closed		a difference of differences is a difference
