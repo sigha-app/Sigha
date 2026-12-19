@@ -302,3 +302,14 @@ four_norm_matrix	script	four_norm_matrix	17	closed		the diagonal form of the nor
 rectangular_cover_needs_infinitely_many	script	rectangular_cover_needs_infinitely_many	17	closed		the rectangular frame's constant: the box is 7/12 against the sharp 1/3, and the sharp one needs infinitely many axis-aligned pieces
 mul_succ_left	script	mul_succ_left	3	closed		S(q)*X = q*X + X, the successor on the left factor
 eisenstein_omega_cube	script	eisenstein_omega_cube	11	closed		the cube of omega in the triple basis, six coordinates of cyclic convolutions
+divmod_shift_identity	script	divmod_shift_identity	21	closed		the identity branch of the covering as a shift, both coordinates
+divmod_shift_neg_pair	script	divmod_shift_neg_pair	42	closed		the reflected coordinate with the quotient absorbing the unit
+divmod_shift_neg_single	script	divmod_shift_neg_single	28	closed		the reflected coordinate before the quotient is multiplied out
+divmod_shift_omega_squared	script	divmod_shift_omega_squared	53	closed		the rotated candidate, first coordinate only
+divmod_shift_omega	script	divmod_shift_omega	53	closed		the other rotation, with the counterexample to the per-coordinate split
+divmod_shift_second_identity	script	divmod_shift_second_identity	8	closed		the second coordinate on the identity branch
+divmod_shift_second_neg	script	divmod_shift_second_neg	42	closed		the second coordinate on the branches with v + n = M
+divmod_branch_omega_squared	script	divmod_branch_omega_squared	24	closed		the rotated branch as an existential over the pair, no norm
+divmod_branch_omega	script	divmod_branch_omega	26	closed		the other rotation over the pair, no norm
+eisenstein_conj_pair	script	eisenstein_conj_pair	9	closed		conjugation as a pair of signed pairs, no subtraction
+eisenstein_preimage	script	eisenstein_preimage	113	closed		the preimage: the product of two pairs reduced in both coordinates
