@@ -473,6 +473,41 @@ pub fn dvd(d: &Term, n: &Term) -> Prop {
     )
 }
 
+/// `Gcd(d, a, b)`: `d` is the greatest common divisor of `a` and `b`.
+///
+/// Three conjuncts and no quantifier over `d`: `d` divides both, and every `e`
+/// that divides both divides no more than `d`. The bound on `e` is written as the
+/// equation `e + w = d`, the same shape `Le` has, because this surface carries a
+/// comparison as a written witness rather than as a relation.
+///
+/// `d` is a parameter and not a binder inside the body so that a statement can
+/// name the divisor it is about: uniqueness (`Gcd(d, a, b)` and `Gcd(d', a, b)`
+/// give `d = d'`) and every theorem about a named gcd are statements about `d`,
+/// and an `exists` inside the definition would have to be opened again at each
+/// one. Existence is the theorem `gcd_exists`, stated as `exists d. Gcd(d, a, b)`.
+///
+/// What this does not say: nothing at `a = b = 0`. Every `e` divides zero, so no
+/// `d` is greatest there and the relation is false at that pair, which is why the
+/// existence theorem carries `a > 0 \/ b > 0`.
+pub fn gcd(d: &Term, a: &Term, b: &Term) -> Prop {
+    let divides = |e: &Term| {
+        Prop::And(Box::new(dvd(e, a)), Box::new(dvd(e, b)))
+    };
+    Prop::And(
+        Box::new(divides(d)),
+        Box::new(Prop::All(
+            "e".to_string(),
+            Box::new(Prop::Imp(
+                Box::new(divides(&Term::var("e"))),
+                Box::new(Prop::Exists(
+                    "w".to_string(),
+                    Box::new(Prop::Eq(Term::var("e") + Term::var("w"), d.clone())),
+                )),
+            )),
+        )),
+    )
+}
+
 /// `PrimeNat(p)`: `p` is at least two and every divisor of `p` is `1` or `p`.
 ///
 /// The `forall` is OUTERMOST because the surface refuses a `forall` as a conjunct
@@ -586,6 +621,11 @@ pub fn table() -> Defs {
         ),
         ("Lt", vec!["a", "b", "k"], lt(&v("a"), &v("b"), &v("k"))),
         ("Dvd", vec!["d", "n"], dvd(&v("d"), &v("n"))),
+        (
+            "Gcd",
+            vec!["d", "a", "b"],
+            gcd(&v("d"), &v("a"), &v("b")),
+        ),
         ("PrimeNat", vec!["p"], prime_nat(&v("p"))),
         ("Le", vec!["a", "b"], le(&v("a"), &v("b"))),
         ("Below", vec!["m", "n"], below(&v("m"), &v("n"))),
