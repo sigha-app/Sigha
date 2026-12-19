@@ -1,9 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 245 entries.
-# 218 entries.
-# 212 entries.
+# 256 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -4072,3 +4070,192 @@ steps:
   and_intro
   identity
   identity
+
+=== divmod_shift_identity
+source: the identity branch of the covering, written as the shift it is: the candidate is the reduced point itself, so the remainder's two coordinates are `u` and `v` unchanged and the quotient is untouched. The four premises are the covering's own: the two box bounds in successor form, the norm equation at the candidate, and the sharp bound. WHAT THIS DOES NOT SAY: it covers one of the five branches of `covering_square`, not the division. It gives the bound at the candidate and says nothing about which quotient produced it.
+state: closed steps=21 aux_vars=7
+script 1
+goal: forall N. forall u. forall v. forall qnorm. forall eu. forall ev. forall w. (S(u) + eu = S(N)) -> (S(v) + ev = S(N)) -> (qnorm + u*v = u*u + v*v) -> (3*qnorm + w = N*N) -> (exists m. (exists n. (exists qn. (((m = u) /\ (n = v)) /\ ((qn + m*n = m*m + n*n) /\ (3*qn + w = N*N))))))
+steps:
+  intros
+  exists u
+  exists v
+  exists qnorm
+  and_intro
+  and_intro
+  identity
+  identity
+  and_intro
+  assumption
+  assumption
+
+=== divmod_shift_neg_pair
+source: one coordinate of the negated branch, where the candidate is `M - u` and the branch equation is `m + u = M`. The witness that closes is `d - 3*nr` in the old account; here the shift is written the other way round, as `a1 + m = a2 + S(q)*M`, so the subtraction never appears and the quotient absorbs the unit: the successor on the quotient is exactly the price of the reflection. THE `subst` COMES AFTER THE `rewrite` AND NOT BEFORE: `subst` replaces in the goal only, so reversing the order brings `M` back from the hypothesis.
+state: closed steps=42 aux_vars=6
+script 1
+goal: forall a1. forall a2. forall q. forall u. forall m. forall M. (a1 = a2 + q*M + u) -> (m + u = M) -> (a1 + m = a2 + S(q)*M)
+steps:
+  intros
+  rewrite a1 = a2 + q*M + u
+  subst M = m + u
+  have hs : (S(q)*(m + u) = q*(m + u) + (m + u))
+    identity
+  rewrite S(q)*(m + u) = q*(m + u) + (m + u)
+  identity
+
+=== divmod_shift_neg_single
+source: the same branch with the successor absent, because the reflected coordinate meets the branch equation before the quotient is multiplied out: `a1 + m + v = a2 + q*M + u + M`. Fourteen steps cheaper than `divmod_shift_neg_pair` for that reason alone. WHAT THIS DOES NOT SAY: it is the first coordinate only.
+state: closed steps=28 aux_vars=7
+script 1
+goal: forall a1. forall a2. forall q. forall u. forall m. forall v. forall M. (a1 = a2 + q*M + u) -> (m + v = M) -> (a1 + m + v = a2 + q*M + u + M)
+steps:
+  intros
+  rewrite a1 = a2 + q*M + u
+  subst M = m + v
+  identity
+
+=== divmod_shift_omega_squared
+source: one coordinate of the branch whose candidate is `(M + v - u, M - u)`, which is the reduced point rotated: the second coordinate of the candidate is tied to `u`, not to `v`. THE SHAPE OF THIS ENTRY IS THE WARNING: a per-coordinate shift identity exists here, but no second-coordinate identity of the same kind does, because the branch equation links the second coordinate to the first coordinate's residue. See the counterexample recorded in `divmod_shift_omega`.
+state: closed steps=53 aux_vars=7
+script 1
+goal: forall a1. forall a2. forall q. forall u. forall m. forall v. forall M. (a1 = a2 + q*M + u) -> (u + m = M + v) -> (a1 + m = a2 + S(q)*M + v)
+steps:
+  intros
+  rewrite a1 = a2 + q*M + u
+  have h1 : (a2 + q*M + u + m = a2 + q*M + (u + m))
+    identity
+  rewrite a2 + q*M + u + m = a2 + q*M + (u + m)
+  rewrite u + m = M + v
+  identity
+
+=== divmod_shift_omega
+source: one coordinate of the branch whose candidate is `(M + u - v, M - v)`. COUNTEREXAMPLE THAT KILLS THE TWO-BY-TWO DECOMPOSITION, and it is here so nobody tries it again: at `M = 5, u = 1, v = 0, n = 4, m = 4, c1 = 0, c2 = 0, r = 0` the branch's own equations hold - `m + u = N + v` is `4 + 1 = 5 + 0` and `u + n = N` is `1 + 4 = 5` - while the second coordinate's claimed shift `c1 + n = c2 + S(r)*M` reads `4 = 5` and fails. So the five branches are five rotations of the pair, NOT ten independent coordinate cases, and any statement that splits them per coordinate is false. The branch itself is sound; the decomposition is what fails.
+state: closed steps=53 aux_vars=7
+script 1
+goal: forall a1. forall a2. forall q. forall u. forall m. forall v. forall M. (a1 = a2 + q*M + u) -> (u + M = m + v) -> (a1 + M = a2 + q*M + m + v)
+steps:
+  intros
+  rewrite a1 = a2 + q*M + u
+  have h1 : (a2 + q*M + u + M = a2 + q*M + (u + M))
+    identity
+  rewrite a2 + q*M + u + M = a2 + q*M + (u + M)
+  rewrite u + M = m + v
+  identity
+
+=== divmod_shift_second_identity
+source: the second coordinate on the identity branch: the candidate's second coordinate is the reduced second coordinate, so the existential is discharged by the reduction itself and there is no shift to prove. It is here because the division needs both coordinates and the second one is not always the first one's twin.
+state: closed steps=8 aux_vars=5
+script 1
+goal: forall c1. forall c2. forall r. forall v. forall M. (c1 = c2 + r*M + v) -> (exists n. (c1 = c2 + r*M + n))
+steps:
+  intros
+  exists v
+  assumption
+
+=== divmod_shift_second_neg
+source: the second coordinate on the branches whose equation is `v + n = M`: the same shift as `divmod_shift_neg_pair` with the second coordinate's residue in place of the first's. It serves both of those branches, which is why it is one entry and not two.
+state: closed steps=42 aux_vars=6
+script 1
+goal: forall c1. forall c2. forall r. forall v. forall n. forall M. (c1 = c2 + r*M + v) -> (v + n = M) -> (c1 + n = c2 + S(r)*M)
+steps:
+  intros
+  rewrite c1 = c2 + r*M + v
+  subst M = v + n
+  have hs : (S(r)*(v + n) = r*(v + n) + (v + n))
+    identity
+  rewrite S(r)*(v + n) = r*(v + n) + (v + n)
+  identity
+
+=== divmod_branch_omega_squared
+source: the branch whose candidate is the rotated point `(M + v - u, M - u)`, stated as an existential over the pair and nothing else: from the two box bounds in difference form the witnesses are `eu + v` and `eu`, both sums of the free variables, so no subtraction appears and no sign condition is needed. THE NORM DOES NOT COME WITH IT, and this is the entry that records why: the unit multiplication preserves the norm on the lattice, but the reduction mod `M` is not that multiplication. At `M = 5, u = 1, v = 0` the candidate is `(4,4)`, whose plus-norm is 48, while the reduced point `(1,0)` has plus-norm 1; and the covering's own bound fails there too, `3*(16+16) = 96` against `25 + 48 = 73`, which says that at that point this branch is not the one that holds. So the bound is `covering_square`'s case analysis and not a norm transfer, and any attempt to make the norm ride along with the rotation is false.
+state: closed steps=24 aux_vars=5
+script 1
+goal: forall u. forall v. forall M. forall eu. forall ev. (u + eu = M) -> (v + ev = M) -> (exists m. (exists n. ((m + u = M + v) /\ (u + n = M))))
+steps:
+  intros
+  exists (eu + v)
+  exists eu
+  and_intro
+  rewrite u + eu = M
+  identity
+  assumption
+
+=== divmod_branch_omega
+source: the branch whose candidate is `(M - v, M - u)`, the other rotation, again as an existential over the pair: both witnesses are the box bounds themselves, so the statement is the two hypotheses conjoined under the existential and the proof is the commutation of the sum. TWO STEPS MORE THAN `divmod_branch_omega_squared` because the sum in `m + v = M` reads the other way round from the hypothesis `v + ev = M`, and that reordering is what the extra rewrite pays for. The norm does not come with it, for the reason recorded in `divmod_branch_omega_squared`.
+state: closed steps=26 aux_vars=5
+script 1
+goal: forall u. forall v. forall M. forall eu. forall ev. (u + eu = M) -> (v + ev = M) -> (exists m. (exists n. ((m + v = M) /\ (u + n = M))))
+steps:
+  intros
+  exists ev
+  exists eu
+  and_intro
+  rewrite v + ev = M
+  identity
+  assumption
+
+=== eisenstein_conj_pair
+source: conjugation written as a pair of signed pairs rather than as a difference: `conj(a + b*omega) = (a - b) + (-b)*omega`, so the first coordinate is the pair `(a, b)` and the second is `(0, b)`, and the statement is two sums with no subtraction in either. It is the piece `eisenstein_preimage` needs to turn a divisor into the factor it multiplies by, and it is separate from the product because the product takes naturals and this is what makes the conjugate natural. WHAT THIS DOES NOT SAY: it says nothing about the norm. That the conjugate has the same norm is a different statement and it is not here.
+state: closed steps=9 aux_vars=2
+script 1
+goal: forall a. forall b. exists c1p. exists c1m. exists c2p. exists c2m. ((c1p + b = a + c1m) /\ (c2p + b = c2m))
+steps:
+  intros
+  exists a
+  exists b
+  exists 0
+  exists b
+  and_intro
+  identity
+  identity
+
+=== eisenstein_preimage
+source: the preimage: the product of two signed pairs and the reduction of BOTH of its coordinates modulo `S(Dp)`, in one statement, with the box bounds and the sign disjunctions carried exactly as `signed_division` returns them. THE PRODUCT IS `182_pair_product` AND NOTHING ELSE: both coordinates of the product are a positive and a negative part, so no subtraction appears anywhere in the statement. THE REDUCTION IS `signed_division` TWICE AND NO INDUCTION: the residue comes from `le_total` and `div_neg`, so the natural-number division the metric route could not reach is not needed here at all. TWO WRITING RULES THE PROOF PAYS FOR, both measured. First, the box is written `S(u) <= S(Dp) (witness e)` and NOT as the expanded equation `S(u) + e = S(Dp)`: the cited hypothesis is the existential form, and `assumption` compares raw terms, so the expanded spelling does not match and the last step refuses. Second, the four `obtain`s peel the product's chained `exists` but leave the conjunction it returned as one hypothesis, so a `cases` is owed before the goal's first conjunct can be discharged; without it the first conjunct is not in the frame. WHAT THIS DOES NOT SAY: it reduces the product of two given pairs. It does not say the residue is the remainder of a division of the two elements, and it carries no norm.
+state: closed steps=113 aux_vars=5
+script 1
+goal: forall a. forall b. forall c. forall d. forall Dp. exists xp. exists xm. exists yp. exists ym. exists q. exists u. exists q2. exists v. ((xp + b*d = a*c + xm) /\ ((yp + b*d = a*d + b*c + ym) /\ (((S(u) <= S(Dp) (witness e)) /\ ((xp = xm + q*S(Dp) + u) \/ (xm + u = xp + q*S(Dp)))) /\ ((S(v) <= S(Dp) (witness f)) /\ ((yp = ym + q2*S(Dp) + v) \/ (ym + v = yp + q2*S(Dp)))))))
+steps:
+  intros
+  cite 182_pair_product
+  all_elim a
+  all_elim b
+  all_elim c
+  all_elim d
+  obtain xp
+  obtain xm
+  obtain yp
+  obtain ym
+  cases
+  cite signed_division
+  all_elim Dp
+  all_elim xp
+  all_elim xm
+  obtain q
+  obtain u
+  cases
+  cite signed_division
+  all_elim Dp
+  all_elim yp
+  all_elim ym
+  obtain q2
+  obtain v
+  cases
+  exists xp
+  exists xm
+  exists yp
+  exists ym
+  exists q
+  exists u
+  exists q2
+  exists v
+  and_intro
+  assumption
+  and_intro
+  assumption
+  and_intro
+  and_intro
+  assumption
+  assumption
+  and_intro
+  assumption
+  assumption

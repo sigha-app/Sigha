@@ -133,7 +133,7 @@ pub(crate) fn summary(verdicts: &[String]) {
     }
 }
 
-/// One header, one state line, per entry.
+/// One header, one state line, per entry, and one count line that says how many.
 ///
 /// A merge that splices entries can leave a `state:` line under a header that
 /// already had one: the probe gate reads the entry through its header and closes
@@ -141,8 +141,18 @@ pub(crate) fn summary(verdicts: &[String]) {
 /// two disagree in a way neither reports as a failure. This is the check that
 /// makes them agree, and it is the one that would have caught the merge that
 /// landed `covering_square` with two state lines.
+///
+/// The count line is the same defect one level up. Every merge that added entries
+/// appended its own `# N entries.` instead of replacing the last one, so the header
+/// carried `245`, `218` and `212` at once - three true statements about three
+/// different trees, and a reader that took the wrong one read a number that was
+/// never this file's. Exactly one count line is allowed, and its number has to be
+/// the number of headers, the number of state lines and `proved` in
+/// `gates/trust.tsv`: four numbers that are one number, checked here rather than
+/// trusted from four places.
 fn entry_headers() -> i32 {
     const PATH: &str = "crates/burhan/library.proofs";
+    const TRUST: &str = "gates/trust.tsv";
     let text = match std::fs::read_to_string(PATH) {
         Ok(t) => t,
         Err(e) => {
@@ -153,6 +163,7 @@ fn entry_headers() -> i32 {
     let mut headers = 0usize;
     let mut states = 0usize;
     let mut headless: Vec<usize> = Vec::new();
+    let mut counted: Vec<(usize, Option<usize>)> = Vec::new();
     let mut under_header = false;
     for (n, line) in text.lines().enumerate() {
         if line.starts_with("=== ") {
@@ -164,8 +175,19 @@ fn entry_headers() -> i32 {
                 headless.push(n + 1);
             }
             under_header = false;
+        } else if let Some(rest) = line.strip_prefix("# ") {
+            if let Some(number) = rest.strip_suffix(" entries.") {
+                counted.push((n + 1, number.trim().parse::<usize>().ok()));
+            }
         }
     }
+    let proved = std::fs::read_to_string(TRUST).ok().and_then(|trust| {
+        trust
+            .lines()
+            .find_map(|l| l.strip_prefix("proved\t"))
+            .and_then(|rest| rest.split('\t').next())
+            .and_then(|number| number.trim().parse::<usize>().ok())
+    });
     if !headless.is_empty() {
         for n in &headless {
             eprintln!("entry-headers: line {n} is a `state:` with no `===` header of its own");
@@ -176,10 +198,56 @@ fn entry_headers() -> i32 {
             "entry-headers: {headers} header(s) and {states} state line(s); every entry carries one of each"
         );
     }
-    if headers == states && headless.is_empty() {
-        println!("entry-headers: {headers} entries, one header and one state line each");
-        0
-    } else {
-        1
+    let mut failed = headers != states || !headless.is_empty();
+    let stated = match counted.as_slice() {
+        [(_line, Some(number))] => Some(*number),
+        [(line, None)] => {
+            eprintln!("entry-headers: line {line} is a count line whose number is not a number");
+            failed = true;
+            None
+        }
+        [] => {
+            eprintln!("entry-headers: no `# N entries.` line; the header states no count");
+            failed = true;
+            None
+        }
+        many => {
+            let where_: Vec<String> = many.iter().map(|(line, _)| line.to_string()).collect();
+            eprintln!(
+                "entry-headers: {} count lines (lines {}); the header states one count and every merge that added entries replaced it",
+                many.len(),
+                where_.join(", ")
+            );
+            failed = true;
+            None
+        }
+    };
+    if let Some(stated) = stated {
+        if stated != headers || stated != states {
+            eprintln!(
+                "entry-headers: the header says {stated} entries, there are {headers} header(s) and {states} state line(s)"
+            );
+            failed = true;
+        }
+        match proved {
+            Some(proved) if proved == stated => {}
+            Some(proved) => {
+                eprintln!(
+                    "entry-headers: the header says {stated} entries and `proved` in {TRUST} is {proved}"
+                );
+                failed = true;
+            }
+            None => {
+                eprintln!("entry-headers: cannot read `proved` from {TRUST}");
+                failed = true;
+            }
+        }
     }
+    if failed {
+        return 1;
+    }
+    println!(
+        "entry-headers: {headers} entries, one header, one state line and one count line each, and the count is `proved`"
+    );
+    0
 }
