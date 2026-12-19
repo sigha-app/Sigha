@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 278 entries.
+# 279 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -1429,7 +1429,7 @@ steps:
 === proportionality_symmetry
 source: the cross-multiplied symmetry of a ratio: `a*d = b*c` gives `c*b = d*a`, with no subtraction anywhere and no division. It needs `rewrite`, because `assumption` cannot match `a*d = b*c` against `c*b = d*a` (the two sides are different terms), and the `identity` that follows is the commutation.
 state: closed steps=22 aux_vars=4
-why: the 22 steps measure a gap, not the statement: one `rewrite` spends about 17 kernel steps, so a one-line move costs 22. Read it as the price of the missing hypothesis normalisation, not as the price of symmetry. Transitivity `(a*d = b*c) -> (c*f = d*e) -> (a*f = b*e)` and scaling `(a*d = b*c) -> ((a*k)*d = (b*k)*c)` both refuse at `identity` for want of cancellation, which is the same gap as the five `none(...cancel...)` cells (`add_cancel`, `add_cancellation`, `mul_cancel`, `z_cancel_right`, `le_cancel_right`, and `mul_injective` and `le_antisym` beside them): the three are one row in docs/surface-gaps.md, not three.
+why: the 22 steps measure a gap, not the statement: one `rewrite` spends about 17 kernel steps, so a one-line move costs 22. Read it as the price of the missing hypothesis normalisation, not as the price of symmetry. Transitivity `(a*d = b*c) -> (c*f = d*e) -> (a*f = b*e)` and scaling `(a*d = b*c) -> ((a*k)*d = (b*k)*c)` both refuse at `identity` for want of cancellation, which is the same gap as the five `none(...cancel...)` cells (`add_cancel`, `add_cancellation`, `mul_cancel`, `z_cancel_right`, `le_cancel_right`, and `mul_injective` and `le_antisym` beside them): the three are one gap, not three, and the gap is that no step cancels a common factor on both sides of an equation, so each of them has to be built by hand.
 script 1
 goal: forall a. forall b. forall c. forall d. (a*d = b*c) -> (c*b = d*a)
 steps:
@@ -5165,3 +5165,99 @@ steps:
   intros
   rewrite 2*s = 2*(S(n)*0) + n*S(n)
   identity
+
+=== divmod_unique_quotient
+source: the quotient in a division with remainder is unique: two `DivMod` facts about the same `a` and `k` have the same `q`. THE PROOF IS TRICHOTOMY AND ONE ARITHMETIC LEMMA, and the ordering is what makes it cheap: `trans` joins the two `a = q*k + r` equations at `a` in ONE step (it searches the frame for two equations meeting at a middle term, which a `rewrite` cannot do), `nat_trichotomy` gives `q1 = q2` as its FIRST disjunct so that branch closes by `assumption`, and each of the other two branches is the same argument: `obtain` the difference, flip it with `symmetry` BEFORE any `have` (the selectors read the newest hypothesis, so a `have` added early would move the one `symmetry` acts on), rewrite it into the `a` equation, cancel `q*k` with `cancel_common_sum`, and the remainder is then `k` plus a multiple of `k`, which the divisor equation turns into `0 = S(...)` and `no_confusion` spends. EVERY RESHAPING IS A `have` OF A POLYNOMIAL IDENTITY: `identity` closes each one, because it normalises sums and products of anything and never looks at the hypotheses - that is why the two branches need no distribution lemma. WHAT THIS DOES NOT SAY: nothing about existence (that is `euclidean_division`), and nothing about the remainder being unique, which is the same argument on the other coordinate.
+state: closed steps=345 aux_vars=8
+script 1
+goal: forall a. forall k. forall q1. forall r1. forall w1. forall q2. forall r2. forall w2. (DivMod(a, k, q1, r1, w1) -> (DivMod(a, k, q2, r2, w2) -> q1 = q2))
+steps:
+  intros
+  have h1q : (a = q1*k + r1)
+    and_left (DivMod(a, k, q1, r1, w1))
+    assumption
+  have h1r : (S(r1) + w1 = k)
+    and_right (DivMod(a, k, q1, r1, w1))
+    assumption
+  have h2q : (a = q2*k + r2)
+    and_left (DivMod(a, k, q2, r2, w2))
+    assumption
+  have h2r : (S(r2) + w2 = k)
+    and_right (DivMod(a, k, q2, r2, w2))
+    assumption
+  have h2 : (q1*k + r1 = q2*k + r2)
+    trans
+  cite nat_trichotomy
+  all_elim q1
+  all_elim q2
+  or_elim
+  assumption
+  or_elim
+  obtain dd
+  symmetry
+  have h4 : (a = q2*k + r2)
+    assumption
+  rewrite_in q2 = S(q1) + dd
+  have h3 : (q1*k + r1 = (S(q1) + dd)*k + r2)
+    trans
+  have e3 : ((S(q1) + dd)*k + r2 = q1*k + (k + (dd*k + r2)))
+    identity
+  rewrite_in (S(q1) + dd)*k + r2 = q1*k + (k + (dd*k + r2))
+  have hr : (r1 = k + (dd*k + r2))
+    cite cancel_common_sum
+    all_elim (q1*k)
+    all_elim r1
+    all_elim (k + (dd*k + r2))
+    imp_elim
+  have h3r : (S(r1) + w1 = k)
+    assumption
+  rewrite_in r1 = k + (dd*k + r2)
+  have e4 : (S(k + (dd*k + r2)) + w1 = k + (S(dd*k + r2) + w1))
+    identity
+  rewrite_in S(k + (dd*k + r2)) + w1 = k + (S(dd*k + r2) + w1)
+  have e5 : (k + 0 = k + (S(dd*k + r2) + w1))
+    rewrite k + (S(dd*k + r2) + w1) = k
+    identity
+  have hz : (0 = S(dd*k + r2) + w1)
+    cite cancel_common_sum
+    all_elim k
+    all_elim 0
+    all_elim (S(dd*k + r2) + w1)
+    imp_elim
+  have f : False
+    no_confusion
+  false_elim
+  obtain ee
+  symmetry
+  have h4b : (a = q1*k + r1)
+    assumption
+  rewrite_in q1 = S(q2) + ee
+  have h3b : (q2*k + r2 = (S(q2) + ee)*k + r1)
+    trans
+  have e3b : ((S(q2) + ee)*k + r1 = q2*k + (k + (ee*k + r1)))
+    identity
+  rewrite_in (S(q2) + ee)*k + r1 = q2*k + (k + (ee*k + r1))
+  have hr2 : (r2 = k + (ee*k + r1))
+    cite cancel_common_sum
+    all_elim (q2*k)
+    all_elim r2
+    all_elim (k + (ee*k + r1))
+    imp_elim
+  have h2rb : (S(r2) + w2 = k)
+    assumption
+  rewrite_in r2 = k + (ee*k + r1)
+  have e4b : (S(k + (ee*k + r1)) + w2 = k + (S(ee*k + r1) + w2))
+    identity
+  rewrite_in S(k + (ee*k + r1)) + w2 = k + (S(ee*k + r1) + w2)
+  have e5b : (k + 0 = k + (S(ee*k + r1) + w2))
+    rewrite k + (S(ee*k + r1) + w2) = k
+    identity
+  have hzb : (0 = S(ee*k + r1) + w2)
+    cite cancel_common_sum
+    all_elim k
+    all_elim 0
+    all_elim (S(ee*k + r1) + w2)
+    imp_elim
+  have fb : False
+    no_confusion
+  false_elim
