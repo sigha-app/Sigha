@@ -803,6 +803,335 @@ impl Tactic for Rewrite {
     }
 }
 
+/// A polynomial with a sign: the kernel's `poly_of` gives coefficients in the
+/// naturals, and a solver has to be able to say that one side is short of the other.
+type SPoly = Vec<(i128, Vec<Term>)>;
+
+/// The kernel's polynomial of a term, or `None` when the term is not one.
+fn spoly(t: &Term) -> Option<SPoly> {
+    Some(
+        crate::kernel::poly_of("add", "mul", t)?
+            .into_iter()
+            .map(|(c, m)| (c as i128, m))
+            .collect(),
+    )
+}
+
+/// One monomial added in, with the monomials kept sorted the way the kernel sorts
+/// them so two polynomials that are the same are the same list.
+fn add_mono(out: &mut SPoly, c: i128, m: Vec<Term>) {
+    if c == 0 {
+        return;
+    }
+    if let Some(slot) = out.iter_mut().find(|(_, mm)| *mm == m) {
+        slot.0 += c;
+        return;
+    }
+    out.push((c, m));
+    out.sort_by_key(|(_, m)| format!("{m:?}"));
+}
+
+fn clean(p: SPoly) -> SPoly {
+    p.into_iter().filter(|(c, _)| *c != 0).collect()
+}
+
+fn spoly_add(a: &SPoly, b: &SPoly) -> SPoly {
+    let mut out = a.clone();
+    for (c, m) in b {
+        add_mono(&mut out, *c, m.clone());
+    }
+    clean(out)
+}
+
+fn spoly_neg(a: &SPoly) -> SPoly {
+    a.iter().map(|(c, m)| (-c, m.clone())).collect()
+}
+
+/// The coefficient of a bare variable and everything else, or `None` when the
+/// variable appears inside a monomial with anything beside it - the equation is not
+/// linear in it, and a solver that guessed there would be guessing.
+fn spoly_split(p: &SPoly, name: &str) -> Option<(i128, SPoly)> {
+    let mut coefficient = 0i128;
+    let mut rest: SPoly = Vec::new();
+    for (c, m) in p {
+        let bare = matches!(m.as_slice(), [Term::Var(v)] if v == name);
+        if bare {
+            coefficient += c;
+            continue;
+        }
+        if m.iter().any(|t| matches!(t, Term::Var(v) if v == name)) {
+            return None;
+        }
+        rest.push((*c, m.clone()));
+    }
+    Some((coefficient, rest))
+}
+
+/// A polynomial as a term, when every coefficient is a natural.
+fn spoly_term(p: &SPoly) -> Option<Term> {
+    let mut out: Option<Term> = None;
+    for (c, m) in p {
+        if *c < 0 {
+            return None;
+        }
+        let c = *c as u128;
+        let mut mono: Option<Term> = None;
+        for atom in m {
+            mono = Some(match mono {
+                None => atom.clone(),
+                Some(t) => t * atom.clone(),
+            });
+        }
+        let piece = match mono {
+            None => Term::lit(c),
+            Some(t) if c == 1 => t,
+            Some(t) => Term::lit(c) * t,
+        };
+        out = Some(match out {
+            None => piece,
+            Some(t) => t + piece,
+        });
+    }
+    Some(out.unwrap_or_else(|| Term::lit(0)))
+}
+
+/// Every variable a polynomial mentions.
+fn spoly_vars(p: &SPoly) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for (_, m) in p {
+        for atom in m {
+            if let Term::Var(v) = atom {
+                if !out.contains(v) {
+                    out.push(v.clone());
+                }
+            }
+        }
+    }
+    out
+}
+
+/// The witness for `exists k. a = b`, or `None` when this solver cannot state one.
+///
+/// The premises are used and not ignored: an equation whose one side is a bare
+/// variable substitutes that variable into both sides, and an equation that is
+/// linear in a variable is solved for it. The loop stops at a fixpoint, and what it
+/// returns is the witness and the substituted equation that is left to close.
+fn solve_exists(goal: &Goal, name: &str, body: &Prop) -> Option<(Term, Prop)> {
+    let env = crate::recorder::nat_env();
+    let Prop::Eq(a, b) = body else {
+        return None;
+    };
+    let mut left = spoly(&env.normal(a).ok()?.0)?;
+    let mut right = spoly(&env.normal(b).ok()?.0)?;
+
+    // The premises, as polynomials, in the order they were introduced.
+    let mut premises: Vec<SPoly> = Vec::new();
+    for hyp in goal.hyps() {
+        let Hyp::Assumed { prop, .. } = hyp else { continue };
+        let Prop::Eq(l, r) = prop.as_ref() else { continue };
+        let (Ok((l, _)), Ok((r, _))) = (env.normal(l), env.normal(r)) else { continue };
+        let (Some(pl), Some(pr)) = (spoly(&l), spoly(&r)) else { continue };
+        premises.push(spoly_add(&pl, &spoly_neg(&pr)));
+    }
+
+    // A fixpoint over the premises: a bare-variable side substitutes, and an
+    // equation linear in one variable solves for it. Bounded, because a loop that
+    // rewrites for ever is a hang and not an answer.
+    for _ in 0..16 {
+        let mut changed = false;
+        for premise in &premises {
+            for v in spoly_vars(premise) {
+                let Some((c, rest)) = spoly_split(premise, &v) else { continue };
+                if c == 0 || rest.iter().any(|(_, m)| m.iter().any(|t| matches!(t, Term::Var(x) if *x == v))) {
+                    continue;
+                }
+                // c*v + rest = 0, so v = -rest/c, and only when that divides.
+                let target = spoly_neg(&rest);
+                let divisor = c.abs();
+                if target.iter().any(|(k, _)| k % divisor != 0) {
+                    continue;
+                }
+                let scaled: SPoly = target
+                    .iter()
+                    .map(|(k, m)| (if c > 0 { k / divisor } else { -k / divisor }, m.clone()))
+                    .collect();
+                if scaled.iter().any(|(k, _)| *k < 0) {
+                    continue;
+                }
+                let witness = spoly_term(&scaled)?;
+                // The binder of the goal is not the premise's variable, even when
+                // the two are spelled the same: substituting a premise whose
+                // witness mentions the binder would capture it, and the equation
+                // would then be about the wrong `k`.
+                if v == name || crate::kernel::mentions(&witness, name) {
+                    continue;
+                }
+                let at = crate::kernel::subst_var(body, &v, &witness).ok()?;
+                let Prop::Eq(na, nb) = &at else { continue };
+                let (Ok((na, _)), Ok((nb, _))) = (env.normal(na), env.normal(nb)) else { continue };
+                let (Some(sa), Some(sb)) = (spoly(&na), spoly(&nb)) else { continue };
+                left = sa;
+                right = sb;
+                changed = true;
+            }
+        }
+        if !changed {
+            break;
+        }
+        if spoly_add(&left, &spoly_neg(&right)).iter().all(|(c, _)| *c >= 0)
+            || spoly_add(&right, &spoly_neg(&left)).iter().all(|(c, _)| *c >= 0)
+        {
+            break;
+        }
+    }
+
+    let diff = spoly_add(&left, &spoly_neg(&right));
+    let (coefficient, rest) = spoly_split(&diff, name)?;
+    let witness = if coefficient == 0 {
+        if rest.is_empty() {
+            Term::lit(0)
+        } else {
+            return None;
+        }
+    } else {
+        // coefficient * k + rest = 0, so k = -rest / coefficient.
+        let target = spoly_neg(&rest);
+        let divisor = coefficient.abs();
+        if target.iter().any(|(c, _)| c % divisor != 0) {
+            return None;
+        }
+        let scaled: SPoly = target
+            .iter()
+            .map(|(c, m)| (if coefficient > 0 { c / divisor } else { -c / divisor }, m.clone()))
+            .collect();
+        if scaled.iter().any(|(c, _)| *c < 0) {
+            return None;
+        }
+        spoly_term(&scaled)?
+    };
+    let at = crate::kernel::subst_var(body, name, &witness).ok()?;
+    Some((witness, at))
+}
+
+/// The normalised close: the binders and the premises peeled into scope, and what is
+/// left proved by computation.
+///
+/// The composition is the point and not a new rule. `intros` turns `forall x. p -> q`
+/// into `q` with `x` and `p` in scope, and the kernel's `identity` proves an equation
+/// whose two sides are one polynomial - the same step a script writes as `identity`.
+/// A caller states the statement and gets one step, and `Thm::steps` says what it
+/// cost.
+///
+/// It answers `None` on anything the kernel will not close, which is the fall-through
+/// the layer needs: a goal whose two sides are not one polynomial is not this tactic's
+/// goal, and a tactic that guessed a proof would be proving something else.
+///
+/// The one guard it keeps is the cheap one: a target whose two sides are already the
+/// same term is `refl`'s, and normalising it would spend work the layer does not need
+/// to spend to reach the same theorem.
+pub struct NormClose;
+
+/// One thing `NormClose` opened, kept so the proof can be rebuilt around the body.
+enum Opened {
+    Binder(String),
+    Premise(Prop),
+}
+
+impl Tactic for NormClose {
+    fn name(&self) -> &'static str {
+        "norm_close"
+    }
+
+    fn apply(&self, goal: &Goal) -> Result<Option<Outcome>, Error> {
+        // A goal posed at a position is one side of something, and closing it here
+        // would prove a statement about that side rather than the goal.
+        if !goal.position().is_empty() {
+            return Ok(None);
+        }
+        let env = crate::recorder::nat_env();
+        let mut opened: Vec<Opened> = Vec::new();
+        let mut current = goal.clone();
+        loop {
+            match current.target().clone() {
+                Prop::All(name, body) => {
+                    current = current.under(Hyp::Var(name.clone()), *body);
+                    opened.push(Opened::Binder(name));
+                }
+                Prop::Imp(premise, body) => {
+                    // The premise is a theorem the branch may use, and it is built
+                    // before the branch is asked: a goal that needs it finds it in
+                    // scope, and one that does not leaves it discharged by
+                    // `imp_intro`, which records it rather than inventing it.
+                    let by = crate::kernel::assume(env, &premise)?;
+                    current = current.under(
+                        Hyp::Assumed {
+                            prop: premise.clone(),
+                            by,
+                        },
+                        *body,
+                    );
+                    opened.push(Opened::Premise(*premise));
+                }
+                _ => break,
+            }
+        }
+        if let Prop::Eq(a, b) = current.target() {
+            if a == b {
+                return Ok(None);
+            }
+        }
+        // An existential is the calculator's other half: the witness is solved for
+        // from the equation and the premises, and the equation at the witness is
+        // then closed by computation like any other.
+        let mut thm = if let Prop::Exists(name, body) = current.target() {
+            let Prop::Eq(..) = body.as_ref() else {
+                return Ok(None);
+            };
+            let Some((witness, at)) = solve_exists(&current, name, body) else {
+                return Ok(None);
+            };
+            // The instantiated body is closed by computation when it is one
+            // polynomial, and by the premise itself when the witness is exactly what
+            // a hypothesis states. A witness solved out of a premise lands on the
+            // premise, and refusing that would be refusing the commonest case.
+            let sub = match crate::kernel::identity(env, &at) {
+                Ok(t) => t,
+                Err(_) => {
+                    let stated = current.hyps().iter().find_map(|h| match h {
+                        Hyp::Assumed { prop, by } if prop.as_ref() == &at => Some(by.clone()),
+                        _ => {
+                            sigha_base::law!(catchall);
+                            None
+                        }
+                    });
+                    match stated {
+                        Some(t) => t,
+                        None => return Ok(None),
+                    }
+                }
+            };
+            match crate::kernel::exists_intro(env, body, name, &witness, &sub) {
+                Ok(t) => t,
+                Err(_) => return Ok(None),
+            }
+        } else {
+            let Ok(t) = crate::kernel::identity(env, current.target()) else {
+                return Ok(None);
+            };
+            t
+        };
+        // Rebuild in the other direction: the innermost step was opened last, so it
+        // is the first to be discharged.
+        for step in opened.iter().rev() {
+            thm = match step {
+                Opened::Binder(name) => crate::kernel::all_intro(env, name, &thm)?,
+                Opened::Premise(p) => crate::kernel::imp_intro(env, p, &thm)?,
+            };
+        }
+        Ok(Some(Outcome::Closed(thm)))
+    }
+}
+
 /// The tactics that take a goal, in the order the layer tries them.
 ///
 /// This is the list `attempt` applies. It is short on purpose: the rest of what
@@ -813,7 +1142,7 @@ pub fn goal_tactics() -> &'static [&'static dyn Tactic] {
     // The list shrank to the tactics that still have a step behind them: the nine
     // whose bodies were old kernel rules are deleted, and a name in this list that
     // cannot apply is a step the search would try and never take.
-    static LIST: &[&dyn Tactic] = &[&Intros, &Refl, &Split, &Rewrite, &OrLeft, &OrRight, &ExistsWitness, &ExistsHole];
+    static LIST: &[&dyn Tactic] = &[&Intros, &NormClose, &Refl, &Split, &Rewrite, &OrLeft, &OrRight, &ExistsWitness, &ExistsHole];
     LIST
 }
 
@@ -1046,6 +1375,73 @@ mod tests {
             "a tactic that does not apply leaves the goal: {stopped:?}"
         );
     }
+
+    /// The composed step costs what the script it replaces costs: `09_binomial` is
+    /// `intros` twice and one `identity`, three kernel steps, and one call to the
+    /// tactic is the same three.
+    #[test]
+    fn norm_close_costs_what_the_script_it_replaces_costs() {
+        let p = Term::var("p");
+        let q = Term::var("q");
+        let body = Prop::Eq(
+            (p.clone() + q.clone()) * (p.clone() + q.clone()),
+            (p.clone() * p.clone()) + (Term::lit(2) * (p.clone() * q.clone())) + (q.clone() * q.clone()),
+        );
+        let target = statement(&["p", "q"], body);
+        let Some(Outcome::Closed(thm)) = NormClose.apply(&Goal::new(target.clone())).unwrap() else {
+            panic!("norm_close does not close the binomial identity");
+        };
+        assert_eq!(thm.concl(), &target, "the theorem is about the goal it was handed");
+        assert_eq!(thm.steps(), 3, "two binders and one identity, the count 09_binomial carries");
+    }
+
+    /// A premise the body never used is discharged and not invented: the arrow holds,
+    /// and the theorem carries nothing it was not handed.
+    #[test]
+    fn norm_close_discharges_a_premise_it_did_not_need() {
+        let p = Term::var("p");
+        let q = Term::var("q");
+        let premise = Prop::Eq(p.clone(), p.clone());
+        let target = Prop::Imp(
+            Box::new(premise),
+            Box::new(Prop::Eq(p.clone() + q.clone(), q.clone() + p.clone())),
+        );
+        let Some(Outcome::Closed(thm)) = NormClose.apply(&Goal::new(target.clone())).unwrap() else {
+            panic!("norm_close does not close `p + q = q + p` under a premise");
+        };
+        assert_eq!(thm.concl(), &target, "the arrow is the goal, premise and all");
+        assert!(thm.hyps().is_empty(), "the premise is discharged, not assumed for good");
+    }
+
+    /// The witness binder and a premise's variable are not the same `k`, even when
+    /// they are spelled the same. Substituting the premise would capture the binder,
+    /// and the equation would then be about the wrong one - so the step declines
+    /// rather than proving something that is not the goal.
+    #[test]
+    fn norm_close_does_not_capture_the_binder_from_a_premise() {
+        let p = crate::script::parse_goal(
+            "forall m. forall n. forall N. forall k. ((m + n) + k = N) -> \
+             (exists k. 3*(m*m + n*n) + k = N*N + 3*(m*n))",
+        )
+        .unwrap();
+        assert!(
+            NormClose.apply(&Goal::new(p)).unwrap().is_none(),
+            "the premise's `k` is not the goal's binder and the step must not mix them"
+        );
+    }
+
+    /// Two sides that are not one polynomial are not this step's goal, and it says so
+    /// by declining rather than by guessing.
+    #[test]
+    fn norm_close_declines_a_goal_that_is_not_one_polynomial() {
+        let p = Term::var("p");
+        let q = Term::var("q");
+        let target = statement(&["p", "q"], Prop::Eq(p, q));
+        assert!(
+            NormClose.apply(&Goal::new(target)).unwrap().is_none(),
+            "`p = q` is not an identity and norm_close must not close it"
+        );
+    }
 }
 
 #[cfg(test)]
@@ -1065,4 +1461,5 @@ mod report_probe_guard {
         assert_eq!(hand.concl(), twice.concl(), "the two prove one statement");
         report_probe("a statement and its double negation", &hand, &twice);
     }
+
 }

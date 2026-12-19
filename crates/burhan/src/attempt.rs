@@ -52,6 +52,7 @@ pub struct Entry {
 
 const ENTRIES: &[Entry] = &[
     Entry { name: "intros", shape: Shape::Goal, apply: Some(&crate::tactics::Intros) },
+    Entry { name: "norm_close", shape: Shape::Goal, apply: Some(&crate::tactics::NormClose) },
     Entry { name: "exact", shape: Shape::Goal, apply: Some(&crate::tactics::Exact) },
     Entry { name: "refl", shape: Shape::Goal, apply: Some(&crate::tactics::Refl) },
     Entry { name: "split", shape: Shape::Goal, apply: Some(&crate::tactics::Split) },
@@ -348,5 +349,3 @@ fn closed(goal: &Goal, thm: Thm, by: &'static str, paths: Vec<Vec<Side>>) -> Att
     // about: the theorem is the proof, and `closes` is the whole check.
     Attempt::Proved { thm, paths }
 }
-
-
