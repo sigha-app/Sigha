@@ -242,3 +242,5 @@ corner_arm_c	script	corner_arm_c	244	closed		region C as a bound, the mirror of 
 corner_arm_d	script	corner_arm_d	674	closed		region D as a bound, with the cancellation the region needs
 corner_bound	script	corner_bound	211	closed		the four arms assembled over the region R
 rotation_norm	script	rotation_norm	3	closed		the unit rotation is a change of spelling, not a step
+edge_transfer	script	edge_transfer	169	closed		the region conditions moved to the rotated coordinates, once
+edge_branch_b	script	edge_branch_b	95	closed		branch B of the covering: transfer then corner_bound

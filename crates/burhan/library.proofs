@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 188 entries.
+# 190 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -1332,6 +1332,79 @@ goal: forall t. forall d. 3*(d*d + d*t + t*t) + 3*((t+d)*t) = 3*((t+d)*(t+d) + t
 steps:
   intros
   identity
+
+=== edge_transfer
+source: the coordinate transfer for the edge case of the covering, and the lemma that keeps the covering's price down. The region conditions on `(p,q)` are not the region conditions on the rotated coordinates `(n+q, n)`, and moving them across costs a `rewrite` per condition - measured at 45 steps for one. This entry does all three once. The third condition is the one that needs a cancellation: `p + n = N` and `N + q + c = 2*p` give `(p+n) + q + c = p + p`, and `171_cancel_common_summand` turns that into `n + q + c = p`, which is what the witness `c` needs. The two `have`s before it are not decoration - `171`'s premise is `p + (n + q + c) = p + p` and the frame carries `((p+n)+q)+c`, which is a different TERM for the same polynomial, and `imp_elim` matches terms. WHAT THIS DOES NOT SAY: it is branch B of the covering and nothing else - the other three branches have their own coordinate relations, and `rot180` is what carries the far corner back to `corner_bound`. It says nothing about the bound itself; `corner_bound` is cited after this, not here.
+state: closed steps=169 aux_vars=6
+script 1
+goal: forall p. forall q. forall N. forall n. forall a. forall c. (p + n = N) -> (2*q + a = p) -> (N + q + c = 2*p) -> ((2*(n+q) <= n + N (witness w1)) /\ (2*n <= (n+q) + N (witness w2)) /\ ((n+q) + n <= N (witness w3)))
+steps:
+  intros
+  and_intro
+  exists a
+  rewrite right p + n = N
+  rewrite right 2*q + a = p
+  identity
+  and_intro
+  exists (p+q)
+  rewrite right p + n = N
+  identity
+  have hN : N = p + n
+    symmetry
+    assumption
+  have h0 : N + q + c = 2*p
+    assumption
+  rewrite_in N = p + n
+  have hA : (p + n) + q + c = p + (n + q + c)
+    identity
+  rewrite_in (p + n) + q + c = p + (n + q + c)
+  have hB : 2*p = p + p
+    identity
+  rewrite_in 2*p = p + p
+  cite 171_cancel_common_summand
+  all_elim p
+  all_elim (n + q + c)
+  all_elim p
+  have hc : n + q + c = p
+    imp_elim
+  exists c
+  rewrite right p + n = N
+  rewrite right n + q + c = p
+  identity
+
+=== edge_branch_b
+source: branch B of the covering, complete: from the region conditions on `(p,q)` - `2*q <= p` and `N + q <= 2*p`, with the coordinate relation `p + e = N` - conclude the sharp bound at the rotated coordinates `(e+q, e)`. It cites `edge_transfer` for the three conditions on `(e+q, e)` and then `corner_bound` for the bound; it proves no algebra of its own, and that is the point - the branch is 95 steps because the transfer is a lemma and not a step repeated four times. THE NAMES ARE LOAD-BEARING: `corner_bound` binds `m`, `n` and `N`, so a coordinate called `n` cannot be substituted into it - `all_elim` refuses with "the term would be captured by a binder". The shift is `e` for that reason, and a reader renaming it back to `n` will meet the refusal. WHAT THIS DOES NOT SAY: it is branch B only. Branch A is `corner_bound` with no transfer at all, branch C is B with the coordinates swapped, and branch D is the far corner, which reaches `corner_bound` through `rot180` rather than through a transfer of its own.
+state: closed steps=95 aux_vars=6
+script 1
+goal: forall p. forall q. forall N. forall e. forall a. forall c. (p + e = N) -> (2*q + a = p) -> (N + q + c = 2*p) -> (3*((e+q)*(e+q) + e*e) <= N*N + 3*((e+q)*e) (witness w))
+steps:
+  intros
+  cite edge_transfer
+  all_elim p
+  all_elim q
+  all_elim N
+  all_elim e
+  all_elim a
+  all_elim c
+  have t1 : (2*q + a = p) -> ((N + q + c = 2*p) -> ((2*(e+q) <= e + N (witness w1)) /\ (2*e <= (e+q) + N (witness w2)) /\ ((e+q) + e <= N (witness w3))))
+    imp_elim
+  have t2 : (N + q + c = 2*p) -> ((2*(e+q) <= e + N (witness w1)) /\ (2*e <= (e+q) + N (witness w2)) /\ ((e+q) + e <= N (witness w3)))
+    imp_elim
+  have t3 : ((2*(e+q) <= e + N (witness w1)) /\ (2*e <= (e+q) + N (witness w2)) /\ ((e+q) + e <= N (witness w3)))
+    imp_elim
+  and_left
+  and_right
+  and_left
+  and_right
+  cite corner_bound
+  all_elim (e+q)
+  all_elim e
+  all_elim N
+  have c1 : (2*e <= (e+q) + N (witness w2)) -> (((e+q) + e <= N (witness w3)) -> exists k. 3*((e+q)*(e+q) + e*e) + k = N*N + 3*((e+q)*e))
+    imp_elim
+  have c2 : ((e+q) + e <= N (witness w3)) -> exists k. 3*((e+q)*(e+q) + e*e) + k = N*N + 3*((e+q)*e)
+    imp_elim
+  imp_elim
 
 === proportionality_symmetry
 source: the cross-multiplied symmetry of a ratio: `a*d = b*c` gives `c*b = d*a`, with no subtraction anywhere and no division. It needs `rewrite`, because `assumption` cannot match `a*d = b*c` against `c*b = d*a` (the two sides are different terms), and the `identity` that follows is the commutation.
