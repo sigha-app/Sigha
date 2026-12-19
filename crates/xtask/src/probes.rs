@@ -21,6 +21,21 @@
 //!   row existed nothing in this file measured the goal grammar: `exists x. a = x /\ b = x`
 //!   and `exists x. (a = x /\ b = x)` were two propositions, one with the name bound and
 //!   one with it free, and no row could see it.
+//! - `consumer`: a script carried in the row, run by `burhan-script`, which MUST close.
+//!   The row says the step count it closes at. It is the other half of a `script` row:
+//!   that one says an entry proves its own statement, and this one says a proof can cite
+//!   it and use it. An entry that closes alone and cannot be cited in the shape a proof
+//!   reaches for is an entry nobody can build on, and every row here was green on
+//!   19 December while a script that cited `dvd_dec` and reached for `imp_elim` stopped
+//!   on a disjunction - the entry is a `\/`, so the step that uses it is `or_elim`.
+//!
+//!   A `consumer` row measures the one shape it records and not every shape a proof can
+//!   cite in: the citation is written the way a proof reaches for the entry, and an entry
+//!   with a second useful shape needs a second row. The shapes covered today are three -
+//!   `cite` then `assumption` when the statement is the goal, `cite` then the binders then
+//!   `or_elim` when the top is a disjunction, and `cite` then the binders then `elim` when
+//!   the top is an arrow. A row here says "this citation works", never "every citation
+//!   works", and reading it the other way is how a green file stops meaning anything.
 //!
 //! A `compare` naming a row that does not exist, or one whose `kind` is not the row's
 //! own, or a `term` or `goal` row with no `compare`, is an error. A dangling comparison that finds nothing to
@@ -332,6 +347,37 @@ fn refused_row(root: &Path, row: &Row) -> Result<(), String> {
         return Err(format!("{}: refused with a different reason than `{}`: {out}", row.name, row.outcome));
     }
     Ok(())
+}
+
+/// A row that must close: a proof that cites an entry and uses it.
+///
+/// The script is in the row and not in a file, the same way a `refused` row carries its
+/// own: a `.script` on disk is a path that can stop existing while the row keeps claiming
+/// what it checked. Newlines are written `\n` because a row is one line. What this catches
+/// is the entry that proves its own statement and cannot be used: the citation is the
+/// thing a consumer reaches for first, and the shape it reaches with is what the row
+/// records.
+fn consumer_row(root: &Path, row: &Row) -> Result<(), String> {
+    let text = row.file.replace("\\n", "\n");
+    let tmp = std::env::temp_dir().join(format!("probe-consumer-{}.script", row.name));
+    std::fs::write(&tmp, &text).map_err(|e| format!("cannot write {tmp:?}: {e}"))?;
+    let (ok, out) = call(root, "./target/debug/burhan-script", &[&tmp.to_string_lossy()])?;
+    if !ok || !out.contains("kernel_steps=") {
+        return Err(format!(
+            "{}: the consumer does not close, and a row that says it does is a row about a citation nobody can write: {out}",
+            row.name
+        ));
+    }
+    let steps = out
+        .split_whitespace()
+        .find_map(|w| w.strip_prefix("kernel_steps="))
+        .and_then(|v| v.parse::<usize>().ok())
+        .ok_or_else(|| format!("{}: closed and printed no step count", row.name))?;
+    match row.steps.trim().parse::<usize>() {
+        Ok(want) if want == steps => Ok(()),
+        Ok(want) => Err(format!("{}: the consumer closes at {steps} steps and the row says {want}", row.name)),
+        Err(_) => Err(format!("{}: a `consumer` row carries the step count it closes at", row.name)),
+    }
 }
 
 fn script_row(root: &Path, row: &Row) -> Result<(), String> {
@@ -648,10 +694,11 @@ pub fn run_check(root: &Path) -> i32 {
         let verdict = match row.kind.as_str() {
             "script" => script_row(root, row),
             "refused" => refused_row(root, row),
+            "consumer" => consumer_row(root, row),
             "term" => term_row(root, row, by_name[row.compare.as_str()]),
             "goal" => goal_row(row, by_name[row.compare.as_str()]),
             "search" => search_row(root, row, by_name.get(row.compare.as_str()).copied().unwrap_or(row)),
-            other => Err(format!("{}: `kind` is `{other}`, which is not `script`, `refused`, `term` or `goal`", row.name)),
+            other => Err(format!("{}: `kind` is `{other}`, which is not `script`, `refused`, `consumer`, `term` or `goal`", row.name)),
         };
         if let Err(e) = verdict {
             eprintln!("probes: {e}");
@@ -662,9 +709,10 @@ pub fn run_check(root: &Path) -> i32 {
         eprintln!("probes: {failed} of {} rows do not match", rows.len());
         return 1;
     }
-    println!("probes: {} rows agree ({} script, {} refused, {} term, {} goal, {} search)", rows.len(),
+    println!("probes: {} rows agree ({} script, {} refused, {} consumer, {} term, {} goal, {} search)", rows.len(),
         rows.iter().filter(|r| r.kind == "script").count(),
         rows.iter().filter(|r| r.kind == "refused").count(),
+        rows.iter().filter(|r| r.kind == "consumer").count(),
         rows.iter().filter(|r| r.kind == "term").count(),
         rows.iter().filter(|r| r.kind == "goal").count(),
         rows.iter().filter(|r| r.kind == "search").count());
