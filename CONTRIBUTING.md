@@ -940,7 +940,56 @@ This is the same absence as `trans`'s, from the other side: `trans` chains two e
 
 `corner_bound` is the second example and the heavier one: three branches have two premises and one has three, so it carries four `have`s of inner arrows in 211 steps. Writing those `have` statements out also measures something the display hides - `(witness t)` in a goal is a label on the `le` and does not rename the existential's binder, which stays `k`. An inner arrow written `exists t. ...` therefore does not match the arrow the cited entry produced, and `imp_elim` refuses it as "no hypothesis is an arrow into the goal". Write the inner arrow with `exists k. ...`, or with the same `(witness t)` the entry's goal uses, and it matches.
 
+And the inner arrow has to name the entry's own binder. `imp_elim` compares the
+goal against each arrow's consequent and refuses with "no hypothesis is an arrow
+into the goal, and none is an arrow whose consequent has the goal as an instance"
+- and it prints the arrow, not the difference. A `have` written
+`exists v. A + v = B` against a cited conclusion whose existential binds `k` is
+exactly that refusal, because the two propositions differ by a bound-variable
+name and nothing in the message says so. It cost five attempts in one night.
+Write the inner arrow with the binder the entry produced (`exists k. A + k = B`);
+`(witness t)` on a goal does not rename that binder, it is a label on the `le`.
+
 **`obtain` takes the last hypothesis, and opening one blocks the next.** `obtain x` (`kernel.rs:4205`) pops the last hypothesis, requires it to be an existential, and puts the body back where it was - so the body is now the last hypothesis, and a second bare `obtain` refuses with "the last hypothesis is not an existential". A statement with three existential premises therefore needs the other end of the frame: `obtain x first` (`source.rs:1224-1244`, `kernel.rs:4182`) removes the FIRST hypothesis instead and pushes the body at the end, so three calls with `first` open all three in order. `corner_bound` needs exactly that - `2*m <= n + N`, `2*n <= m + N` and `m + n <= N` are three existentials, and the bare form opens the last one and then stops. The library had the word already (`le_trans`, `obtain kk first`); what it did not have was the reason written down.
+
+**A difference is one side of an integer equality.** Subtraction is carried as a
+pair of naturals - `a - b` is the integer the pair stands for, and a pair is that
+integer up to a common shift (`sub_shift`) - and the grammar lets a `-` appear in
+exactly one place: as a whole side of an equation, `a - b = c - d`, read as
+`a + d = c + b`. Measured, four attempts:
+
+    (x*x + N*N) - (2*(x*N)) = (N*N + x*x) - (2*(N*x))     3 steps, closes
+    (x + N) - N = (x - 0)                                 3 steps, closes
+    2*(x-N)                                               refuses: "a difference
+        is one side of an integer equality: write `a - b = c - d`"
+    a difference inside a larger term                     same message
+
+So `(x-N)*(x-N)` is not a term, `2*(x-N)` is not a term, and `3*N(x-N, y)` is
+not a term. A bound on a signed remainder cannot be written `3*(...) <= N*N`; it
+has to be cross-multiplied, with the difference on one side and the products on
+the other. `sharp_bound_crossed` is named for the shape for that reason, and its
+source line says the shape is the surface's word and not a choice of style.
+
+## The shape of the goal decides whether the proof is possible
+
+Four times in one night a proof looked blocked and was not. The surface was
+complete each time; the statement was written in a shape it cannot carry. The
+pattern is the same, and the repair is always to restate the goal, never to add a
+rule:
+
+- `mul_cancel` is missing, so the bound was stated multiplied -
+  `4*(N(r)*N) + k = 3*(N*N)` - instead of in a cancelled form.
+- `trans` chains two equations and no more, so the middle term was written where
+  the goal already had it rather than reached through a third.
+- A wrapper for the rotated sectors looked like a lemma. The rotated norm and the
+  unrotated one are the same polynomial, so the wrapper would have been a lemma
+  about a change of spelling, and it does not exist (`rotation_norm`).
+- A difference is one side of an integer equality, so a bound on a signed
+  remainder is cross-multiplied rather than written as an inequality.
+
+Read the list as one rule: a blocked proof is a question about the statement
+first and about the kernel second. Before reaching for a new entry, check whether
+the goal can be written in a shape the surface carries.
 
 ## Naming and shape rules, measured 19 December 2026
 
