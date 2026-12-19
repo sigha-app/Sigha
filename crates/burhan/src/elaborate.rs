@@ -57,6 +57,7 @@ pub fn sort_of(term: &STerm) -> Sort {
         | STerm::And(_, _)
         | STerm::Or(_, _)
         | STerm::Exists(_, _)
+        | STerm::All(_, _)
         => Sort::Prop,
         STerm::Ident(name) if name == "False" => Sort::Prop,
         _ => Sort::Nat,
@@ -209,6 +210,10 @@ pub fn prop_in(term: &STerm, env: &Env, defs: &Defs) -> Result<Prop, String> {
             Box::new(prop_in(right, env, defs)?),
         )),
         STerm::Exists(name, body) => Ok(Prop::Exists(
+            name.clone(),
+            Box::new(prop_in(body, env, defs)?),
+        )),
+        STerm::All(name, body) => Ok(Prop::All(
             name.clone(),
             Box::new(prop_in(body, env, defs)?),
         )),
@@ -525,6 +530,7 @@ pub fn show_term(term: &STerm) -> String {
         ),
         STerm::Or(left, right) => format!("({} \\/ {})", show_term(left), show_term(right)),
         STerm::Exists(name, body) => format!("exists {}. {}", name, show_term(body)),
+        STerm::All(name, body) => format!("forall {}. {}", name, show_term(body)),
     }
 }
 

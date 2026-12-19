@@ -148,6 +148,15 @@ pub enum Term {
     /// `exists x. p`: the kernel's `Exists`, which `exists_intro` and
     /// `exists_elim` are the two directions of.
     Exists(String, Box<Term>),
+    /// `forall x. p`: the kernel's `All`, which `all_intro` and `all_elim` are the
+    /// two directions of.
+    ///
+    /// The goal line has always accepted a leading `forall` (`script.rs` strips the
+    /// prefixes before the parser sees them), but a proposition in a TERM position
+    /// could not carry one, so a universally quantified premise could not be
+    /// written: `(forall m. m = m) -> False` refused with `missing )`. This is the
+    /// same body syntax a definition's body already uses.
+    All(String, Box<Term>),
     /// `a - b = c - d`: the kernel's `ZEq(a, b, c, d)`, which is `a + d = c + b`.
     /// The pair is display: the equation between naturals is the whole meaning,
     /// and `z_intro`/`z_elim` are its two directions.
@@ -659,6 +668,7 @@ fn encode_term(term: &Term) -> String {
         Term::And(left, right) => format!("({} /\\ {})", encode_term(left), encode_term(right)),
         Term::Or(left, right) => format!("({} \\/ {})", encode_term(left), encode_term(right)),
         Term::Exists(name, body) => format!("exists {name}. {}", encode_term(body)),
+        Term::All(name, body) => format!("forall {name}. {}", encode_term(body)),
         Term::App(head, args) => format!(
             "{}({})",
             encode_term(head),
@@ -1009,6 +1019,18 @@ fn parse_eq(c: &mut Cursor<'_>) -> Result<Term, Diagnostic> {
     // `exists x. p`: the binder is written before the body, and the body runs to
     // the end of the proposition at this level, the way `forall` does in a goal.
     let save = c.pos;
+    if c.keyword("forall") {
+        c.skip_space();
+        let (name, _) = c.ident()?;
+        c.skip_space();
+        if c.peek() != Some('.') {
+            return Err(c.error("a binder is closed with `.`: write `forall x. p`"));
+        }
+        c.advance();
+        let body = parse_arrow(c)?;
+        return Ok(Term::All(name, Box::new(body)));
+    }
+    c.pos = save;
     if c.keyword("exists") {
         c.skip_space();
         let (name, _) = c.ident()?;
@@ -1561,6 +1583,45 @@ mod tests {
         // The word is a side and not a term: the equation reads the same either way.
         assert_eq!(named.as_ref().map(|n| n.1.clone()), right.as_ref().map(|r| r.1.clone()));
         assert_eq!(left.as_ref().map(|l| l.1.clone()), right.as_ref().map(|r| r.1.clone()));
+    }
+
+    /// `(forall m. m = m) -> False` states a universally quantified antecedent.
+    ///
+    /// A proposition in a term position could not carry a `forall` before this: the
+    /// parser read the `forall` as a term and refused with `missing )`, so no script
+    /// could say "if everything is equal to itself, then ...". The goal line's own
+    /// `forall` prefix is a binder and stays one; this is the same body syntax in the
+    /// position of a term.
+    #[test]
+    fn a_universal_can_be_a_premise() {
+        use crate::kernel::Prop;
+        let goal = crate::script::parse_text(
+            "script 1\ngoal: (forall m. m = m) -> False\nsteps:\n  intros\n",
+        )
+        .expect("the script parses")
+        .goal;
+        assert!(
+            matches!(&goal, Prop::Imp(a, b) if matches!(**a, Prop::All(_, _)) && **b == Prop::False),
+            "{goal:?}"
+        );
+    }
+
+    /// `forall m. (m = m) -> False` is the goal line's binder and it is a different
+    /// tree: the universal is the statement, not a premise inside one.
+    #[test]
+    fn a_universal_goal_is_not_a_universal_premise() {
+        use crate::kernel::Prop;
+        let parse = |text: &str| {
+            crate::script::parse_text(&format!("script 1\ngoal: {text}\nsteps:\n  intros\n"))
+                .expect("the script parses")
+                .goal
+        };
+        let quantified = parse("forall m. (m = m) -> False");
+        assert!(
+            matches!(&quantified, Prop::All(_, b) if matches!(**b, Prop::Imp(_, _))),
+            "{quantified:?}"
+        );
+        assert_ne!(quantified, parse("(forall m. m = m) -> False"));
     }
 
     /// `cite <name>` reads a library name and writes it back, and the name may start
