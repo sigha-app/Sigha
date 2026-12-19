@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 209 entries.
+# 211 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -995,6 +995,93 @@ steps:
   exists S(k)
   rewrite right b + k = a
   identity
+
+=== le_of_mul_le_mul_left
+source: multiplication by a positive factor cancels under `<=`: from `D*x <= D*y` and `D = S(k)` conclude `x <= y`. THE HYPOTHESIS IS A SUCCESSOR AND NOT `D > 0`: the surface has no `>` and no `<`, and `D = S(k)` is the shape the proof can spend, because the contradiction needs `D` to BE a successor and not merely to be above one. THE ROUTE IS THE CONTRAPOSITIVE THROUGH `le_total`, and that citation is the only comparability the library has: the left disjunct is the goal, and the right one splits on its witness - at a zero witness the numbers are equal and the goal is the same statement, and at a successor the gap itself is a successor, so substituting `x = y + S(k)` into the premise `D*x + kd = D*y` gives `D*y + D*k + D + kd = D*y`, and `171_cancel_common_summand` at the common summand `D*y` gives `D + (D*k + kd) = 0`, which `no_confusion` refuses against `D = S(kd0)`. THE CANCELLATION IS 171 AND NOT `cancel_common_summand_right`: 171 is 31 kernel steps where the right-hand wrapper is 38, and the wrapper exists only because 171 wants its common summand on the left. THE `have` FOR THE CANCELLATION'S PREMISE IS NOT OPTIONAL: the equation has to be `D*y + X = D*y + 0` exactly, with `D*y` as a summand on both sides, and the two `rewrite right` steps are what put `x` and then `D*y` where the instance can read them; `subst` would rewrite both sides at once and the left side carries the summand the right one does not. WHAT THIS DOES NOT SAY: it cancels a POSITIVE factor only - at `D = 0` the statement is false, since `0*x <= 0*y` holds for every pair and `x <= y` does not - and it is cancellation under `<=` and not under `=`; the equality form is `eq_of_mul_eq_mul_left`.
+state: closed steps=161 aux_vars=5
+script 1
+goal: forall D. forall x. forall y. (exists k. D = S(k)) -> (D*x <= D*y (witness j)) -> (x <= y (witness m))
+steps:
+  intros
+  obtain kd
+  obtain kd0 first
+  cite le_total
+  all_elim x
+  all_elim y
+  or_elim
+  obtain k
+  exists k
+  assumption
+  obtain k
+  cases k
+  exists 0
+  rewrite y + 0 = x
+  identity
+  intros
+  have h5 : D*y + (D + (D*k + kd)) = D*y + 0
+    symmetry
+    rewrite right D*y = D*x + kd
+    rewrite right x = y + S(k)
+    identity
+  have hzero : D + (D*k + kd) = 0
+    cite 171_cancel_common_summand
+    all_elim D*y
+    all_elim (D + (D*k + kd))
+    all_elim 0
+    imp_elim
+  rewrite_in D = S(kd0)
+  have hfalse : False
+    no_confusion
+  false_elim
+
+=== eq_of_mul_eq_mul_left
+source: a positive factor cancels under `=`: from `D*x = D*y` and `D = S(k)` conclude `x = y`. This is the equality form of `le_of_mul_le_mul_left` and it is the stronger of the two, since `<=` is an existential and `=` is not. THE ORDER LEMMA IS CITED AND NOT RE-DERIVED: `D*x = D*y` gives `D*x <= D*y` with the witness `0` by `norm` on the frame's own equation, so one citation of `le_of_mul_le_mul_left` at `D`, `x`, `y` produces `x <= y`, and the rest is what to do with the witness. THE WITNESS IS WHAT COSTS THE CASE SPLIT: `x + m = y` and the equation give `D*x + D*m = D*y = D*x`, so `171_cancel_common_summand` at the common summand `D*y` gives `D*m = 0`; at `m = 0` the goal is `x = y` after `norm`, and at `m = S(m')` the equation is `D*S(m') = 0`, which with `D = S(kd0)` is `S(kd0)*S(m') = 0`, a successor against zero, and `no_confusion` refuses it. THE COMMON SUMMAND IS `D*y` AND NOT `D*x` FOR THE CAPTURE RULE: 171's binders are `a`, `x`, `b`, so `all_elim (D*x)` is refused by capture, and the `have` that puts `D*y` on the left of both sides is the price of that - `symmetry`, one `rewrite left`, `norm`, `assumption`. WHAT THIS DOES NOT SAY: it cancels a POSITIVE factor only, and at `D = 0` the statement is false because `0*x = 0*y` holds for every pair; and it says nothing about a factor that is not a successor, since the surface has no third kind of number.
+state: closed steps=182 aux_vars=5
+script 1
+goal: forall D. forall x. forall y. (exists k. D = S(k)) -> (D*x = D*y) -> (x = y)
+steps:
+  intros
+  have hle : (x <= y (witness m))
+    cite le_of_mul_le_mul_left
+    all_elim D
+    all_elim x
+    all_elim y
+    have hin : ((D*x <= D*y (witness j)) -> (x <= y (witness m)))
+      imp_elim
+    have hin2 : (D*x <= D*y (witness j))
+      exists 0
+      norm
+      assumption
+    imp_elim
+  obtain m
+  obtain kd0 first
+  have h1 : D*(x + m) = D*y
+    subst x + m = y
+    identity
+  have h2 : D*x + D*m = D*y
+    have hdist : D*x + D*m = D*(x + m)
+      identity
+    subst D*x + D*m = D*(x + m)
+    assumption
+  have h3 : D*y + D*m = D*y + 0
+    symmetry
+    rewrite left D*y = D*x
+    norm
+    assumption
+  have hDm : D*m = 0
+    cite 171_cancel_common_summand
+    all_elim D*y
+    all_elim D*m
+    all_elim 0
+    imp_elim
+  cases m
+  norm
+  assumption
+  intros
+  rewrite_in D = S(kd0)
+  have hfalse : False
+    no_confusion
+  false_elim
 
 === pythagoras
 source: pythagoras (the right angle as a dot product; the premise is spent on both sides and `identity` closes). Measured three ways: with the premise 32 kernel steps and aux 4; without it `identity` refuses with "the two sides are not one polynomial", because the statement is false; and the cross-term identity `(x1*x1+y1*y1) + (x2*x2+y2*y2) + 2*(x1*x2+y1*y2) = (x1+x2)*(x1+x2) + (y1+y2)*(y1+y2)` closes in 5 with no premise and in 6 with the premise carried and unused - that identity holds for every pair of vectors and is not this theorem.
