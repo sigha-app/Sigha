@@ -521,3 +521,8 @@ eisenstein_form_avoids_two_mod_three	script	eisenstein_form_avoids_two_mod_three
 eisenstein_two_mod_three_unsplit	script	eisenstein_two_mod_three_unsplit	30	closed		a prime that is two mod three is not of the form x*x + 3*y*y, the negative half of the hexagonal splitting law
 eisenstein_plus_form_rotation	script	eisenstein_plus_form_rotation	3	closed		the plus-basis form is fixed by the sixty-degree rotation, with the negative coordinate absorbed: x*x + x*y + y*y = (x+y)*(x+y) - x*y
 eisenstein_plus_form_bridge	script	eisenstein_plus_form_bridge	7	closed		the bridge to x*x + 3*y*y at an even second coordinate, and 4*Q = (2x+y)^2 + 3y^2 at every point, with the parity obligation recorded and not spent
+gcd_step	script	gcd_step	186	closed		the Euclidean step keeps the gcd: a gcd of two numbers is the gcd of the second and the remainder
+dvd_trans	script	dvd_trans	56	closed		divisibility is transitive
+least_step2	script	least_step2	155	closed		the least divisor above two steps down: a divisor of the number below the bound gives a smaller one
+prime_of_least	script	prime_of_least	340	closed		the least divisor above two is prime
+bezout_nat	script	bezout_nat	456	closed		a gcd of two positive numbers is a difference of multiples, the Bezout identity without subtraction
