@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 506 entries.
+# 508 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -12428,3 +12428,19 @@ steps:
   symmetry
   assumption
 
+=== int_double_difference
+source: twice a difference is the difference of twice each: 2*(a - b) = 2*a - 2*b, which is the distributive law over the signed reading and the case that a surface treating a difference as an opaque node cannot do. The factor two is a coefficient, so both sides normalise to the same two monomials and the proof is one `identity` after the binders. It is the statement the difference laws were missing: `int_difference_composes` composes differences and `int_difference_square` multiplies them, and neither moves a numeral across one. WHAT THIS DOES NOT SAY: it is the factor two and not a general `k*(a - b) = k*a - k*b` - that statement is the same polynomial argument at one more binder and is not written here - and it says nothing about the truncated subtraction of the naturals, where the left side is zero for every b larger than a.
+state: closed steps=3 aux_vars=2
+script 1
+goal: forall a. forall b. (2*(a - b) = 2*a - 2*b)
+steps:
+  intros
+  identity
+
+=== int_three_minus_five
+source: the concrete case 3 - 5 = -2, recorded because it is the smallest statement that pins the signed reading at the numerals themselves: over the truncated subtraction of the naturals the left side is 0 and the statement is false, so an entry that closes here says the reading is signed and not truncated. It costs one `identity` and no binders, and it is the number the difference laws are about. WHAT THIS DOES NOT SAY: it is one instance and not a rule - nothing here says a - b = -(b - a) in general, which needs the sign to pass through a sum and is `int_neg_add` at a rearrangement this entry does not do.
+state: closed steps=1 aux_vars=0
+script 1
+goal: (3 - 5 = -2)
+steps:
+  identity

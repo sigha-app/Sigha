@@ -591,3 +591,5 @@ eis_prime_euclid	script	eis_prime_euclid	12	closed		primality in Z[w] gives Eucl
 eis_prime_not_unit	script	eis_prime_not_unit	8	closed		primality in Z[w] is not a unit: the norm of a prime is not one, read off the definition
 eis_prime_nonzero	script	eis_prime_nonzero	12	closed		primality in Z[w] is not zero: a prime is not the pair (0,0), read off the definition
 eisenstein_prime_dvd_remainder_norm	script	eisenstein_prime_dvd_remainder_norm	537	closed		the congruence the split needs: p divides the divisor norm and N(rho) + p*(2*X - Y) = p*p + N(q)*N(beta) give p divides N(rho)
+int_double_difference	script	int_double_difference	3	closed		twice a difference is the difference of twice each: 2*(a-b) = 2*a - 2*b, the distributive law over the signed reading
+int_three_minus_five	script	int_three_minus_five	1	closed		the concrete case 3 - 5 = -2, which pins the reading at the numerals: truncated subtraction would make it 0 = -2
