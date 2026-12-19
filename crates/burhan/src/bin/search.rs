@@ -5,7 +5,22 @@
 //! branch the moment a prefix is refused, so what it explores is exactly the set
 //! of scripts that a person could have written word by word without being told
 //! "that step does not apply".
+//!
+//! ## The library is part of the alphabet, and only where it can bite
+//!
+//! A walk over a fixed list of eighteen words cannot reach a goal whose proof cites
+//! an entry: `cite` is a word, and no fixed list has one word per entry. The library
+//! is 256 entries, so offering every citation at every node makes the branching
+//! factor 256 and the walk useless. What is offered instead is the citations that
+//! can apply at the node the walk is standing on: the goal after the prefix is read
+//! back from the interpreter, and an entry is a candidate only when its own
+//! conclusion, with its binders stripped, is the goal (an `exact_law`) or shares a
+//! variable with it (a `cite`). The count that survives is printed, because a filter
+//! nobody measures is a filter nobody can trust.
 use std::io::Write;
+
+use burhan::kernel::Prop;
+use burhan::kernel::Term;
 
 const WORDS: &[&str] = &[
     "intros",
@@ -28,6 +43,135 @@ const WORDS: &[&str] = &[
     "exists (k + S(j) + S(0))",
 ];
 
+/// The library as the walk sees it: every entry's statement, by name.
+///
+/// The entries are read out of the same file `library::script` reads, so the walk
+/// cites what the tree proves and not a list kept here beside it.
+fn library_entries() -> Vec<(String, Prop)> {
+    const LIBRARY: &str = include_str!("../../library.proofs");
+    let mut out = Vec::new();
+    for line in LIBRARY.lines() {
+        let Some(rest) = line.strip_prefix("=== ") else { continue };
+        let name = rest.trim().to_string();
+        let Some(text) = burhan::library::script(&name) else { continue };
+        let Ok(parsed) = burhan::script::parse_text(&text) else { continue };
+        out.push((name, parsed.goal));
+    }
+    out
+}
+
+/// The statement an entry proves once its binders are stripped: what it hands a goal
+/// that cites it and discharges the arrows.
+fn stripped(p: &Prop) -> &Prop {
+    match p {
+        Prop::All(_, body) => stripped(body),
+        Prop::Imp(_, body) => stripped(body),
+        other => other,
+    }
+}
+
+/// The words the wide alphabet adds.
+///
+/// They are behind the same flag as the library and for the same reason: the pinned
+/// `search` rows in `gates/probes.tsv` measure this alphabet, and a word added here
+/// changes what those rows find. Measured: with `cases` in the alphabet, the row that
+/// records `le_antisym_open` as a statement the round found no sequence for closes in
+/// five sequences at depth six. That is a real change to a pinned measurement, so it is
+/// offered and not imposed.
+const WIDE: &[&str] = &[
+    "cases",
+    "or_elim",
+    "and_intro",
+    "and_left",
+    "and_right",
+    "left",
+    "right",
+];
+
+/// The most citations one node may offer.
+///
+/// A cap and not a promise: the count before the cap is printed beside the walk, so a
+/// node that offered more than this says so instead of looking like a node that had
+/// twelve candidates.
+const CITE_CAP: usize = 12;
+
+/// Whether the goal is an instance of the statement, with the statement's variables as
+/// holes.
+fn unifies(statement: &Prop, goal: &Prop) -> bool {
+    fn term(pattern: &Term, actual: &Term, bound: &mut Vec<(String, Term)>) -> bool {
+        if let Term::Var(name) = pattern {
+            return match bound.iter().find(|(n, _)| n == name) {
+                Some((_, t)) => t == actual,
+                None => {
+                    bound.push((name.clone(), actual.clone()));
+                    true
+                }
+            };
+        }
+        match (pattern, actual) {
+            (Term::Lit(a), Term::Lit(b)) => a == b,
+            (Term::Succ(a), Term::Succ(b)) => term(a, b, bound),
+            (Term::App(fa, aa), Term::App(fb, ab)) => {
+                fa == fb
+                    && aa.len() == ab.len()
+                    && aa.iter().zip(ab.iter()).all(|(x, y)| term(x, y, bound))
+            }
+            _ => pattern == actual,
+        }
+    }
+    fn prop(pattern: &Prop, actual: &Prop, bound: &mut Vec<(String, Term)>) -> bool {
+        match (pattern, actual) {
+            (Prop::Eq(a, b), Prop::Eq(c, d)) => term(a, c, bound) && term(b, d, bound),
+            (Prop::And(a, b), Prop::And(c, d)) | (Prop::Or(a, b), Prop::Or(c, d)) => {
+                prop(a, c, bound) && prop(b, d, bound)
+            }
+            (Prop::Imp(a, b), Prop::Imp(c, d)) => prop(a, c, bound) && prop(b, d, bound),
+            (Prop::All(x, a), Prop::All(y, b)) | (Prop::Exists(x, a), Prop::Exists(y, b)) => {
+                if x != y {
+                    return false;
+                }
+                prop(a, b, bound)
+            }
+            (Prop::False, Prop::False) => true,
+            (Prop::Call(a, xs), Prop::Call(b, ys)) => {
+                a == b
+                    && xs.len() == ys.len()
+                    && xs.iter().zip(ys.iter()).all(|(x, y)| term(x, y, bound))
+            }
+            _ => false,
+        }
+    }
+    let mut bound: Vec<(String, Term)> = Vec::new();
+    prop(statement, goal, &mut bound)
+}
+
+/// The goal the walk is standing on: the goal the interpreter reports for a step that
+/// cannot run.
+///
+/// `exact_law` on an entry the library does not have refuses before it touches the
+/// goal, and `on_goal` is called with the goal the step was about to attack - so the
+/// last goal reported is the one after the prefix.
+fn goal_after(goal: &str, steps: &[&str]) -> Option<Prop> {
+    let mut text = String::from("script 1\ngoal: ");
+    text.push_str(goal);
+    text.push_str("\nsteps:\n");
+    for s in steps {
+        text.push_str("  ");
+        text.push_str(s);
+        text.push('\n');
+    }
+    text.push_str("  exact_law __the_walk_reads_the_goal__\n");
+    let env = burhan::kernel::Env::nat();
+    let mut last: Option<Prop> = None;
+    let _ = burhan::kernel::run_script_traced(
+        &env,
+        &text,
+        &mut |_, goal, _| last = Some(goal.clone()),
+        &mut |_, _, _, _| {},
+    );
+    last
+}
+
 /// The words the walk may use, plus one witness the caller names.
 ///
 /// The alphabet is fixed and a witness that is not in it cannot be reached, so a
@@ -35,8 +179,11 @@ const WORDS: &[&str] = &[
 /// closures: a number that looks like "no proof is this short" and means "this tool
 /// cannot say the word". The caller names the witness and the walk gets
 /// `obtain <witness>` and `exists <witness>`.
-fn words(witnesses: &[String]) -> Vec<&'static str> {
+fn words(witnesses: &[String], wide: bool) -> Vec<&'static str> {
     let mut out: Vec<&'static str> = WORDS.to_vec();
+    if wide {
+        out.extend_from_slice(WIDE);
+    }
     for witness in witnesses {
         for word in [format!("obtain {witness}"), format!("exists {witness}")] {
             out.push(Box::leak(word.into_boxed_str()));
@@ -63,20 +210,66 @@ struct Walk {
     nodes: usize,
     closed: Vec<(Vec<String>, usize)>,
     deepest: usize,
+    /// How many citations the filter offered, at the widest node it saw.
+    widest_cites: usize,
 }
 
 fn walk(
     goal: &str,
+    own_name: &str,
     steps: &mut Vec<&'static str>,
     depth: usize,
     max: usize,
     words: &[&'static str],
+    library: &[(String, Prop)],
     w: &mut Walk,
 ) {
     if depth == max {
         return;
     }
-    for word in words {
+    // What can bite here: the citations whose statement unifies with this goal.
+    //
+    // "Unifies" is a match and not a search: the entry's variables are holes, every
+    // other constructor has to agree, and a hole that is bound twice has to agree with
+    // itself. The count that survives is reported, because the branching factor is the
+    // whole question - 256 entries offered at every node is a walk that never finishes.
+    let mut node_words: Vec<&'static str> = words.to_vec();
+    if let Some(at) = goal_after(goal, steps) {
+        let target = stripped(&at);
+        let mut offered: Vec<(bool, &str)> = Vec::new();
+        for (name, statement) in library {
+            // An entry cannot prove itself: citing the entry that states the goal is a
+            // proof of nothing, and it makes every library goal look reachable in one
+            // word. Measured before this guard: `add_congruence_cited` closed in two
+            // words by citing `add_congruence_cited`, and its own proof cites
+            // `add_congruence`.
+            if name == own_name {
+                continue;
+            }
+            let conclusion = stripped(statement);
+            if unifies(conclusion, target) {
+                let exact = conclusion == target;
+                offered.push((exact, name.as_str()));
+            }
+        }
+        offered.sort_by_key(|(exact, name)| (!*exact, name.to_string()));
+        if offered.len() > w.widest_cites {
+            w.widest_cites = offered.len();
+        }
+        for (_exact, name) in offered.iter().take(CITE_CAP) {
+            // Both words for every candidate, `exact_law` first: the kernel instantiates
+            // a cited law at the goal, so `exact_law add_congruence` closes a goal stated
+            // over `p q r s` even though the law is written over `a b c d`. Measured by
+            // hand: `intros; exact_law add_congruence` closes that goal in 7 steps, which
+            // is the library's own count for it. A filter that offered `exact_law` only
+            // on syntactic equality of the two statements hid the one word that closes
+            // the class.
+            for word in [format!("exact_law {name}"), format!("cite {name}")] {
+                node_words.push(Box::leak(word.into_boxed_str()));
+            }
+        }
+    }
+    for word in &node_words {
         steps.push(word);
         w.nodes += 1;
         let row = run(goal, steps);
@@ -90,7 +283,7 @@ fn walk(
                 if depth + 1 > w.deepest {
                     w.deepest = depth + 1;
                 }
-                walk(goal, steps, depth + 1, max, words, w);
+                walk(goal, own_name, steps, depth + 1, max, words, library, w);
             }
             Some(_) => {}
         }
@@ -106,6 +299,11 @@ fn main() {
     let path = args.next().expect("a statements file");
     let mut depth: usize = 6;
     let mut witnesses: Vec<String> = Vec::new();
+    // The library is offered only when it is asked for. Measured: with it always on,
+    // a depth-three walk of one real goal goes from 300 nodes to 633, and the two
+    // `search` rows in `gates/probes.tsv` stop finishing inside the gate's budget. The
+    // capability is opt-in and the cost is a number beside it, not a tax on every run.
+    let mut library_on = false;
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--depth" => {
@@ -117,6 +315,7 @@ fn main() {
             "--witness" => {
                 witnesses.push(args.next().expect("`--witness` takes a name"));
             }
+            "--library" => library_on = true,
             other => {
                 depth = other.parse().unwrap_or_else(|_| {
                     panic!("`{other}` is not a depth; the usage is `search <file> [--depth N] [--witness NAME]`")
@@ -124,7 +323,8 @@ fn main() {
             }
         }
     }
-    let words = words(&witnesses);
+    let words = words(&witnesses, library_on);
+    let library = if library_on { library_entries() } else { Vec::new() };
     let text = std::fs::read_to_string(&path).expect("the file reads");
     let out = std::io::stdout();
     let mut out = out.lock();
@@ -135,19 +335,23 @@ fn main() {
         let mut parts = line.splitn(2, '\t');
         let name = parts.next().unwrap_or("?");
         let goal = parts.next().unwrap_or("");
+        let started = std::time::Instant::now();
         let mut w = Walk {
             nodes: 0,
             closed: Vec::new(),
             deepest: 0,
+            widest_cites: 0,
         };
         let mut steps: Vec<&'static str> = Vec::new();
-        walk(goal, &mut steps, 0, depth, &words, &mut w);
+        walk(goal, name, &mut steps, 0, depth, &words, &library, &mut w);
         let _ = writeln!(
             out,
-            "{name}\tnodes={}\tdeepest_open={}\tclosed={}",
+            "{name}\tnodes={}\tdeepest_open={}\tclosed={}\twidest_cites={}\tms={}",
             w.nodes,
             w.deepest,
-            w.closed.len()
+            w.closed.len(),
+            w.widest_cites,
+            started.elapsed().as_millis()
         );
         for (seq, steps_n) in w.closed.iter().take(6) {
             let _ = writeln!(out, "\tCLOSED steps {steps_n}: {}", seq.join("; "));
