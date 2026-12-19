@@ -37,6 +37,7 @@ const AREAS: &[(&str, &[&str])] = &[
         &["refute_", "no_cube_is_two"],
     ),
     ("Calculus", &["derivation_"]),
+    ("Finite fields", &["gf7_"]),
     ("Tropical", &["tropical_"]),
     (
         "Eisenstein and Gaussian integers",
