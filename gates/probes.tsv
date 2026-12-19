@@ -497,3 +497,19 @@ min_add_le	script	min_add_le	90	closed		two minima added are bounded by the sum 
 tdet2_le_main_diagonal	script	tdet2_le_main_diagonal	5	closed		the tropical 2x2 determinant is at most its main diagonal
 tdet2_at_3_1_1_3	script	tdet2_at_3_1_1_3	3	closed		the tropical 2x2 determinant at [[3,1],[1,3]] is 2
 tdet2_mul_le	script	tdet2_mul_le	497	closed		tdet(AB) <= tdet(A) + tdet(B) for tropical 2x2 matrices
+composite_gt_one	script	composite_gt_one	44	closed		a composite number is above one, as a successor of the sum of one
+composite_not_prime	script	composite_not_prime	218	closed		a composite number is not prime
+composite_has_proper_divisor	script	composite_has_proper_divisor	203	closed		a composite number has a divisor that is neither one nor itself
+proper_divisor_implies_composite	script	proper_divisor_implies_composite	243	closed		a proper divisor together with a factor above one makes the number composite
+composite_iff_proper_divisor_forward	script	composite_iff_proper_divisor_forward	5	closed		composite gives both a factor above one and a proper divisor
+composite_iff_proper_divisor_backward	script	composite_iff_proper_divisor_backward	25	closed		a factor above one and a proper divisor give composite
+not_prime_implies_composite_given_decision	script	not_prime_implies_composite_given_decision	16	closed		with a decision between composite and prime, not prime gives composite
+dvd_dec	script	dvd_dec	175	closed		every divisor either divides the number or its divisibility refutes itself
+no_multiple_below	script	no_multiple_below	221	closed		a positive multiple of a positive number is above it, so a small number is not a multiple
+lt_mul_right	script	lt_mul_right	18	closed		multiplying a bound on the right keeps a strict inequality
+remainder_below	script	remainder_below	27	closed		a remainder under a division is below the divisor
+divides_of_remainder	script	divides_of_remainder	43	closed		a divisor of the number divides the remainder of the division
+divides_of_remainder_p	script	divides_of_remainder_p	109	closed		the same at the other side of the division, with the divisor and the quotient swapped
+divides_of_one_factor	script	divides_of_one_factor	32	closed		a divisor of a product with one factor equal to one divides the other factor
+euclid_product	script	euclid_product	736	closed		a prime dividing a product divides one of the two factors, through the division
+euclid_lemma	script	euclid_lemma	72	closed		the lemma itself: a prime dividing a product divides one of the factors
