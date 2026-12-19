@@ -598,3 +598,6 @@ triangle_seed_law_k	refused	script 1\ngoal: forall p. forall q. PrimeNat(p) -> (
 triangle_max_at_vertex	script	triangle_max_at_vertex	20	closed		the norm on a triangle at a vertex, with the gap as a term and the vertex choice in the hypotheses: `Q(P) + (D + W*(p*jA + r*jC)) = W*W*Q(B)`. The gap is built from the two comparison equations and the two `ZeroOrSucc` hypotheses say it is a natural, so the statement is not the vacuous `<=` - the existential spelling closes with a negative witness (`Le(1,0)` in two steps) and this one cannot
 zero_or_succ	script	zero_or_succ	10	closed		every natural is zero or a successor: `refl` at zero and `n` as its own witness at `S n`, the split `case_split` builds by hand
 divmod_unique_remainder	script	divmod_unique_remainder	63	closed		the remainder is unique once the quotient is: `divmod_unique_quotient` for `q1 = q2`, then `cancel_common_sum` takes `q*k` off the two equations - no trichotomy
+seq_point_refl	script	seq_point_refl	3	closed		a sequence applied at a point is a term equal to itself; the first entry whose goal applies a bound variable
+seq_point_add_zero	script	seq_point_add_zero	3	closed		the application is a term in a polynomial position: `s(n) + 0 = s(n)` by `identity`
+seq_point_symm	script	seq_point_symm	10	closed		equality at a point is symmetric, so an application is a term a rule can rewrite at

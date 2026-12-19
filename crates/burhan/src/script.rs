@@ -223,8 +223,15 @@ pub fn parse_goal(text: &str) -> Result<Prop, ScriptError> {
     }
     let term = source::parse_term_text(rest)
         .map_err(|diagnostic| ScriptError::Goal(diagnostic.message))?;
-    let mut prop = crate::elaborate::prop_in(&term, &crate::data::Env::new(), &crate::defs::table())
-        .map_err(ScriptError::Goal)?;
+    // The binders are passed to the elaborator as a scope, so an applied name that
+    // is one of them is a variable of function type and not an unknown definition.
+    let mut prop = crate::elaborate::prop_in_scope(
+        &term,
+        &crate::data::Env::new(),
+        &crate::defs::table(),
+        &binders,
+    )
+    .map_err(ScriptError::Goal)?;
     for name in binders.into_iter().rev() {
         prop = Prop::All(name, Box::new(prop));
     }

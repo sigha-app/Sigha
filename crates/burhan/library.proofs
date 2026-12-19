@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 511 entries.
+# 514 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -9873,6 +9873,34 @@ steps:
   identity
   identity
   identity
+
+=== seq_point_refl
+source: a sequence applied at a point is a term, and it is equal to itself: `s(n) = s(n)`. THE ENTRY IS SMALL AND THE ROUTE IS THE POINT: until this change the surface had no way to write an application of a bound variable, so `forall s. s(0) = s(0)` was refused by name (`Unknown("s")`) even though the kernel's `Term::App` takes any term as a head. The goal's `forall` binders are now passed to the elaborator as a scope, an applied name in that scope lowers to a variable application, and a name that is not in it is still refused with the same message. WHAT THIS DOES NOT SAY: nothing about the values a sequence takes, and nothing about convergence - a sequence is a term of function type and this is the reflexivity that says it is one.
+state: closed steps=3 aux_vars=2
+script 1
+goal: forall s. forall n. s(n) = s(n)
+steps:
+  intros
+  identity
+
+=== seq_point_add_zero
+source: a sequence applied at a point is a natural number, so it adds zero to nothing: `s(n) + 0 = s(n)`. The point of the entry is that the application is a TERM in a polynomial position and not only in an equation with itself - `identity` normalises both sides and the application is an atom on each of them. WHAT THIS DOES NOT SAY: nothing about a sequence's values, and nothing about addition inside the sequence.
+state: closed steps=3 aux_vars=2
+script 1
+goal: forall s. forall n. s(n) + 0 = s(n)
+steps:
+  intros
+  identity
+
+=== seq_point_symm
+source: equality at a point is symmetric: from `s(m) = s(n)` conclude `s(n) = s(m)`. Ten steps and three aux vars, and the cost is `symmetry` and the assumption it leaves behind - the entry says the application is a term a rule can rewrite at, not only a shape `identity` can normalise. WHAT THIS DOES NOT SAY: nothing about transitivity at a point, which is the next entry this route needs, and nothing about the values.
+state: closed steps=10 aux_vars=3
+script 1
+goal: forall s. forall m. forall n. ((s(m) = s(n)) -> (s(n) = s(m)))
+steps:
+  intros
+  symmetry
+  assumption
 
 === real_lift_identity
 layer: on
