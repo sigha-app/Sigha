@@ -4804,6 +4804,70 @@ fn run_steps<'e>(
                     }
                 }
             }
+            T::SplitOn(named) => {
+                // The split that keeps the constructor in the goal. The two
+                // branches are the goal at `0` and at `S v` with the frame's
+                // hypotheses substituted the same way, and the theorem is built
+                // through `induction_on` at the property `H -> goal`: the base is
+                // the zero branch with the hypotheses folded into arrows, the step
+                // is `all n. P n -> P (S n)` built from the successor branch
+                // (which is `P (S v)` for a free `v`) by generalising `v` and
+                // instantiating at `n`, and `all_elim` at the variable gives the
+                // frame's goal back, whose hypotheses are then spent one at a time.
+                let named = named.clone();
+                let at_zero = subst_var(&goal, &named, &Term::Lit(0))
+                    .map_err(|e| format!("step {number} (`split {named}`): {e:?}"))?;
+                let at_succ = subst_var(&goal, &named, &Term::succ(Term::var(&named)))
+                    .map_err(|e| format!("step {number} (`split {named}`): {e:?}"))?;
+                let substitute = |with: &Term| -> Result<Vec<Prop>, Error> {
+                    hyps.iter().map(|h| subst_var(h, &named, with)).collect()
+                };
+                let zero_hyps = substitute(&Term::Lit(0))
+                    .map_err(|e| format!("step {number} (`split {named}`): {e:?}"))?;
+                let succ_hyps = substitute(&Term::succ(Term::var(&named)))
+                    .map_err(|e| format!("step {number} (`split {named}`): {e:?}"))?;
+                let frame_hyps = hyps.clone();
+                let variable = named.clone();
+                let property = frame_hyps.iter().rev().fold(goal.clone(), |acc, h| {
+                    Prop::Imp(Box::new(h.clone()), Box::new(acc))
+                });
+                let base_hyps = zero_hyps.clone();
+                let step_hyps = succ_hyps.clone();
+                let proved = property.clone();
+                let made = Split {
+                    watermark: builds.len(),
+                    todo: vec![(at_succ, step_hyps)],
+                    done: Vec::new(),
+                    combine: Box::new(move |mut proofs| {
+                        let zero = proofs.remove(0);
+                        let succ = proofs.remove(0);
+                        let mut base = zero;
+                        for h in base_hyps.iter().rev() {
+                            base = imp_intro(env, h, &base)?;
+                        }
+                        let mut succ = succ;
+                        for h in succ_hyps.iter().rev() {
+                            succ = imp_intro(env, h, &succ)?;
+                        }
+                        // `succ` is `P (S v)` with `v` free; generalise it, then
+                        // read the induction step off it at `n`.
+                        let all_succ = all_intro(env, &variable, &succ)?;
+                        let at_n = all_elim(env, &all_succ, &Term::var(&variable))?;
+                        let step_body = imp_intro(env, &proved, &at_n)?;
+                        let step = all_intro(env, &variable, &step_body)?;
+                        let all = induction_on(env, &variable, &proved, &base, &step)?;
+                        let at_variable = all_elim(env, &all, &Term::var(&variable))?;
+                        let mut out = at_variable;
+                        for h in frame_hyps.iter() {
+                            out = imp_elim(env, &out, &assume(env, h)?)?;
+                        }
+                        Ok(out)
+                    }),
+                };
+                splits.push(made);
+                goal = at_zero;
+                hyps = zero_hyps;
+            }
             T::CasesOn(named) => {
                 // The same step, with the variable written down. The shape that
                 // was missing is the one a script has after `intros`: the binder is

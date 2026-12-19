@@ -445,6 +445,18 @@ pub enum Tactic {
     /// two - `p 0` and `all n. p n -> p (S n)` - and the step reads the universal
     /// back at the variable with `all_elim`, which is what the frame's goal is.
     CasesOn(String),
+    /// `split <var>`: the constructor split that puts the constructor INTO the
+    /// goal, for a variable that is free in it.
+    ///
+    /// `cases <var>` cannot: it reads the variable back as a universal and states
+    /// the successor branch as `all n. property -> property[S n]`, so the
+    /// constructor never reaches the goal and the script has to peel a quantified
+    /// implication before it can say anything about `S n`. This word presents the
+    /// two branches at the constructors - the goal at `0` and at `S v` - with the
+    /// frame's hypotheses substituted the same way, and builds the theorem through
+    /// `induction_on` behind the scenes. It changes no existing measurement,
+    /// because `cases` keeps its own path.
+    SplitOn(String),
     /// `induction`: a universal goal is proved by strong induction on its variable.
     ///
     /// The word builds the step the rule wants - `all n. (all m. m < n -> p[m]) -> p`
@@ -719,6 +731,7 @@ fn encode_tactic(tactic: &Tactic) -> String {
         Tactic::Carry => "carry".into(),
         Tactic::Cases => "cases".into(),
         Tactic::CasesOn(name) => format!("cases {name}"),
+        Tactic::SplitOn(name) => format!("split {name}"),
         Tactic::Induction => "induction".into(),
     }
 }
@@ -1465,6 +1478,13 @@ fn parse_tactics(c: &mut Cursor<'_>) -> Result<Vec<Tactic>, Diagnostic> {
             "and_intro" => tactics.push(Tactic::AndIntro),
             "or_elim" => tactics.push(Tactic::OrElim),
             "carry" => tactics.push(Tactic::Carry),
+            "split" => {
+                // `split <var>`: the constructor split at the constructors. The
+                // variable is written down because the word needs one.
+                c.skip_space();
+                let named = c.ident()?.0;
+                tactics.push(Tactic::SplitOn(named));
+            }
             "cases" => {
                 // `cases <name>` writes the variable down; a bare `cases` reads the
                 // goal and, when the goal has no binder left, the last hypothesis.
