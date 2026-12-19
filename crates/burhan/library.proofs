@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 508 entries.
+# 497 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -6229,34 +6229,6 @@ steps:
   subst c*b = S(e)
   identity
 
-=== q_signed_eq_refl
-source: A SIGNED RATIONAL is four naturals: the numerator's plus and minus parts and the denominator's, `(p - m)/(q - n)`, which is the shape the integers already have here. Equality is the cross product of the two signed coordinates, written with the negatives carried across as sums, and this is its reflexivity: `p*q + m*n + p*n + m*q = p*n + m*q + p*q + m*n`. Nothing is subtracted anywhere, which is the reason the object is four coordinates and not two.
-state: closed steps=5 aux_vars=4
-script 1
-goal: forall p. forall m. forall q. forall n. (p*q + m*n + p*n + m*q = p*n + m*q + p*q + m*n)
-steps:
-  intros
-  identity
-
-=== q_signed_add_neg
-source: `x + (-x) = 0` for a signed rational, by coordinates. Negation is the swap of the plus and minus parts, so `x + (-x)` has plus part `p*q + m*n + (m*q + p*n)` and minus part `p*n + m*q + (m*n + p*q)`, and a signed rational is zero exactly when its two parts are equal. The two sides are one polynomial, so negation costs nothing on this surface: the entry is `identity` after the introductions. WHAT THIS DOES NOT SAY: it says nothing about the sign of the denominator, which the coordinate form carries as the pair `(q - n)` and which a field axiom would have to keep away from zero.
-state: closed steps=5 aux_vars=4
-script 1
-goal: forall p. forall m. forall q. forall n. (p*q + m*n + (m*q + p*n) = p*n + m*q + (m*n + p*q))
-steps:
-  intros
-  identity
-
-=== q_signed_neg_preserves_eq
-source: Negation respects signed equality: the negation swaps each coordinate's plus and minus parts, and the equality that comes back is the same polynomial as the one that went in, so one named rewrite and the identity close it. This is the entry that says the sign is free on this surface - the `Neg` node is never used, and no difference is ever taken.
-state: closed steps=24 aux_vars=8
-script 1
-goal: forall p. forall m. forall q. forall n. forall pp. forall mp. forall qp. forall np. ((p*qp + m*np + pp*n + mp*q = p*np + m*qp + pp*q + mp*n) -> (m*np + p*qp + mp*q + pp*n = m*qp + p*np + mp*n + pp*q))
-steps:
-  intros
-  rewrite p*qp + m*np + pp*n + mp*q = p*np + m*qp + pp*q + mp*n
-  identity
-
 === q_pos_add_comm
 source: Addition on positive rationals commutes. The sum is `(a*d + c*b, b*d)` and the commuted sum is `(c*b + a*d, d*b)`, so the statement is the cross product of the two, and it is one polynomial: the summands are the same four monomials on both sides. Three of the eight field axioms are this cheap because the pair representation turned them into identities - the work was the representation, not the law.
 state: closed steps=5 aux_vars=4
@@ -6364,78 +6336,6 @@ steps:
   subst bp = S(b0)
   identity
 
-=== q_signed_add_comm
-source: Addition on signed rationals commutes: the sum's numerator is `Nx*Dy + Ny*Dx` and its denominator `Dx*Dy`, and exchanging the two summands exchanges the two products in each half. One polynomial in twelve variables. THE 13 STEPS ARE THE FLOOR OF THE FAMILY: every axiom here is `intros` and `identity`, and what changes between them is the size of the statement (this one is 515 characters, `q_signed_add_assoc` is 1507) and not the number of steps.
-state: closed steps=13 aux_vars=12
-script 1
-goal: forall p. forall m. forall q. forall n. forall pp. forall mp. forall qp. forall np. forall ppp. forall mpp. forall qpp. forall npp. ((((p*qp + m*np) + (pp*q + mp*n))*(qp*q + np*n) + ((p*np + m*qp) + (pp*n + mp*q))*(qp*n + np*q) + ((pp*q + mp*n) + (p*qp + m*np))*(q*np + n*qp) + ((pp*n + mp*q) + (p*np + m*qp))*(q*qp + n*np) = ((p*qp + m*np) + (pp*q + mp*n))*(qp*n + np*q) + ((p*np + m*qp) + (pp*n + mp*q))*(qp*q + np*n) + ((pp*q + mp*n) + (p*qp + m*np))*(q*qp + n*np) + ((pp*n + mp*q) + (p*np + m*qp))*(q*np + n*qp)))
-steps:
-  intros
-  identity
-
-=== q_signed_mul_comm
-source: Multiplication on signed rationals commutes: the numerator is the pair product `Nx*Ny` and the denominator `Dx*Dy`, and both are symmetric in the two factors. One polynomial.
-state: closed steps=13 aux_vars=12
-script 1
-goal: forall p. forall m. forall q. forall n. forall pp. forall mp. forall qp. forall np. forall ppp. forall mpp. forall qpp. forall npp. (((p*pp + m*mp)*(qp*q + np*n) + (p*mp + m*pp)*(qp*n + np*q) + (pp*p + mp*m)*(q*np + n*qp) + (pp*m + mp*p)*(q*qp + n*np) = (p*pp + m*mp)*(qp*n + np*q) + (p*mp + m*pp)*(qp*q + np*n) + (pp*p + mp*m)*(q*qp + n*np) + (pp*m + mp*p)*(q*np + n*qp)))
-steps:
-  intros
-  identity
-
-=== q_signed_add_assoc
-source: Addition on signed rationals is associative, and this is the entry that measures the price of the four-coordinate representation: the statement is 1507 characters and its normal form is 921, the largest of the family, and it still closes in 13 steps because `identity` decides polynomials of any size. NOTHING IS ASSUMED about the denominators: the identity holds whether or not they are nonzero, which is why the axiom is stated without a premise.
-state: closed steps=13 aux_vars=12
-script 1
-goal: forall p. forall m. forall q. forall n. forall pp. forall mp. forall qp. forall np. forall ppp. forall mpp. forall qpp. forall npp. ((((((p*qp + m*np) + (pp*q + mp*n))*qpp + ((p*np + m*qp) + (pp*n + mp*q))*npp) + (ppp*(q*qp + n*np) + mpp*(q*np + n*qp)))*(q*(qp*qpp + np*npp) + n*(qp*npp + np*qpp)) + ((((p*qp + m*np) + (pp*q + mp*n))*npp + ((p*np + m*qp) + (pp*n + mp*q))*qpp) + (ppp*(q*np + n*qp) + mpp*(q*qp + n*np)))*(q*(qp*npp + np*qpp) + n*(qp*qpp + np*npp)) + ((p*(qp*qpp + np*npp) + m*(qp*npp + np*qpp)) + (((pp*qpp + mp*npp) + (ppp*qp + mpp*np))*q + ((pp*npp + mp*qpp) + (ppp*np + mpp*qp))*n))*((q*qp + n*np)*npp + (q*np + n*qp)*qpp) + ((p*(qp*npp + np*qpp) + m*(qp*qpp + np*npp)) + (((pp*qpp + mp*npp) + (ppp*qp + mpp*np))*n + ((pp*npp + mp*qpp) + (ppp*np + mpp*qp))*q))*((q*qp + n*np)*qpp + (q*np + n*qp)*npp) = ((((p*qp + m*np) + (pp*q + mp*n))*qpp + ((p*np + m*qp) + (pp*n + mp*q))*npp) + (ppp*(q*qp + n*np) + mpp*(q*np + n*qp)))*(q*(qp*npp + np*qpp) + n*(qp*qpp + np*npp)) + ((((p*qp + m*np) + (pp*q + mp*n))*npp + ((p*np + m*qp) + (pp*n + mp*q))*qpp) + (ppp*(q*np + n*qp) + mpp*(q*qp + n*np)))*(q*(qp*qpp + np*npp) + n*(qp*npp + np*qpp)) + ((p*(qp*qpp + np*npp) + m*(qp*npp + np*qpp)) + (((pp*qpp + mp*npp) + (ppp*qp + mpp*np))*q + ((pp*npp + mp*qpp) + (ppp*np + mpp*qp))*n))*((q*qp + n*np)*qpp + (q*np + n*qp)*npp) + ((p*(qp*npp + np*qpp) + m*(qp*qpp + np*npp)) + (((pp*qpp + mp*npp) + (ppp*qp + mpp*np))*n + ((pp*npp + mp*qpp) + (ppp*np + mpp*qp))*q))*((q*qp + n*np)*npp + (q*np + n*qp)*qpp)))
-steps:
-  intros
-  identity
-
-=== q_signed_mul_assoc
-source: Multiplication on signed rationals is associative. The numerator is the product of the two numerators and the denominator the product of the two denominators, so the law is the associativity of the two pair products at once. One polynomial.
-state: closed steps=13 aux_vars=12
-script 1
-goal: forall p. forall m. forall q. forall n. forall pp. forall mp. forall qp. forall np. forall ppp. forall mpp. forall qpp. forall npp. ((((p*pp + m*mp)*ppp + (p*mp + m*pp)*mpp)*(q*(qp*qpp + np*npp) + n*(qp*npp + np*qpp)) + ((p*pp + m*mp)*mpp + (p*mp + m*pp)*ppp)*(q*(qp*npp + np*qpp) + n*(qp*qpp + np*npp)) + (p*(pp*ppp + mp*mpp) + m*(pp*mpp + mp*ppp))*((q*qp + n*np)*npp + (q*np + n*qp)*qpp) + (p*(pp*mpp + mp*ppp) + m*(pp*ppp + mp*mpp))*((q*qp + n*np)*qpp + (q*np + n*qp)*npp) = ((p*pp + m*mp)*ppp + (p*mp + m*pp)*mpp)*(q*(qp*npp + np*qpp) + n*(qp*qpp + np*npp)) + ((p*pp + m*mp)*mpp + (p*mp + m*pp)*ppp)*(q*(qp*qpp + np*npp) + n*(qp*npp + np*qpp)) + (p*(pp*ppp + mp*mpp) + m*(pp*mpp + mp*ppp))*((q*qp + n*np)*qpp + (q*np + n*qp)*npp) + (p*(pp*mpp + mp*ppp) + m*(pp*ppp + mp*mpp))*((q*qp + n*np)*npp + (q*np + n*qp)*qpp)))
-steps:
-  intros
-  identity
-
-=== q_signed_distrib
-source: Multiplication distributes over addition on signed rationals. The right side is the sum of the two products, which is `(Nx*Ny)*Dz + (Nx*Nz)*Dy` over `Dx*Dy*Dz`, and the left side is `Nx*(Ny*Dz + Nz*Dy)` over `Dx*(Dy*Dz)`: the cross product is one polynomial in twelve variables. The statement is 1459 characters; the step count is the family's floor.
-state: closed steps=13 aux_vars=12
-script 1
-goal: forall p. forall m. forall q. forall n. forall pp. forall mp. forall qp. forall np. forall ppp. forall mpp. forall qpp. forall npp. (((p*((pp*qpp + mp*npp) + (ppp*qp + mpp*np)) + m*((pp*npp + mp*qpp) + (ppp*np + mpp*qp)))*((q*qp + n*np)*(q*qpp + n*npp) + (q*np + n*qp)*(q*npp + n*qpp)) + (p*((pp*npp + mp*qpp) + (ppp*np + mpp*qp)) + m*((pp*qpp + mp*npp) + (ppp*qp + mpp*np)))*((q*qp + n*np)*(q*npp + n*qpp) + (q*np + n*qp)*(q*qpp + n*npp)) + (((p*pp + m*mp)*(q*qpp + n*npp) + (p*mp + m*pp)*(q*npp + n*qpp)) + ((p*ppp + m*mpp)*(q*qp + n*np) + (p*mpp + m*ppp)*(q*np + n*qp)))*(q*(qp*npp + np*qpp) + n*(qp*qpp + np*npp)) + (((p*pp + m*mp)*(q*npp + n*qpp) + (p*mp + m*pp)*(q*qpp + n*npp)) + ((p*ppp + m*mpp)*(q*np + n*qp) + (p*mpp + m*ppp)*(q*qp + n*np)))*(q*(qp*qpp + np*npp) + n*(qp*npp + np*qpp)) = (p*((pp*qpp + mp*npp) + (ppp*qp + mpp*np)) + m*((pp*npp + mp*qpp) + (ppp*np + mpp*qp)))*((q*qp + n*np)*(q*npp + n*qpp) + (q*np + n*qp)*(q*qpp + n*npp)) + (p*((pp*npp + mp*qpp) + (ppp*np + mpp*qp)) + m*((pp*qpp + mp*npp) + (ppp*qp + mpp*np)))*((q*qp + n*np)*(q*qpp + n*npp) + (q*np + n*qp)*(q*npp + n*qpp)) + (((p*pp + m*mp)*(q*qpp + n*npp) + (p*mp + m*pp)*(q*npp + n*qpp)) + ((p*ppp + m*mpp)*(q*qp + n*np) + (p*mpp + m*ppp)*(q*np + n*qp)))*(q*(qp*qpp + np*npp) + n*(qp*npp + np*qpp)) + (((p*pp + m*mp)*(q*npp + n*qpp) + (p*mp + m*pp)*(q*qpp + n*npp)) + ((p*ppp + m*mpp)*(q*np + n*qp) + (p*mpp + m*ppp)*(q*qp + n*np)))*(q*(qp*npp + np*qpp) + n*(qp*qpp + np*npp))))
-steps:
-  intros
-  identity
-
-=== q_signed_add_zero
-source: Zero is `(0,0)/(1,0)` and it is a right identity for the sum. THE ENTRY CAUGHT A DEFECT IN THE REPRESENTATION: adding the two numerators componentwise and the two denominators componentwise is NOT addition of rationals, and it makes this axiom false - the denominator has to be the product `Dx*Dy` and the numerator `Nx*Dy + Ny*Dx`. With the product formula the axiom is one polynomial; with the componentwise one it is not an identity at all.
-state: closed steps=13 aux_vars=12
-script 1
-goal: forall p. forall m. forall q. forall n. forall pp. forall mp. forall qp. forall np. forall ppp. forall mpp. forall qpp. forall npp. ((((p*1 + m*0) + (0*q + 0*n))*q + ((p*0 + m*1) + (0*n + 0*q))*n + p*(q*0 + n*1) + m*(q*1 + n*0) = ((p*1 + m*0) + (0*q + 0*n))*n + ((p*0 + m*1) + (0*n + 0*q))*q + p*(q*1 + n*0) + m*(q*0 + n*1)))
-steps:
-  intros
-  identity
-
-=== q_signed_mul_one
-source: One is `(1,0)/(1,0)` and it is a right identity for the product: `(Nx*1 + Mx*0, Nx*0 + Mx*1)` is `(Nx, Mx)` and the denominator is unchanged. One polynomial.
-state: closed steps=13 aux_vars=12
-script 1
-goal: forall p. forall m. forall q. forall n. forall pp. forall mp. forall qp. forall np. forall ppp. forall mpp. forall qpp. forall npp. (((p*1 + m*0)*q + (p*0 + m*1)*n + p*(q*0 + n*1) + m*(q*1 + n*0) = (p*1 + m*0)*n + (p*0 + m*1)*q + p*(q*1 + n*0) + m*(q*0 + n*1)))
-steps:
-  intros
-  identity
-
-=== q_signed_mul_inverse
-source: The inverse of `(p,m)/(q,n)` is `(q,n)/(p,m)`: the two products that make the numerator and the denominator are the same two numbers, so the product is `A/A`, which is one. THE PREMISE IS THE POINT: `(q,n)/(p,m)` is a rational only when the numerator `(p,m)` is not zero, so the statement carries `(p = S(k)) \/ (m = S(k))` - the inverse exists where the numerator is a successor in one of its parts. The identity does not spend the premise, which is why the step count is the family's floor and not more: the premise is a fact about the object, not a step in the algebra.
-state: closed steps=14 aux_vars=12
-script 1
-goal: forall p. forall m. forall q. forall n. forall pp. forall mp. forall qp. forall np. forall ppp. forall mpp. forall qpp. forall npp. (((exists k. p = S(k)) \/ (exists k. m = S(k))) -> ((p*q + m*n)*1 + (p*n + m*q)*0 + 1*(q*m + n*p) + 0*(q*p + n*m) = (p*q + m*n)*0 + (p*n + m*q)*1 + 1*(q*p + n*m) + 0*(q*m + n*p)))
-steps:
-  intros
-  identity
-
 === q_pos_lt_trans_scaled
 source: The strict order on positive rationals is transitive, and THE SCALED FORM IS THE RULE OF THIS FAMILY: the comparison `a/b < c/d` is `S(a*d) + k = c*b`, and a law that combines two comparisons writes its conclusion with BOTH sides multiplied by the middle denominator `d`, so the conclusion here is `a*f*d < e*b*d` and not `a*f < e*b`. The reason is not taste: the unscaled conclusion needs `divmod` on the naturals and a uniqueness of the quotient that this library does not have, while the scaled one is a polynomial identity and needs nothing. THE `+1` IS ABSORBED INTO THE `b`: `S(a*f*d) + (f + k*f + b0 + k2*b) = e*b*d` is the same equation as the one written here, and this spelling is the one `identity` closes without a substitution on `b`. The two premises are spent through their own products - `(S(a*d) + k)*f` and `(S(c*f) + k2)*b` - because a premise's own sum is not a monomial of a goal whose products are multiplied out.
 state: closed steps=73 aux_vars=8
@@ -6497,7 +6397,7 @@ steps:
   identity
 
 === q_ord_le_refl
-source: THE SIGNED LAYER NEEDS THREE COORDINATES AND NOT FOUR, and this is the family that says so. A rational with a sign is `(p - m)/q` with `q` a NATURAL: the denominator is positive by construction, which is what a rational's denominator is. The four-coordinate form - numerator pair and denominator pair, `(p - m)/(q - n)` - carries a denominator that can be negative, and the order on it is NOT a polynomial consequence of the comparison: measured, `q_signed_le_add_compat`'s statement at four coordinates refuses at `identity` with a difference polynomial in twelve variables, because multiplying a comparison by the square of a difference needs to know the difference is positive. THREE COORDINATES HAVE NO SUCH PROBLEM: the multiplier is a natural, so a comparison scales by a product of naturals and nothing needs a sign. The comparison is `p*q' + m'*q + k = p'*q + m*q'`, and this is its reflexivity at `k = 0`.
+source: THE SIGNED LAYER NEEDS THREE COORDINATES AND NOT FOUR, and this is the family that says so. A rational with a sign is `(p - m)/q` with `q` a NATURAL: the denominator is positive by construction, which is what a rational's denominator is. The four-coordinate form - numerator pair and denominator pair, `(p - m)/(q - n)` - carries a denominator that can be negative, and the order on it is NOT a polynomial consequence of the comparison: measured, the same comparison written at four coordinates refuses at `identity` with a difference polynomial in twelve variables, because multiplying a comparison by the square of a difference needs to know the difference is positive. THREE COORDINATES HAVE NO SUCH PROBLEM: the multiplier is a natural, so a comparison scales by a product of naturals and nothing needs a sign. The comparison is `p*q' + m'*q + k = p'*q + m*q'`, and this is its reflexivity at `k = 0`.
 state: closed steps=12 aux_vars=11
 script 1
 goal: forall p. forall m. forall q. forall pp. forall mp. forall qp. forall ppp. forall mpp. forall qpp. forall k. forall k2. (p*q + m*q + 0 = p*q + m*q)
@@ -10056,7 +9956,7 @@ steps:
   identity
 
 === det2_invertible
-source: a two-by-two matrix with a nonzero determinant has a two-sided inverse, and the inverse is the adjugate over the determinant. THE STATEMENT IS OVER SIGNED RATIONALS: each entry of `B` is four naturals `(p - m)/(q - n)`, equality is the cross product the `q_signed` family states, and the witnesses are `(d, 0, p, n)`, `(0, b, p, n)`, `(0, c, p, n)` and `(a, 0, p, n)` - the adjugate's entries over the determinant, written out. Both `A*B = I` and `B*A = I` are stated, eight equations, because a one-sided inverse would not be the theorem. THE 327 STEPS ARE 8 OF MATHEMATICS AND 319 OF FORM, MEASURED: the census is `identity`=8 against `exists_intro`=16, `subst_eq`=140, `refl`=64, `assume`=78, `imp_intro`=4, `imp_elim`=2, `all_intro`=6, `and_elim`=2 and `and_intro`=7. The 140 are two substitutions - `p = a*d` and `n = b*c`, the two parts of `Det2` - spent on each of the eight equations, and a substitution pays for every occurrence of the variable it spends: the determinant's two parts occur in all four entries of `B` and again in the products. This is the surface's cost and not the theorem's, and it is the number that says what the surface is missing: a step that rewrites with a hypothesis in the frame instead of substituting a variable through the goal. THE DETERMINANT IS NAMED AND NOT RELATED BY A DIFFERENCE, AND THAT IS THE DESIGN: `Det2(a, b, c, d, p, n)` is `p = a*d` and `n = b*c`, two naming equations, because `subst p = a*d` works on a variable and the difference `p + b*c = a*d + n` gives a proof no side to substitute. The difference form is the statement of `det2_pair`; this entry needs the parts. THE NONZERO PREMISE IS CARRIED AND NOT SPENT: `p = n -> False` is the condition that makes the denominator a rational, and in this encoding the denominator travels inside the pair, so the premise is a fact about the object and not a step in the algebra - the same shape `q_signed_mul_inverse` has. THE WITNESS IS NOT FREE, MEASURED: with one sign of the adjugate flipped - `(b, 0, p, n)` for `(0, b, p, n)` - the same script refuses at the (1,2) equation with `2*a*a*b*d` against `2*a*b*b*c`, that is `2*a*b*(a*d - b*c)`, so the statement is exactly as sensitive to the determinant as it should be. WHAT THIS DOES NOT SAY: nothing about the three-by-three, nothing about uniqueness of the inverse, and nothing about the converse - that an invertible matrix has a nonzero determinant, which needs the multiplicativity and a product equal to one.
+source: a two-by-two matrix with a nonzero determinant has a two-sided inverse, and the inverse is the adjugate over the determinant. THE STATEMENT IS OVER SIGNED RATIONALS: each entry of `B` is four naturals `(p - m)/(q - n)`, equality is the cross product `p*q' + m*n' + p*n' + m*q' = p'*q + m'*n + p'*n + m'*q`, and the witnesses are `(d, 0, p, n)`, `(0, b, p, n)`, `(0, c, p, n)` and `(a, 0, p, n)` - the adjugate's entries over the determinant, written out. Both `A*B = I` and `B*A = I` are stated, eight equations, because a one-sided inverse would not be the theorem. TWO REPRESENTATIONS, AND THIS ENTRY IS ON THE FOUR-COORDINATE ONE: the library's other rational carrier is the three-coordinate `(p - m)/q`, which is what every `q_ord` entry is written on, and it has no `n`. This entry keeps the four because the entries of the inverse it states are signed in the denominator as well, and the cross product above is the four-coordinate one; nothing here is stated on `(p - m)/q`, and no `q_ord` entry is an instance of this statement or the other way round. THE 327 STEPS ARE 8 OF MATHEMATICS AND 319 OF FORM, MEASURED: the census is `identity`=8 against `exists_intro`=16, `subst_eq`=140, `refl`=64, `assume`=78, `imp_intro`=4, `imp_elim`=2, `all_intro`=6, `and_elim`=2 and `and_intro`=7. The 140 are two substitutions - `p = a*d` and `n = b*c`, the two parts of `Det2` - spent on each of the eight equations, and a substitution pays for every occurrence of the variable it spends: the determinant's two parts occur in all four entries of `B` and again in the products. This is the surface's cost and not the theorem's, and it is the number that says what the surface is missing: a step that rewrites with a hypothesis in the frame instead of substituting a variable through the goal. THE DETERMINANT IS NAMED AND NOT RELATED BY A DIFFERENCE, AND THAT IS THE DESIGN: `Det2(a, b, c, d, p, n)` is `p = a*d` and `n = b*c`, two naming equations, because `subst p = a*d` works on a variable and the difference `p + b*c = a*d + n` gives a proof no side to substitute. The difference form is the statement of `det2_pair`; this entry needs the parts. THE NONZERO PREMISE IS CARRIED AND NOT SPENT: `p = n -> False` is the condition that makes the denominator a rational, and in this encoding the denominator travels inside the pair, so the premise is a fact about the object and not a step in the algebra - the same shape `q_ord_mul_inverse` has. THE WITNESS IS NOT FREE, MEASURED: with one sign of the adjugate flipped - `(b, 0, p, n)` for `(0, b, p, n)` - the same script refuses at the (1,2) equation with `2*a*a*b*d` against `2*a*b*b*c`, that is `2*a*b*(a*d - b*c)`, so the statement is exactly as sensitive to the determinant as it should be. WHAT THIS DOES NOT SAY: nothing about the three-by-three, nothing about uniqueness of the inverse, and nothing about the converse - that an invertible matrix has a nonzero determinant, which needs the multiplicativity and a product equal to one.
 state: closed steps=327 aux_vars=6
 script 1
 goal: forall a. forall b. forall c. forall d. forall p. forall n. Det2(a,b,c,d,p,n) -> (p = n -> False) -> exists b11p. exists b11m. exists b11q. exists b11n. exists b12p. exists b12m. exists b12q. exists b12n. exists b21p. exists b21m. exists b21q. exists b21n. exists b22p. exists b22m. exists b22q. exists b22n. (((((a*(b11p))*(b21q) + (a*(b11m))*(b21n)) + ((b*(b21p))*(b11q) + (b*(b21m))*(b11n)))*(1) + (((a*(b11p))*(b21n) + (a*(b11m))*(b21q)) + ((b*(b21p))*(b11n) + (b*(b21m))*(b11q)))*(0) + (1)*((b11q)*(b21n) + (b11n)*(b21q)) + (0)*((b11q)*(b21q) + (b11n)*(b21n)) = (1)*((b11q)*(b21q) + (b11n)*(b21n)) + (0)*((b11q)*(b21n) + (b11n)*(b21q)) + (((a*(b11p))*(b21q) + (a*(b11m))*(b21n)) + ((b*(b21p))*(b11q) + (b*(b21m))*(b11n)))*(0) + (((a*(b11p))*(b21n) + (a*(b11m))*(b21q)) + ((b*(b21p))*(b11n) + (b*(b21m))*(b11q)))*(1)) /\ ((((a*(b12p))*(b22q) + (a*(b12m))*(b22n)) + ((b*(b22p))*(b12q) + (b*(b22m))*(b12n)))*(1) + (((a*(b12p))*(b22n) + (a*(b12m))*(b22q)) + ((b*(b22p))*(b12n) + (b*(b22m))*(b12q)))*(0) + (0)*((b12q)*(b22n) + (b12n)*(b22q)) + (0)*((b12q)*(b22q) + (b12n)*(b22n)) = (0)*((b12q)*(b22q) + (b12n)*(b22n)) + (0)*((b12q)*(b22n) + (b12n)*(b22q)) + (((a*(b12p))*(b22q) + (a*(b12m))*(b22n)) + ((b*(b22p))*(b12q) + (b*(b22m))*(b12n)))*(0) + (((a*(b12p))*(b22n) + (a*(b12m))*(b22q)) + ((b*(b22p))*(b12n) + (b*(b22m))*(b12q)))*(1)) /\ ((((c*(b11p))*(b21q) + (c*(b11m))*(b21n)) + ((d*(b21p))*(b11q) + (d*(b21m))*(b11n)))*(1) + (((c*(b11p))*(b21n) + (c*(b11m))*(b21q)) + ((d*(b21p))*(b11n) + (d*(b21m))*(b11q)))*(0) + (0)*((b11q)*(b21n) + (b11n)*(b21q)) + (0)*((b11q)*(b21q) + (b11n)*(b21n)) = (0)*((b11q)*(b21q) + (b11n)*(b21n)) + (0)*((b11q)*(b21n) + (b11n)*(b21q)) + (((c*(b11p))*(b21q) + (c*(b11m))*(b21n)) + ((d*(b21p))*(b11q) + (d*(b21m))*(b11n)))*(0) + (((c*(b11p))*(b21n) + (c*(b11m))*(b21q)) + ((d*(b21p))*(b11n) + (d*(b21m))*(b11q)))*(1)) /\ ((((c*(b12p))*(b22q) + (c*(b12m))*(b22n)) + ((d*(b22p))*(b12q) + (d*(b22m))*(b12n)))*(1) + (((c*(b12p))*(b22n) + (c*(b12m))*(b22q)) + ((d*(b22p))*(b12n) + (d*(b22m))*(b12q)))*(0) + (1)*((b12q)*(b22n) + (b12n)*(b22q)) + (0)*((b12q)*(b22q) + (b12n)*(b22n)) = (1)*((b12q)*(b22q) + (b12n)*(b22n)) + (0)*((b12q)*(b22n) + (b12n)*(b22q)) + (((c*(b12p))*(b22q) + (c*(b12m))*(b22n)) + ((d*(b22p))*(b12q) + (d*(b22m))*(b12n)))*(0) + (((c*(b12p))*(b22n) + (c*(b12m))*(b22q)) + ((d*(b22p))*(b12n) + (d*(b22m))*(b12q)))*(1)) /\ ((((a*(b11p))*(b12q) + (a*(b11m))*(b12n)) + ((c*(b12p))*(b11q) + (c*(b12m))*(b11n)))*(1) + (((a*(b11p))*(b12n) + (a*(b11m))*(b12q)) + ((c*(b12p))*(b11n) + (c*(b12m))*(b11q)))*(0) + (1)*((b11q)*(b12n) + (b11n)*(b12q)) + (0)*((b11q)*(b12q) + (b11n)*(b12n)) = (1)*((b11q)*(b12q) + (b11n)*(b12n)) + (0)*((b11q)*(b12n) + (b11n)*(b12q)) + (((a*(b11p))*(b12q) + (a*(b11m))*(b12n)) + ((c*(b12p))*(b11q) + (c*(b12m))*(b11n)))*(0) + (((a*(b11p))*(b12n) + (a*(b11m))*(b12q)) + ((c*(b12p))*(b11n) + (c*(b12m))*(b11q)))*(1)) /\ ((((b*(b11p))*(b12q) + (b*(b11m))*(b12n)) + ((d*(b12p))*(b11q) + (d*(b12m))*(b11n)))*(1) + (((b*(b11p))*(b12n) + (b*(b11m))*(b12q)) + ((d*(b12p))*(b11n) + (d*(b12m))*(b11q)))*(0) + (0)*((b11q)*(b12n) + (b11n)*(b12q)) + (0)*((b11q)*(b12q) + (b11n)*(b12n)) = (0)*((b11q)*(b12q) + (b11n)*(b12n)) + (0)*((b11q)*(b12n) + (b11n)*(b12q)) + (((b*(b11p))*(b12q) + (b*(b11m))*(b12n)) + ((d*(b12p))*(b11q) + (d*(b12m))*(b11n)))*(0) + (((b*(b11p))*(b12n) + (b*(b11m))*(b12q)) + ((d*(b12p))*(b11n) + (d*(b12m))*(b11q)))*(1)) /\ ((((a*(b21p))*(b22q) + (a*(b21m))*(b22n)) + ((c*(b22p))*(b21q) + (c*(b22m))*(b21n)))*(1) + (((a*(b21p))*(b22n) + (a*(b21m))*(b22q)) + ((c*(b22p))*(b21n) + (c*(b22m))*(b21q)))*(0) + (0)*((b21q)*(b22n) + (b21n)*(b22q)) + (0)*((b21q)*(b22q) + (b21n)*(b22n)) = (0)*((b21q)*(b22q) + (b21n)*(b22n)) + (0)*((b21q)*(b22n) + (b21n)*(b22q)) + (((a*(b21p))*(b22q) + (a*(b21m))*(b22n)) + ((c*(b22p))*(b21q) + (c*(b22m))*(b21n)))*(0) + (((a*(b21p))*(b22n) + (a*(b21m))*(b22q)) + ((c*(b22p))*(b21n) + (c*(b22m))*(b21q)))*(1)) /\ ((((b*(b21p))*(b22q) + (b*(b21m))*(b22n)) + ((d*(b22p))*(b21q) + (d*(b22m))*(b21n)))*(1) + (((b*(b21p))*(b22n) + (b*(b21m))*(b22q)) + ((d*(b22p))*(b21n) + (d*(b22m))*(b21q)))*(0) + (1)*((b21q)*(b22n) + (b21n)*(b22q)) + (0)*((b21q)*(b22q) + (b21n)*(b22n)) = (1)*((b21q)*(b22q) + (b21n)*(b22n)) + (0)*((b21q)*(b22n) + (b21n)*(b22q)) + (((b*(b21p))*(b22q) + (b*(b21m))*(b22n)) + ((d*(b22p))*(b21q) + (d*(b22m))*(b21n)))*(0) + (((b*(b21p))*(b22n) + (b*(b21m))*(b22q)) + ((d*(b22p))*(b21n) + (d*(b22m))*(b21q)))*(1)))
