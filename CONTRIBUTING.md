@@ -874,6 +874,34 @@ the covering either, and it is false on the square - at `(0,N)` it reads
 `9 <= 1`. A bound that holds at one candidate does not hold at the point, and a
 statement that fixes the bound to the point is a different theorem.
 
+### Two cases collapsed into one equation generate a subtraction
+
+The reduction of a signed coordinate into `[0,N)` is two cases, not one. Written as
+one equation it has to pick a direction, and the direction that does not fit is the
+one that needs a subtraction this surface has not got:
+
+    exists q r. (a1 + q*N = b1 + r) /\ (r < N)
+
+is false, and not on a corner: of 4,375 triples with `a1, b1 < 25` and `N < 8` it
+fails at 1,631 of them. At `a1 = 5`, `b1 = 1`, `N = 2` the equation reads
+`5 + 2*q = 1 + r`, so `r` is at least 4 and the bound `r < 2` cannot hold. Keeping
+the two cases apart keeps the subtraction out: each case's relation is `X + q = Y`
+with `Y >= X` already known, so `q` is a witness and not a difference.
+
+And the check that nearly let the wrong repair through: a union of two directions,
+
+    (a1 + q*N = b1 + r) \/ (b1 + q*N = a1 + r)
+
+is true at every one of the 4,375 triples and is still wrong. It produces SOME
+`r < N`, not the remainder: at `(4, 0, 3)` the remainder is 1 and it produces 2, and
+it does that at 315 of 2,400 points. The right disjunction is
+
+    (a1 + q*N = b1 + r) \/ (b1 + q*N + r = a1)
+
+which gives the right residue at every point. A check that asks whether a witness
+exists does not say the witness is the right one; the check has to name the value the
+witness must have and compare.
+
 ### An equation spent inside a product has to be doubled
 
 `rewrite` matches a subterm and `identity` compares two polynomials, so an
@@ -904,6 +932,26 @@ which cost 163 steps in the same branch. The whole branch came to 396, against 9
 in the older tree, so the branch was not added. The rule is about where an
 equation can be spent; the price of a branch is the cancellation.
 
+
+### A probe that must be refused is the only one that catches a vacuous statement
+
+A `script` row in `gates/probes.tsv` says a proof closes and what it cost. A sentence
+that is vacuous closes too, and it costs steps, and every column of the row agrees:
+the unlinked covering was proved, measured, and reported before anyone checked what it
+said. A row that closed is a success, so a `script` row cannot express the one thing
+worth knowing about it.
+
+The `refused` kind exists for that. The row carries the script itself - newlines
+written `\n`, because the repo carries code and not fixture files, and a `.script` on
+disk is a path that can stop existing while the row keeps claiming what it checked -
+along with the step and the reason the kernel gives. A row that closes fails: `the
+script CLOSED and the row says it must be refused`. The reason is matched as a
+fragment and not in full, because the kernel prints the terms it refused and those
+move when a statement is respelled; the sentence that says why does not.
+
+`covering_square_no_premise` is the first row of the kind: the covering's sentence
+with `u <= N` removed must refuse at step 6 with `no hypothesis states the arrow's
+premise`. It is the probe that says the premise is load-bearing rather than decorative.
 
 ### A `le` an entry produces must bind `k`
 
