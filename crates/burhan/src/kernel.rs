@@ -283,8 +283,8 @@ pub struct Env {
 }
 
 impl Env {
-    /// `zero`, `+`, `*`, `^` and `<=`, which is every arithmetic name the old
-    /// kernel spent eighteen axioms on.
+    /// `zero`, `+`, `*`, `^`, `min` and `<=`, which is every arithmetic name the old
+    /// kernel spent eighteen axioms on, plus the tropical sum.
     pub fn nat() -> Env {
         let mut env = Env::default();
         env.zero_is_nat = true;
@@ -362,6 +362,38 @@ impl Env {
                         pats: vec![Pat::Bind("a".into()), Pat::Succ("k".into())],
                         body: Term::mul(Term::pow(Term::var("a"), Term::var("k")), Term::var("a")),
                     },
+                ],
+            },
+        );
+        // `min`: the tropical algebra's sum, and a function rather than notation
+        // because the term language has no branching term - a `defs` row names a
+        // term, and no term chooses between two arguments.
+        //
+        // The third clause is the one the proofs turn on: `min(S a, S b)` answers
+        // `S(min(a, b))` for ANY two successors, so the minimum of two symbolic
+        // numbers unfolds and an induction over both arguments sees the successor
+        // of a smaller minimum instead of a stuck application. The fourth clause is
+        // `m + 0`'s counterpart: a variable against zero matches no successor on
+        // either side.
+        //
+        // What it costs: no rule. `min` is a clause table like `add` and `mul`, so
+        // the twenty-four stay twenty-four. What it changes: nothing that was
+        // already in the library - measured over the whole of `library.proofs`, every
+        // entry closes at the step count it closed at before this table existed,
+        // because none of them mentions the name.
+        env.fns.insert(
+            "min".to_string(),
+            FnDef {
+                params: vec!["a".into(), "b".into()],
+                rec: 0,
+                clauses: vec![
+                    Clause { pats: vec![Pat::Zero, Pat::Bind("n".into())], body: Term::zero() },
+                    Clause { pats: vec![Pat::Succ("k".into()), Pat::Zero], body: Term::zero() },
+                    Clause {
+                        pats: vec![Pat::Succ("k".into()), Pat::Succ("j".into())],
+                        body: Term::succ(Term::call("min", vec![Term::var("k"), Term::var("j")])),
+                    },
+                    Clause { pats: vec![Pat::Bind("m".into()), Pat::Zero], body: Term::zero() },
                 ],
             },
         );

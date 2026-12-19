@@ -92,6 +92,7 @@ const AREAS: &[(&str, &[&str])] = &[
             "exterior_",
             "elimination_two_equations",
             "elimination_three_equations",
+            "tdet2_",
         ],
     ),
     (
@@ -160,6 +161,8 @@ const AREAS: &[(&str, &[&str])] = &[
             "add_monotone",
             "mul_monotone",
             "sharp_bound_attained",
+            "min_",
+            "min3_",
         ],
     ),
     (
