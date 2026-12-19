@@ -335,3 +335,4 @@ in_interval_upper	script	in_interval_upper	56	closed		the interval with both end
 sum_of_base	script	sum_of_base	2	closed		the doubled sum over no terms is the first term: one polynomial
 sum_of_step	script	sum_of_step	19	closed		the recursion clause over the closed body: one named rewrite of the hypothesis, then identity
 sum_of_doubling	script	sum_of_doubling	18	closed		the sum of 0..n doubled is n*(n+1), with no division by two and no induction
+divmod_unique_quotient	script	divmod_unique_quotient	345	closed		the quotient is unique: trans joins the two remainder equations, nat_trichotomy makes the equal branch free, and each other branch cancels q*k and ends in no_confusion
