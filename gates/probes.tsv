@@ -487,3 +487,13 @@ det3_adj	script	det3_adj	26	closed		A*adj(A) = det(A)*I for the three-by-three, 
 adj2_pairs	script	adj2_pairs	15	closed		the two-by-two adjugate exists as four signed pairs
 adj3_pairs	script	adj3_pairs	62	closed		the three-by-three adjugate exists as nine signed pairs, transposed
 det2_invertible	script	det2_invertible	327	closed		a nonzero determinant gives a two-sided inverse, adjugate over determinant
+min_le_left	script	min_le_left	35	closed		min(a,b) <= a, by induction on both arguments
+min_le_right	script	min_le_right	33	closed		min(a,b) <= b, the same induction
+min_is_one	script	min_is_one	43	closed		min(a,b) is a or b, the decision the tropical determinant splits on
+min3_le_first	script	min3_le_first	57	closed		the 3-way minimum at its first argument
+min3_le_mid	script	min3_le_mid	57	closed		the 3-way minimum at its middle argument
+min3_le_right	script	min3_le_right	32	closed		the 3-way minimum at its last argument
+min_add_le	script	min_add_le	90	closed		two minima added are bounded by the sum of their upper bounds, witnesses carried
+tdet2_le_main_diagonal	script	tdet2_le_main_diagonal	5	closed		the tropical 2x2 determinant is at most its main diagonal
+tdet2_at_3_1_1_3	script	tdet2_at_3_1_1_3	3	closed		the tropical 2x2 determinant at [[3,1],[1,3]] is 2
+tdet2_mul_le	script	tdet2_mul_le	497	closed		tdet(AB) <= tdet(A) + tdet(B) for tropical 2x2 matrices

@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 428 entries.
+# 438 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -9709,3 +9709,264 @@ steps:
   subst n = b*c
   identity
 
+
+=== min_le_left
+source: the first half of `min`'s defining property: `min(a,b) <= a`. `min` is a clause-defined function in the environment (not notation - the term language has no branching term), so the proof is the two-variable induction the clauses follow: split `a`, then `b`; the base cases reduce to `0 = 0`, and the successor case unfolds `min(S a, S b) = S(min(a, b))` and takes the successor of the induction hypothesis with `succ_congr`.
+state: closed steps=35 aux_vars=7
+script 1
+goal: forall a. forall b. min(a, b) <= a (witness k)
+steps:
+  cases a
+  intros
+  exists 0
+  norm
+  rfl
+  intros
+  split b
+  exists S(a)
+  norm
+  rfl
+  all_elim b
+  obtain k
+  exists k
+  norm
+  succ_congr
+
+=== min_le_right
+source: the second half of `min`'s defining property, and the same two-variable induction: at `b = 0` the witness is `0` because `min(S a, 0)` is zero, and in the successor case the hypothesis at `b` is the witness the goal needs.
+state: closed steps=33 aux_vars=7
+script 1
+goal: forall a. forall b. min(a, b) <= b (witness k)
+steps:
+  cases a
+  intros
+  exists b
+  identity
+  intros
+  split b
+  exists 0
+  norm
+  rfl
+  all_elim b
+  obtain k
+  exists k
+  norm
+  succ_congr
+
+=== min_is_one
+source: `min(a,b)` IS one of the two: the decision the tropical determinant needs. The proof is the same induction as `min_le_left`, and the disjunction is closed by the constructor the unfolded clause picks - `left` at `a = 0` and at the successor's first arm, `right` where the second argument is the one that survives.
+state: closed steps=43 aux_vars=7
+script 1
+goal: forall a. forall b. (min(a, b) = a) \/ (min(a, b) = b)
+steps:
+  cases a
+  intros
+  left
+  norm
+  rfl
+  intros
+  split b
+  right
+  norm
+  rfl
+  all_elim b
+  or_elim
+  left
+  norm
+  succ_congr
+  right
+  norm
+  succ_congr
+
+=== min3_le_first
+source: the 3-way minimum at its first argument, which is the cell shape a 3x3 tropical product has: `min(min(a,b),c) <= a`. Two `min_le_left` steps and one witness sum; it exists so a caller pays one `cite` and three `all_elim` instead of re-deriving the two-level peel.
+state: closed steps=57 aux_vars=3
+script 1
+goal: forall a. forall b. forall c. min(min(a, b), c) <= a (witness w)
+steps:
+  intros
+  cite min_le_left
+  all_elim (min(a, b))
+  all_elim (c)
+  obtain k1
+  cite min_le_left
+  all_elim (a)
+  all_elim (b)
+  obtain k2
+  exists k1 + k2
+  rewrite min(min(a, b), c) + k1 = min(a, b)
+  rewrite min(a, b) + k2 = a
+  identity
+
+=== min3_le_mid
+source: the 3-way minimum at its middle argument: `min(min(a,b),c) <= b`. The same two steps with `min_le_right` inside.
+state: closed steps=57 aux_vars=3
+script 1
+goal: forall a. forall b. forall c. min(min(a, b), c) <= b (witness w)
+steps:
+  intros
+  cite min_le_left
+  all_elim (min(a, b))
+  all_elim (c)
+  obtain k1
+  cite min_le_right
+  all_elim (a)
+  all_elim (b)
+  obtain k2
+  exists k1 + k2
+  rewrite min(min(a, b), c) + k1 = min(a, b)
+  rewrite min(a, b) + k2 = b
+  identity
+
+=== min3_le_right
+source: the 3-way minimum at its last argument: `min(min(a,b),c) <= c`, one peel and not two.
+state: closed steps=32 aux_vars=3
+script 1
+goal: forall a. forall b. forall c. min(min(a, b), c) <= c (witness w)
+steps:
+  intros
+  cite min_le_right
+  all_elim (min(a, b))
+  all_elim (c)
+  obtain k1
+  exists k1
+  rewrite min(min(a, b), c) + k1 = c
+  identity
+
+=== min_add_le
+source: the reusable branch lemma the tropical product needs: two minima added are bounded by the sum of the two upper bounds, with the witnesses carried. `p + kk = x` and `r + j = y` are the two hypotheses a branch has after the case split, and the witness is `(k1 + k2) + (kk + j)`: the two `min_le_left` witnesses for the peels and the two branch witnesses for the sums.
+state: closed steps=90 aux_vars=6
+script 1
+goal: forall p. forall q. forall r. forall s. forall x. forall y. (exists kk. p + kk = x) -> ((exists j. r + j = y) -> (exists w. min(p, q) + min(r, s) + w = x + y))
+steps:
+  intros
+  obtain kk first
+  obtain j first
+  cite min_le_left
+  all_elim (p)
+  all_elim (q)
+  obtain k1
+  cite min_le_left
+  all_elim (r)
+  all_elim (s)
+  obtain k2
+  exists (k1 + k2) + (kk + j)
+  rewrite min(p, q) + k1 = p
+  rewrite min(r, s) + k2 = r
+  rewrite p + kk = x
+  rewrite r + j = y
+  identity
+
+=== tdet2_le_main_diagonal
+source: the tropical 2x2 determinant `min(a + d, b + c)` is at most its main diagonal, and the step is `min_le_left` cited: `tdet2` is notation in this surface (a script has no definition table), so the entry writes the minimum out. What this does NOT say: it says nothing about the anti-diagonal, which is `min_le_right` at the same two terms.
+state: closed steps=5 aux_vars=4
+script 1
+goal: forall a. forall b. forall c. forall d. min(a + d, b + c) <= a + d (witness k)
+steps:
+  intros
+  exact_law min_le_left
+
+=== tdet2_at_3_1_1_3
+source: the determinant at one matrix, by number: `min(3 + 3, 1 + 1) = 2`. The minimum of two numerals is a computation, so `norm` reduces the clauses and `rfl` closes what is left. It is here so the definition has a witness that it computes, not only laws about it.
+state: closed steps=3 aux_vars=0
+script 1
+goal: min(3 + 3, 1 + 1) = 2
+steps:
+  norm
+  rfl
+
+=== tdet2_mul_le
+source: the tropical 2x2 determinant of a product is at most the sum of the determinants: `tdet(AB) <= tdet(A) + tdet(B)`, and the inequality is strict in general (A = [[0,0],[0,0]], B = [[0,0],[1,1]] gives 0 against 1), so this is a bound and not a law of multiplicativity. THE PROOF IS THE COMPOSED PERMUTATION: the split is `min_is_one` twice, on `min(a+d,b+c)` and on `min(e+h,f+g)`, so each of the four branches knows which diagonal is the smaller, and in each branch ONE term of `min(p+s, q+r)` is bounded by that sum - the one whose intermediate index is the pair of diagonals the branch picked. The four branches are the four compositions of the two optimal permutations, and the witness is the three peel witnesses plus the branch's own: `(k3 + k1) + k2`. WHAT THIS DOES NOT SAY: equality needs more than the composition - every cell of the product has to attain its minimum at the intermediate index the composition picks, and that is what fails in the counterexample above.
+state: closed steps=497 aux_vars=8
+script 1
+goal: forall a. forall b. forall c. forall d. forall e. forall f. forall g. forall h. min(min(a + e, b + g) + min(c + f, d + h), min(a + f, b + h) + min(c + e, d + g)) <= min(a + d, b + c) + min(e + h, f + g) (witness w)
+steps:
+  intros
+  cite min_is_one
+  all_elim (a + d)
+  all_elim (b + c)
+  or_elim
+  cite min_is_one
+  all_elim (e + h)
+  all_elim (f + g)
+  or_elim
+  cite min_le_left
+  all_elim (a + e)
+  all_elim (b + g)
+  obtain k1
+  cite min_le_right
+  all_elim (c + f)
+  all_elim (d + h)
+  obtain k2
+  cite min_le_left
+  all_elim (min(a + e, b + g) + min(c + f, d + h))
+  all_elim (min(a + f, b + h) + min(c + e, d + g))
+  obtain k3
+  exists (k3 + k1) + k2
+  rewrite min(a + d, b + c) = a + d
+  rewrite min(e + h, f + g) = e + h
+  rewrite min(min(a + e, b + g) + min(c + f, d + h), min(a + f, b + h) + min(c + e, d + g)) + k3 = min(a + e, b + g) + min(c + f, d + h)
+  rewrite min(a + e, b + g) + k1 = a + e
+  rewrite min(c + f, d + h) + k2 = d + h
+  identity
+  cite min_le_left
+  all_elim (a + f)
+  all_elim (b + h)
+  obtain k1
+  cite min_le_right
+  all_elim (c + e)
+  all_elim (d + g)
+  obtain k2
+  cite min_le_right
+  all_elim (min(a + e, b + g) + min(c + f, d + h))
+  all_elim (min(a + f, b + h) + min(c + e, d + g))
+  obtain k3
+  exists (k3 + k1) + k2
+  rewrite min(a + d, b + c) = a + d
+  rewrite min(e + h, f + g) = f + g
+  rewrite min(min(a + e, b + g) + min(c + f, d + h), min(a + f, b + h) + min(c + e, d + g)) + k3 = min(a + f, b + h) + min(c + e, d + g)
+  rewrite min(a + f, b + h) + k1 = a + f
+  rewrite min(c + e, d + g) + k2 = d + g
+  identity
+  cite min_is_one
+  all_elim (e + h)
+  all_elim (f + g)
+  or_elim
+  cite min_le_right
+  all_elim (a + f)
+  all_elim (b + h)
+  obtain k1
+  cite min_le_left
+  all_elim (c + e)
+  all_elim (d + g)
+  obtain k2
+  cite min_le_right
+  all_elim (min(a + e, b + g) + min(c + f, d + h))
+  all_elim (min(a + f, b + h) + min(c + e, d + g))
+  obtain k3
+  exists (k3 + k1) + k2
+  rewrite min(a + d, b + c) = b + c
+  rewrite min(e + h, f + g) = e + h
+  rewrite min(min(a + e, b + g) + min(c + f, d + h), min(a + f, b + h) + min(c + e, d + g)) + k3 = min(a + f, b + h) + min(c + e, d + g)
+  rewrite min(a + f, b + h) + k1 = b + h
+  rewrite min(c + e, d + g) + k2 = c + e
+  identity
+  cite min_le_right
+  all_elim (a + e)
+  all_elim (b + g)
+  obtain k1
+  cite min_le_left
+  all_elim (c + f)
+  all_elim (d + h)
+  obtain k2
+  cite min_le_left
+  all_elim (min(a + e, b + g) + min(c + f, d + h))
+  all_elim (min(a + f, b + h) + min(c + e, d + g))
+  obtain k3
+  exists (k3 + k1) + k2
+  rewrite min(a + d, b + c) = b + c
+  rewrite min(e + h, f + g) = f + g
+  rewrite min(min(a + e, b + g) + min(c + f, d + h), min(a + f, b + h) + min(c + e, d + g)) + k3 = min(a + e, b + g) + min(c + f, d + h)
+  rewrite min(a + e, b + g) + k1 = b + g
+  rewrite min(c + f, d + h) + k2 = c + f
+  identity
