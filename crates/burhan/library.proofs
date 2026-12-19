@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 488 entries.
+# 489 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -12031,3 +12031,95 @@ goal: forall a. forall b. forall c. forall d. ((a - b) - (c - d) = (a + d) - (b 
 steps:
   intros
   identity
+=== determination
+state: closed steps=302 aux_vars=4
+script 1
+goal: forall n. forall p. forall k1. forall k2. PrimeNat(p) -> Dvd(p^k1, n) -> (Dvd(p^(k1+1), n) -> False) -> Dvd(p^k2, n) -> (Dvd(p^(k2+1), n) -> False) -> k1 = k2
+steps:
+  intro n
+  intro p
+  intro k1
+  intro k2
+  intro hp
+  intro hd1
+  intro hm1
+  intro hd2
+  intro hm2
+  cite le_total
+  all_elim (forall a. forall b. (exists k. a + k = b) \/ (exists k. b + k = a)) k1
+  all_elim (forall b. (exists k. k1 + k = b) \/ (exists k. b + k = k1)) k2
+  or_elim
+  obtain k
+  cite case_split
+  all_elim k
+  or_elim
+  have hk0 : (k1 + 0 = k2)
+    rewrite_in (k = 0)
+    assumption
+  cite add_zero
+  all_elim (forall a. a + 0 = a) k1
+  have hz : (k1 + 0 = k1)
+    assumption
+  rewrite k1 + 0 = k2
+  rfl
+  obtain k0
+  rewrite_in (k = S(k0))
+  have hshift : ((k1 + 1) + k0 = k1 + S(k0))
+    norm
+    identity
+  have hle : (Le(k1 + 1, k2))
+    exists k0
+    rewrite (k1 + 1) + k0 = k1 + S(k0)
+    assumption
+  cite pow_dvd_mono
+  all_elim (forall r. forall s. forall t. Le(s, t) -> Dvd(r^s, r^t)) p
+  all_elim (forall s. forall t. Le(s, t) -> Dvd(p^s, p^t)) (k1 + 1)
+  all_elim (forall t. Le(k1 + 1, t) -> Dvd(p^(k1 + 1), p^t)) k2
+  have hpd : (Dvd(p^(k1 + 1), p^k2))
+    imp_elim
+  cite dvd_trans
+  all_elim (forall a. forall b. forall c. Dvd(a,b) -> Dvd(b,c) -> Dvd(a,c)) (p^(k1 + 1))
+  all_elim (forall b. forall c. Dvd(p^(k1 + 1),b) -> Dvd(b,c) -> Dvd(p^(k1 + 1),c)) (p^k2)
+  all_elim (forall c. Dvd(p^(k1 + 1),p^k2) -> Dvd(p^k2,c) -> Dvd(p^(k1 + 1),c)) n
+  have hdt : (Dvd(p^(k1 + 1), n))
+    have hstep : (Dvd(p^k2, n) -> Dvd(p^(k1 + 1), n))
+      imp_elim
+    imp_elim
+  have hcontra : (False)
+    imp_elim (Dvd(p^(k1 + 1), n) -> False)
+  false_elim
+  obtain k
+  cite case_split
+  all_elim k
+  or_elim
+  have hk0 : (k2 + 0 = k1)
+    rewrite_in (k = 0)
+    assumption
+  rewrite k2 + 0 = k1
+  rfl
+  obtain k0
+  rewrite_in (k = S(k0))
+  have hshift : ((k2 + 1) + k0 = k2 + S(k0))
+    norm
+    identity
+  have hle : (Le(k2 + 1, k1))
+    exists k0
+    rewrite (k2 + 1) + k0 = k2 + S(k0)
+    assumption
+  cite pow_dvd_mono
+  all_elim (forall r. forall s. forall t. Le(s, t) -> Dvd(r^s, r^t)) p
+  all_elim (forall s. forall t. Le(s, t) -> Dvd(p^s, p^t)) (k2 + 1)
+  all_elim (forall t. Le(k2 + 1, t) -> Dvd(p^(k2 + 1), p^t)) k1
+  have hpd : (Dvd(p^(k2 + 1), p^k1))
+    imp_elim
+  cite dvd_trans
+  all_elim (forall a. forall b. forall c. Dvd(a,b) -> Dvd(b,c) -> Dvd(a,c)) (p^(k2 + 1))
+  all_elim (forall b. forall c. Dvd(p^(k2 + 1),b) -> Dvd(b,c) -> Dvd(p^(k2 + 1),c)) (p^k1)
+  all_elim (forall c. Dvd(p^(k2 + 1),p^k1) -> Dvd(p^k1,c) -> Dvd(p^(k2 + 1),c)) n
+  have hdt : (Dvd(p^(k2 + 1), n))
+    have hstep : (Dvd(p^k1, n) -> Dvd(p^(k2 + 1), n))
+      imp_elim
+    imp_elim
+  have hcontra : (False)
+    imp_elim (Dvd(p^(k2 + 1), n) -> False)
+  false_elim
