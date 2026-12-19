@@ -52,6 +52,7 @@ const AREAS: &[(&str, &[&str])] = &[
         &[
             "two_squares_",
             "circle_radius_",
+            "circle_scale",
             "circle_ring_",
             "circle_gap_",
             "two_is_prime",
