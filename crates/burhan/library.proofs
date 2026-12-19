@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 477 entries.
+# 478 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -11561,3 +11561,204 @@ steps:
     rewrite 2 + k = d
     assumption
   no_confusion
+
+=== search
+state: closed steps=518 aux_vars=7
+script 1
+goal: forall j. forall n. Le(2, n) -> ((exists c. (Le(2, c) /\ Le(c, j) /\ Dvd(c, n) /\ (forall g. (Le(2, g) /\ Le(S(g), c)) -> (Dvd(g, n) -> False)))) \/ (forall d. (Le(2, d) /\ Le(d, j)) -> (Dvd(d, n) -> False)))
+steps:
+  induction
+  intros
+  cite case_split
+  all_elim j
+  or_elim
+  right
+  intro d
+  intro hpre
+  and_left (Le(2, d) /\ Le(d, j))
+  and_right (Le(2, d) /\ Le(d, j))
+  have hLd : (Le(d, j))
+    assumption
+  obtain w
+  rewrite_in (j = 0)
+  have hL2 : (Le(2, d))
+    assumption
+  obtain k
+  have hz : (d = 0 /\ w = 0)
+    cite sum_two_zero
+    all_elim d
+    all_elim w
+    imp_elim
+  and_left (d = 0 /\ w = 0)
+  have hc : (2 + k = 0)
+    rewrite 2 + k = d
+    assumption
+  no_confusion
+  obtain j0
+  have hlt : (exists k. S(j0) + k = j)
+    exists 0
+    rewrite j = S(j0)
+    identity
+  have hIHn : (forall n. (exists k. 2 + k = n) -> ((exists c. (Le(2, c) /\ Le(c, j0) /\ Dvd(c, n) /\ (forall g. (Le(2, g) /\ Le(S(g), c)) -> (Dvd(g, n) -> False)))) \/ (forall d. (Le(2, d) /\ Le(d, j0)) -> (Dvd(d, n) -> False))))
+    all_elim (forall m. (exists k. S(m) + k = j) -> (forall n. (exists k. 2 + k = n) -> ((exists c. (Le(2, c) /\ Le(c, m) /\ Dvd(c, n) /\ (forall g. (Le(2, g) /\ Le(S(g), c)) -> (Dvd(g, n) -> False)))) \/ (forall d. (Le(2, d) /\ Le(d, m)) -> (Dvd(d, n) -> False))))) j0
+    imp_elim
+  all_elim n
+  have hIH : ((exists c. (Le(2, c) /\ Le(c, j0) /\ Dvd(c, n) /\ (forall g. (Le(2, g) /\ Le(S(g), c)) -> (Dvd(g, n) -> False)))) \/ (forall d. (Le(2, d) /\ Le(d, j0)) -> (Dvd(d, n) -> False)))
+    imp_elim
+  or_elim
+  left
+  obtain c
+  and_left (Le(2, c) /\ Le(c, j0) /\ Dvd(c, n) /\ (forall g. (Le(2, g) /\ Le(S(g), c)) -> (Dvd(g, n) -> False)))
+  and_right (Le(2, c) /\ Le(c, j0) /\ Dvd(c, n) /\ (forall g. (Le(2, g) /\ Le(S(g), c)) -> (Dvd(g, n) -> False)))
+  have h2c : (Le(2, c))
+    assumption
+  and_left (Le(c, j0) /\ Dvd(c, n) /\ (forall g. (Le(2, g) /\ Le(S(g), c)) -> (Dvd(g, n) -> False)))
+  and_right (Le(c, j0) /\ Dvd(c, n) /\ (forall g. (Le(2, g) /\ Le(S(g), c)) -> (Dvd(g, n) -> False)))
+  have hcj : (Le(c, j0))
+    assumption
+  and_left (Dvd(c, n) /\ (forall g. (Le(2, g) /\ Le(S(g), c)) -> (Dvd(g, n) -> False)))
+  and_right (Dvd(c, n) /\ (forall g. (Le(2, g) /\ Le(S(g), c)) -> (Dvd(g, n) -> False)))
+  have hdv : (Dvd(c, n))
+    assumption
+  have hmin : (forall g. (Le(2, g) /\ Le(S(g), c)) -> (Dvd(g, n) -> False))
+    assumption
+  exists c
+  and_intro
+  assumption
+  and_intro
+  have hle : (Le(c, j))
+    have hcj2 : (Le(c, j0))
+      assumption
+    obtain wd
+    exists (S(wd))
+    rewrite j = S(j0)
+    rewrite c + wd = j0
+    identity
+  assumption
+  and_intro
+  assumption
+  assumption
+  cite case_split
+  all_elim j0
+  or_elim
+  right
+  intro d
+  intro hpre
+  and_left (Le(2, d) /\ Le(d, j))
+  and_right (Le(2, d) /\ Le(d, j))
+  have hL2 : (Le(2, d))
+    assumption
+  have hLd : (Le(d, j))
+    assumption
+  obtain w
+  rewrite_in (j = S(j0))
+  rewrite_in (j0 = 0)
+  have hle : (Le(d, S(0)))
+    exists w
+    assumption
+  have hf : (False)
+    cite no_small_divisor
+    all_elim d
+    have hpre2 : (Le(2, d) /\ Le(d, S(0)))
+      and_intro
+      assumption
+      assumption
+    imp_elim
+  false_elim
+  obtain j1
+  have hpos : (exists k. S(k) = S(S(j1)))
+    exists (S(j1))
+    identity
+  have hdec : (Dvd(S(S(j1)), n) \/ (Dvd(S(S(j1)), n) -> False))
+    cite dvd_dec
+    all_elim (S(S(j1)))
+    all_elim n
+    assumption
+  or_elim
+  have hex : (exists c. (Le(2, c) /\ Le(c, j) /\ Dvd(c, n) /\ (forall g. (Le(2, g) /\ Le(S(g), c)) -> (Dvd(g, n) -> False))))
+    exists (S(j0))
+    and_intro
+    have h2j : (Le(2, S(j0)))
+      exists j1
+      rewrite j0 = S(j1)
+      identity
+    assumption
+    and_intro
+    have hbj : (Le(S(j0), j))
+      exists 0
+      rewrite j = S(j0)
+      identity
+    assumption
+    and_intro
+    have hdv : (Dvd(S(j0), n))
+      have h1 : (Dvd(S(S(j1)), n))
+        assumption
+      obtain qq
+      symmetry (j0 = S(j1))
+      rewrite_in (S(j1) = j0)
+      exists qq
+      assumption
+    assumption
+    intro g
+    intro hpre
+    and_left (Le(2, g) /\ Le(S(g), S(j0)))
+    and_right (Le(2, g) /\ Le(S(g), S(j0)))
+    have hle : (Le(g, j0))
+      and_right (Le(2, g) /\ Le(S(g), S(j0)))
+      obtain t
+      exists t
+      have hinj : (g + t = j0)
+        no_confusion
+      assumption
+    have hne : (Dvd(g, n) -> False)
+      all_elim (forall d. ((Le(2, d) /\ Le(d, j0)) -> (Dvd(d, n) -> False))) g
+      have hpre2 : (Le(2, g) /\ Le(g, j0))
+        and_intro
+        assumption
+        assumption
+      imp_elim
+    assumption
+  left
+  assumption
+  have hnone : (forall e. (Le(2, e) /\ Le(e, j)) -> (Dvd(e, n) -> False))
+    intro e
+    intro hpre
+    and_left (Le(2, e) /\ Le(e, j))
+    and_right (Le(2, e) /\ Le(e, j))
+    have hL2 : (Le(2, e))
+      assumption
+    have hLd : (Le(e, j))
+      assumption
+    obtain t
+    rewrite_in (j = S(j0))
+    cite case_split
+    all_elim t
+    or_elim
+    rewrite_in (t = 0)
+    have hd0 : (e + 0 = e)
+      cite add_zero
+      all_elim (forall a. a + 0 = a) e
+      assumption
+    subst e = e + 0
+    subst e + 0 = S(j0)
+    subst j0 = S(j1)
+    assumption
+    obtain t0
+    rewrite_in (t = S(t0))
+    have hinj2 : (e + t0 = j0)
+      no_confusion
+    have hle2 : (Le(e, j0))
+      exists t0
+      assumption
+    have hne2 : ((exists q. mul(e, q) = n) -> False)
+      have htail : (((exists k. add(2, k) = e) /\ (exists k. add(e, k) = j0)) -> ((exists q. mul(e, q) = n) -> False))
+        all_elim (forall d. (((exists k. add(2, k) = d) /\ (exists k. add(d, k) = j0)) -> ((exists q. mul(d, q) = n) -> False))) e
+        assumption
+      have hpre3 : ((exists k. add(2, k) = e) /\ (exists k. add(e, k) = j0))
+        and_intro
+        assumption
+        assumption
+      imp_elim
+    assumption
+  right
+  assumption
