@@ -4236,37 +4236,81 @@ fn run_steps<'e>(
                     imp_elim(env, &arrow, &supplied)
                 }));
             }
-            T::AndLeft | T::AndRight => {
+            T::AndLeft(statement) | T::AndRight(statement) => {
                 // The newest hypothesis that is a conjunction, opened by the rule the
                 // kernel already has. The conjunct goes into the frame beside the
                 // conjunction: a step reads the frame, it does not replace what the
                 // steps before it built.
-                let want_left = matches!(step, T::AndLeft);
+                let want_left = matches!(step, T::AndLeft(_));
+                let word = if want_left { "and_left" } else { "and_right" };
+                // A statement written on the step says WHICH conjunction, and the
+                // hypothesis it names is the newest one that is that statement: the
+                // frame is positional and has no names, so a statement is the handle
+                // this surface uses. Definitions are spent on the written statement
+                // first, because a hypothesis in the frame is expanded and the
+                // statement written here may name a definition.
+                let wanted = match statement {
+                    Some(written) => Some(
+                        env.expand(written)
+                            .map_err(|e| format!("step {number} (`{word}`): {e:?}"))?,
+                    ),
+                    None => None,
+                };
                 let mut found: Option<(Prop, Thm)> = None;
                 for h in hyps.iter().rev() {
                     if let Prop::And(a, b) = h {
+                        if let Some(wanted) = &wanted {
+                            // The frame holds the statement with its definitions
+                            // spent, so the expanded form is the one that matches;
+                            // the written form is accepted too, so a statement that
+                            // names nothing cannot refuse for the wrong reason.
+                            let written = statement.as_ref().expect("a statement was written");
+                            if h != wanted && h != written {
+                                continue;
+                            }
+                        }
                         let assumed = assume(env, h)
-                            .map_err(|e| format!("step {number} (`and_left`): {e:?}"))?;
+                            .map_err(|e| format!("step {number} (`{word}`): {e:?}"))?;
                         let made = if want_left {
                             and_elim_left(env, &assumed)
                         } else {
                             and_elim_right(env, &assumed)
                         }
-                        .map_err(|e| format!("step {number} (`and_left`): {e:?}"))?;
+                        .map_err(|e| format!("step {number} (`{word}`): {e:?}"))?;
                         let conjunct = if want_left { (**a).clone() } else { (**b).clone() };
                         found = Some((conjunct, made));
                         break;
                     }
                 }
                 let Some((conjunct, supplied)) = found else {
+                    if let Some(wanted) = &wanted {
+                        let conjunctions: Vec<String> = hyps
+                            .iter()
+                            .filter(|h| matches!(h, Prop::And(_, _)))
+                            .map(crate::show::show)
+                            .collect();
+                        return Err(if conjunctions.is_empty() {
+                            format!(
+                                "step {number} (`{word}`): the frame has no conjunction, and \
+                                 none is {}",
+                                crate::show::show(wanted)
+                            )
+                        } else {
+                            format!(
+                                "step {number} (`{word}`): no hypothesis is the conjunction {}; \
+                                 the frame's conjunctions are {}",
+                                crate::show::show(wanted),
+                                conjunctions.join(", ")
+                            )
+                        });
+                    }
                     let shown = hyps
                         .last()
                         .map(|h| crate::show::show(h))
                         .unwrap_or_else(|| "none".to_string());
                     return Err(format!(
-                        "step {number} (`{}`): no hypothesis is a conjunction; the frame's newest \
-                         is {shown}",
-                        if want_left { "and_left" } else { "and_right" }
+                        "step {number} (`{word}`): no hypothesis is a conjunction; the frame's \
+                         newest is {shown}"
                     ));
                 };
                 hyps.push(conjunct.clone());
