@@ -2,8 +2,6 @@
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
 # 256 entries.
-# 218 entries.
-# 212 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
