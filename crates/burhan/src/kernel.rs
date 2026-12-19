@@ -1133,7 +1133,11 @@ pub(crate) fn subst_var(p: &Prop, name: &str, with: &Term) -> Result<Prop, Error
             if x == name {
                 return Ok(p.clone());
             }
-            if mentions(with, x) {
+            // Capture is a fact about reach, not about the name appearing somewhere
+            // in the body. The refusal is owed only when the substitution goes under
+            // this binder - that is, when the body mentions the variable being
+            // replaced - and the term would then be captured by it.
+            if mentions(with, x) && mentions_var(b, name) {
                 return Err(Error::Shape(
                     "subst: the term would be captured by a binder, and this refuses rather than renames",
                 ));
@@ -1144,7 +1148,7 @@ pub(crate) fn subst_var(p: &Prop, name: &str, with: &Term) -> Result<Prop, Error
             if x == name {
                 return Ok(p.clone());
             }
-            if mentions(with, x) {
+            if mentions(with, x) && mentions_var(b, name) {
                 return Err(Error::Shape(
                     "subst: the term would be captured by a binder, and this refuses rather than renames",
                 ));
@@ -3440,6 +3444,34 @@ fn subst_goal<'e>(
     Ok((new_goal, build))
 }
 
+/// Whether the variable `name` occurs free in the proposition.
+fn mentions_var(p: &Prop, name: &str) -> bool {
+    crate::show::free_vars(p).iter().any(|v| v == name)
+}
+
+/// The name the goal writes where an arrow's consequent binds its own.
+///
+/// `instance_of` answers yes or no, and the no it gives for `forall k. P(k)` against
+/// a goal `forall j. P(j)` says nothing about the one word that differs. This returns
+/// that word: the goal's binder, when the two are the same statement with the binder
+/// renamed. The repair it points at is the goal's own binder, because the step that
+/// instantiates the arrow comes after the `intro` that names it.
+fn binder_named_in_goal(consequent: &Prop, goal: &Prop) -> Option<String> {
+    let Prop::All(x, body) = consequent else {
+        return None;
+    };
+    let Prop::All(y, goal_body) = goal else {
+        return None;
+    };
+    if x == y {
+        return None;
+    }
+    match subst_var(body, x, &Term::var(y)) {
+        Ok(renamed) if renamed == **goal_body => Some(y.clone()),
+        _ => None,
+    }
+}
+
 /// Whether substituting `to` would be captured by a binder in `p`: a binder whose
 /// name occurs in the term written under it would take a free variable for its own,
 /// and the substitution refuses instead of renaming.
@@ -3594,6 +3626,45 @@ fn sub_polynomial_rewrite<'e>(
         }
     }
     let Some((left, forward, part, target, rest, found_in)) = chosen else {
+        // A step that names a side and finds the hypothesis on the other one is the
+        // commonest way to read this refusal as a defect in the matcher: "neither side
+        // matched" is true of the side the step was told to look at and false of the
+        // goal, and the reader is left to find the one word that differs. Say where
+        // the term is instead.
+        if let Some(named) = named_side {
+            let named_word = if named { "left" } else { "right" };
+            let other_word = if named { "right" } else { "left" };
+            let other_side = if named { &rn } else { &ln };
+            let other_poly = if named { &p_rn } else { &p_ln };
+            let occurs = sub_poly(other_poly, &p_from).is_some()
+                || sub_poly(other_poly, &p_to).is_some()
+                || subterm_path_with_poly(other_side, &p_from).is_some()
+                || subterm_path_with_poly(other_side, &p_to).is_some();
+            let hypothesis = format!(
+                "`{} = {}`",
+                crate::show::show_term(&hn_from),
+                crate::show::show_term(&hn_to)
+            );
+            let goal_text = format!(
+                "`{} = {}`",
+                crate::show::show_term(&ln),
+                crate::show::show_term(&rn)
+            );
+            return Err(if occurs {
+                format!(
+                    "step {number} (`rewrite {named_word}`): the hypothesis {hypothesis} is not on \
+                     the {named_word} side of the goal {goal_text}, and it is on the {other_word} \
+                     side: write `rewrite {other_word}` for the same equation, or `rewrite` alone \
+                     to let the step pick the side"
+                )
+            } else {
+                format!(
+                    "step {number} (`rewrite {named_word}`): the hypothesis {hypothesis} is on \
+                     neither side of the goal {goal_text}, so the {named_word} side has nothing \
+                     for it to rewrite"
+                )
+            });
+        }
         return Err(format!(
             "step {number} (`rewrite`): neither side of the normalised hypothesis `{} = {}` is a \
              sub-polynomial of the normalised goal `{} = {}`",
@@ -4776,10 +4847,51 @@ fn run_steps<'e>(
                             .to_string(),
                         None => String::new(),
                     };
+                    // What the frame does hold, so the difference is read and not
+                    // guessed: every arrow with its consequent, and the one word that
+                    // makes a consequent that IS the goal read as one that is not.
+                    let arrows: Vec<String> = hyps
+                        .iter()
+                        .rev()
+                        .filter_map(|h| match h {
+                            Prop::Imp(a, b) => Some(format!(
+                                "`{}` gives `{}`",
+                                crate::show::show(a),
+                                crate::show::show(b)
+                            )),
+                            _ => {
+                                sigha_base::law!(catchall);
+                                None
+                            }
+                        })
+                        .collect();
+                    let listed = if arrows.is_empty() {
+                        "the frame holds no arrow at all".to_string()
+                    } else {
+                        format!("the arrows in the frame are: {}", arrows.join("; "))
+                    };
+                    let binder = match hyps
+                        .iter()
+                        .rev()
+                        .find_map(|h| match h {
+                            Prop::Imp(_, b) => binder_named_in_goal(b, &goal),
+                            _ => {
+                                sigha_base::law!(catchall);
+                                None
+                            }
+                        }) {
+                        Some(name) => format!(
+                            "; one of them is the goal with its binder written differently: the \
+                             arrow's consequent is a universal that the goal writes `{name}`, so \
+                             introduce the goal's binder first (`intro {name}`) and this step \
+                             instantiates the arrow at `{name}`"
+                        ),
+                        None => String::new(),
+                    };
                     return Err(format!(
-                        "step {number} (`imp_elim`): no hypothesis is an arrow into the goal, \
-                         and none is an arrow whose consequent has the goal as an instance: \
-                         {goal:?}{hint}"
+                        "step {number} (`imp_elim`): no hypothesis is an arrow into the goal: the \
+                         goal is `{}`, and {listed}{hint}{binder}",
+                        crate::show::show(&goal)
                     ));
                 };
                 if !hyps.iter().any(|h| h == &premise) {
@@ -5453,6 +5565,37 @@ mod numeral_soundness_tests {
 }
 
 #[cfg(test)]
+mod subst_capture_tests {
+    use super::*;
+
+    /// The check is by reach: a substitution that never goes under the binder is
+    /// allowed, and the same-name case below is still refused.
+    #[test]
+    fn a_substitution_that_never_reaches_the_binder_is_allowed() {
+        let p = Prop::And(
+            Box::new(Prop::Eq(Term::var("a"), Term::var("b"))),
+            Box::new(Prop::Exists(
+                "j".to_string(),
+                Box::new(Prop::Eq(Term::var("j"), Term::var("j"))),
+            )),
+        );
+        let out = subst_var(&p, "a", &Term::var("j")).expect("the substitution never reaches it");
+        assert_ne!(out, p);
+    }
+
+    /// And the case that must still refuse still refuses.
+    #[test]
+    fn a_substitution_that_reaches_the_binder_is_still_refused() {
+        let p = Prop::All(
+            "j".to_string(),
+            Box::new(Prop::Eq(Term::var("a"), Term::var("j"))),
+        );
+        let err = subst_var(&p, "a", &Term::var("j")).expect_err("the term would be captured");
+        assert!(format!("{err:?}").contains("captured"), "{err:?}");
+    }
+}
+
+#[cfg(test)]
 mod all_elim_tests {
     use super::*;
 
@@ -5699,6 +5842,25 @@ mod imp_elim_instance_tests {
         )
         .expect_err("no instantiation makes this the goal");
         assert!(err.contains("no hypothesis is an arrow into the goal"), "{err}");
+    }
+
+    /// The refusal lists the arrows the frame does hold and names the word that makes a
+    /// consequent that IS the goal read as one that is not: the goal's own binder.
+    #[test]
+    fn imp_elim_lists_the_arrows_and_names_the_binder_the_goal_writes() {
+        let env = Env::nat();
+        let text = "script 1\n\
+goal: forall a. ((a = a) -> (forall m. m = m)) -> (forall q. q = q)\n\
+steps:\n\
+  intro\n\
+  intro\n\
+  imp_elim\n";
+        let err = run_script(&env, text).expect_err("the consequent is not the goal");
+        assert!(err.contains("no hypothesis is an arrow into the goal"), "{err}");
+        assert!(err.contains("the arrows in the frame are"), "{err}");
+        assert!(err.contains("gives"), "{err}");
+        assert!(err.contains("the goal writes `q`"), "{err}");
+        assert!(err.contains("intro q"), "{err}");
     }
 }
 
@@ -6055,6 +6217,38 @@ steps:\n\
   rewrite S(p) + S(q) = S(S(k))\n";
         let err = run_script(&env, text).expect_err("neither side is a factor of the product");
         assert!(err.contains("neither side of the normalised hypothesis"), "{err}");
+    }
+
+    /// A `rewrite` that names a side and finds the term on the other one says where the
+    /// term is. The refusal used to say that neither side matched, which is true of the
+    /// side the step was told to look at and false of the goal, and the one word that
+    /// differs was left for the reader to find.
+    #[test]
+    fn a_rewrite_that_names_the_wrong_side_says_which_side_has_the_term() {
+        let env = Env::nat();
+        let text = "script 1\n\
+goal: forall p. forall q. forall r. S(q) = S(r) -> S(p) = S(q)\n\
+steps:\n\
+  intros\n\
+  rewrite left S(q) = S(r)\n";
+        let err = run_script(&env, text).expect_err("the term is on the right");
+        assert!(err.contains("`rewrite left`"), "{err}");
+        assert!(err.contains("is on the right side"), "{err}");
+        assert!(err.contains("write `rewrite right"), "{err}");
+    }
+
+    /// The other half of the same refusal: the term is on neither side, and the message
+    /// says that instead of naming a side that does not carry it.
+    #[test]
+    fn a_rewrite_whose_term_is_on_neither_side_says_so() {
+        let env = Env::nat();
+        let text = "script 1\n\
+goal: forall p. forall q. forall a. forall b. S(a) = S(b) -> S(p) = S(q)\n\
+steps:\n\
+  intros\n\
+  rewrite left S(a) = S(b)\n";
+        let err = run_script(&env, text).expect_err("neither side carries the term");
+        assert!(err.contains("is on neither side"), "{err}");
     }
 
     /// A rewrite cannot capture: an equation's side is a term, a term has no
