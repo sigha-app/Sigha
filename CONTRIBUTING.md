@@ -1034,6 +1034,33 @@ it wants a consequent that is the goal. The citation is opened with `n-1` `have`
 of the tail arrows - `corner_bound` cited from outside closes in 34 steps that
 way, and refuses on the first bare `imp_elim`.
 
+### What `cases` does with the frame, measured 19 December 2026
+
+Three facts that read as a dropped hypothesis and are not one. A statement of the
+same shape with a bare successor as the divisor (`3*(S(p)*R) + h = S(p)*S(p)` and
+`S(p) + k = 3*R` giving `exists w. 3*R + w = S(p)`) stalls on all three and closes
+at 232 kernel steps once they are handled, against 234 for its compound-divisor
+sibling.
+
+**The successor branch starts with an empty frame.** `cases k` on a variable that
+is free in the goal makes the property the frame's own - every hypothesis, then the
+goal - so the step branch's goal is `property -> property[S k]`. Its hypotheses are
+the premises of that goal and are not in the frame until `intros` puts them there.
+`have h : <hypothesis>; assumption` as the first step of the branch refuses with
+`no hypothesis states the goal` because the frame is empty, not because the step
+dropped anything.
+
+**The zero branch substitutes the hypotheses at zero.** The same `have` refuses
+there too, for the other reason: the equation in the frame is `S(p) + 0 = 3*R`, not
+`S(p) + k = 3*R`.
+
+**A binder name that collides refuses every term containing it.**
+`171_cancel_common_summand` is `forall a. forall x. forall b. (a + x = a + b) ->
+(x = b)`, so `all_elim` on a term containing `a`, `x` or `b` refuses with
+`subst: the term would be captured by a binder, and this refuses rather than
+renames`. Renaming the statement's `b` to `p` is what closes it; renaming it to `x`
+does not, because `x` is a binder there too.
+
 The general form: a term is a tree here, and every rule that compares two terms
 compares trees, so a proof pays for the tree it wrote rather than for the
 statement it meant. `rewrite` matching a sub-polynomial is the exception, and it
