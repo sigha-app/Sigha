@@ -47,6 +47,9 @@ const AREAS: &[(&str, &[&str])] = &[
         "Number theory",
         &[
             "two_squares_",
+            "circle_radius_",
+            "circle_ring_",
+            "circle_gap_",
             "two_is_prime",
             "four_norm",
             "mixed_form_two_squares",
