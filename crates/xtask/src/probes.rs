@@ -3,10 +3,15 @@
 //! A number in a file that nothing runs is a number with a shelf life. This module is
 //! the thing that runs them, so the file stops being a record and becomes a check.
 //!
-//! Two kinds of row, and each fails loudly rather than skipping:
+//! Three kinds of row, and each fails loudly rather than skipping:
 //!
 //! - `script`: a `.script` under `crates/burhan/`, run by `burhan-script`. The row says
 //!   the step count it closes at, or the step and reason it refuses at.
+//! - `refused`: a script carried in the row itself, with newlines written `\n`, run by
+//!   `burhan-script`, which MUST refuse. The row says the step and the reason. A row
+//!   that closes fails, and that is the point: this is the only kind that catches a
+//!   sentence which is provable because it is vacuous, and a `script` row cannot express
+//!   it, because a `script` row that closed would read as a success.
 //! - `term`: a term run through `burhan-calc --simplify`, paired with the row it must
 //!   agree with. The two must print the same `canonical` and `scope` lines; only the
 //!   `input` echo may differ, because that is the line that says what was asked.
@@ -279,6 +284,38 @@ fn check_statement(root: &Path, text: &str, name: &str, row_name: &str) -> Resul
             burhan::show::show(&parsed.goal),
             burhan::show::show(theorem.concl())
         ));
+    }
+    Ok(())
+}
+
+/// A row that must be refused.
+///
+/// The file is a script and the row says the step and the reason the kernel gives. A
+/// script that closes here is the failure this kind exists for: a sentence that can be
+/// proved may be proving nothing, and the unlinked covering was exactly that - it
+/// closed, it cost steps, and it said nothing about the point. The reason is matched as
+/// a fragment and not in full because the kernel prints the terms it refused, and those
+/// move when a statement is respelled; the sentence that says why does not.
+fn refused_row(root: &Path, row: &Row) -> Result<(), String> {
+    // The script is in the row and not in a file: a `.script` on disk is a path that can
+    // stop existing while the row keeps claiming what it checked, and the repo carries
+    // code and not fixtures. Newlines are written `\n` because a row is one line.
+    let text = row.file.replace("\\n", "\n");
+    let tmp = std::env::temp_dir().join(format!("probe-refused-{}.script", row.name));
+    std::fs::write(&tmp, &text).map_err(|e| format!("cannot write {tmp:?}: {e}"))?;
+    let (_ok, out) = call(root, "./target/debug/burhan-script", &[&tmp.to_string_lossy()])?;
+    if out.contains("kernel_steps=") {
+        return Err(format!(
+            "{}: the script CLOSED and the row says it must be refused - a sentence that can close is a sentence that may be vacuous",
+            row.name
+        ));
+    }
+    let want_step = format!("step {} ", row.steps);
+    if !out.contains(&want_step) {
+        return Err(format!("{}: refused at a step other than {}: {out}", row.name, row.steps));
+    }
+    if !out.contains(&row.outcome) {
+        return Err(format!("{}: refused with a different reason than `{}`: {out}", row.name, row.outcome));
     }
     Ok(())
 }
@@ -567,9 +604,10 @@ pub fn run_check(root: &Path) -> i32 {
     for row in &rows {
         let verdict = match row.kind.as_str() {
             "script" => script_row(root, row),
+            "refused" => refused_row(root, row),
             "term" => term_row(root, row, by_name[row.compare.as_str()]),
             "search" => search_row(root, row, by_name.get(row.compare.as_str()).copied().unwrap_or(row)),
-            other => Err(format!("{}: `kind` is `{other}`, which is neither `script` nor `term`", row.name)),
+            other => Err(format!("{}: `kind` is `{other}`, which is not `script`, `refused` or `term`", row.name)),
         };
         if let Err(e) = verdict {
             eprintln!("probes: {e}");
@@ -580,8 +618,9 @@ pub fn run_check(root: &Path) -> i32 {
         eprintln!("probes: {failed} of {} rows do not match", rows.len());
         return 1;
     }
-    println!("probes: {} rows agree ({} script, {} term, {} search)", rows.len(),
+    println!("probes: {} rows agree ({} script, {} refused, {} term, {} search)", rows.len(),
         rows.iter().filter(|r| r.kind == "script").count(),
+        rows.iter().filter(|r| r.kind == "refused").count(),
         rows.iter().filter(|r| r.kind == "term").count(),
         rows.iter().filter(|r| r.kind == "search").count());
     0
