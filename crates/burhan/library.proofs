@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 352 entries.
+# 366 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -6087,3 +6087,675 @@ steps:
   symmetry (mp + w2 = pp)
   subst pp = (mp + w2)
   identity
+
+=== gf7_remainder_unique
+source: the remainder of a division by seven is unique, so the representative an operation returns is a function of the two inputs and not of the quotient chosen. Two divisions of the same `a` by 7 are `a = q*7 + r` with `S(r) + w = 7` and `a = qp*7 + rp` with `S(rp) + wp = 7`, and the proof compares the two quotients by `le_total`. On the side where `q + u = qp` the dividend equation becomes `q*7 + r = (q + u)*7 + rp`, which is `q*7 + r = q*7 + (u*7 + rp)` by distributivity, so `171_cancel_common_summand` gives `r = u*7 + rp`: at `u = 0` the remainders are equal, and at `u = S(u)` the remainder would be at least seven while `S(r) + w = 7` says it is at most six, which is the cancellation at 7 again followed by a successor against zero. The other side is the same argument with the two divisions exchanged. WHAT THIS DOES NOT SAY: it is modulus seven and not a general divisor, because the numeral 7 is what lets `S(u)*7` be read as `7 + u*7` without an induction on the quotient; a general `k` needs the same step with `k` a variable, which is a different proof. It says nothing about existence - that is `euclidean_division` - and nothing about the quotient, only the remainder.
+state: closed steps=460 aux_vars=13
+script 1
+goal: forall a. forall q. forall r. forall w. forall qp. forall rp. forall wp. ((a = q*7 + r) /\ (S(r) + w = 7)) -> ((a = qp*7 + rp) /\ (S(rp) + wp = 7)) -> (r = rp)
+steps:
+  intros
+  cases
+  and_left ((a = q*7 + r) /\ (S(r) + w = 7))
+  and_right ((a = q*7 + r) /\ (S(r) + w = 7))
+  symmetry (a = q*7 + r)
+  have h : (q*7 + r = qp*7 + rp)
+    trans
+  cite le_total
+  all_elim q
+  all_elim qp
+  or_elim
+  obtain u
+  have h1 : (q*7 + r = (q + u)*7 + rp)
+    rewrite q*7 + r = qp*7 + rp
+    symmetry (q + u = qp)
+    subst qp = q + u
+    identity
+  have h2 : (q*7 + r = q*7 + (u*7 + rp))
+    have hm : ((q + u)*7 + rp = q*7 + (u*7 + rp))
+      identity
+    trans
+  have h3 : (r = u*7 + rp)
+    cite 171_cancel_common_summand
+    all_elim (q*7)
+    all_elim r
+    all_elim (u*7 + rp)
+    imp_elim
+  have h4 : (u*7 + rp = rp)
+    split u
+    identity
+    have h5 : (r + S(w) = 7)
+      have hc : (r + S(w) = S(r) + w)
+        identity
+      subst r + S(w) = S(r) + w
+      assumption
+    rewrite_in r = S(u)*7 + rp
+    have h6 : (7 + (u*7 + rp + S(w)) = 7)
+      have hb : ((S(u)*7 + rp) + S(w) = 7 + (u*7 + rp + S(w)))
+        identity
+      symmetry ((S(u)*7 + rp) + S(w) = 7 + (u*7 + rp + S(w)))
+      trans
+    have h7 : (u*7 + rp + S(w) = 0)
+      cite 171_cancel_common_summand
+      all_elim 7
+      all_elim (u*7 + rp + S(w))
+      all_elim 0
+      have hp : (7 + (u*7 + rp + S(w)) = 7 + 0)
+        have hz : (7 = 7 + 0)
+          identity
+        trans
+      imp_elim
+    reduce
+    no_confusion
+  trans
+  obtain u
+  have h1 : (qp*7 + rp = (qp + u)*7 + r)
+    rewrite q*7 + r = qp*7 + rp
+    symmetry (qp + u = q)
+    subst q = qp + u
+    identity
+  have h2 : (qp*7 + rp = qp*7 + (u*7 + r))
+    have hm : ((qp + u)*7 + r = qp*7 + (u*7 + r))
+      identity
+    trans
+  have h3 : (rp = u*7 + r)
+    cite 171_cancel_common_summand
+    all_elim (qp*7)
+    all_elim rp
+    all_elim (u*7 + r)
+    imp_elim
+  have h4 : (u*7 + r = r)
+    split u
+    identity
+    have h5 : (rp + S(wp) = 7)
+      have hc : (rp + S(wp) = S(rp) + wp)
+        identity
+      subst rp + S(wp) = S(rp) + wp
+      assumption
+    rewrite_in rp = S(u)*7 + r
+    have h6 : (7 + (u*7 + r + S(wp)) = 7)
+      have hb : ((S(u)*7 + r) + S(wp) = 7 + (u*7 + r + S(wp)))
+        identity
+      symmetry ((S(u)*7 + r) + S(wp) = 7 + (u*7 + r + S(wp)))
+      trans
+    have h7 : (u*7 + r + S(wp) = 0)
+      cite 171_cancel_common_summand
+      all_elim 7
+      all_elim (u*7 + r + S(wp))
+      all_elim 0
+      have hp : (7 + (u*7 + r + S(wp)) = 7 + 0)
+        have hz : (7 = 7 + 0)
+          identity
+        trans
+      imp_elim
+    reduce
+    no_confusion
+  symmetry (u*7 + r = r)
+  symmetry (rp = u*7 + r)
+  trans
+
+=== gf7_add_welldefined
+source: addition in GF(7) is well defined: two divisions of `a + b` by seven have one remainder, so the sum is a value and not a choice. The two premise conjunctions are kept whole, because they are the two `DivMod` premises of `gf7_remainder_unique`, and the arrow is spent by a premise that is a hypothesis rather than by two halves of one.
+state: closed steps=53 aux_vars=4
+script 1
+goal: forall a. forall b. forall c. forall cp. (exists q. exists w. ((a + b = q*7 + c) /\ (S(c) + w = 7))) -> (exists qp. exists wp. ((a + b = qp*7 + cp) /\ (S(cp) + wp = 7))) -> (c = cp)
+steps:
+  intros
+  obtain qp
+  obtain wp
+  obtain q first
+  obtain w
+  cite gf7_remainder_unique
+  all_elim (a + b)
+  all_elim q
+  all_elim c
+  all_elim w
+  all_elim qp
+  all_elim cp
+  all_elim wp
+  have hin : ((a + b = qp*7 + cp) /\ (S(cp) + wp = 7)) -> (c = cp)
+    imp_elim
+  imp_elim
+
+=== gf7_mul_welldefined
+source: multiplication in GF(7) is well defined, by the same division of `a*b` and the same uniqueness: the product is the remainder of the product of the representatives, and the quotient the caller happens to find is not part of the answer.
+state: closed steps=53 aux_vars=4
+script 1
+goal: forall a. forall b. forall c. forall cp. (exists q. exists w. ((a*b = q*7 + c) /\ (S(c) + w = 7))) -> (exists qp. exists wp. ((a*b = qp*7 + cp) /\ (S(cp) + wp = 7))) -> (c = cp)
+steps:
+  intros
+  obtain qp
+  obtain wp
+  obtain q first
+  obtain w
+  cite gf7_remainder_unique
+  all_elim (a*b)
+  all_elim q
+  all_elim c
+  all_elim w
+  all_elim qp
+  all_elim cp
+  all_elim wp
+  have hin : ((a*b = qp*7 + cp) /\ (S(cp) + wp = 7)) -> (c = cp)
+    imp_elim
+  imp_elim
+
+=== gf7_carrier
+source: the carrier of GF(7) is the seven numerals below 7 and nothing else: each of 0 to 6 is written with the slack that reaches seven, and 7 is not, because `S(7) + k = 7` is a successor against a smaller numeral. The carrier is `a < 7` written as an equation, which is the only shape a comparison has in this surface, and it is a predicate and not a new sort: an element of the field is a natural number that satisfies it, so every law below quantifies over naturals and carries the predicate as a premise. WHAT THIS DOES NOT SAY: it does not say those seven exhaust the carrier - that every `a` with `a < 7` is one of them - which is a case split over the seven and is not needed by the laws below, because each of them is handed its elements with the predicate already assumed.
+state: closed steps=46 aux_vars=0
+script 1
+goal: (((((((exists k. S(0) + k = 7) /\ (exists k. S(1) + k = 7)) /\ (exists k. S(2) + k = 7)) /\ (exists k. S(3) + k = 7)) /\ (exists k. S(4) + k = 7)) /\ (exists k. S(5) + k = 7)) /\ (exists k. S(6) + k = 7)) /\ ((exists k. S(7) + k = 7) -> False)
+steps:
+  and_intro
+  and_intro
+  and_intro
+  and_intro
+  and_intro
+  and_intro
+  and_intro
+  exists 6
+  identity
+  exists 5
+  identity
+  exists 4
+  identity
+  exists 3
+  identity
+  exists 2
+  identity
+  exists 1
+  identity
+  exists 0
+  identity
+  intros
+  obtain k
+  reduce
+  no_confusion
+
+=== gf7_add_zero
+source: zero is the additive identity on the carrier: the sum of `a` and 0 is `a` itself, and the division that says so has quotient 0 and the remainder `a`, whose bound `S(a) + k = 7` is the carrier hypothesis itself.
+state: closed steps=9 aux_vars=1
+script 1
+goal: forall a. (exists k. S(a) + k = 7) -> (exists q. exists w. ((a + 0 = q*7 + a) /\ (S(a) + w = 7)))
+steps:
+  intros
+  obtain k
+  exists 0
+  exists k
+  and_intro
+  identity
+  assumption
+
+=== gf7_mul_one
+source: one is the multiplicative identity on the carrier: `a*1 = a`, again with quotient 0, so the division is the carrier hypothesis and one multiplication by one.
+state: closed steps=9 aux_vars=1
+script 1
+goal: forall a. (exists k. S(a) + k = 7) -> (exists q. exists w. ((a*1 = q*7 + a) /\ (S(a) + w = 7)))
+steps:
+  intros
+  obtain k
+  exists 0
+  exists k
+  and_intro
+  identity
+  assumption
+
+=== gf7_add_comm
+source: addition in GF(7) is commutative: `a + b` and `b + a` are the same natural number, so their remainders are one remainder by `gf7_remainder_unique`. The commutativity of the naturals is spent as an equation in the frame and not as a rewrite of the goal, because the goal is the equation of the two remainders and the sum is inside the hypotheses.
+state: closed steps=76 aux_vars=4
+script 1
+goal: forall a. forall b. forall c. forall cp. (exists q. exists w. ((a + b = q*7 + c) /\ (S(c) + w = 7))) -> (exists qp. exists wp. ((b + a = qp*7 + cp) /\ (S(cp) + wp = 7))) -> (c = cp)
+steps:
+  intros
+  obtain qp
+  obtain wp
+  cases
+  obtain q first
+  obtain w
+  have h2 : (a + b = qp*7 + cp)
+    have hab : (b + a = a + b)
+      identity
+    trans
+  have hp : ((a + b = qp*7 + cp) /\ (S(cp) + wp = 7))
+    and_intro
+    assumption
+    assumption
+  cite gf7_remainder_unique
+  all_elim (a + b)
+  all_elim q
+  all_elim c
+  all_elim w
+  all_elim qp
+  all_elim cp
+  all_elim wp
+  have hin : ((a + b = qp*7 + cp) /\ (S(cp) + wp = 7)) -> (c = cp)
+    imp_elim
+  imp_elim
+
+=== gf7_mul_comm
+source: multiplication in GF(7) is commutative, by the same division of the product and the same uniqueness: the product of the naturals commutes and the remainder does not see the order.
+state: closed steps=76 aux_vars=4
+script 1
+goal: forall a. forall b. forall c. forall cp. (exists q. exists w. ((a*b = q*7 + c) /\ (S(c) + w = 7))) -> (exists qp. exists wp. ((b*a = qp*7 + cp) /\ (S(cp) + wp = 7))) -> (c = cp)
+steps:
+  intros
+  obtain qp
+  obtain wp
+  cases
+  obtain q first
+  obtain w
+  have h2 : (a*b = qp*7 + cp)
+    have hab : (b*a = a*b)
+      identity
+    trans
+  have hp : ((a*b = qp*7 + cp) /\ (S(cp) + wp = 7))
+    and_intro
+    assumption
+    assumption
+  cite gf7_remainder_unique
+  all_elim (a*b)
+  all_elim q
+  all_elim c
+  all_elim w
+  all_elim qp
+  all_elim cp
+  all_elim wp
+  have hin : ((a*b = qp*7 + cp) /\ (S(cp) + wp = 7)) -> (c = cp)
+    imp_elim
+  imp_elim
+
+=== gf7_add_assoc
+source: addition in GF(7) is associative: `(a+b)+c` and `a+(b+c)` are the same natural number, and the proof carries a division of that number on each side. The division on the left of the equality is built from the divisions of `a+b` and `d+c` - quotient `q1+q2`, remainder `e` - and the one on the right from `b+c` and `a+f`, with quotient `q3+q4` and remainder `g`; the two are divisions of one number, so `gf7_remainder_unique` gives `e = g`. The chains are written one identity at a time because a rewrite reaches an exact subterm and `(q1*7 + d) + c` does not contain `d + c`.
+state: closed steps=218 aux_vars=7
+script 1
+goal: forall a. forall b. forall c. forall d. forall e. forall f. forall g. (exists q1. exists w1. ((a + b = q1*7 + d) /\ (S(d) + w1 = 7))) -> (exists q2. exists w2. ((d + c = q2*7 + e) /\ (S(e) + w2 = 7))) -> (exists q3. exists w3. ((b + c = q3*7 + f) /\ (S(f) + w3 = 7))) -> (exists q4. exists w4. ((a + f = q4*7 + g) /\ (S(g) + w4 = 7))) -> (e = g)
+steps:
+  intros
+  obtain q1 first
+  obtain w1
+  cases
+  obtain q2 first
+  obtain w2
+  cases
+  obtain q3 first
+  obtain w3
+  cases
+  obtain q4 first
+  obtain w4
+  cases
+  have t1 : ((a + b) + c = q1*7 + (d + c))
+    rewrite a + b = q1*7 + d
+    identity
+  have t2 : (q1*7 + (d + c) = q1*7 + (q2*7 + e))
+    rewrite d + c = q2*7 + e
+    identity
+  have t3 : (q1*7 + (q2*7 + e) = (q1 + q2)*7 + e)
+    identity
+  have t12 : ((a + b) + c = q1*7 + (q2*7 + e))
+    trans
+  have tL : ((a + b) + c = (q1 + q2)*7 + e)
+    trans
+  have hN : (a + (b + c) = (a + b) + c)
+    identity
+  have D1 : (a + (b + c) = (q1 + q2)*7 + e)
+    trans
+  have u1 : (a + (b + c) = a + (q3*7 + f))
+    rewrite b + c = q3*7 + f
+    identity
+  have u2 : (a + (q3*7 + f) = q3*7 + (a + f))
+    identity
+  have u3 : (q3*7 + (a + f) = q3*7 + (q4*7 + g))
+    rewrite a + f = q4*7 + g
+    identity
+  have u4 : (q3*7 + (q4*7 + g) = (q3 + q4)*7 + g)
+    identity
+  have u12 : (a + (b + c) = q3*7 + (a + f))
+    trans
+  have u123 : (a + (b + c) = q3*7 + (q4*7 + g))
+    trans
+  have D2 : (a + (b + c) = (q3 + q4)*7 + g)
+    trans
+  have c1 : ((a + (b + c) = (q1 + q2)*7 + e) /\ (S(e) + w2 = 7))
+    and_intro
+    assumption
+    assumption
+  have c2 : ((a + (b + c) = (q3 + q4)*7 + g) /\ (S(g) + w4 = 7))
+    and_intro
+    assumption
+    assumption
+  cite gf7_remainder_unique
+  all_elim (a + (b + c))
+  all_elim (q1 + q2)
+  all_elim e
+  all_elim w2
+  all_elim (q3 + q4)
+  all_elim g
+  all_elim w4
+  have hin : ((a + (b + c) = (q3 + q4)*7 + g) /\ (S(g) + w4 = 7)) -> (e = g)
+    imp_elim
+  imp_elim
+
+=== gf7_mul_assoc
+source: multiplication in GF(7) is associative, the same construction as `gf7_add_assoc` with products in place of sums: the division of `a*(b*c)` built from the left has quotient `q1*c + q2` and remainder `e`, the one built from the right has quotient `q3*a + q4` and remainder `g`, and one number has one remainder.
+state: closed steps=226 aux_vars=7
+script 1
+goal: forall a. forall b. forall c. forall d. forall e. forall f. forall g. (exists q1. exists w1. ((a*b = q1*7 + d) /\ (S(d) + w1 = 7))) -> (exists q2. exists w2. ((d*c = q2*7 + e) /\ (S(e) + w2 = 7))) -> (exists q3. exists w3. ((b*c = q3*7 + f) /\ (S(f) + w3 = 7))) -> (exists q4. exists w4. ((a*f = q4*7 + g) /\ (S(g) + w4 = 7))) -> (e = g)
+steps:
+  intros
+  obtain q1 first
+  obtain w1
+  cases
+  obtain q2 first
+  obtain w2
+  cases
+  obtain q3 first
+  obtain w3
+  cases
+  obtain q4 first
+  obtain w4
+  cases
+  have t1 : ((a*b)*c = (q1*7 + d)*c)
+    rewrite a*b = q1*7 + d
+    identity
+  have t2 : ((q1*7 + d)*c = q1*(c*7) + d*c)
+    identity
+  have t3 : (q1*(c*7) + d*c = q1*(c*7) + (q2*7 + e))
+    rewrite d*c = q2*7 + e
+    identity
+  have t4 : (q1*(c*7) + (q2*7 + e) = (q1*c + q2)*7 + e)
+    identity
+  have t12 : ((a*b)*c = q1*(c*7) + d*c)
+    trans
+  have t123 : ((a*b)*c = q1*(c*7) + (q2*7 + e))
+    trans
+  have tL : ((a*b)*c = (q1*c + q2)*7 + e)
+    trans
+  have hN : (a*(b*c) = (a*b)*c)
+    identity
+  have D1 : (a*(b*c) = (q1*c + q2)*7 + e)
+    trans
+  have u1 : (a*(b*c) = a*(q3*7 + f))
+    rewrite b*c = q3*7 + f
+    identity
+  have u2 : (a*(q3*7 + f) = q3*(a*7) + a*f)
+    identity
+  have u3 : (q3*(a*7) + a*f = q3*(a*7) + (q4*7 + g))
+    rewrite a*f = q4*7 + g
+    identity
+  have u4 : (q3*(a*7) + (q4*7 + g) = (q3*a + q4)*7 + g)
+    identity
+  have u12 : (a*(b*c) = q3*(a*7) + a*f)
+    trans
+  have u123 : (a*(b*c) = q3*(a*7) + (q4*7 + g))
+    trans
+  have D2 : (a*(b*c) = (q3*a + q4)*7 + g)
+    trans
+  have c1 : ((a*(b*c) = (q1*c + q2)*7 + e) /\ (S(e) + w2 = 7))
+    and_intro
+    assumption
+    assumption
+  have c2 : ((a*(b*c) = (q3*a + q4)*7 + g) /\ (S(g) + w4 = 7))
+    and_intro
+    assumption
+    assumption
+  cite gf7_remainder_unique
+  all_elim (a*(b*c))
+  all_elim (q1*c + q2)
+  all_elim e
+  all_elim w2
+  all_elim (q3*a + q4)
+  all_elim g
+  all_elim w4
+  have hin : ((a*(b*c) = (q3*a + q4)*7 + g) /\ (S(g) + w4 = 7)) -> (e = g)
+    imp_elim
+  imp_elim
+
+=== gf7_distrib
+source: multiplication distributes over addition in GF(7): `a*(b+c)` and `a*b + a*c` are the same natural number, so the remainder of `a*(b+c)` is the remainder of the sum of the two products. The two divisions of `a*(b+c)` are built as in the associativity entries - quotient `(q1+q2)+q3` with remainder `f` on one side, quotient `q4*a + q5` with remainder `h` on the other - and uniqueness closes it.
+state: closed steps=262 aux_vars=8
+script 1
+goal: forall a. forall b. forall c. forall d. forall e. forall f. forall g. forall h. (exists q1. exists w1. ((a*b = q1*7 + d) /\ (S(d) + w1 = 7))) -> (exists q2. exists w2. ((a*c = q2*7 + e) /\ (S(e) + w2 = 7))) -> (exists q3. exists w3. ((d + e = q3*7 + f) /\ (S(f) + w3 = 7))) -> (exists q4. exists w4. ((b + c = q4*7 + g) /\ (S(g) + w4 = 7))) -> (exists q5. exists w5. ((a*g = q5*7 + h) /\ (S(h) + w5 = 7))) -> (f = h)
+steps:
+  intros
+  obtain q1 first
+  obtain w1
+  cases
+  obtain q2 first
+  obtain w2
+  cases
+  obtain q3 first
+  obtain w3
+  cases
+  obtain q4 first
+  obtain w4
+  cases
+  obtain q5 first
+  obtain w5
+  cases
+  have s1 : (a*(b + c) = a*b + a*c)
+    identity
+  have s2 : (a*b + a*c = (q1*7 + d) + (q2*7 + e))
+    rewrite a*b = q1*7 + d
+    rewrite a*c = q2*7 + e
+    identity
+  have s3 : ((q1*7 + d) + (q2*7 + e) = (q1 + q2)*7 + (d + e))
+    identity
+  have s4 : ((q1 + q2)*7 + (d + e) = (q1 + q2)*7 + (q3*7 + f))
+    rewrite d + e = q3*7 + f
+    identity
+  have s5 : ((q1 + q2)*7 + (q3*7 + f) = ((q1 + q2) + q3)*7 + f)
+    identity
+  have s12 : (a*(b + c) = (q1*7 + d) + (q2*7 + e))
+    trans
+  have s123 : (a*(b + c) = (q1 + q2)*7 + (d + e))
+    trans
+  have s1234 : (a*(b + c) = (q1 + q2)*7 + (q3*7 + f))
+    trans
+  have D1 : (a*(b + c) = ((q1 + q2) + q3)*7 + f)
+    trans
+  have t1 : (a*(b + c) = a*(q4*7 + g))
+    rewrite b + c = q4*7 + g
+    identity
+  have t2 : (a*(q4*7 + g) = q4*(a*7) + a*g)
+    identity
+  have t3 : (q4*(a*7) + a*g = (q4*a)*7 + a*g)
+    identity
+  have t4 : ((q4*a)*7 + a*g = (q4*a)*7 + (q5*7 + h))
+    rewrite a*g = q5*7 + h
+    identity
+  have t5 : ((q4*a)*7 + (q5*7 + h) = (q4*a + q5)*7 + h)
+    identity
+  have t12 : (a*(b + c) = q4*(a*7) + a*g)
+    trans
+  have t123 : (a*(b + c) = (q4*a)*7 + a*g)
+    trans
+  have t1234 : (a*(b + c) = (q4*a)*7 + (q5*7 + h))
+    trans
+  have D2 : (a*(b + c) = (q4*a + q5)*7 + h)
+    trans
+  have c1 : ((a*(b + c) = ((q1 + q2) + q3)*7 + f) /\ (S(f) + w3 = 7))
+    and_intro
+    assumption
+    assumption
+  have c2 : ((a*(b + c) = (q4*a + q5)*7 + h) /\ (S(h) + w5 = 7))
+    and_intro
+    assumption
+    assumption
+  cite gf7_remainder_unique
+  all_elim (a*(b + c))
+  all_elim ((q1 + q2) + q3)
+  all_elim f
+  all_elim w3
+  all_elim (q4*a + q5)
+  all_elim h
+  all_elim w5
+  have hin : ((a*(b + c) = (q4*a + q5)*7 + h) /\ (S(h) + w5 = 7)) -> (f = h)
+    imp_elim
+  imp_elim
+
+=== gf7_add_inverse
+source: every element of GF(7) has an additive inverse inside the carrier: the numerals are split one at a time, and at `a = n` the witness is `7 - n`, whose sum with `n` is seven, that is `1*7 + 0`, with the bound on 0 written as `S(0) + 6 = 7`. At `a = 7` the carrier hypothesis is a successor against a smaller numeral, so the branch closes by a contradiction and not by a witness. THE SPLIT IS SEVEN SPLITS AND NOT ONE: the surface has no seven-way case split, so the branch at a numeral is reached by splitting the same variable again inside the successor branch.
+state: closed steps=160 aux_vars=22
+script 1
+goal: forall a. (exists k. S(a) + k = 7) -> exists b. ((exists k. S(b) + k = 7) /\ (exists q. exists w. ((a + b = q*7 + 0) /\ (S(0) + w = 7))))
+steps:
+  intros
+  obtain k
+  split a
+  exists 0
+  and_intro
+  exists 6
+  identity
+  exists 0
+  exists 6
+  and_intro
+  identity
+  identity
+  split a
+  exists 6
+  and_intro
+  exists 0
+  identity
+  exists 1
+  exists 6
+  and_intro
+  identity
+  identity
+  split a
+  exists 5
+  and_intro
+  exists 1
+  identity
+  exists 1
+  exists 6
+  and_intro
+  identity
+  identity
+  split a
+  exists 4
+  and_intro
+  exists 2
+  identity
+  exists 1
+  exists 6
+  and_intro
+  identity
+  identity
+  split a
+  exists 3
+  and_intro
+  exists 3
+  identity
+  exists 1
+  exists 6
+  and_intro
+  identity
+  identity
+  split a
+  exists 2
+  and_intro
+  exists 4
+  identity
+  exists 1
+  exists 6
+  and_intro
+  identity
+  identity
+  split a
+  exists 1
+  and_intro
+  exists 5
+  identity
+  exists 1
+  exists 6
+  and_intro
+  identity
+  identity
+  reduce
+  no_confusion
+
+=== gf7_mul_inverse
+source: every non-zero element of GF(7) has a multiplicative inverse inside the carrier: at `a = 0` the premise `a = 0 -> False` is refuted with `0 = 0`, and at the six other numerals the witness is the pair 1-1, 2-4, 3-5, 4-2, 5-3, 6-6, whose product is `q*7 + 1` with `q` 0, 1, 2, 1, 2 and 5. At `a = 7` the carrier hypothesis refutes the branch. WHAT THIS DOES NOT SAY: it gives a witness per element and not a formula for the inverse of a variable, which would need a division the surface has no term for.
+state: closed steps=190 aux_vars=22
+script 1
+goal: forall a. (exists k. S(a) + k = 7) -> ((a = 0) -> False) -> exists b. ((exists k. S(b) + k = 7) /\ (exists q. exists w. ((a*b = q*7 + 1) /\ (S(1) + w = 7))))
+steps:
+  intros
+  obtain k first
+  split a
+  have hz : (0 = 0)
+    identity
+  have hf : False
+    imp_elim
+  false_elim
+  split a
+  exists 1
+  and_intro
+  exists 5
+  identity
+  exists 0
+  exists 5
+  and_intro
+  identity
+  identity
+  split a
+  exists 4
+  and_intro
+  exists 2
+  identity
+  exists 1
+  exists 5
+  and_intro
+  identity
+  identity
+  split a
+  exists 5
+  and_intro
+  exists 1
+  identity
+  exists 2
+  exists 5
+  and_intro
+  identity
+  identity
+  split a
+  exists 2
+  and_intro
+  exists 4
+  identity
+  exists 1
+  exists 5
+  and_intro
+  identity
+  identity
+  split a
+  exists 3
+  and_intro
+  exists 3
+  identity
+  exists 2
+  exists 5
+  and_intro
+  identity
+  identity
+  split a
+  exists 6
+  and_intro
+  exists 0
+  identity
+  exists 5
+  exists 5
+  and_intro
+  identity
+  identity
+  reduce
+  no_confusion
+
+=== gf7_zero_ne_one
+source: the two identities of GF(7) are different elements, which is the axiom a field cannot drop: `0 = 1` would make every element equal to every other and the inverses below vacuous. The proof is the numeral clash alone - zero and one are different constructors - and it is the same shape as `exterior_3gen_top_class_nonzero`.
+state: closed steps=3 aux_vars=0
+script 1
+goal: (0 = 1) -> False
+steps:
+  intros
+  no_confusion

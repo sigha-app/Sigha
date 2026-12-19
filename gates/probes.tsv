@@ -409,3 +409,17 @@ q_ord_add_neg	script	q_ord_add_neg	10	closed		forall p. forall m. forall q. fora
 q_ord_mul_inverse	script	q_ord_mul_inverse	22	closed		forall p. forall m. forall q. forall w. ((m + w = p) -> (p*(q*w) = q*(w*w) + m*(q*w)))
 q_ord_le_trans	script	q_ord_le_trans	74	closed		forall p. forall m. forall q. forall pp. forall mp. forall qp. forall ppp. forall mpp. forall qpp. forall k...
 q_ord_nonneg_mul	script	q_ord_nonneg_mul	23	closed		forall p. forall m. forall pp. forall mp. forall w1. forall w2. ((m + w1 = p) -> ((mp + w2 = pp) -> (p*pp +...
+gf7_remainder_unique	script	gf7_remainder_unique	460	closed		two divisions of the same number by seven have the same remainder
+gf7_add_welldefined	script	gf7_add_welldefined	53	closed		a + b has one remainder, so the sum is a value
+gf7_mul_welldefined	script	gf7_mul_welldefined	53	closed		a*b has one remainder, so the product is a value
+gf7_carrier	script	gf7_carrier	46	closed		the carrier is 0 to 6, and 7 is not in it
+gf7_add_zero	script	gf7_add_zero	9	closed		a + 0 = a on the carrier
+gf7_mul_one	script	gf7_mul_one	9	closed		a*1 = a on the carrier
+gf7_add_comm	script	gf7_add_comm	76	closed		a + b and b + a have the same remainder
+gf7_mul_comm	script	gf7_mul_comm	76	closed		a*b and b*a have the same remainder
+gf7_add_assoc	script	gf7_add_assoc	218	closed		(a+b)+c and a+(b+c) have the same remainder
+gf7_mul_assoc	script	gf7_mul_assoc	226	closed		(a*b)*c and a*(b*c) have the same remainder
+gf7_distrib	script	gf7_distrib	262	closed		a*(b+c) and a*b + a*c have the same remainder
+gf7_add_inverse	script	gf7_add_inverse	160	closed		every element has an additive inverse in the carrier
+gf7_mul_inverse	script	gf7_mul_inverse	190	closed		every non-zero element has a multiplicative inverse in the carrier
+gf7_zero_ne_one	script	gf7_zero_ne_one	3	closed		0 and 1 are different elements of the field
