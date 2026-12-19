@@ -1017,3 +1017,46 @@ but is not one. Each was measured; each cost an attempt.
    different terms. `imp_elim` refuses with `no hypothesis states the arrow's
    premise` while the frame holds exactly the same facts in a different tree.
    Match the sheet's own tree, not its facts.
+## Two rules the covering cost, measured 19 December 2026
+
+The covering of the pentagon is four regions, each reaching one statement -
+`corner_bound` - through a change of coordinates. Building it taught two rules
+that the entries do not state on their own.
+
+**1. An operation that repeats with the same equations in every branch is a
+lemma, paid once and not once per branch.** Moving one region condition from
+`(x,y)` to the rotated coordinates costs 45 steps and 5 aux vars: `exists a`,
+`rewrite right p + n = N`, `rewrite right 2*q + a = p`, `identity`. Grinding
+that in place is 3 conditions times 45, times 4 branches: 540. Lifted to
+`edge_transfer` (169 steps) it is paid once, and each branch that cites it is
+95 or 97 steps total, algebra included. The same lift then cost nothing twice
+more: branch C's goal is branch B's statement alpha-renamed, so `all_elim` at
+`(y,x)` covers it and no entry is written, and branch A is `corner_bound`
+itself with no transfer at all. Four regions, three proofs, because the second
+one was already the general statement.
+
+**2. A negative coefficient in the difference says the extra variable is not
+extra.** The alternative was to expand the norm in `(x,y,N)` and stay in three
+variables: for the branch, `3*N(r) <= N*N` becomes
+
+    3*(x*x) + 3*(N*N) + 3*(N*y) + 3*(y*y) <= (N*N) + 6*(x*N) + 3*(x*y)
+
+and it is true - at the sharp point `(2/3, 1/3)` with `N = 1` both sides are
+`17/3`. It is also not provable from the region conditions by a rewrite and an
+`identity`, because the difference of the two sides, in the branch's own
+parameters, is
+
+    -2*q*q + 2*p*q + p*p + 3*y*q + 3*p*y
+
+with a negative leading coefficient. The slack cannot come out of that
+numerator as written; it needs the substitution `q' = y + p - q`, and that
+substitution is `x <= N`, the region condition itself. So the second pair of
+coordinates is not a convenience added to the statement - it is the shape in
+which the region is readable. A negative coefficient in the difference is the
+signal: the variable that looks extra is the one the hypothesis is stated in.
+
+WHAT THESE RULES DO NOT SAY: they are read off one covering, in one library,
+with the numbers above. They do not say every repeated operation is cheaper as
+a lemma - a two-step operation repeated twice is a wash - and they do not say a
+negative coefficient always means a substitution exists; here it did, and the
+substitution was already one of the hypotheses.
