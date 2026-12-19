@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 291 entries.
+# 305 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -5416,4 +5416,153 @@ steps:
   and_intro
   identity
   identity
+  identity
+
+=== gaussian_split_unit_5
+source: the two roots of -1 modulo 5, which is 1 mod 4: `2*2 + 1 = 5*1` and `3*3 + 1 = 5*2`, with `2 + 3 = 5` because the two roots of -1 are `x` and `p - x`. THE PRODUCT IS THE CONJUGATE RELATION: `2*3 = 1 + 5*1`, so the product is 1 mod 5 and not -1 - the sign is the one thing that differs from the cube roots of unity, where the two roots are inverse to each other with no sign. THE STATEMENT IS ONE CONSTANT: every side is a numeral, so this is arithmetic about the integers modulo 5, and the general `p = 1 mod 4 has a root of -1` is not here and is not proved in this tree. WHAT THIS DOES NOT SAY: nothing about the ring - the factors are the entry beside this one, and the multiplication that turns a root into a factor is `gaussian_norm_multiplicative`.
+state: closed steps=7 aux_vars=0
+script 1
+goal: (2*2 + 1 = 5*1) /\ ((3*3 + 1 = 5*2) /\ ((2*3 = 1 + 5*1) /\ (2 + 3 = 5)))
+steps:
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  identity
+
+=== gaussian_split_factor_5
+source: 5 is a sum of two positive squares, `2*2 + 1*1 = 5`, which is `5 = (2 + 1i)*(2 - 1i)`: the first coordinate of that product is `a*a - b*(-b)`, that is `2*2 + 1*1`, and the second is `a*(-b) + b*a`, which vanishes. THE ENTRY STATES THE NORM AND NOT THE PRODUCT: the product's coordinates are the sum above and a zero, so the sum is the whole content and the zero has no numeral to be equal to. THE ROOT IT MATCHES IS `gaussian_split_unit_5`: the factor `2 + 1i` is a prime above `5` because its norm is `5`, and the root of -1 is `2/1` read modulo `5`, which is the residue the unit entry states. WHAT THIS DOES NOT SAY: nothing about a prime above 5, and nothing about the multiplication rule as a law - that is `gaussian_norm_multiplicative`.
+state: closed steps=1 aux_vars=0
+script 1
+goal: 2*2 + 1*1 = 5
+steps:
+  identity
+
+=== gaussian_split_unit_13
+source: the two roots of -1 modulo 13, which is 1 mod 4: `5*5 + 1 = 13*2` and `8*8 + 1 = 13*5`, with `5 + 8 = 13` because the two roots of -1 are `x` and `p - x`. THE PRODUCT IS THE CONJUGATE RELATION: `5*8 = 1 + 13*3`, so the product is 1 mod 13 and not -1 - the sign is the one thing that differs from the cube roots of unity, where the two roots are inverse to each other with no sign. THE STATEMENT IS ONE CONSTANT: every side is a numeral, so this is arithmetic about the integers modulo 13, and the general `p = 1 mod 4 has a root of -1` is not here and is not proved in this tree. WHAT THIS DOES NOT SAY: nothing about the ring - the factors are the entry beside this one, and the multiplication that turns a root into a factor is `gaussian_norm_multiplicative`.
+state: closed steps=7 aux_vars=0
+script 1
+goal: (5*5 + 1 = 13*2) /\ ((8*8 + 1 = 13*5) /\ ((5*8 = 1 + 13*3) /\ (5 + 8 = 13)))
+steps:
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  identity
+
+=== gaussian_split_factor_13
+source: 13 is a sum of two positive squares, `3*3 + 2*2 = 13`, which is `13 = (3 + 2i)*(3 - 2i)`: the first coordinate of that product is `a*a - b*(-b)`, that is `3*3 + 2*2`, and the second is `a*(-b) + b*a`, which vanishes. THE ENTRY STATES THE NORM AND NOT THE PRODUCT: the product's coordinates are the sum above and a zero, so the sum is the whole content and the zero has no numeral to be equal to. THE ROOT IT MATCHES IS `gaussian_split_unit_13`: the factor `3 + 2i` is a prime above `13` because its norm is `13`, and the root of -1 is `3/2` read modulo `13`, which is the residue the unit entry states. WHAT THIS DOES NOT SAY: nothing about a prime above 13, and nothing about the multiplication rule as a law - that is `gaussian_norm_multiplicative`.
+state: closed steps=1 aux_vars=0
+script 1
+goal: 3*3 + 2*2 = 13
+steps:
+  identity
+
+=== gaussian_split_unit_17
+source: the two roots of -1 modulo 17, which is 1 mod 4: `4*4 + 1 = 17*1` and `13*13 + 1 = 17*10`, with `4 + 13 = 17` because the two roots of -1 are `x` and `p - x`. THE PRODUCT IS THE CONJUGATE RELATION: `4*13 = 1 + 17*3`, so the product is 1 mod 17 and not -1 - the sign is the one thing that differs from the cube roots of unity, where the two roots are inverse to each other with no sign. THE STATEMENT IS ONE CONSTANT: every side is a numeral, so this is arithmetic about the integers modulo 17, and the general `p = 1 mod 4 has a root of -1` is not here and is not proved in this tree. WHAT THIS DOES NOT SAY: nothing about the ring - the factors are the entry beside this one, and the multiplication that turns a root into a factor is `gaussian_norm_multiplicative`.
+state: closed steps=7 aux_vars=0
+script 1
+goal: (4*4 + 1 = 17*1) /\ ((13*13 + 1 = 17*10) /\ ((4*13 = 1 + 17*3) /\ (4 + 13 = 17)))
+steps:
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  identity
+
+=== gaussian_split_factor_17
+source: 17 is a sum of two positive squares, `4*4 + 1*1 = 17`, which is `17 = (4 + 1i)*(4 - 1i)`: the first coordinate of that product is `a*a - b*(-b)`, that is `4*4 + 1*1`, and the second is `a*(-b) + b*a`, which vanishes. THE ENTRY STATES THE NORM AND NOT THE PRODUCT: the product's coordinates are the sum above and a zero, so the sum is the whole content and the zero has no numeral to be equal to. THE ROOT IT MATCHES IS `gaussian_split_unit_17`: the factor `4 + 1i` is a prime above `17` because its norm is `17`, and the root of -1 is `4/1` read modulo `17`, which is the residue the unit entry states. WHAT THIS DOES NOT SAY: nothing about a prime above 17, and nothing about the multiplication rule as a law - that is `gaussian_norm_multiplicative`.
+state: closed steps=1 aux_vars=0
+script 1
+goal: 4*4 + 1*1 = 17
+steps:
+  identity
+
+=== gaussian_split_unit_29
+source: the two roots of -1 modulo 29, which is 1 mod 4: `12*12 + 1 = 29*5` and `17*17 + 1 = 29*10`, with `12 + 17 = 29` because the two roots of -1 are `x` and `p - x`. THE PRODUCT IS THE CONJUGATE RELATION: `12*17 = 1 + 29*7`, so the product is 1 mod 29 and not -1 - the sign is the one thing that differs from the cube roots of unity, where the two roots are inverse to each other with no sign. THE STATEMENT IS ONE CONSTANT: every side is a numeral, so this is arithmetic about the integers modulo 29, and the general `p = 1 mod 4 has a root of -1` is not here and is not proved in this tree. WHAT THIS DOES NOT SAY: nothing about the ring - the factors are the entry beside this one, and the multiplication that turns a root into a factor is `gaussian_norm_multiplicative`.
+state: closed steps=7 aux_vars=0
+script 1
+goal: (12*12 + 1 = 29*5) /\ ((17*17 + 1 = 29*10) /\ ((12*17 = 1 + 29*7) /\ (12 + 17 = 29)))
+steps:
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  identity
+
+=== gaussian_split_factor_29
+source: 29 is a sum of two positive squares, `5*5 + 2*2 = 29`, which is `29 = (5 + 2i)*(5 - 2i)`: the first coordinate of that product is `a*a - b*(-b)`, that is `5*5 + 2*2`, and the second is `a*(-b) + b*a`, which vanishes. THE ENTRY STATES THE NORM AND NOT THE PRODUCT: the product's coordinates are the sum above and a zero, so the sum is the whole content and the zero has no numeral to be equal to. THE ROOT IT MATCHES IS `gaussian_split_unit_29`: the factor `5 + 2i` is a prime above `29` because its norm is `29`, and the root of -1 is `5/2` read modulo `29`, which is the residue the unit entry states. WHAT THIS DOES NOT SAY: nothing about a prime above 29, and nothing about the multiplication rule as a law - that is `gaussian_norm_multiplicative`.
+state: closed steps=1 aux_vars=0
+script 1
+goal: 5*5 + 2*2 = 29
+steps:
+  identity
+
+=== gaussian_split_unit_37
+source: the two roots of -1 modulo 37, which is 1 mod 4: `6*6 + 1 = 37*1` and `31*31 + 1 = 37*26`, with `6 + 31 = 37` because the two roots of -1 are `x` and `p - x`. THE PRODUCT IS THE CONJUGATE RELATION: `6*31 = 1 + 37*5`, so the product is 1 mod 37 and not -1 - the sign is the one thing that differs from the cube roots of unity, where the two roots are inverse to each other with no sign. THE STATEMENT IS ONE CONSTANT: every side is a numeral, so this is arithmetic about the integers modulo 37, and the general `p = 1 mod 4 has a root of -1` is not here and is not proved in this tree. WHAT THIS DOES NOT SAY: nothing about the ring - the factors are the entry beside this one, and the multiplication that turns a root into a factor is `gaussian_norm_multiplicative`.
+state: closed steps=7 aux_vars=0
+script 1
+goal: (6*6 + 1 = 37*1) /\ ((31*31 + 1 = 37*26) /\ ((6*31 = 1 + 37*5) /\ (6 + 31 = 37)))
+steps:
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  identity
+
+=== gaussian_split_factor_37
+source: 37 is a sum of two positive squares, `6*6 + 1*1 = 37`, which is `37 = (6 + 1i)*(6 - 1i)`: the first coordinate of that product is `a*a - b*(-b)`, that is `6*6 + 1*1`, and the second is `a*(-b) + b*a`, which vanishes. THE ENTRY STATES THE NORM AND NOT THE PRODUCT: the product's coordinates are the sum above and a zero, so the sum is the whole content and the zero has no numeral to be equal to. THE ROOT IT MATCHES IS `gaussian_split_unit_37`: the factor `6 + 1i` is a prime above `37` because its norm is `37`, and the root of -1 is `6/1` read modulo `37`, which is the residue the unit entry states. WHAT THIS DOES NOT SAY: nothing about a prime above 37, and nothing about the multiplication rule as a law - that is `gaussian_norm_multiplicative`.
+state: closed steps=1 aux_vars=0
+script 1
+goal: 6*6 + 1*1 = 37
+steps:
+  identity
+
+=== gaussian_split_unit_41
+source: the two roots of -1 modulo 41, which is 1 mod 4: `9*9 + 1 = 41*2` and `32*32 + 1 = 41*25`, with `9 + 32 = 41` because the two roots of -1 are `x` and `p - x`. THE PRODUCT IS THE CONJUGATE RELATION: `9*32 = 1 + 41*7`, so the product is 1 mod 41 and not -1 - the sign is the one thing that differs from the cube roots of unity, where the two roots are inverse to each other with no sign. THE STATEMENT IS ONE CONSTANT: every side is a numeral, so this is arithmetic about the integers modulo 41, and the general `p = 1 mod 4 has a root of -1` is not here and is not proved in this tree. WHAT THIS DOES NOT SAY: nothing about the ring - the factors are the entry beside this one, and the multiplication that turns a root into a factor is `gaussian_norm_multiplicative`.
+state: closed steps=7 aux_vars=0
+script 1
+goal: (9*9 + 1 = 41*2) /\ ((32*32 + 1 = 41*25) /\ ((9*32 = 1 + 41*7) /\ (9 + 32 = 41)))
+steps:
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  identity
+
+=== gaussian_split_factor_41
+source: 41 is a sum of two positive squares, `5*5 + 4*4 = 41`, which is `41 = (5 + 4i)*(5 - 4i)`: the first coordinate of that product is `a*a - b*(-b)`, that is `5*5 + 4*4`, and the second is `a*(-b) + b*a`, which vanishes. THE ENTRY STATES THE NORM AND NOT THE PRODUCT: the product's coordinates are the sum above and a zero, so the sum is the whole content and the zero has no numeral to be equal to. THE ROOT IT MATCHES IS `gaussian_split_unit_41`: the factor `5 + 4i` is a prime above `41` because its norm is `41`, and the root of -1 is `5/4` read modulo `41`, which is the residue the unit entry states. WHAT THIS DOES NOT SAY: nothing about a prime above 41, and nothing about the multiplication rule as a law - that is `gaussian_norm_multiplicative`.
+state: closed steps=1 aux_vars=0
+script 1
+goal: 5*5 + 4*4 = 41
+steps:
+  identity
+
+=== gaussian_ramified_two
+source: 2 is the ramified prime in Z[i]: `2 = (1 + i)*(1 - i)`, and both factors have norm 2, so the two factors are associates - `(1 + i)*i = i - 1 = -(1 - i)` - and the prime is one prime squared up to a unit. THE ENTRY STATES THE NORM: `1*1 + 1*1 = 2` is `N(1 + i)`, and the product's first coordinate is `1*1 - 1*(-1) = 2` with the second `1*(-1) + 1*1 = 0`. WHAT THIS DOES NOT SAY: it does not state the associate relation as an equation, because one side of it is a product with a difference in it; the relation is in this note and the ramification is read off the equal norms.
+state: closed steps=1 aux_vars=0
+script 1
+goal: 1*1 + 1*1 = 2
+steps:
+  identity
+
+=== gaussian_norm_multiplicative
+source: the multiplication rule for Z[i] as the identity it is: `(a*a + b*b)*(c*c + d*d) = (a*c - b*d)*(a*c - b*d) + (a*d + b*c)*(a*d + b*c)`. THE RIGHT SIDE IS THE NORM OF THE PRODUCT: with `(a + b*i)*(c + d*i) = X + Y*i` for `X = a*c - b*d` and `Y = a*d + b*c`, the right side is `X*X + Y*Y`, so the entry says the norm of a product is the product of the norms. THE SUBTRACTION IS INSIDE A PRODUCT HERE AND THAT IS THE POINT: `X` is a difference and `X*X` puts it under a multiplication, which the surface refused until the integer coefficients reached the polynomial checker - measured on this tree the identity closes in 5 steps, and the refusal that would have stood here is gone. WHAT THIS DOES NOT SAY: it does not state the rule as an equation between pairs, because a pair is not a term - it states the one identity the rule makes true, and the ring's own laws are identities at these coordinates.
+state: closed steps=5 aux_vars=4
+script 1
+goal: forall a. forall b. forall c. forall d. (a*a + b*b)*(c*c + d*d) = (a*c - b*d)*(a*c - b*d) + (a*d + b*c)*(a*d + b*c)
+steps:
+  intros
   identity
