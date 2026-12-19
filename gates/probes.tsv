@@ -423,3 +423,23 @@ gf7_distrib	script	gf7_distrib	262	closed		a*(b+c) and a*b + a*c have the same r
 gf7_add_inverse	script	gf7_add_inverse	160	closed		every element has an additive inverse in the carrier
 gf7_mul_inverse	script	gf7_mul_inverse	190	closed		every non-zero element has a multiplicative inverse in the carrier
 gf7_zero_ne_one	script	gf7_zero_ne_one	3	closed		0 and 1 are different elements of the field
+gf2_carrier	script	gf2_carrier	26	closed		the carrier is 0 and 1, and 2 is not in it
+gf2_zero_ne_one	script	gf2_zero_ne_one	3	closed		0 and 1 are different elements of the field
+gf2_remainder_unique	script	gf2_remainder_unique	460	closed		two divisions of the same number by two have the same remainder
+gf2_add_welldefined	script	gf2_add_welldefined	53	closed		a + b has one remainder, so the sum is a value
+gf2_mul_welldefined	script	gf2_mul_welldefined	53	closed		a*b has one remainder, so the product is a value
+gf2_add_zero	script	gf2_add_zero	9	closed		a + 0 = a on the carrier
+gf2_mul_one	script	gf2_mul_one	9	closed		a*1 = a on the carrier
+gf2_add_comm	script	gf2_add_comm	76	closed		a + b and b + a have the same remainder
+gf2_mul_comm	script	gf2_mul_comm	76	closed		a*b and b*a have the same remainder
+gf2_add_assoc	script	gf2_add_assoc	218	closed		(a+b)+c and a+(b+c) have the same remainder
+gf2_mul_assoc	script	gf2_mul_assoc	226	closed		(a*b)*c and a*(b*c) have the same remainder
+gf2_distrib	script	gf2_distrib	262	closed		a*(b+c) and a*b + a*c have the same remainder
+gf2_add_inverse	script	gf2_add_inverse	60	closed		every element has an additive inverse in the carrier
+gf2_mul_inverse	script	gf2_mul_inverse	70	closed		every non-zero element has a multiplicative inverse in the carrier
+gf2_negation	script	gf2_negation	11	closed		x + 1 is the negation: 0 + 1 = 1 and 1 + 1 = 0
+gf2_or_polynomial	script	gf2_or_polynomial	91	closed		x + y + x*y is 0, 1, 1, 1 at the four pairs, which is OR
+pow_ge_one	script	pow_ge_one	121	closed		a power of something at least one is at least one, by induction with carry in the zero branch
+mul_mono	script	mul_mono	48	closed		multiplication monotone in both arguments at once, witness x*c + a*y + x*y
+pow_add	script	pow_add	60	closed		exponents add: b^(x+y) = b^x * b^y, by induction on x
+pow_ge_base	script	pow_ge_base	107	closed		a power of at least one at a positive exponent is at least the base, witness g*b
