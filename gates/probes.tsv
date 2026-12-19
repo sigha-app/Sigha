@@ -452,3 +452,8 @@ pow_ge_one	script	pow_ge_one	121	closed		a power of something at least one is at
 mul_mono	script	mul_mono	48	closed		multiplication monotone in both arguments at once, witness x*c + a*y + x*y
 pow_add	script	pow_add	60	closed		exponents add: b^(x+y) = b^x * b^y, by induction on x
 pow_ge_base	script	pow_ge_base	107	closed		a power of at least one at a positive exponent is at least the base, witness g*b
+gf2_and_or_tables	script	gf2_and_or_tables	127	closed		AND is x*y and OR is x + y + x*y, four rows each
+gf7_carrier_exhausts	script	gf7_carrier_exhausts	131	closed		every element below seven is one of 0 to 6
+gf2_carrier_exhausts	script	gf2_carrier_exhausts	46	closed		every element below two is 0 or 1
+divmod_remainder_unique	script	divmod_remainder_unique	461	closed		two divisions of one number by one modulus have the same remainder, for a variable modulus
+gf2_unary_tables	script	gf2_unary_tables	159	closed		the four unary functions are 0, 1, x and x + 1, written as coefficient pairs

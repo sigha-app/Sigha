@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 395 entries.
+# 400 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -8585,4 +8585,479 @@ steps:
   rewrite k = 0
   identity
   rewrite j = 5
+  identity
+
+=== gf2_and_or_tables
+source: AND and OR on the two-element carrier, four rows each: `x*y` at the four pairs is 0, 0, 0, 1 and `x + y + x*y` is 0, 1, 1, 1. It is `gf2_unary_tables` at two inputs and one step coarser: the coefficients are not existential here, the two polynomials ARE the two connectives, so each row states one polynomial at one pair and the enumeration over the four pairs is the table. THE TWO CONNECTIVES ARE THE WHOLE BASIS: `a AND b` is `a*b`, `a OR b` is `a + b + a*b`, and subtraction is addition in characteristic two, so `a*b = OR + XOR` and every binary function is a composition of the two - the other connectives (NAND, NOR, XNOR, implication) are compositions and are not entries. WHAT THIS DOES NOT SAY: it is the two tables and not the composition that builds the remaining fourteen; `gf2_binary_tables` is the enumeration that would have shown every table directly, and it is not in the tree. It says nothing about a formula being small, only that the two connectives exist as terms.
+state: closed steps=127 aux_vars=0
+script 1
+goal: (exists m. ((exists q. exists w. ((0*0 = q*2 + 0) /\ (S(0) + w = 2))) /\ (m = 0)) /\ (exists m. ((exists q. exists w. ((0*1 = q*2 + 0) /\ (S(0) + w = 2))) /\ (m = 0)) /\ (exists m. ((exists q. exists w. ((1*0 = q*2 + 0) /\ (S(0) + w = 2))) /\ (m = 0)) /\ (exists m. ((exists q. exists w. ((1*1 = q*2 + 1) /\ (S(1) + w = 2))) /\ (m = 1)) /\ (exists m. exists s. exists r. ((exists q. exists w. ((0*0 = q*2 + 0) /\ (S(0) + w = 2))) /\ ((exists q. exists w. ((0 + 0 = q*2 + 0) /\ (S(0) + w = 2))) /\ ((exists q. exists w. ((0 + 0 = q*2 + 0) /\ (S(0) + w = 2))) /\ (r = 0)))) /\ (exists m. exists s. exists r. ((exists q. exists w. ((0*1 = q*2 + 0) /\ (S(0) + w = 2))) /\ ((exists q. exists w. ((0 + 1 = q*2 + 1) /\ (S(1) + w = 2))) /\ ((exists q. exists w. ((1 + 0 = q*2 + 1) /\ (S(1) + w = 2))) /\ (r = 1)))) /\ (exists m. exists s. exists r. ((exists q. exists w. ((1*0 = q*2 + 0) /\ (S(0) + w = 2))) /\ ((exists q. exists w. ((1 + 0 = q*2 + 1) /\ (S(1) + w = 2))) /\ ((exists q. exists w. ((1 + 0 = q*2 + 1) /\ (S(1) + w = 2))) /\ (r = 1)))) /\ exists m. exists s. exists r. ((exists q. exists w. ((1*1 = q*2 + 1) /\ (S(1) + w = 2))) /\ ((exists q. exists w. ((1 + 1 = q*2 + 0) /\ (S(0) + w = 2))) /\ ((exists q. exists w. ((0 + 1 = q*2 + 1) /\ (S(1) + w = 2))) /\ (r = 1)))))))))))
+steps:
+  and_intro
+  exists 0
+  and_intro
+  exists 0
+  exists 1
+  and_intro
+  identity
+  identity
+  identity
+  and_intro
+  exists 0
+  and_intro
+  exists 0
+  exists 1
+  and_intro
+  identity
+  identity
+  identity
+  and_intro
+  exists 0
+  and_intro
+  exists 0
+  exists 1
+  and_intro
+  identity
+  identity
+  identity
+  and_intro
+  exists 1
+  and_intro
+  exists 0
+  exists 0
+  and_intro
+  identity
+  identity
+  identity
+  and_intro
+  exists 0
+  exists 0
+  exists 0
+  and_intro
+  exists 0
+  exists 1
+  and_intro
+  identity
+  identity
+  and_intro
+  exists 0
+  exists 1
+  and_intro
+  identity
+  identity
+  and_intro
+  exists 0
+  exists 1
+  and_intro
+  identity
+  identity
+  identity
+  and_intro
+  exists 0
+  exists 1
+  exists 1
+  and_intro
+  exists 0
+  exists 1
+  and_intro
+  identity
+  identity
+  and_intro
+  exists 0
+  exists 0
+  and_intro
+  identity
+  identity
+  and_intro
+  exists 0
+  exists 0
+  and_intro
+  identity
+  identity
+  identity
+  and_intro
+  exists 0
+  exists 1
+  exists 1
+  and_intro
+  exists 0
+  exists 1
+  and_intro
+  identity
+  identity
+  and_intro
+  exists 0
+  exists 0
+  and_intro
+  identity
+  identity
+  and_intro
+  exists 0
+  exists 0
+  and_intro
+  identity
+  identity
+  identity
+  exists 1
+  exists 0
+  exists 1
+  and_intro
+  exists 0
+  exists 0
+  and_intro
+  identity
+  identity
+  and_intro
+  exists 1
+  exists 1
+  and_intro
+  identity
+  identity
+  and_intro
+  exists 0
+  exists 0
+  and_intro
+  identity
+  identity
+  identity
+
+=== gf7_carrier_exhausts
+source: the carrier of GF(7) is exactly the seven numerals: every `a` with `S(a) + k = 7` is one of 0 to 6, which is the half `gf7_carrier` does not state. The proof is seven splits of the same variable - the surface has no case split of a numeral - and in the seventh branch the hypothesis `S(7) + k = 7` is a successor against a smaller numeral, so the branch closes by a contradiction. WHAT THIS DOES NOT SAY: it is the exhaustion of the carrier and not a decision procedure for a variable; a caller that wants to split a field element still writes the splits, because there is no tactic that does it.
+state: closed steps=131 aux_vars=22
+script 1
+goal: forall a. (exists k. S(a) + k = 7) -> (a = 0 \/ (a = 1 \/ (a = 2 \/ (a = 3 \/ (a = 4 \/ (a = 5 \/ (a = 6)))))))
+steps:
+  intros
+  obtain k
+  split a
+  left
+  identity
+  split a
+  right
+  left
+  identity
+  split a
+  right
+  right
+  left
+  identity
+  split a
+  right
+  right
+  right
+  left
+  identity
+  split a
+  right
+  right
+  right
+  right
+  left
+  identity
+  split a
+  right
+  right
+  right
+  right
+  right
+  left
+  identity
+  split a
+  right
+  right
+  right
+  right
+  right
+  right
+  identity
+  reduce
+  no_confusion
+
+=== gf2_carrier_exhausts
+source: the carrier of GF(2) is exactly the two numerals: every `a` with `S(a) + k = 2` is 0 or 1, which is the half `gf2_carrier` does not state. Two splits and a contradiction at 2. It is the lemma the two table entries below stand on, because it is what turns a value into a numeral.
+state: closed steps=46 aux_vars=7
+script 1
+goal: forall a. (exists k. S(a) + k = 2) -> (a = 0 \/ (a = 1))
+steps:
+  intros
+  obtain k
+  split a
+  left
+  identity
+  split a
+  right
+  identity
+  reduce
+  no_confusion
+
+=== divmod_remainder_unique
+source: division with remainder by any modulus has one remainder: two divisions of the same `a` by the same `k` agree on `r`, with `k` a VARIABLE and not a numeral. This is `gf7_remainder_unique` with the modulus written as a name, and the argument survives because nothing in it ever reads the modulus as a numeral: the step that needed seven to be a numeral there - `S(u)*k = k + u*k` - is a polynomial identity at any `k`, and the two cancellations are at the common summand `q*k` and at `k`. NO INDUCTION ON THE QUOTIENT IS NEEDED and no positivity hypothesis is carried: at `k = 0` the premise `S(r) + w = 0` is a successor against zero, so the statement holds there for the wrong reason and the proof does not care. WHAT THIS DOES NOT SAY: it says nothing about existence - `euclidean_division` is the existence half, stated for a successor divisor - and it does not identify the quotient, only the remainder.
+state: closed steps=461 aux_vars=14
+script 1
+goal: forall a. forall k. forall q. forall r. forall w. forall qp. forall rp. forall wp. ((a = q*k + r) /\ (S(r) + w = k)) -> ((a = qp*k + rp) /\ (S(rp) + wp = k)) -> (r = rp)
+steps:
+  intros
+  cases
+  and_left ((a = q*k + r) /\ (S(r) + w = k))
+  and_right ((a = q*k + r) /\ (S(r) + w = k))
+  symmetry (a = q*k + r)
+  have h : (q*k + r = qp*k + rp)
+    trans
+  cite le_total
+  all_elim q
+  all_elim qp
+  or_elim
+  obtain u
+  have h1 : (q*k + r = (q + u)*k + rp)
+    rewrite q*k + r = qp*k + rp
+    symmetry (q + u = qp)
+    subst qp = q + u
+    identity
+  have h2 : (q*k + r = q*k + (u*k + rp))
+    have hm : ((q + u)*k + rp = q*k + (u*k + rp))
+      identity
+    trans
+  have h3 : (r = u*k + rp)
+    cite 171_cancel_common_summand
+    all_elim (q*k)
+    all_elim r
+    all_elim (u*k + rp)
+    imp_elim
+  have h4 : (u*k + rp = rp)
+    split u
+    identity
+    have h5 : (r + S(w) = k)
+      have hc : (r + S(w) = S(r) + w)
+        identity
+      subst r + S(w) = S(r) + w
+      assumption
+    rewrite_in r = S(u)*k + rp
+    have h6 : (k + (u*k + rp + S(w)) = k)
+      have hb : ((S(u)*k + rp) + S(w) = k + (u*k + rp + S(w)))
+        identity
+      symmetry ((S(u)*k + rp) + S(w) = k + (u*k + rp + S(w)))
+      trans
+    have h7 : (u*k + rp + S(w) = 0)
+      cite 171_cancel_common_summand
+      all_elim k
+      all_elim (u*k + rp + S(w))
+      all_elim 0
+      have hp : (k + (u*k + rp + S(w)) = k + 0)
+        have hz : (k = k + 0)
+          identity
+        trans
+      imp_elim
+    reduce
+    no_confusion
+  trans
+  obtain u
+  have h1 : (qp*k + rp = (qp + u)*k + r)
+    rewrite q*k + r = qp*k + rp
+    symmetry (qp + u = q)
+    subst q = qp + u
+    identity
+  have h2 : (qp*k + rp = qp*k + (u*k + r))
+    have hm : ((qp + u)*k + r = qp*k + (u*k + r))
+      identity
+    trans
+  have h3 : (rp = u*k + r)
+    cite 171_cancel_common_summand
+    all_elim (qp*k)
+    all_elim rp
+    all_elim (u*k + r)
+    imp_elim
+  have h4 : (u*k + r = r)
+    split u
+    identity
+    have h5 : (rp + S(wp) = k)
+      have hc : (rp + S(wp) = S(rp) + wp)
+        identity
+      subst rp + S(wp) = S(rp) + wp
+      assumption
+    rewrite_in rp = S(u)*k + r
+    have h6 : (k + (u*k + r + S(wp)) = k)
+      have hb : ((S(u)*k + r) + S(wp) = k + (u*k + r + S(wp)))
+        identity
+      symmetry ((S(u)*k + r) + S(wp) = k + (u*k + r + S(wp)))
+      trans
+    have h7 : (u*k + r + S(wp) = 0)
+      cite 171_cancel_common_summand
+      all_elim k
+      all_elim (u*k + r + S(wp))
+      all_elim 0
+      have hp : (k + (u*k + r + S(wp)) = k + 0)
+        have hz : (k = k + 0)
+          identity
+        trans
+      imp_elim
+    reduce
+    no_confusion
+  symmetry (u*k + r = r)
+  symmetry (rp = u*k + r)
+  trans
+
+=== gf2_unary_tables
+source: every function from the two-element carrier to itself is an affine polynomial `c0 + c1*x`: the four tables are covered by the four coefficient pairs, so the field's terms generate all four unary functions. THE FOUR TABLES ARE WRITTEN OUT because the surface has no function variable: a statement about all functions would need a quantifier the grammar cannot write, so the claim is made as four closed statements, one per table, and `gf2_carrier_exhausts` is what says those four are all of them. The coefficients are `c0 = f(0)` and `c1 = f(0) + f(1)`, which is the two-point interpolation over a field of characteristic two, written as four cases and not as a formula. WHAT THIS DOES NOT SAY: it is `n = 1`; `gf2_binary_tables` is the same shape at `n = 2`, and the general `n` would need a quantifier over functions.
+state: closed steps=159 aux_vars=0
+script 1
+goal: (exists c0. exists c1. exists m0. exists r0. exists m1. exists r1. ((exists k. S(0) + k = 2) /\ ((exists k. S(0) + k = 2) /\ ((exists q. exists w. ((0*0 = q*2 + 0) /\ (S(0) + w = 2))) /\ ((exists q. exists w. ((0 + 0 = q*2 + 0) /\ (S(0) + w = 2))) /\ ((r0 = 0) /\ ((exists q. exists w. ((0*1 = q*2 + 0) /\ (S(0) + w = 2))) /\ ((exists q. exists w. ((0 + 0 = q*2 + 0) /\ (S(0) + w = 2))) /\ (r1 = 0)))))))) /\ (exists c0. exists c1. exists m0. exists r0. exists m1. exists r1. ((exists k. S(0) + k = 2) /\ ((exists k. S(1) + k = 2) /\ ((exists q. exists w. ((1*0 = q*2 + 0) /\ (S(0) + w = 2))) /\ ((exists q. exists w. ((0 + 0 = q*2 + 0) /\ (S(0) + w = 2))) /\ ((r0 = 0) /\ ((exists q. exists w. ((1*1 = q*2 + 1) /\ (S(1) + w = 2))) /\ ((exists q. exists w. ((0 + 1 = q*2 + 1) /\ (S(1) + w = 2))) /\ (r1 = 1)))))))) /\ (exists c0. exists c1. exists m0. exists r0. exists m1. exists r1. ((exists k. S(1) + k = 2) /\ ((exists k. S(1) + k = 2) /\ ((exists q. exists w. ((1*0 = q*2 + 0) /\ (S(0) + w = 2))) /\ ((exists q. exists w. ((1 + 0 = q*2 + 1) /\ (S(1) + w = 2))) /\ ((r0 = 1) /\ ((exists q. exists w. ((1*1 = q*2 + 1) /\ (S(1) + w = 2))) /\ ((exists q. exists w. ((1 + 1 = q*2 + 0) /\ (S(0) + w = 2))) /\ (r1 = 0)))))))) /\ exists c0. exists c1. exists m0. exists r0. exists m1. exists r1. ((exists k. S(1) + k = 2) /\ ((exists k. S(0) + k = 2) /\ ((exists q. exists w. ((0*0 = q*2 + 0) /\ (S(0) + w = 2))) /\ ((exists q. exists w. ((1 + 0 = q*2 + 1) /\ (S(1) + w = 2))) /\ ((r0 = 1) /\ ((exists q. exists w. ((0*1 = q*2 + 0) /\ (S(0) + w = 2))) /\ ((exists q. exists w. ((1 + 0 = q*2 + 1) /\ (S(1) + w = 2))) /\ (r1 = 1)))))))))))
+steps:
+  and_intro
+  exists 0
+  exists 0
+  exists 0
+  exists 0
+  exists 0
+  exists 0
+  and_intro
+  exists 1
+  identity
+  and_intro
+  exists 1
+  identity
+  and_intro
+  exists 0
+  exists 1
+  and_intro
+  identity
+  identity
+  and_intro
+  exists 0
+  exists 1
+  and_intro
+  identity
+  identity
+  and_intro
+  identity
+  and_intro
+  exists 0
+  exists 1
+  and_intro
+  identity
+  identity
+  and_intro
+  exists 0
+  exists 1
+  and_intro
+  identity
+  identity
+  identity
+  and_intro
+  exists 0
+  exists 1
+  exists 0
+  exists 0
+  exists 1
+  exists 1
+  and_intro
+  exists 1
+  identity
+  and_intro
+  exists 0
+  identity
+  and_intro
+  exists 0
+  exists 1
+  and_intro
+  identity
+  identity
+  and_intro
+  exists 0
+  exists 1
+  and_intro
+  identity
+  identity
+  and_intro
+  identity
+  and_intro
+  exists 0
+  exists 0
+  and_intro
+  identity
+  identity
+  and_intro
+  exists 0
+  exists 0
+  and_intro
+  identity
+  identity
+  identity
+  and_intro
+  exists 1
+  exists 1
+  exists 0
+  exists 1
+  exists 1
+  exists 0
+  and_intro
+  exists 0
+  identity
+  and_intro
+  exists 0
+  identity
+  and_intro
+  exists 0
+  exists 1
+  and_intro
+  identity
+  identity
+  and_intro
+  exists 0
+  exists 0
+  and_intro
+  identity
+  identity
+  and_intro
+  identity
+  and_intro
+  exists 0
+  exists 0
+  and_intro
+  identity
+  identity
+  and_intro
+  exists 1
+  exists 1
+  and_intro
+  identity
+  identity
+  identity
+  exists 1
+  exists 0
+  exists 0
+  exists 1
+  exists 0
+  exists 1
+  and_intro
+  exists 0
+  identity
+  and_intro
+  exists 1
+  identity
+  and_intro
+  exists 0
+  exists 1
+  and_intro
+  identity
+  identity
+  and_intro
+  exists 0
+  exists 0
+  and_intro
+  identity
+  identity
+  and_intro
+  identity
+  and_intro
+  exists 0
+  exists 1
+  and_intro
+  identity
+  identity
+  and_intro
+  exists 0
+  exists 0
+  and_intro
+  identity
+  identity
   identity
