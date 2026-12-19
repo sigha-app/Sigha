@@ -588,3 +588,4 @@ p1_infinity_shared	script	p1_infinity_shared	2	closed		every `(a:0)` is the same
 eis_prime_euclid	script	eis_prime_euclid	12	closed		primality in Z[w] gives Euclid: a prime that divides a product divides one factor, read off the definition where the definition carries the three conditions together
 eis_prime_not_unit	script	eis_prime_not_unit	8	closed		primality in Z[w] is not a unit: the norm of a prime is not one, read off the definition
 eis_prime_nonzero	script	eis_prime_nonzero	12	closed		primality in Z[w] is not zero: a prime is not the pair (0,0), read off the definition
+eisenstein_prime_dvd_remainder_norm	script	eisenstein_prime_dvd_remainder_norm	537	closed		the congruence the split needs: p divides the divisor norm and N(rho) + p*(2*X - Y) = p*p + N(q)*N(beta) give p divides N(rho)
