@@ -186,6 +186,16 @@ pub enum Tactic {
     /// environment's `add` and `mul`. The kernel's own computational rule, and
     /// the one the migrated theorems are written with.
     Identity,
+    /// `succ_congr`: close `S a = S b` from a hypothesis `a = b`.
+    ///
+    /// The kernel has carried the rule - it is the sole member of `ARITHMETIC` -
+    /// and no script could reach it: `S x = S y` from `x = y` is not a polynomial
+    /// identity, so `identity` cannot take it, and no other word put the successor
+    /// on. The first proof that needed it is the bridge from a box premise
+    /// `S(u) + a = S(k)` to the covering's `S(u) <= S(S(k))`, which is `S(u) + S(a)
+    /// = S(S(k))`: `norm` turns the goal's left side into `S(S(u) + a)` and this
+    /// step takes the successor of the hypothesis.
+    SuccCongr,
     /// `no_confusion`: close a `False` goal from a hypothesis that is an equation
     /// between two different constructors, reducing both sides first.
     ///
@@ -668,6 +678,7 @@ fn encode_tactic(tactic: &Tactic) -> String {
         Tactic::Right => "right".into(),
         Tactic::Assumption => "assumption".into(),
         Tactic::Identity => "identity".into(),
+        Tactic::SuccCongr => "succ_congr".into(),
         Tactic::Rewrite => "rewrite".into(),
         Tactic::RewriteOn(a, b) => format!("rewrite {} = {}", encode_term(a), encode_term(b)),
         Tactic::RewriteOnSide(left, a, b) => format!(
@@ -1240,6 +1251,7 @@ fn parse_tactics(c: &mut Cursor<'_>) -> Result<Vec<Tactic>, Diagnostic> {
             "right" => tactics.push(Tactic::Right),
             "assumption" => tactics.push(Tactic::Assumption),
             "identity" => tactics.push(Tactic::Identity),
+            "succ_congr" => tactics.push(Tactic::SuccCongr),
             "exists" => tactics.push(Tactic::Exists(parse_term(c)?)),
             "obtain" => {
                 let (fresh, _) = c.ident()?;

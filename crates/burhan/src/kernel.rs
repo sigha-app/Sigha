@@ -3819,6 +3819,28 @@ fn run_steps<'e>(
                     identity(env, &goal).map_err(|e| format!("step {number}: {e:?}"))?,
                 );
             }
+            T::SuccCongr => {
+                // The successor of the last equation: `a = b` gives `S a = S b`.
+                // `identity` cannot take this goal, because it is not a polynomial
+                // identity, and no other step puts the successor on both sides.
+                let Some(h) = hyps.last().cloned() else {
+                    return Err(format!(
+                        "step {number} (`succ_congr`): there is no hypothesis to take the successor of"
+                    ));
+                };
+                let hyp = assume(env, &h).map_err(|e| format!("step {number}: {e:?}"))?;
+                let thm = succ_congr(env, &hyp).map_err(|e| format!("step {number}: {e:?}"))?;
+                let target = env
+                    .expand(&goal)
+                    .map_err(|e| format!("step {number}: {e:?}"))?;
+                if thm.concl() != &target {
+                    return Err(format!(
+                        "step {number} (`succ_congr`): the goal is not the successor of the last hypothesis: goal {target:?}, successor of {h:?} is {:?}",
+                        thm.concl()
+                    ));
+                }
+                closed = Some(thm);
+            }
             T::Rewrite => {
                 let Some(h) = hyps.last().cloned() else {
                     return Err(format!(
