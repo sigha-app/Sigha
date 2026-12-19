@@ -331,7 +331,11 @@ pub enum Tactic {
     /// rather than opening a second one. The arrow is the one whose consequent is
     /// the goal, and the premise has to be a hypothesis already, because the step
     /// has no way to prove one.
-    ImpElim,
+    ///
+    /// `imp_elim` spends the newest arrow into the goal, and `imp_elim (<statement>)`
+    /// spends the one that IS that statement: two arrows into the same goal differ
+    /// only by their premises, and the frame is positional, so the newest is a guess.
+    ImpElim(Option<crate::kernel::Prop>),
     /// `all_elim <term>`: instantiate the newest hypothesis that is a universal at
     /// that term, and keep the instance as the newest hypothesis.
     ///
@@ -378,7 +382,12 @@ pub enum Tactic {
     /// deliberately not a two-way `rewrite`: a rewrite that could fire in either
     /// direction would make step counts ambiguous, and the reversal is visible in
     /// the frame instead.
-    Symmetry,
+    /// `symmetry (<statement>)`: reverse only the equation that IS that statement.
+    ///
+    /// The bare step reverses every equation in the frame, which is a frame the steps
+    /// below then have to read past; the named one reverses the single equation the
+    /// proof is about. Same handle `carry`, `no_confusion` and `imp_elim` take.
+    Symmetry(Option<crate::kernel::Prop>),
     /// `and_left` and `and_right`: open the newest hypothesis that is a conjunction
     /// and put that conjunct in the frame.
     ///
@@ -767,7 +776,10 @@ fn encode_tactic(tactic: &Tactic) -> String {
             out
         }
         Tactic::FalseElim => "false_elim".into(),
-        Tactic::ImpElim => "imp_elim".into(),
+        Tactic::ImpElim(statement) => match statement {
+            None => "imp_elim".into(),
+            Some(statement) => format!("imp_elim {}", crate::show::show(statement)),
+        },
         Tactic::AllElim(term, statement) => match statement {
             None => format!("all_elim {}", encode_term(term)),
             Some(statement) => format!(
@@ -779,7 +791,10 @@ fn encode_tactic(tactic: &Tactic) -> String {
         Tactic::LtDec(a, b) => format!("lt_dec {} {}", encode_term(a), encode_term(b)),
         Tactic::RewriteIn(a, b) => format!("rewrite_in {} = {}", encode_term(a), encode_term(b)),
         Tactic::Norm => "norm".to_string(),
-        Tactic::Symmetry => "symmetry".to_string(),
+        Tactic::Symmetry(statement) => match statement {
+            None => "symmetry".to_string(),
+            Some(statement) => format!("symmetry {}", crate::show::show(statement)),
+        },
         Tactic::AndLeft(statement) => match statement {
             None => "and_left".to_string(),
             Some(statement) => format!("and_left {}", crate::show::show(statement)),
@@ -1666,13 +1681,13 @@ fn parse_tactics(c: &mut Cursor<'_>) -> Result<Vec<Tactic>, Diagnostic> {
                 }
             }
             "false_elim" => tactics.push(Tactic::FalseElim),
-            "imp_elim" => tactics.push(Tactic::ImpElim),
+            "imp_elim" => tactics.push(Tactic::ImpElim(statement_here(c)?)),
             "all_elim" => {
                 let (statement, term) = statement_then_term(c)?;
                 tactics.push(Tactic::AllElim(term, statement));
             }
             "norm" => tactics.push(Tactic::Norm),
-            "symmetry" => tactics.push(Tactic::Symmetry),
+            "symmetry" => tactics.push(Tactic::Symmetry(statement_here(c)?)),
             "and_left" => tactics.push(Tactic::AndLeft(statement_here(c)?)),
             "and_right" => tactics.push(Tactic::AndRight(statement_here(c)?)),
             "rewrite_in" => {

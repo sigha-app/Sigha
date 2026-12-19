@@ -4638,16 +4638,36 @@ fn run_steps<'e>(
                     }
                 }
             }
-            T::Symmetry => {
+            T::Symmetry(statement) => {
                 // Each equation hypothesis gets its reverse beside it. `sym` is the
                 // kernel's own rule for this and it is already counted, so the step
                 // adds no rule: it chooses which equations to reverse and nothing
                 // else. The discharge below spends the reversed statement on the
                 // hypothesis it came from, so the frame after the step carries both
                 // directions and `rewrite` can fire whichever way the goal needs.
+                //
+                // Written with a statement, the step reverses that one equation and
+                // nothing else: reversing every equation is a frame the steps below
+                // read past, and a branch that assumed several equations has no other
+                // way to say which one the proof is about. Same handle `carry`,
+                // `no_confusion` and `imp_elim` take.
+                let only = match statement {
+                    Some(written) => Some((
+                        env.expand(written)
+                            .map_err(|e| format!("step {number} (`symmetry`): {e:?}"))?,
+                        written.clone(),
+                    )),
+                    None => None,
+                };
                 let mut i = 0;
                 while i < hyps.len() {
                     let h = hyps[i].clone();
+                    if let Some((expanded, written)) = &only {
+                        if &h != expanded && &h != written {
+                            i += 1;
+                            continue;
+                        }
+                    }
                     if let Prop::Eq(l, r) = &h {
                         let rev = Prop::Eq(r.clone(), l.clone());
                         if !hyps.contains(&rev) {
@@ -4663,6 +4683,37 @@ fn run_steps<'e>(
                         }
                     }
                     i += 1;
+                }
+                // A named step that reversed nothing has two failures worth telling
+                // apart: the statement is not in the frame, or it is and it is not an
+                // equation. A statement whose reverse is already there is neither - the
+                // frame carries both directions and the step has nothing to add.
+                if let (Some(written), Some((expanded, _))) = (&statement, &only) {
+                    let found = hyps
+                        .iter()
+                        .find(|h| *h == expanded || *h == written)
+                        .cloned();
+                    if found.is_none() {
+                        let shown: Vec<String> = hyps.iter().map(crate::show::show).collect();
+                        return Err(format!(
+                            "step {number} (`symmetry` ({})): no hypothesis is {}; the frame holds \
+                             {}",
+                            crate::show::show(written),
+                            crate::show::show(written),
+                            if shown.is_empty() {
+                                "nothing".to_string()
+                            } else {
+                                shown.join(", ")
+                            }
+                        ));
+                    }
+                    if !matches!(found, Some(Prop::Eq(..))) {
+                        return Err(format!(
+                            "step {number} (`symmetry` ({})): that hypothesis is in the frame and \
+                             is not an equation, so it has no reverse",
+                            crate::show::show(written)
+                        ));
+                    }
                 }
             }
             T::LtDec(a, b) => {
@@ -4794,7 +4845,7 @@ fn run_steps<'e>(
                 let f = assume(env, &Prop::False).map_err(|e| format!("step {number}: {e:?}"))?;
                 closed = Some(false_elim(env, &f, &goal).map_err(|e| format!("step {number}: {e:?}"))?);
             }
-            T::ImpElim => {
+            T::ImpElim(statement) => {
                 // Two refusals and not one, because the two failures are different
                 // repairs: an arrow into the goal that is not there is a different
                 // script from an arrow whose premise nobody states.
@@ -4809,25 +4860,77 @@ fn run_steps<'e>(
                 // rule is added, no conclusion is anything the arrow does not say, and
                 // a goal that is not an instance is refused.
                 let mut at: Option<Term> = None;
-                let arrow = hyps.iter().rev().find_map(|h| match h {
-                    Prop::Imp(a, b) if **b == goal => Some(((**a).clone(), h.clone())),
-                    Prop::Imp(a, b) => match &**b {
-                        Prop::All(x, body) => {
-                            let term = instance_of(body, x, &goal)?;
-                            at = Some(term);
-                            Some(((**a).clone(), h.clone()))
-                        }
+                // Written with a statement, the arrow spent is the one that IS that
+                // statement: two arrows into the same goal differ only by their
+                // premises, and the frame is positional, so the newest is a guess
+                // between them. Same handle `carry` takes, and the same two spellings.
+                let wanted = match statement {
+                    None => None,
+                    Some(written) => Some((
+                        env.expand(written)
+                            .map_err(|e| format!("step {number} (`imp_elim`): {e:?}"))?,
+                        written.clone(),
+                    )),
+                };
+                let arrow = hyps.iter().rev().find_map(|h| {
+                    let asked = match &wanted {
+                        None => true,
+                        Some((expanded, written)) => h == expanded || h == written,
+                    };
+                    if !asked {
+                        return None;
+                    }
+                    match h {
+                        Prop::Imp(a, b) if **b == goal => Some(((**a).clone(), h.clone())),
+                        Prop::Imp(a, b) => match &**b {
+                            Prop::All(x, body) => {
+                                let term = instance_of(body, x, &goal)?;
+                                at = Some(term);
+                                Some(((**a).clone(), h.clone()))
+                            }
+                            _ => {
+                                sigha_base::law!(catchall);
+                                None
+                            }
+                        },
                         _ => {
                             sigha_base::law!(catchall);
                             None
                         }
-                    },
-                    _ => {
-                        sigha_base::law!(catchall);
-                        None
                     }
                 });
                 let Some((premise, arrow)) = arrow else {
+                    // A named step that found nothing has two failures worth telling
+                    // apart: the statement is not in the frame at all, or it is and it
+                    // is the wrong shape. The first is a script that named the wrong
+                    // hypothesis; the second is a script that named the right one for
+                    // the wrong step.
+                    if let Some(written) = statement {
+                        let shown = crate::show::show(written);
+                        let present = wanted
+                            .as_ref()
+                            .map(|(expanded, written)| {
+                                hyps.iter().any(|h| h == expanded || h == written)
+                            })
+                            .unwrap_or(false);
+                        if present {
+                            return Err(format!(
+                                "step {number} (`imp_elim` ({shown})): that hypothesis is in the \
+                                 frame, but it is not an arrow into the goal and not an arrow \
+                                 whose consequent has the goal as an instance: {goal:?}"
+                            ));
+                        }
+                        let frame: Vec<String> = hyps.iter().map(crate::show::show).collect();
+                        return Err(format!(
+                            "step {number} (`imp_elim` ({shown})): no hypothesis is {shown}; \
+                             the frame holds {}",
+                            if frame.is_empty() {
+                                "nothing".to_string()
+                            } else {
+                                frame.join(", ")
+                            }
+                        ));
+                    }
                     // The commonest way to read this refusal as a defect in the entry is
                     // a citation with more than one premise: the frame does hold an arrow
                     // whose consequent ends at the goal, but the consequent is itself an
@@ -5710,6 +5813,97 @@ steps:\n\
 }
 
 #[cfg(test)]
+mod symmetry_named_tests {
+    use super::*;
+
+    /// Reversing an equation is five rules, and the bare step reverses every equation
+    /// in the frame: a branch that assumed two pays for the one the proof is not about.
+    /// The named step reverses the one it names.
+    #[test]
+    fn symmetry_can_name_the_equation_it_reverses() {
+        let env = Env::nat();
+        let named = "script 1\n\
+goal: (a = b) -> (c = d) -> (b = a)\n\
+steps:\n\
+  intros\n\
+  symmetry (a = b)\n\
+  assumption\n";
+        let proved = run_script(&env, named).expect("the named equation reverses");
+        assert_eq!(proved.steps(), 8, "two intros, one reversal and the assumption");
+
+        let unnamed = "script 1\n\
+goal: (a = b) -> (c = d) -> (b = a)\n\
+steps:\n\
+  intros\n\
+  symmetry\n\
+  assumption\n";
+        let proved = run_script(&env, unnamed).expect("both equations reverse");
+        assert_eq!(proved.steps(), 13, "the second reversal is five more rules");
+    }
+
+    /// A statement that is not in the frame and a statement that has no reverse are
+    /// different refusals, and the two repairs are different scripts.
+    #[test]
+    fn a_named_symmetry_says_which_of_the_two_failures_it_hit() {
+        let env = Env::nat();
+        let absent = "script 1\ngoal: (a = b) -> (b = a)\nsteps:\n  intros\n  symmetry (2 = 3)\n";
+        let err = run_script(&env, absent).expect_err("the statement is not in the frame");
+        assert!(err.contains("no hypothesis is 2 = 3"), "{err}");
+        assert!(err.contains("the frame holds a = b"), "{err}");
+
+        let not_equation = "script 1\ngoal: (a = b) -> ((a = b) -> (b = a)) -> (b = a)\nsteps:\n  intros\n  symmetry (a = b -> b = a)\n";
+        let err = run_script(&env, not_equation).expect_err("an arrow has no reverse");
+        assert!(err.contains("is not an equation, so it has no reverse"), "{err}");
+    }
+}
+
+#[cfg(test)]
+mod imp_elim_named_tests {
+    use super::*;
+
+    /// Two arrows into the same goal and one premise in the frame: the unnamed step
+    /// spends the newest arrow, whose premise nobody states, and the named step spends
+    /// the one the branch has a premise for. This is the whole of the defect - the
+    /// frame is positional and the two arrows differ only by their premises.
+    #[test]
+    fn imp_elim_can_name_the_arrow_it_spends() {
+        let env = Env::nat();
+        let named = "script 1\n\
+goal: (1 = 1 -> 5 = 5) -> (2 = 2 -> 5 = 5) -> (1 = 1) -> (5 = 5)\n\
+steps:\n\
+  intros\n\
+  imp_elim (1 = 1 -> 5 = 5)\n";
+        let proved = run_script(&env, named).expect("the named arrow is the one with a premise");
+        assert_eq!(proved.steps(), 6, "three intros, the arrow and the premise");
+
+        let unnamed = "script 1\n\
+goal: (1 = 1 -> 5 = 5) -> (2 = 2 -> 5 = 5) -> (1 = 1) -> (5 = 5)\n\
+steps:\n\
+  intros\n\
+  imp_elim\n";
+        let err = run_script(&env, unnamed)
+            .expect_err("the newest arrow's premise is not in the frame");
+        assert!(err.contains("no hypothesis states the arrow's premise"), "{err}");
+    }
+
+    /// A statement in the frame that is the wrong shape is a different refusal from a
+    /// statement that is not in the frame at all, and the two repairs are different
+    /// scripts.
+    #[test]
+    fn a_named_imp_elim_says_which_of_the_two_failures_it_hit() {
+        let env = Env::nat();
+        let wrong_shape = "script 1\ngoal: (1 = 1) -> (5 = 5)\nsteps:\n  intros\n  imp_elim (1 = 1)\n";
+        let err = run_script(&env, wrong_shape).expect_err("an equation is not an arrow");
+        assert!(err.contains("that hypothesis is in the frame"), "{err}");
+
+        let absent = "script 1\ngoal: (1 = 1) -> (5 = 5)\nsteps:\n  intros\n  imp_elim (2 = 2)\n";
+        let err = run_script(&env, absent).expect_err("the statement is not in the frame");
+        assert!(err.contains("no hypothesis is 2 = 2"), "{err}");
+        assert!(err.contains("the frame holds 1 = 1"), "{err}");
+    }
+}
+
+#[cfg(test)]
 mod no_confusion_injectivity_tests {
     use super::*;
 
@@ -5775,7 +5969,7 @@ mod imp_elim_instance_tests {
         let (premise, arrow) = frame();
         // `forall k. k + 0 = k` at k = 0 is `0 + 0 = 0`.
         let goal = Prop::Eq(Term::add(Term::lit(0), Term::lit(0)), Term::lit(0));
-        let steps = vec![crate::source::Tactic::ImpElim];
+        let steps = vec![crate::source::Tactic::ImpElim(None)];
         let proved = run_steps(
             &env,
             &goal,
@@ -5812,7 +6006,7 @@ mod imp_elim_instance_tests {
             "q".to_string(),
             Box::new(Prop::Eq(Term::var("q"), Term::var("q"))),
         );
-        let steps = vec![crate::source::Tactic::ImpElim];
+        let steps = vec![crate::source::Tactic::ImpElim(None)];
         let proved = run_steps(
             &env,
             &goal,
@@ -5831,7 +6025,7 @@ mod imp_elim_instance_tests {
         let (premise, arrow) = frame();
         // `1 + 0 = 0` is not `k + 0 = k` at any k.
         let goal = Prop::Eq(Term::add(Term::lit(1), Term::lit(0)), Term::lit(0));
-        let steps = vec![crate::source::Tactic::ImpElim];
+        let steps = vec![crate::source::Tactic::ImpElim(None)];
         let err = run_steps(
             &env,
             &goal,
