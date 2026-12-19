@@ -372,15 +372,21 @@ pub enum Tactic {
     /// `and_left` and `and_right`: open the newest hypothesis that is a conjunction
     /// and put that conjunct in the frame.
     ///
+    /// Written with a statement, the hypothesis opened is the newest conjunction
+    /// that IS that statement: the frame is positional and has no names, so a
+    /// statement is the handle the surface uses, the way `assumption` finds a
+    /// hypothesis by the goal and `rewrite_in` finds one by its equation. The word
+    /// alone keeps the step it always was.
+    ///
     /// The rules are `and_elim_left` and `and_elim_right`, which the kernel has had
     /// all along and no word reached: a script could build a conjunction with
     /// `and_intro` and could not take one apart, so a proof that arrived at a
     /// conjunction was stuck. Nothing is added here - the step spends a trusted rule
     /// and the conjunct goes into the frame beside the conjunction, the way `cite`
     /// puts a law there.
-    AndLeft,
+    AndLeft(Option<crate::kernel::Prop>),
     /// The right half of the same step.
-    AndRight,
+    AndRight(Option<crate::kernel::Prop>),
     /// `rewrite_in <a> = <b>`: rewrite a HYPOTHESIS with an equation from the frame.
     ///
     /// `rewrite` touches the goal, and a proof whose equation is a premise cannot
@@ -744,8 +750,14 @@ fn encode_tactic(tactic: &Tactic) -> String {
         Tactic::RewriteIn(a, b) => format!("rewrite_in {} = {}", encode_term(a), encode_term(b)),
         Tactic::Norm => "norm".to_string(),
         Tactic::Symmetry => "symmetry".to_string(),
-        Tactic::AndLeft => "and_left".to_string(),
-        Tactic::AndRight => "and_right".to_string(),
+        Tactic::AndLeft(statement) => match statement {
+            None => "and_left".to_string(),
+            Some(statement) => format!("and_left {}", crate::show::show(statement)),
+        },
+        Tactic::AndRight(statement) => match statement {
+            None => "and_right".to_string(),
+            Some(statement) => format!("and_right {}", crate::show::show(statement)),
+        },
         Tactic::AndIntro => "and_intro".into(),
         Tactic::OrElim => "or_elim".into(),
         Tactic::NoConfusion => "no_confusion".into(),
@@ -1268,6 +1280,26 @@ fn parse_match(c: &mut Cursor<'_>) -> Result<Term, Diagnostic> {
     Ok(Term::Match(Box::new(scrutinee), cases))
 }
 
+/// The statement a step names, if it names one: the rest of the line, read by the
+/// goal reader the script's own `goal:` line goes through, so a statement written
+/// on a step states exactly what a script can state.
+///
+/// `None` when the line ends after the word, which is the step without a statement
+/// and the form every script written so far uses.
+fn statement_here(c: &mut Cursor<'_>) -> Result<Option<crate::kernel::Prop>, Diagnostic> {
+    // Not `skip_space`: that crosses a newline, and the next line is the next step.
+    let line_end = c.text[c.pos..].find('\n').map(|i| c.pos + i).unwrap_or(c.text.len());
+    let text = c.text[c.pos..line_end].trim().to_string();
+    if text.is_empty() {
+        return Ok(None);
+    }
+    let statement = crate::script::parse_goal(&text).map_err(|e| c.error(&format!("{e}")))?;
+    while c.pos < line_end {
+        c.advance();
+    }
+    Ok(Some(statement))
+}
+
 fn parse_tactics(c: &mut Cursor<'_>) -> Result<Vec<Tactic>, Diagnostic> {
     let mut tactics = Vec::new();
     c.skip_space();
@@ -1491,8 +1523,8 @@ fn parse_tactics(c: &mut Cursor<'_>) -> Result<Vec<Tactic>, Diagnostic> {
             "all_elim" => tactics.push(Tactic::AllElim(parse_term(c)?)),
             "norm" => tactics.push(Tactic::Norm),
             "symmetry" => tactics.push(Tactic::Symmetry),
-            "and_left" => tactics.push(Tactic::AndLeft),
-            "and_right" => tactics.push(Tactic::AndRight),
+            "and_left" => tactics.push(Tactic::AndLeft(statement_here(c)?)),
+            "and_right" => tactics.push(Tactic::AndRight(statement_here(c)?)),
             "rewrite_in" => {
                 // The equation is one term in this grammar, `Term::Eq`, the same way
                 // `rewrite` reads it.
@@ -1622,6 +1654,39 @@ mod tests {
             "{quantified:?}"
         );
         assert_ne!(quantified, parse("(forall m. m = m) -> False"));
+    }
+
+    /// `and_left <statement>` and `and_right <statement>` name the conjunction to
+    /// open, and the word alone is the step it always was.
+    ///
+    /// The frame is positional and holds no names, so a statement is the handle:
+    /// the same handle `assumption` uses for the goal and `rewrite_in` uses for its
+    /// equation. Written without one, the step opens the newest conjunction and
+    /// nothing about it changes.
+    #[test]
+    fn and_left_can_name_the_conjunction_it_opens() {
+        let step = |word: &str| {
+            crate::script::parse_text(&format!(
+                "script 1\ngoal: (1 = 1 /\\ 2 = 2) -> (3 = 3 /\\ 4 = 4) -> 2 = 2\nsteps:\n  intros\n  {word}\n"
+            ))
+            .expect("the script parses")
+            .steps
+            .last()
+            .cloned()
+        };
+        let named = step("and_left (3 = 3 /\\ 4 = 4)");
+        match &named {
+            Some(Tactic::AndLeft(Some(statement))) => {
+                assert!(
+                    matches!(statement, crate::kernel::Prop::And(_, _)),
+                    "{statement:?}"
+                );
+            }
+            other => panic!("{other:?}"),
+        }
+        assert_eq!(step("and_left"), Some(Tactic::AndLeft(None)));
+        // The two sides are separate steps, and the statement does not move them.
+        assert!(matches!(step("and_right (3 = 3 /\\ 4 = 4)"), Some(Tactic::AndRight(Some(_)))));
     }
 
     /// `cite <name>` reads a library name and writes it back, and the name may start
