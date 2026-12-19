@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 279 entries.
+# 291 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -5261,3 +5261,159 @@ steps:
   have fb : False
     no_confusion
   false_elim
+
+=== eisenstein_split_unit_7
+source: the nontrivial cube roots of unity modulo 7, which is 1 mod 3: `2` and `4` satisfy `x*x*x = 1 + 7*1` and `y*y*y = 1 + 7*9`, they are inverse to each other (`2*4 = 1 + 7*1`), and together with 1 they fill the group: `2 + 4 + 1 = 7`. THE LINK TO THE SPLIT IS THE RATIO: with `pi = 3 + 1*w` the root is `w` read modulo 7, that is `-3/1 = 4`, and its conjugate `2 - 1*w` gives `2`; the two roots are the two conjugate factors read the same way. THE STATEMENT IS ONE CONSTANT: every side is a numeral, so this is arithmetic and not a family - the general `p = 1 mod 3 gives a root` is not here and is not proved anywhere in this tree. WHAT THIS DOES NOT SAY: nothing about a prime above 7, and nothing about the ring - the roots are a fact about the integers modulo 7 and the factors are the entry beside this one.
+state: closed steps=7 aux_vars=0
+script 1
+goal: (2*2*2 = 1 + 7*1) /\ ((4*4*4 = 1 + 7*9) /\ ((2*4 = 1 + 7*1) /\ (2 + 4 + 1 = 7)))
+steps:
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  identity
+
+=== eisenstein_split_unit_13
+source: the nontrivial cube roots of unity modulo 13, which is 1 mod 3: `3` and `9` satisfy `x*x*x = 1 + 13*2` and `y*y*y = 1 + 13*56`, they are inverse to each other (`3*9 = 1 + 13*2`), and together with 1 they fill the group: `3 + 9 + 1 = 13`. THE LINK TO THE SPLIT IS THE RATIO: with `pi = 4 + 1*w` the root is `w` read modulo 13, that is `-4/1 = 9`, and its conjugate `3 - 1*w` gives `3`; the two roots are the two conjugate factors read the same way. THE STATEMENT IS ONE CONSTANT: every side is a numeral, so this is arithmetic and not a family - the general `p = 1 mod 3 gives a root` is not here and is not proved anywhere in this tree. WHAT THIS DOES NOT SAY: nothing about a prime above 13, and nothing about the ring - the roots are a fact about the integers modulo 13 and the factors are the entry beside this one.
+state: closed steps=7 aux_vars=0
+script 1
+goal: (3*3*3 = 1 + 13*2) /\ ((9*9*9 = 1 + 13*56) /\ ((3*9 = 1 + 13*2) /\ (3 + 9 + 1 = 13)))
+steps:
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  identity
+
+=== eisenstein_split_unit_19
+source: the nontrivial cube roots of unity modulo 19, which is 1 mod 3: `7` and `11` satisfy `x*x*x = 1 + 19*18` and `y*y*y = 1 + 19*70`, they are inverse to each other (`7*11 = 1 + 19*4`), and together with 1 they fill the group: `7 + 11 + 1 = 19`. THE LINK TO THE SPLIT IS THE RATIO: with `pi = 5 + 2*w` the root is `w` read modulo 19, that is `-5/2 = 7`, and its conjugate `3 - 2*w` gives `11`; the two roots are the two conjugate factors read the same way. THE STATEMENT IS ONE CONSTANT: every side is a numeral, so this is arithmetic and not a family - the general `p = 1 mod 3 gives a root` is not here and is not proved anywhere in this tree. WHAT THIS DOES NOT SAY: nothing about a prime above 19, and nothing about the ring - the roots are a fact about the integers modulo 19 and the factors are the entry beside this one.
+state: closed steps=7 aux_vars=0
+script 1
+goal: (7*7*7 = 1 + 19*18) /\ ((11*11*11 = 1 + 19*70) /\ ((7*11 = 1 + 19*4) /\ (7 + 11 + 1 = 19)))
+steps:
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  identity
+
+=== eisenstein_split_unit_31
+source: the nontrivial cube roots of unity modulo 31, which is 1 mod 3: `5` and `25` satisfy `x*x*x = 1 + 31*4` and `y*y*y = 1 + 31*504`, they are inverse to each other (`5*25 = 1 + 31*4`), and together with 1 they fill the group: `5 + 25 + 1 = 31`. THE LINK TO THE SPLIT IS THE RATIO: with `pi = 6 + 1*w` the root is `w` read modulo 31, that is `-6/1 = 25`, and its conjugate `5 - 1*w` gives `5`; the two roots are the two conjugate factors read the same way. THE STATEMENT IS ONE CONSTANT: every side is a numeral, so this is arithmetic and not a family - the general `p = 1 mod 3 gives a root` is not here and is not proved anywhere in this tree. WHAT THIS DOES NOT SAY: nothing about a prime above 31, and nothing about the ring - the roots are a fact about the integers modulo 31 and the factors are the entry beside this one.
+state: closed steps=7 aux_vars=0
+script 1
+goal: (5*5*5 = 1 + 31*4) /\ ((25*25*25 = 1 + 31*504) /\ ((5*25 = 1 + 31*4) /\ (5 + 25 + 1 = 31)))
+steps:
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  identity
+
+=== eisenstein_split_unit_37
+source: the nontrivial cube roots of unity modulo 37, which is 1 mod 3: `10` and `26` satisfy `x*x*x = 1 + 37*27` and `y*y*y = 1 + 37*475`, they are inverse to each other (`10*26 = 1 + 37*7`), and together with 1 they fill the group: `10 + 26 + 1 = 37`. THE LINK TO THE SPLIT IS THE RATIO: with `pi = 7 + 3*w` the root is `w` read modulo 37, that is `-7/3 = 10`, and its conjugate `4 - 3*w` gives `26`; the two roots are the two conjugate factors read the same way. THE STATEMENT IS ONE CONSTANT: every side is a numeral, so this is arithmetic and not a family - the general `p = 1 mod 3 gives a root` is not here and is not proved anywhere in this tree. WHAT THIS DOES NOT SAY: nothing about a prime above 37, and nothing about the ring - the roots are a fact about the integers modulo 37 and the factors are the entry beside this one.
+state: closed steps=7 aux_vars=0
+script 1
+goal: (10*10*10 = 1 + 37*27) /\ ((26*26*26 = 1 + 37*475) /\ ((10*26 = 1 + 37*7) /\ (10 + 26 + 1 = 37)))
+steps:
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  identity
+
+=== eisenstein_split_unit_43
+source: the nontrivial cube roots of unity modulo 43, which is 1 mod 3: `6` and `36` satisfy `x*x*x = 1 + 43*5` and `y*y*y = 1 + 43*1085`, they are inverse to each other (`6*36 = 1 + 43*5`), and together with 1 they fill the group: `6 + 36 + 1 = 43`. THE LINK TO THE SPLIT IS THE RATIO: with `pi = 7 + 1*w` the root is `w` read modulo 43, that is `-7/1 = 36`, and its conjugate `6 - 1*w` gives `6`; the two roots are the two conjugate factors read the same way. THE STATEMENT IS ONE CONSTANT: every side is a numeral, so this is arithmetic and not a family - the general `p = 1 mod 3 gives a root` is not here and is not proved anywhere in this tree. WHAT THIS DOES NOT SAY: nothing about a prime above 43, and nothing about the ring - the roots are a fact about the integers modulo 43 and the factors are the entry beside this one.
+state: closed steps=7 aux_vars=0
+script 1
+goal: (6*6*6 = 1 + 43*5) /\ ((36*36*36 = 1 + 43*1085) /\ ((6*36 = 1 + 43*5) /\ (6 + 36 + 1 = 43)))
+steps:
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  identity
+
+=== eisenstein_split_factor_13
+source: 13 splits in Z[w], and the factors are `4 + 1*w` and its conjugate `3 - 1*w`. THE COORDINATES ARE COMPUTED OUT FROM THE RULE `w*w = -1 - w`: the first is `a*c - b*d` with `d = -b`, that is `4*3 + 1*1 = 13`, and the second is `a*d + b*c - b*d`, which vanishes, stated as `4*1 = 1*3 + 1*1` because a coordinate that vanishes has no numeral to be equal to. THE THIRD CONJUNCT IS THE NORM ON BOTH SIDES: `4*4 + 1*1 - 4*1 = 13` on the left and the conjugate's `3*3 + 1*1 + 3*1` on the right, so the split is stated as `13 = N(4 + 1*w) = N(3 - 1*w)`. THE ROOT IT MATCHES IS `eisenstein_split_unit_13`: `w` read modulo 13 is `-4/1 = 9`, and the conjugate gives `3`. WHAT THIS DOES NOT SAY: it is one constant, not the law that 1 mod 3 splits, and it says nothing about any other prime.
+state: closed steps=5 aux_vars=0
+script 1
+goal: ((4*3 + 1*1 = 13) /\ (4*1 = 1*3 + 1*1)) /\ ((4*4 + 1*1) - (4*1) = ((3*3 + 1*1) + (3*1)) - (0*0))
+steps:
+  and_intro
+  and_intro
+  identity
+  identity
+  identity
+
+=== eisenstein_split_factor_19
+source: 19 splits in Z[w], and the factors are `5 + 2*w` and its conjugate `3 - 2*w`. THE COORDINATES ARE COMPUTED OUT FROM THE RULE `w*w = -1 - w`: the first is `a*c - b*d` with `d = -b`, that is `5*3 + 2*2 = 19`, and the second is `a*d + b*c - b*d`, which vanishes, stated as `5*2 = 2*3 + 2*2` because a coordinate that vanishes has no numeral to be equal to. THE THIRD CONJUNCT IS THE NORM ON BOTH SIDES: `5*5 + 2*2 - 5*2 = 19` on the left and the conjugate's `3*3 + 2*2 + 3*2` on the right, so the split is stated as `19 = N(5 + 2*w) = N(3 - 2*w)`. THE ROOT IT MATCHES IS `eisenstein_split_unit_19`: `w` read modulo 19 is `-5/2 = 7`, and the conjugate gives `11`. WHAT THIS DOES NOT SAY: it is one constant, not the law that 1 mod 3 splits, and it says nothing about any other prime.
+state: closed steps=5 aux_vars=0
+script 1
+goal: ((5*3 + 2*2 = 19) /\ (5*2 = 2*3 + 2*2)) /\ ((5*5 + 2*2) - (5*2) = ((3*3 + 2*2) + (3*2)) - (0*0))
+steps:
+  and_intro
+  and_intro
+  identity
+  identity
+  identity
+
+=== eisenstein_split_factor_31
+source: 31 splits in Z[w], and the factors are `6 + 1*w` and its conjugate `5 - 1*w`. THE COORDINATES ARE COMPUTED OUT FROM THE RULE `w*w = -1 - w`: the first is `a*c - b*d` with `d = -b`, that is `6*5 + 1*1 = 31`, and the second is `a*d + b*c - b*d`, which vanishes, stated as `6*1 = 1*5 + 1*1` because a coordinate that vanishes has no numeral to be equal to. THE THIRD CONJUNCT IS THE NORM ON BOTH SIDES: `6*6 + 1*1 - 6*1 = 31` on the left and the conjugate's `5*5 + 1*1 + 5*1` on the right, so the split is stated as `31 = N(6 + 1*w) = N(5 - 1*w)`. THE ROOT IT MATCHES IS `eisenstein_split_unit_31`: `w` read modulo 31 is `-6/1 = 25`, and the conjugate gives `5`. WHAT THIS DOES NOT SAY: it is one constant, not the law that 1 mod 3 splits, and it says nothing about any other prime.
+state: closed steps=5 aux_vars=0
+script 1
+goal: ((6*5 + 1*1 = 31) /\ (6*1 = 1*5 + 1*1)) /\ ((6*6 + 1*1) - (6*1) = ((5*5 + 1*1) + (5*1)) - (0*0))
+steps:
+  and_intro
+  and_intro
+  identity
+  identity
+  identity
+
+=== eisenstein_split_factor_37
+source: 37 splits in Z[w], and the factors are `7 + 3*w` and its conjugate `4 - 3*w`. THE COORDINATES ARE COMPUTED OUT FROM THE RULE `w*w = -1 - w`: the first is `a*c - b*d` with `d = -b`, that is `7*4 + 3*3 = 37`, and the second is `a*d + b*c - b*d`, which vanishes, stated as `7*3 = 3*4 + 3*3` because a coordinate that vanishes has no numeral to be equal to. THE THIRD CONJUNCT IS THE NORM ON BOTH SIDES: `7*7 + 3*3 - 7*3 = 37` on the left and the conjugate's `4*4 + 3*3 + 4*3` on the right, so the split is stated as `37 = N(7 + 3*w) = N(4 - 3*w)`. THE ROOT IT MATCHES IS `eisenstein_split_unit_37`: `w` read modulo 37 is `-7/3 = 10`, and the conjugate gives `26`. WHAT THIS DOES NOT SAY: it is one constant, not the law that 1 mod 3 splits, and it says nothing about any other prime.
+state: closed steps=5 aux_vars=0
+script 1
+goal: ((7*4 + 3*3 = 37) /\ (7*3 = 3*4 + 3*3)) /\ ((7*7 + 3*3) - (7*3) = ((4*4 + 3*3) + (4*3)) - (0*0))
+steps:
+  and_intro
+  and_intro
+  identity
+  identity
+  identity
+
+=== eisenstein_split_factor_43
+source: 43 splits in Z[w], and the factors are `7 + 1*w` and its conjugate `6 - 1*w`. THE COORDINATES ARE COMPUTED OUT FROM THE RULE `w*w = -1 - w`: the first is `a*c - b*d` with `d = -b`, that is `7*6 + 1*1 = 43`, and the second is `a*d + b*c - b*d`, which vanishes, stated as `7*1 = 1*6 + 1*1` because a coordinate that vanishes has no numeral to be equal to. THE THIRD CONJUNCT IS THE NORM ON BOTH SIDES: `7*7 + 1*1 - 7*1 = 43` on the left and the conjugate's `6*6 + 1*1 + 6*1` on the right, so the split is stated as `43 = N(7 + 1*w) = N(6 - 1*w)`. THE ROOT IT MATCHES IS `eisenstein_split_unit_43`: `w` read modulo 43 is `-7/1 = 36`, and the conjugate gives `6`. WHAT THIS DOES NOT SAY: it is one constant, not the law that 1 mod 3 splits, and it says nothing about any other prime.
+state: closed steps=5 aux_vars=0
+script 1
+goal: ((7*6 + 1*1 = 43) /\ (7*1 = 1*6 + 1*1)) /\ ((7*7 + 1*1) - (7*1) = ((6*6 + 1*1) + (6*1)) - (0*0))
+steps:
+  and_intro
+  and_intro
+  identity
+  identity
+  identity
+
+=== eisenstein_ramified_three
+source: 3 is the ramified prime in Z[w]: `3 = (1 - w)*(2 + w)`, with both factors of norm 3, so the two factors are associates and not a split - `w*(2 + w) = -1 + w = -(1 - w)`, which is what makes the prime one prime squared. THE COORDINATES ARE THE RULE'S: the first is `1*2 - (-1)*1 = 1*2 + 1*1 = 3`, the second is `1*1 + (-1)*2 - (-1)*1`, which vanishes, stated as `1*1 + 1*1 = 1*2`, and the norm of `1 - w` is `1*1 + 1*1 + 1*1 = 3` on both sides. WHAT THIS DOES NOT SAY: it does not state the associate relation as an equation, because `w*(2 + w)` and `-(1 - w)` are a difference on one side and a product of a difference on the other, which the surface refuses - the relation is in this note and not in the goal, and the ramification is read off the equal norms rather than proved from a square.
+state: closed steps=5 aux_vars=0
+script 1
+goal: ((1*2 + 1*1 = 3) /\ (1*1 + 1*1 = 1*2)) /\ ((1*1 + 1*1) + (1*1) = ((2*2 + 1*1) - (2*1)) - (0*0))
+steps:
+  and_intro
+  and_intro
+  identity
+  identity
+  identity
