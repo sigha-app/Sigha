@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 181 entries.
+# 182 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -2222,4 +2222,18 @@ steps:
     identity
   trans
 source: the rounding relation read from the other side: if the witnesses put s below a, the same witnesses with the pair swapped put a above s, and the bound is unchanged because the two orders of wp and wm are the same polynomial. From the critic's script, reproduced here at the same number: 78 kernel steps, 8 aux vars, zero mul_cancel, zero new rules. WHAT THIS DOES NOT SAY: it swaps the pair and nothing else - it does not prove the bound, and it does not choose a sign, so it is the symmetry the division needs and not the division.
+=== 182_pair_product
+state: closed steps=11 aux_vars=4
+script 1
+goal: forall a. forall b. forall c. forall d. exists xp. exists xm. exists yp. exists ym. ((xp + b*d = a*c + xm) /\ (yp + b*d = a*d + b*c + ym))
+steps:
+  intros
+  exists (a*c)
+  exists (b*d)
+  exists (a*d + b*c)
+  exists (b*d)
+  and_intro
+  identity
+  identity
+source: the product of two Eisenstein integers in signed-pair coordinates, as two equations: with (a + b*w)(c + d*w) = X + Y*w and w*w = -1 - w, X = a*c - b*d and Y = a*d + b*c - b*d. Each coordinate is a difference, so each is carried as a pair and stated as one equation between naturals: X as xp + b*d = a*c + xm and Y as yp + b*d = a*d + b*c + ym. Eleven kernel steps, and both equations are identities once the pairs are named. WHAT THIS DOES NOT SAY: it names the coordinates and proves nothing about them; the pair is the product's shape, not a claim about its size, and the norm of the product is a separate statement (eisenstein_norm_multiplicative).
 
