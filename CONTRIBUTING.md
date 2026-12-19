@@ -923,3 +923,30 @@ A flat chain of `forall` is fine, and a parenthesised `exists` is fine; a parent
     imp_elim
 
 This is the same absence as `trans`'s, from the other side: `trans` chains two equations and no more, and `imp_elim` spends one arrow and no more. A step that spends a chain - of equations or of premises - would close both, and it is not in the surface.
+
+## Naming and shape rules, measured 19 December 2026
+
+Five things that refuse with a message that reads like a mathematical failure
+but is not one. Each was measured; each cost an attempt.
+
+1. `b` is not a safe variable name in a proof that cites `171_cancel_common_summand`.
+   That theorem's third binder is `b`, and `all_elim` on a term containing `b`
+   refuses: `subst: the term would be captured by a binder, and this refuses
+   rather than renames`. The name is fine in a proof that never cites 171.
+
+2. When a sheet is cited, its binders must be matched by name. `174`'s fifth
+   binder is `k2`; a goal that names it `k` will not instantiate, because
+   alpha-renaming does not stretch across the citation.
+
+3. A conjunction inside a conjunction needs two `cases`. `(A /\ (B /\ C))`
+   splits into `A` and `(B /\ C)` on the first, and the inner one stays whole,
+   so `wp*wm = 0` is not in the frame yet and the next `identity` refuses.
+
+4. The witness name in a hypothesis must differ from the one in the goal, or
+   `obtain` refuses: `exists_elim: the fresh variable escapes into the goal`.
+   This bites any statement with `<=` twice under the same name.
+
+5. `/\` is right-associative, so `((A /\ B) /\ C)` and `(A /\ (B /\ C))` are
+   different terms. `imp_elim` refuses with `no hypothesis states the arrow's
+   premise` while the frame holds exactly the same facts in a different tree.
+   Match the sheet's own tree, not its facts.
