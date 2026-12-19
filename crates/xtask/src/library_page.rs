@@ -85,6 +85,7 @@ const AREAS: &[(&str, &[&str])] = &[
             "shoelace_",
             "hexagon_",
             "corner_",
+            "rotation_",
             "region_",
             "rhombus_",
             "parallelogram_law",
