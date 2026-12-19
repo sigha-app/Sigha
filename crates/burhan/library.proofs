@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 473 entries.
+# 477 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -1659,7 +1659,7 @@ steps:
     imp_elim
   imp_elim
 === eisenstein_norm_at_shift
-source: the norm of an element read at a shift, both coordinates at once and with ONE witness: if `xp + q1m*M + r1m = xm + q1p*M + r1p` and the same in the second coordinate, then the pair `(r1p, r1m, r2p, r2m)` and the pair `(xp + q1m*M, xm + q1p*M, yp + q2m*M, ym + q2p*M)` have the same norm, witnessed by `(r1p - r1m)*(r1p - r1m) - (r1p - r1m)*(r2p - r2m) + (r2p - r2m)*(r2p - r2m)`. THE SHIFT IS COMMON PER COORDINATE AND THAT IS THE WHOLE PROOF: the hypothesis says `(xp + q1m*M) - (xm + q1p*M) = r1p - r1m`, so the two pairs differ by adding the same `t` to both parts of each coordinate, and the norm form `qn + negative = positive` is unchanged by such a shift - the terms the shift adds to `positive` and to `negative` are the same. A DIFFERENCE IS A TERM: `exists ((r1p - r1m)*(r1p - r1m) ...)` is accepted and `identity` closes the equation it is asked for, so a witness that is a difference can be written down even though the statement's own arithmetic has no subtraction. MATCHING IS STRUCTURAL, NOT UP TO ASSOCIATIVITY OR COMMUTATIVITY - one property of this surface, met here three times, and each symptom alone reads as a separate complaint: `rewrite` refuses a hypothesis whose sides are the same polynomials rearranged ('neither side ... is a sub-polynomial of the normalised goal'), `subst` refuses an equation whose left side is the goal's left side when the two trees associate differently ('the equation does not occur in the goal'), and `imp_elim` matches an arrow's premise by structure rather than up to alpha or reassociation ('no hypothesis states the arrow's premise'). The consequence is that a proof cannot ask the kernel to see that two spellings are one polynomial: it has to write the rearrangement itself. The recipe this entry uses, and the one to reach for: a `have` whose left side IS the hypothesis's left side, closed by `subst` of the hypothesis and `identity`, then `cancel_common_summand_right` on the common summand. WHAT THIS DOES NOT SAY: it says nothing about which of the two pairs is the remainder, and nothing about the sizes - it is the identity of the two norms at a shift and the caller supplies both equations.
+source: the norm of an element read at a shift, both coordinates at once and with ONE witness: if `xp + q1m*M + r1m = xm + q1p*M + r1p` and the same in the second coordinate, then the pair `(r1p, r1m, r2p, r2m)` and the pair `(xp + q1m*M, xm + q1p*M, yp + q2m*M, ym + q2p*M)` have the same norm, witnessed by `(r1p - r1m)*(r1p - r1m) - (r1p - r1m)*(r2p - r2m) + (r2p - r2m)*(r2p - r2m)`. THE SHIFT IS COMMON PER COORDINATE AND THAT IS THE WHOLE PROOF: the hypothesis says `(xp + q1m*M) - (xm + q1p*M) = r1p - r1m`, so the two pairs differ by adding the same `t` to both parts of each coordinate, and the norm form `qn + negative = positive` is unchanged by such a shift - the terms the shift adds to `positive` and to `negative` are the same. A DIFFERENCE IS A TERM: `exists ((r1p - r1m)*(r1p - r1m) ...)` is accepted and `identity` closes the equation it is asked for, so a witness that is a difference can be written down even though the statement's own arithmetic has no subtraction. MATCHING IS STRUCTURAL, NOT UP TO ASSOCIATIVITY OR COMMUTATIVITY - one property of this surface, met here three times, and each symptom alone reads as a separate complaint: `rewrite` refuses a hypothesis whose sides are the same polynomials rearranged ('neither side ... is a sub-polynomial of the normalised goal'), `subst` refuses an equation whose left side is the goal's left side when the two trees associate differently ('the equation does not occur in the goal'), and `imp_elim` matches an arrow's premise by structure rather than up to alpha or reassociation ('no hypothesis states the arrow's premise'). The consequence is that a proof cannot ask the kernel to see that two spellings are one polynomial: it has to write the rearrangement itself. `identity` IS THE EXCEPTION AND THE DISTINCTION MATTERS, measured 2026-12-19: `identity` normalises both sides and rewrites with the frame's equations, so it closes `a + c = b + c` from the hypothesis `a = b` (13 kernel steps), `b + c = a + c` from the same hypothesis (13, so the direction does not matter), `a*a = b*b` from `a = b` (12), and `a*b*d = c*d` from `a*b = c` (14, rewriting inside a product). It refuses only when the two sides are not one polynomial even after that rewriting, and its refusal prints both normalised sides ('the two sides are not one polynomial. Left: 1*(var a) + 1*(var c). Right: 1*(var b) + 1*(var d)'). So the structural rule above is a rule about `rewrite`, `subst` and `imp_elim`; `identity` is a rewriting tactic, and a rearrangement it can do needs no `have`, no `subst` and no `cancel_common_summand_right`. `assumption` rewrites the same way on the same evidence (13 steps on the first goal above). The recipe this entry uses, and the one to reach for: a `have` whose left side IS the hypothesis's left side, closed by `subst` of the hypothesis and `identity`, then `cancel_common_summand_right` on the common summand. WHAT THIS DOES NOT SAY: it says nothing about which of the two pairs is the remainder, and nothing about the sizes - it is the identity of the two norms at a shift and the caller supplies both equations.
 state: closed steps=73 aux_vars=13
 script 1
 goal: forall xp. forall xm. forall yp. forall ym. forall q1p. forall q1m. forall q2p. forall q2m. forall r1p. forall r1m. forall r2p. forall r2m. forall M. (xp + q1m*M + r1m = xm + q1p*M + r1p) -> (yp + q2m*M + r2m = ym + q2p*M + r2p) -> exists qn. ((qn + (2*r1p*r1m + (r1p*r2p + r1m*r2m) + 2*r2p*r2m) = (r1p*r1p + r1m*r1m) + (r2p*r2p + r2m*r2m) + (r1p*r2m + r1m*r2p)) /\ (qn + (2*(xp + q1m*M)*(xm + q1p*M) + ((xp + q1m*M)*(yp + q2m*M) + (xm + q1p*M)*(ym + q2p*M)) + 2*(yp + q2m*M)*(ym + q2p*M)) = ((xp + q1m*M)*(xp + q1m*M) + (xm + q1p*M)*(xm + q1p*M)) + ((yp + q2m*M)*(yp + q2m*M) + (ym + q2p*M)*(ym + q2p*M)) + ((xp + q1m*M)*(ym + q2p*M) + (xm + q1p*M)*(yp + q2m*M))))
@@ -1968,7 +1968,7 @@ steps:
   identity
   assumption
 === eisenstein_divmod
-source: sharp division by a general element in Z[w]: for a divisor whose norm is the natural S(Dp) - the hypothesis IS that norm equation, `S(Dp) + 2*c1p*c1m + (c1p*c2p + c1m*c2m) + 2*c2p*c2m = (c1p*c1p + c1m*c1m) + (c2p*c2p + c2m*c2m) + (c1p*c2m + c1m*c2p)` - and any dividend `(a1,a2) + (b1,b2)`, there are quotient and remainder with `alpha = beta*q + r` and `3*N(r) <= S(Dp)`, which is `3*N(r) <= N(beta)`. THE BOUND IS AT THE DIVISOR'S OWN NORM and the covering is called at the box side `S(Dp)` by citing `eisenstein_divmod_natural`, which does the five-branch covering and the coordinate work; this entry does not repeat it. WHAT THE NUMBER MEANS: 426 is this entry's own count given `eisenstein_divmod_natural` (773); `cite` costs one step in the counter, the 773 is spent separately, and this entry is cheap BECAUSE it stands on that one - it is not a cheaper proof of the natural case and must not be read as one. WHAT THE GENERAL CASE ADDS: the divisor's parts are not `S(Dp)` and `0` but the pairs `(c1p,c1m)` and `(c2p,c2m)`, so the dividend's parts are first factored through the divisor's (`signed_pair_product` at `(c1p + c2m)`, `(c1m + c2p)`, `c2m`, `c2p`), the remainder's norm is proved unchanged at that shift by `eisenstein_norm_at_shift`, and the bound is moved from the box side to the divisor by `eisenstein_norm_at_quotient`. THE FIVE PREMISES OF THAT LAST ENTRY are built here by hand - `qn + nr = pr`, `S(Dp) + nb = pb`, `qnorm + mn = ss`, the multiplicativity identity, and the bound the natural case already gives - and the arrow chain is peeled by ONE `elim`; `imp_elim` refuses the chain ('no hypothesis is an arrow into the goal') and `exact_law` refuses the entry ('the goal does not fix the binder nr'), because the witness it needs is not written in the goal. THE MATCHING NOTE lives on `eisenstein_norm_at_shift` and applies here throughout: matching is structural, not up to associativity or commutativity, so every rearrangement in this proof is written by hand as a `have` whose left side is the equation's own, closed by `subst` and `identity`, then `cancel_common_summand_right`.
+source: sharp division by a general element in Z[w]: for a divisor whose norm is the natural S(Dp) - the hypothesis IS that norm equation, `S(Dp) + 2*c1p*c1m + (c1p*c2p + c1m*c2m) + 2*c2p*c2m = (c1p*c1p + c1m*c1m) + (c2p*c2p + c2m*c2m) + (c1p*c2m + c1m*c2p)` - and any dividend `(a1,a2) + (b1,b2)`, there are quotient and remainder with `alpha = beta*q + r` and `3*N(r) <= S(Dp)`, which is `3*N(r) <= N(beta)`. THE BOUND IS AT THE DIVISOR'S OWN NORM and the covering is called at the box side `S(Dp)` by citing `eisenstein_divmod_natural`, which does the five-branch covering and the coordinate work; this entry does not repeat it. WHAT THE NUMBER MEANS: 426 is this entry's own count given `eisenstein_divmod_natural` (773); `cite` costs one step in the counter, the 773 is spent separately, and this entry is cheap BECAUSE it stands on that one - it is not a cheaper proof of the natural case and must not be read as one. WHAT THE GENERAL CASE ADDS: the divisor's parts are not `S(Dp)` and `0` but the pairs `(c1p,c1m)` and `(c2p,c2m)`, so the dividend's parts are first factored through the divisor's (`signed_pair_product` at `(c1p + c2m)`, `(c1m + c2p)`, `c2m`, `c2p`), the remainder's norm is proved unchanged at that shift by `eisenstein_norm_at_shift`, and the bound is moved from the box side to the divisor by `eisenstein_norm_at_quotient`. THE FIVE PREMISES OF THAT LAST ENTRY are built here by hand - `qn + nr = pr`, `S(Dp) + nb = pb`, `qnorm + mn = ss`, the multiplicativity identity, and the bound the natural case already gives - and the arrow chain is peeled by ONE `elim`; `imp_elim` refuses the chain ('no hypothesis is an arrow into the goal') and `exact_law` refuses the entry ('the goal does not fix the binder nr'), because the witness it needs is not written in the goal. THE MATCHING NOTE lives on `eisenstein_norm_at_shift` and applies here throughout: matching is structural, not up to associativity or commutativity, so every rearrangement in this proof is written by hand as a `have` whose left side is the equation's own, closed by `subst` and `identity`, then `cancel_common_summand_right`. READ THE CORRECTION THERE BEFORE COPYING THIS SHAPE: `identity` is the exception to that rule - it normalises both sides and rewrites with the frame's equations, so some of the `have`s in this proof would be one `identity` step today (measured 2026-12-19, six probes recorded on that entry). The steps here are as measured and are not rewritten.
 state: closed steps=426 aux_vars=9
 script 1
 goal: forall a1. forall a2. forall b1. forall b2. forall c1p. forall c1m. forall c2p. forall c2m. forall Dp. (S(Dp) + (2*c1p*c1m + (c1p*c2p + c1m*c2m)) + 2*c2p*c2m = (c1p*c1p + c1m*c1m) + (c2p*c2p + c2m*c2m) + (c1p*c2m + c1m*c2p)) -> exists Q1p. exists Q1m. exists Q2p. exists Q2m. exists R1p. exists R1m. exists R2p. exists R2m. exists qn. ((a1 + (((c1p*Q1m + c1m*Q1p) + c2p*Q2p) + c2m*Q2m) + R1m = a2 + (((c1p*Q1p + c1m*Q1m) + c2p*Q2m) + c2m*Q2p) + R1p) /\ ((b1 + (((((c1p*Q2m + c1m*Q2p) + c2p*Q1m) + c2m*Q1p) + c2p*Q2p) + c2m*Q2m) + R2m = b2 + (((((c1p*Q2p + c1m*Q2m) + c2p*Q1p) + c2m*Q1m) + c2p*Q2m) + c2m*Q2p) + R2p) /\ ((qn + (2*R1p*R1m + (R1p*R2p + R1m*R2m)) + 2*R2p*R2m = (R1p*R1p + R1m*R1m) + (R2p*R2p + R2m*R2m) + (R1p*R2m + R1m*R2p)) /\ (3*qn <= S(Dp) (witness w)))))
@@ -2112,6 +2112,84 @@ steps:
     subst qnS = qn0
     assumption
   elim
+
+=== eisenstein_norm_descent
+source: the remainder's norm is strictly below the divisor's - the step a division algorithm needs to stop. THE PREMISE IS THE BOUND `eisenstein_divmod` STATES, in the same shape it states it (`3*qn <= S(Dp) (witness w)`), and the conclusion is the descent as an equation with a witness (`S(qn) + t = S(Dp)`), so a caller that has the bound can spend this entry and a caller that wants the descent gets the equation. THE CASE SPLIT IS ON THE REMAINDER'S NORM AND IT IS NOT OPTIONAL: when `qn` is a successor the witness is `S(2*qn + w)` (the three copies of `qn` in `3*qn` leave room for the `S`), and when `qn` is zero the only witness left is the divisor's own predecessor `Dp`; a proof that tries one witness for both cases has nothing to write in the zero case. MEASURED SURFACE FACT, and it is why the premise is written as it is: `a <= b (witness k)` is `exists k. a + k = b`, so a `<=` hypothesis is an EXISTENTIAL and not an equation - `assumption` will not lift it to `a + k = b` and `elim` will not spend it against an equation goal ("no hypothesis reaches the goal ... the frame holds exists k. ..."), which is why this entry takes the bound as its premise and `obtain`s the witness inside, and why a caller should cite it rather than unpack a bound by hand. WHAT THIS DOES NOT SAY: it does not say the division algorithm terminates - it is one step of the descent, and the caller supplies the recursion and its measure.
+state: closed steps=25 aux_vars=4
+script 1
+goal: forall qn. forall Dp. ((3*qn <= S(Dp) (witness w)) -> exists t. (S(qn) + t = S(Dp)))
+steps:
+  intros
+  obtain w
+  cases qn
+  exists Dp
+  identity
+  intros
+  exists (S(2*qn + w))
+  have h1 : (S(S(qn)) + S(2*qn + w) = 3*S(qn) + w)
+    identity
+  have h2 : (3*S(qn) + w = S(Dp))
+    assumption
+  trans
+
+
+=== eisenstein_norm_one_is_unit
+source: an element of norm one is invertible, and the inverse is written down: the conjugate. THE STATEMENT IS THE MULTIPLICATION, not a claim about a quotient - `a1*b1 + (0 - a2*b2) = 1` and `a1*b2 + a2*b1 + (0 - a2*b2) = 0` are the two coordinates of `(a1 + a2*w)*(b1 + b2*w)` for `w*w = -1 - w`, and the hypothesis `a1*a1 + a2*(a2 - a1) = 1` is the norm of the element that is being inverted. THE INVERSE IS `(a1 - a2, -a2)` and it is a TERM, so no search and no case analysis is needed: the first coordinate collapses to the norm by `identity` and the second to zero. WHAT THIS DOES NOT SAY: it does not classify the units - it does not say that a unit is one of the six, only that norm one makes one. The classification is the converse direction and it needs the bound `|a1|, |a2| <= 1` out of the same equation, which is the positive-definiteness work `eisenstein_form_zero` does for one sign case.
+state: closed steps=16 aux_vars=2
+script 1
+goal: forall a1. forall a2. ((a1*a1 + a2*(a2 - a1) = 1) -> exists b1. exists b2. ((a1*b1 + (0 - a2*b2) = 1) /\ ((a1*b2 + a2*b1) + (0 - a2*b2) = 0)))
+steps:
+  intros
+  exists (a1 - a2)
+  exists (0 - a2)
+  and_intro
+  identity
+  identity
+
+
+=== eisenstein_divisor_of_parts
+source: a divisor of the two parts divides the sum - the step that carries a divisor through one Euclidean division. IF `d` DIVIDES `beta` AND `r`, AND `alpha = beta*q + r`, THEN `d` DIVIDES `alpha`, and the cofactor is written down: `u*q + v`. THE STATEMENT IS THE ROW THAT IS TRUE OF THE DIVISION IDENTITY ITSELF: it says nothing about gcds, nothing about which of `beta` and `r` is smaller, and nothing about a remainder - the caller supplies `alpha = beta*q + r` and the two divisibility hypotheses, and gets the cofactor. WHAT THE PROOF COSTS AND WHERE IT IS SPENT: `identity` normalises `d*(u*q + v)` to `d*q*u + d*v` and cannot see `d*u` inside that monomial, so the two substitutions are written as `subst (d*u) = beta` and `subst (d*v) = r` on a `have` whose sides are the same polynomial, and the chain is closed by two `trans`. That is the measured shape of the surface's rewriting: it rewrites a hypothesis whose left side is a SUBTERM of the goal, and it does not see one that only survives inside a normalised monomial. WHAT THIS DOES NOT SAY: it does not give the converse (a divisor of `alpha` and `beta` divides `r`), which needs the difference `alpha - beta*q` as a term and is a separate entry.
+state: closed steps=41 aux_vars=5
+script 1
+goal: forall d. forall beta. forall q. forall r. forall alpha. ((beta*q + r = alpha) -> ((exists u. d*u = beta) -> ((exists v. d*v = r) -> (exists w. d*w = alpha))))
+steps:
+  intros
+  obtain v
+  have hb : (exists u. d*u = beta)
+    assumption
+  obtain u
+  exists (u*q + v)
+  have h12 : (d*(u*q + v) = beta*q + r)
+    have h1 : (d*(u*q + v) = (d*u)*q + d*v)
+      identity
+    have h2 : ((d*u)*q + d*v = beta*q + r)
+      subst (d*u) = beta
+      subst (d*v) = r
+      identity
+    trans
+  have h3 : (beta*q + r = alpha)
+    assumption
+  trans
+
+=== eisenstein_divisor_of_parts_divides_remainder
+source: a divisor of the dividend and the divisor divides the remainder - the other half of the Euclidean step. IF `d` DIVIDES `alpha` AND `beta`, AND `alpha = beta*q + r`, THEN THE REMAINDER IS A MULTIPLE OF `d`, and the cofactor is written: `u - v*q`. THE CONCLUSION IS WRITTEN ADDITIVELY AND THAT IS NOT A WEAKENING OF THE STATEMENT, IT IS WHAT THE SURFACE CAN PROVE: `exists w. (d*w + beta*q = alpha)` says the remainder is `d*w` in the only form that avoids subtraction, and a caller holding the division equation cancels `beta*q` to read it as `d*w = r`. THE DIRECT FORM `exists w. d*w = r` WAS TRIED AND DOES NOT CLOSE, and the reason is measured: `rewrite` needs the hypothesis's side to be a sub-polynomial of the NORMALISED goal, and `d*v` inside `(d*v)*q` normalises to `d*q*v`, so `rewrite (d*v) = beta` refuses ('neither side of the normalised hypothesis `mul(d, v) = beta` is a sub-polynomial of the normalised goal'). WHAT WORKS INSTEAD: the goal is first written with the product distributed as `(d*u) - (d*v)*q + beta*q`, where `d*u` and `d*v` stand as written and both rewrites land, and the chain is closed by `trans`. WHAT THIS DOES NOT SAY: it says nothing about which of `beta` and `r` is smaller, and nothing about gcds.
+state: closed steps=55 aux_vars=5
+script 1
+goal: forall d. forall beta. forall q. forall r. forall alpha. ((beta*q + r = alpha) -> ((exists u. d*u = alpha) -> ((exists v. d*v = beta) -> (exists w. (d*w + beta*q = alpha)))))
+steps:
+  intros
+  obtain v
+  have ha : (exists u. d*u = alpha)
+    assumption
+  obtain u
+  exists (u - v*q)
+  have h1 : (d*(u - v*q) + beta*q = (d*u) - (d*v)*q + beta*q)
+    identity
+  have h2 : ((d*u) - (d*v)*q + beta*q = alpha)
+    rewrite (d*u) = alpha
+    rewrite (d*v) = beta
+    identity
+  trans
 
 === eisenstein_seven_splits
 source: 7 splits in Z[w]. It is 1 mod 3, and 7 = (3 + w)*(2 - w), where the two factors are conjugates: the conjugate of 3 + w is 3 + w*w, which is 2 - w because w*w = -1 - w. With that same rule the product's coordinates are the multiplication rule's, a*c - b*d and a*d + b*c - b*d, at (a, b) = (3, 1) and (c, d) = (2, -1): the first is 3*2 + 1*1, because -b*d is +1*1 when d is negative, and the second is -3*1 + 1*2 + 1*1, which vanishes because its two contributions are equal - that equality is the second conjunct, since a coordinate that vanishes has no numeral to be equal to. The third conjunct is the norm of the two factors, 3*3 - 3*1 + 1*1 and 2*2 + 2*1 + 1*1, and they are equal at 7, which is the split stated as a norm: 7 = N(3 + w) = (3 + w)*(2 - w). Every side here is a numeral, so each conjunct is an arithmetic identity and the entry is one constant fact rather than a family - what it is not is a rearrangement, because the coordinates and the norm are computed out from the rule rather than asserted. N(7) = 49 = 7*7 follows from the third conjunct and is not a fourth: 49 = 49 states nothing the equality of the two norms has not already said.

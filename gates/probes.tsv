@@ -545,3 +545,7 @@ binder_body_forall_repro_paren	goal	forall a. (exists x. (x = a /\ x = a))			bin
 binder_body_arrow_flat	goal	exists x. x = 0 -> x = 0			binder_body_arrow_paren	`->` does not end the body either: the arrow is inside the binder, the way it is inside a `forall`
 binder_body_arrow_paren	goal	exists x. (x = 0 -> x = 0)			binder_body_arrow_flat	the arrow case with the parenthesis written out, and it must read as the same proposition
 no_small_divisor	script	no_small_divisor	135	closed		nothing is at once at least two and at most one: the case that closes the least-divisor search at zero
+eisenstein_norm_descent	script	eisenstein_norm_descent	25	closed		the remainder's norm is strictly below the divisor's, from the bound eisenstein_divmod states, with the case split on the remainder's norm
+eisenstein_norm_one_is_unit	script	eisenstein_norm_one_is_unit	16	closed		an element of norm one is invertible and the inverse is its conjugate, written as the two coordinates of the product
+eisenstein_divisor_of_parts	script	eisenstein_divisor_of_parts	41	closed		a divisor of the two parts of alpha = beta*q + r divides alpha, with the cofactor u*q + v written down
+eisenstein_divisor_of_parts_divides_remainder	script	eisenstein_divisor_of_parts_divides_remainder	55	closed		a divisor of the dividend and the divisor divides the remainder, written additively as d*w + beta*q = alpha
