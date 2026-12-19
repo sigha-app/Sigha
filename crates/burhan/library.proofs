@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 401 entries.
+# 407 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -9071,3 +9071,99 @@ goal: forall a. lift(\x. x, quot(a)) = a
 steps:
   intros
   quot_lift_compute
+
+=== gf7_power_sum_one
+source: the seven elements of GF(7) raised to the first power and added come to zero in the field: `0 + 1 + 2 + 3 + 4 + 5 + 6` is 21, which is `3*7 + 0`, and the remainder 0 is under seven by the slack `S(0) + 6 = 7`. One `identity` carries it: the chain's partial sums are 1, 3, 6, 10, 15 and 21, and the normaliser reduces an addition by its first argument, so a chain that never passes its depth bound is computed in the one step. The statement is the lemma Chevalley-Warning counts with - the sum of `x^k` over the carrier vanishes unless `p-1` divides `k` - at `p = 7` and `k = 1`. WHAT THIS DOES NOT SAY: it is this exponent and not an exponent written as a variable, so it is one case of the residue table and not the table; and it says nothing about the five other exponents, each of which is its own entry because the surface has no summation and the sum has to be written out at each one.
+state: closed steps=5 aux_vars=0
+script 1
+goal: exists q. exists w. DivMod(0^1 + 1^1 + 2^1 + 3^1 + 4^1 + 5^1 + 6^1, 7, q, 0, w)
+steps:
+  exists 3
+  exists 6
+  and_intro
+  identity
+  identity
+
+=== gf7_power_sum_two
+source: the squares of the seven elements add to zero in GF(7): `0 + 1 + 4 + 9 + 16 + 25 + 36` is 91, which is `13*7 + 0`, with the same slack `S(0) + 6 = 7`. One `identity`, for the reason the first-power entry gives: the partial sums 1, 5, 14, 30, 55 and 91 stay under the normaliser's depth bound of 512, so the chain of powers is computed rather than refused. WHAT THIS DOES NOT SAY: it is the exponent two at the seven elements and not a law about `x^2`, and the sum is written out because the surface has no summation to write it with.
+state: closed steps=5 aux_vars=0
+script 1
+goal: exists q. exists w. DivMod(0^2 + 1^2 + 2^2 + 3^2 + 4^2 + 5^2 + 6^2, 7, q, 0, w)
+steps:
+  exists 13
+  exists 6
+  and_intro
+  identity
+  identity
+
+=== gf7_power_sum_three
+source: the cubes of the seven elements add to zero in GF(7): `0 + 1 + 8 + 27 + 64 + 125 + 216` is 441, which is `63*7 + 0`, with the slack `S(0) + 6 = 7`. One `identity`, and it is the last of the six exponents that closes in that one step: the partial sums are 1, 9, 36, 100, 225 and 441, every one of them under the normaliser's depth bound of 512. WHAT THIS DOES NOT SAY: it is the exponent three and not a law about `x^3`, and it says nothing about the exponent four, which is the first whose chain passes the bound and whose entry records how it pays for that.
+state: closed steps=5 aux_vars=0
+script 1
+goal: exists q. exists w. DivMod(0^3 + 1^3 + 2^3 + 3^3 + 4^3 + 5^3 + 6^3, 7, q, 0, w)
+steps:
+  exists 63
+  exists 6
+  and_intro
+  identity
+  identity
+
+=== gf7_power_sum_four
+source: the fourth powers of the seven elements add to zero in GF(7): `0 + 1 + 16 + 81 + 256 + 625 + 1296` is 2275, which is `325*7 + 0`, with the slack `S(0) + 6 = 7`. The partial sums are 1, 17, 98, 354, 979 and 2275, and the step from 354 is where the normaliser's depth bound of 512 is passed: it reduces `add` by its first argument, so a term that still carries `5^4` or `6^4` as a power would be unfolded once per unit of the partial sum in front of it and refused at 512. The proof states `5^4 = 625` and `6^4 = 1296` and substitutes them - `subst` spends every occurrence at once - and what is left is a sum of numerals that one `identity` computes. WHAT THIS DOES NOT SAY: it is the exponent four and not a law about `x^4`, and the two substitutions are a price the normaliser charges rather than a step in the mathematics - the numerals they carry are what `identity` would have computed if the depth bound were not there.
+state: closed steps=15 aux_vars=0
+script 1
+goal: exists q. exists w. DivMod(0^4 + 1^4 + 2^4 + 3^4 + 4^4 + 5^4 + 6^4, 7, q, 0, w)
+steps:
+  exists 325
+  exists 6
+  and_intro
+  have h5 : (5^4 = 625)
+    identity
+  have h6 : (6^4 = 1296)
+    identity
+  subst 5^4 = 625
+  subst 6^4 = 1296
+  identity
+  identity
+
+=== gf7_power_sum_five
+source: the fifth powers of the seven elements add to zero in GF(7): `0 + 1 + 32 + 243 + 1024 + 3125 + 7776` is 12201, which is `1743*7 + 0`, with the slack `S(0) + 6 = 7`. The partial sums are 1, 33, 276, 1300, 4425 and 12201, so the same depth bound the fourth-power entry meets is passed one step earlier: `4^5 = 1024`, `5^5 = 3125` and `6^5 = 7776` are stated and substituted before the sum is computed, and the rest is one `identity`. WHAT THIS DOES NOT SAY: it is the exponent five and not a law about `x^5`, and nothing here says why the sum vanishes beyond the numerals - the reason is the arithmetic of this carrier and not a structure theorem about the exponent.
+state: closed steps=20 aux_vars=0
+script 1
+goal: exists q. exists w. DivMod(0^5 + 1^5 + 2^5 + 3^5 + 4^5 + 5^5 + 6^5, 7, q, 0, w)
+steps:
+  exists 1743
+  exists 6
+  and_intro
+  have h4 : (4^5 = 1024)
+    identity
+  have h5 : (5^5 = 3125)
+    identity
+  have h6 : (6^5 = 7776)
+    identity
+  subst 4^5 = 1024
+  subst 5^5 = 3125
+  subst 6^5 = 7776
+  identity
+  identity
+
+=== gf7_power_sum_six
+source: the sixth powers of the seven elements add to six in GF(7), which is minus one: `0 + 1 + 64 + 729 + 4096 + 15625 + 46656` is 67171, which is `9595*7 + 6`, and the remainder 6 is under seven with the slack `S(6) + 0 = 7`. It is the case of the lemma where the exponent is a multiple of `p-1`, and 6 is the field's -1, so the sum that vanishes at every other exponent is -1 here. The partial sums are 1, 65, 794, 4890, 20515 and 67171; `4^6 = 4096`, `5^6 = 15625` and `6^6 = 46656` are stated and substituted for the reason the fourth- and fifth-power entries give, and the goal left is a sum of numerals that one `identity` computes. WHAT THIS DOES NOT SAY: it is the exponent six and not `x^6 = 1` for every non-zero element - that law is what the general multiple of six would need, and it is not stated here - and it says nothing about `k = 6m`, which needs an induction on `m` this entry does not carry.
+state: closed steps=20 aux_vars=0
+script 1
+goal: exists q. exists w. DivMod(0^6 + 1^6 + 2^6 + 3^6 + 4^6 + 5^6 + 6^6, 7, q, 6, w)
+steps:
+  exists 9595
+  exists 0
+  and_intro
+  have h4 : (4^6 = 4096)
+    identity
+  have h5 : (5^6 = 15625)
+    identity
+  have h6 : (6^6 = 46656)
+    identity
+  subst 4^6 = 4096
+  subst 5^6 = 15625
+  subst 6^6 = 46656
+  identity
+  identity
