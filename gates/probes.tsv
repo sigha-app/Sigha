@@ -261,3 +261,6 @@ le_parallelogram_lower	script	le_parallelogram_lower	6	closed		the parallelogram
 parallelogram_no_premise	refused	script 1\ngoal: forall a. forall b. forall N. (3*(a*a + b*b) <= N*N + 3*(a*b) (witness k))\nsteps:\n  intros\n  cite 20_le_self_add\n  all_elim a\n  all_elim b\n  imp_elim	5	no hypothesis is an arrow into the goal		the norm bound without a modulus must be refused
 norm_shear_product	script	norm_shear_product	3	closed		the determinant of two shears, with the q1*q2 cancelled
 cancel_common_summand_right	script	cancel_common_summand_right	38	closed		the cancellation 171 does from the left, reached from the right
+clifford_sixty_degree_relation	script	clifford_sixty_degree_relation	3	closed		the 60-degree relation J*J + 1 = J, not the orthogonal one
+clifford_sixty_degree_cube	script	clifford_sixty_degree_cube	3	closed		J cubed plus one is zero, with minus one as a numeral on one side
+normz_plus_basis	script	normz_plus_basis	45	closed		the NormZ relation consumed as a polynomial in the plus basis
