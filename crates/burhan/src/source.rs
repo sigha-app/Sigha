@@ -212,7 +212,7 @@ pub enum Tactic {
     /// made one, so `8 = 9 -> False` could be stated and not closed. The sides are
     /// reduced before the heads are read, because `2 ^ 0 = 2` is not two
     /// constructor terms until `2 ^ 0` is one.
-    NoConfusion,
+    NoConfusion(Option<crate::kernel::Prop>),
     /// `trans`: close an equation goal by chaining two hypotheses, in either
     /// orientation.
     ///
@@ -489,7 +489,7 @@ pub enum Tactic {
     /// result back in the frame, so `no_confusion` reads it as the constructor
     /// clash it is. It changes no existing word, and an entry that does not use it
     /// measures exactly as before.
-    ReduceHyp,
+    ReduceHyp(Option<crate::kernel::Prop>),
     /// `induction`: a universal goal is proved by strong induction on its variable.
     ///
     /// The word builds the step the rule wants - `all n. (all m. m < n -> p[m]) -> p`
@@ -766,7 +766,10 @@ fn encode_tactic(tactic: &Tactic) -> String {
         },
         Tactic::AndIntro => "and_intro".into(),
         Tactic::OrElim => "or_elim".into(),
-        Tactic::NoConfusion => "no_confusion".into(),
+        Tactic::NoConfusion(statement) => match statement {
+            None => "no_confusion".into(),
+            Some(statement) => format!("no_confusion {}", crate::show::show(statement)),
+        },
         Tactic::Trans => "trans".into(),
         Tactic::Carry(statement) => match statement {
             None => "carry".into(),
@@ -775,7 +778,10 @@ fn encode_tactic(tactic: &Tactic) -> String {
         Tactic::Cases => "cases".into(),
         Tactic::CasesOn(name) => format!("cases {name}"),
         Tactic::SplitOn(name) => format!("split {name}"),
-        Tactic::ReduceHyp => "reduce".into(),
+        Tactic::ReduceHyp(statement) => match statement {
+            None => "reduce".into(),
+            Some(statement) => format!("reduce {}", crate::show::show(statement)),
+        },
         Tactic::Induction => "induction".into(),
     }
 }
@@ -1471,7 +1477,7 @@ fn parse_tactics(c: &mut Cursor<'_>) -> Result<Vec<Tactic>, Diagnostic> {
                 let steps = parse_tactics(&mut Cursor::new(&body))?;
                 tactics.push(Tactic::Have { name, statement, steps });
             }
-            "no_confusion" => tactics.push(Tactic::NoConfusion),
+            "no_confusion" => tactics.push(Tactic::NoConfusion(statement_here(c)?)),
             "trans" => tactics.push(Tactic::Trans),
             "rewrite" => {
                 // `rewrite <a> = <b>` names the equation; a bare `rewrite` reads the
@@ -1553,28 +1559,8 @@ fn parse_tactics(c: &mut Cursor<'_>) -> Result<Vec<Tactic>, Diagnostic> {
             }
             "and_intro" => tactics.push(Tactic::AndIntro),
             "or_elim" => tactics.push(Tactic::OrElim),
-            "carry" => {
-                // The rest of the line, read by the goal reader a script's own
-                // `goal:` line goes through, so a step states exactly what a script
-                // can state. Empty is the step without a statement, which is the form
-                // every script written so far uses. Not `skip_space`: that crosses a
-                // newline, and the next line is the next step.
-                let line_end =
-                    c.text[c.pos..].find('\n').map(|i| c.pos + i).unwrap_or(c.text.len());
-                let text = c.text[c.pos..line_end].trim().to_string();
-                let statement = if text.is_empty() {
-                    None
-                } else {
-                    let statement =
-                        crate::script::parse_goal(&text).map_err(|e| c.error(&format!("{e}")))?;
-                    while c.pos < line_end {
-                        c.advance();
-                    }
-                    Some(statement)
-                };
-                tactics.push(Tactic::Carry(statement));
-            }
-            "reduce" => tactics.push(Tactic::ReduceHyp),
+            "carry" => tactics.push(Tactic::Carry(statement_here(c)?)),
+            "reduce" => tactics.push(Tactic::ReduceHyp(statement_here(c)?)),
             "split" => {
                 // `split <var>`: the constructor split at the constructors. The
                 // variable is written down because the word needs one.
@@ -1744,6 +1730,28 @@ mod tests {
             other => panic!("{other:?}"),
         }
         assert_eq!(step("carry"), Some(Tactic::Carry(None)));
+    }
+
+
+    /// `reduce` reached only the last hypothesis and `no_confusion` tried every
+    /// equation in the frame; the first is the one that blocks a proof whose branch
+    /// left a hypothesis behind, and naming the equation is how a step says which
+    /// one it is about.
+    #[test]
+    fn the_equation_steps_can_name_the_equation_they_read() {
+        let step = |word: &str| {
+            crate::script::parse_text(&format!(
+                "script 1\ngoal: forall k. (2 + k = 0) -> False\nsteps:\n  intros\n  {word}\n"
+            ))
+            .expect("the script parses")
+            .steps
+            .last()
+            .cloned()
+        };
+        assert!(matches!(step("reduce (2 + k = 0)"), Some(Tactic::ReduceHyp(Some(_)))));
+        assert_eq!(step("reduce"), Some(Tactic::ReduceHyp(None)));
+        assert!(matches!(step("no_confusion (2 + k = 0)"), Some(Tactic::NoConfusion(Some(_)))));
+        assert_eq!(step("no_confusion"), Some(Tactic::NoConfusion(None)));
     }
 
     /// `cite <name>` reads a library name and writes it back, and the name may start

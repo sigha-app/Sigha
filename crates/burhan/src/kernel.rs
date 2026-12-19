@@ -4071,7 +4071,19 @@ fn run_steps<'e>(
                 };
                 closed = Some(theorem);
             }
-            T::NoConfusion => {
+            T::NoConfusion(statement) => {
+                // The equation the step reads, if the script named one. Without a
+                // statement every equation is tried newest first, which is what the
+                // step always did; with one, only that equation is read, so a branch
+                // that left a hypothesis in front of it can still reach the clash it
+                // is about.
+                let only: Option<Prop> = match statement {
+                    Some(written) => Some(
+                        env.expand(written)
+                            .map_err(|e| format!("step {number} (`no_confusion`): {e:?}"))?,
+                    ),
+                    None => None,
+                };
                 // The step that makes a `False`. Every hypothesis that is an
                 // equation is tried, newest first, and the two sides are reduced
                 // before the constructor heads are read: `2 ^ 0 = 2` becomes
@@ -4079,6 +4091,11 @@ fn run_steps<'e>(
                 // is a defined function against a numeral, which it refuses.
                 let mut made: Option<Thm> = None;
                 for h in hyps.iter().rev() {
+                    if let Some(only) = &only {
+                        if h != only {
+                            continue;
+                        }
+                    }
                     let Prop::Eq(a, b) = h else { continue };
                     let Ok(assumed) = assume(env, h) else { continue };
                     // The rule concludes `False` when the two heads are different
@@ -4123,6 +4140,11 @@ fn run_steps<'e>(
                 let mut derived_but_unusable: Option<Prop> = None;
                 if made.is_none() {
                     for h in hyps.iter().rev() {
+                        if let Some(only) = &only {
+                            if h != only {
+                                continue;
+                            }
+                        }
                         let Prop::Eq(a, b) = h else { continue };
                         let Ok(assumed) = assume(env, h) else { continue };
                         let (Ok((na, _)), Ok((nb, _))) = (env.normal(a), env.normal(b)) else {
@@ -4179,9 +4201,24 @@ fn run_steps<'e>(
                         ),
                         None => String::new(),
                     };
+                    // A statement written on the step says which equation to read, so
+                    // a refusal that does not name it would be reporting on the wrong
+                    // question: the equation may not be in the frame at all.
+                    let named = match &only {
+                        Some(only) => format!(
+                            " (the step named `{}`, and {})",
+                            crate::show::show(only),
+                            if hyps.iter().any(|h| h == only) {
+                                "it is in the frame and is not a clash"
+                            } else {
+                                "no hypothesis is that equation"
+                            }
+                        ),
+                        None => String::new(),
+                    };
                     return Err(format!(
                         "step {number} (`no_confusion`): no hypothesis is an equation between \
-                         two different constructors: {goal:?}{extra}"
+                         two different constructors: {goal:?}{extra}{named}"
                     ));
                 }
             }
@@ -4901,13 +4938,42 @@ fn run_steps<'e>(
                     }
                 }
             }
-            T::ReduceHyp => {
+            T::ReduceHyp(statement) => {
                 // The last equation, in constructor form, in place. The frame
                 // keeps the reduced statement and the builder converts it back:
                 // `a = b` is `a' = b'` because `identity` decides `a = a'` and
                 // `b = b'`, so the branch's proof of the goal under `a' = b'` is
                 // the proof under `a = b` with one `trans` in front of it.
-                let Some(h) = hyps.last().cloned() else {
+                //
+                // Written with a statement, the equation reduced is that one: a
+                // branch that left a hypothesis behind must not have to be the last
+                // one for the step to reach it.
+                let chosen: Option<usize> = match statement {
+                    None => hyps.len().checked_sub(1),
+                    Some(written) => {
+                        let wanted = env
+                            .expand(written)
+                            .map_err(|e| format!("step {number} (`reduce`): {e:?}"))?;
+                        hyps.iter().rposition(|h| *h == wanted || h == written)
+                    }
+                };
+                let Some(at) = chosen else {
+                    if let Some(written) = statement {
+                        let wanted = env
+                            .expand(written)
+                            .map_err(|e| format!("step {number} (`reduce`): {e:?}"))?;
+                        let shown: Vec<String> = hyps.iter().map(crate::show::show).collect();
+                        return Err(format!(
+                            "step {number} (`reduce`): no hypothesis is {}; the frame holds {}",
+                            crate::show::show(&wanted),
+                            if shown.is_empty() { "nothing".to_string() } else { shown.join(", ") }
+                        ));
+                    }
+                    return Err(format!(
+                        "step {number} (`reduce`): there is no hypothesis to reduce"
+                    ));
+                };
+                let Some(h) = hyps.get(at).cloned() else {
                     return Err(format!(
                         "step {number} (`reduce`): there is no hypothesis to reduce"
                     ));
@@ -4936,7 +5002,7 @@ fn run_steps<'e>(
                         "step {number} (`reduce`): the last hypothesis is already in constructor form: {h:?}"
                     ));
                 }
-                hyps.pop();
+                hyps.remove(at);
                 hyps.push(reduced.clone());
                 let original = h.clone();
                 builds.push(Box::new(move |t| {
