@@ -2134,14 +2134,16 @@ steps:
 
 
 === eisenstein_norm_one_is_unit
-source: an element of norm one is invertible, and the inverse is written down: the conjugate. THE STATEMENT IS THE MULTIPLICATION, not a claim about a quotient - `a1*b1 + (0 - a2*b2) = 1` and `a1*b2 + a2*b1 + (0 - a2*b2) = 0` are the two coordinates of `(a1 + a2*w)*(b1 + b2*w)` for `w*w = -1 - w`, and the hypothesis `a1*a1 + a2*(a2 - a1) = 1` is the norm of the element that is being inverted. THE INVERSE IS `(a1 - a2, -a2)` and it is a TERM, so no search and no case analysis is needed: the first coordinate collapses to the norm by `identity` and the second to zero. WHAT THIS DOES NOT SAY: it does not classify the units - it does not say that a unit is one of the six, only that norm one makes one. The classification is the converse direction and it needs the bound `|a1|, |a2| <= 1` out of the same equation, which is the positive-definiteness work `eisenstein_form_zero` does for one sign case.
-state: closed steps=16 aux_vars=2
+source: an element of norm one is invertible, and the inverse is written down: the conjugate. THE STATEMENT IS THE MULTIPLICATION, WRITTEN IN SIGNED PAIRS: the element is `a1 + a2*w` with `w*w = -1 - w`, the inverse is `(a1 - a2) - a2*w`, and the two equations are its real and `w` coordinates read through `b = bp - bm`, so every one of the four witnesses is a natural number. THE EARLIER STATEMENT WAS THE SAME TWO EQUATIONS OVER THE PLAIN COORDINATES `b1, b2`, AND IT WAS FALSE: at `a1 = 0, a2 = 1` it asks for a natural `b2` with `0 - b2 = 1`, which no natural satisfies, and the only term that answers it is `0 - a2`, a witness with a minus sign in it. THE INVERSE IS `(b1p, b1m, b2p, b2m) = (a1, a2, 0, a2)`, all four read off the hypotheses: the first coordinate collapses to the norm and the second is the same two products on both sides. WHAT THIS DOES NOT SAY: it does not classify the units - it does not say that a unit is one of the six, only that norm one makes one. The classification is the converse direction and it needs the bound `|a1|, |a2| <= 1` out of the same equation, which is the positive-definiteness work `eisenstein_form_zero` does for one sign case.
+state: closed steps=18 aux_vars=2
 script 1
-goal: forall a1. forall a2. ((a1*a1 + a2*(a2 - a1) = 1) -> exists b1. exists b2. ((a1*b1 + (0 - a2*b2) = 1) /\ ((a1*b2 + a2*b1) + (0 - a2*b2) = 0)))
+goal: forall a1. forall a2. ((a1*a1 + a2*(a2 - a1) = 1) -> exists b1p. exists b1m. exists b2p. exists b2m. ((a1*b1p + a2*b2m = 1 + a1*b1m + a2*b2p) /\ (a1*b2p + a2*b1p + a2*b2m = a1*b2m + a2*b1m + a2*b2p)))
 steps:
   intros
-  exists (a1 - a2)
-  exists (0 - a2)
+  exists a1
+  exists a2
+  exists 0
+  exists a2
   and_intro
   identity
   identity
