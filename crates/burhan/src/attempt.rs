@@ -349,3 +349,27 @@ fn closed(goal: &Goal, thm: Thm, by: &'static str, paths: Vec<Vec<Side>>) -> Att
     // about: the theorem is the proof, and `closes` is the whole check.
     Attempt::Proved { thm, paths }
 }
+
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The goal that ended a run rather than answering it.
+    ///
+    /// `exists k. 19683 + k = 279841` is one polynomial, and the witness is solved
+    /// out of it in a single step - but getting there unfolds `add` on 19683 one
+    /// successor at a time, which is 19683 frames, and the process aborted on the
+    /// stack. The layer answers with a goal it did not close now, which is a fact
+    /// about the search, and the caller reads it instead of losing the run.
+    #[test]
+    fn a_goal_whose_unfolding_is_too_deep_stops_instead_of_aborting() {
+        let prop =
+            crate::script::parse_goal("exists k. 19683 + k = 279841").expect("the goal parses");
+        match attempt(Goal::new(prop)) {
+            Ok(Attempt::Stopped { .. }) => {}
+            other => panic!("expected a stopped attempt, got {other:?}"),
+        }
+    }
+}

@@ -363,11 +363,40 @@ const FUEL: usize = 200_000;
 struct Memo {
     heads: Vec<(Term, Term)>,
     normals: std::collections::HashMap<Term, Term>,
+    /// How deep the normaliser is inside the term it is reducing right now.
+    ///
+    /// `FUEL` bounds the reductions and says nothing about the stack: a definition
+    /// that unfolds one step per unit of its argument - `add` on a numeral, which
+    /// has no literal fast path once the other argument is a variable - recurses as
+    /// deep as the numeral is large. `exists k. 19683 + k = 279841` aborted the
+    /// process on an 8 MB stack before this counter existed: a stack overflow kills
+    /// the run instead of refusing a goal, which is the one failure a checker may not
+    /// have. The deepest reduction in the library is 218, so the bound below is
+    /// above every proof the tree carries and below what the stack can hold.
+    depth: usize,
+    /// The same count for `whnf`, which is where the unfolding actually recurses: a
+    /// clause body is reduced before it is returned, so `add` on a numeral of n goes
+    /// n frames deep without ever returning to `nf`, and a bound in `nf` alone never
+    /// sees it. Measured on the same 245 entries.
+    head_depth: usize,
 }
+
+/// How deep the normaliser may go before it refuses.
+///
+/// Measured, not chosen: every one of the 245 library entries was run through the
+/// normaliser with the depth counted, and the deepest is 218 (`xs_append_nil`, a
+/// two-binder append). 512 is that with room to grow and still inside an 8 MB
+/// stack in a debug build, where a frame costs about four kilobytes.
+const DEPTH_FUEL: usize = 512;
 
 impl Memo {
     fn new() -> Memo {
-        Memo { heads: Vec::new(), normals: std::collections::HashMap::new() }
+        Memo {
+            heads: Vec::new(),
+            normals: std::collections::HashMap::new(),
+            depth: 0,
+            head_depth: 0,
+        }
     }
 
     fn get(&self, t: &Term) -> Option<Term> {
@@ -491,6 +520,19 @@ impl Env {
     /// like any other step: `FUEL` is the only thing that bounds a definition that
     /// does not terminate, and a free hit would take that bound away.
     fn whnf(&self, t: &Term, red: &mut usize, memo: &mut Memo) -> Result<Term, Error> {
+        if memo.head_depth >= DEPTH_FUEL {
+            return Err(Error::Refused(format!(
+                "identity: the head reduction nests deeper than {DEPTH_FUEL} steps, so this is \
+                 refused rather than run until the stack gives out"
+            )));
+        }
+        memo.head_depth += 1;
+        let out = self.whnf_inner(t, red, memo);
+        memo.head_depth -= 1;
+        out
+    }
+
+    fn whnf_inner(&self, t: &Term, red: &mut usize, memo: &mut Memo) -> Result<Term, Error> {
         // The table is for the expensive case and not for the leaves: a numeral or a
         // name is already a value, and charging a hit on one would make the budget
         // count lookups instead of reductions - measured, that alone took the
@@ -660,6 +702,19 @@ impl Env {
 
     /// Full normal form, with numerals folded: `succ (succ 3)` is `5`.
     fn nf(&self, t: &Term, red: &mut usize, memo: &mut Memo) -> Result<Term, Error> {
+        if memo.depth >= DEPTH_FUEL {
+            return Err(Error::Refused(format!(
+                "identity: the term nests deeper than {DEPTH_FUEL} reductions, so this is refused \
+                 rather than run until the stack gives out"
+            )));
+        }
+        memo.depth += 1;
+        let out = self.nf_inner(t, red, memo);
+        memo.depth -= 1;
+        out
+    }
+
+    fn nf_inner(&self, t: &Term, red: &mut usize, memo: &mut Memo) -> Result<Term, Error> {
         let cached = !matches!(t, Term::Lit(_) | Term::Name(_) | Term::Var(_) | Term::Succ(_));
         if cached {
             if let Some(v) = memo.normal_get(t) {
@@ -1913,6 +1968,38 @@ mod tests {
                 },
             ],
         }
+    }
+
+    /// A numeral past the depth bound is refused, and the process survives it.
+    ///
+    /// `add` on a numeral with a variable beside it has no literal fast path, so the
+    /// normaliser unfolds it one successor at a time and goes as deep as the numeral
+    /// is large. Five thousand frames is past `DEPTH_FUEL` and past the stack, so
+    /// before the bound existed this test would not have failed: it would have
+    /// aborted the run, which no test can report.
+    #[test]
+    fn a_numeral_past_the_depth_bound_is_refused_rather_than_run_out_of_stack() {
+        let env = env();
+        let deep = Term::add(Term::lit(5_000), Term::var("k"));
+        match env.normal(&deep) {
+            Err(Error::Refused(message)) => {
+                assert!(
+                    message.contains("nests deeper than"),
+                    "the refusal names the bound: {message}"
+                );
+            }
+            other => panic!("expected a refusal, got {other:?}"),
+        }
+    }
+
+    /// And a numeral under the bound still reduces, so the bound is a ceiling and not
+    /// a wall: `add` at a hundred is a hundred unfoldings, which the stack holds.
+    #[test]
+    fn a_numeral_under_the_depth_bound_still_reduces() {
+        let env = env();
+        let shallow = Term::add(Term::lit(100), Term::var("k"));
+        let (normal, _) = env.normal(&shallow).expect("a hundred unfoldings fit");
+        assert_ne!(normal, shallow, "the call was reduced, not left stuck");
     }
 
     // `add_zero_closes_on_the_nineteen_rules` lived here. The law is a row in
