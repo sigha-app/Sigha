@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 261 entries.
+# 263 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -4693,3 +4693,32 @@ steps:
     all_elim d
     imp_elim
   imp_elim
+
+=== bigo_n_quadratic
+source: O as this surface can write it: `exists C. forall n. exists k. f(n) + k = C*g(n)`, which is `exists C. forall n. f(n) <= C*g(n)` and NOT two binders - `<=` is the existential `exists k. a + k = b`, so the order relation costs the third one. The instance: n is O(n*n) at C = 1. THE PROOF IS A CONSTRUCTOR SPLIT, NOT A SEARCH: the witness is `0` at `0` and `n*n + n` at `S(n)`, so `split n` is the whole case analysis and `identity` closes both branches. WHAT THIS DOES NOT SAY: nothing general - the surface has no function variable, so O itself is a scheme and this entry is one instance of it - and it says nothing about a C other than 1 or about a rate faster than quadratic.
+state: closed steps=12 aux_vars=4
+script 1
+goal: exists C. forall n. exists k. n + k = C*(n*n)
+steps:
+  exists 1
+  intros
+  split n
+  exists 0
+  identity
+  exists (n*n + n)
+  identity
+
+=== littleo_n_quadratic
+source: o as this surface can write it: `forall k. exists N. forall n. (N <= n) -> (k*f(n) <= g(n))`. THREE BINDERS ALTERNATING, AND THERE IS NO SHORTER SPELLING: `<=` is the existential `exists k. a + k = b` on both sides, so the written statement is `forall k. exists N. forall n. (exists j. N + j = n) -> (exists m. k*n + m = n*n)`. The instance: n is o(n*n), the threshold is N = k, and the witness is n*j where j is the distance `N + j = n` hands back - so the proof is `obtain j`, one witness, and `subst`. THE HAZARD THIS ENTRY AVOIDS: the `<=` spelling's binder is `k` whatever name is written after `witness`, so `(witness j)` under a `forall k` captures the outer variable and the kernel refuses the step that would then need a term under a binder - measured, and it is why both bounds here are explicit existentials and the constant keeps its own letter. WHAT THIS DOES NOT SAY: nothing general (no function variable, so o is a scheme and this is one instance), nothing about a threshold below k, and nothing about rates other than quadratic.
+state: closed steps=15 aux_vars=2
+script 1
+goal: forall k. exists N. forall n. (exists j. N + j = n) -> (exists m. k*n + m = n*n)
+steps:
+  intros
+  exists k
+  intros
+  obtain j
+  exists (n*j)
+  symmetry
+  subst
+  identity
