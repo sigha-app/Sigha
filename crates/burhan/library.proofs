@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 305 entries.
+# 352 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -5565,4 +5565,525 @@ script 1
 goal: forall a. forall b. forall c. forall d. (a*a + b*b)*(c*c + d*d) = (a*c - b*d)*(a*c - b*d) + (a*d + b*c)*(a*d + b*c)
 steps:
   intros
+  identity
+
+=== q_pos_eq_refl
+source: A POSITIVE RATIONAL IS A PAIR OF NATURALS, (numerator, denominator), and equality is the cross product a*d = c*b. No division appears anywhere and no denominator is assumed nonzero: reflexivity does not need it. This is the base of the family; the entries after it are the relation's three laws and the two operations' well-definedness, and no `gcd` appears in any of them.
+state: closed steps=3 aux_vars=2
+script 1
+goal: forall a. forall b. a*b = a*b
+steps:
+  intros
+  identity
+
+=== q_pos_eq_symm
+source: Cross-multiplied equality is symmetric. `symmetry` reverses the goal and the hypothesis closes it, so the step is the kernel's `sym` and the equation is not rewritten at all.
+state: closed steps=11 aux_vars=4
+script 1
+goal: forall a. forall b. forall c. forall d. (a*d = c*b) -> (c*b = a*d)
+steps:
+  intros
+  symmetry
+  assumption
+
+=== q_pos_eq_trans
+source: Cross-multiplied equality is transitive, and this is the one entry of the family that needs a denominator nonzero. From `a*d = c*b` and `c*f = e*d` multiply the first by `f` and the second by `b`: both sides meet at `(c*f)*b`, so `d*(a*f) = d*(e*b)`, and `eq_of_mul_eq_mul_left` cancels `d` because it is a successor. WITHOUT THE PREMISE THE STATEMENT IS FALSE, and `q_pos_eq_trans_needs_nonzero` is the refutation at `d = 0`. THE `have tail` IS NOT DECORATION: `imp_elim` refuses to chain an arrow into an arrow and says so, so the tail arrow is built as a `have` and spent once. THE COST IS FRAME PLUMBING AND NOT ALGEBRA, measured: the census of the 87 is `imp_intro=15, assume=15, imp_elim=14` for the eight `have`s against `subst_eq=17` for the two rewrites, `identity=12`, `cite=1` and `all_elim=3`. The chain alone, with the premise and the citation removed, is `q_pos_eq_trans_multiplied`'s 37 plus the two identities and the two `trans` joins, and it measures 61 - so the cancellation and its tail arrow cost the other 26, and there is no route under 60 for the plain statement.
+state: closed steps=87 aux_vars=6
+script 1
+goal: forall a. forall b. forall c. forall d. forall e. forall f. ((exists k. d = S(k)) -> ((a*d = c*b) -> ((c*f = e*d) -> (a*f = e*b))))
+steps:
+  intros
+  have i1 : (d*(a*f) = (a*d)*f)
+    identity
+  have i2 : ((a*d)*f = (c*f)*b)
+    rewrite a*d = c*b
+    identity
+  have i3 : ((c*f)*b = (e*d)*b)
+    rewrite c*f = e*d
+    identity
+  have i4 : ((e*d)*b = d*(e*b))
+    identity
+  have m1 : (d*(a*f) = (c*f)*b)
+    trans
+  have m2 : (d*(a*f) = (e*d)*b)
+    trans
+  have key : (d*(a*f) = d*(e*b))
+    trans
+  have tail : ((d*(a*f) = d*(e*b)) -> (a*f = e*b))
+    cite eq_of_mul_eq_mul_left
+    all_elim d
+    all_elim (a*f)
+    all_elim (e*b)
+    imp_elim
+  imp_elim
+
+=== q_pos_eq_trans_multiplied
+source: Transitivity with the conclusion multiplied by the middle denominator, and NO premise: `a*f = e*b` times `c*d` is `(c*f)*(a*d) = (c*b)*(e*d)`, which is a polynomial consequence of the two hypotheses and needs no cancellation. This is the hypothesis-free form of the law, and it is the whole of what the cross product can say without a nonzero denominator: the plain conclusion is false at `d = 0`, and `q_pos_eq_trans_needs_nonzero` is that measurement.
+state: closed steps=37 aux_vars=6
+script 1
+goal: forall a. forall b. forall c. forall d. forall e. forall f. (a*d = c*b) -> (c*f = e*d) -> ((c*f)*(a*d) = (c*b)*(e*d))
+steps:
+  intros
+  rewrite a*d = c*b
+  rewrite c*f = e*d
+  identity
+
+=== q_pos_eq_trans_needs_nonzero
+source: The premise `q_pos_eq_trans` carries is not decoration: without it the law is false, and this is the instance. At `d = 0`, `a = 1`, `b = 1`, `c = 0`, `e = 0`, `f = 1` both hypotheses hold - `1*0 = 0*1` and `0*1 = 0*0` - and the conclusion `1*1 = 0*1` is false. The three conjuncts are the two premises and the negation of the conclusion, so the entry is the refutation and not a remark about one.
+state: closed steps=14 aux_vars=0
+script 1
+goal: ((1*0 = 0*1) /\ (0*1 = 0*0)) /\ ((1*1 = 0*1) -> False)
+steps:
+  and_intro
+  and_intro
+  identity
+  identity
+  intros
+  norm
+  no_confusion
+
+=== q_pos_add_well_defined
+source: Addition on positive rationals is (a*d + c*b, b*d), and it respects the cross-multiplied equality. THE SPELLING IS THE STEP: `rewrite` reaches a hypothesis only where its side is a subterm of the goal, so the goal writes the two products the hypotheses are about - `(a*bp)*(d*dp)` and `(c*dp)*(b*bp)` - instead of the expanded product of the two sums. Both spellings are one polynomial, so the statement is the sum's equality and not a weakening of it: `q_pos_add_spelling` proves the two spellings are the same equation. No denominator is assumed nonzero.
+state: closed steps=39 aux_vars=8
+script 1
+goal: forall a. forall b. forall c. forall d. forall ap. forall bp. forall cp. forall dp. (a*bp = ap*b) -> (c*dp = cp*d) -> ((a*bp)*(d*dp) + (c*dp)*(b*bp) = (ap*b)*(d*dp) + (cp*d)*(b*bp))
+steps:
+  intros
+  rewrite a*bp = ap*b
+  rewrite c*dp = cp*d
+  identity
+
+=== q_pos_mul_well_defined
+source: Multiplication on positive rationals is (a*c, b*d) and it respects the cross-multiplied equality. Same spelling rule as the addition: the two hypotheses' own products are written as subterms so `rewrite` can reach them, and the two spellings are one polynomial. No denominator is assumed nonzero.
+state: closed steps=39 aux_vars=8
+script 1
+goal: forall a. forall b. forall c. forall d. forall ap. forall bp. forall cp. forall dp. (a*bp = ap*b) -> (c*dp = cp*d) -> ((a*bp)*(c*dp) = (ap*b)*(cp*d))
+steps:
+  intros
+  rewrite a*bp = ap*b
+  rewrite c*dp = cp*d
+  identity
+
+=== q_pos_add_spelling
+source: The factored spelling of `q_pos_add_well_defined` is the equality of the two sums written out: `(a*d + c*b)*(bp*dp)` and `(ap*dp + cp*bp)*(b*d)` are the same two sides as the entry's `(a*bp)*(d*dp) + (c*dp)*(b*bp)` and `(ap*b)*(d*dp) + (cp*d)*(b*bp)`. This entry is the measurement of that, so a reader who takes the factored form for a weaker statement has the equation that says it is not. One named rewrite and the identity; 21 of the 24 steps are the rewrite.
+state: closed steps=24 aux_vars=8
+script 1
+goal: forall a. forall b. forall c. forall d. forall ap. forall bp. forall cp. forall dp. ((a*bp)*(d*dp) + (c*dp)*(b*bp) = (ap*b)*(d*dp) + (cp*d)*(b*bp)) -> ((a*d + c*b)*(bp*dp) = (ap*dp + cp*bp)*(b*d))
+steps:
+  intros
+  rewrite (a*bp)*(d*dp) + (c*dp)*(b*bp) = (ap*b)*(d*dp) + (cp*d)*(b*bp)
+  identity
+
+=== q_pos_archimedean
+source: The Archimedean property for positive rationals, and it is the property and not comparability: for any two positive rationals `a/b` and `c/d` there is a multiple of the second that passes the first, `a*d < n*(c*b)` written as the equation `S(a*d) + k = n*(c*b)`. The witness is `n = S(a*d)` and `k = S(a*d)*e` where `c*b = S(e)`: the premise is the divisor's own nonzero-ness and it is what the entry needs, since at `c*b = 0` no multiple passes anything. `subst` and not `rewrite` is the step that carries `c*b` into the product - measured, `rewrite` replaces the standalone monomial and leaves the product's other factor behind, and the goal that came back was `a*d + a*d*e + b*c = a*b*c*d + b*c`.
+state: closed steps=12 aux_vars=4
+script 1
+goal: forall a. forall b. forall c. forall d. ((exists e. c*b = S(e)) -> (exists n. exists k. S(a*d) + k = n*(c*b)))
+steps:
+  intros
+  obtain e
+  exists S(a*d)
+  exists (S(a*d)*e)
+  subst c*b = S(e)
+  identity
+
+=== q_signed_eq_refl
+source: A SIGNED RATIONAL is four naturals: the numerator's plus and minus parts and the denominator's, `(p - m)/(q - n)`, which is the shape the integers already have here. Equality is the cross product of the two signed coordinates, written with the negatives carried across as sums, and this is its reflexivity: `p*q + m*n + p*n + m*q = p*n + m*q + p*q + m*n`. Nothing is subtracted anywhere, which is the reason the object is four coordinates and not two.
+state: closed steps=5 aux_vars=4
+script 1
+goal: forall p. forall m. forall q. forall n. (p*q + m*n + p*n + m*q = p*n + m*q + p*q + m*n)
+steps:
+  intros
+  identity
+
+=== q_signed_add_neg
+source: `x + (-x) = 0` for a signed rational, by coordinates. Negation is the swap of the plus and minus parts, so `x + (-x)` has plus part `p*q + m*n + (m*q + p*n)` and minus part `p*n + m*q + (m*n + p*q)`, and a signed rational is zero exactly when its two parts are equal. The two sides are one polynomial, so negation costs nothing on this surface: the entry is `identity` after the introductions. WHAT THIS DOES NOT SAY: it says nothing about the sign of the denominator, which the coordinate form carries as the pair `(q - n)` and which a field axiom would have to keep away from zero.
+state: closed steps=5 aux_vars=4
+script 1
+goal: forall p. forall m. forall q. forall n. (p*q + m*n + (m*q + p*n) = p*n + m*q + (m*n + p*q))
+steps:
+  intros
+  identity
+
+=== q_signed_neg_preserves_eq
+source: Negation respects signed equality: the negation swaps each coordinate's plus and minus parts, and the equality that comes back is the same polynomial as the one that went in, so one named rewrite and the identity close it. This is the entry that says the sign is free on this surface - the `Neg` node is never used, and no difference is ever taken.
+state: closed steps=24 aux_vars=8
+script 1
+goal: forall p. forall m. forall q. forall n. forall pp. forall mp. forall qp. forall np. ((p*qp + m*np + pp*n + mp*q = p*np + m*qp + pp*q + mp*n) -> (m*np + p*qp + mp*q + pp*n = m*qp + p*np + mp*n + pp*q))
+steps:
+  intros
+  rewrite p*qp + m*np + pp*n + mp*q = p*np + m*qp + pp*q + mp*n
+  identity
+
+=== q_pos_add_comm
+source: Addition on positive rationals commutes. The sum is `(a*d + c*b, b*d)` and the commuted sum is `(c*b + a*d, d*b)`, so the statement is the cross product of the two, and it is one polynomial: the summands are the same four monomials on both sides. Three of the eight field axioms are this cheap because the pair representation turned them into identities - the work was the representation, not the law.
+state: closed steps=5 aux_vars=4
+script 1
+goal: forall a. forall b. forall c. forall d. (a*d + c*b)*(d*b) = (c*b + a*d)*(b*d)
+steps:
+  intros
+  identity
+
+=== q_pos_add_assoc
+source: Addition on positive rationals is associative. `((a,b)+(c,d))+(e,f)` has numerator `(a*d + c*b)*f + e*(b*d)` and denominator `(b*d)*f`; the other bracketing has numerator `a*(d*f) + (c*f + e*d)*b` and denominator `b*(d*f)`. The cross product of the two is one polynomial in six variables, and `identity` decides it. No denominator is assumed nonzero: the identity holds whether or not the denominators are.
+state: closed steps=7 aux_vars=6
+script 1
+goal: forall a. forall b. forall c. forall d. forall e. forall f. ((a*d + c*b)*f + e*(b*d))*(b*(d*f)) = (a*(d*f) + (c*f + e*d)*b)*((b*d)*f)
+steps:
+  intros
+  identity
+
+=== q_pos_mul_comm
+source: Multiplication on positive rationals commutes: `(a*c, b*d)` against `(c*a, d*b)`, cross-multiplied. One polynomial.
+state: closed steps=5 aux_vars=4
+script 1
+goal: forall a. forall b. forall c. forall d. (a*c)*(d*b) = (c*a)*(b*d)
+steps:
+  intros
+  identity
+
+=== q_pos_mul_assoc
+source: Multiplication on positive rationals is associative. `((a,b)*(c,d))*(e,f)` is `(a*c*e, (b*d)*f)` and the other bracketing is `(a*(c*e), b*(d*f))`, cross-multiplied. One polynomial in six variables.
+state: closed steps=7 aux_vars=6
+script 1
+goal: forall a. forall b. forall c. forall d. forall e. forall f. (a*c*e)*(b*(d*f)) = (a*(c*e))*((b*d)*f)
+steps:
+  intros
+  identity
+
+=== q_pos_distrib
+source: Multiplication distributes over addition on positive rationals: `(a,b)*((c,d)+(e,f))` has numerator `a*(c*f + e*d)` and denominator `b*(d*f)`, and the sum of the two products has numerator `a*c*(b*f) + a*e*(b*d)` and denominator `(b*d)*(b*f)`. The cross product is one polynomial in six variables. This is the axiom the pair representation had to be chosen for: with the sums inside the numerator and the denominators multiplied, distributivity is an identity and not an induction.
+state: closed steps=7 aux_vars=6
+script 1
+goal: forall a. forall b. forall c. forall d. forall e. forall f. (a*(c*f + e*d))*(b*d*(b*f)) = (a*c*(b*f) + a*e*(b*d))*(b*(d*f))
+steps:
+  intros
+  identity
+
+=== q_pos_mul_one
+source: One is `(1,1)` and it is a right identity for the product: `(a,b)*(1,1)` is `(a*1, b*1)`, and the cross product against `(a,b)` is `a*1*b = a*(b*1)`. One polynomial.
+state: closed steps=3 aux_vars=2
+script 1
+goal: forall a. forall b. (a*1)*b = a*(b*1)
+steps:
+  intros
+  identity
+
+=== q_pos_add_zero
+source: Zero is `(0,1)` and it is a right identity for the sum: `(a,b)+(0,1)` is `(a*1 + 0*b, b*1)`, and the cross product against `(a,b)` is `(a*1 + 0*b)*b = a*(b*1)`. One polynomial.
+state: closed steps=3 aux_vars=2
+script 1
+goal: forall a. forall b. (a*1 + 0*b)*b = a*(b*1)
+steps:
+  intros
+  identity
+
+=== q_pos_mul_inverse
+source: The inverse of `(a,b)` is `(b,a)`, and the product is one: `(a,b)*(b,a)` is `(a*b, b*a)`, which equals `(1,1)` exactly when `(a*b)*1 = 1*(b*a)`, one polynomial. THE PREMISE IS THE POINT OF THE ENTRY: `(b,a)` is a rational only when `a` is not zero, so the statement carries `exists k. a = S(k)` - the inverse exists where the numerator is a successor and nowhere else. The identity does not need the premise, which is why the entry measures 4 and not more: the premise is a fact about the object, not a step in the algebra.
+state: closed steps=4 aux_vars=2
+script 1
+goal: forall a. forall b. ((exists k. a = S(k)) -> ((a*b)*1 = 1*(b*a)))
+steps:
+  intros
+  identity
+
+=== q_pos_dense
+source: THE ORDER ON POSITIVE RATIONALS IS DENSE: between `a/b` and `c/d` there is a third, and the entry names it - the midpoint `(a*d + c*b, 2*b*d)`. The premise is `a/b < c/d` written as `S(a*d) + k = c*b`, and the two denominators are successors because a rational's denominator is not zero. THE WITNESSES ARE THE PREMISES READ BACKWARDS: `a/b < m` has witness `b0 + k*b` and `m < c/d` has witness `d0 + k*d`, and with `b = S(b0)` and `d = S(d0)` both sides are one polynomial. THE SPELLING IS THE STEP, twice: the two claims are written fully multiplied out - `a*d*b + c*b*b` and `(c*b)*(2*d)` - because `poly_of` does not distribute a product of sums, so a goal written as `(a*d + c*b)*b` is one opaque monomial and no rewrite reaches it; and the second claim's right side is written `(c*b)*(2*d)` and not `c*(2*b*d)` so that the premise's own product is a subterm `subst` can find. Both spellings are the same polynomial as the product of the sum.
+state: closed steps=33 aux_vars=7
+script 1
+goal: forall a. forall b. forall c. forall d. forall k. forall b0. forall d0. ((b = S(b0)) -> ((d = S(d0)) -> ((S(a*d) + k = c*b) -> ((exists j. S(a*(2*b*d)) + j = a*d*b + c*b*b) /\ (exists j2. S(a*d*d + c*b*d) + j2 = (c*b)*(2*d))))))
+steps:
+  intros
+  and_intro
+  symmetry (S(a*d) + k = c*b)
+  subst (c*b) = (S(a*d) + k)
+  subst b = S(b0)
+  exists (b0 + k*S(b0))
+  identity
+  symmetry (S(a*d) + k = c*b)
+  subst (c*b) = (S(a*d) + k)
+  subst d = S(d0)
+  exists (d0 + k*S(d0))
+  identity
+
+=== q_pos_lt_scaled_well_defined
+source: The comparison `a/b < c/d` is `a*d < c*b`, and this entry says it survives a change of representative UP TO THE SAME SCALING: from `a*bp = ap*b` and `S(a*d) + k = c*b`, the comparison at the other representative holds multiplied by `bp` on both sides - `ap*d*b < c*bp*b`, witness `b0 + k*bp`. THAT SCALING IS THE WHOLE POINT: the two denominators differ, so moving the comparison from one representative to the other multiplies one side by `bp` and the other by `b`, and with the cross product `a*bp = ap*b` the two sides meet. NO DIVISION IS USED and none is needed for this form. THE UNSCALED FORM - `S(ap*d) + j = c*bp` from the same premises - IS NOT THIS ENTRY AND IS NOT IN THIS LIBRARY: it needs the quotient of `bp*(1+k)` by `b`, which is `divmod` on the naturals and a uniqueness of the quotient that the library does not have.
+state: closed steps=56 aux_vars=8
+script 1
+goal: forall a. forall b. forall c. forall d. forall ap. forall bp. forall k. forall b0. ((bp = S(b0)) -> ((a*bp = ap*b) -> ((S(a*d) + k = c*b) -> (S((ap*b)*d) + (b0 + k*bp) = c*b*bp))))
+steps:
+  intros
+  have m : ((S(a*d) + k)*bp = (c*b)*bp)
+    rewrite S(a*d) + k = c*b
+    identity
+  symmetry (a*bp = ap*b)
+  subst (ap*b) = (a*bp)
+  rewrite (S(a*d) + k)*bp = (c*b)*bp
+  subst bp = S(b0)
+  identity
+
+=== q_signed_add_comm
+source: Addition on signed rationals commutes: the sum's numerator is `Nx*Dy + Ny*Dx` and its denominator `Dx*Dy`, and exchanging the two summands exchanges the two products in each half. One polynomial in twelve variables. THE 13 STEPS ARE THE FLOOR OF THE FAMILY: every axiom here is `intros` and `identity`, and what changes between them is the size of the statement (this one is 515 characters, `q_signed_add_assoc` is 1507) and not the number of steps.
+state: closed steps=13 aux_vars=12
+script 1
+goal: forall p. forall m. forall q. forall n. forall pp. forall mp. forall qp. forall np. forall ppp. forall mpp. forall qpp. forall npp. ((((p*qp + m*np) + (pp*q + mp*n))*(qp*q + np*n) + ((p*np + m*qp) + (pp*n + mp*q))*(qp*n + np*q) + ((pp*q + mp*n) + (p*qp + m*np))*(q*np + n*qp) + ((pp*n + mp*q) + (p*np + m*qp))*(q*qp + n*np) = ((p*qp + m*np) + (pp*q + mp*n))*(qp*n + np*q) + ((p*np + m*qp) + (pp*n + mp*q))*(qp*q + np*n) + ((pp*q + mp*n) + (p*qp + m*np))*(q*qp + n*np) + ((pp*n + mp*q) + (p*np + m*qp))*(q*np + n*qp)))
+steps:
+  intros
+  identity
+
+=== q_signed_mul_comm
+source: Multiplication on signed rationals commutes: the numerator is the pair product `Nx*Ny` and the denominator `Dx*Dy`, and both are symmetric in the two factors. One polynomial.
+state: closed steps=13 aux_vars=12
+script 1
+goal: forall p. forall m. forall q. forall n. forall pp. forall mp. forall qp. forall np. forall ppp. forall mpp. forall qpp. forall npp. (((p*pp + m*mp)*(qp*q + np*n) + (p*mp + m*pp)*(qp*n + np*q) + (pp*p + mp*m)*(q*np + n*qp) + (pp*m + mp*p)*(q*qp + n*np) = (p*pp + m*mp)*(qp*n + np*q) + (p*mp + m*pp)*(qp*q + np*n) + (pp*p + mp*m)*(q*qp + n*np) + (pp*m + mp*p)*(q*np + n*qp)))
+steps:
+  intros
+  identity
+
+=== q_signed_add_assoc
+source: Addition on signed rationals is associative, and this is the entry that measures the price of the four-coordinate representation: the statement is 1507 characters and its normal form is 921, the largest of the family, and it still closes in 13 steps because `identity` decides polynomials of any size. NOTHING IS ASSUMED about the denominators: the identity holds whether or not they are nonzero, which is why the axiom is stated without a premise.
+state: closed steps=13 aux_vars=12
+script 1
+goal: forall p. forall m. forall q. forall n. forall pp. forall mp. forall qp. forall np. forall ppp. forall mpp. forall qpp. forall npp. ((((((p*qp + m*np) + (pp*q + mp*n))*qpp + ((p*np + m*qp) + (pp*n + mp*q))*npp) + (ppp*(q*qp + n*np) + mpp*(q*np + n*qp)))*(q*(qp*qpp + np*npp) + n*(qp*npp + np*qpp)) + ((((p*qp + m*np) + (pp*q + mp*n))*npp + ((p*np + m*qp) + (pp*n + mp*q))*qpp) + (ppp*(q*np + n*qp) + mpp*(q*qp + n*np)))*(q*(qp*npp + np*qpp) + n*(qp*qpp + np*npp)) + ((p*(qp*qpp + np*npp) + m*(qp*npp + np*qpp)) + (((pp*qpp + mp*npp) + (ppp*qp + mpp*np))*q + ((pp*npp + mp*qpp) + (ppp*np + mpp*qp))*n))*((q*qp + n*np)*npp + (q*np + n*qp)*qpp) + ((p*(qp*npp + np*qpp) + m*(qp*qpp + np*npp)) + (((pp*qpp + mp*npp) + (ppp*qp + mpp*np))*n + ((pp*npp + mp*qpp) + (ppp*np + mpp*qp))*q))*((q*qp + n*np)*qpp + (q*np + n*qp)*npp) = ((((p*qp + m*np) + (pp*q + mp*n))*qpp + ((p*np + m*qp) + (pp*n + mp*q))*npp) + (ppp*(q*qp + n*np) + mpp*(q*np + n*qp)))*(q*(qp*npp + np*qpp) + n*(qp*qpp + np*npp)) + ((((p*qp + m*np) + (pp*q + mp*n))*npp + ((p*np + m*qp) + (pp*n + mp*q))*qpp) + (ppp*(q*np + n*qp) + mpp*(q*qp + n*np)))*(q*(qp*qpp + np*npp) + n*(qp*npp + np*qpp)) + ((p*(qp*qpp + np*npp) + m*(qp*npp + np*qpp)) + (((pp*qpp + mp*npp) + (ppp*qp + mpp*np))*q + ((pp*npp + mp*qpp) + (ppp*np + mpp*qp))*n))*((q*qp + n*np)*qpp + (q*np + n*qp)*npp) + ((p*(qp*npp + np*qpp) + m*(qp*qpp + np*npp)) + (((pp*qpp + mp*npp) + (ppp*qp + mpp*np))*n + ((pp*npp + mp*qpp) + (ppp*np + mpp*qp))*q))*((q*qp + n*np)*npp + (q*np + n*qp)*qpp)))
+steps:
+  intros
+  identity
+
+=== q_signed_mul_assoc
+source: Multiplication on signed rationals is associative. The numerator is the product of the two numerators and the denominator the product of the two denominators, so the law is the associativity of the two pair products at once. One polynomial.
+state: closed steps=13 aux_vars=12
+script 1
+goal: forall p. forall m. forall q. forall n. forall pp. forall mp. forall qp. forall np. forall ppp. forall mpp. forall qpp. forall npp. ((((p*pp + m*mp)*ppp + (p*mp + m*pp)*mpp)*(q*(qp*qpp + np*npp) + n*(qp*npp + np*qpp)) + ((p*pp + m*mp)*mpp + (p*mp + m*pp)*ppp)*(q*(qp*npp + np*qpp) + n*(qp*qpp + np*npp)) + (p*(pp*ppp + mp*mpp) + m*(pp*mpp + mp*ppp))*((q*qp + n*np)*npp + (q*np + n*qp)*qpp) + (p*(pp*mpp + mp*ppp) + m*(pp*ppp + mp*mpp))*((q*qp + n*np)*qpp + (q*np + n*qp)*npp) = ((p*pp + m*mp)*ppp + (p*mp + m*pp)*mpp)*(q*(qp*npp + np*qpp) + n*(qp*qpp + np*npp)) + ((p*pp + m*mp)*mpp + (p*mp + m*pp)*ppp)*(q*(qp*qpp + np*npp) + n*(qp*npp + np*qpp)) + (p*(pp*ppp + mp*mpp) + m*(pp*mpp + mp*ppp))*((q*qp + n*np)*qpp + (q*np + n*qp)*npp) + (p*(pp*mpp + mp*ppp) + m*(pp*ppp + mp*mpp))*((q*qp + n*np)*npp + (q*np + n*qp)*qpp)))
+steps:
+  intros
+  identity
+
+=== q_signed_distrib
+source: Multiplication distributes over addition on signed rationals. The right side is the sum of the two products, which is `(Nx*Ny)*Dz + (Nx*Nz)*Dy` over `Dx*Dy*Dz`, and the left side is `Nx*(Ny*Dz + Nz*Dy)` over `Dx*(Dy*Dz)`: the cross product is one polynomial in twelve variables. The statement is 1459 characters; the step count is the family's floor.
+state: closed steps=13 aux_vars=12
+script 1
+goal: forall p. forall m. forall q. forall n. forall pp. forall mp. forall qp. forall np. forall ppp. forall mpp. forall qpp. forall npp. (((p*((pp*qpp + mp*npp) + (ppp*qp + mpp*np)) + m*((pp*npp + mp*qpp) + (ppp*np + mpp*qp)))*((q*qp + n*np)*(q*qpp + n*npp) + (q*np + n*qp)*(q*npp + n*qpp)) + (p*((pp*npp + mp*qpp) + (ppp*np + mpp*qp)) + m*((pp*qpp + mp*npp) + (ppp*qp + mpp*np)))*((q*qp + n*np)*(q*npp + n*qpp) + (q*np + n*qp)*(q*qpp + n*npp)) + (((p*pp + m*mp)*(q*qpp + n*npp) + (p*mp + m*pp)*(q*npp + n*qpp)) + ((p*ppp + m*mpp)*(q*qp + n*np) + (p*mpp + m*ppp)*(q*np + n*qp)))*(q*(qp*npp + np*qpp) + n*(qp*qpp + np*npp)) + (((p*pp + m*mp)*(q*npp + n*qpp) + (p*mp + m*pp)*(q*qpp + n*npp)) + ((p*ppp + m*mpp)*(q*np + n*qp) + (p*mpp + m*ppp)*(q*qp + n*np)))*(q*(qp*qpp + np*npp) + n*(qp*npp + np*qpp)) = (p*((pp*qpp + mp*npp) + (ppp*qp + mpp*np)) + m*((pp*npp + mp*qpp) + (ppp*np + mpp*qp)))*((q*qp + n*np)*(q*npp + n*qpp) + (q*np + n*qp)*(q*qpp + n*npp)) + (p*((pp*npp + mp*qpp) + (ppp*np + mpp*qp)) + m*((pp*qpp + mp*npp) + (ppp*qp + mpp*np)))*((q*qp + n*np)*(q*qpp + n*npp) + (q*np + n*qp)*(q*npp + n*qpp)) + (((p*pp + m*mp)*(q*qpp + n*npp) + (p*mp + m*pp)*(q*npp + n*qpp)) + ((p*ppp + m*mpp)*(q*qp + n*np) + (p*mpp + m*ppp)*(q*np + n*qp)))*(q*(qp*qpp + np*npp) + n*(qp*npp + np*qpp)) + (((p*pp + m*mp)*(q*npp + n*qpp) + (p*mp + m*pp)*(q*qpp + n*npp)) + ((p*ppp + m*mpp)*(q*np + n*qp) + (p*mpp + m*ppp)*(q*qp + n*np)))*(q*(qp*npp + np*qpp) + n*(qp*qpp + np*npp))))
+steps:
+  intros
+  identity
+
+=== q_signed_add_zero
+source: Zero is `(0,0)/(1,0)` and it is a right identity for the sum. THE ENTRY CAUGHT A DEFECT IN THE REPRESENTATION: adding the two numerators componentwise and the two denominators componentwise is NOT addition of rationals, and it makes this axiom false - the denominator has to be the product `Dx*Dy` and the numerator `Nx*Dy + Ny*Dx`. With the product formula the axiom is one polynomial; with the componentwise one it is not an identity at all.
+state: closed steps=13 aux_vars=12
+script 1
+goal: forall p. forall m. forall q. forall n. forall pp. forall mp. forall qp. forall np. forall ppp. forall mpp. forall qpp. forall npp. ((((p*1 + m*0) + (0*q + 0*n))*q + ((p*0 + m*1) + (0*n + 0*q))*n + p*(q*0 + n*1) + m*(q*1 + n*0) = ((p*1 + m*0) + (0*q + 0*n))*n + ((p*0 + m*1) + (0*n + 0*q))*q + p*(q*1 + n*0) + m*(q*0 + n*1)))
+steps:
+  intros
+  identity
+
+=== q_signed_mul_one
+source: One is `(1,0)/(1,0)` and it is a right identity for the product: `(Nx*1 + Mx*0, Nx*0 + Mx*1)` is `(Nx, Mx)` and the denominator is unchanged. One polynomial.
+state: closed steps=13 aux_vars=12
+script 1
+goal: forall p. forall m. forall q. forall n. forall pp. forall mp. forall qp. forall np. forall ppp. forall mpp. forall qpp. forall npp. (((p*1 + m*0)*q + (p*0 + m*1)*n + p*(q*0 + n*1) + m*(q*1 + n*0) = (p*1 + m*0)*n + (p*0 + m*1)*q + p*(q*1 + n*0) + m*(q*0 + n*1)))
+steps:
+  intros
+  identity
+
+=== q_signed_mul_inverse
+source: The inverse of `(p,m)/(q,n)` is `(q,n)/(p,m)`: the two products that make the numerator and the denominator are the same two numbers, so the product is `A/A`, which is one. THE PREMISE IS THE POINT: `(q,n)/(p,m)` is a rational only when the numerator `(p,m)` is not zero, so the statement carries `(p = S(k)) \/ (m = S(k))` - the inverse exists where the numerator is a successor in one of its parts. The identity does not spend the premise, which is why the step count is the family's floor and not more: the premise is a fact about the object, not a step in the algebra.
+state: closed steps=14 aux_vars=12
+script 1
+goal: forall p. forall m. forall q. forall n. forall pp. forall mp. forall qp. forall np. forall ppp. forall mpp. forall qpp. forall npp. (((exists k. p = S(k)) \/ (exists k. m = S(k))) -> ((p*q + m*n)*1 + (p*n + m*q)*0 + 1*(q*m + n*p) + 0*(q*p + n*m) = (p*q + m*n)*0 + (p*n + m*q)*1 + 1*(q*p + n*m) + 0*(q*m + n*p)))
+steps:
+  intros
+  identity
+
+=== q_pos_lt_trans_scaled
+source: The strict order on positive rationals is transitive, and THE SCALED FORM IS THE RULE OF THIS FAMILY: the comparison `a/b < c/d` is `S(a*d) + k = c*b`, and a law that combines two comparisons writes its conclusion with BOTH sides multiplied by the middle denominator `d`, so the conclusion here is `a*f*d < e*b*d` and not `a*f < e*b`. The reason is not taste: the unscaled conclusion needs `divmod` on the naturals and a uniqueness of the quotient that this library does not have, while the scaled one is a polynomial identity and needs nothing. THE `+1` IS ABSORBED INTO THE `b`: `S(a*f*d) + (f + k*f + b0 + k2*b) = e*b*d` is the same equation as the one written here, and this spelling is the one `identity` closes without a substitution on `b`. The two premises are spent through their own products - `(S(a*d) + k)*f` and `(S(c*f) + k2)*b` - because a premise's own sum is not a monomial of a goal whose products are multiplied out.
+state: closed steps=73 aux_vars=8
+script 1
+goal: forall a. forall b. forall c. forall d. forall e. forall f. forall k. forall k2. ((S(a*d) + k = c*b) -> ((S(c*f) + k2 = e*d) -> (a*f*d + f + k*f + b + k2*b = e*b*d)))
+steps:
+  intros
+  have m1 : ((S(a*d) + k)*f = (c*b)*f)
+    rewrite S(a*d) + k = c*b
+    identity
+  have m2 : ((S(c*f) + k2)*b = (e*d)*b)
+    rewrite S(c*f) + k2 = e*d
+    identity
+  rewrite (S(a*d) + k)*f = (c*b)*f
+  rewrite (S(c*f) + k2)*b = (e*d)*b
+  identity
+
+=== q_pos_le_trans
+source: The non-strict order on positive rationals is transitive, in the same scaled spelling: `a/b <= c/d` is `a*d + k = c*b` and the conclusion is written with both sides multiplied by the middle denominator. THIS IS THE FORM THE FAMILY USES for every law that combines two comparisons; `q_pos_lt_trans_scaled` is the strict one, and it costs the same 73 steps because the `+1` a strict comparison carries is absorbed into one of the factors and never becomes a step.
+state: closed steps=73 aux_vars=8
+script 1
+goal: forall a. forall b. forall c. forall d. forall e. forall f. forall k. forall k2. ((a*d + k = c*b) -> ((c*f + k2 = e*d) -> (a*f*d + k*f + k2*b = e*b*d)))
+steps:
+  intros
+  have m1 : ((a*d + k)*f = (c*b)*f)
+    rewrite a*d + k = c*b
+    identity
+  have m2 : ((c*f + k2)*b = (e*d)*b)
+    rewrite c*f + k2 = e*d
+    identity
+  rewrite (a*d + k)*f = (c*b)*f
+  rewrite (c*f + k2)*b = (e*d)*b
+  identity
+
+=== q_pos_le_add_compat
+source: The order on positive rationals is compatible with addition: `a/b <= c/d` gives `a/b + e/f <= c/d + e/f`, and the conclusion is written with the sums' own products - `(a*f + e*b)*(d*f)` against `(c*f + e*d)*(b*f)` - because the two additions put the denominators into the numerators. THE PREMISE IS SPENT THROUGH A PRODUCT: `a*d + k` is not a monomial of that goal, so the premise is multiplied by `f*f` in a `have` and the step is a rewrite of that, which is what the 38 steps are.
+state: closed steps=38 aux_vars=7
+script 1
+goal: forall a. forall b. forall c. forall d. forall e. forall f. forall k. ((a*d + k = c*b) -> ((a*f + e*b)*(d*f) + k*f*f = (c*f + e*d)*(b*f)))
+steps:
+  intros
+  have m : ((a*d + k)*(f*f) = (c*b)*(f*f))
+    rewrite a*d + k = c*b
+    identity
+  rewrite (a*d + k)*(f*f) = (c*b)*(f*f)
+  identity
+
+=== q_pos_le_mul_compat
+source: The order on positive rationals is compatible with multiplication: `a/b <= c/d` gives `a/b * e/f <= c/d * e/f`, the product's numerator being the product of the numerators and its denominator the product of the denominators. The premise is multiplied by `e*f` in a `have` for the same reason as the addition's, and the conclusion is the comparison written out: `a*e*d*f + k*e*f = c*e*b*f`. NOTHING IS ASSUMED about the multiplier being positive: in this representation every rational is positive, so the law needs no side condition, which is what the omission says.
+state: closed steps=40 aux_vars=7
+script 1
+goal: forall a. forall b. forall c. forall d. forall e. forall f. forall k. ((a*d + k = c*b) -> (a*e*d*f + k*e*f = c*e*b*f))
+steps:
+  intros
+  have m : ((a*d + k)*(e*f) = (c*b)*(e*f))
+    rewrite a*d + k = c*b
+    identity
+  rewrite (a*d + k)*(e*f) = (c*b)*(e*f)
+  identity
+
+=== q_ord_le_refl
+source: THE SIGNED LAYER NEEDS THREE COORDINATES AND NOT FOUR, and this is the family that says so. A rational with a sign is `(p - m)/q` with `q` a NATURAL: the denominator is positive by construction, which is what a rational's denominator is. The four-coordinate form - numerator pair and denominator pair, `(p - m)/(q - n)` - carries a denominator that can be negative, and the order on it is NOT a polynomial consequence of the comparison: measured, `q_signed_le_add_compat`'s statement at four coordinates refuses at `identity` with a difference polynomial in twelve variables, because multiplying a comparison by the square of a difference needs to know the difference is positive. THREE COORDINATES HAVE NO SUCH PROBLEM: the multiplier is a natural, so a comparison scales by a product of naturals and nothing needs a sign. The comparison is `p*q' + m'*q + k = p'*q + m*q'`, and this is its reflexivity at `k = 0`.
+state: closed steps=12 aux_vars=11
+script 1
+goal: forall p. forall m. forall q. forall pp. forall mp. forall qp. forall ppp. forall mpp. forall qpp. forall k. forall k2. (p*q + m*q + 0 = p*q + m*q)
+steps:
+  intros
+  identity
+
+=== q_ord_le_add_compat
+source: The order on signed rationals at three coordinates is compatible with addition: `x <= y` gives `x + z <= y + z`. The sum of two of these is `(p*q' + p'*q, m*q' + m'*q, q*q')`, and in the comparison of the two sums the `z` terms cancel exactly, so what is left is the premise multiplied by `qpp*qpp`. The premise is spent through that product in a `have`, which is the same shape the positive layer's compatibility entries take. THE PREMISE IS `p*qp + mp*q + k = pp*q + m*qp`, the comparison with a witness and no subtraction anywhere.
+state: closed steps=42 aux_vars=11
+script 1
+goal: forall p. forall m. forall q. forall pp. forall mp. forall qp. forall ppp. forall mpp. forall qpp. forall k. forall k2. ((p*qp + mp*q + k = pp*q + m*qp) -> ((p*qpp + ppp*q)*(qp*qpp) + (mp*qpp + mpp*qp)*(q*qpp) + k*qpp*qpp = (pp*qpp + ppp*qp)*(q*qpp) + (m*qpp + mpp*q)*(qp*qpp)))
+steps:
+  intros
+  have m1 : ((p*qp + mp*q + k)*(qpp*qpp) = (pp*q + m*qp)*(qpp*qpp))
+    rewrite p*qp + mp*q + k = pp*q + m*qp
+    identity
+  rewrite (p*qp + mp*q + k)*(qpp*qpp) = (pp*q + m*qp)*(qpp*qpp)
+  identity
+
+=== q_ord_add_comm
+source: Addition on the three-coordinate rationals commutes. THE THREE COORDINATES ARE `(p - m)/q` WITH `q` A NATURAL: the denominator is positive by construction, which is why the order family (`q_ord_le_*`) closes here and not at four coordinates. The sum is `(p*q' + p'*q, m*q' + m'*q, q*q')` and the equality is the cross product `p*q' + m'*q = p'*q + m*q'`. One polynomial, and the 10 steps are the family's floor: `intros` and `identity`.
+state: closed steps=10 aux_vars=9
+script 1
+goal: forall p. forall m. forall q. forall pp. forall mp. forall qp. forall ppp. forall mpp. forall qpp. ((p*qp + pp*q)*(qp*q) + (mp*q + m*qp)*(q*qp) = (pp*q + p*qp)*(q*qp) + (m*qp + mp*q)*(qp*q))
+steps:
+  intros
+  identity
+
+=== q_ord_mul_comm
+source: Multiplication on the three-coordinate rationals commutes: the numerator pair is the pair product `(p*p' + m*m', p*m' + m*p')` and the denominator `q*q'`. One polynomial.
+state: closed steps=10 aux_vars=9
+script 1
+goal: forall p. forall m. forall q. forall pp. forall mp. forall qp. forall ppp. forall mpp. forall qpp. ((p*pp + m*mp)*(qp*q) + (pp*m + mp*p)*(q*qp) = (pp*p + mp*m)*(q*qp) + (p*mp + m*pp)*(qp*q))
+steps:
+  intros
+  identity
+
+=== q_ord_add_assoc
+source: Addition on the three-coordinate rationals is associative. The sums' denominators multiply, so the two bracketings meet at `q*q'*q''`, and the numerators are one polynomial in nine variables.
+state: closed steps=10 aux_vars=9
+script 1
+goal: forall p. forall m. forall q. forall pp. forall mp. forall qp. forall ppp. forall mpp. forall qpp. (((p*qp + pp*q)*qpp + ppp*(q*qp))*(q*(qp*qpp)) + (m*(qp*qpp) + (mp*qpp + mpp*qp)*q)*((q*qp)*qpp) = (p*(qp*qpp) + (pp*qpp + ppp*qp)*q)*((q*qp)*qpp) + ((m*qp + mp*q)*qpp + mpp*(q*qp))*(q*(qp*qpp)))
+steps:
+  intros
+  identity
+
+=== q_ord_mul_assoc
+source: Multiplication on the three-coordinate rationals is associative: both the numerator pair and the denominator are products, and the law is the associativity of both at once.
+state: closed steps=10 aux_vars=9
+script 1
+goal: forall p. forall m. forall q. forall pp. forall mp. forall qp. forall ppp. forall mpp. forall qpp. (((p*pp + m*mp)*ppp + (p*mp + m*pp)*mpp)*(q*(qp*qpp)) + (p*(pp*mpp + mp*ppp) + m*(pp*ppp + mp*mpp))*((q*qp)*qpp) = (p*(pp*ppp + mp*mpp) + m*(pp*mpp + mp*ppp))*((q*qp)*qpp) + ((p*pp + m*mp)*mpp + (p*mp + m*pp)*ppp)*(q*(qp*qpp)))
+steps:
+  intros
+  identity
+
+=== q_ord_distrib
+source: Multiplication distributes over addition on the three-coordinate rationals. The right side's denominator is `(q*q')*q''` and its numerator the sum of the two pair products; the left side's numerator is the pair product of the first with the sum of the other two. One polynomial in nine variables.
+state: closed steps=10 aux_vars=9
+script 1
+goal: forall p. forall m. forall q. forall pp. forall mp. forall qp. forall ppp. forall mpp. forall qpp. ((p*(pp*qpp + ppp*qp) + m*(mp*qpp + mpp*qp))*((q*qp)*(q*qpp)) + ((p*mp + m*pp)*(q*qpp) + (p*mpp + m*ppp)*(q*qp))*(q*(qp*qpp)) = ((p*pp + m*mp)*(q*qpp) + (p*ppp + m*mpp)*(q*qp))*(q*(qp*qpp)) + (p*(mp*qpp + mpp*qp) + m*(pp*qpp + ppp*qp))*((q*qp)*(q*qpp)))
+steps:
+  intros
+  identity
+
+=== q_ord_add_zero
+source: Zero is `(0,0,1)` and it is a right identity for the sum: the sum's numerator is `p*1 + 0*q` and its denominator `q*1`. One polynomial.
+state: closed steps=10 aux_vars=9
+script 1
+goal: forall p. forall m. forall q. forall pp. forall mp. forall qp. forall ppp. forall mpp. forall qpp. ((p*1 + 0*q)*q + m*(q*1) = p*(q*1) + (m*1 + 0*q)*q)
+steps:
+  intros
+  identity
+
+=== q_ord_mul_one
+source: One is `(1,0,1)` and it is a right identity for the product: the numerator pair is `(p*1 + m*0, p*0 + m*1)` and the denominator `q*1`. One polynomial.
+state: closed steps=10 aux_vars=9
+script 1
+goal: forall p. forall m. forall q. forall pp. forall mp. forall qp. forall ppp. forall mpp. forall qpp. ((p*1 + m*0)*q + m*(q*1) = p*(q*1) + (p*0 + m*1)*q)
+steps:
+  intros
+  identity
+
+=== q_ord_add_neg
+source: `x + (-x) = 0`, and the sign is a swap of the two parts of the numerator pair: `(p,m,q) + (m,p,q)` has numerator `(p*q + m*q, m*q + p*q)`, whose two parts are equal, which is what zero is in this representation. No subtraction anywhere and no `Neg` node: the sign is a coordinate.
+state: closed steps=10 aux_vars=9
+script 1
+goal: forall p. forall m. forall q. forall pp. forall mp. forall qp. forall ppp. forall mpp. forall qpp. ((p*q + m*q)*1 + 0*(q*q) = 0*(q*q) + (m*q + p*q)*1)
+steps:
+  intros
+  identity
+
+=== q_ord_mul_inverse
+source: The inverse on the three-coordinate rationals, AND THE ENTRY THAT SAYS WHAT THE THREE COORDINATES COST. With `x = (p - m)/q` the inverse is `q/(p - m)`, whose denominator is a DIFFERENCE, so it is not three coordinates: the inverse is written `(q*w, 0, w*w)` where `w` is the difference `p - m`, carried as the premise `m + w = p`. That is the trade against the four-coordinate form, measured: there the inverse is a swap and costs 14 steps, while the ORDER needs a positivity premise that the identity cannot supply; here the order is free and the inverse needs the sign. A field that is ordered pays for one of the two, and which one is a choice about the representation and not about the mathematics.
+state: closed steps=22 aux_vars=4
+script 1
+goal: forall p. forall m. forall q. forall w. ((m + w = p) -> (p*(q*w) = q*(w*w) + m*(q*w)))
+steps:
+  intros
+  rewrite m + w = p
+  identity
+
+=== q_ord_le_trans
+source: The order on the three-coordinate rationals is transitive, and THE SPELLING CARRIES THE TERM THE PROOF CANCELS. The comparison `x <= y` is `p*q' + m'*q + k = p'*q + m*q'`, and combining two of them at the middle denominator `qp` cancels `mp*q*qpp` from both sides - so that monomial is written on BOTH sides of the conclusion here. It is not a weakening: adding the same term to both sides of the comparison's scaled form is the same equation, and the entry that states the comparison itself is `q_ord_le_refl`'s family. THE REASON IS THE REWRITE'S MATCHER, measured: it looks for the premise's monomials in the goal, and a monomial that cancelled is not there to find, so the two premises are spent through their own products - `(p*qp + mp*q + k)*qpp` and `(pp*qpp + mpp*qp + k2)*q` - and the conclusion has to carry every monomial those products mention.
+state: closed steps=74 aux_vars=11
+script 1
+goal: forall p. forall m. forall q. forall pp. forall mp. forall qp. forall ppp. forall mpp. forall qpp. forall k. forall k2. ((p*qp + mp*q + k = pp*q + m*qp) -> ((pp*qpp + mpp*qp + k2 = ppp*qp + mp*qpp) -> (p*qp*qpp + mp*q*qpp + k*qpp + mpp*qp*q + k2*q = m*qp*qpp + mp*q*qpp + ppp*qp*q)))
+steps:
+  intros
+  have e1 : ((p*qp + mp*q + k)*qpp = (pp*q + m*qp)*qpp)
+    rewrite p*qp + mp*q + k = pp*q + m*qp
+    identity
+  have e2 : ((pp*qpp + mpp*qp + k2)*q = (ppp*qp + mp*qpp)*q)
+    rewrite pp*qpp + mpp*qp + k2 = ppp*qp + mp*qpp
+    identity
+  rewrite (p*qp + mp*q + k)*qpp = (pp*q + m*qp)*qpp
+  rewrite (pp*qpp + mpp*qp + k2)*q = (ppp*qp + mp*qpp)*q
+  identity
+
+=== q_ord_nonneg_mul
+source: THE PRODUCT OF TWO NON-NEGATIVE SIGNED VALUES IS NON-NEGATIVE, and this is the entry the multiplication compatibility of the order needs before it can be stated. A signed value is non-negative when its minus part is at most its plus part, carried as `m + w1 = p`; the product of `(p - m)` and `(pp - mp)` has plus part `p*pp + m*mp` and minus part `p*mp + m*pp`, and the two differ by exactly `w1*w2` - the product of the two gaps - so the product is non-negative with that product as its witness. THE TWO PREMISES ARE SPENT BY `subst` AND NOT BY `rewrite`: `p` is a variable and the goal mentions it in four monomials, and `subst` replaces every occurrence in one step where `rewrite` reaches one per side per step. The `symmetry` before each is what turns `m + w1 = p` into the direction `subst` needs. WHAT THIS DOES NOT SAY: it says nothing about the sign of the denominators, which the three-coordinate form has positive by construction, and nothing about the product of a non-negative with a negative, which is where the order on this representation would flip.
+state: closed steps=23 aux_vars=6
+script 1
+goal: forall p. forall m. forall pp. forall mp. forall w1. forall w2. ((m + w1 = p) -> ((mp + w2 = pp) -> (p*pp + m*mp = p*mp + m*pp + w1*w2)))
+steps:
+  intros
+  symmetry (m + w1 = p)
+  subst p = (m + w1)
+  symmetry (mp + w2 = pp)
+  subst pp = (mp + w2)
   identity

@@ -115,6 +115,10 @@ const AREAS: &[(&str, &[&str])] = &[
         &["divmod_", "euclidean_division", "remainder_under_two", "div_neg", "signed_division", "signed_pair_norm_bound", "common_divisor_", "sqrt_", "remainder_product_bound"],
     ),
     (
+        "Rationals",
+        &["q_pos_", "q_signed_", "q_ord_"],
+    ),
+    (
         "Logic",
         &["and_intro", "or_elim", "case_split", "induction", "archimedean"],
     ),
