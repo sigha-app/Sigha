@@ -1,0 +1,248 @@
+//! The finite scans behind the sharp-bound claims for division in `Z[omega]`.
+//!
+//! Two statements about `Z[omega]` are decided here by counting, not by proving:
+//!
+//! - `3*N(r) <= N(alpha)` holds for every pair in a box, and the ratio is exactly 1
+//!   somewhere in it, so the constant cannot be lowered;
+//! - `3*N(r) <= N(alpha) - 1` fails, and the count and the first pair that fails are
+//!   printed.
+//!
+//! **This is a scan and not a proof.** It can falsify a statement and it can show a
+//! constant is attained; it cannot say anything about a pair outside the box. The proof
+//! of the sharp bound is the division entry in `library.proofs`, and the box is a
+//! constant here so that a reader never takes a scan for the whole of `Z[omega]`.
+//!
+//! The arithmetic is exact and integer: a point is a pair `(a, b)` meaning
+//! `a + b*omega` with `omega^2 = -1 - omega`, the norm is `a*a - a*b + b*b`, and the
+//! nearest lattice point is found by writing the quotient's coordinates over the norm
+//! and searching the integers around them. No float reaches a decision.
+
+/// How far the scan's box reaches in each coordinate: `[-8, 8]`, seventeen points a side.
+///
+/// Stated here rather than passed in, because the claim "the bound holds" is a claim
+/// about this box and a number that travelled without its box would read as a claim
+/// about the ring.
+pub const BOX_HALF: i64 = 8;
+
+/// The box the `- 1` version is shown to fail in: `[-1, 1]`, three points a side.
+pub const SMALL_BOX_HALF: i64 = 1;
+
+/// How far around the exact quotient the nearest point is looked for, in each coordinate.
+///
+/// The quotient's coordinates are exact integers over the norm, so the search starts at
+/// the right cell; the window is what makes the answer independent of which corner of it
+/// the real minimiser sits in. A test checks that one more ring changes no answer in the
+/// small box.
+const WINDOW: i64 = 2;
+
+/// The norm form of `Z[omega]`: `N(a, b) = a*a - a*b + b*b`.
+pub fn norm(a: i64, b: i64) -> i64 {
+    a * a - a * b + b * b
+}
+
+/// `(a + b*omega) * (c + d*omega)`, with `omega^2 = -1 - omega`.
+pub fn mul((a, b): (i64, i64), (c, d): (i64, i64)) -> (i64, i64) {
+    (a * c - b * d, a * d + b * c - b * d)
+}
+
+/// The lattice point nearest `beta / alpha`, by the norm of the remainder.
+///
+/// `beta / alpha = beta * conj(alpha) / N(alpha)`, and `conj(a, b) = (a - b, -b)`, so the
+/// quotient's coordinates are `(p*a - p*b + q*b) / N(alpha)` and `(q*a - p*b) / N(alpha)`
+/// exactly. The search takes the integers around those two, and picks the one whose
+/// remainder `beta - c*alpha` has the smallest norm: an integer comparison, so the answer
+/// does not depend on how a machine rounds.
+pub fn nearest(beta: (i64, i64), alpha: (i64, i64)) -> (i64, i64) {
+    let den = norm(alpha.0, alpha.1);
+    let x = (beta.0 * alpha.0 - beta.0 * alpha.1 + beta.1 * alpha.1).div_euclid(den);
+    let y = (beta.1 * alpha.0 - beta.0 * alpha.1).div_euclid(den);
+    let mut best: Option<((i64, i64), i64)> = None;
+    for i in -WINDOW..=WINDOW {
+        for j in -WINDOW..=WINDOW {
+            let c = (x + i, y + j);
+            let product = mul(c, alpha);
+            let remainder = (beta.0 - product.0, beta.1 - product.1);
+            let size = norm(remainder.0, remainder.1);
+            if best.is_none_or(|(_, smallest)| size < smallest) {
+                best = Some((c, size));
+            }
+        }
+    }
+    best.expect("the window is not empty").0
+}
+
+/// What one scan found.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Scan {
+    /// The box, in each coordinate.
+    pub half: i64,
+    /// What was subtracted from `N(alpha)` on the right: zero is the sharp bound.
+    pub slack: i64,
+    /// How many `(alpha, beta)` pairs were tried, `alpha` never zero.
+    pub pairs: u64,
+    /// How many of them broke the inequality.
+    pub violations: u64,
+    /// The largest `3*N(r) / N(alpha)` the scan found, as a fraction: the numerator.
+    pub worst_num: i64,
+    /// The same fraction's denominator.
+    pub worst_den: i64,
+    /// The first pair that broke the inequality, in the order the box is walked.
+    pub first: Option<((i64, i64), (i64, i64))>,
+}
+
+impl Scan {
+    /// The worst ratio as a number, for printing only: the comparison that matters is the
+    /// fraction, and this is the one place a float is allowed to appear.
+    pub fn worst_ratio(&self) -> f64 {
+        self.worst_num as f64 / self.worst_den as f64
+    }
+}
+
+/// Every `(alpha, beta)` in the box with `alpha` not zero, checked against
+/// `3*N(r) <= N(alpha) - slack`.
+///
+/// The order is `alpha` first, both coordinates ascending from `-half`, so "the first
+/// pair" is a statement about this walk and the same box gives the same witness.
+pub fn scan(half: i64, slack: i64) -> Scan {
+    let mut out = Scan {
+        half,
+        slack,
+        pairs: 0,
+        violations: 0,
+        worst_num: 0,
+        worst_den: 1,
+        first: None,
+    };
+    for pa in -half..=half {
+        for pb in -half..=half {
+            let alpha = (pa, pb);
+            let size = norm(alpha.0, alpha.1);
+            if size == 0 {
+                continue;
+            }
+            for qa in -half..=half {
+                for qb in -half..=half {
+                    let beta = (qa, qb);
+                    let r = nearest(beta, alpha);
+                    let product = mul(r, alpha);
+                    let remainder = (beta.0 - product.0, beta.1 - product.1);
+                    let left = 3 * norm(remainder.0, remainder.1);
+                    out.pairs += 1;
+                    // Cross-multiplied, so the comparison is between integers: a ratio
+                    // compared as a float would answer differently for two pairs that
+                    // are not the same, and this is the number the claim rests on.
+                    if left * out.worst_den > out.worst_num * size {
+                        out.worst_num = left;
+                        out.worst_den = size;
+                    }
+                    if left > size - slack {
+                        out.violations += 1;
+                        if out.first.is_none() {
+                            out.first = Some((alpha, beta));
+                        }
+                    }
+                }
+            }
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The sharp bound holds over the box, and the constant is attained in it.
+    ///
+    /// This is the scan and not the proof: it says every pair in `[-8, 8]^2` satisfies
+    /// `3*N(r) <= N(alpha)` and that one pair in it is an equality, which is what "the
+    /// constant cannot be lowered" means once the division entry has proved the bound.
+    /// It says nothing about a pair outside the box.
+    #[test]
+    fn the_sharp_bound_holds_over_the_box_and_is_attained() {
+        let started = std::time::Instant::now();
+        let found = scan(BOX_HALF, 0);
+        let took = started.elapsed();
+        println!(
+            "sharp: box [-{half}, {half}]^2, {} pairs, {} violations, worst ratio {}/{} = {}, first {}",
+            found.pairs,
+            found.violations,
+            found.worst_num,
+            found.worst_den,
+            found.worst_ratio(),
+            found.first.map_or("none".to_string(), |p| format!("{p:?}")),
+            half = found.half
+        );
+        println!("sharp: the scan took {took:?}");
+        assert_eq!(found.half, BOX_HALF);
+        assert_eq!(found.pairs, 83_232, "seventeen points a side, alpha never zero");
+        assert_eq!(found.violations, 0, "the sharp bound holds over this box");
+        assert_eq!(
+            found.worst_num, found.worst_den,
+            "the worst ratio is exactly one, and it is attained rather than approached: {}/{}",
+            found.worst_num, found.worst_den
+        );
+        assert!(found.worst_num > 0, "the scan measured a ratio");
+    }
+
+    /// The `- 1` version fails, and this is the pair it fails at first.
+    ///
+    /// Twelve pairs in `[-1, 1]^2` break `3*N(r) <= N(alpha) - 1`, the first at
+    /// `alpha = (-1, 1)` with norm 3 and `beta = (-1, -1)`. A scan that found none would
+    /// be a scan with the wrong remainder in it, so this is the control the other test
+    /// needs.
+    #[test]
+    fn the_minus_one_version_fails_and_names_its_first_pair() {
+        let found = scan(SMALL_BOX_HALF, 1);
+        println!(
+            "sharp: box [-{half}, {half}]^2, slack 1, {} pairs, {} violations, first {}",
+            found.pairs,
+            found.violations,
+            found.first.map_or("none".to_string(), |p| format!("{p:?}")),
+            half = found.half
+        );
+        assert_eq!(found.pairs, 72, "nine points a side, alpha never zero");
+        assert_eq!(found.violations, 12, "twelve pairs break the `- 1` version");
+        let (alpha, beta) = found.first.expect("a violation was found");
+        assert_eq!(alpha, (-1, 1));
+        assert_eq!(beta, (-1, -1));
+        assert_eq!(norm(alpha.0, alpha.1), 3, "the first alpha has norm three");
+    }
+
+    /// The window is wide enough: one more ring changes no answer in the small box.
+    ///
+    /// The search starts at the exact quotient and looks two steps around it; this checks
+    /// that three steps find the same minimum for every pair, so the constant is a margin
+    /// and not a guess that happens to work.
+    #[test]
+    fn one_more_ring_finds_the_same_nearest_points() {
+        for pa in -SMALL_BOX_HALF..=SMALL_BOX_HALF {
+            for pb in -SMALL_BOX_HALF..=SMALL_BOX_HALF {
+                let alpha = (pa, pb);
+                if norm(alpha.0, alpha.1) == 0 {
+                    continue;
+                }
+                for qa in -SMALL_BOX_HALF..=SMALL_BOX_HALF {
+                    for qb in -SMALL_BOX_HALF..=SMALL_BOX_HALF {
+                        let beta = (qa, qb);
+                        let near = nearest(beta, alpha);
+                        let product = mul(near, alpha);
+                        let size = norm(beta.0 - product.0, beta.1 - product.1);
+                        let mut wider = size;
+                        for i in -WINDOW - 1..=WINDOW + 1 {
+                            for j in -WINDOW - 1..=WINDOW + 1 {
+                                let c = (near.0 + i, near.1 + j);
+                                let p = mul(c, alpha);
+                                let n = norm(beta.0 - p.0, beta.1 - p.1);
+                                if n < wider {
+                                    wider = n;
+                                }
+                            }
+                        }
+                        assert_eq!(wider, size, "a wider window found a nearer point at {alpha:?} {beta:?}");
+                    }
+                }
+            }
+        }
+    }
+}
