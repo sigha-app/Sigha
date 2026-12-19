@@ -462,6 +462,40 @@ pub fn divmod(a: &Term, k: &Term, q: &Term, r: &Term, w: &Term) -> Prop {
     )
 }
 
+/// `Dvd(d, n)`: `d` divides `n`, as `exists q. d*q = n`.
+pub fn dvd(d: &Term, n: &Term) -> Prop {
+    Prop::Exists(
+        "q".to_string(),
+        Box::new(Prop::Eq(d.clone() * Term::var("q"), n.clone())),
+    )
+}
+
+/// `PrimeNat(p)`: `p` is at least two and every divisor of `p` is `1` or `p`.
+///
+/// The `forall` is OUTERMOST because the surface refuses a `forall` as a conjunct
+/// (`Goal("missing `)`")`), and `Dvd` stays an existential inside the arrow's
+/// premise because the divisor relation is not a term. The body is the shape
+/// `two_is_prime` was hand-written in, with `p` for `2` and `d` and `q` bound here
+/// instead of hoisted.
+pub fn prime_nat(p: &Term) -> Prop {
+    Prop::All(
+        "d".to_string(),
+        Box::new(Prop::And(
+            Box::new(Prop::Exists(
+                "k".to_string(),
+                Box::new(Prop::Eq(Term::lit(2) + Term::var("k"), p.clone())),
+            )),
+            Box::new(Prop::Imp(
+                Box::new(dvd(&Term::var("d"), p)),
+                Box::new(Prop::Or(
+                    Box::new(Prop::Eq(Term::var("d"), Term::lit(1))),
+                    Box::new(Prop::Eq(Term::var("d"), p.clone())),
+                )),
+            )),
+        )),
+    )
+}
+
 /// `lt(a, b, k)` is `a < b`: `S(a) + k = b`.
 ///
 /// The same proposition the tree wrote by hand as a `Le` with a witness -
@@ -548,6 +582,8 @@ pub fn table() -> Defs {
             divmod(&v("a"), &v("k"), &v("q"), &v("r"), &v("w")),
         ),
         ("Lt", vec!["a", "b", "k"], lt(&v("a"), &v("b"), &v("k"))),
+        ("Dvd", vec!["d", "n"], dvd(&v("d"), &v("n"))),
+        ("PrimeNat", vec!["p"], prime_nat(&v("p"))),
         ("Le", vec!["a", "b"], le(&v("a"), &v("b"))),
         ("Below", vec!["m", "n"], below(&v("m"), &v("n"))),
         (
