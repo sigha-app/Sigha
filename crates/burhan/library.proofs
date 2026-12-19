@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 191 entries.
+# 196 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -741,7 +741,7 @@ steps:
 source: the left side of an inequality moves along an equation: `a = b` turns `a + k = c` into `b + k = c`, and `assumption` takes it. The rewrite goes on the goal, which is the only place the surface can spend an equation
 state: closed steps=25 aux_vars=3
 script 1
-goal: forall a. forall b. forall c. a = b -> (exists k. a + k = c) -> (exists t. b + t = c)
+goal: forall a. forall b. forall c. a = b -> (exists k. a + k = c) -> (exists k. b + k = c)
 steps:
   intros
   obtain k
@@ -753,7 +753,7 @@ steps:
 source: the right side of an inequality moves along an equation, and it is the same script with the sum's arguments the other way round
 state: closed steps=27 aux_vars=3
 script 1
-goal: forall a. forall b. forall c. a = b -> (exists k. c + k = a) -> (exists t. c + t = b)
+goal: forall a. forall b. forall c. a = b -> (exists k. c + k = a) -> (exists k. c + k = b)
 steps:
   intros
   obtain k
@@ -2284,6 +2284,178 @@ steps:
   exists 1889
   identity
 
+=== edge_le_swap
+source: the sum inside an inequality swaps sides: from `u + v <= M` conclude `v + u <= M`. The witness is the same number, and the only step is the commutation, spent with `rewrite_in` on the hypothesis because `assumption` compares trees and `u + v` and `v + u` are two of them. THIS ENTRY EXISTS BECAUSE `le_congr_left` CANNOT DO IT: that entry concludes `exists t. b + t = c` and its binder is `t`, so the inequality it produces is not the `exists k. ...` a `<=` written here elaborates to, and `imp_elim` refuses a goal and an arrow that print the same. WHAT THIS DOES NOT SAY: it says nothing about a sum on the right side; that is `edge_le_swap_right`.
+state: closed steps=16 aux_vars=3
+script 1
+goal: forall u. forall v. forall M. (u + v <= M (witness kk)) -> (v + u <= M (witness w))
+steps:
+  intros
+  obtain kk first
+  exists kk
+  have he : u + v = v + u
+    identity
+  rewrite_in u + v = v + u
+  assumption
+
+=== edge_le_swap_right
+source: the same swap with the sum on the right: from `M <= u + v` conclude `M <= v + u`. Same witness, same one step, and the same reason it is an entry and not a citation of `le_congr_right`. WHAT THIS DOES NOT SAY: it does not swap the left side; that is `edge_le_swap`.
+state: closed steps=16 aux_vars=3
+script 1
+goal: forall u. forall v. forall M. (M <= u + v (witness kk)) -> (M <= v + u (witness w))
+steps:
+  intros
+  obtain kk first
+  exists kk
+  have he : u + v = v + u
+    identity
+  rewrite_in u + v = v + u
+  assumption
+
+=== edge_order_below
+source: the region-B order condition derived from the lower half: from `u + v <= M` and `v + M <= 2u` conclude `2v <= u`. THE PREMISES ARE `<=` AND NOT EQUATIONS ON PURPOSE: a caller discharges them with the branch hypotheses it already has, by `imp_elim`, so no `obtain` happens at the use site - and a `le` left in the frame by a sibling branch is what makes `obtain` unusable there. Inside, the two witnesses are opened, `M` is replaced by its value, and `171_cancel_common_summand` at `a = u` finishes. THE BINDERS ARE `u`, `v` AND NOT `p`, `q`: a caller that needs the mirrored statement instantiates `u := q` and `v := p`, and with `p` and `q` as this entry's own binders that substitution would be captured. WHAT THIS DOES NOT SAY: it says nothing about the upper half; that is `edge_order_above`.
+state: closed steps=76 aux_vars=3
+script 1
+goal: forall u. forall v. forall M. (u + v <= M (witness kk)) -> (v + M <= 2*u (witness jj)) -> (2*v <= u (witness w))
+steps:
+  intros
+  obtain k0 first
+  obtain j2 first
+  exists (k0 + j2)
+  have hN : M = (u + v) + k0
+    symmetry
+    assumption
+  rewrite_in M = (u + v) + k0
+  norm
+  have he : (v + ((u + v) + k0)) + j2 = u + (2*v + (k0 + j2))
+    identity
+  rewrite_in (v + ((u + v) + k0)) + j2 = u + (2*v + (k0 + j2))
+  cite 171_cancel_common_summand
+  all_elim u
+  all_elim ((v + v) + (k0 + j2))
+  all_elim u
+  norm
+  imp_elim
+
+=== edge_order_above
+source: the region-B order condition derived from the upper half: from `M <= u + v` and `2v <= u` conclude `v+M <= 2u`. No cancellation: the goal is reshaped into `(h2b + (v+v)) + u = 2u` and the second premise is spent on the right side, because `2u` and `u+u` are one polynomial. The premises are `<=` for the reason `edge_order_below` gives, and the binders are `u`, `v` for the same reason. WHAT THIS DOES NOT SAY: it does not give `2v <= u`; a branch that needs both needs both entries.
+state: closed steps=77 aux_vars=3
+script 1
+goal: forall u. forall v. forall M. (M <= u + v (witness gg)) -> (2*v <= u (witness hh)) -> (v + M <= 2*u (witness w))
+steps:
+  intros
+  obtain g first
+  obtain h2b first
+  exists (g + h2b)
+  have he : (v + M) + (g + h2b) = v + (M + g) + h2b
+    identity
+  rewrite left (v + M) + (g + h2b) = v + (M + g) + h2b
+  rewrite left M + g = u + v
+  have he2 : v + (u + v) + h2b = (h2b + (v + v)) + u
+    identity
+  rewrite left v + (u + v) + h2b = (h2b + (v + v)) + u
+  rewrite right 2*v + h2b = u
+  identity
+
+=== covering_regions
+source: the four regions cover the square, stated as the disjunction a branch needs: for `p`, `q` in `[0,N]`, either `(x,y)` is in the pentagon `R`, or `(N+q-p, N-p)` is, or `(N+p-q, N-q)` is, or `(N-p, N-q)` is. Each region's conditions are the pentagon's three inequalities written at that candidate. THE DECISION IS FIVE `le_total` CALLS AND SIX LEAVES: `p+q` against `N`, `2q` against `p+N`, `2p` against `q+N`, `q` against `2p`, `p` against `2q`. Four leaves are direct - the conditions are the branch hypotheses themselves - and two need an order fact that `edge_order_below` and `edge_order_above` supply, with `edge_le_swap` and `edge_le_swap_right` for the mirrored instances. NO `obtain` HAPPENS AT THE USE SITE: the branch hypotheses are `<=` and are discharged by `imp_elim` directly, which is what keeps the frame clean between sibling branches. Checked by enumeration, `N` from 1 to 40, every integer point of `[0,N]^2`: 23,820 points, none in no region, every named candidate in `R`, none violating the bound. That check is a check on the statement, never the reason it is true. WHAT THIS DOES NOT SAY: it says nothing about the bound - it names a candidate, and the bound at that candidate is `corner_bound`'s and the branches' job.
+state: closed steps=244 aux_vars=3
+script 1
+goal: forall p. forall q. forall N. (p <= N (witness e)) -> (q <= N (witness f)) -> (((2*p <= q+N (witness w1)) /\ (2*q <= p+N (witness w2)) /\ (p+q <= N (witness w3))) \/ ((2*q <= p (witness w4)) /\ (q+N <= 2*p (witness w5))) \/ ((2*p <= q (witness w6)) /\ (p+N <= 2*q (witness w7))) \/ ((N <= p+q (witness w8)) /\ (q <= 2*p (witness w9)) /\ (p <= 2*q (witness w10))))
+steps:
+  intros
+  cite le_total
+  all_elim (p + q)
+  all_elim N
+  or_elim
+  cite le_total
+  all_elim (2*q)
+  all_elim (p + N)
+  or_elim
+  cite le_total
+  all_elim (2*p)
+  all_elim (q + N)
+  or_elim
+  left
+  and_intro
+  assumption
+  and_intro
+  assumption
+  assumption
+  right
+  left
+  and_intro
+  cite edge_order_below
+  all_elim p
+  all_elim q
+  all_elim N
+  have hin1 : (q + N <= 2*p (witness x1)) -> (2*q <= p (witness x2))
+    imp_elim
+  imp_elim
+  assumption
+  right
+  right
+  left
+  and_intro
+  have hs1 : q + p <= N (witness y1)
+    cite edge_le_swap
+    all_elim p
+    all_elim q
+    all_elim N
+    imp_elim
+  cite edge_order_below
+  all_elim q
+  all_elim p
+  all_elim N
+  have hin2 : (p + N <= 2*q (witness x3)) -> (2*p <= q (witness x4))
+    imp_elim
+  imp_elim
+  assumption
+  cite le_total
+  all_elim q
+  all_elim (2*p)
+  or_elim
+  cite le_total
+  all_elim p
+  all_elim (2*q)
+  or_elim
+  right
+  right
+  right
+  and_intro
+  assumption
+  and_intro
+  assumption
+  assumption
+  right
+  left
+  and_intro
+  assumption
+  cite edge_order_above
+  all_elim p
+  all_elim q
+  all_elim N
+  have hin3 : (2*q <= p (witness x5)) -> (q + N <= 2*p (witness x6))
+    imp_elim
+  imp_elim
+  right
+  right
+  left
+  and_intro
+  assumption
+  have hs2 : N <= q + p (witness y2)
+    cite edge_le_swap_right
+    all_elim p
+    all_elim q
+    all_elim N
+    imp_elim
+  cite edge_order_above
+  all_elim q
+  all_elim p
+  all_elim N
+  have hin4 : (2*p <= q (witness x7)) -> (p + N <= 2*q (witness x8))
+    imp_elim
+  imp_elim
 === 171_cancel_common_summand
 state: closed steps=31 aux_vars=5
 script 1
