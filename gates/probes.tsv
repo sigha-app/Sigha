@@ -316,3 +316,4 @@ eisenstein_preimage	script	eisenstein_preimage	113	closed		the preimage: the pro
 common_divisor_remainder_step	script	common_divisor_remainder_step	79	closed		the hard direction of the divisor-divides-the-remainder step, in the signed form of divisibility, because the plain witness needs a subtraction the surface refuses
 normz_zero_eq	script	normz_zero_eq	1353	closed		the norm is zero only at the origin: four sign cases, the same-sign ones split on the larger distance, the mixed ones by hand
 gcd_bezout_zero	script	gcd_bezout_zero	94	closed		the base of gcd with Bezout at norm zero, g = beta, s = 0, t = 1, citing normz_zero_eq
+sqrt_exists_bound	script	sqrt_exists_bound	149	closed		the square root rounded down, both bounds as equations with written witnesses: strong induction on n, and `split d` on the slack is the whole case analysis, so there is no search
