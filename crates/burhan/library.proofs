@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 179 entries.
+# 181 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -2168,4 +2168,58 @@ steps:
   norm
   assumption
 source: the over-half sheet in the same shape as 173 and 174 - the same five witnesses and the same conjunction - so that the four cases can be joined by or_elim. Above half means 2*d >= S(b), and d is replaced by its complement e with d + e = S(b): above half on d is below half on e, so the bound runs on e exactly as it does in 173/174 and only the quotient moves up by one. Witnesses qp = S(q), qm = 0, wp = 0, wm = e, k2 = k. The first conjunct is a + e = s + q*S(b) + S(b) = s + S(q)*S(b) by the two hypotheses, the second is 0*e = 0, and the third is 2*e + k = S(b) as given. WHAT THIS DOES NOT SAY: it takes the decomposition a = s + q*S(b) + d and the two bounds as hypotheses, so it does not produce them and does not prove that every a has such a d and e; that split is the division, and it is not here.
+=== 180_rounding_both_halves
+state: closed steps=85 aux_vars=7
+script 1
+goal: forall a. forall s. forall b. forall d. forall e. forall q. forall k0. (((a = s + d) /\ (2*d + k0 = S(b))) \/ ((a = s + q*S(b) + d) /\ ((d + e = S(b)) /\ (2*e + k0 = S(b))))) -> exists qp. exists qm. exists wp. exists wm. exists k2. ((a + wm + qm*S(b) = qp*S(b) + wp + s) /\ (wp*wm = 0) /\ (2*(wp + wm) + k2 = S(b)))
+steps:
+  intros
+  or_elim
+  cases
+  cite 173_under_half_with_zero
+  all_elim a
+  all_elim s
+  all_elim b
+  all_elim d
+  all_elim k0
+  have hin : (2*d + k0 = S(b)) -> (exists qp. exists qm. exists wp. exists wm. exists k2. ((a + wm + qm*S(b) = qp*S(b) + wp + s) /\ (wp*wm = 0) /\ (2*(wp + wm) + k2 = S(b))))
+    imp_elim
+  imp_elim
+  cite 179_over_half_sheet
+  all_elim a
+  all_elim s
+  all_elim b
+  all_elim q
+  all_elim d
+  all_elim e
+  all_elim k0
+  imp_elim
+source: the two halves joined: whichever decomposition the value comes with - the under-half one (a = s + d, bound 2*d + k0 = S(b)) or the over-half one (a = s + q*S(b) + d with the complement d + e = S(b)), the five witnesses exist. or_elim splits the disjunction; the under-half branch splits its conjunction with one cases, cites 173 and instantiates at the five variables, and discharges the two-premise theorem by having the inner arrow first; the over-half branch cites 179 and discharges its single premise directly. WHAT THIS DOES NOT SAY: it takes the decomposition as a hypothesis, so it does not prove that every a has one - that is the division and it is not here; and the disjunction is over the two decompositions, not over the sign and the half separately, so the four-way refinement the division needs is not this statement.
+=== 181_rounding_pair_swap
+state: closed steps=78 aux_vars=8
+script 1
+goal: forall a. forall s. forall b. forall qp. forall qm. forall wp. forall wm. forall k. (s + wm + qm*S(b) = qp*S(b) + wp + a /\ (wp*wm = 0 /\ 2*(wp + wm) + k = S(b))) -> (a + wp + qp*S(b) = qm*S(b) + wm + s /\ (wm*wp = 0 /\ 2*(wm + wp) + k = S(b)))
+steps:
+  intros
+  cases
+  cases
+  and_intro
+  have h1 : a + wp + qp*S(b) = qp*S(b) + wp + a
+    identity
+  have h2 : qp*S(b) + wp + a = s + wm + qm*S(b)
+    symmetry
+    assumption
+  have h3 : s + wm + qm*S(b) = qm*S(b) + wm + s
+    identity
+  have h12 : a + wp + qp*S(b) = s + wm + qm*S(b)
+    trans
+  trans
+  and_intro
+  have g1 : wm*wp = wp*wm
+    identity
+  trans
+  have g2 : 2*(wm + wp) + k = 2*(wp + wm) + k
+    identity
+  trans
+source: the rounding relation read from the other side: if the witnesses put s below a, the same witnesses with the pair swapped put a above s, and the bound is unchanged because the two orders of wp and wm are the same polynomial. From the critic's script, reproduced here at the same number: 78 kernel steps, 8 aux vars, zero mul_cancel, zero new rules. WHAT THIS DOES NOT SAY: it swaps the pair and nothing else - it does not prove the bound, and it does not choose a sign, so it is the symmetry the division needs and not the division.
 
