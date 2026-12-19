@@ -60,6 +60,8 @@ pub fn sort_of(term: &STerm) -> Sort {
         | STerm::All(_, _)
         => Sort::Prop,
         STerm::Ident(name) if name == "False" => Sort::Prop,
+        // A sign is a term of the naturals: `-a` is a number, not a statement.
+        STerm::Neg(_) => Sort::Nat,
         _ => Sort::Nat,
     }
 }
@@ -127,6 +129,10 @@ pub fn expr_with(term: &STerm, env: &Env, self_name: Option<&str>) -> Result<Ter
             expr_with(base, env, self_name)?,
             expr_with(exponent, env, self_name)?,
         )),
+
+        // The sign is a term in the kernel too, so this is a lowering and not a
+        // decision: what `-a` means to a proof is `poly_of`'s business.
+        STerm::Neg(inner) => Ok(Term::Neg(Box::new(expr_with(inner, env, self_name)?))),
         STerm::Succ(inner) => Ok(Term::succ(expr_with(inner, env, self_name)?)),
         STerm::App(head, args) => match head.as_ref() {
             STerm::Ident(name) if Some(name.as_str()) == self_name => Ok(Term::call(
@@ -264,6 +270,13 @@ pub fn prop_in(term: &STerm, env: &Env, defs: &Defs) -> Result<Prop, String> {
         STerm::Ident(name) => Err(format!(
             "`{name}` is a name, and this kernel has no propositional atoms: \
              a proposition is an equation, a connective, or a quantifier"
+        )),
+        // A sign is a term and not a statement: `-a` says nothing, and the
+        // refusal names it rather than calling it an unknown shape.
+        STerm::Neg(inner) => Err(format!(
+            "`Neg({})` is a sign and not a proposition: a statement is an equation, \
+             a connective, or a quantifier",
+            show_term(inner)
         )),
         other => Err(format!("`{}` is not a proposition", show_term(other))),
     }
@@ -502,7 +515,13 @@ pub fn show_term(term: &STerm) -> String {
     match term {
         STerm::NatLit(value) => value.to_string(),
         STerm::Ident(name) => name.clone(),
-        STerm::Add(left, right) => format!("({} + {})", show_term(left), show_term(right)),
+        // The same two spellings `encode_term` writes: a negated summand is the
+        // subtraction, and anything else negated is `-x`.
+        STerm::Add(left, right) => match right.as_ref() {
+            STerm::Neg(inner) => format!("({} - {})", show_term(left), show_term(inner)),
+            _ => format!("({} + {})", show_term(left), show_term(right)),
+        },
+        STerm::Neg(inner) => format!("(-{})", show_term(inner)),
         STerm::Mul(left, right) => format!("({} * {})", show_term(left), show_term(right)),
         STerm::Pow(left, right) => format!("({} ^ {})", show_term(left), show_term(right)),
         STerm::Succ(inner) => format!("S({})", show_term(inner)),
@@ -628,12 +647,43 @@ mod tests {
         assert!(error.message.contains("witness"), "{}", error.message);
     }
 
+    /// `a - b` is a subtraction, and `a - b = c - d` is still the one relation the
+    /// library's statements are written as. The first used to be refused: with no
+    /// sign in the kernel there was no way to write one difference as an equation,
+    /// and `Neg` is what makes it expressible.
     #[test]
-    fn one_difference_without_the_second_is_refused() {
-        let error = source::parse("burhan 1\ntheorem pair (a b c : Nat) : a - b = c := by auto")
-            .expect_err("an integer equality needs two differences");
+    fn one_difference_is_a_subtraction_and_two_are_one_relation() {
+        let theorem = one("theorem one (a b c : Nat) : a - b = c := by identity");
+        assert_eq!(
+            show_term(theorem.type_expr.as_ref().expect("a statement")),
+            "((a - b) = c)",
+            "one difference is the sum with a negated summand"
+        );
 
-        assert!(error.message.contains("two differences"), "{}", error.message);
+        let theorem = one("theorem two (a b c d : Nat) : a - b = c - d := by identity");
+        assert_eq!(
+            show_term(theorem.type_expr.as_ref().expect("a statement")),
+            "(a - b = c - d)",
+            "two differences stay the one relation the library writes"
+        );
+    }
+
+    /// A sign is a term of the naturals and not a statement: the elaborator reads
+    /// `-a` as a Nat, refuses it where a proposition is asked for, and names it.
+    #[test]
+    fn a_negation_is_a_natural_and_not_a_proposition() {
+        let signed = STerm::Neg(Box::new(STerm::Ident("a".into())));
+        assert_eq!(sort_of(&signed), Sort::Nat, "a sign is a number");
+
+        let error = prop_in(&signed, &Env::new(), &Defs::default())
+            .expect_err("a sign is not a statement");
+        assert!(error.contains("Neg"), "{error}");
+
+        let declaration = one("def signed (a : Nat) : Nat := -a");
+        let Elaborated::Term(def) = definition(&declaration).expect("a sign is a Nat") else {
+            panic!("a Nat-valued definition is a term")
+        };
+        assert_eq!(def.body, Term::Neg(Box::new(Term::var("a"))));
     }
 
     #[test]

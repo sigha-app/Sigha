@@ -275,6 +275,7 @@ fn syms_in_expr(e: &Term, out: &mut Vec<String>) {
             }
         }
         Term::Succ(inner) => syms_in_expr(inner, out),
+        Term::Neg(inner) => syms_in_expr(inner, out),
         Term::Var(_) | Term::Lit(_) => {}
     }
 }
@@ -1052,6 +1053,7 @@ pub fn show_term(e: &Term) -> String {
         Term::Var(name) => format!("(var {name})"),
         Term::Lit(n) => format!("(lit {n})"),
         Term::Succ(inner) => format!("(s {})", show_term(inner)),
+        Term::Neg(inner) => format!("(neg {})", show_term(inner)),
         Term::Name(name) => format!("(name {name})"),
         Term::App(head, args) => {
             let mut out = format!("(app {}", show_term(head));

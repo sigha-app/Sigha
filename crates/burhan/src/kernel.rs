@@ -75,6 +75,9 @@ pub enum Term {
     App(Box<Term>, Vec<Term>),
     /// The successor. Primitive, because it is what a numeral is built from.
     Succ(Box<Term>),
+    /// The negative of a term. A `Lit` stays non-negative: the sign is this node
+    /// and not a number, so `-3` is `Neg(Lit(3))` and `Lit(3)` is still three.
+    Neg(Box<Term>),
 }
 
 impl Term {
@@ -112,6 +115,10 @@ impl Term {
     fn head(&self) -> Option<&str> {
         match self {
             Term::Name(n) => Some(n),
+            // A sign has no head: it is not a name a definition could be applied
+            // as. `None` here is a fact the caller has to read, and `check_term`
+            // is the caller that refuses on it instead of walking past it.
+            Term::Neg(_) => None,
             _ => {
                 sigha_base::law!(catchall);
                 None
@@ -426,6 +433,7 @@ pub(crate) fn subst_term(t: &Term, bind: &BTreeMap<String, Term>) -> Term {
         Term::Var(n) => bind.get(n).cloned().unwrap_or_else(|| t.clone()),
         Term::Lit(_) | Term::Name(_) => t.clone(),
         Term::Succ(a) => Term::Succ(Box::new(subst_term(a, bind))),
+        Term::Neg(a) => Term::Neg(Box::new(subst_term(a, bind))),
         Term::App(f, args) => Term::App(
             Box::new(subst_term(f, bind)),
             args.iter().map(|a| subst_term(a, bind)).collect(),
@@ -451,6 +459,7 @@ impl Env {
                 None => Err(Error::Unknown(n.clone())),
             },
             Term::Succ(a) => self.check_term(a),
+            Term::Neg(a) => self.check_term(a),
             Term::App(f, args) => {
                 if let Some(n) = f.head() {
                     // Not a `match` on a shape this walk knows: the arity is a
@@ -463,6 +472,14 @@ impl Env {
                         return Err(Error::Shape("applied at the wrong arity"));
                     }
                 } else {
+                    // A head that is not a name is not a definition, and `Neg(a)`
+                    // applied to arguments is not a term this kernel has: walking
+                    // into it would accept `-a(b)` silently.
+                    if matches!(f.as_ref(), Term::Neg(_)) {
+                        return Err(Error::Shape(
+                            "an application whose head is `Neg` is not a term: a sign is not a name to apply",
+                        ));
+                    }
                     self.check_term(f)?;
                 }
                 for a in args {
@@ -491,6 +508,9 @@ impl Env {
                     match w {
                         Term::Name(ref n) if n == "zero" => {}
                         Term::Lit(0) => {}
+                        // A sign is not a value and no pattern matches it: the
+                        // clause does not apply and the definition stays stuck.
+                        Term::Neg(_) => return Ok(None),
                         _ => return Ok(None),
                     }
                 }
@@ -503,6 +523,9 @@ impl Env {
                         Term::Lit(n) if n > 0 => {
                             bind.insert(k.clone(), Term::Lit(n - 1));
                         }
+                        // `S(k)` is a value and a sign is not one: no pattern
+                        // matches a `Neg`, and the definition stays stuck on it.
+                        Term::Neg(_) => return Ok(None),
                         _ => return Ok(None),
                     }
                 }
@@ -619,6 +642,14 @@ impl Env {
                 }
             }
             Term::Succ(a) => Ok(Term::Succ(Box::new(self.whnf(a, red, memo)?))),
+            // A sign reduces its own inner term and nothing else. The two signs of
+            // a double negation are folded away - `-(-a)` is `a`, and keeping both
+            // spellings would leave a normal form that says nothing - and a
+            // negated numeral stays as it is, because `Lit` is never negative.
+            Term::Neg(a) => Ok(match self.whnf(a, red, memo)? {
+                Term::Neg(inner) => *inner,
+                other => Term::Neg(Box::new(other)),
+            }),
             Term::Name(n) if self.zero_is_nat && n == "zero" => Ok(Term::Lit(0)),
             other => {
                 sigha_base::law!(catchall);
@@ -963,6 +994,7 @@ fn term_size(t: &Term) -> usize {
     1 + match t {
         Term::Var(_) | Term::Lit(_) | Term::Name(_) => 0,
         Term::Succ(a) => term_size(a),
+        Term::Neg(a) => term_size(a),
         Term::App(f, args) => term_size(f) + args.iter().map(term_size).sum::<usize>(),
     }
 }
@@ -1058,6 +1090,7 @@ pub(crate) fn mentions(t: &Term, name: &str) -> bool {
         Term::Var(n) => n == name,
         Term::Lit(_) | Term::Name(_) => false,
         Term::Succ(a) => mentions(a, name),
+        Term::Neg(a) => mentions(a, name),
         Term::App(f, args) => mentions(f, name) || args.iter().any(|a| mentions(a, name)),
     }
 }
@@ -1081,6 +1114,7 @@ fn subst_in_term(t: &Term, name: &str, with: &Term) -> Term {
         Term::Var(n) if n == name => with.clone(),
         Term::Var(_) | Term::Lit(_) | Term::Name(_) => t.clone(),
         Term::Succ(a) => Term::Succ(Box::new(subst_in_term(a, name, with))),
+        Term::Neg(a) => Term::Neg(Box::new(subst_in_term(a, name, with))),
         Term::App(f, args) => Term::App(
             Box::new(subst_in_term(f, name, with)),
             args.iter().map(|a| subst_in_term(a, name, with)).collect(),
@@ -1144,6 +1178,7 @@ fn rewrite(t: &Term, from: &Term, to: &Term) -> Term {
     match t {
         Term::Var(_) | Term::Lit(_) | Term::Name(_) => t.clone(),
         Term::Succ(a) => Term::Succ(Box::new(rewrite(a, from, to))),
+        Term::Neg(a) => Term::Neg(Box::new(rewrite(a, from, to))),
         Term::App(f, args) => Term::App(
             Box::new(rewrite(f, from, to)),
             args.iter().map(|a| rewrite(a, from, to)).collect(),
@@ -1375,7 +1410,7 @@ fn rewrite_prop(p: &Prop, from: &Term, to: &Term) -> Prop {
 
 // --- identity: a polynomial, and what it costs ------------------------------
 
-pub(crate) type Poly = Vec<(u128, Vec<Term>)>;
+pub(crate) type Poly = Vec<(i128, Vec<Term>)>;
 
 fn term_key(t: &Term) -> String {
     format!("{t:?}")
@@ -1385,7 +1420,7 @@ fn term_key(t: &Term) -> String {
 /// clamped: a clamped coefficient would make two different polynomials compare
 /// equal, which is the one thing a decision procedure may not do. The multiply
 /// beside it refuses for the same reason, and the two agree on that.
-fn push_mono(out: &mut Poly, c: u128, m: Vec<Term>) -> Option<()> {
+fn push_mono(out: &mut Poly, c: i128, m: Vec<Term>) -> Option<()> {
     if c == 0 {
         return Some(());
     }
@@ -1397,6 +1432,16 @@ fn push_mono(out: &mut Poly, c: u128, m: Vec<Term>) -> Option<()> {
     }
     out.push((c, m));
     Some(())
+}
+
+/// Every coefficient of a polynomial, negated. This is what `Term::Neg` means to
+/// the decision procedure: a sign on the whole polynomial, so `a - a` is
+/// `[(1,[a]), (-1,[a])]`, which adds to nothing and `identity` closes.
+fn negate(mut p: Poly) -> Poly {
+    for slot in p.iter_mut() {
+        slot.0 = -slot.0;
+    }
+    p
 }
 
 pub(crate) fn poly_of(add: &str, mul: &str, t: &Term) -> Option<Poly> {
@@ -1424,8 +1469,14 @@ pub(crate) fn poly_of(add: &str, mul: &str, t: &Term) -> Option<Poly> {
                 }
                 out
             }
-            _ => vec![(1u128, vec![t.clone()])],
+            _ => vec![(1i128, vec![t.clone()])],
         },
+        // The sign is the polynomial's, not an atom's: `Neg(x)` is every
+        // coefficient of `x` negated. Falling to the atom arm below would make
+        // `a - a` two atoms that never cancel, and `identity` would then refuse a
+        // statement that is true - the worst failure this decision procedure can
+        // have, because it reports a true equation as unprovable and says nothing.
+        Term::Neg(inner) => negate(poly_of(add, mul, inner)?),
         // A tower of successors over a numeral is that numeral. Without this a
         // `Succ` falls to the atom arm below, `S 0` and `1` compare as different
         // atoms, and every law written with a numeral on one side and a successor
@@ -1440,7 +1491,7 @@ pub(crate) fn poly_of(add: &str, mul: &str, t: &Term) -> Option<Poly> {
             match cur {
                 Term::Lit(n) => {
                     let v = n.checked_add(depth)?;
-                    if v == 0 { Vec::new() } else { vec![(v, Vec::new())] }
+                    if v == 0 { Vec::new() } else { vec![(v as i128, Vec::new())] }
                 }
                 // `S x` is `x + 1` by the definition, not an atom: `add(m, S 0)`
                 // reduces to `S m`, so a successor over a term and that term plus one
@@ -1449,7 +1500,7 @@ pub(crate) fn poly_of(add: &str, mul: &str, t: &Term) -> Option<Poly> {
                 // symbol against a sum that the definitions say it equals.
                 other => {
                     let mut inner = poly_of("add", "mul", other)?;
-                    push_mono(&mut inner, depth, Vec::new())?;
+                    push_mono(&mut inner, depth as i128, Vec::new())?;
                     inner
                 }
             }
@@ -1458,10 +1509,10 @@ pub(crate) fn poly_of(add: &str, mul: &str, t: &Term) -> Option<Poly> {
             if *n == 0 {
                 Vec::new()
             } else {
-                vec![(*n, Vec::new())]
+                vec![(*n as i128, Vec::new())]
             }
         }
-        _ => vec![(1u128, vec![t.clone()])],
+        _ => vec![(1i128, vec![t.clone()])],
     };
     out.retain(|(c, _)| *c != 0);
     out.sort_by_key(|(_, m)| m.iter().map(term_key).collect::<String>());
@@ -1473,7 +1524,7 @@ pub(crate) fn poly_of(add: &str, mul: &str, t: &Term) -> Option<Poly> {
 /// The polynomial when the side is one, and the reduced term when it is not, so a
 /// reader can see which side failed to be a polynomial at all rather than only that
 /// the two disagreed.
-fn show_poly(term: &Term, poly: Option<&[(u128, Vec<Term>)]>) -> String {
+fn show_poly(term: &Term, poly: Option<&[(i128, Vec<Term>)]>) -> String {
     match poly {
         Some(p) => {
             let mut parts = Vec::new();
@@ -1800,6 +1851,14 @@ fn constructor_head(env: &Env, t: &Term) -> Result<(String, Vec<Term>), Error> {
         Term::Lit(0) => Ok(("0".to_string(), Vec::new())),
         Term::Lit(n) => Ok(("S".to_string(), vec![Term::Lit(n - 1)])),
         Term::Name(name) if env.zero_is_nat && name == "zero" => Ok(("0".to_string(), Vec::new())),
+        // The naturals have no negative values, so a negated side is not a
+        // constructor and is refused by name: the polynomial is what decides an
+        // equation with a sign in it, and not the two constructor heads.
+        Term::Neg(inner) => Err(Error::Refused(format!(
+            "nat_no_confusion: `Neg({})` is a sign and not a constructor of the naturals: \
+             a negated side is decided by the polynomial and not by the two constructor heads",
+            crate::show::show_term(inner)
+        ))),
         _ => Err(Error::Refused(format!(
             "nat_no_confusion: `{t:?}` is not a constructor term, and this rule reads the two \
              constructor heads of an equation and nothing else: two terms written differently are \
@@ -3235,8 +3294,17 @@ fn poly_to_term(p: &Poly) -> Term {
         let atom = mono.unwrap_or_else(|| Term::lit(1));
         let term = if *c == 1 {
             atom
+        } else if *c < 0 {
+            // A negative coefficient is the sign on the monomial: `Lit` stays a
+            // non-negative numeral, so the term that carries `-3` is `Neg(3*a)`
+            // and not a literal `-3`.
+            Term::Neg(Box::new(if *c == -1 {
+                atom
+            } else {
+                Term::mul(Term::lit((-*c) as u128), atom)
+            }))
         } else {
-            Term::mul(Term::lit(*c), atom)
+            Term::mul(Term::lit(*c as u128), atom)
         };
         sum = Some(match sum {
             None => term,
@@ -3267,7 +3335,7 @@ fn sub_poly(goal: &Poly, part: &Poly) -> Option<Poly> {
             return None;
         }
     }
-    rest.retain(|(c, _)| *c > 0);
+    rest.retain(|(c, _)| *c != 0);
     Some(rest)
 }
 
@@ -5963,6 +6031,136 @@ steps:\n\
   rewrite_in S(p) + S(q) = S(S(k))\n";
         let err = run_script(&env, text).expect_err("a sum is not a factor");
         assert!(err.contains("no hypothesis carries"), "{err}");
+    }
+}
+
+#[cfg(test)]
+mod neg_tests {
+    use super::*;
+
+    fn neg(t: Term) -> Term {
+        Term::Neg(Box::new(t))
+    }
+
+    /// The sign belongs to the polynomial and not to an atom: `a - a` cancels, and
+    /// `(a - b) + (b - a)` cancels. If `poly_of` let a `Neg` fall to its atom arm,
+    /// both would be two atoms that never meet, and `identity` would refuse a
+    /// statement that is true - a decision procedure reporting a true equation as
+    /// unprovable is the worst failure it can have.
+    #[test]
+    fn a_negation_cancels_in_the_polynomial() {
+        let env = Env::nat();
+        let (a, b) = (Term::var("a"), Term::var("b"));
+        let d1 = Prop::Eq(Term::add(a.clone(), neg(a.clone())), Term::lit(0));
+        assert!(identity(&env, &d1).is_ok(), "a - a = 0");
+        let lhs = Term::add(
+            Term::add(a.clone(), neg(b.clone())),
+            Term::add(b.clone(), neg(a.clone())),
+        );
+        assert!(identity(&env, &Prop::Eq(lhs, Term::lit(0))).is_ok(), "(a-b)+(b-a) = 0");
+        let d3 = Prop::Eq(Term::add(a.clone(), neg(b.clone())), Term::add(b.clone(), neg(a.clone())));
+        assert!(identity(&env, &d3).is_err(), "a - b = b - a is not an identity");
+        let p = poly_of("add", "mul", &Term::add(a.clone(), neg(a.clone()))).expect("a polynomial");
+        assert_eq!(poly_to_term(&p), Term::lit(0));
+        let q = poly_of("add", "mul", &Term::add(neg(a.clone()), neg(a.clone()))).expect("a polynomial");
+        assert!(
+            identity(&env, &Prop::Eq(poly_to_term(&q), neg(Term::mul(Term::lit(2), a.clone())))).is_ok(),
+            "-a + -a = -2a"
+        );
+    }
+
+    /// `a - b` is a sum with a negated summand, and the printer writes it back as
+    /// the subtraction it is: `show` then `script::parse_text` is the same
+    /// proposition, for every shape a sign can take.
+    #[test]
+    fn a_printed_difference_reads_back_as_the_same_prop() {
+        let (a, b, c) = (Term::var("a"), Term::var("b"), Term::var("c"));
+        let props = vec![
+            Prop::Eq(Term::add(a.clone(), neg(b.clone())), c.clone()),
+            Prop::Eq(a.clone(), neg(b.clone())),
+            Prop::Eq(neg(Term::lit(3)), a.clone()),
+            Prop::Eq(neg(Term::add(a.clone(), b.clone())), c.clone()),
+            Prop::Eq(
+                Term::add(a.clone(), neg(b.clone())),
+                Term::add(c.clone(), neg(a.clone())),
+            ),
+        ];
+        for prop in props {
+            let text = crate::show::show(&prop);
+            let read = crate::script::parse_text(&format!(
+                "script 1\ngoal: {text}\nsteps:\n  intros\n"
+            ))
+            .unwrap_or_else(|e| panic!("the printed statement reads back: {text}: {e:?}"))
+            .goal;
+            assert_eq!(read, prop, "round trip of {text}");
+        }
+    }
+
+    /// The whole interpreter on a subtraction: the goal line is read by the parser
+    /// and walked by `run_steps`, and `identity` sees the sign.
+    #[test]
+    fn a_script_proves_a_subtraction_and_refuses_a_false_one() {
+        let env = Env::nat();
+        let proved = run_script(
+            &env,
+            "script 1\ngoal: forall a. forall b. (a - b) + b = a\nsteps:\n  intros\n  identity\n",
+        )
+        .expect("the difference cancels");
+        assert_eq!(proved.steps(), 3, "two intros and the decision");
+
+        let refused = run_script(
+            &env,
+            "script 1\ngoal: forall a. forall b. a - b = b - a\nsteps:\n  intros\n  identity\n",
+        );
+        assert!(refused.is_err(), "a - b = b - a is not an identity");
+    }
+
+    /// A sign is not a constructor, and the refusal says so by name: a negated
+    /// side of an equation is the polynomial's business.
+    #[test]
+    fn a_negation_is_not_a_constructor_and_the_refusal_names_it() {
+        let env = Env::nat();
+        let error = constructor_head(&env, &neg(Term::var("a")))
+            .expect_err("a sign is not a constructor");
+        assert!(format!("{error:?}").contains("Neg"), "{error:?}");
+    }
+
+    /// No pattern matches a sign: `add(a, -b)` has no clause, and the call stays
+    /// stuck instead of binding a pattern variable to a negation.
+    #[test]
+    fn a_negation_matches_no_pattern() {
+        let env = Env::nat();
+        let (a, b) = (Term::var("a"), Term::var("b"));
+        let def = env.fns.get("add").expect("add is in the table").clone();
+        for clause in &def.clauses {
+            let mut red = 0usize;
+            let mut memo = Memo::new();
+            let bind = env
+                .matches(clause, &[a.clone(), neg(b.clone())], &mut red, &mut memo)
+                .expect("matching a sign is not an error");
+            assert!(bind.is_none(), "no clause matches `-b`: {clause:?}");
+        }
+
+        let sum = Term::add(a.clone(), neg(b.clone()));
+        let mut red = 0usize;
+        let mut memo = Memo::new();
+        assert_eq!(
+            env.nf(&sum, &mut red, &mut memo).expect("a stuck call is not an error"),
+            sum,
+            "the call is stuck on the sign and does not reduce"
+        );
+    }
+
+    /// A sign is not a name to apply: `check_term` refuses an application whose
+    /// head is a `Neg` instead of walking past the head it cannot read.
+    #[test]
+    fn an_application_whose_head_is_a_sign_is_refused() {
+        let env = Env::nat();
+        let (a, b) = (Term::var("a"), Term::var("b"));
+        assert!(neg(a.clone()).head().is_none(), "a sign has no head");
+        let applied = Term::App(Box::new(neg(a.clone())), vec![b.clone()]);
+        let error = env.check_term(&applied).expect_err("a sign is not applied");
+        assert!(format!("{error:?}").contains("Neg"), "{error:?}");
     }
 }
 
