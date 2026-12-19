@@ -63,7 +63,7 @@ pub fn run(args: &[String]) -> i32 {
         }
     }
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let (closed, entries) = match library_counts(&root) {
+    let (closed, entries, steps, aux) = match library_counts(&root) {
         Ok(v) => v,
         Err(e) => {
             eprintln!("trust: {e}");
@@ -87,6 +87,7 @@ pub fn run(args: &[String]) -> i32 {
 
     let named = limit_sites - unrecorded;
     println!("trust: proved {closed} library entries closed, of {entries}");
+    println!("trust: steps {steps} over {entries} entries, aux_vars {aux}");
     println!("trust: kernel rules {} named", rules.values().sum::<usize>());
     println!("trust: named {named} limits rows with a reason written on them");
     println!("trust: unnamed {unrecorded} limits rows nobody examined");
@@ -159,12 +160,16 @@ pub fn run(args: &[String]) -> i32 {
              proved\t{closed}\t{}\n\
              kernel_rules\t{}\t{}\n\
              named\t{named}\t{}\n\
-             unnamed\t{unrecorded}\t{}\n",
+             unnamed\t{unrecorded}\t{}\n\
+             steps\t{steps}\t{}\n\
+             aux_vars\t{aux}\t{}\n",
             reason("proved", "the library entries that state a claim and close it"),
             rules.values().sum::<usize>(),
             reason("kernel_rules", "the rules the checker accepts without proving them"),
             reason("named", "limits rows that carry a reason of their own"),
             reason("unnamed", "limits rows nobody has examined"),
+            reason("steps", "the steps the library's proofs spend, summed over its entries"),
+            reason("aux_vars", "the witnesses the library's proofs introduce, summed over its entries"),
         );
         if let Err(e) = std::fs::write(root.join(RATCHET), text) {
             eprintln!("trust: {RATCHET} could not be written: {e}");
@@ -187,8 +192,14 @@ pub fn run(args: &[String]) -> i32 {
     let pin_proved = pins["proved"].value;
     let pin_rules = pins["kernel_rules"].value;
     let pin_unnamed = pins["unnamed"].value;
-    for name in ["proved", "kernel_rules", "named", "unnamed"] {
-        println!("trust: pin {name} {} - {}", pins[name].value, pins[name].reason);
+    for name in ["proved", "kernel_rules", "named", "unnamed", "steps", "aux_vars"] {
+        match pins.get(name) {
+            Some(pin) => println!("trust: pin {name} {} - {}", pin.value, pin.reason),
+            // A row that is not there yet is said to be missing rather than skipped:
+            // `proved` and `kernel_rules` always have one, and the two totals were
+            // added later, so a tree written before them has four rows and not six.
+            None => println!("trust: pin {name} none - the file has no row for it yet"),
+        }
     }
     let mut bad = 0;
     if closed < pin_proved {
@@ -216,10 +227,34 @@ pub fn run(args: &[String]) -> i32 {
             rules.values().sum::<usize>()
         );
     }
+    // The two totals the count cannot see: an entry can be replaced by a cheaper one
+    // and `proved` does not move, so a tree whose proofs spend fewer steps than the pin
+    // is a different tree and the pin has to be told which. Either direction is a
+    // difference, not a direction: `--write` is the only way past it.
+    if let Some(pin) = pins.get("steps") {
+        if steps != pin.value as u64 {
+            eprintln!(
+                "trust: the library spends {steps} steps and the pin says {} - a difference of {}; \n         the pin is a measurement of another tree, and `cargo xtask trust --write` records this one",
+                pin.value,
+                steps as i64 - pin.value as i64
+            );
+            bad += 1;
+        }
+    }
+    if let Some(pin) = pins.get("aux_vars") {
+        if aux != pin.value as u64 {
+            eprintln!(
+                "trust: the library introduces {aux} aux vars and the pin says {} - a difference of {}; \n         the pin is a measurement of another tree, and `cargo xtask trust --write` records this one",
+                pin.value,
+                aux as i64 - pin.value as i64
+            );
+            bad += 1;
+        }
+    }
     if bad > 0 {
         return 1;
     }
-    println!("trust: all four numbers hold against {RATCHET}");
+    println!("trust: all six numbers hold against {RATCHET}");
     0
 }
 
@@ -227,11 +262,13 @@ pub fn run(args: &[String]) -> i32 {
 ///
 /// An entry with no `state:` line is refused rather than counted as open: a proof
 /// whose state nobody wrote is a proof nobody has read.
-fn library_counts(root: &Path) -> Result<(usize, usize), String> {
+fn library_counts(root: &Path) -> Result<(usize, usize, u64, u64), String> {
     let text = std::fs::read_to_string(root.join(LIBRARY))
         .map_err(|e| format!("{LIBRARY} could not be read: {e}"))?;
     let mut entries = 0;
     let mut closed = 0;
+    let mut steps: u64 = 0;
+    let mut aux: u64 = 0;
     let mut open: Option<String> = None;
     for line in text.lines() {
         if let Some(name) = line.strip_prefix("=== ") {
@@ -251,6 +288,21 @@ fn library_counts(root: &Path) -> Result<(usize, usize), String> {
             if state.split_whitespace().next() == Some("closed") {
                 closed += 1;
             }
+            // The two sums the census did not carry: an entry can be replaced by a
+            // cheaper one and the count of proofs does not move, so the totals are
+            // the only numbers here that say whether the library got shorter.
+            for word in state.split_whitespace() {
+                if let Some(n) = word.strip_prefix("steps=") {
+                    steps += n.parse::<u64>().map_err(|_| {
+                        format!("{LIBRARY}: entry {entries} has `steps={n}`, which is not a number")
+                    })?;
+                }
+                if let Some(n) = word.strip_prefix("aux_vars=") {
+                    aux += n.parse::<u64>().map_err(|_| {
+                        format!("{LIBRARY}: entry {entries} has `aux_vars={n}`, which is not a number")
+                    })?;
+                }
+            }
         }
     }
     if let Some(prev) = open {
@@ -261,7 +313,7 @@ fn library_counts(root: &Path) -> Result<(usize, usize), String> {
     if entries == 0 {
         return Err(format!("{LIBRARY} has no entries; a zero here is a claim"));
     }
-    Ok((closed, entries))
+    Ok((closed, entries, steps, aux))
 }
 
 /// The rule names in the kernel's three lists, per list.
@@ -351,7 +403,7 @@ fn ratchet(root: &Path) -> Result<BTreeMap<String, Pin>, String> {
             ));
         }
         match name.as_str() {
-            "proved" | "kernel_rules" | "named" | "unnamed" => {
+            "proved" | "kernel_rules" | "named" | "unnamed" | "steps" | "aux_vars" => {
                 out.insert(name, Pin { value, reason });
             }
             other => return Err(format!("{RATCHET}: `{other}` is not a row this file knows")),
