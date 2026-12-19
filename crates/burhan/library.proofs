@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 510 entries.
+# 511 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -5829,6 +5829,28 @@ steps:
   have fb : False
     no_confusion
   false_elim
+
+=== divmod_unique_remainder
+source: the remainder in a division with remainder is unique, and it does NOT repeat the quotient's argument: `divmod_unique_quotient` already gives `q1 = q2` from the same two `DivMod` facts, and once the quotients are one the two `a = q*k + r` equations are `q*k + r1 = q*k + r2` and `cancel_common_sum` takes the common `q*k` off. That is 63 kernel steps against the 309 the quotient costs, and the difference is the whole of trichotomy: the ordering was needed to compare the two quotients and it is not needed again for the remainders. WHAT IT DOES NOT SAY: nothing about `a` and `k` themselves, and nothing about a remainder being below `k` - that is `DivMod`'s own second conjunct.
+state: closed steps=63 aux_vars=8
+script 1
+goal: forall a. forall k. forall q1. forall r1. forall w1. forall q2. forall r2. forall w2. (DivMod(a, k, q1, r1, w1) -> (DivMod(a, k, q2, r2, w2) -> r1 = r2))
+steps:
+  intros
+  have h1q : (a = q1*k + r1)
+    and_left (DivMod(a, k, q1, r1, w1))
+    assumption
+  have h2q : (a = q2*k + r2)
+    and_left (DivMod(a, k, q2, r2, w2))
+    assumption
+  have h2 : (q1*k + r1 = q2*k + r2)
+    trans
+  have hq : (q1 = q2)
+    cite divmod_unique_quotient
+    elim a k q1 r1 w1 q2 r2 w2
+  rewrite_in q1 = q2
+  cite cancel_common_sum
+  elim (q2*k) r1 r2
 
 === eisenstein_split_unit_7
 source: the nontrivial cube roots of unity modulo 7, which is 1 mod 3: `2` and `4` satisfy `x*x*x = 1 + 7*1` and `y*y*y = 1 + 7*9`, they are inverse to each other (`2*4 = 1 + 7*1`), and together with 1 they fill the group: `2 + 4 + 1 = 7`. THE LINK TO THE SPLIT IS THE RATIO: with `pi = 3 + 1*w` the root is `w` read modulo 7, that is `-3/1 = 4`, and its conjugate `2 - 1*w` gives `2`; the two roots are the two conjugate factors read the same way. THE STATEMENT IS ONE CONSTANT: every side is a numeral, so this is arithmetic and not a family - the general `p = 1 mod 3 gives a root` is not here and is not proved anywhere in this tree. WHAT THIS DOES NOT SAY: nothing about a prime above 7, and nothing about the ring - the roots are a fact about the integers modulo 7 and the factors are the entry beside this one.
