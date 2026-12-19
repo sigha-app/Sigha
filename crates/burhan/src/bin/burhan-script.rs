@@ -20,6 +20,13 @@
 use std::process::ExitCode;
 
 fn main() -> ExitCode {
+    // `solve "<goal>"` is the other entry point: a statement instead of a file, the
+    // tactic list instead of a script, and the derivation printed when it closes.
+    let mut peek = std::env::args().skip(1);
+    if peek.next().as_deref() == Some("solve") {
+        let rest: Vec<String> = peek.collect();
+        return solve(&rest.join(" "));
+    }
     let mut show_goal = false;
     let mut show_frame = false;
     let mut census = false;
@@ -155,6 +162,53 @@ fn main() -> ExitCode {
         }
         Err(why) => {
             eprintln!("{path}\t{why}");
+            ExitCode::from(1)
+        }
+    }
+}
+
+/// `burhan-script solve "<goal>"`: state a statement, let the tactic list attack it, and
+/// print the derivation the recorder holds for the proof it found.
+///
+/// The count and the census are read out of the recorded derivation and not off the
+/// theorem's own counter, because a theorem counts the rules it was built from and the
+/// recorder counts the steps it can show. When the derivation is incomplete this says so
+/// and exits 1 rather than printing the part it could walk.
+fn solve(text: &str) -> ExitCode {
+    let goal = match burhan::script::parse_goal(text) {
+        Ok(goal) => goal,
+        Err(e) => {
+            eprintln!("solve: the goal did not parse: {e:?}");
+            return ExitCode::from(2);
+        }
+    };
+    println!("statement: {}", burhan::artifact::show_prop(&goal));
+    match burhan::attempt::attempt(burhan::tactics::Goal::new(goal)) {
+        Ok(burhan::attempt::Attempt::Proved { thm, .. }) => match burhan::extract(&thm) {
+            Ok(extracted) => {
+                println!("steps: {}", extracted.total);
+                let line: Vec<String> = extracted
+                    .census
+                    .iter()
+                    .map(|(rule, count)| format!("{rule}={count}"))
+                    .collect();
+                println!("rules: {}", line.join(","));
+                for step in &extracted.steps {
+                    println!("{}\t{}\t{}", step.id, step.rule, step.conclusion);
+                }
+                ExitCode::SUCCESS
+            }
+            Err(e) => {
+                eprintln!("solve: the derivation is incomplete: {e:?}");
+                ExitCode::from(1)
+            }
+        },
+        Ok(other) => {
+            println!("not closed: {other:?}");
+            ExitCode::from(1)
+        }
+        Err(e) => {
+            eprintln!("solve: {e:?}");
             ExitCode::from(1)
         }
     }

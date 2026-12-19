@@ -116,12 +116,15 @@ rules! {
     exists_intro(p: &Prop, n: &str, e: &Term, t: &Thm) => [show_prop(p), n.to_owned(), show_term(e)], [t];
     or_intro_left(t: &Thm, p: &Prop) => [show_prop(p)], [t];
     or_intro_right(p: &Prop, t: &Thm) => [show_prop(p)], [t];
+    imp_intro(p: &Prop, t: &Thm) => [show_prop(p)], [t];
+    identity(goal: &Prop) => [show_prop(goal)], [];
 }
 
 /// `p |- p`. A hypothesis is a step like any other, and the artifact names it `h<n>`,
-/// so it is recorded rather than passed through. The one test that reads it is the
-/// leaf out of scope, so it is here under `cfg(test)` and not in the binary.
-#[cfg(test)]
+/// so it is recorded rather than passed through. It is in the binary and not only under
+/// `cfg(test)` because a tactic that introduces a premise has to assume it, and an
+/// unrecorded `assume` leaves the derivation unreadable: the kernel accepts the proof and
+/// the recorder cannot show what it was made of.
 pub(crate) fn assume(p: Prop) -> Result<Thm, Error> {
     let thm = kernel::assume(nat_env(), &p)?;
     record(&thm, "assume", vec![], &[]);
@@ -264,4 +267,67 @@ mod tests {
         );
     }
 
+}
+
+/// One step of a derivation, as the recorder holds it: the rule, and what it proved.
+pub struct RecordedStep {
+    pub id: usize,
+    pub rule: &'static str,
+    pub conclusion: String,
+}
+
+/// A derivation read out of the recorder: the steps in the order they were taken, the
+/// census of the rules that made them, and how many there are.
+pub struct Extracted {
+    pub steps: Vec<RecordedStep>,
+    pub census: Vec<(&'static str, usize)>,
+    pub total: usize,
+}
+
+/// Read the derivation the recorder holds for this theorem.
+///
+/// It refuses when the derivation is incomplete rather than reporting the part it could
+/// walk: a count over a derivation with a hole in it is a number about the part, and
+/// printing it as the whole is the failure this module is arranged to avoid.
+pub fn extract(theorem: &Thm) -> Result<Extracted, Error> {
+    trace_complete(theorem).map_err(Error::Shape)?;
+    let missing =
+        || Error::Shape("extract: the derivation contains an unrecorded kernel call");
+    let root = recorded(theorem).ok_or(Error::Shape("extract: no derivation was recorded"))?;
+    let mut ids = HashMap::<*const Step, usize>::new();
+    let mut stack = vec![(root.clone(), false)];
+    let mut steps: Vec<RecordedStep> = Vec::new();
+    let mut census: Vec<(&'static str, usize)> = Vec::new();
+    while let Some((step, ready)) = stack.pop() {
+        let ptr = std::ptr::from_ref(step.as_ref());
+        if ids.contains_key(&ptr) {
+            continue;
+        }
+        if !ready {
+            stack.push((step.clone(), true));
+            for premise in step.premises.iter().rev() {
+                let premise = premise.as_ref().ok_or_else(missing)?;
+                stack.push((premise.clone(), false));
+            }
+            continue;
+        }
+        let id = ids.len() + 1;
+        ids.insert(ptr, id);
+        steps.push(RecordedStep {
+            id,
+            rule: step.rule,
+            conclusion: step.conclusion.clone(),
+        });
+        match census.iter_mut().find(|(rule, _)| *rule == step.rule) {
+            Some((_, count)) => *count += 1,
+            None => census.push((step.rule, 1)),
+        }
+    }
+    let total = steps.len();
+    census.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(b.0)));
+    Ok(Extracted {
+        steps,
+        census,
+        total,
+    })
 }

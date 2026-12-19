@@ -22,6 +22,11 @@ pub mod kernel;
 pub mod measure;
 pub mod library;
 mod recorder;
+
+/// The derivation reader: the steps a tactic-built theorem carries, with the census of
+/// the rules that made them. The recorder itself stays private - what a caller needs is
+/// the reading, and a caller that could reach the step table could write to it.
+pub use crate::recorder::{extract, Extracted, RecordedStep};
 pub mod script;
 pub mod show;
 pub mod simplify;
