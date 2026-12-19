@@ -32,5 +32,6 @@ pub mod script;
 pub mod show;
 pub mod simplify;
 pub mod source;
+pub mod spot;
 pub mod tactics;
 pub mod term_ops;
