@@ -331,3 +331,7 @@ le_of_divides	script	le_of_divides	44	closed		a divisor of a successor is at mos
 divides_of_difference	script	divides_of_difference	122	closed		signed divisibility gives divisibility: the multiplicative comparison, then the common summand cancels
 divides_of_mul_add	script	divides_of_mul_add	20	closed		a divisor of two elements divides the first times any factor plus the second, witness t*v + u
 gcd_exists	script	gcd_exists	268	closed		the gcd exists when one of the two numbers is a successor: strong induction on the first, one transfer across the division
+in_interval_upper	script	in_interval_upper	56	closed		the interval with both ends as witnesses survives a larger upper end: the selectors name the conjunction, and the upper witness becomes j + w
+sum_of_base	script	sum_of_base	2	closed		the doubled sum over no terms is the first term: one polynomial
+sum_of_step	script	sum_of_step	19	closed		the recursion clause over the closed body: one named rewrite of the hypothesis, then identity
+sum_of_doubling	script	sum_of_doubling	18	closed		the sum of 0..n doubled is n*(n+1), with no division by two and no induction

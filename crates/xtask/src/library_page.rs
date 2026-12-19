@@ -131,6 +131,8 @@ const AREAS: &[(&str, &[&str])] = &[
             "sum_two_zero",
             "cancel_common_sum",
             "sum_zero_",
+            "sum_of_",
+            "in_",
             "three_candidates_",
             "bound_assumed_",
             "nat_trichotomy",

@@ -465,6 +465,35 @@ pub fn divmod(a: &Term, k: &Term, q: &Term, r: &Term, w: &Term) -> Prop {
     )
 }
 
+/// `In(a, b, k)`: `k` sits in the interval from `a` up to `b`, and both ends are
+/// written witnesses: `a + i = k` says `k` is at or above `a`, and `k + j = b`
+/// says `k` is at or below `b`. No comparison appears, which is the shape every
+/// statement in this tree takes.
+pub fn in_interval(a: &Term, b: &Term, k: &Term) -> Prop {
+    Prop::And(
+        Box::new(Prop::Exists(
+            "i".to_string(),
+            Box::new(Prop::Eq(Term::add(a.clone(), Term::var("i")), k.clone())),
+        )),
+        Box::new(Prop::Exists(
+            "j".to_string(),
+            Box::new(Prop::Eq(Term::add(k.clone(), Term::var("j")), b.clone())),
+        )),
+    )
+}
+
+/// `SumOf(a, n, s)`: the sum `a + (a+1) + ... + (a+n)` is `s`, written DOUBLED
+/// so that no division appears: `2*s = 2*(n+1)*a + n*(n+1)`. The two recursion
+/// clauses are theorems over this body, not clauses of a definition, because a
+/// definition here is one proposition and has no second clause.
+pub fn sum_of(a: &Term, n: &Term, s: &Term) -> Prop {
+    Prop::Eq(
+        Term::lit(2) * s.clone(),
+        Term::lit(2) * (Term::succ(n.clone()) * a.clone())
+            + (n.clone() * Term::succ(n.clone())),
+    )
+}
+
 /// `Dvd(d, n)`: `d` divides `n`, as `exists q. d*q = n`.
 pub fn dvd(d: &Term, n: &Term) -> Prop {
     Prop::Exists(
@@ -621,6 +650,16 @@ pub fn table() -> Defs {
         ),
         ("Lt", vec!["a", "b", "k"], lt(&v("a"), &v("b"), &v("k"))),
         ("Dvd", vec!["d", "n"], dvd(&v("d"), &v("n"))),
+        (
+            "In",
+            vec!["a", "b", "k"],
+            in_interval(&v("a"), &v("b"), &v("k")),
+        ),
+        (
+            "SumOf",
+            vec!["a", "n", "s"],
+            sum_of(&v("a"), &v("n"), &v("s")),
+        ),
         (
             "Gcd",
             vec!["d", "a", "b"],

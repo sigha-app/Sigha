@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 274 entries.
+# 278 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -5114,3 +5114,54 @@ steps:
     assumption
     assumption
   imp_elim
+
+=== in_interval_upper
+source: an interval written with both ends as witnesses still holds when the upper end grows: `In(a, b, k)` and `b + w = bp` give `In(a, bp, k)`. THE DEFINITION IS THE POINT: `In(a, b, k)` is `exists i. a + i = k` and `exists j. k + j = b`, two equations and no comparison, so every interval statement is a polynomial. The two ends are pulled apart with the selectors `and_left (In(a, b, k))` and `and_right (In(a, b, k))`, which name the conjunction instead of taking the newest one - the reason this proof is five steps shorter than the same argument written positionally. The upper witness becomes `j + w` and the two rewrites carry `k + (j + w)` to `b + w` and then to `bp`. WHAT THIS DOES NOT SAY: nothing about the lower end, which is the same statement with the other selector, and nothing about an interval that is empty.
+state: closed steps=56 aux_vars=5
+script 1
+goal: forall a. forall b. forall k. forall bp. forall w. (In(a, b, k) -> (b + w = bp) -> In(a, bp, k))
+steps:
+  intros
+  have hi : (exists i. a + i = k)
+    and_left (In(a, b, k))
+    assumption
+  obtain i
+  have hj : (exists j. k + j = b)
+    and_right (In(a, b, k))
+    assumption
+  obtain j
+  and_intro
+  exists i
+  assumption
+  exists (j + w)
+  rewrite k + j = b
+  rewrite b + w = bp
+  identity
+=== sum_of_base
+source: the sum from `a` over no terms is `a`, and the body is DOUBLED so no division appears: `2*a = 2*(0+1)*a + 0*(0+1)` is one polynomial. Two steps, and the second is `identity`.
+state: closed steps=2 aux_vars=1
+script 1
+goal: forall a. SumOf(a, 0, a)
+steps:
+  intros
+  identity
+
+=== sum_of_step
+source: the sum over `S(n)` terms is the sum over `n` terms plus the last one: `SumOf(a, n, s)` gives `SumOf(a, S(n), s + (a + S(n)))`. THE RECURSION CLAUSE IS A THEOREM AND NOT A CLAUSE OF A DEFINITION: `defs.rs` gives a name one proposition and there is no second clause to write, so the two clauses are stated over the closed body and proved. The step is one named `rewrite` of the hypothesis and then `identity`, because the body is a polynomial in the same variables the clause adds.
+state: closed steps=19 aux_vars=3
+script 1
+goal: forall a. forall n. forall s. (SumOf(a, n, s) -> SumOf(a, S(n), s + (a + S(n))))
+steps:
+  intros
+  rewrite 2*s = 2*(S(n)*a) + n*S(n)
+  identity
+
+=== sum_of_doubling
+source: the sum of `0 + 1 + ... + n` doubled is `n*(n+1)`, with no division by two anywhere: `SumOf(0, n, s)` is `2*s = 2*(n+1)*0 + n*(n+1)`, which is the goal once the hypothesis is spent. NO INDUCTION, and that is the measurement: the recursion lives in the closed body, so the theorem is a polynomial identity and `identity` closes it. The induction would be forced only by a recursive FUNCTION as a term, and this surface has no such definition.
+state: closed steps=18 aux_vars=2
+script 1
+goal: forall n. forall s. (SumOf(0, n, s) -> 2*s = n*S(n))
+steps:
+  intros
+  rewrite 2*s = 2*(S(n)*0) + n*S(n)
+  identity
