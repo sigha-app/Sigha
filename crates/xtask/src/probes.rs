@@ -339,6 +339,16 @@ fn refused_row(root: &Path, row: &Row) -> Result<(), String> {
             row.name
         ));
     }
+    // A row with no reason measures nothing: the test below is a fragment match, and an
+    // empty fragment is in every output. The reason is the whole of what the row says
+    // about why the refusal happened, so it is required here, and the empty-step
+    // exception under it is only for a row that names one.
+    if row.outcome.trim().is_empty() {
+        return Err(format!(
+            "{}: a refused row with no reason measures nothing - the reason is matched as a fragment, and an empty fragment is in every output",
+            row.name
+        ));
+    }
     // A row with an empty step column is a statement the reader refuses before the first
     // step: a goal that does not read has no step number to name, and leaving those
     // statements out of this file would leave the grammar's refusals unmeasured.
