@@ -585,3 +585,6 @@ p1_infinity_is_not_origin	script	p1_infinity_is_not_origin	7	closed		`(1:0)` and
 p1_signed_relation_symmetry	script	p1_signed_relation_symmetry	26	closed		the relation with signs, expanded because the grammar allows a `-` only as a whole side of an equation: `a1*d1 + a2*d2 + c1*b2 + c2*b1 = a1*d2 + a2*d1 + c1*b1 + c2*b2`, symmetric. One line in the pair form, 26 steps expanded
 p1_origin_shared	script	p1_origin_shared	3	closed		every `(0:b)` is the same point: `0*a = 0*b`
 p1_infinity_shared	script	p1_infinity_shared	2	closed		every `(a:0)` is the same point: `a*0 = 1*0`
+eis_prime_euclid	script	eis_prime_euclid	12	closed		primality in Z[w] gives Euclid: a prime that divides a product divides one factor, read off the definition where the definition carries the three conditions together
+eis_prime_not_unit	script	eis_prime_not_unit	8	closed		primality in Z[w] is not a unit: the norm of a prime is not one, read off the definition
+eis_prime_nonzero	script	eis_prime_nonzero	12	closed		primality in Z[w] is not zero: a prime is not the pair (0,0), read off the definition
