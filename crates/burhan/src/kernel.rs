@@ -2411,6 +2411,27 @@ mod tests {
         // chain, the rewrite and the induction - went with the word.
     }
 
+    /// A power in a term position, not only as the whole side of an equation.
+    ///
+    /// `^` used to be readable in exactly one place: the left side of an `=`. So
+    /// `a ^ 2 * b` was not a term, and every binomial expansion past the square was
+    /// unwritable - the cube needs `a ^ 2 * b`. The kernel's `pow` was a declared
+    /// function with its two clauses the whole time, so this is the reader catching
+    /// up with the term language and not a rule being added.
+    #[test]
+    fn a_power_in_a_term_position_lowers_and_closes() {
+        let env = env();
+        let product =
+            "script 1\ngoal: forall a. forall b. (a ^ 2) * b = (a * a) * b\nsteps:\n  intros\n  identity\n";
+        assert!(run_script(&env, product).is_ok(), "a power inside a product lowers");
+        let cube = "script 1\ngoal: forall a. forall b. (a + b) ^ 3 = a^3 + 3*(a^2*b) + 3*(a*b^2) + b^3\nsteps:\n  intros\n  identity\n";
+        assert!(run_script(&env, cube).is_ok(), "the cube expands");
+        // Both sides of an equation, which refused for the same reason: the right
+        // side went through the term reader too.
+        let both = "script 1\ngoal: forall a. a ^ 4 = a ^ 4\nsteps:\n  intros\n  identity\n";
+        assert!(run_script(&env, both).is_ok(), "a power on both sides lowers");
+    }
+
     /// `^` in a statement, and `<=`, both read by the tree's own grammar.
     #[test]
     fn a_statement_with_a_power_lowers_and_closes() {
