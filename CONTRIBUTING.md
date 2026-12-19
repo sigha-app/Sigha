@@ -938,6 +938,10 @@ A flat chain of `forall` is fine, and a parenthesised `exists` is fine; a parent
 
 This is the same absence as `trans`'s, from the other side: `trans` chains two equations and no more, and `imp_elim` spends one arrow and no more. A step that spends a chain - of equations or of premises - would close both, and it is not in the surface.
 
+`corner_bound` is the second example and the heavier one: three branches have two premises and one has three, so it carries four `have`s of inner arrows in 211 steps. Writing those `have` statements out also measures something the display hides - `(witness t)` in a goal is a label on the `le` and does not rename the existential's binder, which stays `k`. An inner arrow written `exists t. ...` therefore does not match the arrow the cited entry produced, and `imp_elim` refuses it as "no hypothesis is an arrow into the goal". Write the inner arrow with `exists k. ...`, or with the same `(witness t)` the entry's goal uses, and it matches.
+
+**`obtain` takes the last hypothesis, and opening one blocks the next.** `obtain x` (`kernel.rs:4205`) pops the last hypothesis, requires it to be an existential, and puts the body back where it was - so the body is now the last hypothesis, and a second bare `obtain` refuses with "the last hypothesis is not an existential". A statement with three existential premises therefore needs the other end of the frame: `obtain x first` (`source.rs:1224-1244`, `kernel.rs:4182`) removes the FIRST hypothesis instead and pushes the body at the end, so three calls with `first` open all three in order. `corner_bound` needs exactly that - `2*m <= n + N`, `2*n <= m + N` and `m + n <= N` are three existentials, and the bare form opens the last one and then stops. The library had the word already (`le_trans`, `obtain kk first`); what it did not have was the reason written down.
+
 ## Naming and shape rules, measured 19 December 2026
 
 Five things that refuse with a message that reads like a mathematical failure
