@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 259 entries.
+# 260 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -4637,4 +4637,51 @@ steps:
   norm
   and_intro
   identity
+  identity
+
+=== sqrt_exists_bound
+source: every natural has a square root rounded down: `k*k + r = n` and `S(n) + d = S(k)*S(k)`, so `k*k <= n < (k+1)*(k+1)`. BOTH BOUNDS ARE EQUATIONS WITH A WRITTEN WITNESS and neither is a `<=`: the shape is what the surface can use, and a caller gets the slack `r` and the gap `d` rather than a comparison. THE INDUCTION IS STRONG AND THE SPLIT IS ON THE SLACK: at `n` the hypothesis hands back `k` with `S(n) + d = S(k)*S(k)`, and `split d` is the whole case analysis - `d = 0` means `S(n)` is the next square, so `k` rises by one and `d` becomes `2*S(k)`; `d = S(d')` means the same `k` still fits, with `r` rising by one. THERE IS NO SEARCH AND NO DECISION: the bound `k <= n` that a search would need never appears, because the witness is carried forward one step at a time rather than looked for. WHAT THIS DOES NOT SAY: it does not give a square root of an arbitrary number with a remainder condition on the root itself, and it says nothing about roots of non-squares beyond the gap `d` it hands back.
+state: closed steps=149 aux_vars=8
+script 1
+goal: forall n. exists k. exists r. exists d. ((k*k + r = n) /\ (S(n) + d = S(k)*S(k)))
+steps:
+  induction
+  split n
+  exists 0
+  exists 0
+  exists 0
+  and_intro
+  identity
+  identity
+  have lt : (exists k. S(n) + k = S(n))
+    exists 0
+    identity
+  have ih : (exists k. exists r. exists d. ((k*k + r = n) /\ (S(n) + d = S(k)*S(k))))
+    all_elim n
+    imp_elim
+  obtain k
+  obtain r
+  obtain d
+  have h1 : (k*k + r = n)
+    and_left
+    assumption
+  have h2 : (S(n) + d = S(k)*S(k))
+    and_right
+    assumption
+  split d
+  exists (S(k))
+  exists 0
+  exists (2*S(k))
+  and_intro
+  rewrite S(n) + 0 = S(k)*S(k)
+  identity
+  rewrite S(n) + 0 = S(k)*S(k)
+  identity
+  exists k
+  exists (S(r))
+  exists d
+  and_intro
+  rewrite k*k + r = n
+  identity
+  rewrite S(n) + S(d) = S(k)*S(k)
   identity
