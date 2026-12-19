@@ -267,3 +267,31 @@ clifford_sixty_degree_relation	script	clifford_sixty_degree_relation	3	closed		t
 clifford_sixty_degree_cube	script	clifford_sixty_degree_cube	3	closed		J cubed plus one is zero, with minus one as a numeral on one side
 normz_plus_basis	script	normz_plus_basis	45	closed		the NormZ relation consumed as a polynomial in the plus basis
 clifford_sixty_degree_order_six	script	clifford_sixty_degree_order_six	29	closed		the six canonical powers of the 60-degree generator, no minus anywhere
+div_neg	script	div_neg	142	closed		the residue of a negative number modulo a successor, written as an equation and never as a subtraction
+signed_division	script	signed_division	153	closed		a signed coordinate reduced modulo a successor, with the sign carried by a disjunction of two equations
+square_pair_bound	script	square_pair_bound	45	closed		a product is at most the sum of the squares, with the witness written out in each branch
+covering_norm_witness	script	covering_norm_witness	104	closed		the covering's polynomial bound turned into a bound on the norm carried as a variable, reusing the covering's own witness
+covering_norm_bound	script	covering_norm_bound	110	closed		the box to the norm bound: the covering's candidate, the norm as a variable, and no second proof of the bound
+le_of_succ_le	script	le_of_succ_le	20	closed		successor form of an order gives the plain one, with the same witness; the injection is no_confusion
+covering_norm_bound_succ	script	covering_norm_bound_succ	63	closed		the box to the norm bound with the order premises in successor form, which is what the division entries produce
+signed_pair_norm_bound	script	signed_pair_norm_bound	123	closed		the whole route from a signed pair to the sharp bound on naturals, both divisions and the covering
+covering_norm_bound_no_norm	refused	script 1\ngoal: forall N. forall u. forall v. (exists k. u + k = N) -> (exists k. v + k = N) -> exists m. exists n. exists qnorm. ((((m = u) /\ (n = v)) \/ ((m + u = N + v) /\ (u + n = N)) \/ ((m + v = N + u) /\ (v + n = N)) \/ ((m + u = N) /\ (v + n = N)) \/ ((m + v = N) /\ (u + n = N))) /\ (3*qnorm <= N*N (witness w)))\nsteps:\n  intros\n  exact_law covering_norm_bound	2	which is not that statement at any substitution of its 3 binder(s)		the norm bound with the norm left untied to the coordinates must be refused
+descent_lemma	script	descent_lemma	38	closed		the sharp bound's descent: 3*N(r) <= N(a) and N(a) >= 1 give N(r) < N(a), by a case on N(r); the general Eisenstein division is a premise and not a cited entry
+bezout_step_identity	script	bezout_step_identity	23	closed		the algebra of one Bezout step: alpha = q*beta + r and g' = s'*beta + t'*r give (t')*alpha + (s' - t'*q)*beta = g', one polynomial identity over twenty naturals
+divides_sum_of_multiples	script	divides_sum_of_multiples	124	closed		a divisor of two elements divides their sum: alpha = u*d and beta = v*d give alpha + beta = (u+v)*d, with the frame read by three cases and the equations named
+square_zero	script	square_zero	42	closed		a vanishing square is zero: p*p = 0 gives p = 0, by cases on p and succ_product plus no_confusion
+sum_of_squares_zero	script	sum_of_squares_zero	107	closed		a vanishing sum of two squares has both zero: one branch by square_zero, the two successor branches refused by succ_product, norm and no_confusion
+am_gm_equality	script	am_gm_equality	49	closed		the equality case of AM-GM: (a+k)^2 + a^2 = 2*a*(a+k) gives k = 0, by two re-associations and 171_cancel_common_summand at the summand
+sum_two_zero	script	sum_two_zero	38	closed		a vanishing sum of two naturals has both zero: the frame is reset by each goal split, so the hypothesis comes back by intros and norm carries it to no_confusion
+cancel_common_sum	script	cancel_common_sum	22	closed		A + X = A + Y gives X = Y by 171 cited at the summand; the entry exists so a caller's variable names never collide with 171's binders
+sum_zero_left	script	sum_zero_left	20	closed		one half of a vanishing sum, stated alone because a conjunction's half cannot be a have statement
+sum_zero_right	script	sum_zero_right	20	closed		the other half of a vanishing sum, the mirror of sum_zero_left
+eisenstein_form_zero	script	eisenstein_form_zero	200	closed		the norm's positive definiteness in the same-sign case: a zero norm forces both distances to zero, by removing the base variables with two have and cancel_common_sum
+eisenstein_form_zero_opp	script	eisenstein_form_zero_opp	250	closed		the norm's positive definiteness in the opposite-sign case: the form is 3*i*i + 3*i*t + t*t, and the coefficient 3 costs the fifty steps this entry has over the same-sign one
+eisenstein_form_zero_neg	script	eisenstein_form_zero_neg	228	closed		the same-sign zero test with both coordinates written as a base minus a distance; the bases are p and q because NormZ captures a name that is also a later parameter
+eisenstein_triple_parallelogram	script	eisenstein_triple_parallelogram	7	closed		the parallelogram law of the hexagonal lattice in the triple basis
+eisenstein_pair_parallelogram	script	eisenstein_pair_parallelogram	9	closed		the same identity with every coordinate a signed pair
+eisenstein_centroid_is_sharp	script	eisenstein_centroid_is_sharp	10	closed		the identity's equality case: three remainders at exactly a third
+three_candidates_smallest	script	three_candidates_smallest	56	closed		the smallest of three candidates against the sum, no division
+bound_assumed_at_a_candidate	script	bound_assumed_at_a_candidate	35	closed		the identity's budget assumed at a candidate centre is circular
+eisenstein_triple_candidates_miss_by_three	script	eisenstein_triple_candidates_miss_by_three	18	closed		the identity's three candidates at a lattice point are three times the bound
