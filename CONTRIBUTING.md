@@ -849,6 +849,48 @@ alone: the plumbing around it - one `all_elim` per binder, one `have` per inner
 arrow because `imp_elim` does not chain, one `imp_elim` per premise - is what a
 use costs on top, and a three-premise use of `corner_bound` cost 34 in total.
 
+### An existential with no link is a true sentence with no content
+
+The covering statement was written, reported, and measured before anyone checked
+what it said:
+
+    forall x y N. (x <= N) -> (y <= N) -> exists m. exists n. 3*(m*m+n*n) <= N*N + 3*(m*n)
+
+It is vacuous. `m = n = 0` satisfies `0 <= N*N` for every `N`, so the sentence is
+provable without using `x` or `y` at all and says nothing about a covering. A
+script built on it would have closed, and the number it produced would have
+counted as progress.
+
+The witness has to be tied to the point, or the sentence has no subject:
+
+    exists m. exists n. <the equations that tie m and n to x, y, N> /\
+      3*(m*m + n*n) <= N*N + 3*(m*n)
+
+and the equations are what names the candidate - `m + x = N + y` and `n + x = N`
+for the translate by `N`, and so on. Without them there is nothing to cover.
+
+The second half of the same lesson: `3*N(r) <= N*N` with `r = (x-N, y)` is not
+the covering either, and it is false on the square - at `(0,N)` it reads
+`9 <= 1`. A bound that holds at one candidate does not hold at the point, and a
+statement that fixes the bound to the point is a different theorem.
+
+### A `le` an entry produces must bind `k`
+
+Every `a <= b` in this surface elaborates to `exists k. a + k = b`, so the binder
+is `k` in a goal, in a premise, and in a hypothesis. An entry whose conclusion
+binds the witness under another name produces a proposition nothing can use: the
+`exists t. ...` it hands back is not the `exists k. ...` a `<=` written at the use
+site elaborates to, and `imp_elim` refuses with a goal and an arrow that print the
+same inequality. Measured on `le_congr_left`, whose conclusion was written
+`exists t. b + t = c`: it could not discharge the premise of any entry that takes
+a `<=`. `le_congr_left` and `le_congr_right` now bind `k`, at the same step counts,
+25 and 27.
+
+The `(witness name)` annotation on a `<=` is display and does not rename the
+binder - measured: a goal written `(q + p <= N (witness t))` prints as
+`Exists("k", ...)`. So there is no way to write a `<=` whose binder is anything
+but `k`, and no way to consume one that is.
+
 ### Two refusals that charge for spelling, measured 19 December 2026
 
 Both are refusals about the shape a term was written in rather than about the
