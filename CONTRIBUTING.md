@@ -768,6 +768,38 @@ main it fetched. A commit that is already on main is never rewritten. It does no
 run the checks: there is no gate, and a lane that says what it ran is the record
 of what ran.
 
+### A branch is updated by rebase, not by a merge commit
+
+`git-identity` reads every commit a lane hands over: each one has to name its lane,
+its checker and the files it carries. A merge commit - the one `git merge main`
+writes, and the one GitHub writes when a PR is merged - carries none of that, so a
+branch that pulls main in by merging arrives with a commit the check has to fail.
+Teaching the check to skip merges would be a gate with a hole cut in it for the
+convenience of the branch; the branch is what changes.
+
+`git rebase origin/main` replays the lane's own commits, trailers and all, on top of
+the new main, and the conflict is resolved in the commit that caused it rather than
+in a merge that belongs to nobody. Measured on 19 December: a branch updated by
+merging went red on `git-identity` with `proved` 256 and every other number correct,
+and the same two commits rebased onto the same main were green.
+
+### The library header states one count, and four numbers check it
+
+Every merge that added entries used to append its own `# N entries.` line instead of
+replacing the last one, so the header of `crates/burhan/library.proofs` carried
+`245`, `218` and `212` at once - three true statements about three different trees,
+and a reader that took the wrong one read a number that file never had.
+
+`cargo xtask tables --check` reads that line now: exactly one is allowed, and its
+number has to be the number of `===` headers, the number of `state:` lines and
+`proved` in `gates/trust.tsv`. Four numbers that are one number, checked in one
+place rather than trusted from four.
+
+The check carries its own control in both directions, which is the only thing that
+makes it a check: with a second count line added it prints
+`2 count lines (lines 4, 5)` and goes red, and with the line taken out it is green
+at `256 entries, one header, one state line and one count line each`.
+
 ## No tests at the root
 
 The root package had seventy-one test binaries, merged into one (`tests/main.rs`)
