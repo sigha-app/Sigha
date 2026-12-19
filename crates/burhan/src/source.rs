@@ -374,6 +374,30 @@ pub enum Tactic {
     /// frame is positional, and a branch that assumed two universals has no other
     /// way to say which one it means. Same handle `carry` takes.
     AllElim(Term, Option<crate::kernel::Prop>),
+    /// `elim`: close the goal from the one hypothesis that reaches it.
+    ///
+    /// The two words above are halves of one operation. `all_elim` peels a `forall`
+    /// into the frame and `imp_elim` spends an arrow whose consequent is the goal; a
+    /// hypothesis `forall x. A x -> B x` needs both, in that order, and neither word
+    /// does the pair - which is why a proof writes them one after the other and the
+    /// frame carries the instance between them. This word peels the hypothesis down
+    /// to the goal in one step: every binder instantiated, every premise taken from
+    /// the frame, the result compared to the goal. It is the same walk `exact_law`
+    /// does with a library entry, on a hypothesis instead of an entry.
+    ///
+    /// It is directed by the GOAL and not by position. It spends the newest
+    /// hypothesis that reaches the goal, and `elim (<statement>)` spends the one that
+    /// IS that statement: the frame is positional and carries no names, so the same
+    /// handle `carry` and `imp_elim` take is the one here. A word that took the newest
+    /// hypothesis and peeled it whether or not it landed would be `all_elim` with a
+    /// search hidden inside it, and a step whose subject is decided by the frame's
+    /// order is the failure `all_elim` already has.
+    ///
+    /// What it does NOT do: it does not choose a term the goal leaves free. A law
+    /// whose premise mentions a binder the goal never names needs that term written,
+    /// and `elim` refuses rather than guessing one - `all_elim <term>` is the word for
+    /// that case, and it is why both words stay.
+    Elim(Vec<Term>, Option<crate::kernel::Prop>),
     /// `norm`: rewrite the goal and the frame with the definitions the kernel
     /// already has, once each, and stop.
     ///
@@ -814,6 +838,17 @@ fn encode_tactic(tactic: &Tactic) -> String {
                 encode_term(term)
             ),
         },
+        Tactic::Elim(terms, statement) => {
+            let mut out = match statement {
+                None => "elim".to_string(),
+                Some(statement) => format!("elim ({})", crate::show::show(statement)),
+            };
+            for term in terms {
+                out.push(' ');
+                out.push_str(&encode_term(term));
+            }
+            out
+        }
         Tactic::LtDec(a, b) => format!("lt_dec {} {}", encode_term(a), encode_term(b)),
         Tactic::RewriteIn(a, b) => format!("rewrite_in {} = {}", encode_term(a), encode_term(b)),
         Tactic::Norm => "norm".to_string(),
@@ -1735,6 +1770,41 @@ fn parse_tactics(c: &mut Cursor<'_>) -> Result<Vec<Tactic>, Diagnostic> {
             "all_elim" => {
                 let (statement, term) = statement_then_term(c)?;
                 tactics.push(Tactic::AllElim(term, statement));
+            }
+            "elim" => {
+                // A statement before the terms names the hypothesis; the terms are the
+                // instantiations, in the order the binders are peeled. Both are written
+                // on one line, and the line ends the step.
+                let line_end =
+                    c.text[c.pos..].find('\n').map(|i| c.pos + i).unwrap_or(c.text.len());
+                let line = c.text[c.pos..line_end].to_string();
+                let trimmed = line.trim_start();
+                let lead = line.len() - trimmed.len();
+                let mut statement = None;
+                let mut after = 0usize;
+                if trimmed.starts_with('(') {
+                    if let Some(close) = matching_paren(trimmed) {
+                        if let Ok(parsed) = crate::script::parse_goal(&trimmed[..=close]) {
+                            statement = Some(parsed);
+                            after = close + 1;
+                        }
+                    }
+                }
+                let target = c.pos + lead + after;
+                while c.pos < target {
+                    c.advance();
+                }
+                let mut terms = Vec::new();
+                c.skip_space();
+                while c.line == line_start
+                    && c.peek().is_some()
+                    && c.peek() != Some('\n')
+                    && c.peek() != Some(')')
+                {
+                    terms.push(parse_term(c)?);
+                    c.skip_space();
+                }
+                tactics.push(Tactic::Elim(terms, statement));
             }
             "norm" => tactics.push(Tactic::Norm),
             "symmetry" => tactics.push(Tactic::Symmetry(statement_here(c)?)),
