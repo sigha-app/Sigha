@@ -53,6 +53,7 @@ const AREAS: &[(&str, &[&str])] = &[
             "power_unique_at_an_exponent",
             "divisors_of_four",
             "bezout_",
+            "gcd_",
             "gcd_bezout_",
             "order_preserved_by_addition",
             "min_exists",

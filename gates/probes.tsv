@@ -327,3 +327,7 @@ signed_residue_parts	script	signed_residue_parts	74	closed		the residue split in
 signed_pair_norm	script	signed_pair_norm	241	closed		the norm of a signed pair
 signed_pair_product	script	signed_pair_product	15	closed		a product of signed pairs
 signed_pair_norm_at_shift	script	signed_pair_norm_at_shift	13	closed		the norm of a signed pair at a shift
+le_of_divides	script	le_of_divides	44	closed		a divisor of a successor is at most it, by splitting the quotient and refusing the zero branch
+divides_of_difference	script	divides_of_difference	122	closed		signed divisibility gives divisibility: the multiplicative comparison, then the common summand cancels
+divides_of_mul_add	script	divides_of_mul_add	20	closed		a divisor of two elements divides the first times any factor plus the second, witness t*v + u
+gcd_exists	script	gcd_exists	268	closed		the gcd exists when one of the two numbers is a successor: strong induction on the first, one transfer across the division

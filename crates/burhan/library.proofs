@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 270 entries.
+# 274 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -4946,3 +4946,171 @@ steps:
   subst C = D + v
   identity
 
+=== le_of_divides
+source: a divisor of a successor is at most it: `d | S(n)` gives `d + w = S(n)` for a written `w`. THE QUOTIENT IS THE CASE SPLIT: at `q = 0` the hypothesis is `d*0 = S(n)`, which `norm` turns into the constructor equation `no_confusion` refuses, and at `q = S(q)` it is `d*q + d = S(n)`, so the witness is `d*q` and the goal is one commutation of the hypothesis. Measured at 44 steps and 5 aux vars. WHAT THIS DOES NOT SAY: it says nothing at `n` replaced by a general term, because the divisor must BE a successor for the equation to have no solution at `q = 0`; a divisor of zero is unbounded and this entry is false there.
+state: closed steps=44 aux_vars=5
+script 1
+goal: forall d. forall n. Dvd(d, S(n)) -> (exists w. d + w = S(n))
+steps:
+  intros
+  obtain q
+  split q
+  norm
+  no_confusion
+  norm
+  exists (d*q)
+  rewrite d*q + d = S(n)
+  identity
+
+=== divides_of_difference
+source: a divisibility written as a difference is a divisibility: `e*wm + r = e*wp` gives `Dvd(e, r)`. THE SIGNED FORM IS WHAT THE REMAINDER STEP HANDS BACK and the plain form is what a caller needs, so this is the bridge and it is the one entry in the library that crosses it. THE MONOTONICITY IS CITED AND NOT RE-DERIVED: `e*wm + r = e*wp` gives `e*wm <= e*wp` with the witness `r`, `le_of_mul_le_mul_left` turns it into `wm <= wp` once `e` is a successor, and the witness `s` of that comparison is the quotient: `e*wp = e*wm + e*s`, so the hypothesis is `e*wm + r = e*wm + e*s` and `171_cancel_common_summand` at `e*wm` gives `r = e*s`. THE ZERO CASE IS THE SPLIT: at `e = 0` the hypothesis is `r = 0` and the quotient is `0`, which is why the entry splits on `e` rather than asking the caller for a successor. THE THREE SHAPES THE STEPS NEED ARE THE POINT: `le_of_mul_le_mul_left` wants the product comparison with the summand FIRST, `171` wants the common summand first on both sides, and `trans` is what joins the two equations without a rewrite, which is the expensive step here. Measured at 122 steps and 7 aux vars. WHAT THIS DOES NOT SAY: it does not give the quotient as a difference of the two witnesses, which is the witness the mathematics suggests and the surface cannot write.
+state: closed steps=122 aux_vars=7
+script 1
+goal: forall e. forall wm. forall r. forall wp. (e*wm + r = e*wp) -> Dvd(e,r)
+steps:
+  intros
+  split e
+  exists 0
+  norm
+  symmetry
+  assumption
+  have he : (exists k. S(e) = S(k))
+    exists e
+    identity
+  have hle : (exists k. S(e)*wm + k = S(e)*wp)
+    exists r
+    assumption
+  cite le_of_mul_le_mul_left
+  all_elim (S(e))
+  all_elim wm
+  all_elim wp
+  have hin : ((exists k. S(e)*wm + k = S(e)*wp) -> (exists k. wm + k = wp))
+    imp_elim
+  have hle2 : (exists k. wm + k = wp)
+    imp_elim
+  obtain s
+  exists s
+  have hwp : S(e)*wp = S(e)*wm + S(e)*s
+    rewrite wm + s = wp
+    identity
+  have hc : S(e)*wm + r = S(e)*wm + S(e)*s
+    trans
+  have hr : r = S(e)*s
+    cite 171_cancel_common_summand
+    all_elim (S(e)*wm)
+    all_elim r
+    all_elim (S(e)*s)
+    imp_elim
+  symmetry (r = S(e)*s)
+  assumption
+
+=== divides_of_mul_add
+source: a divisor of two elements divides the first times any factor plus the second: `d*u = a` and `d*v = r` give `d*(t*v + u) = t*a + r`. THE WITNESS IS THE SUM AND THE SUBSTITUTIONS ARE THE PROOF: the two product equations are substituted into the goal at `a` and `r` and what is left is a polynomial identity in `d`, `t`, `u` and `v`. THE TWO EXISTENTIALS ARE OPENED FROM OPPOSITE ENDS: `Dvd(d, a)` is the first hypothesis and `Dvd(d, r)` the last, so the first is opened with `first` and the second with the plain step - the plain step would open the equation the first `obtain` just put in the frame. Measured at 20 steps and 4 aux vars. WHAT THIS DOES NOT SAY: nothing about a difference, `t*a - r`, which the surface cannot write, and nothing about the factor being a quotient.
+state: closed steps=20 aux_vars=4
+script 1
+goal: forall d. forall a. forall r. forall t. Dvd(d,a) -> Dvd(d,r) -> Dvd(d, t*a + r)
+steps:
+  intros
+  obtain v first
+  obtain u first
+  exists (t*v + u)
+  subst a = d*v
+  subst r = d*u
+  identity
+=== gcd_exists
+source: the greatest common divisor of two naturals exists whenever one of them is a successor: `(exists k. S(k) = a) \/ (exists k. S(k) = b)` gives `exists d. Gcd(d, a, b)`. THE PROOF IS STRONG INDUCTION ON THE FIRST NUMBER AND ONE TRANSFER: at `a = 0` the gcd is `b` itself, and at `a = S(a)` the division `b = qd*S(a) + rd` with `rd < S(a)` is cited, the strong hypothesis gives the gcd `dd` of the pair `(rd, S(a))`, and `dd` is carried across to `(S(a), b)` - it divides `S(a)` already, it divides `b` because `b = qd*S(a) + rd` and it divides both summands (`divides_of_mul_add`), and every common divisor `e` of `S(a)` and `b` divides `rd`, which puts it under the hypothesis's own bound `e <= dd`. THE REMAINDER STEP IS THE ALGEBRA AND NOT A CITATION: with `S(a) = e*u` and `b = e*v`, `e*(qd*u) + rd = qd*(e*u) + rd = b = e*v`, so `divides_of_difference` at `(e, qd*u, rd, v)` gives `e | rd`. Citing `common_divisor_remainder_step` and converting its signed conclusion instead measures 298 steps against these 268, on the same proof with everything else equal, so the entry is not spent here: the fact is the same one and the caller pays for the citation. NOTHING DESCENDS BY DIVISORS, so `no_descending_divisors` is not cited either - the descent is the division's own `rd < S(a)`, which the strong hypothesis reads as its bound. THE NAMES ARE FRESH BECAUSE THE STATEMENT'S ARE TAKEN: `qd`, `rd` and `dd` are not `q`, `r` and `d` because `euclidean_division` and the strong hypothesis bind those, and an instantiation at a name one of them binds is refused as a capture rather than renamed - the statement's own binders are `alpha` and `beta` for the same reason, since `euclidean_division` binds `a` and `b` and the dividend has to be written at the statement's second variable. THE CASE THAT IS NOT THERE: `a = b = 0` is excluded by the premise, and it has to be - every `e` divides zero, so no divisor is greatest there and `Gcd(d, 0, 0)` is false at every `d`. WHAT THIS DOES NOT SAY: it does not say the gcd is unique, which needs `nat_trichotomy` and is not in the library, and it does not name a function `gcd` - it says the relation `Gcd` is inhabited, which is what a reduced fraction needs before it can pick the divisor.
+state: closed steps=268 aux_vars=8
+script 1
+goal: forall alpha. forall beta. ((exists k. S(k) = alpha) \/ (exists k. S(k) = beta)) -> exists d. Gcd(d,alpha,beta)
+steps:
+  induction
+  intros
+  split alpha
+  or_elim
+  obtain k
+  no_confusion
+  obtain k
+  subst beta = S(k)
+  exists S(k)
+  and_intro
+  and_intro
+  exists 0
+  identity
+  exists 1
+  identity
+  intros
+  and_right
+  cite le_of_divides
+  all_elim e
+  all_elim k
+  imp_elim
+  cite euclidean_division
+  all_elim beta
+  all_elim alpha
+  obtain qd
+  obtain rd
+  and_left
+  and_right
+  all_elim (forall m. (exists k. S(m) + k = S(alpha)) -> (forall beta. ((exists k. S(k) = m) \/ (exists k. S(k) = beta)) -> exists d. Gcd(d,m,beta))) rd
+  have hIH : (forall beta. ((exists k. S(k) = rd) \/ (exists k. S(k) = beta)) -> exists d. Gcd(d,rd,beta))
+    imp_elim
+  all_elim (S(alpha))
+  have hpre : ((exists k. S(k) = rd) \/ (exists k. S(k) = S(alpha)))
+    right
+    exists alpha
+    identity
+  have hgcd : (exists d. Gcd(d,rd,S(alpha)))
+    imp_elim
+  obtain dd
+  and_left (Gcd(dd,rd,S(alpha)))
+  and_right (Gcd(dd,rd,S(alpha)))
+  and_right
+  and_left
+  exists dd
+  and_intro
+  and_intro
+  assumption
+  subst beta = qd*S(alpha) + rd
+  cite divides_of_mul_add
+  all_elim dd
+  all_elim (S(alpha))
+  all_elim rd
+  all_elim qd
+  have h1 : (Dvd(dd,rd) -> Dvd(dd, qd*S(alpha) + rd))
+    imp_elim
+  imp_elim
+  intros
+  and_left
+  obtain u
+  and_right
+  obtain v
+  have hu : S(alpha) = e*u
+    symmetry (e*u = S(alpha))
+    assumption
+  have hsub : qd*S(alpha) + rd = qd*(e*u) + rd
+    rewrite S(alpha) = e*u
+    identity
+  have hA : qd*(e*u) + rd = beta
+    trans
+  have h2 : qd*(e*u) + rd = e*v
+    trans
+  have h1 : e*(qd*u) + rd = qd*(e*u) + rd
+    identity
+  have h3 : e*(qd*u) + rd = e*v
+    trans
+  cite divides_of_difference
+  all_elim e
+  all_elim (qd*u)
+  all_elim rd
+  all_elim v
+  have hd1 : Dvd(e,rd)
+    imp_elim
+  have hu2 : Dvd(e, S(alpha))
+    exists u
+    assumption
+  all_elim (forall e. ((Dvd(e,rd) /\ Dvd(e,S(alpha))) -> exists w. e + w = dd)) e
+  have hconj : (Dvd(e,rd) /\ Dvd(e,S(alpha)))
+    and_intro
+    assumption
+    assumption
+  imp_elim
