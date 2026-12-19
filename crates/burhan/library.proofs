@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 196 entries.
+# 199 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -2792,3 +2792,312 @@ steps:
   have c2 : ((e+q) + e <= N (witness w3)) -> exists k. 3*((e+q)*(e+q) + e*e) + k = N*N + 3*((e+q)*e)
     imp_elim
   imp_elim
+
+=== edge_cancel
+source: the cancellation a difference witness needs, once: from `b0 + b1 = b2` and `b2 + b3 = 2*b0` conclude `b1 + b3 = b0`. It is `171_cancel_common_summand` with the common summand made visible, and making it visible is the whole entry - the frame carries `b2 + b3 = 2*b0` and the cancellation wants `b0 + (b1 + b3) = b0 + b0`, so `b2` has to become `b0 + b1` first (`rewrite_in`), `2*b0` has to become `b0 + b0` (a `have` by `identity` and a second `rewrite_in`), and the sum has to be re-associated into `(b0 + b1) + b3` (a third). Then `171` cancels `b0`. THE BINDERS ARE `b0`-`b3` AND NOT `u`, `v`: an entry that a use site instantiates twice with the two names swapped has to keep its own binders out of the way, or the second instantiation is refused with a capture. Measured at 58 steps, of which the three `rewrite_in` steps are 39. WHAT THIS DOES NOT SAY: it says nothing about `2*u` and `u + u` being the same TERM - they are the same polynomial and different terms, which is why the `have` is needed at all, and a reader who writes the premise as `u + (dq + a) = u + u` in one step will meet a refusal. It also does not do the second half of the branch: `2*dq + a = v` is `identity` plus the same rewrites and is not in this entry.
+state: closed steps=58 aux_vars=4
+script 1
+goal: forall b0. forall b1. forall b2. forall b3. (b0 + b1 = b2) -> (b2 + b3 = 2*b0) -> (b1 + b3 = b0)
+steps:
+  intros
+  have hv : (b2 = b0 + b1)
+    symmetry
+    assumption
+  rewrite_in b2 = b0 + b1
+  have h2 : (2*b0 = b0 + b0)
+    identity
+  rewrite_in 2*b0 = b0 + b0
+  have hE : ((b0 + b1) + b3 = b0 + (b1 + b3))
+    identity
+  rewrite_in (b0 + b1) + b3 = b0 + (b1 + b3)
+  cite 171_cancel_common_summand
+  all_elim b0
+  all_elim (b1 + b3)
+  all_elim b0
+  imp_elim
+
+=== covering_square
+source: the covering of the square, assembled: for a point `(u,v)` with `u <= N` and `v <= N` there is a candidate `(m,n)` whose coordinates are tied to `u`, `v` and `N`, and the sharp bound holds there. The decision is `covering_regions` (244); each of the four regions is then closed by the entry that already carries its bound - `corner_bound` for A, `edge_branch_b` for B and, with `u` and `v` swapped, for C, and `edge_branch_d` for D. THE LINKS ARE FIVE, NOT FOUR: D's candidate is `(N-u, N-v)`, and the two ways of reaching it - through `u <= v` and through `v <= u` - produce the two coordinates in the two orders, so the last disjunct ties `m` to `v` and `n` to `u`. Every disjunct still ties both coordinates to the point, so the sentence is not the vacuous one; the fifth is a spelling of D, not a fifth candidate. D IS THE WHOLE PRICE: A, B and C are citations and their links are one `rewrite` each, while D needs the difference witness `dq` (`u + dq = v` or `v + dq = u`), and turning it into the two equations `edge_branch_d` takes is `edge_cancel` (58, cited twice) plus a `sum` derivation each. THE WITNESS IS THE REMAINDER TIMES A UNIT: the links tie `(m,n)` to the point `(u,v)`, and the point is the remainder's coordinates; the four candidates are the four units applied after the shift, so `3*N(witness) <= N*N` is `3*N(remainder) <= N(divisor)`. THE STEP THIS ENTRY DOES NOT MAKE, AND THE NEXT ONE TO BUILD: getting the point. `Z[w]`'s coordinates are signed pairs in this tree (`NormZ(a1,b1,a2,b2,n)`), and this covering lives on the natural square `[0,N]^2`, so the two are not the same space: the missing step reduces a signed coordinate `a1 - b1` into `[0,N)` - stated without subtraction as `exists q. exists r. (a1 + q*N = b1 + r) /\ (r < N)` - and it is NOT a citation of `euclidean_division`, because the case `a1 < b1` divides a difference rather than a number. That step is unmeasured; `normz_bridge` (84) is the half of the connection that IS measured. WHAT THIS DOES NOT SAY: it says nothing about `alpha` and `beta` - this is the covering of a square of sides `N`, and the step from an element of `Z[w]` to a point of that square is `eisenstein_division`'s, not this entry's. It also does not say the candidate is the nearest point; it says one of the four is in the pentagon, which is weaker and is what the bound needs. THE PRICE: 863 steps, of which `covering_regions` is 244 and D's two cases are about 400.
+state: closed steps=863 aux_vars=3
+script 1
+goal: forall u. forall v. forall N. (u <= N (witness e)) -> (v <= N (witness f)) -> exists m. exists n. ((((m = u) /\ (n = v)) \/ ((m + u = N + v) /\ (u + n = N)) \/ ((m + v = N + u) /\ (v + n = N)) \/ ((m + u = N) /\ (v + n = N)) \/ ((m + v = N) /\ (u + n = N))) /\ (3*(m*m + n*n) <= N*N + 3*(m*n) (witness t)))
+steps:
+  intros
+  cite covering_regions
+  all_elim u
+  all_elim v
+  all_elim N
+  have g1 : ((v <= N (witness f)) -> (((2*u <= v+N (witness w1)) /\ (2*v <= u+N (witness w2)) /\ (u+v <= N (witness w3))) \/ ((2*v <= u (witness w4)) /\ (v+N <= 2*u (witness w5))) \/ ((2*u <= v (witness w6)) /\ (u+N <= 2*v (witness w7))) \/ ((N <= u+v (witness w8)) /\ (v <= 2*u (witness w9)) /\ (u <= 2*v (witness w10)))))
+    imp_elim
+  have g2 : (((2*u <= v+N (witness w1)) /\ (2*v <= u+N (witness w2)) /\ (u+v <= N (witness w3))) \/ ((2*v <= u (witness w4)) /\ (v+N <= 2*u (witness w5))) \/ ((2*u <= v (witness w6)) /\ (u+N <= 2*v (witness w7))) \/ ((N <= u+v (witness w8)) /\ (v <= 2*u (witness w9)) /\ (u <= 2*v (witness w10))))
+    imp_elim
+  or_elim
+  and_left
+  and_right
+  and_left
+  and_right
+  exists u
+  exists v
+  and_intro
+  left
+  and_intro
+  rfl
+  rfl
+  cite corner_bound
+  all_elim u
+  all_elim v
+  all_elim N
+  have c1 : (2*v <= u+N (witness w2)) -> ((u+v <= N (witness w3)) -> exists k. 3*(u*u + v*v) + k = N*N + 3*(u*v))
+    imp_elim
+  have c2 : (u+v <= N (witness w3)) -> exists k. 3*(u*u + v*v) + k = N*N + 3*(u*v)
+    imp_elim
+  imp_elim
+  or_elim
+  and_left
+  and_right
+  obtain c1
+  have hsw : ((v + N) + c1 = (N + v) + c1)
+    identity
+  rewrite_in (v + N) + c1 = (N + v) + c1
+  have ha1 : (2*v <= u (witness a1))
+    assumption
+  obtain a1
+  have he : (u <= N (witness e))
+    assumption
+  obtain e
+  exists (e+v)
+  exists e
+  and_intro
+  right
+  left
+  and_intro
+  rewrite right u + e = N
+  identity
+  assumption
+  cite edge_branch_b
+  all_elim u
+  all_elim v
+  all_elim N
+  all_elim e
+  all_elim a1
+  all_elim c1
+  have b1 : (2*v + a1 = u) -> ((N + v + c1 = 2*u) -> exists k. 3*((e+v)*(e+v) + e*e) + k = N*N + 3*((e+v)*e))
+    imp_elim
+  have b2 : (N + v + c1 = 2*u) -> exists k. 3*((e+v)*(e+v) + e*e) + k = N*N + 3*((e+v)*e)
+    imp_elim
+  imp_elim
+  or_elim
+  and_left
+  and_right
+  obtain c2
+  have hsw2 : ((u + N) + c2 = (N + u) + c2)
+    identity
+  rewrite_in (u + N) + c2 = (N + u) + c2
+  have ha2 : (2*u <= v (witness a2))
+    assumption
+  obtain a2
+  have hf : (v <= N (witness f))
+    assumption
+  obtain f
+  exists (f+u)
+  exists f
+  and_intro
+  right
+  right
+  left
+  and_intro
+  rewrite right v + f = N
+  identity
+  assumption
+  cite edge_branch_b
+  all_elim v
+  all_elim u
+  all_elim N
+  all_elim f
+  all_elim a2
+  all_elim c2
+  have d1 : (2*u + a2 = v) -> ((N + u + c2 = 2*v) -> exists k. 3*((f+u)*(f+u) + f*f) + k = N*N + 3*((f+u)*f))
+    imp_elim
+  have d2 : (N + u + c2 = 2*v) -> exists k. 3*((f+u)*(f+u) + f*f) + k = N*N + 3*((f+u)*f)
+    imp_elim
+  imp_elim
+  and_left
+  and_right
+  and_left
+  and_right
+  cite le_total
+  all_elim u
+  all_elim v
+  or_elim
+  obtain dq
+  have ha3 : (v <= 2*u (witness a3))
+    assumption
+  obtain a3
+  have hdau : (dq + a3 = u)
+    cite edge_cancel
+    all_elim u
+    all_elim dq
+    all_elim v
+    all_elim a3
+    have k1 : (v + a3 = 2*u) -> (dq + a3 = u)
+      imp_elim
+    imp_elim
+  have h2dq : (2*dq + a3 = v)
+    have hA : (2*dq + a3 = dq + (dq + a3))
+      identity
+    rewrite left 2*dq + a3 = dq + (dq + a3)
+    rewrite left dq + a3 = u
+    have hB : (dq + u = u + dq)
+      identity
+    have hfin : (dq + u = v)
+      trans
+    assumption
+  have hd3 : (N <= u+v (witness d3))
+    assumption
+  obtain d3
+  have hNd : (N + dq + d3 = 2*v)
+    have hA : (N + dq + d3 = (N + d3) + dq)
+      identity
+    rewrite left N + dq + d3 = (N + d3) + dq
+    rewrite left N + d3 = u + v
+    have hB : ((u + v) + dq = v + (u + dq))
+      identity
+    rewrite left (u + v) + dq = v + (u + dq)
+    rewrite left u + dq = v
+    identity
+  have hf3 : (v <= N (witness f3))
+    assumption
+  obtain f3
+  exists (f3+dq)
+  exists f3
+  and_intro
+  right
+  right
+  right
+  left
+  and_intro
+  have hl : ((f3 + dq) + u = f3 + (u + dq))
+    identity
+  rewrite left (f3 + dq) + u = f3 + (u + dq)
+  rewrite left u + dq = v
+  have hl2 : (f3 + v = v + f3)
+    identity
+  have hfin : (f3 + v = N)
+    trans
+  assumption
+  assumption
+  cite edge_branch_d
+  all_elim u
+  all_elim v
+  all_elim N
+  all_elim dq
+  all_elim f3
+  all_elim a3
+  all_elim d3
+  have e1 : (v + f3 = N) -> ((2*dq + a3 = v) -> ((N + dq + d3 = 2*v) -> exists k. 3*((f3+dq)*(f3+dq) + f3*f3) + k = N*N + 3*((f3+dq)*f3)))
+    imp_elim
+  have e2 : ((2*dq + a3 = v) -> ((N + dq + d3 = 2*v) -> exists k. 3*((f3+dq)*(f3+dq) + f3*f3) + k = N*N + 3*((f3+dq)*f3)))
+    imp_elim
+  have e3 : ((N + dq + d3 = 2*v) -> exists k. 3*((f3+dq)*(f3+dq) + f3*f3) + k = N*N + 3*((f3+dq)*f3))
+    imp_elim
+  imp_elim
+  obtain dq2
+  have ha4 : (u <= 2*v (witness a4))
+    assumption
+  obtain a4
+  have hdau : (dq2 + a4 = v)
+    cite edge_cancel
+    all_elim v
+    all_elim dq2
+    all_elim u
+    all_elim a4
+    have k1 : (u + a4 = 2*v) -> (dq2 + a4 = v)
+      imp_elim
+    imp_elim
+  have h2dq : (2*dq2 + a4 = u)
+    have hA : (2*dq2 + a4 = dq2 + (dq2 + a4))
+      identity
+    rewrite left 2*dq2 + a4 = dq2 + (dq2 + a4)
+    rewrite left dq2 + a4 = v
+    have hB : (dq2 + v = v + dq2)
+      identity
+    have hfin : (dq2 + v = u)
+      trans
+    assumption
+  have hd4 : (N <= u+v (witness d4))
+    assumption
+  obtain d4
+  have hNd : (N + dq2 + d4 = 2*u)
+    have hA : (N + dq2 + d4 = (N + d4) + dq2)
+      identity
+    rewrite left N + dq2 + d4 = (N + d4) + dq2
+    rewrite left N + d4 = u + v
+    have hrev : (u = v + dq2)
+      symmetry
+      assumption
+    rewrite left u = v + dq2
+    rewrite right u = v + dq2
+    rewrite right u = v + dq2
+    identity
+  have hf4 : (u <= N (witness f4))
+    assumption
+  obtain f4
+  exists (f4+dq2)
+  exists f4
+  and_intro
+  right
+  right
+  right
+  right
+  and_intro
+  have hl : ((f4 + dq2) + v = f4 + (dq2 + v))
+    identity
+  rewrite left (f4 + dq2) + v = f4 + (dq2 + v)
+  have h2 : (dq2 + v = v + dq2)
+    identity
+  have h3 : (dq2 + v = u)
+    trans
+  rewrite left dq2 + v = u
+  have h4 : (f4 + u = u + f4)
+    identity
+  have h5 : (f4 + u = N)
+    trans
+  assumption
+  assumption
+  cite edge_branch_d
+  all_elim v
+  all_elim u
+  all_elim N
+  all_elim dq2
+  all_elim f4
+  all_elim a4
+  all_elim d4
+  have g1 : (u + f4 = N) -> ((2*dq2 + a4 = u) -> ((N + dq2 + d4 = 2*u) -> exists k. 3*((f4+dq2)*(f4+dq2) + f4*f4) + k = N*N + 3*((f4+dq2)*f4)))
+    imp_elim
+  have g2 : ((2*dq2 + a4 = u) -> ((N + dq2 + d4 = 2*u) -> exists k. 3*((f4+dq2)*(f4+dq2) + f4*f4) + k = N*N + 3*((f4+dq2)*f4)))
+    imp_elim
+  have g3 : ((N + dq2 + d4 = 2*u) -> exists k. 3*((f4+dq2)*(f4+dq2) + f4*f4) + k = N*N + 3*((f4+dq2)*f4))
+    imp_elim
+  imp_elim
+
+=== normz_bridge
+source: the bridge from the tree's signed norm to the multiplied bound the covering states: from `n + p*q = p*p + q*q` - which is `NormZ(p,0,q,0,n)`, the norm of the point `(p,q)` with both coordinates natural - and `3*n + k = N*N`, conclude `3*(p*p + q*q) + k = N*N + 3*(p*q)`, which is the `3*(m*m+n*n) <= N*N + 3*(m*n)` of `covering_square` at `m = p`, `n = q`. The step is the move the covering's own comment calls `after moving the negative term`: `3*(p*p+q*q) = 3*n + 3*(p*q)` because `p*p+q*q = n + p*q`, and then `N*N` is `3*n + k`. THE PRICE: 84 steps, and 60 of them are the two `rewrite` steps - this is the spelling tax on a statement that two forms describe, not algebra. WHAT THIS DOES NOT SAY: it says nothing about a point whose coordinates are not natural. `NormZ` carries the coordinates as differences `a1-b1` and `a2-b2`, and this entry takes `b1 = b2 = 0`; the case with a negative coordinate is the step this entry does not make, and it is the step `eisenstein_division` needs first.
+state: closed steps=84 aux_vars=5
+script 1
+goal: forall p. forall q. forall n. forall N. forall k. (n + p*q = p*p + q*q) -> (3*n + k = N*N) -> (3*(p*p + q*q) + k = N*N + 3*(p*q))
+steps:
+  intros
+  have hrev : (p*p + q*q = n + p*q)
+    symmetry
+    assumption
+  have h3 : (3*(p*p + q*q) = 3*(n + p*q))
+    rewrite left p*p + q*q = n + p*q
+    identity
+  have hN : (N*N = 3*n + k)
+    symmetry
+    assumption
+  have hfin : (3*(p*p + q*q) + k = N*N + 3*(p*q))
+    rewrite left 3*(p*p + q*q) = 3*(n + p*q)
+    rewrite right N*N = 3*n + k
+    identity
+  assumption
