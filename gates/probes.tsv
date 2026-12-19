@@ -336,3 +336,15 @@ sum_of_base	script	sum_of_base	2	closed		the doubled sum over no terms is the fi
 sum_of_step	script	sum_of_step	19	closed		the recursion clause over the closed body: one named rewrite of the hypothesis, then identity
 sum_of_doubling	script	sum_of_doubling	18	closed		the sum of 0..n doubled is n*(n+1), with no division by two and no induction
 divmod_unique_quotient	script	divmod_unique_quotient	345	closed		the quotient is unique: trans joins the two remainder equations, nat_trichotomy makes the equal branch free, and each other branch cancels q*k and ends in no_confusion
+eisenstein_split_unit_7	script	eisenstein_split_unit_7	7	closed		the two nontrivial cube roots of unity mod 7: 2 and 4, each a cube at 1 + 7*k, inverse to each other, and 2 + 4 + 1 = 7
+eisenstein_split_unit_13	script	eisenstein_split_unit_13	7	closed		the two nontrivial cube roots of unity mod 13: 3 and 9, each a cube at 1 + 13*k, inverse to each other, and 3 + 9 + 1 = 13
+eisenstein_split_unit_19	script	eisenstein_split_unit_19	7	closed		the two nontrivial cube roots of unity mod 19: 7 and 11, each a cube at 1 + 19*k, inverse to each other, and 7 + 11 + 1 = 19
+eisenstein_split_unit_31	script	eisenstein_split_unit_31	7	closed		the two nontrivial cube roots of unity mod 31: 5 and 25, each a cube at 1 + 31*k, inverse to each other, and 5 + 25 + 1 = 31
+eisenstein_split_unit_37	script	eisenstein_split_unit_37	7	closed		the two nontrivial cube roots of unity mod 37: 10 and 26, each a cube at 1 + 37*k, inverse to each other, and 10 + 26 + 1 = 37
+eisenstein_split_unit_43	script	eisenstein_split_unit_43	7	closed		the two nontrivial cube roots of unity mod 43: 6 and 36, each a cube at 1 + 43*k, inverse to each other, and 6 + 36 + 1 = 43
+eisenstein_split_factor_13	script	eisenstein_split_factor_13	5	closed		13 splits in Z[w]: the conjugate pair 4 + 1w and 3 - 1w, coordinates from the rule and both norms 13
+eisenstein_split_factor_19	script	eisenstein_split_factor_19	5	closed		19 splits in Z[w]: the conjugate pair 5 + 2w and 3 - 2w, coordinates from the rule and both norms 19
+eisenstein_split_factor_31	script	eisenstein_split_factor_31	5	closed		31 splits in Z[w]: the conjugate pair 6 + 1w and 5 - 1w, coordinates from the rule and both norms 31
+eisenstein_split_factor_37	script	eisenstein_split_factor_37	5	closed		37 splits in Z[w]: the conjugate pair 7 + 3w and 4 - 3w, coordinates from the rule and both norms 37
+eisenstein_split_factor_43	script	eisenstein_split_factor_43	5	closed		43 splits in Z[w]: the conjugate pair 7 + 1w and 6 - 1w, coordinates from the rule and both norms 43
+eisenstein_ramified_three	script	eisenstein_ramified_three	5	closed		3 is ramified: 3 = (1 - w)(2 + w) with both factors of norm 3, so the two factors are associates
