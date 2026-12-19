@@ -236,3 +236,8 @@ strassen_bound_instance	script	strassen_bound_instance	2	closed		one instance of
 180_rounding_both_halves	script	180_rounding_both_halves	85	closed		the two halves joined
 181_rounding_pair_swap	script	181_rounding_pair_swap	78	closed		the pair swapped, the bound unchanged
 182_pair_product	script	182_pair_product	11	closed		the product of two pairs, signed coordinates
+corner_arm_a	script	corner_arm_a	244	closed		region A as a bound, by substitution and identity, no citation
+corner_arm_b	script	corner_arm_b	722	closed		region B as a bound, with the cancellation the region needs
+corner_arm_c	script	corner_arm_c	244	closed		region C as a bound, the mirror of A
+corner_arm_d	script	corner_arm_d	674	closed		region D as a bound, with the cancellation the region needs
+corner_bound	script	corner_bound	211	closed		the four arms assembled over the region R

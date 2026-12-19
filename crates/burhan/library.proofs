@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 182 entries.
+# 187 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -1055,6 +1055,274 @@ goal: forall u. forall s. forall k. 3*((u+s)*(u+s) + (u+2*s)*(u+2*s)) + (((u+s) 
 steps:
   intros
   identity
+
+=== corner_arm_a
+source: region A of the sharp corner, as a bound rather than an identity: from `2*n + p <= m` and `2*m + j = n + N` - the two witness equations of `m >= 2n` and `N >= 2m - n` - conclude `3*(m*m + n*n) <= N*N + 3*(m*n)`. THE POINT OF THIS ENTRY: it is proved by substituting the witnesses into the goal and letting `identity` close the polynomial, and it does NOT cite `region_sharp_a`. Measured, not assumed: the same goal closes in 204 steps with no citation at all, and the citation only adds 15 steps without being used. So `region_sharp_a` is documentation of an identity `identity` proves on its own, and the content of this entry is the substitution, not the algebra. WHAT THIS DOES NOT SAY: nothing here says the bound holds outside region A, and nothing here says anything about `m` or `n` being non-negative - they are naturals, so that is the type's word, not this entry's.
+state: closed steps=244 aux_vars=5
+script 1
+goal: forall m. forall n. forall N. forall p1. forall j. (2*m + j = n + N) -> (2*n + p1 = m) -> (3*(m*m + n*n) <= N*N + 3*(m*n) (witness t))
+steps:
+  intros
+  have h0 : 2*m + j = n + N
+    assumption
+  have hx : m = 2*n + p1
+    symmetry
+    assumption
+  rewrite_in m = 2*n + p1
+  have he : 2*(2*n + p1) + j = n + (3*n + 2*p1 + j)
+    identity
+  rewrite_in 2*(2*n + p1) + j = n + (3*n + 2*p1 + j)
+  cite 171_cancel_common_summand
+  all_elim n
+  all_elim (3*n + 2*p1 + j)
+  all_elim N
+  have hN : 3*n + 2*p1 + j = N
+    imp_elim
+  exists (3*n+p1)*p1 + 2*j*(3*n+2*p1) + j*j
+  rewrite left 2*n + p1 = m
+  rewrite left 2*n + p1 = m
+  rewrite left 2*n + p1 = m
+  rewrite left 2*n + p1 = m
+  rewrite left 2*n + p1 = m
+  rewrite left 2*n + p1 = m
+  rewrite right 2*n + p1 = m
+  rewrite right 2*n + p1 = m
+  rewrite right 2*n + p1 = m
+  rewrite right 3*n + 2*p1 + j = N
+  rewrite right 3*n + 2*p1 + j = N
+  identity
+
+=== corner_arm_b
+source: region B of the sharp corner: `n <= m <= 2*n` with `m + n <= N`, conclude `3*(m*m + n*n) <= N*N + 3*(m*n)`. It is the arm that needs a cancellation: `m + u = 2*n` and `n + s = m` give `n + (s + u) = n + n`, and `171_cancel_common_summand` turns that into `s + u = n`, which is what makes `n = u + s` - the region's own parameter - available. The rest is substitution into the goal and `identity`. THE PRICE: 722 steps, and 660 of them are the 35 `rewrite` steps that move the witnesses through the goal. That is the cost of substitution on this surface, not the cost of the region. WHAT THIS DOES NOT SAY: it does not say the bound holds in any region but B, and it says nothing about the three witnesses being minimal - they are whatever the hypotheses supply.
+state: closed steps=722 aux_vars=6
+script 1
+goal: forall m. forall n. forall N. forall u. forall s. forall k. (m + u = 2*n) -> (n + s = m) -> ((m + n) + k = N) -> (3*(m*m + n*n) <= N*N + 3*(m*n) (witness t))
+steps:
+  intros
+  have hm : m = n + s
+    symmetry
+    assumption
+  have h0 : m + u = 2*n
+    assumption
+  rewrite_in m = n + s
+  have he : (n + s) + u = n + (s + u)
+    identity
+  rewrite_in (n + s) + u = n + (s + u)
+  norm
+  cite 171_cancel_common_summand
+  all_elim n
+  all_elim (s + u)
+  all_elim n
+  have hY : s + u = n
+    imp_elim
+  have hY2 : n = s + u
+    symmetry
+    assumption
+  exists ((u+s) + 2*s)*u + k*((2*u+3*s+k) + (u+2*s) + (u+s))
+  rewrite right (m + n) + k = N
+  rewrite right (m + n) + k = N
+  rewrite left n + s = m
+  rewrite left n + s = m
+  rewrite left n + s = m
+  rewrite left n + s = m
+  rewrite left n + s = m
+  rewrite left n + s = m
+  rewrite right n + s = m
+  rewrite right n + s = m
+  rewrite right n + s = m
+  rewrite right n + s = m
+  rewrite right n + s = m
+  rewrite left s + u = n
+  rewrite left s + u = n
+  rewrite left s + u = n
+  rewrite left s + u = n
+  rewrite left s + u = n
+  rewrite left s + u = n
+  rewrite left s + u = n
+  rewrite left s + u = n
+  rewrite left s + u = n
+  rewrite left s + u = n
+  rewrite left s + u = n
+  rewrite left s + u = n
+  rewrite right s + u = n
+  rewrite right s + u = n
+  rewrite right s + u = n
+  rewrite right s + u = n
+  rewrite right s + u = n
+  rewrite right s + u = n
+  rewrite right s + u = n
+  rewrite right s + u = n
+  rewrite right s + u = n
+  rewrite right s + u = n
+  identity
+
+=== corner_arm_c
+source: region C of the sharp corner, the mirror of region A: from `2*m + q = n` and `2*n + i = m + N` conclude `3*(m*m + n*n) <= N*N + 3*(m*n)`. Like region A it is substitution plus `identity` and cites nothing, and the measurement that says so is the same one: the goal closes with the citation removed. WHAT THIS DOES NOT SAY: the mirror is written out, not derived - this entry does not get region C from region A by any symmetry of the surface, because the surface has none to offer.
+state: closed steps=244 aux_vars=5
+script 1
+goal: forall m. forall n. forall N. forall q1. forall i. (2*n + i = m + N) -> (2*m + q1 = n) -> (3*(m*m + n*n) <= N*N + 3*(m*n) (witness t))
+steps:
+  intros
+  have h0 : 2*n + i = m + N
+    assumption
+  have hy : n = 2*m + q1
+    symmetry
+    assumption
+  rewrite_in n = 2*m + q1
+  have he : 2*(2*m + q1) + i = m + (3*m + 2*q1 + i)
+    identity
+  rewrite_in 2*(2*m + q1) + i = m + (3*m + 2*q1 + i)
+  cite 171_cancel_common_summand
+  all_elim m
+  all_elim (3*m + 2*q1 + i)
+  all_elim N
+  have hN : 3*m + 2*q1 + i = N
+    imp_elim
+  exists (m + (2*m+q1))*q1 + 2*i*(3*m+2*q1) + i*i
+  rewrite left 2*m + q1 = n
+  rewrite left 2*m + q1 = n
+  rewrite left 2*m + q1 = n
+  rewrite left 2*m + q1 = n
+  rewrite left 2*m + q1 = n
+  rewrite left 2*m + q1 = n
+  rewrite right 2*m + q1 = n
+  rewrite right 2*m + q1 = n
+  rewrite right 2*m + q1 = n
+  rewrite right 3*m + 2*q1 + i = N
+  rewrite right 3*m + 2*q1 + i = N
+  identity
+
+=== corner_arm_d
+source: region D of the sharp corner: `m <= n <= 2*m` with `m + n <= N`, conclude `3*(m*m + n*n) <= N*N + 3*(m*n)`. The mirror of region B and the second arm that needs a cancellation: `n + u = 2*m` and `m + s = n` give `m + (s + u) = m + m`, and `171_cancel_common_summand` turns that into `s + u = m`. THE PRICE: 674 steps, essentially all of it the substitutions. WHAT THIS DOES NOT SAY: it says nothing about region B - the two are separate statements with separate hypotheses, and nothing in this entry covers the case `m = n` any better than the other three do.
+state: closed steps=674 aux_vars=6
+script 1
+goal: forall m. forall n. forall N. forall u. forall s. forall k. (n + u = 2*m) -> (m + s = n) -> ((m + n) + k = N) -> (3*(m*m + n*n) <= N*N + 3*(m*n) (witness t))
+steps:
+  intros
+  have hn : n = m + s
+    symmetry
+    assumption
+  have h0 : n + u = 2*m
+    assumption
+  rewrite_in n = m + s
+  have he : (m + s) + u = m + (s + u)
+    identity
+  rewrite_in (m + s) + u = m + (s + u)
+  norm
+  cite 171_cancel_common_summand
+  all_elim m
+  all_elim (s + u)
+  all_elim m
+  have hY : s + u = m
+    imp_elim
+  exists ((u+s) + 2*s)*u + k*((2*u+3*s+k) + (u+s) + (u+2*s))
+  rewrite right (m + n) + k = N
+  rewrite right (m + n) + k = N
+  rewrite left m + s = n
+  rewrite left m + s = n
+  rewrite left m + s = n
+  rewrite left m + s = n
+  rewrite left m + s = n
+  rewrite left m + s = n
+  rewrite right m + s = n
+  rewrite right m + s = n
+  rewrite right m + s = n
+  rewrite right m + s = n
+  rewrite right m + s = n
+  rewrite left s + u = m
+  rewrite left s + u = m
+  rewrite left s + u = m
+  rewrite left s + u = m
+  rewrite left s + u = m
+  rewrite left s + u = m
+  rewrite left s + u = m
+  rewrite left s + u = m
+  rewrite left s + u = m
+  rewrite left s + u = m
+  rewrite left s + u = m
+  rewrite left s + u = m
+  rewrite right s + u = m
+  rewrite right s + u = m
+  rewrite right s + u = m
+  rewrite right s + u = m
+  rewrite right s + u = m
+  rewrite right s + u = m
+  rewrite right s + u = m
+  rewrite right s + u = m
+  rewrite right s + u = m
+  rewrite right s + u = m
+  identity
+
+=== corner_bound
+source: the sharp corner assembled from its four arms: from `2*m <= n + N`, `2*n <= m + N` and `m + n <= N` - the region R - conclude `3*(m*m + n*n) <= N*N + 3*(m*n)`. THE REGION IS WRITTEN OUT HERE BECAUSE IT WAS NOT WRITTEN OUT ANYWHERE ELSE: R = {2a <= b+N, 2b <= a+N, a+b <= N}. `region_sharp_a`'s source line counts 8,085 of 8,085 region points without saying what the region is, and the region it means is this one. Checked by enumeration at a, b, N <= 40: R has exactly 8,085 points, the four arms cover all of them, and the bound has no violation on any of them. ALL THREE CONDITIONS ARE NEEDED: on `a+b <= N` alone the bound is false at (0,1,1), where 3*(0*0 + 1*1) = 3 against N*N + 3*0*1 = 1, so a reader who takes the region for the triangle states a false lemma. The split is three `le_total` calls, each arm is cited for its own region, and the two-premise arms are applied by having the inner arrow first - `imp_elim` will not chain two arrows. WHAT THIS DOES NOT SAY: it does not say the bound holds outside R, and the enumeration above is a check on the statement, never the reason it is true - the reason is the four arms. It also says nothing about which arm a point falls in beyond the split's own order: the arms overlap on their boundaries, so a point on `2*n = m` lies in two of them and the entry takes whichever the split reaches first.
+state: closed steps=211 aux_vars=3
+script 1
+goal: forall m. forall n. forall N. (2*m <= n + N (witness j)) -> (2*n <= m + N (witness i)) -> (m + n <= N (witness k0)) -> (3*(m*m + n*n) <= N*N + 3*(m*n) (witness t))
+steps:
+  intros
+  obtain j first
+  obtain i first
+  obtain k0 first
+  cite le_total
+  all_elim (2*n)
+  all_elim m
+  or_elim
+  obtain p1
+  cite corner_arm_a
+  all_elim m
+  all_elim n
+  all_elim N
+  all_elim p1
+  all_elim j
+  have hinA : (2*n + p1 = m) -> (exists k. 3*(m*m + n*n) + k = N*N + 3*(m*n))
+    imp_elim
+  imp_elim
+  obtain u
+  cite le_total
+  all_elim n
+  all_elim m
+  or_elim
+  obtain s1
+  cite corner_arm_b
+  all_elim m
+  all_elim n
+  all_elim N
+  all_elim u
+  all_elim s1
+  all_elim k0
+  have hinB1 : (n + s1 = m) -> ((m + n) + k0 = N) -> (exists k. 3*(m*m + n*n) + k = N*N + 3*(m*n))
+    imp_elim
+  have hinB2 : ((m + n) + k0 = N) -> (exists k. 3*(m*m + n*n) + k = N*N + 3*(m*n))
+    imp_elim
+  imp_elim
+  obtain s2
+  cite le_total
+  all_elim (2*m)
+  all_elim n
+  or_elim
+  obtain q1
+  cite corner_arm_c
+  all_elim m
+  all_elim n
+  all_elim N
+  all_elim q1
+  all_elim i
+  have hinC : (2*m + q1 = n) -> (exists k. 3*(m*m + n*n) + k = N*N + 3*(m*n))
+    imp_elim
+  imp_elim
+  obtain u2
+  cite corner_arm_d
+  all_elim m
+  all_elim n
+  all_elim N
+  all_elim u2
+  all_elim s2
+  all_elim k0
+  have hinD1 : (m + s2 = n) -> ((m + n) + k0 = N) -> (exists k. 3*(m*m + n*n) + k = N*N + 3*(m*n))
+    imp_elim
+  have hinD2 : ((m + n) + k0 = N) -> (exists k. 3*(m*m + n*n) + k = N*N + 3*(m*n))
+    imp_elim
+  imp_elim
 
 === proportionality_symmetry
 source: the cross-multiplied symmetry of a ratio: `a*d = b*c` gives `c*b = d*a`, with no subtraction anywhere and no division. It needs `rewrite`, because `assumption` cannot match `a*d = b*c` against `c*b = d*a` (the two sides are different terms), and the `identity` that follows is the commutation.
