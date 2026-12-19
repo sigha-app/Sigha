@@ -431,7 +431,20 @@ gf7_mul_assoc	script	gf7_mul_assoc	226	closed		(a*b)*c and a*(b*c) have the same
 gf7_distrib	script	gf7_distrib	262	closed		a*(b+c) and a*b + a*c have the same remainder
 gf7_add_inverse	script	gf7_add_inverse	160	closed		every element has an additive inverse in the carrier
 gf7_mul_inverse	script	gf7_mul_inverse	190	closed		every non-zero element has a multiplicative inverse in the carrier
+divmod_add	script	divmod_add	60	closed		two divisions by one modulus give a division of the sum: the quotients and the remainders add
+divmod_add_at	script	divmod_add_at	74	closed		the same with the remainder handed in, so a chain can keep its remainders literal
 gf7_zero_ne_one	script	gf7_zero_ne_one	3	closed		0 and 1 are different elements of the field
+gf7_fermat_1	script	gf7_fermat_1	5	closed		a^6 = 1 in GF(7) at a = 1, written as a division by seven with remainder one
+gf7_fermat_2	script	gf7_fermat_2	5	closed		a^6 = 1 at a = 2: 64 = 9*7 + 1
+gf7_fermat_3	script	gf7_fermat_3	5	closed		a^6 = 1 at a = 3: 729 = 104*7 + 1
+gf7_fermat_4	script	gf7_fermat_4	5	closed		a^6 = 1 at a = 4: 4096 = 585*7 + 1
+gf7_fermat_5	script	gf7_fermat_5	5	closed		a^6 = 1 at a = 5: 15625 = 2232*7 + 1
+gf7_fermat_6	script	gf7_fermat_6	5	closed		a^6 = 1 at a = 6: 46656 = 6665*7 + 1
+gf7_fermat_sum	script	gf7_fermat_sum	385	closed		the sum of the six sixth powers is a division by seven with remainder six, on the term and not on 67171
+pow_six_multiple_is_one	script	pow_six_multiple_is_one	60	closed		a^6 = 1 gives a^(6*m) = 1, by induction on m
+pow_six_plus_remainder	script	pow_six_plus_remainder	46	closed		a^6 = 1 gives a^(6*m + r) = a^r, the general shape of the six cases
+pow_six_plus_remainder_off_by_one	refused	script 1\ngoal: forall j. forall r. forall a. (a ^ 6 = 1) -> (a ^ (6 * j + r) = a ^ (r + 1))\nsteps:\n  intros\n  cite pow_add\n  have hp : a ^ (6 * j + r) = (a ^ (6 * j)) * (a ^ r)\n    all_elim (6 * j)\n    all_elim r\n    all_elim a\n    assumption\n  cite pow_six_multiple_is_one\n  have hj : a ^ (6 * j) = 1\n    all_elim j\n    all_elim a\n    imp_elim\n  have hm : (a ^ (6 * j)) * (a ^ r) = a ^ r\n    subst a ^ (6 * j) = 1\n    identity\n  trans	7	no two hypotheses chain from the goal's left side to its right		the general shape with the exponent off by one: the same proof has nothing to join at trans
+gf7_fermat_sum_depth	refused	script 1\ngoal: exists q. exists w. DivMod(1 ^ 6 + 2 ^ 6 + 3 ^ 6 + 4 ^ 6 + 5 ^ 6 + 6 ^ 6, 7, q, 6, w)\nsteps:\n  exists 9595\n  exists 0\n  and_intro\n  have h : 9595 = 9595\n    identity\n  rewrite 9595 = 9595	5	the head reduction nests deeper than 512 steps		the sum of the six sixth powers in one step: the depth fuel refuses it, and the refusal is recorded and not worked around
 gf2_carrier	script	gf2_carrier	26	closed		the carrier is 0 and 1, and 2 is not in it
 gf2_zero_ne_one	script	gf2_zero_ne_one	3	closed		0 and 1 are different elements of the field
 gf2_remainder_unique	script	gf2_remainder_unique	460	closed		two divisions of the same number by two have the same remainder

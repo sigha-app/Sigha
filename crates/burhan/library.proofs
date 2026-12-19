@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 407 entries.
+# 418 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -6237,6 +6237,43 @@ steps:
     imp_elim
   imp_elim
 
+=== divmod_add
+source: two divisions by the same modulus give a division of the sum: the quotients add, the remainders add, and the sum is a division with the room it is handed. `DivMod(a, k, q1, r1, w1)` and `DivMod(b, k, q2, r2, w2)` carry `a = q1*k + r1` and `b = q2*k + r2`, and the dividend equation of the sum is the polynomial `(q1*k + r1) + (q2*k + r2) = (q1 + q2)*k + (r1 + r2)`, which `identity` closes after the two divisions are spent as rewrites; the room equation of the sum is the third premise itself. THE MODULUS IS A NAME AND NOT A NUMERAL: nothing in the script reads `k` as a number - the one step that would, `S(r1 + r2) + w = k`, is the premise - so this is one proof at every modulus, and the seven of the field entries is an instance of it. THE MODULUS COMES FIRST IN THE BINDERS, and that is what makes a specialisation cheap: `all_elim` spends the outermost binder and only that one, so with `k` first a single `all_elim 7` turns the lemma into its seven version and the same hypothesis serves every later use - measured on the chain in `gf7_fermat_sum`, where this ordering with one citation costs 385 steps against 413 for the same chain with `k` third and a citation per link. THE THIRD PREMISE IS NOT DECORATION: `r1 + r2` has to stay under the modulus or the sum is not a division in this sense, so the caller hands the witness `w`, and `w` is a parameter and not a witness inside an `exists` in the conclusion, because a variable an `exists_elim` introduces cannot escape into the goal. WHAT THIS DOES NOT SAY: it does not produce the room premise, which the caller supplies, and it does not identify the quotient - that the remainder is unique is `divmod_remainder_unique`.
+state: closed steps=60 aux_vars=10
+script 1
+goal: forall k. forall a. forall b. forall q1. forall r1. forall w1. forall q2. forall r2. forall w2. forall w. DivMod(a, k, q1, r1, w1) -> DivMod(b, k, q2, r2, w2) -> (S(r1 + r2) + w = k) -> DivMod(a + b, k, q1 + q2, r1 + r2, w)
+steps:
+  intros
+  and_left ((a = q1*k + r1) /\ (S(r1) + w1 = k))
+  and_right ((a = q1*k + r1) /\ (S(r1) + w1 = k))
+  and_left ((b = q2*k + r2) /\ (S(r2) + w2 = k))
+  and_right ((b = q2*k + r2) /\ (S(r2) + w2 = k))
+  and_intro
+  rewrite a = q1*k + r1
+  rewrite b = q2*k + r2
+  identity
+  assumption
+
+
+=== divmod_add_at
+source: `divmod_add` with the remainder handed in: the caller supplies `r` and the equation `r1 + r2 = r`, and the sum is a division with that remainder. The proof is the same script with one more rewrite, and the modulus is first in the binders for the reason `divmod_add` records - one `all_elim 7` specialises it and the same hypothesis serves every use. THE EXTRA PREMISE IS WHAT MAKES A CHAIN OF THESE USABLE: the remainder a chain accumulates is a sum of ones, and adding a sum of ones to a four-digit quotient refuses at the depth fuel - measured, `67165 + (1 + 1 + 1 + 1 + 1 + 1) = 67171` refuses with `the head reduction nests deeper than 512 steps`, while `67165 + 6 = 67171` closes in one step - so a chain that keeps its remainders literal passes `2`, `3`, `4`, `5`, `6` and the small equation `r1 + r2 = r` instead of carrying `1 + 1 + ...`. WHAT THIS DOES NOT SAY: it does not produce `r`, and like `divmod_add` it is every modulus and not only the field's.
+state: closed steps=74 aux_vars=11
+script 1
+goal: forall k. forall a. forall b. forall q1. forall r1. forall w1. forall q2. forall r2. forall w2. forall r. forall w. DivMod(a, k, q1, r1, w1) -> DivMod(b, k, q2, r2, w2) -> (r1 + r2 = r) -> (S(r) + w = k) -> DivMod(a + b, k, q1 + q2, r, w)
+steps:
+  intros
+  and_left ((a = q1*k + r1) /\ (S(r1) + w1 = k))
+  and_right ((a = q1*k + r1) /\ (S(r1) + w1 = k))
+  and_left ((b = q2*k + r2) /\ (S(r2) + w2 = k))
+  and_right ((b = q2*k + r2) /\ (S(r2) + w2 = k))
+  and_intro
+  rewrite a = q1*k + r1
+  rewrite b = q2*k + r2
+  rewrite r1 + r2 = r
+  identity
+  assumption
+
+
 === gf7_mul_welldefined
 source: multiplication in GF(7) is well defined, by the same division of `a*b` and the same uniqueness: the product is the remainder of the product of the representatives, and the quotient the caller happens to find is not part of the answer.
 state: closed steps=53 aux_vars=4
@@ -6779,6 +6816,280 @@ goal: (0 = 1) -> False
 steps:
   intros
   no_confusion
+
+=== gf7_fermat_1
+source: the first case of Fermat's little theorem on GF(7): the sixth power of one is one, written as the division `1 = 0*7 + 1` with room `S(1) + 5 = 7`. Five steps and no auxiliary variable: the two equations are closed numerals, so `identity` reduces both sides and nothing is assumed. WHAT THIS DOES NOT SAY: it is one numeral of six and not the law for every element; the law quantifies over the carrier and needs a product over the elements, which this surface cannot write - there is no fold and no list, the same reason the analysis unit is not writable.
+state: closed steps=5 aux_vars=0
+script 1
+goal: exists q. exists w. DivMod(1 ^ 6, 7, q, 1, w)
+steps:
+  exists 0
+  exists 5
+  and_intro
+  identity
+  identity
+
+=== gf7_fermat_2
+source: the second case of Fermat's little theorem on GF(7): `2^6 = 64 = 9*7 + 1` with room `S(1) + 5 = 7`. The same five steps as `gf7_fermat_1`; the reduction is arithmetic on a literal, `64` is one node, and the depth the normaliser allows is not touched - which is what makes the larger cases below the same price. WHAT THIS DOES NOT SAY: the quotient nine is the witness this case needs and not a formula; nothing here computes a quotient from a base.
+state: closed steps=5 aux_vars=0
+script 1
+goal: exists q. exists w. DivMod(2 ^ 6, 7, q, 1, w)
+steps:
+  exists 9
+  exists 5
+  and_intro
+  identity
+  identity
+
+=== gf7_fermat_3
+source: the third case of Fermat's little theorem on GF(7): `3^6 = 729 = 104*7 + 1` with room `S(1) + 5 = 7`, at the same five steps. WHAT THIS DOES NOT SAY: the quotient is a numeral and not a division; `729` is written by the surface as one literal, so the cost of this case is the cost of the first and not a function of the base.
+state: closed steps=5 aux_vars=0
+script 1
+goal: exists q. exists w. DivMod(3 ^ 6, 7, q, 1, w)
+steps:
+  exists 104
+  exists 5
+  and_intro
+  identity
+  identity
+
+=== gf7_fermat_4
+source: the fourth case of Fermat's little theorem on GF(7): `4^6 = 4096 = 585*7 + 1` with room `S(1) + 5 = 7`, five steps. The control that makes the row worth keeping: the same script with the quotient written 584 refuses at the first equation, because the two sides are then 4096 and 4089 and `identity` compares two different numerals. WHAT THIS DOES NOT SAY: it does not say the reduction is cheap in a general base - it is cheap here because the base is a literal and the power is computed, not unfolded from a recursion on a variable.
+state: closed steps=5 aux_vars=0
+script 1
+goal: exists q. exists w. DivMod(4 ^ 6, 7, q, 1, w)
+steps:
+  exists 585
+  exists 5
+  and_intro
+  identity
+  identity
+
+=== gf7_fermat_5
+source: the fifth case of Fermat's little theorem on GF(7): `5^6 = 15625 = 2232*7 + 1` with room `S(1) + 5 = 7`, five steps. WHAT THIS DOES NOT SAY: nothing about the base five that the four cases below it do not say; the set is six cases because the surface has no variable that ranges over the carrier, and each case is a numeral statement and not an instance of a law.
+state: closed steps=5 aux_vars=0
+script 1
+goal: exists q. exists w. DivMod(5 ^ 6, 7, q, 1, w)
+steps:
+  exists 2232
+  exists 5
+  and_intro
+  identity
+  identity
+
+=== gf7_fermat_6
+source: the sixth and last case of Fermat's little theorem on GF(7): `6^6 = 46656 = 6665*7 + 1` with room `S(1) + 5 = 7`, and the largest numeral in the set. It costs the same five steps as the first, which is the measurement that matters here: a literal power is one node, so 46656 is not dearer than 1, and no `have` and no `subst` was needed to reach it. THE DEPTH FUEL IS SPENT ON ADDITION AND NOT ON POWERS, and this entry is where that was measured: a power of a literal is computed in one node, so 46656 costs what 1 costs, and the 512-step refusal in the normaliser was measured to bite only when powers are summed - the three numbers are recorded on `pow_six_multiple_is_one`. WHAT THIS DOES NOT SAY: the six cases do not make the law - `pow_six_plus_remainder` is the general shape, and it takes the hypothesis `a^6 = 1` as given rather than proving it for a variable.
+state: closed steps=5 aux_vars=0
+script 1
+goal: exists q. exists w. DivMod(6 ^ 6, 7, q, 1, w)
+steps:
+  exists 6665
+  exists 5
+  and_intro
+  identity
+  identity
+
+=== pow_six_multiple_is_one
+source: a base whose sixth power is one has every sixth power one: `a^6 = 1` gives `a^(6*m) = 1`. Strong induction on `m`; the base is `a^0 = 1`, and the successor step writes `a^(6*S(m))` as `(a^(6*m)) * (a^6)` - the defining clause of the power, because `6*S(m)` is the numeral sum `6m+6` - and then spends the induction hypothesis and the hypothesis on the two factors. The two equations the step needs are `have` statements: `identity` proves the product equation and `subst` walks the two factors to one, and `trans` joins them at the product. THE THREE NUMBERS THE DEPTH FUEL WAS MEASURED AT, because the fuel is spent on the addition of a literal and not on a power: the sum `1^6 + 2^6 + 3^6 + 4^6 + 5^6 + 6^6` in one `identity` refuses at the first reduction with `the head reduction nests deeper than 512 steps`; folded two terms at a time with `have` and `subst`, `1^6 + 2^6 = 65` closes and `65 + 3^6 = 794` closes, and `794 + 4^6 = 4890` refuses with the same sentence. So two folds are possible and the wall arrives at the addend 4096. `gf7_fermat_sum_depth` pins the first of the three numbers as a row that must refuse. WHAT THIS DOES NOT SAY: it says nothing about an exponent that is not a multiple of six, which is `pow_six_plus_remainder`, and it does not produce `a^6 = 1` - the six `gf7_fermat_*` entries are where that hypothesis comes from, one numeral at a time.
+state: closed steps=60 aux_vars=7
+script 1
+goal: forall j. forall a. (a ^ 6 = 1) -> (a ^ (6 * j) = 1)
+steps:
+  induction
+  split j
+  intros
+  identity
+  intros
+  have w : exists k. S(j) + k = S(j)
+    exists 0
+    identity
+  have ihx : forall a. (a ^ 6 = 1) -> (a ^ (6 * j) = 1)
+    all_elim j
+    imp_elim
+  have hj : a ^ (6 * j) = 1
+    all_elim a
+    imp_elim
+  have he : a ^ (6 * S(j)) = (a ^ (6 * j)) * (a ^ 6)
+    identity
+  have hm : (a ^ (6 * j)) * (a ^ 6) = 1
+    subst a ^ (6 * j) = 1
+    subst a ^ 6 = 1
+    identity
+  trans
+
+=== pow_six_plus_remainder
+source: the exponent splits at six: with `a^6 = 1`, `a^(6*m + r) = a^r` for every `m` and every `r`. `pow_add` splits the exponent into `6m` and `r`, `pow_six_multiple_is_one` turns the first factor into one, and one times `a^r` is `a^r`; `trans` joins the two equations at the product and no induction is needed here, because the induction is the lemma's. THIS IS THE GENERAL SHAPE THE SIX `gf7_fermat_*` CASES ARE INSTANCES OF: an exponent written `6m + r` costs what `r` costs, which is the statement a calculator prints steps for. WHAT THIS DOES NOT SAY: it does not sum over the elements. The surface has no fold and no list, so the termwise form is what is written and the product over the carrier that Fermat's little theorem needs is not expressible here - the same reason the analysis unit is not.
+state: closed steps=46 aux_vars=3
+script 1
+goal: forall j. forall r. forall a. (a ^ 6 = 1) -> (a ^ (6 * j + r) = a ^ r)
+steps:
+  intros
+  cite pow_add
+  have hp : a ^ (6 * j + r) = (a ^ (6 * j)) * (a ^ r)
+    all_elim (6 * j)
+    all_elim r
+    all_elim a
+    assumption
+  cite pow_six_multiple_is_one
+  have hj : a ^ (6 * j) = 1
+    all_elim j
+    all_elim a
+    imp_elim
+  have hm : (a ^ (6 * j)) * (a ^ r) = a ^ r
+    subst a ^ (6 * j) = 1
+    identity
+  trans
+
+=== gf7_fermat_sum
+source: the six cases summed: the sum of the sixth powers of the six non-zero elements of GF(7) is again a division by seven, with remainder six - the sum of six ones - and quotient 9595. THE DIVIDEND IS A TERM AND NOT A LITERAL, and that is what this entry is about: it states `DivMod(1^6 + 2^6 + 3^6 + 4^6 + 5^6 + 6^6, 7, 9595, 6, 0)` and NOT `DivMod(67171, 7, 9595, 6, 0)`. The two say the same thing about the same number and only the first is proved here: 67171 is that sum, but the surface does not compute the sum in one step, and `gf7_fermat_sum_depth` is the row that pins the refusal - the first reduction of the six powers added together refuses at the depth fuel. So a reader who says "but 67171 is the sum" is right and has said nothing about this tree: the literal statement stays refused, and the refused row is where that is measured. The proof is five uses of `divmod_add_at`: it is cited once and specialised once with `all_elim 7`, because the modulus is the lemma's first binder, and every use after that spends the same hypothesis - the three numbers this ordering was chosen by are 385 here, 401 for one citation with the modulus third, and 413 for a citation per use. The remainders 2, 3, 4, 5, 6 are supplied as numerals with their small equations, the rooms are 4, 3, 2, 1, 0, the quotients accumulate as sums of numerals (0+9, then +104, +585, +2232, +6665), and the last step bridges the accumulated quotient to 9595 with `trans` through a literal equation, because a rewrite that touched the dividend would normalise it and refuse. WHAT THIS DOES NOT SAY: it does not prove the literal statement, and it does not sum over a variable set - six terms are written out because the surface has no fold - so it is the sum of the six cases and not the sum of the elements of the field.
+state: closed steps=385 aux_vars=0
+script 1
+goal: exists q. exists w. DivMod(1 ^ 6 + 2 ^ 6 + 3 ^ 6 + 4 ^ 6 + 5 ^ 6 + 6 ^ 6, 7, q, 6, w)
+steps:
+  exists 9595
+  exists 0
+  have d1 : DivMod(1 ^ 6, 7, 0, 1, 5)
+    and_intro
+    identity
+    identity
+  have d2 : DivMod(2 ^ 6, 7, 9, 1, 5)
+    and_intro
+    identity
+    identity
+  have d3 : DivMod(3 ^ 6, 7, 104, 1, 5)
+    and_intro
+    identity
+    identity
+  have d4 : DivMod(4 ^ 6, 7, 585, 1, 5)
+    and_intro
+    identity
+    identity
+  have d5 : DivMod(5 ^ 6, 7, 2232, 1, 5)
+    and_intro
+    identity
+    identity
+  have d6 : DivMod(6 ^ 6, 7, 6665, 1, 5)
+    and_intro
+    identity
+    identity
+  have q2 : 1 + 1 = 2
+    identity
+  have q3 : 2 + 1 = 3
+    identity
+  have q4 : 3 + 1 = 4
+    identity
+  have q5 : 4 + 1 = 5
+    identity
+  have q6 : 5 + 1 = 6
+    identity
+  have r2 : S(2) + 4 = 7
+    identity
+  have r3 : S(3) + 3 = 7
+    identity
+  have r4 : S(4) + 2 = 7
+    identity
+  have r5 : S(5) + 1 = 7
+    identity
+  have r6 : S(6) + 0 = 7
+    identity
+  cite divmod_add_at
+  all_elim 7
+  have s12 : DivMod(1 ^ 6 + 2 ^ 6, 7, 0 + 9, 2, 4)
+    all_elim (1 ^ 6)
+    all_elim (2 ^ 6)
+    all_elim 0
+    all_elim 1
+    all_elim 5
+    all_elim 9
+    all_elim 1
+    all_elim 5
+    all_elim 2
+    all_elim 4
+    have g1 : DivMod(2 ^ 6, 7, 9, 1, 5) -> ((1 + 1 = 2) -> ((S(2) + 4 = 7) -> DivMod(1 ^ 6 + 2 ^ 6, 7, 0 + 9, 2, 4)))
+      imp_elim
+    have g2 : ((1 + 1 = 2) -> ((S(2) + 4 = 7) -> DivMod(1 ^ 6 + 2 ^ 6, 7, 0 + 9, 2, 4)))
+      imp_elim
+    have g3 : ((S(2) + 4 = 7) -> DivMod(1 ^ 6 + 2 ^ 6, 7, 0 + 9, 2, 4))
+      imp_elim
+    imp_elim
+  have s123 : DivMod(1 ^ 6 + 2 ^ 6 + 3 ^ 6, 7, 0 + 9 + 104, 3, 3)
+    all_elim (1 ^ 6 + 2 ^ 6)
+    all_elim (3 ^ 6)
+    all_elim (0 + 9)
+    all_elim 2
+    all_elim 4
+    all_elim 104
+    all_elim 1
+    all_elim 5
+    all_elim 3
+    all_elim 3
+    have g1 : DivMod(3 ^ 6, 7, 104, 1, 5) -> ((2 + 1 = 3) -> ((S(3) + 3 = 7) -> DivMod(1 ^ 6 + 2 ^ 6 + 3 ^ 6, 7, 0 + 9 + 104, 3, 3)))
+      imp_elim
+    have g2 : ((2 + 1 = 3) -> ((S(3) + 3 = 7) -> DivMod(1 ^ 6 + 2 ^ 6 + 3 ^ 6, 7, 0 + 9 + 104, 3, 3)))
+      imp_elim
+    have g3 : ((S(3) + 3 = 7) -> DivMod(1 ^ 6 + 2 ^ 6 + 3 ^ 6, 7, 0 + 9 + 104, 3, 3))
+      imp_elim
+    imp_elim
+  have s1234 : DivMod(1 ^ 6 + 2 ^ 6 + 3 ^ 6 + 4 ^ 6, 7, 0 + 9 + 104 + 585, 4, 2)
+    all_elim (1 ^ 6 + 2 ^ 6 + 3 ^ 6)
+    all_elim (4 ^ 6)
+    all_elim (0 + 9 + 104)
+    all_elim 3
+    all_elim 3
+    all_elim 585
+    all_elim 1
+    all_elim 5
+    all_elim 4
+    all_elim 2
+    have g1 : DivMod(4 ^ 6, 7, 585, 1, 5) -> ((3 + 1 = 4) -> ((S(4) + 2 = 7) -> DivMod(1 ^ 6 + 2 ^ 6 + 3 ^ 6 + 4 ^ 6, 7, 0 + 9 + 104 + 585, 4, 2)))
+      imp_elim
+    have g2 : ((3 + 1 = 4) -> ((S(4) + 2 = 7) -> DivMod(1 ^ 6 + 2 ^ 6 + 3 ^ 6 + 4 ^ 6, 7, 0 + 9 + 104 + 585, 4, 2)))
+      imp_elim
+    have g3 : ((S(4) + 2 = 7) -> DivMod(1 ^ 6 + 2 ^ 6 + 3 ^ 6 + 4 ^ 6, 7, 0 + 9 + 104 + 585, 4, 2))
+      imp_elim
+    imp_elim
+  have s12345 : DivMod(1 ^ 6 + 2 ^ 6 + 3 ^ 6 + 4 ^ 6 + 5 ^ 6, 7, 0 + 9 + 104 + 585 + 2232, 5, 1)
+    all_elim (1 ^ 6 + 2 ^ 6 + 3 ^ 6 + 4 ^ 6)
+    all_elim (5 ^ 6)
+    all_elim (0 + 9 + 104 + 585)
+    all_elim 4
+    all_elim 2
+    all_elim 2232
+    all_elim 1
+    all_elim 5
+    all_elim 5
+    all_elim 1
+    have g1 : DivMod(5 ^ 6, 7, 2232, 1, 5) -> ((4 + 1 = 5) -> ((S(5) + 1 = 7) -> DivMod(1 ^ 6 + 2 ^ 6 + 3 ^ 6 + 4 ^ 6 + 5 ^ 6, 7, 0 + 9 + 104 + 585 + 2232, 5, 1)))
+      imp_elim
+    have g2 : ((4 + 1 = 5) -> ((S(5) + 1 = 7) -> DivMod(1 ^ 6 + 2 ^ 6 + 3 ^ 6 + 4 ^ 6 + 5 ^ 6, 7, 0 + 9 + 104 + 585 + 2232, 5, 1)))
+      imp_elim
+    have g3 : ((S(5) + 1 = 7) -> DivMod(1 ^ 6 + 2 ^ 6 + 3 ^ 6 + 4 ^ 6 + 5 ^ 6, 7, 0 + 9 + 104 + 585 + 2232, 5, 1))
+      imp_elim
+    imp_elim
+  have s : DivMod(1 ^ 6 + 2 ^ 6 + 3 ^ 6 + 4 ^ 6 + 5 ^ 6 + 6 ^ 6, 7, 0 + 9 + 104 + 585 + 2232 + 6665, 6, 0)
+    all_elim (1 ^ 6 + 2 ^ 6 + 3 ^ 6 + 4 ^ 6 + 5 ^ 6)
+    all_elim (6 ^ 6)
+    all_elim (0 + 9 + 104 + 585 + 2232)
+    all_elim 5
+    all_elim 1
+    all_elim 6665
+    all_elim 1
+    all_elim 5
+    all_elim 6
+    all_elim 0
+    have g1 : DivMod(6 ^ 6, 7, 6665, 1, 5) -> ((5 + 1 = 6) -> ((S(6) + 0 = 7) -> DivMod(1 ^ 6 + 2 ^ 6 + 3 ^ 6 + 4 ^ 6 + 5 ^ 6 + 6 ^ 6, 7, 0 + 9 + 104 + 585 + 2232 + 6665, 6, 0)))
+      imp_elim
+    have g2 : ((5 + 1 = 6) -> ((S(6) + 0 = 7) -> DivMod(1 ^ 6 + 2 ^ 6 + 3 ^ 6 + 4 ^ 6 + 5 ^ 6 + 6 ^ 6, 7, 0 + 9 + 104 + 585 + 2232 + 6665, 6, 0)))
+      imp_elim
+    have g3 : ((S(6) + 0 = 7) -> DivMod(1 ^ 6 + 2 ^ 6 + 3 ^ 6 + 4 ^ 6 + 5 ^ 6 + 6 ^ 6, 7, 0 + 9 + 104 + 585 + 2232 + 6665, 6, 0))
+      imp_elim
+    imp_elim
+  cases
+  have hl : (0 + 9 + 104 + 585 + 2232 + 6665)*7 + 6 = 9595*7 + 6
+    identity
+  and_intro
+  trans
+  identity
 
 === gf2_carrier
 source: the carrier of GF(2) is the two numerals below 2 and nothing else: 0 and 1 are written with the slack that reaches two, and 2 is not, because `S(2) + k = 2` is a successor against a smaller numeral. The carrier is `a < 2` written as an equation, which is the only shape a comparison has in this surface, and it is a predicate and not a new sort: an element of the field is a natural number that satisfies it, so every law below quantifies over naturals and carries the predicate as a premise. WHAT THIS DOES NOT SAY: it does not say those two exhaust the carrier - that every `a` with `a < 2` is one of them - which is a split over the two and is not needed by the laws below, because each of them is handed its elements with the predicate already assumed.
