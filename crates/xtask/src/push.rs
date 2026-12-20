@@ -47,9 +47,10 @@ use std::process::Command;
 // line it was summarising.
 pub(crate) const GATES: [&str; 7] = [
     "laws --check",
-    // The measured probes: thirty rows that name a step count or a canonical form, and
-    // a gate that re-derives each one. It costs about two seconds on a warm target,
-    // measured, which is the price of a number in a file that nothing else runs.
+    // The measured probes: every row `gates/probes.tsv` holds, each naming a step count
+    // or a canonical form, and a gate that re-derives each one from the file. The count
+    // is not written here on purpose - it is whatever that file holds, and a figure in
+    // a comment is a number nothing re-derives.
     "probes --check",
     // The test target's error count, held as a ratchet. `cargo check` does not compile
     // `#[cfg(test)]` code, so a test module can name a constant the tree never declared
