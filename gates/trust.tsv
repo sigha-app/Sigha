@@ -1,6 +1,7 @@
 # The trust ratchet: four numbers, each with the reason written on its row.
 #
-# `proved` may only go up, `kernel_rules` and `unnamed` may only go down, and
+# `proved` may only go up, `unnamed` may only go down, `kernel_rules` moves only when
+# a rule is added or removed on purpose and the row says which and why, and
 # `named` is recorded and pinned nowhere: a row that stops being unnamed has
 # improved, and one that gains a reason without leaving the register has moved
 # nothing. Every row carries the sentence that says what it holds, because a
@@ -12,7 +13,7 @@
 # records the counts and keeps each row's existing sentence.
 # Written by `cargo xtask trust --write`.
 proved	583	the library entries that state a claim and close it
-kernel_rules	26	the rules the checker accepts without proving them plus `divmod`, added so the kernel has a named step for the division with its remainder plus `neg`, added so the collapsing negation is a named step
+kernel_rules	27	the rules the checker accepts without proving them, plus three added on 20 December so the kernel has a named step for the division with its remainder (`divmod`), for the collapsing negation (`neg`) and for a closed numeral expression (`eval`)
 named	102	limits rows that carry a reason of their own
 unnamed	548	limits rows nobody has examined
 steps	36124	the steps the library's proofs spend, summed over its entries

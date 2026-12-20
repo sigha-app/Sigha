@@ -89,6 +89,7 @@ pub const RULES: &[Rule] = &[
     Rule { name: "identity", args: 1, premises: 0, needs_env: true },
     Rule { name: "divmod", args: 2, premises: 0, needs_env: true },
     Rule { name: "neg", args: 1, premises: 0, needs_env: true },
+    Rule { name: "eval", args: 1, premises: 0, needs_env: true },
 ];
 
 /// The rule of `RULES` with this name, if there is one.
@@ -186,6 +187,7 @@ fn apply_with(
         "nat_lt_dec" => kernel::nat_lt_dec(env, &term(0)?, &term(1)?),
         "divmod" => kernel::divmod(env, &term(0)?, &term(1)?),
         "neg" => kernel::neg(env, &term(0)?),
+        "eval" => kernel::eval(env, &term(0)?),
         other => return Err(format!("`{other}` is a rule this kernel has no step for")),
     };
     out.map_err(|e| format!("the kernel refused it: {e:?}"))
