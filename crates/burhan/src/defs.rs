@@ -502,6 +502,25 @@ pub fn sum_of(a: &Term, n: &Term, s: &Term) -> Prop {
     )
 }
 
+/// `ProdOf(a, n, s)`: the product `a * (a+1) * ... * (a+n-1)` is `s`.
+///
+/// THE PRODUCT HAS NO CLOSED FORM AND `SumOf` DOES, and that is the whole
+/// difference between the two rows: the sum is one proposition over the numerals,
+/// the product is the clause table `prod` in the kernel's environment, and this row
+/// names the term that table defines. THE COUNT IS n AND NOT n+1: `SumOf` sums the
+/// term at `n` and this does not, because `Fact` needs n factors and the term
+/// language has no truncated subtraction to write `n-1` with. `prod(a, 0)` is one,
+/// which is the empty product and not a special case.
+pub fn prod_of(a: &Term, n: &Term, s: &Term) -> Prop {
+    Prop::Eq(s.clone(), Term::call("prod", vec![a.clone(), n.clone()]))
+}
+
+/// `Fact(n, s)`: `s` is `n!`, which is `ProdOf(1, n, s)` - the product of the first
+/// `n` numbers, and one at zero because the product is empty there.
+pub fn fact(n: &Term, s: &Term) -> Prop {
+    Prop::Eq(s.clone(), Term::call("prod", vec![Term::lit(1), n.clone()]))
+}
+
 /// `Dvd(d, n)`: `d` divides `n`, as `exists q. d*q = n`.
 pub fn dvd(d: &Term, n: &Term) -> Prop {
     Prop::Exists(
@@ -967,6 +986,12 @@ pub fn table() -> Defs {
             divmod(&v("a"), &v("k"), &v("q"), &v("r"), &v("w")),
         ),
         ("Lt", vec!["a", "b", "k"], lt(&v("a"), &v("b"), &v("k"))),
+        (
+            "ProdOf",
+            vec!["a", "n", "s"],
+            prod_of(&v("a"), &v("n"), &v("s")),
+        ),
+        ("Fact", vec!["n", "s"], fact(&v("n"), &v("s"))),
         ("Dvd", vec!["d", "n"], dvd(&v("d"), &v("n"))),
         (
             "In",
