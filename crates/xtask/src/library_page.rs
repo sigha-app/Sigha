@@ -157,6 +157,7 @@ const AREAS: &[(&str, &[&str])] = &[
             "wilson_",
             "dimension_law_",
             "lagrange_",
+            "gram_det_",
             "sum_of_",
             "fact_of_",
             "sum_pointwise",

@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 534 entries.
+# 535 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -13243,6 +13243,15 @@ steps:
   identity
   and_intro
   identity
+  identity
+
+=== gram_det_equals_wedge_norm
+source: THE CLIFFORD PRODUCT OF TWO VECTORS, read as arithmetic: `u*v = u.v + u^v` with the two parts orthogonal, so the product of the norms is the sum of the squares of the two parts. In coordinates, `(u1*u1 + u2*u2)*(v1*v1 + v2*v2) = (u1*v1 + u2*v2)*(u1*v1 + u2*v2) + (u1*v2 - u2*v1)*(u1*v2 - u2*v1)` - the dot product squared plus the determinant squared. Both sides are one polynomial, so `identity` decides it in five kernel steps. WHAT THIS BUYS: the same identity with `a = u1*u1 + u2*u2`, `b = 2*(u1*v1 + u2*v2)` and `c = v1*v1 + v2*v2` is exactly `4*a*c - b*b = 4*det*det`, which is `lagrange_doubled_area` - so this entry is the bridge from `gaussian_norm_multiplicative` to the covering-radius chain, and the two are one fact written in two coordinate systems. WHAT THIS DOES NOT SAY: nothing about the covering radius. The volume side is tensorial and general in n; the covering side is not, because `rho` is a maximum over Delaunay cells and is not a Gram determinant. The three-generator version - the determinant of three vectors squared against the norm of their wedge - is NOT here: it costs the signed-pair arithmetic that `exterior_3gen_top_class_is_the_determinant` carries (19 steps, 18 aux vars), and it is not one `identity`.
+state: closed steps=5 aux_vars=4
+script 1
+goal: forall u1. forall u2. forall v1. forall v2. (u1*u1 + u2*u2)*(v1*v1 + v2*v2) = (u1*v1 + u2*v2)*(u1*v1 + u2*v2) + (u1*v2 - u2*v1)*(u1*v2 - u2*v1)
+steps:
+  intros
   identity
 
 === lagrange_doubled_area
