@@ -1602,12 +1602,27 @@ fn conclude(
 /// and it applies one rule, so it costs one step. Counting the cited proof's steps and
 /// binders here instead would make citing an entry cost more than re-deriving it, and
 /// the library would be a record nothing could afford to use.
-fn conclude_citation(env: &Env, rule: &'static str, concl: Prop) -> Result<Thm, Error> {
+///
+/// The cited entry's own hypotheses are empty - `cite` refuses an entry that has any -
+/// but the FRAME's premises that the citation spent are not, and they are carried here.
+/// This used to build the theorem with `Vec::new()`: the check inside `cite` did spend
+/// each premise with `imp_elim`, which records it, and then that theorem was thrown away
+/// and a hypothesis-free one was returned in its place. The final theorem of a script
+/// still came out right, because the enclosing `imp_intro` re-adds what it discharges, so
+/// nothing failed loudly. What it cost was every reader of `Thm::hyps`: `closes` cannot
+/// see a hypothesis a citation dropped, and neither can `all_intro`'s escape check, so a
+/// step could spend a premise and leave no trace of having spent it.
+fn conclude_citation(
+    env: &Env,
+    rule: &'static str,
+    concl: Prop,
+    hyps: Vec<Prop>,
+) -> Result<Thm, Error> {
     let concl = env.expand(&concl)?;
     check_prop_names(env, &concl)?;
     let mut rules = BTreeMap::new();
     *rules.entry(rule).or_insert(0) += 1;
-    Ok(Thm { hyps: Vec::new(), concl, steps: 1, reductions: 0, aux: 0, rules, id: next_thm_id() })
+    Ok(Thm { hyps, concl, steps: 1, reductions: 0, aux: 0, rules, id: next_thm_id() })
 }
 
 /// A theorem may not carry an unexpanded proposition name, and every term in it
@@ -3040,7 +3055,7 @@ pub fn nat_lt_dec(env: &Env, a: &Term, b: &Term) -> Result<Thm, Error> {
         )),
     );
     let concl = Prop::Or(Box::new(lt.clone()), Box::new(Prop::Imp(Box::new(lt), Box::new(Prop::False))));
-    conclude_citation(env, "nat_lt_dec", concl)
+    conclude_citation(env, "nat_lt_dec", concl, Vec::new())
 }
 
 /// `divmod(a, k)`: the quotient, the remainder and the gap, computed at two numerals.
@@ -3098,7 +3113,7 @@ pub fn divmod(env: &Env, a: &Term, k: &Term) -> Result<Thm, Error> {
             Term::lit(*k),
         )),
     );
-    conclude_citation(env, "divmod", body)
+    conclude_citation(env, "divmod", body, Vec::new())
 }
 
 /// `neg(a)`: the double negation collapses to the term.
@@ -3141,7 +3156,7 @@ pub fn neg(env: &Env, a: &Term) -> Result<Thm, Error> {
             ));
         }
     }
-    conclude_citation(env, "neg", Prop::Eq(lhs, a.clone()))
+    conclude_citation(env, "neg", Prop::Eq(lhs, a.clone()), Vec::new())
 }
 
 /// Whether a term has a variable anywhere in it.
@@ -3188,7 +3203,7 @@ pub fn eval(env: &Env, t: &Term) -> Result<Thm, Error> {
             "eval: the term has no numeral value, so there is nothing to evaluate to",
         ));
     };
-    conclude_citation(env, "eval", Prop::Eq(t.clone(), Term::lit(n)))
+    conclude_citation(env, "eval", Prop::Eq(t.clone(), Term::lit(n)), Vec::new())
 }
 
 pub fn nat_strong_ind(env: &Env, name: &str, p: &Prop, step: &Thm) -> Result<Thm, Error> {
@@ -4712,7 +4727,12 @@ fn cite(env: &Env, cited: &Thm, goal: &Prop, hyps: &[Prop], name: &str) -> Resul
     // The theorem the kernel built above is the check, not the answer: the answer is the
     // goal at the cost of a citation, which is one step and no binder. The cited entry
     // keeps its own number where it lives.
-    conclude_citation(env, "exact_law", goal.clone()).map_err(|e| format!("`{name}`: {e:?}"))
+    // The theorem built above is the answer's warrant: its conclusion is the goal and its
+    // hypotheses are the frame premises this citation spent. The cost is the citation's -
+    // one step and no binder - but what it depends on is not the citation's to drop.
+    let spent = out.hyps().to_vec();
+    conclude_citation(env, "exact_law", goal.clone(), spent)
+        .map_err(|e| format!("`{name}`: {e:?}"))
 }
 
 /// The falsehood a hypothesis states, peeling one constructor per application.
@@ -6745,7 +6765,7 @@ fn after_the_close(
                 // One rule and no binder, the count `exact_law` costs: the entry keeps
                 // its own number where it lives, and the steps after this one see the
                 // statement as a hypothesis the frame holds.
-                let supplied = conclude_citation(env, "cite", statement.clone())
+                let supplied = conclude_citation(env, "cite", statement.clone(), Vec::new())
                     .map_err(|e| format!("step {number} (`cite {name}`): {e:?}"))?;
                 hyps.push(statement.clone());
                 builds.push(Box::new(move |t| {
@@ -8785,6 +8805,29 @@ mod cite_into_frame_tests {
         );
         let entry = run_script(&env, &crate::library::script("le_total").unwrap()).unwrap();
         assert!(entry.steps() > 80, "the entry's own number is untouched: {}", entry.steps());
+    }
+
+    /// A citation that spends a frame premise carries that premise in its `hyps`.
+    ///
+    /// `exact_law` spends each premise the cited statement needs with `imp_elim`, which
+    /// keeps the premise, and the theorem that came out of it used to be thrown away in
+    /// favour of one built with `Vec::new()`. The final theorem of a script still came
+    /// out right, because the enclosing `imp_intro` discharges what it introduced, so
+    /// nothing failed loudly - but the step's own theorem claimed its conclusion held
+    /// from nothing. `closes` cannot see a hypothesis a citation dropped, and neither
+    /// can `all_intro`'s escape check.
+    #[test]
+    fn a_citation_that_spends_a_premise_carries_it() {
+        let env = Env::nat();
+        let a = Prop::Eq(Term::lit(8), Term::lit(9));
+        let cited = imp_intro(&env, &a, &assume(&env, &a).expect("the premise is assumed"))
+            .expect("the arrow is introduced");
+        assert!(cited.hyps().is_empty(), "the cited law itself is closed");
+        let thm = cite(&env, &cited, &a, std::slice::from_ref(&a), "a_law")
+            .expect("the citation spends the hypothesis");
+        assert_eq!(thm.concl(), &a, "the citation concludes the goal");
+        assert_eq!(thm.hyps(), &[a.clone()], "the premise it spent is still its hypothesis");
+        assert_eq!(thm.steps(), 1, "and it still costs the citation's one step");
     }
 
     /// A name the library does not have is refused, and the refusal names the word
