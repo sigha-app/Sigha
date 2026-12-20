@@ -147,41 +147,104 @@ fn call(root: &Path, program: &str, args: &[&str]) -> Result<(bool, String), Str
     Ok((out.status.success(), text))
 }
 
+/// The library, read once for the whole run.
+///
+/// Every row used to read `crates/burhan/library.proofs` - 787 KB - for its own text,
+/// again for its `state:` line, and again for its `why:` line, and the ratchet file
+/// again on top: 604 rows, three reads of the library and one of the ratchet, about
+/// 1.4 GB of reading and splitting for a file that does not change while the check
+/// runs. It is read once here, and the four readers below take what they need from
+/// this one copy. Measured on 20 December 2026 on `5d0fa5cb`: probes --check 43 s
+/// before, and the same 653 rows in the same order after.
+struct Library {
+    texts: BTreeMap<String, String>,
+    states: BTreeMap<String, (usize, usize)>,
+    why: std::collections::BTreeSet<String>,
+    ratchet: BTreeMap<String, (usize, usize, String)>,
+}
+
+fn library(root: &Path) -> &'static Library {
+    static ONCE: std::sync::OnceLock<Library> = std::sync::OnceLock::new();
+    ONCE.get_or_init(|| {
+        let mut lib = Library {
+            texts: BTreeMap::new(),
+            states: BTreeMap::new(),
+            why: std::collections::BTreeSet::new(),
+            ratchet: BTreeMap::new(),
+        };
+        let path = root.join("crates/burhan/library.proofs");
+        if let Ok(text) = std::fs::read_to_string(&path) {
+            let mut name: Option<String> = None;
+            let mut body = String::new();
+            let flush = |lib: &mut Library, name: &Option<String>, body: &mut String| {
+                if let Some(n) = name {
+                    let kept = std::mem::take(body);
+                    lib.texts.insert(n.clone(), kept);
+                }
+            };
+            for line in text.lines() {
+                if let Some(rest) = line.strip_prefix("=== ") {
+                    flush(&mut lib, &name, &mut body);
+                    name = Some(rest.trim().to_string());
+                    continue;
+                }
+                let Some(n) = name.clone() else { continue };
+                if let Some(rest) = line.strip_prefix("state: ") {
+                    let steps = rest
+                        .split_whitespace()
+                        .find_map(|w| w.strip_prefix("steps="))
+                        .and_then(|v| v.parse().ok());
+                    let aux = rest
+                        .split_whitespace()
+                        .find_map(|w| w.strip_prefix("aux_vars="))
+                        .and_then(|v| v.parse().ok());
+                    if let (Some(steps), Some(aux)) = (steps, aux) {
+                        lib.states.insert(n.clone(), (steps, aux));
+                    }
+                    continue;
+                }
+                if line.starts_with("why: ") {
+                    lib.why.insert(n.clone());
+                    continue;
+                }
+                if line.starts_with("source: ") || line.starts_with("layer: ") {
+                    continue;
+                }
+                body.push_str(line);
+                body.push('\n');
+            }
+            flush(&mut lib, &name, &mut body);
+        }
+        if let Ok(text) = std::fs::read_to_string(root.join(RATCHET)) {
+            for line in text.lines() {
+                if line.trim().is_empty() || line.starts_with('#') {
+                    continue;
+                }
+                let f: Vec<&str> = line.split('\t').collect();
+                if f.len() < 4 {
+                    continue;
+                }
+                let (Ok(aux), Ok(steps)) = (f[1].trim().parse(), f[2].trim().parse()) else {
+                    continue;
+                };
+                lib.ratchet
+                    .insert(f[0].trim().to_string(), (aux, steps, f[3].trim().to_string()));
+            }
+        }
+        lib
+    })
+}
+
 /// The text of one library entry: from its `=== <name>` line to the next entry.
 ///
 /// The proofs live in one file, `crates/burhan/library.proofs`, and a row names an
 /// entry rather than a path, so the gate reads the library instead of walking a
 /// directory that no longer exists.
 fn entry_text(root: &Path, name: &str) -> Result<String, String> {
-    let path = root.join("crates/burhan/library.proofs");
-    let text = std::fs::read_to_string(&path)
-        .map_err(|e| format!("cannot read {}: {e}", path.display()))?;
-    let mut out = String::new();
-    let mut inside = false;
-    for line in text.lines() {
-        if let Some(rest) = line.strip_prefix("=== ") {
-            if inside {
-                break;
-            }
-            inside = rest.trim() == name;
-            continue;
-        }
-        if inside {
-            if line.starts_with("source: ")
-                || line.starts_with("state: ")
-                || line.starts_with("why: ")
-                || line.starts_with("layer: ")
-            {
-                continue;
-            }
-            out.push_str(line);
-            out.push('\n');
-        }
+    match library(root).texts.get(name) {
+        Some(text) if !text.is_empty() => Ok(text.clone()),
+        _ => Err(format!("no entry `{name}` in the library")),
     }
-    if !inside && out.is_empty() {
-        return Err(format!("no entry `{name}` in the library"));
-    }
-    Ok(out)
 }
 
 /// Whether the entry carries its `why:` line, which is the mark of a re-proof.
@@ -189,22 +252,7 @@ fn entry_text(root: &Path, name: &str) -> Result<String, String> {
 /// The line is a header beside `source:` and `state:`: the interpreter never sees
 /// it, and the ratchet reads it from the library text rather than from the script.
 fn entry_has_why(root: &Path, name: &str) -> bool {
-    let path = root.join("crates/burhan/library.proofs");
-    let Ok(text) = std::fs::read_to_string(path) else { return false };
-    let mut inside = false;
-    for line in text.lines() {
-        if let Some(rest) = line.strip_prefix("=== ") {
-            if inside {
-                return false;
-            }
-            inside = rest.trim() == name;
-            continue;
-        }
-        if inside && line.starts_with("why: ") {
-            return true;
-        }
-    }
-    false
+    library(root).why.contains(name)
 }
 
 /// The `aux_vars` ratchet: the numbers an entry carried when the re-proof job
@@ -218,22 +266,7 @@ const RATCHET: &str = "gates/probes-ratchet.tsv";
 
 /// `name -> (aux before, steps before, the reason it cannot go lower)`.
 fn ratchet(root: &Path) -> BTreeMap<String, (usize, usize, String)> {
-    let mut out = BTreeMap::new();
-    let Ok(text) = std::fs::read_to_string(root.join(RATCHET)) else {
-        return out;
-    };
-    for line in text.lines() {
-        if line.trim().is_empty() || line.starts_with('#') {
-            continue;
-        }
-        let f: Vec<&str> = line.split('\t').collect();
-        if f.len() < 4 {
-            continue;
-        }
-        let (Ok(aux), Ok(steps)) = (f[1].trim().parse(), f[2].trim().parse()) else { continue };
-        out.insert(f[0].trim().to_string(), (aux, steps, f[3].trim().to_string()));
-    }
-    out
+    library(root).ratchet.clone()
 }
 
 /// The `state:` line an entry carries: the numbers the entry itself says it costs.
@@ -242,28 +275,7 @@ fn ratchet(root: &Path) -> BTreeMap<String, (usize, usize, String)> {
 /// were two places that could disagree - `even_or_odd` said 23 steps and cost 27, and
 /// `induction` said 8 and cost 7. This reads the line so the check can compare them.
 fn entry_state(root: &Path, name: &str) -> Option<(usize, usize)> {
-    let text = std::fs::read_to_string(root.join("crates/burhan/library.proofs")).ok()?;
-    let mut inside = false;
-    for line in text.lines() {
-        if let Some(rest) = line.strip_prefix("=== ") {
-            inside = rest.trim() == name;
-            continue;
-        }
-        if !inside {
-            continue;
-        }
-        let Some(rest) = line.strip_prefix("state: ") else { continue };
-        let steps = rest
-            .split_whitespace()
-            .find_map(|w| w.strip_prefix("steps="))
-            .and_then(|v| v.parse().ok())?;
-        let aux = rest
-            .split_whitespace()
-            .find_map(|w| w.strip_prefix("aux_vars="))
-            .and_then(|v| v.parse().ok())?;
-        return Some((steps, aux));
-    }
-    None
+    library(root).states.get(name).copied()
 }
 
 /// The entry's stated goal and the theorem its steps build, compared as `Prop`
