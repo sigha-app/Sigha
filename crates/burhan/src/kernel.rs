@@ -2228,21 +2228,39 @@ fn show_poly(term: &Term, poly: Option<&[(i128, Vec<Term>)]>) -> String {
 /// environment that matters, `Env::nat()`, defines both by Peano recursion, so
 /// there the assumption holds by construction.
 pub fn identity(env: &Env, goal: &Prop) -> Result<Thm, Error> {
-    // A SYNTACTIC EQUALITY CHECK WAS PROPOSED FOR HERE AND IS NOT NEEDED. The case
-    // it was meant to catch - `prod(1,6) = prod(1,6)`, two identical sides refused
-    // because the normalizer could not reduce them - closes in one step now that the
-    // literal fast path reduces its arguments before applying a clause, and it closed
-    // as soon as that path was fixed: measured, `prod(1,6) = prod(1,6)` is one
-    // `identity` step. A check here would be a second mechanism for a case that no
-    // longer exists, and it would change the cost of every goal whose sides happen to
-    // be equal while leaving every other goal exactly as expensive. If a later change
-    // makes an identical pair expensive again, fix the reduction that refused it and
-    // not this rule: the identical pair is the symptom and the reduction is the cause.
+    // TWO IDENTICAL SIDES ARE PROVED HERE, BEFORE ANY REDUCTION. They used to be
+    // refused: `identity` normalised both sides first, and the normal form of
+    // `a + 256` is a tower of 256 successors, so the depth bound refused a pair whose
+    // two sides were the same term. Measured on 081ce5d8, `forall a. a + 255 = a + 255`
+    // closed and `forall a. a + 256 = a + 256` was refused with "the head reduction
+    // nests deeper than 512 steps"; `forall a. a * 256 = a * 256` was refused with
+    // "the definition did not terminate". A pair whose sides are already the same term
+    // needs no reduction at all: there is nothing to normalise towards, and no bound
+    // on reducing a term can refuse a term it does not have to reduce. A pair that is
+    // not identical pays one structural comparison and goes on exactly as it did, and
+    // `prod(1,6) = prod(1,6)` is one `identity` step either way.
+    if let Prop::Eq(a, b) = goal {
+        if a == b {
+            return conclude(env, "identity", &[], &[], env.expand(goal)?);
+        }
+    }
     for name in ["add", "mul"] {
         if !env.fns.contains_key(name) {
             return Err(Error::Refused(format!(
                 "identity: the environment defines no `{name}`, so this rule has no arithmetic to read"
             )));
+        }
+    }
+    // Two sides that are already the same term need no reduction at all: there is
+    // nothing to normalise towards, and the answer is the goal itself. The check is
+    // here and not after the reduction because the reduction is the expensive half -
+    // measured on 081ce5d8, `forall a. a + 256 = a + 256` was refused by the depth
+    // bound while the two sides were identical, and an identical pair cannot be
+    // refused by a bound on reducing it. A pair that is not identical pays one
+    // structural comparison and goes on exactly as it did.
+    if let Prop::Eq(a, b) = goal {
+        if a == b {
+            return conclude(env, "identity", &[], &[], env.expand(goal)?);
         }
     }
     let goal = env.expand(goal)?;
