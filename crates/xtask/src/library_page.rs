@@ -41,6 +41,10 @@ const AREAS: &[(&str, &[&str])] = &[
         &["det_antisymmetry", "wedge_"],
     ),
     (
+        "Covering and the hexagon",
+        &["hex_", "four_mu_sq_"],
+    ),
+    (
         "Real",
         &["real_", "seq_"],
     ),
