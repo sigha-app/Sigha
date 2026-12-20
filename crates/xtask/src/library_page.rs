@@ -33,6 +33,10 @@ use std::path::Path;
 /// because a heading that swallows everything is not a classification.
 const AREAS: &[(&str, &[&str])] = &[
     (
+        "Dual numbers and jets",
+        &["dual3_"],
+    ),
+    (
         "Real",
         &["real_", "seq_"],
     ),
