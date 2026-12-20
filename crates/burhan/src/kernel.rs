@@ -214,6 +214,11 @@ pub enum Pat {
     Zero,
     /// `succ k`, binding `k`.
     Succ(String),
+    /// `S(S(...(S k)))`, `n` successors deep, binding `k`: the shape a fixed-divisor
+    /// recursion needs. `quarter` descends four at a time, and `Succ(k)` is one deep,
+    /// so without this a clause cannot match `S(S(S(S k)))` and the definition stays
+    /// stuck on every argument instead of reducing.
+    SuccN(usize, String),
 }
 
 /// One condition a clause may carry: an equation or a strict order between two
@@ -565,6 +570,48 @@ impl Env {
                 ],
             },
         );
+        // `quarter` and `mod4`: division by four and its remainder, by descent on the
+        // dividend four successors at a time. This is the shape `div` cannot have: a
+        // fixed divisor is a pattern, and `SuccN(4, k)` is what makes it one, so the
+        // recursion terminates on an open variable instead of running `sub` down.
+        env.fns.insert(
+            "quarter".to_string(),
+            FnDef {
+                params: vec!["n".into()],
+                rec: 0,
+                clauses: vec![
+                    // The four-deep clause comes first: a pattern matches at least as
+                    // deep as it is written, so `SuccN(1, k)` would take every successor
+                    // and the small cases below it would never be reached.
+                    Clause {
+                        pats: vec![Pat::SuccN(4, "k".into())],
+                        body: Term::succ(Term::call("quarter", vec![Term::var("k")])),
+                    },
+                    Clause { pats: vec![Pat::SuccN(3, "k".into())], body: Term::zero() },
+                    Clause { pats: vec![Pat::SuccN(2, "k".into())], body: Term::zero() },
+                    Clause { pats: vec![Pat::SuccN(1, "k".into())], body: Term::zero() },
+                    Clause { pats: vec![Pat::Zero], body: Term::zero() },
+                ],
+            },
+        );
+        env.fns.insert(
+            "mod4".to_string(),
+            FnDef {
+                params: vec!["n".into()],
+                rec: 0,
+                clauses: vec![
+                    // The same order as `quarter`, for the same reason.
+                    Clause {
+                        pats: vec![Pat::SuccN(4, "k".into())],
+                        body: Term::call("mod4", vec![Term::var("k")]),
+                    },
+                    Clause { pats: vec![Pat::SuccN(3, "k".into())], body: Term::lit(3) },
+                    Clause { pats: vec![Pat::SuccN(2, "k".into())], body: Term::lit(2) },
+                    Clause { pats: vec![Pat::SuccN(1, "k".into())], body: Term::lit(1) },
+                    Clause { pats: vec![Pat::Zero], body: Term::zero() },
+                ],
+            },
+        );
         env.props.insert(
             "le".to_string(),
             PropDef {
@@ -857,6 +904,26 @@ impl Env {
                         Term::Neg(_) => return Ok(None),
                         _ => return Ok(None),
                     }
+                }
+                Pat::SuccN(n, k) => {
+                    let mut w = self.whnf(arg, red, memo)?;
+                    let mut left = *n;
+                    while left > 0 {
+                        match w {
+                            Term::Succ(inner) => {
+                                w = *inner;
+                                left -= 1;
+                            }
+                            Term::Lit(v) if v >= left as u128 && v > 0 => {
+                                w = Term::Lit(v - left as u128);
+                                left = 0;
+                            }
+                            // `S(S(...))` is a value and a sign is not one: no pattern
+                            // matches a `Neg`, and the definition stays stuck on it.
+                            _ => return Ok(None),
+                        }
+                    }
+                    bind.insert(k.clone(), w);
                 }
                 Pat::Succ(k) => {
                     let w = self.whnf(arg, red, memo)?;
