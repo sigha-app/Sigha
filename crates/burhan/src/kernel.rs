@@ -6401,6 +6401,30 @@ fn after_the_close(
                 };
                 closed = Some(theorem);
             }
+            T::DivMod(a, k) => {
+                // The rule, at the two terms the step wrote. It computes the quotient,
+                // the remainder and the gap, and the step closes a goal that is the
+                // statement it returns: any other goal is refused with both statements
+                // named, so a wrong witness is reported as a wrong witness and a step
+                // that cannot close does not pass in silence.
+                let a = elaborate_in_frame(&a, &frame_variables(&goal, &hyps))
+                    .map_err(|e| format!("step {number} (`divmod`): {e}"))?;
+                let k = elaborate_in_frame(&k, &frame_variables(&goal, &hyps))
+                    .map_err(|e| format!("step {number} (`divmod`): {e}"))?;
+                let made = divmod(env, &a, &k).map_err(|e| format!("step {number} (`divmod`): {e:?}"))?;
+                let target = env
+                    .expand(&goal)
+                    .map_err(|e| format!("step {number} (`divmod`): {e:?}"))?;
+                if made.concl() != &target {
+                    return Err(format!(
+                        "step {number} (`divmod`): the goal's witnesses are not the ones this \
+                         division gives. The rule states `{}` and the goal is `{}`",
+                        crate::artifact::show_prop(made.concl()),
+                        crate::artifact::show_prop(&target)
+                    ));
+                }
+                closed = Some(made);
+            }
             T::NoConfusion(statement) => {
                 // The equation the step reads, if the script named one. Without a
                 // statement every equation is tried newest first, which is what the
