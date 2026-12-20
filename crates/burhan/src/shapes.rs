@@ -1,4 +1,4 @@
-//! The twenty-seven rules as data: what each one takes and what it produces.
+//! The twenty-nine rules as data: what each one takes and what it produces.
 //!
 //! This is the shape table the search engine reads. A search that goes from a goal
 //! backwards needs to know which rules can produce a conclusion of the goal's shape, and
@@ -68,8 +68,8 @@ const fn streq(a: &str, b: &str) -> bool {
     true
 }
 
-/// The twenty-seven, in the order the kernel's three lists name them.
-pub const ALL_NAMES: [&str; 27] = [
+/// The twenty-nine, in the order the kernel's three lists name them.
+pub const ALL_NAMES: [&str; 29] = [
     "assume",
     "refl",
     "sym",
@@ -93,6 +93,8 @@ pub const ALL_NAMES: [&str; 27] = [
     "nat_strong_ind",
     "nat_no_confusion",
     "nat_lt_dec",
+    "le_intro",
+    "le_elim",
     "succ_congr",
     "divmod",
     "neg",
@@ -101,7 +103,7 @@ pub const ALL_NAMES: [&str; 27] = [
 
 use Pat::*;
 
-pub const RULES: [RuleShape; 27] = [
+pub const RULES: [RuleShape; 29] = [
     // `assume p`: the proposition itself, and the frame records it as a hypothesis.
     RuleShape { name: "assume", premises: 0, conclusion: Prop("A"), extras: &["the proposition"] },
     // `refl a`: `a = a`.
@@ -130,6 +132,11 @@ pub const RULES: [RuleShape; 27] = [
     RuleShape { name: "nat_no_confusion", premises: 1, conclusion: False, extras: &[] },
     // `nat_lt_dec` spends nothing and decides a comparison.
     RuleShape { name: "nat_lt_dec", premises: 0, conclusion: Or("A", "B"), extras: &["the two terms"] },
+    // `le_intro a b k` spends one premise - `a + k = b` - and answers the order
+    // `a <= b`. The order is a definition and its expansion is an existential, so the
+    // row says the shape the theorem carries and not the name the writer used.
+    RuleShape { name: "le_intro", premises: 1, conclusion: Exists("x", "A"), extras: &["the two sides", "the witness"] },
+    RuleShape { name: "le_elim", premises: 2, conclusion: Prop("C"), extras: &["the fresh variable"] },
     RuleShape { name: "succ_congr", premises: 1, conclusion: Eq("x", "y"), extras: &[] },
     // `divmod a k` spends nothing and answers a conjunction: `a = q*k + r` and
     // `r + 1 + w = k`, both sides numerals the rule computed. The row says the shape
@@ -205,6 +212,8 @@ row_names_the_rule!(20);
 row_names_the_rule!(21);
 row_names_the_rule!(22);
 row_names_the_rule!(23);
+row_names_the_rule!(24);
+row_names_the_rule!(25);
 
 name_is_the_kernels!(0, LOGIC, 0);
 name_is_the_kernels!(1, LOGIC, 1);
@@ -229,12 +238,17 @@ name_is_the_kernels!(19, LOGIC, 19);
 name_is_the_kernels!(20, LOGIC, 20);
 name_is_the_kernels!(21, LOGIC, 21);
 name_is_the_kernels!(22, LOGIC, 22);
-name_is_the_kernels!(23, ARITHMETIC, 0);
+name_is_the_kernels!(23, LOGIC, 23);
+name_is_the_kernels!(24, LOGIC, 24);
+name_is_the_kernels!(25, ARITHMETIC, 0);
+name_is_the_kernels!(26, ARITHMETIC, 1);
+name_is_the_kernels!(27, ARITHMETIC, 2);
+name_is_the_kernels!(28, NUMERAL, 0);
 
 // And the counts, so a rule added to the kernel without a row is a build failure too.
 const _: () = assert!(
-    crate::kernel::LOGIC.len() + crate::kernel::ARITHMETIC.len() + crate::kernel::NUMERAL.len() == 27,
-    "the kernel's three lists are not twenty-seven rules, so the shape table's length is wrong"
+    crate::kernel::LOGIC.len() + crate::kernel::ARITHMETIC.len() + crate::kernel::NUMERAL.len() == 29,
+    "the kernel's three lists are not twenty-nine rules, so the shape table's length is wrong"
 );
 const _: () = assert!(
     ALL_NAMES.len() == crate::kernel::LOGIC.len() + crate::kernel::ARITHMETIC.len() + crate::kernel::NUMERAL.len(),

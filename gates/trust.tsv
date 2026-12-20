@@ -12,7 +12,7 @@
 # records the counts and keeps each row's existing sentence.
 # Written by `cargo xtask trust --write`.
 proved	586	the library entries that state a claim and close it
-kernel_rules	27	the rules the checker accepts without proving them, plus three added on 20 December so the kernel has a named step for the division with its remainder (`divmod`), for the collapsing negation (`neg`) and for a closed numeral expression (`eval`)
+kernel_rules	29	the rules the checker accepts without proving them, plus three added on 20 December so the kernel has a named step for the division with its remainder (`divmod`), for the collapsing negation (`neg`) and for a closed numeral expression (`eval`), plus two added the same day so the order is a rule and not only a definition (`le_intro`, `le_elim`): `Le` expands to an existential, and a goal or a hypothesis of that shape had no step that names the witness and no step that spends one, so every comparison paid the existential's steps by hand
 named	104	limits rows that carry a reason of their own
 unnamed	548	limits rows nobody has examined
 steps	36410	the steps the library's proofs spend, summed over its entries

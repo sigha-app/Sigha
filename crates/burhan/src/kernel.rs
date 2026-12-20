@@ -65,6 +65,8 @@ pub const LOGIC: &[&str] = &[
     "nat_strong_ind",
     "nat_no_confusion",
     "nat_lt_dec",
+    "le_intro",
+    "le_elim",
 ];
 
 pub const NUMERAL: &[&str] = &["eval"];
@@ -2126,6 +2128,94 @@ pub fn exists_intro(
     }
     let concl = Prop::Exists(name.to_string(), Box::new(p));
     conclude(env, "exists_intro", &[t], &[], concl)
+}
+
+/// `le_intro(a, b, k)`: from `a + k = b`, the order `a <= b`.
+///
+/// `Le` is a definition in this tree - `exists k. a + k = b` - so every comparison
+/// turns into an existential and costs the steps of one. This rule is that
+/// introduction read at the order: it takes the two sides and the witness, checks
+/// that the premise is the body at that witness, and concludes the order. What it
+/// adds over `exists_intro` is the statement a reader sees and the witness a writer
+/// cannot forget, not a new way to prove anything.
+pub fn le_intro(env: &Env, a: &Term, b: &Term, k: &Term, t: &Thm) -> Result<Thm, Error> {
+    env.check_term(a)?;
+    env.check_term(b)?;
+    env.check_term(k)?;
+    if mentions_neg(k) {
+        return Err(Error::Refused(
+            "le_intro: the witness contains a negation, and a witness is a natural \
+             number: a negative witness makes every `a + k = b` true and no order in \
+             this tree is decided by it"
+                .to_string(),
+        ));
+    }
+    let want = Prop::Eq(Term::add(a.clone(), k.clone()), b.clone());
+    if t.concl() != &want {
+        return Err(Error::Mismatch(
+            "le_intro: the premise is not `a + k = b` at the witness",
+        ));
+    }
+    let concl = env.expand(&Prop::Call("le".to_string(), vec![a.clone(), b.clone()]))?;
+    conclude(env, "le_intro", &[t], &[], concl)
+}
+
+/// `le_elim(fresh)`: the order's own eliminator.
+///
+/// The premise's body has to be `a + k = b` with the bound variable in the second
+/// argument of the addition, and everything after that is `exists_elim`: the branch
+/// assumes the body at a fresh variable, the variable does not escape, and the
+/// existential is spent. The shape check is the whole of what this rule is for - an
+/// existential that is not an order is refused rather than eliminated by the order's
+/// name.
+pub fn le_elim(env: &Env, t: &Thm, fresh: &str, branch: &Thm) -> Result<Thm, Error> {
+    let (x, p) = match t.concl() {
+        Prop::Exists(x, p) => (x.clone(), (**p).clone()),
+        _ => {
+            return Err(Error::Shape(
+                "le_elim: the premise is not an order, and `Le` is `exists k. a + k = b`",
+            ))
+        }
+    };
+    let Prop::Eq(lhs, rhs) = &p else {
+        return Err(Error::Shape(
+            "le_elim: the premise is not an order: its body is not an equation",
+        ));
+    };
+    let bound_is_last = match lhs {
+        Term::App(f, args) => f.head() == Some("add") && args.len() == 2 && args[1] == Term::var(&x),
+        _ => false,
+    };
+    if !bound_is_last || rhs == &Term::var(&x) {
+        return Err(Error::Shape(
+            "le_elim: the premise is not an order: its body is not `a + k = b`",
+        ));
+    }
+    let assumed = subst_var(&p, &x, &Term::Var(fresh.to_string()))?;
+    if !branch.hyps.contains(&assumed) {
+        return Err(Error::Shape(
+            "le_elim: the branch does not assume the body at the fresh variable",
+        ));
+    }
+    if mentions_prop(branch.concl(), fresh) {
+        return Err(Error::Shape("le_elim: the fresh variable escapes into the goal"));
+    }
+    if branch
+        .hyps
+        .iter()
+        .any(|h| h != &assumed && mentions_prop(h, fresh))
+    {
+        return Err(Error::Shape(
+            "le_elim: the fresh variable escapes into another hypothesis",
+        ));
+    }
+    conclude(
+        env,
+        "le_elim",
+        &[t, branch],
+        std::slice::from_ref(&assumed),
+        branch.concl.clone(),
+    )
 }
 
 pub fn exists_elim(env: &Env, t: &Thm, fresh: &str, branch: &Thm) -> Result<Thm, Error> {
