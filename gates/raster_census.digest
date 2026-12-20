@@ -1,0 +1,19 @@
+# The census digest, measured and not chosen: `raster_census -` (our own renderer,
+# no reference) over the 98 fixtures the generator builds. Two runs on the same tree
+# print the same value, and `--expect` turns the printed number into an exit code so a
+# CI step can read it.
+#
+# Measured on eadaff5d, `rustc 1.100.1 (20ddd0171 2026-11-25)`, `cargo 1.100.1`,
+# `Linux 7.3.4 x86_64`, release profile: d4cfca4ba6d019d5
+#
+# THE COMPILER AND THE PLATFORM ARE PART OF THE VALUE. The tree pins the channel in
+# `rust-toolchain.toml` (`channel = "1.100"`), so the compiler is reproducible; the
+# platform is not, and `sqrt` and `acos` in the rasteriser's f32 paths are the two
+# places a different libm can move a pixel. A digest that moves on another platform is
+# not a regression, which is why the CI step that reads this file is one job on one
+# runner and not a matrix.
+# The number is a regression pin and not a quality measure: it says the rendered bytes
+# did not move, not that they are right. The reference-renderer numbers - agreement per
+# pixel class - are the other half and they need a reference binary that CI does not
+# have; `raster_census -` is the half that runs anywhere.
+d4cfca4ba6d019d5
