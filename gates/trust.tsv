@@ -12,7 +12,7 @@
 # records the counts and keeps each row's existing sentence.
 # Written by `cargo xtask trust --write`.
 proved	583	the library entries that state a claim and close it
-kernel_rules	25	the rules the checker accepts without proving them plus `divmod`, added so the kernel has a named step for the division with its remainder
+kernel_rules	26	the rules the checker accepts without proving them plus `divmod`, added so the kernel has a named step for the division with its remainder plus `neg`, added so the collapsing negation is a named step
 named	102	limits rows that carry a reason of their own
 unnamed	548	limits rows nobody has examined
 steps	36124	the steps the library's proofs spend, summed over its entries

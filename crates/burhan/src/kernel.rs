@@ -39,7 +39,7 @@ use std::collections::BTreeMap;
 /// `NUMERAL` is empty because the numeral rule left with the library at
 /// `333e7b89`. It stays declared so a count of it is a counted zero rather than a
 /// sentence nobody recomputes.
-pub const ARITHMETIC: &[&str] = &["succ_congr", "divmod"];
+pub const ARITHMETIC: &[&str] = &["succ_congr", "divmod", "neg"];
 
 pub const LOGIC: &[&str] = &[
     "assume",
@@ -3000,6 +3000,34 @@ pub fn divmod(env: &Env, a: &Term, k: &Term) -> Result<Thm, Error> {
         )),
     );
     conclude_citation(env, "divmod", concl)
+}
+
+/// `neg(a)`: the double negation collapses to the term.
+///
+/// The kernel is over the naturals, `Sub` truncates at zero and a `Lit` is a `u128`,
+/// so a negative is a `Neg` node and nothing else. This rule is what makes that node
+/// compute: `-(-a)` is `a`, and the rule returns that equation after checking it
+/// against the environment's own normal form rather than asserting it. A `Neg` of a
+/// numeral is a canonical form - there is no numeral to fold it into - and the rule's
+/// statement is the same for a numeral and for a variable, because the collapse does
+/// not read the term under it.
+///
+/// WHY A RULE WHEN `identity` ALREADY CLOSES THESE LAWS: the rules are the kernel's
+/// own surface, and the tactic layer is what spends them. Measured, `-(-a) = a`,
+/// `-(3) + 3 = 0` and `-(3) + 4 = 1` are one `identity` step each today, so this adds
+/// a named step an artifact can carry and not a capability. The owner's decision put
+/// it in the kernel; it is not a gain and the commit does not claim one.
+pub fn neg(env: &Env, a: &Term) -> Result<Thm, Error> {
+    env.check_term(a)?;
+    let lhs = Term::Neg(Box::new(Term::Neg(Box::new(a.clone()))));
+    let (l, _) = env.normal(&lhs)?;
+    let (r, _) = env.normal(a)?;
+    if l != r {
+        return Err(Error::Shape(
+            "neg: the double negation did not collapse to the term, so the rule has nothing to state",
+        ));
+    }
+    conclude_citation(env, "neg", Prop::Eq(lhs, a.clone()))
 }
 
 pub fn nat_strong_ind(env: &Env, name: &str, p: &Prop, step: &Thm) -> Result<Thm, Error> {
