@@ -192,6 +192,7 @@ pub fn show_term(e: &Term) -> String {
         Term::Name(name) => name.clone(),
         Term::Succ(a) => format!("S({})", show_term(a)),
         Term::Neg(a) => format!("-{}", show_term(a)),
+        Term::Sub(a, b) => format!("Sub({}, {})", show_term(a), show_term(b)),
         Term::Lam(name, body) => show_lam(name, body),
         // `add(a, Neg(b))` is `a - b`: the kernel carries the sign and the
         // language carries the subtraction, and this is the spelling that reads
@@ -535,6 +536,7 @@ pub fn free_vars(p: &Prop) -> Vec<String> {
             Term::Lit(_) => {}
             Term::Succ(a) => expr(a, bound, out),
             Term::Neg(a) => expr(a, bound, out),
+            Term::Sub(a, b) => { expr(a, bound, out); expr(b, bound, out) }
             Term::Lam(n, a) => {
                 let mut inner = bound.to_vec();
                 inner.push(n.to_string());
