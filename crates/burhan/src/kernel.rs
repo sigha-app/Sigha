@@ -2997,21 +2997,14 @@ pub fn divmod(env: &Env, a: &Term, k: &Term) -> Result<Thm, Error> {
     let body = Prop::And(
         Box::new(Prop::Eq(
             Term::lit(*a),
-            Term::add(Term::mul(Term::var("q"), Term::lit(*k)), Term::var("r")),
+            Term::add(Term::mul(Term::lit(q), Term::lit(*k)), Term::lit(r)),
         )),
         Box::new(Prop::Eq(
-            Term::add(Term::add(Term::var("r"), Term::lit(1)), Term::var("w")),
+            Term::add(Term::succ(Term::lit(r)), Term::lit(w)),
             Term::lit(*k),
         )),
     );
-    let concl = Prop::Exists(
-        "q".to_string(),
-        Box::new(Prop::Exists(
-            "r".to_string(),
-            Box::new(Prop::Exists("w".to_string(), Box::new(body))),
-        )),
-    );
-    conclude_citation(env, "divmod", concl)
+    conclude_citation(env, "divmod", body)
 }
 
 /// `neg(a)`: the double negation collapses to the term.
