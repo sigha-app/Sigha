@@ -1426,3 +1426,139 @@ only to rewrite it back are gone: `rewrite left N + d3 = u + v` reaches the sum 
 intermediate equation; the only chain it can spend that way is the one whose variable is
 bare, which is why `subst v = u + dq` works and `subst u + dq = v` is refused ("the equation
 does not occur in the goal") - the bare variable is the whole requirement.
+
+## The covolume sees the discriminant and r2 and nothing else, on paper, 20 December 2026
+
+A route is closed here so that the next reader does not walk it again. Nothing below is
+an entry: the objects are real numbers and class groups, and this tree has naturals.
+Every statement is exact arithmetic or a named theorem, and each one says which it is.
+
+**The covolume is a function of the discriminant and `r2`.** For an order `O_f = Z +
+f*omega*Z` in an imaginary quadratic field `K`, the Minkowski embedding of `O_f` is a
+lattice in the plane whose covolume is `V = sqrt(|disc O_f|)/2^r2 = f*sqrt(|disc K|)/2`,
+since `r2 = 1`. So `V` sees the pair `(|disc O_f|, r2)` and nothing else: two orders
+with the same discriminant and the same `r2` have the same covolume. It does not see
+`(e_p, f_p)` at a prime, only the exponent `d_p = v_p(disc O_f)`, and the exponent is
+coarser than the pair: at `p = 2` the pair `(e, f) = (2, 1)` carries `d = 2` in `Q(i)`,
+whose discriminant is `-4`, and `d = 3` in `Q(sqrt 2)`, whose is `8`, so one pair
+carries two exponents. The pair is not recoverable from the exponent either: in degree 4
+at `p = 2` the exponent 3 comes from one ramified prime with `(e, f) = (2, 1)` carrying
+`d = 3` and everything else unramified, because `(4, 1)` and `(2, 2)` are both wild at
+`p = 2` and a wild extension has `d >= e`, which forces `v >= 4` (the different
+exponent's inequality; Serre, *Local Fields*). By Dedekind's theorem on the
+discriminant, `p` ramifies exactly when `p` divides it, and no exponent says how an
+unramified `p` splits.
+
+**What the covolume cannot see is exactly `hR/w`.** Dirichlet's analytic class number
+formula is an identity and not an approximation:
+
+    Res_{s=1} zeta_K = 2^r1 (2*pi)^r2 * h R / (w * sqrt(|disc K|)) = 2^r1 * pi^r2 * h R / (w * V)
+
+The covolume sits alone in the denominator, and everything the covolume cannot see -
+`h`, `R`, `w`, and the splitting of every unramified prime - is what the formula
+carries. A reader who hopes the lattice already knows the primes is hoping the
+right-hand side is a function of `V`, and the identity says that it is not.
+
+**So a fourth input would have to live in `h`, `R`, `w` or the unramified Frobenius.**
+The last is Chebotarev's density theorem, which is the bridge this tree already names,
+and `h` is the obstruction a splitting statement has to carry: `Q(sqrt -5)` at `p = 3`
+is the case - 3 splits, `h = 2`, and 3 is not `x*x + 5*y*y` (it is `2*x*x + 2*x*y +
+3*y*y` at `(0, 1)`), so "splits" does not give "represented by the principal form"
+without `h = 1`. Nothing else is on that shelf: `h`, `R` and `w` are the objects the
+identity above relates, not a new source of information about a prime.
+
+**A covering constant cannot predict a prime.** The covering density of a lattice is one
+real number, and it depends on the shape alone - `tau` in `H/PSL2(Z)`, a two-dimensional
+moduli space - so a curve of orders with different discriminants carries one value.
+Inside a one-parameter family (fixed `K`, varying `f`) the value may determine `f`, and
+that is the parameterisation speaking: `f` is what was varied.
+
+**The extremum does not move with the field.** For `K = Q(sqrt -3)` the order `f = 1` is
+the hexagonal lattice, and Fejes Toth's theorem (1950) says the hexagonal lattice is the
+thinnest covering of the plane, at `2*pi/(3*sqrt 3) = 1.20920`, so every `f > 1` has a
+larger density than `f = 1` does. For `K = Q(i)` the density of `Z + f*i*Z` is `pi*(f*f
++ 1)/(4*f)`, strictly increasing in `f`. In both fields the extremum sits at `f = 1`,
+and it is a minimum of the density, which is a maximum of its reciprocal. An extremum
+that does not move with the field cannot carry information about the field.
+
+**The worked number, and the convention it forces.** For `f = 5` and `K = Q(sqrt -3)`:
+`V = 5*sqrt 3/2 = 4.33013`, `R = 19/sqrt 75 = 19*sqrt 3/15 = 2.19393`, and `Theta =
+pi*R*R/V = 722*pi/(375*sqrt 3) = 3.49217`, against `Theta(Z[omega]) = 2*pi/(3*sqrt 3) =
+1.20920`. The ratio is exactly `361/125`. `R` is exact and not a scan: the deep hole is
+the circumcentre of the lattice triangle at `(8.5, -12.99038)`, `(9.5, -12.99038)` and
+`(9, -8.66025)`, which is `(9, -10.85417)`, and its distance to those three points is
+`19/sqrt 75` because `(-94/(5*sqrt 3) + 5*sqrt 3)^2 = 361/75`, and no lattice point is
+nearer to it (an empty-circle enumeration over the lattice). For odd `f` the density
+grows and does not decay: `3.49217` at `f = 5`, `4.82622` at `f = 7`, `6.17206` at `f =
+9`, `7.52320` at `f = 11`, `8.87719` at `f = 13`, against the asymptote `3*pi*f/(8*sqrt
+3)` at `3.40087`, `4.76122`, `6.12157`, `7.48192` and `8.84227`. So a sentence that says
+the constant "diverges from the primes" has to name its convention: `k := Theta` grows
+with `f` and `k := 1/Theta` decays, and a reader who takes the other one reads the
+opposite claim.
+
+WHAT THIS RECORD DOES NOT SAY: it says nothing about a field of degree above two beyond
+the covolume formula itself, and the "every field" of the extremum is computed in two
+fields and argued in none. It does not say that no function of the covolume is ever
+useful - it says the covolume is a function of `(|disc|, r2)`, and the class number
+formula is what carries the rest. And it is not a theorem in this tree: no entry states
+it, no script closes it, and the numbers above were computed outside the kernel, so a
+reader who wants them checked has this paragraph and not a row.
+
+## No function of the lattice metric recovers the class group, on paper, 20 December 2026
+
+Two claims were proposed, both died, and they are recorded here so that neither is retried.
+Both put one lattice on each ideal class, and both die at the same discriminant.
+
+**The two claims.** First: `nu(a) = mu(a)^2/det(a)` - the covering radius squared over the
+covolume, dimensionless because scaling an ideal multiplies both by the same `|alpha|^2` - is
+injective on ideal classes, so counting its distinct values gives `h(d)`. Second: the pair
+`(nu, gamma)` with `gamma = lambda_1^2/det` is injective, on the argument that `nu` reads the
+deep hole and `gamma` the shortest vector, so either can be blind where the other separates.
+
+**The exact form, and it says the first claim was not a new object.** For a reduced form
+`[a, b, c]` of discriminant `D`, the ideal lattice `a*Z + ((b + sqrt D)/2)*Z` has
+`det = a*sqrt(|D|)/2` and `mu^2 = a*a*c*(a + c - |b|)/|D|`, so
+
+    nu = 2*a*c*(a + c - |b|)/|D|^(3/2)
+
+and `nu = 1/sqrt(k)` exactly, where the shape constant `k = det^2/mu^4 = pi^2/Theta^2` reads
+`27/4` at `Z[omega]`, `421875/521284 = 0.80930` at `Z[5*omega]`, and `3` at the rectangular
+`Z[sqrt -3]`, which is the index-two sublattice and not the hexagonal one, so the label is
+read off the lattice and not off the field. The first claim was `k` under another name: one
+real number on the same two-parameter shape space.
+
+**Where it dies.** `D = -23`, `h = 3`: `[1, 1, 6]` gives `nu = 72/(23*sqrt 23) = 0.652741`,
+while `[2, 1, 3]` and `[2, -1, 3]` both give `nu = 48/(23*sqrt 23) = 0.435161` - two values
+for three classes. The pair dies at the same point: `gamma = 2*a/sqrt(|D|)` reads the minimal
+norm only, both colliding classes have `a = 2`, and both pairs are `(0.435161, 0.834058)`.
+`d = 5` passes the first claim because `h = 2`, which is the one case where a collision has
+nowhere to sit.
+
+**The structural reason, which is the part worth keeping.** `L(conj a)` is the mirror of
+`L(a)`, and a reflection is an isometry, so every functional of the lattice metric -
+`lambda_1`, `mu`, `det`, the spectrum, the covering density - is constant on `{a, a^-1}`. The
+ceiling for any function of the Gram matrix is therefore `(h + t)/2`, with `t` the number of
+ambiguous classes, which at `D = -23` is `1` against `h = 3` - `[1, 1, 6]` is its own mirror and `[2, 1, 3]` is not, so `(3 + 1)/2 = 2` and the two values above are the ceiling reached. A second and a third shape
+functional do not repair it: the defect is the reflection, not the choice of function.
+
+**It collides away from inversion too, so it is not even a function of `Cl/{+-1}`.**
+`D = -479`, `h = 25`, one ambiguous class, so the ceiling is `13`: the reduced forms carry
+`12` distinct values, and the collision is concrete - `5040/479^(3/2) = 0.480759` is carried
+by `[7, 5, 18]` and by `[10, 1, 12]`, two classes that are not each other's mirror.
+`D = -1391`, `h = 44`, two ambiguous classes, ceiling `23`: `22` distinct values, the shared
+one again a quadruple, with `[12, 7, 30]` and `[14, 3, 25]` carrying one value and their
+mirrors the same one.
+
+**What survives, and it is not ours.** The metric shape determines the class up to inversion,
+which is Gauss's classical bijection between proper classes of primitive positive definite
+forms of discriminant `D` and `Cl(K)`. The best case of this direction is that bijection
+restated, and a restatement is not a relation.
+
+WHAT THIS RECORD DOES NOT SAY: it does not say that nothing about an ideal class can be read
+from geometry - it says that no function of the Gram matrix separates more than the orbits of
+inversion, so what is left to try carries a sign, a chosen generator or a conjugation class
+rather than a shape. The `(h + t)/2` ceiling is exact for a functional the isometry makes
+constant on `{a, a^-1}`, and is not claimed for anything else. And it is not a theorem in this
+tree either: the counts at `-479` and `-1391` are an enumeration of reduced forms, the
+covering radii come from the empty-circle computation described above, and no entry states
+any of it.
