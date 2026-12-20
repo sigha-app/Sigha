@@ -601,3 +601,4 @@ divmod_unique_remainder	script	divmod_unique_remainder	63	closed		the remainder 
 seq_point_refl	script	seq_point_refl	3	closed		a sequence applied at a point is a term equal to itself; the first entry whose goal applies a bound variable
 seq_point_add_zero	script	seq_point_add_zero	3	closed		the application is a term in a polynomial position: `s(n) + 0 = s(n)` by `identity`
 seq_point_symm	script	seq_point_symm	10	closed		equality at a point is symmetric, so an application is a term a rule can rewrite at
+eisenstein_gaussian_prime_remainder_law	script	eisenstein_gaussian_prime_remainder_law	1642	closed		the prime residue law for Z[i] and Z[w]: the two trichotomies with the count of three derived, and the two inert exclusions
