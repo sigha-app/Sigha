@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 590 entries.
+# 594 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -4564,6 +4564,94 @@ steps:
     identity
   rewrite_in (((((a1*a1) + (b1*b1)) + ((a2*a2) + (b2*b2))) + ((a1*b2) + (b1*a2))) = ((((a2*a2) + (b2*b2)) + ((a1*a1) + (b1*b1))) + ((a2*b1) + (b2*a1))))
   assumption
+
+=== eisenstein_form_zero_mirror
+source: the same-sign zero test with the LARGER distance on the SECOND coordinate: `b1 + i` on the first and `b2 + (i + t)` on the second. IT MIRRORS `eisenstein_form_zero`, and it exists because that entry puts the larger distance first and cannot be cited here: the form it proves is subtraction-free only in that order. THE PROOF IS A CITATION AND NOT A COPY: `eisenstein_norm_z_swap` turns this hypothesis into the sibling's premise at the two bases exchanged, and the sibling closes it - 55 steps against the sibling's 167. WHAT THIS WORKS AROUND, and a reader who finds four of these should know it: `imp_elim`'s premise search rewrites with the frame's equations greedily, so a caller with the larger distance on the second coordinate cannot hand the sibling its premise at the swapped spelling. The four mirrors are the workaround; the sentence is here so the workaround does not become the reason nobody fixes the search.
+state: closed steps=55 aux_vars=4
+script 1
+goal: forall b1. forall b2. forall i. forall t. NormZ(b1 + i, b1, b2 + (i + t), b2, 0) -> (i = 0 /\ t = 0)
+steps:
+  intros
+  have hS : NormZ(b2 + (i + t), b2, b1 + i, b1, 0)
+    cite eisenstein_norm_z_swap
+    all_elim (b1 + i)
+    all_elim b1
+    all_elim (b2 + (i + t))
+    all_elim b2
+    all_elim 0
+    imp_elim
+  cite eisenstein_form_zero
+  all_elim b2
+  all_elim b1
+  all_elim i
+  all_elim t
+  imp_elim
+
+=== eisenstein_form_zero_opp_mirror
+source: the opposite-sign zero test with the LARGER distance on the SECOND coordinate: the first coordinate is a base plus `i`, the second a base plus `i + t`. IT MIRRORS `eisenstein_form_zero_opp` AND CITES `eisenstein_form_zero_mixed`: exchanging the two coordinates of this hypothesis gives the mixed entry's shape at the two bases exchanged, so the swap turns one into the other and the sibling does the work - 55 steps against 205. The larger distance cannot be on the second coordinate in `_opp`, which is the whole reason this entry exists; see `eisenstein_form_zero_mirror` for what the four mirrors work around.
+state: closed steps=55 aux_vars=4
+script 1
+goal: forall b1. forall a2. forall i. forall t. NormZ(b1 + i, b1, a2, a2 + (i + t), 0) -> (i = 0 /\ t = 0)
+steps:
+  intros
+  have hS : NormZ(a2, a2 + (i + t), b1 + i, b1, 0)
+    cite eisenstein_norm_z_swap
+    all_elim (b1 + i)
+    all_elim b1
+    all_elim a2
+    all_elim (a2 + (i + t))
+    all_elim 0
+    imp_elim
+  cite eisenstein_form_zero_mixed
+  all_elim a2
+  all_elim b1
+  all_elim i
+  all_elim t
+  imp_elim
+
+=== eisenstein_form_zero_neg_mirror
+source: the both-minus zero test with the LARGER distance on the SECOND coordinate: `p + i` on the first and `q + (i + t)` on the second. IT MIRRORS `eisenstein_form_zero_neg`: the swap exchanges the two coordinates into that entry's premise at the two bases exchanged, and the sibling closes it - 55 steps against 186. The bases are `p` and `q` for the reason `_neg` gives, and the larger distance is on the second coordinate here, which `_neg` cannot state; see `eisenstein_form_zero_mirror` for what the four mirrors work around.
+state: closed steps=55 aux_vars=4
+script 1
+goal: forall p. forall q. forall i. forall t. NormZ(p, p + i, q, q + (i + t), 0) -> (i = 0 /\ t = 0)
+steps:
+  intros
+  have hS : NormZ(q, q + (i + t), p, p + i, 0)
+    cite eisenstein_norm_z_swap
+    all_elim p
+    all_elim (p + i)
+    all_elim q
+    all_elim (q + (i + t))
+    all_elim 0
+    imp_elim
+  cite eisenstein_form_zero_neg
+  all_elim q
+  all_elim p
+  all_elim i
+  all_elim t
+  imp_elim
+
+=== eisenstein_form_zero_mixed_mirror
+source: the mixed-sign zero test with the LARGER distance on the SECOND coordinate: the first coordinate a base minus `i`, the second a base plus `i + t`. IT MIRRORS `eisenstein_form_zero_mixed` AND CITES `eisenstein_form_zero_opp`: exchanging the two coordinates of this hypothesis gives the opposite entry's shape at the two bases exchanged, so the swap turns one into the other and the sibling does the work - 55 steps against 186. The larger distance is on the second coordinate here, which `_mixed` cannot state; see `eisenstein_form_zero_mirror` for what the four mirrors work around.
+state: closed steps=55 aux_vars=4
+script 1
+goal: forall p. forall q. forall i. forall t. NormZ(p, p + i, q + (i + t), q, 0) -> (i = 0 /\ t = 0)
+steps:
+  intros
+  have hS : NormZ(q + (i + t), q, p, p + i, 0)
+    cite eisenstein_norm_z_swap
+    all_elim p
+    all_elim (p + i)
+    all_elim (q + (i + t))
+    all_elim q
+    all_elim 0
+    imp_elim
+  cite eisenstein_form_zero_opp
+  all_elim q
+  all_elim p
+  all_elim i
+  all_elim t
+  imp_elim
 
 === eisenstein_triple_parallelogram
 source: the parallelogram law of the hexagonal lattice, in the three-coordinate basis where multiplication by omega is a cyclic shift and no coordinate ever carries a minus. The identity is `N(x+y) + N(x+omega*y) + N(x+omega^2*y) = 3N(x) + 3N(y)` with `N(a0,a1,a2) = (a0*a0 + a1*a1 + a2*a2) - (a0*a1 + a1*a2 + a2*a0)`. WHY IT IS A TRIPLE AND NOT THE ORTHOGONAL LAW: `1 + omega + omega^2 = 0` kills all three cross terms of the sum, so the three translates carry exactly three times the two squares and nothing else; the orthogonal parallelogram law has two terms and this one has three, and the third is what the hexagonal lattice has where the plane has a difference. THE THREE TERMS ARE THE THREE UNIT TRANSLATES: `x+y`, `x+omega*y`, `x+omega^2*y`, all congruent to `x` modulo `y`, which is the property a remainder argument would spend. THE CENTRE IS `x`: the three sum to `3x`, so `x` is the centroid and `y` is the circumradius vector, the triangle's side is `sqrt(3)*|y|`, and the identity says the three squared distances from a point to the vertices of an equilateral triangle of circumradius `|y|` add to `3N(x) + 3N(y)`. WRITTEN AS ONE EQUATION BETWEEN TWO SUMS, because a norm is a difference of two sums in this tree and a difference is not a term. WHAT THIS DOES NOT SAY: it is an equality of a SUM of three norms and it bounds no single one of them; `three_candidates_smallest` is the step that reads one term out of it, and what comes out carries `3N(x) + 3N(y)` on the right and not `N(y)`.
