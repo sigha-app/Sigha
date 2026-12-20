@@ -936,6 +936,83 @@ pub fn gcd_eis_div(d: &[Term; 4], a: &[Term; 4], b: &[Term; 4]) -> Prop {
     )
 }
 
+/// `EisMulZ(a1, a2, c1, c2, x1, x2)`: the product of the two integer points
+/// `(a1, a2)` and `(c1, c2)` is the integer point `(x1, x2)`.
+///
+/// The pair is the coordinate itself and not a difference of two naturals, which
+/// is what `EisMul` takes: there each coordinate is `p - m` and the product is
+/// written between parts. Here the ring is `Z[omega]` with `omega^2 = -omega - 1`,
+/// so the two coordinates of the product are
+/// `x1 = a1*c1 - a2*c2` and `x2 = a1*c2 + a2*c1 - a2*c2`, and each is one
+/// equation the caller can substitute. Nothing computes: the result is a
+/// parameter, the same way `EisMul`'s is.
+pub fn eis_mul_z(a1: &Term, a2: &Term, c1: &Term, c2: &Term, x1: &Term, x2: &Term) -> Prop {
+    let real = Prop::Eq(
+        x1.clone(),
+        (a1.clone() * c1.clone()) + Term::Neg(Box::new(a2.clone() * c2.clone())),
+    );
+    let omega = Prop::Eq(
+        x2.clone(),
+        ((a1.clone() * c2.clone()) + (a2.clone() * c1.clone()))
+            + Term::Neg(Box::new(a2.clone() * c2.clone())),
+    );
+    Prop::And(Box::new(real), Box::new(omega))
+}
+
+/// `DvdEisZ(d1, d2, a1, a2)`: the point `d` divides the point `a`.
+///
+/// `exists q1 q2. EisMulZ(d, q, a)`, which is the same shape `Dvd` has on the
+/// naturals and the same shape `DvdEis` has on the parts.
+pub fn dvd_eis_z(d1: &Term, d2: &Term, a1: &Term, a2: &Term) -> Prop {
+    let q1 = Term::var("q1");
+    let q2 = Term::var("q2");
+    Prop::Exists(
+        "q1".to_string(),
+        Box::new(Prop::Exists(
+            "q2".to_string(),
+            Box::new(eis_mul_z(d1, d2, &q1, &q2, a1, a2)),
+        )),
+    )
+}
+
+/// `GcdEisDivZ(d1, d2, a1, a2, b1, b2)`: `d` is a greatest common divisor of the
+/// two points `a` and `b`.
+///
+/// The greatest is by divisibility and not by norm: every common divisor of `a`
+/// and `b` divides `d`. That is the shape `Gcd` has on the naturals, and it is
+/// the one a gcd step needs, because the step's work is carrying `d | a` and
+/// `d | b` across `b = q*a + r`.
+pub fn gcd_eis_div_z(
+    d1: &Term,
+    d2: &Term,
+    a1: &Term,
+    a2: &Term,
+    b1: &Term,
+    b2: &Term,
+) -> Prop {
+    let e1 = Term::var("e1");
+    let e2 = Term::var("e2");
+    Prop::And(
+        Box::new(dvd_eis_z(d1, d2, a1, a2)),
+        Box::new(Prop::And(
+            Box::new(dvd_eis_z(d1, d2, b1, b2)),
+            Box::new(Prop::All(
+                "e1".to_string(),
+                Box::new(Prop::All(
+                    "e2".to_string(),
+                    Box::new(Prop::Imp(
+                        Box::new(Prop::And(
+                            Box::new(dvd_eis_z(&e1, &e2, a1, a2)),
+                            Box::new(dvd_eis_z(&e1, &e2, b1, b2)),
+                        )),
+                        Box::new(dvd_eis_z(&e1, &e2, d1, d2)),
+                    )),
+                )),
+            )),
+        )),
+    )
+}
+
 /// `Composite(n)`: `n` is a product of two numbers greater than one.
 ///
 /// The two factors are existentials, and each bound is `S(1) <= a` - `1 < a`
@@ -1262,6 +1339,25 @@ pub fn table() -> Defs {
                 &[v("d1p"), v("d1m"), v("d2p"), v("d2m")],
                 &[v("a1p"), v("a1m"), v("a2p"), v("a2m")],
                 &[v("b1p"), v("b1m"), v("b2p"), v("b2m")],
+            ),
+        ),
+        (
+            "EisMulZ",
+            vec!["a1", "a2", "c1", "c2", "x1", "x2"],
+            eis_mul_z(
+                &v("a1"), &v("a2"), &v("c1"), &v("c2"), &v("x1"), &v("x2"),
+            ),
+        ),
+        (
+            "DvdEisZ",
+            vec!["d1", "d2", "a1", "a2"],
+            dvd_eis_z(&v("d1"), &v("d2"), &v("a1"), &v("a2")),
+        ),
+        (
+            "GcdEisDivZ",
+            vec!["d1", "d2", "a1", "a2", "b1", "b2"],
+            gcd_eis_div_z(
+                &v("d1"), &v("d2"), &v("a1"), &v("a2"), &v("b1"), &v("b2"),
             ),
         ),
         ("Apart", vec!["a", "b", "k"], apart(&v("a"), &v("b"), &v("k"))),
