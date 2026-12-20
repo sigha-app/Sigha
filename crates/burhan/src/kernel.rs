@@ -580,6 +580,189 @@ impl Env {
                 ],
             },
         );
+        // `binom(n, k)`: the binomial coefficients by addition alone. Pascal's rule is
+        // the definition, so nothing is ever divided by 2 (or by anything). The second
+        // clause states `k > n` as zero so the term does not get stuck at the boundary;
+        // every coefficient on the diagonal `k <= n` is reached without it.
+        env.fns.insert(
+            "binom".to_string(),
+            FnDef {
+                params: vec!["n".into(), "k".into()],
+                rec: 0,
+                clauses: vec![
+                    Clause { pats: vec![Pat::Bind("n".into()), Pat::Zero], body: Term::lit(1) },
+                    Clause { pats: vec![Pat::Zero, Pat::Succ("k".into())], body: Term::zero() },
+                    Clause {
+                        pats: vec![Pat::Succ("n".into()), Pat::Succ("k".into())],
+                        body: Term::add(
+                            Term::call(
+                                "binom",
+                                vec![Term::var("n"), Term::succ(Term::var("k"))],
+                            ),
+                            Term::call("binom", vec![Term::var("n"), Term::var("k")]),
+                        ),
+                    },
+                ],
+            },
+        );
+        // The truncation, as a definition and not a rule: `dm1` and `dm2` are the
+        // second and third channels of the product `(a,b,c)(d,e,f)`, and the third
+        // keeps only `af + be + cd`. The coefficient that `eps^3 = 0` deletes is
+        // `bf`, and it is absent from the clause body - that absence is the whole
+        // of the nilpotence, with nothing added to the kernel's rule lists.
+        env.fns.insert(
+            "dm1".to_string(),
+            FnDef {
+                params: vec!["a".into(), "b".into(), "c".into(), "d".into(), "e".into(), "f".into()],
+                rec: 0,
+                clauses: vec![Clause {
+                    pats: vec![
+                        Pat::Bind("a".into()),
+                        Pat::Bind("b".into()),
+                        Pat::Bind("c".into()),
+                        Pat::Bind("d".into()),
+                        Pat::Bind("e".into()),
+                        Pat::Bind("f".into()),
+                    ],
+                    body: Term::add(
+                        Term::mul(Term::var("a"), Term::var("e")),
+                        Term::mul(Term::var("b"), Term::var("d")),
+                    ),
+                }],
+            },
+        );
+        // The sum of two jets, the same way: `da1` and `da2` are the second and third
+        // channels of `(a,b,c) + (d,e,f)`, and both are additions. The embedding
+        // `n |-> (n,0,0)` is a homomorphism for this operation because the two clauses
+        // give `0 + 0`, which is what the third channel of `(n+m,0,0)` is.
+        env.fns.insert(
+            "da1".to_string(),
+            FnDef {
+                params: vec!["a".into(), "b".into(), "c".into(), "d".into(), "e".into(), "f".into()],
+                rec: 0,
+                clauses: vec![Clause {
+                    pats: vec![
+                        Pat::Bind("a".into()),
+                        Pat::Bind("b".into()),
+                        Pat::Bind("c".into()),
+                        Pat::Bind("d".into()),
+                        Pat::Bind("e".into()),
+                        Pat::Bind("f".into()),
+                    ],
+                    body: Term::add(Term::var("b"), Term::var("e")),
+                }],
+            },
+        );
+        env.fns.insert(
+            "da2".to_string(),
+            FnDef {
+                params: vec!["a".into(), "b".into(), "c".into(), "d".into(), "e".into(), "f".into()],
+                rec: 0,
+                clauses: vec![Clause {
+                    pats: vec![
+                        Pat::Bind("a".into()),
+                        Pat::Bind("b".into()),
+                        Pat::Bind("c".into()),
+                        Pat::Bind("d".into()),
+                        Pat::Bind("e".into()),
+                        Pat::Bind("f".into()),
+                    ],
+                    body: Term::add(Term::var("c"), Term::var("f")),
+                }],
+            },
+        );
+        env.fns.insert(
+            "dm2".to_string(),
+            FnDef {
+                params: vec!["a".into(), "b".into(), "c".into(), "d".into(), "e".into(), "f".into()],
+                rec: 0,
+                clauses: vec![Clause {
+                    pats: vec![
+                        Pat::Bind("a".into()),
+                        Pat::Bind("b".into()),
+                        Pat::Bind("c".into()),
+                        Pat::Bind("d".into()),
+                        Pat::Bind("e".into()),
+                        Pat::Bind("f".into()),
+                    ],
+                    body: Term::add(
+                        Term::add(
+                            Term::mul(Term::var("a"), Term::var("f")),
+                            Term::mul(Term::var("b"), Term::var("e")),
+                        ),
+                        Term::mul(Term::var("c"), Term::var("d")),
+                    ),
+                }],
+            },
+        );
+        // `dp0`, `dp1`, `dp2`: the three channels of `(a,b,c)^n`, each a plain natural.
+        // The power is the repeated product under `dm1`/`dm2`, so the law of the power
+        // is the product law and nothing else. `dp1` and `dp2` step to `dm1`/`dm2` of
+        // the previous channel values against `(a,b,c)` itself, which is where the
+        // truncation enters: the deleted `bf` term would be `dp1 * b`, and it is not
+        // written.
+        for (name, base, second) in [
+            ("dp0", Term::lit(1), false),
+            ("dp1", Term::zero(), true),
+            ("dp2", Term::zero(), true),
+        ] {
+            let step = match name {
+                "dp0" => Term::mul(
+                    Term::call("dp0", vec![Term::var("a"), Term::var("b"), Term::var("c"), Term::var("k")]),
+                    Term::var("a"),
+                ),
+                "dp1" => Term::call(
+                    "dm1",
+                    vec![
+                        Term::call("dp0", vec![Term::var("a"), Term::var("b"), Term::var("c"), Term::var("k")]),
+                        Term::call("dp1", vec![Term::var("a"), Term::var("b"), Term::var("c"), Term::var("k")]),
+                        Term::call("dp2", vec![Term::var("a"), Term::var("b"), Term::var("c"), Term::var("k")]),
+                        Term::var("a"),
+                        Term::var("b"),
+                        Term::var("c"),
+                    ],
+                ),
+                _ => Term::call(
+                    "dm2",
+                    vec![
+                        Term::call("dp0", vec![Term::var("a"), Term::var("b"), Term::var("c"), Term::var("k")]),
+                        Term::call("dp1", vec![Term::var("a"), Term::var("b"), Term::var("c"), Term::var("k")]),
+                        Term::call("dp2", vec![Term::var("a"), Term::var("b"), Term::var("c"), Term::var("k")]),
+                        Term::var("a"),
+                        Term::var("b"),
+                        Term::var("c"),
+                    ],
+                ),
+            };
+            let _ = second;
+            env.fns.insert(
+                name.to_string(),
+                FnDef {
+                    params: vec!["a".into(), "b".into(), "c".into(), "n".into()],
+                    rec: 3,
+                    clauses: vec![
+                        Clause {
+                            pats: vec![
+                                Pat::Bind("a".into()),
+                                Pat::Bind("b".into()),
+                                Pat::Bind("c".into()),
+                                Pat::Zero,
+                            ],
+                            body: base,
+                        },
+                        Clause {
+                            pats: vec![
+                                Pat::Bind("a".into()),
+                                Pat::Bind("b".into()),
+                                Pat::Bind("c".into()),
+                                Pat::Succ("k".into()),
+                            ],
+                            body: step,
+                        },
+                    ],
+                },
+            );
+        }
         // `quarter` and `mod4`: division by four and its remainder, by descent on the
         // dividend four successors at a time. This is the shape `div` cannot have: a
         // fixed divisor is a pattern, and `SuccN(4, k)` is what makes it one, so the

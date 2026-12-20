@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 591 entries.
+# 593 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -14496,4 +14496,77 @@ script 1
 goal: forall a. forall b. forall c. forall d. forall e. forall f. (12*c*e*f^2+12*c*e^2*f+12*c*d*f^2-36*c*d*e*f+12*c*d*e^2+12*c*d^2*f+12*c*d^2*e+12*c^2*e*f+12*c^2*d*f+12*c^2*d*e+12*b*e*f^2+12*b*e^2*f+12*b*d*f^2-36*b*d*e*f+12*b*d*e^2+12*b*d^2*f+12*b*d^2*e-36*b*c*e*f+12*b*c*e^2-36*b*c*d*f-48*b*c*d*e+12*b*c*d^2+12*b*c^2*e+12*b*c^2*d+12*b^2*e*f+12*b^2*d*f+12*b^2*d*e+12*b^2*c*e+12*b^2*c*d+12*a*e*f^2+12*a*e^2*f+12*a*d*f^2-36*a*d*e*f+12*a*d*e^2+12*a*d^2*f+12*a*d^2*e+12*a*c*f^2-36*a*c*e*f-48*a*c*d*f-36*a*c*d*e+12*a*c*d^2+12*a*c^2*f+12*a*c^2*d+12*a*b*f^2-48*a*b*e*f+12*a*b*e^2-36*a*b*d*f-36*a*b*d*e-36*a*b*c*f-36*a*b*c*e-36*a*b*c*d+12*a*b*c^2+12*a*b^2*f+12*a*b^2*e+12*a*b^2*c+12*a^2*e*f+12*a^2*d*f+12*a^2*d*e+12*a^2*c*f+12*a^2*c*d+12*a^2*b*f+12*a^2*b*e+12*a^2*b*c) = (12*a^2*e*f-48*a*b*e*f-36*a*c*e*f+12*b^2*e*f-36*b*c*e*f+12*c^2*e*f+12*a^2*d*f-36*a*b*d*f-48*a*c*d*f+12*b^2*d*f-36*b*c*d*f+12*c^2*d*f+12*a^2*d*e-36*a*b*d*e-36*a*c*d*e+12*b^2*d*e-48*b*c*d*e+12*c^2*d*e+12*a^2*c*d-36*a*b*c*d+12*b^2*c*d+12*c*d*e^2+12*a^2*c*f+12*c*d^2*f+12*a^2*b*c+12*b*c*d^2+12*a^2*b*e-36*a*b*c*e+12*b*c^2*e+12*b*d^2*e+12*a^2*b*f+12*b*d^2*f-36*b*d*e*f+12*b*e^2*f-36*c*d*e*f+12*c*e^2*f+12*b*c*e^2+12*a*b^2*f-36*a*b*c*f+12*a*c^2*f+12*a*d^2*f+12*b^2*c*e+12*c*d^2*e+12*a*b^2*e+12*a*d^2*e-36*a*d*e*f+12*a*e*f^2+12*a*b^2*c+12*a*c*d^2+12*a*c*f^2+12*c*d*f^2+12*c*e*f^2+12*a*e^2*f+12*b*e*f^2+12*b*c^2*d+12*b*d*e^2+12*a*c^2*d+12*a*d*e^2+12*a*b*c^2+12*a*b*e^2+12*b*d*f^2+12*a*d*f^2+12*a*b*f^2)
 steps:
   intros
+  identity
+=== dual3_power
+source: THE BASE IS THREE CHANNELS AND THIS IS THE POWER LAW ON ALL THREE, with each negative power absorbed by multiplying the channel up: `dp0 = x^n`, `dp1*x = binom(n,1)*x^n`, `dp2*x*x = binom(n,2)*x^n`. A reader writes the same three as `x^n`, `n*x^(n-1)` and `C(n,2)*x^(n-2)`; `x^(n-2)` cannot be written in this language at all - there is no truncated subtraction - so the second and third channels carry an extra factor of `x` and `x*x`. THE ABSORBED FORM ALSO REMOVES THE SIDE CONDITION: the shape with a negative power needs `n >= 1`, and this one does not - at `n = 0` the second channel reads `0*x = 0` and the third `0 = 0`, and at `n = 1` the third reads `0 = 0`. THE SECOND CHANNEL IS STATED WITH `binom(n,1)` AND NOT WITH `n`: the goal's normal form keeps `binom(n,1)` unexpanded and cannot unfold it at a variable, so the coefficient comparison in the third channel's step is `binom(n,2) + binom(n,1)` against `binom(S n,2)` - Pascal's rule at `k = 2`, which the table gives for free - instead of a comparison that would need `binom(n,1) = n` rewritten into a term that also contains `n`. `binom_one` is the entry that says `binom(n,1) = n`, and it is what turns this statement into the textbook one. THE TRUNCATION IS A CLAUSE AND NOT A RULE: `dp1` steps to `dm1(dp0, dp1, dp2)` against `(x,1,0)` and `dp2` to `dm2`, and `dm2` has no `b*f` term - the coefficient `eps^3 = 0` deletes is absent from the table, so nothing here states the nilpotence or proves it. NO DIVISION: `C(n,2)` is `binom(n,2)`, Pascal's rule as a clause table, and the only operation on coefficients is addition. THE TWO `distrib_right` CITATIONS ARE NOT DECORATION: the successor of `dp2` is `dm2(dp0, dp1, dp2)`, which is `dp1 + dp2*x` - a SUM - and a sum multiplied by `x` has no `dp1*x` in it for the induction hypothesis to match, so the product is distributed before the hypotheses are spent. `rewrite left` NAMES THE SIDE OF THE GOAL AND NOT THE SIDE OF THE EQUATION: it rewrites the goal's left side, trying the equation forwards and then backwards, so the reversed attempt fires when the forwards one finds nothing there - which is how a bare `rewrite` on `binom(S(S n),1) = S(S n)` once substituted `binom(S(S n),1)` for the `S(S n)` that was another `binom`'s argument. Every rewrite below is on the goal's left side, where the `dp` terms are, so the forwards attempt is the one that applies.
+state: closed steps=242 aux_vars=6
+script 1
+goal: forall n. forall x. ((dp0(x,1,0,n) = x^n) /\ (dp1(x,1,0,n)*x = binom(n,1)*(x^n)) /\ (dp2(x,1,0,n)*x*x = binom(n,2)*(x^n)))
+steps:
+  induction
+  intros
+  split n
+  and_intro
+  identity
+  and_intro
+  identity
+  identity
+  all_elim (forall m. ((exists k. add(S(m), k) = S(n)) -> (forall x. ((dp0(x,1,0,m) = x^m) /\ (dp1(x,1,0,m)*x = binom(m,1)*(x^m)) /\ (dp2(x,1,0,m)*x*x = binom(m,2)*(x^m)))))) n
+  have lt : (exists k. add(S(n), k) = S(n))
+    exists 0
+    identity
+  have hx : (forall x. ((dp0(x,1,0,n) = x^n) /\ (dp1(x,1,0,n)*x = binom(n,1)*(x^n)) /\ (dp2(x,1,0,n)*x*x = binom(n,2)*(x^n))))
+    imp_elim ((exists k. add(S(n), k) = S(n)) -> (forall x. ((dp0(x,1,0,n) = x^n) /\ (dp1(x,1,0,n)*x = binom(n,1)*(x^n)) /\ (dp2(x,1,0,n)*x*x = binom(n,2)*(x^n)))))
+  all_elim (forall x. ((dp0(x,1,0,n) = x^n) /\ (dp1(x,1,0,n)*x = binom(n,1)*(x^n)) /\ (dp2(x,1,0,n)*x*x = binom(n,2)*(x^n)))) x
+  have hA : (dp0(x,1,0,n) = x^n)
+    and_left
+    assumption
+  have hB : (dp1(x,1,0,n)*x = binom(n,1)*(x^n))
+    all_elim (forall x. ((dp0(x,1,0,n) = x^n) /\ (dp1(x,1,0,n)*x = binom(n,1)*(x^n)) /\ (dp2(x,1,0,n)*x*x = binom(n,2)*(x^n)))) x
+    and_right
+    and_left
+    assumption
+  have hC : (dp2(x,1,0,n)*x*x = binom(n,2)*(x^n))
+    all_elim (forall x. ((dp0(x,1,0,n) = x^n) /\ (dp1(x,1,0,n)*x = binom(n,1)*(x^n)) /\ (dp2(x,1,0,n)*x*x = binom(n,2)*(x^n)))) x
+    and_right
+    and_right
+    assumption
+  and_intro
+  rewrite left (dp0(x,1,0,n) = x^n)
+  identity
+  and_intro
+  cite distrib_right
+  all_elim (dp0(x,1,0,n))
+  all_elim (dp1(x,1,0,n)*x)
+  all_elim x
+  rewrite left ((dp0(x,1,0,n) + dp1(x,1,0,n)*x)*x = dp0(x,1,0,n)*x + (dp1(x,1,0,n)*x)*x)
+  rewrite left (dp0(x,1,0,n) = x^n)
+  rewrite left (dp1(x,1,0,n)*x = binom(n,1)*(x^n))
+  identity
+  cite distrib_right
+  all_elim (dp1(x,1,0,n))
+  all_elim (dp2(x,1,0,n)*x)
+  all_elim x
+  rewrite left ((dp1(x,1,0,n) + dp2(x,1,0,n)*x)*x = dp1(x,1,0,n)*x + (dp2(x,1,0,n)*x)*x)
+  cite distrib_right
+  all_elim (dp1(x,1,0,n)*x)
+  all_elim ((dp2(x,1,0,n)*x)*x)
+  all_elim x
+  rewrite left ((dp1(x,1,0,n)*x + (dp2(x,1,0,n)*x)*x)*x = (dp1(x,1,0,n)*x)*x + ((dp2(x,1,0,n)*x)*x)*x)
+  rewrite left (dp1(x,1,0,n)*x = binom(n,1)*(x^n))
+  rewrite left (dp2(x,1,0,n)*x*x = binom(n,2)*(x^n))
+  identity
+=== dual3_embedding
+source: THE COMPATIBILITY THE THREE-CHANNEL BASE RESTS ON: `n |-> (n,0,0)` keeps the first channel and sends the other two to zero, for both the product and the sum. Stated channel by channel because a jet is not a term of this language - it is three naturals with a clause table for each operation, so there is no pair `(a,b,c)` to quantify over and no tuple equality to write. THE PRODUCT: `dm1` and `dm2` of two embedded elements are `0`, and the first channel is `a*d` by the definition of the product law, so `(n,0,0)(m,0,0) = (n*m,0,0)`. THE SUM: `da1` and `da2` of two embedded elements are `0`, and the first channel is `a+d`, so `(n,0,0)+(m,0,0) = (n+m,0,0)`. THE TWO OPERATIONS ARE TABLES AND NOT RULES: `da1(a,b,c,d,e,f) = b+e` and `da2 = c+f` are `FnDef`s beside `dm1` and `dm2`, so `kernel_rules` does not move and this entry is a proof about definitions, not a new primitive. WHAT THIS GUARANTEES: the 583 entries that predate the jets are statements about the naturals and stay where they are; the embedding carries them into the jet unchanged, so none of them has to be re-proved. WHAT IT DOES NOT SAY: that the jet is a ring - that needs associativity and distributivity for the jet product, and neither is stated here. NO DIVISION appears, and the truncation does the work in `dm1`/`dm2` without being mentioned.
+state: closed steps=9 aux_vars=2
+script 1
+goal: forall n. forall m. ((dm1(n,0,0,m,0,0) = 0) /\ (dm2(n,0,0,m,0,0) = 0) /\ (da1(n,0,0,m,0,0) = 0) /\ (da2(n,0,0,m,0,0) = 0))
+steps:
+  intros
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
   identity
