@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 594 entries.
+# 591 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -4583,72 +4583,6 @@ steps:
   cite eisenstein_form_zero
   all_elim b2
   all_elim b1
-  all_elim i
-  all_elim t
-  imp_elim
-
-=== eisenstein_form_zero_opp_mirror
-source: the opposite-sign zero test with the LARGER distance on the SECOND coordinate: the first coordinate is a base plus `i`, the second a base plus `i + t`. IT MIRRORS `eisenstein_form_zero_opp` AND CITES `eisenstein_form_zero_mixed`: exchanging the two coordinates of this hypothesis gives the mixed entry's shape at the two bases exchanged, so the swap turns one into the other and the sibling does the work - 55 steps against 205. The larger distance cannot be on the second coordinate in `_opp`, which is the whole reason this entry exists; see `eisenstein_form_zero_mirror` for what the four mirrors work around.
-state: closed steps=55 aux_vars=4
-script 1
-goal: forall b1. forall a2. forall i. forall t. NormZ(b1 + i, b1, a2, a2 + (i + t), 0) -> (i = 0 /\ t = 0)
-steps:
-  intros
-  have hS : NormZ(a2, a2 + (i + t), b1 + i, b1, 0)
-    cite eisenstein_norm_z_swap
-    all_elim (b1 + i)
-    all_elim b1
-    all_elim a2
-    all_elim (a2 + (i + t))
-    all_elim 0
-    imp_elim
-  cite eisenstein_form_zero_mixed
-  all_elim a2
-  all_elim b1
-  all_elim i
-  all_elim t
-  imp_elim
-
-=== eisenstein_form_zero_neg_mirror
-source: the both-minus zero test with the LARGER distance on the SECOND coordinate: `p + i` on the first and `q + (i + t)` on the second. IT MIRRORS `eisenstein_form_zero_neg`: the swap exchanges the two coordinates into that entry's premise at the two bases exchanged, and the sibling closes it - 55 steps against 186. The bases are `p` and `q` for the reason `_neg` gives, and the larger distance is on the second coordinate here, which `_neg` cannot state; see `eisenstein_form_zero_mirror` for what the four mirrors work around.
-state: closed steps=55 aux_vars=4
-script 1
-goal: forall p. forall q. forall i. forall t. NormZ(p, p + i, q, q + (i + t), 0) -> (i = 0 /\ t = 0)
-steps:
-  intros
-  have hS : NormZ(q, q + (i + t), p, p + i, 0)
-    cite eisenstein_norm_z_swap
-    all_elim p
-    all_elim (p + i)
-    all_elim q
-    all_elim (q + (i + t))
-    all_elim 0
-    imp_elim
-  cite eisenstein_form_zero_neg
-  all_elim q
-  all_elim p
-  all_elim i
-  all_elim t
-  imp_elim
-
-=== eisenstein_form_zero_mixed_mirror
-source: the mixed-sign zero test with the LARGER distance on the SECOND coordinate: the first coordinate a base minus `i`, the second a base plus `i + t`. IT MIRRORS `eisenstein_form_zero_mixed` AND CITES `eisenstein_form_zero_opp`: exchanging the two coordinates of this hypothesis gives the opposite entry's shape at the two bases exchanged, so the swap turns one into the other and the sibling does the work - 55 steps against 186. The larger distance is on the second coordinate here, which `_mixed` cannot state; see `eisenstein_form_zero_mirror` for what the four mirrors work around.
-state: closed steps=55 aux_vars=4
-script 1
-goal: forall p. forall q. forall i. forall t. NormZ(p, p + i, q + (i + t), q, 0) -> (i = 0 /\ t = 0)
-steps:
-  intros
-  have hS : NormZ(q + (i + t), q, p, p + i, 0)
-    cite eisenstein_norm_z_swap
-    all_elim p
-    all_elim (p + i)
-    all_elim (q + (i + t))
-    all_elim q
-    all_elim 0
-    imp_elim
-  cite eisenstein_form_zero_opp
-  all_elim q
-  all_elim p
   all_elim i
   all_elim t
   imp_elim
