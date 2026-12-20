@@ -627,6 +627,14 @@ impl Env {
 /// and this is the second line of defence.
 const FUEL: usize = 200_000;
 
+/// What a spent `FUEL` budget says. The number is written out rather than
+/// interpolated: these sites are all inside the reducer's recursion, and a
+/// `format!` there overflows the stack a test harness gives a test - measured,
+/// `a_goal_whose_unfolding_is_too_deep_stops_instead_of_aborting` aborts with
+/// `fatal runtime error: stack overflow` on `format!` and passes on this. The
+/// test below keeps the sentence and `FUEL` from drifting apart.
+const REDUCTION_BUDGET: &str = "identity: the reduction ran past its 200000-step budget";
+
 /// What one `normal` pass has already computed, so a shared subterm is reduced
 /// once instead of once per place it appears.
 ///
@@ -911,7 +919,7 @@ impl Env {
         }
         *red += 1;
         if *red > FUEL {
-            return Err(Error::Shape("identity: the definition did not terminate"));
+            return Err(Error::Refused(REDUCTION_BUDGET.to_string()));
         }
         self.whnf(&applied, red, memo)
     }
@@ -926,13 +934,13 @@ impl Env {
             if let Some(v) = memo.get(t) {
                 *red += 1;
                 if *red > FUEL {
-                    return Err(Error::Shape("identity: the definition did not terminate"));
+                    return Err(Error::Refused(REDUCTION_BUDGET.to_string()));
                 }
                 return Ok(v);
             }
         }
         if *red > FUEL {
-            return Err(Error::Shape("identity: the definition did not terminate"));
+            return Err(Error::Refused(REDUCTION_BUDGET.to_string()));
         }
         let out = match t {
             Term::App(f, args) => {
@@ -1013,9 +1021,7 @@ impl Env {
                                 if let Some(v) = fast {
                                     *red += 1;
                                     if *red > FUEL {
-                                        return Err(Error::Shape(
-                                            "identity: the definition did not terminate",
-                                        ));
+                                        return Err(Error::Refused(REDUCTION_BUDGET.to_string()));
                                     }
                                     return Ok(Term::Lit(v));
                                 }
@@ -1163,7 +1169,7 @@ impl Env {
             if let Some(v) = memo.normal_get(t) {
                 *red += 1;
                 if *red > FUEL {
-                    return Err(Error::Shape("identity: the definition did not terminate"));
+                    return Err(Error::Refused(REDUCTION_BUDGET.to_string()));
                 }
                 return Ok(v);
             }
@@ -3636,6 +3642,18 @@ mod tests {
         assert!(
             run_script(&env, product_off).is_err(),
             "a rewrite does not invent the extra one"
+        );
+    }
+
+    /// The sentence a spent budget prints names the budget. The number is written
+    /// out and not interpolated, because a `format!` in the reducer's recursion
+    /// overflows the stack a test harness gives a test; this is what keeps the
+    /// sentence and `FUEL` from drifting apart.
+    #[test]
+    fn the_budget_message_names_the_budget() {
+        assert!(
+            REDUCTION_BUDGET.contains(&FUEL.to_string()),
+            "{REDUCTION_BUDGET} does not name FUEL = {FUEL}"
         );
     }
 
