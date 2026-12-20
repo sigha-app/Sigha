@@ -101,6 +101,17 @@ pub enum Term {
     /// The negative of a term. A `Lit` stays non-negative: the sign is this node
     /// and not a number, so `-3` is `Neg(Lit(3))` and `Lit(3)` is still three.
     Neg(Box<Term>),
+    /// Truncated subtraction on the naturals: `Sub(a, b)` is `a - b`, and `0` when
+    /// `b` is the larger. A node and not a defined function, because `Nat` is
+    /// primitive here and `Fn::define` only defines over a type the environment
+    /// declared: `Fn` can take `List` apart and cannot take `Nat` apart, so the
+    /// three clauses are the kernel's own reductions.
+    ///
+    /// It is not `Neg`: `Neg` is a sign and makes `a + k = b` true of every pair,
+    /// which is why a witness may not contain one. `Sub` is a function on the
+    /// naturals and never leaves them, so a witness may contain it, and `Sub(0, 2)`
+    /// is `0` and not `-2`.
+    Sub(Box<Term>, Box<Term>),
     /// `\x. b`: a binder. The name is the bound variable and the body is a term.
     ///
     /// This is the layer's node and not the base kernel's: no rule in the three
@@ -712,6 +723,10 @@ pub(crate) fn subst_term(t: &Term, bind: &BTreeMap<String, Term>) -> Term {
         Term::Lit(_) | Term::Name(_) => t.clone(),
         Term::Succ(a) => Term::Succ(Box::new(subst_term(a, bind))),
         Term::Neg(a) => Term::Neg(Box::new(subst_term(a, bind))),
+        Term::Sub(a, b) => Term::Sub(
+            Box::new(subst_term(a, bind)),
+            Box::new(subst_term(b, bind)),
+        ),
         // The binder is bound in its own body: a substitution for it stops here,
         // and a replacement that would capture a variable the body still uses
         // renames the binder first, so substitution never changes the meaning of a
@@ -749,6 +764,10 @@ impl Env {
             },
             Term::Succ(a) => self.check_term(a),
             Term::Neg(a) => self.check_term(a),
+            Term::Sub(a, b) => {
+                self.check_term(a)?;
+                self.check_term(b)
+            }
             // A binder binds a variable, and a variable is always a term here: the
             // body is checked as a term and nothing about the binder is looked up.
             Term::Lam(_, a) => self.check_term(a),
@@ -1146,6 +1165,11 @@ impl Env {
                     other => Term::Succ(Box::new(other)),
                 })
             }
+            Term::Sub(a, b) => {
+                let a = self.nf(&a, red, memo)?;
+                let b = self.nf(&b, red, memo)?;
+                Ok(sub_normal(&a, &b, red))
+            }
             Term::App(f, args) => {
                 let f = self.nf(&f, red, memo)?;
                 let args = args
@@ -1392,8 +1416,33 @@ fn term_size(t: &Term) -> usize {
         Term::Var(_) | Term::Lit(_) | Term::Name(_) => 0,
         Term::Succ(a) => term_size(a),
         Term::Neg(a) => term_size(a),
+        Term::Sub(a, b) => term_size(a) + term_size(b),
         Term::Lam(_, a) => term_size(a),
         Term::App(f, args) => term_size(f) + args.iter().map(term_size).sum::<usize>(),
+    }
+}
+
+/// The three clauses of `Sub`, on terms that are already normal.
+///
+/// `Sub(a, 0)` is `a`; `Sub(Succ a, Succ b)` is `Sub(a, b)` and recurses, which
+/// takes one off both and terminates because `b` shrinks; `Sub(0, Succ _)` is `0`.
+/// Every other shape - a variable, a name, an application - has no clause and stays
+/// as it is, which is the same discipline `Succ` follows: the reducer computes what
+/// it can and refuses to guess the rest.
+pub(crate) fn sub_normal(a: &Term, b: &Term, red: &mut usize) -> Term {
+    match (a, b) {
+        (_, Term::Lit(0)) => a.clone(),
+        // Both numerals: `m - n` and `0` when `n` is the larger. `saturating_sub`
+        // is the truncation, and writing it as one arm keeps the two cases from
+        // drifting apart - the first version had only the `m >= n` half and
+        // `Sub(1, 3)` came back unreduced.
+        (Term::Lit(m), Term::Lit(n)) => Term::Lit(m.saturating_sub(*n)),
+        (Term::Succ(x), Term::Succ(y)) => {
+            *red += 1;
+            sub_normal(x, y, red)
+        }
+        (Term::Lit(0), Term::Succ(_)) => Term::Lit(0),
+        _ => Term::Sub(Box::new(a.clone()), Box::new(b.clone())),
     }
 }
 
@@ -1483,12 +1532,14 @@ pub enum Side {
     Both,
 }
 
+
 pub(crate) fn mentions(t: &Term, name: &str) -> bool {
     match t {
         Term::Var(n) => n == name,
         Term::Lit(_) | Term::Name(_) => false,
         Term::Succ(a) => mentions(a, name),
         Term::Neg(a) => mentions(a, name),
+        Term::Sub(a, b) => mentions(a, name) || mentions(b, name),
         // A binder of the same name shadows the one outside it, which is what
         // `all_intro` and `exists_elim` ask for their own binders.
         Term::Lam(n, a) => &**n != name && mentions(a, name),
@@ -1516,6 +1567,10 @@ pub(crate) fn subst_in_term(t: &Term, name: &str, with: &Term) -> Term {
         Term::Var(_) | Term::Lit(_) | Term::Name(_) => t.clone(),
         Term::Succ(a) => Term::Succ(Box::new(subst_in_term(a, name, with))),
         Term::Neg(a) => Term::Neg(Box::new(subst_in_term(a, name, with))),
+        Term::Sub(a, b) => Term::Sub(
+            Box::new(subst_in_term(a, name, with)),
+            Box::new(subst_in_term(b, name, with)),
+        ),
         // Under a binder: one of the same name shadows the substitution, and one
         // that would capture a variable of `with` is renamed first.
         Term::Lam(n, a) => {
@@ -1764,6 +1819,10 @@ fn rewrite(t: &Term, from: &Term, to: &Term) -> Term {
         Term::Var(_) | Term::Lit(_) | Term::Name(_) => t.clone(),
         Term::Succ(a) => Term::Succ(Box::new(rewrite(a, from, to))),
         Term::Neg(a) => Term::Neg(Box::new(rewrite(a, from, to))),
+        Term::Sub(a, b) => Term::Sub(
+            Box::new(rewrite(a, from, to)),
+            Box::new(rewrite(b, from, to)),
+        ),
         // A rewrite reaches inside a binder, and a binder that would capture a
         // variable of the replacement is renamed first.
         Term::Lam(n, a) => {
@@ -5265,6 +5324,10 @@ fn frame_variables(goal: &Prop, hyps: &[Prop]) -> Vec<String> {
             }
             Term::Lit(_) | Term::Name(_) => {}
             Term::Succ(a) | Term::Neg(a) => term(a, out),
+            Term::Sub(a, b) => {
+                term(a, out);
+                term(b, out);
+            }
             Term::Lam(_, a) => term(a, out),
             Term::App(f, args) => {
                 term(f, out);
@@ -5318,6 +5381,10 @@ fn lower_term_to_frame_variables(env: &Env, t: &Term, in_frame: &[String]) -> Te
         Term::Name(_) | Term::Var(_) | Term::Lit(_) => t.clone(),
         Term::Succ(a) => Term::Succ(Box::new(lower_term_to_frame_variables(env, a, in_frame))),
         Term::Neg(a) => Term::Neg(Box::new(lower_term_to_frame_variables(env, a, in_frame))),
+        Term::Sub(a, b) => Term::Sub(
+            Box::new(lower_term_to_frame_variables(env, a, in_frame)),
+            Box::new(lower_term_to_frame_variables(env, b, in_frame)),
+        ),
         Term::Lam(x, a) => Term::Lam(
             x.clone(),
             Box::new(lower_term_to_frame_variables(env, a, in_frame)),
