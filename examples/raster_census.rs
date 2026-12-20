@@ -4,6 +4,7 @@
 //! reports the difference per file and in total.
 //!
 //! usage: raster_census REFERENCE [--dpi 96] [--work DIR] [--limit N] [--quiet]
+//!        [--expect HEX]        exit 1 when the digest is not HEX
 //!        raster_census - [--work DIR]          (ours only, no reference)
 //!
 //! The set is generated here rather than stored: the fixtures are a few hundred
@@ -322,7 +323,10 @@ fn hex(b: &[u8; 32]) -> String {
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     if args.is_empty() {
-        eprintln!("usage: raster_census REFERENCE [--dpi 96] [--work DIR] [--limit N] [--quiet]");
+        eprintln!(
+            "usage: raster_census REFERENCE [--dpi 96] [--work DIR] [--limit N] [--quiet] \
+             [--expect HEX]"
+        );
         std::process::exit(2);
     }
     let reference = args[0].clone();
@@ -332,6 +336,11 @@ fn main() {
     let dpi: u32 = opt("--dpi").and_then(|s| s.parse().ok()).unwrap_or(96);
     let limit: usize = opt("--limit").and_then(|s| s.parse().ok()).unwrap_or(usize::MAX);
     let quiet = args.iter().any(|a| a == "--quiet");
+    // A DIGEST THAT IS ONLY PRINTED IS NOT A CHECK: two runs that disagree look the same
+    // as two that agree unless a reader compares them by eye. `--expect` turns the
+    // printed number into an exit code, which is the only form a CI step can read. The
+    // value lives in `gates/raster_census.digest` and is measured, never chosen.
+    let expect = opt("--expect");
     let work = std::path::PathBuf::from(
         opt("--work").unwrap_or_else(|| "/tmp/raster-census".to_string()),
     );
@@ -347,6 +356,7 @@ fn main() {
     let mut refused = 0usize;
     let mut ref_failed = 0usize;
     let mut total = Tally::default();
+    let mut split_total = fileconv::pdf_raster::MismatchSplit::default();
     let mut rows: BTreeMap<String, (Tally, String)> = BTreeMap::new();
 
     for (i, (name, bytes)) in fixtures().into_iter().take(limit).enumerate() {
@@ -428,6 +438,22 @@ fn main() {
         let t = compare(&ours, &theirs);
         total.add(t);
         compared += 1;
+        // WHERE THE DIFFERENCE IS, and not only how much of it there is: the same
+        // totals come from a page whose edge is one pixel off along a stroke and from
+        // one with a stray glyph, and a reader cannot tell them apart from a mean.
+        // `mismatch_split` is the tree's own classifier and this is its caller - it was
+        // written, tested and unreached until here.
+        let split = fileconv::pdf_raster::mismatch_split(
+            &fileconv::pdf_raster::Raster { w: ours.w, h: ours.h, rgb: ours.rgb.clone() },
+            &theirs.rgb,
+            theirs.w,
+            theirs.h,
+        );
+        split_total.interior += split.interior;
+        split_total.edge += split.edge;
+        split_total.missing += split.missing;
+        split_total.extra += split.extra;
+        split_total.colour += split.colour;
         if !quiet {
             println!(
                 "{name:<18} {:>4}x{:<4} vs {:>4}x{:<4} flat {:.3} edge {:.3} {hash}",
@@ -438,6 +464,20 @@ fn main() {
                 t.flat_mean(),
                 t.edge_mean()
             );
+            if split.size.is_none() && (split.interior + split.edge) > 0 {
+                println!(
+                    "{:<18} interior {} edge {} missing {} extra {} colour {} bbox {:?}",
+                    "",
+                    split.interior,
+                    split.edge,
+                    split.missing,
+                    split.extra,
+                    split.colour,
+                    split.bbox
+                );
+            } else if let Some((ow, oh, rw, rh)) = split.size {
+                println!("{:<18} size {}x{} against {}x{}", "", ow, oh, rw, rh);
+            }
         }
         rows.insert(name, (t, hash));
     }
@@ -448,6 +488,14 @@ fn main() {
         refused,
         ref_failed,
         fixtures().len().min(limit)
+    );
+    println!(
+        "mismatch split, all files: interior {} edge {} missing {} extra {} colour {}",
+        split_total.interior,
+        split_total.edge,
+        split_total.missing,
+        split_total.extra,
+        split_total.colour
     );
     println!(
         "edge mean is agreement with the reference engine, not accuracy: it reads a 2 pixel \
@@ -467,6 +515,13 @@ fn main() {
         agg.push_str(hash);
         agg.push('\n');
     }
-    println!("digest {}", hex(&sigha_hash::sha2::sha256(agg.as_bytes())));
+    let digest = hex(&sigha_hash::sha2::sha256(agg.as_bytes()));
+    println!("digest {}", digest);
     let _ = std::io::stdout().flush();
+    if let Some(want) = expect {
+        if want != digest {
+            eprintln!("the census digest moved: pinned {want} measured {digest}");
+            std::process::exit(1);
+        }
+    }
 }
