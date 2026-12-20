@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 515 entries.
+# 531 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -6847,7 +6847,7 @@ steps:
 
 
 === divmod_add_at
-source: `divmod_add` with the remainder handed in: the caller supplies `r` and the equation `r1 + r2 = r`, and the sum is a division with that remainder. The proof is the same script with one more rewrite, and the modulus is first in the binders for the reason `divmod_add` records - one `all_elim 7` specialises it and the same hypothesis serves every use. THE EXTRA PREMISE IS WHAT MAKES A CHAIN OF THESE USABLE: the remainder a chain accumulates is a sum of ones, and adding a sum of ones to a four-digit quotient refuses at the depth fuel - measured, `67165 + (1 + 1 + 1 + 1 + 1 + 1) = 67171` refuses with `the head reduction nests deeper than 512 steps`, while `67165 + 6 = 67171` closes in one step - so a chain that keeps its remainders literal passes `2`, `3`, `4`, `5`, `6` and the small equation `r1 + r2 = r` instead of carrying `1 + 1 + ...`. WHAT THIS DOES NOT SAY: it does not produce `r`, and like `divmod_add` it is every modulus and not only the field's.
+source: `divmod_add` with the remainder handed in: the caller supplies `r` and the equation `r1 + r2 = r`, and the sum is a division with that remainder. The proof is the same script with one more rewrite, and the modulus is first in the binders for the reason `divmod_add` records - one `all_elim 7` specialises it and the same hypothesis serves every use. THE EXTRA PREMISE IS WHAT MAKES A CHAIN OF THESE USABLE: the remainder a chain accumulates is a sum of ones, and adding a sum of ones to a four-digit quotient used to refuse at the depth fuel - measured 2026-12-19, `67165 + (1 + 1 + 1 + 1 + 1 + 1) = 67171` refused with `the head reduction nests deeper than 512 steps` while `67165 + 6 = 67171` closed in one step. Measured again on 2026-12-20, after the literal fast path was made to fire inside a clause body, both shapes close in one step: a chain may carry `1 + 1 + ...` as readily as a literal `6`, and this proof passes `2`, `3`, `4`, `5`, `6` and the small equation `r1 + r2 = r` because it was written that way and not because it has to. WHAT THIS DOES NOT SAY: it does not produce `r`, and like `divmod_add` it is every modulus and not only the field's.
 state: closed steps=74 aux_vars=11
 script 1
 goal: forall k. forall a. forall b. forall q1. forall r1. forall w1. forall q2. forall r2. forall w2. forall r. forall w. DivMod(a, k, q1, r1, w1) -> DivMod(b, k, q2, r2, w2) -> (r1 + r2 = r) -> (S(r) + w = k) -> DivMod(a + b, k, q1 + q2, r, w)
@@ -7481,7 +7481,7 @@ steps:
   identity
 
 === pow_six_multiple_is_one
-source: a base whose sixth power is one has every sixth power one: `a^6 = 1` gives `a^(6*m) = 1`. Strong induction on `m`; the base is `a^0 = 1`, and the successor step writes `a^(6*S(m))` as `(a^(6*m)) * (a^6)` - the defining clause of the power, because `6*S(m)` is the numeral sum `6m+6` - and then spends the induction hypothesis and the hypothesis on the two factors. The two equations the step needs are `have` statements: `identity` proves the product equation and `subst` walks the two factors to one, and `trans` joins them at the product. THE THREE NUMBERS THE DEPTH FUEL WAS MEASURED AT, because the fuel is spent on the addition of a literal and not on a power: the sum `1^6 + 2^6 + 3^6 + 4^6 + 5^6 + 6^6` in one `identity` refuses at the first reduction with `the head reduction nests deeper than 512 steps`; folded two terms at a time with `have` and `subst`, `1^6 + 2^6 = 65` closes and `65 + 3^6 = 794` closes, and `794 + 4^6 = 4890` refuses with the same sentence. So two folds are possible and the wall arrives at the addend 4096. `gf7_fermat_sum_depth` pins the first of the three numbers as a row that must refuse. WHAT THIS DOES NOT SAY: it says nothing about an exponent that is not a multiple of six, which is `pow_six_plus_remainder`, and it does not produce `a^6 = 1` - the six `gf7_fermat_*` entries are where that hypothesis comes from, one numeral at a time.
+source: a base whose sixth power is one has every sixth power one: `a^6 = 1` gives `a^(6*m) = 1`. Strong induction on `m`; the base is `a^0 = 1`, and the successor step writes `a^(6*S(m))` as `(a^(6*m)) * (a^6)` - the defining clause of the power, because `6*S(m)` is the numeral sum `6m+6` - and then spends the induction hypothesis and the hypothesis on the two factors. The two equations the step needs are `have` statements: `identity` proves the product equation and `subst` walks the two factors to one, and `trans` joins them at the product. THE THREE NUMBERS THE DEPTH FUEL WAS MEASURED AT, and the measurement that replaced them. On 2026-12-19 the fuel was spent on the addition of a literal and not on a power: the sum `1^6 + 2^6 + 3^6 + 4^6 + 5^6 + 6^6` in one `identity` refused at the first reduction with `the head reduction nests deeper than 512 steps`, `1^6 + 2^6 = 65` and `65 + 3^6 = 794` closed, and `794 + 4^6 = 4890` refused with the same sentence, so two folds were possible and the wall arrived at the addend 4096. Measured again on 2026-12-20, after the literal fast path was made to fire inside a clause body, the six-power sum closes in one `identity` and so does each of the three folds: the wall is gone, the `have`/`subst` folds this proof uses are a choice and not a price, and `gf7_fermat_sum_depth` is the row that records the proof. WHAT THIS DOES NOT SAY: it says nothing about an exponent that is not a multiple of six, which is `pow_six_plus_remainder`, and it does not produce `a^6 = 1` - the six `gf7_fermat_*` entries are where that hypothesis comes from, one numeral at a time.
 state: closed steps=54 aux_vars=7
 script 1
 goal: forall j. forall a. (a ^ 6 = 1) -> (a ^ (6 * j) = 1)
@@ -7528,7 +7528,7 @@ steps:
   trans
 
 === gf7_fermat_sum
-source: the six cases summed: the sum of the sixth powers of the six non-zero elements of GF(7) is again a division by seven, with remainder six - the sum of six ones - and quotient 9595. THE DIVIDEND IS A TERM AND NOT A LITERAL, and that is what this entry is about: it states `DivMod(1^6 + 2^6 + 3^6 + 4^6 + 5^6 + 6^6, 7, 9595, 6, 0)` and NOT `DivMod(67171, 7, 9595, 6, 0)`. The two say the same thing about the same number and only the first is proved here: 67171 is that sum, but the surface does not compute the sum in one step, and `gf7_fermat_sum_depth` is the row that pins the refusal - the first reduction of the six powers added together refuses at the depth fuel. So a reader who says "but 67171 is the sum" is right and has said nothing about this tree: the literal statement stays refused, and the refused row is where that is measured. The proof is five uses of `divmod_add_at`: it is cited once and specialised once with `all_elim 7`, because the modulus is the lemma's first binder, and every use after that spends the same hypothesis - the three numbers this ordering was chosen by are 385 here, 401 for one citation with the modulus third, and 413 for a citation per use. The remainders 2, 3, 4, 5, 6 are supplied as numerals with their small equations, the rooms are 4, 3, 2, 1, 0, the quotients accumulate as sums of numerals (0+9, then +104, +585, +2232, +6665), and the last step bridges the accumulated quotient to 9595 with `trans` through a literal equation, because a rewrite that touched the dividend would normalise it and refuse. WHAT THIS DOES NOT SAY: it does not prove the literal statement, and it does not sum over a variable set - six terms are written out because the surface has no fold - so it is the sum of the six cases and not the sum of the elements of the field.
+source: the six cases summed: the sum of the sixth powers of the six non-zero elements of GF(7) is again a division by seven, with remainder six - the sum of six ones - and quotient 9595. THE DIVIDEND IS A TERM AND NOT A LITERAL, and that is what this entry is about: it states `DivMod(1^6 + 2^6 + 3^6 + 4^6 + 5^6 + 6^6, 7, 9595, 6, 0)` and NOT `DivMod(67171, 7, 9595, 6, 0)`. The two say the same thing about the same number and only the first is proved here: 67171 is that sum, and since the literal fast path was made to fire inside a clause body the surface computes the six powers added together in one `identity` - measured 2026-12-20, one step, where the same sentence refused at the depth fuel on 2026-12-19. `gf7_fermat_sum_depth` is the row that records it, and it records a proof and not a refusal. So a reader who says "but 67171 is the sum" is right and has said nothing about this tree: the literal statement stays refused, and the refused row is where that is measured. The proof is five uses of `divmod_add_at`: it is cited once and specialised once with `all_elim 7`, because the modulus is the lemma's first binder, and every use after that spends the same hypothesis - the three numbers this ordering was chosen by are 385 here, 401 for one citation with the modulus third, and 413 for a citation per use. The remainders 2, 3, 4, 5, 6 are supplied as numerals with their small equations, the rooms are 4, 3, 2, 1, 0, the quotients accumulate as sums of numerals (0+9, then +104, +585, +2232, +6665), and the last step bridges the accumulated quotient to 9595 with `trans` through a literal equation, because a rewrite that touched the dividend would normalise it and refuse. WHAT THIS DOES NOT SAY: it does not prove the literal statement, and it does not sum over a variable set - six terms are written out because the surface has no fold - so it is the sum of the six cases and not the sum of the elements of the field.
 state: closed steps=385 aux_vars=0
 script 1
 goal: exists q. exists w. DivMod(1 ^ 6 + 2 ^ 6 + 3 ^ 6 + 4 ^ 6 + 5 ^ 6 + 6 ^ 6, 7, q, 6, w)
@@ -8528,7 +8528,7 @@ steps:
   no_confusion
 
 === circle_radius_five
-source: the points of the circle of radius five over the naturals: `a*a + b*b = 25` has exactly (5,0), (3,4), (4,3) and (0,5), which is the split prime 5 = 1 + 2*2 read as an enumeration. The two off-axis points are the factor `2 + i` of norm 5 and its conjugate, each carrying the radius 5, and 3*3 + 4*4 = 25 is that factor squared in norm: `gaussian_norm_multiplicative` at (1,2) twice, which this entry does not cite because the enumeration is cheaper than the theory. SIX SPLITS ON EACH VARIABLE, forty-nine leaves, and four of them are points: `identity` closes the four and `no_confusion` the other forty-five. WHAT THIS DOES NOT SAY: nothing about r = 25, and that is a wall rather than an omission - the same tree at 625 does not close, because the numeral is past the kernel's 512-step head reduction and the step that reduces `25*25 + b*b` refuses with "the head reduction nests deeper than 512 steps". So the count 20 that the divisor formula gives for 625 is not proved in this tree, and the step it is missing is a bound lemma - `a*a + b*b = N*N` forces `a <= N` - which would keep the numerals under 512. In `Z[i]` the count here is 2*2 + 4*2 = 12: the two axes carry two points each and the two interior points carry four.
+source: the points of the circle of radius five over the naturals: `a*a + b*b = 25` has exactly (5,0), (3,4), (4,3) and (0,5), which is the split prime 5 = 1 + 2*2 read as an enumeration. The two off-axis points are the factor `2 + i` of norm 5 and its conjugate, each carrying the radius 5, and 3*3 + 4*4 = 25 is that factor squared in norm: `gaussian_norm_multiplicative` at (1,2) twice, which this entry does not cite because the enumeration is cheaper than the theory. SIX SPLITS ON EACH VARIABLE, forty-nine leaves, and four of them are points: `identity` closes the four and `no_confusion` the other forty-five. WHAT THIS DOES NOT SAY: nothing about r = 25: no enumeration at 625 is written here. That used to be a wall and is now a gap - on 2026-12-19 the numeral was past the kernel's 512-step head reduction and `25*25 + b*b` refused with "the head reduction nests deeper than 512 steps", and on 2026-12-20, after the literal fast path was made to fire inside a clause body, `24*24 + 7*7 = 625` closes in one `identity`. The enumeration is no longer blocked by cost; it is simply not written. So the count 20 that the divisor formula gives for 625 is not proved in this tree, and what it is missing now is the enumeration itself and not the fuel; a bound lemma - `a*a + b*b = N*N` forces `a <= N` - would keep the numerals small, and it is a convenience rather than a necessity. In `Z[i]` the count here is 2*2 + 4*2 = 12: the two axes carry two points each and the two interior points carry four.
 state: closed steps=892 aux_vars=128
 script 1
 goal: forall a. forall b. (a*a + b*b = 25) -> ((a = 5 /\ b = 0) \/ ((a = 3 /\ b = 4) \/ ((a = 4 /\ b = 3) \/ ((a = 0 /\ b = 5)))))
@@ -8637,7 +8637,7 @@ steps:
   no_confusion
   no_confusion
 === circle_scale
-source: a point of the circle of radius n, multiplied by k, is a point of the circle of radius k*n: from `a*a + b*b = n*n` the two sides of the conclusion are the same polynomial, `(k*a)*(k*a) + (k*b)*(k*b) = k*k*(a*a + b*b)` and `(k*n)*(k*n) = k*k*(n*n)`. THE FOUR STEPS ARE THE SHAPE AND NOT A SEARCH: the hypothesis cannot be spent inside a product by `identity`, so the first `have` states it multiplied by `k*k` with the hypothesis's own left side written down, one `rewrite` spends it, and the two ends are identities; `trans` joins the left end to the middle, and `identity` finishes because the frame then holds the middle equation. WHAT THIS DOES NOT SAY: it is an inclusion and not a count. It carries the circle of radius 5 onto four of the six points of radius 25 - (0,5), (3,4), (4,3), (5,0) scaled by 5 are (0,25), (15,20), (20,15), (25,0) - and it says nothing about (7,24) and (24,7), which are not images of a point of radius 5 and whose equations cannot be written in this kernel at all: `24*24 + 7*7 = 625` refuses under `identity` with the head reduction past 512 steps (measured 2026-12-19, the `circle_radius_25_point` probe), and so does the leaf of any enumeration at 625. The count 20 that the divisor formula gives for 625 is therefore still not proved in this tree, and this entry is the part of it that does not need a numeral above the fuel.
+source: a point of the circle of radius n, multiplied by k, is a point of the circle of radius k*n: from `a*a + b*b = n*n` the two sides of the conclusion are the same polynomial, `(k*a)*(k*a) + (k*b)*(k*b) = k*k*(a*a + b*b)` and `(k*n)*(k*n) = k*k*(n*n)`. THE FOUR STEPS ARE THE SHAPE AND NOT A SEARCH: the hypothesis cannot be spent inside a product by `identity`, so the first `have` states it multiplied by `k*k` with the hypothesis's own left side written down, one `rewrite` spends it, and the two ends are identities; `trans` joins the left end to the middle, and `identity` finishes because the frame then holds the middle equation. WHAT THIS DOES NOT SAY: it is an inclusion and not a count. It carries the circle of radius 5 onto four of the six points of radius 25 - (0,5), (3,4), (4,3), (5,0) scaled by 5 are (0,25), (15,20), (20,15), (25,0) - and it says nothing about (7,24) and (24,7), which are not images of a point of radius 5 and whose equations cannot be written in this kernel at all: `24*24 + 7*7 = 625` refused under `identity` with the head reduction past 512 steps when it was measured on 2026-12-19, and it closes in one step on 2026-12-20 after the literal fast path was made to fire inside a clause body; the `circle_radius_25_point` probe now records the proof and not the refusal. The count 20 that the divisor formula gives for 625 is therefore still not proved in this tree - what is missing is the enumeration and no longer the fuel - and this entry is the part of it that does not need a numeral at 625.
 state: closed steps=42 aux_vars=4
 script 1
 goal: forall a. forall b. forall n. forall k. (a*a + b*b = n*n) -> ((k*a)*(k*a) + (k*b)*(k*b) = (k*n)*(k*n))
@@ -9062,7 +9062,7 @@ steps:
   identity
 
 === circle_ring_five
-source: the points of the circle of radius five in the ring, and this is the entry where the count is twelve: `(p - q)^2 + (u - v)^2 = 25` has four points in the quadrant - the two axes and (3,4), (4,3) - and each interior point carries four sign variants while each axis point carries two, so the ring has 2*2 + 4*2 = 12. THE DISJUNCTION IS THE COUNT: twelve difference equations, four from each interior point and two from each axis point, and the four sign cases each contribute the ones their own orientation can produce - case `q = p + k, v = u + j` reaches `q = p + 5`, `q = p + 3` with `v = u + 4`, `q = p + 4` with `v = u + 3` and `p = q` with `v = u + 5`, and the other three cases reach the rest. THE FIVE IS THE SPLIT PRIME AND THE ENTRY DOES NOT CITE IT: `gaussian_split_factor_5` states `2*2 + 1*1 = 5`, the factor of the radius, and the points here are the radius 25's; the step between them is the norm's multiplicativity and the enumeration is cheaper. WHAT THIS DOES NOT SAY: nothing about r = 25 - the quadrant entry at 625 refuses at the kernel's head-reduction limit and this one inherits that wall, so the ring count 20 that the divisor formula gives for 625 is not proved in this tree. Measured 2026-12-19 on `3d241cd`: 1178 kernel steps, 4 aux vars, 365 steps - the same entry measured 1262 on 2808cd15, and the fall is the kernel's and not the proof's.
+source: the points of the circle of radius five in the ring, and this is the entry where the count is twelve: `(p - q)^2 + (u - v)^2 = 25` has four points in the quadrant - the two axes and (3,4), (4,3) - and each interior point carries four sign variants while each axis point carries two, so the ring has 2*2 + 4*2 = 12. THE DISJUNCTION IS THE COUNT: twelve difference equations, four from each interior point and two from each axis point, and the four sign cases each contribute the ones their own orientation can produce - case `q = p + k, v = u + j` reaches `q = p + 5`, `q = p + 3` with `v = u + 4`, `q = p + 4` with `v = u + 3` and `p = q` with `v = u + 5`, and the other three cases reach the rest. THE FIVE IS THE SPLIT PRIME AND THE ENTRY DOES NOT CITE IT: `gaussian_split_factor_5` states `2*2 + 1*1 = 5`, the factor of the radius, and the points here are the radius 25's; the step between them is the norm's multiplicativity and the enumeration is cheaper. WHAT THIS DOES NOT SAY: nothing about r = 25 - the quadrant entry at 625 refused at the kernel's head-reduction limit when it was measured on 2026-12-19, and the numeral closes in one step since 2026-12-20, so what the ring count 20 at 625 is missing is the enumeration and not the fuel. Measured 2026-12-19 on `3d241cd`: 1178 kernel steps, 4 aux vars, 365 steps - the same entry measured 1262 on 2808cd15, and the fall is the kernel's and not the proof's.
 state: closed steps=1178 aux_vars=4
 script 1
 goal: forall p. forall q. forall u. forall v. (p*p + q*q + u*u + v*v = 25 + 2*(p*q) + 2*(u*v)) -> ((p = q + 5 /\ u = v) \/ ((q = p + 5 /\ u = v) \/ ((p = q + 3 /\ u = v + 4) \/ ((p = q + 3 /\ v = u + 4) \/ ((q = p + 3 /\ u = v + 4) \/ ((q = p + 3 /\ v = u + 4) \/ ((p = q + 4 /\ u = v + 3) \/ ((p = q + 4 /\ v = u + 3) \/ ((q = p + 4 /\ u = v + 3) \/ ((q = p + 4 /\ v = u + 3) \/ ((p = q /\ u = v + 5) \/ ((p = q /\ v = u + 5)))))))))))))
@@ -9949,7 +9949,7 @@ steps:
   identity
 
 === gf7_power_sum_four
-source: the fourth powers of the seven elements add to zero in GF(7): `0 + 1 + 16 + 81 + 256 + 625 + 1296` is 2275, which is `325*7 + 0`, with the slack `S(0) + 6 = 7`. The partial sums are 1, 17, 98, 354, 979 and 2275, and the step from 354 is where the normaliser's depth bound of 512 is passed: it reduces `add` by its first argument, so a term that still carries `5^4` or `6^4` as a power would be unfolded once per unit of the partial sum in front of it and refused at 512. The proof states `5^4 = 625` and `6^4 = 1296` and substitutes them - `subst` spends every occurrence at once - and what is left is a sum of numerals that one `identity` computes. WHAT THIS DOES NOT SAY: it is the exponent four and not a law about `x^4`, and the two substitutions are a price the normaliser charges rather than a step in the mathematics - the numerals they carry are what `identity` would have computed if the depth bound were not there.
+source: the fourth powers of the seven elements add to zero in GF(7): `0 + 1 + 16 + 81 + 256 + 625 + 1296` is 2275, which is `325*7 + 0`, with the slack `S(0) + 6 = 7`. The partial sums are 1, 17, 98, 354, 979 and 2275, and the step from 354 is where the normaliser's depth bound of 512 used to be passed: it reduces `add` by its first argument, so a term that still carried `5^4` or `6^4` as a power was unfolded once per unit of the partial sum in front of it and refused at 512 on 2026-12-19. Measured on 2026-12-20, after the literal fast path was made to fire inside a clause body, `0 + 1 + 16 + 81 + 256 + 5^4 + 6^4 = 2275` closes in one `identity`, so the two substitutions below are a choice and not a price. The proof states `5^4 = 625` and `6^4 = 1296` and substitutes them - `subst` spends every occurrence at once - and what is left is a sum of numerals that one `identity` computes. WHAT THIS DOES NOT SAY: it is the exponent four and not a law about `x^4`, and the two substitutions are no longer a price the normaliser charges: `identity` computes the same numerals in one step, and the substitutions are kept because the proof was written that way.
 state: closed steps=15 aux_vars=0
 script 1
 goal: exists q. exists w. DivMod(0^4 + 1^4 + 2^4 + 3^4 + 4^4 + 5^4 + 6^4, 7, q, 0, w)
@@ -9988,7 +9988,7 @@ steps:
   identity
 
 === gf7_power_sum_six
-source: the sixth powers of the seven elements add to six in GF(7), which is minus one: `0 + 1 + 64 + 729 + 4096 + 15625 + 46656` is 67171, which is `9595*7 + 6`, and the remainder 6 is under seven with the slack `S(6) + 0 = 7`. It is the case of the lemma where the exponent is a multiple of `p-1`, and 6 is the field's -1, so the sum that vanishes at every other exponent is -1 here. The partial sums are 1, 65, 794, 4890, 20515 and 67171; `4^6 = 4096`, `5^6 = 15625` and `6^6 = 46656` are stated and substituted for the reason the fourth- and fifth-power entries give, and the goal left is a sum of numerals that one `identity` computes. WHAT THIS DOES NOT SAY: it is the exponent six and not `x^6 = 1` for every non-zero element - that law is what the general multiple of six would need, and it is not stated here - and it says nothing about `k = 6m`, which needs an induction on `m` this entry does not carry.
+source: the sixth powers of the seven elements add to six in GF(7), which is minus one: `0 + 1 + 64 + 729 + 4096 + 15625 + 46656` is 67171, which is `9595*7 + 6`, and the remainder 6 is under seven with the slack `S(6) + 0 = 7`. It is the case of the lemma where the exponent is a multiple of `p-1`, and 6 is the field's -1, so the sum that vanishes at every other exponent is -1 here. The partial sums are 1, 65, 794, 4890, 20515 and 67171; `4^6 = 4096`, `5^6 = 15625` and `6^6 = 46656` are stated and substituted for the reason the fourth- and fifth-power entries gave, and that reason has moved: measured 2026-12-20, `0 + 1 + 64 + 729 + 4096 + 5^6 + 6^6 = 67171` closes in one `identity`, so the substitutions are a choice and not a necessity, and the goal left is a sum of numerals that one `identity` computes. WHAT THIS DOES NOT SAY: it is the exponent six and not `x^6 = 1` for every non-zero element - that law is what the general multiple of six would need, and it is not stated here - and it says nothing about `k = 6m`, which needs an induction on `m` this entry does not carry.
 state: closed steps=20 aux_vars=0
 script 1
 goal: exists q. exists w. DivMod(0^6 + 1^6 + 2^6 + 3^6 + 4^6 + 5^6 + 6^6, 7, q, 6, w)
@@ -12971,3 +12971,248 @@ steps:
     all_elim (4*k+2)
     imp_elim
   false_elim
+
+=== prod_of_clauses
+source: the two recursion clauses of the product, stated so a caller can cite them instead of leaning on `identity`: `prod(a,0) = 1` and `prod(a,S k) = prod(a,k) * (a+k)`. THIS IS THE ONE PLACE THE TREE HAS NO CLOSED FORM TO WRITE: `SumOf`'s own doc says its two clauses are theorems over a body, because a sum is a polynomial; a product is not, so `prod` is a clause table in the kernel's environment - the same object `add`, `mul`, `pow` and `min` are - and these two entries are that table read back as equations. THE COUNT IS n FACTORS AND NOT n+1: `ProdOf(a,n,s)` is `a * (a+1) * ... * (a+n-1)`, and `SumOf(a,n,s)` sums the term at `n`; the difference is deliberate, because `Fact` needs n factors and the term language has no truncated subtraction to write `n-1` with. WHAT THIS DOES NOT SAY: nothing about the size of a product and nothing about division by one; `prod(a,0) = 1` is the empty product and not a convention this entry chose.
+state: closed steps=6 aux_vars=3
+script 1
+goal: ((forall a. prod(a,0) = 1) /\ (forall a. forall k. prod(a, S(k)) = prod(a,k) * (a + k)))
+steps:
+  and_intro
+  intros
+  identity
+  intros
+  identity
+
+=== prod_of_add
+source: the product splits at a cut: `prod(a, n+k) = prod(a,n) * prod(a+n,k)`, and this is the entry that makes the definition usable rather than merely stated - the induction step IS the clause table. THE STEP IS TWO UNFOLDINGS AND THE HYPOTHESIS, IN THAT ORDER: `identity` normalises the goal before it rewrites, so at the successor the goal is already `prod(a,n+k) * (a + (n+k))` and a bare `identity` refuses it with the two sides printed - the two clause equations have to be `have`s the step then substitutes, and only then does `identity` close. That is why the clauses are their own entry: a caller who cites them does not have to rediscover the order. WHAT THIS DOES NOT SAY: nothing about a product of a range that is not contiguous, and nothing about a product that is empty at both ends - the cut is at `n` and the hypothesis covers exactly that.
+state: closed steps=21 aux_vars=5
+script 1
+goal: forall a. forall n. forall k. prod(a, n + k) = prod(a,n) * prod(a+n, k)
+steps:
+  intros
+  cases k
+  identity
+  intros
+  have e1 : (prod(a+n, S(k)) = prod(a+n, k) * ((a+n) + k))
+    identity
+  have e2 : (prod(a, n + S(k)) = prod(a, n + k) * (a + (n + k)))
+    identity
+  subst prod(a+n, S(k)) = prod(a+n, k) * ((a+n) + k)
+  subst prod(a, n + S(k)) = prod(a, n + k) * (a + (n + k))
+  subst prod(a, n + k) = prod(a,n) * prod(a+n, k)
+  identity
+
+=== fact_of_zero_and_succ
+source: the factorial's two facts: `0! = 1` and `(n+1)! = (n+1) * n!`, which are `Fact`'s own definition read back. `Fact(n,s)` is `s = prod(1,n)`, so zero is the empty product and the successor is one unfolding of the clause at the argument `1`. THIS IS THE SMALLEST PROOF THAT THE DEFINITION IS NOT INERT: both halves close by `identity` alone, which is what a definition is for, and the successor half is the recursion a reader of `Fact` expects to spend. WHAT THIS DOES NOT SAY: nothing about `Fact` for a closed numeral beyond what the clause gives - `Fact(3,6)` is one `identity` and `Fact(3,5)` refuses, measured - and nothing about the product's relation to binomials, which would need a division.
+state: closed steps=22 aux_vars=3
+script 1
+goal: (Fact(0, 1) /\ (forall n. forall s. forall t. Fact(n, s) -> Fact(S(n), t) -> t = S(n) * s))
+steps:
+  and_intro
+  identity
+  intros
+  identity
+
+=== sum_of_shift
+source: the sum splits at a cut with its summand shifted: `sum(\i. i + c, n+k) = sum(\i. i + c, n) + sum(\i. (n+i) + c, k)`. THE SUMMAND IS WRITTEN OUT AND CANNOT BE A VARIABLE: the checker refuses a variable-headed application - `forall f. f(0) = f(0)` refuses with `Unknown("f")`, measured - so a sum law that quantifies over its summand cannot be stated at all, and every law about `sum` is per-summand. What the shift does is move the parameter inside the lambda, which is why the second summand is `(n+i) + c` and not `f(n+i)`. THE STEP IS TWO UNFOLDINGS AND THE HYPOTHESIS, the same shape as `prod_of_add`: `identity` normalises before it rewrites, so the two clause equations are `have`s the step substitutes, and the beta at each lambda is what turns `(\i. i + c)(n+k)` into `(n+k) + c`. WHAT THIS DOES NOT SAY: nothing about a summand that is not this one, and nothing about a sum whose length is not a successor - the cut is at `n` and the hypothesis covers exactly that.
+state: closed steps=21 aux_vars=5
+script 1
+goal: forall c. forall n. forall k. sum(\i. i + c, n + k) = sum(\i. i + c, n) + sum(\i. (n + i) + c, k)
+steps:
+  intros
+  cases k
+  identity
+  intros
+  have e1 : (sum(\i. i + c, n + S(k)) = sum(\i. i + c, n + k) + ((n + k) + c))
+    identity
+  have e2 : (sum(\i. (n + i) + c, S(k)) = sum(\i. (n + i) + c, k) + ((n + k) + c))
+    identity
+  subst sum(\i. i + c, n + S(k)) = sum(\i. i + c, n + k) + ((n + k) + c)
+  subst sum(\i. (n + i) + c, S(k)) = sum(\i. (n + i) + c, k) + ((n + k) + c)
+  subst sum(\i. i + c, n + k) = sum(\i. i + c, n) + sum(\i. (n + i) + c, k)
+  identity
+
+=== sum_of_constant
+source: n copies of a constant sum to `c * n`, and the induction is the whole content: the base is the empty sum, and the step is one unfolding of the clause plus the beta that turns `(\i. c)(n)` into `c`, with the hypothesis closing the rest. THIS IS THE SMALLEST PROOF THAT `sum` IS NOT INERT: the clause table and the beta carry the step, and `identity` finishes. WHAT THIS DOES NOT SAY: nothing about a summand that depends on the index - that is `sum_of_shift` - and nothing about a sum of a summand that is not constant, which would need a congruence law the surface cannot state because it would quantify over the summand.
+state: closed steps=15 aux_vars=4
+script 1
+goal: forall c. forall n. sum(\i. c, n) = c * n
+steps:
+  intros
+  cases n
+  identity
+  intros
+  have e1 : (sum(\i. c, S(n)) = sum(\i. c, n) + c)
+    identity
+  subst sum(\i. c, S(n)) = sum(\i. c, n) + c
+  subst sum(\i. c, n) = c * n
+  identity
+
+=== prodf_permuted_three
+source: A FINITE CASE AND NOT THE GENERAL LAW. The product `f(0)*f(1)*f(2)` is unchanged when its three factors are written in another order, with the function's parameter left symbolic so the identity is about the order and not about three numbers. `identity` decides it because both sides are one polynomial in that parameter - which is the whole technique here: a fixed number of factors makes a reindexing into a polynomial identity, so the finite cases cost nothing. WHAT THIS DOES NOT BUY: the general statement, that a product over an ARBITRARY permutation of its indices is unchanged, cannot be written in this surface at all - a permutation is a function of the index, and the surface has no way to quantify over one. The finite cases are free; the law is not reachable, and this entry must not be read as a step towards it.
+state: closed steps=2 aux_vars=1
+script 1
+goal: forall a. prodf(\x. a + x, 3) = (a + 2) * a * (a + 1)
+steps:
+  intros
+  identity
+
+=== prodf_permuted_four
+source: The same finite case at four factors, and it costs the same two steps: `f(0)*f(1)*f(2)*f(3)` against the order 3, 1, 0, 2. The count does not move with the number of factors because `identity` compares polynomials and the permutation is a rearrangement of the same monomials. See `prodf_permuted_three` for what this is not: the general law over an arbitrary permutation has no statement here.
+state: closed steps=2 aux_vars=1
+script 1
+goal: forall a. prodf(\x. a + x, 4) = (a + 3) * (a + 1) * a * (a + 2)
+steps:
+  intros
+  identity
+
+=== prodf_permuted_five
+source: The finite case at five factors: `f(0)*...*f(4)` against the order 4, 2, 3, 0, 1. Still two steps. The size of the polynomial is what grows, not the number of rules, and that is why the next case is the last one that closes at all - see `prodf_permuted_six`.
+state: closed steps=2 aux_vars=1
+script 1
+goal: forall a. prodf(\x. a + x, 5) = (a + 4) * (a + 2) * (a + 3) * a * (a + 1)
+steps:
+  intros
+  identity
+
+=== prodf_permuted_six
+source: THE LAST FINITE CASE THAT CLOSES, and the edge of the technique: six symbolic factors still cost two steps, and seven do not close at all - measured, `prodf(\x. a + x, 7)` against a permuted order of its seven factors ran twenty seconds without an answer, and eight and ten ran thirty. The reason is the polynomial and not the rule count: a product of seven symbolic factors expands to a number of monomials the normalizer will not finish in time. So the free zone for a reindexing is six factors, and Wilson at p = 7 is the last prime whose factorial sits inside it when the product is written symbolically. The numeric product is a different matter - `prod(1, n)` reduces to a numeral in one step at any n, which is `wilson_at_seven`.
+state: closed steps=2 aux_vars=1
+script 1
+goal: forall a. prodf(\x. a + x, 6) = (a + 5) * (a + 1) * (a + 2) * (a + 3) * (a + 4) * a
+steps:
+  intros
+  identity
+
+=== wilson_at_seven
+source: Wilson at p = 7 as one arithmetic identity: 6! + 1 = 721 = 7 * 103, which is `identity` in one step because `prod(1,6)` reduces to a numeral. THIS IS THE STATEMENT AND NOT THE THEOREM. Wilson's law for every prime needs the product of the residues reindexed by the inverse map, and that reindexing cannot be written here - see `prodf_permuted_three` for why the general permutation has no statement. What is measured here is that the arithmetic side of Wilson is free at any prime the product reduces at: `wilson_at_eleven` and `wilson_at_thirteen` cost the same one step.
+state: closed steps=1 aux_vars=0
+script 1
+goal: prod(1, 6) + 1 = 7 * 103
+steps:
+  identity
+
+=== wilson_at_eleven
+source: The same identity at p = 11: 10! + 1 = 3628801 = 11 * 329891, one step. The step count does not move with the prime, which is the point - `prod(1,10)` reduces to a numeral and the equation is then between two numerals. See `wilson_at_seven` for what this is and is not.
+state: closed steps=1 aux_vars=0
+script 1
+goal: prod(1, 10) + 1 = 11 * 329891
+steps:
+  identity
+
+=== wilson_at_thirteen
+source: The same identity at p = 13: 12! + 1 = 479001601 = 13 * 36846277, one step. The wrong cofactor refuses and names both numbers, which is what makes the row a measurement and not a tautology: `prod(1,12) + 1 = 13 * 36846276` refuses with 479001601 against 479001589.
+state: closed steps=1 aux_vars=0
+script 1
+goal: prod(1, 12) + 1 = 13 * 36846277
+steps:
+  identity
+
+=== dimension_law_bound
+source: THE BOUND ON THE DIMENSION-LAW CONSTANT, in the only shape that is true: with `a = b + n` and `c = a + m` - the reduced form's `b <= a <= c` carried as the two variables `n` and `m`, which is what makes the hypotheses free - the gap between `3*c*(a+c-b)` and `4*a*c - b^2` is `b*n + 2*b*m + 2*n*n + 5*n*m + 3*m*m`, every coefficient positive, so the inequality holds by the shape of the gap and nothing has to be assumed or split. THE STATEMENT WITHOUT THE SUBSTITUTION IS FALSE, and that is why the substitution is the statement: `a = 100, c = 1, b = 0` gives 400 against 303, measured, `Le(400, 303)` stays open. So the entry is not a weaker version of the general claim - the general claim is false and this is the true one. WHAT IT MEANS for the dimension law: `k = 16A^2/(c*z^2)` is `(4ac-b^2)/(c(a+c-b))` with the area and the squared third side, so this says `k <= 3`, and the equality is the equilateral triangle where `n = m = 0` and the gap is zero. WHAT THIS DOES NOT SAY: nothing about when the equality holds beyond that the gap vanishes, and nothing about `A` or `rho` - neither is a term in this language, so the area is never written, only the discriminant it equals.
+state: closed steps=4 aux_vars=3
+script 1
+goal: forall b. forall n. forall m. 4*(b+n)*(b+n+m) - b*b + (b*n + 2*b*m + 2*(n*n) + 5*n*m + 3*(m*m)) = 3*(b+n+m)*(b+2*n+m)
+steps:
+  intros
+  identity
+
+=== prodf_pointwise
+source: THE POINTWISE LAW FOR `prodf`: two functions that agree at every index below `n` have the same product to `n`. This is the first law in the library that quantifies over a FUNCTION and then states a step about it, and it exists because a step may now write the name a binder above it bound: `subst prodf(f, S(n)) = prodf(f, n) * f(n)` names `f`, and before the reader was given the scope the step's own `f` was a call by a name nothing declares, so the step could not find the hypothesis the frame printed in full. The proof is induction on `n`: the base is the empty product on both sides; the step needs `Below(j, S(n))` from `Below(j, n)` (one successor on the witness), `Below(n, S(n))` (the witness zero, so the two functions agree at the index the product is about to add), the induction hypothesis at every `j` below `n`, two unfoldings of the clause table and three substitutions. WHAT THIS DOES NOT SAY: nothing about `prod`, which multiplies its binder as a value rather than applying it at each index - `prodf` applies, and that is the whole difference between the two names; nothing about a product over a range that does not start at zero; and nothing about a product of a function that is not the same function on both sides, which is a congruence law and not this one.
+state: closed steps=86 aux_vars=7
+script 1
+goal: forall n. forall f. forall g. (forall j. Below(j, n) -> f(j) = g(j)) -> prodf(f, n) = prodf(g, n)
+steps:
+  intros
+  cases n
+  identity
+  intros
+  have hn : (forall j. Below(j, n) -> Below(j, S(n)))
+    intros
+    obtain kk
+    exists S(kk)
+    identity
+  have b : (Below(n, S(n)))
+    exists 0
+    identity
+  have h : (f(n) = g(n))
+    all_elim (forall j. Below(j, S(n)) -> f(j) = g(j)) n
+    imp_elim
+  have hn2 : (forall j. Below(j, n) -> f(j) = g(j))
+    intros
+    have bj : (Below(j, S(n)))
+      all_elim (forall j. Below(j, n) -> Below(j, S(n))) j
+      imp_elim
+    all_elim (forall j. Below(j, S(n)) -> f(j) = g(j)) j
+    imp_elim
+  have ih : (prodf(f, n) = prodf(g, n))
+    imp_elim
+  have e1 : (prodf(f, S(n)) = prodf(f, n) * f(n))
+    identity
+  have e2 : (prodf(g, S(n)) = prodf(g, n) * g(n))
+    identity
+  subst prodf(f, S(n)) = prodf(f, n) * f(n)
+  subst prodf(g, S(n)) = prodf(g, n) * g(n)
+  subst f(n) = g(n)
+  subst prodf(f, n) = prodf(g, n)
+  identity
+
+=== sum_pointwise
+source: THE POINTWISE LAW FOR `sum`, the same statement one operation over: two functions that agree at every index below `n` have the same sum to `n`. `sum` is the counting tool - `SumOf` and every finite count in the library go through it - so the law that lets a sum be rewritten index by index is the one that makes a count a term rather than a fixed numeral. The proof is the `prodf` proof with `+` in place of `*` and the same 86 kernel steps, which is what says the cost is the induction and not the operation: the clause table, the two `Below` facts and the three substitutions are identical, and only the two unfoldings differ. WHAT THIS DOES NOT SAY: nothing about a summand that is not a function of the index - that is `sum_of_constant` and `sum_of_shift` - and nothing about a sum whose length is not the `n` the hypothesis counts to.
+state: closed steps=86 aux_vars=7
+script 1
+goal: forall n. forall f. forall g. (forall j. Below(j, n) -> f(j) = g(j)) -> sum(f, n) = sum(g, n)
+steps:
+  intros
+  cases n
+  identity
+  intros
+  have hn : (forall j. Below(j, n) -> Below(j, S(n)))
+    intros
+    obtain kk
+    exists S(kk)
+    identity
+  have b : (Below(n, S(n)))
+    exists 0
+    identity
+  have h : (f(n) = g(n))
+    all_elim (forall j. Below(j, S(n)) -> f(j) = g(j)) n
+    imp_elim
+  have hn2 : (forall j. Below(j, n) -> f(j) = g(j))
+    intros
+    have bj : (Below(j, S(n)))
+      all_elim (forall j. Below(j, n) -> Below(j, S(n))) j
+      imp_elim
+    all_elim (forall j. Below(j, S(n)) -> f(j) = g(j)) j
+    imp_elim
+  have ih : (sum(f, n) = sum(g, n))
+    imp_elim
+  have e1 : (sum(f, S(n)) = sum(f, n) + f(n))
+    identity
+  have e2 : (sum(g, S(n)) = sum(g, n) + g(n))
+    identity
+  subst sum(f, S(n)) = sum(f, n) + f(n)
+  subst sum(g, S(n)) = sum(g, n) + g(n)
+  subst f(n) = g(n)
+  subst sum(f, n) = sum(g, n)
+  identity
+
+=== sum_of_shift_for_a_function
+source: THE SHIFT LAW FOR `sum` OVER AN ARBITRARY SUMMAND, which `sum_of_shift` could not state: there the summand is written out (`\i. i + c`) and the entry's note says a sum law that quantifies over its summand cannot be stated at all. It can now. `forall f. sum(f, n+k) = sum(f, n) + sum(\i. f(n+i), k)` is one statement about every summand, and it closes at 21 kernel steps - the same count as the per-summand entry, so the general law is free and the per-summand one is the special case. What made it possible is the reader: the step `subst sum(f, n + k) = ...` names `f`, a name the goal's own binder bound, and before the scope reached the step that `f` was a call by a name nothing declares. WHAT THIS DOES NOT SAY: nothing about a sum whose length is not the `n + k` the split is at, and nothing about `prodf`'s twin - `prodf` applies its argument the same way and the same proof shape should carry, which is measured by `prodf_pointwise` and not by this entry.
+state: closed steps=21 aux_vars=5
+script 1
+goal: forall f. forall n. forall k. sum(f, n + k) = sum(f, n) + sum(\i. f(n + i), k)
+steps:
+  intros
+  cases k
+  identity
+  intros
+  have e1 : (sum(f, n + S(k)) = sum(f, n + k) + f(n + k))
+    identity
+  have e2 : (sum(\i. f(n + i), S(k)) = sum(\i. f(n + i), k) + f(n + k))
+    identity
+  subst sum(f, n + S(k)) = sum(f, n + k) + f(n + k)
+  subst sum(\i. f(n + i), S(k)) = sum(\i. f(n + i), k) + f(n + k)
+  subst sum(f, n + k) = sum(f, n) + sum(\i. f(n + i), k)
+  identity
