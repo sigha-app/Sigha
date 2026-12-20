@@ -153,8 +153,20 @@ fn main() -> ExitCode {
                 // before a step is the trap `step N goal` was one layer up - a reader
                 // cannot tell a rule that fired from a display that did not move.
                 match &before {
+                    // A step that closed the goal and left the hypotheses alone used to
+                    // print only this line, and it reads as a no-op: a lane reported
+                    // `no_confusion` as silently doing nothing on the strength of it,
+                    // when the step had closed an arm of a `cases` and the next step was
+                    // standing in the other arm. The goal is part of the report and not
+                    // an extra flag: whether the step closed is what a reader is asking.
                     Some((_, _, prior)) if prior.as_slice() == hyps => {
-                        println!("step {number} leaves the frame unchanged");
+                        if closed {
+                            println!(
+                                "step {number} closes the goal and leaves the frame unchanged"
+                            );
+                        } else {
+                            println!("step {number} leaves the frame unchanged");
+                        }
                     }
                     _ => {
                         println!("frame after step {number}: {} hypothesis(es)", hyps.len());

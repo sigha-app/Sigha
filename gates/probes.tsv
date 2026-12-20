@@ -75,7 +75,7 @@ le_self_add_shortest	search	gates/laws-statements.tsv	depth=3,nodes=460,witness=
 refute_eight_is_nine	script	refute_eight_is_nine	3	closed		two numerals with different heads: `8 = 9` gives `False`, which `false_elim` could spend and nothing made
 refute_pow_zero_is_two	script	refute_pow_zero_is_two	3	closed		the same at a defined function: `2 ^ 0 = 2` is not two constructors until the step reduces both sides
 power_unique_at_an_exponent	script	power_unique_at_an_exponent	10	closed		the uniqueness of `2 ^ b` at a fixed exponent, from two hypotheses joined at a middle term the goal does not mention
-even_or_odd	script	even_or_odd	27	closed		every natural is even or odd, by `cases` on the primitive: the case principle is what the split needs and the strong rule cannot supply
+even_or_odd	script	even_or_odd	24	closed		every natural is even or odd, by `cases` on the primitive: the case principle is what the split needs and the strong rule cannot supply
 01_comm_add	script	01_comm_add	3	closed		the entry in the library, refused when it was run from there
 02_assoc_add	script	02_assoc_add	4	closed		the entry in the library, refused when it was run from there
 03_distrib	script	03_distrib	4	closed		the entry in the library, refused when it was run from there
@@ -480,10 +480,10 @@ gf2_add_inverse	script	gf2_add_inverse	56	closed		every element has an additive 
 gf2_mul_inverse	script	gf2_mul_inverse	66	closed		every non-zero element has a multiplicative inverse in the carrier
 gf2_negation	script	gf2_negation	11	closed		x + 1 is the negation: 0 + 1 = 1 and 1 + 1 = 0
 gf2_or_polynomial	script	gf2_or_polynomial	91	closed		x + y + x*y is 0, 1, 1, 1 at the four pairs, which is OR
-pow_ge_one	script	pow_ge_one	115	closed		a power of something at least one is at least one, by induction with carry in the zero branch
+pow_ge_one	script	pow_ge_one	109	closed		a power of something at least one is at least one, by induction with carry in the zero branch
 mul_mono	script	mul_mono	48	closed		multiplication monotone in both arguments at once, witness x*c + a*y + x*y
 pow_add	script	pow_add	57	closed		exponents add: b^(x+y) = b^x * b^y, by induction on x
-pow_ge_base	script	pow_ge_base	101	closed		a power of at least one at a positive exponent is at least the base, witness g*b
+pow_ge_base	script	pow_ge_base	98	closed		a power of at least one at a positive exponent is at least the base, witness g*b
 gf2_and_or_tables	script	gf2_and_or_tables	127	closed		AND is x*y and OR is x + y + x*y, four rows each
 gf7_carrier_exhausts	script	gf7_carrier_exhausts	127	closed		every element below seven is one of 0 to 6
 gf2_carrier_exhausts	script	gf2_carrier_exhausts	42	closed		every element below two is 0 or 1
