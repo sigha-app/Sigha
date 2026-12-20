@@ -1,4 +1,4 @@
-//! The twenty-four rules as data: what each one takes and what it produces.
+//! The twenty-five rules as data: what each one takes and what it produces.
 //!
 //! This is the shape table the search engine reads. A search that goes from a goal
 //! backwards needs to know which rules can produce a conclusion of the goal's shape, and
@@ -68,8 +68,8 @@ const fn streq(a: &str, b: &str) -> bool {
     true
 }
 
-/// The twenty-four, in the order the kernel's three lists name them.
-pub const ALL_NAMES: [&str; 24] = [
+/// The twenty-five, in the order the kernel's three lists name them.
+pub const ALL_NAMES: [&str; 25] = [
     "assume",
     "refl",
     "sym",
@@ -94,11 +94,12 @@ pub const ALL_NAMES: [&str; 24] = [
     "nat_no_confusion",
     "nat_lt_dec",
     "succ_congr",
+    "divmod",
 ];
 
 use Pat::*;
 
-pub const RULES: [RuleShape; 24] = [
+pub const RULES: [RuleShape; 25] = [
     // `assume p`: the proposition itself, and the frame records it as a hypothesis.
     RuleShape { name: "assume", premises: 0, conclusion: Prop("A"), extras: &["the proposition"] },
     // `refl a`: `a = a`.
@@ -128,6 +129,11 @@ pub const RULES: [RuleShape; 24] = [
     // `nat_lt_dec` spends nothing and decides a comparison.
     RuleShape { name: "nat_lt_dec", premises: 0, conclusion: Or("A", "B"), extras: &["the two terms"] },
     RuleShape { name: "succ_congr", premises: 1, conclusion: Eq("x", "y"), extras: &[] },
+    // `divmod a k` spends nothing and answers a conjunction: `a = q*k + r` and
+    // `r + 1 + w = k`, both sides numerals the rule computed. The row says the shape
+    // is a conjunction and not which conjuncts: a search that wants the equations
+    // reads them off the conclusion the kernel returns.
+    RuleShape { name: "divmod", premises: 0, conclusion: And("A", "B"), extras: &["the two terms"] },
 ];
 
 // THE CHECKS, ONE ROW AT A TIME, so the message names the row. A single assertion over
@@ -217,8 +223,8 @@ name_is_the_kernels!(23, ARITHMETIC, 0);
 
 // And the counts, so a rule added to the kernel without a row is a build failure too.
 const _: () = assert!(
-    crate::kernel::LOGIC.len() + crate::kernel::ARITHMETIC.len() + crate::kernel::NUMERAL.len() == 24,
-    "the kernel's three lists are not twenty-four rules, so the shape table's length is wrong"
+    crate::kernel::LOGIC.len() + crate::kernel::ARITHMETIC.len() + crate::kernel::NUMERAL.len() == 25,
+    "the kernel's three lists are not twenty-five rules, so the shape table's length is wrong"
 );
 const _: () = assert!(
     ALL_NAMES.len() == crate::kernel::LOGIC.len() + crate::kernel::ARITHMETIC.len() + crate::kernel::NUMERAL.len(),

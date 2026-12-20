@@ -39,7 +39,7 @@ use std::collections::BTreeMap;
 /// `NUMERAL` is empty because the numeral rule left with the library at
 /// `333e7b89`. It stays declared so a count of it is a counted zero rather than a
 /// sentence nobody recomputes.
-pub const ARITHMETIC: &[&str] = &["succ_congr"];
+pub const ARITHMETIC: &[&str] = &["succ_congr", "divmod"];
 
 pub const LOGIC: &[&str] = &[
     "assume",
@@ -2947,6 +2947,59 @@ pub fn nat_lt_dec(env: &Env, a: &Term, b: &Term) -> Result<Thm, Error> {
     );
     let concl = Prop::Or(Box::new(lt.clone()), Box::new(Prop::Imp(Box::new(lt), Box::new(Prop::False))));
     conclude_citation(env, "nat_lt_dec", concl)
+}
+
+/// `divmod(a, k)`: the quotient, the remainder and the gap, computed at two numerals.
+///
+/// The conclusion is `a = q*k + r /\\ r + 1 + w = k`, with the three numerals written
+/// out. `w` is the gap between the remainder and the divisor, which is the form the
+/// surface can use without a subtraction: `r + 1 + w = k` says `r < k` and says how
+/// much room is left, and it is the shape the library's own division entries carry.
+///
+/// THE RULE CHECKS ITS OWN ARITHMETIC BEFORE IT RETURNS. Both equations are computed
+/// from `a` and `k` and then checked against them, so a mistake in this function is a
+/// refusal and not a false theorem: the conclusion is a claim about numerals and the
+/// numbers in it are read back off the division that produced them.
+///
+/// The divisor is checked first. `k = 0` is a named refusal and not a panic: there is
+/// no quotient, and a rule that divided by zero would be a rule that answers a
+/// question with no answer.
+pub fn divmod(env: &Env, a: &Term, k: &Term) -> Result<Thm, Error> {
+    env.check_term(a)?;
+    env.check_term(k)?;
+    let (Term::Lit(a), Term::Lit(k)) = (a, k) else {
+        return Err(Error::Shape(
+            "divmod: both arguments have to be numerals, and one of them is not",
+        ));
+    };
+    if *k == 0 {
+        return Err(Error::Shape(
+            "divmod: the divisor is zero, and this kernel has no quotient by zero",
+        ));
+    }
+    let q = *a / *k;
+    let r = *a % *k;
+    let w = *k - r - 1;
+    let Some(product) = q.checked_mul(*k).and_then(|p| p.checked_add(r)) else {
+        return Err(Error::Shape("divmod: the quotient overflows u128"));
+    };
+    if product != *a {
+        return Err(Error::Shape("divmod: the quotient does not multiply back to the dividend"));
+    }
+    if r + 1 + w != *k {
+        return Err(Error::Shape("divmod: the remainder and the gap do not add up to the divisor"));
+    }
+    let concl = Prop::And(
+        Box::new(Prop::Eq(
+            Term::lit(*a),
+            Term::add(Term::mul(Term::lit(q), Term::lit(*k)), Term::lit(r)),
+        )),
+        Box::new(Prop::Eq(
+            Term::add(Term::add(Term::lit(r), Term::lit(1)), Term::lit(w)),
+            Term::lit(*k),
+        )),
+    );
+    conclude_citation(env, "divmod", concl)
 }
 
 pub fn nat_strong_ind(env: &Env, name: &str, p: &Prop, step: &Thm) -> Result<Thm, Error> {
