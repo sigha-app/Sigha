@@ -30,6 +30,108 @@ pub struct Def {
     pub body: Term,
 }
 
+/// The body with every binder that would capture a substituted name renamed.
+///
+/// The capture is real: `Le(k, k)` puts the argument `k` where the body
+/// `exists k. a + k = b` has its own binder, and substituting there would lose the
+/// free `k` and keep the bound one. Refusing was the first answer and it refused a
+/// true statement - `forall k. Le(k, k)` is the order at itself. Renaming the binder
+/// is what the term level already does for `Lam` (`kernel::subst_under_binder`), so
+/// the two substitutions now agree: neither changes the meaning of what it reads.
+fn avoid_capture_in_prop(p: &Prop, bind: &std::collections::BTreeMap<String, Term>) -> Prop {
+    fn go(p: &Prop, bind: &std::collections::BTreeMap<String, Term>) -> Prop {
+        match p {
+            Prop::All(x, b) | Prop::Exists(x, b) => {
+                let (name, body) = if captures(x, bind) {
+                    let fresh = fresh_name(x, b, bind);
+                    (fresh.clone(), rename_bound(b, x, &fresh))
+                } else {
+                    (x.clone(), (**b).clone())
+                };
+                let body = go(&body, bind);
+                match p {
+                    Prop::All(..) => Prop::All(name, Box::new(body)),
+                    _ => Prop::Exists(name, Box::new(body)),
+                }
+            }
+            Prop::Eq(a, b) => Prop::Eq(a.clone(), b.clone()),
+            Prop::Imp(a, b) => Prop::Imp(Box::new(go(a, bind)), Box::new(go(b, bind))),
+            Prop::And(a, b) => Prop::And(Box::new(go(a, bind)), Box::new(go(b, bind))),
+            Prop::Or(a, b) => Prop::Or(Box::new(go(a, bind)), Box::new(go(b, bind))),
+            Prop::False => Prop::False,
+            Prop::Call(n, args) => Prop::Call(n.clone(), args.clone()),
+        }
+    }
+    go(p, bind)
+}
+
+/// Whether substituting `bind` under the binder `name` would capture it.
+fn captures(name: &str, bind: &std::collections::BTreeMap<String, Term>) -> bool {
+    bind.contains_key(name) || bind.values().any(|t| crate::kernel::mentions(t, name))
+}
+
+/// A name nothing in the body, the binding, or the binder's own scope uses.
+///
+/// The apostrophe is the same one `avoid_capture` adds at the term level, so a
+/// reader who has seen `k'` in a reduction sees the same shape here.
+fn fresh_name(name: &str, body: &Prop, bind: &std::collections::BTreeMap<String, Term>) -> String {
+    let mut fresh = format!("{name}'");
+    while crate::kernel::mentions_prop(body, &fresh)
+        || bind.keys().any(|k| *k == fresh)
+        || bind.values().any(|t| crate::kernel::mentions(t, &fresh))
+    {
+        fresh.push('\'');
+    }
+    fresh
+}
+
+/// Every free occurrence of `from` in `p` renamed to `to`, stopping at a binder that
+/// shadows the name.
+fn rename_bound(p: &Prop, from: &str, to: &str) -> Prop {
+    match p {
+        Prop::All(x, b) if x == from => Prop::All(x.clone(), b.clone()),
+        Prop::Exists(x, b) if x == from => Prop::Exists(x.clone(), b.clone()),
+        Prop::All(x, b) => Prop::All(x.clone(), Box::new(rename_bound(b, from, to))),
+        Prop::Exists(x, b) => Prop::Exists(x.clone(), Box::new(rename_bound(b, from, to))),
+        Prop::Eq(a, b) => Prop::Eq(rename_term(a, from, to), rename_term(b, from, to)),
+        Prop::Imp(a, b) => Prop::Imp(
+            Box::new(rename_bound(a, from, to)),
+            Box::new(rename_bound(b, from, to)),
+        ),
+        Prop::And(a, b) => Prop::And(
+            Box::new(rename_bound(a, from, to)),
+            Box::new(rename_bound(b, from, to)),
+        ),
+        Prop::Or(a, b) => Prop::Or(
+            Box::new(rename_bound(a, from, to)),
+            Box::new(rename_bound(b, from, to)),
+        ),
+        Prop::False => Prop::False,
+        Prop::Call(n, args) => {
+            Prop::Call(n.clone(), args.iter().map(|a| rename_term(a, from, to)).collect())
+        }
+    }
+}
+
+fn rename_term(t: &Term, from: &str, to: &str) -> Term {
+    match t {
+        Term::Var(n) if n == from => Term::Var(to.to_string()),
+        Term::Var(_) | Term::Lit(_) | Term::Name(_) => t.clone(),
+        Term::Succ(a) => Term::Succ(Box::new(rename_term(a, from, to))),
+        Term::Neg(a) => Term::Neg(Box::new(rename_term(a, from, to))),
+        Term::Sub(a, b) => Term::Sub(
+            Box::new(rename_term(a, from, to)),
+            Box::new(rename_term(b, from, to)),
+        ),
+        Term::Lam(n, a) if &**n == from => Term::Lam(n.clone(), a.clone()),
+        Term::Lam(n, a) => Term::Lam(n.clone(), Box::new(rename_term(a, from, to))),
+        Term::App(f, args) => Term::App(
+            Box::new(rename_term(f, from, to)),
+            args.iter().map(|a| rename_term(a, from, to)).collect(),
+        ),
+    }
+}
+
 /// A definition whose body is a proposition.
 ///
 /// The table above holds terms, because a name that stands for a term is what an
@@ -201,7 +303,13 @@ impl Defs {
             .cloned()
             .zip(args.iter().cloned())
             .collect();
-        let body = crate::kernel::subst_prop(&def.body, &bind)
+        // A binder of the body that is also an argument's name is renamed, not
+        // refused: `Le(k, k)` is `exists k. k + k = b` with `k` going in for `b`, and
+        // the order is a definition, so the statement is true and the capture is the
+        // expansion's problem to avoid. `subst_term` already renames a `Lam` binder
+        // for the same reason; this is the proposition-level half of that rule.
+        let body = avoid_capture_in_prop(&def.body, &bind);
+        let body = crate::kernel::subst_prop(&body, &bind)
             .map_err(|_| format!("the body of `{}` could not be substituted", name))?;
         Ok(body)
     }
