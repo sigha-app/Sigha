@@ -215,3 +215,73 @@ pub fn to_f32_norm(img: &ImageU8, mean: [f32; 3], std: [f32; 3]) -> Vec<f32> {
     }
     out
 }
+
+#[cfg(test)]
+mod bounds {
+    //! Arithmetic bounds of the resampler.
+
+    use super::*;
+
+    // R11: the fixed-point accumulator holds `pixel * weight` summed over the
+    // taps, with the weights scaled by 2^22 and a pixel of at most 255, so it
+    // stays inside i32 only while sum|w| < 2^31 / (255 * 2^22) = 512/255 =
+    // 2.0078. That is what the `- 2` in PRECISION_BITS = 32 - 8 - 2 buys, and
+    // nothing in the code derives or checks it: normalising the kernel gives
+    // sum w = 1, not sum|w|. This sweep measures the largest sum|w| the filter
+    // actually produces over the reachable resize ratios.
+    #[test]
+    fn r11_bicubic_weight_abs_sum_stays_inside_the_spare_bits() {
+        let mut worst = 0.0f64;
+        let mut at = (0usize, 0usize);
+        let mut check = |in_size: usize, out_size: usize| {
+            let (bounds, weights, ksize) = precompute_weights(in_size, out_size);
+            for (xx, _) in bounds.iter().enumerate() {
+                let mut s = 0i64;
+                for i in 0..ksize {
+                    s += weights[xx * ksize + i].unsigned_abs() as i64;
+                }
+                let f = s as f64 / (1u64 << PRECISION_BITS) as f64;
+                if f > worst {
+                    worst = f;
+                    at = (in_size, out_size);
+                }
+            }
+        };
+        for i in 1..=128 {
+            for o in 1..=128 {
+                check(i, o);
+            }
+        }
+        // Large downscale factors need at least three output pixels: with one
+        // or two the kernel is truncated by the image edge and the negative
+        // lobes never enter the sum, so only an interior pixel measures the
+        // wide-support case.
+        for &(i, o) in &[
+            (4096, 1),
+            (1, 4096),
+            (3000, 7),
+            (8192, 28),
+            (1, 28),
+            (28, 1),
+            (255, 256),
+            (256, 255),
+            (4096, 3),
+            (3000, 3),
+            (2048, 3),
+            (2048, 5),
+            (1500, 7),
+            (8192, 7),
+            (1024, 9),
+            (560, 3),
+            (224, 3),
+            (112, 3),
+        ] {
+            check(i, o);
+        }
+        eprintln!("r11: max sum|w| = {worst:.6} at in_size {at:?}, limit 2.007843");
+        assert!(
+            worst < 512.0 / 255.0,
+            "sum|w| = {worst} at {at:?} does not fit the two spare bits"
+        );
+    }
+}

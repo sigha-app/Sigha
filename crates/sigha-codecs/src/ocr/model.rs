@@ -1559,3 +1559,25 @@ fn head_token_allowed(b: &[u8]) -> bool {
     }
     true
 }
+
+#[cfg(test)]
+mod bounds {
+    //! Arithmetic bounds of the decoder, one test per row of the bounds list.
+
+    use super::*;
+
+    // R8 (decoder side): same argument as the vision tower. Subtracting the max
+    // makes the largest exponent exactly 0, so the denominator is at least 1
+    // and no exponent overflows. `logsumexp` returns the max itself when one
+    // term dominates, in f64.
+    #[test]
+    fn r8_lm_softmax_and_logsumexp_subtract_the_max() {
+        let mut v = vec![1.0e38f32, 0.0, 0.0];
+        softmax_inplace(&mut v);
+        assert_eq!(v, vec![1.0, 0.0, 0.0]);
+
+        let l = logsumexp(&[1.0e38f32, 0.0]);
+        assert!(l.is_finite());
+        assert_eq!(l, 1.0e38f32 as f64);
+    }
+}

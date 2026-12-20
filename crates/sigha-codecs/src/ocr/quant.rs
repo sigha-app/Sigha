@@ -1167,3 +1167,52 @@ pub fn q6k_dequant_block(b: &[u8], out: &mut [f32; 256]) {
         }
     }
 }
+
+#[cfg(test)]
+mod bounds {
+    //! Arithmetic bounds of this module, one test per row of the bounds list.
+
+    use super::*;
+
+    // R2: 32 taps of at most 127 on both sides, so |s| <= 32 * 127 * 127 =
+    // 516,128, which is 4,160x inside i32 and 32.5x inside the 2^24 range where
+    // f32 still holds every integer.
+    #[test]
+    fn r2_q8_block_sum_stays_inside_i32_and_exact_f32() {
+        let blocks = [Q8Block { scale: crate::ocr::f16::f16_from_f32(1.0), qs: [127i8; Q8_BLOCK] }];
+        let mut xq = q4::XQ8::new();
+        xq.qs = vec![127i8; Q8_BLOCK];
+        xq.scales = vec![1.0];
+        xq.corr = vec![0.0];
+        let acc = q8_dot_xq8(&blocks, &xq);
+        assert_eq!(acc, 516_128.0);
+        assert!(
+            acc.abs() < 16_777_216.0,
+            "|s| = {} leaves the range where f32 holds every integer",
+            acc.abs()
+        );
+    }
+
+    // R5: the Q6_K unpack at quant.rs:1157-1160 takes four bits from ql and two
+    // from qh, so the code space is exactly 64 wide and lands on [-32, 31]. A
+    // six-bit field that lost a bit would collide two codes and shift the range
+    // silently. The block below sets the low nibble and the high pair to all
+    // ones (code 63, value +31) and to all zeros (code 0, value -32).
+    #[test]
+    fn r5_q6k_six_bit_unpack_covers_minus_32_to_31() {
+        let mut b = [0u8; 210];
+        b[208..210].copy_from_slice(&crate::ocr::f16::f16_from_f32(1.0).to_le_bytes());
+        for s in b.iter_mut().take(208).skip(192) {
+            *s = 1;
+        }
+        b[0] = 0xFF;
+        b[32] = 0x00;
+        b[128] = 0x33;
+        let mut out = [0.0f32; 256];
+        q6k_dequant_block(&b, &mut out);
+        assert_eq!(out[0], 31.0, "code 63 must decode as +31");
+        assert_eq!(out[32], -32.0, "code 0 must decode as -32");
+        assert_eq!(out[64], 31.0);
+        assert_eq!(out[96], -32.0);
+    }
+}
