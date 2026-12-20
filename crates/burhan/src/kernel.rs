@@ -540,6 +540,31 @@ impl Env {
                 ],
             },
         );
+        // `fact`: the factorial, a clause table like `min` and no rule.
+        //
+        // `fact(0)` is one and `fact(S k)` is `S(k) * fact(k)`, which is the
+        // recursion the surface cannot write itself: a product over a range
+        // (`prod`) multiplies a start and increments it, and a factorial is the
+        // product of the values, so without this table the statement `fact(4) = 24`
+        // has no spelling at all. The twenty-four rules stay twenty-four: this is a
+        // definition the reducer already knows how to unfold, exactly as `min` is.
+        env.fns.insert(
+            "fact".to_string(),
+            FnDef {
+                params: vec!["n".into()],
+                rec: 0,
+                clauses: vec![
+                    Clause { pats: vec![Pat::Zero], body: Term::lit(1) },
+                    Clause {
+                        pats: vec![Pat::Succ("k".into())],
+                        body: Term::mul(
+                            Term::succ(Term::var("k")),
+                            Term::call("fact", vec![Term::var("k")]),
+                        ),
+                    },
+                ],
+            },
+        );
         env.props.insert(
             "le".to_string(),
             PropDef {
