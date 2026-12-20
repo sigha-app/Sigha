@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 588 entries.
+# 589 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -4497,6 +4497,53 @@ steps:
     cite square_zero
     elim t
   have hphh_var : (i = 0)
+    cite square_zero
+    elim i
+  and_intro
+  assumption
+  assumption
+
+=== eisenstein_form_zero_mixed
+source: the norm's positive definiteness in the last of the four sign cases: the first coordinate a base MINUS a distance and the second a base PLUS one - `a1 + (i + t) = b1` and `a2 = b2 + i` - a zero norm forces both distances to zero. THE FOUR CASES ARE FOUR ENTRIES BECAUSE THE SURFACE HAS NO SUBTRACTION: `NormZ` is written over natural coordinates, so "one side is larger" is a witness and not a comparison, and `le_total` is what picks between the cases at a caller. THE FORM IS `3*i*i + 3*i*t + t*t`, the same as `eisenstein_form_zero_opp` and not the `i*i - i*t + t*t` of the same-sign case, because the two distances point in opposite directions. THE SHARED PART IS EMPTY HERE, AND THAT IS MEASURED: the positive side of `NormZ` is the negative side plus `3*i*i + 3*i*t + t*t` exactly, with no base variable left over, so the two `have`-and-`rewrite_in` pairs that remove the base in `eisenstein_form_zero` (167) are one pair here. The entry measures 186, the same as `eisenstein_form_zero_neg` and less than `_opp`'s 205 - what is left of the cost is the coefficient, since `square_zero` takes `i*i` and not `3*i*i`. WHAT THIS DOES NOT SAY: nothing about the other three sign cases, and nothing about a sign that is not known in advance - choosing is `le_total`'s job at the caller, in the order the four entries name.
+state: closed steps=186 aux_vars=4
+script 1
+goal: forall p. forall q. forall i. forall t. NormZ(p, p + (i + t), q + i, q, 0) -> (i = 0 /\ t = 0)
+steps:
+  intros
+  norm
+  have h1 : ((((p*p) + ((p + (i + t))*(p + (i + t)))) + (((q + i)*(q + i)) + (q*q))) + ((p*q) + ((p + (i + t))*(q + i))) = (((p*(p + (i + t))) + (p*(p + (i + t)))) + ((p*(q + i)) + ((p + (i + t))*q))) + (((q + i)*q) + ((q + i)*q)) + (3*i*i + 3*i*t + t*t))
+    identity
+  rewrite_in ((((p*p) + ((p + (i + t))*(p + (i + t)))) + (((q + i)*(q + i)) + (q*q))) + ((p*q) + ((p + (i + t))*(q + i))) = (((p*(p + (i + t))) + (p*(p + (i + t)))) + ((p*(q + i)) + ((p + (i + t))*q))) + (((q + i)*q) + ((q + i)*q)) + (3*i*i + 3*i*t + t*t))
+  have h2 : ((((p*(p + (i + t))) + (p*(p + (i + t)))) + ((p*(q + i)) + ((p + (i + t))*q))) + (((q + i)*q) + ((q + i)*q)) = (((p*(p + (i + t))) + (p*(p + (i + t)))) + ((p*(q + i)) + ((p + (i + t))*q))) + (((q + i)*q) + ((q + i)*q)) + 0)
+    identity
+  rewrite_in ((((p*(p + (i + t))) + (p*(p + (i + t)))) + ((p*(q + i)) + ((p + (i + t))*q))) + (((q + i)*q) + ((q + i)*q)) = (((p*(p + (i + t))) + (p*(p + (i + t)))) + ((p*(q + i)) + ((p + (i + t))*q))) + (((q + i)*q) + ((q + i)*q)) + 0)
+  have hN : (0 = (3*i*i + 3*i*t + t*t))
+    cite cancel_common_sum
+    elim (((p*(p + (i + t))) + (p*(p + (i + t)))) + ((p*(q + i)) + ((p + (i + t))*q))) + (((q + i)*q) + ((q + i)*q)) 0 (3*i*i + 3*i*t + t*t)
+  symmetry
+  norm
+  have hleft : (3*i*i + 3*i*t = 0)
+    cite sum_zero_left
+    elim (3*i*i + 3*i*t) (t*t)
+  have htail : (t*t = 0)
+    cite sum_zero_right
+    elim (3*i*i + 3*i*t) (t*t)
+  have ht : (t = 0)
+    cite square_zero
+    elim t
+  have hi3 : (3*i*i = 0)
+    cite sum_zero_left
+    elim (3*i*i) (3*i*t)
+  have h3 : (3*i*i = (i*i + i*i) + i*i)
+    identity
+  rewrite_in (3*i*i = (i*i + i*i) + i*i)
+  have hi2 : (i*i + i*i = 0)
+    cite sum_zero_left
+    elim (i*i + i*i) (i*i)
+  have hi1 : (i*i = 0)
+    cite sum_zero_left
+    elim (i*i) (i*i)
+  have hi : (i = 0)
     cite square_zero
     elim i
   and_intro
