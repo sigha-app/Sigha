@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 593 entries.
+# 597 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -1528,7 +1528,7 @@ steps:
   intros
   identity
 
-=== grassmann_antisymmetry
+=== grassmann_sum_swapped
 source: the two orientations cancel: the product's coordinate is x1*y2 - x2*y1 and the same product with the roles exchanged is x2*y1 - x1*y2, so their sum is the difference of the two sums and that difference is zero. The flip itself is not in this script - there is no unary minus in the surface - it is the sum-of-differences law applied to these two, and the grammar refuses a `-` inside a term, which is why (A - B) + (C - D) cannot be written, so antisymmetry is not statable here yet.
 state: closed steps=5 aux_vars=4
 script 1
@@ -14569,4 +14569,41 @@ steps:
   identity
   and_intro
   identity
+  identity
+=== eisenstein_lagrange_identity
+source: Lagrange's identity for the norm on Z[w]: the product of the two norms is the |D| multiple of the squared coordinate determinant plus the square of twice the bilinear form. THIS IS A ZEq AND NOT AN EQUATION OF NATURALS: `det = x1*y2 - x2*y1` is a difference, and a difference is not a term here, so the statement is carried as an equation between integers exactly as `det_2x2_multiplicative` and `plucker_2x4` carry theirs - both 9 steps and 8 aux vars, the same numbers this entry has, because all three are eight `intros` and one `identity`. THE CONVENTION IS THE MINUS BASIS: `w*w = -w-1` and `N(x,y) = x*x - x*y + y*y` at `x = a1p - a1m` and `y = a2p - a2m`; the plus basis is the same norm at the shift `p = x-y, q = y` (`normz_plus_basis`). IN THAT BASIS `2B` IS `2*x1*x2 + 2*y1*y2 - x1*y2 - x2*y1`, whose two negative terms are the off-diagonal `-1` of the Gram matrix `[[2,-1],[-1,2]]`; in the plus basis the same form is `2*p1*p2 + p1*q2 + q1*p2 + 2*q1*q2` and every coefficient is positive, which is the only reason the plus basis needs no ZEq for its norm and the minus basis does. THE 3 IS THE GRAM DETERMINANT `2*2 - 1*1 = 3 = |D|`, which is what `gram_det_three` states beside this identity. THE ADDITIVE FORM IS THIS ONE: both sides are written with the terms added, and the only difference left is the one inside `det`; there is no way to remove it, because a determinant is a difference and the kernel's own idiom for one is the ZEq. WHAT THIS DOES NOT SAY: nothing about the area of a triangle. `16*A*A = |D|*det*det` is this identity with `4*N(v)*N(w) - (2B)*(2B)` collected on one side, and `A` is not a term in this surface - the surface has no functions, so an area would have to be a relation and no consumer has asked for one. Nothing about the triangle inequality either: `4*N(v)*N(w) - (2B)*(2B) >= 0` is the non-negativity of the right side, which is a fact about the shape of the statement and not a line of this proof. THE TWO-DIMENSIONAL EUCLIDEAN SIBLING IS `lagrange_doubled_area` (5 steps, 4 aux vars), which states `4*(u.u)*(v.v) - (2*(u.v))*(2*(u.v)) = 4*det*det` - the same identity with `|D| = 4` in place of 3, because the tree's Euclidean coordinates are doubled; this entry is that row at the hexagonal lattice's own `|D| = 3` and is not a second proof of the same theorem.
+state: closed steps=9 aux_vars=8
+script 1
+goal: forall a1p. forall a1m. forall a2p. forall a2m. forall b1p. forall b1m. forall b2p. forall b2m. (4*((a1p*a1p + a1m*a1m + a2p*a2p + a2m*a2m + a1p*a2m + a1m*a2p) - (2*(a1p*a1m) + a1p*a2p + a1m*a2m + 2*(a2p*a2m)))*((b1p*b1p + b1m*b1m + b2p*b2p + b2m*b2m + b1p*b2m + b1m*b2p) - (2*(b1p*b1m) + b1p*b2p + b1m*b2m + 2*(b2p*b2m))) = 3*(((a1p - a1m)*(b2p - b2m) - (b1p - b1m)*(a2p - a2m))*((a1p - a1m)*(b2p - b2m) - (b1p - b1m)*(a2p - a2m))) + ((2*((a1p - a1m)*(b1p - b1m)) + 2*((a2p - a2m)*(b2p - b2m)) - (a1p - a1m)*(b2p - b2m) - (b1p - b1m)*(a2p - a2m)))*((2*((a1p - a1m)*(b1p - b1m)) + 2*((a2p - a2m)*(b2p - b2m)) - (a1p - a1m)*(b2p - b2m) - (b1p - b1m)*(a2p - a2m))))
+steps:
+  intros
+  identity
+
+=== gram_det_three
+source: the Gram matrix of Z[w] in the basis `{1, w}` has determinant `|D| = 3`, and the metric identity carries that same 3 - stated in one goal so a reader sees one number and not two coincidences. THE FIRST CONJUNCT IS THE DETERMINANT: `2B(1,1) = 2`, `2B(1,w) = -1`, `2B(w,w) = 2`, so the doubled Gram matrix is `[[2,-1],[-1,2]]` and `2*2 - 1*1 = 3`; the minus off the diagonal is the minus basis's own, and the plus basis's Gram is `[[2,1],[1,2]]` with the same determinant, which is why the determinant and not the entries is the invariant. THE SECOND CONJUNCT IS `eisenstein_lagrange_identity` WRITTEN OUT, repeated rather than cited: a citation costs a step and buys a name this entry does not need, and the goal has to carry the identity for the 3 to be visibly the same 3. THE TWO ARE ONE ENTRY BECAUSE THEY ARE ONE NUMBER: the 3 that multiplies `det*det` is the determinant of the matrix whose entries are the three values of `2B` at the three pairs of basis vectors, and a reader who sees only the identity has no way to tell whether the 3 was chosen or found. WHAT THIS DOES NOT SAY: it does not connect the 3 to the covering constant. `rho^2/lambda1^2 = 1/3` is `covering_square` (588 steps), a statement about a box `[0,N]^2` with an existential candidate and not about a pair of vectors, and the step between them - the covolume `sqrt(|D|)/2 = sqrt(3)/2` times the hexagonal covering constant `2/(3*sqrt(3))` equals `1/3` - is arithmetic outside the kernel and is not carried by these steps. A reader who wants the unification in one sentence has it here; a reader who wants it as a proof step will not find it, and there is no such step to find. `gram_det_equals_wedge_norm` (5 steps) states the Euclidean form of the same law, `(u.u)*(v.v) = (u.v)*(u.v) + det*det`, and `gram_det_equals_wedge_norm_three_d` (10 steps, 9 aux vars) its three-dimensional case; this entry is the hexagonal-lattice case, and what it adds is the 3 written as the Gram determinant rather than read off a table.
+state: closed steps=11 aux_vars=8
+script 1
+goal: forall a1p. forall a1m. forall a2p. forall a2m. forall b1p. forall b1m. forall b2p. forall b2m. ((2*2 - 1*1 = 3) /\ (4*((a1p*a1p + a1m*a1m + a2p*a2p + a2m*a2m + a1p*a2m + a1m*a2p) - (2*(a1p*a1m) + a1p*a2p + a1m*a2m + 2*(a2p*a2m)))*((b1p*b1p + b1m*b1m + b2p*b2p + b2m*b2m + b1p*b2m + b1m*b2p) - (2*(b1p*b1m) + b1p*b2p + b1m*b2m + 2*(b2p*b2m))) = 3*(((a1p - a1m)*(b2p - b2m) - (b1p - b1m)*(a2p - a2m))*((a1p - a1m)*(b2p - b2m) - (b1p - b1m)*(a2p - a2m))) + ((2*((a1p - a1m)*(b1p - b1m)) + 2*((a2p - a2m)*(b2p - b2m)) - (a1p - a1m)*(b2p - b2m) - (b1p - b1m)*(a2p - a2m)))*((2*((a1p - a1m)*(b1p - b1m)) + 2*((a2p - a2m)*(b2p - b2m)) - (a1p - a1m)*(b2p - b2m) - (b1p - b1m)*(a2p - a2m)))))
+steps:
+  intros
+  and_intro
+  identity
+  identity
+
+=== det_antisymmetry
+source: the determinant changes sign when the two vectors swap: `x1*y2 - x2*y1 = 0 - (x2*y1 - x1*y2)`. THIS IS THE ROW THE WEDGE'S SIGN COMES FROM, and the row `grassmann_sum_swapped` does not carry it: that entry states the two orders of the SUM are equal, which is commutativity, and it was named for a theorem it does not state. THE STATEMENT IS A ZEq and not an equation of naturals: the right side is `0` minus a difference, so the surface writes it with `0 -` in front rather than with a unary minus, and the kernel's `neg` does the work. MEASURED: five steps and four aux vars, which is four `intros` and one `identity` - the identity is the whole proof and there is no argument in it. WHAT THIS DOES NOT SAY: nothing about the area, and nothing about the wedge as an object; this is the determinant's sign, and the wedge is only the reading of it that a Grassmann argument wants.
+state: closed steps=5 aux_vars=4
+script 1
+goal: forall x1. forall y1. forall x2. forall y2. (x1*y2 - x2*y1) = 0 - (x2*y1 - x1*y2)
+steps:
+  intros
+  identity
+
+=== wedge_self_zero
+source: a vector wedged with itself is zero, read as the determinant of two equal vectors: `x1*y1 - y1*x1 = 0`. Three steps and two aux vars: two `intros` and one `identity`, and the content is that the two products are the same monomial in the other order, which is what makes the wedge alternating and not merely antisymmetric. WHAT THIS DOES NOT SAY: nothing about the general alternating law, which needs `det_antisymmetry` plus the multi-linearity this library does not have.
+state: closed steps=3 aux_vars=2
+script 1
+goal: forall x1. forall y1. (x1*y1 - y1*x1) = 0
+steps:
+  intros
   identity

@@ -37,6 +37,10 @@ const AREAS: &[(&str, &[&str])] = &[
         &["dual3_"],
     ),
     (
+        "Determinants and the wedge",
+        &["det_antisymmetry", "wedge_"],
+    ),
+    (
         "Real",
         &["real_", "seq_"],
     ),
