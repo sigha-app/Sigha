@@ -1335,10 +1335,21 @@ fn parse_sum_tail(c: &mut Cursor<'_>, left: Term) -> Result<Term, Diagnostic> {
 ///
 /// `None` means the text is not that shape and the cursor is back where it was:
 /// the caller then reads the `-` as a subtraction.
+///
+/// The shape is FOUR TERMS and not four sums. `-` binds like `+`, so `c - d + e`
+/// is `(c - d) + e` and not `c - (d + e)`: reading the fourth side with
+/// `parse_sum` swallowed the `+ e` into `d` and turned a true equation into
+/// `a + (d + e) = c + b`, which is a different one. That is how
+/// `a*(a - b) - b*(-b) = a*a - a*b + b*b` was refused while it is true, and the
+/// polynomial the refusal printed was the expansion of the equation the parser
+/// built rather than of the one that was written. The second side has the same
+/// hole from the other end - `a - b + c = d - e` is `(a - b) + c = d - e` - so it
+/// is read as a product too, and a `+` or `-` left over after the fourth side
+/// means the text is a sum and the caller's subtraction is the reading.
 fn parse_zeq_rest(c: &mut Cursor<'_>, left: &Term) -> Option<Term> {
     let save = (c.pos, c.line, c.column);
     let attempt = (|| -> Result<Term, Diagnostic> {
-        let second = parse_sum(c)?;
+        let second = parse_product(c)?;
         c.skip_space();
         if c.peek() != Some('=') {
             return Err(c.error("one difference is a subtraction, not this equality"));
@@ -1350,7 +1361,11 @@ fn parse_zeq_rest(c: &mut Cursor<'_>, left: &Term) -> Option<Term> {
             return Err(c.error("one difference is a subtraction, not this equality"));
         }
         c.advance();
-        let fourth = parse_sum(c)?;
+        let fourth = parse_product(c)?;
+        c.skip_space();
+        if c.peek() == Some('+') || (c.peek() == Some('-') && !c.text[c.pos..].starts_with("->")) {
+            return Err(c.error("one difference is a subtraction, not this equality"));
+        }
         Ok(Term::ZEq(
             Box::new(left.clone()),
             Box::new(second),
@@ -2012,6 +2027,30 @@ mod tests {
         assert!(parse_term_text(&deep(90)).is_ok(), "90 levels are read");
         let err = parse_term_text(&deep(120)).expect_err("120 levels are refused");
         assert!(err.to_string().contains("nests deeper than 100"), "{err}");
+    }
+
+    /// `a*(a - b) - b*(-b) = a*a - a*b + b*b` is not one four-term difference.
+    ///
+    /// `-` binds like `+`, so the right side is `(a*a - a*b) + b*b` and the left is a
+    /// product with a difference inside it. Read as `a - b = c - d` the whole goal
+    /// became `a + (d + e) = c + b`, a different equation, and `identity` refused a
+    /// true statement while printing the polynomial of the equation the parser had
+    /// built. The same text with the right side bracketed parses unambiguously, so
+    /// the two readings are compared term for term.
+    #[test]
+    fn a_sum_after_a_subtraction_is_not_swallowed_into_the_difference() {
+        let unbracketed =
+            parse_term_text("forall a. forall b. (a*(a - b) - b*(-b) = a*a - a*b + b*b)")
+                .expect("the goal parses");
+        let bracketed =
+            parse_term_text("forall a. forall b. (a*(a - b) - b*(-b) = (a*a - a*b) + b*b)")
+                .expect("the goal parses");
+        assert_eq!(unbracketed, bracketed);
+        assert_eq!(
+            parse_term_text("0 - 0 + 1 = 1 - 0").expect("the goal parses"),
+            parse_term_text("(0 - 0) + 1 = 1 - 0").expect("the goal parses"),
+            "the second side of a difference is a product too: `a - b + c` is `(a - b) + c`"
+        );
     }
 
     /// `rewrite left <a> = <b>` and `rewrite right <a> = <b>` are the same step with

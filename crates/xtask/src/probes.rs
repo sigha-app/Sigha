@@ -21,6 +21,12 @@
 //!   row existed nothing in this file measured the goal grammar: `exists x. a = x /\ b = x`
 //!   and `exists x. (a = x /\ b = x)` were two propositions, one with the name bound and
 //!   one with it free, and no row could see it.
+//! - `differ`: the same reading as `goal`, with the verdict the other way up: the two
+//!   statements must NOT read as the same proposition. Agreement alone is what a parser
+//!   that has stopped distinguishing anything also produces, so a table of agreeing rows
+//!   cannot see a grammar that swallows a `+ e` into the difference before it. `-` binds
+//!   like `+`, which is what keeps `c - d + e` and `c - (d + e)` apart, and this is the
+//!   only kind that goes red when they stop being apart.
 //! - `consumer`: a script carried in the row, run by `burhan-script`, which MUST close.
 //!   The row says the step count it closes at. It is the other half of a `script` row:
 //!   that one says an entry proves its own statement, and this one says a proof can cite
@@ -122,7 +128,7 @@ fn two_directions(root: &Path, rows: &[Row]) -> Result<(), String> {
 /// back.
 fn comparisons(rows: &[Row]) -> Result<(), String> {
     let by_name: BTreeMap<&str, &Row> = rows.iter().map(|r| (r.name.as_str(), r)).collect();
-    for row in rows.iter().filter(|r| r.kind == "term" || r.kind == "goal") {
+    for row in rows.iter().filter(|r| r.kind == "term" || r.kind == "goal" || r.kind == "differ") {
         if row.compare.trim().is_empty() {
             return Err(format!("{}: a `{}` row with no `compare`, and a comparison to nothing is not a check", row.name, row.kind));
         }
@@ -517,6 +523,28 @@ fn goal_row(row: &Row, other: &Row) -> Result<(), String> {
     Ok(())
 }
 
+/// `differ`: two statements that must not read as the same proposition.
+///
+/// `goal` asserts agreement, and agreement is also what a grammar that reads everything
+/// as one thing produces. This kind is the other direction: the pair is the two readings
+/// that `-` binding like `+` keeps apart, so a parser that stops distinguishing them goes
+/// red here and nowhere else.
+fn differ_row(row: &Row, other: &Row) -> Result<(), String> {
+    let read = |r: &Row| {
+        burhan::script::parse_goal(&r.file)
+            .map_err(|error| format!("{}: the statement does not read: {error:?}", r.name))
+    };
+    let mine = read(row)?;
+    let theirs = read(other)?;
+    if mine == theirs {
+        return Err(format!(
+            "{} and {}: read as the same proposition, and the two spellings are different ones\n  {:?}",
+            row.name, other.name, mine
+        ));
+    }
+    Ok(())
+}
+
 fn term_row(root: &Path, row: &Row, other: &Row) -> Result<(), String> {
     let mine = canonical_lines(&call(root, "./target/debug/burhan-calc", &["--simplify", &row.file])?.1);
     let theirs = canonical_lines(&call(root, "./target/debug/burhan-calc", &["--simplify", &other.file])?.1);
@@ -757,8 +785,9 @@ fn row_verdict(root: &Path, row: &Row, by_name: &BTreeMap<&str, &Row>) -> Option
         "consumer" => consumer_row(root, row),
         "term" => term_row(root, row, by_name[row.compare.as_str()]),
         "goal" => goal_row(row, by_name[row.compare.as_str()]),
+        "differ" => differ_row(row, by_name[row.compare.as_str()]),
         "search" => search_row(root, row, by_name.get(row.compare.as_str()).copied().unwrap_or(row)),
-        other => Err(format!("{}: `kind` is `{other}`, which is not `script`, `refused`, `consumer`, `term` or `goal`", row.name)),
+        other => Err(format!("{}: `kind` is `{other}`, which is not `script`, `refused`, `consumer`, `term`, `goal` or `differ`", row.name)),
     };
     verdict.err()
 }
@@ -831,12 +860,13 @@ pub fn run_check(root: &Path) -> i32 {
         eprintln!("probes: {failed} of {} rows do not match", rows.len());
         return 1;
     }
-    println!("probes: {} rows agree ({} script, {} refused, {} consumer, {} term, {} goal, {} search)", rows.len(),
+    println!("probes: {} rows agree ({} script, {} refused, {} consumer, {} term, {} goal, {} differ, {} search)", rows.len(),
         rows.iter().filter(|r| r.kind == "script").count(),
         rows.iter().filter(|r| r.kind == "refused").count(),
         rows.iter().filter(|r| r.kind == "consumer").count(),
         rows.iter().filter(|r| r.kind == "term").count(),
         rows.iter().filter(|r| r.kind == "goal").count(),
+        rows.iter().filter(|r| r.kind == "differ").count(),
         rows.iter().filter(|r| r.kind == "search").count());
     0
 }
