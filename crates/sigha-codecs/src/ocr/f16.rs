@@ -76,3 +76,38 @@ pub fn f16_from_f32(x: f32) -> u16 {
     }
     sign | ((e as u16) << 10) | m as u16
 }
+
+#[cfg(test)]
+mod bounds {
+    //! Arithmetic bounds of the f16 conversions, one test per row of the
+    //! bounds list.
+
+    use super::*;
+
+    // R6: the quantiser clamps the f16 scale at F16_MAX = 65504 (q4.rs:41), so a
+    // weight of any finite magnitude gets a finite scale. Without the `.min`
+    // the scale would be inf and every code in the block would decode to inf.
+    #[test]
+    fn r6_f16_scale_saturates_instead_of_overflowing() {
+        assert_eq!(f16_from_f32(1.0e30), 0x7C00, "past the f16 range must be inf");
+        let b = crate::ocr::q4::quantize(&[1.0e30f32; 32]);
+        assert_eq!(crate::ocr::q4::dequantize(&b)[0], 458_528.0, "7 * 65504");
+    }
+
+    // R7: f16_from_f32 flushes anything below 2^-25 to zero. That threshold is
+    // the f16 subnormal grid, not the `exp16 < -10` cut at f16.rs:49-51: the
+    // subnormal path already returns zero for every exp16 <= -10, so moving
+    // that cut changes nothing (measured: -10 to -14 leaves every test green),
+    // while moving the shift at f16.rs:56 by one does break this test. A weight
+    // block whose largest magnitude is under 7 * 2^-25 = 2.086e-7 gets a scale
+    // of 0 and decodes as all zeros with no warning.
+    #[test]
+    fn r7_f16_underflow_makes_a_block_silently_zero() {
+        assert_eq!(f16_from_f32(2f32.powi(-26)), 0);
+        assert_eq!(f16_from_f32(2f32.powi(-25)), 0);
+        assert_eq!(f16_to_f32(f16_from_f32(2f32.powi(-24))), 2f32.powi(-24));
+        let b = crate::ocr::q4::quantize(&[1.0e-8f32; 32]);
+        assert_eq!(b[0].scale, 0);
+        assert_eq!(crate::ocr::q4::dequantize(&b), vec![0.0f32; 32]);
+    }
+}

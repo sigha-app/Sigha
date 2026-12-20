@@ -880,3 +880,75 @@ pub fn matvec_pool(
         }
     });
 }
+
+#[cfg(test)]
+mod bounds {
+    //! The arithmetic bounds of this module, one test per row of the bounds
+    //! list. Each comment carries the inequality the test checks; each assert
+    //! is against a literal, so moving a constant or a mask breaks it.
+
+    use super::*;
+
+    // R3 (first, because its margin is the smallest and its failure is a
+    // plausible wrong number rather than a crash). `s as f32` at q4.rs:357 is
+    // exact only while |s| < 2^24 = 16,777,216. The worst block this quantiser
+    // can build is 32 stored nibbles of 15 (value +7) against 32 activations of
+    // -127: |s| = 32 * 15 * 127 = 60,960, a margin of 275x. The sum asserted
+    // below is not recomputed here: it is what the kernel returns with both
+    // scales at 1.0, so it is the number the kernel formed.
+    #[test]
+    fn r3_per_block_integer_sum_stays_exact_in_f32() {
+        let blocks = quantize(&[7.0f32; Q4_BLOCK]);
+        let mut xq = XQ8::new();
+        xq.qs = vec![-127i8; Q4_BLOCK];
+        xq.scales = vec![1.0];
+        xq.corr = vec![0.0];
+        let s = dot_q4xq8_scalar(&blocks, &xq);
+        assert_eq!(s, -60_960.0);
+        assert!(
+            s.abs() < 16_777_216.0,
+            "|s| = {} leaves the range where f32 holds every integer",
+            s.abs()
+        );
+    }
+
+    // R4: the packing `(q + 8) as u8 & 0x0F` at q4.rs:52-53 is exact while the
+    // code stays in [-8, 7], because q + 8 must fit four bits. The encoder
+    // never leaves [-7, 7]: its scale is amax/7 to f16 precision, so the largest
+    // value maps to 7.0 to within 0.05% and the clamp at q4.rs:46 never fires
+    // (measured: no input to `quantize` produces code 0). The field therefore
+    // has two codes of headroom on each side. What this test pins is the +8 bias
+    // and the 0x0F mask: a bias of 7 breaks it, and so does a mask of 0x1F.
+    #[test]
+    fn r4_nibble_packing_is_exact_while_the_clamp_holds() {
+        let hi = quantize(&[7.0f32; Q4_BLOCK]);
+        assert_eq!(hi[0].qs, [0xFFu8; 16], "+7 must pack as nibble 15 in every byte");
+        let lo = quantize(&[-7.0f32; Q4_BLOCK]);
+        assert_eq!(lo[0].qs, [0x11u8; 16], "-7 must pack as nibble 1 in every byte");
+        assert_eq!(dequantize(&hi), vec![7.0f32; Q4_BLOCK]);
+        assert_eq!(dequantize(&lo), vec![-7.0f32; Q4_BLOCK]);
+
+        let mut b = Q4Block::ZERO;
+        b.scale = crate::ocr::f16::f16_from_f32(1.0);
+        b.qs = [0x00u8; 16];
+        assert_eq!(dequantize(&[b])[0], -8.0, "nibble 0 must decode as -8");
+        b.qs = [0xFFu8; 16];
+        assert_eq!(dequantize(&[b])[0], 7.0, "nibble 15 must decode as +7");
+    }
+
+    // R1: 32 taps of at most 15 times at most 127 in magnitude, so |s| <=
+    // 60,960, and the +8 bias correction adds at most 8 * 32 * 127 = 32,512, so
+    // |s + corr| <= 93,472. Both are far inside i32 (2,147,483,647). The second
+    // case runs the real quantiser on a constant block, which pins the bias,
+    // the correction and the block size in one exact number:
+    // (32 * 15 * -127 + 8 * 32 * 127) / 127 = -224.
+    #[test]
+    fn r1_block_sum_and_bias_correction_stay_inside_i32() {
+        let blocks = quantize(&[7.0f32; Q4_BLOCK]);
+        let xq = quantize_x(&[-1.0f32; Q4_BLOCK]);
+        assert_eq!(xq.qs, vec![-127i8; Q4_BLOCK]);
+        assert_eq!(xq.corr, vec![32_512.0]);
+        let acc = dot_q4xq8_scalar(&blocks, &xq);
+        assert!((acc + 224.0).abs() < 1e-3, "acc = {acc}, want -224");
+    }
+}

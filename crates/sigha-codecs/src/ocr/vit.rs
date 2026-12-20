@@ -578,3 +578,68 @@ unsafe fn softmax_row_avx2(row: &mut [f32], scale: f32) { unsafe {
         i += 1;
     }
 }}
+
+#[cfg(test)]
+mod bounds {
+    //! Arithmetic bounds of the vision tower, one test per row of the bounds
+    //! list.
+
+    use super::*;
+    use crate::ocr::pool::Pool;
+
+    // R8: subtracting the row max makes the largest exponent exactly 0, so the
+    // sum is at least 1 and can never be zero, and no exponent can overflow. A
+    // row whose max is 1e38 is the adversarial case: without the subtraction
+    // exp(1e38) is inf and the whole row is NaN.
+    #[test]
+    fn r8_softmax_subtracts_the_max_before_exp() {
+        let mut row = vec![1.0e38f32, 0.0, 0.0];
+        softmax_row(&mut row, 1.0);
+        assert_eq!(row, vec![1.0, 0.0, 0.0]);
+        assert!(row.iter().all(|v| v.is_finite()));
+
+        let mut flat = vec![5.0f32; 4];
+        softmax_row(&mut flat, 1.0);
+        assert_eq!(flat, vec![0.25f32; 4]);
+
+        let mut mixed = vec![-3.0f32, 0.0, 3.0];
+        softmax_row(&mut mixed, 1.0);
+        let s: f32 = mixed.iter().sum();
+        assert!((s - 1.0).abs() < 1e-6, "sum = {s}");
+    }
+
+    // R9: the attention index arithmetic closes on D = HEADS * HD = 16 * 80 =
+    // 1280, and every output element is a convex combination of the value rows
+    // of its own head, so it must land inside that head's value range. If the
+    // head offset moved, or 16 * 80 stopped being 1280, the output would mix
+    // heads and leave the range.
+    #[test]
+    fn r9_attention_output_stays_inside_its_own_head() {
+        let n = 3usize;
+        let mut q = vec![0.0f32; n * D];
+        let mut k = vec![0.0f32; n * D];
+        let mut v = vec![0.0f32; n * D];
+        for i in 0..n * D {
+            q[i] = ((i % 7) as f32) - 3.0;
+            k[i] = ((i % 5) as f32) - 2.0;
+            v[i] = ((i % 11) as f32) - 5.0;
+        }
+        let pool = Pool::new(1);
+        let mut out = vec![0.0f32; n * D];
+        attention(&q, &k, &v, n, &mut out, &pool);
+        for hd in 0..HEADS {
+            for i in 0..n {
+                for j in 0..HD {
+                    let o = out[i * D + hd * HD + j];
+                    assert!(o.is_finite(), "head {hd} row {i} col {j} is not finite");
+                    let lo = (0..n).map(|t| v[t * D + hd * HD + j]).fold(f32::INFINITY, f32::min);
+                    let hi = (0..n).map(|t| v[t * D + hd * HD + j]).fold(f32::NEG_INFINITY, f32::max);
+                    assert!(
+                        o >= lo - 1e-4 && o <= hi + 1e-4,
+                        "head {hd} row {i} col {j}: {o} outside [{lo}, {hi}]"
+                    );
+                }
+            }
+        }
+    }
+}
