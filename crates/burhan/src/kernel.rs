@@ -2213,6 +2213,136 @@ fn show_poly(term: &Term, poly: Option<&[(i128, Vec<Term>)]>) -> String {
     }
 }
 
+/// The shape of a term's head: the function name and how many arguments it takes.
+///
+/// A variable or a literal has no head, and `(None, 0)` is its shape. Two terms with
+/// different heads cannot be the same term at any substitution, so this is the key
+/// the library search buckets by.
+fn head_shape(t: &Term) -> (Option<&str>, usize) {
+    match t {
+        Term::App(f, args) => (f.head(), args.len()),
+        _ => (None, 0),
+    }
+}
+
+/// The library's entry conclusions, parsed once for the whole run.
+///
+/// Building this per goal would put 584 script parses on every `identity` that
+/// failed, which is the whole cost of the search. It is built from the same
+/// `include_str!` the library is read from, so an entry added to the file is in the
+/// index without a second list to keep in step.
+fn library_goals() -> &'static Vec<(String, Prop)> {
+    static TABLE: std::sync::OnceLock<Vec<(String, Prop)>> = std::sync::OnceLock::new();
+    TABLE.get_or_init(|| {
+        let text = include_str!("../library.proofs");
+        let mut out = Vec::new();
+        for entry in text.split("=== ").skip(1) {
+            let Some(first) = entry.lines().next() else { continue };
+            let name = first.trim().to_string();
+            if name.is_empty() || name.contains(' ') {
+                continue;
+            }
+            // Only the goal line is parsed, in a script of one step: parsing the
+            // entry's whole body costs its steps again, and 584 of those measured
+            // as the whole cost of the search - eight seconds on `probes --check`
+            // for an index that reads one line per entry. A goal written over more
+            // than one line does not parse here and is left out of the index, which
+            // loses a closure and never a refusal.
+            let Some(goal_line) = entry.lines().find(|l| l.starts_with("goal: ")) else {
+                continue;
+            };
+            let one_step = format!("script 1\n{goal_line}\nsteps:\n  intros\n");
+            let Ok(script) = crate::script::parse_text(&one_step) else { continue };
+            let mut goal = script.goal;
+            while let Prop::All(_, body) = goal {
+                goal = *body;
+            }
+            out.push((name, goal));
+        }
+        out
+    })
+}
+
+/// Whether `concl`, with its own variables read as wildcards, can be `goal`.
+///
+/// A filter and not a decision: the citation below is what proves the citation, and
+/// this only keeps the search from running an entry's whole script to be told the
+/// statement does not match. A filter that is too strict loses a closure and is
+/// visible as a goal that used to close and does not; one that is too loose costs
+/// time and nothing else.
+fn matches_with_vars(
+    concl: &Term,
+    goal: &Term,
+    bind: &mut BTreeMap<String, Term>,
+) -> bool {
+    match (concl, goal) {
+        (Term::Var(n), g) => match bind.get(n) {
+            Some(t) => t == g,
+            None => {
+                bind.insert(n.clone(), g.clone());
+                true
+            }
+        },
+        (Term::Lit(x), Term::Lit(y)) => x == y,
+        (Term::Name(x), Term::Name(y)) => x == y,
+        (Term::Succ(x), Term::Succ(y)) | (Term::Neg(x), Term::Neg(y)) => {
+            matches_with_vars(x, y, bind)
+        }
+        (Term::Sub(a1, b1), Term::Sub(a2, b2)) => {
+            matches_with_vars(a1, a2, bind) && matches_with_vars(b1, b2, bind)
+        }
+        (Term::App(f1, a1), Term::App(f2, a2)) => {
+            f1.head() == f2.head()
+                && a1.len() == a2.len()
+                && a1
+                    .iter()
+                    .zip(a2.iter())
+                    .all(|(x, y)| matches_with_vars(x, y, bind))
+        }
+        _ => false,
+    }
+}
+
+/// Close the goal by an entry of the library, when one of them is this statement at
+/// some substitution.
+///
+/// `identity` is a rule with no premises, so it cannot cite an entry: a citation is
+/// its own step, and this is the tactic layer asking the library the question the
+/// rule cannot. The search is a lookup by head shape - the goal's two sides and an
+/// entry's two sides must have the same heads and the same arities - and the
+/// substitution is the citation's own (`cite` refuses a statement that does not
+/// match), so a wrong candidate costs one refusal. At most three candidates are
+/// tried: the shapes that repeat across hundreds of entries are the algebraic laws,
+/// and those are at the front of the file.
+fn cite_from_library(env: &Env, goal: &Prop, hyps: &[Prop]) -> Option<Thm> {
+    let Prop::Eq(a, b) = goal else { return None };
+    let want = (head_shape(a), head_shape(b));
+    if want.0 .0.is_none() && want.1 .0.is_none() {
+        return None;
+    }
+    let mut tried = 0usize;
+    for (name, concl) in library_goals() {
+        let Prop::Eq(ca, cb) = concl else { continue };
+        if (head_shape(ca), head_shape(cb)) != want {
+            continue;
+        }
+        let mut bind = BTreeMap::new();
+        if !(matches_with_vars(ca, a, &mut bind) && matches_with_vars(cb, b, &mut bind)) {
+            continue;
+        }
+        tried += 1;
+        if tried > 3 {
+            break;
+        }
+        let Some(text) = crate::library::script(name) else { continue };
+        let Ok(cited) = run_script(env, &text) else { continue };
+        if let Ok(t) = cite(env, &cited, goal, hyps, name) {
+            return Some(t);
+        }
+    }
+    None
+}
+
 /// `|- a = b` when the two sides are one polynomial in the environment's `add`
 /// and `mul`.
 ///
@@ -5647,7 +5777,14 @@ fn after_the_close(
                     Ok(t) => t,
                     Err(e) => match close_by_frame(env, &hyps, &goal) {
                         Some(t) => t,
-                        None => return Err(format!("step {number}: {e:?}")),
+                        // The library last, and only after the two cheap answers
+                        // refused: a citation runs an entry's whole script, so it
+                        // is paid for by the goals that need it and not by every
+                        // goal that `identity` closes.
+                        None => match cite_from_library(env, &goal, &hyps) {
+                            Some(t) => t,
+                            None => return Err(format!("step {number}: {e:?}")),
+                        },
                     },
                 });
             }
