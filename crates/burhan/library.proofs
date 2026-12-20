@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 582 entries.
+# 583 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -14263,3 +14263,44 @@ steps:
       all_elim 1
       elim
     no_confusion
+
+=== euclid_prime_is_odd
+source: A PRIME ABOVE TWO IS ODD, and the statement is the correction of the one that would have been false: `Le(2, p)` includes `p = 2`, which is prime and even, so the hypothesis is `Le(3, p)` - `Le(S(S(1)), p)` in this surface's numerals. THE ODDNESS IS AN EXISTENTIAL AND NOT A PREDICATE: `p = 1 + 2*k`, because the surface has no parity function and no `mod`; the same spelling `even_or_odd` uses. THE PROOF IS THE SPLIT `even_or_odd` GIVES: at the even branch `p = k + k` the divisor `2` divides `p`, and `PrimeNat`'s own `forall d` at `d = 2` says every divisor is `1` or `p` - `2 = 1` is `no_confusion` and `2 = p` contradicts `Le(3, p)` because the gap `j` from the `Le` turns it into `3 + j = 2`, so both branches are `False` and `false_elim` pays the goal; at the odd branch `p = S(k + k)` is `1 + 2*k` and the witness is that same `k`. THE `Le` WITNESS IS OBTAINED BEFORE THE SPLIT and that is not cosmetic: `obtain` reads the newest hypothesis, and after `cite even_or_odd` the newest is the disjunction, so the gap has to be taken first or the branch cannot be closed. THE `have` AROUND THE PRIME ARROW IS ALSO FORCED: `all_elim 2` instantiates the newest `forall`, which after the citation is `even_or_odd`'s, so the prime's own instantiation happens before the citation and the arrow is kept in the frame under a name. MEASURED: 101 kernel steps and 1 aux var. WHAT THIS DOES NOT SAY: it says nothing about `p = 2` itself, which is the counterexample that forced the `Le(3, p)` hypothesis, and nothing about a density bound - `pi(x) <= x/2 + 1` is not statable here, because the surface has no counting function, so this entry is the injection form of that bound and not the bound.
+state: closed steps=101 aux_vars=1
+script 1
+goal: forall p. PrimeNat(p) -> Le(S(S(1)), p) -> exists k. p = S(0) + 2*k
+steps:
+intros
+obtain j
+all_elim 2
+and_right
+have harrow : ((exists q. 2*q = p) -> ((2 = 1) \/ (2 = p)))
+  assumption
+cite even_or_odd
+all_elim p
+have h : ((exists k. p = k + k) \/ (exists k. p = S(k + k)))
+  assumption
+cases
+obtain k0
+have hd : (exists q. 2*q = p)
+  exists k0
+  identity
+have h2 : ((2 = 1) \/ (2 = p))
+  imp_elim ((exists q. 2*q = p) -> ((2 = 1) \/ (2 = p)))
+or_elim
+have hf1 : False
+  no_confusion
+false_elim
+have hle : (S(S(1)) + j = p)
+  assumption
+have hps : (p = 2)
+  symmetry (2 = p)
+  assumption
+have hle2 : (S(S(1)) + j = 2)
+  trans
+have hf2 : False
+  no_confusion
+false_elim
+obtain k1
+exists k1
+identity
