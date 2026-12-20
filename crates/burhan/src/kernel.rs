@@ -2989,14 +2989,26 @@ pub fn divmod(env: &Env, a: &Term, k: &Term) -> Result<Thm, Error> {
     if r + 1 + w != *k {
         return Err(Error::Shape("divmod: the remainder and the gap do not add up to the divisor"));
     }
-    let concl = Prop::And(
+    // The conclusion is the existential the library's own division entries carry,
+    // with the three witnesses written in: `exists q. exists r. exists w.
+    // (a = q*k + r /\ r + 1 + w = k)`. A caller `obtain`s the witnesses and works
+    // with them; a conclusion of two equations with the numerals baked in would make
+    // the rule readable and unusable.
+    let body = Prop::And(
         Box::new(Prop::Eq(
             Term::lit(*a),
-            Term::add(Term::mul(Term::lit(q), Term::lit(*k)), Term::lit(r)),
+            Term::add(Term::mul(Term::var("q"), Term::lit(*k)), Term::var("r")),
         )),
         Box::new(Prop::Eq(
-            Term::add(Term::add(Term::lit(r), Term::lit(1)), Term::lit(w)),
+            Term::add(Term::add(Term::var("r"), Term::lit(1)), Term::var("w")),
             Term::lit(*k),
+        )),
+    );
+    let concl = Prop::Exists(
+        "q".to_string(),
+        Box::new(Prop::Exists(
+            "r".to_string(),
+            Box::new(Prop::Exists("w".to_string(), Box::new(body))),
         )),
     );
     conclude_citation(env, "divmod", concl)
