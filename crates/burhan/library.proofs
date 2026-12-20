@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 594 entries.
+# 595 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -4652,6 +4652,425 @@ steps:
   all_elim i
   all_elim t
   imp_elim
+
+=== eisenstein_norm_zero
+source: the norm is positive definite at EVERY signed pair: `NormZ(u1p, u1m, u2p, u2m, 0)` forces `u1p = u1m` and `u2p = u2m`, with no hypothesis about which coordinate is the larger one. THIS IS THE ENTRY THE FOUR `form_zero` SIBLINGS AND THEIR FOUR MIRRORS EXIST FOR: each of them decides one sign case with the larger distance on a named side, and a caller that does not know the signs or the order cannot cite any of them - which is exactly the situation of a gcd, where the two coordinates of a cofactor are arbitrary. THE PROOF IS EIGHT BRANCHES AND NO NEW IDEA: `le_total` on each coordinate pair gives the four sign cases, `le_total` on the two distances gives the order inside each, and the branch then rebuilds the cited entry's premise at its own spelling - `have` with the gap spelling bridged to the frame's by `identity`, `norm`, two `subst`s - and spends it. EVERY BRANCH COSTS 251 STEPS AND THE CITATION IS 5 OF THEM - `cite` and four `all_elim`s - so the eight are not eight proofs: without the cited entries a branch would have to derive `i = 0 /\ t = 0` from the norm itself, which is 167 steps at the cheapest spelling this library carries, and the four mirror spellings have no cheaper proof either, so the version that cites nothing is at least 3319 steps. THE OTHER 246 ARE THE BRANCH'S OWN WORK: three `have`s rebuilding the premise at the branch's spelling (`identity` then `trans` for the gap coordinate, `norm` and two `subst`s for the norm), the `imp_elim` that spends it, and the two chains that turn `i = 0` and `t = 0` into `u1p = u1m` and `u2p = u2m`. THE FAN-OUT'S OVERHEAD IS 15 STEPS: the entry is 2023 = 8*249 + 17 + 14, the setup being 17 steps paid once where eight standalone scripts pay 16, and the eight bodies drifting up 14 in total against the standalone 249. WHAT THIS DOES NOT SAY: it does not order the two distances for a caller, and it says nothing about `n` other than zero - the same eight branches at a nonzero `n` would need the norm's own arithmetic.
+state: closed steps=2023 aux_vars=4
+script 1
+goal: forall u1p. forall u1m. forall u2p. forall u2m. NormZ(u1p, u1m, u2p, u2m, 0) -> (u1p = u1m /\ u2p = u2m)
+steps:
+  intros
+  norm
+  cite le_total
+  all_elim u1m
+  all_elim u1p
+  or_elim
+  obtain i
+    cite le_total
+    all_elim u2m
+    all_elim u2p
+    or_elim
+    obtain j
+      cite le_total
+      all_elim j
+      all_elim i
+      or_elim
+      obtain t
+  have hq : (u1m + (j + t) = u1p)
+    have hqa : (u1m + (j + t) = u1m + i)
+      identity
+    have hqb : (u1m + i = u1p)
+      assumption
+    trans
+  have hr : (u2m + j = u2p)
+    assumption
+  have hP : NormZ(u1m + (j + t), u1m, u2m + j, u2m, 0)
+    norm
+    subst (u1m + (j + t)) = u1p
+    subst (u2m + j) = u2p
+    assumption
+  cite eisenstein_form_zero
+  all_elim u1m
+  all_elim u2m
+  all_elim j
+  all_elim t
+  have hj : (j = 0 /\ t = 0)
+    imp_elim
+  have hz1 : (j = 0)
+    and_left
+    assumption
+  have hz2 : (t = 0)
+    and_right
+    assumption
+  have hu0 : (u1p = u1m)
+    have h1 : (u1p = u1m + (j + t))
+      symmetry
+      assumption
+    have h2 : (u1m + (j + t) = u1m)
+      rewrite j = 0
+      rewrite t = 0
+      identity
+    trans
+  have hu1 : (u2p = u2m)
+    have h1 : (u2p = u2m + j)
+      symmetry
+      assumption
+    have h2 : (u2m + j = u2m)
+      rewrite j = 0
+      identity
+    trans
+  and_intro
+  assumption
+  assumption
+      obtain t
+  have hq : (u2m + (i + t) = u2p)
+    have hqa : (u2m + (i + t) = u2m + j)
+      identity
+    have hqb : (u2m + j = u2p)
+      assumption
+    trans
+  have hr : (u1m + i = u1p)
+    assumption
+  have hP : NormZ(u1m + i, u1m, u2m + (i + t), u2m, 0)
+    norm
+    subst (u2m + (i + t)) = u2p
+    subst (u1m + i) = u1p
+    assumption
+  cite eisenstein_form_zero_mirror
+  all_elim u1m
+  all_elim u2m
+  all_elim i
+  all_elim t
+  have hj : (i = 0 /\ t = 0)
+    imp_elim
+  have hz1 : (i = 0)
+    and_left
+    assumption
+  have hz2 : (t = 0)
+    and_right
+    assumption
+  have hu0 : (u2p = u2m)
+    have h1 : (u2p = u2m + (i + t))
+      symmetry
+      assumption
+    have h2 : (u2m + (i + t) = u2m)
+      rewrite i = 0
+      rewrite t = 0
+      identity
+    trans
+  have hu1 : (u1p = u1m)
+    have h1 : (u1p = u1m + i)
+      symmetry
+      assumption
+    have h2 : (u1m + i = u1m)
+      rewrite i = 0
+      identity
+    trans
+  and_intro
+  assumption
+  assumption
+    obtain j
+      cite le_total
+      all_elim j
+      all_elim i
+      or_elim
+      obtain t
+  have hq : (u1m + (j + t) = u1p)
+    have hqa : (u1m + (j + t) = u1m + i)
+      identity
+    have hqb : (u1m + i = u1p)
+      assumption
+    trans
+  have hr : (u2p + j = u2m)
+    assumption
+  have hP : NormZ(u1m + (j + t), u1m, u2p, u2p + j, 0)
+    norm
+    subst (u1m + (j + t)) = u1p
+    subst (u2p + j) = u2m
+    assumption
+  cite eisenstein_form_zero_opp
+  all_elim u1m
+  all_elim u2p
+  all_elim j
+  all_elim t
+  have hj : (j = 0 /\ t = 0)
+    imp_elim
+  have hz1 : (j = 0)
+    and_left
+    assumption
+  have hz2 : (t = 0)
+    and_right
+    assumption
+  have hu0 : (u1p = u1m)
+    have h1 : (u1p = u1m + (j + t))
+      symmetry
+      assumption
+    have h2 : (u1m + (j + t) = u1m)
+      rewrite j = 0
+      rewrite t = 0
+      identity
+    trans
+  have hu1 : (u2p = u2m)
+    have h1 : (u2m = u2p + j)
+      symmetry
+      assumption
+    have h2 : (u2p + j = u2p)
+      rewrite j = 0
+      identity
+    trans
+  and_intro
+  assumption
+  assumption
+      obtain t
+  have hq : (u2p + (i + t) = u2m)
+    have hqa : (u2p + (i + t) = u2p + j)
+      identity
+    have hqb : (u2p + j = u2m)
+      assumption
+    trans
+  have hr : (u1m + i = u1p)
+    assumption
+  have hP : NormZ(u1m + i, u1m, u2p, u2p + (i + t), 0)
+    norm
+    subst (u2p + (i + t)) = u2m
+    subst (u1m + i) = u1p
+    assumption
+  cite eisenstein_form_zero_opp_mirror
+  all_elim u1m
+  all_elim u2p
+  all_elim i
+  all_elim t
+  have hj : (i = 0 /\ t = 0)
+    imp_elim
+  have hz1 : (i = 0)
+    and_left
+    assumption
+  have hz2 : (t = 0)
+    and_right
+    assumption
+  have hu0 : (u2p = u2m)
+    have h1 : (u2m = u2p + (i + t))
+      symmetry
+      assumption
+    have h2 : (u2p + (i + t) = u2p)
+      rewrite i = 0
+      rewrite t = 0
+      identity
+    trans
+  have hu1 : (u1p = u1m)
+    have h1 : (u1p = u1m + i)
+      symmetry
+      assumption
+    have h2 : (u1m + i = u1m)
+      rewrite i = 0
+      identity
+    trans
+  and_intro
+  assumption
+  assumption
+  obtain i
+    cite le_total
+    all_elim u2m
+    all_elim u2p
+    or_elim
+    obtain j
+      cite le_total
+      all_elim j
+      all_elim i
+      or_elim
+      obtain t
+  have hq : (u1p + (j + t) = u1m)
+    have hqa : (u1p + (j + t) = u1p + i)
+      identity
+    have hqb : (u1p + i = u1m)
+      assumption
+    trans
+  have hr : (u2m + j = u2p)
+    assumption
+  have hP : NormZ(u1p, u1p + (j + t), u2m + j, u2m, 0)
+    norm
+    subst (u1p + (j + t)) = u1m
+    subst (u2m + j) = u2p
+    assumption
+  cite eisenstein_form_zero_mixed
+  all_elim u1p
+  all_elim u2m
+  all_elim j
+  all_elim t
+  have hj : (j = 0 /\ t = 0)
+    imp_elim
+  have hz1 : (j = 0)
+    and_left
+    assumption
+  have hz2 : (t = 0)
+    and_right
+    assumption
+  have hu0 : (u1p = u1m)
+    have h1 : (u1m = u1p + (j + t))
+      symmetry
+      assumption
+    have h2 : (u1p + (j + t) = u1p)
+      rewrite j = 0
+      rewrite t = 0
+      identity
+    trans
+  have hu1 : (u2p = u2m)
+    have h1 : (u2p = u2m + j)
+      symmetry
+      assumption
+    have h2 : (u2m + j = u2m)
+      rewrite j = 0
+      identity
+    trans
+  and_intro
+  assumption
+  assumption
+      obtain t
+  have hq : (u2m + (i + t) = u2p)
+    have hqa : (u2m + (i + t) = u2m + j)
+      identity
+    have hqb : (u2m + j = u2p)
+      assumption
+    trans
+  have hr : (u1p + i = u1m)
+    assumption
+  have hP : NormZ(u1p, u1p + i, u2m + (i + t), u2m, 0)
+    norm
+    subst (u2m + (i + t)) = u2p
+    subst (u1p + i) = u1m
+    assumption
+  cite eisenstein_form_zero_mixed_mirror
+  all_elim u1p
+  all_elim u2m
+  all_elim i
+  all_elim t
+  have hj : (i = 0 /\ t = 0)
+    imp_elim
+  have hz1 : (i = 0)
+    and_left
+    assumption
+  have hz2 : (t = 0)
+    and_right
+    assumption
+  have hu0 : (u2p = u2m)
+    have h1 : (u2p = u2m + (i + t))
+      symmetry
+      assumption
+    have h2 : (u2m + (i + t) = u2m)
+      rewrite i = 0
+      rewrite t = 0
+      identity
+    trans
+  have hu1 : (u1p = u1m)
+    have h1 : (u1m = u1p + i)
+      symmetry
+      assumption
+    have h2 : (u1p + i = u1p)
+      rewrite i = 0
+      identity
+    trans
+  and_intro
+  assumption
+  assumption
+    obtain j
+      cite le_total
+      all_elim j
+      all_elim i
+      or_elim
+      obtain t
+  have hq : (u1p + (j + t) = u1m)
+    have hqa : (u1p + (j + t) = u1p + i)
+      identity
+    have hqb : (u1p + i = u1m)
+      assumption
+    trans
+  have hr : (u2p + j = u2m)
+    assumption
+  have hP : NormZ(u1p, u1p + (j + t), u2p, u2p + j, 0)
+    norm
+    subst (u1p + (j + t)) = u1m
+    subst (u2p + j) = u2m
+    assumption
+  cite eisenstein_form_zero_neg
+  all_elim u1p
+  all_elim u2p
+  all_elim j
+  all_elim t
+  have hj : (j = 0 /\ t = 0)
+    imp_elim
+  have hz1 : (j = 0)
+    and_left
+    assumption
+  have hz2 : (t = 0)
+    and_right
+    assumption
+  have hu0 : (u1p = u1m)
+    have h1 : (u1m = u1p + (j + t))
+      symmetry
+      assumption
+    have h2 : (u1p + (j + t) = u1p)
+      rewrite j = 0
+      rewrite t = 0
+      identity
+    trans
+  have hu1 : (u2p = u2m)
+    have h1 : (u2m = u2p + j)
+      symmetry
+      assumption
+    have h2 : (u2p + j = u2p)
+      rewrite j = 0
+      identity
+    trans
+  and_intro
+  assumption
+  assumption
+      obtain t
+  have hq : (u2p + (i + t) = u2m)
+    have hqa : (u2p + (i + t) = u2p + j)
+      identity
+    have hqb : (u2p + j = u2m)
+      assumption
+    trans
+  have hr : (u1p + i = u1m)
+    assumption
+  have hP : NormZ(u1p, u1p + i, u2p, u2p + (i + t), 0)
+    norm
+    subst (u2p + (i + t)) = u2m
+    subst (u1p + i) = u1m
+    assumption
+  cite eisenstein_form_zero_neg_mirror
+  all_elim u1p
+  all_elim u2p
+  all_elim i
+  all_elim t
+  have hj : (i = 0 /\ t = 0)
+    imp_elim
+  have hz1 : (i = 0)
+    and_left
+    assumption
+  have hz2 : (t = 0)
+    and_right
+    assumption
+  have hu0 : (u2p = u2m)
+    have h1 : (u2m = u2p + (i + t))
+      symmetry
+      assumption
+    have h2 : (u2p + (i + t) = u2p)
+      rewrite i = 0
+      rewrite t = 0
+      identity
+    trans
+  have hu1 : (u1p = u1m)
+    have h1 : (u1m = u1p + i)
+      symmetry
+      assumption
+    have h2 : (u1p + i = u1p)
+      rewrite i = 0
+      identity
+    trans
+  and_intro
+  assumption
+  assumption
 
 === eisenstein_triple_parallelogram
 source: the parallelogram law of the hexagonal lattice, in the three-coordinate basis where multiplication by omega is a cyclic shift and no coordinate ever carries a minus. The identity is `N(x+y) + N(x+omega*y) + N(x+omega^2*y) = 3N(x) + 3N(y)` with `N(a0,a1,a2) = (a0*a0 + a1*a1 + a2*a2) - (a0*a1 + a1*a2 + a2*a0)`. WHY IT IS A TRIPLE AND NOT THE ORTHOGONAL LAW: `1 + omega + omega^2 = 0` kills all three cross terms of the sum, so the three translates carry exactly three times the two squares and nothing else; the orthogonal parallelogram law has two terms and this one has three, and the third is what the hexagonal lattice has where the plane has a difference. THE THREE TERMS ARE THE THREE UNIT TRANSLATES: `x+y`, `x+omega*y`, `x+omega^2*y`, all congruent to `x` modulo `y`, which is the property a remainder argument would spend. THE CENTRE IS `x`: the three sum to `3x`, so `x` is the centroid and `y` is the circumradius vector, the triangle's side is `sqrt(3)*|y|`, and the identity says the three squared distances from a point to the vertices of an equilateral triangle of circumradius `|y|` add to `3N(x) + 3N(y)`. WRITTEN AS ONE EQUATION BETWEEN TWO SUMS, because a norm is a difference of two sums in this tree and a difference is not a term. WHAT THIS DOES NOT SAY: it is an equality of a SUM of three norms and it bounds no single one of them; `three_candidates_smallest` is the step that reads one term out of it, and what comes out carries `3N(x) + 3N(y)` on the right and not `N(y)`.
