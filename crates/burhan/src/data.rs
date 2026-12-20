@@ -2,13 +2,12 @@
 //!
 //! **Why this is not a fourth list in `kernel.rs`.** A declaration is data: a
 //! signature says which constructors a type has and what each one takes, and a
-//! function says which constructor case is which. Data is checked here. The two
-//! principles that turn a checked table into a theorem are kernel rules
-//! (`kernel::convert` and `kernel::induction_on`), because a theorem is still
-//! made only by a rule. This module answers the questions those two rules ask
-//! and reduces the terms `convert` certifies; the two theorems it registers at
-//! the bottom of the file are `convert` called on an environment built here, so
-//! the rule that makes them is still the kernel's and not this module's.
+//! function says which constructor case is which. Data is checked here. What
+//! turns a checked table into a theorem is `kernel::induction_on`, because a
+//! theorem is still made only by a rule. This module answers the questions that
+//! rule asks and reduces the terms the kernel's `identity` certifies: there is no
+//! `convert` rule in this kernel, and the reduction an older version of this
+//! comment named after one is `Env::normalize`, below.
 //!
 //! **What is trusted here, and it is three things.** (1) [`Signature::check`]:
 //! the positivity rule, which refuses an occurrence of the type in the domain of
@@ -598,8 +597,8 @@ fn self_calls(e: &Term, name: &str, out: &mut Vec<(String, Vec<Term>)>) {
 ///
 /// Append-only: `declare` and `define` are the only ways in, and each one checks
 /// before it stores. A theorem built under one `Env` is a theorem about the
-/// symbols that `Env` declares, which is why `kernel::convert` and
-/// `kernel::induction_on` take it: they are the two rules that read it.
+/// symbols that `Env` declares, which is why `kernel::induction_on` and the
+/// reducer `Env::normalize` take it: they are what read it.
 #[derive(Clone, Default, Debug)]
 pub struct Env {
     sigs: Vec<Signature>,
