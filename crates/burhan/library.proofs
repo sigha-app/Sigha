@@ -2028,6 +2028,24 @@ steps:
   exists (b1 + (((((c1p*q2m + c1m*q2p) + c2p*q1m) + c2m*q1p) + c2p*q2p) + c2m*q2m))
   exists (b2 + (((((c1p*q2p + c1m*q2m) + c2p*q1p) + c2m*q1m) + c2p*q2m) + c2m*q2p))
   exists (((((a1 + (((c1p*q1m + c1m*q1p) + c2p*q2p) + c2m*q2m))*(a1 + (((c1p*q1m + c1m*q1p) + c2p*q2p) + c2m*q2m)) + (a2 + (((c1p*q1p + c1m*q1m) + c2p*q2m) + c2m*q2p))*(a2 + (((c1p*q1p + c1m*q1m) + c2p*q2m) + c2m*q2p))) + ((b1 + (((((c1p*q2m + c1m*q2p) + c2p*q1m) + c2m*q1p) + c2p*q2p) + c2m*q2m))*(b1 + (((((c1p*q2m + c1m*q2p) + c2p*q1m) + c2m*q1p) + c2p*q2p) + c2m*q2m)) + (b2 + (((((c1p*q2p + c1m*q2m) + c2p*q1p) + c2m*q1m) + c2p*q2m) + c2m*q2p))*(b2 + (((((c1p*q2p + c1m*q2m) + c2p*q1p) + c2m*q1m) + c2p*q2m) + c2m*q2p))) + ((a1 + (((c1p*q1m + c1m*q1p) + c2p*q2p) + c2m*q2m))*(b2 + (((((c1p*q2p + c1m*q2m) + c2p*q1p) + c2m*q1m) + c2p*q2m) + c2m*q2p)) + (a2 + (((c1p*q1p + c1m*q1m) + c2p*q2m) + c2m*q2p))*(b1 + (((((c1p*q2m + c1m*q2p) + c2p*q1m) + c2m*q1p) + c2p*q2p) + c2m*q2m)))) - (2*(a1 + (((c1p*q1m + c1m*q1p) + c2p*q2p) + c2m*q2m))*(a2 + (((c1p*q1p + c1m*q1m) + c2p*q2m) + c2m*q2p)) + ((a1 + (((c1p*q1m + c1m*q1p) + c2p*q2p) + c2m*q2m))*(b1 + (((((c1p*q2m + c1m*q2p) + c2p*q1m) + c2m*q1p) + c2p*q2p) + c2m*q2m)) + (a2 + (((c1p*q1p + c1m*q1m) + c2p*q2m) + c2m*q2p))*(b2 + (((((c1p*q2p + c1m*q2m) + c2p*q1p) + c2m*q1m) + c2p*q2m) + c2m*q2p))) + 2*(b1 + (((((c1p*q2m + c1m*q2p) + c2p*q1m) + c2m*q1p) + c2p*q2p) + c2m*q2m))*(b2 + (((((c1p*q2p + c1m*q2m) + c2p*q1p) + c2m*q1m) + c2p*q2m) + c2m*q2p)))))
+  have ux : (xp + (a1*(c1m + c2p) + a2*(c1p + c2m) + b1*c2m + b2*c2p) = (xm + ((a1*(c1p + c2m) + a2*(c1m + c2p) + b1*c2p + b2*c2m) - (a1*(c1m + c2p) + a2*(c1p + c2m) + b1*c2m + b2*c2p))) + (a1*(c1m + c2p) + a2*(c1p + c2m) + b1*c2m + b2*c2p))
+    subst xp + (a1*(c1m + c2p) + a2*(c1p + c2m) + b1*c2m + b2*c2p) = (a1*(c1p + c2m) + a2*(c1m + c2p) + b1*c2p + b2*c2m) + xm
+    identity
+  cite cancel_common_summand_right
+  all_elim xp
+  all_elim (a1*(c1m + c2p) + a2*(c1p + c2m) + b1*c2m + b2*c2p)
+  all_elim (xm + ((a1*(c1p + c2m) + a2*(c1m + c2p) + b1*c2p + b2*c2m) - (a1*(c1m + c2p) + a2*(c1p + c2m) + b1*c2m + b2*c2p)))
+  have ex : (xp = xm + ((a1*(c1p + c2m) + a2*(c1m + c2p) + b1*c2p + b2*c2m) - (a1*(c1m + c2p) + a2*(c1p + c2m) + b1*c2m + b2*c2p)))
+    imp_elim
+  have uy : (yp + (a1*c2p + a2*c2m + b1*(c1m + c2p) + b2*(c1p + c2m) + b1*c2m + b2*c2p) = (ym + ((a1*c2m + a2*c2p + b1*(c1p + c2m) + b2*(c1m + c2p) + b1*c2p + b2*c2m) - (a1*c2p + a2*c2m + b1*(c1m + c2p) + b2*(c1p + c2m) + b1*c2m + b2*c2p))) + (a1*c2p + a2*c2m + b1*(c1m + c2p) + b2*(c1p + c2m) + b1*c2m + b2*c2p))
+    subst yp + (a1*c2p + a2*c2m + b1*(c1m + c2p) + b2*(c1p + c2m) + b1*c2m + b2*c2p) = (a1*c2m + a2*c2p + b1*(c1p + c2m) + b2*(c1m + c2p) + b1*c2p + b2*c2m) + ym
+    identity
+  cite cancel_common_summand_right
+  all_elim yp
+  all_elim (a1*c2p + a2*c2m + b1*(c1m + c2p) + b2*(c1p + c2m) + b1*c2m + b2*c2p)
+  all_elim (ym + ((a1*c2m + a2*c2p + b1*(c1p + c2m) + b2*(c1m + c2p) + b1*c2p + b2*c2m) - (a1*c2p + a2*c2m + b1*(c1m + c2p) + b2*(c1p + c2m) + b1*c2m + b2*c2p)))
+  have ey : (yp = ym + ((a1*c2m + a2*c2p + b1*(c1p + c2m) + b2*(c1m + c2p) + b1*c2p + b2*c2m) - (a1*c2p + a2*c2m + b1*(c1m + c2p) + b2*(c1p + c2m) + b1*c2m + b2*c2p)))
+    imp_elim
   and_intro
   identity
   and_intro
@@ -2065,24 +2083,6 @@ steps:
   all_elim (2*r1p*r1m + (r1p*r2p + r1m*r2m) + 2*r2p*r2m)
   all_elim qnS
   have qeq : (qn0 = qnS)
-    imp_elim
-  have ux : (xp + (a1*(c1m + c2p) + a2*(c1p + c2m) + b1*c2m + b2*c2p) = (xm + ((a1*(c1p + c2m) + a2*(c1m + c2p) + b1*c2p + b2*c2m) - (a1*(c1m + c2p) + a2*(c1p + c2m) + b1*c2m + b2*c2p))) + (a1*(c1m + c2p) + a2*(c1p + c2m) + b1*c2m + b2*c2p))
-    subst xp + (a1*(c1m + c2p) + a2*(c1p + c2m) + b1*c2m + b2*c2p) = (a1*(c1p + c2m) + a2*(c1m + c2p) + b1*c2p + b2*c2m) + xm
-    identity
-  cite cancel_common_summand_right
-  all_elim xp
-  all_elim (a1*(c1m + c2p) + a2*(c1p + c2m) + b1*c2m + b2*c2p)
-  all_elim (xm + ((a1*(c1p + c2m) + a2*(c1m + c2p) + b1*c2p + b2*c2m) - (a1*(c1m + c2p) + a2*(c1p + c2m) + b1*c2m + b2*c2p)))
-  have ex : (xp = xm + ((a1*(c1p + c2m) + a2*(c1m + c2p) + b1*c2p + b2*c2m) - (a1*(c1m + c2p) + a2*(c1p + c2m) + b1*c2m + b2*c2p)))
-    imp_elim
-  have uy : (yp + (a1*c2p + a2*c2m + b1*(c1m + c2p) + b2*(c1p + c2m) + b1*c2m + b2*c2p) = (ym + ((a1*c2m + a2*c2p + b1*(c1p + c2m) + b2*(c1m + c2p) + b1*c2p + b2*c2m) - (a1*c2p + a2*c2m + b1*(c1m + c2p) + b2*(c1p + c2m) + b1*c2m + b2*c2p))) + (a1*c2p + a2*c2m + b1*(c1m + c2p) + b2*(c1p + c2m) + b1*c2m + b2*c2p))
-    subst yp + (a1*c2p + a2*c2m + b1*(c1m + c2p) + b2*(c1p + c2m) + b1*c2m + b2*c2p) = (a1*c2m + a2*c2p + b1*(c1p + c2m) + b2*(c1m + c2p) + b1*c2p + b2*c2m) + ym
-    identity
-  cite cancel_common_summand_right
-  all_elim yp
-  all_elim (a1*c2p + a2*c2m + b1*(c1m + c2p) + b2*(c1p + c2m) + b1*c2m + b2*c2p)
-  all_elim (ym + ((a1*c2m + a2*c2p + b1*(c1p + c2m) + b2*(c1m + c2p) + b1*c2p + b2*c2m) - (a1*c2p + a2*c2m + b1*(c1m + c2p) + b2*(c1p + c2m) + b1*c2m + b2*c2p)))
-  have ey : (yp = ym + ((a1*c2m + a2*c2p + b1*(c1p + c2m) + b2*(c1m + c2p) + b1*c2p + b2*c2m) - (a1*c2p + a2*c2m + b1*(c1m + c2p) + b2*(c1p + c2m) + b1*c2m + b2*c2p)))
     imp_elim
   cite eisenstein_norm_at_quotient
   all_elim (((((a1 + (((c1p*q1m + c1m*q1p) + c2p*q2p) + c2m*q2m))*(a1 + (((c1p*q1m + c1m*q1p) + c2p*q2p) + c2m*q2m)) + (a2 + (((c1p*q1p + c1m*q1m) + c2p*q2m) + c2m*q2p))*(a2 + (((c1p*q1p + c1m*q1m) + c2p*q2m) + c2m*q2p))) + ((b1 + (((((c1p*q2m + c1m*q2p) + c2p*q1m) + c2m*q1p) + c2p*q2p) + c2m*q2m))*(b1 + (((((c1p*q2m + c1m*q2p) + c2p*q1m) + c2m*q1p) + c2p*q2p) + c2m*q2m)) + (b2 + (((((c1p*q2p + c1m*q2m) + c2p*q1p) + c2m*q1m) + c2p*q2m) + c2m*q2p))*(b2 + (((((c1p*q2p + c1m*q2m) + c2p*q1p) + c2m*q1m) + c2p*q2m) + c2m*q2p))) + ((a1 + (((c1p*q1m + c1m*q1p) + c2p*q2p) + c2m*q2m))*(b2 + (((((c1p*q2p + c1m*q2m) + c2p*q1p) + c2m*q1m) + c2p*q2m) + c2m*q2p)) + (a2 + (((c1p*q1p + c1m*q1m) + c2p*q2m) + c2m*q2p))*(b1 + (((((c1p*q2m + c1m*q2p) + c2p*q1m) + c2m*q1p) + c2p*q2p) + c2m*q2m)))) - (2*(a1 + (((c1p*q1m + c1m*q1p) + c2p*q2p) + c2m*q2m))*(a2 + (((c1p*q1p + c1m*q1m) + c2p*q2m) + c2m*q2p)) + ((a1 + (((c1p*q1m + c1m*q1p) + c2p*q2p) + c2m*q2m))*(b1 + (((((c1p*q2m + c1m*q2p) + c2p*q1m) + c2m*q1p) + c2p*q2p) + c2m*q2m)) + (a2 + (((c1p*q1p + c1m*q1m) + c2p*q2m) + c2m*q2p))*(b2 + (((((c1p*q2p + c1m*q2m) + c2p*q1p) + c2m*q1m) + c2p*q2m) + c2m*q2p))) + 2*(b1 + (((((c1p*q2m + c1m*q2p) + c2p*q1m) + c2m*q1p) + c2p*q2p) + c2m*q2m))*(b2 + (((((c1p*q2p + c1m*q2m) + c2p*q1p) + c2m*q1m) + c2p*q2m) + c2m*q2p)))))
