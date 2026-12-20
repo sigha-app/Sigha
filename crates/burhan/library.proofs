@@ -185,7 +185,7 @@ steps:
   rfl
 
 === even_or_odd
-state: closed steps=27 aux_vars=2
+state: closed steps=24 aux_vars=2
 script 1
 goal: forall n. ((exists k. n = k + k) \/ (exists k. n = S(k + k)))
 steps:
@@ -194,7 +194,6 @@ steps:
   exists 0
   identity
   intros
-  carry
   or_elim
   obtain k
   right
@@ -8430,8 +8429,8 @@ steps:
   identity
 
 === pow_ge_one
-source: a power of something at least one is at least one: `1 <= b -> 1 <= b^e`, stated with its witness so the comparison is an equation. Induction on the exponent, and the two steps that make it work are `carry`, because the zero branch does not use the witness it was handed and `exists_elim` refuses a branch that does not assume the body, and the strong hypothesis at the predecessor with the witness `0`. The successor step is `b^S(k) = b^k * b = (1 + g)*(1 + f) = 1 + (g + f + g*f)`, which is why the witness is that sum. WHAT THIS DOES NOT SAY: it does not bound a power by anything except 1, and it needs its base to be at least 1 - at `b = 0` the statement is false for a positive exponent.
-state: closed steps=115 aux_vars=7
+source: a power of something at least one is at least one: `1 <= b -> 1 <= b^e`, stated with its witness so the comparison is an equation. Induction on the exponent, and the step that makes it work is the `carry` in the zero branch, because that branch does not use the witness it was handed and `exists_elim` refuses a branch that does not assume the body; the successor step's witness is `0` under the strong hypothesis at the predecessor. THE OTHER TWO `carry` STEPS THIS ENTRY USED TO CARRY ARE GONE AND THAT IS MEASURED: each cost three rules and neither was needed - dropping them leaves the same proof at 109 steps against 115 - while the zero branch's one cannot go, and dropping it makes the script refuse with `exists_elim: the branch does not assume the body at the fresh variable`. A `carry` that changes nothing in the frame is therefore not a no-op: its effect is in the derivation and not in the frame, and the only test is deleting it. The successor step is `b^S(k) = b^k * b = (1 + g)*(1 + f) = 1 + (g + f + g*f)`, which is why the witness is that sum. WHAT THIS DOES NOT SAY: it does not bound a power by anything except 1, and it needs its base to be at least 1 - at `b = 0` the statement is false for a positive exponent.
+state: closed steps=109 aux_vars=7
 script 1
 goal: forall e. forall b. (exists f. 1 + f = b) -> (exists g. 1 + g = b ^ e)
 steps:
@@ -8446,7 +8445,6 @@ steps:
   have he : exists f. 1 + f = b
     assumption
   obtain f
-  carry (1 + f = b)
   have w : exists k. S(e) + k = S(e)
     exists 0
     identity
@@ -8455,7 +8453,6 @@ steps:
   have inst : exists g. 1 + g = b ^ e
     elim b
   obtain g
-  carry (1 + g = b ^ e)
   have hg : b ^ e = 1 + g
     symmetry
     assumption
@@ -8506,7 +8503,7 @@ steps:
 
 === pow_ge_base
 source: a power of at least one, at a positive exponent, is at least the base: `b >= 1` and `d >= 1` give `b^d >= b`. This is the entry the separation between `^` and `<=` was blocking: before it, no entry in the library had a power and a comparison in the same statement. The step is `b^d = b^S(e) = b^e * b` with `b^e = 1 + g`, so the witness is `g*b` and `b + g*b = (1+g)*b`. It spends `pow_ge_one` for the `1 + g`, which is why that entry exists. Two rewrites of the same equation are needed and not one: `rewrite` replaces one occurrence per step and the left side has two `b`s. WHAT THIS DOES NOT SAY: it does not compare two different powers, and it says nothing at a zero exponent - `b^0 = 1` is not at least `b` unless `b = 1`.
-state: closed steps=101 aux_vars=2
+state: closed steps=98 aux_vars=2
 script 1
 goal: forall b. forall d. (exists f. 1 + f = b) -> (exists e. 1 + e = d) -> (exists t. b + t = b ^ d)
 steps:
@@ -8521,7 +8518,6 @@ steps:
   have inst : exists g. 1 + g = b ^ e
     elim e b
   obtain g
-  carry (1 + g = b ^ e)
   exists (g*b)
   rewrite right 1 + e = d
   rewrite right 1 + g = b ^ e
