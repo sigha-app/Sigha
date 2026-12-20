@@ -269,6 +269,7 @@ impl Defs {
             Term::Name(_) | Term::Var(_) | Term::Lit(_) => { sigha_base::law!(catchall); Ok(e.clone()) },
             Term::Succ(a) => Ok(Term::Succ(Box::new(self.expand(a)?))),
             Term::Neg(a) => Ok(Term::Neg(Box::new(self.expand(a)?))),
+            Term::Sub(a, b) => Ok(Term::Sub(Box::new(self.expand(a)?), Box::new(self.expand(b)?))),
             Term::Lam(n, a) => Ok(Term::Lam(n.clone(), Box::new(self.expand(a)?))),
             _ if add_parts(e).is_some() => { let (a, c) = add_parts(e).unwrap(); Ok(Term::add(self.expand(a)?, self.expand(c)?)) },
             _ if mul_parts(e).is_some() => { let (a, c) = mul_parts(e).unwrap(); Ok(Term::mul(self.expand(a)?, self.expand(c)?)) },
@@ -412,6 +413,7 @@ fn free_outside(e: &Term, params: &[String]) -> Option<String> {
         Term::Lit(_) => { sigha_base::law!(catchall); None },
         Term::Succ(a) => free_outside(a, params),
         Term::Neg(a) => free_outside(a, params),
+        Term::Sub(a, b) => free_outside(a, params).or_else(|| free_outside(b, params)),
         Term::Lam(n, a) => {
             // The binder is bound inside its body, so it is not free there.
             let mut inner = params.to_vec();
@@ -434,6 +436,7 @@ fn called(e: &Term) -> Vec<String> {
             Term::Var(_) | Term::Lit(_) | Term::Name(_) => {}
             Term::Succ(a) => go(a, out),
             Term::Neg(a) => go(a, out),
+            Term::Sub(a, b) => { go(a, out); go(b, out) }
             Term::Lam(_, a) => go(a, out),
             // A call is the one shape that names something: the head is the name
             // being called, and the arguments are walked for calls of their own.
@@ -1033,6 +1036,11 @@ pub fn table() -> Defs {
         ("PrimeNat", vec!["p"], prime_nat(&v("p"))),
         ("Composite", vec!["n"], composite(&v("n"))),
         ("Le", vec!["a", "b"], le(&v("a"), &v("b"))),
+        (
+            "Max2",
+            vec!["a", "b", "m"],
+            max2(&v("a"), &v("b"), &v("m")),
+        ),
         ("Below", vec!["m", "n"], below(&v("m"), &v("n"))),
         (
             "ZeroOrSucc",
@@ -1196,6 +1204,38 @@ pub fn le(a: &Term, b: &Term) -> Prop {
     Prop::Exists(
         "k".to_string(),
         Box::new(Prop::Eq(a.clone() + Term::var("k"), b.clone())),
+    )
+}
+
+/// `Max2(a, b, m)`: `m` is the greater of `a` and `b`.
+///
+/// A relation and not a function, because this term language has no function
+/// terms: a value written as a name applied to arguments would have to reduce,
+/// and nothing in the kernel reduces a name except the environment's clauses,
+/// which are definitions and not this. The two facts a caller wants are the two
+/// halves of the body, and both are stated there: `m` is one of the two, so it is
+/// attained, and both are `<= m`, so it is an upper bound. Neither half is a
+/// definition in disguise - a body that only said `m = a \/ m = b` would be a
+/// choice and not a maximum, and a body that only said the two bounds would be
+/// satisfied by anything above both.
+///
+/// Why a maximum is wanted at all: the covering radius of a lattice is the
+/// greatest distance from the origin to a vertex of its Voronoi cell, the vertex
+/// set is finite, and for a rational Gram matrix every vertex is rational. So the
+/// covering bound is a maximum over a finite list, and this row is the primitive
+/// that list is folded with - `Max2` nested, one level per element, so no list
+/// type and no recursion is needed. `m` is the outer one at each level: the
+/// nesting is `Max2(a, Max2(b, ...), m)` and the laws below compose with it.
+pub fn max2(a: &Term, b: &Term, m: &Term) -> Prop {
+    Prop::And(
+        Box::new(Prop::Or(
+            Box::new(Prop::Eq(m.clone(), a.clone())),
+            Box::new(Prop::Eq(m.clone(), b.clone())),
+        )),
+        Box::new(Prop::And(
+            Box::new(le(a, m)),
+            Box::new(le(b, m)),
+        )),
     )
 }
 

@@ -73,6 +73,7 @@ const AREAS: &[(&str, &[&str])] = &[
             "signed_pair_norm",
             "signed_pair_product",
             "signed_pair_norm_at_shift",
+            "reduced_form_",
         ],
     ),
     (
@@ -193,6 +194,7 @@ const AREAS: &[(&str, &[&str])] = &[
             "proper_divisor_",
             "not_prime_implies_composite_given_decision",
             "min_",
+            "max2_",
             "min3_",
         ],
     ),

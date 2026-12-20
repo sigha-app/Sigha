@@ -276,6 +276,10 @@ fn syms_in_expr(e: &Term, out: &mut Vec<String>) {
         }
         Term::Succ(inner) => syms_in_expr(inner, out),
         Term::Neg(inner) => syms_in_expr(inner, out),
+        Term::Sub(a, b) => {
+            syms_in_expr(a, out);
+            syms_in_expr(b, out);
+        }
         // The body of a binder is walked: a name it uses is a name the artifact has
         // to declare, and the binder itself is not a name.
         Term::Lam(_, body) => syms_in_expr(body, out),
@@ -1057,6 +1061,7 @@ pub fn show_term(e: &Term) -> String {
         Term::Lit(n) => format!("(lit {n})"),
         Term::Succ(inner) => format!("(s {})", show_term(inner)),
         Term::Neg(inner) => format!("(neg {})", show_term(inner)),
+        Term::Sub(a, b) => format!("(sub {} {})", show_term(a), show_term(b)),
         Term::Lam(name, body) => format!("(lam {name} {})", show_term(body)),
         Term::Name(name) => format!("(name {name})"),
         Term::App(head, args) => {
