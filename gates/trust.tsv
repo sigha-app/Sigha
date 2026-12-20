@@ -13,7 +13,7 @@
 # Written by `cargo xtask trust --write`.
 proved	583	the library entries that state a claim and close it
 kernel_rules	24	the rules the checker accepts without proving them
-named	101	limits rows that carry a reason of their own
+named	102	limits rows that carry a reason of their own
 unnamed	548	limits rows nobody has examined
-steps	36688	the steps the library's proofs spend, summed over its entries
+steps	36124	the steps the library's proofs spend, summed over its entries
 aux_vars	2801	the witnesses the library's proofs introduce, summed over its entries

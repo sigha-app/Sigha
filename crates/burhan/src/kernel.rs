@@ -3027,6 +3027,31 @@ pub fn nat_no_confusion(env: &Env, premise: &Thm) -> Result<Thm, Error> {
             ))
         }
     };
+    // THE SIDES ARE READ AS THEY ARE WRITTEN FIRST, and only a premise that does not
+    // decide that way is read at its values. `p*0 = 1` is `0 = 1`, and comparing the
+    // trees sees `mul(p, 0)` against `lit 1` with no conflict in a premise that states
+    // one; the normalisation is `Env::normal`, the same call `identity` makes. It runs
+    // only as a fallback so that a premise the rule already decides keeps the answer it
+    // had - `S(2) = S(3)` still peels to `2 = 3` rather than reporting `False` in one
+    // read, which is the shape the library's entries are written against.
+    let direct = nat_no_confusion_at(env, premise, left, right);
+    let Err(first) = direct else { return direct };
+    let (l, r) = (env.normal(left)?.0, env.normal(right)?.0);
+    if &l == left && &r == right {
+        return Err(first);
+    }
+    nat_no_confusion_at(env, premise, &l, &r)
+}
+
+
+/// `nat_no_confusion` on two sides already chosen: the rule's own reading, with no
+/// normalisation, so the caller decides which spelling it is applied to.
+fn nat_no_confusion_at(
+    env: &Env,
+    premise: &Thm,
+    left: &Term,
+    right: &Term,
+) -> Result<Thm, Error> {
     // Two numerals are decided by their values and not by unfolding: `2 = 3` is
     // `False` in one read, and `2 = 2` is the refusal below rather than a peeled
     // `1 = 1`. The unfolding in `constructor_head` is what a mixed equation needs,

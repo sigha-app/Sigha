@@ -261,7 +261,7 @@ steps:
   no_confusion
 
 === refute_pow_zero_is_two
-state: closed steps=7 aux_vars=0
+state: closed steps=3 aux_vars=0
 script 1
 goal: 2 ^ 0 = 2 -> False
 steps:
@@ -496,7 +496,7 @@ steps:
 
 === corner_region_is_false
 source: the other half: at `(1,1,1)` the conclusion `a*a + a*b + b*b <= N*N` is `3 <= 1`, and this proves `3 + t = 1` has no solution. With `corner_region_holds` it is the pair that says the region form without `a + b <= N` is false
-state: closed steps=10 aux_vars=0
+state: closed steps=6 aux_vars=0
 script 1
 goal: (exists t. (1*1 + 1*1 + 1*1) + t = 1*1) -> False
 steps:
@@ -962,7 +962,7 @@ steps:
 
 === refute_integer_one_minus_two_is_zero
 source: the integer `1 - 2` is not the integer `0 - 0`. Written as an equation between naturals the two sides reduce to `1` and `2`, and `no_confusion` refuses them, so the pair is not that integer
-state: closed steps=7 aux_vars=0
+state: closed steps=3 aux_vars=0
 script 1
 goal: 1 - 2 = 0 - 0 -> False
 steps:
@@ -997,7 +997,7 @@ steps:
 
 === refute_three_squared_is_eight
 source: `3 ^ 2` is nine and not eight, so a power does not commute in its arguments: at the base two and the exponent three the value is eight, and the same value written the other way round is nine. `no_confusion` reduces both sides and refuses the equation
-state: closed steps=7 aux_vars=0
+state: closed steps=3 aux_vars=0
 script 1
 goal: (3 ^ 2) = 8 -> False
 steps:
@@ -1006,7 +1006,7 @@ steps:
 
 === refute_one_le_zero
 source: `1 <= 0` is false: it asks for a `k` with `1 + k = 0`, and `1 + k` is `S(k)`, which is not zero at any `k`. So `<=` does not run both ways, and the one direction that holds is `0 <= 1`
-state: closed steps=9 aux_vars=0
+state: closed steps=5 aux_vars=0
 script 1
 goal: (exists k. 1 + k = 0) -> False
 steps:
@@ -1070,7 +1070,7 @@ steps:
 
 === le_of_mul_le_mul_left
 source: multiplication by a positive factor cancels under `<=`: from `D*x <= D*y` and `D = S(k)` conclude `x <= y`. THE HYPOTHESIS IS A SUCCESSOR AND NOT `D > 0`: the surface has no `>` and no `<`, and `D = S(k)` is the shape the proof can spend, because the contradiction needs `D` to BE a successor and not merely to be above one. THE ROUTE IS THE CONTRAPOSITIVE THROUGH `le_total`, and that citation is the only comparability the library has: the left disjunct is the goal, and the right one splits on its witness - at a zero witness the numbers are equal and the goal is the same statement, and at a successor the gap itself is a successor, so substituting `x = y + S(k)` into the premise `D*x + kd = D*y` gives `D*y + D*k + D + kd = D*y`, and `171_cancel_common_summand` at the common summand `D*y` gives `D + (D*k + kd) = 0`, which `no_confusion` refuses against `D = S(kd0)`. THE CANCELLATION IS 171 AND NOT `cancel_common_summand_right`: 171 is 31 kernel steps where the right-hand wrapper is 38, and the wrapper exists only because 171 wants its common summand on the left. THE `have` FOR THE CANCELLATION'S PREMISE IS NOT OPTIONAL: the equation has to be `D*y + X = D*y + 0` exactly, with `D*y` as a summand on both sides, and the two `rewrite right` steps are what put `x` and then `D*y` where the instance can read them; `subst` would rewrite both sides at once and the left side carries the summand the right one does not. WHAT THIS DOES NOT SAY: it cancels a POSITIVE factor only - at `D = 0` the statement is false, since `0*x <= 0*y` holds for every pair and `x <= y` does not - and it is cancellation under `<=` and not under `=`; the equality form is `eq_of_mul_eq_mul_left`.
-state: closed steps=152 aux_vars=5
+state: closed steps=148 aux_vars=5
 script 1
 goal: forall D. forall x. forall y. (exists k. D = S(k)) -> (Le(D*x, D*y)) -> (Le(x, y))
 steps:
@@ -1105,7 +1105,7 @@ steps:
 
 === eq_of_mul_eq_mul_left
 source: a positive factor cancels under `=`: from `D*x = D*y` and `D = S(k)` conclude `x = y`. This is the equality form of `le_of_mul_le_mul_left` and it is the stronger of the two, since `<=` is an existential and `=` is not. THE ORDER LEMMA IS CITED AND NOT RE-DERIVED: `D*x = D*y` gives `D*x <= D*y` with the witness `0` by `norm` on the frame's own equation, so one citation of `le_of_mul_le_mul_left` at `D`, `x`, `y` produces `x <= y`, and the rest is what to do with the witness. THE WITNESS IS WHAT COSTS THE CASE SPLIT: `x + m = y` and the equation give `D*x + D*m = D*y = D*x`, so `171_cancel_common_summand` at the common summand `D*y` gives `D*m = 0`; at `m = 0` the goal is `x = y` after `norm`, and at `m = S(m')` the equation is `D*S(m') = 0`, which with `D = S(kd0)` is `S(kd0)*S(m') = 0`, a successor against zero, and `no_confusion` refuses it. THE COMMON SUMMAND IS `D*y` AND NOT `D*x` FOR THE CAPTURE RULE: 171's binders are `a`, `x`, `b`, so `all_elim (D*x)` is refused by capture, and the `have` that puts `D*y` on the left of both sides is the price of that - `symmetry`, one `rewrite left`, `norm`, `assumption`. WHAT THIS DOES NOT SAY: it cancels a POSITIVE factor only, and at `D = 0` the statement is false because `0*x = 0*y` holds for every pair; and it says nothing about a factor that is not a successor, since the surface has no third kind of number.
-state: closed steps=173 aux_vars=5
+state: closed steps=169 aux_vars=5
 script 1
 goal: forall D. forall x. forall y. (exists k. D = S(k)) -> (D*x = D*y) -> (x = y)
 steps:
@@ -2286,7 +2286,7 @@ steps:
 
 === two_is_prime
 source: two is prime, as the definition instantiated at `p = 2` with the binders hoisted: the tree has no `Prime` name, so both conjuncts are written inline. `S(1) <= p (witness 0)` is `p >= 2` - it elaborates to `exists k. S(1) + k = p` and the witness in the spelling is a placeholder, not a value - and the second conjunct is the divisor half, `2 = d*q` giving `d = 1 \/ d = 2`. Four case splits carry it, nested: `d = 0` is refuted, `d = 1` closes by `identity`, and at `d >= 2` the split on `q` gives `q = 0` refuted and `q >= 1`, where one more split on the predecessor of `d` gives `d = 2` by `identity` and `d >= 3` by refutation. Every refutation is one `no_confusion` on a numeral against a successor chain, which the kernel could not do before the numeral repair: the eliminator read `2` as a constructor of its own and concluded `False` from `S(S(i)) = 2`, a statement that is true at `i = 0`. The two `identity` steps are the two branches where the witness is right and nothing has to be refuted.
-state: closed steps=89 aux_vars=10
+state: closed steps=77 aux_vars=10
 script 1
 goal: forall d. forall q. (Le(S(1), 2)) /\ ((2 = d*q) -> ((d = 1) \/ (d = 2)))
 steps:
@@ -2379,7 +2379,7 @@ steps:
 
 === eisenstein_plus_two_is_prime
 source: two is prime in the plus basis, for factors whose coordinates are natural numbers. If (a + b*xi)(c + d*xi) = 2 - that is a*c - b*d = 2 and a*d + b*c + b*d = 0, the two coordinates of the product in this basis - then one factor has norm 1. The proof is a case tree over the four coordinates, each split into zero, one and at least two, and every leaf closes either by an identity, at the corners where a norm really is 1, or by a numeral contradiction, because a factor with both coordinates at least one carries a constant larger than 2 and the product of the two carries more. It does not use the N = 2 lemma: the norm is a term in this basis, so the coordinates decide the statement directly, and nothing here cites the refutation of a*a + a*b + b*b = 2 that `eisenstein_plus_norm_two_has_no_solution` records. WHAT THIS DOES NOT SAY: the quantifier is over natural coordinates, so what is shown is that 2 has no factorisation inside the quadrant. A factorisation with a negative coordinate is not covered and is not claimed. 7 is the case that shows why that matters: 7 splits as (3 + omega)(2 - omega), which in this basis is (3 - xi)(2 + xi), the second factor with coordinates (2, 1) and natural and the first with coordinates (3, -1), so it is the first that leaves the quadrant, and the same script refuses for 7. The signed case needs either signed coordinates - which this grammar spells as differences, and a norm of a difference is not a term - or the unit argument that every element is a unit times one in the fundamental sector, which needs the order vocabulary this library does not have.
-state: closed steps=239 aux_vars=22
+state: closed steps=207 aux_vars=22
 script 1
 goal: forall a. forall b. forall c. forall d. (((a*c) - (b*d) = 2 - 0) /\ (a*d + b*c + b*d = 0)) -> ((a*a + a*b + b*b = 1) \/ (c*c + c*d + d*d = 1))
 steps:
@@ -2418,7 +2418,7 @@ steps:
 
 === divisors_of_four
 source: a divisor of four: if m*n = 4 then m is 1, 2 or 4. This is arithmetic over the naturals and nothing else - no norm, no Eisenstein integer, no coordinate, no basis. The proof splits m and then n at zero, one and at least two, and the class where both are at least two is decided by the equation itself: a product of two numbers at least two is at least four, so the only member of that class is (2, 2), which is the leaf where the equation pins m = 2 and one rewrite spends it. It is NOT the primality theorem and must not be read as one. What it says is that four has the divisors 1, 2 and 4; it is the arithmetic a reader needs in order to see why a norm product of four leaves a unit, and that step is the one the surface cannot take, because the norm is a polynomial and this statement is about variables m and n.
-state: closed steps=126 aux_vars=12
+state: closed steps=114 aux_vars=12
 script 1
 goal: forall m. forall n. (m*n = 4) -> (m = 1 \/ m = 2 \/ m = 4)
 steps:
@@ -2448,7 +2448,7 @@ steps:
 
 === eisenstein_plus_norm_two_has_no_solution
 source: a*a + a*b + b*b = 2 has no solution in natural coordinates, so the norm of the plus basis never takes the value two. The proof is a case tree over a and b, each split into zero, one and at least two: nine leaves, and every one of them a numeral contradiction, because at the corners the two sides are small numerals and where a coordinate is at least two the shifted polynomial carries a constant larger than two, which the eliminator peels until one side is a successor chain and the other is zero. It is about natural coordinates and nothing else: a solution with a negative coordinate is not covered and is not claimed. WHAT THIS DOES NOT SAY: this is the norm-level form of the quadrant fact, but `eisenstein_plus_two_is_prime` decides the same point directly from the coordinates of the product, and its own source line records that it does not cite this script - so the two are independent proofs of the same point and neither stands on the other. The refutation has been measured more than once at different prices: an earlier script reported 88 kernel steps and was not kept, and the tree above measures 215 on this kernel, so a reader who meets 88 in the history is looking at a script that is gone and not at a number that was quietly changed.
-state: closed steps=167 aux_vars=18
+state: closed steps=131 aux_vars=18
 script 1
 goal: forall a. forall b. (a*a + a*b + b*b = 2) -> False
 steps:
@@ -2481,7 +2481,7 @@ steps:
 
 === no_cube_is_two
 source: no natural number has a cube of two. Three branches, c = 0, c = 1 and c at least two, and each closes on a numeral contradiction: zero and one against two directly, and at c = d+2 the cube is a polynomial whose constant is eight, which the eliminator peels until the two sides separate. The control that makes the entry worth keeping is that c*c*c = 8 refuses: 2 is a cube and the same script cannot refute it. WHAT THIS DOES NOT SAY: it does not say that the same tree refutes every power, and it does not say that this tree is the only one. What is measured is that the powers two to six all close with this same tree, at thirty-seven kernel steps and four aux vars each - the cube is one of them and not a special case. The fourth power did NOT close before the kernel's normalizer memo, which is why an earlier version of this line said it did not; the memo changed the degree the normalizer will unfold, not the arithmetic. Powers above six were not tried. The control still holds and is the reason the entry is worth keeping: c*c*c = 8 refuses, because 2 is a cube.
-state: closed steps=37 aux_vars=4
+state: closed steps=25 aux_vars=4
 script 1
 goal: forall c. (c*c*c = 2) -> False
 steps:
@@ -2803,7 +2803,7 @@ steps:
 
 === eisenstein_unit_preimage_natural
 source: the preimage of 1 under the plus-basis norm, over the natural numbers: a*a + a*b + b*b = 1 has exactly two solutions, (1,0) and (0,1). TWO AND NOT SIX: the unit group of Z[omega] has six elements, and the other four need a minus sign in a coordinate, which this statement does not have because its variables are naturals. So this is the preimage of 1 in the quadrant and not in the ring, and it does not say that the ring has two units. WHAT IT DID NOT NEED: the argument is a case tree over a and b, each split into zero, one and at least two, nine leaves, and every leaf closes on a numeral contradiction - including the ones where both coordinates are at least one, where the shifted polynomial carries a constant past one. The bound that says two coordinates at least one force the norm past one is therefore not needed as a lemma: the case tree spends it leaf by leaf, and no comparison appears anywhere in the script. That is worth recording because it is the opposite of what happens when the tree cannot be written out - Gauss reduction needs the bound as a comparison precisely because its reduction is unbounded, and here the enumeration is small enough that the comparison never has to be named.
-state: closed steps=169 aux_vars=18
+state: closed steps=141 aux_vars=18
 script 1
 goal: forall a. forall b. (a*a + a*b + b*b = 1) -> (((a = 1) /\ (b = 0)) \/ ((a = 0) /\ (b = 1)))
 steps:
@@ -4574,7 +4574,7 @@ steps:
 === eisenstein_triple_candidates_miss_by_three
 source: the route's counterexample, as a numeral. With the divisor 1 and the point at the lattice point 0 - where the remainder is 0 and the bound is trivially true - the triple identity's three candidates are the unit translates `1`, `w`, `w^2`, each of norm 1, so the identity's own budget `3N(x) + 3N(y)` reads `0 + 3` and what it delivers is `3N(r) <= 3` against a target of `1`: THREE TIMES TOO WEAK, and no `k` makes `3 + k = 1`. THE POINT IS NOT THAT THE BOUND FAILS FOR THE REMAINDER - the remainder is 0 and the bound holds - but that the three objects the identity relates are not the three objects the covering compares. The identity's candidates sit at distance `|y|` from its centre, and at an integral centre with an integral `y` that distance is at least the divisor's, which is the square root of three times the covering radius. WHAT THIS DOES NOT SAY: it does not say that no instantiation of the identity is useful - `eisenstein_centroid_is_sharp` is the one that is, and its centre is a centroid and not a lattice point of the original lattice.
 why: the 1/3 is a piecewise-linear fact - the Voronoi hexagon of the hexagonal lattice - and no polynomial identity implies it: the triple identity is an equality of a SUM of three norms, the target bounds ONE of them, and the bridge between them is "which candidate is nearest", which is a case split on linear inequalities. This entry is the numeral that shows the identity's own three objects missing the bound by exactly three, so a reader who reaches for the identity as a substitute for the covering has the measurement in front of them.
-state: closed steps=18 aux_vars=0
+state: closed steps=14 aux_vars=0
 script 1
 goal: NormZ(1, 0, 0, 0, 1) /\ NormZ(0, 1, 0, 0, 1) /\ NormZ(0, 1, 0, 1, 1) /\ (3*(1*1) = 3*1) /\ ((exists k. 3*(1*1) + k = 1*1) -> False)
 steps:
@@ -4613,7 +4613,7 @@ steps:
 === five_translates_sum_reaches_eighteen
 source: the averaging route, as a numeral. The covering's five maps at the corner `(u, v) = (0, N)` with `N = 1` give the point `(0,1)` of norm 1 and its four images `(2,1)` of norm 3, `(0,0)` of norm 0, `(1,0)` of norm 1, `(0,1)` of norm 1, so the sum of the five `3N` is `3 + 9 + 0 + 3 + 3 = 18` against the `5N^2 = 5` that `min <= average` needs: OFF BY 3.6, and no `k` makes `18 + k = 5`. The reason is structural and not a bad choice of maps. At a lattice point four of the five translates are nonzero lattice points, whose norm is at least `N^2`, so the sum is at least `12N^2` for ANY five distinct lattice translates: the sum is LARGEST exactly where the minimum is zero, and the two quantities point opposite ways. Measured maximum over the square, by a 61x61 grid of exact rationals: `18N^2` for the covering's five maps, `15N^2` for the four corner translates, `9N^2` for the four reflections, against a maximum of the minimum of exactly `1*N^2` - the covering's five maps are sharp for the minimum and hopeless for the sum. WEIGHTS DO NOT RESCUE IT: at a lattice point the sum is at least `3N^2` times the weight off the point's own map, so staying under `N^2 * sum(w)` forces that one map to carry at least two thirds of the weight, and then at the corner its own `3N^2` alone exceeds the budget. WHAT THIS DOES NOT SAY: it does not say the covering is wrong or that a smaller set of maps is impossible - `max_i` is exactly the covering statement, and bounding a maximum is where the case split comes from.
 why: the 1/3 is a piecewise-linear fact - the Voronoi hexagon of the hexagonal lattice - and no polynomial identity implies it: the triple identity is an equality of a SUM of three norms, the target bounds ONE of them, and the bridge between them is "which candidate is nearest", which is a case split on linear inequalities. This entry is the measurement that closes the averaging attempt: `min <= average` is valid and the average over the translates is at least `12/5` of the budget, so a single polynomial identity over the five images cannot imply the bound either, for the same reason - the sum and the minimum peak in different places.
-state: closed steps=18 aux_vars=0
+state: closed steps=14 aux_vars=0
 script 1
 goal: NormZ(2, 0, 1, 0, 3) /\ (3*1 + 3*3 + 3*0 + 3*1 + 3*1 = 18) /\ ((exists k. 18 + k = 5) -> False)
 steps:
@@ -4639,7 +4639,7 @@ steps:
 === rectangular_cover_needs_infinitely_many
 source: the rectangular frame's constant, measured, and why it is a limit and not a value. In `(u, v)` the cell is the hexagon with vertices `(1, 1/3)`, `(0, 2/3)`, `(-1, 1/3)`, `(-1, -1/3)`, `(0, -2/3)`, `(1, -1/3)`, and all six sit on `u*u + 3*v*v = 4/3` exactly - the covering radius squared, which is the sharp `1/3` after dividing by four. ONE AXIS-ALIGNED BOX is `[-1,1] x [-2/3,2/3]`, whose corner `(1, 2/3)` has `u*u + 3*v*v = 7/3`, so `N <= 7/12 = 0.5833`: 1.75 times the sharp constant, not the three times of the `[-1,1] x [-1,1]` box. NO FINITE AXIS-ALIGNED REFINEMENT REACHES `1/3`, and the reason is one point: the cell's top vertex `p = (0, 2/3)` is the topmost point of the ellipse, so a box inside the ellipse with `p` on its top edge has zero width, and a box with `p` in its interior straddles the horizontal tangent and is outside; the two neighbour ellipses through `p` have tangent slopes `-1` and `+1` there, so a box inside either one and containing `p` lies in `v >= 2/3` and covers no other cell point. Every box that covers a cell point just below `p` therefore has its top edge strictly below `2/3`, and there is such a point for every height - so the boxes accumulate at `p` and there are INFINITELY MANY. Measured with horizontal slabs, `N <=` : 3 boxes 0.5835, 5 boxes 0.4180, 7 boxes 0.3720, 9 boxes 0.3523, 11 boxes 0.3427, 13 boxes 0.3377, 17 boxes 0.3350 - approaching `1/3` and never reaching it. THE DISPATCH DOES NOT GO AWAY: in the diagonal frame the case split is the same case split, in coordinates where the pieces cannot be rectangles.
 why: the 1/3 is a piecewise-linear fact - the Voronoi hexagon of the hexagonal lattice - and no polynomial identity implies it: the triple identity is an equality of a SUM of three norms, the target bounds ONE of them, and the bridge between them is "which candidate is nearest", which is a case split on linear inequalities. This entry is the number that closes the rectangular hope: the single box is 1.75 times the sharp constant, the sharp constant is a limit of refinements and not a value, and the six-sided cell is what makes it so - a hexagon has a vertex where the ellipse is tangent, and an axis-aligned box cannot follow a tangent.
-state: closed steps=17 aux_vars=0
+state: closed steps=13 aux_vars=0
 script 1
 goal: (7 = 4 + 3) /\ ((exists k. 7 + k = 4) -> False) /\ (4*3 = 12)
 steps:
@@ -5779,7 +5779,7 @@ steps:
 
 === divmod_unique_quotient
 source: the quotient in a division with remainder is unique: two `DivMod` facts about the same `a` and `k` have the same `q`. THE PROOF IS TRICHOTOMY AND ONE ARITHMETIC LEMMA, and the ordering is what makes it cheap: `trans` joins the two `a = q*k + r` equations at `a` in ONE step (it searches the frame for two equations meeting at a middle term, which a `rewrite` cannot do), `nat_trichotomy` gives `q1 = q2` as its FIRST disjunct so that branch closes by `assumption`, and each of the other two branches is the same argument: `obtain` the difference, flip it with `symmetry` BEFORE any `have` (the selectors read the newest hypothesis, so a `have` added early would move the one `symmetry` acts on), rewrite it into the `a` equation, cancel `q*k` with `cancel_common_sum`, and the remainder is then `k` plus a multiple of `k`, which the divisor equation turns into `0 = S(...)` and `no_confusion` spends. EVERY RESHAPING IS A `have` OF A POLYNOMIAL IDENTITY: `identity` closes each one, because it normalises sums and products of anything and never looks at the hypotheses - that is why the two branches need no distribution lemma. WHAT THIS DOES NOT SAY: nothing about existence (that is `euclidean_division`), and nothing about the remainder being unique, which is the same argument on the other coordinate.
-state: closed steps=309 aux_vars=8
+state: closed steps=301 aux_vars=8
 script 1
 goal: forall a. forall k. forall q1. forall r1. forall w1. forall q2. forall r2. forall w2. (DivMod(a, k, q1, r1, w1) -> (DivMod(a, k, q2, r2, w2) -> q1 = q2))
 steps:
@@ -6738,7 +6738,7 @@ steps:
 
 === gf7_remainder_unique
 source: the remainder of a division by seven is unique, so the representative an operation returns is a function of the two inputs and not of the quotient chosen. Two divisions of the same `a` by 7 are `a = q*7 + r` with `S(r) + w = 7` and `a = qp*7 + rp` with `S(rp) + wp = 7`, and the proof compares the two quotients by `le_total`. On the side where `q + u = qp` the dividend equation becomes `q*7 + r = (q + u)*7 + rp`, which is `q*7 + r = q*7 + (u*7 + rp)` by distributivity, so `171_cancel_common_summand` gives `r = u*7 + rp`: at `u = 0` the remainders are equal, and at `u = S(u)` the remainder would be at least seven while `S(r) + w = 7` says it is at most six, which is the cancellation at 7 again followed by a successor against zero. The other side is the same argument with the two divisions exchanged. WHAT THIS DOES NOT SAY: it is modulus seven and not a general divisor, because the numeral 7 is what lets `S(u)*7` be read as `7 + u*7` without an induction on the quotient; a general `k` needs the same step with `k` a variable, which is a different proof. It says nothing about existence - that is `euclidean_division` - and nothing about the quotient, only the remainder.
-state: closed steps=442 aux_vars=13
+state: closed steps=434 aux_vars=13
 script 1
 goal: forall a. forall q. forall r. forall w. forall qp. forall rp. forall wp. ((a = q*7 + r) /\ (S(r) + w = 7)) -> ((a = qp*7 + rp) /\ (S(rp) + wp = 7)) -> (r = rp)
 steps:
@@ -6919,7 +6919,7 @@ steps:
 
 === gf7_carrier
 source: the carrier of GF(7) is the seven numerals below 7 and nothing else: each of 0 to 6 is written with the slack that reaches seven, and 7 is not, because `S(7) + k = 7` is a successor against a smaller numeral. The carrier is `a < 7` written as an equation, which is the only shape a comparison has in this surface, and it is a predicate and not a new sort: an element of the field is a natural number that satisfies it, so every law below quantifies over naturals and carries the predicate as a premise. WHAT THIS DOES NOT SAY: it does not say those seven exhaust the carrier - that every `a` with `a < 7` is one of them - which is a case split over the seven and is not needed by the laws below, because each of them is handed its elements with the predicate already assumed.
-state: closed steps=46 aux_vars=0
+state: closed steps=42 aux_vars=0
 script 1
 goal: (((((((exists k. S(0) + k = 7) /\ (exists k. S(1) + k = 7)) /\ (exists k. S(2) + k = 7)) /\ (exists k. S(3) + k = 7)) /\ (exists k. S(4) + k = 7)) /\ (exists k. S(5) + k = 7)) /\ (exists k. S(6) + k = 7)) /\ ((exists k. S(7) + k = 7) -> False)
 steps:
@@ -7272,7 +7272,7 @@ steps:
 
 === gf7_add_inverse
 source: every element of GF(7) has an additive inverse inside the carrier: the numerals are split one at a time, and at `a = n` the witness is `7 - n`, whose sum with `n` is seven, that is `1*7 + 0`, with the bound on 0 written as `S(0) + 6 = 7`. At `a = 7` the carrier hypothesis is a successor against a smaller numeral, so the branch closes by a contradiction and not by a witness. THE SPLIT IS SEVEN SPLITS AND NOT ONE: the surface has no seven-way case split, so the branch at a numeral is reached by splitting the same variable again inside the successor branch.
-state: closed steps=160 aux_vars=22
+state: closed steps=156 aux_vars=22
 script 1
 goal: forall a. (exists k. S(a) + k = 7) -> exists b. ((exists k. S(b) + k = 7) /\ (exists q. exists w. ((a + b = q*7 + 0) /\ (S(0) + w = 7))))
 steps:
@@ -7353,7 +7353,7 @@ steps:
 
 === gf7_mul_inverse
 source: every non-zero element of GF(7) has a multiplicative inverse inside the carrier: at `a = 0` the premise `a = 0 -> False` is refuted with `0 = 0`, and at the six other numerals the witness is the pair 1-1, 2-4, 3-5, 4-2, 5-3, 6-6, whose product is `q*7 + 1` with `q` 0, 1, 2, 1, 2 and 5. At `a = 7` the carrier hypothesis refutes the branch. WHAT THIS DOES NOT SAY: it gives a witness per element and not a formula for the inverse of a variable, which would need a division the surface has no term for.
-state: closed steps=190 aux_vars=22
+state: closed steps=186 aux_vars=22
 script 1
 goal: forall a. (exists k. S(a) + k = 7) -> ((a = 0) -> False) -> exists b. ((exists k. S(b) + k = 7) /\ (exists q. exists w. ((a*b = q*7 + 1) /\ (S(1) + w = 7))))
 steps:
@@ -7709,7 +7709,7 @@ steps:
 
 === gf2_carrier
 source: the carrier of GF(2) is the two numerals below 2 and nothing else: 0 and 1 are written with the slack that reaches two, and 2 is not, because `S(2) + k = 2` is a successor against a smaller numeral. The carrier is `a < 2` written as an equation, which is the only shape a comparison has in this surface, and it is a predicate and not a new sort: an element of the field is a natural number that satisfies it, so every law below quantifies over naturals and carries the predicate as a premise. WHAT THIS DOES NOT SAY: it does not say those two exhaust the carrier - that every `a` with `a < 2` is one of them - which is a split over the two and is not needed by the laws below, because each of them is handed its elements with the predicate already assumed.
-state: closed steps=26 aux_vars=0
+state: closed steps=22 aux_vars=0
 script 1
 goal: ((exists k. S(0) + k = 2) /\ (exists k. S(1) + k = 2)) /\ ((exists k. S(2) + k = 2) -> False)
 steps:
@@ -7735,7 +7735,7 @@ steps:
 
 === gf2_remainder_unique
 source: the remainder of a division by two is unique, so the representative an operation returns is a function of the two inputs and not of the quotient chosen. Two divisions of the same `a` by 2 are `a = q*2 + r` with `S(r) + w = 2` and `a = qp*2 + rp` with `S(rp) + wp = 2`, and the proof compares the two quotients by `le_total`. On the side where `q + u = qp` the dividend equation becomes `q*2 + r = (q + u)*2 + rp`, which is `q*2 + r = q*2 + (u*2 + rp)` by distributivity, so `171_cancel_common_summand` gives `r = u*2 + rp`: at `u = 0` the remainders are equal, and at `u = S(u)` the remainder would be at least two while `S(r) + w = 2` says it is at most one, which is the cancellation at 2 again followed by a successor against zero. The other side is the same argument with the two divisions exchanged. THE SCRIPT IS `gf7_remainder_unique` WITH THE MODULUS WRITTEN 2 AND NOT 7, and it costs the same 460 kernel steps: what the argument needs is a numeral modulus that a successor multiple can be split at, not the size of the field. WHAT THIS DOES NOT SAY: it is modulus two and not a general divisor, for the same reason the mod 7 entry records - a general `k` needs an induction on the quotient. It says nothing about existence, which is `euclidean_division`.
-state: closed steps=442 aux_vars=13
+state: closed steps=434 aux_vars=13
 script 1
 goal: forall a. forall q. forall r. forall w. forall qp. forall rp. forall wp. ((a = q*2 + r) /\ (S(r) + w = 2)) -> ((a = qp*2 + rp) /\ (S(rp) + wp = 2)) -> (r = rp)
 steps:
@@ -8202,7 +8202,7 @@ steps:
 
 === gf2_add_inverse
 source: every element of GF(2) has an additive inverse inside the carrier: at `a = 0` the witness is 0, and at `a = 1` it is 1, because `1 + 1 = 2 = 1*2 + 0` - that is, every element is its own negative, which is the characteristic-two case of `x + x = 0`. At `a = 2` the carrier hypothesis is a successor against a smaller numeral, so the branch closes by a contradiction and not by a witness. THE SPLIT IS TWO SPLITS AND NOT ONE: the surface has no case split of a numeral, so the branch at 1 is reached by splitting the same variable again inside the successor branch.
-state: closed steps=60 aux_vars=7
+state: closed steps=56 aux_vars=7
 script 1
 goal: forall a. (exists k. S(a) + k = 2) -> exists b. ((exists k. S(b) + k = 2) /\ (exists q. exists w. ((a + b = q*2 + 0) /\ (S(0) + w = 2))))
 steps:
@@ -8233,7 +8233,7 @@ steps:
 
 === gf2_mul_inverse
 source: every non-zero element of GF(2) has a multiplicative inverse inside the carrier: at `a = 0` the premise `a = 0 -> False` is refuted with `0 = 0`, and at `a = 1` the witness is 1, because `1*1 = 1 = 0*2 + 1`. At `a = 2` the carrier hypothesis refutes the branch. There is one non-zero element and it is its own inverse, which is why this is the cheapest inverse a field has.
-state: closed steps=70 aux_vars=7
+state: closed steps=66 aux_vars=7
 script 1
 goal: forall a. (exists k. S(a) + k = 2) -> ((a = 0) -> False) -> exists b. ((exists k. S(b) + k = 2) /\ (exists q. exists w. ((a*b = q*2 + 1) /\ (S(1) + w = 2))))
 steps:
@@ -8476,7 +8476,7 @@ steps:
 
 === circle_radius_one
 source: the points of the circle of radius one over the naturals: `a*a + b*b = 1` has exactly the two points (1,0) and (0,1), stated as one disjunction because the surface has no way to count. THE PROOF IS A NINE-LEAF TREE AND NOT A BOUND: `a` is split into 0, 1 and 2+, `b` the same, and each leaf closes either by `identity` on numerals - the two that are points - or by `no_confusion` reading the clash off `2*2 + b*b = 1`. No entry in the tree says `a*a <= 1` forces `a <= 1`, and this one does not need it: the tree spends the bound leaf by leaf, the same choice `eisenstein_plus_norm_two_has_no_solution` records at the preimage of 1. WHAT THIS DOES NOT SAY: it counts nothing, and it is the quadrant and not the ring. The circle of radius one has four points in `Z[i]`, (±1,0) and (0,±1); these two are the ones whose coordinates are both natural, and the other two are multiplication by `-1`, which this surface has no numeral for. The ring's count is 2*2 = 4, and that multiplication is arithmetic in a note rather than a step here. Measured on 2808cd15: 109 kernel steps, 20 aux vars, 20 steps.
-state: closed steps=109 aux_vars=20
+state: closed steps=89 aux_vars=20
 script 1
 goal: forall a. forall b. (a*a + b*b = 1) -> ((a = 1 /\ b = 0) \/ ((a = 0 /\ b = 1)))
 steps:
@@ -8503,7 +8503,7 @@ steps:
 
 === circle_radius_three
 source: the points of the circle of radius three over the naturals: `a*a + b*b = 9` has exactly (3,0) and (0,3), and nothing off the axes - which is the inert prime 3 of `Z[i]` read as an enumeration. 3 is 3 mod 4, so it does not split, and the only representations of 9 are the ones a unit carries onto an axis. THE TREE IS FOUR SPLITS DEEP ON EACH VARIABLE AND THE DEPTH IS THE WHOLE PRICE: `a` and `b` are each split into 0, 1, 2, 3 and 4+, twenty-five leaves, and every leaf off the two axes is one `no_confusion` on a numeral against 9. THE ENTRY CITES NO SPLIT ENTRY AND ASSUMES NO INERTNESS: the fact that 3 is inert is not a hypothesis here, it is what the enumeration finds, which is why the count is a result and not a citation. WHAT THIS DOES NOT SAY: it says nothing about which primes split - `gaussian_split_unit_*` and `gaussian_split_factor_*` are the table's rows for that, and this entry is the r = 3 column of the table rather than the law behind it. In `Z[i]` the count is 2*2 = 4: the same two axes with their signs. Measured on 2808cd15: 389 kernel steps, 62 aux vars, 48 steps.
-state: closed steps=389 aux_vars=62
+state: closed steps=313 aux_vars=62
 script 1
 goal: forall a. forall b. (a*a + b*b = 9) -> ((a = 3 /\ b = 0) \/ ((a = 0 /\ b = 3)))
 steps:
@@ -8558,7 +8558,7 @@ steps:
 
 === circle_radius_five
 source: the points of the circle of radius five over the naturals: `a*a + b*b = 25` has exactly (5,0), (3,4), (4,3) and (0,5), which is the split prime 5 = 1 + 2*2 read as an enumeration. The two off-axis points are the factor `2 + i` of norm 5 and its conjugate, each carrying the radius 5, and 3*3 + 4*4 = 25 is that factor squared in norm: `gaussian_norm_multiplicative` at (1,2) twice, which this entry does not cite because the enumeration is cheaper than the theory. SIX SPLITS ON EACH VARIABLE, forty-nine leaves, and four of them are points: `identity` closes the four and `no_confusion` the other forty-five. WHAT THIS DOES NOT SAY: nothing about r = 25: no enumeration at 625 is written here. That used to be a wall and is now a gap - on 2026-12-19 the numeral was past the kernel's 512-step head reduction and `25*25 + b*b` refused with "the head reduction nests deeper than 512 steps", and on 2026-12-20, after the literal fast path was made to fire inside a clause body, `24*24 + 7*7 = 625` closes in one `identity`. The enumeration is no longer blocked by cost; it is simply not written. So the count 20 that the divisor formula gives for 625 is not proved in this tree, and what it is missing now is the enumeration itself and not the fuel; a bound lemma - `a*a + b*b = N*N` forces `a <= N` - would keep the numerals small, and it is a convenience rather than a necessity. In `Z[i]` the count here is 2*2 + 4*2 = 12: the two axes carry two points each and the two interior points carry four.
-state: closed steps=892 aux_vars=128
+state: closed steps=736 aux_vars=128
 script 1
 goal: forall a. forall b. (a*a + b*b = 25) -> ((a = 5 /\ b = 0) \/ ((a = 3 /\ b = 4) \/ ((a = 4 /\ b = 3) \/ ((a = 0 /\ b = 5)))))
 steps:
@@ -9572,7 +9572,7 @@ steps:
 
 === gf7_carrier_exhausts
 source: the carrier of GF(7) is exactly the seven numerals: every `a` with `S(a) + k = 7` is one of 0 to 6, which is the half `gf7_carrier` does not state. The proof is seven splits of the same variable - the surface has no case split of a numeral - and in the seventh branch the hypothesis `S(7) + k = 7` is a successor against a smaller numeral, so the branch closes by a contradiction. WHAT THIS DOES NOT SAY: it is the exhaustion of the carrier and not a decision procedure for a variable; a caller that wants to split a field element still writes the splits, because there is no tactic that does it.
-state: closed steps=131 aux_vars=22
+state: closed steps=127 aux_vars=22
 script 1
 goal: forall a. (exists k. S(a) + k = 7) -> (a = 0 \/ (a = 1 \/ (a = 2 \/ (a = 3 \/ (a = 4 \/ (a = 5 \/ (a = 6)))))))
 steps:
@@ -9624,7 +9624,7 @@ steps:
 
 === gf2_carrier_exhausts
 source: the carrier of GF(2) is exactly the two numerals: every `a` with `S(a) + k = 2` is 0 or 1, which is the half `gf2_carrier` does not state. Two splits and a contradiction at 2. It is the lemma the two table entries below stand on, because it is what turns a value into a numeral.
-state: closed steps=46 aux_vars=7
+state: closed steps=42 aux_vars=7
 script 1
 goal: forall a. (exists k. S(a) + k = 2) -> (a = 0 \/ (a = 1))
 steps:
@@ -9641,7 +9641,7 @@ steps:
 
 === divmod_remainder_unique
 source: division with remainder by any modulus has one remainder: two divisions of the same `a` by the same `k` agree on `r`, with `k` a VARIABLE and not a numeral. This is `gf7_remainder_unique` with the modulus written as a name, and the argument survives because nothing in it ever reads the modulus as a numeral: the step that needed seven to be a numeral there - `S(u)*k = k + u*k` - is a polynomial identity at any `k`, and the two cancellations are at the common summand `q*k` and at `k`. NO INDUCTION ON THE QUOTIENT IS NEEDED and no positivity hypothesis is carried: at `k = 0` the premise `S(r) + w = 0` is a successor against zero, so the statement holds there for the wrong reason and the proof does not care. WHAT THIS DOES NOT SAY: it says nothing about existence - `euclidean_division` is the existence half, stated for a successor divisor - and it does not identify the quotient, only the remainder.
-state: closed steps=443 aux_vars=14
+state: closed steps=435 aux_vars=14
 script 1
 goal: forall a. forall k. forall q. forall r. forall w. forall qp. forall rp. forall wp. ((a = q*k + r) /\ (S(r) + w = k)) -> ((a = qp*k + rp) /\ (S(rp) + wp = k)) -> (r = rp)
 steps:
@@ -11155,7 +11155,7 @@ steps:
 
 === three_square_remainder_two
 source: a multiple of three is never two more than a multiple of three: `3*a = 3*b + 2` has no solution. THE PROOF IS TRICHOTOMY AND ONE CANCELLATION, and the order of the three branches is what makes it cheap: `nat_trichotomy` gives `a = b` first, and there the equation is already two sides sharing `3*b`, so one `have` of `3*b + 0 = 3*b + 2` and `cancel_common_sum` at `3*b` leave `0 = 2`, which `no_confusion` refuses. The two strict branches are the same argument one step out: `b = S(a) + d` turns the right side into `3*a + (3 + 3*d) + 2` and `a = S(b) + d` turns the left into `3*b + (3 + 3*d)`, and each is cancelled at `3*b` or `3*a` before the residual equation - `0 = 3 + 3*d + 2` in one case and `3 + 3*d = 2` in the other - is refused by the same eliminator, which peels the successor chain until the two sides separate. THE REWRITE THAT MAKES THE STRICT BRANCHES WORK IS `symmetry` BEFORE `rewrite_in`: `rewrite_in` reads the frame newest first and spends the first hypothesis that carries the equation's left side as a subterm, so the flipped equation has to be in the frame and the hypothesis to be rewritten has to be re-assumed after it - the `have h0 : (3*a = 3*b + 2)` with `assumption` is that re-assumption and not a restatement. WHAT THIS DOES NOT SAY: nothing about division - the statement is arithmetic over the naturals and names no quotient, so it is the arithmetic every residue argument needs and not a decision procedure for one.
-state: closed steps=139 aux_vars=2
+state: closed steps=131 aux_vars=2
 script 1
 goal: forall a. forall b. (3*a = 3*b + 2) -> False
 steps:
@@ -11197,7 +11197,7 @@ steps:
 
 === three_square_remainder_one
 source: a multiple of three plus one is never two more than a multiple of three: `3*a + 1 = 3*b + 2` has no solution. THE SAME THREE BRANCHES AS `three_square_remainder_two` AND THE SAME CANCELLATION, at the residual `1 = 2`, `1 = 3 + 3*d + 2` and `3 + 3*d + 1 = 2`. THE ONE PLACE THE GROUPING MATTERS: in the branch where the second multiple is the larger one, the reshaped hypothesis has to be written `3*b + (3 + 3*d + 1)` and not `3*b + (3 + 3*d) + 1`, because `cancel_common_sum` is cited at `3*b` and its premise is matched against the hypothesis as a term - the two spellings are the same number and are not the same term, and the wider one refuses. WHAT THIS DOES NOT SAY: nothing about a remainder of one meeting a remainder of one, which is the case `3*a + 1 = 3*b + 1` and is true; this entry is the collision of the residues one and two.
-state: closed steps=140 aux_vars=2
+state: closed steps=132 aux_vars=2
 script 1
 goal: forall a. forall b. (3*a + 1 = 3*b + 2) -> False
 steps:
@@ -11440,7 +11440,7 @@ steps:
   false_elim
 
 === prime_of_least
-state: closed steps=340 aux_vars=3
+state: closed steps=336 aux_vars=3
 script 1
 goal: forall n. forall m. Le(2, m) -> Dvd(m, n) -> (forall g. (Le(2, g) /\ Le(S(g), m)) -> (Dvd(g, n) -> False)) -> PrimeNat(m)
 steps:
@@ -11676,7 +11676,7 @@ steps:
   identity
 
 === no_small_divisor
-state: closed steps=135 aux_vars=1
+state: closed steps=127 aux_vars=1
 script 1
 goal: forall d. (Le(2, d) /\ Le(d, S(0))) -> False
 steps:
@@ -11714,7 +11714,7 @@ steps:
   no_confusion
 
 === search
-state: closed steps=518 aux_vars=7
+state: closed steps=514 aux_vars=7
 script 1
 goal: forall j. forall n. Le(2, n) -> ((exists c. (Le(2, c) /\ Le(c, j) /\ Dvd(c, n) /\ (forall g. (Le(2, g) /\ Le(S(g), c)) -> (Dvd(g, n) -> False)))) \/ (forall d. (Le(2, d) /\ Le(d, j)) -> (Dvd(d, n) -> False)))
 steps:
@@ -12018,7 +12018,7 @@ steps:
 
 === prime_dvd_one
 source: no prime divides one: `PrimeNat(p)` and `Dvd(p, S(0))` cannot both hold. THE ORDER IS `le_of_divides` AND THEN THE FIRST CONJUNCT: `p | 1` gives `p + w = S(0)`, so `p` is at most one, and `PrimeNat`'s first conjunct gives `2 + k = p`, so `p` is at least two, and the two are the same number. THE `have` FOR THE SECOND IS WRITTEN AS `p = 2 + k` AND NOT AS `2 + k = p`, which is a measurement and not a style: `rewrite_in` spends the first hypothesis that carries the equation's left side as a subterm, and with both `2 + k = p` and its flip in the frame the flip is spent on the original and the frame ends up with `2 + k = 2 + k` - a true equation that refuses `no_confusion` with "the same-constructor reading gives `S(k) = S(k)`". Asking `PrimeNat` for the orientation the rewrite needs, with a `symmetry` inside the `have`, leaves one equation in the frame and the rewrite lands on `p + w = S(0)`. `trans` does not stand in for the rewrite: the chain would have to go from `(2 + k) + w` through `p + w` to `S(0)`, and the first link is a congruence under `+ w`, which `trans` does not take. `reduce` rather than `norm` carries the rewritten equation into constructor form for `no_confusion`. WHAT THIS DOES NOT SAY: nothing about a composite number dividing one (the statement is about `PrimeNat`, and the arithmetic that refutes it needs only `2 <= p`), and nothing about `Dvd(0, 1)`.
-state: closed steps=71 aux_vars=1
+state: closed steps=67 aux_vars=1
 script 1
 goal: forall p. PrimeNat(p) -> Dvd(p, S(0)) -> False
 steps:
@@ -12399,7 +12399,7 @@ steps:
 
 === p1_infinity_is_not_origin
 source: the two distinguished points are different: `(1:0)` and `(0:1)` are related only if `1*1 = 0*0`, which is `1 = 0`, and `no_confusion` refuses it. Without this entry every statement above would be true of a one-point line for the wrong reason.
-state: closed steps=7 aux_vars=0
+state: closed steps=3 aux_vars=0
 script 1
 goal: (1*1 = 0*0) -> False
 steps:
@@ -12588,7 +12588,7 @@ steps:
 
 === eisenstein_gaussian_prime_remainder_law
 source: the residue law a decomposition law starts from, for both rings in one entry, in four parts: a rational prime is 2, 4m+1 or 4m+3; it is 3, 3m+1 or 3m+2; a sum of two squares is never 4m+3; and a value of `x*x + x*y + y*y` is never 3m+2. THE COUNT OF THREE COMES OUT OF THE PROOF AND IS NOT ASSUMED. In Z[i] the split is `even_or_odd` applied twice - `p = k + k` or `p = S(k + k)`, and in the odd arm `k = m + m` or `k = S(m + m)` - and the even arm dies against `PrimeNat`, because two divides `k + k` and a prime's only divisors are one and itself, so what survives is exactly three cases: 2, 4m+1, 4m+3. In Z[w] the split is `route_c` at `k0 = 2`, which hands back a quotient, a remainder and the room `r + 1 + w = 3`; the remainder is walked by three splits to 0, 1, 2 and a fourth arm `no_confusion` refuses, and the arm at zero dies against `PrimeNat` at three the same way the even arm did. Four residue classes, one killed and one folded into the prime itself, leaves three. THE TWO EXCLUSIONS ARE THE INERT DIRECTION AND THEY ARE PURE ARITHMETIC: primality is carried in the statement because the law is about primes, but neither exclusion uses it - a sum of two squares is never three more than a multiple of four, and the form never takes two more than a multiple of three. The Z[i] exclusion is the square residue mod four: `route_c` at `k0 = 3` gives each of `a*a` and `b*b` a residue in {0,1}, the four arms are the four pairs, and each collision is one `divmod_remainder_unique` at the dividend `a*a + b*b` against the same number's other division - the remainder three against the remainder the sum carries. The Z[w] exclusion is `mixed_form_two_squares` at `(a,b)`, which turns `4*(a*a + a*b + b*b)` into `(2*a+b)*(2*a+b) + 3*(b*b)`; a square is 0 or 1 mod three by the same route, and the two collisions are `three_square_remainder_two` and `three_square_remainder_one`. WHAT THIS DOES NOT SAY: it does not identify the three cases with the three behaviours of `p` in the ring. Which arm the law calls split is the arm where the discriminant is a square mod `p`, and that equivalence - Euler's criterion, then a descent to `p = a*a + b*b` - is NOT IN THIS LIBRARY: the only Fermat entries here are the six numeral cases on GF(7), and there is no Wilson, no Legendre symbol and no reciprocity. A caller who wants "split" must bring the square root with it, and the split rows this tree does carry are the numeral representations (`gaussian_split_factor_*`), not a theorem. THE TWO HALVES OF THE TRICHOTOMY ARE ONE ENTRY AND NOT ONE PARAMETERISED THEOREM: the surface cannot case-split on a variable number of residues, so the mod-4 walk and the mod-3 walk are written out separately and joined by `and_intro`. TWO SURFACE FACTS THIS ENTRY MEASURED AND SPENDS: `identity` rewrites one level only - it closes a goal against a frame equation and not against a chain of two, so every transport here is a `have` plus `trans`, and a goal that needs two rewrites refuses with the two sides named; and `or_elim` takes the newest disjunction in the frame, so two disjunctions cannot be live at once and the square block for `b` is written twice, once per branch of `a`. That duplication is what makes this entry 1642 steps and it is the price of the surface, not of the statement.
-state: closed steps=1642 aux_vars=61
+state: closed steps=1622 aux_vars=61
 script 1
 goal: ((forall p. PrimeNat(p) -> ((p = 2) \/ ((exists k. p = 4*k + 1) \/ (exists k. p = 4*k + 3)))) /\ ((forall p. PrimeNat(p) -> ((p = 3) \/ ((exists k. p = 3*k + 1) \/ (exists k. p = 3*k + 2)))) /\ ((forall p. PrimeNat(p) -> forall k. (p = 4*k + 3) -> forall a. forall b. (a*a + b*b = p) -> False) /\ (forall p. PrimeNat(p) -> forall k. (p = 3*k + 2) -> forall a. forall b. (a*a + a*b + b*b = p) -> False))))
 steps:
@@ -14034,7 +14034,7 @@ steps:
 
 === gaussian_prime_three_mod_four_is_not_two_squares
 source: THE THIRD CONJUNCT OF `eisenstein_gaussian_prime_remainder_law`, STANDALONE: a prime that is `4k+3` is not a sum of two squares. IT IS THE SAME PROOF THE BIG ENTRY CARRIES, cut out so that the primality foundation has an entry of its own: `eisenstein_gaussian_prime_remainder_law` still states all four conjuncts and is unchanged. THE ARGUMENT: `route_c` at `k0 = 3` divides each of `a` and `b` by four, so each square is `4s` or `4s+1` - four branches on the remainder for `a`, four for `b`, and the two disjunctions are combined, which is the duplication the big entry's own note explains: `or_elim` takes the newest disjunction, so the `b` block is written once per branch of `a`. Each of the four combinations gives `a*a + b*b = 4*(s+t) + r` with `r` in `0, 1, 2`, and `p = 4*k+3` gives the same number as `4*k + 3`, so `divmod_remainder_unique` at the dividend `a*a + b*b` and the divisor 4 hands back `3 = 0`, `3 = 1` or `3 = 2`, and `no_confusion` refuses each. MEASURED: 1014 kernel steps and 40 aux vars, against the 1642 the four-conjunct entry spends in total. WHAT THIS DOES NOT SAY: nothing about `p = 4k+1`, which is the direction that needs a square root of minus one and is not in this library; and nothing about which primes split in Z[i].
-state: closed steps=1014 aux_vars=40
+state: closed steps=1002 aux_vars=40
 script 1
 goal: forall p. PrimeNat(p) -> forall k. (p = 4*k + 3) -> forall a. forall b. (a*a + b*b = p) -> False
 steps:
@@ -14277,7 +14277,7 @@ steps:
 
 === euclid_prime_is_odd
 source: A PRIME ABOVE TWO IS ODD, and the statement is the correction of the one that would have been false: `Le(2, p)` includes `p = 2`, which is prime and even, so the hypothesis is `Le(3, p)` - `Le(S(S(1)), p)` in this surface's numerals. THE ODDNESS IS AN EXISTENTIAL AND NOT A PREDICATE: `p = 1 + 2*k`, because the surface has no parity function and no `mod`; the same spelling `even_or_odd` uses. THE PROOF IS THE SPLIT `even_or_odd` GIVES: at the even branch `p = k + k` the divisor `2` divides `p`, and `PrimeNat`'s own `forall d` at `d = 2` says every divisor is `1` or `p` - `2 = 1` is `no_confusion` and `2 = p` contradicts `Le(3, p)` because the gap `j` from the `Le` turns it into `3 + j = 2`, so both branches are `False` and `false_elim` pays the goal; at the odd branch `p = S(k + k)` is `1 + 2*k` and the witness is that same `k`. THE `Le` WITNESS IS OBTAINED BEFORE THE SPLIT and that is not cosmetic: `obtain` reads the newest hypothesis, and after `cite even_or_odd` the newest is the disjunction, so the gap has to be taken first or the branch cannot be closed. THE `have` AROUND THE PRIME ARROW IS ALSO FORCED: `all_elim 2` instantiates the newest `forall`, which after the citation is `even_or_odd`'s, so the prime's own instantiation happens before the citation and the arrow is kept in the frame under a name. MEASURED: 101 kernel steps and 1 aux var. WHAT THIS DOES NOT SAY: it says nothing about `p = 2` itself, which is the counterexample that forced the `Le(3, p)` hypothesis, and nothing about a density bound - `pi(x) <= x/2 + 1` is not statable here, because the surface has no counting function, so this entry is the injection form of that bound and not the bound.
-state: closed steps=101 aux_vars=1
+state: closed steps=97 aux_vars=1
 script 1
 goal: forall p. PrimeNat(p) -> Le(S(S(1)), p) -> exists k. p = S(0) + 2*k
 steps:
