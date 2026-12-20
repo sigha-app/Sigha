@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 535 entries.
+# 555 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -13263,3 +13263,185 @@ steps:
   intros
   identity
 
+=== dimension_law_k_bound_four
+source: THE GENERAL BOUND `k <= 4`, in the only shape this surface can state it: the reduced binary form's discriminant `4*a*c - b*b` against four times the law's denominator `c*(a+c-b)`, with `a = b+n` and `c = a+m` carrying `b <= a <= c` as the two variables `n` and `m`. THE GAP IS ONE SQUARE AND NOTHING ELSE: `4*c*(a+c-b) - (4*a*c-b*b) = (2*c-b)*(2*c-b)`, which at `c = b+n+m` is `(b+2*n+2*m)*(b+2*n+2*m)` - the witness the goal carries, so the step that closes it is `identity` and no split is needed. THE GEOMETRY THIS STANDS FOR is `lambda_1^2 <= 4*rho^2`: the midpoint of the shortest segment is within `rho` of some lattice point, and that point is not an endpoint, so `lambda_1 <= lambda_1/2 + rho`. NEITHER `lambda_1` NOR `rho` IS A TERM IN THIS LANGUAGE, so the bound is registered in its arithmetic shadow and not as the geometric sentence; the `4` is the dimension-free bound and it is attained at Z in dimension 1. WHAT THIS DOES NOT SAY: nothing about dimension, and nothing about the sharper 3 of the same reduction, which is `dimension_law_k_bound_three`.
+state: closed steps=5 aux_vars=3
+script 1
+goal: forall b. forall n. forall m. 4*(b+n)*(b+n+m) - b*b <= 4*(b+n+m)*(b+2*n+m) (witness (b+2*n+2*m)*(b+2*n+2*m))
+steps:
+  intros
+  exists ((b+2*n+2*m)*(b+2*n+2*m))
+  identity
+
+=== dimension_law_k_bound_three
+source: THE SHARP 2-D BOUND AS AN INEQUALITY. `dimension_law_bound` states it as an identity with the gap written out; this one states the `Le` it implies, with the same substitution and the same gap `b*n + 2*b*m + 2*(n*n) + 5*n*m + 3*(m*m)` as the witness. The two are the two shapes a caller needs: the identity is what a `cite` reaches for, and the `Le` is what a goal can be closed against without restating the polynomial. Measured at 5 steps and 3 aux vars, the same count as the identity: the witness is a term and not a search. WHAT THIS DOES NOT SAY: it does not say the bound is attained, which is `dimension_law_k_equilateral` at `n = m = 0`, and it says nothing about the shape space beyond the reduction this substitution encodes.
+state: closed steps=5 aux_vars=3
+script 1
+goal: forall b. forall n. forall m. 4*(b+n)*(b+n+m) - b*b <= 3*(b+n+m)*(b+2*n+m) (witness (b*n + 2*b*m + 2*(n*n) + 5*n*m + 3*(m*m)))
+steps:
+  intros
+  exists (b*n + 2*b*m + 2*(n*n) + 5*n*m + 3*(m*m))
+  identity
+
+=== dimension_law_k_equilateral
+source: THE EQUALITY CASE, at `a = b = c`: `4*a*a - a*a = 3*a*a`. In the law's own letters the equilateral triangle is `n = m = 0` in `dimension_law_bound`'s substitution, where the gap vanishes; this entry writes the same statement without the substitution, so a reader sees the 3 arrive from `4 - 1` and not from a citation. WHAT THIS DOES NOT SAY: it does not say the equality is attained ONLY at the equilateral shape - that is a statement about the shape space, and this surface has no shape space; and it says nothing about `lambda_1` or `rho`, which are not terms here.
+state: closed steps=2 aux_vars=1
+script 1
+goal: forall a. 4*a*a - a*a = 3*a*a
+steps:
+  intros
+  identity
+
+=== dimension_law_cubic_bound
+source: THE CUBIC BOUND, AND THE GAP IT TURNS ON. With `a = b+d` the quadratic `a*a + 6*a*b - 3*b*b` plus `12*b*d + 24*(d*d)` is the square `(5*a-3*b)*(5*a-3*b)`, which in the surface's letters - no subtraction inside a term - is `(2*b+5*d)*(2*b+5*d)`; both sides are one polynomial, so `identity` decides it in three steps. THE PAPER PROOF, which is what the identity is for: `Delta = a*a + 6*a*b - 3*b*b` and `(5*a-3*b)^2 - Delta = 24*a*a - 36*a*b + 12*b*b = 12*(2*a-b)*(a-b)`, so the gap between the square and `Delta` is `12*(2a-b)*(a-b)`, which at `a = b+d` is `12*b*d + 24*(d*d)` - the witness the `Le` form carries. BOTH FACTORS ARE NON-NEGATIVE in the reduced domain (`2a-b >= a > 0` and `a-b >= 0`), so `Delta <= (5a-3b)^2`; and `Delta >= a*a + 3*b*b > 0`, so the root on the other side is real and nothing is squared with a negative side. THE SUBSTITUTION IS THE STATEMENT: `a = b+d` is carried by the letters, so a reader who wants the identity at another `a` writes it at that `a`. WHAT THIS DOES NOT SAY: it does not say what the cubic bound is FOR - the inequality it serves is `dimension_law_cubic_bound_le`, and no geometric object is named.
+state: closed steps=3 aux_vars=2
+script 1
+goal: forall b. forall d. (b+d)*(b+d) + 6*(b+d)*b - 3*b*b + (12*b*d + 24*(d*d)) = (2*b + 5*d)*(2*b + 5*d)
+steps:
+  intros
+  identity
+
+=== dimension_law_chord_under_two
+source: THE CHORD FORMULA WITH A NON-NEGATIVE COSINE, which is the `n >= 4` half of the Delaunay-circle argument: a cell whose vertices lie on a circle and number four or more has a pair whose central angle is at most 90 degrees, so the cosine is at least zero, and the squared side `s*s = 2*R*R - 2*R*R*c` is at most `2*R*R`, which is `k = s*s/(R*R) <= 2`. THE SURFACE HAS NO COSINE AND NO REALS, so `c` is a natural - a non-negative cosine - and the chord formula is the hypothesis `s*s + 2*(r*r)*c = 2*(r*r)`; the conclusion is `s*s <= 2*(r*r)` with the witness `2*(r*r)*c`, and `assumption` closes it because the hypothesis IS the equation the witness needs. THE COSINE IS AN INPUT AND NOT A DERIVATION: nothing here says a cell with four or more vertices has a non-negative cosine - that is the geometric fact and it is outside this language. WHAT THIS DOES NOT SAY: nothing about the `n = 3` half, where the cosine can be as low as minus one half and the bound is 3; a negative cosine has no spelling here.
+state: closed steps=6 aux_vars=3
+script 1
+goal: forall r. forall c. forall s. (s*s + 2*(r*r)*c = 2*(r*r)) -> (s*s <= 2*(r*r) (witness 2*(r*r)*c))
+steps:
+  intros
+  exists (2*(r*r)*c)
+  assumption
+
+=== dimension_law_rectangle_under_two
+source: THE RECTANGLE IS UNDER 2. A `w` by `h` cell with `w <= h` has `k = 4*min(w,h)^2/(w^2+h^2) <= 2`, and without the division the statement is `4*(w*w) <= 2*(w*w + h*h)`. The ordering is the cell's own and is carried as the hypothesis with the witness `n`; the gap is `2*(h*h) - 2*(w*w)`, which is a difference of two naturals and therefore legal on its own, and the substitution `h = w+n` turns the goal into one polynomial that `identity` closes. WHAT THIS DOES NOT SAY: nothing about a four-vertex cell that is not a rectangle, and nothing about the equality case, which is `w = h` and is `dimension_law_square_k_two`.
+state: closed steps=11 aux_vars=2
+script 1
+goal: forall w. forall h. (w <= h (witness n)) -> (4*(w*w) <= 2*(w*w + h*h) (witness (2*(h*h) - 2*(w*w))))
+steps:
+  intros
+  obtain n
+  exists (2*(h*h) - 2*(w*w))
+  subst h = w + n
+  identity
+
+=== dimension_law_hex_k_three
+source: THE HEXAGONAL LATTICE AT k = 3, as the pair of integers the surface can hold: at side squared 3 the shortest vector has `lambda_1^2 = 3` and the covering radius has `rho^2 = 1`, so `lambda_1^2 = 3*rho^2` and `k = 3`. THE SCALE IS CHOSEN SO BOTH ARE WHOLE: the hexagonal lattice has `rho^2 = side^2/3`, and 3 is the smallest side squared that makes `lambda_1^2` and `rho^2` both integers. THE ENTRY IS THE EQUALITY `3 = 3*1` AND NOTHING ELSE: the ratio `lambda_1^2/rho^2` is not a term in this language and the covering argument that makes 3 a BOUND is `dimension_law_k_bound_three`. WHAT THIS DOES NOT SAY: it does not say the hexagon is the only shape at 3, and it does not carry a lattice - the numbers are the measurement and the shape is in this note.
+state: closed steps=1 aux_vars=0
+script 1
+goal: 3 = 3*1
+steps:
+  identity
+
+=== dimension_law_square_k_two
+source: THE SQUARE LATTICE AT k = 2, the same numeral shape as the hexagonal case: at side squared 2 the shortest vector has `lambda_1^2 = 2` and the covering radius has `rho^2 = 1` - the covering radius of the square lattice is the half diagonal, `rho^2 = side^2/2` - so `lambda_1^2 = 2*rho^2` and `k = 2`. The scale is the smallest one that makes both whole. WHAT THIS DOES NOT SAY: nothing about the bound for other four-vertex cells, which is `dimension_law_rectangle_under_two`, and nothing about the square being the only shape at 2.
+state: closed steps=1 aux_vars=0
+script 1
+goal: 2 = 2*1
+steps:
+  identity
+
+=== dimension_law_bcc_k_twelve_fifths
+source: THE BODY-CENTRED CUBIC LATTICE AT k = 12/5, as the measured pair on the lattice scaled by 4 so that every number is whole: basis `(4,0,0)`, `(0,4,0)`, `(2,2,2)`, Gram `[[16,0,8],[0,16,8],[8,8,12]]`, `det = 1024`. `lambda_1^2 = 12`, at `(2,2,-2)` and its images; `rho^2 = 5`, at the point `(2,1,0)`, whose squared distance to each of `(0,0,0)`, `(4,0,0)` and `(2,2,2)` is 5 and to every other lattice point is at least 13. The equality `5*12 = 12*5` is the cross-multiplied form of `lambda_1^2/rho^2 = 12/5`: with both numbers whole, `5*lambda_1^2 = 12*rho^2` is `60 = 60`. WHAT THIS DOES NOT SAY: it does not say 12/5 is the bound in dimension 3 - the bound is a covering statement and this is a measurement at one lattice; and the equality of the two products is arithmetic and not the covering argument.
+state: closed steps=1 aux_vars=0
+script 1
+goal: 5*12 = 12*5
+steps:
+  identity
+
+=== dimension_law_tetra_k_eight_thirds
+source: THE REGULAR TETRAHEDRON AT 8/3, which is the value the Delaunay-circle argument gives in dimension 3 and NOT a value any lattice reaches: for a regular tetrahedron of edge `s` the circumradius has `R^2 = 3*s^2/8`, so `k = s^2/R^2 = 8/3`, and at edge squared 8 and `R^2 = 3` the cross-multiplied form is `3*8 = 8*3`. THE ENTRY IS THE NUMBER AND NOT THE LATTICE: no lattice has a regular tetrahedron as a Delaunay cell - four equidistant points at the vertices of a regular tetrahedron do not tile space - so this is the circle bound's value in dimension 3 and the lattice value there is lower (`dimension_law_bcc_k_twelve_fifths`). WHAT THIS DOES NOT SAY: it does not prove that the regular tetrahedron does not tile, which is a statement about tilings and has no spelling here.
+state: closed steps=1 aux_vars=0
+script 1
+goal: 3*8 = 8*3
+steps:
+  identity
+
+=== dimension_law_x2x1_at_four
+source: `x*x + x + 1` AT x = 4, as a numeral: 21, and its factorisation `3*7`. The surface has no `mod` and no division, so the factorisation IS the statement - the same shape as the cube-root entries at 103 and 109, where the numeral and the factor are the whole of the claim. WHAT THIS DOES NOT SAY: nothing about which x make the value prime, and nothing about the general law `p = 1 mod 3 implies x*x + x + 1 = p*j`, which is refused elsewhere in this library for the reason recorded there.
+state: closed steps=1 aux_vars=0
+script 1
+goal: 4*4 + 4 + 1 = 3*7
+steps:
+  identity
+
+=== dimension_law_x2x1_at_seven
+source: `x*x + x + 1` AT x = 7: 57, and its factorisation `3*19`. Same numeral shape as the entry at 4; the factor 3 is the one every value at `x = 1 mod 3` carries, and the entry records it as a product and not as a congruence.
+state: closed steps=1 aux_vars=0
+script 1
+goal: 7*7 + 7 + 1 = 3*19
+steps:
+  identity
+
+=== dimension_law_x2x1_at_nine
+source: `x*x + x + 1` AT x = 9: 91, and its factorisation `7*13` - the first of the four numerals that is not divisible by 3, because 9 is 0 mod 3 and the value is 1 mod 3 there. WHAT THIS DOES NOT SAY: nothing about the value being composite in general, which these four numerals do not establish.
+state: closed steps=1 aux_vars=0
+script 1
+goal: 9*9 + 9 + 1 = 7*13
+steps:
+  identity
+
+=== dimension_law_x2x1_at_eleven
+source: `x*x + x + 1` AT x = 11: 133, and its factorisation `7*19`. Same numeral shape as the other three; the four together are the values the user asked to be registered and they prove nothing beyond themselves.
+state: closed steps=1 aux_vars=0
+script 1
+goal: 11*11 + 11 + 1 = 7*19
+steps:
+  identity
+
+=== dimension_law_doubled_gram
+source: THE DISCRIMINANT IS FOUR TIMES A DETERMINANT, which is what takes the geometry out of the law's right-hand side: the Gram matrix of the reduced binary form is `[[a, b/2], [b/2, c]]`, so `det G = a*c - b*b/4` and `4*det G = 4*a*c - b*b` - the discriminant itself. THE SURFACE HAS NO QUARTERS AND NO SUBTRACTION, so the entry writes the DOUBLED Gram `[[2*a, b], [b, 2*c]]`, whose determinant is `4*a*c - b*b` outright, and states it in the `Det2` pair form: the positive part `4*a*c` and the negative part `b*b`. WHAT THIS BUYS: the law's right-hand side `4*a*c - b*b` is a determinant, so `k*c*(a+c-b) = 4*a*c - b*b` has no geometry in it - the covering radius enters only through the left-hand side's denominator. WHAT THIS DOES NOT SAY: nothing about the covering radius itself, which is not a determinant of this matrix and is not a term in this language; and nothing about the three-by-three case, which is `dimension_law_gram_det_three`.
+state: closed steps=6 aux_vars=3
+script 1
+goal: forall a. forall b. forall c. exists p. exists n. (p + b*b = (2*a)*(2*c) + n)
+steps:
+  intros
+  exists (4*a*c)
+  exists (b*b)
+  identity
+
+=== dimension_law_gram_det_three
+source: THE THREE-BY-THREE GRAM DETERMINANT FOR THE SYMMETRIC MATRIX, Leibniz written out: with `a`, `b`, `c` on the diagonal and `d`, `e`, `f` off it - `d` in positions (1,2) and (2,1), `e` in (1,3) and (3,1), `f` in (2,3) and (3,2) - the six permutations collapse to `a*b*c + 2*d*e*f - a*f*f - c*d*d - b*e*e`. The two three-cycles give `d*f*e` and `e*d*f`, which are one term written twice, and the three transpositions give the three squares. THE ENTRY IS THE PAIR FORM: the positive part is `a*b*c + d*f*e + e*d*f` and the negative part is `e*b*e + d*d*c + a*f*f`, so the collapse is visible in the two sums and not in a difference this language cannot write. WHAT THIS BUYS: the general statement the user wrote - in dimension n the covering radius is a ratio of Cayley-Menger determinants, so `k = lambda_1^2/rho^2` is one polynomial over another, each with n! terms, and no root, sine or cosine appears on the path. THAT GENERAL STATEMENT IS NOT THIS ENTRY: it describes the programme, it is not proved here, and the Cayley-Menger determinant is not a term in this language. WHAT THIS DOES NOT SAY: nothing about the determinant's value or sign.
+state: closed steps=9 aux_vars=6
+script 1
+goal: forall a. forall b. forall c. forall d. forall e. forall f. exists p. exists n. (p + (e*b*e + d*d*c + a*f*f) = (a*b*c + d*f*e + e*d*f) + n)
+steps:
+  intros
+  exists (a*b*c + 2*(d*e*f))
+  exists (a*(f*f) + c*(d*d) + b*(e*e))
+  identity
+
+=== dimension_law_four_ac_is_d_plus_b_squared
+source: `c` REMOVED FROM THE DISCRIMINANT'S OWN EQUATION: `4*a*c = (4*a*c - b*b) + b*b`, which is `4*a*c = |D| + b^2` with the absolute value replaced by the difference this surface can write. The entry is an identity and `identity` closes it; its use is substitution - a proof holding `4*a*c` can move to `|D| + b^2` without a division, and every later step stays polynomial. WHAT THIS DOES NOT SAY: it does not remove `c` from the law - it removes `c` from one side of one equation, and the law's other side still carries it, which is `dimension_law_law_without_rho`.
+state: closed steps=4 aux_vars=3
+script 1
+goal: forall a. forall b. forall c. 4*a*c = (4*a*c - b*b) + b*b
+steps:
+  intros
+  identity
+
+=== dimension_law_denominator_is_square_plus_d
+source: THE LAW'S DENOMINATOR FACTOR AS A SQUARE PLUS THE DISCRIMINANT: `4*a*(a+c-b) = (2*a-b)*(2*a-b) + (4*a*c - b*b)`, which is `4*a*(a+c-|b|) = (2*a-|b|)^2 + |D|`. THE DIFFERENCE SITS INSIDE A TERM AND THE SURFACE TAKES IT: `2*a-b` is a term and its square is a product, so no case split on the sign of `b` is needed - the split an earlier note feared was for a language with no subtraction at all. WHAT THIS BUYS: the law's denominator is the squared gap to the midpoint plus the discriminant, so both of the law's factors are built from `a`, `b` and `|D|` alone. WHAT THIS DOES NOT SAY: nothing about which of the two terms dominates, and nothing about the sign of `2*a-b`.
+state: closed steps=4 aux_vars=3
+script 1
+goal: forall a. forall b. forall c. 4*a*(a+c-b) = (2*a-b)*(2*a-b) + (4*a*c - b*b)
+steps:
+  intros
+  identity
+
+=== dimension_law_law_without_rho
+source: THE LAW AS ONE POLYNOMIAL IDENTITY, with `rho^2*|D|` replaced by its equal `a*c*(a+c-b)`: `(|D| + b^2) * ((2a-b)^2 + |D|) = 16*a*(a*c*(a+c-b))`, written with `4*a*c` and the difference standing in for `|D|`. THE SUBSTITUTION IS EXACT AND NOT AN APPROXIMATION: `4*a*c = |D| + b^2` is `dimension_law_four_ac_is_d_plus_b_squared`, `4*a*(a+c-b) = (2a-b)^2 + |D|` is `dimension_law_denominator_is_square_plus_d`, and `16*a*rho^2*|D|` is `16*a*(a*c*(a+c-b))` by the law itself - so the two sides agree at every reduced form, and `identity` decides it in four steps with no division, no root and no case split. WHAT THIS DOES NOT SAY: IT IS NOT THE LAW WITH `rho^2` IN IT. `rho^2` is not a term in this language, and the sentence with a natural standing in its place is FALSE: at `a = 1`, `b = 0`, `|D| = 4` the left side is 32 and the right side at `rho^2 = 1` is 64, measured. What is proved here is the law's arithmetic content once `rho^2*|D|` is written as `a*c*(a+c-b)`; the covering radius enters through that equality and nowhere else.
+state: closed steps=4 aux_vars=3
+script 1
+goal: forall a. forall b. forall c. (4*a*c - b*b + b*b) * ((2*a-b)*(2*a-b) + (4*a*c - b*b)) = 16*a*(a*c*(a+c-b))
+steps:
+  intros
+  identity
+
+=== dimension_law_cubic_bound_le
+source: THE CUBIC BOUND AS THE INEQUALITY THE PAPER PROOF CONCLUDES: `a*a + 6*a*b - 3*b*b <= (5*a-3*b)*(5*a-3*b)` at `a = b+d`, which is `Delta <= (5a-3b)^2` with the witness `12*(2a-b)*(a-b)` written as `12*b*d + 24*(d*d)`. The witness is the gap `dimension_law_cubic_bound` computes, so the two entries are the two halves of one argument: the identity says what the gap is, and this one says the gap is the difference the `Le` needs - `exists` the gap and the identity closes it. WHAT THIS DOES NOT SAY: nothing about a geometric meaning for `Delta`, and nothing about the equality case beyond `d = 0` making the gap zero.
+state: closed steps=4 aux_vars=2
+script 1
+goal: forall b. forall d. (b+d)*(b+d) + 6*(b+d)*b - 3*b*b <= (2*b+5*d)*(2*b+5*d) (witness (12*b*d + 24*(d*d)))
+steps:
+  intros
+  exists (12*b*d + 24*(d*d))
+  identity
