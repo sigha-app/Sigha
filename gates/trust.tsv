@@ -13,7 +13,7 @@
 # Written by `cargo xtask trust --write`.
 proved	599	the library entries that state a claim and close it
 kernel_rules	32	the rules the checker accepts without proving them: the twenty-seven the three lists counted, plus the two that make the order a rule (`le_intro`, `le_elim`), plus the layer's three (`quot_sound`, `quot_lift`, `quot_lift_compute`), which are counted from 20 December because a rule the checker accepts without proving it is a rule whether or not an environment reaches it - what the layer still changes is reachability, not the count
-named	105	limits rows that carry a reason of their own
+named	106	limits rows that carry a reason of their own
 unnamed	548	limits rows nobody has examined
 steps	36975	the steps the library's proofs spend, summed over its entries
 aux_vars	2873	the witnesses the library's proofs introduce, summed over its entries
