@@ -1558,7 +1558,35 @@ pub enum Side {
 }
 
 
-/// Whether a term carries a negation anywhere inside it.
+/// Whether a term carries a written negation anywhere inside it: what
+/// `exists_intro` refuses, because a witness is a natural number and a negative
+/// one makes `a + k = b` true of every pair, so an order written as an existential
+/// would be decided by nothing. The hole was real and was open on main: `Le(1, 0)`
+/// closed in two steps with `exists (0 - 1)`.
+///
+/// WHY THIS REFUSES A NEGATED LITERAL AND NOT EVERY `Neg`. The first attempt
+/// refused any `Neg` at any depth and it broke `eisenstein_norm_at_shift` and
+/// `eisenstein_divmod`: a difference is a term, `library.proofs:1720` writes a
+/// witness as a product of differences on purpose, and the parser turns `-` into
+/// `Neg` even when the operands are symbolic. So a blanket refusal forbids a legal
+/// witness, and a guard that breaks the correct layer is worse than the hole.
+///
+/// WHY `Neg` IS THE ONLY DOOR, MEASURED AND NOT ARGUED. `Lit` is `u128`, so a
+/// literal is never negative and a sign has to be a node; `Sub` is truncated at
+/// zero, so it cannot produce one either; `Add`, `Mul` and `Succ` only build up;
+/// and seventeen `FnDef`s live in this `Env` and not one body carries a `Neg`, so
+/// no call smuggles a negative in from a definition. A witness is negative exactly
+/// when it carries a `Neg` node, which is what this walks for at any depth.
+///
+/// `data::factorial_env()` at `crates/burhan/src/data.rs:1053` is dead code and is
+/// not where these tables live: `data::Env` is a different type, there is no
+/// bridge to this one, and it has no consumers.
+///
+/// THE GATE'S OWN COUNT, because it has been misread twice: `cargo xtask probes
+/// --check` prints `653 rows agree` (604 script, 12 refused, 27 consumer, 2 term,
+/// 6 goal, 2 search) on `d823e74f`. The file is 696 lines: 42 comment and blank
+/// lines and 654 lines that carry a tab, one more than the gate runs. A count
+/// taken with `wc -l` is a count of lines, not of measurements.
 fn mentions_neg(t: &Term) -> bool {
     match t {
         Term::Neg(a) => matches!(**a, Term::Lit(_)),
