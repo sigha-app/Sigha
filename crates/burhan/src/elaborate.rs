@@ -331,7 +331,7 @@ fn expand(name: &str, args: &[Term], defs: &Defs, bound: &[String]) -> Result<Pr
 }
 
 /// The names a proposition binds, outermost first.
-fn binders_of(p: &Prop) -> Vec<String> {
+pub(crate) fn binders_of(p: &Prop) -> Vec<String> {
     let mut out = Vec::new();
     let mut walk = p;
     loop {

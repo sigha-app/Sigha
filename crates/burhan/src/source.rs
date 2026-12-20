@@ -961,9 +961,16 @@ pub fn parse_term_text(text: &str) -> Result<Term, Diagnostic> {
 /// The grammar is `parse_tactics` and nothing here adds to it, so a script's
 /// steps and a module's steps are one list read by one reader: a word that is
 /// not a tactic of this build is refused here, in the same words.
-pub fn parse_steps(text: &str) -> Result<Vec<Tactic>, Diagnostic> {
+///
+/// `outer` is the scope the steps are written in: the names the statement above
+/// them bound. A step names a hypothesis by writing it, and a hypothesis about
+/// `f` written under `forall f.` writes `f` - which is a variable there, and a
+/// call by a name nowhere declared anywhere else. The reader is given the scope
+/// rather than guessing it, so a name that is bound above reads as a variable
+/// and a name that is bound nowhere is still the refusal it always was.
+pub fn parse_steps(text: &str, outer: &[String]) -> Result<Vec<Tactic>, Diagnostic> {
     let mut c = Cursor::new(text);
-    parse_tactics(&mut c)
+    parse_tactics(&mut c, outer)
 }
 
 fn parse_declaration(c: &mut Cursor<'_>) -> Result<Declaration, Diagnostic> {
@@ -1031,7 +1038,11 @@ fn parse_declaration(c: &mut Cursor<'_>) -> Result<Declaration, Diagnostic> {
     c.skip_space();
     let proof = if c.keyword("by") {
         c.skip_space();
-        let tactics = parse_tactics(c)?;
+        // The declaration's own binders are the scope its proof is written in,
+        // the same way a script's `goal:` binders are the scope of its steps.
+        let scope: Vec<String> =
+            binders.iter().flat_map(|b| b.names.iter().cloned()).collect();
+        let tactics = parse_tactics(c, &scope)?;
         if tactics.is_empty() {
             return Err(c.error("a tactic proof needs at least one tactic"));
         }
@@ -1477,14 +1488,18 @@ fn parse_match(c: &mut Cursor<'_>) -> Result<Term, Diagnostic> {
 ///
 /// `None` when the line ends after the word, which is the step without a statement
 /// and the form every script written so far uses.
-fn statement_here(c: &mut Cursor<'_>) -> Result<Option<crate::kernel::Prop>, Diagnostic> {
+fn statement_here(
+    c: &mut Cursor<'_>,
+    outer: &[String],
+) -> Result<Option<crate::kernel::Prop>, Diagnostic> {
     // Not `skip_space`: that crosses a newline, and the next line is the next step.
     let line_end = c.text[c.pos..].find('\n').map(|i| c.pos + i).unwrap_or(c.text.len());
     let text = c.text[c.pos..line_end].trim().to_string();
     if text.is_empty() {
         return Ok(None);
     }
-    let statement = crate::script::parse_goal(&text).map_err(|e| c.error(&format!("{e}")))?;
+    let statement =
+        crate::script::parse_goal_in(&text, outer).map_err(|e| c.error(&format!("{e}")))?;
     while c.pos < line_end {
         c.advance();
     }
@@ -1517,6 +1532,7 @@ fn matching_paren(text: &str) -> Option<usize> {
 /// statement, and it falls through to the term reader.
 fn statement_then_term(
     c: &mut Cursor<'_>,
+    outer: &[String],
 ) -> Result<(Option<crate::kernel::Prop>, Term), Diagnostic> {
     // Not `skip_space`: that crosses a newline, and the next line is the next step.
     let line_end = c.text[c.pos..].find('\n').map(|i| c.pos + i).unwrap_or(c.text.len());
@@ -1527,7 +1543,7 @@ fn statement_then_term(
             let head = &trimmed[..=close];
             let tail = trimmed[close + 1..].trim_start();
             if !tail.is_empty() {
-                if let Ok(statement) = crate::script::parse_goal(head) {
+                if let Ok(statement) = crate::script::parse_goal_in(head, outer) {
                     let target = c.pos + (line.len() - trimmed.len()) + close + 1;
                     while c.pos < target {
                         c.advance();
@@ -1542,7 +1558,7 @@ fn statement_then_term(
     Ok((None, term))
 }
 
-fn parse_tactics(c: &mut Cursor<'_>) -> Result<Vec<Tactic>, Diagnostic> {
+fn parse_tactics(c: &mut Cursor<'_>, outer: &[String]) -> Result<Vec<Tactic>, Diagnostic> {
     let mut tactics = Vec::new();
     c.skip_space();
     while c.peek().is_some() {
@@ -1664,7 +1680,10 @@ fn parse_tactics(c: &mut Cursor<'_>) -> Result<Vec<Tactic>, Diagnostic> {
                 if statement_text.is_empty() {
                     return Err(c.error("`have` needs a statement after `:`"));
                 }
-                let statement = crate::script::parse_goal(&statement_text)
+                // A `have` statement is a statement written on a step, so it is
+                // read by the reader a step's statement goes through, in the same
+                // scope: the binders above it, plus its own.
+                let statement = crate::script::parse_goal_in(&statement_text, outer)
                     .map_err(|e| c.error(&format!("`have {name}`: {e}")))?;
                 while c.pos < line_end {
                     c.advance();
@@ -1712,10 +1731,15 @@ fn parse_tactics(c: &mut Cursor<'_>) -> Result<Vec<Tactic>, Diagnostic> {
                 while c.pos < block_end {
                     c.advance();
                 }
-                let steps = parse_tactics(&mut Cursor::new(&body))?;
+                // The block under a `have` is written in the scope above it and
+                // in the scope the have statement opens: `have h : forall k. ...`
+                // makes `k` a name the block's steps may write.
+                let mut inner: Vec<String> = outer.to_vec();
+                inner.extend(crate::script::goal_binders(&statement_text).unwrap_or_default());
+                let steps = parse_tactics(&mut Cursor::new(&body), &inner)?;
                 tactics.push(Tactic::Have { name, statement, steps });
             }
-            "no_confusion" => tactics.push(Tactic::NoConfusion(statement_here(c)?)),
+            "no_confusion" => tactics.push(Tactic::NoConfusion(statement_here(c, outer)?)),
             "trans" => tactics.push(Tactic::Trans),
             "rewrite" => {
                 // `rewrite <a> = <b>` names the equation; a bare `rewrite` reads the
@@ -1772,9 +1796,9 @@ fn parse_tactics(c: &mut Cursor<'_>) -> Result<Vec<Tactic>, Diagnostic> {
                 }
             }
             "false_elim" => tactics.push(Tactic::FalseElim),
-            "imp_elim" => tactics.push(Tactic::ImpElim(statement_here(c)?)),
+            "imp_elim" => tactics.push(Tactic::ImpElim(statement_here(c, outer)?)),
             "all_elim" => {
-                let (statement, term) = statement_then_term(c)?;
+                let (statement, term) = statement_then_term(c, outer)?;
                 tactics.push(Tactic::AllElim(term, statement));
             }
             "elim" => {
@@ -1790,7 +1814,7 @@ fn parse_tactics(c: &mut Cursor<'_>) -> Result<Vec<Tactic>, Diagnostic> {
                 let mut after = 0usize;
                 if trimmed.starts_with('(') {
                     if let Some(close) = matching_paren(trimmed) {
-                        if let Ok(parsed) = crate::script::parse_goal(&trimmed[..=close]) {
+                        if let Ok(parsed) = crate::script::parse_goal_in(&trimmed[..=close], outer) {
                             statement = Some(parsed);
                             after = close + 1;
                         }
@@ -1813,9 +1837,9 @@ fn parse_tactics(c: &mut Cursor<'_>) -> Result<Vec<Tactic>, Diagnostic> {
                 tactics.push(Tactic::Elim(terms, statement));
             }
             "norm" => tactics.push(Tactic::Norm),
-            "symmetry" => tactics.push(Tactic::Symmetry(statement_here(c)?)),
-            "and_left" => tactics.push(Tactic::AndLeft(statement_here(c)?)),
-            "and_right" => tactics.push(Tactic::AndRight(statement_here(c)?)),
+            "symmetry" => tactics.push(Tactic::Symmetry(statement_here(c, outer)?)),
+            "and_left" => tactics.push(Tactic::AndLeft(statement_here(c, outer)?)),
+            "and_right" => tactics.push(Tactic::AndRight(statement_here(c, outer)?)),
             "rewrite_in" => {
                 // The equation is one term in this grammar, `Term::Eq`, the same way
                 // `rewrite` reads it.
@@ -1835,8 +1859,8 @@ fn parse_tactics(c: &mut Cursor<'_>) -> Result<Vec<Tactic>, Diagnostic> {
             }
             "and_intro" => tactics.push(Tactic::AndIntro),
             "or_elim" => tactics.push(Tactic::OrElim),
-            "carry" => tactics.push(Tactic::Carry(statement_here(c)?)),
-            "reduce" => tactics.push(Tactic::ReduceHyp(statement_here(c)?)),
+            "carry" => tactics.push(Tactic::Carry(statement_here(c, outer)?)),
+            "reduce" => tactics.push(Tactic::ReduceHyp(statement_here(c, outer)?)),
             "split" => {
                 // `split <var>`: the constructor split at the constructors. The
                 // variable is written down because the word needs one.

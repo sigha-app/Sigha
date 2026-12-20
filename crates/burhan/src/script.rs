@@ -166,6 +166,56 @@ fn syntax(line: usize, message: impl Into<String>) -> ScriptError {
 /// Everything after the last `.` is a term in the module grammar, lowered by the
 /// module's elaborator; nothing about the goal is this file's invention.
 pub fn parse_goal(text: &str) -> Result<Prop, ScriptError> {
+    parse_goal_in(text, &[])
+}
+
+/// Read a goal in a scope: `parse_goal`, with the names already bound around it.
+///
+/// The binders a line writes are the line's own, and they are all a script's
+/// `goal:` line needs: it is the outermost statement and nothing surrounds it.
+/// A step is not outermost. `subst prodf(f,S(n)) = mul(prodf(f,n), f(n))` written
+/// under `forall f n.` names `f` and `n`, and those two names are bound by the
+/// goal above the step, not by the step. `outer` is that scope, and it is the
+/// only difference between reading a goal and reading a step: the same reader,
+/// the same grammar, one more list of names.
+pub fn parse_goal_in(text: &str, outer: &[String]) -> Result<Prop, ScriptError> {
+    let (binders, rest) = read_binders(text)?;
+    if rest.is_empty() {
+        return Err(ScriptError::Goal("the goal has no term".to_string()));
+    }
+    let term = source::parse_term_text(rest)
+        .map_err(|diagnostic| ScriptError::Goal(diagnostic.message))?;
+    // The binders are passed to the elaborator as a scope, so an applied name that
+    // is one of them is a variable of function type and not an unknown definition.
+    // The names above the line are in that scope too: a step writes the statement it
+    // means, and the names in it are the ones the statement above bound.
+    let mut in_scope: Vec<String> = outer.to_vec();
+    in_scope.extend(binders.iter().cloned());
+    let mut prop = crate::elaborate::prop_in_scope(
+        &term,
+        &crate::data::Env::new(),
+        &crate::defs::table(),
+        &in_scope,
+    )
+    .map_err(ScriptError::Goal)?;
+    for name in binders.into_iter().rev() {
+        prop = Prop::All(name, Box::new(prop));
+    }
+    Ok(prop)
+}
+
+/// The binders a statement line writes, and the term under them.
+///
+/// The names here are the ones the writer typed, which is not the same list as the
+/// names the elaborated proposition binds: expanding a definition can open a binder
+/// of its own (`Below(j, n)` is `exists k. add(j, k) = n`), and that `k` is the
+/// definition's, not the line's. A block of steps under a `have` is written in the
+/// scope of the names the `have` line wrote, so this is the list it gets.
+pub fn goal_binders(text: &str) -> Result<Vec<String>, ScriptError> {
+    Ok(read_binders(text)?.0)
+}
+
+fn read_binders(text: &str) -> Result<(Vec<String>, &str), ScriptError> {
     let mut rest = text.trim();
     let mut binders: Vec<String> = Vec::new();
     while let Some(after) = rest.strip_prefix("forall") {
@@ -218,24 +268,7 @@ pub fn parse_goal(text: &str) -> Result<Prop, ScriptError> {
         binders.push(name);
         rest = after.trim_start();
     }
-    if rest.is_empty() {
-        return Err(ScriptError::Goal("the goal has no term".to_string()));
-    }
-    let term = source::parse_term_text(rest)
-        .map_err(|diagnostic| ScriptError::Goal(diagnostic.message))?;
-    // The binders are passed to the elaborator as a scope, so an applied name that
-    // is one of them is a variable of function type and not an unknown definition.
-    let mut prop = crate::elaborate::prop_in_scope(
-        &term,
-        &crate::data::Env::new(),
-        &crate::defs::table(),
-        &binders,
-    )
-    .map_err(ScriptError::Goal)?;
-    for name in binders.into_iter().rev() {
-        prop = Prop::All(name, Box::new(prop));
-    }
-    Ok(prop)
+    Ok((binders, rest))
 }
 
 /// Read a text script.
@@ -269,6 +302,10 @@ pub fn parse_text(text: &str) -> Result<Script, ScriptError> {
         ));
     };
     let goal = parse_goal(goal_text)?;
+    // The goal is read before the steps, so the scope the steps are written in is
+    // already in hand: every binder the `goal:` line wrote is in scope for every
+    // step under it. Nothing is threaded in from outside.
+    let outer = crate::elaborate::binders_of(&goal);
     let Some((line_number, line)) = numbered.next() else {
         return Err(syntax(3, "a script lists its steps under `steps:`"));
     };
@@ -289,7 +326,7 @@ pub fn parse_text(text: &str) -> Result<Script, ScriptError> {
         body.push_str(line);
         body.push('\n');
     }
-    let steps = source::parse_steps(&body).map_err(|diagnostic| {
+    let steps = source::parse_steps(&body, &outer).map_err(|diagnostic| {
         syntax(
             first_step_line + diagnostic.span.line - 1,
             diagnostic.message,
@@ -324,6 +361,11 @@ pub fn parse_json(text: &str) -> Result<Script, ScriptError> {
         .and_then(|(_, value)| value.text())
         .ok_or_else(|| syntax(1, "a JSON script states its goal as a string in `goal`"))?;
     let goal = parse_goal(goal_text)?;
+    // The same order the text form reads in - goal, then steps - so the same scope
+    // comes from the same place. A JSON script is a script: it is generated rather
+    // than typed, and a generator that names a bound variable means what a person
+    // writing the same step means.
+    let outer = crate::elaborate::binders_of(&goal);
     let steps_json = fields
         .iter()
         .find(|(key, _)| key == "steps")
@@ -387,7 +429,7 @@ pub fn parse_json(text: &str) -> Result<Script, ScriptError> {
         body.push_str(&line);
         body.push('\n');
     }
-    let steps = source::parse_steps(&body).map_err(|diagnostic| {
+    let steps = source::parse_steps(&body, &outer).map_err(|diagnostic| {
         syntax(
             diagnostic.span.line,
             format!("step {}: {}", diagnostic.span.line, diagnostic.message),

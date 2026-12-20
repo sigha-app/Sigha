@@ -393,6 +393,105 @@ impl Env {
                 ],
             },
         );
+        // `prod`: the product of a range, the factorial's own function. It is a
+        // clause table for the reason `pow` is one and `SumOf` is not: a product
+        // has no closed form to write as one proposition, so the only honest
+        // definition is the recursion. `prod(a, n)` is `a * (a+1) * ... * (a+n-1)`
+        // - n factors, the empty product one - and `Fact(n, s)` is `s = prod(1, n)`.
+        // THE COUNT DIFFERS FROM `SumOf` ON PURPOSE: `SumOf(a, n, s)` sums n+1
+        // terms and this multiplies n, because the factorial needs n and the term
+        // language has no truncated subtraction to write `n-1` with.
+        env.fns.insert(
+            "prod".to_string(),
+            FnDef {
+                params: vec!["a".into(), "n".into()],
+                rec: 1,
+                clauses: vec![
+                    Clause {
+                        pats: vec![Pat::Bind("a".into()), Pat::Zero],
+                        body: Term::lit(1),
+                    },
+                    Clause {
+                        pats: vec![Pat::Bind("a".into()), Pat::Succ("k".into())],
+                        body: Term::mul(
+                            Term::call("prod", vec![Term::var("a"), Term::var("k")]),
+                            Term::add(Term::var("a"), Term::var("k")),
+                        ),
+                    },
+                ],
+            },
+        );
+        // `sum`: a sum over a range with the summand as an argument. This is the
+        // one place the term language's `Lam` earns its keep in the base
+        // environment: the summand is a function, so it is passed as a term and
+        // applied in the clause, and `normalize` betas it. `SumOf` is the same sum
+        // for an arithmetic progression, written as one closed form; this is the
+        // general one, and it costs a table instead of a formula for the same
+        // reason `prod` does - a sum over an arbitrary summand has no closed form.
+        // `sum(f, 0)` is zero, the empty sum, and the successor clause adds the
+        // term at `k` so that `sum(f, n)` is `f(0) + ... + f(n-1)`.
+        //
+        // THE CHECKER AND THIS TABLE DISAGREE, and the disagreement is recorded
+        // here rather than fixed: the successor clause applies a variable, so
+        // normalising `sum(f, ...)` at a variable `f` produces a variable-headed
+        // application, and the checker refuses that shape in a goal - `forall f.
+        // f(0) = f(0)` refuses with `Unknown("f")` - so the guard is on goals and
+        // not on clause bodies, and every law about `sum` is per-summand with the
+        // lambda written out and its parameters moved inside it.
+        env.fns.insert(
+            "sum".to_string(),
+            FnDef {
+                params: vec!["f".into(), "n".into()],
+                rec: 1,
+                clauses: vec![
+                    Clause {
+                        pats: vec![Pat::Bind("f".into()), Pat::Zero],
+                        body: Term::zero(),
+                    },
+                    Clause {
+                        pats: vec![Pat::Bind("f".into()), Pat::Succ("k".into())],
+                        body: Term::add(
+                            Term::call("sum", vec![Term::var("f"), Term::var("k")]),
+                            Term::App(Box::new(Term::var("f")), vec![Term::var("k")]),
+                        ),
+                    },
+                ],
+            },
+        );
+        // `prodf`: the product of a function over a range, `f(0) * ... * f(n-1)`.
+        //
+        // `prod(a, n)` multiplies a START and increments it; this multiplies a
+        // FUNCTION, which is what a reindexing needs: a permuted product is not a
+        // range product, so without this table the statement "a product is
+        // unchanged when its indices are permuted" has no spelling at all -
+        // measured, `prod(\x. x + 1, 3)` reads the binder as a VALUE and answers
+        // `2*L + 3*L*L + L*L*L`, while `sum(\x. x + 1, 3)` applies it and answers 6.
+        //
+        // The clauses are `sum`'s with the addition replaced by the product, and
+        // the empty product is one for the same reason the empty sum is zero.
+        // THE SAME LIMIT AS `sum` APPLIES: normalising this at a variable `f`
+        // produces a variable-headed application, which the checker refuses in a
+        // goal, so a law about it is per-function with the lambda written out.
+        env.fns.insert(
+            "prodf".to_string(),
+            FnDef {
+                params: vec!["f".into(), "n".into()],
+                rec: 1,
+                clauses: vec![
+                    Clause {
+                        pats: vec![Pat::Bind("f".into()), Pat::Zero],
+                        body: Term::lit(1),
+                    },
+                    Clause {
+                        pats: vec![Pat::Bind("f".into()), Pat::Succ("k".into())],
+                        body: Term::mul(
+                            Term::call("prodf", vec![Term::var("f"), Term::var("k")]),
+                            Term::App(Box::new(Term::var("f")), vec![Term::var("k")]),
+                        ),
+                    },
+                ],
+            },
+        );
         // `min`: the tropical algebra's sum, and a function rather than notation
         // because the term language has no branching term - a `defs` row names a
         // term, and no term chooses between two arguments.
@@ -836,22 +935,42 @@ impl Env {
                 // first clause answers zero without reading the second argument,
                 // so reducing it here would turn a value into a refusal.
                 if self.zero_is_nat && args.len() == 2 {
-                    if let (Some(name), Term::Lit(a), Term::Lit(b)) =
-                        (head.head(), &args[0], &args[1])
-                    {
-                        let fast = match name {
-                            "add" => a.checked_add(*b),
-                            "mul" => a.checked_mul(*b),
-                            _ => None,
-                        };
-                        if let Some(v) = fast {
-                            *red += 1;
-                            if *red > FUEL {
-                                return Err(Error::Shape(
-                                    "identity: the definition did not terminate",
-                                ));
+                    if let Some(name) = head.head() {
+                        // THE ARGUMENTS ARE REDUCED HERE, AND THE FIRST VERSION OF
+                        // THIS PATH DID NOT: it read them as they arrived, so it
+                        // fired at the top of a term and never inside a clause
+                        // body. A clause body is where `prod` unfolds, which is
+                        // why `prod(1,6) = prod(1,6)` refused as "nests deeper
+                        // than 512" while the same arithmetic written out -
+                        // `mul(prod(1,5), 6) = 720` - closed in one step.
+                        //
+                        // THE REDUCTION IS BEST-EFFORT. A pair that reduces to two
+                        // numerals takes this path; anything else - a variable, a
+                        // sign, or a term the depth bound refuses - falls through to
+                        // the clauses with the arguments untouched, so no term the
+                        // clauses answer is turned into a refusal. That is what makes
+                        // it safe to reduce an argument the clauses never read:
+                        // `mul(0, x)` still answers zero, because a refused `x`
+                        // falls through to the clause that ignores it.
+                        if name == "add" || name == "mul" {
+                            let a = self.whnf(&args[0], red, memo).ok();
+                            let b = self.whnf(&args[1], red, memo).ok();
+                            if let (Some(Term::Lit(a)), Some(Term::Lit(b))) = (&a, &b) {
+                                let fast = match name {
+                                    "add" => a.checked_add(*b),
+                                    "mul" => a.checked_mul(*b),
+                                    _ => None,
+                                };
+                                if let Some(v) = fast {
+                                    *red += 1;
+                                    if *red > FUEL {
+                                        return Err(Error::Shape(
+                                            "identity: the definition did not terminate",
+                                        ));
+                                    }
+                                    return Ok(Term::Lit(v));
+                                }
                             }
-                            return Ok(Term::Lit(v));
                         }
                     }
                 }
@@ -2034,6 +2153,16 @@ fn show_poly(term: &Term, poly: Option<&[(i128, Vec<Term>)]>) -> String {
 /// environment that matters, `Env::nat()`, defines both by Peano recursion, so
 /// there the assumption holds by construction.
 pub fn identity(env: &Env, goal: &Prop) -> Result<Thm, Error> {
+    // A SYNTACTIC EQUALITY CHECK WAS PROPOSED FOR HERE AND IS NOT NEEDED. The case
+    // it was meant to catch - `prod(1,6) = prod(1,6)`, two identical sides refused
+    // because the normalizer could not reduce them - closes in one step now that the
+    // literal fast path reduces its arguments before applying a clause, and it closed
+    // as soon as that path was fixed: measured, `prod(1,6) = prod(1,6)` is one
+    // `identity` step. A check here would be a second mechanism for a case that no
+    // longer exists, and it would change the cost of every goal whose sides happen to
+    // be equal while leaving every other goal exactly as expensive. If a later change
+    // makes an identical pair expensive again, fix the reduction that refused it and
+    // not this rule: the identical pair is the symptom and the reduction is the cause.
     for name in ["add", "mul"] {
         if !env.fns.contains_key(name) {
             return Err(Error::Refused(format!(
@@ -2918,6 +3047,180 @@ mod tests {
         let shallow = Term::add(Term::lit(100), Term::var("k"));
         let (normal, _) = env.normal(&shallow).expect("a hundred unfoldings fit");
         assert_ne!(normal, shallow, "the call was reduced, not left stuck");
+    }
+
+    /// The literal fast path and the Peano clauses are the same function.
+    ///
+    /// `add` and `mul` on two numerals are decided by a literal fast path, and the
+    /// clauses decide the same term one successor at a time. The path is a shortcut
+    /// only if the two agree, so this probe asks both. Three parts, in the order the
+    /// confidence has to come in:
+    ///
+    /// 1. Every pair in the wide range is checked against the sum or the product
+    ///    itself: every `a` and `b` up to forty, every `a` up to two hundred with
+    ///    `b = 2`, and 511, 512, 513, 2608 and 100000 against 1, 2 and themselves.
+    ///    This is the part that covers the large values, and it costs one reduction
+    ///    a pair.
+    ///
+    /// 2. Every pair the clauses can reach is also checked against the clauses. The
+    ///    clauses unfold one frame per unit, so "reach" is a size: `a + b <= 200` for
+    ///    `add` and `a * b <= 100` for `mul`, both well inside the 512 bound. Past
+    ///    that the clauses refuse, and a refusal is a cost and not a value - but it
+    ///    is a cost that has to be shown, so part 3 does it.
+    ///
+    /// 3. A sample of pairs past the bound refuses by the bound's own name. A
+    ///    refusal here is expected and is not a disagreement; a different numeral
+    ///    anywhere above would be a bug and fails the test.
+    ///
+    /// `zero_is_nat` gates the shortcut. It also gates the `zero` spelling, which
+    /// these terms never use: the numerals here are `Lit`, and the clause patterns
+    /// read `Lit(0)` and `Lit(n)` whatever the flag says. Turning it off is the only
+    /// way to ask the clauses what they would have answered.
+    #[test]
+    fn the_literal_fast_path_and_the_peano_clauses_agree() {
+        // On a thread with the stack `DEPTH_FUEL` was measured against. The bound is
+        // 512 frames of about four kilobytes, which is the eight megabyte stack of a
+        // main thread in a debug build and is past the two megabytes the test harness
+        // gives a test: the refusals below would abort the run instead of being
+        // caught, which is what the first cut of this probe did.
+        std::thread::Builder::new()
+            .stack_size(32 << 20)
+            .spawn(probe_fast_path_against_the_clauses)
+            .expect("the probe thread starts")
+            .join()
+            .expect("the probe holds");
+    }
+
+    fn probe_fast_path_against_the_clauses() {
+        fn numeral(t: &Term) -> Option<u128> {
+            let mut n = 0u128;
+            let mut cur = t;
+            loop {
+                match cur {
+                    Term::Lit(v) => return Some(n + v),
+                    Term::Succ(inner) => {
+                        n += 1;
+                        cur = inner;
+                    }
+                    _ => return None,
+                }
+            }
+        }
+        // `whnf` and not `normal`: a numeral's head normal form is the whole tower,
+        // and `nf` re-walks every level of it - measured, that made the probe
+        // quadratic and the run outlast the test timeout.
+        fn run(env: &Env, op: &str, a: u128, b: u128) -> Result<Option<u128>, Error> {
+            let term = Term::call(op, vec![Term::lit(a), Term::lit(b)]);
+            let mut red = 0usize;
+            let mut memo = Memo::new();
+            let w = env.whnf(&term, &mut red, &mut memo)?;
+            Ok(numeral(&w))
+        }
+        // The clauses unfold one frame per unit of the first argument and one per
+        // unit of the tower they build, so this is the size they can reach without
+        // meeting the 512 bound.
+        fn reachable(op: &str, a: u128, b: u128) -> bool {
+            if op == "add" {
+                a + b <= 200
+            } else {
+                a * b <= 100
+            }
+        }
+
+        let fast = env();
+        let mut peano = Env::nat();
+        peano.zero_is_nat = false;
+
+        let mut pairs = Vec::new();
+        for a in 0..=40u128 {
+            for b in 0..=40u128 {
+                pairs.push((a, b));
+            }
+        }
+        for a in 0..=200u128 {
+            pairs.push((a, 2));
+        }
+        for v in [511u128, 512, 513, 2608, 100_000] {
+            pairs.push((v, 1));
+            pairs.push((1, v));
+            pairs.push((v, 2));
+            pairs.push((v, v));
+        }
+
+        let mut compared = 0usize;
+        let mut values = 0usize;
+        for &(a, b) in &pairs {
+            for (op, expect) in [("add", a.checked_add(b)), ("mul", a.checked_mul(b))] {
+                let expect = match expect {
+                    Some(v) => v,
+                    None => continue,
+                };
+                // 1. The fast path is the sum or the product.
+                let got = run(&fast, op, a, b)
+                    .unwrap_or_else(|e| panic!("{op}({a},{b}) on the fast path: {e:?}"));
+                assert_eq!(
+                    got,
+                    Some(expect),
+                    "{op}({a},{b}) on the fast path is not the sum or the product"
+                );
+                values += 1;
+                // 2. And the clauses say the same where they can run.
+                if !reachable(op, a, b) {
+                    continue;
+                }
+                match run(&peano, op, a, b) {
+                    Ok(Some(v)) => {
+                        assert_eq!(v, expect, "{op}({a},{b}) on the clauses");
+                        compared += 1;
+                    }
+                    Ok(None) => panic!("{op}({a},{b}) left the clauses stuck"),
+                    Err(e) => panic!("{op}({a},{b}) is inside the clauses' reach but refused: {e:?}"),
+                }
+            }
+        }
+
+        // 3. Past the reach, the clauses refuse, and the refusal is the bound's.
+        let mut beyond = 0usize;
+        for &(a, b) in &[(40u128, 40u128), (23, 2), (30, 2), (2608, 2), (100_000, 2)] {
+            for (op, expect) in [("add", a.checked_add(b)), ("mul", a.checked_mul(b))] {
+                let expect = match expect {
+                    Some(v) => v,
+                    None => continue,
+                };
+                if reachable(op, a, b) {
+                    // Already compared in part 2: this sample is only here to show
+                    // the bound refusing.
+                    continue;
+                }
+                beyond += 1;
+                assert_eq!(
+                    run(&fast, op, a, b).ok(),
+                    Some(Some(expect)),
+                    "{op}({a},{b}) on the fast path"
+                );
+                match run(&peano, op, a, b) {
+                    Err(Error::Refused(message)) => assert!(
+                        message.contains("nests deeper"),
+                        "the refusal names the bound: {message}"
+                    ),
+                    other => panic!("{op}({a},{b}) past the reach: {other:?}"),
+                }
+            }
+        }
+
+        eprintln!(
+            "fast path vs clauses: {values} values against the sum or product, \
+             {compared} of them also against the clauses, {beyond} past the reach refused"
+        );
+        assert!(beyond >= 5, "only {beyond} pairs past the reach were shown refusing");
+        assert!(
+            values > 3_000,
+            "the probe checked {values} values, which is too few to mean anything"
+        );
+        assert!(
+            compared > 1_000,
+            "the probe compared {compared} pairs against the clauses, which is too few"
+        );
     }
 
     // `add_zero_closes_on_the_nineteen_rules` lived here. The law is a row in
@@ -4873,24 +5176,6 @@ fn peel_to_goal(
     }
 }
 
-/// A statement a step wrote to name a hypothesis, in the two spellings a frame
-/// may hold it in.
-///
-/// A frame carries no names, so a step that takes `(<statement>)` names the
-/// hypothesis by the statement it IS. The written statement is expanded once,
-/// because a hypothesis in the frame has the definitions spent and the statement
-/// written on the step may name one; the written spelling is kept as well, because
-/// a frame can hold a statement the environment has not expanded, and a statement
-/// that names nothing must not refuse for the wrong reason.
-///
-/// Seven places take this handle - `no_confusion`, the `and_left`/`and_right`
-/// arm, `symmetry`, `imp_elim`, `all_elim`, `carry` and `reduce` - and each of
-/// them carried its own copy of the read, the comparison and the two failures. The
-/// copies had drifted: `carry` expanded the statement a second time to write its
-/// refusal, `reduce` searched from the other end, and `no_confusion` compared one
-/// spelling where the others compared two. What is shared here is the read and the
-/// comparison; the search order, the shape a step needs and the words of every
-/// refusal stay with the step, because those are what the step is.
 struct Handle {
     /// The statement with the environment's definitions spent on it.
     expanded: Prop,
@@ -4908,15 +5193,25 @@ impl Handle {
         statement: Option<&Prop>,
         word: &str,
         number: usize,
+        in_frame: &[String],
     ) -> Result<Option<Handle>, String> {
         let Some(written) = statement else {
             return Ok(None);
         };
+        // A NAME THAT IS NOT DECLARED IS A VARIABLE, and the two spellings have to
+        // compare equal or a step cannot name the hypothesis it can see. The reader
+        // builds `f(j)` as a call by the name `f` when it does not know that a binder
+        // bound `f`, while the goal - elaborated under the binders - holds `Var("f")`.
+        // Measured, that made `all_elim (forall j. f(j) = f(j)) 0` refuse with the
+        // statement in plain sight in the frame. The same step on `a + j = a + j`,
+        // where no name is undeclared, closes in seven steps - so the difference is
+        // the spelling and not the step.
+        let expanded = env
+            .expand(written)
+            .map_err(|e| format!("step {number} (`{word}`): {e:?}"))?;
         Ok(Some(Handle {
-            expanded: env
-                .expand(written)
-                .map_err(|e| format!("step {number} (`{word}`): {e:?}"))?,
-            written: written.clone(),
+            expanded: lower_to_frame_variables(env, &expanded, in_frame),
+            written: lower_to_frame_variables(env, written, in_frame),
         }))
     }
 
@@ -4954,6 +5249,126 @@ pub fn run_script_traced<'e>(
 /// with a script written inside the script, and the nested run has to be the same
 /// interpreter, with the same refusals at the end - the theorem is the goal and
 /// nothing is left assumed - or the two would drift.
+/// Every variable the goal and the hypotheses carry, by name.
+fn frame_variables(goal: &Prop, hyps: &[Prop]) -> Vec<String> {
+    fn term(t: &Term, out: &mut Vec<String>) {
+        match t {
+            Term::Var(n) => {
+                if !out.iter().any(|x| x == n) {
+                    out.push(n.clone());
+                }
+            }
+            Term::Lit(_) | Term::Name(_) => {}
+            Term::Succ(a) | Term::Neg(a) => term(a, out),
+            Term::Lam(_, a) => term(a, out),
+            Term::App(f, args) => {
+                term(f, out);
+                for a in args {
+                    term(a, out);
+                }
+            }
+        }
+    }
+    fn prop(p: &Prop, out: &mut Vec<String>) {
+        match p {
+            Prop::Eq(a, b) => {
+                term(a, out);
+                term(b, out);
+            }
+            Prop::All(_, b) | Prop::Exists(_, b) => prop(b, out),
+            Prop::Imp(a, b) | Prop::And(a, b) | Prop::Or(a, b) => {
+                prop(a, out);
+                prop(b, out);
+            }
+            Prop::False => {}
+            Prop::Call(_, args) => {
+                for a in args {
+                    term(a, out);
+                }
+            }
+        }
+    }
+    let mut out = Vec::new();
+    prop(goal, &mut out);
+    for h in hyps {
+        prop(h, &mut out);
+    }
+    out
+}
+
+/// The statement with every undeclared name the frame carries as a variable read as that
+/// variable. A name that no binder in the frame carries is left as the call it was, so a
+/// `have` about a name nothing bound is still refused.
+/// The one place a name becomes the frame's variable: `Name(n)` reads as a call by
+/// a name, and a name the frame holds is a variable there.
+///
+/// This is the whole of the lowering. A statement and a term written on a step go
+/// through it, so a step that names a hypothesis and a step that names a term in
+/// that hypothesis cannot disagree about what the name means.
+fn lower_term_to_frame_variables(env: &Env, t: &Term, in_frame: &[String]) -> Term {
+    match t {
+        Term::Name(n) if env.arity(n).is_none() && in_frame.iter().any(|x| x == n) => {
+            Term::Var(n.clone())
+        }
+        Term::Name(_) | Term::Var(_) | Term::Lit(_) => t.clone(),
+        Term::Succ(a) => Term::Succ(Box::new(lower_term_to_frame_variables(env, a, in_frame))),
+        Term::Neg(a) => Term::Neg(Box::new(lower_term_to_frame_variables(env, a, in_frame))),
+        Term::Lam(x, a) => Term::Lam(
+            x.clone(),
+            Box::new(lower_term_to_frame_variables(env, a, in_frame)),
+        ),
+        Term::App(f, args) => Term::App(
+            Box::new(lower_term_to_frame_variables(env, f, in_frame)),
+            args.iter()
+                .map(|a| lower_term_to_frame_variables(env, a, in_frame))
+                .collect(),
+        ),
+    }
+}
+
+/// Elaborate a term a step wrote, in the frame it wrote it in.
+///
+/// A step names a term in the surface grammar: `subst prodf(f,S(n)) = mul(...)`
+/// written under `forall f n.` writes `f` and `n`, and both are bound by the goal
+/// above the step. Without the frame the elaborator builds `f` as a call by a name
+/// the environment has never declared, and the step cannot find the hypothesis
+/// that states exactly the equation the frame prints. One lowering, applied here
+/// and to a step's statement, is what keeps the two readings the same reading.
+fn elaborate_in_frame(
+    t: &crate::source::Term,
+    in_frame: &[String],
+) -> Result<Term, String> {
+    crate::elaborate::expr_in_scope(t, &crate::data::Env::new(), in_frame)
+}
+
+fn lower_to_frame_variables(env: &Env, p: &Prop, in_frame: &[String]) -> Prop {
+    let term = |t: &Term| lower_term_to_frame_variables(env, t, in_frame);
+    match p {
+        Prop::Eq(a, b) => Prop::Eq(term(a), term(b)),
+        Prop::All(x, b) => Prop::All(x.clone(), Box::new(lower_to_frame_variables(env, b, in_frame))),
+        Prop::Exists(x, b) => {
+            Prop::Exists(x.clone(), Box::new(lower_to_frame_variables(env, b, in_frame)))
+        }
+        Prop::Imp(a, b) => Prop::Imp(
+            Box::new(lower_to_frame_variables(env, a, in_frame)),
+            Box::new(lower_to_frame_variables(env, b, in_frame)),
+        ),
+        Prop::And(a, b) => Prop::And(
+            Box::new(lower_to_frame_variables(env, a, in_frame)),
+            Box::new(lower_to_frame_variables(env, b, in_frame)),
+        ),
+        Prop::Or(a, b) => Prop::Or(
+            Box::new(lower_to_frame_variables(env, a, in_frame)),
+            Box::new(lower_to_frame_variables(env, b, in_frame)),
+        ),
+        Prop::False => Prop::False,
+        Prop::Call(n, args) => Prop::Call(
+            n.clone(),
+            args.iter().map(|a| term(a)).collect(),
+        ),
+    }
+}
+
 fn run_steps<'e>(
     env: &'e Env,
     goal: &Prop,
@@ -5179,9 +5594,10 @@ fn after_the_close(
                 // terms were, and then the hypothesis that states it. Naming the
                 // equation rather than a position is what keeps the step the same
                 // when a hypothesis is added in front of it.
-                let left = crate::elaborate::expr(a)
+                let in_frame = frame_variables(&goal, &hyps);
+                let left = elaborate_in_frame(a, &in_frame)
                     .map_err(|e| format!("step {number} (`rewrite`): {e}"))?;
-                let right = crate::elaborate::expr(b)
+                let right = elaborate_in_frame(b, &in_frame)
                     .map_err(|e| format!("step {number} (`rewrite`): {e}"))?;
                 let want = Prop::Eq(left.clone(), right.clone());
                 let shown = match &want {
@@ -5237,9 +5653,10 @@ fn after_the_close(
                 // hypothesis, and neither ever tries the reverse orientation.
                 let (from, to, flip) = match step {
                     T::SubstOn(a, b) => {
-                        let left = crate::elaborate::expr(a)
+                        let in_frame = frame_variables(&goal, &hyps);
+                        let left = elaborate_in_frame(a, &in_frame)
                             .map_err(|e| format!("step {number} (`subst`): {e}"))?;
-                        let right = crate::elaborate::expr(b)
+                        let right = elaborate_in_frame(b, &in_frame)
                             .map_err(|e| format!("step {number} (`subst`): {e}"))?;
                         let want = Prop::Eq(left.clone(), right.clone());
                         let flip = if hyps.contains(&want) {
@@ -5376,7 +5793,7 @@ fn after_the_close(
                 // step always did; with one, only that equation is read, so a branch
                 // that left a hypothesis in front of it can still reach the clash it
                 // is about.
-                let only = Handle::read(env, statement.as_ref(), "no_confusion", number)?;
+                let only = Handle::read(env, statement.as_ref(), "no_confusion", number, &frame_variables(&goal, &hyps))?;
                 // The step that makes a `False`. Every hypothesis that is an
                 // equation is tried, newest first, and the two sides are reduced
                 // before the constructor heads are read: `2 ^ 0 = 2` becomes
@@ -5539,7 +5956,7 @@ fn after_the_close(
                 // The witness is written in the surface grammar, so it is
                 // lowered the way the goal's terms are: the step carries a term
                 // of this kernel, not the text it was read from.
-                let witness = crate::elaborate::expr(witness)
+                let witness = elaborate_in_frame(witness, &frame_variables(&goal, &hyps))
                     .map_err(|e| format!("step {number} (`exists`): {e}"))?;
                 let at = subst_var(&body, &x, &witness)
                     .map_err(|e| format!("step {number} (`exists`): {e:?}"))?;
@@ -5605,7 +6022,7 @@ fn after_the_close(
                 // this surface uses. Definitions are spent on the written statement
                 // first, because a hypothesis in the frame is expanded and the
                 // statement written here may name a definition.
-                let wanted = Handle::read(env, statement.as_ref(), word, number)?;
+                let wanted = Handle::read(env, statement.as_ref(), word, number, &frame_variables(&goal, &hyps))?;
                 let mut found: Option<(Prop, Thm)> = None;
                 for h in hyps.iter().rev() {
                     if let Prop::And(a, b) = h {
@@ -5674,9 +6091,10 @@ fn after_the_close(
                 // assumed, and the rewritten hypothesis goes into the frame beside
                 // the original - the frame is what the steps before this one built,
                 // and this step reads it rather than replacing it.
-                let left = crate::elaborate::expr(a)
+                let in_frame = frame_variables(&goal, &hyps);
+                let left = elaborate_in_frame(a, &in_frame)
                     .map_err(|e| format!("step {number} (`rewrite_in`): {e}"))?;
-                let right = crate::elaborate::expr(b)
+                let right = elaborate_in_frame(b, &in_frame)
                     .map_err(|e| format!("step {number} (`rewrite_in`): {e}"))?;
                 let want = Prop::Eq(left.clone(), right.clone());
                 let Some(eq_h) = hyps.iter().rev().find(|h| **h == want).cloned() else {
@@ -5803,7 +6221,7 @@ fn after_the_close(
                 // read past, and a branch that assumed several equations has no other
                 // way to say which one the proof is about. Same handle `carry`,
                 // `no_confusion` and `imp_elim` take.
-                let only = Handle::read(env, statement.as_ref(), "symmetry", number)?;
+                let only = Handle::read(env, statement.as_ref(), "symmetry", number, &frame_variables(&goal, &hyps))?;
                 let mut i = 0;
                 while i < hyps.len() {
                     let h = hyps[i].clone();
@@ -5872,9 +6290,10 @@ fn after_the_close(
                 // frame, exactly the way `cite` puts a library entry there: the
                 // statement is a hypothesis for the steps below, and the discharge
                 // below spends the rule on it. One rule and no binder.
-                let a = crate::elaborate::expr(&a)
+                let in_frame = frame_variables(&goal, &hyps);
+                let a = elaborate_in_frame(&a, &in_frame)
                     .map_err(|e| format!("step {number} (`lt_dec`): {e}"))?;
-                let b = crate::elaborate::expr(&b)
+                let b = elaborate_in_frame(&b, &in_frame)
                     .map_err(|e| format!("step {number} (`lt_dec`): {e}"))?;
                 let supplied = nat_lt_dec(env, &a, &b)
                     .map_err(|e| format!("step {number} (`lt_dec`): {e:?}"))?;
@@ -5886,6 +6305,22 @@ fn after_the_close(
                 }));
             }
             T::Have { name, statement, steps } => {
+                // THE STATEMENT OF A `have` IS READ WITHOUT THE BINDERS IN SCOPE, and the
+                // reader cannot know them: it parses the line before any step has run.
+                // So `f(j)` in a `have` comes back as a call by the name `f` while the
+                // frame - which `intros` built from the goal - holds `Var("f")`, and the
+                // nested script then refuses a hypothesis that is in plain sight.
+                // Measured: `have h : (f(n) = f(n))` under `forall f n` refuses with
+                // `no hypothesis states the goal: Eq(App(Name("f"), ...))`, and the same
+                // shape at a declared name closes in seven steps.
+                //
+                // The repair is here and not in the comparison: a name that is not
+                // declared and that the frame already carries AS A VARIABLE is that
+                // variable, so the statement is read that way. A name nothing bound is
+                // left alone and still refused, which is what keeps the scope from
+                // leaking. `alpha_eq` is untouched: kernel equality must not be widened.
+                let in_frame = frame_variables(&goal, &hyps);
+                let statement = &lower_to_frame_variables(env, statement, &in_frame);
                 // The nested script runs against the statement as its goal, in a
                 // frame seeded with the hypotheses this script is carrying: the cut
                 // rule, and the only version that can use what was cited earlier in
@@ -6033,7 +6468,7 @@ fn after_the_close(
                 // statement: two arrows into the same goal differ only by their
                 // premises, and the frame is positional, so the newest is a guess
                 // between them. Same handle `carry` takes, and the same two spellings.
-                let wanted = Handle::read(env, statement.as_ref(), "imp_elim", number)?;
+                let wanted = Handle::read(env, statement.as_ref(), "imp_elim", number, &frame_variables(&goal, &hyps))?;
                 let arrow = hyps.iter().rev().find_map(|h| {
                     let asked = match &wanted {
                         None => true,
@@ -6177,7 +6612,7 @@ fn after_the_close(
                 // The newest is the wrong one often enough to matter: an instantiation
                 // the newest universal would capture is refused rather than renamed, so
                 // a frame whose order puts the strong hypothesis last loses the step.
-                let wanted = Handle::read(env, statement.as_ref(), "all_elim", number)?;
+                let wanted = Handle::read(env, statement.as_ref(), "all_elim", number, &frame_variables(&goal, &hyps))?;
                 let found = hyps.iter().rev().find_map(|h| match h {
                     Prop::All(x, body) => {
                         // A named step spends the hypothesis that IS the statement,
@@ -6201,7 +6636,7 @@ fn after_the_close(
                 // The term is written in the surface grammar, so it is lowered the
                 // way the goal's terms are: the step carries a term of this kernel,
                 // not the text it was read from.
-                let at = crate::elaborate::expr(term)
+                let at = elaborate_in_frame(term, &frame_variables(&goal, &hyps))
                     .map_err(|e| format!("step {number} (`all_elim`): {e}"))?;
                 let shown = crate::show::show_term(&at);
                 let Some((x, body, universal)) = found else {
@@ -6251,11 +6686,12 @@ fn after_the_close(
                 // a hypothesis that does not reach the goal costs nothing but the
                 // attempt: the step either closes with one theorem or refuses, and it
                 // never leaves a half-spent frame behind.
-                let wanted = Handle::read(env, statement.as_ref(), "elim", number)?;
+                let in_frame = frame_variables(&goal, &hyps);
+                let wanted = Handle::read(env, statement.as_ref(), "elim", number, &in_frame)?;
                 let mut written: Vec<Term> = Vec::with_capacity(terms.len());
                 for term in terms {
                     written.push(
-                        crate::elaborate::expr(term)
+                        elaborate_in_frame(term, &in_frame)
                             .map_err(|e| format!("step {number} (`elim`): {e}"))?,
                     );
                 }
@@ -6346,7 +6782,7 @@ fn after_the_close(
                 // refuses a branch that does not assume the body at the fresh
                 // variable, and a branch that does not need the body has no other way
                 // to say so.
-                let wanted = Handle::read(env, statement.as_ref(), "carry", number)?;
+                let wanted = Handle::read(env, statement.as_ref(), "carry", number, &frame_variables(&goal, &hyps))?;
                 let h = match &wanted {
                     None => hyps.first().cloned(),
                     Some(wanted) => hyps.iter().find(|h| wanted.is(*h)).cloned(),
@@ -6452,7 +6888,7 @@ fn after_the_close(
                 // Written with a statement, the equation reduced is that one: a
                 // branch that left a hypothesis behind must not have to be the last
                 // one for the step to reach it.
-                let wanted = Handle::read(env, statement.as_ref(), "reduce", number)?;
+                let wanted = Handle::read(env, statement.as_ref(), "reduce", number, &frame_variables(&goal, &hyps))?;
                 let chosen: Option<usize> = match &wanted {
                     None => hyps.len().checked_sub(1),
                     Some(wanted) => hyps.iter().rposition(|h| wanted.is(h)),
