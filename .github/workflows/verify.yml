@@ -528,53 +528,11 @@ jobs:
           echo "event-sha: $EVENT_SHA"
           echo "event-ref: $EVENT_REF"
 
-      # The suite's wall clock is mostly compiling test binaries, and a cold
-      # runner recompiles every one of them for a commit that changed none of the
-      # inputs that decide what gets compiled. Measured on the tree as this branch
-      # leaves it: the cache set is 1.3 GB, 376 MB compressed, and unpacks in
-      # 6.6 s on one core. The step it replaces spends about 42 s of its 88 s
-      # compiling (the rest is the run). The restore is cheaper than the compile
-      # by a wide margin, which is the only reason this step is here.
-      #
-      # The key is the inputs, not the commit: the lockfile, the toolchain
-      # channel and the workspace's own cargo config, which carries the
-      # rustflags. A commit that changes only source leaves all three byte for
-      # byte identical, so it hits. A dependency, compiler or flag change starts
-      # a new key rather than reusing artifacts built against something else, and
-      # the restore-key still hands that run the previous tree, which cargo
-      # reuses by fingerprint: an artifact whose inputs moved is rebuilt, not
-      # trusted, so a stale cache cannot make a build wrong.
-      # The linux job's cache was measured and removed (92.5 s of restore for 2.7 s
-      # of build). This job keeps its own: windows compresses and unpacks a
-      # different set of artifacts, and its restore is 36-57 s of a 126-191 s job.
-      # The `cache: off` input that could measure it is gone with the linux step,
-      # so this one runs on every run rather than behind a condition.
-      - name: the cargo cache (restore)
-        id: cargo-cache
-        uses: actions/cache/restore@v4
-        with:
-          path: target
-          key: cargo-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml', '.cargo/config.toml') }}
-          restore-keys: |
-            cargo-${{ runner.os }}-
-
-      - name: what the cache actually holds
-        if: always()
-        shell: pwsh
-        env:
-          CACHE_HIT: ${{ steps.cargo-cache.outputs.cache-hit }}
-        run: |
-          "### the cargo cache, after restore (cache-hit: $env:CACHE_HIT)" | Out-File -Append $env:GITHUB_STEP_SUMMARY
-          foreach ($d in @('target', 'target\debug', 'target\debug\deps', 'target\debug\build', 'target\debug\.fingerprint', 'target\debug\incremental')) {
-            if (Test-Path $d) {
-              $m = Get-ChildItem -Recurse -File -Force $d | Measure-Object -Property Length -Sum
-              $bytes = if ($m.Sum) { $m.Sum } else { 0 }
-              ('- ' + $d + ': ' + $bytes + ' bytes, ' + $m.Count + ' files') | Out-File -Append $env:GITHUB_STEP_SUMMARY
-            } else {
-              ('- ' + $d + ': absent') | Out-File -Append $env:GITHUB_STEP_SUMMARY
-            }
-          }
-
+      # The cache was measured on 20 December instead of assumed. The windows job
+      # on ae5ad836 (run 50584927940) spent 63 s restoring it and 35 s building:
+      # the restore costs more than the compile it saves, the same finding the linux
+      # job reached on 12 December (92.5 s of restore for 2.7 s of build). This job
+      # no longer restores or saves one.
       - name: toolchain
         run: |
           rustc --version
@@ -609,13 +567,6 @@ jobs:
             Write-Output "::error::the workspace suite fails on Windows. The log above names the tests; that is the platform break, not a flaky run."
             exit $LASTEXITCODE
           }
-
-      - name: the cargo cache (save, main only)
-        if: github.ref == 'refs/heads/main' && steps.cargo-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
-        with:
-          path: target
-          key: ${{ steps.cargo-cache.outputs.cache-primary-key }}
 
       - name: what this job proved
         if: always()
