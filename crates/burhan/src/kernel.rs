@@ -1533,6 +1533,18 @@ pub enum Side {
 }
 
 
+/// Whether a term carries a negation anywhere inside it.
+fn mentions_neg(t: &Term) -> bool {
+    match t {
+        Term::Neg(a) => matches!(**a, Term::Lit(_)),
+        Term::Var(_) | Term::Lit(_) | Term::Name(_) => false,
+        Term::Succ(a) => mentions_neg(a),
+        Term::Sub(a, b) => mentions_neg(a) || mentions_neg(b),
+        Term::Lam(_, a) => mentions_neg(a),
+        Term::App(f, args) => mentions_neg(f) || args.iter().any(mentions_neg),
+    }
+}
+
 pub(crate) fn mentions(t: &Term, name: &str) -> bool {
     match t {
         Term::Var(n) => n == name,
@@ -1971,6 +1983,14 @@ pub fn exists_intro(
     witness: &Term,
     t: &Thm,
 ) -> Result<Thm, Error> {
+    if mentions_neg(witness) {
+        return Err(Error::Refused(
+            "exists_intro: the witness contains a negation, and a witness is a natural \
+             number: write the value without a minus sign, because a negative witness \
+             makes every `a + k = b` true and no order in this tree is decided by it"
+                .to_string(),
+        ));
+    }
     let p = env.expand(p)?;
     let at = subst_var(&p, name, witness)?;
     if &at != t.concl() {
