@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 589 entries.
+# 590 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -4547,6 +4547,22 @@ steps:
     elim i
   and_intro
   assumption
+  assumption
+
+=== eisenstein_norm_z_swap
+source: the norm's two coordinates can be exchanged: `NormZ(a1, b1, a2, b2, n)` and `NormZ(a2, b2, a1, b1, n)` are one equation, because the norm of `x + y*w` is `x*x - x*y + y*y` and that is symmetric in `x` and `y`. THE ENTRY EXISTS FOR ONE REASON AND IT IS A CONSTRAINT OF THE SURFACE AND NOT OF THE MATHEMATICS: the four zero-norm entries - `eisenstein_form_zero`, `_opp`, `_neg` and `_mixed` - all put the LARGER of the two distances on the first coordinate, and that order is what keeps the form subtraction-free (`3*i*i + 3*i*t + t*t` at the two opposite-sign cases, `i*i + i*t + t*t` at the same-sign one). A caller whose larger distance sits on the second coordinate has nothing to cite, and this entry is what lets it call that coordinate first instead of duplicating four proofs. THE PROOF IS TWO BRIDGES AND NO ARGUMENT: `norm` expands the goal and puts the expanded hypothesis in the frame beside the original; the two `have`s are polynomial identities closed by `identity`; and `rewrite_in` rewrites the HYPOTHESIS and not the goal - it assumes the equation, finds a hypothesis carrying one of its sides as an exact subterm, and puts the rewritten copy in the frame beside the original - so after the two rewrites `assumption` finds the swapped equation itself. THE SPELLINGS ARE HAND-WRITTEN FOR THAT REASON: `rewrite_in` matches a subterm exactly and the kernel's own association of the same polynomial is not the one a reader would write, so each bridge names the kernel's spelling of the side it replaces. 38 steps, 5 aux vars, and it is stated for any `n` and not only at zero because the argument never reads `n`. WHAT THIS DOES NOT SAY: it does not order the two distances - it only lets a caller choose which coordinate is called first - and it says nothing about the norm's value, nor about the other symmetry the norm has, the unit rotation, which is `eisenstein_norm_at_shift`'s business.
+state: closed steps=38 aux_vars=5
+script 1
+goal: forall a1. forall b1. forall a2. forall b2. forall n. NormZ(a1, b1, a2, b2, n) -> NormZ(a2, b2, a1, b1, n)
+steps:
+  intros
+  norm
+  have h1 : ((n + (((2*(a1*b1)) + ((a1*a2) + (b1*b2))) + (2*(a2*b2)))) = (n + (((2*(a2*b2)) + ((a2*a1) + (b2*b1))) + (2*(a1*b1)))))
+    identity
+  rewrite_in ((n + (((2*(a1*b1)) + ((a1*a2) + (b1*b2))) + (2*(a2*b2)))) = (n + (((2*(a2*b2)) + ((a2*a1) + (b2*b1))) + (2*(a1*b1)))))
+  have h2 : (((((a1*a1) + (b1*b1)) + ((a2*a2) + (b2*b2))) + ((a1*b2) + (b1*a2))) = ((((a2*a2) + (b2*b2)) + ((a1*a1) + (b1*b1))) + ((a2*b1) + (b2*a1))))
+    identity
+  rewrite_in (((((a1*a1) + (b1*b1)) + ((a2*a2) + (b2*b2))) + ((a1*b2) + (b1*a2))) = ((((a2*a2) + (b2*b2)) + ((a1*a1) + (b1*b1))) + ((a2*b1) + (b2*a1))))
   assumption
 
 === eisenstein_triple_parallelogram
