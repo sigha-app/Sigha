@@ -114,8 +114,34 @@ fn main() -> ExitCode {
             if show_goal {
                 match (&before, closed) {
                     (_, true) => println!("step {number} closes the goal"),
-                    (Some((_, prior, _)), false) if prior == goal => {
-                        println!("step {number} leaves the goal and the hypotheses unchanged")
+                    // The goal is the same and the step closed nothing, which is what
+                    // a `have` looks like from here: it opens a subgoal, that subgoal
+                    // is closed inside the block, and the step returns to the goal it
+                    // was opened under. THE HYPOTHESES ARE NOT COMPARED BY THE OLD
+                    // MESSAGE AND THEY MOVED - the frame grew by one per `have` in the
+                    // script that exposed this - so a line saying "and the hypotheses
+                    // unchanged" was false about the frame at the moment it printed.
+                    // Both readings are kept apart by the frame and not by the goal:
+                    // a step that added hypotheses says how many, and only a step that
+                    // moved neither says both are unchanged.
+                    (Some((_, prior, prior_hyps)), false) if prior == goal => {
+                        if prior_hyps == hyps {
+                            println!("step {number} leaves the goal and the hypotheses unchanged")
+                        } else if hyps.len() > prior_hyps.len() {
+                            println!(
+                                "step {number} leaves the goal unchanged and adds {} hypothesis(es)",
+                                hyps.len() - prior_hyps.len()
+                            )
+                        } else if hyps.len() < prior_hyps.len() {
+                            println!(
+                                "step {number} leaves the goal unchanged and drops {} hypothesis(es)",
+                                prior_hyps.len() - hyps.len()
+                            )
+                        } else {
+                            println!(
+                                "step {number} leaves the goal unchanged and changes the frame"
+                            )
+                        }
                     }
                     _ => println!("step {number} leaves: {}", burhan::artifact::show_prop(goal)),
                 }
