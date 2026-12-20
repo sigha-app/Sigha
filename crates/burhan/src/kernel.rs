@@ -1,27 +1,32 @@
-//! kernel2: the core the user chose, built beside the old kernel.
+//! The kernel: terms, propositions, the definitions a proof is checked against,
+//! and the rules that make a theorem.
 //!
-//! Nothing in `kernel.rs` moves for this: the old kernel is still what every
-//! module in the tree is proved against. This file is the prototype the user
-//! asked for, and it answers one question only: does a kernel whose term
-//! language has no `+`, `*` or `^` in it close the theorems the tree already
-//! closes, and at what cost.
+//! A theorem is made here and nowhere else. Every module beside this one hands
+//! this file a proposition and a rule name - `source` parses a script,
+//! `elaborate` reads it, `tactics` folds rule calls - and this file answers with
+//! a theorem or refuses. `data` checks the declarations the definitions and the
+//! constructors are read against.
 //!
-//! The shape, as agreed:
+//! The shape:
 //!
-//! - **Terms** are a variable, a numeral, a name, an application, a successor.
-//!   There is no addition, multiplication or power in the term language.
+//! - **Terms** are a variable, a numeral, a name, an application, a successor, a
+//!   negation and a binder. There is no addition, multiplication or power in the
+//!   term language: `+`, `*`, `^` and `<=` are names the environment defines.
 //! - **Propositions** are equality, `all`, `exists`, `imp`, `and`, `or`, false,
 //!   and an applied proposition name.
-//! - **Definitions** live in the environment: `+`, `*`, `^` and `<=` are names
-//!   there, each a table of clauses matching on a constructor, and `<=` is a
-//!   proposition definition whose body is `exists k. a + k = b`.
-//! - **Rules**: twenty, as the artifact's rule list carries them, and `identity`
-//!   is one of them. `convert` and `induction` are not rules here: they were the
-//!   two that made an older count nineteen, and the order was to remove them.
+//! - **Definitions** live in the environment, each a table of clauses matching on
+//!   a constructor, and `<=` is a proposition definition whose body is
+//!   `exists k. a + k = b`.
+//! - **Rules**: twenty-four, counted by the three lists below - `ARITHMETIC` 1,
+//!   `LOGIC` 23, `NUMERAL` 0 - and `gates/trust.tsv` pins the count. `identity`
+//!   is a rule, and so are `sym`, `trans`, `succ_congr` and `add_congr`: they are
+//!   in `LOGIC` and `ARITHMETIC` and the counter counts them. `LAYER` holds three
+//!   more, reachable only in an environment that switches the layer on, and no
+//!   entry in the library does, so `proved` is counted over the twenty-four.
 //!
-//! `sym`, `trans`, `succ_congr`, `add_congr` and `mul_congr` are not rules here:
-//! they are functions that build a proof out of `subst_eq` and `refl`, and the
-//! counter says what that costs.
+//! `convert` is not a rule: the reduction it used to certify is
+//! `data::Env::normalize`, which `identity` spends. `induction` is not a rule
+//! either; `induction_on` is.
 
 use std::collections::BTreeMap;
 
@@ -8883,3 +8888,31 @@ mod layer_tests {
         );
     }
 }
+
+// ---------------------------------------------------------------------------
+// History: kernel2, the prototype this file used to be
+//
+// The module comment above used to read as follows, and it described a file that
+// was built beside an older kernel to answer one question: does a kernel whose
+// term language has no `+`, `*` or `^` in it close the theorems the tree already
+// closes, and at what cost. That question was answered and this file is now the
+// kernel, so the text is kept here rather than at the top, where it would
+// describe a tree that no longer exists:
+//
+//   "kernel2: the core the user chose, built beside the old kernel. Nothing in
+//    `kernel.rs` moves for this: the old kernel is still what every module in the
+//    tree is proved against. This file is the prototype the user asked for."
+//
+// Two of its claims were wrong when they were written and are worth naming,
+// because a reader who trusted them built on a kernel that is not this one:
+//
+// - "Rules: twenty". The three lists count twenty-four, and `gates/trust.tsv`
+//   pins twenty-four. `LAYER` holds three more that are not counted.
+// - "`sym`, `trans`, `succ_congr`, `add_congr` and `mul_congr` are not rules
+//   here". `sym` and `trans` are in `LOGIC`, `succ_congr` in `ARITHMETIC` and
+//   `add_congr` in `LOGIC` - all four are rules and all four are counted.
+//   **`mul_congr` has never existed in this file.** `grep -n "fn mul_congr"`
+//   answers nothing: the name was in the comment and nowhere in the code, so a
+//   reader who went looking for it was looking for a function this tree does not
+//   have.
+
