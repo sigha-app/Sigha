@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 523 entries.
+# 524 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -12594,6 +12594,29 @@ steps:
   subst d = c + k2
   subst k2 = k1 + j2
   identity
+=== sub_add_of_le
+source: the third direction of truncated subtraction, and the one the library was missing: `Sub(x + c, c) = x` is `sub_add_cancels` and `Sub(a, a + k) = 0` is `sub_add_self`, and this is `a + Sub(b, a) = b` FROM THE ORDER. The hypothesis is not decoration: `Sub` stops at zero, so without `a <= b` the statement is false at `b < a`. The proof is the order's own witness - `obtain k` from `a + k = b`, then `Sub(a + k, a)` is `Sub(k + a, a)` by commutativity and `sub_add_cancels` reads it as `k`. WHAT IT IS FOR: a witness that is a difference of two naturals, written as a function of the naturals and not as a sign. WHAT IT DOES NOT SAY: nothing when `b < a`, and nothing about `Sub` inside a product.
+state: closed steps=76 aux_vars=2
+script 1
+goal: forall a. forall b. ((exists k. a + k = b) -> (a + Sub(b, a) = b))
+steps:
+  intros
+  obtain k
+  subst b = a + k
+  have hc : (a + k = k + a)
+    cite 01_comm_add
+    all_elim a
+    all_elim k
+    assumption
+  rewrite a + k = k + a
+  have hs : (Sub(k + a, a) = k)
+    cite sub_add_cancels
+    all_elim a
+    all_elim k
+    assumption
+  rewrite Sub(k + a, a) = k
+  identity
+
 === sub_add_cancels
 source: adding `c` and then subtracting it gives back what you started with: `Sub(x + c, c) = x`. IT IS NOT A REDUCTION: the kernel's three clauses take one off both sides only when both sides are successors, and `x + c` is not one until `c` is, so the statement needs induction on `c`. The base case is `Sub(x + 0, 0) = x`, which the first clause closes; the step reduces `x + S(c)` to `S(x + c)` and the second clause takes that to `Sub(x + c, c)`, which is the hypothesis at `x` - so the step is `all_elim x` and `assumption`, and the induction hypothesis arrives as a `forall` because the weak rule hands it in uninstantiated. WHAT IT IS FOR: it is the shift half of `Sub(a,b)*c = Sub(a*c, b*c)`, whose step needs `Sub(a'*c + c, b'*c + c) = Sub(a'*c, b'*c)`. WHAT IT DOES NOT SAY: nothing about `Sub(a,b)` when `b` is larger, which is `0` and is a different lemma.
 state: closed steps=19 aux_vars=4
