@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 562 entries.
+# 565 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -13321,7 +13321,6 @@ steps:
   intros
   assumption
 
-
 === dimension_law_rho2_at_hex
 source: THE HEXAGONAL FORM IN THE `IsRho2` SPELLING, at the scale that makes both numbers whole: the form `[3, 3, 3]` is three times the Eisenstein form `[1, 1, 1]`, its covering radius squared is 1, and `IsRho2(1, 3, 3, 3)` is `1*(36 - 9) = 3*3*3`, which is `27 = 27`. THE NUMBER IS THE MEASUREMENT'S: at `[1,1,1]` the covering radius squared is `1/3`, and scaling the form by 3 scales `rho^2` by 3. WHAT THIS DOES NOT SAY: it does not say the hexagon is the only form at k = 3, and the ratio itself is not a term here - this is the readable spelling of the pair `dimension_law_hex_k_three` records.
 state: closed steps=1 aux_vars=0
@@ -13329,7 +13328,6 @@ script 1
 goal: IsRho2(1, 3, 3, 3)
 steps:
   identity
-
 
 === dimension_law_rho2_at_square
 source: THE SQUARE FORM IN THE `IsRho2` SPELLING: the form `[2, 0, 2]` is twice `[1, 0, 1]`, its covering radius squared is 1, and `IsRho2(1, 2, 0, 2)` is `1*(16 - 0) = 2*2*2`, which is `16 = 16` - the readable spelling of the pair `dimension_law_square_k_two` records. WHAT THIS DOES NOT SAY: nothing about other four-vertex cells, which is `dimension_law_rectangle_under_two`, and nothing about the ratio, which is not a term.
@@ -13339,7 +13337,6 @@ goal: IsRho2(1, 2, 0, 2)
 steps:
   identity
 
-
 === dimension_law_circumcenter_identity
 source: THE CIRCUMCENTER IDENTITY, which is the polynomial step behind `rho^2`: with the circumcentre written `p = alpha*u + beta*v` on the Gram `[[a, b/2], [b/2, c]]`, the two equations `2*p.u = a` and `2*p.v = c` give `alpha*(4ac-b^2) = c*(2a-b)` and `beta*(4ac-b^2) = a*(2c-b)`, and `|p|^2 = alpha^2*a + alpha*beta*b + beta^2*c`; multiplied by `(4ac-b^2)` and substituted, that is `c*(2a-b)^2 + b*(2a-b)*(2c-b) + a*(2c-b)^2 = (a+c-b)*(4ac-b^2)`. THE IDENTITY IS DEGREE THREE AND HAS NO ROOT AND NO DIVISION: both sides are one polynomial, so `identity` closes it in four steps. WHAT THIS BUYS: `|p|^2*(4ac-b^2) = a*c*(a+c-b)` is one substitution away, which is `IsRho2(|p|^2, a, b, c)`. WHAT THIS DOES NOT SAY: the substitution is NOT in this entry. Eliminating `alpha` and `beta` needs the kernel to multiply an equation by a term, and the two hypotheses have `alpha` only multiplied by `4ac-b^2` - so the step from here to the sentence about `|p|^2` is a separate proof and is not claimed here. Nor does it say that `p` is the FARTHEST vertex of the Voronoi cell: the circumcentre of one Delaunay triangle is a candidate for the covering radius and the maximum over cells is the definition.
 state: closed steps=4 aux_vars=3
@@ -13347,6 +13344,37 @@ script 1
 goal: forall a. forall b. forall c. c*(2*a-b)*(2*a-b) + b*(2*a-b)*(2*c-b) + a*(2*c-b)*(2*c-b) = (a+c-b)*(4*a*c - b*b)
 steps:
   intros
+  identity
+
+=== dimension_law_equal_length_denominator_factors
+source: THE LAW'S DENOMINATOR AT `a = c`, FACTORED: `(2a+b)*(2a-b) = 4*a*a - b*b`, so with `a = c` the law's `4ac - b^2` is `(2a-b)*(2a+b)` and the `(2a-b)` of the numerator's `a+c-b = 2a-b` cancels against it. THE ENTRY IS THE FACTORISATION AND NOTHING ELSE: `identity` closes it in three steps. WHAT THIS DOES NOT SAY: the cancellation itself is NOT here - this entry only factors the denominator. THE CANCELLATION IS AVAILABLE AND THIS NOTE WAS WRONG ONCE: it first said multiplicative cancellation was not in the tree, and the tree carries it as `eq_of_mul_eq_mul_left` (173 steps, built on `171_cancel_common_summand`), so the kernel's rule list does not need it and the step is derivable; the premise it consumes at `a = c` is `dimension_law_equal_length_cancel_premise`, and the entry that spends it is still open - the sentence `a*a = rho^2*(2a+b)` is not claimed anywhere in this library yet.
+state: closed steps=3 aux_vars=2
+script 1
+goal: forall a. forall b. (2*a+b)*(2*a-b) = 4*a*a - b*b
+steps:
+  intros
+  identity
+
+=== dimension_law_equal_length_rho2
+source: `IsRho2` AT `a = c`, in the spelling the definition itself gives: with `a = c` the right-hand side is `a*a*(a+a-b) = a*a*(2a-b)`, so `IsRho2(r, a, b, a)` says `r*(4*a*a - b*b) = a*a*(2a-b)`. The proof is `intros` then `assumption`, and the thirteen kernel steps are the expansion of the name and of the substituted `c`, not a search. WHAT THIS BUYS: the law at equal lengths in the one shape the language has, ready to be cited. WHAT THIS DOES NOT SAY: `a*a = rho^2*(2a+b)` is not in THIS entry - it is the same equation with `(2a-b)` cancelled, and the cancellation is `eq_of_mul_eq_mul_left`, which the tree proves (173 steps) even though the kernel has no rule for it; the premise that lemma consumes at `a = c` is `dimension_law_equal_length_cancel_premise` (38 steps), so the remaining gap is the citation and not the mathematics. `k = 2 + b/a` is still not statable at all, because `k` and the quotient are not terms.
+state: closed steps=13 aux_vars=3
+script 1
+goal: forall r. forall a. forall b. IsRho2(r, a, b, a) -> (r*(4*a*a - b*b) = a*a*(2*a-b))
+steps:
+  intros
+  assumption
+
+=== dimension_law_equal_length_cancel_premise
+source: THE PREMISE THE CANCELLATION NEEDS, at `a = c`: from `IsRho2(r, a, b, a)` conclude `(2a-b)*(r*(2a+b)) = (2a-b)*a*a`, which is the equation `eq_of_mul_eq_mul_left` wants with `D = 2a-b`, `x = r*(2a+b)` and `y = a*a`. THE TWO SIDES ARE THE HYPOTHESIS REARRANGED AND THE REARRANGEMENT IS THE PROOF: `identity` cannot spend a hypothesis, so the left side is moved to the hypothesis's shape by one `rewrite left` with an identity that only reassociates, and the right side by one `rewrite left` with the hypothesis itself - the last step is then `identity` on `a*a*(2a-b) = (2a-b)*a*a`, which is commutativity and nothing else. THE HYPOTHESIS `2a-b = S(kk)` IS CARRIED AND NOT SPENT: this entry does not cancel, it only produces the equation; the cancellation is the entry that cites it. WHAT THIS DOES NOT SAY: nothing about `2a-b` being nonzero - that is the next entry's premise - and nothing about `b = 2a`, where `4ac-b^2` vanishes and `IsRho2` carries no information about `r` at all.
+state: closed steps=38 aux_vars=4
+script 1
+goal: forall r. forall a. forall b. forall kk. (2*a-b = S(kk)) -> IsRho2(r, a, b, a) -> ((2*a-b)*(r*(2*a+b)) = (2*a-b)*(a*a))
+steps:
+  intros
+  have hid1 : ((2*a-b)*(r*(2*a+b)) = r*(4*a*a - b*b))
+    identity
+  rewrite left ((2*a-b)*(r*(2*a+b)) = r*(4*a*a - b*b))
+  rewrite left (r*(4*a*a - b*b) = a*a*(2*a-b))
   identity
 
 === dimension_law_k_bound_four
