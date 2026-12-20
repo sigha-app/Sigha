@@ -92,6 +92,9 @@ pub const RULES: &[Rule] = &[
     Rule { name: "divmod", args: 2, premises: 0, needs_env: true },
     Rule { name: "neg", args: 1, premises: 0, needs_env: true },
     Rule { name: "eval", args: 1, premises: 0, needs_env: true },
+    Rule { name: "quot_sound", args: 2, premises: 1, needs_env: true },
+    Rule { name: "quot_lift", args: 2, premises: 1, needs_env: true },
+    Rule { name: "quot_lift_compute", args: 1, premises: 0, needs_env: true },
 ];
 
 /// The rule of `RULES` with this name, if there is one.
@@ -192,6 +195,9 @@ fn apply_with(
         "divmod" => kernel::divmod(env, &term(0)?, &term(1)?),
         "neg" => kernel::neg(env, &term(0)?),
         "eval" => kernel::eval(env, &term(0)?),
+        "quot_sound" => kernel::quot_sound(env, &args[0], premise(0), &prop(1)?),
+        "quot_lift" => kernel::quot_lift(env, &args[0], premise(0), &prop(1)?),
+        "quot_lift_compute" => kernel::quot_lift_compute(env, &prop(0)?),
         other => return Err(format!("`{other}` is a rule this kernel has no step for")),
     };
     out.map_err(|e| format!("the kernel refused it: {e:?}"))
