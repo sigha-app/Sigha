@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 565 entries.
+# 566 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -13376,6 +13376,59 @@ steps:
   rewrite left ((2*a-b)*(r*(2*a+b)) = r*(4*a*a - b*b))
   rewrite left (r*(4*a*a - b*b) = a*a*(2*a-b))
   identity
+
+=== dimension_law_equality_is_only_on_the_diagonal
+source: THE EQUALITY SET OF THE DIMENSION-LAW BOUND, and the half that costs: the gap `b*n + 2*b*m + 2*n*n + 5*n*m + 3*m*m` is zero ONLY at `n = 0` and `m = 0`, which in `dimension_law_bound`'s spelling (`a = b+n`, `c = a+m`) is `a = b = c` - so `k = 3` on the diagonal and nowhere else. The other half, that the diagonal reaches it, is `dimension_law_equality_is_attained_on_the_diagonal`; this is the converse, and it is 141 steps against that row's 38, because a vanishing sum of non-negative terms has to be peeled term by term. THE ROUTE IS FOUR PEELS AND TWO SQUARES: the gap is regrouped as `(b*n + 2*b*m + 5*n*m) + (2*n*n + 3*m*m)` so `sum_zero_right` drops the cross terms; `sum_zero_left` and `sum_zero_right` then separate `2*n*n` from `3*m*m`; each coefficient is expanded (`2*n*n = n*n + n*n`, `3*m*m = (m*m + m*m) + m*m`); each square is peeled to zero; and `square_zero` turns `n*n = 0` and `m*m = 0` into `n = 0` and `m = 0`. THE ASSOCIATION IS LOAD-BEARING: matching is structural and not up to associativity, so the expansion of `3*(m*m)` has to be `(m*m + m*m) + m*m` and not `m*m + (m*m + m*m)`, and the three `have`s that expand coefficients and regroup the gap are `identity` and not `rewrite` for that reason - `rewrite_in` rewrote the wrong hypothesis when the frame held two spellings of the same product. WHAT THIS DOES NOT SAY: nothing about `k` itself, which is the bound's ratio and not a term in this language; nothing about a form that is not reduced, since `b <= a <= c` is the spelling `a = b+n`, `c = a+m` and belongs to `dimension_law_bound` and not here; and nothing about the case `b = 0`, where the same argument gives the same answer with fewer terms but is not stated separately.
+state: closed steps=141 aux_vars=3
+script 1
+goal: forall b. forall n. forall m. b*n + 2*b*m + 2*(n*n) + 5*n*m + 3*(m*m) = 0 -> (n = 0 /\ m = 0)
+steps:
+  intros
+  have hg : (2*(n*n) + 3*(m*m) = 0)
+    have h : (b*n + 2*b*m + 2*(n*n) + 5*n*m + 3*(m*m) = (b*n + 2*b*m + 5*n*m) + (2*(n*n) + 3*(m*m)))
+      identity
+    rewrite_in b*n + 2*b*m + 2*(n*n) + 5*n*m + 3*(m*m) = (b*n + 2*b*m + 5*n*m) + (2*(n*n) + 3*(m*m))
+    cite sum_zero_right
+    all_elim (b*n + 2*b*m + 5*n*m)
+    all_elim (2*(n*n) + 3*(m*m))
+    imp_elim
+  have h2n : (2*(n*n) = 0)
+    cite sum_zero_left
+    all_elim (2*(n*n))
+    all_elim (3*(m*m))
+    imp_elim
+  have h2m : (3*(m*m) = 0)
+    cite sum_zero_right
+    all_elim (2*(n*n))
+    all_elim (3*(m*m))
+    imp_elim
+  have hn2 : (n*n + n*n = 0)
+    identity
+  have hn : (n*n = 0)
+    cite sum_zero_left
+    all_elim (n*n)
+    all_elim (n*n)
+    imp_elim
+  have hm2 : ((m*m + m*m) + m*m = 0)
+    identity
+  have hm : (m*m = 0)
+    cite sum_zero_right
+    all_elim (m*m + m*m)
+    all_elim (m*m)
+    imp_elim
+  have hzn : (n = 0)
+    cite square_zero
+    all_elim n
+    imp_elim
+  have hzm : (m = 0)
+    cite square_zero
+    all_elim m
+    imp_elim
+  and_intro
+  assumption
+  assumption
+
+
 
 === dimension_law_k_bound_four
 source: THE GENERAL BOUND `k <= 4`, in the only shape this surface can state it: the reduced binary form's discriminant `4*a*c - b*b` against four times the law's denominator `c*(a+c-b)`, with `a = b+n` and `c = a+m` carrying `b <= a <= c` as the two variables `n` and `m`. THE GAP IS ONE SQUARE AND NOTHING ELSE: `4*c*(a+c-b) - (4*a*c-b*b) = (2*c-b)*(2*c-b)`, which at `c = b+n+m` is `(b+2*n+2*m)*(b+2*n+2*m)` - the witness the goal carries, so the step that closes it is `identity` and no split is needed. THE GEOMETRY THIS STANDS FOR is `lambda_1^2 <= 4*rho^2`: the midpoint of the shortest segment is within `rho` of some lattice point, and that point is not an endpoint, so `lambda_1 <= lambda_1/2 + rho`. NEITHER `lambda_1` NOR `rho` IS A TERM IN THIS LANGUAGE, so the bound is registered in its arithmetic shadow and not as the geometric sentence; the `4` is the dimension-free bound and it is attained at Z in dimension 1. WHAT THIS DOES NOT SAY: nothing about dimension, and nothing about the sharper 3 of the same reduction, which is `dimension_law_k_bound_three`.
