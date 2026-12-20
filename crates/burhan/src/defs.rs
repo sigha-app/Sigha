@@ -881,6 +881,61 @@ pub fn gcd_eis(d: &[Term; 4], a: &[Term; 4], b: &[Term; 4]) -> Prop {
     )
 }
 
+/// `GcdEisDiv(d, a, b)`: `d` divides both pairs and every common divisor divides `d`.
+///
+/// This is the divisibility-greatest form, and it is the one the UFD chain consumes:
+/// Euclid's lemma needs exactly two facts about a gcd - that it divides both, and
+/// that every common divisor divides it - because `g = a*s + b*t` turns `p | a*b`
+/// and `p | a` into `p | b`. A norm comparison buys nothing there.
+///
+/// [`gcd_eis`] states the other form, greatest by norm, and its doc comment records
+/// why the norm is the invariant: `d`, `omega*d` and `omega^2*d` all divide the same
+/// pairs and are all as great, so no equation can pick one of the three. That is also
+/// why this form has to be a second definition rather than a rewriting of that one -
+/// neither is stronger, they are different statements about the same object, and the
+/// divisibility form is the one that survives the three associates without choosing.
+///
+/// It is true at the zero pair with `d = 0`, and that is the reason a statement over
+/// it needs no exclusion. The two forms part company exactly there: the order form's
+/// third conjunct `e <= d` becomes FALSE at `d = 0`, because `e | 0` holds for every
+/// `e` while `e <= 0` holds only at `e = 0`, so `(0, 0)` has no greatest common divisor
+/// in that form at all - which is what `gcd_exists`'s exclusion premise is for. This
+/// form's third conjunct `c | d` becomes VACUOUS at `d = 0`, because `c | 0` is true for
+/// every `c`, so the implication holds for every `c` without choosing anything.
+pub fn gcd_eis_div(d: &[Term; 4], a: &[Term; 4], b: &[Term; 4]) -> Prop {
+    let c = [
+        Term::var("c1p"),
+        Term::var("c1m"),
+        Term::var("c2p"),
+        Term::var("c2m"),
+    ];
+    Prop::And(
+        Box::new(dvd_eis(d, a)),
+        Box::new(Prop::And(
+            Box::new(dvd_eis(d, b)),
+            Box::new(Prop::All(
+                "c1p".to_string(),
+                Box::new(Prop::All(
+                    "c1m".to_string(),
+                    Box::new(Prop::All(
+                        "c2p".to_string(),
+                        Box::new(Prop::All(
+                            "c2m".to_string(),
+                            Box::new(Prop::Imp(
+                                Box::new(Prop::And(
+                                    Box::new(dvd_eis(&c, a)),
+                                    Box::new(dvd_eis(&c, b)),
+                                )),
+                                Box::new(dvd_eis(&c, d)),
+                            )),
+                        )),
+                    )),
+                )),
+            )),
+        )),
+    )
+}
+
 /// `Composite(n)`: `n` is a product of two numbers greater than one.
 ///
 /// The two factors are existentials, and each bound is `S(1) <= a` - `1 < a`
@@ -1192,6 +1247,18 @@ pub fn table() -> Defs {
                 "b2m",
             ],
             gcd_eis(
+                &[v("d1p"), v("d1m"), v("d2p"), v("d2m")],
+                &[v("a1p"), v("a1m"), v("a2p"), v("a2m")],
+                &[v("b1p"), v("b1m"), v("b2p"), v("b2m")],
+            ),
+        ),
+        (
+            "GcdEisDiv",
+            vec![
+                "d1p", "d1m", "d2p", "d2m", "a1p", "a1m", "a2p", "a2m", "b1p", "b1m", "b2p",
+                "b2m",
+            ],
+            gcd_eis_div(
                 &[v("d1p"), v("d1m"), v("d2p"), v("d2m")],
                 &[v("a1p"), v("a1m"), v("a2p"), v("a2m")],
                 &[v("b1p"), v("b1m"), v("b2p"), v("b2m")],
