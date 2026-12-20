@@ -1,6 +1,6 @@
 //! The two things a push refuses before it spends the gates.
 //!
-//! `cargo xtask push` runs six gates that compile the workspace, and CI runs them
+//! `cargo xtask push` runs the gates that compile the workspace, and CI runs them
 //! again on the pushed commit. Both are spent on a commit whose base has already
 //! moved: the queue only discovers that at apply time, which is after the run has
 //! been paid for. On 12 December it happened to `#271`, `#274` and `#156` - each

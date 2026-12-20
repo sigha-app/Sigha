@@ -83,10 +83,15 @@ pub(crate) fn gates_line() -> String {
 
 pub fn run(args: &[String]) -> i32 {
     if args.iter().any(|a| a == "--help" || a == "-h") {
-        eprintln!("xtask push [git push arguments]   the two refusals, the six gates, then the push");
+        eprintln!(
+            "xtask push [git push arguments]   the two refusals, the {} gates, then the push",
+            GATES.len()
+        );
         eprintln!("xtask push --gates-only          the gates and the trailer line, no push");
         eprintln!("                                 when the window is shorter than the gates: run this, put the line in the message, then push");
-        eprintln!("xtask push --checks-only         the two refusals only: nothing is compiled");
+        eprintln!(
+            "xtask push --checks-only         the two refusals and the trailer line only: nothing is compiled"
+        );
         return 2;
     }
     let gates_only = args.iter().any(|a| a == "--gates-only");
@@ -299,8 +304,8 @@ pub fn run(args: &[String]) -> i32 {
 
     if gates_only {
         // The line is built from `GATES` rather than typed: a literal six of the
-        // seven gates was the line `git-identity` refused, because a trailer that
-        // names six of seven says one gate was optional.
+        // gates was the line `git-identity` refused, because a trailer that names
+        // fewer gates than the list says one of them was optional.
         println!("{}", gates_line());
         // `--gates-only` ran the gates and stopped, and exit 0 on its own reads as
         // "the push happened": a run that printed `PUSH rc=0` was taken for a
