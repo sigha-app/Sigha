@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 532 entries.
+# 534 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -13215,6 +13215,34 @@ steps:
   subst sum(f, n + S(k)) = sum(f, n + k) + f(n + k)
   subst sum(\i. f(n + i), S(k)) = sum(\i. f(n + i), k) + f(n + k)
   subst sum(f, n + k) = sum(f, n) + sum(\i. f(n + i), k)
+  identity
+
+=== eisenstein_split_unit_103
+source: the nontrivial cube roots of unity modulo 103, which is 1 mod 3: `46` and `56` satisfy `x*x*x = 1 + 103*945` and `y*y*y = 1 + 103*1705`, they are inverse to each other (`46*56 = 1 + 103*25`), and together with 1 they fill the group: `46 + 56 + 1 = 103`. THE ROOT WAS MEASURED, NOT TAKEN: `46*46 + 46 + 1` is `2163`, which is `21*103`, and `56` is `46*46` read modulo 103 - the other root, since the two multiply to 1 and add to `103 - 1`. THE SPLIT IS THE NORM: `103` is `9*9 + 9*2 + 2*2`, so the prime factors in `Z[w]` as `9 + 2*w` and its conjugate, and the entry that states that split is not this one. THE STATEMENT IS ONE CONSTANT: every side is a numeral, so this is arithmetic and not a family. WHAT THIS DOES NOT SAY, AND IT IS THE IMPORTANT HALF: THE TABLE GROWS AND NEVER CLOSES. The general direction - `p = 1 mod 3 has a root` for a variable `p` - needs `(D/p) = 1` with `p` a variable, which is quadratic reciprocity, and it needs `F_p*` to be cyclic. Both are outside this surface, and that is a geometric limit and not missing work. It also says nothing about the ring: the factors are the entry beside this one.
+state: closed steps=7 aux_vars=0
+script 1
+goal: (46*46*46 = 1 + 103*945) /\ ((56*56*56 = 1 + 103*1705) /\ ((46*56 = 1 + 103*25) /\ (46 + 56 + 1 = 103)))
+steps:
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  identity
+
+=== eisenstein_split_unit_109
+source: the nontrivial cube roots of unity modulo 109, which is 1 mod 3: `45` and `63` satisfy `x*x*x = 1 + 109*836` and `y*y*y = 1 + 109*2294`, they are inverse to each other (`45*63 = 1 + 109*26`), and together with 1 they fill the group: `45 + 63 + 1 = 109`. THE ROOT WAS MEASURED, NOT TAKEN: `45*45 + 45 + 1` is `2071`, which is `19*109`, and `63` is `45*45` read modulo 109 - the other root, since the two multiply to 1 and add to `109 - 1`. THE SPLIT IS THE NORM: `109` is `7*7 + 7*5 + 5*5`, so the prime factors are `7 + 5*w` and its conjugate, and the entry that states that split is not this one. THE STATEMENT IS ONE CONSTANT: every side is a numeral, so this is arithmetic and not a family. WHAT THIS DOES NOT SAY, AND IT IS THE IMPORTANT HALF: THE TABLE GROWS AND NEVER CLOSES. The general direction - `p = 1 mod 3 has a root` for a variable `p` - needs `(D/p) = 1` with `p` a variable, which is quadratic reciprocity, and it needs `F_p*` to be cyclic. Both are outside this surface, and that is a geometric limit and not missing work. It also says nothing about the ring: the factors are the entry beside this one.
+state: closed steps=7 aux_vars=0
+script 1
+goal: (45*45*45 = 1 + 109*836) /\ ((63*63*63 = 1 + 109*2294) /\ ((45*63 = 1 + 109*26) /\ (45 + 63 + 1 = 109)))
+steps:
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
   identity
 
 === lagrange_doubled_area
