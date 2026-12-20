@@ -5860,20 +5860,50 @@ fn peel_to_goal(
                 body = subst_var_alpha(&inner, &x, &term).map_err(|e| format!("{e:?}"))?;
             }
             Prop::Imp(premise, conclusion) => {
-                // The premise is a statement too: a hypothesis that states it under
-                // another binder name is the premise, and the assumption is re-spelled
-                // to the arrow's own spelling so `imp_elim` reads the two as one.
-                let Some(stated) = hyps.iter().find(|h| alpha_eq(h, &premise)) else {
+                // The premise is a statement too, and it is found the way every other
+                // premise in this file is found: `find_statement` tries the exact spelling
+                // first and then the polynomial comparison, so a hypothesis that is the
+                // premise written another way - `(x + a) + c = (b + a) + c` against
+                // `x + (a + c) = b + (a + c)` - is the premise and not a missing one. This
+                // was `alpha_eq` alone, the last place in the tree that matched a premise
+                // by its spelling, and it refused a peel whose hypothesis came from a rule
+                // result carrying the kernel's spelling against a premise the script typed.
+                // EVERY HYPOTHESIS THAT STATES THE PREMISE, tried newest first, because a
+                // frame can hold several statements that are the premise up to the
+                // polynomial normal form and only one of them has to be the one the script
+                // meant. The exact spelling is tried before any rearrangement, so a step
+                // that matched before keeps its meaning and its cost.
+                let mut candidates: Vec<Prop> = Vec::new();
+                // The exact spelling in the order this walk has always taken it - oldest
+                // first - so a step that matched before picks the same hypothesis it did.
+                for h in hyps.iter() {
+                    if alpha_eq(h, premise.as_ref()) {
+                        candidates.push(h.clone());
+                    }
+                }
+                for h in hyps.iter().rev() {
+                    if same_statement(env, h, premise.as_ref()) && !candidates.contains(h) {
+                        candidates.push(h.clone());
+                    }
+                }
+                let mut spent: Option<Thm> = None;
+                for stated in &candidates {
+                    let assumed = spelled_as(
+                        assume(env, stated).map_err(|e| format!("{e:?}"))?,
+                        &premise,
+                    );
+                    if let Ok(step) = imp_elim(env, &out, &assumed) {
+                        spent = Some(step);
+                        break;
+                    }
+                }
+                let Some(step) = spent else {
                     return Err(format!(
                         "no hypothesis states the arrow's premise `{}`",
                         crate::show::show(&premise)
                     ));
                 };
-                let assumed = spelled_as(
-                    assume(env, stated).map_err(|e| format!("{e:?}"))?,
-                    &premise,
-                );
-                out = imp_elim(env, &out, &assumed).map_err(|e| format!("{e:?}"))?;
+                out = step;
                 body = *conclusion;
             }
             _ => {
