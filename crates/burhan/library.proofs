@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 555 entries.
+# 556 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -13108,6 +13108,22 @@ script 1
 goal: prod(1, 12) + 1 = 13 * 36846277
 steps:
   identity
+
+=== covering_bcc_voronoi_vertex_is_five
+source: THE VORONOI VERTEX OF BCC, as numerals: the lattice at cube side 4 with basis `(4,0,0)`, `(0,4,0)`, `(2,2,2)` has shortest vector `(2,2,-2)` of squared norm 12, and the point `(2,1,0)` is at squared distance 5 from each of `(0,0,0)`, `(4,0,0)` and `(2,2,2)` - the three lattice points nearest it. THE EQUIDISTANCE IS THE CHECK: a Voronoi vertex is where the nearest points tie, so the three equal numerals are the claim and a picture is not; the row measures the four numbers and nothing else. WHAT THIS DOES NOT SAY: it does NOT say the covering radius squared is 5. A vertex at squared radius 5 says `rho*rho >= 5` - something is at least that far - and `rho*rho = 5` needs the whole cell, that nothing is farther, which is not proved here and must not be read out of this entry. With `lambda1^2 = 12` the vertex gives `k = lambda1^2/rho^2 <= 12/5` and not the equality. It also says nothing about the 60-degree face geometry; `clifford_sixty_degree_relation` (`1 + w + w^2 = 0`) is the entry that carries it when the cell is done. THE DETERMINANT AT THIS SCALE IS NOT HERE, and it was measured and refused: `det G = 1024` for this basis reduces to `2048 - 1024 = 1024` as numerals, and the kernel refuses that with `the head reduction nests deeper than 512 steps`, so the six-term expansion is recorded at cube side 2 (`bcc_gram_det_is_sixteen`, det 16) and not at side 4. The scale the vertex needs and the scale the determinant needs are not the same scale, and that is why they are two rows and not one.
+state: closed steps=7 aux_vars=0
+script 1
+goal: (2*2 + 2*2 + (0-2)*(0-2) = 12) /\ ((2*2 + 1*1 + 0*0 = 5) /\ ((4-2)*(4-2) + (0-1)*(0-1) + 0*0 = 5) /\ ((2-2)*(2-2) + (2-1)*(2-1) + (2-0)*(2-0) = 5))
+steps:
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  identity
+
+
 
 === dimension_law_bound
 source: THE BOUND ON THE DIMENSION-LAW CONSTANT, in the only shape that is true: with `a = b + n` and `c = a + m` - the reduced form's `b <= a <= c` carried as the two variables `n` and `m`, which is what makes the hypotheses free - the gap between `3*c*(a+c-b)` and `4*a*c - b^2` is `b*n + 2*b*m + 2*n*n + 5*n*m + 3*m*m`, every coefficient positive, so the inequality holds by the shape of the gap and nothing has to be assumed or split. THE STATEMENT WITHOUT THE SUBSTITUTION IS FALSE, and that is why the substitution is the statement: `a = 100, c = 1, b = 0` gives 400 against 303, measured, `Le(400, 303)` stays open. So the entry is not a weaker version of the general claim - the general claim is false and this is the true one. WHAT IT MEANS for the dimension law: `k = 16A^2/(c*z^2)` is `(4ac-b^2)/(c(a+c-b))` with the area and the squared third side, so this says `k <= 3`, and the equality is the equilateral triangle where `n = m = 0` and the gap is zero. WHAT THIS DOES NOT SAY: nothing about when the equality holds beyond that the gap vanishes, and nothing about `A` or `rho` - neither is a term in this language, so the area is never written, only the discriminant it equals.
