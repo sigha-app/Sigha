@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 584 entries.
+# 586 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -14315,3 +14315,88 @@ false_elim
 obtain k1
 exists k1
 identity
+=== three_square_residue
+source: a square is three times something or three times something plus one, and never three times something plus two. The walk is `route_c` at `k0 = 2`, which hands back the quotient, the remainder and the room `r + 1 + w = 3`, and the remainder is walked by three splits: at zero the square is `3*(3*q*q)`, at one it is `3*(3*q*q + 2*q) + 1`, at two it is `3*(3*q*q + 4*q + 1) + 1`, and the fourth arm is a remainder of three against a room of three, which `no_confusion` refuses. This is the mod-3 half of the residue law, and it is the fact the mod-4 half spells out inline in `gaussian_prime_three_mod_four_is_not_two_squares` and the mod-3 half has no separate name for until now
+state: closed steps=104 aux_vars=10
+script 1
+goal: forall x. (exists s. x*x = 3*s) \/ (exists s. x*x = 3*s + 1)
+steps:
+  intros
+  have hdiv : (exists q. exists r. exists w. ((x = q*(2+1) + r) /\ (r + 1 + w = 2 + 1)))
+    cite route_c
+    all_elim 2
+    all_elim x
+    assumption
+  obtain q
+  obtain r
+  obtain w
+  cases
+  split r
+  left
+  exists (3*q*q)
+  subst x = q*(2+1) + 0
+  identity
+  split r
+  right
+  exists (3*q*q + 2*q)
+  subst x = q*(2+1) + S(0)
+  identity
+  split r
+  right
+  exists (3*q*q + 4*q + 1)
+  subst x = q*(2+1) + S(S(0))
+  identity
+  have hf : False
+    reduce
+    no_confusion
+  false_elim
+
+=== eisenstein_prime_two_mod_three_is_not_a_norm
+source: the mod-3 exclusion, the fact the residue law spends in its inert direction and the mod-3 half has had no name for: a value of `x*x + x*y + y*y` is never `3k + 2`. THE ROUTE IS THE MIXED FORM AND NOT A NINE-CASE WALK: `mixed_form_two_squares` says `4*(a*a + a*b + b*b) = (2*a+b)*(2*a+b) + 3*(b*b)`, so with the norm at `3*k + 2` the square `(2*a+b)*(2*a+b)` would have to be `3*something + 2` in one arm and `3*something + 2` after carrying the 1 in the other - and `three_square_residue` says a square is `3*s` or `3*s + 1`, while `three_square_remainder_two` and `three_square_remainder_one` refuse exactly those two equations. The Gaussian twin of this entry is `gaussian_prime_three_mod_four_is_not_two_squares` at 1014 steps, and the difference is the method and not the size of the numbers: that one walks both coordinates through four residues and sixteen arms, this one carries the whole norm into a single square. PRIMALITY IS CARRIED AND NEVER SPENT, the same way the Gaussian entry carries it: the exclusion is arithmetic and holds whether or not `p` is prime
+state: closed steps=181 aux_vars=4
+script 1
+goal: forall p. PrimeNat(p) -> forall k. (p = 3*k + 2) -> forall a. forall b. (a*a + a*b + b*b = p) -> False
+steps:
+  intros
+  have hN : (a*a + a*b + b*b = 3*k + 2)
+    rewrite_in p = 3*k + 2
+    assumption
+  have hsq : ((exists s. (2*a+b)*(2*a+b) = 3*s) \/ (exists s. (2*a+b)*(2*a+b) = 3*s + 1))
+    cite three_square_residue
+    all_elim (2*a+b)
+    assumption
+  have hmix : (4*(a*a + a*b + b*b) = (2*a+b)*(2*a+b) + 3*(b*b))
+    cite mixed_form_two_squares
+    all_elim a
+    all_elim b
+    assumption
+  have e1 : (4*(3*k + 2) = 4*(a*a + a*b + b*b))
+    rewrite left (a*a + a*b + b*b = 3*k + 2)
+    identity
+  have h4 : (4*(3*k + 2) = (2*a+b)*(2*a+b) + 3*(b*b))
+    trans
+  or_elim
+  obtain s
+  rewrite_in (2*a+b)*(2*a+b) = 3*s
+  have eA : (3*(s + b*b) = 4*(3*k + 2))
+    rewrite right (4*(3*k + 2) = 3*s + 3*(b*b))
+    identity
+  have eB : (3*(s + b*b) = 3*(4*k + 2) + 2)
+    rewrite left (3*(s + b*b) = 4*(3*k + 2))
+    identity
+  cite three_square_remainder_two
+  all_elim (s + b*b)
+  all_elim (4*k + 2)
+  elim
+  obtain s
+  rewrite_in (2*a+b)*(2*a+b) = 3*s + 1
+  have fA : (3*(s + b*b) + 1 = 4*(3*k + 2))
+    rewrite right (4*(3*k + 2) = (3*s + 1) + 3*(b*b))
+    identity
+  have fB : (3*(s + b*b) + 1 = 3*(4*k + 2) + 2)
+    rewrite left (3*(s + b*b) + 1 = 4*(3*k + 2))
+    identity
+  cite three_square_remainder_one
+  all_elim (s + b*b)
+  all_elim (4*k + 2)
+  elim
