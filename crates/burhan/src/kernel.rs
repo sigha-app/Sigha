@@ -6400,6 +6400,25 @@ fn after_the_close(
                 // statement it returns: any other goal is refused with both statements
                 // named, so a wrong witness is reported as a wrong witness and a step
                 // that cannot close does not pass in silence.
+                //
+                // A goal that is not a `DivMod` at all is a different mistake and gets a
+                // different sentence: there is no witness to be wrong about, and the two
+                // statements the refusal below prints would be one statement and one
+                // unrelated goal.
+                //
+                // The goal arrives already expanded, so what is left to read is the shape
+                // the expansion has: `DivMod(a, k, q, r, w)` is two equations, and a goal
+                // that is not a pair of equations is not one, whatever it was written as.
+                match &goal {
+                    Prop::And(left, right)
+                        if matches!(**left, Prop::Eq(..)) && matches!(**right, Prop::Eq(..)) => {}
+                    _ => {
+                        return Err(format!(
+                            "step {number} (`divmod`): the goal is not a DivMod, and this step \
+                             concludes one"
+                        ))
+                    }
+                }
                 let a = elaborate_in_frame(&a, &frame_variables(&goal, &hyps))
                     .map_err(|e| format!("step {number} (`divmod`): {e}"))?;
                 let k = elaborate_in_frame(&k, &frame_variables(&goal, &hyps))
