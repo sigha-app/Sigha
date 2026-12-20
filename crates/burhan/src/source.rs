@@ -588,17 +588,34 @@ pub enum Tactic {
     Induction,
 }
 
+/// The deepest a term may nest, measured rather than chosen.
+///
+/// On the 2 MiB stack a test thread gets, a nested `add` chain of 125 parses and
+/// one of 126 aborts the process with `fatal runtime error: stack overflow`; the
+/// same three shapes - `add`, `S`, and the two alternating - all die at 126, and
+/// on the 8 MiB main thread they die at 507. The deepest term anywhere in the
+/// library is fifteen levels of parentheses, so this is six times the deepest one
+/// that exists and a quarter below the one that dies.
+///
+/// It is a bound on the stack the tests run on, not on what the kernel could in
+/// principle read: if the test stack is raised this can be raised with it, but it
+/// has to be measured again, not guessed.
+const MAX_TERM_DEPTH: usize = 100;
+
 #[derive(Clone, Copy, Debug)]
 struct Cursor<'a> {
     text: &'a str,
     pos: usize,
     line: usize,
     column: usize,
+    /// How many terms are open around this one: the recursion this parser does,
+    /// counted so it can stop before the stack does.
+    depth: usize,
 }
 
 impl<'a> Cursor<'a> {
     fn new(text: &'a str) -> Cursor<'a> {
-        Cursor { text, pos: 0, line: 1, column: 1 }
+        Cursor { text, pos: 0, line: 1, column: 1, depth: 0 }
     }
 
     fn peek(&self) -> Option<char> {
@@ -1137,7 +1154,16 @@ fn parse_binder(c: &mut Cursor<'_>) -> Result<Binder, Diagnostic> {
 
 fn parse_term(c: &mut Cursor<'_>) -> Result<Term, Diagnostic> {
     c.skip_space();
-    parse_arrow(c)
+    if c.depth >= MAX_TERM_DEPTH {
+        return Err(c.error(
+            "the term nests deeper than 100 levels, and a term that deep is refused \
+             before it is built: the parser's own recursion is what would hold it",
+        ));
+    }
+    c.depth += 1;
+    let out = parse_arrow(c);
+    c.depth -= 1;
+    out
 }
 
 fn parse_arrow(c: &mut Cursor<'_>) -> Result<Term, Diagnostic> {
@@ -1923,6 +1949,24 @@ fn parse_tactics(c: &mut Cursor<'_>, outer: &[String]) -> Result<Vec<Tactic>, Di
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The depth bound is what keeps a deep goal from aborting the process: on the
+    /// 2 MiB stack a test thread gets, 126 nested terms die and 125 parse, and on
+    /// the 8 MiB main thread 507 die. A goal at 120 levels is refused with the
+    /// bound named, and one at 90 is read.
+    #[test]
+    fn a_term_deeper_than_the_bound_is_refused() {
+        let deep = |n: usize| {
+            let mut t = String::from("1");
+            for _ in 0..n {
+                t = format!("add(1, {t})");
+            }
+            t
+        };
+        assert!(parse_term_text(&deep(90)).is_ok(), "90 levels are read");
+        let err = parse_term_text(&deep(120)).expect_err("120 levels are refused");
+        assert!(err.to_string().contains("nests deeper than 100"), "{err}");
+    }
 
     /// `rewrite left <a> = <b>` and `rewrite right <a> = <b>` are the same step with
     /// a side named, and the word alone changes nothing: `rewrite <a> = <b>` still

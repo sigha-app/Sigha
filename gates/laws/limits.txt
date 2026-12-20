@@ -7,6 +7,7 @@ crates/burhan/src/kernel.rs|checked|depth = depth.checked_add(1)?;	none: unrecor
 crates/burhan/src/kernel.rs|checked|let c = c1.checked_mul(*c2)?;	none: unrecorded
 crates/burhan/src/kernel.rs|checked|let v = n.checked_add(depth)?;	none: unrecorded
 crates/burhan/src/kernel.rs|checked|slot.0 = slot.0.checked_add(c)?;	none: unrecorded
+crates/burhan/src/source.rs|cmp|if c.depth >= MAX_TERM_DEPTH {	none: the parser's own recursion against the 2 MiB stack a test thread gets - 126 nested terms die and 125 parse, measured on three shapes, and the bound is set at 100
 crates/lawha/src/demo.rs|assert|debug_assert!(lh.0 > 0.0 && lh.1 > 0.0, );	none: outside the kernel - the kernel has no f32 or f64, so a comparison on one is not a proposition it can state
 crates/lawha/src/demo.rs|cmp|if b >= 1024.0 * 1024.0 {	none: outside the kernel - the kernel has no f32 or f64, so a comparison on one is not a proposition it can state
 crates/lawha/src/demo.rs|cmp|let small = h < 500.0;	none: outside the kernel - the kernel has no f32 or f64, so a comparison on one is not a proposition it can state
