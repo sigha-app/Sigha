@@ -1865,8 +1865,19 @@ pub fn imp_intro(env: &Env, p: &Prop, t: &Thm) -> Result<Thm, Error> {
 
 /// Modus ponens.
 pub fn imp_elim(env: &Env, t: &Thm, s: &Thm) -> Result<Thm, Error> {
+    // THE PREMISE IS THE ARROW'S PREMISE UP TO THE POLYNOMIAL NORMAL FORM, and the
+    // exact spelling is tried first. A frame carries a hypothesis in the spelling the
+    // kernel normalised it to and an `all_elim` builds its premise in the spelling the
+    // script typed, so `(x + a) + c = (b + a) + c` and `x + (a + c) = b + (a + c)` are
+    // one equation in two associations and used to be two: the step refused a premise
+    // the frame stated, which reads as a missing hypothesis and is a missing
+    // rearrangement. The widened condition is the one `identity` decides with, so no
+    // rule is added and the twenty-four stay twenty-four; a premise that is not the
+    // same polynomial still refuses, and the exact match still costs nothing.
     match t.concl() {
-        Prop::Imp(a, b) if **a == s.concl => conclude(env, "imp_elim", &[t, s], &[], (**b).clone()),
+        Prop::Imp(a, b) if **a == s.concl || same_statement(env, a, &s.concl) => {
+            conclude(env, "imp_elim", &[t, s], &[], (**b).clone())
+        }
         Prop::Imp(..) => Err(Error::Mismatch("imp_elim: the premise is a different p")),
         _ => Err(Error::Shape("imp_elim: the first premise is not an arrow")),
     }
@@ -2284,6 +2295,44 @@ pub fn identity(env: &Env, goal: &Prop) -> Result<Thm, Error> {
 /// decides that question for a goal, so it decides it here too - one rule, one answer.
 fn same_polynomial(env: &Env, a: &Term, b: &Term) -> bool {
     a == b || identity(env, &Prop::Eq(a.clone(), b.clone())).is_ok()
+}
+
+/// Whether two statements are the same equation up to the polynomial normal form.
+///
+/// The equation form of `same_polynomial`: two equations are one when their sides match
+/// one for one, or when adding the far side to each side of the first gives the second -
+/// `R1p - R1m = (p + Xm) - Xp` and `R1p + Xp = (p + Xm) + R1m` share no side and are the
+/// same equation. `find_equation` decides the same question for a whole proposition, and
+/// this is the two-statement form of it that a rule's side condition can ask.
+fn same_statement(env: &Env, a: &Prop, b: &Prop) -> bool {
+    // SIDE FOR SIDE AND NOT BY THE DIFFERENCE. `a = b` and `c = d` with `a + d = c + b`
+    // have the same difference, and that is NOT the same statement: `1 = 1` and `2 = 2`
+    // have the same difference and one does not state the other. `find_equation` uses
+    // the difference form to FIND a hypothesis a script meant, where the wrong find is
+    // caught when the rewritten conclusion is checked against the goal; a rule's side
+    // condition has no such check after it, so it compares the two sides one at a time.
+    match (a, b) {
+        (Prop::Eq(l1, r1), Prop::Eq(l2, r2)) => {
+            same_polynomial(env, l1, l2) && same_polynomial(env, r1, r2)
+        }
+        _ => false,
+    }
+}
+
+/// The frame's statement of `want`, exact spelling first and the polynomial form second.
+///
+/// The equation half of `find_statement` is `same_statement` and not `find_equation`:
+/// a rule's side condition has to compare statements that are the same, and the
+/// difference form `find_equation` uses finds statements that are only the same
+/// difference.
+fn find_statement(env: &Env, hyps: &[Prop], want: &Prop) -> Option<Prop> {
+    if let Some(h) = hyps.iter().rev().find(|h| **h == *want) {
+        return Some(h.clone());
+    }
+    hyps.iter()
+        .rev()
+        .find(|h| same_statement(env, h, want))
+        .cloned()
 }
 
 /// The frame's equation that states `want`, as the frame states it.
@@ -6645,12 +6694,22 @@ fn after_the_close(
                         crate::show::show(&goal)
                     ));
                 };
-                if !hyps.iter().any(|h| h == &premise) {
+                // THE PREMISE IS FOUND THE WAY AN EQUATION IS FOUND, and not by
+                // structural equality alone: the frame carries a hypothesis in the
+                // spelling the kernel normalised it to, and the premise an `all_elim`
+                // built carries the spelling the script typed, so `(x + a) + c = (b + a) + c`
+                // and `x + (a + c) = b + (a + c)` are one equation in two
+                // associations and used to be two. `find_equation` tries the exact
+                // spelling first, so every step that already matched keeps its cost
+                // and its meaning; the polynomial comparison is the fallback and only
+                // runs when the exact one misses. No rule is added.
+                let stated = find_statement(env, &hyps, &premise);
+                let Some(premise) = stated else {
                     return Err(format!(
                         "step {number} (`imp_elim`): no hypothesis states the arrow's premise: \
                          {premise:?}"
                     ));
-                }
+                };
                 let a = assume(env, &arrow).map_err(|e| format!("step {number}: {e:?}"))?;
                 let b = assume(env, &premise).map_err(|e| format!("step {number}: {e:?}"))?;
                 let applied = imp_elim(env, &a, &b).map_err(|e| format!("step {number}: {e:?}"))?;
@@ -7616,6 +7675,38 @@ steps:\n\
         let err = run_script(&env, unnamed)
             .expect_err("the newest arrow's premise is not in the frame");
         assert!(err.contains("no hypothesis states the arrow's premise"), "{err}");
+    }
+
+    /// THE PREMISE IS THE ARROW'S PREMISE UP TO THE POLYNOMIAL NORMAL FORM.
+    ///
+    /// The frame carries `(x + a) + c = (b + a) + c` and the arrow's premise is
+    /// `x + (a + c) = b + (a + c)`: one equation in two associations. The step used to
+    /// refuse it with "no hypothesis states the arrow's premise", which reads as a
+    /// missing hypothesis and is a missing rearrangement - measured as the first of the
+    /// six tactic defects of 2026-12-20. The exact spelling still takes the direct path,
+    /// so a script that already matched keeps its cost.
+    #[test]
+    fn imp_elim_reads_a_premise_that_is_the_same_polynomial_rearranged() {
+        let env = Env::nat();
+        let rearranged = "script 1\n\
+goal: forall x. forall a. forall b. forall c. ((x + a) + c = (b + a) + c) -> \
+((x + (a + c) = b + (a + c)) -> (x = b)) -> (x = b)\n\
+steps:\n\
+  intros\n\
+  imp_elim ((x + (a + c) = b + (a + c)) -> (x = b))\n";
+        let proved = run_script(&env, rearranged).expect("the rearranged premise is the same equation");
+        assert_eq!(proved.steps(), 9, "three intros, the arrow and the premise");
+
+        // And the same script with the premise in the frame's own association, which is
+        // the path that was already there and must not move.
+        let exact = "script 1\n\
+goal: forall x. forall a. forall b. forall c. (x + (a + c) = b + (a + c)) -> \
+((x + (a + c) = b + (a + c)) -> (x = b)) -> (x = b)\n\
+steps:\n\
+  intros\n\
+  imp_elim ((x + (a + c) = b + (a + c)) -> (x = b))\n";
+        let proved = run_script(&env, exact).expect("the exact premise still closes");
+        assert_eq!(proved.steps(), 9, "the exact spelling costs what it cost");
     }
 
     /// A statement in the frame that is the wrong shape is a different refusal from a
