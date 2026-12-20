@@ -20,6 +20,7 @@ pub mod elaborate;
 pub mod environment;
 pub mod induction;
 pub mod kernel;
+pub mod shapes;
 pub mod measure;
 pub mod library;
 mod recorder;
