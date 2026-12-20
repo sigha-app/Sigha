@@ -245,6 +245,8 @@ pub enum Tactic {
     DivMod(Term, Term),
     /// `le_intro a b k`: the kernel rule at two sides and a witness.
     LeIntro(Term, Term, Term),
+    /// `le_elim x`: the order's eliminator at a fresh variable.
+    LeElim(String),
     /// `trans`: close an equation goal by chaining two hypotheses, in either
     /// orientation.
     ///
@@ -909,6 +911,7 @@ fn encode_tactic(tactic: &Tactic) -> String {
             Some(statement) => format!("and_right {}", crate::show::show(statement)),
         },
         Tactic::LeIntro(a, b, k) => format!("le_intro {a:?} {b:?} {k:?}"),
+        Tactic::LeElim(fresh) => format!("le_elim {fresh}"),
         Tactic::AndIntro => "and_intro".into(),
         Tactic::OrElim => "or_elim".into(),
         Tactic::DivMod(a, k) => format!("divmod {a:?} {k:?}"),
@@ -1849,6 +1852,14 @@ fn parse_tactics(c: &mut Cursor<'_>, outer: &[String]) -> Result<Vec<Tactic>, Di
                 let k = parse_term(&mut Cursor::new(parts[2]))?;
                 tactics.push(Tactic::LeIntro(a, b, k));
                 c.pos = line_end;
+            }
+            // `le_elim x`: the order's eliminator, one identifier, the same shape as
+            // `obtain`. What it adds over `obtain` is that the hypothesis has to BE an
+            // order: an existential that is not one is refused instead of being
+            // eliminated under the order's name.
+            "le_elim" => {
+                let (fresh, _) = c.ident()?;
+                tactics.push(Tactic::LeElim(fresh));
             }
             "trans" => tactics.push(Tactic::Trans),
             "rewrite" => {

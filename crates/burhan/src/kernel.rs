@@ -6106,6 +6106,8 @@ fn step_word(step: &crate::source::Tactic) -> &'static str {
         T::Rfl => "rfl",
         T::ImpElim(_) => "imp_elim",
         T::Elim(_, _) => "elim",
+        T::LeIntro(..) => "le_intro",
+        T::LeElim(_) => "le_elim",
         T::FalseElim => "false_elim",
         T::AndIntro => "and_intro",
         T::Trans => "trans",
@@ -7140,6 +7142,46 @@ fn after_the_close(
                 hyps.push(assumed);
                 builds.push(Box::new(move |t| {
                     exists_elim(env, &assume(env, &h)?, &fresh, &t)
+                }));
+            }
+            T::LeElim(fresh) => {
+                // The same shape as `obtain` - one identifier, the last hypothesis
+                // opened at a fresh variable - with the one check that makes it the
+                // order's eliminator: the hypothesis has to BE an order. `Le` is
+                // `exists k. a + k = b` in this tree, so an existential that is not of
+                // that shape is refused here rather than eliminated under the order's
+                // name, and the refusal says which of the two it is.
+                let Some(h) = hyps.pop() else {
+                    return Err(format!(
+                        "step {number} (`le_elim`): there is no hypothesis to open"
+                    ));
+                };
+                let (x, body) = match &h {
+                    Prop::Exists(x, body) => (x.clone(), (**body).clone()),
+                    _ => {
+                        return Err(format!(
+                            "step {number} (`le_elim`): the last hypothesis is not an order, \
+                             and `Le` is `exists k. a + k = b`: {h:?}"
+                        ))
+                    }
+                };
+                let is_order = matches!(&body, Prop::Eq(lhs, rhs)
+                    if matches!(lhs, Term::App(f, args)
+                        if f.head() == Some("add") && args.len() == 2 && args[1] == Term::var(&x))
+                    && rhs != &Term::var(&x));
+                if !is_order {
+                    return Err(format!(
+                        "step {number} (`le_elim`): the last hypothesis is an existential and \
+                         not an order: its body is not `a + k = b` with the bound variable in \
+                         the second argument of the addition: {h:?}"
+                    ));
+                }
+                let assumed = subst_var(&body, &x, &Term::Var(fresh.clone()))
+                    .map_err(|e| format!("step {number} (`le_elim`): {e:?}"))?;
+                let fresh = fresh.clone();
+                hyps.push(assumed);
+                builds.push(Box::new(move |t| {
+                    le_elim(env, &assume(env, &h)?, &fresh, &t)
                 }));
             }
             T::Left => {
