@@ -2997,21 +2997,14 @@ pub fn divmod(env: &Env, a: &Term, k: &Term) -> Result<Thm, Error> {
     let body = Prop::And(
         Box::new(Prop::Eq(
             Term::lit(*a),
-            Term::add(Term::mul(Term::var("q"), Term::lit(*k)), Term::var("r")),
+            Term::add(Term::mul(Term::lit(q), Term::lit(*k)), Term::lit(r)),
         )),
         Box::new(Prop::Eq(
-            Term::add(Term::add(Term::var("r"), Term::lit(1)), Term::var("w")),
+            Term::add(Term::succ(Term::lit(r)), Term::lit(w)),
             Term::lit(*k),
         )),
     );
-    let concl = Prop::Exists(
-        "q".to_string(),
-        Box::new(Prop::Exists(
-            "r".to_string(),
-            Box::new(Prop::Exists("w".to_string(), Box::new(body))),
-        )),
-    );
-    conclude_citation(env, "divmod", concl)
+    conclude_citation(env, "divmod", body)
 }
 
 /// `neg(a)`: the double negation collapses to the term.
@@ -6400,6 +6393,30 @@ fn after_the_close(
                     ));
                 };
                 closed = Some(theorem);
+            }
+            T::DivMod(a, k) => {
+                // The rule, at the two terms the step wrote. It computes the quotient,
+                // the remainder and the gap, and the step closes a goal that is the
+                // statement it returns: any other goal is refused with both statements
+                // named, so a wrong witness is reported as a wrong witness and a step
+                // that cannot close does not pass in silence.
+                let a = elaborate_in_frame(&a, &frame_variables(&goal, &hyps))
+                    .map_err(|e| format!("step {number} (`divmod`): {e}"))?;
+                let k = elaborate_in_frame(&k, &frame_variables(&goal, &hyps))
+                    .map_err(|e| format!("step {number} (`divmod`): {e}"))?;
+                let made = divmod(env, &a, &k).map_err(|e| format!("step {number} (`divmod`): {e:?}"))?;
+                let target = env
+                    .expand(&goal)
+                    .map_err(|e| format!("step {number} (`divmod`): {e:?}"))?;
+                if made.concl() != &target {
+                    return Err(format!(
+                        "step {number} (`divmod`): the goal's witnesses are not the ones this \
+                         division gives. The rule states `{}` and the goal is `{}`",
+                        crate::artifact::show_prop(made.concl()),
+                        crate::artifact::show_prop(&target)
+                    ));
+                }
+                closed = Some(made);
             }
             T::NoConfusion(statement) => {
                 // The equation the step reads, if the script named one. Without a

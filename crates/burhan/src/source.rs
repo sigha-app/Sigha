@@ -241,6 +241,8 @@ pub enum Tactic {
     /// reduced before the heads are read, because `2 ^ 0 = 2` is not two
     /// constructor terms until `2 ^ 0` is one.
     NoConfusion(Option<crate::kernel::Prop>),
+    /// `divmod a k`: the kernel rule at two numerals.
+    DivMod(Term, Term),
     /// `trans`: close an equation goal by chaining two hypotheses, in either
     /// orientation.
     ///
@@ -906,6 +908,7 @@ fn encode_tactic(tactic: &Tactic) -> String {
         },
         Tactic::AndIntro => "and_intro".into(),
         Tactic::OrElim => "or_elim".into(),
+        Tactic::DivMod(a, k) => format!("divmod {a:?} {k:?}"),
         Tactic::NoConfusion(statement) => match statement {
             None => "no_confusion".into(),
             Some(statement) => format!("no_confusion {}", crate::show::show(statement)),
@@ -1789,6 +1792,26 @@ fn parse_tactics(c: &mut Cursor<'_>, outer: &[String]) -> Result<Vec<Tactic>, Di
                 tactics.push(Tactic::Have { name, statement, steps });
             }
             "no_confusion" => tactics.push(Tactic::NoConfusion(statement_here(c, outer)?)),
+            // `divmod a k`: the kernel rule at two numerals, and the two are the whole
+            // of the line. The rule computes the quotient, the remainder and the gap;
+            // the step closes a goal that is the statement it returns and refuses any
+            // other with both statements named, so the rule is reachable from the
+            // surface the library is written in and not only from an artifact.
+            "divmod" => {
+                let line_end = c.text[c.pos..].find('\n').map(|i| c.pos + i).unwrap_or(c.text.len());
+                let text = c.text[c.pos..line_end].trim().to_string();
+                let parts: Vec<&str> = text.split_whitespace().collect();
+                if parts.len() != 2 {
+                    return Err(Diagnostic {
+                        span: Span::point(0, 1, 1),
+                        message: "`divmod` takes two terms: `divmod a k`".to_string(),
+                    });
+                }
+                let a = parse_term(&mut Cursor::new(parts[0]))?;
+                let k = parse_term(&mut Cursor::new(parts[1]))?;
+                tactics.push(Tactic::DivMod(a, k));
+                c.pos = line_end;
+            }
             "trans" => tactics.push(Tactic::Trans),
             "rewrite" => {
                 // `rewrite <a> = <b>` names the equation; a bare `rewrite` reads the
