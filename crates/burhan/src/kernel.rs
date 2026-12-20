@@ -3039,6 +3039,21 @@ pub fn neg(env: &Env, a: &Term) -> Result<Thm, Error> {
             "neg: the double negation did not collapse to the term, so the rule has nothing to state",
         ));
     }
+    // The canonical form of a negative numeral is the `Neg` node itself: there is no
+    // numeral to fold it into, because `Lit` is a `u128` and a negative is not one of
+    // its values. The rule checks that rather than asserting it - the normal form of
+    // `Neg(Lit n)` has to be `Neg(Lit n)` and not something else the reducer might
+    // grow - so a later change to the reducer is a refusal here and not a rule that
+    // silently states a different shape.
+    if let Term::Lit(_) = a {
+        let one = Term::Neg(Box::new(a.clone()));
+        let (n, _) = env.normal(&one)?;
+        if n != one {
+            return Err(Error::Shape(
+                "neg: the negative of a numeral did not stay the canonical `Neg` node",
+            ));
+        }
+    }
     conclude_citation(env, "neg", Prop::Eq(lhs, a.clone()))
 }
 
