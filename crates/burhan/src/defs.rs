@@ -845,6 +845,28 @@ pub fn det3(
     conj(vec![Prop::Eq(p.clone(), positive), Prop::Eq(n.clone(), negative)])
 }
 
+/// `IsRho2(r, a, b, c)`: the covering radius squared of the reduced binary form
+/// `[a, b, c]`, as a relation and not as a value.
+///
+/// `r*(4*a*c - b*b) = a*c*(a+c-b)` is the law's own sentence with `rho^2` on the
+/// left and multiplied out, so it needs no division and no symbol the term language
+/// does not have. It is NOTATION for that equation: it adds no rule, the kernel
+/// never sees the name, and it cannot make anything true that the equation does not
+/// already say.
+///
+/// WHAT IT DOES NOT BUY: `4*a*c - b*b = k*c*(a+c-b)` with `k*rho^2 = a` is not
+/// derivable from it. That step needs multiplicative cancellation - from `a > 0`
+/// and `a*x = a*y` conclude `x = y` - and the kernel has additive cancellation and
+/// no multiplicative one, so the law stays a statement about the numbers a proof
+/// already holds and not a theorem about `rho^2` as a name.
+pub fn is_rho2(r: &Term, a: &Term, b: &Term, c: &Term) -> Prop {
+    Prop::Eq(
+        r.clone()
+            * ((Term::Lit(4) * a.clone() * c.clone()) + Term::Neg(Box::new(b.clone() * b.clone()))),
+        a.clone() * c.clone() * (a.clone() + c.clone() + Term::Neg(Box::new(b.clone()))),
+    )
+}
+
 /// `Mul2(a, b, c, d, e, f, g, h, r11, r12, r21, r22)`: the product of two 2x2
 /// matrices, entry by entry.
 ///
@@ -1094,6 +1116,11 @@ pub fn table() -> Defs {
                 &v("g"), &v("h"), &v("i"),
                 &v("p"), &v("n"),
             ),
+        ),
+        (
+            "IsRho2",
+            vec!["r", "a", "b", "c"],
+            is_rho2(&v("r"), &v("a"), &v("b"), &v("c")),
         ),
         (
             "Mul2",

@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 556 entries.
+# 560 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -13275,6 +13275,43 @@ source: LAGRANGE'S IDENTITY, which is the dimension law's content and not a defi
 state: closed steps=5 aux_vars=4
 script 1
 goal: forall u1. forall u2. forall v1. forall v2. 4*((u1*u1 + u2*u2)*(v1*v1 + v2*v2)) - (2*(u1*v1 + u2*v2))*(2*(u1*v1 + u2*v2)) = 4*((u1*v2 - u2*v1)*(u1*v2 - u2*v1))
+steps:
+  intros
+  identity
+
+=== dimension_law_rho2_notation
+source: THE `IsRho2` NOTATION READ BACK AS THE EQUATION IT NAMES: `IsRho2(r, a, b, c)` is the definition in `defs.rs`, and this entry is the one step that says the name means what it says - `intros` then `assumption`, because the definition expands to the goal itself. IT IS A PROOF ABOUT THE NOTATION AND NOT ABOUT THE COVERING RADIUS: nothing here says that a form's covering radius satisfies `IsRho2`, and nothing here makes `4*a*c - b*b = k*c*(a+c-b)` true - that step needs multiplicative cancellation, which the kernel does not have. WHAT IT BUYS: a reader can write the law's sentence with `rho^2` in it and see it as the equation `r*(4ac-b^2) = a*c*(a+c-b)`, and a later entry can cite the name and be handed the polynomial.
+state: closed steps=6 aux_vars=4
+script 1
+goal: forall r. forall a. forall b. forall c. IsRho2(r, a, b, c) -> (r*(4*a*c - b*b) = a*c*(a+c-b))
+steps:
+  intros
+  assumption
+
+
+=== dimension_law_rho2_at_hex
+source: THE HEXAGONAL FORM IN THE `IsRho2` SPELLING, at the scale that makes both numbers whole: the form `[3, 3, 3]` is three times the Eisenstein form `[1, 1, 1]`, its covering radius squared is 1, and `IsRho2(1, 3, 3, 3)` is `1*(36 - 9) = 3*3*3`, which is `27 = 27`. THE NUMBER IS THE MEASUREMENT'S: at `[1,1,1]` the covering radius squared is `1/3`, and scaling the form by 3 scales `rho^2` by 3. WHAT THIS DOES NOT SAY: it does not say the hexagon is the only form at k = 3, and the ratio itself is not a term here - this is the readable spelling of the pair `dimension_law_hex_k_three` records.
+state: closed steps=1 aux_vars=0
+script 1
+goal: IsRho2(1, 3, 3, 3)
+steps:
+  identity
+
+
+=== dimension_law_rho2_at_square
+source: THE SQUARE FORM IN THE `IsRho2` SPELLING: the form `[2, 0, 2]` is twice `[1, 0, 1]`, its covering radius squared is 1, and `IsRho2(1, 2, 0, 2)` is `1*(16 - 0) = 2*2*2`, which is `16 = 16` - the readable spelling of the pair `dimension_law_square_k_two` records. WHAT THIS DOES NOT SAY: nothing about other four-vertex cells, which is `dimension_law_rectangle_under_two`, and nothing about the ratio, which is not a term.
+state: closed steps=1 aux_vars=0
+script 1
+goal: IsRho2(1, 2, 0, 2)
+steps:
+  identity
+
+
+=== dimension_law_circumcenter_identity
+source: THE CIRCUMCENTER IDENTITY, which is the polynomial step behind `rho^2`: with the circumcentre written `p = alpha*u + beta*v` on the Gram `[[a, b/2], [b/2, c]]`, the two equations `2*p.u = a` and `2*p.v = c` give `alpha*(4ac-b^2) = c*(2a-b)` and `beta*(4ac-b^2) = a*(2c-b)`, and `|p|^2 = alpha^2*a + alpha*beta*b + beta^2*c`; multiplied by `(4ac-b^2)` and substituted, that is `c*(2a-b)^2 + b*(2a-b)*(2c-b) + a*(2c-b)^2 = (a+c-b)*(4ac-b^2)`. THE IDENTITY IS DEGREE THREE AND HAS NO ROOT AND NO DIVISION: both sides are one polynomial, so `identity` closes it in four steps. WHAT THIS BUYS: `|p|^2*(4ac-b^2) = a*c*(a+c-b)` is one substitution away, which is `IsRho2(|p|^2, a, b, c)`. WHAT THIS DOES NOT SAY: the substitution is NOT in this entry. Eliminating `alpha` and `beta` needs the kernel to multiply an equation by a term, and the two hypotheses have `alpha` only multiplied by `4ac-b^2` - so the step from here to the sentence about `|p|^2` is a separate proof and is not claimed here. Nor does it say that `p` is the FARTHEST vertex of the Voronoi cell: the circumcentre of one Delaunay triangle is a candidate for the covering radius and the maximum over cells is the definition.
+state: closed steps=4 aux_vars=3
+script 1
+goal: forall a. forall b. forall c. c*(2*a-b)*(2*a-b) + b*(2*a-b)*(2*c-b) + a*(2*c-b)*(2*c-b) = (a+c-b)*(4*a*c - b*b)
 steps:
   intros
   identity
