@@ -582,7 +582,7 @@ steps:
   identity
 
 === circle_parametrisation
-source: the rational point on the unit circle, ((1 - t*t)/(1 + t*t), 2*t/(1 + t*t)), satisfies the circle equation. The grammar has no subtraction inside a term, so (1 - t*t)^2 is written expanded with its cross term in the negative sum: 1 + t^4 + 4*t^2 minus 2*t^2 is (1 - t*t)^2 + (2*t)^2, and the right side is (1 + t*t)^2 with the zero difference the equality form demands.
+source: the rational point on the unit circle, ((1 - t*t)/(1 + t*t), 2*t/(1 + t*t)), satisfies the circle equation. The grammar's subtraction is `Sub`, truncated at zero, so a square whose cross term has to stay negative is written expanded with its cross term in the negative sum: 1 + t^4 + 4*t^2 minus 2*t^2 is (1 - t*t)^2 + (2*t)^2, and the right side is (1 + t*t)^2 with the zero difference the equality form demands.
 state: closed steps=2 aux_vars=1
 script 1
 goal: forall t. (1 + t*t*t*t + 4*(t*t)) - (2*(t*t)) = (1 + 2*(t*t) + t*t*t*t) - (0*0)
@@ -591,7 +591,7 @@ steps:
   identity
 
 === tangent_addition_composition
-source: the angle-addition law in the same parametrisation, tan(A + B) = (t1 + t2)/(1 - t1*t2), carried as the polynomial fact a language without division can state: the new numerator and denominator are again a circle point, (1 + t1*t1)*(1 + t2*t2) = (1 - t1*t2)^2 + (t1 + t2)^2, with the square expanded because the grammar has no subtraction inside a term.
+source: the angle-addition law in the same parametrisation, tan(A + B) = (t1 + t2)/(1 - t1*t2), carried as the polynomial fact a language without division can state: the new numerator and denominator are again a circle point, (1 + t1*t1)*(1 + t2*t2) = (1 - t1*t2)^2 + (t1 + t2)^2, with the square expanded because the surface's subtraction is `Sub`, truncated at zero.
 state: closed steps=3 aux_vars=2
 script 1
 goal: forall t1. forall t2. ((1 + t1*t1)*(1 + t2*t2)) - (0*0) = ((1 + t1*t1*t2*t2) + (t1 + t2)*(t1 + t2)) - (2*(t1*t2))
@@ -657,7 +657,7 @@ steps:
   identity
 
 === hexagon_rectangle_two_triangles
-source: a hexagon whose vertices 2, 3, 5 and 6 are a rectangle - P2 = (x2,y2), P3 = (x3,y2), P5 = (x3,y5), P6 = (x2,y5) - with P1 = (x1,y1) and P4 = (x4,y4) free. The decomposition is three pieces and not four triangles: the rectangle 2-3-5-6 and the two caps 1-2-6 and 3-4-5, whose shared edges are the diagonals 2-6 and 3-5. Both sides are one difference: the left is the hexagon's six-edge shoelace, the right is the rectangle's doubled area plus the two caps' shoelace sums, with each diagonal's terms kept rather than cancelled. The rectangle's term is 2*(x3*y5 + x2*y2) - 2*(x3*y2 + x2*y5), which is 2*(x3 - x2)*(y5 - y2) with the two differences written out because the grammar has no subtraction inside a term: a plain product of the rectangle's two sides, not a determinant. On a regular hexagon of side 1 the rectangle is 1 by sqrt(3) and the caps are two unit triangles, and sqrt(3) + 2*(sqrt(3)/4) is the hexagon's area.
+source: a hexagon whose vertices 2, 3, 5 and 6 are a rectangle - P2 = (x2,y2), P3 = (x3,y2), P5 = (x3,y5), P6 = (x2,y5) - with P1 = (x1,y1) and P4 = (x4,y4) free. The decomposition is three pieces and not four triangles: the rectangle 2-3-5-6 and the two caps 1-2-6 and 3-4-5, whose shared edges are the diagonals 2-6 and 3-5. Both sides are one difference: the left is the hexagon's six-edge shoelace, the right is the rectangle's doubled area plus the two caps' shoelace sums, with each diagonal's terms kept rather than cancelled. The rectangle's term is 2*(x3*y5 + x2*y2) - 2*(x3*y2 + x2*y5), which is 2*(x3 - x2)*(y5 - y2) with the two differences written out because the surface's subtraction is `Sub`, truncated at zero: a plain product of the rectangle's two sides, not a determinant. On a regular hexagon of side 1 the rectangle is 1 by sqrt(3) and the caps are two unit triangles, and sqrt(3) + 2*(sqrt(3)/4) is the hexagon's area.
 state: closed steps=9 aux_vars=8
 script 1
 goal: forall x1. forall y1. forall x2. forall y2. forall x3. forall y5. forall x4. forall y4. (x1*y2 + x2*y2 + x3*y4 + x4*y5 + x3*y5 + x2*y1) - (y1*x2 + y2*x3 + y2*x4 + y4*x3 + y5*x2 + y5*x1) = (2*(x3*y5 + x2*y2) + x1*y2 + x2*y5 + x2*y1 + x3*y4 + x4*y5 + x3*y2) - (2*(x3*y2 + x2*y5) + y1*x2 + y2*x2 + y5*x1 + y2*x4 + y4*x3 + y5*x3)
@@ -754,7 +754,7 @@ steps:
   identity
 
 === area_trapezoid
-source: the trapezoid with parallel sides `a` and `a + j + k` and height `h`, cut into the rectangle `a` by `h` and the two right triangles with legs `j, h` and `k, h`. The doubled area is what is written and not the area: the rectangle's is `a*h + a*h`, each triangle's is its own product, and the whole is `a*h + a*h + j*h + k*h`. The table's `DoubledArea` row is the equation `A2 = b*h`, taken here at base `a + (a + j + k)` and height `h`, so the one rewrite is the row's product replacing `A2` and `identity` is the decomposition. Nothing divides by two, so the statement stays in the naturals the variables live in, and `j` and `k` are the two horizontal legs the slanted sides cut off the base: the surface has no subtraction, which is why the base is written `a + j + k` and not `b - a`.
+source: the trapezoid with parallel sides `a` and `a + j + k` and height `h`, cut into the rectangle `a` by `h` and the two right triangles with legs `j, h` and `k, h`. The doubled area is what is written and not the area: the rectangle's is `a*h + a*h`, each triangle's is its own product, and the whole is `a*h + a*h + j*h + k*h`. The table's `DoubledArea` row is the equation `A2 = b*h`, taken here at base `a + (a + j + k)` and height `h`, so the one rewrite is the row's product replacing `A2` and `identity` is the decomposition. Nothing divides by two, so the statement stays in the naturals the variables live in, and `j` and `k` are the two horizontal legs the slanted sides cut off the base: the surface's subtraction is `Sub`, truncated at zero, which is why the base is written `a + j + k` and not `b - a`.
 state: closed steps=21 aux_vars=5
 script 1
 goal: forall a. forall j. forall k. forall h. forall A2. DoubledArea(a + (a + j + k), h, A2) -> A2 = a*h + a*h + j*h + k*h
@@ -1531,7 +1531,7 @@ steps:
   identity
 
 === gauss_reduction
-source: Gauss reduction: the step [a, b, c] -> [a, b-2a, c-b+a] leaves the discriminant b*b - 4*a*c unchanged. Written with both sides in the expanded shape the grammar allows, since there is no subtraction inside a term. What this does not say: nothing about the inverse step, which is its own entry, and nothing about the reduction terminating.
+source: Gauss reduction: the step [a, b, c] -> [a, b-2a, c-b+a] leaves the discriminant b*b - 4*a*c unchanged. Written with both sides in the expanded shape the grammar allows, since the surface's subtraction is `Sub`, truncated at zero. What this does not say: nothing about the inverse step, which is its own entry, and nothing about the reduction terminating.
 state: closed steps=4 aux_vars=3
 script 1
 goal: forall a. forall b. forall c. (b*b + (4*(a*a) + 4*a*b)) - (4*a*b + (4*a*c + 4*(a*a))) = b*b - 4*a*c
@@ -4292,7 +4292,7 @@ steps:
   elim k
 
 === am_gm_two
-source: AM >= GM for two numbers, in the one shape this surface can state: `4*a*b <= (a+b)*(a+b)`, which is `2*sqrt(a*b) <= a+b` with the division and the root multiplied away. THE SPLIT IS THE STATEMENT'S OWN: the difference between the sides is `(b-a)*(b-a)`, and this surface has no subtraction to write it with, so the proof is a case split on `le_total`. In the branch `a <= b` the gap `k` at `b = a + k` is the witness squared, `k*k`, and `subst` then leaves one polynomial; in the branch `b <= a` it is `j*j` at `a = b + j`, the same shape with the letters exchanged. Two `identity` steps close it, and there is no induction anywhere. WHAT THIS DOES NOT SAY: it does not state AM >= GM as a ratio or a root, which the surface cannot write, and it does not say when the two sides are equal - that is `am_gm_equality`, the `k = 0` case of the same difference. Measured at 33 steps and 2 aux vars.
+source: AM >= GM for two numbers, in the one shape this surface can state: `4*a*b <= (a+b)*(a+b)`, which is `2*sqrt(a*b) <= a+b` with the division and the root multiplied away. THE SPLIT IS THE STATEMENT'S OWN: the difference between the sides is `(b-a)*(b-a)`, and this surface's subtraction is `Sub`, truncated at zero, so the proof is a case split on `le_total`. In the branch `a <= b` the gap `k` at `b = a + k` is the witness squared, `k*k`, and `subst` then leaves one polynomial; in the branch `b <= a` it is `j*j` at `a = b + j`, the same shape with the letters exchanged. Two `identity` steps close it, and there is no induction anywhere. WHAT THIS DOES NOT SAY: it does not state AM >= GM as a ratio or a root, which the surface cannot write, and it does not say when the two sides are equal - that is `am_gm_equality`, the `k = 0` case of the same difference. Measured at 33 steps and 2 aux vars.
 state: closed steps=33 aux_vars=2
 script 1
 goal: forall a. forall b. 4*a*b <= (a+b)*(a+b) (witness w)
@@ -13469,7 +13469,7 @@ steps:
   identity
 
 === dimension_law_cubic_bound
-source: THE CUBIC BOUND, AND THE GAP IT TURNS ON. With `a = b+d` the quadratic `a*a + 6*a*b - 3*b*b` plus `12*b*d + 24*(d*d)` is the square `(5*a-3*b)*(5*a-3*b)`, which in the surface's letters - no subtraction inside a term - is `(2*b+5*d)*(2*b+5*d)`; both sides are one polynomial, so `identity` decides it in three steps. THE PAPER PROOF, which is what the identity is for: `Delta = a*a + 6*a*b - 3*b*b` and `(5*a-3*b)^2 - Delta = 24*a*a - 36*a*b + 12*b*b = 12*(2*a-b)*(a-b)`, so the gap between the square and `Delta` is `12*(2a-b)*(a-b)`, which at `a = b+d` is `12*b*d + 24*(d*d)` - the witness the `Le` form carries. BOTH FACTORS ARE NON-NEGATIVE in the reduced domain (`2a-b >= a > 0` and `a-b >= 0`), so `Delta <= (5a-3b)^2`; and `Delta >= a*a + 3*b*b > 0`, so the root on the other side is real and nothing is squared with a negative side. THE SUBSTITUTION IS THE STATEMENT: `a = b+d` is carried by the letters, so a reader who wants the identity at another `a` writes it at that `a`. WHAT THIS DOES NOT SAY: it does not say what the cubic bound is FOR - the inequality it serves is `dimension_law_cubic_bound_le`, and no geometric object is named.
+source: THE CUBIC BOUND, AND THE GAP IT TURNS ON. With `a = b+d` the quadratic `a*a + 6*a*b - 3*b*b` plus `12*b*d + 24*(d*d)` is the square `(5*a-3*b)*(5*a-3*b)`, which in the surface's letters - `Sub`, truncated at zero - is `(2*b+5*d)*(2*b+5*d)`; both sides are one polynomial, so `identity` decides it in three steps. THE PAPER PROOF, which is what the identity is for: `Delta = a*a + 6*a*b - 3*b*b` and `(5*a-3*b)^2 - Delta = 24*a*a - 36*a*b + 12*b*b = 12*(2*a-b)*(a-b)`, so the gap between the square and `Delta` is `12*(2a-b)*(a-b)`, which at `a = b+d` is `12*b*d + 24*(d*d)` - the witness the `Le` form carries. BOTH FACTORS ARE NON-NEGATIVE in the reduced domain (`2a-b >= a > 0` and `a-b >= 0`), so `Delta <= (5a-3b)^2`; and `Delta >= a*a + 3*b*b > 0`, so the root on the other side is real and nothing is squared with a negative side. THE SUBSTITUTION IS THE STATEMENT: `a = b+d` is carried by the letters, so a reader who wants the identity at another `a` writes it at that `a`. WHAT THIS DOES NOT SAY: it does not say what the cubic bound is FOR - the inequality it serves is `dimension_law_cubic_bound_le`, and no geometric object is named.
 state: closed steps=3 aux_vars=2
 script 1
 goal: forall b. forall d. (b+d)*(b+d) + 6*(b+d)*b - 3*b*b + (12*b*d + 24*(d*d)) = (2*b + 5*d)*(2*b + 5*d)
@@ -13575,7 +13575,7 @@ steps:
   identity
 
 === dimension_law_gram_det_three
-source: THE THREE-BY-THREE GRAM DETERMINANT FOR THE SYMMETRIC MATRIX, Leibniz written out: with `a`, `b`, `c` on the diagonal and `d`, `e`, `f` off it - `d` in positions (1,2) and (2,1), `e` in (1,3) and (3,1), `f` in (2,3) and (3,2) - the six permutations collapse to `a*b*c + 2*d*e*f - a*f*f - c*d*d - b*e*e`. The two three-cycles give `d*f*e` and `e*d*f`, which are one term written twice, and the three transpositions give the three squares. THE ENTRY IS THE PAIR FORM: the positive part is `a*b*c + d*f*e + e*d*f` and the negative part is `e*b*e + d*d*c + a*f*f`, so the collapse is visible in the two sums and not in a difference this language cannot write. WHAT THIS BUYS: the general statement the user wrote - in dimension n the covering radius is a ratio of Cayley-Menger determinants, so `k = lambda_1^2/rho^2` is one polynomial over another, each with n! terms, and no root, sine or cosine appears on the path. THAT GENERAL STATEMENT IS NOT THIS ENTRY: it describes the programme, it is not proved here, and the Cayley-Menger determinant is not a term in this language. WHAT THIS DOES NOT SAY: nothing about the determinant's value or sign.
+source: THE THREE-BY-THREE GRAM DETERMINANT FOR THE SYMMETRIC MATRIX, Leibniz written out: with `a`, `b`, `c` on the diagonal and `d`, `e`, `f` off it - `d` in positions (1,2) and (2,1), `e` in (1,3) and (3,1), `f` in (2,3) and (3,2) - the six permutations collapse to `a*b*c + 2*d*e*f - a*f*f - c*d*d - b*e*e`. The two three-cycles give `d*f*e` and `e*d*f`, which are one term written twice, and the three transpositions give the three squares. THE ENTRY IS THE PAIR FORM: the positive part is `a*b*c + d*f*e + e*d*f` and the negative part is `e*b*e + d*d*c + a*f*f`, so the collapse is visible in the two sums and not in a difference this language writes as `Sub`, truncated at zero. WHAT THIS BUYS: the general statement the user wrote - in dimension n the covering radius is a ratio of Cayley-Menger determinants, so `k = lambda_1^2/rho^2` is one polynomial over another, each with n! terms, and no root, sine or cosine appears on the path. THAT GENERAL STATEMENT IS NOT THIS ENTRY: it describes the programme, it is not proved here, and the Cayley-Menger determinant is not a term in this language. WHAT THIS DOES NOT SAY: nothing about the determinant's value or sign.
 state: closed steps=9 aux_vars=6
 script 1
 goal: forall a. forall b. forall c. forall d. forall e. forall f. exists p. exists n. (p + (e*b*e + d*d*c + a*f*f) = (a*b*c + d*f*e + e*d*f) + n)
@@ -13623,7 +13623,7 @@ steps:
   identity
 
 === two_squares_difference_is_natural
-source: the difference of two squares and their product is a natural: `x*x - x*y + y*y` is written here as the `n` of `n + x*y = x*x + y*y`, so no subtraction appears anywhere in the statement or in the proof. THE CASE SPLIT IS `le_total` AND NOT A HYPOTHESIS: one of `x <= y` and `y <= x` always holds, so the two branches cover every pair and the caller supplies nothing. In the branch `x = y + k` the witness is `y*y + y*k + k*k`, because `(y+k)^2 - (y+k)*y + y^2` expands to it; the other branch is the same statement with the names exchanged. WHAT THIS DOES NOT SAY: it does not name the difference as a term - the surface has no subtraction that returns a natural - and it does not say the value is positive, only that it exists.
+source: the difference of two squares and their product is a natural: `x*x - x*y + y*y` is written here as the `n` of `n + x*y = x*x + y*y`, so no subtraction appears anywhere in the statement or in the proof. THE CASE SPLIT IS `le_total` AND NOT A HYPOTHESIS: one of `x <= y` and `y <= x` always holds, so the two branches cover every pair and the caller supplies nothing. In the branch `x = y + k` the witness is `y*y + y*k + k*k`, because `(y+k)^2 - (y+k)*y + y^2` expands to it; the other branch is the same statement with the names exchanged. WHAT THIS DOES NOT SAY: it does not name the difference as a term - the surface's `Sub` is truncated at zero and returns no negative - and it does not say the value is positive, only that it exists.
 state: closed steps=53 aux_vars=2
 script 1
 goal: forall x. forall y. exists n. (n + x*y = x*x + y*y)
