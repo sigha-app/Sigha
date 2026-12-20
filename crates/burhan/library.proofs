@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 586 entries.
+# 587 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -512,6 +512,14 @@ goal: forall a. forall k. forall q. forall r. forall w. DivMod(a, k, q, r, w) ->
 steps:
   intros
   assumption
+
+=== divmod_rule_agrees_with_the_table
+source: THE RULE AND THE TABLE'S DEFINITION AGREE, as one row a reader can cite. The `divmod` step is the kernel rule at two numerals: it computes the quotient, the remainder and the gap, checks both equations against the numbers it computed, and states `DivMod(7, 4, 1, 3, 0)` - the witness form, with the numbers it computed - in one step. THIS IS AN INSTANCE AND NOT A GENERAL STATEMENT, and there is no general form to be had: the rule is numeral-only, because at a variable there is nothing to compute, so the general statement is `route_c` and `euclidean_division` and not this. WHAT THIS SAYS THAT `divmod_named` AND `divmod_expanded` DO NOT: those two say the name costs nothing - both 7 steps and 5 aux vars - and this says the RULE agrees with the definition the name stands for.
+state: closed steps=1 aux_vars=0
+script 1
+goal: DivMod(7, 4, 1, 3, 0)
+steps:
+  divmod 7 4
 
 === divmod_expanded
 source: the same statement with the definition written out, and the same seven steps: the pair is the measurement that the name costs nothing

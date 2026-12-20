@@ -11,9 +11,9 @@
 # move in the allowed direction is edited by hand, reason and all; `--write`
 # records the counts and keeps each row's existing sentence.
 # Written by `cargo xtask trust --write`.
-proved	585	the library entries that state a claim and close it
+proved	586	the library entries that state a claim and close it
 kernel_rules	27	the rules the checker accepts without proving them, plus three added on 20 December so the kernel has a named step for the division with its remainder (`divmod`), for the collapsing negation (`neg`) and for a closed numeral expression (`eval`)
 named	104	limits rows that carry a reason of their own
 unnamed	548	limits rows nobody has examined
-steps	36409	the steps the library's proofs spend, summed over its entries
+steps	36410	the steps the library's proofs spend, summed over its entries
 aux_vars	2815	the witnesses the library's proofs introduce, summed over its entries
