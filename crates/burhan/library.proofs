@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 583 entries.
+# 584 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -13344,6 +13344,17 @@ script 1
 goal: forall a. forall b. forall c. c*(2*a-b)*(2*a-b) + b*(2*a-b)*(2*c-b) + a*(2*c-b)*(2*c-b) = (a+c-b)*(4*a*c - b*b)
 steps:
   intros
+  identity
+
+=== dimension_law_plus_times
+source: THE DIMENSION LAW WITH ADDITION AND MULTIPLICATION AND NOTHING ELSE. The two sentences the geometry needs are hypotheses here and not theorems, and that is the point: `4*a*c = b*b + 4*d*d` says `d` is the doubled area and `k*c*w = 4*d*d` says `k` is the reciprocal of the squared circumradius. NEITHER IS PROVABLE, because each fixes what a witness means: `d` and `k` are variables standing for the area and the reciprocal, so an entry that tried to prove one would be stating a false sentence, not missing a proof. The third side has the same shape and is not even a hypothesis here: `a + c = b + w` defines `w`, and `exists w. a + c = b + w` is false as soon as `b > a + c`. What is proved is that the two compose: `k*c*w + b*b = 4*a*c`, which is the law `k*c*w = 4*a*c - b*b` with the subtraction moved to the other side, so no `Sub` appears anywhere in this entry and nothing here needs one. MEASURED COST: 39 kernel steps and 6 aux vars, and one `rewrite` costs about twenty of them - `k*c*w + b*b = b*b + 4*d*d` from the second hypothesis alone is 23 steps, so the composite is two rewrites and an `identity`. `identity` ON ITS OWN REFUSES THIS GOAL: the frame is not read by `identity`, and the two rewrites are what put the hypotheses into the goal.
+state: closed steps=39 aux_vars=6
+script 1
+goal: forall a. forall b. forall c. forall d. forall k. forall w. 4*a*c = b*b + 4*d*d -> k*c*w = 4*d*d -> k*c*w + b*b = 4*a*c
+steps:
+  intros
+  rewrite k*c*w = 4*d*d
+  rewrite 4*a*c = b*b + 4*d*d
   identity
 
 === dimension_law_equal_length_denominator_factors
