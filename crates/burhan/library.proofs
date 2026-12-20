@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 560 entries.
+# 561 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -13260,6 +13260,17 @@ steps:
   and_intro
   identity
   identity
+
+=== gram_det_equals_wedge_norm_three_d
+source: THE DIMENSION LAW IN THREE DIMENSIONS, which is the two-generator identity with one more term: the determinant of the Gram matrix of `u`, `v`, `w` is the square of the 3x3 determinant of their coordinates, `det G = |u^v^w|^2`. Six terms on the left (3!), and the right side is the six-term determinant multiplied by itself, so the identity is twenty-four monomials a side. `identity` decides it in ten kernel steps with nine auxiliary variables. WHAT IT BUYS: the 3D case of `det G = |u1 ^ ... ^ un|^2`, the dimension law at n = 3; `gram_det_equals_wedge_norm` is the same statement at n = 2 as the Clifford product and `lagrange_doubled_area` is it in four coordinates. WHAT THIS DOES NOT SAY: `n` is not a variable in this language, so this is the 3D instance and not the general theorem - a fourth dimension is another entry, and the price is the square of the n! terms, which is why the two- and three-generator cases are the ones written. It says nothing about the covering radius: `rho` is a maximum over Delaunay cells and is not a Gram determinant, so this does not turn the covering bound into a determinant. THE ENCODING: this is written in single naturals and not in the signed pair encoding, so it is the unsigned case; `exterior_3gen_top_class_is_the_determinant` is the same content in the pair encoding at eighteen variables and nineteen steps, and this entry is cheaper because it does not carry the signs.
+state: closed steps=10 aux_vars=9
+script 1
+goal: forall u1. forall u2. forall u3. forall v1. forall v2. forall v3. forall w1. forall w2. forall w3. (u1*u1 + u2*u2 + u3*u3)*((v1*v1 + v2*v2 + v3*v3)*(w1*w1 + w2*w2 + w3*w3) - (v1*w1 + v2*w2 + v3*w3)*(v1*w1 + v2*w2 + v3*w3)) - (u1*v1 + u2*v2 + u3*v3)*((u1*v1 + u2*v2 + u3*v3)*(w1*w1 + w2*w2 + w3*w3) - (v1*w1 + v2*w2 + v3*w3)*(u1*w1 + u2*w2 + u3*w3)) + (u1*w1 + u2*w2 + u3*w3)*((u1*v1 + u2*v2 + u3*v3)*(v1*w1 + v2*w2 + v3*w3) - (v1*v1 + v2*v2 + v3*v3)*(u1*w1 + u2*w2 + u3*w3)) = (u1*(v2*w3 - v3*w2) - u2*(v1*w3 - v3*w1) + u3*(v1*w2 - v2*w1))*(u1*(v2*w3 - v3*w2) - u2*(v1*w3 - v3*w1) + u3*(v1*w2 - v2*w1))
+steps:
+  intros
+  identity
+
+
 
 === gram_det_equals_wedge_norm
 source: THE CLIFFORD PRODUCT OF TWO VECTORS, read as arithmetic: `u*v = u.v + u^v` with the two parts orthogonal, so the product of the norms is the sum of the squares of the two parts. In coordinates, `(u1*u1 + u2*u2)*(v1*v1 + v2*v2) = (u1*v1 + u2*v2)*(u1*v1 + u2*v2) + (u1*v2 - u2*v1)*(u1*v2 - u2*v1)` - the dot product squared plus the determinant squared. Both sides are one polynomial, so `identity` decides it in five kernel steps. WHAT THIS BUYS: the same identity with `a = u1*u1 + u2*u2`, `b = 2*(u1*v1 + u2*v2)` and `c = v1*v1 + v2*v2` is exactly `4*a*c - b*b = 4*det*det`, which is `lagrange_doubled_area` - so this entry is the bridge from `gaussian_norm_multiplicative` to the covering-radius chain, and the two are one fact written in two coordinate systems. WHAT THIS DOES NOT SAY: nothing about the covering radius. The volume side is tensorial and general in n; the covering side is not, because `rho` is a maximum over Delaunay cells and is not a Gram determinant. The three-generator version - the determinant of three vectors squared against the norm of their wedge - is NOT here: it costs the signed-pair arithmetic that `exterior_3gen_top_class_is_the_determinant` carries (19 steps, 18 aux vars), and it is not one `identity`.
