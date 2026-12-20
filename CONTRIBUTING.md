@@ -1503,3 +1503,62 @@ useful - it says the covolume is a function of `(|disc|, r2)`, and the class num
 formula is what carries the rest. And it is not a theorem in this tree: no entry states
 it, no script closes it, and the numbers above were computed outside the kernel, so a
 reader who wants them checked has this paragraph and not a row.
+
+## No function of the lattice metric recovers the class group, on paper, 20 December 2026
+
+Two claims were proposed, both died, and they are recorded here so that neither is retried.
+Both put one lattice on each ideal class, and both die at the same discriminant.
+
+**The two claims.** First: `nu(a) = mu(a)^2/det(a)` - the covering radius squared over the
+covolume, dimensionless because scaling an ideal multiplies both by the same `|alpha|^2` - is
+injective on ideal classes, so counting its distinct values gives `h(d)`. Second: the pair
+`(nu, gamma)` with `gamma = lambda_1^2/det` is injective, on the argument that `nu` reads the
+deep hole and `gamma` the shortest vector, so either can be blind where the other separates.
+
+**The exact form, and it says the first claim was not a new object.** For a reduced form
+`[a, b, c]` of discriminant `D`, the ideal lattice `a*Z + ((b + sqrt D)/2)*Z` has
+`det = a*sqrt(|D|)/2` and `mu^2 = a*a*c*(a + c - |b|)/|D|`, so
+
+    nu = 2*a*c*(a + c - |b|)/|D|^(3/2)
+
+and `nu = 1/sqrt(k)` exactly, where the shape constant `k = det^2/mu^4 = pi^2/Theta^2` reads
+`27/4` at `Z[omega]`, `421875/521284 = 0.80930` at `Z[5*omega]`, and `3` at the rectangular
+`Z[sqrt -3]`, which is the index-two sublattice and not the hexagonal one, so the label is
+read off the lattice and not off the field. The first claim was `k` under another name: one
+real number on the same two-parameter shape space.
+
+**Where it dies.** `D = -23`, `h = 3`: `[1, 1, 6]` gives `nu = 72/(23*sqrt 23) = 0.652741`,
+while `[2, 1, 3]` and `[2, -1, 3]` both give `nu = 48/(23*sqrt 23) = 0.435161` - two values
+for three classes. The pair dies at the same point: `gamma = 2*a/sqrt(|D|)` reads the minimal
+norm only, both colliding classes have `a = 2`, and both pairs are `(0.435161, 0.834058)`.
+`d = 5` passes the first claim because `h = 2`, which is the one case where a collision has
+nowhere to sit.
+
+**The structural reason, which is the part worth keeping.** `L(conj a)` is the mirror of
+`L(a)`, and a reflection is an isometry, so every functional of the lattice metric -
+`lambda_1`, `mu`, `det`, the spectrum, the covering density - is constant on `{a, a^-1}`. The
+ceiling for any function of the Gram matrix is therefore `(h + t)/2`, with `t` the number of
+ambiguous classes, which at `D = -23` is `1` against `h = 3` - `[1, 1, 6]` is its own mirror and `[2, 1, 3]` is not, so `(3 + 1)/2 = 2` and the two values above are the ceiling reached. A second and a third shape
+functional do not repair it: the defect is the reflection, not the choice of function.
+
+**It collides away from inversion too, so it is not even a function of `Cl/{+-1}`.**
+`D = -479`, `h = 25`, one ambiguous class, so the ceiling is `13`: the reduced forms carry
+`12` distinct values, and the collision is concrete - `5040/479^(3/2) = 0.480759` is carried
+by `[7, 5, 18]` and by `[10, 1, 12]`, two classes that are not each other's mirror.
+`D = -1391`, `h = 44`, two ambiguous classes, ceiling `23`: `22` distinct values, the shared
+one again a quadruple, with `[12, 7, 30]` and `[14, 3, 25]` carrying one value and their
+mirrors the same one.
+
+**What survives, and it is not ours.** The metric shape determines the class up to inversion,
+which is Gauss's classical bijection between proper classes of primitive positive definite
+forms of discriminant `D` and `Cl(K)`. The best case of this direction is that bijection
+restated, and a restatement is not a relation.
+
+WHAT THIS RECORD DOES NOT SAY: it does not say that nothing about an ideal class can be read
+from geometry - it says that no function of the Gram matrix separates more than the orbits of
+inversion, so what is left to try carries a sign, a chosen generator or a conjugation class
+rather than a shape. The `(h + t)/2` ceiling is exact for a functional the isometry makes
+constant on `{a, a^-1}`, and is not claimed for anything else. And it is not a theorem in this
+tree either: the counts at `-479` and `-1391` are an enumeration of reduced forms, the
+covering radii come from the empty-circle computation described above, and no entry states
+any of it.
