@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 531 entries.
+# 532 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -13216,3 +13216,13 @@ steps:
   subst sum(\i. f(n + i), S(k)) = sum(\i. f(n + i), k) + f(n + k)
   subst sum(f, n + k) = sum(f, n) + sum(\i. f(n + i), k)
   identity
+
+=== lagrange_doubled_area
+source: LAGRANGE'S IDENTITY, which is the dimension law's content and not a definition: the discriminant of the form `[a, b, c] = [u.u, 2*(u.v), v.v]` is four times the square of the determinant. Written in the four coordinates so that no division and no square root is needed: `4*((u1*u1 + u2*u2)*(v1*v1 + v2*v2)) - (2*(u1*v1 + u2*v2))*(2*(u1*v1 + u2*v2)) = `4*((u1*v2 - u2*v1)*(u1*v2 - u2*v1))`. Both sides are one polynomial, so `identity` decides it in five kernel steps. WHAT THIS BUYS: `|D| = 4*det^2`, and with `2A = |det|` that is `16*A*A = |D|` - the dimension law as a CONSEQUENCE and not a definition. WHAT THIS DOES NOT SAY: the square grid is the Gaussian case `[1, 0, 1]`. The Eisenstein form `[1, 1, 1]` is NOT on the integer lattice: `b = 2*(u.v) = 1` is a 60-degree angle and its coordinates carry `sqrt(3)/2`, which is not an integer - that case needs its own lattice and must not be moved here. And `det` is the doubled area only up to sign, which this surface has no `Abs` for: the entries about the doubled area are written for the unsigned value.
+state: closed steps=5 aux_vars=4
+script 1
+goal: forall u1. forall u2. forall v1. forall v2. 4*((u1*u1 + u2*u2)*(v1*v1 + v2*v2)) - (2*(u1*v1 + u2*v2))*(2*(u1*v1 + u2*v2)) = 4*((u1*v2 - u2*v1)*(u1*v2 - u2*v1))
+steps:
+  intros
+  identity
+
