@@ -555,13 +555,36 @@ pub enum Tactic {
     /// clash it is. It changes no existing word, and an entry that does not use it
     /// measures exactly as before.
     ReduceHyp(Option<crate::kernel::Prop>),
-    /// `induction`: a universal goal is proved by strong induction on its variable.
+    /// `induction`: a universal goal is proved by STRONG induction on its variable.
     ///
-    /// The word builds the step the rule wants - `all n. (all m. m < n -> p[m]) -> p`
-    /// - because the surface grammar cannot write a `forall` in the premise position.
-    /// It puts the hypothesis at every smaller number among the frame's hypotheses, so
-    /// a script can use it with `assumption`, and it does not need to: a proof that
-    /// never reads it still carries it, which is what the two carrying rules are for.
+    /// Four things a caller needs and none of them is in the word's name:
+    ///
+    /// IT PRODUCES THE STRONG FORM AND NOTHING ELSE. The goal it leaves is
+    /// `(all m. m < n -> P m) -> P n`, built because the surface grammar cannot write a
+    /// `forall` in the premise position; the hypothesis is put at every smaller number
+    /// among the frame's hypotheses, so a script can read it with `assumption`, and a
+    /// proof that never reads it still carries it.
+    ///
+    /// THERE IS NO BASE CASE. `induction` does not split the goal into `n = 0` and
+    /// `n -> S n`; after it, `n` is still symbolic and the only new thing is the arrow.
+    /// A script that writes a zero case is writing steps against a goal that does not
+    /// exist, and what it will actually see is the `Le`/witness hypothesis at `n` and
+    /// not at `0`. Measured: on
+    /// `forall p. forall n. PrimeNat(p) -> Le(p, n) -> Dvd(p, prod(1, n))`, `intro p`
+    /// then `induction` then `intros` leaves the goal `exists q. mul(p, q) = prod(1, n)`
+    /// with `n` free.
+    ///
+    /// ONE `intro` MUST COME FIRST, NOT `intros`. The variable inducted on is the goal's
+    /// OUTERMOST `forall` and nothing else, so every binder before it has to be moved
+    /// into the frame one at a time: `intro p` then `induction` runs, and `intros` then
+    /// `induction` refuses with "the goal is not a universal, so there is no variable to
+    /// induct on", because `intros` consumed the `forall n` as well.
+    ///
+    /// THE INDUCTION VARIABLE IS REACHED WITH `all_elim` BEFORE ANY `obtain` OR `cases`.
+    /// The strong hypothesis is a `forall`, and `obtain` and `cases` read the NEWEST
+    /// hypothesis; a script that obtains a witness first is reading something else and
+    /// gets the wrong body - measured as a `Le` witness `p + j = n` where the base case
+    /// was expected, and as "the frame holds no arrow at all" from a later `imp_elim`.
     Induction,
 }
 
