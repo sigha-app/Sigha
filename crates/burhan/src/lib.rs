@@ -31,6 +31,7 @@ mod recorder;
 pub use crate::recorder::{extract, Extracted, RecordedStep};
 pub mod script;
 pub mod show;
+pub mod sos;
 pub mod simplify;
 pub mod source;
 pub mod spot;
