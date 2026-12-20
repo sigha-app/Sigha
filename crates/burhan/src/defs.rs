@@ -1013,6 +1013,26 @@ pub fn gcd_eis_div_z(
     )
 }
 
+/// `WedgeV(a1, a2, b1, b2, v)`: the wedge of the two integer points `(a1, a2)` and
+/// `(b1, b2)` is `v`, with `v = a1*b2 - a2*b1`.
+///
+/// THE VALUE IS SOLVED FOR, and that is the whole design. Written as a pair of parts
+/// (`v + a2*b1 = a1*b2 + n`, the shape `Det2` has) the three laws cannot be proved: each is a
+/// rearrangement of the defining equation, and no tactic in the tree moves a term across an
+/// equation in the orientation the rearranged form needs. Written with the value alone on the
+/// left, `subst v = ...` applies directly and all three laws are polynomial identities.
+/// Measured on the pair form: antisymmetry refused at `subst`. On this form: antisymmetry 6/13,
+/// `a /\ a = 0` 3/7, bilinearity 8/15.
+///
+/// This is a definition and not an axiom: the laws are theorems about the coordinate formula,
+/// proved once and cited downstream, so Cramer does not re-expand the determinant each time.
+pub fn wedge_v(a1: &Term, a2: &Term, b1: &Term, b2: &Term, v: &Term) -> Prop {
+    Prop::Eq(
+        v.clone(),
+        (a1.clone() * b2.clone()) + Term::Neg(Box::new(a2.clone() * b1.clone())),
+    )
+}
+
 /// `Composite(n)`: `n` is a product of two numbers greater than one.
 ///
 /// The two factors are existentials, and each bound is `S(1) <= a` - `1 < a`
@@ -1359,6 +1379,11 @@ pub fn table() -> Defs {
             gcd_eis_div_z(
                 &v("d1"), &v("d2"), &v("a1"), &v("a2"), &v("b1"), &v("b2"),
             ),
+        ),
+        (
+            "WedgeV",
+            vec!["a1", "a2", "b1", "b2", "v"],
+            wedge_v(&v("a1"), &v("a2"), &v("b1"), &v("b2"), &v("v")),
         ),
         ("Apart", vec!["a", "b", "k"], apart(&v("a"), &v("b"), &v("k"))),
         (
