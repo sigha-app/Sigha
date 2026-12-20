@@ -22,8 +22,10 @@
 //!   is a rule, and so are `sym`, `trans`, `succ_congr` and `add_congr`: they are
 //!   in `LOGIC` and `ARITHMETIC` and the counter counts them. The layer's three
 //!   are in `LOGIC` and counted too: `LAYER` is the list the environment switch
-//!   reads, not a count set aside, and no entry in the library switches the layer
-//!   on, so `proved` is counted over proofs that close without one.
+//!   reads, not a count set aside. One entry switches the layer on -
+//!   `real_lift_identity` - and its state is `closed-layer` for that reason, so
+//!   `proved` counts the entries that close without a layer rule and not every entry
+//!   in the file.
 //!
 //! `convert` is not a rule: the reduction it used to certify is
 //! `data::Env::normalize`, which `identity` spends. `induction` is not a rule
@@ -37,9 +39,11 @@ use std::collections::BTreeMap;
 /// name here is a `pub fn` in this file; the rule list the owner has decided on is
 /// wider than this, and the difference is the work, not a typo.
 ///
-/// `NUMERAL` is empty because the numeral rule left with the library at
-/// `333e7b89`. It stays declared so a count of it is a counted zero rather than a
-/// sentence nobody recomputes.
+/// `NUMERAL` holds `eval`, the closed-numeral rule, and it was empty from `333e7b89`
+/// - when the numeral rule left with the library - until that rule was added on
+/// 20 December. The sentence here used to say it was empty, which stopped being true
+/// the day a rule was counted in it; a list described as empty is the one shape of
+/// prose a reader cannot check by reading the list.
 pub const ARITHMETIC: &[&str] = &["succ_congr", "divmod", "neg"];
 
 pub const LOGIC: &[&str] = &[
