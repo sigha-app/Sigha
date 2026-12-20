@@ -3,11 +3,11 @@
 //! The pre-push hook (`.githooks/pre-push`) does this where git calls it, but
 //! this sandbox sets `core.hookspath=/dev/null` in `GIT_CONFIG_PARAMETERS`, so
 //! the hook never runs here and a hook is not protection for an agent. This
-//! command is: it runs the same five gates, refuses on any failure, and pushes
+//! command is: it runs the same seven gates, refuses on any failure, and pushes
 //! only when they pass - printing the line a `Gates:` trailer cites.
 //!
 //! It is not a wall. `git push` still exists and nobody has to use this. What it
-//! does is make the right path the shorter one: the same six commands, one
+//! does is make the right path the shorter one: the same seven commands, one
 //! command, and the `Gates:` line written into the message for you.
 //!
 //! ## The trailer is written here, not typed
