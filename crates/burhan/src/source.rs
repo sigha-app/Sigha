@@ -1002,8 +1002,84 @@ pub fn parse_term_text(text: &str) -> Result<Term, Diagnostic> {
     if c.peek().is_some() {
         return Err(c.error("unexpected content after the term"));
     }
+    let depth = term_depth(&term);
+    if depth > TERM_DEPTH_LIMIT {
+        return Err(c.error(&format!(
+            "the term nests {depth} levels deep and the limit is {TERM_DEPTH_LIMIT}"
+        )));
+    }
     Ok(term)
 }
+
+/// The depth of a term the parser built, counted on an explicit stack.
+///
+/// A recursive count would overflow on exactly the terms this exists to refuse, so the
+/// walk keeps its own stack and the process's stack is never touched.
+pub fn term_depth(t: &Term) -> usize {
+    let mut deepest = 0usize;
+    let mut stack: Vec<(&Term, usize)> = vec![(t, 1)];
+    while let Some((cur, d)) = stack.pop() {
+        if d > deepest {
+            deepest = d;
+        }
+        match cur {
+            Term::Add(a, b)
+            | Term::Mul(a, b)
+            | Term::Pow(a, b)
+            | Term::Eq(a, b)
+            | Term::Arrow(a, b)
+            | Term::And(a, b)
+            | Term::Or(a, b) => {
+                stack.push((a, d + 1));
+                stack.push((b, d + 1));
+            }
+            Term::Le(a, b, w) => {
+                stack.push((a, d + 1));
+                stack.push((b, d + 1));
+                stack.push((w, d + 1));
+            }
+            Term::Neg(inner) | Term::Succ(inner) => stack.push((inner, d + 1)),
+            Term::Exists(_, body) | Term::All(_, body) => stack.push((body, d + 1)),
+            Term::ZEq(a, b, c2, d2) => {
+                for x in [a, b, c2, d2] {
+                    stack.push((x, d + 1));
+                }
+            }
+            Term::App(f, args) => {
+                stack.push((f, d + 1));
+                for a in args {
+                    stack.push((a, d + 1));
+                }
+            }
+            Term::Lam(_, body) => stack.push((body, d + 1)),
+            Term::Match(scrutinee, cases) => {
+                stack.push((scrutinee, d + 1));
+                for case in cases {
+                    stack.push((&case.body, d + 1));
+                }
+            }
+            Term::NatLit(_) | Term::Ident(_) => {}
+        }
+    }
+    deepest
+}
+
+/// The bound on how deep a term the parser built may be.
+///
+/// The source's own nesting is bounded where it is read; this is the other direction,
+/// and it is the one that aborted. A flat `a1 + a2 + ... + an` is built into a
+/// left-nested `Add(Add(Add(...)))` in a loop, so the TREE is `n` deep while the source
+/// has no nesting at all - 2380 terms at the fourth power of fourteen variables - and
+/// every walk over it (`show`, `prop_size`, `expand`) recurses once per level. At 2380
+/// the process ran out of stack instead of refusing: `(a1 + ... + a14)^4` on one side
+/// and its expansion on the other died with `thread 'main' has overflowed its stack`,
+/// while the same goal at twelve variables (1365 terms) refused.
+///
+/// 512 is measured, not chosen: the deepest goal in the library is 268, in
+/// `exterior_3gen_associative`, so the bound leaves every entry alone with room to
+/// spare, and it is the `DEPTH_FUEL` the reducer already carries rather than a second
+/// ceiling for the same tree.
+pub const TERM_DEPTH_LIMIT: usize = 512;
 
 /// Parse a block of steps: one tactic per line, the way `:= by` writes them.
 ///
@@ -2038,6 +2114,26 @@ mod tests {
         assert!(parse_term_text(&deep(90)).is_ok(), "90 levels are read");
         let err = parse_term_text(&deep(120)).expect_err("120 levels are refused");
         assert!(err.to_string().contains("nests deeper than 100"), "{err}");
+    }
+
+    /// The bound is on the tree the parser built, and it is exact at 512.
+    ///
+    /// A flat `a1 + a2 + ... + an` has no nesting in the source and is built into a
+    /// left-nested `Add(Add(...))`, so `n` terms are `n` levels: 512 parses and 513 is
+    /// refused. Without the bound a goal of 2380 terms took the process down with
+    /// `thread 'main' has overflowed its stack` in a walk over the tree, which is a
+    /// crash and not a refusal - the size below is the one that did it.
+    #[test]
+    fn a_flat_sum_past_the_depth_bound_is_refused_and_not_aborted() {
+        let sum = |n: usize| {
+            (1..=n).map(|i| format!("a{i}")).collect::<Vec<_>>().join(" + ")
+        };
+        assert_eq!(term_depth(&parse_term_text(&sum(512)).expect("512 levels parse")), 512);
+        let err = parse_term_text(&sum(513)).expect_err("513 levels are refused");
+        assert!(err.message.contains("513 levels deep"), "{}", err.message);
+        assert!(err.message.contains("the limit is 512"), "{}", err.message);
+        let err = parse_term_text(&sum(2380)).expect_err("the size that used to abort is refused");
+        assert!(err.message.contains("the limit is 512"), "{}", err.message);
     }
 
     /// `a*(a - b) - b*(-b) = a*a - a*b + b*b` is not one four-term difference.
