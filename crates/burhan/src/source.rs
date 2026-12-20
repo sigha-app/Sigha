@@ -243,6 +243,8 @@ pub enum Tactic {
     NoConfusion(Option<crate::kernel::Prop>),
     /// `divmod a k`: the kernel rule at two numerals.
     DivMod(Term, Term),
+    /// `le_intro a b k`: the kernel rule at two sides and a witness.
+    LeIntro(Term, Term, Term),
     /// `trans`: close an equation goal by chaining two hypotheses, in either
     /// orientation.
     ///
@@ -906,6 +908,7 @@ fn encode_tactic(tactic: &Tactic) -> String {
             None => "and_right".to_string(),
             Some(statement) => format!("and_right {}", crate::show::show(statement)),
         },
+        Tactic::LeIntro(a, b, k) => format!("le_intro {a:?} {b:?} {k:?}"),
         Tactic::AndIntro => "and_intro".into(),
         Tactic::OrElim => "or_elim".into(),
         Tactic::DivMod(a, k) => format!("divmod {a:?} {k:?}"),
@@ -1810,6 +1813,26 @@ fn parse_tactics(c: &mut Cursor<'_>, outer: &[String]) -> Result<Vec<Tactic>, Di
                 let a = parse_term(&mut Cursor::new(parts[0]))?;
                 let k = parse_term(&mut Cursor::new(parts[1]))?;
                 tactics.push(Tactic::DivMod(a, k));
+                c.pos = line_end;
+            }
+            // `le_intro a b k`: the two sides and the witness, the whole of the line.
+            // The premise is the hypothesis `a + k = b` and the conclusion is the
+            // order, which `Le` expands to `exists k. a + k = b`: the rule checks
+            // that the premise IS the body at the witness, which `exists` does not.
+            "le_intro" => {
+                let line_end = c.text[c.pos..].find('\n').map(|i| c.pos + i).unwrap_or(c.text.len());
+                let text = c.text[c.pos..line_end].trim().to_string();
+                let parts: Vec<&str> = text.split_whitespace().collect();
+                if parts.len() != 3 {
+                    return Err(Diagnostic {
+                        span: Span::point(0, 1, 1),
+                        message: "`le_intro` takes three terms: `le_intro a b k`".to_string(),
+                    });
+                }
+                let a = parse_term(&mut Cursor::new(parts[0]))?;
+                let b = parse_term(&mut Cursor::new(parts[1]))?;
+                let k = parse_term(&mut Cursor::new(parts[2]))?;
+                tactics.push(Tactic::LeIntro(a, b, k));
                 c.pos = line_end;
             }
             "trans" => tactics.push(Tactic::Trans),

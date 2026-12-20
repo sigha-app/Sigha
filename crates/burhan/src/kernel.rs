@@ -17,12 +17,13 @@
 //! - **Definitions** live in the environment, each a table of clauses matching on
 //!   a constructor, and `<=` is a proposition definition whose body is
 //!   `exists k. a + k = b`.
-//! - **Rules**: twenty-four, counted by the three lists below - `ARITHMETIC` 1,
-//!   `LOGIC` 23, `NUMERAL` 0 - and `gates/trust.tsv` pins the count. `identity`
+//! - **Rules**: thirty-two, counted by the three lists below - `ARITHMETIC` 3,
+//!   `LOGIC` 28, `NUMERAL` 1 - and `gates/trust.tsv` pins the count. `identity`
 //!   is a rule, and so are `sym`, `trans`, `succ_congr` and `add_congr`: they are
-//!   in `LOGIC` and `ARITHMETIC` and the counter counts them. `LAYER` holds three
-//!   more, reachable only in an environment that switches the layer on, and no
-//!   entry in the library does, so `proved` is counted over the twenty-four.
+//!   in `LOGIC` and `ARITHMETIC` and the counter counts them. The layer's three
+//!   are in `LOGIC` and counted too: `LAYER` is the list the environment switch
+//!   reads, not a count set aside, and no entry in the library switches the layer
+//!   on, so `proved` is counted over proofs that close without one.
 //!
 //! `convert` is not a rule: the reduction it used to certify is
 //! `data::Env::normalize`, which `identity` spends. `induction` is not a rule
@@ -65,18 +66,23 @@ pub const LOGIC: &[&str] = &[
     "nat_strong_ind",
     "nat_no_confusion",
     "nat_lt_dec",
+    "le_intro",
+    "le_elim",
+    "quot_sound",
+    "quot_lift",
+    "quot_lift_compute",
 ];
 
 pub const NUMERAL: &[&str] = &["eval"];
 
-/// The layer's rules: two, and deliberately not in the three lists above.
+/// The layer's rules: the three the environment switch turns on.
 ///
-/// The three lists are the tree's count - `gates/trust.tsv` pins it at twenty-four -
-/// and they stay twenty-four because a rule here is only reachable in an
-/// environment that switched the layer on, which no entry in the library does. An
-/// entry that uses one is marked `closed-layer` and is not counted by `proved`, so
-/// the number a reader takes from the ratchet is still the number of proofs that
-/// close with the twenty-four.
+/// They are IN the three lists above - `LOGIC` names all three - so
+/// `gates/trust.tsv`'s `kernel_rules` counts them, and this list is what the switch
+/// reads rather than a count set aside. The distinction that stays is reachability:
+/// a rule here is only reachable in an environment that switched the layer on, and
+/// no entry in the library does, so an entry that used one is marked `closed-layer`
+/// and is not counted by `proved`.
 ///
 /// What they are: `quot_sound` is the quotient's own axiom - two terms the relation
 /// holds of are one class - and `quot_lift` is the eliminator's computation read as
@@ -288,7 +294,7 @@ pub struct Env {
     /// different term, and folding that one into the numeral would be a quiet
     /// equivalence nobody asked for.
     pub zero_is_nat: bool,
-    /// Whether the layer is on: the two rules in `LAYER`, and the symbols they
+    /// Whether the layer is on: the three rules in `LAYER`, and the symbols they
     /// name.
     ///
     /// Off in `Env::nat()`, which is every environment the library is checked in,
@@ -2128,6 +2134,94 @@ pub fn exists_intro(
     conclude(env, "exists_intro", &[t], &[], concl)
 }
 
+/// `le_intro(a, b, k)`: from `a + k = b`, the order `a <= b`.
+///
+/// `Le` is a definition in this tree - `exists k. a + k = b` - so every comparison
+/// turns into an existential and costs the steps of one. This rule is that
+/// introduction read at the order: it takes the two sides and the witness, checks
+/// that the premise is the body at that witness, and concludes the order. What it
+/// adds over `exists_intro` is the statement a reader sees and the witness a writer
+/// cannot forget, not a new way to prove anything.
+pub fn le_intro(env: &Env, a: &Term, b: &Term, k: &Term, t: &Thm) -> Result<Thm, Error> {
+    env.check_term(a)?;
+    env.check_term(b)?;
+    env.check_term(k)?;
+    if mentions_neg(k) {
+        return Err(Error::Refused(
+            "le_intro: the witness contains a negation, and a witness is a natural \
+             number: a negative witness makes every `a + k = b` true and no order in \
+             this tree is decided by it"
+                .to_string(),
+        ));
+    }
+    let want = Prop::Eq(Term::add(a.clone(), k.clone()), b.clone());
+    if t.concl() != &want {
+        return Err(Error::Mismatch(
+            "le_intro: the premise is not `a + k = b` at the witness",
+        ));
+    }
+    let concl = env.expand(&Prop::Call("le".to_string(), vec![a.clone(), b.clone()]))?;
+    conclude(env, "le_intro", &[t], &[], concl)
+}
+
+/// `le_elim(fresh)`: the order's own eliminator.
+///
+/// The premise's body has to be `a + k = b` with the bound variable in the second
+/// argument of the addition, and everything after that is `exists_elim`: the branch
+/// assumes the body at a fresh variable, the variable does not escape, and the
+/// existential is spent. The shape check is the whole of what this rule is for - an
+/// existential that is not an order is refused rather than eliminated by the order's
+/// name.
+pub fn le_elim(env: &Env, t: &Thm, fresh: &str, branch: &Thm) -> Result<Thm, Error> {
+    let (x, p) = match t.concl() {
+        Prop::Exists(x, p) => (x.clone(), (**p).clone()),
+        _ => {
+            return Err(Error::Shape(
+                "le_elim: the premise is not an order, and `Le` is `exists k. a + k = b`",
+            ))
+        }
+    };
+    let Prop::Eq(lhs, rhs) = &p else {
+        return Err(Error::Shape(
+            "le_elim: the premise is not an order: its body is not an equation",
+        ));
+    };
+    let bound_is_last = match lhs {
+        Term::App(f, args) => f.head() == Some("add") && args.len() == 2 && args[1] == Term::var(&x),
+        _ => false,
+    };
+    if !bound_is_last || rhs == &Term::var(&x) {
+        return Err(Error::Shape(
+            "le_elim: the premise is not an order: its body is not `a + k = b`",
+        ));
+    }
+    let assumed = subst_var(&p, &x, &Term::Var(fresh.to_string()))?;
+    if !branch.hyps.contains(&assumed) {
+        return Err(Error::Shape(
+            "le_elim: the branch does not assume the body at the fresh variable",
+        ));
+    }
+    if mentions_prop(branch.concl(), fresh) {
+        return Err(Error::Shape("le_elim: the fresh variable escapes into the goal"));
+    }
+    if branch
+        .hyps
+        .iter()
+        .any(|h| h != &assumed && mentions_prop(h, fresh))
+    {
+        return Err(Error::Shape(
+            "le_elim: the fresh variable escapes into another hypothesis",
+        ));
+    }
+    conclude(
+        env,
+        "le_elim",
+        &[t, branch],
+        std::slice::from_ref(&assumed),
+        branch.concl.clone(),
+    )
+}
+
 pub fn exists_elim(env: &Env, t: &Thm, fresh: &str, branch: &Thm) -> Result<Thm, Error> {
     let (x, p) = match t.concl() {
         Prop::Exists(x, p) => (x.clone(), (**p).clone()),
@@ -3368,8 +3462,9 @@ pub fn add_congr(env: &Env, t1: &Thm, t2: &Thm) -> Result<Thm, Error> {
 /// without it a proof can say two lifts are equal and can never say what a lift
 /// IS, so no law about the classes is stateable. It is the eliminator's
 /// computation rule and it is an axiom of the quotient the way `quot_sound` is -
-/// which is why it is in `LAYER` and not in the three lists, and why an entry that
-/// uses it is marked `closed-layer` rather than `closed`.
+/// which is why it is counted with the rest and still only reachable in an
+/// environment that switches the layer on, and why an entry that uses it is marked
+/// `closed-layer` rather than `closed`.
 ///
 /// The right side is the function applied to the representative, normalised: a
 /// binder as `f` reduces to the body, and the goal may spell that body either way.
@@ -7390,6 +7485,44 @@ fn after_the_close(
                 };
                 closed = Some(made);
             }
+            T::LeIntro(a, b, k) => {
+                // The rule at the two sides and the witness. The premise is not a
+                // subgoal: it is the hypothesis `a + k = b`, which the rule checks the
+                // witness against, so a witness that does not satisfy the equation is
+                // refused here instead of becoming a goal nobody can close. That check
+                // is the whole of what this word adds over `exists`, which takes a
+                // witness and asks for the equation afterwards.
+                let in_frame = frame_variables(&goal, &hyps);
+                let a = elaborate_in_frame(&a, &in_frame)
+                    .map_err(|e| format!("step {number} (`le_intro`): {e}"))?;
+                let b = elaborate_in_frame(&b, &in_frame)
+                    .map_err(|e| format!("step {number} (`le_intro`): {e}"))?;
+                let k = elaborate_in_frame(&k, &in_frame)
+                    .map_err(|e| format!("step {number} (`le_intro`): {e}"))?;
+                let want = Prop::Eq(Term::add(a.clone(), k.clone()), b.clone());
+                let Some(premise) = hyps.iter().rev().find(|h| **h == want) else {
+                    let shown: Vec<String> = hyps.iter().map(crate::show::show).collect();
+                    return Err(format!(
+                        "step {number} (`le_intro`): no hypothesis is `{}`, and that is the \
+                         equation the witness has to satisfy: the frame holds {}",
+                        crate::show::show(&want),
+                        if shown.is_empty() { "nothing".to_string() } else { shown.join(", ") }
+                    ));
+                };
+                let assumed = assume(env, premise)
+                    .map_err(|e| format!("step {number} (`le_intro`): {e:?}"))?;
+                let made = le_intro(env, &a, &b, &k, &assumed)
+                    .map_err(|e| format!("step {number} (`le_intro`): {e:?}"))?;
+                if made.concl() != &goal && !alpha_eq(made.concl(), &goal) {
+                    return Err(format!(
+                        "step {number} (`le_intro`): the order this witness gives is `{}` and \
+                         the goal is `{}`",
+                        crate::show::show(made.concl()),
+                        crate::show::show(&goal)
+                    ));
+                }
+                closed = Some(made);
+            }
             T::AndIntro => {
                 let (p, q) = match &goal {
                     Prop::And(p, q) => ((**p).clone(), (**q).clone()),
@@ -9593,8 +9726,8 @@ mod layer_tests {
 // Two of its claims were wrong when they were written and are worth naming,
 // because a reader who trusted them built on a kernel that is not this one:
 //
-// - "Rules: twenty". The three lists count twenty-four, and `gates/trust.tsv`
-//   pins twenty-four. `LAYER` holds three more that are not counted.
+// - "Rules: twenty". The three lists count thirty-two, and `gates/trust.tsv`
+//   pins thirty-two, the layer's three included.
 // - "`sym`, `trans`, `succ_congr`, `add_congr` and `mul_congr` are not rules
 //   here". `sym` and `trans` are in `LOGIC`, `succ_congr` in `ARITHMETIC` and
 //   `add_congr` in `LOGIC` - all four are rules and all four are counted.
