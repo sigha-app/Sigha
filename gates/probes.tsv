@@ -112,6 +112,8 @@ corner_region_is_false	script	corner_region_is_false	6	closed		(exists t. (1*1 +
 divmod_named	script	divmod_named	7	closed		DivMod(a, k, q, r, w) -> DivMod(a, k, q, r, w), written with the table's name
 divmod_expanded	script	divmod_expanded	7	closed		the same statement with the definition written out: the same seven steps
 divmod_rule_agrees_with_the_table	script	divmod_rule_agrees_with_the_table	1	closed		the RULE agrees with the table's definition at 7 and 4: the witness form at the numbers the rule computed, one step and no aux vars
+le_intro_reaches_the_order	consumer	script 1\ngoal: (2 + 3 = 5) -> exists k. 2 + k = 5\nsteps:\n  intro\n  le_intro 2 5 3	3	closed		the order `2 <= 5` from the equation `2 + 3 = 5`: `le_intro 2 5 3` spends the hypothesis the witness satisfies and concludes the order, which `Le` expands to `exists k. 2 + k = 5`
+le_intro_wrong_premise	refused	script 1\ngoal: (2 + 4 = 5) -> exists k. 2 + k = 5\nsteps:\n  intro\n  le_intro 2 5 3	2	no hypothesis is `add(2, 3) = 5`		the witness 3 does not satisfy the equation the frame holds, and the step refuses instead of leaving `2 + 3 = 5` as a goal nobody can close
 area_right_triangle	script	area_right_triangle	4	closed		the doubled area of a right triangle, shoelace form with the zero terms
 shoelace_symmetric_identity	script	shoelace_symmetric_identity	7	closed		the two alternating sums plus the matching sum are the product of the coordinate sums
 shoelace_quadrilateral_splits	script	shoelace_quadrilateral_splits	9	closed		the shoelace sum of a quadrilateral is the sum of the doubled areas of the two triangles a diagonal cuts it into

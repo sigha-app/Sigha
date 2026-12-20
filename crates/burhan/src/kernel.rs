@@ -7485,6 +7485,44 @@ fn after_the_close(
                 };
                 closed = Some(made);
             }
+            T::LeIntro(a, b, k) => {
+                // The rule at the two sides and the witness. The premise is not a
+                // subgoal: it is the hypothesis `a + k = b`, which the rule checks the
+                // witness against, so a witness that does not satisfy the equation is
+                // refused here instead of becoming a goal nobody can close. That check
+                // is the whole of what this word adds over `exists`, which takes a
+                // witness and asks for the equation afterwards.
+                let in_frame = frame_variables(&goal, &hyps);
+                let a = elaborate_in_frame(&a, &in_frame)
+                    .map_err(|e| format!("step {number} (`le_intro`): {e}"))?;
+                let b = elaborate_in_frame(&b, &in_frame)
+                    .map_err(|e| format!("step {number} (`le_intro`): {e}"))?;
+                let k = elaborate_in_frame(&k, &in_frame)
+                    .map_err(|e| format!("step {number} (`le_intro`): {e}"))?;
+                let want = Prop::Eq(Term::add(a.clone(), k.clone()), b.clone());
+                let Some(premise) = hyps.iter().rev().find(|h| **h == want) else {
+                    let shown: Vec<String> = hyps.iter().map(crate::show::show).collect();
+                    return Err(format!(
+                        "step {number} (`le_intro`): no hypothesis is `{}`, and that is the \
+                         equation the witness has to satisfy: the frame holds {}",
+                        crate::show::show(&want),
+                        if shown.is_empty() { "nothing".to_string() } else { shown.join(", ") }
+                    ));
+                };
+                let assumed = assume(env, premise)
+                    .map_err(|e| format!("step {number} (`le_intro`): {e:?}"))?;
+                let made = le_intro(env, &a, &b, &k, &assumed)
+                    .map_err(|e| format!("step {number} (`le_intro`): {e:?}"))?;
+                if made.concl() != &goal && !alpha_eq(made.concl(), &goal) {
+                    return Err(format!(
+                        "step {number} (`le_intro`): the order this witness gives is `{}` and \
+                         the goal is `{}`",
+                        crate::show::show(made.concl()),
+                        crate::show::show(&goal)
+                    ));
+                }
+                closed = Some(made);
+            }
             T::AndIntro => {
                 let (p, q) = match &goal {
                     Prop::And(p, q) => ((**p).clone(), (**q).clone()),
