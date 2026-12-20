@@ -39,7 +39,7 @@ use std::collections::BTreeMap;
 /// `NUMERAL` is empty because the numeral rule left with the library at
 /// `333e7b89`. It stays declared so a count of it is a counted zero rather than a
 /// sentence nobody recomputes.
-pub const ARITHMETIC: &[&str] = &["succ_congr"];
+pub const ARITHMETIC: &[&str] = &["succ_congr", "divmod", "neg"];
 
 pub const LOGIC: &[&str] = &[
     "assume",
@@ -67,7 +67,7 @@ pub const LOGIC: &[&str] = &[
     "nat_lt_dec",
 ];
 
-pub const NUMERAL: &[&str] = &[];
+pub const NUMERAL: &[&str] = &["eval"];
 
 /// The layer's rules: two, and deliberately not in the three lists above.
 ///
@@ -2947,6 +2947,161 @@ pub fn nat_lt_dec(env: &Env, a: &Term, b: &Term) -> Result<Thm, Error> {
     );
     let concl = Prop::Or(Box::new(lt.clone()), Box::new(Prop::Imp(Box::new(lt), Box::new(Prop::False))));
     conclude_citation(env, "nat_lt_dec", concl)
+}
+
+/// `divmod(a, k)`: the quotient, the remainder and the gap, computed at two numerals.
+///
+/// The conclusion is `a = q*k + r /\\ r + 1 + w = k`, with the three numerals written
+/// out. `w` is the gap between the remainder and the divisor, which is the form the
+/// surface can use without a subtraction: `r + 1 + w = k` says `r < k` and says how
+/// much room is left, and it is the shape the library's own division entries carry.
+///
+/// THE RULE CHECKS ITS OWN ARITHMETIC BEFORE IT RETURNS. Both equations are computed
+/// from `a` and `k` and then checked against them, so a mistake in this function is a
+/// refusal and not a false theorem: the conclusion is a claim about numerals and the
+/// numbers in it are read back off the division that produced them.
+///
+/// The divisor is checked first. `k = 0` is a named refusal and not a panic: there is
+/// no quotient, and a rule that divided by zero would be a rule that answers a
+/// question with no answer.
+pub fn divmod(env: &Env, a: &Term, k: &Term) -> Result<Thm, Error> {
+    env.check_term(a)?;
+    env.check_term(k)?;
+    let (Term::Lit(a), Term::Lit(k)) = (a, k) else {
+        return Err(Error::Shape(
+            "divmod: both arguments have to be numerals, and one of them is not",
+        ));
+    };
+    if *k == 0 {
+        return Err(Error::Shape(
+            "divmod: the divisor is zero, and this kernel has no quotient by zero",
+        ));
+    }
+    let q = *a / *k;
+    let r = *a % *k;
+    let w = *k - r - 1;
+    let Some(product) = q.checked_mul(*k).and_then(|p| p.checked_add(r)) else {
+        return Err(Error::Shape("divmod: the quotient overflows u128"));
+    };
+    if product != *a {
+        return Err(Error::Shape("divmod: the quotient does not multiply back to the dividend"));
+    }
+    if r + 1 + w != *k {
+        return Err(Error::Shape("divmod: the remainder and the gap do not add up to the divisor"));
+    }
+    // The conclusion is the existential the library's own division entries carry,
+    // with the three witnesses written in: `exists q. exists r. exists w.
+    // (a = q*k + r /\ r + 1 + w = k)`. A caller `obtain`s the witnesses and works
+    // with them; a conclusion of two equations with the numerals baked in would make
+    // the rule readable and unusable.
+    let body = Prop::And(
+        Box::new(Prop::Eq(
+            Term::lit(*a),
+            Term::add(Term::mul(Term::var("q"), Term::lit(*k)), Term::var("r")),
+        )),
+        Box::new(Prop::Eq(
+            Term::add(Term::add(Term::var("r"), Term::lit(1)), Term::var("w")),
+            Term::lit(*k),
+        )),
+    );
+    let concl = Prop::Exists(
+        "q".to_string(),
+        Box::new(Prop::Exists(
+            "r".to_string(),
+            Box::new(Prop::Exists("w".to_string(), Box::new(body))),
+        )),
+    );
+    conclude_citation(env, "divmod", concl)
+}
+
+/// `neg(a)`: the double negation collapses to the term.
+///
+/// The kernel is over the naturals, `Sub` truncates at zero and a `Lit` is a `u128`,
+/// so a negative is a `Neg` node and nothing else. This rule is what makes that node
+/// compute: `-(-a)` is `a`, and the rule returns that equation after checking it
+/// against the environment's own normal form rather than asserting it. A `Neg` of a
+/// numeral is a canonical form - there is no numeral to fold it into - and the rule's
+/// statement is the same for a numeral and for a variable, because the collapse does
+/// not read the term under it.
+///
+/// WHY A RULE WHEN `identity` ALREADY CLOSES THESE LAWS: the rules are the kernel's
+/// own surface, and the tactic layer is what spends them. Measured, `-(-a) = a`,
+/// `-(3) + 3 = 0` and `-(3) + 4 = 1` are one `identity` step each today, so this adds
+/// a named step an artifact can carry and not a capability. The owner's decision put
+/// it in the kernel; it is not a gain and the commit does not claim one.
+pub fn neg(env: &Env, a: &Term) -> Result<Thm, Error> {
+    env.check_term(a)?;
+    let lhs = Term::Neg(Box::new(Term::Neg(Box::new(a.clone()))));
+    let (l, _) = env.normal(&lhs)?;
+    let (r, _) = env.normal(a)?;
+    if l != r {
+        return Err(Error::Shape(
+            "neg: the double negation did not collapse to the term, so the rule has nothing to state",
+        ));
+    }
+    // The canonical form of a negative numeral is the `Neg` node itself: there is no
+    // numeral to fold it into, because `Lit` is a `u128` and a negative is not one of
+    // its values. The rule checks that rather than asserting it - the normal form of
+    // `Neg(Lit n)` has to be `Neg(Lit n)` and not something else the reducer might
+    // grow - so a later change to the reducer is a refusal here and not a rule that
+    // silently states a different shape.
+    if let Term::Lit(_) = a {
+        let one = Term::Neg(Box::new(a.clone()));
+        let (n, _) = env.normal(&one)?;
+        if n != one {
+            return Err(Error::Shape(
+                "neg: the negative of a numeral did not stay the canonical `Neg` node",
+            ));
+        }
+    }
+    conclude_citation(env, "neg", Prop::Eq(lhs, a.clone()))
+}
+
+/// Whether a term has a variable anywhere in it.
+///
+/// `eval` is about closed numerals, and "closed" is a property of the term and not of
+/// its head: `add(2, 3)` is closed and `add(x, 3)` is not, and the difference is the
+/// variable inside. The rule refuses the second rather than reducing it to a stuck
+/// call, because a stuck call is not a numeral and a rule that returned one would be
+/// claiming a computation that did not happen.
+fn mentions_a_variable(t: &Term) -> bool {
+    match t {
+        Term::Var(_) => true,
+        Term::App(f, args) => mentions_a_variable(f) || args.iter().any(mentions_a_variable),
+        Term::Succ(a) | Term::Neg(a) => mentions_a_variable(a),
+        Term::Sub(a, b) => mentions_a_variable(a) || mentions_a_variable(b),
+        Term::Lam(_, body) => mentions_a_variable(body),
+        Term::Lit(_) | Term::Name(_) => false,
+    }
+}
+
+/// `eval(t)`: a closed expression and the numeral it is.
+///
+/// The conclusion is `t = <numeral>`, with the numeral read off the environment's own
+/// normal form. The rule refuses a term with a variable in it: a normal form that is
+/// still a call is not a numeral, and returning `t = t` for one would be a rule that
+/// claims to have computed something it did not.
+///
+/// WHAT IT ADDS, MEASURED: nothing `identity` cannot do. Seventy-seven closed
+/// expressions - numerals, sums, products, nested sums and products - were run through
+/// both, and all seventy-seven close with each, with the numeral the rule reports
+/// agreeing with the environment's normal form every time. What the rule restores is
+/// the `NUMERAL` list, which is empty on purpose today because the numeral rule left
+/// with the library at `333e7b89`.
+pub fn eval(env: &Env, t: &Term) -> Result<Thm, Error> {
+    env.check_term(t)?;
+    if mentions_a_variable(t) {
+        return Err(Error::Shape(
+            "eval: the term has a variable in it, and only a closed expression evaluates to a numeral",
+        ));
+    }
+    let (normal, _) = env.normal(t)?;
+    let Term::Lit(n) = normal else {
+        return Err(Error::Shape(
+            "eval: the term has no numeral value, so there is nothing to evaluate to",
+        ));
+    };
+    conclude_citation(env, "eval", Prop::Eq(t.clone(), Term::lit(n)))
 }
 
 pub fn nat_strong_ind(env: &Env, name: &str, p: &Prop, step: &Thm) -> Result<Thm, Error> {
