@@ -325,3 +325,4 @@ euclid_prime_is_odd	not-an-equation	imp
 three_square_residue	not-an-equation	or
 eisenstein_prime_two_mod_three_is_not_a_norm	not-an-equation	refutation
 dual3_power	not-an-equation	and
+pow_diff_factors	not-an-equation	exists

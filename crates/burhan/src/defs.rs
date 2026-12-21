@@ -1454,6 +1454,26 @@ pub fn table() -> Defs {
             Box::new(Prop::Eq(Term::succ(v("m")) + Term::var("k"), v("n")))
         )
     );
+    // `PowDiff(x, a, n, q)`: `x^n - a^n = q*(x - a)`, written additively because a
+    // difference is not a term - `x^n + a*q = a^n + x*q`. The degree is the parameter
+    // `n`, so one row is the family at every degree and the theorem is one induction.
+    //
+    // A NOTE FOR THE PROOF THAT USES IT, because the direct shape does not close and
+    // the refusal reads like a broken kernel: `rewrite` finds an equation's left side
+    // as a SUBTERM, and the induction hypothesis `x^n + a*q = a^n + x*q` is not a
+    // subterm of `x*x^n + a*x*q`. Regroup the goal first - one `have` per spelling,
+    // each closed by `identity`, with the hypothesis rewriting the bracket - and join
+    // the spellings with `trans`, newest two at a time. `pow_diff_factors` is that
+    // script; a direct `identity` at the end refuses with the two sides one polynomial
+    // apart and nothing says the grouping was the step that was missing.
+    def!(
+        table,
+        "PowDiff",
+        ["x", "a", "n", "q"] := Prop::Eq(
+            Term::call("pow", vec![v("x"), v("n")]) + v("a") * v("q"),
+            Term::call("pow", vec![v("a"), v("n")]) + v("x") * v("q")
+        )
+    );
     let rows: Vec<(&str, Vec<&str>, Prop)> = vec![
         (
             "DivMod",
