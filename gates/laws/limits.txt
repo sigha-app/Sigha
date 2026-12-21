@@ -262,6 +262,7 @@ crates/rutrix/src/train/graph.rs|assert|assert!((id as usize) < vocab, );	none: 
 crates/rutrix/src/train/graph.rs|assert|assert!(d > 0, );	none: unrecorded
 crates/rutrix/src/train/graph.rs|assert|assert!(start + len <= c, );	chain: the column slice is bounded by the matrix it reads, and the bound is the matrix width the caller passed rather than a number from outside
 crates/rutrix/src/train/nn.rs|assert|assert!(heads > 0 && d % heads == 0, );	chain: the head count divides the width by construction, and the assert states the relation the attention layer is built on
+crates/rutrix/src/model.rs|assert|debug_assert!(hd <= MAX_HD, );	none: unrecorded
 crates/rutrix/src/train/data.rs|assert|assert!(bytes.len() > 1024, , bytes.len());	chain: a corpus shorter than a thousand bytes cannot fill a window, and the number is a floor on what a training run is given rather than a ceiling on input
 crates/rutrix/src/train/data.rs|assert|assert!(self.bytes.len() > span * 2, );	chain: a mixed window needs its span twice over inside the whole corpus, and both numbers are sizes this file computed
 crates/rutrix/src/train/data.rs|assert|assert!(self.val_len() > span + 1, );	chain: the validation split has to hold one window plus its context, and both halves are numbers this file computed
