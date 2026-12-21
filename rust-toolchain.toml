@@ -3,9 +3,10 @@
 # already refuse anything older by name (`rust-version = "1.100"`); this is what
 # makes them all refuse the same thing.
 #
-# Components and targets are not named here on purpose: `rustup component add`
-# in the workflow that needs one says which, and a component pinned here that a
-# target cannot install would fail every cargo invocation on that target rather
-# than one step of one job.
+# clippy is named because a gate runs it: the workflow installs components for the
+# toolchain it was told to install, and this file pins a different one, so without
+# this line `cargo clippy` fails in CI on a toolchain that never got the component.
+# A target that cannot install clippy fails here rather than in one step of one job.
 [toolchain]
 channel = "1.100"
+components = ["clippy"]
