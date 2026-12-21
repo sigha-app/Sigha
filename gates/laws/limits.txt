@@ -268,3 +268,4 @@ rutrix/src/train/nn.rs|assert|assert!(dims.len() >= 2);	none: unrecorded
 rutrix/src/train/nn.rs|assert|assert!(layer + 1 < self.layers.len(), );	none: unrecorded
 rutrix/src/train/optim.rs|assert|assert!(self.t >= 1, );	none: unrecorded
 rutrix/src/vit.rs|assert|assert!(w % (PATCH * MERGE) == 0 && h % (PATCH * MERGE) == 0);	none: unrecorded
+rutrix/src/train/optim.rs|cmp|if self.t <= i32::MAX as u64 {	none: unrecorded

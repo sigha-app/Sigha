@@ -1659,8 +1659,13 @@ pub fn limit_sites(files: &[(String, String)]) -> Vec<Site> {
                 }
                 "assert"
             } else if (t.contains(" > ") || t.contains(" >= ") || t.contains(" < ") || t.contains(" <= "))
-                && (names.iter().any(|n| t.contains(n.as_str())) || has_big_number(&t))
+                && (names.iter().any(|n| t.contains(n.as_str())) || has_big_number(&t) || ceiling)
             {
+                // A comparison against a type's own ceiling is a limit even when
+                // no const carries a name and no literal is big: `if zero.size >
+                // u64::from(u16::MAX)` and a closure clamping an `f32` into
+                // `i16::MIN..=i16::MAX` were both invisible here, and the two rows
+                // that named them read as dead while the code sat in the tree.
                 "cmp"
             } else if (t.contains(" > ") || t.contains(" >= ") || t.contains(" < ") || t.contains(" <= "))
                 && bounds_through_a_name(&t, enclosing_fn(src, n).as_deref(), &blanked, &params, &bounds)
