@@ -14746,3 +14746,12 @@ goal: forall a. forall b. forall c. forall d. (a*c + b*d) + (a*d + b*c) = (a+b)*
 steps:
   intros
   identity
+
+=== q4_dot_common_factor
+source: THE FACTORING THE Q4 DOT NEEDS: a block's contribution is a sum of products, `c*e + d*f`, and two of them are added with that sum as the shared factor - `a*(c*e + d*f) + b*(c*e + d*f)`. Pulling the factor out and reassociating the products gives `((a+b)*c)*e + ((a+b)*d)*f`, which is the shape `crates/rutrix/src/q4.rs` computes in: it sums a block's nibble products first and multiplies the block by its scale once, instead of dequantizing each weight. SEVEN STEPS, SIX AUX: six `intros` and the comparison, no induction and no case split. WHAT THIS DOES NOT SAY: nothing about a scale, nothing about the 32 weights of a block, and nothing about f32 accumulation order - the arithmetic of the kernel is outside this, and what is stated is the algebra that lets the factor come out.
+state: closed steps=7 aux_vars=6
+script 1
+goal: forall a. forall b. forall c. forall d. forall e. forall f. (a*(c*e + d*f) + b*(c*e + d*f)) = ((a+b)*c)*e + ((a+b)*d)*f
+steps:
+  intros
+  identity
