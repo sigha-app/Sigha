@@ -26,7 +26,16 @@ jobs:
       - name: build every binary
         run: cargo build --workspace --bins
       - name: test the workspace
-        run: cargo test --workspace
+        # The count is read from cargo's own `test result:` lines, and a run that
+        # prints none of them fails here: a counter that adds up nothing and says
+        # zero is the silent failure this repository does not allow.
+        run: |
+          cargo test --workspace 2>&1 | tee /tmp/test.log
+          lines=$(grep -c '^test result:' /tmp/test.log || true)
+          if [ "$lines" -eq 0 ]; then echo "no 'test result:' line in the run"; exit 1; fi
+          if grep -q '^test result: FAILED' /tmp/test.log; then echo "a target failed"; exit 1; fi
+          awk '/^test result:/ {for(i=1;i<=NF;i++){if($i=="passed;")p+=$(i-1); if($i=="failed;")f+=$(i-1)}} END{printf "tests: %d passed, %d failed over %d targets\n", p, f, NR}' /tmp/test.log
+          echo "targets with a result line: $lines"
       - name: casts
         run: ./target/debug/xtask casts --check
       # The count is a measurement only from a cold build: a warm target dir
