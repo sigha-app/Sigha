@@ -10,7 +10,15 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          # `lanes` reads the trailers of the commits a push brings; a shallow
+          # clone has one commit and the page came out empty.
+          fetch-depth: 0
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          # `clippy --check` runs cargo clippy, and the toolchain action does not
+          # install a component it was not asked for.
+          components: clippy
       - name: build xtask
         run: cargo build -p xtask
       # `probes` runs ./target/debug/search, and `tables` runs the binaries the
@@ -54,7 +62,15 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          # `lanes` reads the trailers of the commits a push brings; a shallow
+          # clone has one commit and the page came out empty.
+          fetch-depth: 0
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          # `clippy --check` runs cargo clippy, and the toolchain action does not
+          # install a component it was not asked for.
+          components: clippy
       - name: build xtask
         run: cargo build -p xtask
       - name: build every binary
