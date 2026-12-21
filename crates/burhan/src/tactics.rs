@@ -87,12 +87,6 @@ macro_rules! at {
     }};
 }
 
-/// Close a theorem over a list of variable names: `all_intro`, repeated.
-///
-/// ```ignore
-/// let t = close!(t, "__px", "__pp", "__pa")?;   // three lines before
-/// ```
-
 /// Assume a proposition, prove under it, and discharge it: `assume` then
 /// `imp_intro`, in that order.
 ///
@@ -187,8 +181,6 @@ pub enum Side {
     L,
     R,
 }
-
-/// Rewrite inside a term: `rewrite!(term, [R, R], eq)` is `rewrite_at`.
 
 /// The same, with the equation read the other way: `sym` at the leaf.
 
@@ -466,13 +458,6 @@ impl Tactic for Split {
     }
 }
 
-/// The implication introduction: a goal `p -> q` becomes `q` with `p` assumed.
-///
-/// The assumption is a theorem, not a proposition: `assume` builds it and the
-/// hypothesis carries it, so the layer can tell a premise it was handed from a
-/// claim somebody made. `imp_intro` refuses a body that does not carry it, which is
-/// why `exact` exists next to this one: without something that uses the assumption,
-
 /// The hypothesis itself: a goal whose target is a proposition already in scope
 /// closes with the theorem that put it there.
 ///
@@ -502,24 +487,6 @@ impl Tactic for Exact {
         Ok(None)
     }
 }
-
-/// The hypothesis itself, matched up to conversion.
-///
-/// `Exact` compares by equality; this one asks the environment whether the two
-/// propositions are the same after normalisation, which is the only way a hypothesis
-/// stated one way can close a goal stated another. It carries the environment because
-/// conversion is a fact about a module's definitions and nothing else in the goal
-/// knows them.
-///
-/// The cost is the reason it is a separate entry: normalising can do work the equality
-/// check does not, so the layer measures what it buys and what it costs rather than
-
-/// The commutativity of a sum, as a step: `x + y = y + x` closes on the spot.
-///
-/// The first entry that proves an equation whose two sides are different terms, and
-/// it is the smallest such step: the two sides are the same two atoms in the other
-/// order. Anything more - a sum of three atoms in a different order, a product
-/// distributed over a sum - is normalisation, and normalisation is a proof-producing
 
 /// The existential, closed with a witness the goal already carries.
 ///
@@ -658,33 +625,6 @@ fn fresh_hole(goal: &Goal) -> Option<String> {
     }
     None
 }
-
-/// `false`, from a hypothesis that cannot hold.
-///
-/// The goal `false` is closed by refuting a hypothesis in scope: an equation between two
-/// different numerals by `lit_ne`, or a successor equated with zero by `succ_ne_zero`, and
-/// both are looked for inside a conjunction as well, because the library states several of
-/// these as `and (zeq ...) (zeq ...)`.
-///
-/// It is deliberately narrow. Ten of the fourteen `false` goals in the library have a
-/// symbolic hypothesis - `a + S(k) = a`, `S(x) + j = x` - and refuting those needs the
-/// arithmetic the layer does not have, not a longer search. A `false` entry that guessed at
-
-/// Induction on the first binder: `forall n. p` becomes `p` at zero and `p` at the
-/// successor, with `p` itself assumed in the step.
-///
-/// The rule is `recorder::induction(var, p, base, step)`, and it requires the step to
-/// assume `p`: a step that does not need its hypothesis is refused, because the kernel
-/// discharges `p` from the conclusion and a step without it would be proving something
-/// else. The way through, which `prove::prove_by_induction` uses and this entry copies, is
-/// to pair the hypothesis with the goal by `and_intro` and take the goal back out with
-/// `and_elim_right`: the hypothesis is still there when the rule looks.
-///
-/// **It is not in `goal_tactics()`.** It works and it cannot be listed yet: a tactic that
-/// splits a goal into two doubles the search tree at every binder, and the engine has no
-/// budget. Measured on 15 December 2026, same harness: without this entry the library
-/// measurement takes 13.6 seconds and proves 46; with it first in the list the measurement
-/// does not finish in 110 seconds, twice. The entry ships unwired, with the number that
 
 /// The left disjunct: a goal `p or q` becomes the goal `p`.
 ///
