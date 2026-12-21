@@ -84,7 +84,10 @@ const LIST: &str = "gates/laws/casts.txt";
 /// `const fn` that the row above names, and a `revision` byte gained its guard:
 /// the four casts that appeared say why they are safe and the two that went
 /// left with their code, so the pin comes down to the rows: 1470.
-const LEGACY_PIN: usize = 1466;
+// 1466 -> 254 on 21 December: the pin counted Sigha's tree, and the application's
+// crates - which carried 1212 of those rows - were not copied here. The number is
+// this tree's, and it only goes down.
+const LEGACY_PIN: usize = 254;
 
 const USAGE: &str = "usage: cargo xtask casts [--check] [--write [--lower-pin]] [--log FILE]";
 
@@ -224,23 +227,20 @@ fn capture_with_program(program: &str) -> Result<String, i32> {
         );
     }
     let out = std::process::Command::new(program)
-        .args([
-            "clippy",
-            "--offline",
-            "--workspace",
-            "--all-targets",
+        .args({
+            let mut a = vec!["clippy", "--offline", "--workspace", "--all-targets"];
             // The harness binaries are behind a feature that `cargo test` does not
             // turn on, so a plain `--all-targets` pass no longer compiles them and
             // a cast inside one would drop out of the list instead of being checked.
-            "--features",
-            "harness/checks",
-            "--message-format=json",
-            "--",
-            "--cap-lints",
-            "warn",
-            "-W",
-            "clippy::cast_possible_truncation",
-        ])
+            // The package is the application's and is not copied here, so the flag
+            // is asked for only when the package is in the workspace.
+            if std::path::Path::new("crates/harness").exists() {
+                a.extend(["--features", "harness/checks"]);
+            }
+            a.extend(["--message-format=json", "--", "--cap-lints", "warn", "-W",
+                      "clippy::cast_possible_truncation"]);
+            a
+        })
         .current_dir(&root)
         .env("CARGO_TARGET_DIR", &own)
         .output();

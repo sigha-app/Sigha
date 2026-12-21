@@ -26,7 +26,7 @@ pub struct ImageU8 {
 pub fn load_ppm(path: &str) -> Result<ImageU8, String> {
     let raw = std::fs::read(path).map_err(|e| format!("read {path}: {e}"))?;
     let mut i = 0usize;
-    let mut field = |raw: &[u8], i: &mut usize| -> Result<Vec<u8>, String> {
+    let field = |raw: &[u8], i: &mut usize| -> Result<Vec<u8>, String> {
         // skip whitespace and comments
         loop {
             while *i < raw.len() && (raw[*i] as char).is_ascii_whitespace() {

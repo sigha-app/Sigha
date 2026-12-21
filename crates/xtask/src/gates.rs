@@ -390,21 +390,25 @@ fn warning_measurement(packages: usize) -> Result<(), String> {
 /// own under the temporary directory, named by this process, and prints it, so
 /// the number in the output names where it came from.
 fn warning_step() -> i32 {
-    let dir = std::env::temp_dir().join(format!("sigha-warnings-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("rutrix-warnings-{}", std::process::id()));
     let _cleanup = Cleanup(dir.clone());
     println!("xtask warnings: measuring in {}", dir.display());
     let out = match std::process::Command::new("cargo")
         // `--features harness/checks` because the harness binaries are behind a
         // feature `cargo test` does not turn on, and a warning inside one is a
         // warning this count would stop seeing.
-        .args([
-            "check",
-            "--offline",
-            "--all-targets",
-            "--features",
-            "harness/checks",
-            "--message-format=json",
-        ])
+        .args({
+            let mut a = vec!["check", "--offline", "--all-targets"];
+            // The harness is the application's own crate and is not copied here;
+            // asking for a feature of a package this workspace does not have makes
+            // cargo refuse the whole check, which reads as "cargo check failed"
+            // rather than "there is no harness".
+            if std::path::Path::new("crates/harness").exists() {
+                a.extend(["--features", "harness/checks"]);
+            }
+            a.push("--message-format=json");
+            a
+        })
         .env("CARGO_TARGET_DIR", &dir)
         .output()
     {
