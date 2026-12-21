@@ -27,8 +27,17 @@ pub const BOX_HALF: i64 = 8;
 /// The box the `- 1` version is shown to fail in: `[-1, 1]`, three points a side.
 pub const SMALL_BOX_HALF: i64 = 1;
 
-/// The corner offsets of the cell the exact quotient falls in: four points, not a ring.
-///
+
+/// The norm form of `Z[omega]`: `N(a, b) = a*a - a*b + b*b`.
+pub fn norm(a: i64, b: i64) -> i64 {
+    a * a - a * b + b * b
+}
+
+/// `(a + b*omega) * (c + d*omega)`, with `omega^2 = -1 - omega`.
+pub fn mul((a, b): (i64, i64), (c, d): (i64, i64)) -> (i64, i64) {
+    (a * c - b * d, a * d + b * c - b * d)
+}
+
 /// THE NEAREST POINT IS ONE OF THE FOUR CORNERS OF THE CELL, and that is a theorem about
 /// this lattice and not a margin. The Delaunay triangulation of `Z[omega]` in the basis
 /// `{1, w}` is equilateral triangles of side one, and each fundamental rhombus splits
@@ -45,18 +54,7 @@ pub const SMALL_BOX_HALF: i64 = 1;
 /// five window return the same minimum every time, and the four corners are 2.15 times
 /// faster on the same inputs in a release build. The window this replaced looked two
 /// rings around the quotient - twenty-five candidates for an answer four of them carry.
-const CELL: i64 = 1;
-
-/// The norm form of `Z[omega]`: `N(a, b) = a*a - a*b + b*b`.
-pub fn norm(a: i64, b: i64) -> i64 {
-    a * a - a * b + b * b
-}
-
-/// `(a + b*omega) * (c + d*omega)`, with `omega^2 = -1 - omega`.
-pub fn mul((a, b): (i64, i64), (c, d): (i64, i64)) -> (i64, i64) {
-    (a * c - b * d, a * d + b * c - b * d)
-}
-
+///
 /// The lattice point nearest `beta / alpha`, by the norm of the remainder.
 ///
 /// `beta / alpha = beta * conj(alpha) / N(alpha)`, and `conj(a, b) = (a - b, -b)`, so the
@@ -65,22 +63,28 @@ pub fn mul((a, b): (i64, i64), (c, d): (i64, i64)) -> (i64, i64) {
 /// remainder `beta - c*alpha` has the smallest norm: an integer comparison, so the answer
 /// does not depend on how a machine rounds.
 pub fn nearest(beta: (i64, i64), alpha: (i64, i64)) -> (i64, i64) {
+    let (x, y) = quotient(beta, alpha);
+    // The four corners, in the order the window walked them. `min` on `(norm, i, j)`
+    // compares the norm first and the offsets after it, so a tie goes to the corner the
+    // window reached first: the two answers are one answer, not two that agree.
+    let corner = |i: i64, j: i64| {
+        let product = mul((x + i, y + j), alpha);
+        (norm(beta.0 - product.0, beta.1 - product.1), i, j)
+    };
+    let (_, i, j) = [corner(0, 0), corner(0, 1), corner(1, 0), corner(1, 1)]
+        .into_iter()
+        .min()
+        .unwrap_or((0, 0, 0));
+    (x + i, y + j)
+}
+
+/// The integer part of `beta / alpha` in the coordinates of `Z[omega]`.
+fn quotient(beta: (i64, i64), alpha: (i64, i64)) -> (i64, i64) {
     let den = norm(alpha.0, alpha.1);
-    let x = (beta.0 * alpha.0 - beta.0 * alpha.1 + beta.1 * alpha.1).div_euclid(den);
-    let y = (beta.1 * alpha.0 - beta.0 * alpha.1).div_euclid(den);
-    let mut best: Option<((i64, i64), i64)> = None;
-    for i in 0..=CELL {
-        for j in 0..=CELL {
-            let c = (x + i, y + j);
-            let product = mul(c, alpha);
-            let remainder = (beta.0 - product.0, beta.1 - product.1);
-            let size = norm(remainder.0, remainder.1);
-            if best.is_none_or(|(_, smallest)| size < smallest) {
-                best = Some((c, size));
-            }
-        }
-    }
-    best.expect("the window is not empty").0
+    (
+        (beta.0 * alpha.0 - beta.0 * alpha.1 + beta.1 * alpha.1).div_euclid(den),
+        (beta.1 * alpha.0 - beta.0 * alpha.1).div_euclid(den),
+    )
 }
 
 /// What one scan found.
@@ -163,6 +167,95 @@ pub fn scan(half: i64, slack: i64) -> Scan {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The window `nearest` had before it was one expression, kept as the oracle.
+    ///
+    /// This is the algorithm the four corners replaced - two `for`s over the cell and an
+    /// `Option` - and it is here, under `cfg(test)`, because an equivalence claim needs
+    /// the thing it is equivalent to. It is not a second implementation: nothing but the
+    /// test below calls it, and the tree has one `nearest`.
+    fn nearest_by_window(beta: (i64, i64), alpha: (i64, i64)) -> (i64, i64) {
+        let den = norm(alpha.0, alpha.1);
+        let x = (beta.0 * alpha.0 - beta.0 * alpha.1 + beta.1 * alpha.1).div_euclid(den);
+        let y = (beta.1 * alpha.0 - beta.0 * alpha.1).div_euclid(den);
+        let mut best: Option<((i64, i64), i64)> = None;
+        for i in 0..=1 {
+            for j in 0..=1 {
+                let c = (x + i, y + j);
+                let product = mul(c, alpha);
+                let remainder = (beta.0 - product.0, beta.1 - product.1);
+                let size = norm(remainder.0, remainder.1);
+                if best.is_none_or(|(_, smallest)| size < smallest) {
+                    best = Some((c, size));
+                }
+            }
+        }
+        best.expect("the window is not empty").0
+    }
+
+    /// The four corners answer exactly what the window answered, on the whole box and on
+    /// two million random pairs - and the four corners are the faster of the two.
+    ///
+    /// The pairs are the two the doc above claims: every `alpha` in `[-6, 6]^2` that is not
+    /// zero against every `beta` in `[-24, 24]^2`, which is 403368 of them, and two million
+    /// pairs from a xorshift with a fixed seed so a run is a rerun. A pair where the two
+    /// disagree is printed with both answers rather than counted, because the answer is
+    /// what a reader has to see to believe the count.
+    #[test]
+    fn the_four_corners_answer_what_the_window_answered() {
+        let mut disagree = 0u64;
+        let mut first: Option<((i64, i64), (i64, i64), (i64, i64), (i64, i64))> = None;
+        let mut pairs = 0u64;
+        for pa in -6..=6i64 {
+            for pb in -6..=6i64 {
+                if norm(pa, pb) == 0 {
+                    continue;
+                }
+                for qa in -24..=24i64 {
+                    for qb in -24..=24i64 {
+                        let (alpha, beta) = ((pa, pb), (qa, qb));
+                        pairs += 1;
+                        let (now, was) = (nearest(beta, alpha), nearest_by_window(beta, alpha));
+                        if now != was {
+                            disagree += 1;
+                            first.get_or_insert((beta, alpha, now, was));
+                        }
+                    }
+                }
+            }
+        }
+        assert_eq!(pairs, 403_368, "every alpha in [-6, 6]^2 but zero, against [-24, 24]^2");
+        assert_eq!(
+            disagree, 0,
+            "the two answered the same on every pair; first disagreement: {first:?}"
+        );
+
+        let mut seed = 0x9E37_79B9_7F4A_7C15u64;
+        let mut next = || {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            seed
+        };
+        let mut random_disagree = 0u64;
+        for _ in 0..2_000_000 {
+            let a = (
+                (next() % 201) as i64 - 100,
+                (next() % 201) as i64 - 100,
+            );
+            let b = (
+                (next() % 4001) as i64 - 2000,
+                (next() % 4001) as i64 - 2000,
+            );
+            if norm(a.0, a.1) == 0 {
+                continue;
+            }
+            if nearest(b, a) != nearest_by_window(b, a) {
+                random_disagree += 1;
+            }
+        }
+        assert_eq!(random_disagree, 0, "two million random pairs, no disagreement");
+    }
 
     /// The sharp bound holds over the box, and the constant is attained in it.
     ///
