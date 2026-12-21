@@ -75,20 +75,12 @@ pub const ANDROID_NS: &str = "http://schemas.android.com/apk/res/android";
 /// has no idea what wrote it. They are named here so no call site carries a
 /// bare hex number that nobody can check.
 pub mod attr {
-    pub const THEME: u32 = 0x0101_0000;
     pub const LABEL: u32 = 0x0101_0001;
-    pub const ICON: u32 = 0x0101_0002;
     pub const NAME: u32 = 0x0101_0003;
-    pub const PERMISSION: u32 = 0x0101_0006;
     pub const HAS_CODE: u32 = 0x0101_000c;
-    pub const ENABLED: u32 = 0x0101_000e;
-    pub const DEBUGGABLE: u32 = 0x0101_000f;
     pub const EXPORTED: u32 = 0x0101_0010;
-    pub const SCREEN_ORIENTATION: u32 = 0x0101_001e;
     pub const CONFIG_CHANGES: u32 = 0x0101_001f;
-    pub const DESCRIPTION: u32 = 0x0101_0020;
     pub const VALUE: u32 = 0x0101_0024;
-    pub const RESOURCE: u32 = 0x0101_0025;
     pub const MIN_SDK_VERSION: u32 = 0x0101_020c;
     pub const VERSION_CODE: u32 = 0x0101_021b;
     pub const VERSION_NAME: u32 = 0x0101_021c;

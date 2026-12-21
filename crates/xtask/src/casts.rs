@@ -87,7 +87,7 @@ const LIST: &str = "gates/laws/casts.txt";
 // 1466 -> 254 on 21 December: the pin counted Rutrix's tree, and the application's
 // crates - which carried 1212 of those rows - were not copied here. The number is
 // this tree's, and it only goes down.
-const LEGACY_PIN: usize = 254;
+const LEGACY_PIN: usize = 250;
 
 const USAGE: &str = "usage: cargo xtask casts [--check] [--write [--lower-pin]] [--log FILE]";
 

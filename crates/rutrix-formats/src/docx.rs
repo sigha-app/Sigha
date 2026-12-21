@@ -10,21 +10,6 @@ pub struct DocxText {
     pub endnotes: Vec<String>,
 }
 
-impl DocxText {
-    
-    pub fn to_text(&self) -> String {
-        let mut s = self.body.clone();
-        for (label, notes) in [("Footnotes", &self.footnotes), ("Endnotes", &self.endnotes)] {
-            if !notes.is_empty() {
-                s.push_str(&format!("\n\n{label}\n"));
-                for (i, n) in notes.iter().enumerate() {
-                    s.push_str(&format!("{}. {}\n", i + 1, n));
-                }
-            }
-        }
-        s.trim_end().to_string()
-    }
-}
 
 pub fn extract(pkg: &mut Package<'_>) -> Result<DocxText, opc::Error> {
     let main = match pkg.main_part()? {

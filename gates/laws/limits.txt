@@ -10,8 +10,6 @@ crates/burhan/src/kernel.rs|checked|slot.0 = slot.0.checked_add(c)?;	none: unrec
 crates/burhan/src/kernel.rs|cmp|Term::Lit(v) if v >= left as u128 && v > 0 => {	none: a pattern four successors deep read against a numeral - the numeral has to be at least that deep or the clause does not apply, and the comparison is what decides it before the subtraction
 crates/burhan/src/source.rs|cmp|if c.depth >= MAX_TERM_DEPTH {	none: the parser's own recursion against the 2 MiB stack a test thread gets - 126 nested terms die and 125 parse, measured on three shapes, and the bound is set at 100
 crates/rutrix-base/src/buf.rs|checked|.checked_add(n)	none: unrecorded
-crates/rutrix-base/src/color.rs|cmp|if c <= 0.003_130_8 { c * 12.92 } else { 1.055 * c.powf(1.0 / 2.4) - 0.055 }	none: outside the kernel - the kernel has no f32 or f64, so a comparison on one is not a proposition it can state
-crates/rutrix-base/src/color.rs|cmp|if c <= 0.04045 { c / 12.92 } else { ((c + 0.055) / 1.055).powf(2.4) }	none: outside the kernel - the kernel has no f32 or f64, so a comparison on one is not a proposition it can state
 crates/rutrix-compress/src/deflate/crc.rs|cmp|while i < 256 {	none: unrecorded
 crates/rutrix-compress/src/deflate/enc.rs|cmp|if (MIN_MATCH..MAX_MATCH).contains(&len) && i + 1 < input.len() {	none: unrecorded
 crates/rutrix-compress/src/deflate/enc.rs|cmp|if best_len < MIN_MATCH { (0, 0) } else { (best_len, best_dist) }	none: unrecorded
@@ -45,16 +43,7 @@ crates/rutrix-base/src/pixel.rs|checked|.checked_mul(self.stride)	none: unrecord
 crates/rutrix-base/src/pixel.rs|checked|.checked_mul(self.width as usize)	none: unrecorded
 crates/rutrix-base/src/pixel.rs|checked|let bottom = y.checked_add(height)?;	none: unrecorded
 crates/rutrix-base/src/pixel.rs|checked|let right = x.checked_add(width)?;	none: unrecorded
-crates/rutrix-base/src/pixel.rs|cmp|if n > MAX_PIXELS {	none: unrecorded
-crates/rutrix-base/src/pixels.rs|checked|* u64::from(h).saturating_mul(mid).checked_div(1 << 32).unwrap_or(0)	none: unrecorded
-crates/rutrix-base/src/pixels.rs|checked|let fits = u64::from(w).saturating_mul(mid).checked_div(1 << 32).unwrap_or(0)	none: unrecorded
-crates/rutrix-base/src/pixels.rs|checked|let tall = h.checked_add(15)? / 16;	none: unrecorded
-crates/rutrix-base/src/pixels.rs|checked|let wide = w.checked_add(15)? / 16;	none: unrecorded
 crates/rutrix-base/src/pixels.rs|checked|u64::from(w).checked_mul(u64::from(h))?.checked_mul(3)	none: unrecorded
-crates/rutrix-base/src/pixels.rs|checked|u64::from(w).checked_mul(u64::from(h))?.checked_mul(4)	none: unrecorded
-crates/rutrix-base/src/pixels.rs|checked|u64::from(w).checked_mul(u64::from(h))?.checked_mul(per_pixel)	none: unrecorded
-crates/rutrix-base/src/pixels.rs|checked|wide.checked_mul(tall)?.checked_mul(384)	none: unrecorded
-crates/rutrix-base/src/pixels.rs|cmp|if n > MAX_PIXELS {	none: unrecorded
 crates/rutrix-base/src/pixels.rs|cmp|matches!(bytes, Some(n) if n <= MAX_RENDER_BYTES)	none: unrecorded
 crates/rutrix-formats/src/axml.rs|cmp|if chars > MAX_STRING || text.len() > MAX_STRING {	witness: a string of MAX_STRING characters and bytes is written and one more is refused, which is the last length the two-byte prefix states
 crates/rutrix-formats/src/axml.rs|cmp|if node.attrs.len() > MAX_ATTRIBUTES {	witness: an element with MAX_ATTRIBUTES attributes is written and one more is refused, which is the last count the u16 field holds

@@ -56,23 +56,3 @@ pub fn read_part(path: &str, name: &str) -> Result<Option<String>, String> {
     Zip::open(path)?.read_part("docx", name)
 }
 
-/// The names in the archive, or `None` when the file is not an archive this
-/// reader can open.
-///
-/// An archive past a ceiling is not one that could not be read: its names are
-/// there, and answering `None` says "not a zip, look at the bytes instead". The
-/// refusal is a `String` like every other error in this module, but it is only
-/// produced for the ceilings, so a caller can tell the two apart by asking for
-/// it at all.
-pub fn zip_names(path: &str, max: usize) -> Result<Option<Vec<String>>, String> {
-    let Ok(bytes) = load(path) else {
-        return Ok(None);
-    };
-    match Archive::open_owned(bytes, LIMITS) {
-        Ok(archive) => Ok(Some(
-            archive.entries().iter().filter(|e| !e.is_dir()).map(|e| e.name.clone()).take(max).collect(),
-        )),
-        Err(e) if e.is_limit() => Err(format!("{path}: {e}")),
-        Err(_) => Ok(None),
-    }
-}

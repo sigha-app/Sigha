@@ -68,12 +68,6 @@ pub struct Sheet {
     pub direction: Direction,
 }
 
-impl Sheet {
-    
-    pub fn text_rows(&self) -> Vec<Vec<String>> {
-        self.rows.iter().map(|r| r.iter().map(|c| c.text.clone()).collect()).collect()
-    }
-}
 
 #[derive(Clone, Debug, Default)]
 pub struct Workbook {

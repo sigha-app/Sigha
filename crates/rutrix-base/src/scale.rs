@@ -161,22 +161,6 @@ impl Scale {
         }
     }
 
-    /// The same scale moved to `ratio`, carrying the generation forward.
-    ///
-    /// The generation stays put when the ratio does not move, so a caller that
-    /// re-reads the display every frame does not throw its caches away every
-    /// frame. `None` for a ratio [`Scale::new`] refuses, and the caller keeps the
-    /// scale it had.
-    pub fn with_ratio(self, ratio: f32) -> Option<Scale> {
-        if !(ratio.is_finite() && ratio > 0.0) {
-            return None;
-        }
-        if ratio == self.ratio {
-            return Some(self);
-        }
-        Some(Scale { ratio, generation: self.generation.wrapping_add(1) })
-    }
-
     /// Device pixels per point.
     pub fn ratio(self) -> f32 {
         self.ratio
@@ -199,18 +183,5 @@ impl Scale {
     /// `points` in whole device pixels, rounded to the nearest one.
     pub fn whole(self, points: f32) -> i32 {
         self.px(points).round() as i32
-    }
-
-    /// A box given in points, as whole device pixels, snapped by its edges.
-    ///
-    /// The two edges are rounded and the size comes from them, not the other way
-    /// round: rounding a position and a width separately leaves a one pixel gap
-    /// or a one pixel overlap wherever two boxes meet.
-    pub fn whole_box(self, x: f32, y: f32, w: f32, h: f32) -> [i32; 4] {
-        let x0 = self.whole(x);
-        let y0 = self.whole(y);
-        let x1 = self.whole(x + w);
-        let y1 = self.whole(y + h);
-        [x0, y0, x1 - x0, y1 - y0]
     }
 }
