@@ -179,3 +179,56 @@ baseline is a decision nobody has made; `too_many_arguments` on a kernel is ofte
 deliberate.
 
 Measured on `946061e`.
+
+## What is not a statement on ℕ: the rope rotation
+
+The rotation RoPE applies to a pair is `(a, b) -> (a*c - b*s, a*s + b*c)`, and the
+algebraic fact under it - that two rotations compose to the rotation by the doubled
+angle - is true, and it is not a fact about the naturals as they are usually written.
+
+THE SIGNED FORM IS CHEAPER AND IS NOT TAKEN. Measured with `burhan-script` on
+`465bf83`, with the surface's `-` read as a sign, which is what the kernel's polynomial
+checker does with it: the first component
+`((a*c - b*s)*c - (a*s + b*c)*s) = a*(c*c - s*s) - b*(2*c*s)` closes in **5 kernel steps
+and 4 aux vars**, the second in **5 and 4**, and the norm
+`(a*c - b*s)*(a*c - b*s) + (a*s + b*c)*(a*s + b*c) = (a*a + b*b)*(c*c + s*s)` in **5 and
+4**. With the unit hypothesis `c*c + s*s = 1` the norm comes back as `a*a + b*b`; that form
+is stated here and not measured, because the search does not close it from the goal alone.
+Those are identities on ℤ, and this tree's definitions are polynomial terms with no negatives.
+
+WRITTEN WITH `Sub`, the truncated subtraction on the naturals, THE SAME STATEMENT IS
+REFUSED AND IS FALSE. Refused: `Sub(Sub(a*c, b*s)*c, Sub(a*s, b*c)*s) =
+Sub(a*Sub(c*c, s*s), b*(2*c*s))` is "the two sides are not one polynomial", because
+`sub` is a function and not a sign. False: at `c = 1, s = 1, a = 1, b = 1` the first
+rotation is total - `1*1 = 1*1 + p` gives `p = 0` and `1*1 + 1*1 = q` gives `q = 2` -
+and the second asks for `0*1 = 2*1 + r`, which is `0 = 2 + r`, and no natural satisfies
+it. The kernel refuses `forall r. 0 = 2 + r` and prints both sides: `Left: 0. Right: 2 +
+1*(var r)`. The reason is one line: the relation `Rot(c, s, a, b, p, q) := a*c = b*s + p
+/\ a*s + b*c = q` exists on the naturals only when `a*c >= b*s`, and the composition of
+two total rotations need not be total, because the doubled angle's cosine can be
+negative. So there is no `Rot` row: a definition with no statement is a name with no
+consumer, which is the same reason the `Dot` row was written, measured and withdrawn on
+21 December.
+
+THE ROTATION ITSELF IS AN ENTRY, AND NOT IN THE SIGNED FORM. A number is a pair `(p, q)`
+meaning `p - q`, so a difference is a pair and never truncates, and the four coordinates
+of the composition are `rope_composition_{real,imag}_{first,second}` at 9 kernel steps
+and 8 aux vars each. What stopped the relation is what the pair encoding answers: at
+`c = 1, s = 1, a = 1, b = 1` the second rotation asks for `0 = 2 + r`, and the pair form
+writes the answer as a pair. A reader who finds the four entries and wonders why the
+relation is missing has the counterexample above.
+
+THE TWO SIDES OF EACH ENTRY ARE DIFFERENT TEXTS, and that is a check and not a style.
+An entry whose two sides print the same string is `P = P`, `identity` closes it, and the
+step count is the same as a real identity's - four rows of exactly that shape were
+written on 21 December and rejected by the gate. So each entry keeps the composition's
+nesting on the left and the multiplied-out doubled angle on the right.
+
+THE EISENSTEIN ENCODING WAS MEASURED AND IS DEARER. An element `a + b*w` has two
+coordinates and they are signed, so on the naturals it takes four, and the same identity
+then carries 16 variables instead of 8, at 17 kernel steps and 16 aux vars per
+coordinate against 9 and 8. It is dearer because `w*w = -1 - w` multiplies each product
+out into more monomials, 46 terms a side against 10, and the two extra coordinates are
+where that shows up. The norm `a*a - a*b + b*b` is not a third coordinate: it is a
+function of the other two, so carrying it adds a hypothesis to every statement and no
+information.
