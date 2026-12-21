@@ -252,3 +252,59 @@ impl Attention {
         t.add_bias(z, b)
     }
 }
+
+impl Attention {
+    /// The same forward as [`Attention::forward`], with the leaves already made: `at`
+    /// is the index of this block's first attention leaf inside `params`, and the
+    /// eight it spends are `wq.w, wq.b, wk.w, wk.b, wv.w, wv.b, wo.w, wo.b`.
+    pub fn forward_with(&self, t: &mut Tape, x: V, params: &[V], at: usize, nodes: &mut Vec<(V, V)>) -> V {
+        let project = |t: &mut Tape, params: &[V], at: usize, nodes: &mut Vec<(V, V)>| {
+            let (w, b) = (params[at], params[at + 1]);
+            nodes.push((w, b));
+            let z = t.matmul(x, w);
+            t.add_bias(z, b)
+        };
+        let q = project(t, params, at, nodes);
+        let k = project(t, params, at + 2, nodes);
+        let v = project(t, params, at + 4, nodes);
+        let hd = self.d / self.heads;
+        let scale = 1.0 / (hd as f32).sqrt();
+        let mut heads: Vec<V> = Vec::with_capacity(self.heads);
+        for head in 0..self.heads {
+            let base = head * hd;
+            let qh = t.slice_cols(q, base, hd);
+            let kh = t.slice_cols(k, base, hd);
+            let vh = t.slice_cols(v, base, hd);
+            let scores = t.matmul_tb(qh, kh);
+            let scores = t.scale(scores, scale);
+            let weights = t.causal_softmax(scores);
+            heads.push(t.matmul(weights, vh));
+        }
+        let joined = t.concat_cols(&heads);
+        // The output projection sees the joined heads, not `x`, so it is written here
+        // rather than through the closure above.
+        let (w, b) = (params[at + 6], params[at + 7]);
+        nodes.push((w, b));
+        let z = t.matmul(joined, w);
+        t.add_bias(z, b)
+    }
+}
+
+impl Mlp {
+    /// [`Mlp::forward`] with the leaves already made, starting at `params[at]`.
+    pub fn forward_with(&self, t: &mut Tape, x: V, params: &[V], at: usize, nodes: &mut Vec<(V, V)>) -> V {
+        let mut h = x;
+        let mut cursor = at;
+        for (i, _) in self.layers.iter().enumerate() {
+            let (w, b) = (params[cursor], params[cursor + 1]);
+            cursor += 2;
+            nodes.push((w, b));
+            let z = t.matmul(h, w);
+            h = t.add_bias(z, b);
+            if i + 1 < self.layers.len() {
+                h = t.relu(h);
+            }
+        }
+        h
+    }
+}
