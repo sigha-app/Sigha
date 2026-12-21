@@ -64,18 +64,44 @@ pub fn mul((a, b): (i64, i64), (c, d): (i64, i64)) -> (i64, i64) {
 /// does not depend on how a machine rounds.
 pub fn nearest(beta: (i64, i64), alpha: (i64, i64)) -> (i64, i64) {
     let (x, y) = quotient(beta, alpha);
-    // The four corners, in the order the window walked them. `min` on `(norm, i, j)`
-    // compares the norm first and the offsets after it, so a tie goes to the corner the
-    // window reached first: the two answers are one answer, not two that agree.
-    let corner = |i: i64, j: i64| {
-        let product = mul((x + i, y + j), alpha);
-        (norm(beta.0 - product.0, beta.1 - product.1), i, j)
-    };
-    let (_, i, j) = [corner(0, 0), corner(0, 1), corner(1, 0), corner(1, 1)]
-        .into_iter()
-        .min()
-        .unwrap_or((0, 0, 0));
+    // THE FOUR CORNERS ARE ONE PRODUCT AND THREE SUBTRACTIONS. The corner `(x, y)` is
+    // multiplied by `alpha` once; the corner `(x, y+1)` is that product plus
+    // `alpha*w`, the corner `(x+1, y)` is it plus `alpha`, and the corner `(x+1, y+1)`
+    // is both. The search used to multiply each corner by `alpha` - four products
+    // where one is needed - and the difference is the turn below.
+    //
+    // The order is the window's, and it is kept because a tie is a tie: `min` on
+    // `(norm, i, j)` compares the norm first and the offsets after it, so an equal
+    // norm goes to the corner the window reached first. The two answers are one
+    // answer, not two that agree.
+    let (a1, a2) = alpha;
+    let (t1, t2) = turn(alpha);
+    let base = mul((x, y), alpha);
+    let r0 = (beta.0 - base.0, beta.1 - base.1);
+    let r1 = (r0.0 - t1, r0.1 - t2);
+    let r2 = (r0.0 - a1, r0.1 - a2);
+    let r3 = (r2.0 - t1, r2.1 - t2);
+    let (_, i, j) = [
+        (norm(r0.0, r0.1), 0, 0),
+        (norm(r1.0, r1.1), 0, 1),
+        (norm(r2.0, r2.1), 1, 0),
+        (norm(r3.0, r3.1), 1, 1),
+    ]
+    .into_iter()
+    .min()
+    .unwrap_or((0, 0, 0));
     (x + i, y + j)
+}
+
+/// `alpha` turned by `omega`: `(a + b*w)*w = -b + (a - b)*w`.
+///
+/// A turn is a negation and a subtraction and no multiplication at all, and it is
+/// written out because a multiplication by `w` is not one the compiler can see: `w` is
+/// the point `(0, 1)` and the product `mul(alpha, (0, 1))` is four multiplications by
+/// zero and one, which the optimiser folds only when it knows the constant. Spelled
+/// here, the corner search spends one product and three subtractions.
+fn turn((a, b): (i64, i64)) -> (i64, i64) {
+    (-b, a - b)
 }
 
 /// The integer part of `beta / alpha` in the coordinates of `Z[omega]`.
@@ -349,6 +375,21 @@ mod tests {
                         assert_eq!(wider, size, "a wider window found a nearer point at {alpha:?} {beta:?}");
                     }
                 }
+            }
+        }
+    }
+
+    /// A turn is the multiplication by `w`, on the whole small box.
+    ///
+    /// `turn` is written as a negation and a subtraction because that is what the
+    /// product with `w` is; this is the statement that the two agree, so the identity
+    /// in the comment is a measurement and not a claim. `w` is the point `(0, 1)`.
+    #[test]
+    fn the_turn_is_the_multiplication_by_omega() {
+        let w = (0, 1);
+        for a in -SMALL_BOX_HALF..=SMALL_BOX_HALF {
+            for b in -SMALL_BOX_HALF..=SMALL_BOX_HALF {
+                assert_eq!(turn((a, b)), mul((a, b), w), "`{a} + {b}w` turned");
             }
         }
     }
