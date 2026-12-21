@@ -672,6 +672,12 @@ pub fn lm(args: &[String], threads: usize, out: &str) {
     // step counts come back from the checkpoint, so the curve across several runs is
     // one curve and not three restarts stitched together.
     let resume = std::env::var("RESUME").ok();
+    if resume.is_some() && attn_raw_from_env() {
+        eprintln!(
+            "error: the checkpoint does not record the attention form; ATTN=raw cannot be applied to a resumed model"
+        );
+        std::process::exit(1);
+    }
     let rope_flag = rope_from_env();
     let (mut model, mut state, mut step, mut adam) = match &resume {
         Some(path) => match lm_model::Lm::load_full(path, rope_flag) {
@@ -690,6 +696,11 @@ pub fn lm(args: &[String], threads: usize, out: &str) {
             let rope = rope_from_env();
             let mut model =
                 lm_model::Lm::with_position(&mut rng, corpus.vocab(), d, heads, ctx, blocks, rope);
+            if attn_raw_from_env() {
+                for b in model.blocks.iter_mut() {
+                    b.attn.normalize = false;
+                }
+            }
             let state: Vec<(Vec<f32>, Vec<f32>)> = model
                 .params_mut()
                 .iter()
@@ -757,6 +768,14 @@ pub fn lm(args: &[String], threads: usize, out: &str) {
         model.n_params()
     );
 
+    let save_to = std::env::var("SAVE").unwrap_or_else(|_| format!("{out}/lm.bin"));
+    if let Some(dir) = std::path::Path::new(&save_to).parent() {
+        let _ = std::fs::create_dir_all(dir);
+    }
+    // A long run is many chunks now, so the checkpoint is written as it goes and a
+    // chunk that is cut off still leaves every completed 50 steps behind it.
+    let save_every: usize =
+        std::env::var("SAVE_EVERY").ok().and_then(|v| v.parse().ok()).unwrap_or(50);
     let started = std::time::Instant::now();
     let first_step = step;
     let mut tokens = 0usize;
@@ -770,6 +789,12 @@ pub fn lm(args: &[String], threads: usize, out: &str) {
         last = model.step(&mut adam, &mut state, &x, &y, batch, threads);
         tokens += rows;
         step += 1;
+        if save_every > 0 && step % save_every == 0 && step < steps {
+            match model.save_full(&save_to, &state, step, adam.t()) {
+                Ok(()) => println!("checkpoint {save_to} at step {step}"),
+                Err(e) => eprintln!("error: cannot save {save_to}: {e}"),
+            }
+        }
         if eval_every > 0 && step % eval_every == 0 {
             let secs = started.elapsed().as_secs_f64();
             println!(
@@ -794,10 +819,6 @@ pub fn lm(args: &[String], threads: usize, out: &str) {
         let sum: f64 = alt.iter().map(|(x, y)| model.eval(x, y, batch, threads)).sum();
         println!("val on the other slice: {:.4}", sum / alt.len() as f64);
     }
-    let save_to = std::env::var("SAVE").unwrap_or_else(|_| format!("{out}/lm.bin"));
-    if let Some(dir) = std::path::Path::new(&save_to).parent() {
-        let _ = std::fs::create_dir_all(dir);
-    }
     match model.save_full(&save_to, &state, step, adam.t()) {
         Ok(()) => println!("saved {save_to}"),
         Err(e) => eprintln!("error: cannot save {save_to}: {e}"),
@@ -815,6 +836,16 @@ fn rope_from_env() -> bool {
     std::env::var("POS").map(|v| v == "rope").unwrap_or(false)
 }
 
+/// Whether the run asks for the unnormalized attention experiment (`ATTN=raw`).
+///
+/// The checkpoint format does not record which form a file was written with - it has no
+/// field for it - so this flag only means anything for a model built in this process. A
+/// resumed run would silently continue with the normalized layer, and an eval would
+/// print a loss for a different model, so both refuse instead.
+fn attn_raw_from_env() -> bool {
+    std::env::var("ATTN").map(|v| v == "raw").unwrap_or(false)
+}
+
 pub fn lm_eval(args: &[String]) {
     let checkpoint = args.first().cloned().unwrap_or_else(|| "results/lm-base.bin".to_string());
     let file = args.get(1).cloned().unwrap_or_else(|| "data/corpus-big.txt".to_string());
@@ -822,6 +853,11 @@ pub fn lm_eval(args: &[String]) {
     // the count is floored at one, in the stride and in the loop together.
     let windows: usize = args.get(2).and_then(|v| v.parse().ok()).unwrap_or(32).max(1);
     let batch = env_count("BATCH", 32);
+    if attn_raw_from_env() {
+        eprintln!(
+            "note: the checkpoint does not record the attention form, so this evaluates the normalized model"
+        );
+    }
     let model = match lm_model::Lm::load_any(&checkpoint, rope_from_env()) {
         Ok(m) => m,
         Err(e) => {
@@ -886,6 +922,11 @@ pub fn lm_gen(args: &[String]) {
     let started = std::time::Instant::now();
     // A resume checkpoint carries Adam's moments as well as the weights; generation wants
     // the weights, and `load_any` picks the form from the magic word.
+    if attn_raw_from_env() {
+        eprintln!(
+            "note: the checkpoint does not record the attention form, so this generates with the normalized model"
+        );
+    }
     let model = match lm_model::Lm::load_any(&checkpoint, rope_from_env()) {
         Ok(m) => m,
         Err(e) => {
