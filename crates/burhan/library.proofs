@@ -15,6 +15,21 @@
 # proof that had been deleted. What `induction.rs` still builds is the split
 # `all n. n = 0 \/ exists j. n = S j` in `case_split`, and its statement is the
 # entry `zero_or_succ` below, re-derived from its script by `probes --check`.
+#
+# A ROW THAT SAYS NOTHING IS NOT A SYNTACTIC PROPERTY, and the counter cannot see one.
+# `covering_bambah_octahedral_bound` carried a vacuous identity for as long as it did
+# because both of its sides were the same polynomial written out in two orders: `identity`
+# closed it, the step count was 7 - the same 7 the real certificate costs - and `proved`
+# counted it. What made that row empty is that neither side was the quantity the bound is
+# about, and "which side was meant to be `4*N`" is not in this file.
+#
+# Two rows here ARE literally `X = X` after the kernel expands them, and both are meant:
+# `q_pos_eq_refl` is the reflexivity base of its family and `seq_point_refl` exists
+# because the surface could not write `s(n)` at all before it. A scan for the shape finds
+# them and stops there - it cannot tell them from the octahedral row, and it cannot tell
+# the octahedral row from `4*N` = the 48 squares. That is a limit of the question and not
+# of the tool: a row is empty when it does not say what it was written to say, and that
+# sentence is the reader's.
 
 === 01_comm_add
 state: closed steps=3 aux_vars=2
