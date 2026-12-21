@@ -482,3 +482,41 @@ fn a_checkpoint_reloads_to_the_same_loss_and_the_same_text() {
     );
     let _ = std::fs::remove_file(&path);
 }
+
+#[test]
+fn each_checkpoint_form_refuses_to_be_read_as_the_other() {
+    // Two forms live in the same files. RLM1 is the weights alone; RLM2 puts the step
+    // counts after the same header and Adam's moments after the weights. The bytes after
+    // the shape mean different things, so a loader that does not look at the magic word
+    // returns a model the file does not describe. Each one names the form it found.
+    let mut rng = Rng::new(31);
+    let (vocab, d, ctx, blocks) = (256usize, 8usize, 4usize, 1usize);
+    let model = rutrix::train::lm::Lm::new(&mut rng, vocab, d, 2, ctx, blocks);
+    let state: Vec<(Vec<f32>, Vec<f32>)> = model
+        .params()
+        .iter()
+        .map(|p| (vec![0.0; p.len()], vec![0.0; p.len()]))
+        .collect();
+
+    let plain = std::env::temp_dir().join("rutrix-rlm1-test.bin");
+    let full = std::env::temp_dir().join("rutrix-rlm2-test.bin");
+    let plain = plain.to_str().unwrap().to_string();
+    let full = full.to_str().unwrap().to_string();
+    model.save(&plain).expect("save");
+    model.save_full(&full, &state, 7, 7).expect("save_full");
+
+    let err = rutrix::train::lm::Lm::load_full(&plain)
+        .err()
+        .expect("a weights-only checkpoint was read as a resume checkpoint")
+        .to_string();
+    assert!(err.contains("RLM1"), "the message does not name the form it found: {err}");
+
+    let err = rutrix::train::lm::Lm::load(&full)
+        .err()
+        .expect("a resume checkpoint was read as a weights-only checkpoint")
+        .to_string();
+    assert!(err.contains("RLM2"), "the message does not name the form it found: {err}");
+
+    let _ = std::fs::remove_file(&plain);
+    let _ = std::fs::remove_file(&full);
+}
