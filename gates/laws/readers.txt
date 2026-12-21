@@ -7,4 +7,4 @@ crates/rutrix-formats/src/zip.rs	gap: no provenance recorded for this format's f
 crates/rutrix-text/src/cff.rs	gap: no provenance recorded for this format's fixtures	on-path: crates/rutrix-formats/src/pdf_cff.rs:3
 crates/rutrix-text/src/font.rs	gap: no provenance recorded for this format's fixtures	on-path: crates/rutrix-formats/src/pdf_text.rs:7
 crates/rutrix-text/src/font_cache.rs	gap: no provenance recorded for this format's fixtures	off-path: no caller in the tree
-crates/rutrix/src/tok.rs	gap: no provenance recorded for this format's fixtures	on-path: crates/rutrix/src/model.rs:24
+crates/rutrix/src/tok.rs	gap: no provenance recorded for this format's fixtures	on-path: crates/rutrix/src/model.rs:25
