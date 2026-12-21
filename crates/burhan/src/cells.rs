@@ -54,6 +54,63 @@ pub enum Row {
     Z,
 }
 
+
+/// One rule of the kernel: the second kind of unit a cell can be about.
+///
+/// The variants are the 32 rows of `shapes.rs`, written out rather than read from
+/// it, because a `const` cannot read a table: a rule added there and not here is a
+/// unit with no row, and this list is what makes that a compile error on the line
+/// that names it.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Rule {
+    Assume,
+    Refl,
+    Sym,
+    Trans,
+    AddCongr,
+    SubstEq,
+    AllElim,
+    AllIntro,
+    ImpIntro,
+    ImpElim,
+    OrIntroLeft,
+    OrIntroRight,
+    OrElim,
+    AndIntro,
+    AndElimLeft,
+    AndElimRight,
+    FalseElim,
+    ExistsIntro,
+    ExistsElim,
+    InductionOn,
+    NatStrongInd,
+    NatNoConfusion,
+    NatLtDec,
+    LeIntro,
+    LeElim,
+    QuotSound,
+    QuotLift,
+    QuotLiftCompute,
+    SuccCongr,
+    Divmod,
+    Neg,
+    Eval,
+}
+
+/// A unit of the language: the row of the matrix.
+///
+/// The matrix began as six operations against eleven algebraic properties, and a
+/// unit was an operation. It is every word the language has: the six operations,
+/// the 32 rules of the kernel, and - when their cells are written - the 39
+/// definitions in `defs.rs` and the 40 words a script may write. `Def` and `Word`
+/// are not here yet for the reason the rules are: a variant with no cell is a row
+/// nobody has examined, and this step writes the rules first.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Unit {
+    Operation(Row),
+    Rule(Rule),
+}
+
 /// The property a claim is about: the columns of the matrix.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Column {
@@ -68,6 +125,10 @@ pub enum Column {
     Distinct,
     Injective,
     Transport,
+    /// The unit is a word of the language, and the cell says in what state it
+    /// stands. It is the column a rule, a definition and a script word answer,
+    /// where the eleven above are properties an operation has or has not.
+    State,
 }
 
 /// What rests on a cell that is not proved: 1 is a number in the program, 2 is
@@ -118,7 +179,7 @@ pub enum Evidence {
 
 /// One cell, as [`cell!`] writes it.
 pub struct Cell {
-    pub row: Row,
+    pub unit: Unit,
     pub column: Column,
     pub state: State,
     pub evidence: &'static [Evidence],
@@ -185,6 +246,89 @@ pub const fn row(name: &'static str) -> Row {
     }
 }
 
+
+/// The rule a declaration names.
+pub const fn rule(name: &'static str) -> Rule {
+    if same(name, "assume") {
+        Rule::Assume
+    } else     if same(name, "refl") {
+        Rule::Refl
+    } else     if same(name, "sym") {
+        Rule::Sym
+    } else     if same(name, "trans") {
+        Rule::Trans
+    } else     if same(name, "add_congr") {
+        Rule::AddCongr
+    } else     if same(name, "subst_eq") {
+        Rule::SubstEq
+    } else     if same(name, "all_elim") {
+        Rule::AllElim
+    } else     if same(name, "all_intro") {
+        Rule::AllIntro
+    } else     if same(name, "imp_intro") {
+        Rule::ImpIntro
+    } else     if same(name, "imp_elim") {
+        Rule::ImpElim
+    } else     if same(name, "or_intro_left") {
+        Rule::OrIntroLeft
+    } else     if same(name, "or_intro_right") {
+        Rule::OrIntroRight
+    } else     if same(name, "or_elim") {
+        Rule::OrElim
+    } else     if same(name, "and_intro") {
+        Rule::AndIntro
+    } else     if same(name, "and_elim_left") {
+        Rule::AndElimLeft
+    } else     if same(name, "and_elim_right") {
+        Rule::AndElimRight
+    } else     if same(name, "false_elim") {
+        Rule::FalseElim
+    } else     if same(name, "exists_intro") {
+        Rule::ExistsIntro
+    } else     if same(name, "exists_elim") {
+        Rule::ExistsElim
+    } else     if same(name, "induction_on") {
+        Rule::InductionOn
+    } else     if same(name, "nat_strong_ind") {
+        Rule::NatStrongInd
+    } else     if same(name, "nat_no_confusion") {
+        Rule::NatNoConfusion
+    } else     if same(name, "nat_lt_dec") {
+        Rule::NatLtDec
+    } else     if same(name, "le_intro") {
+        Rule::LeIntro
+    } else     if same(name, "le_elim") {
+        Rule::LeElim
+    } else     if same(name, "quot_sound") {
+        Rule::QuotSound
+    } else     if same(name, "quot_lift") {
+        Rule::QuotLift
+    } else     if same(name, "quot_lift_compute") {
+        Rule::QuotLiftCompute
+    } else     if same(name, "succ_congr") {
+        Rule::SuccCongr
+    } else     if same(name, "divmod") {
+        Rule::Divmod
+    } else     if same(name, "neg") {
+        Rule::Neg
+    } else     if same(name, "eval") {
+        Rule::Eval
+    } else {
+        panic!("a cell's rule is one of the 32 in `shapes.rs`")
+    }
+}
+
+/// The unit a declaration names: an operation, or a rule.
+pub const fn unit(name: &'static str) -> Unit {
+    if same(name, "add") || same(name, "mul") || same(name, "le") || same(name, "divmod")
+        || same(name, "pow") || same(name, "z")
+    {
+        Unit::Operation(row(name))
+    } else {
+        Unit::Rule(rule(name))
+    }
+}
+
 /// The column a declaration names.
 pub const fn column(name: &'static str) -> Column {
     if same(name, "commutative") {
@@ -209,6 +353,8 @@ pub const fn column(name: &'static str) -> Column {
         Column::Injective
     } else if same(name, "transport") {
         Column::Transport
+    } else if same(name, "state") {
+        Column::State
     } else {
         panic!("a cell's column is one of the eleven in `Column`")
     }
@@ -295,7 +441,7 @@ pub const fn test(path: &'static str) -> Evidence {
 /// ```
 macro_rules! cell {
     (
-        row: $row:literal,
+        unit: $unit:literal,
         column: $column:literal,
         state: $state:literal,
         evidence: [$($piece:expr),* $(,)?],
@@ -304,7 +450,7 @@ macro_rules! cell {
         note: $note:literal $(,)?
     ) => {
         const _: $crate::cells::Cell = $crate::cells::Cell {
-            row: $crate::cells::row($row),
+            unit: $crate::cells::unit($unit),
             column: $crate::cells::column($column),
             state: $crate::cells::state($state),
             evidence: &[$($piece),*],
