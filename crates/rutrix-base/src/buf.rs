@@ -79,10 +79,6 @@ impl<'a> Reader<'a> {
         Ok(u32::from_le_bytes(a))
     }
 
-    pub fn read_bytes(&mut self, n: usize) -> Res<&'a [u8]> {
-        self.take(n)
-    }
-
     pub fn skip(&mut self, n: usize) -> Res<()> {
         self.take(n).map(|_| ())
     }
@@ -115,30 +111,6 @@ impl Writer {
 
     pub fn as_slice(&self) -> &[u8] {
         &self.buf
-    }
-
-    pub fn into_vec(self) -> Vec<u8> {
-        self.buf
-    }
-
-    pub fn push_u8(&mut self, v: u8) {
-        self.buf.push(v);
-    }
-
-    pub fn push_be_u16(&mut self, v: u16) {
-        self.buf.extend_from_slice(&v.to_be_bytes());
-    }
-
-    pub fn push_be_u32(&mut self, v: u32) {
-        self.buf.extend_from_slice(&v.to_be_bytes());
-    }
-
-    pub fn push_le_u16(&mut self, v: u16) {
-        self.buf.extend_from_slice(&v.to_le_bytes());
-    }
-
-    pub fn push_le_u32(&mut self, v: u32) {
-        self.buf.extend_from_slice(&v.to_le_bytes());
     }
 
     pub fn extend(&mut self, bytes: &[u8]) {
@@ -181,16 +153,6 @@ pub fn be32_at(d: &[u8], at: usize) -> Option<u32> {
     r.read_be_u32().ok()
 }
 
-pub fn find_subslice(haystack: &[u8], needle: &[u8]) -> Option<usize> {
-    if needle.is_empty() {
-        return Some(0);
-    }
-    if needle.len() > haystack.len() {
-        return None;
-    }
-    haystack.windows(needle.len()).position(|w| w == needle)
-}
-
 // Additions to Reader. Nothing above this line changed: every method the
 // existing callers use keeps its signature and its refusal text.
 impl<'a> Reader<'a> {
@@ -198,14 +160,6 @@ impl<'a> Reader<'a> {
         let b = self.take(N)?;
         b.try_into()
             .map_err(|_| Refusal::from(format!("reader: short {what}")))
-    }
-
-    /// Next byte without moving.
-    pub fn peek_u8(&self) -> Res<u8> {
-        self.buf
-            .get(self.pos)
-            .copied()
-            .ok_or_else(|| Refusal::from("reader past end: wanted 1 byte to peek"))
     }
 
     /// Everything not read yet, without moving.
@@ -235,16 +189,6 @@ impl<'a> Reader<'a> {
         Ok(i8::from_be_bytes(self.array::<1>("i8")?))
     }
 
-    pub fn read_u24_be(&mut self) -> Res<u32> {
-        let [a, b, c] = self.array::<3>("be_u24")?;
-        Ok(u32::from_be_bytes([0, a, b, c]))
-    }
-
-    pub fn read_u24_le(&mut self) -> Res<u32> {
-        let [a, b, c] = self.array::<3>("le_u24")?;
-        Ok(u32::from_le_bytes([a, b, c, 0]))
-    }
-
     pub fn read_be_u64(&mut self) -> Res<u64> {
         Ok(u64::from_be_bytes(self.array::<8>("be_u64")?))
     }
@@ -267,13 +211,5 @@ impl<'a> Reader<'a> {
 
     pub fn read_le_i32(&mut self) -> Res<i32> {
         Ok(i32::from_le_bytes(self.array::<4>("le_i32")?))
-    }
-
-    pub fn read_be_i64(&mut self) -> Res<i64> {
-        Ok(i64::from_be_bytes(self.array::<8>("be_i64")?))
-    }
-
-    pub fn read_le_i64(&mut self) -> Res<i64> {
-        Ok(i64::from_le_bytes(self.array::<8>("le_i64")?))
     }
 }

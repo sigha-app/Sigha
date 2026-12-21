@@ -12,13 +12,6 @@
 /// The field keyword, in the length the gate slices so a huge field instruction is not scanned.
 const KEYWORD: &str = "HYPERLINK";
 
-/// Whether Ctrl/⌘+click may hand a document's hyperlink to the system: web and email links only,
-/// so a document can't launch `file:` paths, programs or custom-scheme handlers. Exact: a leading
-/// space or a control character makes it not a link.
-pub fn is_web_or_mail_link(url: &str) -> bool {
-    ["http:", "https:", "mailto:"].iter().any(|prefix| starts_with_ignoring_case(url, prefix))
-}
-
 /// Whether a hyperlink may be written as an `href` (or Markdown destination, RTF `HYPERLINK`
 /// field, ODT `xlink:href`, LaTeX `\href`) in an exported file: a web or email link, a bookmark
 /// (`#name`) or a relative path. Scripts (`javascript:`, `vbscript:`), `data:`, `file:` and every
@@ -82,11 +75,6 @@ fn scheme(read: &str) -> Option<String> {
 /// The schemes a link may leave the document through.
 fn is_followable_scheme(scheme: &str) -> bool {
     matches!(scheme, "http" | "https" | "mailto")
-}
-
-/// Whether `url` begins with `prefix`, ASCII case aside, without slicing mid-character.
-fn starts_with_ignoring_case(url: &str, prefix: &str) -> bool {
-    url.get(..prefix.len()).is_some_and(|head| head.eq_ignore_ascii_case(prefix))
 }
 
 /// One word of a field code: its text, and whether it arrived in quotes.

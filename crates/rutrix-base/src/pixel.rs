@@ -1,4 +1,3 @@
-use crate::refusal::{Refusal, Res};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Rgb8 {
@@ -82,44 +81,8 @@ pub struct Image<P> {
 /// number is the one src/util.rs already holds a decoded image to.
 pub const MAX_PIXELS: u64 = 80_000_000;
 
-/// The pixel count of `width` by `height`, refused by name when it is past
-/// what this program holds in one image.
-fn checked_pixels(width: u32, height: u32) -> Res<usize> {
-    let n = width as u64 * height as u64;
-    if n > MAX_PIXELS {
-        return Err(Refusal::from(format!(
-            "image: {width}x{height} is {n} pixels, past the {MAX_PIXELS} this program holds in one image"
-        )));
-    }
-    usize::try_from(n).map_err(|_| {
-        Refusal::from(format!("image: {width}x{height} does not fit this host's address space"))
-    })
-}
-
 impl<P: Copy> Image<P> {
     
-    pub fn filled(width: u32, height: u32, fill: P) -> Res<Self> {
-        let len = checked_pixels(width, height)?;
-        Ok(Image {
-            width,
-            height,
-            data: vec![fill; len],
-        })
-    }
-
-    pub fn from_vec(width: u32, height: u32, data: Vec<P>) -> Res<Self> {
-        let len = checked_pixels(width, height)?;
-        if data.len() != len {
-            return Err(Refusal::from(format!(
-                "image: {} x {} wants {len} pixels, got {}",
-                width,
-                height,
-                data.len()
-            )));
-        }
-        Ok(Image { width, height, data })
-    }
-
     pub fn width(&self) -> u32 {
         self.width
     }

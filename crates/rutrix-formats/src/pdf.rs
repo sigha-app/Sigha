@@ -1634,14 +1634,6 @@ impl<'a> Pdf<'a> {
         Ok(())
     }
 
-    pub fn page_count(&self) -> Result<usize, Error> {
-        let Some(cat) = self.catalog()? else { return Ok(0) };
-        let Some(pages) = cat.get("Pages") else { return Ok(0) };
-        let pages = self.resolve(pages)?;
-        let Some(d) = pages.as_dict() else { return Ok(0) };
-        Ok(d.int("Count").unwrap_or(0).max(0) as usize)
-    }
-
     pub fn catalog(&self) -> Result<Option<Dict>, Error> {
         let Some(root) = self.trailer.get("Root") else { return Ok(None) };
         Ok(self.resolve(root)?.as_dict().cloned())
