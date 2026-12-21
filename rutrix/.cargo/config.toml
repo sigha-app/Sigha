@@ -1,0 +1,4 @@
+# So that `cargo run --release` alone compiles for this machine (AVX2/FMA and, where the
+# CPU has it, AVX-512). Delete this file if you want a baseline-SSE2 binary.
+[build]
+rustflags = ["-C", "target-cpu=native"]

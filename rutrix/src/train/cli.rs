@@ -1,0 +1,481 @@
+//! The training CLI: `cargo run --release -- train <cmd>`.
+
+use crate::gemm;
+use crate::train::graph::Tape;
+use crate::train::nn::Mlp;
+use crate::train::optim::Adam;
+use crate::train::{cascade, continual, grow, mnist, rng::Rng, spawn};
+use std::io::Write;
+
+fn usage() {
+    println!(
+        "rutrix train - dependency-free Rust training engine + network-growth experiment
+
+usage:
+  cargo run --release -- train selfcheck        kernel + autograd + growth-preservation checks
+  cargo run --release -- train probe            steps/s at hidden=64 and 512 (sizes the budget)
+  cargo run --release -- train grow <arm> [secs] [seed]
+                                                train one arm for <secs> of training time (default 90)
+                                                arm = fixed-small | fixed-large | grow |
+                                                      grow-plateau | grow-plateau-jump
+                                                writes results/<arm>-s<seed>.csv and -final.bin
+  cargo run --release -- train sweep [secs] [seeds]
+                                                every arm x seeds 1..=seeds (default 90s, 3 seeds),
+                                                writes results/summary.csv and prints the table
+  cargo run --release -- train continual <arm> [secs] [seed]
+                                                continual learning on split MNIST (digits 0-4, then
+                                                5-9), <secs> of training per phase (default 20)
+                                                arm = finetune | frozen | multitask
+                                                writes results/<arm>-s<seed>-cont.csv
+  cargo run --release -- train continual-sweep [secs] [seeds]
+                                                every continual arm x seeds (default 20s, 3 seeds),
+                                                resumable, writes results/continual-summary.csv
+  cargo run --release -- train cascade [secs] [seed]
+                                                cascade experiment: small net (h=64) answers when
+                                                its max softmax >= threshold, grown large net
+                                                (h=512) otherwise; sweeps the thresholds on the
+                                                10k test set and writes results/cascade-s<seed>.csv
+  cargo run --release -- train cascade-sweep [secs] [seeds]
+                                                every seed (default 30s budget, 3 seeds),
+                                                resumable, writes results/cascade-summary.csv
+  cargo run --release -- train cascade-full [secs] [seed]
+                                                full-budget cascade: the small net (h=64) and the
+                                                large net (h=512) each train <secs> from scratch,
+                                                then the same confidence grid routes between them
+                                                (isolates router quality from the budget split)
+                                                writes results/cascade-full-s<seed>.csv
+  cargo run --release -- train cascade-full-sweep [secs] [seeds]
+                                                every seed (default 30s per net, 3 seeds),
+                                                resumable, writes results/cascade-full-summary.csv
+  cargo run --release -- train spawn <arm> [secs] [seed]
+                                                spawn-on-full: when the training loss stops
+                                                falling the net spawns a child from itself and
+                                                the child trains on the rest of the budget
+                                                arm = spawn-replace | spawn-ensemble | spawn-ens4
+                                                writes results/spawn/<arm>-s<seed>.csv
+  cargo run --release -- train spawn-sweep [secs] [seeds]
+                                                the spawn arms plus the growth arms re-run on this
+                                                machine at the same budget (default 45s, 3 seeds),
+                                                resumable, writes results/spawn/spawn-summary.csv
+  THREADS=n cargo run ...                       matmul threads (default 1 here; the bench uses 2)
+  RUTRIX_RESULTS=<dir> cargo run ...            write CSVs somewhere other than results/
+
+growth policies:
+  grow                doubles at 25/50/75% of the budget (milestone 1 schedule)
+  grow-plateau        doubles when held-out validation loss stops improving for 2s
+  grow-plateau-jump   the same trigger, but jumps 64 -> 512 in one event
+  (validation = the last 2000 training images, never trained on; final numbers
+   are on the 10k test set; the budget counts training-step time only)
+
+spawn-on-full trigger: the training loss only (mean batch loss over 0.5s of training
+time, plateau patience 2s, min_delta 1e-4). Validation loss is logged, never used.
+
+continual arms (phase A = digits 0-4, phase B = digits 5-9, equal budget each):
+  finetune                   keep training every weight on B (forgetting baseline)
+  frozen                     no phase-B training (zero-forgetting reference)
+  multitask                  one network on both tasks for the whole budget (upper bound)
+
+data: run ./fetch_data.sh once (downloads MNIST into data/mnist/)."
+    );
+}
+
+fn selfcheck(threads: usize) {
+    let mut ok = true;
+
+    // 1. GEMM vs f64 reference
+    let mut rng = Rng::new(42);
+    let (m, k, n) = (37, 131, 100);
+    let a: Vec<f32> = (0..m * k).map(|_| rng.normal()).collect();
+    let b: Vec<f32> = (0..k * n).map(|_| rng.normal()).collect();
+    let r = gemm::reference_f64(&a, &b, m, k, n);
+    let mut c = vec![0.0; m * n];
+    if gemm::avx2_available() {
+        gemm::sgemm_blocked_avx2(&a, &b, &mut c, m, k, n, threads);
+    } else {
+        gemm::sgemm_blocked_scalar(&a, &b, &mut c, m, k, n, threads);
+    }
+    let err = gemm::max_rel_err(&c, &r);
+    let pass = err < 1e-4;
+    ok &= pass;
+    println!("gemm 37x131x100 vs f64: rel.err {:.2e} ... {}", err, if pass { "ok" } else { "FAIL" });
+
+    // 2. Growth preservation, noiseless (must be exact) and with the noise
+    //    used by the experiment (measured, must be small).
+    let mut rng = Rng::new(3);
+    let mut mlp = Mlp::new(&mut rng, &[5, 8, 3]);
+    let x: Vec<f32> = (0..32 * 5).map(|_| rng.normal()).collect();
+    let before = mlp.forward_raw(&x, 32, threads);
+    mlp.widen_hidden(0, &mut rng, 0.0);
+    let after = mlp.forward_raw(&x, 32, threads);
+    let d0 = before.iter().zip(&after).map(|(u, v)| (u - v).abs()).fold(0.0f32, f32::max);
+    let pass = d0 < 1e-4;
+    ok &= pass;
+    println!(
+        "widen 8->16, noise=0: max|dlogit| {:.2e} ... {}",
+        d0,
+        if pass { "ok (exact)" } else { "FAIL" }
+    );
+
+    let mut rng = Rng::new(4);
+    let mut mlp = Mlp::new(&mut rng, &[5, 8, 3]);
+    let x: Vec<f32> = (0..32 * 5).map(|_| rng.normal()).collect();
+    let before = mlp.forward_raw(&x, 32, threads);
+    mlp.widen_hidden(0, &mut rng, grow::GROW_NOISE);
+    let after = mlp.forward_raw(&x, 32, threads);
+    let d1 = before.iter().zip(&after).map(|(u, v)| (u - v).abs()).fold(0.0f32, f32::max);
+    let pass = d1 < 0.1;
+    ok &= pass;
+    println!(
+        "widen 8->16, noise={}: max|dlogit| {:.2e} ... {}",
+        grow::GROW_NOISE,
+        d1,
+        if pass { "ok (small)" } else { "FAIL" }
+    );
+
+    // 3. Plateau detector on a synthetic curve: improving, then flat.
+    let mut p = grow::Plateau::new(2.0, 1e-4);
+    let mut fired_at = None;
+    for i in 0..=80 {
+        let t = i as f64 * 0.1;
+        // drops until t=3.0, then flat
+        let val = if t <= 3.0 { 2.0 - 0.3 * t } else { 1.1 };
+        if p.observe(t, val) {
+            fired_at = Some(t);
+            break;
+        }
+    }
+    let pass = matches!(fired_at, Some(t) if (4.9..=5.3).contains(&t));
+    ok &= pass;
+    println!(
+        "plateau detector (flat after 3.0s, patience 2s): fired at {:?} ... {}",
+        fired_at,
+        if pass { "ok" } else { "FAIL" }
+    );
+
+    // 4. MNIST mini-train if data is present: loss must drop.
+    match mnist::load(mnist::DIR) {
+        Ok(data) => {
+            let mut rng = Rng::new(11);
+            let mut model = Mlp::new(&mut rng, &[784, 32, 10]);
+            let mut adam = Adam::new(grow::LR);
+            let mut first = 0.0f64;
+            let mut last = 0.0f64;
+            for step in 0..40 {
+                let mut x = vec![0.0; grow::BATCH * 784];
+                let mut y = vec![0u32; grow::BATCH];
+                for r in 0..grow::BATCH {
+                    let i = step * grow::BATCH + r;
+                    for p in 0..784 {
+                        x[r * 784 + p] = data.train_x[i * 784 + p] as f32 / 255.0;
+                    }
+                    y[r] = data.train_y[i] as u32;
+                }
+                let mut tape = Tape::new(threads);
+                let mut ps = Vec::new();
+                let xv = tape.leaf(x, grow::BATCH, 784);
+                let logits = model.forward(&mut tape, xv, &mut ps);
+                let lv = tape.softmax_ce(logits, &y);
+                let loss = tape.value(lv)[0] as f64;
+                if step == 0 {
+                    first = loss;
+                }
+                last = loss;
+                tape.backward(lv);
+                adam.step();
+                for (l, &(wv, bv)) in model.layers.iter_mut().zip(&ps) {
+                    adam.update(&mut l.w, tape.grad(wv), &mut l.mw, &mut l.vw);
+                    adam.update(&mut l.b, tape.grad(bv), &mut l.mb, &mut l.vb);
+                }
+            }
+            let pass = last < first * 0.9;
+            ok &= pass;
+            println!(
+                "mnist mini-train (40 steps): loss {:.4} -> {:.4} ... {}",
+                first,
+                last,
+                if pass { "ok" } else { "FAIL" }
+            );
+        }
+        Err(_) => println!("mnist mini-train: skipped (no data; run ./fetch_data.sh)"),
+    }
+
+    println!("{}", if ok { "all checks passed" } else { "SOME CHECKS FAILED" });
+    if !ok {
+        std::process::exit(1);
+    }
+}
+
+fn load_mnist() -> mnist::Mnist {
+    mnist::load(mnist::DIR).unwrap_or_else(|e| {
+        eprintln!("error: {e}");
+        eprintln!("MNIST data missing in {}; run ./fetch_data.sh once", mnist::DIR);
+        std::process::exit(1);
+    })
+}
+
+/// One numeric argument: the default when absent, an error when present and
+/// unparsable. `unwrap_or(default)` used to hide a typo, so `sweep 90 3` followed
+/// by `sweep abc 3` silently reused the 90 s data under a different label.
+fn num_arg(args: &[String], at: usize, default: u64, name: &str) -> u64 {
+    match args.get(at) {
+        None => default,
+        Some(raw) => match raw.parse::<u64>() {
+            Ok(v) if v > 0 => v,
+            Ok(_) => {
+                eprintln!("error: {name} must be at least 1 (got {raw:?})");
+                std::process::exit(2);
+            }
+            Err(_) => {
+                eprintln!("error: {name} must be a whole number (got {raw:?})");
+                std::process::exit(2);
+            }
+        },
+    }
+}
+
+/// One finished run, as read back from its CSV. Parsing the CSV (instead of
+/// holding results in memory) is what lets `sweep` resume across calls.
+struct Row {
+    arm: String,
+    seed: u64,
+    steps: u64,
+    hidden: usize,
+    params: usize,
+    loss: f64,
+    acc: f64,
+    train_s: f64,
+    wall_s: f64,
+    growths: usize,
+    first_growth_s: Option<f64>,
+}
+
+fn field<'a>(line: &'a str, key: &str) -> Option<&'a str> {
+    let pat = format!("{key}=");
+    line.split_whitespace()
+        .find(|w| w.starts_with(&pat))
+        .map(|w| &w[pat.len()..])
+}
+
+fn parse_run(path: &str, want_budget_s: u64) -> Option<Row> {
+    let text = std::fs::read_to_string(path).ok()?;
+    // A run counts as done only if it ran the budget being asked for now. Without
+    // this, `sweep 90 3` then `sweep 20 3` reported 90 s of training under a 20 s
+    // label and never re-ran anything.
+    let header = text.lines().next()?;
+    if field(header, "budget_s")?.parse::<u64>().ok()? != want_budget_s {
+        return None;
+    }
+    let final_line = text.lines().find(|l| l.starts_with("# final"))?;
+    let first_growth_s = text
+        .lines()
+        .find(|l| l.starts_with("# growth t="))
+        .and_then(|l| field(l, "t"))
+        .and_then(|v| v.trim_end_matches('s').parse::<f64>().ok());
+    Some(Row {
+        arm: field(&text, "arm")?.to_string(),
+        seed: field(&text, "seed")?.parse().ok()?,
+        steps: field(final_line, "steps")?.parse().ok()?,
+        hidden: field(final_line, "hidden")?.parse().ok()?,
+        params: field(final_line, "params")?.parse().ok()?,
+        loss: field(final_line, "test10k_loss")?.parse().ok()?,
+        acc: field(final_line, "test10k_acc")?.parse().ok()?,
+        train_s: field(final_line, "train_s")?.parse().ok()?,
+        wall_s: field(final_line, "wall_s")?.parse().ok()?,
+        growths: field(final_line, "growths")?.parse().ok()?,
+        first_growth_s,
+    })
+}
+
+/// Every arm x seeds 1..=seeds, one budget each. Resumable: a run whose CSV
+/// already has its `# final` line is skipped, and the sweep stops starting new
+/// runs after SWEEP_GUARD_S seconds (default 100) so a long sweep can be driven
+/// from a series of bounded calls. When every run is done it writes
+/// results/summary.csv and prints the comparison table.
+fn sweep(seconds: u64, seeds: u64, threads: usize) {
+    let data = load_mnist();
+    let specs = grow::arms();
+    let guard: f64 = std::env::var("SWEEP_GUARD_S")
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(100.0);
+    let t0 = std::time::Instant::now();
+    let _ = std::fs::create_dir_all("results");
+
+    let total = specs.len() as u64 * seeds.max(1);
+    let mut done = 0u64;
+    for spec in &specs {
+        for seed in 1..=seeds.max(1) {
+            let path = format!("results/{}-s{}.csv", spec.name, seed);
+            if parse_run(&path, seconds).is_some() {
+                done += 1;
+                continue;
+            }
+            if t0.elapsed().as_secs_f64() > guard {
+                println!(
+                    "pause: {done}/{total} runs done; call the same command again to resume"
+                );
+                return;
+            }
+            if let Err(e) = grow::run_arm(spec.name, seconds, seed, &data, threads, "results", false) {
+                eprintln!("error: {e}");
+                std::process::exit(1);
+            }
+            done += 1;
+        }
+    }
+
+    let mut rows: Vec<Row> = Vec::new();
+    for spec in &specs {
+        for seed in 1..=seeds.max(1) {
+            if let Some(r) = parse_run(&format!("results/{}-s{}.csv", spec.name, seed), seconds) {
+                rows.push(r);
+            }
+        }
+    }
+    match std::fs::File::create("results/summary.csv") {
+        Ok(mut f) => {
+            let _ = writeln!(
+                f,
+                "arm,seed,steps,hidden_final,params,test10k_loss,test10k_acc,train_s,wall_s,growths,first_growth_s"
+            );
+            for r in &rows {
+                let _ = writeln!(
+                    f,
+                    "{},{},{},{},{},{:.4},{:.4},{:.2},{:.2},{},{}",
+                    r.arm,
+                    r.seed,
+                    r.steps,
+                    r.hidden,
+                    r.params,
+                    r.loss,
+                    r.acc,
+                    r.train_s,
+                    r.wall_s,
+                    r.growths,
+                    r.first_growth_s.map(|v| format!("{v:.2}")).unwrap_or_default()
+                );
+            }
+        }
+        Err(e) => eprintln!("could not write results/summary.csv: {e}"),
+    }
+
+    println!("\n== sweep: {}s of training time per run, seeds 1..={} ==", seconds, seeds);
+    println!(
+        "{:<18} {:>7} {:>9} {:>9} {:>9} {:>9} {:>8} {:>6} {:>7}",
+        "arm", "params", "acc_mean", "acc_min", "acc_max", "loss_mean", "steps", "growth", "wall_s"
+    );
+    for spec in &specs {
+        let rs: Vec<&Row> = rows.iter().filter(|r| r.arm == spec.name).collect();
+        if rs.is_empty() {
+            continue;
+        }
+        let k = rs.len() as f64;
+        let acc_mean = rs.iter().map(|r| r.acc).sum::<f64>() / k;
+        let acc_min = rs.iter().map(|r| r.acc).fold(f64::INFINITY, f64::min);
+        let acc_max = rs.iter().map(|r| r.acc).fold(f64::NEG_INFINITY, f64::max);
+        let loss_mean = rs.iter().map(|r| r.loss).sum::<f64>() / k;
+        let steps = rs.iter().map(|r| r.steps as f64).sum::<f64>() / k;
+        let wall = rs.iter().map(|r| r.wall_s).sum::<f64>() / k;
+        let growth = rs.iter().map(|r| r.growths as f64).sum::<f64>() / k;
+        println!(
+            "{:<18} {:>7} {:>9.4} {:>9.4} {:>9.4} {:>9.4} {:>8.0} {:>6.1} {:>7.1}",
+            spec.name,
+            rs[0].params,
+            acc_mean,
+            acc_min,
+            acc_max,
+            loss_mean,
+            steps,
+            growth,
+            wall
+        );
+    }
+    println!("results/summary.csv written; per-run curves in results/<arm>-s<seed>.csv");
+}
+
+/// Entry point for `cargo run --release -- train <args...>`.
+pub fn run(args: &[String]) {
+    let threads: usize = std::env::var("THREADS").ok().and_then(|s| s.parse().ok()).unwrap_or(1);
+    // Where runs write their CSVs. RUTRIX_RESULTS=<dir> re-runs an experiment
+    // into its own folder without touching the CSVs already in results/.
+    let out: String = std::env::var("RUTRIX_RESULTS").unwrap_or_else(|_| "results".to_string());
+    let spawn_out = format!("{out}/spawn");
+    match args.first().map(String::as_str) {
+        Some("selfcheck") => selfcheck(threads),
+        Some("probe") => grow::probe(threads),
+        Some("grow") => {
+            let arm = args.get(1).map(String::as_str).unwrap_or("grow");
+            let seconds = num_arg(args, 2, 90, "secs");
+            let seed = num_arg(args, 3, 1, "seed");
+            let data = load_mnist();
+            if let Err(e) = grow::run_arm(arm, seconds, seed, &data, threads, &out, true) {
+                eprintln!("error: {e}");
+                std::process::exit(1);
+            }
+        }
+        Some("continual") => {
+            let arm = args.get(1).map(String::as_str).unwrap_or("finetune");
+            let seconds = num_arg(args, 2, 20, "secs");
+            let seed = num_arg(args, 3, 1, "seed");
+            let data = load_mnist();
+            if let Err(e) = continual::run_arm(arm, seconds, seed, &data, threads, &out) {
+                eprintln!("error: {e}");
+                std::process::exit(1);
+            }
+        }
+        Some("continual-sweep") => {
+            let seconds = num_arg(args, 1, 20, "secs");
+            let seeds = num_arg(args, 2, 3, "seeds");
+            continual::sweep(seconds, seeds, threads, &out);
+        }
+        Some("cascade") => {
+            let seconds = num_arg(args, 1, 30, "secs");
+            let seed = num_arg(args, 2, 1, "seed");
+            let data = load_mnist();
+            if let Err(e) = cascade::run_seed(seconds, seed, &data, threads, &out) {
+                eprintln!("error: {e}");
+                std::process::exit(1);
+            }
+        }
+        Some("cascade-sweep") => {
+            let seconds = num_arg(args, 1, 30, "secs");
+            let seeds = num_arg(args, 2, 3, "seeds");
+            cascade::sweep(seconds, seeds, threads, &out);
+        }
+        Some("cascade-full") => {
+            let seconds = num_arg(args, 1, 30, "secs");
+            let seed = num_arg(args, 2, 1, "seed");
+            let data = load_mnist();
+            if let Err(e) = cascade::run_seed_full(seconds, seed, &data, threads, &out) {
+                eprintln!("error: {e}");
+                std::process::exit(1);
+            }
+        }
+        Some("cascade-full-sweep") => {
+            let seconds = num_arg(args, 1, 30, "secs");
+            let seeds = num_arg(args, 2, 3, "seeds");
+            cascade::sweep_full(seconds, seeds, threads, &out);
+        }
+        Some("spawn") => {
+            let arm = args.get(1).map(String::as_str).unwrap_or("spawn-replace");
+            let seconds = num_arg(args, 2, 45, "secs");
+            let seed = num_arg(args, 3, 1, "seed");
+            let data = load_mnist();
+            if let Err(e) = spawn::run_arm(arm, seconds, seed, &data, threads, &spawn_out) {
+                eprintln!("error: {e}");
+                std::process::exit(1);
+            }
+        }
+        Some("spawn-sweep") => {
+            let seconds = num_arg(args, 1, 45, "secs");
+            let seeds = num_arg(args, 2, 3, "seeds");
+            spawn::sweep(seconds, seeds, threads, &spawn_out);
+        }
+        Some("sweep") => {
+            let seconds = num_arg(args, 1, 90, "secs");
+            let seeds = num_arg(args, 2, 3, "seeds");
+            sweep(seconds, seeds, threads);
+        }
+        _ => usage(),
+    }
+}

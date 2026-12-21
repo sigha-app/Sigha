@@ -1,0 +1,857 @@
+//! Quantized weight matrices in the three formats a Q4_0 GGUF actually contains, plus the
+//! integer-dot matvec the decode path calls and the Q4-native packed-B GEMM
+//! (`matmul_into`) the batched prefill path calls.
+//!
+//! * [`QTensor::Q4`] - rutrix's own Q4 blocks (32 weights, f16 scale): GGUF's Q4_0
+//!   layout byte for byte, so loading a Q4_0 payload is a straight copy and a decode
+//!   step streams exactly the file's bytes (18 per block, no f32 widening).
+//! * [`QTensor::Q8`] - 8-bit blocks (32 weights, f16 scale), used by this model's
+//!   `output.weight` (the vocab projection, 130 MB and the single biggest read per token).
+//! * [`QTensor::F32`] - plain f32 rows, for completeness.
+//!
+//! Every row dot here is checked against dequantized f32 arithmetic in `tests/model.rs`.
+
+use std::arch::x86_64::*;
+
+use crate::f16::{f16_from_f32, f16_from_le, f16_to_f32};
+use crate::gguf;
+use crate::pool::Pool;
+use crate::q4::{self, Q4Block, Q4_BLOCK, Q4_BLOCK_BYTES};
+
+/// One block of 32 eight-bit weights sharing a scale (llama.cpp Q8_0's layout byte for
+/// byte: f16 scale + 32 signed bytes, 34 bytes per block).
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct Q8Block {
+    pub scale: u16,
+    pub qs: [i8; 32],
+}
+
+impl Q8Block {
+    /// The block's scale as f32. f16 -> f32 is exact, so this is the value, widened.
+    #[inline]
+    pub fn scale_f32(&self) -> f32 {
+        f16_to_f32(self.scale)
+    }
+}
+
+pub const Q8_BLOCK: usize = 32;
+pub const Q8_BLOCK_BYTES: usize = 34; // f16 scale + 32 bytes
+
+use crate::gemm::KC;
+
+#[derive(Clone)]
+pub enum QTensor {
+    F32 { data: Vec<f32>, cols: usize },
+    /// `rep` is the 4-row interleaved copy the decode matvec reads (built at load when the CPU
+    /// has AVX2; `None` otherwise or with `RUTRIX_REPACK=0`). `blocks` stays for prefill/embedding.
+    Q4 { blocks: Vec<Q4Block>, cols: usize, rep: Option<std::sync::Arc<q4::Q4Rep4>> },
+    Q8 { blocks: Vec<Q8Block>, cols: usize },
+}
+
+impl QTensor {
+    /// Number of rows. A zero-column tensor has no rows; `cols / BLOCK` is 0 for any
+    /// `cols` below one block, and dividing by it used to panic.
+    pub fn rows(&self) -> usize {
+        let cols = self.cols();
+        if cols == 0 {
+            return 0;
+        }
+        match self {
+            QTensor::F32 { data, .. } => data.len() / cols,
+            QTensor::Q4 { blocks, .. } => {
+                assert_eq!(cols % Q4_BLOCK, 0, "rows: Q4 row length {cols} is not a multiple of {Q4_BLOCK}");
+                blocks.len() / (cols / Q4_BLOCK)
+            }
+            QTensor::Q8 { blocks, .. } => {
+                assert_eq!(cols % Q8_BLOCK, 0, "rows: Q8 row length {cols} is not a multiple of {Q8_BLOCK}");
+                blocks.len() / (cols / Q8_BLOCK)
+            }
+        }
+    }
+
+    pub fn cols(&self) -> usize {
+        match self {
+            QTensor::F32 { cols, .. } | QTensor::Q4 { cols, .. } | QTensor::Q8 { cols, .. } => *cols,
+        }
+    }
+
+    /// Bytes the weights occupy in memory (what a decode step has to stream).
+    pub fn nbytes(&self) -> usize {
+        match self {
+            QTensor::F32 { data, .. } => data.len() * 4,
+            QTensor::Q4 { blocks, .. } => blocks.len() * Q4_BLOCK_BYTES,
+            QTensor::Q8 { blocks, .. } => blocks.len() * Q8_BLOCK_BYTES,
+        }
+    }
+
+    pub fn kind(&self) -> &'static str {
+        match self {
+            QTensor::F32 { .. } => "F32",
+            QTensor::Q4 { .. } => "Q4",
+            QTensor::Q8 { .. } => "Q8",
+        }
+    }
+
+    /// Build from a GGUF tensor payload.
+    pub fn from_gguf(ty: u32, raw: &[u8], cols: usize, rows: usize) -> QTensor {
+        match ty {
+            gguf::GGML_TYPE_F32 => {
+                assert_eq!(raw.len(), cols * rows * 4, "F32 payload size");
+                let data = raw
+                    .chunks_exact(4)
+                    .map(|b| f32::from_bits(u32::from_le_bytes([b[0], b[1], b[2], b[3]])))
+                    .collect();
+                QTensor::F32 { data, cols }
+            }
+            gguf::GGML_TYPE_Q4_0 => {
+                assert_eq!(cols % Q4_BLOCK, 0, "Q4_0 row length must be a multiple of 32");
+                assert_eq!(raw.len(), cols * rows / Q4_BLOCK * 18, "Q4_0 payload size");
+                let mut blocks = Vec::with_capacity(raw.len() / 18);
+                for b in raw.chunks_exact(18) {
+                    let mut qs = [0u8; 16];
+                    qs.copy_from_slice(&b[2..18]);
+                    // the file's f16 scale bytes are kept as they are: load is a pure copy
+                    blocks.push(Q4Block { scale: u16::from_le_bytes([b[0], b[1]]), qs });
+                }
+                let rep = if crate::gemm::avx2_available()
+                    && std::env::var("RUTRIX_REPACK").map(|v| v != "0").unwrap_or(true)
+                {
+                    Some(std::sync::Arc::new(q4::repack4(&blocks, cols / Q4_BLOCK)))
+                } else {
+                    None
+                };
+                QTensor::Q4 { blocks, cols, rep }
+            }
+            gguf::GGML_TYPE_Q8_0 => {
+                assert_eq!(cols % Q8_BLOCK, 0, "Q8_0 row length must be a multiple of 32");
+                assert_eq!(raw.len(), cols * rows / Q8_BLOCK * 34, "Q8_0 payload size");
+                let mut blocks = Vec::with_capacity(raw.len() / 34);
+                for b in raw.chunks_exact(34) {
+                    let mut qs = [0i8; 32];
+                    for (q, &v) in qs.iter_mut().zip(&b[2..34]) {
+                        *q = v as i8;
+                    }
+                    blocks.push(Q8Block { scale: u16::from_le_bytes([b[0], b[1]]), qs });
+                }
+                QTensor::Q8 { blocks, cols }
+            }
+            gguf::GGML_TYPE_Q6_K => {
+                assert_eq!(cols % 256, 0, "Q6_K row length must be a multiple of 256");
+                assert_eq!(raw.len(), cols * rows / 256 * 210, "Q6_K payload size");
+                let mut blocks = Vec::with_capacity(cols * rows / Q8_BLOCK);
+                let mut buf = [0.0f32; 256];
+                for sb in raw.chunks_exact(210) {
+                    q6k_dequant_block(sb, &mut buf);
+                    for g in buf.chunks_exact(Q8_BLOCK) {
+                        let mut amax = 0.0f32;
+                        for &v in g {
+                            amax = amax.max(v.abs());
+                        }
+                        // stored scale is f16: round first, then quantize against the value
+                        // that will actually be stored
+                        let scale_h = f16_from_f32(amax / 127.0);
+                        let scale = f16_to_f32(scale_h);
+                        let inv = if scale > 0.0 { 1.0 / scale } else { 0.0 };
+                        let mut qs = [0i8; Q8_BLOCK];
+                        for i in 0..Q8_BLOCK {
+                            qs[i] = (g[i] * inv).round().clamp(-127.0, 127.0) as i8;
+                        }
+                        blocks.push(Q8Block { scale: scale_h, qs });
+                    }
+                }
+                QTensor::Q8 { blocks, cols }
+            }
+            other => panic!("gguf: unsupported weight type {other} ({})", gguf::type_name(other)),
+        }
+    }
+
+    /// Build from a GGUF tensor payload. `Q6_K` (the vocabulary projection of the official
+    /// Qwen2.5-1.5B Q4_0 file) is dequantized to f32 a super-block at a time and
+    /// re-quantized to [`Q8Block`]: same memory as the Q8 output of the 0.5B file, and the
+    /// extra rounding (6-bit values into 8 bits, about 0.4% of a block scale) is well
+    /// inside the activation quantization the decode path already accepts. See
+    /// [`q6k_dequant_block`].
+    /// Dequantize one row into `out` (length must be `cols`).
+    pub fn row_f32_into(&self, row: usize, out: &mut [f32]) {
+        let cols = self.cols();
+        assert_eq!(out.len(), cols, "row_f32_into: out length must equal cols");
+        match self {
+            QTensor::F32 { data, .. } => out.copy_from_slice(&data[row * cols..(row + 1) * cols]),
+            QTensor::Q4 { blocks, .. } => {
+                let bpr = cols / Q4_BLOCK;
+                let bl = &blocks[row * bpr..(row + 1) * bpr];
+                q4::dequant_blocks_into(bl, out);
+            }
+            QTensor::Q8 { blocks, .. } => {
+                let bpr = cols / Q8_BLOCK;
+                let bl = &blocks[row * bpr..(row + 1) * bpr];
+                q8_dequant_blocks_into(bl, out);
+            }
+        }
+    }
+
+    pub fn row_f32(&self, row: usize) -> Vec<f32> {
+        let mut v = vec![0.0f32; self.cols()];
+        self.row_f32_into(row, &mut v);
+        v
+    }
+
+    /// `sum_i dequant(w[row][i]) * x[i]`, scalar.
+    pub fn row_dot_scalar(&self, row: usize, x: &[f32]) -> f32 {
+        let cols = self.cols();
+        assert_eq!(x.len(), cols, "row_dot: x length must equal cols");
+        match self {
+            QTensor::F32 { data, .. } => {
+                let w = &data[row * cols..(row + 1) * cols];
+                let mut s = 0.0f32;
+                for i in 0..cols {
+                    s += w[i] * x[i];
+                }
+                s
+            }
+            QTensor::Q4 { blocks, .. } => {
+                let bpr = cols / Q4_BLOCK;
+                q4::dot_scalar(&blocks[row * bpr..(row + 1) * bpr], x)
+            }
+            QTensor::Q8 { blocks, .. } => {
+                let bpr = cols / Q8_BLOCK;
+                let bl = &blocks[row * bpr..(row + 1) * bpr];
+                let mut acc = 0.0f32;
+                for (bi, blk) in bl.iter().enumerate() {
+                    let xb = &x[bi * Q8_BLOCK..(bi + 1) * Q8_BLOCK];
+                    let mut s = 0.0f32;
+                    for j in 0..32 {
+                        s += blk.qs[j] as f32 * xb[j];
+                    }
+                    acc += s * blk.scale_f32();
+                }
+                acc
+            }
+        }
+    }
+
+    /// `sum_i dequant(w[row][i]) * x[i]`, AVX2 when this CPU has it.
+    pub fn row_dot(&self, row: usize, x: &[f32]) -> f32 {
+        if !crate::gemm::avx2_available() {
+            return self.row_dot_scalar(row, x);
+        }
+        let cols = self.cols();
+        assert_eq!(x.len(), cols, "row_dot: x length must equal cols");
+        match self {
+            QTensor::F32 { data, .. } => {
+                let w = &data[row * cols..(row + 1) * cols];
+                unsafe { dot_f32_avx2(w, x) }
+            }
+            QTensor::Q4 { blocks, .. } => {
+                let bpr = cols / Q4_BLOCK;
+                q4::dot_avx2(&blocks[row * bpr..(row + 1) * bpr], x)
+            }
+            QTensor::Q8 { blocks, .. } => {
+                let bpr = cols / Q8_BLOCK;
+                unsafe { q8_dot_avx2(&blocks[row * bpr..(row + 1) * bpr], x) }
+            }
+        }
+    }
+
+    /// `out[r] = row_dot(r, x)`, single threaded. Used by the tests.
+    pub fn matvec_st(&self, x: &[f32], out: &mut [f32]) {
+        assert_eq!(out.len(), self.rows(), "matvec: out length must equal rows");
+        for r in 0..out.len() {
+            out[r] = self.row_dot(r, x);
+        }
+    }
+
+    /// Dequantize `nrows` rows starting at `row0` into `out`, **transposed**:
+    /// `out[p * nrows + j] = dequant(row0 + j)[p]`. `out.len()` must be `cols * nrows`.
+    ///
+    /// Retired from the prefill path (the Q4-native `matmul_into` decodes straight into
+    /// the GEMM's packed layout now); kept because the tests check it against
+    /// `row_f32`.
+    pub fn dequant_rows_t_into(&self, row0: usize, nrows: usize, out: &mut [f32]) {
+        let cols = self.cols();
+        assert!(row0 + nrows <= self.rows(), "dequant_rows_t: row range out of bounds");
+        assert_eq!(out.len(), cols * nrows, "dequant_rows_t: out length must equal cols*nrows");
+        match self {
+            QTensor::F32 { data, .. } => {
+                for j in 0..nrows {
+                    let row = &data[(row0 + j) * cols..(row0 + j + 1) * cols];
+                    for (p, &v) in row.iter().enumerate() {
+                        out[p * nrows + j] = v;
+                    }
+                }
+            }
+            QTensor::Q4 { blocks, .. } => {
+                let bpr = cols / Q4_BLOCK;
+                for j in 0..nrows {
+                    let bl = &blocks[(row0 + j) * bpr..(row0 + j + 1) * bpr];
+                    for (bi, blk) in bl.iter().enumerate() {
+                        let s = blk.scale_f32();
+                        let base = bi * Q4_BLOCK;
+                        for q in 0..16 {
+                            out[(base + q) * nrows + j] = ((blk.qs[q] & 0x0F) as i32 - 8) as f32 * s;
+                            out[(base + q + 16) * nrows + j] = ((blk.qs[q] >> 4) as i32 - 8) as f32 * s;
+                        }
+                    }
+                }
+            }
+            QTensor::Q8 { blocks, .. } => {
+                let bpr = cols / Q8_BLOCK;
+                for j in 0..nrows {
+                    let bl = &blocks[(row0 + j) * bpr..(row0 + j + 1) * bpr];
+                    for (bi, blk) in bl.iter().enumerate() {
+                        let s = blk.scale_f32();
+                        let base = bi * Q8_BLOCK;
+                        for q in 0..32 {
+                            out[(base + q) * nrows + j] = blk.qs[q] as f32 * s;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// `c[m x rows] = a[m x cols] * self^T`: the batched (prefill) counterpart of
+    /// [`QTensor::matvec`]. Q4-native: the B panels are decoded from the packed weight
+    /// blocks straight into the GEMM's packed layout (SIMD decode of one 16-row tile at a
+    /// time, then a cache-hot transpose), so there is no transposed f32 copy of the whole
+    /// matrix anywhere. Threads split the weight rows (the columns of `c`), so the decode
+    /// and packing work divides evenly instead of being duplicated per thread; only the
+    /// small `a` panel (m x k) is packed once per thread.
+    ///
+    /// The math is unchanged: f32 accumulation over the same dequantized values in the
+    /// same k order as the f32 GEMM always used. Numbers differ from `matvec` only in
+    /// floating-point summation order. Checked row by row against `matvec_st` in
+    /// `tests/model.rs`.
+    pub fn matmul_into(&self, a: &[f32], m: usize, c: &mut [f32], threads: usize) {
+        self.matmul_into_opt(a, m, c, threads, None)
+    }
+
+    /// [`QTensor::matmul_into`] on a persistent pool: no thread spawn per GEMM.
+    pub fn matmul_into_pool(&self, a: &[f32], m: usize, c: &mut [f32], pool: &Pool) {
+        self.matmul_into_opt(a, m, c, pool.threads(), Some(pool))
+    }
+
+    fn matmul_into_opt(&self, a: &[f32], m: usize, c: &mut [f32], threads: usize, pool: Option<&Pool>) {
+        let k = self.cols();
+        let n = self.rows();
+        assert_eq!(a.len(), m * k, "matmul: a must be m x cols");
+        assert_eq!(c.len(), m * n, "matmul: c must be m x rows");
+        if m == 0 || n == 0 {
+            return;
+        }
+        let has_avx2 = crate::gemm::avx2_available();
+        match self {
+            QTensor::F32 { data, .. } => {
+                let pack = move |pc: usize, kc: usize, jc: usize, nc: usize, buf: &mut [f32]| {
+                    pack_b_f32(data, k, pc, kc, jc, nc, n, buf);
+                };
+                if has_avx2 {
+                    match pool {
+                        Some(p) => crate::gemm::sgemm_packed_bq_avx2_pool(a, c, m, k, n, p, &pack),
+                        None => crate::gemm::sgemm_packed_bq_avx2(a, c, m, k, n, threads, &pack),
+                    }
+                } else {
+                    crate::gemm::sgemm_packed_bq_scalar(a, c, m, k, n, threads, &pack);
+                }
+            }
+            QTensor::Q4 { blocks, .. } => {
+                let bpr = k / Q4_BLOCK;
+                let pack = move |pc: usize, kc: usize, jc: usize, nc: usize, buf: &mut [f32]| {
+                    pack_b_q4(blocks, bpr, pc, kc, jc, nc, n, buf);
+                };
+                if has_avx2 {
+                    match pool {
+                        Some(p) => crate::gemm::sgemm_packed_bq_avx2_pool(a, c, m, k, n, p, &pack),
+                        None => crate::gemm::sgemm_packed_bq_avx2(a, c, m, k, n, threads, &pack),
+                    }
+                } else {
+                    crate::gemm::sgemm_packed_bq_scalar(a, c, m, k, n, threads, &pack);
+                }
+            }
+            QTensor::Q8 { blocks, .. } => {
+                let bpr = k / Q8_BLOCK;
+                let pack = move |pc: usize, kc: usize, jc: usize, nc: usize, buf: &mut [f32]| {
+                    pack_b_q8(blocks, bpr, pc, kc, jc, nc, n, buf);
+                };
+                if has_avx2 {
+                    match pool {
+                        Some(p) => crate::gemm::sgemm_packed_bq_avx2_pool(a, c, m, k, n, p, &pack),
+                        None => crate::gemm::sgemm_packed_bq_avx2(a, c, m, k, n, threads, &pack),
+                    }
+                } else {
+                    crate::gemm::sgemm_packed_bq_scalar(a, c, m, k, n, threads, &pack);
+                }
+            }
+        }
+    }
+
+    /// Integer prefill GEMM (`c[m x rows] = a[m x cols] * self^T`): activations quantized to Q8
+    /// once, then the 4-row interleaved Q4 kernel with `maddubs`, no f32 dequantization and no
+    /// B packing. Returns `false` (nothing written) when this tensor has no repacked copy or its
+    /// row count is not a multiple of 4; the caller then uses the f32 GEMM. The numbers are
+    /// the decode path's arithmetic (activation Q8 rounding included), so they differ from
+    /// the f32 GEMM by the activation quantization error, like decode does.
+    pub fn matmul_prefill_int(&self, a: &[f32], m: usize, c: &mut [f32], pool: &Pool) -> bool {
+        let (rep, k, n) = match self {
+            QTensor::Q4 { rep: Some(rep), cols, .. } => (rep, *cols, self.rows()),
+            _ => return false,
+        };
+        if n % 4 != 0 || m == 0 || !crate::gemm::avx2_available() {
+            return false;
+        }
+        assert_eq!(a.len(), m * k, "matmul_prefill_int: a must be m x cols");
+        assert_eq!(c.len(), m * n, "matmul_prefill_int: c must be m x rows");
+        let nb = k / Q4_BLOCK;
+        // quantize the activation rows in parallel into one shared buffer
+        let mut act = q4::ActQ8 { m, k, qs: vec![0i8; m * k], scales: vec![0.0; m * nb], corr: vec![[0; 4]; m * nb] };
+        {
+            let (qp, sp, cp) = (act.qs.as_mut_ptr() as usize, act.scales.as_mut_ptr() as usize, act.corr.as_mut_ptr() as usize);
+            let t = pool.threads().min(m).max(1);
+            let per = m.div_ceil(t);
+            pool.run(&move |i: usize| {
+                let (r0, r1) = ((i * per).min(m), ((i + 1) * per).min(m));
+                let mut x = q4::XQ8::new();
+                for r in r0..r1 {
+                    q4::quantize_x_into(&a[r * k..(r + 1) * k], &mut x);
+                    // SAFETY: row r of each buffer belongs to this participant alone.
+                    unsafe {
+                        std::ptr::copy_nonoverlapping(x.qs.as_ptr(), (qp as *mut i8).add(r * k), k);
+                        std::ptr::copy_nonoverlapping(x.scales.as_ptr(), (sp as *mut f32).add(r * nb), nb);
+                        for b in 0..nb {
+                            let sum: i32 = x.qs[b * Q4_BLOCK..(b + 1) * Q4_BLOCK].iter().map(|&v| v as i32).sum();
+                            *(cp as *mut [i32; 4]).add(r * nb + b) = [8 * sum, 0, 0, 0];
+                        }
+                    }
+                }
+            });
+        }
+        let groups = rep.groups;
+        let t = pool.threads().min(groups).max(1);
+        let per = groups.div_ceil(t);
+        let c_addr = c.as_mut_ptr() as usize;
+        let act_ref = &act;
+        pool.run(&move |i: usize| {
+            let (g0, g1) = ((i * per).min(groups), ((i + 1) * per).min(groups));
+            if g0 < g1 {
+                for r in 0..m {
+                    // SAFETY: columns [4*g0, 4*g1) of C belong to this participant alone.
+                    unsafe { std::ptr::write_bytes((c_addr as *mut f32).add(r * n + g0 * 4), 0, (g1 - g0) * 4) };
+                }
+                q4::gemm_rep4_int_groups(rep, act_ref, c_addr, n, g0, g1);
+            }
+        });
+        true
+    }
+
+    /// `c[m x rows] = a[m x cols] * self^T` through the **integer** dot: every row of `a`
+    /// is quantized to Q8 once, then each weight row is streamed from RAM once and dotted
+    /// against all `m` activation rows while it is still in L1. This is the batched form of
+    /// the decode matvec, so its output matches `m` separate [`QTensor::matvec`] calls
+    /// bit for bit (same integer dot, same order), which is what speculative decoding needs
+    /// to check draft tokens against the target's own greedy picks. [`QTensor::matmul_into`]
+    /// is the f32 form (the prefill GEMM), which pays a per-call f32 panel for every weight
+    /// byte and is therefore much more expensive when `m` is small.
+    pub fn matmul_int(&self, a: &[f32], m: usize, c: &mut [f32], pool: &Pool) {
+        let k = self.cols();
+        let n = self.rows();
+        assert_eq!(a.len(), m * k, "matmul_int: a must be m x cols");
+        assert_eq!(c.len(), m * n, "matmul_int: c must be m x rows");
+        if m == 0 || n == 0 {
+            return;
+        }
+        if matches!(self, QTensor::F32 { .. }) {
+            // F32 has no integer dot, and the f32 GEMM sums in a different order than the
+            // per-row dot `matvec` uses, so delegating to `matmul_into` broke this
+            // function's "bit for bit with m separate matvec calls" contract. Do the
+            // row dot instead: same values, same order, same result.
+            for j in 0..m {
+                let x = &a[j * k..(j + 1) * k];
+                for r in 0..n {
+                    c[j * n + r] = self.row_dot(r, x);
+                }
+            }
+            return;
+        }
+        let xq: Vec<q4::XQ8> = (0..m).map(|r| q4::quantize_x(&a[r * k..(r + 1) * k])).collect();
+        let t = pool.threads().min(n);
+        let rows_per = n.div_ceil(t);
+        let c_addr = c.as_mut_ptr() as usize;
+        let xq_ref = &xq;
+        pool.run(&move |i: usize| {
+            let r0 = i * rows_per;
+            let r1 = ((i + 1) * rows_per).min(n);
+            for r in r0..r1 {
+                for (j, x) in xq_ref.iter().enumerate() {
+                    let v = self.row_dot_xq8(r, x);
+                    // SAFETY: each participant writes a disjoint, in-bounds row range of `c`
+                    // (column r of the m x n block), so no two writes overlap.
+                    unsafe { *(c_addr as *mut f32).add(j * n + r) = v };
+                }
+            }
+        });
+    }
+
+    /// `out[r] = row_dot(r, x)` with the rows split across `pool`.
+    ///
+    /// For Q4 and Q8 weights this is the integer path: `x` is quantized to Q8 once
+    /// (`q4::quantize_x`) and every row uses the integer dot (Q4: `_mm256_maddubs_epi16`
+    /// on the raw nibbles; Q8: sign-extended `_mm256_madd_epi16`). The result differs from
+    /// the f32 [`QTensor::row_dot`] by the activation's quantization error; that is checked
+    /// in the tests and on every run (logits, greedy answers, perplexity). F32 weights keep
+    /// the plain f32 dot.
+    pub fn matvec(&self, pool: &Pool, x: &[f32], out: &mut [f32]) {
+        let rows = self.rows();
+        assert_eq!(out.len(), rows, "matvec: out length must equal rows");
+        assert_eq!(x.len(), self.cols(), "matvec: x length must equal cols");
+        match self {
+            QTensor::F32 { .. } => self.matvec_rows(pool, out, &|t, r| t.row_dot(r, x)),
+            QTensor::Q4 { .. } | QTensor::Q8 { .. } => {
+                let xq = q4::quantize_x(x);
+                self.matvec_xq(pool, &xq, out);
+            }
+        }
+    }
+
+    /// [`QTensor::matvec`] with the activation already quantized: the decode hot loop
+    /// quantizes each activation once per layer into a reused scratch
+    /// (`q4::quantize_x_into`), feeds every matvec that reads it, and never touches the
+    /// heap per token. Same integer dots, same order, so the result is bit-identical to
+    /// [`QTensor::matvec`].
+    pub fn matvec_xq(&self, pool: &Pool, xq: &q4::XQ8, out: &mut [f32]) {
+        let rows = self.rows();
+        assert_eq!(out.len(), rows, "matvec_xq: out length must equal rows");
+        assert_eq!(xq.qs.len(), self.cols(), "matvec_xq: xq length must equal cols");
+        match self {
+            QTensor::F32 { .. } => {
+                // F32 has no integer kernel. Dequantize the activation and use the f32
+                // dot: this used to panic, which killed every F32-weight GGUF on its
+                // first decoded token. The decode path calls `matvec_decode`, which
+                // uses the original activation instead of the quantized one.
+                let x = xq.dequantize();
+                self.matvec_rows(pool, out, &|t, r| t.row_dot(r, &x));
+            }
+            QTensor::Q4 { rep: Some(rep), .. } => {
+                // 4-row interleaved kernel: threads split the row groups; the (rows % 4)
+                // leftover rows go through the plain per-row dot on thread 0.
+                let groups = rep.groups;
+                let t = pool.threads().min(groups.max(1));
+                let per = groups.div_ceil(t.max(1));
+                let out_addr = out.as_mut_ptr() as usize;
+                pool.run(&move |i: usize| {
+                    let g0 = (i * per).min(groups);
+                    let g1 = ((i + 1) * per).min(groups);
+                    if g0 < g1 {
+                        // SAFETY: each participant writes a disjoint, in-bounds row range.
+                        let o = unsafe { std::slice::from_raw_parts_mut((out_addr as *mut f32).add(g0 * 4), (g1 - g0) * 4) };
+                        q4::dot_rep4(rep, g0, g1, xq, o);
+                    }
+                    if i == 0 {
+                        for r in groups * 4..rows {
+                            let v = self.row_dot_xq8(r, xq);
+                            unsafe { *(out_addr as *mut f32).add(r) = v };
+                        }
+                    }
+                });
+            }
+            QTensor::Q4 { .. } | QTensor::Q8 { .. } => {
+                self.matvec_rows(pool, out, &|t, r| t.row_dot_xq8(r, xq));
+            }
+        }
+    }
+
+    /// `out[r] = row_dot(r, x)` (the f32 reference dot, no activation quantization) with
+    /// the rows split across `pool`. The batched-prefill equivalence check compares f32
+    /// against f32 through this; the production decode path uses [`QTensor::matvec`].
+    /// The decode path's matvec: [`QTensor::matvec_xq`] for the quantized formats, the
+    /// plain f32 dot for F32 weights (so a GGUF stored as F32 decodes at all).
+    pub fn matvec_decode(&self, pool: &Pool, xq: &q4::XQ8, x: &[f32], out: &mut [f32]) {
+        assert_eq!(out.len(), self.rows(), "matvec_decode: out length must equal rows");
+        assert_eq!(x.len(), self.cols(), "matvec_decode: x length must equal cols");
+        match self {
+            QTensor::F32 { .. } => self.matvec_rows(pool, out, &|t, r| t.row_dot(r, x)),
+            _ => self.matvec_xq(pool, xq, out),
+        }
+    }
+
+    pub fn matvec_ref(&self, pool: &Pool, x: &[f32], out: &mut [f32]) {
+        assert_eq!(out.len(), self.rows(), "matvec_ref: out length must equal rows");
+        assert_eq!(x.len(), self.cols(), "matvec_ref: x length must equal cols");
+        self.matvec_rows(pool, out, &|t, r| t.row_dot(r, x));
+    }
+
+    /// Integer-path row dot: `sum_i dequant(w[row][i]) * x_i` for `xq = quantize_x(x)`.
+    pub fn row_dot_xq8(&self, row: usize, xq: &q4::XQ8) -> f32 {
+        match self {
+            QTensor::Q4 { blocks, cols, .. } => {
+                let bpr = cols / Q4_BLOCK;
+                q4::dot_q4xq8(&blocks[row * bpr..(row + 1) * bpr], xq)
+            }
+            QTensor::Q8 { blocks, cols } => {
+                let bpr = cols / Q8_BLOCK;
+                q8_dot_xq8(&blocks[row * bpr..(row + 1) * bpr], xq)
+            }
+            QTensor::F32 { .. } => panic!("row_dot_xq8: F32 weights use row_dot"),
+        }
+    }
+
+    fn matvec_rows(&self, pool: &Pool, out: &mut [f32], f: &(dyn Fn(&QTensor, usize) -> f32 + Sync)) {
+        let rows = self.rows();
+        let t = pool.threads().min(rows.max(1));
+        let rows_per = rows.div_ceil(t);
+        let out_addr = out.as_mut_ptr() as usize;
+        pool.run(&move |i: usize| {
+            let r0 = i * rows_per;
+            let r1 = ((i + 1) * rows_per).min(rows);
+            for r in r0..r1 {
+                let v = f(self, r);
+                // SAFETY: each participant writes a disjoint, in-bounds row range of `out`.
+                unsafe { *(out_addr as *mut f32).add(r) = v };
+            }
+        });
+    }
+}
+
+// ---------------------------------------------------------------- packed-B producers
+//
+// Each fills `buf` with the panel B[pc..pc+kc, jc..jc+nc] of B = W^T (W = the weight
+// matrix, n rows x k cols) in the GEMM's NR-interleaved packed layout. The decode runs
+// one 16-row tile at a time: weights are read contiguously and expanded with SIMD into a
+// 16 x KC f32 tile (16 KB, cache-hot), then the tile is transposed into the packed
+// order. Per element that is a SIMD decode plus one cached scalar copy, once, on the
+// thread that owns those rows.
+
+/// 16-row tile used by the pack producers: NR rows x KC columns of f32.
+type BTile = [f32; 16 * KC];
+
+fn pack_tile_transpose(tile: &BTile, rows_here: usize, kc: usize, o: &mut usize, buf: &mut [f32]) {
+    for p in 0..kc {
+        for j in 0..crate::gemm::NR {
+            buf[*o] = if j < rows_here { tile[j * KC + p] } else { 0.0 };
+            *o += 1;
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn pack_b_q4(blocks: &[Q4Block], bpr: usize, pc: usize, kc: usize, jc: usize, nc: usize, nrows: usize, buf: &mut [f32]) {
+    debug_assert_eq!(pc % Q4_BLOCK + kc % Q4_BLOCK, 0, "Q4 pack bounds must be block aligned");
+    let mut tile: BTile = [0.0; 16 * KC];
+    let mut o = 0;
+    let mut jr = 0;
+    while jr < nc {
+        let rows_here = crate::gemm::NR.min(nc - jr).min(nrows - jc - jr);
+        for j in 0..rows_here {
+            let row = jc + jr + j;
+            let bl = &blocks[row * bpr + pc / Q4_BLOCK..row * bpr + (pc + kc) / Q4_BLOCK];
+            q4::dequant_blocks_into(bl, &mut tile[j * KC..j * KC + kc]);
+        }
+        pack_tile_transpose(&tile, rows_here, kc, &mut o, buf);
+        jr += crate::gemm::NR;
+    }
+    debug_assert!(o <= buf.len());
+}
+
+#[allow(clippy::too_many_arguments)]
+
+#[allow(clippy::too_many_arguments)]
+fn pack_b_q8(blocks: &[Q8Block], bpr: usize, pc: usize, kc: usize, jc: usize, nc: usize, nrows: usize, buf: &mut [f32]) {
+    let mut tile: BTile = [0.0; 16 * KC];
+    let mut o = 0;
+    let mut jr = 0;
+    while jr < nc {
+        let rows_here = crate::gemm::NR.min(nc - jr).min(nrows - jc - jr);
+        for j in 0..rows_here {
+            let row = jc + jr + j;
+            let bl = &blocks[row * bpr + pc / Q8_BLOCK..row * bpr + (pc + kc) / Q8_BLOCK];
+            q8_dequant_blocks_into(bl, &mut tile[j * KC..j * KC + kc]);
+        }
+        pack_tile_transpose(&tile, rows_here, kc, &mut o, buf);
+        jr += crate::gemm::NR;
+    }
+    debug_assert!(o <= buf.len());
+}
+
+#[allow(clippy::too_many_arguments)]
+fn pack_b_f32(data: &[f32], k: usize, pc: usize, kc: usize, jc: usize, nc: usize, nrows: usize, buf: &mut [f32]) {
+    let mut tile: BTile = [0.0; 16 * KC];
+    let mut o = 0;
+    let mut jr = 0;
+    while jr < nc {
+        let rows_here = crate::gemm::NR.min(nc - jr).min(nrows - jc - jr);
+        for j in 0..rows_here {
+            let row = jc + jr + j;
+            tile[j * KC..j * KC + kc].copy_from_slice(&data[row * k + pc..row * k + pc + kc]);
+        }
+        pack_tile_transpose(&tile, rows_here, kc, &mut o, buf);
+        jr += crate::gemm::NR;
+    }
+    debug_assert!(o <= buf.len());
+}
+
+/// Expand Q8 blocks into `out` (length `blocks.len() * 32`), contiguous per block. The
+/// Q8 counterpart of [`q4::dequant_blocks_into`]: the hot decode of the prefill GEMM's
+/// Q8 B-panel packing, AVX2 when this CPU has it.
+pub fn q8_dequant_blocks_into(blocks: &[Q8Block], out: &mut [f32]) {
+    assert_eq!(out.len(), blocks.len() * Q8_BLOCK, "q8_dequant_blocks_into: out length");
+    if crate::gemm::avx2_available() {
+        unsafe { q8_dequant_blocks_avx2(blocks, out) }
+    } else {
+        for (bi, blk) in blocks.iter().enumerate() {
+            let s = blk.scale_f32();
+            let o = &mut out[bi * Q8_BLOCK..(bi + 1) * Q8_BLOCK];
+            for q in 0..32 {
+                o[q] = blk.qs[q] as f32 * s;
+            }
+        }
+    }
+}
+
+#[target_feature(enable = "avx2,fma,f16c")]
+unsafe fn q8_dequant_blocks_avx2(blocks: &[Q8Block], out: &mut [f32]) {
+    for (bi, blk) in blocks.iter().enumerate() {
+        let q = _mm256_loadu_si256(blk.qs.as_ptr() as *const __m256i); // 32 x i8
+        let s = _mm256_cvtph_ps(_mm_set1_epi16(blk.scale as i16));
+        let o = out.as_mut_ptr().add(bi * Q8_BLOCK);
+        let lo = _mm256_castsi256_si128(q);
+        let hi = _mm256_extracti128_si256(q, 1);
+        _mm256_storeu_ps(o, _mm256_mul_ps(_mm256_cvtepi32_ps(_mm256_cvtepi8_epi32(lo)), s));
+        _mm256_storeu_ps(o.add(8), _mm256_mul_ps(_mm256_cvtepi32_ps(_mm256_cvtepi8_epi32(_mm_srli_si128(lo, 8))), s));
+        _mm256_storeu_ps(o.add(16), _mm256_mul_ps(_mm256_cvtepi32_ps(_mm256_cvtepi8_epi32(hi)), s));
+        _mm256_storeu_ps(o.add(24), _mm256_mul_ps(_mm256_cvtepi32_ps(_mm256_cvtepi8_epi32(_mm_srli_si128(hi, 8))), s));
+    }
+}
+
+/// Integer Q8 x Q8 dot for the integer decode path: `sum_i dequant(w_i) * x_i` where both
+/// sides are Q8 blocks. Sign-extend to i16 and `_mm256_madd_epi16`; exact per block.
+pub fn q8_dot_xq8(blocks: &[Q8Block], xq: &q4::XQ8) -> f32 {
+    assert_eq!(xq.scales.len(), blocks.len(), "q8_dot_xq8: block count mismatch");
+    if crate::gemm::avx2_available() {
+        unsafe { q8_dot_xq8_avx2(blocks, xq) }
+    } else {
+        let mut acc = 0.0f32;
+        for (bi, blk) in blocks.iter().enumerate() {
+            let xb = &xq.qs[bi * Q8_BLOCK..(bi + 1) * Q8_BLOCK];
+            let mut s = 0i32;
+            for j in 0..32 {
+                s += blk.qs[j] as i32 * xb[j] as i32;
+            }
+            acc += blk.scale_f32() * xq.scales[bi] * s as f32;
+        }
+        acc
+    }
+}
+
+#[target_feature(enable = "avx2,fma,f16c")]
+unsafe fn q8_dot_xq8_avx2(blocks: &[Q8Block], xq: &q4::XQ8) -> f32 {
+    let mut acc = 0.0f32;
+    for (bi, blk) in blocks.iter().enumerate() {
+        let w = _mm256_loadu_si256(blk.qs.as_ptr() as *const __m256i); // 32 x i8
+        let x = _mm256_loadu_si256(xq.qs.as_ptr().add(bi * Q8_BLOCK) as *const __m256i);
+        let s = _mm256_add_epi32(
+            _mm256_madd_epi16(
+                _mm256_cvtepi8_epi16(_mm256_castsi256_si128(w)),
+                _mm256_cvtepi8_epi16(_mm256_castsi256_si128(x)),
+            ),
+            _mm256_madd_epi16(
+                _mm256_cvtepi8_epi16(_mm256_extracti128_si256(w, 1)),
+                _mm256_cvtepi8_epi16(_mm256_extracti128_si256(x, 1)),
+            ),
+        );
+        let v = _mm_add_epi32(_mm256_castsi256_si128(s), _mm256_extracti128_si256(s, 1));
+        let v = _mm_add_epi32(v, _mm_srli_si128(v, 8));
+        let v = _mm_add_epi32(v, _mm_srli_si128(v, 4));
+        acc += crate::f16::hw(blk.scale) * xq.scales[bi] * _mm_cvtsi128_si32(v) as f32;
+    }
+    acc
+}
+
+#[inline]
+#[target_feature(enable = "avx2,fma,f16c")]
+unsafe fn hsum_ps(v: __m256) -> f32 {
+    let mut t = [0.0f32; 8];
+    _mm256_storeu_ps(t.as_mut_ptr(), v);
+    t.iter().sum()
+}
+
+#[target_feature(enable = "avx2,fma,f16c")]
+unsafe fn dot_f32_avx2(a: &[f32], b: &[f32]) -> f32 {
+    let n = a.len().min(b.len());
+    let mut acc0 = _mm256_setzero_ps();
+    let mut acc1 = _mm256_setzero_ps();
+    let mut i = 0;
+    while i + 16 <= n {
+        acc0 = _mm256_fmadd_ps(_mm256_loadu_ps(a.as_ptr().add(i)), _mm256_loadu_ps(b.as_ptr().add(i)), acc0);
+        acc1 = _mm256_fmadd_ps(
+            _mm256_loadu_ps(a.as_ptr().add(i + 8)),
+            _mm256_loadu_ps(b.as_ptr().add(i + 8)),
+            acc1,
+        );
+        i += 16;
+    }
+    let mut s = hsum_ps(_mm256_add_ps(acc0, acc1));
+    while i < n {
+        s += a[i] * b[i];
+        i += 1;
+    }
+    s
+}
+
+#[target_feature(enable = "avx2,fma,f16c")]
+unsafe fn q8_dot_avx2(blocks: &[Q8Block], x: &[f32]) -> f32 {
+    let mut acc0 = _mm256_setzero_ps();
+    let mut acc1 = _mm256_setzero_ps();
+    let mut acc2 = _mm256_setzero_ps();
+    let mut acc3 = _mm256_setzero_ps();
+    for (i, blk) in blocks.iter().enumerate() {
+        let q = _mm256_loadu_si256(blk.qs.as_ptr() as *const __m256i); // 32 x i8
+        let lo = _mm256_castsi256_si128(q); // i8 0..16
+        let hi = _mm256_extracti128_si256(q, 1); // i8 16..32
+        let q0 = _mm256_cvtepi8_epi32(lo); // i8 0..8
+        let q1 = _mm256_cvtepi8_epi32(_mm_srli_si128(lo, 8)); // i8 8..16
+        let q2 = _mm256_cvtepi8_epi32(hi); // i8 16..24
+        let q3 = _mm256_cvtepi8_epi32(_mm_srli_si128(hi, 8)); // i8 24..32
+        let d = _mm256_cvtph_ps(_mm_set1_epi16(blk.scale as i16));
+        let xp = x.as_ptr().add(i * Q8_BLOCK);
+        acc0 = _mm256_fmadd_ps(_mm256_mul_ps(_mm256_cvtepi32_ps(q0), d), _mm256_loadu_ps(xp), acc0);
+        acc1 = _mm256_fmadd_ps(_mm256_mul_ps(_mm256_cvtepi32_ps(q1), d), _mm256_loadu_ps(xp.add(8)), acc1);
+        acc2 = _mm256_fmadd_ps(_mm256_mul_ps(_mm256_cvtepi32_ps(q2), d), _mm256_loadu_ps(xp.add(16)), acc2);
+        acc3 = _mm256_fmadd_ps(_mm256_mul_ps(_mm256_cvtepi32_ps(q3), d), _mm256_loadu_ps(xp.add(24)), acc3);
+    }
+    hsum_ps(_mm256_add_ps(_mm256_add_ps(acc0, acc1), _mm256_add_ps(acc2, acc3)))
+}
+
+// ---------------------------------------------------------------- Q6_K
+
+/// Dequantize one `Q6_K` super-block (256 weights, 210 bytes) into `out`.
+///
+/// Layout, from ggml's `block_q6_K`: `ql[128]` holds the low 4 bits of the 6-bit quants,
+/// `qh[64]` the high 2 bits, `scales[16]` an int8 sub-scale per 16 weights, then the f16
+/// super-scale `d`. Weight `i` is `d * scales[i / 16] * (q - 32)`.
+///
+/// Checked bit for bit against the reference dequantizer (`gguf-py` 2.2.6,
+/// `GGMLQuantizationType.Q6_K`) on a real block of the 1.5B model's output matrix; that
+/// block and its reference values are in `tests/kernels.rs`.
+pub fn q6k_dequant_block(b: &[u8], out: &mut [f32; 256]) {
+    assert_eq!(b.len(), 210, "q6k_dequant_block: a Q6_K super-block is 210 bytes");
+    let d = f16_from_le(&b[208..210]);
+    for half in 0..2 {
+        let sb = 192 + half * 8;
+        for l in 0..32 {
+            let is = l / 16;
+            let qh = b[128 + half * 32 + l];
+            let ql0 = b[half * 64 + l];
+            let ql1 = b[half * 64 + l + 32];
+            let q1 = ((ql0 & 0x0F) | ((qh & 0x03) << 4)) as i32 - 32;
+            let q2 = ((ql1 & 0x0F) | (((qh >> 2) & 0x03) << 4)) as i32 - 32;
+            let q3 = ((ql0 >> 4) | (((qh >> 4) & 0x03) << 4)) as i32 - 32;
+            let q4 = ((ql1 >> 4) | (((qh >> 6) & 0x03) << 4)) as i32 - 32;
+            let s = |i: usize| b[sb + i] as i8 as f32;
+            let o = half * 128 + l;
+            out[o] = d * s(is) * q1 as f32;
+            out[o + 32] = d * s(is + 2) * q2 as f32;
+            out[o + 64] = d * s(is + 4) * q3 as f32;
+            out[o + 96] = d * s(is + 6) * q4 as f32;
+        }
+    }
+}

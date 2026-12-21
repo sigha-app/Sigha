@@ -1,0 +1,27 @@
+[package]
+name = "rutrix"
+version = "0.1.0"
+edition = "2021"
+description = "CPU LLM inference kernels (f32 GEMM, Q4 dots) and a small dependency-free training engine in Rust"
+license = "MIT"
+
+[dependencies]
+# none on purpose: the crate builds offline with a stock toolchain.
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+debug = false
+panic = "abort"
+
+[profile.bench]
+opt-level = 3
+lto = true
+codegen-units = 1
+
+# One folder, one binary, one command:
+#   cargo run --release              -> kernel bench + Qwen2.5-0.5B through it (no dependencies)
+#   cargo run --release -- train ... -> training engine + growing-network experiment
+
+[workspace]
