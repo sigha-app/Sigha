@@ -52,6 +52,7 @@ comm_mul	script	06_comm_mul	3	closed		p*q = q*p
 assoc_mul	script	07_assoc_mul	4	closed		p*(q*r) = (p*q)*r
 binomial	script	09_binomial	3	closed		(p+q)*(p+q) = p*p + 2*(p*q) + q*q
 pow_diff_factors	script	pow_diff_factors	77	closed		the telescoping identity at a degree that stays a variable: x^n - a^n = q*(x - a), and the successor step is the hypothesis times x
+pow_diff_sum	script	pow_diff_sum	87	closed		the family closes under addition: two citations of pow_diff_factors and the witness q + r
 proportionality_symmetry	script	proportionality_symmetry	22	closed		the cross-multiplied symmetry of a ratio: `a*d = b*c` gives `c*b = d*a`, one `rewrite` and one `identity`, and the 22 steps are the price of the rewrite
 two_distrib	script	10_two_distrib	3	closed		2*(p+q) = 2*p + 2*q
 mul_succ_right	script	11_mul_succ_right	3	closed		p*(q+1) = p*q + p
