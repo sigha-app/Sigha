@@ -292,6 +292,7 @@ fn walk(
     max: usize,
     words: &[&'static str],
     library: &[(String, Prop)],
+    library_exact: bool,
     w: &mut Walk,
 ) {
     if depth == max {
@@ -341,6 +342,9 @@ fn walk(
                 offered.push((exact, name.as_str()));
             }
         }
+        if library_exact {
+            offered.retain(|(exact, _)| *exact);
+        }
         offered.sort_by_key(|(exact, name)| (!*exact, name.to_string()));
         if offered.len() > w.widest_cites {
             w.widest_cites = offered.len();
@@ -372,7 +376,7 @@ fn walk(
                 if depth + 1 > w.deepest {
                     w.deepest = depth + 1;
                 }
-                walk(goal, own_name, steps, depth + 1, max, words, library, w);
+                walk(goal, own_name, steps, depth + 1, max, words, library, library_exact, w);
             }
             Some(_) => {}
         }
@@ -397,6 +401,15 @@ fn main() {
     // `search` rows in `gates/probes.tsv` stop finishing inside the gate's budget. The
     // capability is opt-in and the cost is a number beside it, not a tax on every run.
     let mut library_on = false;
+    // `--library-exact`: offer only the entries whose own conclusion, binders
+    // stripped, IS the goal. `cite` and instantiation are dropped, so the alphabet
+    // does not widen: the candidate list is the entries that state this goal.
+    let mut library_exact = false;
+    // `--library-grows`: the library offered at the i-th line is the first i-1 entries
+    // of the file, which is what "reuse what came before" means when the file is the
+    // library in its own order. `--library` offers all of them at every line.
+    let mut library_grows = false;
+    let mut seen = 0usize;
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--depth" => {
@@ -416,6 +429,14 @@ fn main() {
                 witnesses.push(args.next().expect("`--witness` takes a name"));
             }
             "--library" => library_on = true,
+            "--library-grows" => {
+                library_grows = true;
+                library_on = true;
+            }
+            "--library-exact" => {
+                library_exact = true;
+                library_on = true;
+            }
             other => {
                 depth = other.parse().unwrap_or_else(|_| {
                     panic!("`{other}` is not a depth; the usage is `search <file> [--depth N] [--witness NAME]`")
@@ -447,7 +468,10 @@ fn main() {
             widest_cites: 0,
         };
         let mut steps: Vec<&'static str> = Vec::new();
-        walk(goal, name, &mut steps, 0, depth, &words, &library, &mut w);
+        let upto = if library_grows { seen } else { library.len() };
+        seen += 1;
+        let offered = &library[..upto.min(library.len())];
+        walk(goal, name, &mut steps, 0, depth, &words, offered, library_exact, &mut w);
         let _ = writeln!(
             out,
             "{name}\tnodes={}\tdeepest_open={}\tclosed={}\twidest_cites={}\tdropped={}\tms={}",
