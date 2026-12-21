@@ -10,13 +10,43 @@
 //!
 //! A walk over a fixed list of eighteen words cannot reach a goal whose proof cites
 //! an entry: `cite` is a word, and no fixed list has one word per entry. The library
-//! is 256 entries, so offering every citation at every node makes the branching
-//! factor 256 and the walk useless. What is offered instead is the citations that
+//! is 601 entries, so offering every citation at every node makes the branching
+//! factor 601 and the walk useless. What is offered instead is the citations that
 //! can apply at the node the walk is standing on: the goal after the prefix is read
 //! back from the interpreter, and an entry is a candidate only when its own
 //! conclusion, with its binders stripped, is the goal (an `exact_law`) or shares a
 //! variable with it (a `cite`). The count that survives is printed, because a filter
 //! nobody measures is a filter nobody can trust.
+//!
+//! ## The goal's difference is not a smaller state, and this was measured
+//!
+//! The idea was to replace the goal `L = R` with `D = add(L, Neg(R))` and walk from
+//! that: a state that is one side of an equation instead of an equation, and, if it
+//! normalises, a small one. It was measured on this tree and dropped. It is written
+//! down here so that it is not proposed again without a number.
+//!
+//! `D` is never smaller than the goal. `D` is `L`, `R` and three more nodes (the
+//! application, the name `add`, and the `Neg`), where the goal is `L`, `R` and one (the
+//! `Eq`). That holds for every equation and not for a sample: it is how the two terms
+//! are built.
+//!
+//! `Env::normal` does fire on it, and what comes out is small. On the ten entries whose
+//! goal is an equation and where `identity` is refused as a first step, seven normalise
+//! to three nodes - one of them from a 1947-node goal - and the other three to 7, 15 and
+//! 19. The cost is about the goal's own size in reductions.
+//!
+//! What makes it useless as a state is that the normal form is not a decision. The
+//! kernel's normal form of a number is `Succ` over `Neg(Lit(m))`, and the chain is not
+//! folded against the literal, so `normal(D)` never equals `normal(Lit(0))`, on any of
+//! the ten. Reading the shape as the pair `(k, m)` and asking `k == m` does answer, and
+//! it answers correctly on all ten.
+//!
+//! The count is what closed it. Of the 601 entries, 184 have a top-level equation once
+//! the binders are stripped. In 59 of those `D` is already normal, so there is nothing to
+//! read; in 155 the shape is not a pair; in 29 it is, and the answer is "holds" 29 times
+//! and "fails" 0 times. Those 29 are entries the library already closes in one step 23
+//! times, two steps 3 times and three steps 3 times. A state that costs a normalisation
+//! to reach an answer the tree already had in three steps is not worth walking from.
 use std::io::Write;
 
 use burhan::kernel::Prop;
