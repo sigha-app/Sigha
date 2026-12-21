@@ -147,27 +147,48 @@ pub struct PropDef {
     pub body: Prop,
 }
 
-/// A checked table of definitions.
 /// `def!`: one definition, registered where it is written.
 ///
 /// The three words of the framework are `def`, `theorem` and `shape`, and this is the
-/// base of them: a term definition goes through `insert`, which refuses a name that is
-/// not a name, a parameter repeated, a body that mentions something outside its
-/// parameters, and a definition that mentions itself. A macro that built the struct and
-/// pushed it would skip all four, so it calls the same door a definition file does.
+/// base of them. One word and two forms, and the separator is the whole difference:
+///
+/// ```ignore
+/// // `=` a term: `twice(a)` is the term `a + a`, and `expand` rewrites it away.
+/// def!(defs, "twice", ["a"] = Term::add(Term::var("a"), Term::var("a")));
+/// // `:=` a proposition: `even(n)` is the statement `exists k. n = 2*k`, and
+/// // `expand_prop_name` writes it out before the prover is asked anything.
+/// def!(defs, "even", ["n"] := even_body(&Term::var("n")));
+/// ```
+///
+/// Both are notation and neither is an axiom: the kernel never sees the name, and what
+/// it checks is what the name expands to. Both go through the door a definition file
+/// goes through - `insert` for a term and `insert_prop` for a proposition - so a name
+/// that is not a name, a parameter repeated, a body that mentions something outside its
+/// parameters and a definition that mentions itself are refused here exactly as they are
+/// for a file. A macro that built the struct and pushed it would skip all four.
 #[macro_export]
 macro_rules! def {
-    ($defs:expr, $name:literal, [$($param:literal),*], $body:expr) => {
+    ($defs:expr, $name:literal, [$($param:literal),*] = $body:expr) => {
         $defs
             .insert($crate::defs::Def {
                 name: $name.to_string(),
                 params: vec![$($param.to_string()),*],
                 body: $body,
             })
-            .expect("a definition written by the macro is one `insert` accepts")
+            .expect("a term definition written by the macro is one `insert` accepts")
+    };
+    ($defs:expr, $name:literal, [$($param:literal),*] := $body:expr) => {
+        $defs
+            .insert_prop($crate::defs::PropDef {
+                name: $name.to_string(),
+                params: vec![$($param.to_string()),*],
+                body: $body,
+            })
+            .expect("a proposition definition written by the macro is one `insert_prop` accepts")
     };
 }
 
+/// A checked table of definitions.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Defs {
     defs: Vec<Def>,
@@ -402,9 +423,18 @@ impl Defs {
             _ if add_parts(e).is_some() => { let (a, c) = add_parts(e).unwrap(); Ok(Term::add(self.expand(a)?, self.expand(c)?)) },
             _ if mul_parts(e).is_some() => { let (a, c) = mul_parts(e).unwrap(); Ok(Term::mul(self.expand(a)?, self.expand(c)?)) },
             _ if apply_parts(e).is_some() => { let (f, args) = apply_parts(e).unwrap(); Ok(Term::apply(self.expand(f)?, args.iter().map(|a| self.expand(a)).collect::<Result<Vec<Term>, String>>()?)) },
-            _ if sym_parts(e).is_some() => { let (f, args) = sym_parts(e).unwrap(); Ok(Term::sym(f, args.iter()
-                    .map(|a| self.expand(a))
-                    .collect::<Result<_, _>>()?)) },
+            // A name that is not a definition is a constructor or a declared
+            // function, and there is nothing to unfold: it expands to itself with its
+            // arguments expanded. A name that IS a definition falls through to the
+            // `Term::App` arm below, which is the one that unfolds it. The guard used
+            // to catch every name-headed application, so the arm below was unreachable
+            // and a definition call came back as itself - a definition nobody could
+            // expand is a name the kernel refuses, and the refusal named the call and
+            // not this match.
+            _ if sym_parts(e).is_some() && self.get(sym_parts(e).unwrap().0).is_none() => {
+                let (f, args) = sym_parts(e).unwrap();
+                Ok(Term::sym(f, args.iter().map(|a| self.expand(a)).collect::<Result<_, _>>()?))
+            },
             Term::App(head, args) => {
                 // Only a name can be applied: the head is a declared constructor
                 // or a variable standing for a definition.
@@ -1668,5 +1698,42 @@ mod tests {
             .expand_prop_name("R", &[a.clone(), b.clone()])
             .expect("the call expands");
         assert_eq!(expanded, Prop::Eq(a, b));
+    }
+
+    /// `def!` with `=` writes a term definition, and the name expands to its body.
+    ///
+    /// The point of the test is the arm and not the table: a macro that wrote the
+    /// struct itself would register a row `insert` refuses, and this is the call that
+    /// shows the row went through the same door a definition file uses.
+    #[test]
+    fn the_macro_writes_a_term_definition() {
+        let mut table = Defs::default();
+        def!(table, "twice", ["a"] = Term::add(Term::var("a"), Term::var("a")));
+        let a = Term::var("a");
+        let call = Term::App(Box::new(Term::Name("twice".to_string())), vec![a.clone()]);
+        assert_eq!(
+            table.expand(&call).expect("the call expands"),
+            Term::add(a.clone(), a.clone()),
+            "`twice(a)` is `a + a`"
+        );
+        assert_eq!(table.names(), vec!["twice"]);
+    }
+
+    /// `def!` with `:=` writes a proposition-valued definition, and a call of it is the
+    /// body with its parameters replaced - one substitution for all of them, the same
+    /// rule the file format gets.
+    #[test]
+    fn the_macro_writes_a_proposition_definition() {
+        let mut table = Defs::default();
+        def!(table, "R", ["a", "b"] := Prop::Eq(Term::var("a"), Term::var("b")));
+        let (a, b) = (Term::var("a"), Term::var("b"));
+        assert_eq!(
+            table
+                .expand_prop_name("R", &[b.clone(), a.clone()])
+                .expect("the call expands"),
+            Prop::Eq(b.clone(), a.clone()),
+            "`R(b, a)` is `b = a`"
+        );
+        assert!(table.get("R").is_none(), "a proposition is not a term definition");
     }
 }
