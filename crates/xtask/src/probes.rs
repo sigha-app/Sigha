@@ -810,11 +810,9 @@ pub fn run_check(root: &Path) -> i32 {
     }
     let by_name: BTreeMap<&str, &Row> = rows.iter().map(|r| (r.name.as_str(), r)).collect();
     // The instruments prove they can tell two cases apart before any row is read.
-    if rows.iter().any(|r| r.kind == "search") {
-        if let Err(e) = search_self_check(root) {
-            eprintln!("probes: {e}");
-            return 1;
-        }
+    if rows.iter().any(|r| r.kind == "search") && let Err(e) = search_self_check(root) {
+        eprintln!("probes: {e}");
+        return 1;
     }
     // THE ROWS RUN AT ONCE AND PRINT IN ORDER. Each row is a script the kernel walks
     // with no state of its own, and the rows share nothing: the environment is built
