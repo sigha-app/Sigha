@@ -318,8 +318,48 @@ impl Defs {
         self.props.iter().find(|d| d.name == name)
     }
 
-    /// What `name(args)` means, as a proposition.
+    /// The most definitions one name may unfold through before the reader refuses.
+    ///
+    /// A body may name another definition, and that one a third: `PrimeNat` is written
+    /// with `Dvd`, `Gcd` with `Dvd` twice, `Composite` with the order. Unfolding them
+    /// in turn is what keeps one body in one place, and the bound is what stops a
+    /// circle: sixteen is deeper than any definition in this tree by an order of
+    /// magnitude, and a chain that reaches it is a mistake and not a proof.
+    pub const EXPAND_DEPTH: usize = 16;
+
+    /// What `name(args)` means, as a proposition: the body with every call inside it
+    /// unfolded in turn, so what comes back names no definition at all.
     pub fn expand_prop_name(&self, name: &str, args: &[Term]) -> Result<Prop, String> {
+        let mut path: Vec<String> = Vec::new();
+        self.expand_prop_call(name, args, &mut path)
+    }
+
+    /// One call, then the calls its body makes, down the chain.
+    ///
+    /// `path` is the names already being unfolded, innermost last. It is both the
+    /// circle check and the depth count: a name already on the path is a circle, and
+    /// a path of [`Self::EXPAND_DEPTH`] is a chain too deep to be meant.
+    fn expand_prop_call(
+        &self,
+        name: &str,
+        args: &[Term],
+        path: &mut Vec<String>,
+    ) -> Result<Prop, String> {
+        if path.len() >= Self::EXPAND_DEPTH {
+            path.push(name.to_string());
+            return Err(format!(
+                "these definitions nest deeper than {}: {}",
+                Self::EXPAND_DEPTH,
+                path.join(" -> ")
+            ));
+        }
+        if path.iter().any(|n| n == name) {
+            path.push(name.to_string());
+            return Err(format!(
+                "these definitions call each other in a circle: {}",
+                path.join(" -> ")
+            ));
+        }
         let def = self
             .proposition(name)
             .ok_or_else(|| format!("`{}` is not a proposition-valued definition", name))?;
@@ -352,7 +392,51 @@ impl Defs {
         let body = avoid_capture_in_prop(&def.body, &bind);
         let body = crate::kernel::subst_prop(&body, &bind)
             .map_err(|_| format!("the body of `{}` could not be substituted", name))?;
-        Ok(body)
+        path.push(name.to_string());
+        let unfolded = self.expand_prop_calls_in(&body, path);
+        path.pop();
+        unfolded
+    }
+
+    /// Every call in a proposition, replaced by what it means.
+    ///
+    /// A call of a name the table does not hold is left alone: it is not a definition,
+    /// and refusing it here would be this reader answering a question the kernel asks
+    /// - what a proposition means is the kernel's, and an unexpanded name is refused
+    /// there by name. A call of a name the table does hold is unfolded, with its own
+    /// arguments expanded first, so a nested call is reached through the same door.
+    fn expand_prop_calls_in(&self, p: &Prop, path: &mut Vec<String>) -> Result<Prop, String> {
+        Ok(match p {
+            Prop::Call(name, args) => {
+                let args: Vec<Term> = args
+                    .iter()
+                    .map(|a| self.expand(a))
+                    .collect::<Result<_, _>>()?;
+                if self.proposition(name).is_some() {
+                    self.expand_prop_call(name, &args, path)?
+                } else {
+                    Prop::Call(name.clone(), args)
+                }
+            }
+            Prop::Eq(a, b) => Prop::Eq(self.expand(a)?, self.expand(b)?),
+            Prop::Imp(a, b) => Prop::Imp(
+                Box::new(self.expand_prop_calls_in(a, path)?),
+                Box::new(self.expand_prop_calls_in(b, path)?),
+            ),
+            Prop::And(a, b) => Prop::And(
+                Box::new(self.expand_prop_calls_in(a, path)?),
+                Box::new(self.expand_prop_calls_in(b, path)?),
+            ),
+            Prop::Or(a, b) => Prop::Or(
+                Box::new(self.expand_prop_calls_in(a, path)?),
+                Box::new(self.expand_prop_calls_in(b, path)?),
+            ),
+            Prop::All(x, b) => Prop::All(x.clone(), Box::new(self.expand_prop_calls_in(b, path)?)),
+            Prop::Exists(x, b) => {
+                Prop::Exists(x.clone(), Box::new(self.expand_prop_calls_in(b, path)?))
+            }
+            Prop::False => Prop::False,
+        })
     }
 
     /// Read a definition file from disk.
@@ -1735,5 +1819,80 @@ mod tests {
             "`R(b, a)` is `b = a`"
         );
         assert!(table.get("R").is_none(), "a proposition is not a term definition");
+    }
+
+    /// A body that names another definition unfolds through it.
+    ///
+    /// This is what keeps one body in one place: `PrimeNat` is written with `Dvd`,
+    /// `Gcd` with `Dvd` twice, and the reader unfolds the inner name instead of every
+    /// outer body carrying a copy of it. What comes back names no definition at all,
+    /// which is what the kernel reads.
+    #[test]
+    fn a_definition_inside_a_definition_unfolds() {
+        let mut table = Defs::default();
+        def!(table, "Zero", ["n"] := Prop::Eq(Term::var("n"), Term::zero()));
+        def!(
+            table,
+            "IsZero",
+            ["m"] := Prop::Call("Zero".to_string(), vec![Term::var("m")])
+        );
+        let m = Term::var("m");
+        assert_eq!(
+            table
+                .expand_prop_name("IsZero", &[m.clone()])
+                .expect("the call unfolds"),
+            Prop::Eq(m, Term::zero()),
+            "`IsZero(m)` is `m = 0`, and no name is left in it"
+        );
+    }
+
+    /// Two definitions that name each other are refused, and the message is the circle.
+    ///
+    /// `insert_prop` refuses a body that mentions its own name; it does not refuse a
+    /// pair that mentions each other, because each body is well formed on its own. The
+    /// reader is where the circle is found, and it names the way round rather than
+    /// reporting a depth.
+    #[test]
+    fn a_circle_of_definitions_is_refused_by_name() {
+        let mut table = Defs::default();
+        def!(
+            table,
+            "A",
+            ["n"] := Prop::Call("B".to_string(), vec![Term::var("n")])
+        );
+        def!(
+            table,
+            "B",
+            ["n"] := Prop::Call("A".to_string(), vec![Term::var("n")])
+        );
+        let error = table
+            .expand_prop_name("A", &[Term::var("n")])
+            .expect_err("a circle is refused");
+        assert!(
+            error.contains("A -> B -> A"),
+            "the message names the circle: {error}"
+        );
+    }
+
+    /// A chain that reaches the bound is refused with the bound and the path.
+    ///
+    /// The bound is a mistake detector and not a budget: nothing in this tree nests
+    /// past two, and a name that reaches sixteen is a generator's output or a typo.
+    /// The path is filled here rather than by sixteen definitions, because the bound is
+    /// what is being measured and not the table's patience.
+    #[test]
+    fn a_chain_past_the_depth_bound_is_refused() {
+        let mut table = Defs::default();
+        def!(table, "Last", ["n"] := Prop::Eq(Term::var("n"), Term::zero()));
+        let mut path: Vec<String> = (0..Defs::EXPAND_DEPTH)
+            .map(|i| format!("P{i}"))
+            .collect();
+        let error = table
+            .expand_prop_call("Last", &[Term::var("n")], &mut path)
+            .expect_err("a chain at the bound is refused");
+        assert!(
+            error.contains("nest deeper than"),
+            "the message names the bound: {error}"
+        );
     }
 }
