@@ -130,20 +130,19 @@ pub(crate) fn units(text: &str) -> (usize, usize) {
 /// Run the command the count is defined over, and return its stdout.
 pub(crate) fn capture() -> Result<String, i32> {
     let out = std::process::Command::new("cargo")
-        .args([
-            "clippy",
-            "--offline",
-            "--workspace",
-            "--all-targets",
+        .args({
+            let mut a = vec!["clippy", "--offline", "--workspace", "--all-targets"];
             // The harness binaries are behind a feature `cargo test` does not turn
-            // on: without it their clippy sites leave the count.
-            "--features",
-            "harness/checks",
-            "--message-format=json",
-            "--",
-            "--cap-lints",
-            "warn",
-        ])
+            // on: without it their clippy sites leave the count. The package is the
+            // application's and is not copied here, so the flag is asked for only
+            // when the package is in the workspace - cargo refuses the whole run
+            // otherwise, and the count would come from a failed one.
+            if std::path::Path::new("crates/harness").exists() {
+                a.extend(["--features", "harness/checks"]);
+            }
+            a.extend(["--message-format=json", "--", "--cap-lints", "warn"]);
+            a
+        })
         .current_dir(crate::repo_root().unwrap_or_else(|| ".".into()))
         .output();
     match out {
@@ -526,15 +525,19 @@ pub(crate) fn capture_with(extra_lint: Option<&str>) -> Result<String, i32> {
         "--offline",
         "--workspace",
         "--all-targets",
-        // The harness binaries are behind a feature `cargo test` does not turn on:
-        // without it their clippy sites leave the count.
-        "--features",
-        "harness/checks",
         "--message-format=json",
         "--",
         "--cap-lints",
         "warn",
     ];
+    // The harness binaries are behind a feature `cargo test` does not turn on:
+    // without it their clippy sites leave the count. The package is the
+    // application's and is not copied here, so the flag is asked for only when the
+    // package is in the workspace - cargo refuses the whole run otherwise.
+    if std::path::Path::new("crates/harness").exists() {
+        args.insert(4, "harness/checks");
+        args.insert(4, "--features");
+    }
     if let Some(lint) = extra_lint {
         args.push("-W");
         args.push(lint);
