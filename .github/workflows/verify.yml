@@ -249,7 +249,7 @@ jobs:
           cargo test --offline --quiet -p burhan --no-run
           out="$RUNNER_TEMP/checks"; rm -rf "$out"; mkdir -p "$out"
           jobs=$(nproc); if [ "$jobs" -gt 4 ]; then jobs=4; fi
-          names=(tables test-count harness-checks warnings git-identity trust)
+          names=(tables test-count harness-checks warnings git-identity trust unclosed)
           cmds=(
             "cargo xtask tables --check"
             "cargo xtask test-count"
@@ -257,6 +257,7 @@ jobs:
             "cargo xtask warnings"
             "cargo xtask git-identity --trailers --range $TRAILERS_RANGE"
             "cargo xtask trust --check"
+            "cargo xtask unclosed --check"
           )
           running=0
           for i in "${!names[@]}"; do
