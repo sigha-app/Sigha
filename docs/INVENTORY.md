@@ -77,3 +77,23 @@ Everything else the audit found was rejected by measurement: a `HashMap` memo is
 slower; ordering the polynomial by a `format!` key breaks `dual3_power`, because the
 order of a polynomial is behaviour and not performance; and checking the term on every
 call is 0.0%. The order of a polynomial is not to be touched for speed.
+
+## Entries nobody cites
+
+A proof that nothing spends is a proof nobody has needed, and the count of citations is
+the only way to see it. Measured over `library.proofs` by the names a `cite` or an
+`exact_law` step writes:
+
+- `mul_congr` (19 steps, 3 auxiliary variables) - 0 citations. It is the multiplication
+  congruence, and the telescoping proof reaches the same fact by regrouping the goal
+  instead of citing it, which is why it stayed at zero.
+- `fundamental_theorem` (54 steps, 6) - 0 citations. It spends `PowDiff` as the named
+  premise of its statement, and a premise read through a definition is not a citation;
+  the row is still one nothing has spent.
+- `pow_diff_factors` (77 steps, 9) had 0 until `pow_diff_sum` (87, 4) cited it once and spent it twice - one `cite` step, two instances.
+  That is what a first consumer looks like: the entry was correct and unused for one
+  change, and the change after it made it load-bearing.
+
+Zero is a fact and not a failure, but it is a fact that has to be written down: a patch
+that adds an entry and says nothing about who spends it reads as though the entry were
+in use.
