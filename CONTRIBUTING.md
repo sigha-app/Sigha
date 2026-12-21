@@ -231,7 +231,14 @@ code, so a green run says something about the code and nothing about a file
 nobody in that run had. Real files are measured by a person on a machine: fetch
 them, run the program on them, and put the numbers where the work is reported.
 A test that needs a sample and skips itself when it is missing is a green light
-wired to nothing, and this tree has none.
+wired to nothing. **"0 failed" has to mean "everything that ran actually ran."** A
+test that cannot run declares itself where the runner can see it - `#[ignore = "<what
+it needs and how to get it>"]` - and the guard inside it fails with that sentence
+instead of returning. `cargo test -- --ignored` is then the deliberate run on a
+machine that has the file. Measured on 21 December: five tests in
+`crates/rutrix/tests/model.rs` and one in `crates/rutrix/tests/train.rs` printed
+"skipping" and returned, and the suite reported 0 failed for comparisons that never
+happened.
 
 The mesh cases are the shape to copy: they were seven `.obj` files in git, and they
 are now generated into a scratch directory at run time and read back from it, so the
