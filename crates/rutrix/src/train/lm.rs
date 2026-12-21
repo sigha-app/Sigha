@@ -1,0 +1,232 @@
+//! A small byte-level language model: embedding, causal blocks, a tied head.
+//!
+//! Every op here already existed - `embedding`, `rmsnorm`, the causal `Attention`,
+//! `Mlp` and `matmul_tb` for the head - so this module is the order they go in, the
+//! list of parameters in that same order, and the loop that trains them.
+
+use crate::train::graph::{Tape, V};
+use crate::train::nn::{Attention, Mlp};
+use crate::train::optim::Adam;
+use crate::train::rng::Rng;
+
+/// One transformer block: attention and a two-layer MLP, each behind its own norm and
+/// each added back to the stream.
+pub struct Block {
+    pub attn: Attention,
+    pub norm1: Vec<f32>,
+    pub mlp: Mlp,
+    pub norm2: Vec<f32>,
+}
+
+pub struct Lm {
+    pub vocab: usize,
+    pub d: usize,
+    pub ctx: usize,
+    pub table: Vec<f32>,
+    pub pos: Vec<f32>,
+    pub blocks: Vec<Block>,
+    pub norm_f: Vec<f32>,
+    pub eps: f32,
+}
+
+impl Lm {
+    pub fn new(rng: &mut Rng, vocab: usize, d: usize, heads: usize, ctx: usize, blocks: usize) -> Lm {
+        let table: Vec<f32> = (0..vocab * d).map(|_| rng.normal() * 0.02).collect();
+        let pos: Vec<f32> = (0..ctx * d).map(|_| rng.normal() * 0.01).collect();
+        let block = |rng: &mut Rng| Block {
+            attn: Attention::new(rng, d, heads),
+            norm1: vec![1.0; d],
+            mlp: Mlp::new(rng, &[d, d * 4, d]),
+            norm2: vec![1.0; d],
+        };
+        let blocks = (0..blocks).map(|_| block(rng)).collect();
+        Lm { vocab, d, ctx, table, pos, blocks, norm_f: vec![1.0; d], eps: 1e-5 }
+    }
+
+    pub fn n_params(&self) -> usize {
+        let mut n = self.table.len() + self.pos.len() + self.norm_f.len();
+        for b in &self.blocks {
+            n += b.attn.n_params() + b.mlp.n_params() + b.norm1.len() + b.norm2.len();
+        }
+        n
+    }
+
+    /// The parameter leaves, once per step, in the order [`Lm::params_mut`] hands the
+    /// parameters back: table, pos, then per block `norm1, attn(w,b)*4, mlp(w,b)*2,
+    /// norm2`, and `norm_f` last.
+    pub fn leaves(&self, t: &mut Tape) -> Vec<V> {
+        let mut params = vec![
+            t.leaf(self.table.clone(), self.vocab, self.d),
+            t.leaf(self.pos.clone(), self.ctx, self.d),
+        ];
+        for b in &self.blocks {
+            // The order the forward spends them: norm1, the attention's eight,
+            // norm2, then the MLP's four.
+            params.push(t.leaf(b.norm1.clone(), 1, self.d));
+            for layer in [&b.attn.wq, &b.attn.wk, &b.attn.wv, &b.attn.wo] {
+                params.push(t.leaf(layer.w.clone(), layer.fan_in, layer.fan_out));
+                params.push(t.leaf(layer.b.clone(), 1, layer.fan_out));
+            }
+            params.push(t.leaf(b.norm2.clone(), 1, self.d));
+            for layer in &b.mlp.layers {
+                params.push(t.leaf(layer.w.clone(), layer.fan_in, layer.fan_out));
+                params.push(t.leaf(layer.b.clone(), 1, layer.fan_out));
+            }
+        }
+        params.push(t.leaf(self.norm_f.clone(), 1, self.d));
+        params
+    }
+
+    /// One window of `ctx` ids through the model. `params` is [`Lm::leaves`]'s list, so
+    /// the leaves are made once per step and every window shares them.
+    ///
+    /// The attention attends inside a window and never across windows: passing the
+    /// whole batch as one sequence would build a `batch*ctx` square scores matrix and
+    /// let one window see another, which is both wrong and quadratic in the batch.
+    pub fn forward_with(&self, t: &mut Tape, params: &[V], ids: &[u32]) -> V {
+        let rows = ids.len();
+        let table = params[0];
+        let pos = params[1];
+        let mut h = t.embedding(table, ids);
+        let pos_ids: Vec<u32> = (0..rows).map(|i| (i % self.ctx) as u32).collect();
+        let p = t.embedding(pos, &pos_ids);
+        h = t.add(h, p);
+        let mut at = 2;
+        for b in &self.blocks {
+            let n1 = params[at];
+            at += 1;
+            let normed = t.rmsnorm(h, n1, self.eps);
+            let mut nodes: Vec<(V, V)> = Vec::new();
+            let a = b.attn.forward_with(t, normed, params, at, &mut nodes);
+            at += nodes.len() * 2;
+            h = t.add(h, a);
+            let n2 = params[at];
+            at += 1;
+            let normed = t.rmsnorm(h, n2, self.eps);
+            let mut nodes: Vec<(V, V)> = Vec::new();
+            let m = b.mlp.forward_with(t, normed, params, at, &mut nodes);
+            at += nodes.len() * 2;
+            h = t.add(h, m);
+        }
+        let nf = params[at];
+        let h = t.rmsnorm(h, nf, self.eps);
+        t.matmul_tb(h, table)
+    }
+
+    /// The parameters in the order [`Lm::forward`] pushes them.
+    pub fn params_mut(&mut self) -> Vec<&mut Vec<f32>> {
+        let mut out: Vec<&mut Vec<f32>> = vec![&mut self.table, &mut self.pos];
+        for b in self.blocks.iter_mut() {
+            out.push(&mut b.norm1);
+            for layer in [&mut b.attn.wq, &mut b.attn.wk, &mut b.attn.wv, &mut b.attn.wo] {
+                out.push(&mut layer.w);
+                out.push(&mut layer.b);
+            }
+            out.push(&mut b.norm2);
+            for layer in b.mlp.layers.iter_mut() {
+                out.push(&mut layer.w);
+                out.push(&mut layer.b);
+            }
+        }
+        out.push(&mut self.norm_f);
+        out
+    }
+
+    /// One training step: leaves once, one cross-entropy per window, the mean of them,
+    /// one backward, one Adam update. Returns the loss.
+    pub fn step(
+        &mut self,
+        adam: &mut Adam,
+        state: &mut [(Vec<f32>, Vec<f32>)],
+        x: &[u32],
+        y: &[u32],
+        batch: usize,
+        threads: usize,
+    ) -> f64 {
+        let mut t = Tape::new(threads);
+        let params = self.leaves(&mut t);
+        let mut total: Option<V> = None;
+        for w in 0..batch {
+            let xs = &x[w * self.ctx..(w + 1) * self.ctx];
+            let ys = &y[w * self.ctx..(w + 1) * self.ctx];
+            let logits = self.forward_with(&mut t, &params, xs);
+            let one = t.softmax_ce(logits, ys);
+            total = Some(match total {
+                Some(acc) => t.add(acc, one),
+                None => one,
+            });
+        }
+        let sum = total.expect("a batch of at least one window");
+        let loss = t.scale(sum, 1.0 / batch as f32);
+        t.backward(loss);
+        adam.step();
+        let grads: Vec<Vec<f32>> = params.iter().map(|&p| t.grad(p).to_vec()).collect();
+        for ((p, g), (m, v)) in self.params_mut().into_iter().zip(&grads).zip(state.iter_mut()) {
+            adam.update(p, g, m, v);
+        }
+        t.value(loss)[0] as f64
+    }
+
+    /// The loss with no gradient and no update, for the validation number.
+    pub fn eval(&self, x: &[u32], y: &[u32], batch: usize, threads: usize) -> f64 {
+        let mut t = Tape::new(threads);
+        let params = self.leaves(&mut t);
+        let mut sum = 0.0f64;
+        for w in 0..batch {
+            let xs = &x[w * self.ctx..(w + 1) * self.ctx];
+            let ys = &y[w * self.ctx..(w + 1) * self.ctx];
+            let logits = self.forward_with(&mut t, &params, xs);
+            let loss = t.softmax_ce(logits, ys);
+            sum += t.value(loss)[0] as f64;
+        }
+        sum / batch as f64
+    }
+
+    /// Greedy or temperature sampling from `prompt`, `n` bytes.
+    ///
+    /// The window slides: every step feeds the last `ctx` bytes and samples from the
+    /// distribution the model puts on the next one.
+    pub fn generate(&self, prompt: &[u8], n: usize, temperature: f32, rng: &mut Rng) -> Vec<u8> {
+        let mut window: Vec<u32> = prompt.iter().map(|&b| b as u32).collect();
+        let mut out: Vec<u8> = prompt.to_vec();
+        for _ in 0..n {
+            let start = window.len().saturating_sub(self.ctx);
+            let ids = &window[start..];
+            let rows = ids.len();
+            let mut t = Tape::new(1);
+            let params = self.leaves(&mut t);
+            let logits = self.forward_with(&mut t, &params, ids);
+            let vocab = self.vocab;
+            let last = &t.value(logits)[(rows - 1) * vocab..rows * vocab];
+            let next = if temperature <= 0.0 {
+                let mut best = 0usize;
+                for (i, &v) in last.iter().enumerate() {
+                    if v > last[best] {
+                        best = i;
+                    }
+                }
+                best
+            } else {
+                let mx = last.iter().cloned().fold(f32::NEG_INFINITY, f32::max);
+                let mut probs: Vec<f32> = last.iter().map(|&v| ((v - mx) / temperature).exp()).collect();
+                let total: f32 = probs.iter().sum();
+                for p in probs.iter_mut() {
+                    *p /= total;
+                }
+                let mut u = rng.f32();
+                let mut pick = vocab - 1;
+                for (i, &p) in probs.iter().enumerate() {
+                    if u < p {
+                        pick = i;
+                        break;
+                    }
+                    u -= p;
+                }
+                pick
+            };
+            out.push(next as u8);
+            window.push(next as u32);
+        }
+        out
+    }
+}

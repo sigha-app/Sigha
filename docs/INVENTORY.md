@@ -164,7 +164,7 @@ the substitute when it is not the same sentence.
 
 ## What the linter says, and what the gates measure
 
-The clippy count for the workspace, as xtask measures it, is currently 117.
+The clippy count for the workspace, as xtask measures it, is currently 118.
 
 That is a count of sites, not of complaints: the tool groups them by lint. By crate the
 warnings fall as 56 in `burhan`, 6 in `rutrix-formats`, 1 in `rutrix-compress` and 1 in
