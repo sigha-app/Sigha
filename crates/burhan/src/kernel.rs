@@ -17,8 +17,8 @@
 //! - **Definitions** live in the environment, each a table of clauses matching on
 //!   a constructor, and `<=` is a proposition definition whose body is
 //!   `exists k. a + k = b`.
-//! - **Rules**: thirty-two, counted by the three lists below - `ARITHMETIC` 3,
-//!   `LOGIC` 28, `NUMERAL` 1 - and `gates/trust.tsv` pins the count. `identity`
+//! - **Rules**: thirty-three, counted by the three lists below - `ARITHMETIC` 3,
+//!   `LOGIC` 29, `NUMERAL` 1 - and `gates/trust.tsv` pins the count. `identity`
 //!   is a rule, and so are `sym`, `trans`, `succ_congr` and `add_congr`: they are
 //!   in `LOGIC` and `ARITHMETIC` and the counter counts them. The layer's three
 //!   are in `LOGIC` and counted too: `LAYER` is the list the environment switch
@@ -75,6 +75,7 @@ pub const LOGIC: &[&str] = &[
     "quot_sound",
     "quot_lift",
     "quot_lift_compute",
+    "witness_intro",
 ];
 
 pub const NUMERAL: &[&str] = &["eval"];
@@ -2808,6 +2809,35 @@ fn cite_from_library(env: &Env, goal: &Prop, hyps: &[Prop]) -> Option<Thm> {
 /// entry is not commutative would make this rule prove a false equation. The
 /// environment that matters, `Env::nat()`, defines both by Peano recursion, so
 /// there the assumption holds by construction.
+/// `witness_intro`: the covering's witness, computed and then CHECKED.
+///
+/// A covering goal is `exists t. Q + t = Q0` under a frame of linear relations, and
+/// the witness is `Q0 - Q` with the frame substituted in. `crate::witness` computes
+/// it; this function does not trust the computation - it builds the body at the
+/// witness and hands it to `identity`, which is the same check every other proof in
+/// the tree passes. A witness that does not make the two sides one polynomial is an
+/// `Error` and not a theorem, so the rule can be wrong and still prove nothing.
+///
+/// It is a rule and not a proof because the computation is not a proof: what the
+/// kernel accepts is the equation `identity` closed, and the witness is only the
+/// term the existential is spent on.
+pub fn witness_intro(env: &Env, goal: &Prop) -> Result<Thm, Error> {
+    let witness = crate::witness::witness(goal)
+        .ok_or_else(|| Error::Shape("witness_intro: no witness for this goal"))?;
+    let (name, body) = match goal {
+        Prop::Exists(name, body) => (name.clone(), body.as_ref().clone()),
+        _ => {
+            return Err(Error::Shape(
+                "witness_intro: the goal is not an existential",
+            ))
+        }
+    };
+    let bind = std::collections::BTreeMap::from([(name.clone(), witness.clone())]);
+    let at = subst_prop(&body, &bind)?;
+    let proof = identity(env, &at)?;
+    exists_intro(env, goal, &name, &witness, &proof)
+}
+
 pub fn identity(env: &Env, goal: &Prop) -> Result<Thm, Error> {
     // TWO IDENTICAL SIDES ARE PROVED HERE, BEFORE ANY REDUCTION. They used to be
     // refused: `identity` normalised both sides first, and the normal form of
