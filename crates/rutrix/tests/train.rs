@@ -442,6 +442,22 @@ fn the_batch_is_the_next_byte_at_every_position() {
     }
     // A batch that would run past the training split is refused, not clamped.
     assert!(corpus.batch(corpus.train_len() - 4, batch, ctx).is_none());
+
+    // The validation windows walk the held-out part: two of them never read the same
+    // offset, which is the bug a stacked `val_batch` had - every call started at the
+    // first byte of the split and the "mean over the validation set" was a mean over
+    // one window.
+    let windows = corpus.val_windows(batch, ctx, 4, 0);
+    assert_eq!(windows.len(), 4);
+    for a in 0..windows.len() {
+        for b in (a + 1)..windows.len() {
+            assert_ne!(windows[a].0, windows[b].0, "windows {a} and {b} read the same bytes");
+        }
+    }
+    let later = corpus.val_windows(batch, ctx, 4, 0);
+    assert_eq!(windows[0].0, later[0].0, "the same call must be deterministic");
+    let second_half = corpus.val_windows(batch, ctx, 4, corpus.val_len() / 2);
+    assert_ne!(windows[0].0, second_half[0].0, "the second slice must be different text");
     let _ = std::fs::remove_file(&path);
 }
 
