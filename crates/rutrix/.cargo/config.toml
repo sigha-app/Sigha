@@ -1,4 +1,26 @@
-# So that `cargo run --release` alone compiles for this machine (AVX2/FMA and, where the
-# CPU has it, AVX-512). Delete this file if you want a baseline-SSE2 binary.
+# So that `cargo run --release` alone compiles for a machine with AVX2, FMA and BMI2 - and for
+# nothing narrower or wider. Delete this file if you want a baseline-SSE2 binary.
+#
+# WHAT THIS BINARY NEEDS: `-C target-cpu=x86-64-v3` emits AVX2, FMA and BMI2, so the release
+# binary runs on Haswell (2013) and later and takes SIGILL on anything older. That is a deliberate
+# choice and not a side effect.
+#
+# WHAT IT DOES NOT CHANGE: the AVX2 kernels are chosen at run time, not at build time.
+# `gemm::avx2_available()` is a CPUID check (`is_x86_feature_detected!`) and no kernel is gated on
+# `cfg!(target_feature)`, so a baseline-SSE2 build on a machine that has AVX2 still reaches those
+# kernels and still prints `runtime avx2+fma : yes` - that line is about the CPU, not the build.
+# v3 is chosen for the code it generates in the paths that are not dispatched, not because it is
+# what makes the AVX2 kernels reachable.
+#
+# WHAT WAS NOT COMPARED: SSE2 was never measured against v3 as a speed option. The review machine's
+# 7,896 tok/s for a baseline-SSE2 build against 7,491 for `native` is a measurement of `native`,
+# and it is one of the reasons `native` is gone; it is not evidence about SSE2. `x86-64-v2` (SSE4.2,
+# no AVX) was not measured either.
+#
+# WHY NOT `native`, which was here first: it compiles for whatever the build machine has, which on
+# a CPU with AVX-512 means the 512-bit path, and on the CPUs that downclock under those
+# instructions the run comes out slower than the 256-bit one. v3 is the widest level that no
+# downclocking CPU is punished for, and every machine this runs on has it, including the i5-6300HQ
+# the user benchmarks on.
 [build]
-rustflags = ["-C", "target-cpu=native"]
+rustflags = ["-C", "target-cpu=x86-64-v3"]
