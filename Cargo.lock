@@ -18,6 +18,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "rutrix"
+version = "0.1.0"
+
+[[package]]
 name = "rutrix-base"
 version = "0.1.0"
 dependencies = [

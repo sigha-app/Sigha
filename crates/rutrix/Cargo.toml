@@ -1,0 +1,9 @@
+[package]
+name = "rutrix"
+version = "0.1.0"
+edition = "2021"
+description = "CPU LLM inference kernels (f32 GEMM, Q4 dots) and a small dependency-free training engine in Rust"
+license = "MIT"
+
+[dependencies]
+# none on purpose: the crate builds offline with a stock toolchain.

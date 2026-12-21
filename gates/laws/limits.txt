@@ -230,42 +230,42 @@ crates/burhan/src/sos.rs|cmp|if iterations > CAP {	limit: the simplex iteration 
 crates/burhan/src/polyspec.rs|assert|assert!(checked > 1500, );	guarded: the test itself is the witness - it fails when the generator stops producing terms, so the floor cannot fall silently while the suite stays green
 crates/burhan/src/witness_enum.rs|cmp|if out.len() >= CAP {	none: the ceiling on the enumeration, and it is a measured one - the blind enumeration ranks the witnesses that matter between 214 and 129462, so 120 is what keeps a generator from turning the search into a full scan. The number is a decision and not a guess, and the arm beside it is the same ceiling seen from the other side: this one stops filling the list, and `return out.len() >= CAP` answers whether the ceiling was reached. Moving one without the other lets the list grow past the ceiling with nothing to stop it, which is what the pair is for
 crates/burhan/src/witness_enum.rs|cmp|return out.len() >= CAP;	none: the second half of the same ceiling - the caller asks whether the enumeration reached `CAP` rather than counting again, so this comparison and the truncation above it are one decision written twice. A change to `CAP` has to reach both, and a change to one alone is a list that can grow past its own bound
-rutrix/src/f16.rs|cmp|if rem > 0x1000 || (rem == 0x1000 && m & 1 == 1) {	none: unrecorded
-rutrix/src/gguf.rs|checked|.and_then(|v| v.checked_add(n))	none: unrecorded
-rutrix/src/gguf.rs|checked|.checked_add(t.offset)	none: unrecorded
-rutrix/src/gguf.rs|checked|.checked_mul(d)	none: unrecorded
-rutrix/src/gguf.rs|checked|if at.checked_add(n as u64).map_or(true, |end| end > self.file_len()) {	none: unrecorded
-rutrix/src/gguf.rs|cmp|if n > 4_000_000 {	none: unrecorded
-rutrix/src/main.rs|cmp|let reps = if n >= 512 { 3 } else { 5 };	none: unrecorded
-rutrix/src/model.rs|assert|assert!(*i < m, );	none: unrecorded
-rutrix/src/model.rs|assert|assert!(m > 0, );	none: unrecorded
-rutrix/src/model.rs|assert|assert!(n <= self.max_ctx, );	none: unrecorded
-rutrix/src/model.rs|assert|assert!(pos < kcache[0].len() / kv_dim, );	none: unrecorded
-rutrix/src/model.rs|assert|assert!(pos0 + m <= self.max_ctx, );	none: unrecorded
-rutrix/src/model.rs|cmp|if ids.len() < Self::PREFILL_BATCH_MIN {	none: unrecorded
-rutrix/src/model.rs|cmp|} else if !(ppl.ppl.is_finite() && ppl.ppl > 1.0 && ppl.ppl < 200.0) {	none: unrecorded
-rutrix/src/q4.rs|assert|assert!(bpr > 0 && blocks.len() % bpr == 0, );	none: unrecorded
-rutrix/src/q4.rs|assert|assert!(g0 <= g1 && g1 <= rep.groups);	none: unrecorded
-rutrix/src/q4.rs|assert|assert!(g1 <= rep.groups && act.k / Q4_BLOCK == rep.bpr && crate::gemm::avx2_available());	none: unrecorded
-rutrix/src/q4.rs|assert|assert!(ncols % Q4_BLOCK == 0, );	none: unrecorded
-rutrix/src/q4.rs|assert|assert!(x.len() % Q4_BLOCK == 0, , x.len());	none: unrecorded
-rutrix/src/q4.rs|assert|assert!(xq.qs.len() >= bpr * Q4_BLOCK && xq.scales.len() >= bpr);	none: unrecorded
-rutrix/src/q4.rs|assert|assert!(xq.qs.len() >= rep.bpr * Q4_BLOCK && xq.scales.len() >= rep.bpr);	none: unrecorded
-rutrix/src/quant.rs|assert|assert!(row0 + nrows <= self.rows(), );	none: unrecorded
-rutrix/src/quant.rs|assert|debug_assert!(o <= buf.len());	none: unrecorded
-rutrix/src/spec.rs|assert|assert!(draft.max_ctx >= 2, );	none: unrecorded
-rutrix/src/spec.rs|assert|assert!(k >= 2, );	none: unrecorded
-rutrix/src/spec.rs|assert|assert!(target.cfg.vocab == draft.cfg.vocab, );	none: unrecorded
-rutrix/src/tok.rs|cmp|let printable = (33..=126).contains(&b) || (161..=172).contains(&b) || b >= 174;	none: unrecorded
-rutrix/src/train/graph.rs|assert|assert!(bsz > 0 && cnum > 0, );	none: unrecorded
-rutrix/src/train/graph.rs|assert|assert!(r > 0 && c > 0, );	none: unrecorded
-rutrix/src/train/graph.rs|assert|assert!(t < cnum);	none: unrecorded
-rutrix/src/train/mnist.rs|checked|.and_then(|v| v.checked_mul(cols))	none: unrecorded
-rutrix/src/train/mnist.rs|checked|.checked_mul(rows)	none: unrecorded
-rutrix/src/train/mnist.rs|cmp|if buf.len() < 16 || read_be_u32(&buf, 0) != 2051 {	none: unrecorded
-rutrix/src/train/mnist.rs|cmp|if buf.len() < 8 || read_be_u32(&buf, 0) != 2049 {	none: unrecorded
-rutrix/src/train/nn.rs|assert|assert!(dims.len() >= 2);	none: unrecorded
-rutrix/src/train/nn.rs|assert|assert!(layer + 1 < self.layers.len(), );	none: unrecorded
-rutrix/src/train/optim.rs|assert|assert!(self.t >= 1, );	none: unrecorded
-rutrix/src/vit.rs|assert|assert!(w % (PATCH * MERGE) == 0 && h % (PATCH * MERGE) == 0);	none: unrecorded
-rutrix/src/train/optim.rs|cmp|if self.t <= i32::MAX as u64 {	none: unrecorded
+crates/rutrix/src/f16.rs|cmp|if rem > 0x1000 || (rem == 0x1000 && m & 1 == 1) {	none: unrecorded
+crates/rutrix/src/gguf.rs|checked|.and_then(|v| v.checked_add(n))	none: unrecorded
+crates/rutrix/src/gguf.rs|checked|.checked_add(t.offset)	none: unrecorded
+crates/rutrix/src/gguf.rs|checked|.checked_mul(d)	none: unrecorded
+crates/rutrix/src/gguf.rs|checked|if at.checked_add(n as u64).map_or(true, |end| end > self.file_len()) {	none: unrecorded
+crates/rutrix/src/gguf.rs|cmp|if n > 4_000_000 {	none: unrecorded
+crates/rutrix/src/main.rs|cmp|let reps = if n >= 512 { 3 } else { 5 };	none: unrecorded
+crates/rutrix/src/model.rs|assert|assert!(*i < m, );	none: unrecorded
+crates/rutrix/src/model.rs|assert|assert!(m > 0, );	none: unrecorded
+crates/rutrix/src/model.rs|assert|assert!(n <= self.max_ctx, );	none: unrecorded
+crates/rutrix/src/model.rs|assert|assert!(pos < kcache[0].len() / kv_dim, );	none: unrecorded
+crates/rutrix/src/model.rs|assert|assert!(pos0 + m <= self.max_ctx, );	none: unrecorded
+crates/rutrix/src/model.rs|cmp|if ids.len() < Self::PREFILL_BATCH_MIN {	none: unrecorded
+crates/rutrix/src/model.rs|cmp|} else if !(ppl.ppl.is_finite() && ppl.ppl > 1.0 && ppl.ppl < 200.0) {	none: unrecorded
+crates/rutrix/src/q4.rs|assert|assert!(bpr > 0 && blocks.len() % bpr == 0, );	none: unrecorded
+crates/rutrix/src/q4.rs|assert|assert!(g0 <= g1 && g1 <= rep.groups);	none: unrecorded
+crates/rutrix/src/q4.rs|assert|assert!(g1 <= rep.groups && act.k / Q4_BLOCK == rep.bpr && crate::gemm::avx2_available());	none: unrecorded
+crates/rutrix/src/q4.rs|assert|assert!(ncols % Q4_BLOCK == 0, );	none: unrecorded
+crates/rutrix/src/q4.rs|assert|assert!(x.len() % Q4_BLOCK == 0, , x.len());	none: unrecorded
+crates/rutrix/src/q4.rs|assert|assert!(xq.qs.len() >= bpr * Q4_BLOCK && xq.scales.len() >= bpr);	none: unrecorded
+crates/rutrix/src/q4.rs|assert|assert!(xq.qs.len() >= rep.bpr * Q4_BLOCK && xq.scales.len() >= rep.bpr);	none: unrecorded
+crates/rutrix/src/quant.rs|assert|assert!(row0 + nrows <= self.rows(), );	none: unrecorded
+crates/rutrix/src/quant.rs|assert|debug_assert!(o <= buf.len());	none: unrecorded
+crates/rutrix/src/spec.rs|assert|assert!(draft.max_ctx >= 2, );	none: unrecorded
+crates/rutrix/src/spec.rs|assert|assert!(k >= 2, );	none: unrecorded
+crates/rutrix/src/spec.rs|assert|assert!(target.cfg.vocab == draft.cfg.vocab, );	none: unrecorded
+crates/rutrix/src/tok.rs|cmp|let printable = (33..=126).contains(&b) || (161..=172).contains(&b) || b >= 174;	none: unrecorded
+crates/rutrix/src/train/graph.rs|assert|assert!(bsz > 0 && cnum > 0, );	none: unrecorded
+crates/rutrix/src/train/graph.rs|assert|assert!(r > 0 && c > 0, );	none: unrecorded
+crates/rutrix/src/train/graph.rs|assert|assert!(t < cnum);	none: unrecorded
+crates/rutrix/src/train/mnist.rs|checked|.and_then(|v| v.checked_mul(cols))	none: unrecorded
+crates/rutrix/src/train/mnist.rs|checked|.checked_mul(rows)	none: unrecorded
+crates/rutrix/src/train/mnist.rs|cmp|if buf.len() < 16 || read_be_u32(&buf, 0) != 2051 {	none: unrecorded
+crates/rutrix/src/train/mnist.rs|cmp|if buf.len() < 8 || read_be_u32(&buf, 0) != 2049 {	none: unrecorded
+crates/rutrix/src/train/nn.rs|assert|assert!(dims.len() >= 2);	none: unrecorded
+crates/rutrix/src/train/nn.rs|assert|assert!(layer + 1 < self.layers.len(), );	none: unrecorded
+crates/rutrix/src/train/optim.rs|assert|assert!(self.t >= 1, );	none: unrecorded
+crates/rutrix/src/vit.rs|assert|assert!(w % (PATCH * MERGE) == 0 && h % (PATCH * MERGE) == 0);	none: unrecorded
+crates/rutrix/src/train/optim.rs|cmp|if self.t <= i32::MAX as u64 {	none: unrecorded

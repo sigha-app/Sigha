@@ -1,6 +1,7 @@
 [workspace]
 resolver = "2"
 members = [
+    "crates/rutrix",
     "crates/rutrix-base",
     "crates/burhan-parse",
     "crates/burhan",
