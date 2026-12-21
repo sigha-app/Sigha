@@ -23,6 +23,16 @@ impl Adam {
         self.t
     }
 
+    /// The learning rate this step uses. Constant unless a schedule was asked for, and
+    /// the schedule is the caller's: Adam owns the moments, not the plan.
+    pub fn lr(&self) -> f32 {
+        self.lr
+    }
+
+    pub fn set_lr(&mut self, lr: f32) {
+        self.lr = lr;
+    }
+
     pub fn set_t(&mut self, t: u64) {
         self.t = t;
     }
