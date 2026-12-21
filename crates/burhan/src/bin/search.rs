@@ -43,6 +43,39 @@ const WORDS: &[&str] = &[
     "exists (k + S(j) + S(0))",
 ];
 
+/// Whether a word can possibly run at a goal of this shape.
+///
+/// This is a PRUNE: a word dropped here is dropped because the kernel refuses it at this
+/// shape and not because it came late. An `exists w` at a goal that is not an existential
+/// is "the goal is not an existential", `intros` at a goal with no binder is "the goal has
+/// no binder", and `rfl` or `identity` at a goal that is not an equation is a refusal
+/// before any arithmetic. What is NOT dropped is a word whose precondition is about the
+/// FRAME - `assumption`, `rewrite` and `obtain` all need something in the hypotheses and
+/// this walk cannot see the frame - so they are kept and tried; dropping those would be a
+/// prune on "we tried it before", which is not sound.
+fn word_possible(word: &str, shape: &str) -> bool {
+    match word {
+        "intros" | "intro" => matches!(shape, "All" | "Imp"),
+        "rfl" | "identity" => shape == "Eq",
+        w if w.starts_with("exists ") => shape == "Exists",
+        _ => true,
+    }
+}
+
+/// The shape of a proposition, as the words are matched against it.
+fn goal_shape(p: &Prop) -> &'static str {
+    match p {
+        Prop::Eq(..) => "Eq",
+        Prop::And(..) => "And",
+        Prop::Or(..) => "Or",
+        Prop::Imp(..) => "Imp",
+        Prop::All(..) => "All",
+        Prop::Exists(..) => "Exists",
+        Prop::False => "False",
+        Prop::Call(..) => "name",
+    }
+}
+
 /// The library as the walk sees it: every entry's statement, by name.
 ///
 /// The entries are read out of the same file `library::script` reads, so the walk
@@ -212,6 +245,13 @@ struct Walk {
     deepest: usize,
     /// How many citations the filter offered, at the widest node it saw.
     widest_cites: usize,
+    /// How many words the shape prune dropped, summed over the nodes it saw.
+    dropped: usize,
+    /// Whether a word the goal's shape refuses is dropped before it is tried.
+    prune: bool,
+    /// The node budget the walk may spend, and whether it ran out of it.
+    budget: usize,
+    spent_out: bool,
 }
 
 fn walk(
@@ -227,6 +267,13 @@ fn walk(
     if depth == max {
         return;
     }
+    // THE BUDGET IS WHAT A PRUNE IS FOR. A depth cap alone walks every branch it can
+    // reach, so nothing about the word list changes the count; a node budget stops the
+    // walk part-way and what it found by then is what the list bought.
+    if w.nodes >= w.budget {
+        w.spent_out = true;
+        return;
+    }
     // What can bite here: the citations whose statement unifies with this goal.
     //
     // "Unifies" is a match and not a search: the entry's variables are holes, every
@@ -236,6 +283,18 @@ fn walk(
     let mut node_words: Vec<&'static str> = words.to_vec();
     if let Some(at) = goal_after(goal, steps) {
         let target = stripped(&at);
+        // THE SHAPE IS THE GOAL'S OWN AND NOT THE STRIPPED ONE. `target` strips the
+        // binders for the citation match, and reading the shape off it is what makes a
+        // `forall` goal look like the equation under it: that version dropped `intros`
+        // from a goal that needed it and lost every proof in the walk - 7 nodes and 0
+        // closes on `forall p q. p+q = q+p`, against 35 nodes and the same 3 closes once
+        // the shape is read off `at`.
+        let target_shape = goal_shape(&at);
+        if w.prune {
+            let before_words = node_words.len();
+            node_words.retain(|word| word_possible(word, target_shape));
+            w.dropped += before_words - node_words.len();
+        }
         let mut offered: Vec<(bool, &str)> = Vec::new();
         for (name, statement) in library {
             // An entry cannot prove itself: citing the entry that states the goal is a
@@ -298,6 +357,10 @@ fn main() {
     let mut args = std::env::args().skip(1);
     let path = args.next().expect("a statements file");
     let mut depth: usize = 6;
+    let mut prune = true;
+    // No cap unless `--nodes` asks for one: a cap nobody asked for would change what
+    // every existing caller measures, and a walk's node count is a number the gates keep.
+    let mut budget: usize = usize::MAX;
     let mut witnesses: Vec<String> = Vec::new();
     // The library is offered only when it is asked for. Measured: with it always on,
     // a depth-three walk of one real goal goes from 300 nodes to 633, and the two
@@ -311,6 +374,13 @@ fn main() {
                     .next()
                     .and_then(|d| d.parse().ok())
                     .expect("`--depth` takes a number");
+            }
+            "--no-prune" => prune = false,
+            "--nodes" => {
+                budget = args
+                    .next()
+                    .and_then(|d| d.parse().ok())
+                    .expect("`--nodes` takes a number");
             }
             "--witness" => {
                 witnesses.push(args.next().expect("`--witness` takes a name"));
@@ -338,6 +408,10 @@ fn main() {
         let started = std::time::Instant::now();
         let mut w = Walk {
             nodes: 0,
+            dropped: 0,
+            prune,
+            budget,
+            spent_out: false,
             closed: Vec::new(),
             deepest: 0,
             widest_cites: 0,
@@ -346,11 +420,12 @@ fn main() {
         walk(goal, name, &mut steps, 0, depth, &words, &library, &mut w);
         let _ = writeln!(
             out,
-            "{name}\tnodes={}\tdeepest_open={}\tclosed={}\twidest_cites={}\tms={}",
+            "{name}\tnodes={}\tdeepest_open={}\tclosed={}\twidest_cites={}\tdropped={}\tms={}",
             w.nodes,
             w.deepest,
             w.closed.len(),
             w.widest_cites,
+            w.dropped,
             started.elapsed().as_millis()
         );
         for (seq, steps_n) in w.closed.iter().take(6) {
