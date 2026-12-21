@@ -1588,16 +1588,13 @@ pub(crate) fn subst_prop(p: &Prop, bind: &BTreeMap<String, Term>) -> Result<Prop
 /// A theorem, and the four numbers the counter keeps.
 ///
 /// The old kernel keeps `steps` and the derivation tree. Here there is a third
-/// number: `reductions`, the clause rewrites `convert` and `identity` spent - and
-/// nothing increments it since `convert` left, so it is zero on every theorem
-/// today. It is kept, and not deleted, because it is part of the theorem's shape:
-/// every recorded measurement of a theorem carries the field, and a reader
-/// comparing two trees would read a missing field as a different shape rather than
-/// as a counter that stopped. A dead field with a reason is a record; the choice
-/// between computing it and removing it is a decision and not a cleanup. It
-/// is not a rule application and the old counter cannot see it, which is the
-/// second finding: a rule that computes has to say how much it computed, or the
-/// step count is an accounting artifact.
+/// number: `reductions`, the clause rewrites the rules that compute spent. It was
+/// zero on every theorem from the day `convert` left until the rules that normalise
+/// were made to say what they spent - `identity`, `neg`, `eval`, `nat_no_confusion`
+/// and `quot_lift_compute`, each of them through `with_reductions`, and `conclude`
+/// adding a derivation's counts up as it builds the parent. It is not a rule
+/// application and the step count cannot see it: a rule that computes has to say
+/// how much it computed, or the step count is an accounting artifact.
 #[derive(Clone)]
 pub struct Thm {
     hyps: Vec<Prop>,
@@ -1810,6 +1807,18 @@ fn conclude_citation(
     let mut rules = BTreeMap::new();
     *rules.entry(rule).or_insert(0) += 1;
     Ok(Thm { hyps, concl, steps: 1, reductions: 0, aux: 0, rules, id: next_thm_id() })
+}
+
+/// A rule that computed: the theorem it made, with the reductions it spent on it.
+///
+/// The number is the reducer's own - `Env::normal` answers `(term, reductions)` - and
+/// it belongs to the step that paid it. A rule that normalises and throws the count
+/// away makes `kernel_steps` an accounting artifact: two proofs that close the same
+/// goal, one by reading a polynomial and one by unfolding a definition a thousand
+/// times, print the same steps and the same everything else.
+fn with_reductions(mut t: Thm, n: usize) -> Thm {
+    t.reductions += n;
+    t
 }
 
 /// A theorem may not carry an unexpanded proposition name, and every term in it
@@ -2840,6 +2849,10 @@ pub fn identity(env: &Env, goal: &Prop) -> Result<Thm, Error> {
     // one polynomial" is true and unhelpful, and it cost two agents a round trip
     // before it printed what it compared.
     let mut compared: Option<(String, String)> = None;
+    // What the two reductions cost, written on the theorem at the end. `identity` is
+    // the rule that decides a goal by computing, so this is the number that says how
+    // much computing it took.
+    let mut spent = 0usize;
     let same = match &goal {
         Prop::Eq(a, b) => {
             // Two stages, in this order: reduce each side with the environment's
@@ -2847,8 +2860,9 @@ pub fn identity(env: &Env, goal: &Prop) -> Result<Thm, Error> {
             // `mul`. The reduction is `Env::normal`, the same call `convert` made,
             // and it is bounded by `FUEL`: a definition that does not reduce is a
             // refusal, not a loop.
-            let a = env.normal(a)?.0;
-            let b = env.normal(b)?.0;
+            let (a, left_spent) = env.normal(a)?;
+            let (b, right_spent) = env.normal(b)?;
+            spent = left_spent + right_spent;
             let pa = poly_of("add", "mul", &a);
             let pb = poly_of("add", "mul", &b);
             compared = Some((show_poly(&a, pa.as_deref()), show_poly(&b, pb.as_deref())));
@@ -2867,7 +2881,7 @@ pub fn identity(env: &Env, goal: &Prop) -> Result<Thm, Error> {
             None => "identity: the goal is not an equation".to_string(),
         }));
     }
-    conclude(env, "identity", &[], &[], goal)
+    Ok(with_reductions(conclude(env, "identity", &[], &[], goal)?, spent))
 }
 
 /// The equations the frame carries, both directions, as rewrite candidates.
@@ -3321,8 +3335,9 @@ pub fn divmod(env: &Env, a: &Term, k: &Term) -> Result<Thm, Error> {
 pub fn neg(env: &Env, a: &Term) -> Result<Thm, Error> {
     env.check_term(a)?;
     let lhs = Term::Neg(Box::new(Term::Neg(Box::new(a.clone()))));
-    let (l, _) = env.normal(&lhs)?;
-    let (r, _) = env.normal(a)?;
+    let (l, left_spent) = env.normal(&lhs)?;
+    let (r, right_spent) = env.normal(a)?;
+    let mut spent = left_spent + right_spent;
     if l != r {
         return Err(Error::Shape(
             "neg: the double negation did not collapse to the term, so the rule has nothing to state",
@@ -3336,14 +3351,18 @@ pub fn neg(env: &Env, a: &Term) -> Result<Thm, Error> {
     // silently states a different shape.
     if let Term::Lit(_) = a {
         let one = Term::Neg(Box::new(a.clone()));
-        let (n, _) = env.normal(&one)?;
+        let (n, numeral_spent) = env.normal(&one)?;
+        spent += numeral_spent;
         if n != one {
             return Err(Error::Shape(
                 "neg: the negative of a numeral did not stay the canonical `Neg` node",
             ));
         }
     }
-    conclude_citation(env, "neg", Prop::Eq(lhs, a.clone()), Vec::new())
+    Ok(with_reductions(
+        conclude_citation(env, "neg", Prop::Eq(lhs, a.clone()), Vec::new())?,
+        spent,
+    ))
 }
 
 /// Whether a term has a variable anywhere in it.
@@ -3384,13 +3403,16 @@ pub fn eval(env: &Env, t: &Term) -> Result<Thm, Error> {
             "eval: the term has a variable in it, and only a closed expression evaluates to a numeral",
         ));
     }
-    let (normal, _) = env.normal(t)?;
+    let (normal, spent) = env.normal(t)?;
     let Term::Lit(n) = normal else {
         return Err(Error::Shape(
             "eval: the term has no numeral value, so there is nothing to evaluate to",
         ));
     };
-    conclude_citation(env, "eval", Prop::Eq(t.clone(), Term::lit(n)), Vec::new())
+    Ok(with_reductions(
+        conclude_citation(env, "eval", Prop::Eq(t.clone(), Term::lit(n)), Vec::new())?,
+        spent,
+    ))
 }
 
 pub fn nat_strong_ind(env: &Env, name: &str, p: &Prop, step: &Thm) -> Result<Thm, Error> {
@@ -3547,11 +3569,13 @@ pub fn nat_no_confusion(env: &Env, premise: &Thm) -> Result<Thm, Error> {
     // read, which is the shape the library's entries are written against.
     let direct = nat_no_confusion_at(env, premise, left, right);
     let Err(first) = direct else { return direct };
-    let (l, r) = (env.normal(left)?.0, env.normal(right)?.0);
+    let (l, left_spent) = env.normal(left)?;
+    let (r, right_spent) = env.normal(right)?;
     if &l == left && &r == right {
         return Err(first);
     }
-    nat_no_confusion_at(env, premise, &l, &r)
+    let t = nat_no_confusion_at(env, premise, &l, &r)?;
+    Ok(with_reductions(t, left_spent + right_spent))
 }
 
 
@@ -3691,14 +3715,17 @@ pub fn quot_lift_compute(env: &Env, goal: &Prop) -> Result<Thm, Error> {
             "quot_lift_compute: the second argument of `lift` is not `quot(a)`",
         ));
     };
-    let applied = env.normal(&Term::apply(f.clone(), vec![a.clone()]))?.0;
+    let (applied, spent) = env.normal(&Term::apply(f.clone(), vec![a.clone()]))?;
     if &applied != right {
         return Err(Error::Mismatch(
             "quot_lift_compute: the goal's right side is not the function at the \
              representative",
         ));
     }
-    conclude(env, "quot_lift_compute", &[], &[], goal.clone())
+    Ok(with_reductions(
+        conclude(env, "quot_lift_compute", &[], &[], goal.clone())?,
+        spent,
+    ))
 }
 
 /// `quot(a)`: the class of `a`.
@@ -4120,10 +4147,27 @@ mod tests {
         println!("kernel2 add_assoc {}", t.measure_line());
         assert_eq!(t.concl(), &goal);
         assert!(t.hyps().is_empty(), "a theorem, not a conditional");
-        // `reductions()` is not asserted here any more: nothing in the tree
-        // increments it. `conclude` sums its premises' counts and `assume` writes
-        // zero, so the field is a constant and an assertion on it would only say
-        // that the constant is positive. The counter is a row, not a test.
+        // The rule computes, and says so: `identity` normalises both sides before it
+        // reads them as polynomials, and the number it spent is on the theorem. A zero
+        // here would mean the counter is a constant again.
+        assert!(
+            t.reductions() > 0,
+            "identity spends reductions: {}",
+            t.measure_line()
+        );
+    }
+
+    /// An identical pair spends nothing, and the theorem says so: `identity` answers
+    /// before it normalises anything, so the count it writes is zero. The two cases
+    /// together are what says the counter follows the work and not the step.
+    #[test]
+    fn an_identical_pair_spends_no_reduction() {
+        let env = env();
+        let a = Term::var("a");
+        let goal = Prop::Eq(a.clone(), a);
+        let t = identity(&env, &goal).expect("an identical pair closes");
+        assert_eq!(t.steps(), 1);
+        assert_eq!(t.reductions(), 0, "{}", t.measure_line());
     }
 
     /// `add_comm` closes the same way. The derivation it used to carry - two
