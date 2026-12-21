@@ -1638,3 +1638,4 @@ tests/harness/src/bin/tls_check.rs::sealed | let header = [23u8, 3, 3, (len >> 8
 tests/harness/src/bin/tls_check.rs::suite_checks | let header = [23u8, 3, 3, (len >> 8) as u8, (len & 0xff) as u8];	legacy: not examined
 tests/harness/src/bin/x509_check.rs::hex | out.push(((hi << 4) | lo) as u8);	legacy: not examined
 tests/harness/src/mesh_cases.rs::ngon_files | let faces = vec![face(&(1..=n).collect::<Vec<_>>(), &vec![1usize; n as usize])];	legacy: not examined
+crates/burhan/src/polyspec.rs::term | _ => Term::var(vars[(rng.next() as usize) % vars.len()]),	cannot: the value is reduced modulo the length of a fixed vector before it is used, so the index is in range whatever the width of usize - the modulo is the bound and the cast carries no arithmetic; the invariant is `(rng.next() as usize) % vars.len() < vars.len()`

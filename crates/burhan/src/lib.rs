@@ -31,6 +31,8 @@ mod recorder;
 pub use crate::recorder::{extract, Extracted, RecordedStep};
 pub mod script;
 pub mod show;
+#[cfg(test)]
+mod polyspec;
 pub mod sos;
 pub mod simplify;
 pub mod source;
