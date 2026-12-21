@@ -429,12 +429,6 @@ pub fn render(answer: &Answer) -> String {
 mod tests {
     use super::*;
 
-    /// The statement the whole command exists for: a law, its steps, and a
-    /// checked replay of them.
-
-    /// The steps are numbered from one with no gap, which is what makes "the
-    /// third step" mean one thing.
-
     /// A statement that is false is answered, not crashed on, and the answer
     /// names the goal that stayed open.
     #[test]
