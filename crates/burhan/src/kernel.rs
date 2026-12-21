@@ -4655,10 +4655,6 @@ mod tests {
         assert!(!error.contains("unknown tactic"), "{error}");
     }
 
-    /// What the vocabulary is missing, on a statement the new kernel can state
-    /// and cannot close without induction: `n + 0 = n` is stuck on the variable,
-    /// so `convert` refuses it and the vocabulary has no step that inducts.
-
     /// The user's experiment: no chain of equalities anywhere. The base and the
     /// step are each one decision on the difference.
     #[test]

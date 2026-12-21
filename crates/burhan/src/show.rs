@@ -59,12 +59,6 @@ pub fn repeated_sum(n: u128, x: &Term) -> Term {
 
 
 
-/// `n + m = m + n`, for every `n`, `m`. Induct on `n`, hold `m` fixed.
-
-
-/// `(n + m) + k = n + (m + k)`, for every `n`, `m`, `k`.
-
-
 /// `m * 0 = 0`, for every `m`.
 ///
 /// The statement, and the environment it needs: `*` and `0` are declared names,
@@ -73,9 +67,6 @@ pub fn repeated_sum(n: u128, x: &Term) -> Term {
 pub const MUL_ZERO: &str =
     "script 1\ngoal: forall __m. __m * 0 = 0\nsteps:\n  intros\n  identity\n";
 
-
-
-/// `n * m = m * n`, for every `n`, `m`.
 
 
 /// `(a * b) * c = a * (b * c)`, for every `a`, `b`, `c`.
@@ -87,29 +78,6 @@ pub const MUL_ZERO: &str =
 /// one into the other.
 pub const MUL_ASSOC: &str =
     "script 1\ngoal: forall a. forall b. forall c. (a * b) * c = a * (b * c)\nsteps:\n  intros\n  identity\n";
-
-
-
-/// `a * (c + d) = a * c + a * d`, for every `a`, `c`, `d`.
-
-
-
-
-/// `(y + z) * x = y * x + z * x`: the other side of `distrib`.
-///
-/// This law costs 648 and `distrib_at` costs 201, because this one buys its
-/// direction with three `mul_comm` at 148 apiece. The derivation rule that
-/// follows: **open the left factor first**. A product of two sums needs the right
-/// direction once, to split the left sum, and then only `distrib_at` for the rest.
-/// Done the other way round it needs the right direction once per summand.
-///
-/// Measured on the two places it was applied: the product of two three-term sums
-/// went from 4,305 to 2,517, and the square of a two-term sum from 1,499 to 1,052.
-///
-/// `distrib` states `x * (y + z) = x*y + x*z`, so a sum on the left of a product
-/// had no law at all. Three steps and no induction: commute the product, split
-/// it, commute the two halves back.
-
 
 
 

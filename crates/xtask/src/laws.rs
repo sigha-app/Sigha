@@ -1232,7 +1232,6 @@ pub(crate) fn tree_files(root: &Path) -> Vec<(String, String)> {
     out
 }
 
-/// Both lists for the tree under `root`.
 // ------------------------------------------------------------------ limits
 
 /// Names that read as a limit on a number, as opposed to a buffer size or a
@@ -2967,12 +2966,6 @@ fn unwitnessed(path: &Path) -> usize {
         })
         .count()
 }
-
-/// The rows nobody has written a second column for. These are not sites without
-/// a witness: they are sites nobody examined, and the difference is the whole
-/// point of the column.
-/// Check one list against the tree.
-
 
 /// The catch-all law, declared at the arm instead of listed in a file.
 ///
