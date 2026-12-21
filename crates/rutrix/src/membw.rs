@@ -17,8 +17,8 @@ unsafe fn sum_chunk_avx2(c: &[u64]) -> u64 {
     let mut a1 = _mm256_setzero_si256();
     let mut a2 = _mm256_setzero_si256();
     let mut a3 = _mm256_setzero_si256();
-    let mut it = c.chunks_exact(16); // 16 u64 = 128 bytes per iteration
-    for ch in &mut it {
+    let (chunks, rest) = c.as_chunks::<16>(); // 16 u64 = 128 bytes per iteration
+    for ch in chunks {
         let p = ch.as_ptr() as *const __m256i;
         a0 = _mm256_add_epi64(a0, _mm256_loadu_si256(p));
         a1 = _mm256_add_epi64(a1, _mm256_loadu_si256(p.add(1)));
@@ -29,7 +29,7 @@ unsafe fn sum_chunk_avx2(c: &[u64]) -> u64 {
     let mut lanes = [0u64; 4];
     _mm256_storeu_si256(lanes.as_mut_ptr() as *mut __m256i, s);
     let mut t = lanes.iter().fold(0u64, |x, y| x.wrapping_add(*y));
-    for v in it.remainder() {
+    for v in rest {
         t = t.wrapping_add(*v);
     }
     t
@@ -46,14 +46,14 @@ fn sum_chunk(c: &[u64]) -> u64 {
 fn sum_chunk_scalar(c: &[u64]) -> u64 {
     // 8 independent accumulators so the loop vectorizes and does not wait on one add chain.
     let mut a = [0u64; 8];
-    let mut it = c.chunks_exact(8);
-    for ch in &mut it {
+    let (chunks, rest) = c.as_chunks::<8>();
+    for ch in chunks {
         for k in 0..8 {
             a[k] = a[k].wrapping_add(ch[k]);
         }
     }
     let mut s = a.iter().fold(0u64, |x, y| x.wrapping_add(*y));
-    for v in it.remainder() {
+    for v in rest {
         s = s.wrapping_add(*v);
     }
     s

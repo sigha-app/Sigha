@@ -268,8 +268,8 @@ pub fn solve(a: &[Vec<Q>], b: &[Q]) -> Outcome {
     for i in 0..m {
         if b[i].is_negative() {
             b[i] = -b[i];
-            for j in 0..n {
-                a[i][j] = -a[i][j];
+            for x in &mut a[i][..n] {
+                *x = -*x;
             }
         }
     }
@@ -328,8 +328,8 @@ pub fn solve(a: &[Vec<Q>], b: &[Q]) -> Outcome {
             Some((_, i)) => i,
         };
         let pv = t[piv][enter];
-        for j in 0..=ncol {
-            t[piv][j] = t[piv][j] / pv;
+        for x in &mut t[piv][..=ncol] {
+            *x = *x / pv;
         }
         for i in 0..m {
             if i != piv && !t[i][enter].is_zero() {

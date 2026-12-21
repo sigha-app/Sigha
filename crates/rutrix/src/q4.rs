@@ -52,7 +52,7 @@ pub fn quantize(x: &[f32]) -> Vec<Q4Block> {
         x.len()
     );
     let mut out = Vec::with_capacity(x.len() / Q4_BLOCK);
-    for blk in x.chunks_exact(Q4_BLOCK) {
+    for blk in x.as_chunks::<Q4_BLOCK>().0 {
         let mut amax = 0.0f32;
         for &v in blk {
             amax = amax.max(v.abs());
@@ -299,7 +299,7 @@ pub fn quantize_x_into(x: &[f32], out: &mut XQ8) {
 }
 
 fn quantize_x_scalar(x: &[f32], out: &mut XQ8) {
-    for (bi, blk) in x.chunks_exact(Q4_BLOCK).enumerate() {
+    for (bi, blk) in x.as_chunks::<Q4_BLOCK>().0.iter().enumerate() {
         let mut amax = 0.0f32;
         for &v in blk {
             amax = amax.max(v.abs());
@@ -330,7 +330,7 @@ unsafe fn quantize_x_avx2(x: &[f32], out: &mut XQ8) {
     let half = _mm256_set1_ps(0.5);
     let lo_c = _mm256_set1_ps(-127.0);
     let hi_c = _mm256_set1_ps(127.0);
-    for (bi, blk) in x.chunks_exact(Q4_BLOCK).enumerate() {
+    for (bi, blk) in x.as_chunks::<Q4_BLOCK>().0.iter().enumerate() {
         let v0 = _mm256_loadu_ps(blk.as_ptr());
         let v1 = _mm256_loadu_ps(blk.as_ptr().add(8));
         let v2 = _mm256_loadu_ps(blk.as_ptr().add(16));
@@ -829,10 +829,10 @@ pub fn gemm_rep4_int_groups(rep: &Q4Rep4, act: &ActQ8, c_addr: usize, ldc: usize
                     let mut o = [[0.0f32; 4]; 4];
                     // SAFETY: AVX2/FMA/F16C verified above; all indices are in range.
                     unsafe { gemm_group_rep4::<4>(rep, g, act, j, i0, i1, &mut o) };
-                    for r in 0..4 {
-                        for q in 0..4 {
+                    for (r, row) in o.iter().enumerate() {
+                        for (q, v) in row.iter().enumerate() {
                             // SAFETY: column 4g+q belongs to this caller only.
-                            unsafe { *cp.add((j + r) * ldc + g * 4 + q) += o[r][q] };
+                            unsafe { *cp.add((j + r) * ldc + g * 4 + q) += *v };
                         }
                     }
                     j += 4;
@@ -840,8 +840,8 @@ pub fn gemm_rep4_int_groups(rep: &Q4Rep4, act: &ActQ8, c_addr: usize, ldc: usize
                 while j < mend {
                     let mut o = [[0.0f32; 4]; 1];
                     unsafe { gemm_group_rep4::<1>(rep, g, act, j, i0, i1, &mut o) };
-                    for q in 0..4 {
-                        unsafe { *cp.add(j * ldc + g * 4 + q) += o[0][q] };
+                    for (q, v) in o[0].iter().enumerate() {
+                        unsafe { *cp.add(j * ldc + g * 4 + q) += *v };
                     }
                     j += 1;
                 }

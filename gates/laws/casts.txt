@@ -226,8 +226,8 @@ crates/rutrix/src/q4.rs::quantize_x_avx2 | let q = if q.is_nan() { 0 } else { q 
 crates/rutrix/src/q4.rs::quantize_x_scalar | let q = (v / d).round().clamp(-127.0, 127.0) as i8;	legacy: not examined
 crates/rutrix/src/quant.rs::from_gguf | qs[i] = (g[i] * inv).round().clamp(-127.0, 127.0) as i8;	legacy: not examined
 crates/rutrix/src/tok.rs::byte_to_char_table | let b = b as u8;	legacy: not examined
-crates/rutrix/src/tok.rs::decode | inv.insert(table[b], b as u8);	legacy: not examined
-crates/rutrix/src/tok.rs::decode_into | inv.insert(table[b], b as u8);	legacy: not examined
+crates/rutrix/src/tok.rs::decode | inv.insert(ch, b as u8);	legacy: not examined
+crates/rutrix/src/tok.rs::decode_into | inv.insert(ch, b as u8);	legacy: not examined
 crates/rutrix/src/tok.rs::from_gguf | ids.insert(t.clone(), i as u32);	legacy: not examined
 crates/rutrix/src/tok.rs::from_gguf | merges.insert(pair_key(li, ri), (rank as u32, mi));	legacy: not examined
 crates/rutrix/src/tok.rs::from_gguf | specials.push((tokens[i].clone(), i as u32));	legacy: not examined
@@ -264,7 +264,7 @@ crates/rutrix/src/vlimg.rs::smart_resize | let floor_by = |x: f64| (x / align as
 crates/rutrix/tests/kernels.rs::q8_dequant_blocks_into_matches_scalar | *q = ((j as i32 * 37 + b as i32 * 11) % 255 - 127) as i8;	legacy: not examined
 crates/rutrix/tests/kernels.rs::quantization_rounds_half_away_from_zero_on_both_paths | .map(|&v| (v / d).round().clamp(-127.0, 127.0) as i8)	legacy: not examined
 crates/rutrix/tests/kernels.rs::quantize_x_into_avx2_bit_identical_to_scalar | let q = (v / d).round().clamp(-127.0, 127.0) as i8;	legacy: not examined
-crates/rutrix/tests/model.rs::q8_dot_matches_dequantized_arithmetic | qs[j] = ((j as i32 * 7 + bi as i32 * 3) % 127 - 63) as i8;	legacy: not examined
+crates/rutrix/tests/model.rs::q8_dot_matches_dequantized_arithmetic | *q = ((j as i32 * 7 + bi as i32 * 3) % 127 - 63) as i8;	legacy: not examined
 crates/rutrix/tests/model.rs::random_qtensor | qs[j] = (blk[j] / scale).round().clamp(-127.0, 127.0) as i8;	legacy: not examined
 crates/xtask/src/clippy_sites.rs::collect | let line_no = span.get("line_start").and_then(Json::as_f64).unwrap_or(0.0) as u64;	legacy: not examined
 crates/xtask/src/gates.rs::warning_stream | format!("{file}:{}:{}", line as u64, col as u64)	legacy: not examined
