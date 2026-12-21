@@ -240,6 +240,18 @@ machine that has the file. Measured on 21 December: five tests in
 "skipping" and returned, and the suite reported 0 failed for comparisons that never
 happened.
 
+One exception, and it is a capability and not a file: a test that needs a CPU
+capability reports on stderr and returns, because `#[ignore]` would remove the coverage
+from the machines that have it. Three tests in `crates/rutrix/tests/kernels.rs` are that case -
+`blocked_avx2_matches_f64_reference`, `avx2_matches_blocked_scalar` and
+`q4_dot_avx2_matches_scalar` - because a machine without avx2+fma cannot run the
+comparison and a machine that has it must keep running it. Each one says so on stderr
+before it returns; a capability skip that returns silently is the green light wired to
+nothing that the paragraph above is about. The exception covers a capability and nothing else:
+a test that needs a file, a model, a network or a tool is still `#[ignore = "<what it
+needs and how to get it>"]`, and reaching for this exception to skip a missing file is
+exactly the failure the rule above exists to stop.
+
 The mesh cases are the shape to copy: they were seven `.obj` files in git, and they
 are now generated into a scratch directory at run time and read back from it, so the
 tree carries no foreign bytes.
