@@ -1431,6 +1431,15 @@ fn conj(mut parts: Vec<Prop>) -> Prop {
 /// by writing the term.
 pub fn table() -> Defs {
     let v = Term::var;
+    let mut table = Defs::default();
+    // `Le` IS WRITTEN WITH THE FRAMEWORK'S OWN WORD. The row and the name are one
+    // line, and the body is the `le` below - it stays a function because four other
+    // definitions in this table call it, and a body copied into four rows is four
+    // bodies that can drift. The registration is what moved: `insert_prop` refuses a
+    // name that is not a name, a parameter repeated, a body that reaches outside its
+    // parameters and a definition that mentions itself, and the macro is the door
+    // every other definition will come through.
+    def!(table, "Le", ["a", "b"] := le(&v("a"), &v("b")));
     let rows: Vec<(&str, Vec<&str>, Prop)> = vec![
         (
             "DivMod",
@@ -1469,7 +1478,6 @@ pub fn table() -> Defs {
         ),
         ("PrimeNat", vec!["p"], prime_nat(&v("p"))),
         ("Composite", vec!["n"], composite(&v("n"))),
-        ("Le", vec!["a", "b"], le(&v("a"), &v("b"))),
         (
             "Max2",
             vec!["a", "b", "m"],
@@ -1656,7 +1664,6 @@ pub fn table() -> Defs {
             ),
         ),
     ];
-    let mut table = Defs::default();
     for (name, params, body) in rows {
         table
             .insert_prop(PropDef {
@@ -1893,6 +1900,29 @@ mod tests {
         assert!(
             error.contains("nest deeper than"),
             "the message names the bound: {error}"
+        );
+    }
+
+    /// `Le` is in the table and expands to the order, written by the macro.
+    ///
+    /// The row used to be one line of the vector the table is read from; it is a
+    /// `def!` now, and this is the statement that the two are the same row: the name,
+    /// the parameters, and the proposition a call of it unfolds to.
+    #[test]
+    fn the_table_registers_le_through_the_macro() {
+        let table = table();
+        let definition = table.proposition("Le").expect("`Le` is a definition");
+        assert_eq!(definition.params, vec!["a".to_string(), "b".to_string()]);
+        let (a, b) = (Term::var("a"), Term::var("b"));
+        assert_eq!(
+            table
+                .expand_prop_name("Le", &[a.clone(), b.clone()])
+                .expect("the call expands"),
+            Prop::Exists(
+                "k".to_string(),
+                Box::new(Prop::Eq(a + Term::var("k"), b.clone()))
+            ),
+            "`Le(a, b)` is `exists k. a + k = b`"
         );
     }
 }
