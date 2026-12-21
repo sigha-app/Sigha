@@ -18,7 +18,7 @@ Cargo workspace, one binary.
 | `cargo run --release -- train spawn <arm> [secs] [seed]` | Spawn-on-full: when the training loss stops falling the net spawns a child from itself (`spawn-replace`, `spawn-ensemble`, `spawn-ens4`). | the same, plus MNIST |
 | `cargo run --release -- train spawn-sweep [secs] [seeds]` | Every arm of the spawn-on-full comparison, the growth arms re-run on this machine included; writes `results/spawn/spawn-summary.csv`. | the same, plus MNIST |
 | `cargo run --release -- train cascade-full-sweep [secs] [seeds]` | The cascade with both nets on their own full budget, writes `results/cascade-full-summary.csv`. | the same, plus MNIST |
-| `cargo test --release` | 82 tests: 37 unit, 26 kernel, 12 transformer/tokenizer/quant/spec, 7 training. The ones that need the model or MNIST skip themselves if the data is not there yet. | Rust |
+| `cargo test --release` | 84 tests: 37 unit, 28 kernel, 12 transformer/tokenizer/quant/spec, 7 training. The ones that need the model or MNIST skip themselves if the data is not there yet. | Rust |
 | `cargo run --release --example alloccount` | Counts heap allocations per decode token (the measurement behind the zero-allocation claim below). | the model |
 
 `THREADS=n` sets the thread count (default 2; the `train` sub-commands default to 1). `CTX=n` sets the context window (default 512).
