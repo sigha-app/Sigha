@@ -672,8 +672,9 @@ pub fn lm(args: &[String], threads: usize, out: &str) {
     // step counts come back from the checkpoint, so the curve across several runs is
     // one curve and not three restarts stitched together.
     let resume = std::env::var("RESUME").ok();
+    let rope_flag = rope_from_env();
     let (mut model, mut state, mut step, mut adam) = match &resume {
-        Some(path) => match lm_model::Lm::load_full(path) {
+        Some(path) => match lm_model::Lm::load_full(path, rope_flag) {
             Ok((model, state, step, adam_t)) => {
                 let mut adam = Adam::new(lr);
                 adam.set_t(adam_t);
@@ -686,7 +687,9 @@ pub fn lm(args: &[String], threads: usize, out: &str) {
             }
         },
         None => {
-            let mut model = lm_model::Lm::new(&mut rng, corpus.vocab(), d, heads, ctx, blocks);
+            let rope = rope_from_env();
+            let mut model =
+                lm_model::Lm::with_position(&mut rng, corpus.vocab(), d, heads, ctx, blocks, rope);
             let state: Vec<(Vec<f32>, Vec<f32>)> = model
                 .params_mut()
                 .iter()
@@ -804,6 +807,14 @@ pub fn lm(args: &[String], threads: usize, out: &str) {
 /// `train lm-eval <checkpoint> <file> [windows]`: the loss of a saved model on one text
 /// file, so a number can be attributed to the book it came from and not only to the
 /// whole concatenation.
+/// Whether the model is built with the rotation instead of the learned positional table.
+///
+/// `POS=rope` is the switch, and it is read in one place so a run cannot end up with a
+/// rotation in the model and a table in the checkpoint it resumes from.
+fn rope_from_env() -> bool {
+    std::env::var("POS").map(|v| v == "rope").unwrap_or(false)
+}
+
 pub fn lm_eval(args: &[String]) {
     let checkpoint = args.first().cloned().unwrap_or_else(|| "results/lm-base.bin".to_string());
     let file = args.get(1).cloned().unwrap_or_else(|| "data/corpus-big.txt".to_string());
@@ -811,7 +822,7 @@ pub fn lm_eval(args: &[String]) {
     // the count is floored at one, in the stride and in the loop together.
     let windows: usize = args.get(2).and_then(|v| v.parse().ok()).unwrap_or(32).max(1);
     let batch = env_count("BATCH", 32);
-    let model = match lm_model::Lm::load_any(&checkpoint) {
+    let model = match lm_model::Lm::load_any(&checkpoint, rope_from_env()) {
         Ok(m) => m,
         Err(e) => {
             eprintln!("error: cannot load {checkpoint}: {e}");
@@ -875,7 +886,7 @@ pub fn lm_gen(args: &[String]) {
     let started = std::time::Instant::now();
     // A resume checkpoint carries Adam's moments as well as the weights; generation wants
     // the weights, and `load_any` picks the form from the magic word.
-    let model = match lm_model::Lm::load_any(&checkpoint) {
+    let model = match lm_model::Lm::load_any(&checkpoint, rope_from_env()) {
         Ok(m) => m,
         Err(e) => {
             eprintln!("error: cannot load {checkpoint}: {e}");

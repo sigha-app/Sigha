@@ -31,15 +31,37 @@ pub struct Lm {
 
 impl Lm {
     pub fn new(rng: &mut Rng, vocab: usize, d: usize, heads: usize, ctx: usize, blocks: usize) -> Lm {
+        Lm::with_position(rng, vocab, d, heads, ctx, blocks, false)
+    }
+
+    /// `rope` replaces the learned positional table with a rotation inside attention,
+    /// so the only difference between the two models is where the position enters.
+    pub fn with_position(
+        rng: &mut Rng,
+        vocab: usize,
+        d: usize,
+        heads: usize,
+        ctx: usize,
+        blocks: usize,
+        rope: bool,
+    ) -> Lm {
         let table: Vec<f32> = (0..vocab * d).map(|_| rng.normal() * 0.02).collect();
         let pos: Vec<f32> = (0..ctx * d).map(|_| rng.normal() * 0.01).collect();
         let block = |rng: &mut Rng| Block {
-            attn: Attention::new(rng, d, heads),
+            attn: {
+                let attn = Attention::new(rng, d, heads);
+                if rope {
+                    attn.with_rope(ctx, 10000.0)
+                } else {
+                    attn
+                }
+            },
             norm1: vec![1.0; d],
             mlp: Mlp::new(rng, &[d, d * 4, d]),
             norm2: vec![1.0; d],
         };
         let blocks = (0..blocks).map(|_| block(rng)).collect();
+        let pos = if rope { Vec::new() } else { pos };
         Lm { vocab, d, ctx, table, pos, blocks, norm_f: vec![1.0; d], eps: 1e-5 }
     }
 
@@ -55,10 +77,10 @@ impl Lm {
     /// parameters back: table, pos, then per block `norm1, attn(w,b)*4, mlp(w,b)*2,
     /// norm2`, and `norm_f` last.
     pub fn leaves(&self, t: &mut Tape) -> Vec<V> {
-        let mut params = vec![
-            t.leaf(self.table.clone(), self.vocab, self.d),
-            t.leaf(self.pos.clone(), self.ctx, self.d),
-        ];
+        let mut params = vec![t.leaf(self.table.clone(), self.vocab, self.d)];
+        if !self.pos.is_empty() {
+            params.push(t.leaf(self.pos.clone(), self.ctx, self.d));
+        }
         for b in &self.blocks {
             // The order the forward spends them: norm1, the attention's eight,
             // norm2, then the MLP's four.
@@ -86,12 +108,15 @@ impl Lm {
     pub fn forward_with(&self, t: &mut Tape, params: &[V], ids: &[u32]) -> V {
         let rows = ids.len();
         let table = params[0];
-        let pos = params[1];
         let mut h = t.embedding(table, ids);
-        let pos_ids: Vec<u32> = (0..rows).map(|i| (i % self.ctx) as u32).collect();
-        let p = t.embedding(pos, &pos_ids);
-        h = t.add(h, p);
-        let mut at = 2;
+        let mut at = 1;
+        if !self.pos.is_empty() {
+            let pos = params[1];
+            at = 2;
+            let pos_ids: Vec<u32> = (0..rows).map(|i| (i % self.ctx) as u32).collect();
+            let p = t.embedding(pos, &pos_ids);
+            h = t.add(h, p);
+        }
         for b in &self.blocks {
             let n1 = params[at];
             at += 1;
@@ -115,7 +140,11 @@ impl Lm {
 
     /// The parameters in the order [`Lm::forward`] pushes them.
     pub fn params_mut(&mut self) -> Vec<&mut Vec<f32>> {
-        let mut out: Vec<&mut Vec<f32>> = vec![&mut self.table, &mut self.pos];
+        let rope = self.pos.is_empty();
+        let mut out: Vec<&mut Vec<f32>> = vec![&mut self.table];
+        if !rope {
+            out.push(&mut self.pos);
+        }
         for b in self.blocks.iter_mut() {
             out.push(&mut b.norm1);
             for layer in [&mut b.attn.wq, &mut b.attn.wk, &mut b.attn.wv, &mut b.attn.wo] {
@@ -263,7 +292,10 @@ const MAGIC2: &[u8; 4] = b"RLM2";
 impl Lm {
     /// The parameters in the order [`Lm::forward`] spends them, read-only.
     pub fn params(&self) -> Vec<&Vec<f32>> {
-        let mut out: Vec<&Vec<f32>> = vec![&self.table, &self.pos];
+        let mut out: Vec<&Vec<f32>> = vec![&self.table];
+        if !self.pos.is_empty() {
+            out.push(&self.pos);
+        }
         for b in &self.blocks {
             out.push(&b.norm1);
             for layer in [&b.attn.wq, &b.attn.wk, &b.attn.wv, &b.attn.wo] {
@@ -287,15 +319,15 @@ impl Lm {
     /// to the other: a fallback hides the first loader's reason, and a file whose shape was
     /// wrong was reported as "this is a resume checkpoint, read it with `load_full`" - the
     /// second loader's objection - instead of "this checkpoint has blocks = 0".
-    pub fn load_any(path: &str) -> std::io::Result<Lm> {
+    pub fn load_any(path: &str, rope: bool) -> std::io::Result<Lm> {
         use std::io::Read;
         let mut magic = [0u8; 4];
         std::fs::File::open(path)?.read_exact(&mut magic)?;
         if &magic == MAGIC {
-            return Lm::load(path);
+            return Lm::load_with(path, rope);
         }
         if &magic == MAGIC2 {
-            return Lm::load_full(path).map(|(model, _, _, _)| model);
+            return Lm::load_full(path, rope).map(|(model, _, _, _)| model);
         }
         Err(std::io::Error::new(
             std::io::ErrorKind::InvalidData,
@@ -373,6 +405,7 @@ impl Lm {
 
     pub fn load_full(
         path: &str,
+        rope: bool,
     ) -> std::io::Result<(Lm, Vec<(Vec<f32>, Vec<f32>)>, usize, u64)> {
         use std::io::Read;
         let mut bytes = Vec::new();
@@ -410,7 +443,7 @@ impl Lm {
         let adam_t = u64::from_le_bytes(eight);
         at += 8;
         let mut rng = Rng::new(0);
-        let mut model = Lm::new(&mut rng, vocab, d, heads, ctx, blocks);
+        let mut model = Lm::with_position(&mut rng, vocab, d, heads, ctx, blocks, rope);
         let mut cursor = at;
         let read_into = |slot: &mut f32, cursor: &mut usize| -> std::io::Result<()> {
             let slice = bytes.get(*cursor..*cursor + 4).ok_or_else(|| bad("checkpoint is short"))?;
@@ -435,10 +468,24 @@ impl Lm {
             }
             state.push((m, v));
         }
+        if cursor != bytes.len() {
+            return Err(bad(&format!(
+                "this checkpoint is {} bytes longer than the model built for it: a rope model has no positional table, so this file was written with one - set POS=rope only for a rope checkpoint",
+                bytes.len() - cursor
+            )));
+        }
         Ok((model, state, step, adam_t))
     }
 
     pub fn load(path: &str) -> std::io::Result<Lm> {
+        Lm::load_with(path, false)
+    }
+
+    /// `rope` must match how the file was written. The five shape words are the same in
+    /// both forms, so the shape cannot tell them apart: a rope model has no positional
+    /// table and its file is 16,384 floats shorter, and a file read with the wrong flag
+    /// would either run out early or leave floats behind. Both are refused below.
+    pub fn load_with(path: &str, rope: bool) -> std::io::Result<Lm> {
         use std::io::Read;
         let mut bytes = Vec::new();
         std::fs::File::open(path)?.read_to_end(&mut bytes)?;
@@ -472,7 +519,7 @@ impl Lm {
         let (blocks, heads) = (shape[3] as usize, shape[4] as usize);
         refuse_empty_shape(vocab, d, ctx, blocks, heads)?;
         let mut rng = Rng::new(0);
-        let mut model = Lm::new(&mut rng, vocab, d, heads, ctx, blocks);
+        let mut model = Lm::with_position(&mut rng, vocab, d, heads, ctx, blocks, rope);
         let mut cursor = at;
         for p in model.params_mut() {
             for slot in p.iter_mut() {
@@ -480,6 +527,15 @@ impl Lm {
                 *slot = f32::from_le_bytes([word[0], word[1], word[2], word[3]]);
                 cursor += 4;
             }
+        }
+        if cursor != bytes.len() {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidData,
+                format!(
+                    "this checkpoint is {} bytes longer than the model built for it: a rope model has no positional table, so this file was written with one - set POS=rope only for a rope checkpoint",
+                    bytes.len() - cursor
+                ),
+            ));
         }
         Ok(model)
     }
