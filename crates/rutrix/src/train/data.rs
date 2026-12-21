@@ -33,11 +33,6 @@ impl Corpus {
         self.bytes.len() - self.train_end
     }
 
-    /// The byte at an absolute offset, for a caller that wants a slice of its own.
-    pub fn byte_at(&self, at: usize) -> u8 {
-        self.bytes[at]
-    }
-
     pub fn vocab(&self) -> usize {
         256
     }
@@ -63,18 +58,39 @@ impl Corpus {
         Some((x, y))
     }
 
-    /// A fixed validation batch: the first `batch * ctx` bytes of the held-out part.
-    pub fn val_batch(&self, batch: usize, ctx: usize) -> (Vec<u32>, Vec<u32>) {
-        let start = self.train_end;
-        assert!(self.val_len() > batch + ctx + 1, "validation split too small");
-        let mut x = Vec::with_capacity(batch * ctx);
-        let mut y = Vec::with_capacity(batch * ctx);
-        for i in 0..batch {
-            for t in 0..ctx {
-                x.push(self.bytes[start + i + t] as u32);
-                y.push(self.bytes[start + i + t + 1] as u32);
+    /// `count` windows spread over the held-out part, starting `from` bytes into it.
+    ///
+    /// Spread and not stacked: a validation loss is a mean over held-out text, and a
+    /// run of windows that all start at the same byte measures one window over and
+    /// over. The stride walks the whole part, so `count` windows cover `count * stride`
+    /// bytes of it and two of them never read the same offset.
+    pub fn val_windows(
+        &self,
+        batch: usize,
+        ctx: usize,
+        count: usize,
+        from: usize,
+    ) -> Vec<(Vec<u32>, Vec<u32>)> {
+        let span = batch + ctx + 1;
+        assert!(self.val_len() > span + 1, "validation split too small");
+        // `from` comes from a caller and the subtraction would wrap rather than refuse:
+        // the assert below is the refusal, so the difference saturates at zero.
+        let usable = self.val_len().saturating_sub(from + span);
+        assert!(usable > 0, "the validation window starts past the split");
+        let stride = (usable / count.max(1)).max(1);
+        let mut out = Vec::with_capacity(count);
+        for k in 0..count {
+            let start = self.train_end + from + k * stride;
+            let mut x = Vec::with_capacity(batch * ctx);
+            let mut y = Vec::with_capacity(batch * ctx);
+            for i in 0..batch {
+                for t in 0..ctx {
+                    x.push(self.bytes[start + i + t] as u32);
+                    y.push(self.bytes[start + i + t + 1] as u32);
+                }
             }
+            out.push((x, y));
         }
-        (x, y)
+        out
     }
 }
