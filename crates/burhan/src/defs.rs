@@ -453,6 +453,11 @@ impl Defs {
         self.defs.iter().map(|d| d.name.as_str()).collect()
     }
 
+    /// Every proposition-valued definition, in the order they were registered.
+    pub fn propositions(&self) -> &[PropDef] {
+        &self.props
+    }
+
     /// Every name must expand to a body without names, so the call graph has to
     /// be acyclic. `f | x | g(x)` and `g | x | f(x)` is refused here, not at
     /// expansion time where it would only show up as a stack overflow.
@@ -1440,6 +1445,15 @@ pub fn table() -> Defs {
     // parameters and a definition that mentions itself, and the macro is the door
     // every other definition will come through.
     def!(table, "Le", ["a", "b"] := le(&v("a"), &v("b")));
+    // `NormZ` is the norm of a signed point, written as the equation the surface can
+    // state: `n + negative = positive`, the two halves spelled out because a
+    // subtraction is not a term the kernel reads. The body stays the `norm_z`
+    // function for the reason `Le`'s stays: `GcdEisDiv` calls it twice.
+    def!(
+        table,
+        "NormZ",
+        ["a1", "b1", "a2", "b2", "n"] := norm_z(&v("a1"), &v("b1"), &v("a2"), &v("b2"), &v("n"))
+    );
     let rows: Vec<(&str, Vec<&str>, Prop)> = vec![
         (
             "DivMod",
@@ -1493,11 +1507,6 @@ pub fn table() -> Defs {
             "NormNat",
             vec!["a", "b", "k", "n"],
             norm_nat(&v("a"), &v("b"), &v("k"), &v("n")),
-        ),
-        (
-            "NormZ",
-            vec!["a1", "b1", "a2", "b2", "n"],
-            norm_z(&v("a1"), &v("b1"), &v("a2"), &v("b2"), &v("n")),
         ),
         (
             "EisMul",
@@ -1924,5 +1933,64 @@ mod tests {
             ),
             "`Le(a, b)` is `exists k. a + k = b`"
         );
+    }
+
+    /// Every definition in the table unfolds to a proposition with no name left in it.
+    ///
+    /// A name the reader cannot unfold is a name the kernel refuses, so this is the
+    /// property the whole table has to have: after `expand_prop_name`, no `Prop::Call`
+    /// of a definition survives. It is the guard that makes a body allowed to name its
+    /// neighbour - the body is written once and unfolded here, and a circle or a chain
+    /// past the bound is a failure on the row that has it.
+    #[test]
+    fn every_definition_unfolds_to_a_proposition_with_no_name_in_it() {
+        let table = table();
+        assert!(table.propositions().len() > 30, "the table is not empty");
+        for definition in table.propositions() {
+            let args: Vec<Term> = definition.params.iter().map(|p| Term::var(p)).collect();
+            let unfolded = table
+                .expand_prop_name(&definition.name, &args)
+                .unwrap_or_else(|e| panic!("`{}` does not unfold: {e}", definition.name));
+            assert!(
+                names_nothing(&table, &unfolded),
+                "`{}` still names a definition after unfolding: {unfolded:?}",
+                definition.name
+            );
+        }
+    }
+
+    /// Whether a proposition names no definition anywhere inside it.
+    ///
+    /// `add(a, k)` is an application and not a definition: the environment gives `add`
+    /// its clauses and the kernel reduces it, and `expand` leaves it as it is. What the
+    /// reader owes the kernel is that no name the *table* holds survives, so the test
+    /// asks the table and not the shape of the term.
+    fn names_nothing(table: &Defs, p: &Prop) -> bool {
+        match p {
+            Prop::Call(..) => false,
+            Prop::Eq(a, b) => !names_a_definition(table, a) && !names_a_definition(table, b),
+            Prop::Imp(a, b) | Prop::And(a, b) | Prop::Or(a, b) => {
+                names_nothing(table, a) && names_nothing(table, b)
+            }
+            Prop::All(_, b) | Prop::Exists(_, b) => names_nothing(table, b),
+            Prop::False => true,
+        }
+    }
+
+    /// Whether a term applies a name the table holds.
+    fn names_a_definition(table: &Defs, t: &Term) -> bool {
+        match t {
+            Term::App(head, args) => {
+                let defined = match head.as_ref() {
+                    Term::Name(n) => table.get(n).is_some() || table.proposition(n).is_some(),
+                    _ => false,
+                };
+                defined || names_a_definition(table, head) || args.iter().any(|a| names_a_definition(table, a))
+            }
+            Term::Succ(a) | Term::Neg(a) => names_a_definition(table, a),
+            Term::Sub(a, b) => names_a_definition(table, a) || names_a_definition(table, b),
+            Term::Lam(_, a) => names_a_definition(table, a),
+            Term::Var(_) | Term::Lit(_) | Term::Name(_) => false,
+        }
     }
 }
