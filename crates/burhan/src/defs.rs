@@ -1250,6 +1250,28 @@ pub fn sq(a: &Term, b: &Term) -> Prop {
     Prop::Eq(b.clone(), Term::mul(a.clone(), a.clone()))
 }
 
+/// `Sub a b c` is the equation `a = b + c`: `c` is what is left of `a` after `b`.
+///
+/// Stated additively and not as a subtraction. The kernel's `Term::Sub` is a
+/// function on the naturals that answers `0` when the second argument is the
+/// larger, so a definition written `c = a - b` would carry "`b` is at most `a`" as
+/// a side condition on every use, and a use that forgot it would be true for the
+/// wrong reason. `a = b + c` says the same thing about the numbers and says
+/// nothing about their order: when `b` is larger there is no such `c`, so the
+/// statement is false rather than silently zero.
+pub fn sub(a: &Term, b: &Term, c: &Term) -> Prop {
+    Prop::Eq(a.clone(), Term::add(b.clone(), c.clone()))
+}
+
+/// `Neg a b` is the equation `a + b = 0`: `b` is the negative of `a`.
+///
+/// An equation between naturals, for the reason `Sub` is one: a `Term::Neg` is a
+/// sign and not a number - `Lit` never carries one - so a statement that has to
+/// write a negative value down writes the pair that sums to zero.
+pub fn neg(a: &Term, b: &Term) -> Prop {
+    Prop::Eq(Term::add(a.clone(), b.clone()), Term::zero())
+}
+
 /// The conjunction of a list, right-nested.
 ///
 /// The shape a definition with more than one equation has, built in one place so
@@ -1283,6 +1305,12 @@ pub fn table() -> Defs {
         ),
         ("Lt", vec!["a", "b", "k"], lt(&v("a"), &v("b"), &v("k"))),
         ("Sq", vec!["a", "b"], sq(&v("a"), &v("b"))),
+        (
+            "Sub",
+            vec!["a", "b", "c"],
+            sub(&v("a"), &v("b"), &v("c")),
+        ),
+        ("Neg", vec!["a", "b"], neg(&v("a"), &v("b"))),
         (
             "ProdOf",
             vec!["a", "n", "s"],
