@@ -195,7 +195,7 @@ row the file held, written where the code is; `law!(limits, unclassified)` says 
 site has been found and not yet read. While the move is under way a site has one
 record and not two - a row in the file or a declaration beside the code - and a site
 that has both is refused, because two records of one decision is the thing this is
-removing. `sigha-squashfs` is converted: 9 sites, 3 classified and 6 `unclassified`.
+removing. `rutrix-formats` is converted: every site it carries has one record and not two.
 
 The counts as they stand on 12 December, for a reader and not for the gate: 111
 rows, 109 of them keyed to a site the walk finds, 20 `untestable`, 23
