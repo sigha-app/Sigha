@@ -231,6 +231,25 @@ impl Lm {
     }
 }
 
+/// A checkpoint whose shape has a zero in it is refused, not loaded.
+///
+/// `BLOCKS=0` used to train a model with nothing in it, print a loss and write a checkpoint
+/// carrying `heads = 0`; a reader that loaded that file scored a model that is not a model.
+/// The refusal is here, where the file is read, so every caller gets it and not only the one
+/// command that happened to write it.
+fn refuse_empty_shape(vocab: usize, d: usize, ctx: usize, blocks: usize, heads: usize) -> std::io::Result<()> {
+    let empty = [("vocab", vocab), ("d", d), ("ctx", ctx), ("blocks", blocks), ("heads", heads)];
+    for (name, value) in empty {
+        if value == 0 {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidData,
+                format!("this checkpoint has {name} = 0, which is not a model"),
+            ));
+        }
+    }
+    Ok(())
+}
+
 /// The on-disk form of a model: a magic word, the shape, then every parameter as a
 /// little-endian `f32` in [`Lm::params_mut`]'s order.
 ///
@@ -259,6 +278,29 @@ impl Lm {
         }
         out.push(&self.norm_f);
         out
+    }
+
+    /// A checkpoint of either form: the weights alone (`RLM1`) or the resume form
+    /// (`RLM2`), which carries the optimizer state as well.
+    ///
+    /// The form is read from the magic word and not by trying one loader and falling back
+    /// to the other: a fallback hides the first loader's reason, and a file whose shape was
+    /// wrong was reported as "this is a resume checkpoint, read it with `load_full`" - the
+    /// second loader's objection - instead of "this checkpoint has blocks = 0".
+    pub fn load_any(path: &str) -> std::io::Result<Lm> {
+        use std::io::Read;
+        let mut magic = [0u8; 4];
+        std::fs::File::open(path)?.read_exact(&mut magic)?;
+        if &magic == MAGIC {
+            return Lm::load(path);
+        }
+        if &magic == MAGIC2 {
+            return Lm::load_full(path).map(|(model, _, _, _)| model);
+        }
+        Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            "not a rutrix checkpoint: the first four bytes are neither RLM1 nor RLM2",
+        ))
     }
 
     pub fn save(&self, path: &str) -> std::io::Result<()> {
@@ -358,6 +400,7 @@ impl Lm {
         let ctx = word(&mut at)? as usize;
         let blocks = word(&mut at)? as usize;
         let heads = word(&mut at)? as usize;
+        refuse_empty_shape(vocab, d, ctx, blocks, heads)?;
         let mut eight = [0u8; 8];
         eight.copy_from_slice(bytes.get(at..at + 8).ok_or_else(|| bad("checkpoint is short"))?);
         let step = usize::try_from(u64::from_le_bytes(eight))
@@ -427,6 +470,7 @@ impl Lm {
         }
         let (vocab, d, ctx) = (shape[0] as usize, shape[1] as usize, shape[2] as usize);
         let (blocks, heads) = (shape[3] as usize, shape[4] as usize);
+        refuse_empty_shape(vocab, d, ctx, blocks, heads)?;
         let mut rng = Rng::new(0);
         let mut model = Lm::new(&mut rng, vocab, d, heads, ctx, blocks);
         let mut cursor = at;

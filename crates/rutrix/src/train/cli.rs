@@ -82,6 +82,10 @@ usage:
                                                 sampled as <windows> windows spread over it
                                                 (default 32, BATCH rows each), so a validation
                                                 number can be attributed to the book it came from
+  D=n HEADS=n CTX=n BLOCKS=n cargo run ...      the model: width, heads, window, blocks
+                                                (defaults 128, 4, 128, 2; a value of 0 is
+                                                refused, because a shape of zero is not a
+                                                smaller model - it is a run nobody meant)
   BATCH=n cargo run ...                         rows per window in `train lm` and `train lm-eval`
                                                 (default 32; a value below 1 is read as 1,
                                                 because a window of zero rows is a NaN loss)
@@ -513,6 +517,23 @@ pub fn run(args: &[String]) {
     }
 }
 
+/// A model shape read from the environment, refused when it is zero.
+///
+/// Zero is not a small model. `D=0` is a row of no columns and dies inside the tape with a
+/// message about an embedding table; `BLOCKS=0` is a model with nothing in it that trains,
+/// prints a loss and writes a checkpoint with `heads = 0` in it, which `lm-eval` then reads
+/// and scores; `CTX=0` is a window of no tokens and dies with a message about a softmax
+/// batch. None of those is the configuration anybody meant, and a floor would hide it - the
+/// run stops and names the variable and its value.
+fn env_shape(name: &str, default: usize) -> usize {
+    let value = std::env::var(name).ok().and_then(|v| v.parse().ok()).unwrap_or(default);
+    if value == 0 {
+        eprintln!("error: {name}=0 is not a model shape; set {name} to a positive number");
+        std::process::exit(1);
+    }
+    value
+}
+
 /// A count read from the environment, floored at one.
 ///
 /// A divisor of zero is not a small run. `BATCH=0` makes a window one row and the mean
@@ -556,11 +577,11 @@ pub fn lm(args: &[String], threads: usize, out: &str) {
         .cloned()
         .unwrap_or_else(|| "data/corpus.txt".to_string());
     let steps: usize = args.get(1).and_then(|v| v.parse().ok()).unwrap_or(200);
-    let d: usize = std::env::var("D").ok().and_then(|v| v.parse().ok()).unwrap_or(128);
-    let heads: usize = std::env::var("HEADS").ok().and_then(|v| v.parse().ok()).unwrap_or(4);
-    let ctx: usize = std::env::var("CTX").ok().and_then(|v| v.parse().ok()).unwrap_or(128);
+    let d = env_shape("D", 128);
+    let heads = env_shape("HEADS", 4);
+    let ctx = env_shape("CTX", 128);
     let batch = env_count("BATCH", 32);
-    let blocks: usize = std::env::var("BLOCKS").ok().and_then(|v| v.parse().ok()).unwrap_or(2);
+    let blocks = env_shape("BLOCKS", 2);
     let lr: f32 = std::env::var("LR").ok().and_then(|v| v.parse().ok()).unwrap_or(3e-4);
     let seed: u64 = std::env::var("SEED").ok().and_then(|v| v.parse().ok()).unwrap_or(1);
     let eval_every: usize = std::env::var("EVAL_EVERY").ok().and_then(|v| v.parse().ok()).unwrap_or(50);
@@ -683,10 +704,7 @@ pub fn lm_eval(args: &[String]) {
     // the count is floored at one, in the stride and in the loop together.
     let windows: usize = args.get(2).and_then(|v| v.parse().ok()).unwrap_or(32).max(1);
     let batch = env_count("BATCH", 32);
-    let model = match lm_model::Lm::load_full(&checkpoint)
-        .map(|(model, _, _, _)| model)
-        .or_else(|_| lm_model::Lm::load(&checkpoint))
-    {
+    let model = match lm_model::Lm::load_any(&checkpoint) {
         Ok(m) => m,
         Err(e) => {
             eprintln!("error: cannot load {checkpoint}: {e}");
@@ -740,13 +758,9 @@ pub fn lm_gen(args: &[String]) {
     let out_path = std::env::var("GEN_OUT").unwrap_or_else(|_| "results/generated.txt".to_string());
 
     let started = std::time::Instant::now();
-    // A resume checkpoint carries Adam's moments as well as the weights; generation
-    // wants the weights, so it reads that form when it finds it and the plain one
-    // otherwise.
-    let model = match lm_model::Lm::load_full(&checkpoint)
-        .map(|(model, _, _, _)| model)
-        .or_else(|_| lm_model::Lm::load(&checkpoint))
-    {
+    // A resume checkpoint carries Adam's moments as well as the weights; generation wants
+    // the weights, and `load_any` picks the form from the magic word.
+    let model = match lm_model::Lm::load_any(&checkpoint) {
         Ok(m) => m,
         Err(e) => {
             eprintln!("error: cannot load {checkpoint}: {e}");
