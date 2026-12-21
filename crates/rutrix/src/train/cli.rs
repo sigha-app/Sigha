@@ -58,6 +58,19 @@ usage:
                                                 the spawn arms plus the growth arms re-run on this
                                                 machine at the same budget (default 45s, 3 seeds),
                                                 resumable, writes results/spawn/spawn-summary.csv
+  cargo run --release -- train lm <corpus> [steps]
+                                                a byte-level language model (256-byte vocabulary,
+                                                d=128, 4 heads, ctx=128, 2 blocks), <steps> of
+                                                training (default 200); prints val loss, tokens/s,
+                                                peak RSS and saves the checkpoint to $SAVE
+                                                (default results/lm.bin). The corpus is a plain
+                                                text file and is not in the tree: data/corpus.txt
+  cargo run --release -- train lm-gen <checkpoint> <prompt> <tokens> [temperature]
+                                                samples <tokens> bytes from a saved checkpoint after
+                                                <prompt> (a file, truncated to ctx), greedy at
+                                                temperature 0 (default) and otherwise from the
+                                                tempered distribution; writes $GEN_OUT
+                                                (default results/generated.txt)
   THREADS=n cargo run ...                       matmul threads (default 1 here; the bench uses 2)
   RUTRIX_RESULTS=<dir> cargo run ...            write CSVs somewhere other than results/
 
@@ -404,6 +417,7 @@ pub fn run(args: &[String]) {
     match args.first().map(String::as_str) {
         Some("selfcheck") => selfcheck(threads),
         Some("lm") => lm(&args[1..], threads, &out),
+        Some("lm-gen") => lm_gen(&args[1..]),
         Some("probe") => grow::probe(threads),
         Some("grow") => {
             let arm = args.get(1).map(String::as_str).unwrap_or("grow");
@@ -581,5 +595,58 @@ pub fn lm(args: &[String], threads: usize, out: &str) {
         val_loss(&model),
         peak_rss_mib()
     );
-    let _ = out;
+    let save_to = std::env::var("SAVE").unwrap_or_else(|_| format!("{out}/lm.bin"));
+    if let Some(dir) = std::path::Path::new(&save_to).parent() {
+        let _ = std::fs::create_dir_all(dir);
+    }
+    match model.save(&save_to) {
+        Ok(()) => println!("saved {save_to}"),
+        Err(e) => eprintln!("error: cannot save {save_to}: {e}"),
+    }
+}
+
+/// `train lm-gen <checkpoint> <prompt-file> <tokens> [temperature]`: sample from a saved
+/// model and write the bytes to a file.
+pub fn lm_gen(args: &[String]) {
+    let checkpoint = args.first().cloned().unwrap_or_else(|| "results/lm.bin".to_string());
+    let prompt_path = args.get(1).cloned().unwrap_or_else(|| "data/corpus.txt".to_string());
+    let tokens: usize = args.get(2).and_then(|v| v.parse().ok()).unwrap_or(200);
+    let temperature: f32 = args.get(3).and_then(|v| v.parse().ok()).unwrap_or(0.0);
+    let out_path = std::env::var("GEN_OUT").unwrap_or_else(|_| "results/generated.txt".to_string());
+
+    let started = std::time::Instant::now();
+    let model = match lm_model::Lm::load(&checkpoint) {
+        Ok(m) => m,
+        Err(e) => {
+            eprintln!("error: cannot load {checkpoint}: {e}");
+            std::process::exit(1);
+        }
+    };
+    let load_secs = started.elapsed().as_secs_f64();
+    let prompt = match std::fs::read(&prompt_path) {
+        Ok(mut bytes) => {
+            bytes.truncate(model.ctx);
+            bytes
+        }
+        Err(e) => {
+            eprintln!("error: cannot read {prompt_path}: {e}");
+            std::process::exit(1);
+        }
+    };
+    let mut rng = Rng::new(7);
+    let gen_started = std::time::Instant::now();
+    let text = model.generate(&prompt, tokens, temperature, &mut rng);
+    let gen_secs = gen_started.elapsed().as_secs_f64();
+    if let Some(dir) = std::path::Path::new(&out_path).parent() {
+        let _ = std::fs::create_dir_all(dir);
+    }
+    if let Err(e) = std::fs::write(&out_path, &text) {
+        eprintln!("error: cannot write {out_path}: {e}");
+        std::process::exit(1);
+    }
+    println!(
+        "lm-gen: load={load_secs:.3}s generate={gen_secs:.1}s tokens={tokens} tokens/s={:.1} temperature={temperature} peak_rss={:.0}MiB out={out_path}",
+        tokens as f64 / gen_secs,
+        peak_rss_mib()
+    );
 }
