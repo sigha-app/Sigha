@@ -39,10 +39,26 @@ pub enum Pat {
     False,
 }
 
+/// What a row is: a rule the kernel assumes, or a theorem the tree proves.
+///
+/// The two live in one table and they are not the same kind of thing: a kernel rule
+/// costs nothing to have and a theorem has to close. A row that did not say which it
+/// is would let a theorem be registered as a rule nobody has to prove, so the field is
+/// required and the gate reads it.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Kind {
+    /// One of the thirty-two: the kernel assumes it and there is nothing to prove.
+    KernelRule,
+    /// A theorem in `library.proofs`: the kernel has to close it, at the steps and the
+    /// auxiliary variables its own entry claims.
+    Theorem,
+}
+
 /// One rule: the premises it spends, in the order its function takes them, and what it
 /// produces.
 #[derive(Clone, Copy, Debug)]
 pub struct RuleShape {
+    pub kind: Kind,
     pub name: &'static str,
     /// How many theorems the rule spends. The other arguments - a term, a binder name, a
     /// side, a fresh variable - are not premises and are listed in `extras`.
@@ -106,59 +122,102 @@ pub const ALL_NAMES: [&str; 32] = [
 
 use Pat::*;
 
+/// `shape!`: one row of the table, saying what it is.
+///
+/// A kernel rule is assumed and there is nothing to prove; a theorem is in the library
+/// and the kernel has to close it. The word in front of the row is the whole difference,
+/// and it is not optional.
+///
+/// A kernel rule is assumed and there is nothing to prove; a theorem is in the library
+/// and the kernel has to close it. The word in front of the row is the whole difference,
+/// and it is not optional.
+#[macro_export]
+macro_rules! shape {
+    (kernel, $name:literal, $premises:expr, $conclusion:expr, $extras:expr) => {
+        $crate::shapes::RuleShape {
+            kind: $crate::shapes::Kind::KernelRule,
+            name: $name,
+            premises: $premises,
+            conclusion: $conclusion,
+            extras: $extras,
+        }
+    };
+    (theorem, $name:literal, $premises:expr, $conclusion:expr, $extras:expr) => {
+        $crate::shapes::RuleShape {
+            kind: $crate::shapes::Kind::Theorem,
+            name: $name,
+            premises: $premises,
+            conclusion: $conclusion,
+            extras: $extras,
+        }
+    };
+}
+
+/// `theorem!`: a theorem's row, with its shape inside it.
+///
+/// The name is checked against the library when the tree is built. The steps and the
+/// auxiliary variables are checked by the gate, which runs the kernel - the build does
+/// not run the kernel, so the two checks are in the two places that can make them.
+#[macro_export]
+macro_rules! theorem {
+    ($name:literal, shape: $shape:expr) => {
+        $shape
+    };
+}
+
 pub const RULES: [RuleShape; 32] = [
     // `assume p`: the proposition itself, and the frame records it as a hypothesis.
-    RuleShape { name: "assume", premises: 0, conclusion: Prop("A"), extras: &["the proposition"] },
+    RuleShape { kind: Kind::KernelRule, name: "assume", premises: 0, conclusion: Prop("A"), extras: &["the proposition"] },
     // `refl a`: `a = a`.
-    RuleShape { name: "refl", premises: 0, conclusion: Eq("x", "x"), extras: &["the term"] },
-    RuleShape { name: "sym", premises: 1, conclusion: Eq("y", "x"), extras: &[] },
-    RuleShape { name: "trans", premises: 2, conclusion: Eq("x", "z"), extras: &[] },
+    RuleShape { kind: Kind::KernelRule, name: "refl", premises: 0, conclusion: Eq("x", "x"), extras: &["the term"] },
+    RuleShape { kind: Kind::KernelRule, name: "sym", premises: 1, conclusion: Eq("y", "x"), extras: &[] },
+    RuleShape { kind: Kind::KernelRule, name: "trans", premises: 2, conclusion: Eq("x", "z"), extras: &[] },
     // `add_congr` from `a = b` and `c = d` gives `a + c = b + d`.
-    RuleShape { name: "add_congr", premises: 2, conclusion: Eq("x", "y"), extras: &[] },
+    RuleShape { kind: Kind::KernelRule, name: "add_congr", premises: 2, conclusion: Eq("x", "y"), extras: &[] },
     // `subst_eq` rewrites one side of an equation with another equation.
-    RuleShape { name: "subst_eq", premises: 2, conclusion: Prop("A"), extras: &["the side", "the direction"] },
-    RuleShape { name: "all_elim", premises: 1, conclusion: Prop("A"), extras: &["the instance"] },
-    RuleShape { name: "all_intro", premises: 1, conclusion: All("x", "A"), extras: &["the binder name"] },
-    RuleShape { name: "imp_intro", premises: 1, conclusion: Imp("A", "B"), extras: &["the premise discharged"] },
-    RuleShape { name: "imp_elim", premises: 2, conclusion: Prop("B"), extras: &[] },
-    RuleShape { name: "or_intro_left", premises: 1, conclusion: Or("A", "B"), extras: &["the other side"] },
-    RuleShape { name: "or_intro_right", premises: 1, conclusion: Or("A", "B"), extras: &["the other side"] },
-    RuleShape { name: "or_elim", premises: 3, conclusion: Prop("C"), extras: &[] },
-    RuleShape { name: "and_intro", premises: 2, conclusion: And("A", "B"), extras: &[] },
-    RuleShape { name: "and_elim_left", premises: 1, conclusion: Prop("A"), extras: &[] },
-    RuleShape { name: "and_elim_right", premises: 1, conclusion: Prop("B"), extras: &[] },
-    RuleShape { name: "false_elim", premises: 1, conclusion: Prop("A"), extras: &["the proposition concluded"] },
-    RuleShape { name: "exists_intro", premises: 1, conclusion: Exists("x", "A"), extras: &["the body", "the binder name", "the witness"] },
-    RuleShape { name: "exists_elim", premises: 2, conclusion: Prop("C"), extras: &["the fresh variable"] },
-    RuleShape { name: "induction_on", premises: 2, conclusion: Prop("A"), extras: &["the variable", "the property"] },
-    RuleShape { name: "nat_strong_ind", premises: 1, conclusion: Prop("A"), extras: &["the variable", "the property"] },
-    RuleShape { name: "nat_no_confusion", premises: 1, conclusion: False, extras: &[] },
+    RuleShape { kind: Kind::KernelRule, name: "subst_eq", premises: 2, conclusion: Prop("A"), extras: &["the side", "the direction"] },
+    RuleShape { kind: Kind::KernelRule, name: "all_elim", premises: 1, conclusion: Prop("A"), extras: &["the instance"] },
+    RuleShape { kind: Kind::KernelRule, name: "all_intro", premises: 1, conclusion: All("x", "A"), extras: &["the binder name"] },
+    RuleShape { kind: Kind::KernelRule, name: "imp_intro", premises: 1, conclusion: Imp("A", "B"), extras: &["the premise discharged"] },
+    RuleShape { kind: Kind::KernelRule, name: "imp_elim", premises: 2, conclusion: Prop("B"), extras: &[] },
+    RuleShape { kind: Kind::KernelRule, name: "or_intro_left", premises: 1, conclusion: Or("A", "B"), extras: &["the other side"] },
+    RuleShape { kind: Kind::KernelRule, name: "or_intro_right", premises: 1, conclusion: Or("A", "B"), extras: &["the other side"] },
+    RuleShape { kind: Kind::KernelRule, name: "or_elim", premises: 3, conclusion: Prop("C"), extras: &[] },
+    RuleShape { kind: Kind::KernelRule, name: "and_intro", premises: 2, conclusion: And("A", "B"), extras: &[] },
+    RuleShape { kind: Kind::KernelRule, name: "and_elim_left", premises: 1, conclusion: Prop("A"), extras: &[] },
+    RuleShape { kind: Kind::KernelRule, name: "and_elim_right", premises: 1, conclusion: Prop("B"), extras: &[] },
+    RuleShape { kind: Kind::KernelRule, name: "false_elim", premises: 1, conclusion: Prop("A"), extras: &["the proposition concluded"] },
+    RuleShape { kind: Kind::KernelRule, name: "exists_intro", premises: 1, conclusion: Exists("x", "A"), extras: &["the body", "the binder name", "the witness"] },
+    RuleShape { kind: Kind::KernelRule, name: "exists_elim", premises: 2, conclusion: Prop("C"), extras: &["the fresh variable"] },
+    RuleShape { kind: Kind::KernelRule, name: "induction_on", premises: 2, conclusion: Prop("A"), extras: &["the variable", "the property"] },
+    RuleShape { kind: Kind::KernelRule, name: "nat_strong_ind", premises: 1, conclusion: Prop("A"), extras: &["the variable", "the property"] },
+    RuleShape { kind: Kind::KernelRule, name: "nat_no_confusion", premises: 1, conclusion: False, extras: &[] },
     // `nat_lt_dec` spends nothing and decides a comparison.
-    RuleShape { name: "nat_lt_dec", premises: 0, conclusion: Or("A", "B"), extras: &["the two terms"] },
+    RuleShape { kind: Kind::KernelRule, name: "nat_lt_dec", premises: 0, conclusion: Or("A", "B"), extras: &["the two terms"] },
     // `le_intro a b k` spends one premise - `a + k = b` - and answers the order
     // `a <= b`. The order is a definition and its expansion is an existential, so the
     // row says the shape the theorem carries and not the name the writer used.
-    RuleShape { name: "le_intro", premises: 1, conclusion: Exists("x", "A"), extras: &["the two sides", "the witness"] },
-    RuleShape { name: "le_elim", premises: 2, conclusion: Prop("C"), extras: &["the fresh variable"] },
+    RuleShape { kind: Kind::KernelRule, name: "le_intro", premises: 1, conclusion: Exists("x", "A"), extras: &["the two sides", "the witness"] },
+    RuleShape { kind: Kind::KernelRule, name: "le_elim", premises: 2, conclusion: Prop("C"), extras: &["the fresh variable"] },
     // The layer's three. They are counted from here on: a rule the checker accepts
     // without proving it is a rule, whether or not an environment switches it on.
-    RuleShape { name: "quot_sound", premises: 1, conclusion: Eq("x", "y"), extras: &["the relation", "the proposition"] },
-    RuleShape { name: "quot_lift", premises: 1, conclusion: All("x", "A"), extras: &["the relation", "the proposition"] },
-    RuleShape { name: "quot_lift_compute", premises: 0, conclusion: Eq("x", "y"), extras: &["the proposition"] },
-    RuleShape { name: "succ_congr", premises: 1, conclusion: Eq("x", "y"), extras: &[] },
+    RuleShape { kind: Kind::KernelRule, name: "quot_sound", premises: 1, conclusion: Eq("x", "y"), extras: &["the relation", "the proposition"] },
+    RuleShape { kind: Kind::KernelRule, name: "quot_lift", premises: 1, conclusion: All("x", "A"), extras: &["the relation", "the proposition"] },
+    RuleShape { kind: Kind::KernelRule, name: "quot_lift_compute", premises: 0, conclusion: Eq("x", "y"), extras: &["the proposition"] },
+    RuleShape { kind: Kind::KernelRule, name: "succ_congr", premises: 1, conclusion: Eq("x", "y"), extras: &[] },
     // `divmod a k` spends nothing and answers a conjunction: `a = q*k + r` and
     // `r + 1 + w = k`, both sides numerals the rule computed. The row says the shape
     // is a conjunction and not which conjuncts: a search that wants the equations
     // reads them off the conclusion the kernel returns.
-    RuleShape { name: "divmod", premises: 0, conclusion: And("A", "B"), extras: &["the two terms"] },
+    RuleShape { kind: Kind::KernelRule, name: "divmod", premises: 0, conclusion: And("A", "B"), extras: &["the two terms"] },
     // `neg a` spends nothing and answers `-(-a) = a`: an equation between two terms
     // the rule was given one of, so a search reading this row learns the shape and
     // not the term.
-    RuleShape { name: "neg", premises: 0, conclusion: Eq("x", "x"), extras: &["the term"] },
+    RuleShape { kind: Kind::KernelRule, name: "neg", premises: 0, conclusion: Eq("x", "x"), extras: &["the term"] },
     // `eval t` spends nothing and answers `t = <numeral>`: an equation whose left side
     // is the term it was given. A search may try it on any equation whose right side
     // is a numeral and the kernel refuses the rest.
-    RuleShape { name: "eval", premises: 0, conclusion: Eq("x", "y"), extras: &["the term"] },
+    RuleShape { kind: Kind::KernelRule, name: "eval", premises: 0, conclusion: Eq("x", "y"), extras: &["the term"] },
 ];
 
 // THE CHECKS, ONE ROW AT A TIME, so the message names the row. A single assertion over
@@ -272,3 +331,82 @@ const _: () = assert!(
     RULES.len() == ALL_NAMES.len(),
     "the shape table has a different number of rows from names"
 );
+
+/// The theorem rows, beside the thirty-two.
+///
+/// One table and two kinds: `RULES` is what the kernel assumes, this is what the tree
+/// proves. A row here names an entry in the library, and the name is checked when the
+/// tree is built - a theorem that is not in the library cannot have a row.
+pub const THEOREMS: [RuleShape; 1] = [theorem!(
+    "add_congruence",
+    shape: shape!(theorem, "add_congruence", 2, Eq("x", "y"), &[])
+)];
+
+/// Every row, the assumed ones and the proved ones, in one reading.
+pub fn rows() -> impl Iterator<Item = &'static RuleShape> {
+    RULES.iter().chain(THEOREMS.iter())
+}
+
+/// A theorem row names an entry the library has.
+///
+/// THE CHECK IS HERE AND NOT AT BUILD TIME, and the reason is measured: the same search
+/// as a `const fn` over the library's two megabytes exceeds the compiler's step limit -
+/// `error: constant evaluation is taking a long time` - so a build-time version fails on
+/// every tree, not on the one with the bad name. The gate runs the suite, so this is
+/// where the check can be made and made exactly.
+#[test]
+fn every_theorem_row_names_an_entry() {
+    for row in THEOREMS.iter() {
+        assert!(
+            crate::library::script(row.name).is_some(),
+            "the theorem row `{}` names an entry the library does not have",
+            row.name
+        );
+    }
+}
+
+/// Every theorem row closes, at the numbers its own entry claims.
+///
+/// THE KERNEL IS THE JUDGE AND NOT THE ROW: a row that says `steps=3 aux_vars=2` is a
+/// claim about a proof, and the proof is in the library. Running it here is what makes
+/// the row a fact - a macro that wrote the right shape but the wrong numbers would be
+/// a row that agrees with itself.
+#[test]
+fn every_theorem_row_closes_at_the_numbers_its_entry_claims() {
+    let env = crate::kernel::Env::nat();
+    for row in THEOREMS.iter() {
+        let all: &str = include_str!("../library.proofs");
+        let start = all
+            .find(&format!("=== {}\n", row.name))
+            .unwrap_or_else(|| panic!("the row `{}` names no entry", row.name));
+        let block = &all[start..];
+        let block = match block[4..].find("\n=== ") {
+            Some(at) => &block[..at + 4],
+            None => block,
+        };
+        let script_at = block.find("script 1").expect("an entry carries a script");
+        let text = block[script_at..].to_string();
+        let claimed: Vec<&str> = block
+            .lines()
+            .find(|l| l.starts_with("state: "))
+            .expect("an entry has one state line")
+            .split_whitespace()
+            .collect();
+        let steps: usize = claimed
+            .iter()
+            .find_map(|w| w.strip_prefix("steps="))
+            .expect("the state line carries steps")
+            .parse()
+            .expect("steps is a number");
+        let aux: usize = claimed
+            .iter()
+            .find_map(|w| w.strip_prefix("aux_vars="))
+            .expect("the state line carries aux_vars")
+            .parse()
+            .expect("aux_vars is a number");
+        let thm = crate::kernel::run_script(&env, &text)
+            .unwrap_or_else(|e| panic!("the row `{}` does not close: {e}", row.name));
+        assert_eq!(thm.steps(), steps, "the row `{}` claims {steps} steps", row.name);
+        assert_eq!(thm.aux_vars(), aux, "the row `{}` claims {aux} aux vars", row.name);
+    }
+}

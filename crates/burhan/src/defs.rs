@@ -148,6 +148,26 @@ pub struct PropDef {
 }
 
 /// A checked table of definitions.
+/// `def!`: one definition, registered where it is written.
+///
+/// The three words of the framework are `def`, `theorem` and `shape`, and this is the
+/// base of them: a term definition goes through `insert`, which refuses a name that is
+/// not a name, a parameter repeated, a body that mentions something outside its
+/// parameters, and a definition that mentions itself. A macro that built the struct and
+/// pushed it would skip all four, so it calls the same door a definition file does.
+#[macro_export]
+macro_rules! def {
+    ($defs:expr, $name:literal, [$($param:literal),*], $body:expr) => {
+        $defs
+            .insert($crate::defs::Def {
+                name: $name.to_string(),
+                params: vec![$($param.to_string()),*],
+                body: $body,
+            })
+            .expect("a definition written by the macro is one `insert` accepts")
+    };
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Defs {
     defs: Vec<Def>,
