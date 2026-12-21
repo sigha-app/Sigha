@@ -95,6 +95,8 @@ pub enum Rule {
     Divmod,
     Neg,
     Eval,
+    /// `witness_intro`: the covering's witness, computed and checked by `identity`.
+    WitnessIntro,
 }
 
 /// A unit of the language: the row of the matrix.
@@ -313,8 +315,10 @@ pub const fn rule(name: &'static str) -> Rule {
         Rule::Neg
     } else     if same(name, "eval") {
         Rule::Eval
+    } else     if same(name, "witness_intro") {
+        Rule::WitnessIntro
     } else {
-        panic!("a cell's rule is one of the 32 in `shapes.rs`")
+        panic!("a cell's rule is one of the 33 in `shapes.rs`")
     }
 }
 

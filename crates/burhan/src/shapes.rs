@@ -85,7 +85,7 @@ const fn streq(a: &str, b: &str) -> bool {
 }
 
 /// The thirty-two, in the order the kernel's three lists name them.
-pub const ALL_NAMES: [&str; 32] = [
+pub const ALL_NAMES: [&str; 33] = [
     "assume",
     "refl",
     "sym",
@@ -114,6 +114,7 @@ pub const ALL_NAMES: [&str; 32] = [
     "quot_sound",
     "quot_lift",
     "quot_lift_compute",
+    "witness_intro",
     "succ_congr",
     "divmod",
     "neg",
@@ -165,7 +166,7 @@ macro_rules! theorem {
     };
 }
 
-pub const RULES: [RuleShape; 32] = [
+pub const RULES: [RuleShape; 33] = [
     // `assume p`: the proposition itself, and the frame records it as a hypothesis.
     RuleShape { kind: Kind::KernelRule, name: "assume", premises: 0, conclusion: Prop("A"), extras: &["the proposition"] },
     // `refl a`: `a = a`.
@@ -204,6 +205,10 @@ pub const RULES: [RuleShape; 32] = [
     RuleShape { kind: Kind::KernelRule, name: "quot_sound", premises: 1, conclusion: Eq("x", "y"), extras: &["the relation", "the proposition"] },
     RuleShape { kind: Kind::KernelRule, name: "quot_lift", premises: 1, conclusion: All("x", "A"), extras: &["the relation", "the proposition"] },
     RuleShape { kind: Kind::KernelRule, name: "quot_lift_compute", premises: 0, conclusion: Eq("x", "y"), extras: &["the proposition"] },
+    // `witness_intro` spends nothing and answers the existential a covering goal
+    // states: it computes the witness from the frame and `identity` checks it. A
+    // search reading this row learns that the goal can be closed where it stands.
+    RuleShape { kind: Kind::KernelRule, name: "witness_intro", premises: 0, conclusion: Exists("t", "A"), extras: &["the goal"] },
     RuleShape { kind: Kind::KernelRule, name: "succ_congr", premises: 1, conclusion: Eq("x", "y"), extras: &[] },
     // `divmod a k` spends nothing and answers a conjunction: `a = q*k + r` and
     // `r + 1 + w = k`, both sides numerals the rule computed. The row says the shape
@@ -284,6 +289,7 @@ row_names_the_rule!(25);
 row_names_the_rule!(26);
 row_names_the_rule!(27);
 row_names_the_rule!(28);
+row_names_the_rule!(32);
 
 name_is_the_kernels!(0, LOGIC, 0);
 name_is_the_kernels!(1, LOGIC, 1);
@@ -313,14 +319,15 @@ name_is_the_kernels!(24, LOGIC, 24);
 name_is_the_kernels!(25, LOGIC, 25);
 name_is_the_kernels!(26, LOGIC, 26);
 name_is_the_kernels!(27, LOGIC, 27);
-name_is_the_kernels!(28, ARITHMETIC, 0);
-name_is_the_kernels!(29, ARITHMETIC, 1);
-name_is_the_kernels!(30, ARITHMETIC, 2);
-name_is_the_kernels!(31, NUMERAL, 0);
+name_is_the_kernels!(28, LOGIC, 28);
+name_is_the_kernels!(29, ARITHMETIC, 0);
+name_is_the_kernels!(30, ARITHMETIC, 1);
+name_is_the_kernels!(31, ARITHMETIC, 2);
+name_is_the_kernels!(32, NUMERAL, 0);
 
 // And the counts, so a rule added to the kernel without a row is a build failure too.
 const _: () = assert!(
-    crate::kernel::LOGIC.len() + crate::kernel::ARITHMETIC.len() + crate::kernel::NUMERAL.len() == 32,
+    crate::kernel::LOGIC.len() + crate::kernel::ARITHMETIC.len() + crate::kernel::NUMERAL.len() == 33,
     "the kernel's three lists are not thirty-two rules, so the shape table's length is wrong"
 );
 const _: () = assert!(
