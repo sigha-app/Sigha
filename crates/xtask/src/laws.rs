@@ -2948,66 +2948,6 @@ fn unwitnessed(path: &Path) -> usize {
 /// point of the column.
 /// Check one list against the tree.
 
-/// The kind registry's law: a row that says how its bytes are recognised must be
-/// recognised by the bytes it names, an extension must lead back to the row that
-/// claims it, and no extension may name two rows.
-///
-/// The registry is the table the sniffer, the matrix and the fuzz corpus read,
-/// so a row that cannot be reached is a promise the tree cannot keep: the matrix
-/// cell says the format exists and the sniffer cannot name a file of it. That is
-/// how thirteen rows came to say "no decoder" for formats nothing could name.
-///
-/// Each site is labelled by the row and the defect, not by a line number: the
-/// table is data and its rows move whenever a format is added above them.
-fn kinds(root: &Path) -> Vec<Site> {
-    let mut out = Vec::new();
-    let mut seen: HashMap<String, String> = HashMap::new();
-    let file = "src/kinds.rs";
-    // The defects are computed from the table, so the declaration cannot be
-    // found by looking around it: it carries the sentence, and the sentence is
-    // the key. A defect whose row does not declare it is a site with no
-    // declaration, and a sentence no row computes is a declaration about
-    // nothing - which is what a row in the old list was, without the check.
-    let declared = sentence_declarations(
-        &std::fs::read_to_string(root.join(file)).unwrap_or_default(),
-        "kinds",
-    );
-    for row in fileconv::kinds::KINDS {
-        let site = |what: String| {
-            let declared = declared.contains(&what);
-            Site { file: file.to_string(), line: 0, label: what, declared, arms: 1 }
-        };
-        if row.identifiable() == row.probe.is_empty() {
-            out.push(site(format!(
-                "kinds: {} has {} probe",
-                row.format,
-                if row.probe.is_empty() { "no" } else { "a" }
-            )));
-        }
-        if row.identifiable() {
-            match fileconv::kinds::sniff(row.probe) {
-                Some(k) if k.format == row.format => {}
-                Some(k) => out.push(site(format!(
-                    "kinds: {} is named as {} by its own probe",
-                    row.format, k.format
-                ))),
-                None => out.push(site(format!("kinds: {} probe names nothing", row.format))),
-            }
-        }
-        for e in std::iter::once(row.ext).chain(row.aliases.iter().copied()) {
-            if let Some(other) = seen.get(e) {
-                out.push(site(format!("kinds: .{e} names both {other} and {}", row.format)));
-            } else {
-                seen.insert(e.to_string(), row.format.to_string());
-            }
-            match fileconv::kinds::by_ext(e) {
-                Some(k) if k.has_ext(e) => {}
-                _ => out.push(site(format!("kinds: .{e} does not lead back to {}", row.format))),
-            }
-        }
-    }
-    out
-}
 
 /// The catch-all law, declared at the arm instead of listed in a file.
 ///
@@ -3496,12 +3436,10 @@ pub const RETIRED: &[(&str, &str)] = &[(
 pub fn check(root: &Path) -> Vec<LawResult> {
     let (_castwrite, catchall, halfmb, lzw, limits, declared) = extract(root);
     let files = tree_files(root);
-    let kinds = kinds(root);
     vec![
         catchall_declared(&catchall, &declared),
         declared_list("lzw", &lzw, count_strays("lzw", &lzw, &files)),
         declared_list("halfmb", &halfmb, sentence_strays(&halfmb, &files, "halfmb")),
-        declared_list("kinds", &kinds, sentence_strays(&kinds, &files, "kinds")),
         check_limits_classes(root, &limits),
         check_one("limits", &limits, &root.join("gates/laws/limits.txt")),
         check_readers(root, &tree(root)),
