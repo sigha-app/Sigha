@@ -563,3 +563,28 @@ fn a_checkpoint_with_a_zero_in_its_shape_is_refused_not_scored() {
 
     let _ = std::fs::remove_file(&path);
 }
+
+#[test]
+fn mixed_windows_come_from_everywhere_and_differ_from_the_held_out_ones() {
+    // Two validation numbers that answer different questions: the held-out one is the
+    // end of the concatenation, the mixed one walks the whole corpus. They must not be
+    // the same windows, or the second number is the first one with a new name.
+    let path = std::env::temp_dir().join("rutrix-mixed-test.txt");
+    let text: Vec<u8> = (0..8192u32).map(|i| (i % 251) as u8).collect();
+    std::fs::write(&path, &text).unwrap();
+    let corpus = rutrix::train::data::Corpus::load(path.to_str().unwrap(), 5).unwrap();
+    let (batch, ctx) = (4usize, 8usize);
+    let mixed = corpus.mixed_windows(batch, ctx, 8);
+    assert_eq!(mixed.len(), 8);
+    for a in 0..mixed.len() {
+        for b in (a + 1)..mixed.len() {
+            assert_ne!(mixed[a].0, mixed[b].0, "mixed windows {a} and {b} are the same");
+        }
+    }
+    let held = corpus.val_windows(batch, ctx, 8, 0);
+    assert_ne!(mixed[0].0, held[0].0, "the mixed window must not be the held-out one");
+    // The first mixed window starts at the top of the corpus, which the held-out part
+    // never reaches.
+    assert_eq!(mixed[0].0[0], text[0] as u32);
+    let _ = std::fs::remove_file(&path);
+}

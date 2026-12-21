@@ -86,6 +86,16 @@ usage:
                                                 (defaults 128, 4, 128, 2; a value of 0 is
                                                 refused, because a shape of zero is not a
                                                 smaller model - it is a run nobody meant)
+  SCHEDULE=cosine WARMUP=n TOTAL=n cargo run ... a learning-rate schedule, off by default.
+                                                `constant` (the default) never moves the
+                                                rate; `cosine` ramps it up over WARMUP steps
+                                                (default 0) and decays it to zero at TOTAL
+                                                (default: the step count). Any other value is
+                                                refused. WARMUP >= TOTAL means the ramp is the
+                                                whole run; TOTAL below the step count means the
+                                                rate is zero for the rest of it; TOTAL=0 is
+                                                refused. WARMUP and TOTAL are ignored without
+                                                SCHEDULE=cosine, and the run says so
   BATCH=n cargo run ...                         rows per window in `train lm` and `train lm-eval`
                                                 (default 32; a value below 1 is read as 1,
                                                 because a window of zero rows is a NaN loss)
@@ -594,6 +604,52 @@ pub fn lm(args: &[String], threads: usize, out: &str) {
             std::process::exit(1);
         }
     };
+    // The schedule is opt-in: SCHEDULE=cosine decays the rate to zero over TOTAL steps
+    // after WARMUP steps of linear ramp. The default is the constant rate every earlier
+    // number was measured with, so nothing already measured changes meaning.
+    // What each value of the three variables means, including the shapes nobody meant:
+    //
+    //   SCHEDULE unset or `constant`  the rate never moves. Every number measured before
+    //                                 this patch was measured here.
+    //   SCHEDULE anything else        refused, because a schedule nobody named is the
+    //                                 constant one wearing its name.
+    //   WARMUP=0                      no ramp: the cosine starts at the full rate.
+    //   WARMUP >= TOTAL               the ramp is the whole run and the rate never decays;
+    //                                 at step `s` it is `lr * (s + 1) / WARMUP`, so a warmup
+    //                                 longer than the run reaches a fraction of `lr` and stops.
+    //   TOTAL < steps                 the rate reaches zero at TOTAL and stays there: the rest
+    //                                 of the run trains at 0 and the loss stops moving.
+    //   TOTAL=0                       refused. The first step would train at the full rate and
+    //                                 every step after it at zero, which is a run nobody meant.
+    //   WARMUP/TOTAL without cosine   ignored, and the run says so: they schedule a rate that
+    //                                 is not being scheduled.
+    let schedule = std::env::var("SCHEDULE").unwrap_or_else(|_| "constant".to_string());
+    if schedule != "constant" && schedule != "cosine" {
+        eprintln!("error: SCHEDULE={schedule} is not a schedule; the two are `constant` (the default) and `cosine`");
+        std::process::exit(1);
+    }
+    let warmup: usize = std::env::var("WARMUP").ok().and_then(|v| v.parse().ok()).unwrap_or(0);
+    let total: usize = std::env::var("TOTAL").ok().and_then(|v| v.parse().ok()).unwrap_or(steps.max(1));
+    if schedule == "cosine" && total == 0 {
+        eprintln!("error: TOTAL=0 is not a schedule length; the first step would train at the full rate and every step after it at zero. Set TOTAL to the step the decay reaches zero at");
+        std::process::exit(1);
+    }
+    if schedule != "cosine" && (std::env::var("WARMUP").is_ok() || std::env::var("TOTAL").is_ok()) {
+        eprintln!("note: WARMUP and TOTAL only apply to SCHEDULE=cosine; the rate is constant");
+    }
+    let base_lr = lr;
+    let rate = |step: usize| -> f32 {
+        if schedule == "cosine" {
+            if step < warmup {
+                base_lr * (step + 1) as f32 / warmup as f32
+            } else {
+                let t = (step - warmup) as f32 / (total.saturating_sub(warmup).max(1)) as f32;
+                base_lr * 0.5 * (1.0 + (std::f32::consts::PI * t.min(1.0)).cos())
+            }
+        } else {
+            base_lr
+        }
+    };
     let mut rng = Rng::new(seed);
     // A resumed run continues the same trajectory: weights, Adam's moments and both
     // step counts come back from the checkpoint, so the curve across several runs is
@@ -627,6 +683,7 @@ pub fn lm(args: &[String], threads: usize, out: &str) {
     // The validation set is `val_batches` windows spread over the held-out part, not
     // the same window repeated: a mean over one window is a mean over 160 bytes.
     let val = corpus.val_windows(batch, ctx, val_batches, 0);
+    let mixed = corpus.mixed_windows(batch, ctx, val_batches);
     // A second validation slice, taken from a different offset in the held-out part:
     // two numbers on the same weights say how much of a step-to-step move is the
     // batch and how much is the model.
@@ -641,6 +698,10 @@ pub fn lm(args: &[String], threads: usize, out: &str) {
     let val_loss = |model: &lm_model::Lm| -> f64 {
         let sum: f64 = val.iter().map(|(x, y)| model.eval(x, y, batch, threads)).sum();
         sum / val.len() as f64
+    };
+    let mixed_loss = |model: &lm_model::Lm| -> f64 {
+        let sum: f64 = mixed.iter().map(|(x, y)| model.eval(x, y, batch, threads)).sum();
+        sum / mixed.len() as f64
     };
 
     println!(
@@ -660,24 +721,28 @@ pub fn lm(args: &[String], threads: usize, out: &str) {
         let Some((x, y)) = corpus.batch(start, batch, ctx) else {
             break;
         };
+        adam.set_lr(rate(step));
         last = model.step(&mut adam, &mut state, &x, &y, batch, threads);
         tokens += rows;
         step += 1;
         if eval_every > 0 && step % eval_every == 0 {
             let secs = started.elapsed().as_secs_f64();
             println!(
-                "step {step:>6} loss {last:.4} val {:.4} tokens/s {:.0}",
+                "step {step:>6} loss {last:.4} val-pos {:.4} val-mixed {:.4} lr {:.2e} tokens/s {:.0}",
                 val_loss(&model),
+                mixed_loss(&model),
+                adam.lr(),
                 tokens as f64 / secs
             );
         }
     }
     let secs = started.elapsed().as_secs_f64();
     println!(
-        "done: steps={step} (ran {}) tokens={tokens} wall={secs:.1}s tokens/s={:.0} train_loss={last:.4} val={:.4} peak_rss={:.0}MiB",
+        "done: steps={step} (ran {}) tokens={tokens} wall={secs:.1}s tokens/s={:.0} train_loss={last:.4} val-pos={:.4} val-mixed={:.4} peak_rss={:.0}MiB",
         step - first_step,
         tokens as f64 / secs,
         val_loss(&model),
+        mixed_loss(&model),
         peak_rss_mib()
     );
     if let Some(alt) = &alt {
