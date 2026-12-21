@@ -588,3 +588,41 @@ fn mixed_windows_come_from_everywhere_and_differ_from_the_held_out_ones() {
     assert_eq!(mixed[0].0[0], text[0] as u32);
     let _ = std::fs::remove_file(&path);
 }
+
+#[test]
+fn the_validation_set_is_disjoint_windows_placed_by_a_stride() {
+    // The count is the set: windows are placed `stride` bytes apart from the top of the
+    // held-out part, and a stride shorter than one window would read the same bytes twice
+    // while the number still claims to be a mean over `count` windows. This holds the two
+    // properties that make the number comparable with another number: the placement, and
+    // that no two windows share a byte.
+    let path = std::env::temp_dir().join("rutrix-disjoint-test.txt");
+    let text: Vec<u8> = (0..100_000u32).map(|i| (i % 251) as u8).collect();
+    std::fs::write(&path, &text).unwrap();
+    let corpus = rutrix::train::data::Corpus::load(path.to_str().unwrap(), 5).unwrap();
+    let (batch, ctx, count) = (4usize, 16usize, 128usize);
+    let span = batch + ctx + 1;
+    assert!(
+        corpus.val_len() >= count * span + span,
+        "the split holds {} bytes and the set needs {}",
+        corpus.val_len(),
+        count * span + span
+    );
+
+    let stride = (corpus.val_len() - span) / count;
+    assert!(stride >= span, "the stride {stride} is shorter than one window ({span})");
+
+    let windows = corpus.val_windows(batch, ctx, count, 0);
+    assert_eq!(windows.len(), count);
+    for k in 0..count {
+        let start = corpus.train_len() + k * stride;
+        assert_eq!(
+            windows[k].0[0], text[start] as u32,
+            "window {k} does not start at the stride it is placed by"
+        );
+        for j in (k + 1)..count {
+            assert_ne!(windows[k].0, windows[j].0, "windows {k} and {j} are the same bytes");
+        }
+    }
+    let _ = std::fs::remove_file(&path);
+}
