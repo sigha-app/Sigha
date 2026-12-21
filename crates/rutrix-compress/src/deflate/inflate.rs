@@ -573,8 +573,8 @@ impl Adler32 {
         let mut a = self.a as u64;
         let mut b = self.b as u64;
         for chunk in data.chunks(RUN) {
-            let mut groups = chunk.chunks_exact(16);
-            for g in &mut groups {
+            let (groups, rest) = chunk.as_chunks::<16>();
+            for g in groups {
                 let mut s1: u64 = 0;
                 let mut s2: u64 = 0;
                 
@@ -585,7 +585,7 @@ impl Adler32 {
                 b += 16 * a + s2;
                 a += s1;
             }
-            for &byte in groups.remainder() {
+            for &byte in rest {
                 a += byte as u64;
                 b += a;
             }
