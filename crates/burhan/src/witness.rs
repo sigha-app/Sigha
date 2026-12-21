@@ -744,8 +744,73 @@ pub fn routes(goal: &Prop) -> Vec<String> {
 }
 
 /// Every route with the shape that made it, for the table above.
+/// The `le_total` split, written out: both orders of the two coordinates and the
+/// witness of each.
+///
+/// `square_pair_bound` is the goal that needs it, and the library's own script is the
+/// shape here: `cite le_total`, `all_elim` the two coordinates, `or_elim`, and then a
+/// branch per order - `obtain` the difference, spend the witness, state the order as
+/// an equation and substitute it. The `change` field has always said which coordinate
+/// is written in terms of which; this is the translation of it into steps that was
+/// missing, and until now a witness that needed it was computed and then never
+/// written.
+fn split_script(goal: &Prop, pair: &[Covering]) -> Option<String> {
+    let (first, second) = (pair.first()?, pair.get(1)?);
+    let (from, to, difference) = first.change.clone()?;
+    let (from2, to2, difference2) = second.change.clone()?;
+    if first.change.is_some() && (from == from2 || to != to2) && to != from2 {
+        // The two branches have to be the two orders of the same pair, or the split
+        // is not the split `le_total` gives.
+        if !(from == to2 && to == from2) {
+            return None;
+        }
+    }
+    if !first.steps.is_empty() || !second.steps.is_empty() {
+        // The frame's own substitutions would have to be replayed inside each branch,
+        // and none of the goals that need a split have a frame. Refused rather than
+        // written wrong.
+        return None;
+    }
+    let mut steps = String::from("  intros\n");
+    steps.push_str("  cite le_total\n");
+    steps.push_str(&format!("  all_elim {to}\n"));
+    steps.push_str(&format!("  all_elim {from}\n"));
+    steps.push_str("  or_elim\n");
+    for (f, t, d, covering) in [
+        (&from, &to, &difference, first),
+        (&from2, &to2, &difference2, second),
+    ] {
+        steps.push_str(&format!("  obtain {d}\n"));
+        steps.push_str(&format!(
+            "  exists {}\n",
+            crate::show::show_term(&covering.witness)
+        ));
+        steps.push_str(&format!("  have hc : ({f} = {t} + {d})\n    symmetry\n    assumption\n"));
+        steps.push_str(&format!("  subst {f} = {t} + {d}\n"));
+        steps.push_str("  identity\n");
+    }
+    Some(format!(
+        "script 1\ngoal: {}\nsteps:\n{steps}",
+        crate::show::show(goal)
+    ))
+}
+
 fn labelled(goal: &Prop) -> Vec<(&'static str, String)> {
     let mut out: Vec<(&'static str, String)> = Vec::new();
+    // A witness that needed a change of coordinates is written as the split that
+    // produces it, and only when the plain routes have nothing to offer: it costs a
+    // `cite` and an `or_elim`, and a goal that closes without them should not pay.
+    let plain = witnesses(goal);
+    let changed: Vec<Covering> = plain
+        .iter()
+        .filter(|covering| covering.change.is_some())
+        .cloned()
+        .collect();
+    if changed.len() == 2 {
+        if let Some(text) = split_script(goal, &changed) {
+            out.push(("cases, both orders", text));
+        }
+    }
     for (reversed, order) in [(false, "frame order"), (true, "frame reversed")] {
         for covering in witnesses_in(goal, reversed) {
             for (rendering, shape) in [(Rendering::Subst, "subst"), (Rendering::Rewrite, "rewrite")] {
@@ -848,6 +913,17 @@ fn script_for(goal: &Prop, covering: &Covering, rendering: Rendering) -> Option<
         }
     }
     if let Some(deepest) = deepest {
+        // `obtain` spends the LAST hypothesis and nothing else, so a slack is only
+        // reachable when the hypotheses above it are the existentials too. When they
+        // are not - `covering_norm_witness` states `Le(u, N)` and then two hypotheses
+        // that are not existentials, and its witness wants the slack `k` from the
+        // first - there is no script this writer can honestly write, and a route that
+        // is refused is worse than no route: it looks like a try.
+        for hypothesis in frame.iter().skip(deepest) {
+            if !matches!(hypothesis, Prop::Exists(_, _)) {
+                return None;
+            }
+        }
         for hypothesis in frame.iter().skip(deepest).rev() {
             if let Prop::Exists(name, _) = hypothesis {
                 steps.push_str(&format!("  obtain {name}\n"));
@@ -947,6 +1023,7 @@ mod tests {
             ("parallelogram_bound", 3, 10),
             ("corner_arm_a", 5, 66),
             ("corner_arm_c", 5, 66),
+            ("square_pair_bound", 2, 45),
         ] {
             let route = best(&goal(name)).unwrap_or_else(|| panic!("{name} closes"));
             assert_eq!(
@@ -968,7 +1045,6 @@ mod tests {
             "corner_arm_b",
             "corner_arm_d",
             "square_bound_pair",
-            "square_pair_bound",
             "covering_norm_bound",
             "covering_norm_bound_succ",
             "covering_norm_witness",
@@ -1014,26 +1090,13 @@ mod probe {
     #[test]
     fn probe_the_covering_family() {
         let goals = [
-            (
-                "square_pair_bound",
-                "forall m. forall n. exists q. (m*n + q = m*m + n*n)",
-            ),
-            (
-                "covering_norm_witness",
-                "forall N. forall u. forall v. forall m. forall n. forall kk. (Le(u, N)) -> (Le(v, N)) -> (((m = u) /\\ (n = v)) \\/ ((m + u = N + v) /\\ (u + n = N)) \\/ ((m + v = N + u) /\\ (v + n = N)) \\/ ((m + u = N) /\\ (v + n = N)) \\/ ((m + v = N) /\\ (u + n = N))) -> (3*(m*m + n*n) + kk = N*N + 3*(m*n)) -> exists qnorm. ((qnorm + m*n = m*m + n*n) /\\ (3*qnorm + kk = N*N))",
-            ),
-            (
-                "covering_square",
-                "forall u. forall v. forall N. (Le(u, N)) -> (Le(v, N)) -> exists m. exists n. ((((m = u) /\\ (n = v)) \\/ ((m + u = N + v) /\\ (u + n = N)) \\/ ((m + v = N + u) /\\ (v + n = N)) \\/ ((m + u = N) /\\ (v + n = N)) \\/ ((m + v = N) /\\ (u + n = N))) /\\ (Le(3*(m*m + n*n), N*N + 3*(m*n))))",
-            ),
-            (
-                "covering_norm_bound",
-                "forall N. forall u. forall v. (exists k. u + k = N) -> (exists k. v + k = N) -> exists m. exists n. exists qnorm. (((((m = u) /\\ (n = v)) \\/ ((m + u = N + v) /\\ (u + n = N)) \\/ ((m + v = N + u) /\\ (v + n = N)) \\/ ((m + u = N) /\\ (v + n = N)) \\/ ((m + v = N) /\\ (u + n = N)))) /\\ (qnorm + m*n = m*m + n*n) /\\ (Le(3*qnorm, N*N)))",
-            ),
-            (
-                "corner_mixed",
-                "forall a. forall b. forall c. forall N. (a + b = N) -> (a + c = N) -> exists k. (a*a + k = b*c)",
-            ),
+            ("square_pair_bound", "forall m. forall n. exists q. (m*n + q = m*m + n*n)"),
+            ("corner_mixed", "forall d. forall b. forall N. (Le(2*d + b, N)) -> (Le((d*d + d*b + b*b), N*N))"),
+            ("corner_region", "forall a. forall b. forall N. (Le(2*a, b + N)) -> (Le(2*b, a + N)) -> (Le(a + b, N)) -> (Le((a*a + a*b + b*b), N*N))"),
+            ("parallelogram_bound", "forall a. forall b. forall j. (b + j = a) -> (Le(3*(a*a + b*b), 3*(a*a) + 3*(a*b)))"),
+            ("corner_arm_a", "forall m. forall n. forall N. forall p1. forall j. (2*m + j = n + N) -> (2*n + p1 = m) -> (Le(3*(m*m + n*n), N*N + 3*(m*n)))"),
+            ("norm_witness", "forall a. forall b. forall N. (exists k. (a+b) + k = N) -> (exists t. (a*a + a*b + b*b) + t = N*N)"),
+            ("covering_norm_witness", "forall N. forall u. forall v. forall m. forall n. forall kk. (Le(u, N)) -> (Le(v, N)) -> (((m = u) /\\ (n = v)) \\/ ((m + u = N + v) /\\ (u + n = N)) \\/ ((m + v = N + u) /\\ (v + n = N)) \\/ ((m + u = N) /\\ (v + n = N)) \\/ ((m + v = N) /\\ (u + n = N))) -> (3*(m*m + n*n) + kk = N*N + 3*(m*n)) -> exists qnorm. ((qnorm + m*n = m*m + n*n) /\\ (3*qnorm + kk = N*N))"),
         ];
         for (name, goal) in goals {
             let out = witnesses(name, goal);
