@@ -1,0 +1,59 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  gates:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: build xtask
+        run: cargo build -p xtask
+      - name: test the workspace
+        run: cargo test --workspace
+      - name: casts
+        run: ./target/debug/xtask casts --check
+      - name: clippy
+        run: ./target/debug/xtask clippy --check
+      - name: probes
+        run: ./target/debug/xtask probes --check
+      - name: laws
+        run: ./target/debug/xtask laws --check
+      - name: trust
+        run: ./target/debug/xtask trust --check
+      - name: unclosed
+        run: ./target/debug/xtask unclosed --check
+      - name: test-count
+        run: ./target/debug/xtask test-count --check
+      - name: test-errors
+        run: ./target/debug/xtask test-errors --check
+      - name: warnings
+        run: ./target/debug/xtask warnings --check
+      - name: fixtures
+        run: ./target/debug/xtask fixtures --check
+      - name: lanes
+        run: ./target/debug/xtask lanes --check
+      - name: generated
+        run: ./target/debug/xtask generated --check
+      - name: library-page
+        run: ./target/debug/xtask library-page --check
+      - name: checks-wired
+        run: ./target/debug/xtask checks-wired --check
+      - name: workflows
+        run: ./target/debug/xtask workflows --check
+
+  tables:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: build xtask
+        run: cargo build -p xtask
+      # `tables` does not finish inside one local call; on a runner it gets its
+      # own job so the rest of the gates are not held behind it.
+      - name: tables
+        run: ./target/debug/xtask tables --check
