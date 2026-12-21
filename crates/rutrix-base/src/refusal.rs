@@ -82,35 +82,8 @@ impl Refusal {
         Refusal::new(RefusalKind::Unreadable { kind: kind.to_string() }, e)
     }
 
-    pub fn write_failed(e: String) -> Refusal {
-        Refusal::new(RefusalKind::WriteFailed, e)
-    }
-
-    pub fn tool_or(e: String, otherwise: RefusalKind) -> Refusal {
-        let low = e.to_lowercase();
-        
-        if let Some((_, rest)) = low.split_once("language data missing:") {
-            let lang = rest
-                .split([',', '\n'])
-                .next()
-                .unwrap_or("")
-                .trim()
-                .to_string();
-            return Refusal::new(RefusalKind::LanguageDataMissing { lang }, e);
-        }
-        if low.starts_with("qari: model files not found") || low.starts_with("qari: needs an x86-64") || low.starts_with("qari: this cpu lacks") {
-            return Refusal::new(RefusalKind::ToolMissing { tool: "Qari".into() }, e);
-        }
-        Refusal::new(otherwise, e)
-    }
-
     pub fn message(&self) -> &str {
         &self.text
-    }
-
-    pub fn with_suffix(mut self, s: &str) -> Refusal {
-        self.text.push_str(s);
-        self
     }
 }
 

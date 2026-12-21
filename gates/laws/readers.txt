@@ -1,5 +1,4 @@
 crates/rutrix-base64/src/lib.rs	gap: no provenance recorded for this format's fixtures	off-path: no caller in the tree
-crates/rutrix-base/src/pixels.rs	gap: no provenance recorded for this format's fixtures	off-path: no caller in the tree
 crates/rutrix-formats/src/html.rs	gap: no provenance recorded for this format's fixtures	on-path: crates/rutrix-formats/src/epub.rs:3
 crates/rutrix-formats/src/opc.rs	gap: no provenance recorded for this format's fixtures	on-path: crates/rutrix-formats/src/docx.rs:1
 crates/rutrix-formats/src/pdf.rs	gap: no provenance recorded for this format's fixtures	on-path: crates/rutrix-formats/src/pdf_cff.rs:5

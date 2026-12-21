@@ -141,18 +141,6 @@ pub fn identify(bytes: &[u8]) -> Option<Kind> {
     }
 }
 
-pub fn read_text(bytes: &[u8]) -> Result<String, Error> {
-    let kind = identify(bytes);
-    match kind {
-        Some(Kind::Docx) => {
-            let mut pkg = opc::Package::open(bytes, opc::Limits::DOCUMENT)?;
-            Ok(docx::extract(&mut pkg)?.to_text())
-        }
-        Some(Kind::Pdf) => pdf_text::extract(bytes),
-        k => Err(Error::Unsupported(k)),
-    }
-}
-
 #[derive(Debug)]
 pub struct Parsed {
     pub doc: rutrix_model::Doc,

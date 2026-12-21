@@ -663,7 +663,6 @@ fn decode(font: &Font, code: u32, len: usize) -> Option<(String, Cause)> {
             if !mapped.is_empty() {
                 return Some((mapped, Cause::Declared));
             }
-            
         }
         
         match &font.base {
@@ -1586,7 +1585,6 @@ impl<'a, 'b> Extractor<'a, 'b> {
                 } else if (right_edge - prev.x).abs() <= tol && bx < prev.x {
                     prev.blank_before = true;
                 } else if right_edge < prev.x - tol {
-                    
                 } else {
                     prev.blank_after = true;
                 }
@@ -1753,10 +1751,6 @@ enum LineBase {
 fn space_gap(prev_end: f64, prev_blank: bool, blank_before: bool, x: f64, size: f64) -> bool {
     prev_blank || blank_before || x - prev_end > size * 0.18
 }
-pub fn space_between(prev_end: f32, prev_blank: bool, c: &crate::pdf_runs::Run) -> bool {
-    space_gap(f64::from(prev_end), prev_blank, c.blank_before, f64::from(c.x), f64::from(c.size))
-}
-
 fn split_blocks(runs: Vec<&Run>, depth: u32) -> Vec<Vec<&Run>> {
     if depth > 6 || runs.len() < 16 {
         return vec![runs];
@@ -1882,10 +1876,6 @@ fn layout_lines(runs: &[Run]) -> (Vec<(Vec<&Run>, LineBase)>, Vec<&Run>) {
         }
     }
     (out, rotated)
-}
-
-pub fn visual_to_logical(line: &str) -> String {
-    visual_to_logical_in(line, LineBase::Rtl)
 }
 
 fn visual_to_logical_in(line: &str, base: LineBase) -> String {
