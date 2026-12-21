@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 602 entries.
+# 603 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -14690,5 +14690,38 @@ steps:
   have e3 : a*a^n + x*(a^n + x*q) = a^(S(n)) + x*(x*q + a^n)
     identity
   have e23 : x*(x^n + a*q) + a*a^n = a^(S(n)) + x*(x*q + a^n)
+    trans
+  trans
+
+=== pow_diff_sum
+source: THE FAMILY CLOSES UNDER ADDITION: the difference at two degrees is one multiple of `x - a`, so `x^n + x^m - a^n - a^m` is too. Two citations of `pow_diff_factors` and the witness `q + r`; the step is the same regrouping the cited entry needed, at a sum of two brackets instead of one. THIS IS THE FIRST ENTRY THAT SPENDS `pow_diff_factors`, which had no consumer: an identity nobody cites is an identity nobody has needed, and the reason this one exists is to make the family usable at a sum - a limit of a sum is a sum of limits, and the algebraic half of that sentence is this equation. NO DIVISION: the factor `x - a` is never divided out, so the statement holds at `x = a`. WHAT THIS DOES NOT SAY: nothing about a product of two differences, which is a multiple of `(x - a)*(x - a)` and is not stated here; and nothing about a limit as a process.
+state: closed steps=87 aux_vars=4
+script 1
+goal: forall n. forall m. forall x. forall a. exists s. (x^n + x^m + a*s = a^n + a^m + x*s)
+steps:
+  intros
+  cite pow_diff_factors
+  have hn : exists q. (x^n + a*q = a^n + x*q)
+    all_elim n
+    all_elim x
+    all_elim a
+    assumption
+  obtain q
+  have hm : exists r. (x^m + a*r = a^m + x*r)
+    all_elim m
+    all_elim x
+    all_elim a
+    assumption
+  obtain r
+  exists (q + r)
+  have e1 : x^n + x^m + a*(q + r) = (x^n + a*q) + (x^m + a*r)
+    identity
+  have e2 : (x^n + a*q) + (x^m + a*r) = (a^n + x*q) + (a^m + x*r)
+    rewrite left x^n + a*q = a^n + x*q
+    rewrite left x^m + a*r = a^m + x*r
+    identity
+  have e3 : (a^n + x*q) + (a^m + x*r) = a^n + a^m + x*(q + r)
+    identity
+  have e23 : (x^n + a*q) + (x^m + a*r) = a^n + a^m + x*(q + r)
     trans
   trans
