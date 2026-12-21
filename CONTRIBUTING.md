@@ -207,7 +207,7 @@ per word would demand a rebaseline for the change that is the work.
 A row whose guard the walk cannot see says `off-walk` and is counted against a pin
 that only goes down. Two rows are there today: `pdf.rs`'s object map, whose limit
 is compared inside `ObjectMap::write` where the walk sees a call rather than a
-comparison, and `webp/lossy.rs`, whose guard is a `let` with a saturating add. The
+comparison, and `crates/rutrix-formats/src/pdf.rs`'s page count, whose guard is a `let` with a saturating add. The
 walk does not read a `let`-bound guard yet; that is work still to do, not a thing
 this file can fix.
 
@@ -233,9 +233,9 @@ them, run the program on them, and put the numbers where the work is reported.
 A test that needs a sample and skips itself when it is missing is a green light
 wired to nothing, and this tree has none.
 
-The mesh cases in `tests/harness` are the shape to copy: they were seven `.obj`
-files in git, they are now `harness::mesh_cases`, generated into a scratch
-directory at run time and read back from it.
+The mesh cases are the shape to copy: they were seven `.obj` files in git, and they
+are now generated into a scratch directory at run time and read back from it, so the
+tree carries no foreign bytes.
 
 ### Pushing: the gates run in the command, not in a hook
 
@@ -326,11 +326,15 @@ reviewer has to catch.
 
 ### The one string that reads like a theorem and is not
 
-A search for `collatz`, `syracuse` or `3n+1` in this tree finds three comments in
-`crates/sigha-codecs/src/media/video/hevc/intra.rs` and
-`tests/harness/src/bin/hevc_intra_refs.rs`. They say "3n+1 entries indexed at an
-offset of n" about the size of a reference array. That is array geometry, not the
-Collatz map, and the arithmetic is not in this repository by the owner's decision.
+A comment can read like a theorem and be a note about a buffer. "3n+1 entries indexed
+at an offset of n" is array geometry, not the Collatz map, and the arithmetic it describes
+is not in this repository by the owner's decision. A search for `collatz`, `syracuse` or
+`3n+1` in this tree is expected to find nothing; if it finds something, read the line
+before believing it.
+
+The original sighting was in the project this repository was split from, and it is not
+here. The lesson is: a number that looks like a statement about the world may be a
+statement about a buffer.
 
 They are left as written: renaming them would hide what the array does to avoid a
 string that matches by accident. This paragraph is here so the next person who runs
@@ -362,10 +366,9 @@ verdict now instead of waiting for it.
 ### The harness binaries
 
 The harness binaries are programs, not test cases, so `cargo test` never runs
-them. `cargo xtask harness-checks` requires every binary in `harness/src/bin` to
-be named in exactly one of the two lists in `crates/xtask/src/gates.rs`, the ones
-to run and the ones that cannot be run, each with its reason, and then runs the
-first list. A harness nobody listed is a harness that quietly stops checking
+them. `cargo xtask harness-checks` requires every harness binary to be named in exactly one
+of the two lists in `crates/xtask/src/gates.rs`, the ones to run and the ones that
+cannot be run, each with its reason, and then runs the first list. A harness nobody listed is a harness that quietly stops checking
 anything.
 
 ### The clippy sites
@@ -801,6 +804,9 @@ makes it a check: with a second count line added it prints
 at `256 entries, one header, one state line and one count line each`.
 
 ## No tests at the root
+
+*The paths in this section are from the project this repository was split from; they are
+not in this tree. It is history, kept because the reasoning still holds.*
 
 The root package had seventy-one test binaries, merged into one (`tests/main.rs`)
 with eight that stayed their own, and `autotests = false` in `Cargo.toml` to stop
