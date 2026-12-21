@@ -520,7 +520,7 @@ fn each_checkpoint_form_refuses_to_be_read_as_the_other() {
     model.save(&plain).expect("save");
     model.save_full(&full, &state, 7, 7).expect("save_full");
 
-    let err = rutrix::train::lm::Lm::load_full(&plain)
+    let err = rutrix::train::lm::Lm::load_full(&plain, false)
         .err()
         .expect("a weights-only checkpoint was read as a resume checkpoint")
         .to_string();
@@ -554,7 +554,7 @@ fn a_checkpoint_with_a_zero_in_its_shape_is_refused_not_scored() {
         .to_string();
     assert!(err.contains("blocks = 0"), "the message does not name the zero: {err}");
 
-    let err = rutrix::train::lm::Lm::load_any(&path)
+    let err = rutrix::train::lm::Lm::load_any(&path, false)
         .err()
         .expect("load_any accepted a checkpoint with blocks = 0")
         .to_string();
@@ -624,4 +624,66 @@ fn the_validation_set_is_disjoint_windows_placed_by_a_stride() {
         }
     }
     let _ = std::fs::remove_file(&path);
+}
+
+#[test]
+fn rope_rotates_and_its_gradient_is_the_rotation_back() {
+    // The forward is checked against a hand computation of one pair, and the backward
+    // against finite differences: a rotation whose gradient is not its transpose
+    // trains the position into the weights.
+    let (rows, pairs) = (3usize, 2usize);
+    let cols = 2 * pairs;
+    let mut sin = Vec::new();
+    let mut cos = Vec::new();
+    for i in 0..rows {
+        for j in 0..pairs {
+            let angle = (i * pairs + j) as f32 * 0.37;
+            sin.push(angle.sin());
+            cos.push(angle.cos());
+        }
+    }
+    let x: Vec<f32> = (0..rows * cols).map(|i| (i as f32 * 0.11) - 0.6).collect();
+
+    let mut t = Tape::new(1);
+    let xv = t.leaf(x.clone(), rows, cols);
+    let y = t.rope(xv, sin.clone(), cos.clone(), pairs);
+    // One pair by hand: (a, b) -> (a c - b s, a s + b c).
+    let (a, b) = (x[0], x[1]);
+    assert!((t.value(y)[0] - (a * cos[0] - b * sin[0])).abs() < 1e-6);
+    assert!((t.value(y)[1] - (a * sin[0] + b * cos[0])).abs() < 1e-6);
+
+    // The norm of every pair is preserved, which is the property rope is for.
+    for i in 0..rows {
+        for j in 0..pairs {
+            let base = i * cols + 2 * j;
+            let before = (x[base] * x[base] + x[base + 1] * x[base + 1]).sqrt();
+            let after = (t.value(y)[base].powi(2) + t.value(y)[base + 1].powi(2)).sqrt();
+            assert!((before - after).abs() < 1e-5, "pair {i}/{j} changed length");
+        }
+    }
+
+    let loss_of = |x: &[f32]| -> f64 {
+        let mut t = Tape::new(1);
+        let xv = t.leaf(x.to_vec(), rows, cols);
+        let y = t.rope(xv, sin.clone(), cos.clone(), pairs);
+        t.value(y).iter().map(|v| *v as f64).sum()
+    };
+    let ones_row = t.leaf(vec![1.0; rows], 1, rows);
+    let row = t.matmul(ones_row, y);
+    let ones_col = t.leaf(vec![1.0; cols], cols, 1);
+    let sum = t.matmul(row, ones_col);
+    t.backward(sum);
+    let g = t.grad(xv).to_vec();
+    let mut worst = 0.0f64;
+    for i in 0..x.len() {
+        let step = 1e-3f32;
+        let mut up = x.clone();
+        up[i] += step;
+        let mut down = x.clone();
+        down[i] -= step;
+        let num = (loss_of(&up) - loss_of(&down)) / (2.0 * step as f64);
+        let an = g[i] as f64;
+        worst = worst.max((num - an).abs() / (num.abs() + an.abs() + 1e-2));
+    }
+    assert!(worst < 2e-2, "rope gradient rel err {worst}");
 }

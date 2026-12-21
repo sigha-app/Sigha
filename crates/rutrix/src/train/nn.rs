@@ -193,6 +193,9 @@ impl Mlp {
 pub struct Attention {
     pub heads: usize,
     pub d: usize,
+    /// Rotary tables, `ctx * (head_dim / 2)` of each, when the block rotates instead of
+    /// adding a position. `None` is the learned-positional model.
+    pub rope: Option<(Vec<f32>, Vec<f32>)>,
     pub wq: Linear,
     pub wk: Linear,
     pub wv: Linear,
@@ -205,11 +208,30 @@ impl Attention {
         Attention {
             heads,
             d,
+            rope: None,
             wq: Linear::new(rng, d, d),
             wk: Linear::new(rng, d, d),
             wv: Linear::new(rng, d, d),
             wo: Linear::new(rng, d, d),
         }
+    }
+
+    /// The same block with rotary tables for `ctx` positions, so the angle is a table
+    /// and the rest of the block does not know how it was made.
+    pub fn with_rope(mut self, ctx: usize, base: f32) -> Self {
+        let head_dim = self.d / self.heads;
+        let pairs = head_dim / 2;
+        let mut sin = vec![0.0f32; ctx * pairs];
+        let mut cos = vec![0.0f32; ctx * pairs];
+        for pos in 0..ctx {
+            for j in 0..pairs {
+                let angle = pos as f32 / base.powf(2.0 * j as f32 / head_dim as f32);
+                sin[pos * pairs + j] = angle.sin();
+                cos[pos * pairs + j] = angle.cos();
+            }
+        }
+        self.rope = Some((sin, cos));
+        self
     }
 
     pub fn n_params(&self) -> usize {
@@ -264,10 +286,21 @@ impl Attention {
             let z = t.matmul(x, w);
             t.add_bias(z, b)
         };
-        let q = project(t, params, at, nodes);
-        let k = project(t, params, at + 2, nodes);
+        let mut q = project(t, params, at, nodes);
+        let mut k = project(t, params, at + 2, nodes);
         let v = project(t, params, at + 4, nodes);
         let hd = self.d / self.heads;
+        if let Some((sin, cos)) = &self.rope {
+            let pairs = hd / 2;
+            let rows = t.shape(q).0;
+            // The tables are `ctx` long; a window shorter than that takes the head of
+            // them, which is the same positions from zero.
+            let take = rows * pairs;
+            let (s, c) = (sin[..take].to_vec(), cos[..take].to_vec());
+            q = t.rope(q, s, c, pairs);
+            let (s, c) = (sin[..take].to_vec(), cos[..take].to_vec());
+            k = t.rope(k, s, c, pairs);
+        }
         let scale = 1.0 / (hd as f32).sqrt();
         let mut heads: Vec<V> = Vec::with_capacity(self.heads);
         for head in 0..self.heads {
