@@ -4,7 +4,8 @@ use crate::gemm;
 use crate::train::graph::Tape;
 use crate::train::nn::Mlp;
 use crate::train::optim::Adam;
-use crate::train::{cascade, continual, grow, mnist, rng::Rng, spawn};
+use crate::train::lm as lm_model;
+use crate::train::{cascade, continual, data, grow, mnist, rng::Rng, spawn};
 use std::io::Write;
 
 fn usage() {
@@ -402,6 +403,7 @@ pub fn run(args: &[String]) {
     let spawn_out = format!("{out}/spawn");
     match args.first().map(String::as_str) {
         Some("selfcheck") => selfcheck(threads),
+        Some("lm") => lm(&args[1..], threads, &out),
         Some("probe") => grow::probe(threads),
         Some("grow") => {
             let arm = args.get(1).map(String::as_str).unwrap_or("grow");
@@ -478,4 +480,106 @@ pub fn run(args: &[String]) {
         }
         _ => usage(),
     }
+}
+
+/// Peak resident memory of this process, in MiB, from `/proc/self/status`.
+fn peak_rss_mib() -> f64 {
+    if let Ok(status) = std::fs::read_to_string("/proc/self/status") {
+        for line in status.lines() {
+            if let Some(rest) = line.strip_prefix("VmHWM:") {
+                let kb: f64 = rest.split_whitespace().next().and_then(|v| v.parse().ok()).unwrap_or(0.0);
+                return kb / 1024.0;
+            }
+        }
+    }
+    0.0
+}
+
+/// `train lm <corpus> [steps]`: a byte-level language model, trained and measured.
+///
+/// The numbers it prints are the deliverable: the validation loss, the tokens a second
+/// the step actually consumed, and the peak resident memory of the process. The corpus
+/// is a plain text file and the vocabulary is 256 bytes, so a run is reproducible from
+/// the file and the seed alone.
+pub fn lm(args: &[String], threads: usize, out: &str) {
+    let corpus_path = args
+        .first()
+        .cloned()
+        .unwrap_or_else(|| "data/corpus.txt".to_string());
+    let steps: usize = args.get(1).and_then(|v| v.parse().ok()).unwrap_or(200);
+    let d: usize = std::env::var("D").ok().and_then(|v| v.parse().ok()).unwrap_or(128);
+    let heads: usize = std::env::var("HEADS").ok().and_then(|v| v.parse().ok()).unwrap_or(4);
+    let ctx: usize = std::env::var("CTX").ok().and_then(|v| v.parse().ok()).unwrap_or(128);
+    let batch: usize = std::env::var("BATCH").ok().and_then(|v| v.parse().ok()).unwrap_or(32);
+    let blocks: usize = std::env::var("BLOCKS").ok().and_then(|v| v.parse().ok()).unwrap_or(2);
+    let lr: f32 = std::env::var("LR").ok().and_then(|v| v.parse().ok()).unwrap_or(3e-4);
+    let seed: u64 = std::env::var("SEED").ok().and_then(|v| v.parse().ok()).unwrap_or(1);
+    let eval_every: usize = std::env::var("EVAL_EVERY").ok().and_then(|v| v.parse().ok()).unwrap_or(50);
+    let val_batches: usize = std::env::var("VAL_BATCHES").ok().and_then(|v| v.parse().ok()).unwrap_or(4);
+
+    let corpus = match data::Corpus::load(&corpus_path, 5) {
+        Ok(c) => c,
+        Err(e) => {
+            eprintln!("error: cannot read {corpus_path}: {e}");
+            std::process::exit(1);
+        }
+    };
+    let mut rng = Rng::new(seed);
+    let mut model = lm_model::Lm::new(&mut rng, corpus.vocab(), d, heads, ctx, blocks);
+    let mut adam = Adam::new(lr);
+    let mut state: Vec<(Vec<f32>, Vec<f32>)> = model
+        .params_mut()
+        .iter()
+        .map(|p| (vec![0.0; p.len()], vec![0.0; p.len()]))
+        .collect();
+
+    let rows = batch * ctx;
+    let mut val = Vec::with_capacity(val_batches);
+    for b in 0..val_batches {
+        let (x, y) = corpus.val_batch(batch, ctx);
+        let _ = b;
+        val.push((x, y));
+    }
+    let val_loss = |model: &lm_model::Lm| -> f64 {
+        let sum: f64 = val.iter().map(|(x, y)| model.eval(x, y, batch, threads)).sum();
+        sum / val.len() as f64
+    };
+
+    println!(
+        "lm: corpus={corpus_path} bytes={} train={} val={} vocab=256 d={d} heads={heads} ctx={ctx} blocks={blocks} batch={batch} lr={lr} seed={seed} threads={threads}",
+        corpus.train_len() + corpus.val_len(),
+        corpus.train_len(),
+        corpus.val_len()
+    );
+    println!("lm: params={} step_tokens={rows}", model.n_params());
+
+    let started = std::time::Instant::now();
+    let mut step = 0usize;
+    let mut tokens = 0usize;
+    let mut last = 0.0f64;
+    while step < steps {
+        let start = (rng.f32() as f64 * (corpus.train_len() - rows - 2) as f64) as usize;
+        let Some((x, y)) = corpus.batch(start, batch, ctx) else {
+            break;
+        };
+        last = model.step(&mut adam, &mut state, &x, &y, batch, threads);
+        tokens += rows;
+        step += 1;
+        if eval_every > 0 && step % eval_every == 0 {
+            let secs = started.elapsed().as_secs_f64();
+            println!(
+                "step {step:>6} loss {last:.4} val {:.4} tokens/s {:.0}",
+                val_loss(&model),
+                tokens as f64 / secs
+            );
+        }
+    }
+    let secs = started.elapsed().as_secs_f64();
+    println!(
+        "done: steps={step} tokens={tokens} wall={secs:.1}s tokens/s={:.0} train_loss={last:.4} val={:.4} peak_rss={:.0}MiB",
+        tokens as f64 / secs,
+        val_loss(&model),
+        peak_rss_mib()
+    );
+    let _ = out;
 }
