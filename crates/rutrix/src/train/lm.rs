@@ -230,3 +230,87 @@ impl Lm {
         out
     }
 }
+
+/// The on-disk form of a model: a magic word, the shape, then every parameter as a
+/// little-endian `f32` in [`Lm::params_mut`]'s order.
+///
+/// A text format was the other option and it loses the exact bits: the acceptance test
+/// is that a reloaded model gives the same loss on the same batch, and `f32` printed to
+/// a few decimals does not.
+const MAGIC: &[u8; 4] = b"RLM1";
+
+impl Lm {
+    /// The parameters in the order [`Lm::forward`] spends them, read-only.
+    pub fn params(&self) -> Vec<&Vec<f32>> {
+        let mut out: Vec<&Vec<f32>> = vec![&self.table, &self.pos];
+        for b in &self.blocks {
+            out.push(&b.norm1);
+            for layer in [&b.attn.wq, &b.attn.wk, &b.attn.wv, &b.attn.wo] {
+                out.push(&layer.w);
+                out.push(&layer.b);
+            }
+            out.push(&b.norm2);
+            for layer in &b.mlp.layers {
+                out.push(&layer.w);
+                out.push(&layer.b);
+            }
+        }
+        out.push(&self.norm_f);
+        out
+    }
+
+    pub fn save(&self, path: &str) -> std::io::Result<()> {
+        use std::io::Write;
+        let mut out = std::io::BufWriter::new(std::fs::File::create(path)?);
+        out.write_all(MAGIC)?;
+        let heads = self.blocks.first().map(|b| b.attn.heads).unwrap_or(0);
+        for value in [self.vocab, self.d, self.ctx, self.blocks.len(), heads] {
+            out.write_all(&(value as u32).to_le_bytes())?;
+        }
+        for p in self.params() {
+            for value in p.iter() {
+                out.write_all(&value.to_le_bytes())?;
+            }
+        }
+        out.flush()
+    }
+
+    pub fn load(path: &str) -> std::io::Result<Lm> {
+        use std::io::Read;
+        let mut bytes = Vec::new();
+        std::fs::File::open(path)?.read_to_end(&mut bytes)?;
+        let short = || std::io::Error::new(std::io::ErrorKind::InvalidData, "checkpoint is short");
+        let mut at = 0usize;
+        let take = |n: usize, at: &mut usize| -> std::io::Result<Vec<u8>> {
+            let slice = bytes.get(*at..*at + n).ok_or_else(|| {
+                std::io::Error::new(std::io::ErrorKind::InvalidData, "checkpoint is short")
+            })?;
+            *at += n;
+            Ok(slice.to_vec())
+        };
+        if take(4, &mut at)? != MAGIC {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidData,
+                "not a rutrix checkpoint",
+            ));
+        }
+        let mut shape = [0u32; 5];
+        for slot in shape.iter_mut() {
+            let word = take(4, &mut at)?;
+            *slot = u32::from_le_bytes([word[0], word[1], word[2], word[3]]);
+        }
+        let (vocab, d, ctx) = (shape[0] as usize, shape[1] as usize, shape[2] as usize);
+        let (blocks, heads) = (shape[3] as usize, shape[4] as usize);
+        let mut rng = Rng::new(0);
+        let mut model = Lm::new(&mut rng, vocab, d, heads, ctx, blocks);
+        let mut cursor = at;
+        for p in model.params_mut() {
+            for slot in p.iter_mut() {
+                let word = bytes.get(cursor..cursor + 4).ok_or_else(short)?;
+                *slot = f32::from_le_bytes([word[0], word[1], word[2], word[3]]);
+                cursor += 4;
+            }
+        }
+        Ok(model)
+    }
+}

@@ -3,3 +3,4 @@ crates/rutrix/models
 crates/rutrix/data/mnist
 crates/rutrix/sweep.log
 crates/rutrix/data/corpus.txt
+results/
