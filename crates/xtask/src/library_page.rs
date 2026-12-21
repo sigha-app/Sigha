@@ -37,6 +37,7 @@ const AREAS: &[(&str, &[&str])] = &[
         &["dual3_"],
     ),
     ("The rope rotation", &["rope_composition_"]),
+    ("The constants rutrix quantizes with", &["rutrix_"]),
     (
         "Determinants and the wedge",
         &["det_antisymmetry", "wedge_"],

@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 610 entries.
+# 613 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -14790,4 +14790,32 @@ script 1
 goal: forall c1. forall c2. forall s1. forall s2. forall x1. forall x2. forall y1. forall y2. ((((x1*c1 + x2*c2) + (y1*s2 + y2*s1))*s2 + ((x1*c2 + x2*c1) + (y1*s1 + y2*s2))*s1) + (((x1*s1 + x2*s2) + (y1*c1 + y2*c2))*c2 + ((x1*s2 + x2*s1) + (y1*c2 + y2*c1))*c1)) = s2*s2*y1 + 2*s1*s2*y2 + s1*s1*y1 + 2*c2*s2*x2 + 2*c2*s1*x1 + c2*c2*y2 + 2*c1*s2*x1 + 2*c1*s1*x2 + 2*c1*c2*y1 + c1*c1*y2
 steps:
   intros
+  identity
+
+=== rutrix_q8_accumulator_bound
+source: THE INTEGER ACCUMULATOR OF A Q8 BLOCK CANNOT OVERFLOW. Thirty-two weights, each at most 127 in magnitude, each multiplied by an activation value at most 127 in magnitude, reach at most 32*127*127 = 516128, and 2^31 is 2147483648, so the largest sum one block can carry leaves 2146967520 of headroom before `i32` would wrap. This is the law `crates/rutrix/src/quant.rs` rests on where it accumulates `qs[j] as i32 * xb[j] as i32` and where the AVX2 path reduces with `_mm256_madd_epi16`; the block size and the 127 are pinned to the code by `crates/rutrix/tests/laws.rs`, so a constant that moves breaks a test rather than a proof. WHAT THIS DOES NOT SAY: it bounds ONE BLOCK and not the sum over a row - after each block the partial sum is scaled and added in f32, and that rounding is not this statement. It says nothing about the activation quantizer's own error, which is the claim the language cannot state.
+state: closed steps=2 aux_vars=0
+script 1
+goal: exists k. 32*127*127 + k = 2147483648
+steps:
+  exists 2146967520
+  identity
+=== rutrix_dequant_linear_at_block
+source: DEQUANTIZATION IS LINEAR IN THE BLOCK SCALE, at the size the decode path uses: thirty-two weights of a block share one scale, so the block's contribution to a dot product is the scale times the integer dot, `sum (q_i*s)*x_i = s*sum q_i*x_i`. This is the algebra the integer path spends when it accumulates the integer dot in `i32` and multiplies by the scale once per block instead of once per weight. The left keeps the scale inside each product and the right factors it out, so the two sides are different texts and the entry is not `P = P`. WHAT THIS DOES NOT SAY: nothing about rounding - both sides are exact in the integers, and the f32 addition of the scaled block sums is not this identity.
+state: closed steps=66 aux_vars=65
+script 1
+goal: forall q0. forall q1. forall q2. forall q3. forall q4. forall q5. forall q6. forall q7. forall q8. forall q9. forall q10. forall q11. forall q12. forall q13. forall q14. forall q15. forall q16. forall q17. forall q18. forall q19. forall q20. forall q21. forall q22. forall q23. forall q24. forall q25. forall q26. forall q27. forall q28. forall q29. forall q30. forall q31. forall x0. forall x1. forall x2. forall x3. forall x4. forall x5. forall x6. forall x7. forall x8. forall x9. forall x10. forall x11. forall x12. forall x13. forall x14. forall x15. forall x16. forall x17. forall x18. forall x19. forall x20. forall x21. forall x22. forall x23. forall x24. forall x25. forall x26. forall x27. forall x28. forall x29. forall x30. forall x31. forall s. ((q0*s)*x0 + (q1*s)*x1 + (q2*s)*x2 + (q3*s)*x3 + (q4*s)*x4 + (q5*s)*x5 + (q6*s)*x6 + (q7*s)*x7 + (q8*s)*x8 + (q9*s)*x9 + (q10*s)*x10 + (q11*s)*x11 + (q12*s)*x12 + (q13*s)*x13 + (q14*s)*x14 + (q15*s)*x15 + (q16*s)*x16 + (q17*s)*x17 + (q18*s)*x18 + (q19*s)*x19 + (q20*s)*x20 + (q21*s)*x21 + (q22*s)*x22 + (q23*s)*x23 + (q24*s)*x24 + (q25*s)*x25 + (q26*s)*x26 + (q27*s)*x27 + (q28*s)*x28 + (q29*s)*x29 + (q30*s)*x30 + (q31*s)*x31 = s*(q0*x0 + q1*x1 + q2*x2 + q3*x3 + q4*x4 + q5*x5 + q6*x6 + q7*x7 + q8*x8 + q9*x9 + q10*x10 + q11*x11 + q12*x12 + q13*x13 + q14*x14 + q15*x15 + q16*x16 + q17*x17 + q18*x18 + q19*x19 + q20*x20 + q21*x21 + q22*x22 + q23*x23 + q24*x24 + q25*x25 + q26*x26 + q27*x27 + q28*x28 + q29*x29 + q30*x30 + q31*x31))
+steps:
+  intros
+  identity
+=== rutrix_block_layout_arithmetic
+source: THE LAYOUT ARITHMETIC OF THE BLOCK FORMATS: eight Q8 blocks of thirty-two weights make the 256-weight super-block the Q6_K path is dequantized in, a Q8 block is two bytes of f16 scale and thirty-two bytes of weights, and a Q4 block is the same two bytes and sixteen bytes of nibbles. Three facts and no more: they are the arithmetic behind `KC = 256`, `Q8_BLOCK_BYTES = 34` and `Q4_BLOCK_BYTES = 18`, which is why the payload-size assertions in `crates/rutrix/src/quant.rs` and `crates/rutrix/src/q4.rs` can be written at all. WHAT THIS DOES NOT SAY: it does not say a file has those sizes - the reader checks that - and it says nothing about the nibble encoding inside the sixteen bytes, which needs bit operations the language does not have.
+state: closed steps=5 aux_vars=0
+script 1
+goal: (8*32 = 256) /\ (2 + 32 = 34) /\ (2 + 16 = 18)
+steps:
+  and_intro
+  identity
+  and_intro
+  identity
   identity
