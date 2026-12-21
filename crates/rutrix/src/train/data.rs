@@ -58,6 +58,33 @@ impl Corpus {
         Some((x, y))
     }
 
+    /// `count` windows spread over the whole corpus, training part included.
+    ///
+    /// This is the second validation number and it answers a different question from
+    /// the held-out one: it says how well the model fits text from every book it was
+    /// built from, so a run is not judged by the eight books that happen to sit at the
+    /// end of the concatenation. It is not a substitute for `val_windows` and the two
+    /// are never comparable with each other.
+    pub fn mixed_windows(&self, batch: usize, ctx: usize, count: usize) -> Vec<(Vec<u32>, Vec<u32>)> {
+        let span = batch + ctx + 1;
+        assert!(self.bytes.len() > span * 2, "corpus too small for a window");
+        let stride = ((self.bytes.len() - span) / count.max(1)).max(1);
+        let mut out = Vec::with_capacity(count);
+        for k in 0..count {
+            let start = k * stride;
+            let mut x = Vec::with_capacity(batch * ctx);
+            let mut y = Vec::with_capacity(batch * ctx);
+            for i in 0..batch {
+                for t in 0..ctx {
+                    x.push(self.bytes[start + i + t] as u32);
+                    y.push(self.bytes[start + i + t + 1] as u32);
+                }
+            }
+            out.push((x, y));
+        }
+        out
+    }
+
     /// `count` windows spread over the held-out part, starting `from` bytes into it.
     ///
     /// Spread and not stacked: a validation loss is a mean over held-out text, and a
