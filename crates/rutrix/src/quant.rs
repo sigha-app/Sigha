@@ -95,6 +95,12 @@ impl QTensor {
 
     /// Build from a GGUF tensor payload.
     pub fn from_gguf(ty: u32, raw: &[u8], cols: usize, rows: usize) -> QTensor {
+        // The block sizes and the quantizer's range are the numbers three entries in
+        // `crates/burhan/library.proofs` state, and `crate::laws` compares them and
+        // re-runs the proofs once per process. A load is the boundary where a file
+        // meets those numbers, so it is where the check belongs: 0.06 s once, and
+        // nothing on the per-row path.
+        crate::laws::prove_once().expect("the laws this crate quantizes with do not hold");
         match ty {
             gguf::GGML_TYPE_F32 => {
                 assert_eq!(raw.len(), cols * rows * 4, "F32 payload size");
