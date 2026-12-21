@@ -49,6 +49,10 @@ const AREAS: &[(&str, &[&str])] = &[
         &["real_", "seq_"],
     ),
     (
+        "Kernels",
+        &["q4_", "widening_"],
+    ),
+    (
         "Refutation",
         &["refute_", "no_cube_is_two"],
     ),

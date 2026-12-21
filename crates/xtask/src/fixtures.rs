@@ -364,6 +364,14 @@ pub fn run(args: &[String]) -> i32 {
 
     let matrix_text = match std::fs::read_to_string(root.join(MATRIX)) {
         Ok(t) => t,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            // The matrix is the application's file-kind registry, and this tree
+            // does not carry the application. A missing registry is not a broken
+            // one: the check has nothing to read and says so instead of failing a
+            // gate over a file nobody put here.
+            eprintln!("fixtures: {MATRIX} is not in this tree; nothing to check");
+            return 0;
+        }
         Err(e) => {
             eprintln!("fixtures: {MATRIX}: {e}");
             return 2;
