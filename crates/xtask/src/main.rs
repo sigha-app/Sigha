@@ -112,7 +112,7 @@ fn build_stamp() -> Result<String, String> {
     // The digest is the fingerprint: two runs that print the same one ran the
     // same binary, whatever the path or the clock says.
     let digest = std::fs::read(&exe)
-        .map(|b| sigha_hash::md5::md5(&b).iter().map(|x| format!("{x:02x}")).collect::<String>())
+        .map(|b| rutrix_hash::md5::md5(&b).iter().map(|x| format!("{x:02x}")).collect::<String>())
         .unwrap_or_else(|_| "no-digest".to_string());
     // A binary from another target directory is the failure this check exists for: on
     // 14 December a gate measured `laws` with an `xtask` built in a different tree and

@@ -50,46 +50,46 @@
 # 1 024, 4 096 - and those are the rows that describe what the suite does not
 # drive. Twenty-five is not twenty-five gaps: it is nine, and sixteen limits no
 # test can construct the edge of.
-crates/sigha-compress/src/deflate/inflate.rs|cmp|dynamic_tables|if hlit > 286 || hdist > 30 {	none: no test drives it
-crates/sigha-compress/src/deflate/inflate.rs|cmp|inflate_used|if sym > 285 {	none: no test drives it
-crates/sigha-formats/src/pdf.rs|cmp|install_decryptor|let default_method = if version >= 5 { Method::Aes256 } else { Method::Rc4 };	none: no test drives it
-crates/sigha-formats/src/pdf.rs|cmp|object_depth|if depth > MAX_DEPTH {	none: no test drives it
-crates/sigha-formats/src/pdf.rs|cmp|rebuild|if found.len() > MAX_OBJECTS {	none: no test drives it
-crates/sigha-formats/src/pdf.rs|cmp|walk_pages|if depth > MAX_DEPTH {	none: no test drives it
-crates/sigha-formats/src/pdf.rs|const|-|const MAX_REVISIONS: usize = 64;	none: no test drives it
-crates/sigha-formats/src/pdf.rs|const|revision_byte|pub const MAX_DEPTH: usize = 64;	none: no test drives it
-crates/sigha-formats/src/xlsx.rs|cmp|shared_strings|if out.len() >= MAX_SHARED {	none: no test drives it
-crates/sigha-formats/src/xlsx.rs|const|-|pub const MAX_COLS: usize = 1_024;	none: no test drives it
-crates/sigha-formats/src/xlsx.rs|const|-|pub const MAX_MERGES: usize = 4_096;	none: no test drives it
-crates/sigha-formats/src/xlsx.rs|const|-|pub const MAX_ROWS: usize = 100_000;	none: no test drives it
-crates/sigha-formats/src/xlsx.rs|const|-|pub const MAX_SHARED: usize = 1_000_000;	none: no test drives it
-crates/sigha-scene/src/mesh/gltf.rs|cmp|read_accessor|.filter(|c| *c <= MAX_ZERO_ACCESSOR_ELEMS)	none: no test drives it
-crates/sigha-scene/src/mesh/gltf.rs|cmp|read_with|if mesh.positions.len().saturating_add(count) > MAX_INSTANCED_VERTICES {	none: no test drives it
-crates/sigha-scene/src/mesh/gltf.rs|cmp|read_with|if mesh.triangles.len().saturating_add(idx.len() / 3) > MAX_INSTANCED_TRIANGLES {	none: no test drives it
-crates/sigha-scene/src/mesh/gltf.rs|cmp|read_with|if primitive_instances > MAX_PRIMITIVE_INSTANCES {	none: no test drives it
-crates/sigha-scene/src/mesh/gltf.rs|cmp|read_with|if visits > MAX_NODE_VISITS {	none: no test drives it
-crates/sigha-scene/src/mesh/gltf.rs|const|accessor_width|const MAX_INSTANCED_TRIANGLES: usize = 4_000_000;	none: no test drives it
-crates/sigha-scene/src/mesh/gltf.rs|const|accessor_width|const MAX_INSTANCED_VERTICES: usize = 16_777_216;	none: no test drives it
-crates/sigha-scene/src/mesh/gltf.rs|const|accessor_width|const MAX_NODE_VISITS: usize = 65_536;	none: no test drives it
-crates/sigha-scene/src/mesh/gltf.rs|const|accessor_width|const MAX_PRIMITIVE_INSTANCES: usize = 262_144;	none: no test drives it
-crates/sigha-scene/src/mesh/gltf.rs|const|list|const MAX_ZERO_ACCESSOR_ELEMS: usize = 4_194_304;	none: no test drives it
-crates/sigha-compress/src/deflate/inflate.rs|cmp|inflate_used|if sym < 256 {	the test that killed it was removed by the owner's decision: no cell names it, and a removal is not a repair
-crates/sigha-compress/src/deflate/inflate.rs|guard|inflate_used|check_limit(&out, 1, limit)?;	the test that killed it was removed by the owner's decision: no cell names it, and a removal is not a repair
-crates/sigha-compress/src/deflate/inflate.rs|guard|inflate_used|check_limit(&out, len, limit)?;#1	the test that killed it was removed by the owner's decision: no cell names it, and a removal is not a repair
-crates/sigha-compress/src/deflate/inflate.rs|guard|inflate_used|check_limit(&out, len, limit)?;#2	the test that killed it was removed by the owner's decision: no cell names it, and a removal is not a repair
-crates/sigha-formats/src/pdf.rs|cmp|ascii_85|if out.len() > MAX_STREAM {	the test that killed it was removed by the owner's decision: no cell names it, and a removal is not a repair
-crates/sigha-formats/src/pdf.rs|cmp|ascii_85|if out.len().saturating_add(4) > MAX_STREAM {#1	the test that killed it was removed by the owner's decision: no cell names it, and a removal is not a repair
-crates/sigha-formats/src/pdf.rs|cmp|ascii_85|if out.len().saturating_add(4) > MAX_STREAM {#2	the test that killed it was removed by the owner's decision: no cell names it, and a removal is not a repair
-crates/sigha-formats/src/pdf.rs|cmp|ascii_85|if out.len().saturating_add(n - 1) > MAX_STREAM {	the test that killed it was removed by the owner's decision: no cell names it, and a removal is not a repair
-crates/sigha-formats/src/pdf.rs|cmp|decode_stream|if data.len() > MAX_STREAM {	the test that killed it was removed by the owner's decision: no cell names it, and a removal is not a repair
-crates/sigha-formats/src/pdf.rs|cmp|parse_object|if depth > MAX_DEPTH {	the test that killed it was removed by the owner's decision: no cell names it, and a removal is not a repair
-crates/sigha-formats/src/pdf.rs|cmp|parse_object|if items.len() >= 1_000_000 {	the test that killed it was removed by the owner's decision: no cell names it, and a removal is not a repair
-crates/sigha-formats/src/pdf.rs|cmp|read_xref|if revisions > MAX_REVISIONS {	the test that killed it was removed by the owner's decision: no cell names it, and a removal is not a repair
-crates/sigha-formats/src/pdf.rs|const|-|pub const MAX_OBJECTS: usize = 8_388_607;	the test that killed it was removed by the owner's decision: no cell names it, and a removal is not a repair
-crates/sigha-formats/src/pdf.rs|guard|read_stream_xref|note_entry(&mut self.entries, number, entry, self.object_limit)?;	the test that killed it was removed by the owner's decision: no cell names it, and a removal is not a repair
-crates/sigha-formats/src/pdf.rs|guard|read_table|note_entry(&mut self.entries, number, entry, self.object_limit)?;	the test that killed it was removed by the owner's decision: no cell names it, and a removal is not a repair
-crates/sigha-formats/src/xlsx.rs|cmp|date_text|if secs >= 86_400 {	the test that killed it was removed by the owner's decision: no cell names it, and a removal is not a repair
-crates/sigha-formats/src/xlsx.rs|cmp|sheet_merges|if out.len() >= MAX_MERGES {	the test that killed it was removed by the owner's decision: no cell names it, and a removal is not a repair
-crates/sigha-formats/src/xlsx.rs|cmp|sheet_rows|if col >= MAX_COLS {	the test that killed it was removed by the owner's decision: no cell names it, and a removal is not a repair
-crates/sigha-formats/src/xlsx.rs|cmp|sheet_rows|if r >= MAX_ROWS {	the test that killed it was removed by the owner's decision: no cell names it, and a removal is not a repair
-crates/sigha-scene/src/mesh/gltf.rs|cmp|read_with|if depth > 256 {	the test that killed it was removed by the owner's decision: no cell names it, and a removal is not a repair
+crates/rutrix-compress/src/deflate/inflate.rs|cmp|dynamic_tables|if hlit > 286 || hdist > 30 {	none: no test drives it
+crates/rutrix-compress/src/deflate/inflate.rs|cmp|inflate_used|if sym > 285 {	none: no test drives it
+crates/rutrix-formats/src/pdf.rs|cmp|install_decryptor|let default_method = if version >= 5 { Method::Aes256 } else { Method::Rc4 };	none: no test drives it
+crates/rutrix-formats/src/pdf.rs|cmp|object_depth|if depth > MAX_DEPTH {	none: no test drives it
+crates/rutrix-formats/src/pdf.rs|cmp|rebuild|if found.len() > MAX_OBJECTS {	none: no test drives it
+crates/rutrix-formats/src/pdf.rs|cmp|walk_pages|if depth > MAX_DEPTH {	none: no test drives it
+crates/rutrix-formats/src/pdf.rs|const|-|const MAX_REVISIONS: usize = 64;	none: no test drives it
+crates/rutrix-formats/src/pdf.rs|const|revision_byte|pub const MAX_DEPTH: usize = 64;	none: no test drives it
+crates/rutrix-formats/src/xlsx.rs|cmp|shared_strings|if out.len() >= MAX_SHARED {	none: no test drives it
+crates/rutrix-formats/src/xlsx.rs|const|-|pub const MAX_COLS: usize = 1_024;	none: no test drives it
+crates/rutrix-formats/src/xlsx.rs|const|-|pub const MAX_MERGES: usize = 4_096;	none: no test drives it
+crates/rutrix-formats/src/xlsx.rs|const|-|pub const MAX_ROWS: usize = 100_000;	none: no test drives it
+crates/rutrix-formats/src/xlsx.rs|const|-|pub const MAX_SHARED: usize = 1_000_000;	none: no test drives it
+crates/rutrix-scene/src/mesh/gltf.rs|cmp|read_accessor|.filter(|c| *c <= MAX_ZERO_ACCESSOR_ELEMS)	none: no test drives it
+crates/rutrix-scene/src/mesh/gltf.rs|cmp|read_with|if mesh.positions.len().saturating_add(count) > MAX_INSTANCED_VERTICES {	none: no test drives it
+crates/rutrix-scene/src/mesh/gltf.rs|cmp|read_with|if mesh.triangles.len().saturating_add(idx.len() / 3) > MAX_INSTANCED_TRIANGLES {	none: no test drives it
+crates/rutrix-scene/src/mesh/gltf.rs|cmp|read_with|if primitive_instances > MAX_PRIMITIVE_INSTANCES {	none: no test drives it
+crates/rutrix-scene/src/mesh/gltf.rs|cmp|read_with|if visits > MAX_NODE_VISITS {	none: no test drives it
+crates/rutrix-scene/src/mesh/gltf.rs|const|accessor_width|const MAX_INSTANCED_TRIANGLES: usize = 4_000_000;	none: no test drives it
+crates/rutrix-scene/src/mesh/gltf.rs|const|accessor_width|const MAX_INSTANCED_VERTICES: usize = 16_777_216;	none: no test drives it
+crates/rutrix-scene/src/mesh/gltf.rs|const|accessor_width|const MAX_NODE_VISITS: usize = 65_536;	none: no test drives it
+crates/rutrix-scene/src/mesh/gltf.rs|const|accessor_width|const MAX_PRIMITIVE_INSTANCES: usize = 262_144;	none: no test drives it
+crates/rutrix-scene/src/mesh/gltf.rs|const|list|const MAX_ZERO_ACCESSOR_ELEMS: usize = 4_194_304;	none: no test drives it
+crates/rutrix-compress/src/deflate/inflate.rs|cmp|inflate_used|if sym < 256 {	the test that killed it was removed by the owner's decision: no cell names it, and a removal is not a repair
+crates/rutrix-compress/src/deflate/inflate.rs|guard|inflate_used|check_limit(&out, 1, limit)?;	the test that killed it was removed by the owner's decision: no cell names it, and a removal is not a repair
+crates/rutrix-compress/src/deflate/inflate.rs|guard|inflate_used|check_limit(&out, len, limit)?;#1	the test that killed it was removed by the owner's decision: no cell names it, and a removal is not a repair
+crates/rutrix-compress/src/deflate/inflate.rs|guard|inflate_used|check_limit(&out, len, limit)?;#2	the test that killed it was removed by the owner's decision: no cell names it, and a removal is not a repair
+crates/rutrix-formats/src/pdf.rs|cmp|ascii_85|if out.len() > MAX_STREAM {	the test that killed it was removed by the owner's decision: no cell names it, and a removal is not a repair
+crates/rutrix-formats/src/pdf.rs|cmp|ascii_85|if out.len().saturating_add(4) > MAX_STREAM {#1	the test that killed it was removed by the owner's decision: no cell names it, and a removal is not a repair
+crates/rutrix-formats/src/pdf.rs|cmp|ascii_85|if out.len().saturating_add(4) > MAX_STREAM {#2	the test that killed it was removed by the owner's decision: no cell names it, and a removal is not a repair
+crates/rutrix-formats/src/pdf.rs|cmp|ascii_85|if out.len().saturating_add(n - 1) > MAX_STREAM {	the test that killed it was removed by the owner's decision: no cell names it, and a removal is not a repair
+crates/rutrix-formats/src/pdf.rs|cmp|decode_stream|if data.len() > MAX_STREAM {	the test that killed it was removed by the owner's decision: no cell names it, and a removal is not a repair
+crates/rutrix-formats/src/pdf.rs|cmp|parse_object|if depth > MAX_DEPTH {	the test that killed it was removed by the owner's decision: no cell names it, and a removal is not a repair
+crates/rutrix-formats/src/pdf.rs|cmp|parse_object|if items.len() >= 1_000_000 {	the test that killed it was removed by the owner's decision: no cell names it, and a removal is not a repair
+crates/rutrix-formats/src/pdf.rs|cmp|read_xref|if revisions > MAX_REVISIONS {	the test that killed it was removed by the owner's decision: no cell names it, and a removal is not a repair
+crates/rutrix-formats/src/pdf.rs|const|-|pub const MAX_OBJECTS: usize = 8_388_607;	the test that killed it was removed by the owner's decision: no cell names it, and a removal is not a repair
+crates/rutrix-formats/src/pdf.rs|guard|read_stream_xref|note_entry(&mut self.entries, number, entry, self.object_limit)?;	the test that killed it was removed by the owner's decision: no cell names it, and a removal is not a repair
+crates/rutrix-formats/src/pdf.rs|guard|read_table|note_entry(&mut self.entries, number, entry, self.object_limit)?;	the test that killed it was removed by the owner's decision: no cell names it, and a removal is not a repair
+crates/rutrix-formats/src/xlsx.rs|cmp|date_text|if secs >= 86_400 {	the test that killed it was removed by the owner's decision: no cell names it, and a removal is not a repair
+crates/rutrix-formats/src/xlsx.rs|cmp|sheet_merges|if out.len() >= MAX_MERGES {	the test that killed it was removed by the owner's decision: no cell names it, and a removal is not a repair
+crates/rutrix-formats/src/xlsx.rs|cmp|sheet_rows|if col >= MAX_COLS {	the test that killed it was removed by the owner's decision: no cell names it, and a removal is not a repair
+crates/rutrix-formats/src/xlsx.rs|cmp|sheet_rows|if r >= MAX_ROWS {	the test that killed it was removed by the owner's decision: no cell names it, and a removal is not a repair
+crates/rutrix-scene/src/mesh/gltf.rs|cmp|read_with|if depth > 256 {	the test that killed it was removed by the owner's decision: no cell names it, and a removal is not a repair

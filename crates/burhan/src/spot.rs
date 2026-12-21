@@ -90,7 +90,7 @@ pub fn eval(term: &Term, point: &[i128], vars: &[String]) -> Option<i128> {
             }
         }
         Term::Name(_) => {
-            sigha_base::law!(catchall);
+            rutrix_base::law!(catchall);
             None
         }
     }

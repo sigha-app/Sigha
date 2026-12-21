@@ -184,7 +184,7 @@ impl Term {
             // is the caller that refuses on it instead of walking past it.
             Term::Neg(_) => None,
             _ => {
-                sigha_base::law!(catchall);
+                rutrix_base::law!(catchall);
                 None
             }
         }
@@ -1028,7 +1028,7 @@ impl Env {
         match t {
             Term::Var(_) | Term::Lit(_) => {
                 // The arm that answers for the shapes this walk does not name.
-                sigha_base::law!(catchall);
+                rutrix_base::law!(catchall);
                 Ok(())
             }
             Term::Name(n) => match self.arity(n) {
@@ -1331,7 +1331,7 @@ impl Env {
             }),
             Term::Name(n) if self.zero_is_nat && n == "zero" => Ok(Term::Lit(0)),
             other => {
-                sigha_base::law!(catchall);
+                rutrix_base::law!(catchall);
                 Ok(other.clone())
             }
         }?;
@@ -1361,7 +1361,7 @@ impl Env {
             Ok(match nf {
                 Term::Lit(n) => Some(n),
                 _ => {
-                    sigha_base::law!(catchall);
+                    rutrix_base::law!(catchall);
                     None
                 }
             })
@@ -1471,7 +1471,7 @@ impl Env {
                 Ok(Term::App(Box::new(f), args))
             }
             other => {
-                sigha_base::law!(catchall);
+                rutrix_base::law!(catchall);
                 Ok(other)
             }
         }
@@ -3787,9 +3787,9 @@ fn quot_argument(t: &Term) -> Option<&Term> {
     match t {
         Term::App(head, args) if args.len() == 1 => match head.as_ref() {
             Term::Name(n) if n == "quot" => Some(&args[0]),
-            _ => { sigha_base::law!(catchall); None }
+            _ => { rutrix_base::law!(catchall); None }
         },
-        _ => { sigha_base::law!(catchall); None }
+        _ => { rutrix_base::law!(catchall); None }
     }
 }
 
@@ -3798,9 +3798,9 @@ fn lift_parts(t: &Term) -> Option<(&Term, &Term)> {
     match t {
         Term::App(head, args) if args.len() == 2 => match head.as_ref() {
             Term::Name(n) if n == "lift" => Some((&args[0], &args[1])),
-            _ => { sigha_base::law!(catchall); None }
+            _ => { rutrix_base::law!(catchall); None }
         },
-        _ => { sigha_base::law!(catchall); None }
+        _ => { rutrix_base::law!(catchall); None }
     }
 }
 
@@ -5366,7 +5366,7 @@ fn term_paths(t: &Term, target: &Term) -> Vec<Vec<Step>> {
             }
             Term::Succ(a) => under(a, target, Step::Succ),
             _ => {
-                sigha_base::law!(catchall);
+                rutrix_base::law!(catchall);
                 None
             }
         }
@@ -5398,7 +5398,7 @@ fn term_path(t: &Term, target: &Term) -> Option<Vec<Step>> {
         }
         Term::Succ(a) => deeper(a, Step::Succ),
         _ => {
-            sigha_base::law!(catchall);
+            rutrix_base::law!(catchall);
             None
         }
     }
@@ -5424,7 +5424,7 @@ fn subterm_path_with_poly(t: &Term, part: &Poly) -> Option<Vec<Step>> {
         }
         Term::Succ(a) => deeper(a, Step::Succ),
         _ => {
-            sigha_base::law!(catchall);
+            rutrix_base::law!(catchall);
             None
         }
     }
@@ -6641,7 +6641,7 @@ fn after_the_close(
                 let named_side: Option<bool> = match step {
                     T::RewriteOnSide(left, _, _) => Some(*left),
                     _ => {
-                        sigha_base::law!(catchall);
+                        rutrix_base::law!(catchall);
                         None
                     }
                 };
@@ -6673,7 +6673,7 @@ fn after_the_close(
                                 crate::show::show_term(b)
                             )),
                             _ => {
-                                sigha_base::law!(catchall);
+                                rutrix_base::law!(catchall);
                                 None
                             }
                         })
@@ -6731,7 +6731,7 @@ fn after_the_close(
                                         crate::show::show_term(b)
                                     )),
                                     _ => {
-                                        sigha_base::law!(catchall);
+                                        rutrix_base::law!(catchall);
                                         None
                                     }
                                 })
@@ -7624,12 +7624,12 @@ fn after_the_close(
                                 Some(((**a).clone(), h.clone()))
                             }
                             _ => {
-                                sigha_base::law!(catchall);
+                                rutrix_base::law!(catchall);
                                 None
                             }
                         },
                         _ => {
-                            sigha_base::law!(catchall);
+                            rutrix_base::law!(catchall);
                             None
                         }
                     }
@@ -7670,7 +7670,7 @@ fn after_the_close(
                     let chain = hyps.iter().rev().find_map(|h| match h {
                         Prop::Imp(_, b) if matches!(**b, Prop::Imp(_, _)) => Some(b),
                         _ => {
-                            sigha_base::law!(catchall);
+                            rutrix_base::law!(catchall);
                             None
                         }
                     });
@@ -7695,7 +7695,7 @@ fn after_the_close(
                                 crate::show::show(b)
                             )),
                             _ => {
-                                sigha_base::law!(catchall);
+                                rutrix_base::law!(catchall);
                                 None
                             }
                         })
@@ -7777,7 +7777,7 @@ fn after_the_close(
                         }
                     }
                     _ => {
-                        sigha_base::law!(catchall);
+                        rutrix_base::law!(catchall);
                         None
                     }
                 });

@@ -716,7 +716,7 @@ impl Env {
     fn check_term_allow(&self, e: &Term, allow: Option<&str>) -> Result<(), Error> {
         match e {
             Term::Var(_) | Term::Lit(_) | Term::Name(_) => {
-                sigha_base::law!(catchall);
+                rutrix_base::law!(catchall);
                 Ok(())
             }
             _ if apply_parts(e).is_some() => { let (f, args) = apply_parts(e).unwrap(); 
@@ -776,7 +776,7 @@ impl Env {
             // A declared constructor normalises to itself: it has no definition to
             // unfold and no arguments to descend into.
             Term::Name(_) | Term::Var(_) | Term::Lit(_) => {
-                sigha_base::law!(catchall);
+                rutrix_base::law!(catchall);
                 Ok(e.clone())
             }
             // A binder normalises under its own name: the body is a term and the
@@ -823,7 +823,7 @@ impl Env {
                         "normalize: a numeral is past the largest one".to_string(),
                     ))?)),
                     other => {
-                        sigha_base::law!(catchall);
+                        rutrix_base::law!(catchall);
                         Ok(Term::Succ(Box::new(other)))
                     }
                 }

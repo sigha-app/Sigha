@@ -463,7 +463,7 @@ impl Json {
             // A value that is not a string has no text, and the caller says what that
             // means where it asks: the script format's own error, not this accessor's.
             _ => {
-                sigha_base::law!(catchall);
+                rutrix_base::law!(catchall);
                 None
             }
         }
@@ -474,7 +474,7 @@ impl Json {
             Json::Arr(values) => Some(values),
             // A value that is not an array has no list, and the caller refuses it there.
             _ => {
-                sigha_base::law!(catchall);
+                rutrix_base::law!(catchall);
                 None
             }
         }

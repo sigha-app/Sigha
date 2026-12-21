@@ -140,11 +140,11 @@ crates/lawha/src/tree.rs::move_highlight | let mut i = self.highlight as i32;	le
 crates/lawha/src/tree.rs::paint | let dev = (s * ctx.scale).round().max(1.0) as u32; x2	legacy: not examined
 crates/lawha/src/tree.rs::popup_rect | let rows = (((room - 2.0 * POPUP_INSET) / self.row_h).floor() as usize)	legacy: not examined
 crates/lawha/src/uiicon.rs::linear_srgb | (s * 255.0).floor().clamp(0.0, 255.0) as u8	legacy: not examined
-crates/lawha/src/uiicon.rs::linear_srgb | sigha_guardmax::note(sigha_guardmax::UIICON_SRGB_INVERSE, (v * 1_000_000.0) as u64);	legacy: not examined
+crates/lawha/src/uiicon.rs::linear_srgb | rutrix_guardmax::note(rutrix_guardmax::UIICON_SRGB_INVERSE, (v * 1_000_000.0) as u64);	legacy: not examined
 crates/lawha/src/uiicon.rs::linear_srgb_up | (s * 255.0).ceil().clamp(0.0, 255.0) as u8	legacy: not examined
 crates/lawha/src/uiicon.rs::mark_fill | (contrast(MARK_FILL, ground) * 1000.0) as u64,	legacy: not examined
 crates/lawha/src/uiicon.rs::search | search_w(stroke_for(GRID as u32))	legacy: not examined
-crates/lawha/src/uiicon.rs::srgb_linear | sigha_guardmax::note(sigha_guardmax::UIICON_SRGB_FORWARD, (v * 1_000_000.0) as u64);	legacy: not examined
+crates/lawha/src/uiicon.rs::srgb_linear | rutrix_guardmax::note(rutrix_guardmax::UIICON_SRGB_FORWARD, (v * 1_000_000.0) as u64);	legacy: not examined
 crates/lawha/src/wake.rs::wait | ms.min(i32::MAX as u128) as i32	legacy: not examined
 crates/lawha/src/win.rs::open_on | .create_input_output_window(w as u16, h as u16)	legacy: not examined
 crates/lawha/src/win.rs::open_on | let scale = x.scale().map(|s| s as f32);	legacy: not examined
@@ -219,12 +219,12 @@ crates/sigha-audio/src/lib.rs::new | Ok(StreamAudio { format, layout, sample_rat
 crates/sigha-audio/src/lib.rs::samples_left_i32 | if scaled >= max { i32::MAX } else if scaled <= -max { i32::MIN } else { scaled as i32 }	legacy: not examined
 crates/sigha-audio/src/lib.rs::samples_left_i32 | v.iter().map(|&s| ((s as i64) << sh) as i32).collect()	legacy: not examined
 crates/sigha-audio/src/lib.rs::with_mask | if mask.count_ones() as u16 != channels {	legacy: not examined
-crates/sigha-base/src/bits.rs::peek_bits | Ok(self.peek_wide(n)? as u32)	legacy: not examined
-crates/sigha-base/src/bits.rs::read_se | Ok(v as i32)	legacy: not examined
-crates/sigha-base/src/bits.rs::read_ue | Ok(tail) => Ok(((1u64 << zeros) - 1 + u64::from(tail)) as u32),	legacy: not examined
-crates/sigha-base/src/scale.rs::whole | self.px(points).round() as i32	legacy: not examined
-crates/sigha-base64/src/lib.rs::decode | if padding as u32 > owed.unwrap_or(0) / 2 {	not-a-cast-risk: constant or widening
-crates/sigha-base64/src/lib.rs::decode | out.push((acc >> bits) as u8);	legacy: not examined
+crates/rutrix-base/src/bits.rs::peek_bits | Ok(self.peek_wide(n)? as u32)	legacy: not examined
+crates/rutrix-base/src/bits.rs::read_se | Ok(v as i32)	legacy: not examined
+crates/rutrix-base/src/bits.rs::read_ue | Ok(tail) => Ok(((1u64 << zeros) - 1 + u64::from(tail)) as u32),	legacy: not examined
+crates/rutrix-base/src/scale.rs::whole | self.px(points).round() as i32	legacy: not examined
+crates/rutrix-base64/src/lib.rs::decode | if padding as u32 > owed.unwrap_or(0) / 2 {	not-a-cast-risk: constant or widening
+crates/rutrix-base64/src/lib.rs::decode | out.push((acc >> bits) as u8);	legacy: not examined
 crates/sigha-codecs/src/enc/h264/bits.rs::avcc | out.extend_from_slice(&(n.len() as u32).to_be_bytes());	legacy: not examined
 crates/sigha-codecs/src/enc/h264/bits.rs::se | self.ue(v as u32);	legacy: not examined
 crates/sigha-codecs/src/enc/h264/cavlc_enc.rs::write_coeff_token | let want = (total_coeff as u32, trailing_ones as u32);	legacy: not examined
@@ -671,9 +671,9 @@ crates/sigha-codecs/src/ocr/vlimg.rs::round_half_even | } else if (f as i64) % 2
 crates/sigha-codecs/src/ocr/vlimg.rs::smart_resize | (w_bar as usize, h_bar as usize)	legacy: not examined
 crates/sigha-codecs/src/ocr/vlimg.rs::smart_resize | let ceil_by = |x: f64| (x / align as f64).ceil() as i64 * align;	legacy: not examined
 crates/sigha-codecs/src/ocr/vlimg.rs::smart_resize | let floor_by = |x: f64| (x / align as f64).floor() as i64 * align;	legacy: not examined
-crates/sigha-compress/src/deflate/crc.rs::table | let mut c = i as u32;	limit: 256 (the while condition)
-crates/sigha-compress/src/deflate/crc.rs::update | let idx = usize::from((c as u8) ^ b);	cannot: the truncation is the algorithm, not a narrowing that lost a check - the step indexes the table by the register's low byte XORed with the input byte, and `usize::from` is total on a u8
-crates/sigha-compress/src/lzw.rs::lzw_decode_with | vec![code as u8]	legacy: not examined
+crates/rutrix-compress/src/deflate/crc.rs::table | let mut c = i as u32;	limit: 256 (the while condition)
+crates/rutrix-compress/src/deflate/crc.rs::update | let idx = usize::from((c as u8) ^ b);	cannot: the truncation is the algorithm, not a narrowing that lost a check - the step indexes the table by the register's low byte XORed with the input byte, and `usize::from` is total on a u8
+crates/rutrix-compress/src/lzw.rs::lzw_decode_with | vec![code as u8]	legacy: not examined
 crates/sigha-draw/src/draw/aci.rs::hue_shade | ((255 * v_num * num) / (v_den * den)) as u8	legacy: not examined
 crates/sigha-draw/src/draw/dxf.rs::color_of | return Color::True((v as u32) & 0x00ff_ffff);	legacy: not examined
 crates/sigha-draw/src/draw/dxf.rs::flatten_spline | let degree = i_of(rec, 70).unwrap_or(3).max(1) as usize;	legacy: not examined
@@ -689,158 +689,158 @@ crates/sigha-draw/src/draw/dxf.rs::read | Some(c) if (0..=1071).contains(&c) => 
 crates/sigha-draw/src/draw/model.rs::block_index | self.blocks.iter().position(|b| b.name == name).map(|i| i as u16)	legacy: not examined
 crates/sigha-draw/src/draw/model.rs::own_rgb | Color::True(v) => Some([(v >> 16) as u8, (v >> 8) as u8, v as u8]),	legacy: not examined
 crates/sigha-draw/src/draw/view.rs::curve_segments | ((std::f64::consts::TAU / step).ceil() as usize).clamp(6, 512)	legacy: not examined
-crates/sigha-formats/src/axml.rs::bytes | offsets.push(data.len() as u32);	legacy: not examined
-crates/sigha-formats/src/axml.rs::bytes | put_u16(&mut out, header_size as u16);	legacy: not examined
-crates/sigha-formats/src/axml.rs::bytes | put_u32(&mut out, self.strings.len() as u32);	legacy: not examined
-crates/sigha-formats/src/axml.rs::bytes | put_u32(&mut out, strings_start as u32);	legacy: not examined
-crates/sigha-formats/src/axml.rs::bytes | put_u32(&mut out, total as u32);	legacy: not examined
-crates/sigha-formats/src/axml.rs::encode | let total = out.len() as u32;	legacy: not examined
-crates/sigha-formats/src/axml.rs::encode | put_u32(&mut out, (8 + 4 * table.len()) as u32);	legacy: not examined
-crates/sigha-formats/src/axml.rs::intern | let at = self.strings.len() as u32;	legacy: not examined
-crates/sigha-formats/src/axml.rs::put_length | out.push((len & 0xff) as u8);	legacy: not examined
-crates/sigha-formats/src/axml.rs::put_length | out.push(0x80 | ((len >> 8) as u8 & 0x7f));	legacy: not examined
-crates/sigha-formats/src/axml.rs::put_length | out.push(len as u8);	legacy: not examined
-crates/sigha-formats/src/axml.rs::the_most_attributes_the_count_field_holds_are_written_and_one_more_is_refused | node = node.plain("x", Value::Int(i as i32));	not-a-cast-risk: `axml.rs:529` counts attributes from zero to `n` in a test, and `Value::Int` takes the wider `i32`
-crates/sigha-formats/src/axml.rs::write_element | put_u16(out, node.attrs.len() as u16);	legacy: not examined
-crates/sigha-formats/src/axml.rs::write_element | put_u32(out, size as u32);	legacy: not examined
-crates/sigha-formats/src/docx_model.rs::table | extends.push((start_row, start_cell, row as u32));	legacy: not examined
-crates/sigha-formats/src/docx_model.rs::table | first_col: col as u32,	legacy: not examined
-crates/sigha-formats/src/docx_model.rs::table | first_row: row as u32,	cannot: a row costs at least one byte of the part, and `opc::Limits::DOCUMENT` caps a part at 64 MiB
-crates/sigha-formats/src/docx_model.rs::table | first_row: start_row as u32,	legacy: not examined
-crates/sigha-formats/src/docx_model.rs::table | last_col: col as u32 + span - 1,	legacy: not examined
-crates/sigha-formats/src/docx_model.rs::table | last_row: row as u32, x2	legacy: not examined
-crates/sigha-formats/src/docx_model.rs::table | let first_col = start_cell as u32;	legacy: not examined
-crates/sigha-formats/src/elf.rs::dynamic_entries | entry_size as usize	legacy: not examined
-crates/sigha-formats/src/elf.rs::file_offset | Some(self.offset.checked_add(within)? as usize)	legacy: not examined
-crates/sigha-formats/src/elf.rs::read | && let Ok(bytes) = r.slice(sec.offset as usize, sec.size as usize) {	legacy: not examined
-crates/sigha-formats/src/elf.rs::read | && let Ok(bytes) = r.slice(seg.offset as usize, seg.file_size as usize) {	legacy: not examined
-crates/sigha-formats/src/elf.rs::read | && let Some(bytes) = r.slice(seg.offset as usize, seg.file_size as usize).ok() {	legacy: not examined
-crates/sigha-formats/src/elf.rs::read | Ok(end as usize)	legacy: not examined
-crates/sigha-formats/src/elf.rs::read | elf.build_id = notes_build_id(&r, sec.offset as usize, bytes);	legacy: not examined
-crates/sigha-formats/src/elf.rs::read | elf.build_id = notes_build_id(&r, seg.offset as usize, bytes).or(elf.build_id);	legacy: not examined
-crates/sigha-formats/src/elf.rs::read | let at = phoff as usize + i * usize::from(phentsize);	legacy: not examined
-crates/sigha-formats/src/elf.rs::read | let at = shoff as usize + i * usize::from(shentsize);	legacy: not examined
-crates/sigha-formats/src/elf.rs::read | let table_zero = |r: &Reader| -> Result<RawSection, ElfError> { raw_section(r, shoff as usize) };	legacy: not examined
-crates/sigha-formats/src/elf.rs::read | r.slice(sh.offset as usize, sh.size as usize).map_err(|e| match e {	legacy: not examined
-crates/sigha-formats/src/elf.rs::read_dynamic | && let Ok(b) = r.slice(off, strsz as usize) {	legacy: not examined
-crates/sigha-formats/src/elf.rs::read_dynamic | && let Ok(b) = r.slice(table.offset as usize, table.size as usize) {	legacy: not examined
-crates/sigha-formats/src/elf.rs::read_dynamic | entries = dynamic_entries(r, sec.offset as usize, sec.size as usize, sec.entry_size);	legacy: not examined
-crates/sigha-formats/src/elf.rs::read_dynamic | entries = dynamic_entries(r, seg.offset as usize, seg.file_size as usize, 0);	legacy: not examined
-crates/sigha-formats/src/elf.rs::read_symbols | Some(t) => r.slice(t.offset as usize, t.size as usize).unwrap_or(&[]).to_vec(),	legacy: not examined
-crates/sigha-formats/src/elf.rs::read_symbols | let end = (sec.offset as usize).saturating_add(sec.size as usize);	legacy: not examined
-crates/sigha-formats/src/elf.rs::read_symbols | let mut at = sec.offset as usize;	legacy: not examined
-crates/sigha-formats/src/elf.rs::read_symbols | sec.entry_size as usize	legacy: not examined
-crates/sigha-formats/src/elf.rs::string | let start = at as usize;	legacy: not examined
-crates/sigha-formats/src/html.rs::flush_para | let level = (list_stack.len().saturating_sub(1)) as u8;	legacy: not examined
-crates/sigha-formats/src/images.rs::emu | (v.is_finite() && (0.0..1.0e13).contains(&v)).then_some(v.round() as u64)	legacy: not examined
-crates/sigha-formats/src/pdf.rs::a_revision_the_byte_holds_is_taken_and_one_past_it_is_refused | assert_eq!(revision_byte(MAX_REVISION).ok(), Some(MAX_REVISION as u8));	cannot: the test asserts the constant fits: `MAX_REVISION` is 255 at `pdf.rs:22`, the top of the byte
-crates/sigha-formats/src/pdf.rs::install_decryptor | Some(Obj::Real(r)) => Some(r as i64),	legacy: not examined
-crates/sigha-formats/src/pdf.rs::install_decryptor | key_bits: int_field("Length").unwrap_or(40).max(0) as usize,	legacy: not examined
-crates/sigha-formats/src/pdf.rs::install_decryptor | p: int_field("P").unwrap_or(-1) as i32,	legacy: not examined
-crates/sigha-formats/src/pdf.rs::int | Obj::Real(r) => Some(*r as i64),	legacy: not examined
-crates/sigha-formats/src/pdf.rs::object_depth | let count = s.dict.int("N").unwrap_or(0).max(0) as usize;	legacy: not examined
-crates/sigha-formats/src/pdf.rs::object_depth | let first = s.dict.int("First").unwrap_or(0).max(0) as usize;	legacy: not examined
-crates/sigha-formats/src/pdf.rs::page_count | Ok(d.int("Count").unwrap_or(0).max(0) as usize)	legacy: not examined
-crates/sigha-formats/src/pdf.rs::parm_int | Some(Obj::Real(f)) => *f as i64,	legacy: not examined
-crates/sigha-formats/src/pdf.rs::parse_indirect_at | Some(Obj::Int(n)) if *n >= 0 => Some(*n as usize),	legacy: not examined
-crates/sigha-formats/src/pdf.rs::parse_object | return Ok(Obj::Ref(a.max(0) as u32, b.max(0) as u16));	legacy: not examined
-crates/sigha-formats/src/pdf.rs::read_stream_xref | 1 => Entry::At(f1 as usize),	legacy: not examined
-crates/sigha-formats/src/pdf.rs::read_stream_xref | 2 => Entry::InStream { stream: f1 as u32, index: f2 as u32 },	legacy: not examined
-crates/sigha-formats/src/pdf.rs::read_stream_xref | Some(Obj::Array(a)) => a.iter().map(|o| if let Obj::Int(i) = o { *i as usize } else { 0 }).collect(),	legacy: not examined
-crates/sigha-formats/src/pdf.rs::read_stream_xref | Some(Obj::Int(p)) if *p > 0 => Some(*p as usize),	legacy: not examined
-crates/sigha-formats/src/pdf.rs::read_stream_xref | let count = pair.get(1).copied().unwrap_or(0).max(0) as u32;	legacy: not examined
-crates/sigha-formats/src/pdf.rs::read_stream_xref | let start = pair.first().copied().unwrap_or(0).max(0) as u32;	legacy: not examined
-crates/sigha-formats/src/pdf.rs::read_table | Some(Obj::Int(p)) if *p > 0 => Some(*p as usize),	legacy: not examined
-crates/sigha-formats/src/pdf.rs::read_table | let at = *x as usize;	legacy: not examined
-crates/sigha-formats/src/pdf.rs::rebuild | for index in 0..count.max(0) as u32 {	legacy: not examined
-crates/sigha-formats/src/pdf.rs::revision_byte | Ok(revision as u8)	cannot: `pdf.rs:29` refuses a revision at or below zero and `pdf.rs:32` refuses one past `MAX_REVISION`, which `pdf.rs:22` holds at 255, the top of the byte
-crates/sigha-formats/src/pdf.rs::row_of | Entry::At(off) => (number, off as u32, 0),	legacy: not examined
-crates/sigha-formats/src/pdf.rs::unpredict | 3 => v.wrapping_add(((u16::from(left) + u16::from(up)) / 2) as u8),	legacy: not examined
-crates/sigha-formats/src/pdf.rs::unpredict | let bpc = p.int("BitsPerComponent").unwrap_or(8).max(1) as usize;	legacy: not examined
-crates/sigha-formats/src/pdf.rs::unpredict | let colors = p.int("Colors").unwrap_or(1).max(1) as usize;	legacy: not examined
-crates/sigha-formats/src/pdf.rs::unpredict | let columns = p.int("Columns").unwrap_or(1).max(1) as usize;	legacy: not examined
-crates/sigha-formats/src/pdf_cff.rs::offset_of | Some(v as usize)	legacy: not examined
-crates/sigha-formats/src/pdf_cff.rs::simple_code_to_gid | by_code.insert(code as u8, name.clone());	legacy: not examined
-crates/sigha-formats/src/pdf_crypt/aes.rs::inv_sbox | inv[v as usize] = i as u8;	legacy: not examined
-crates/sigha-formats/src/pdf_crypt/rc4.rs::rc4 | *slot = i as u8;	legacy: not examined
-crates/sigha-formats/src/pdf_image.rs::chunk | out.extend_from_slice(&(body.len() as u32).to_be_bytes());	legacy: not examined
-crates/sigha-formats/src/pdf_image.rs::samples_to_png | let bytes = png(width as u32, height as u32, colour, palette.as_deref(), samples.get(..expected).unwrap_or(&samples), channels);	legacy: not examined
-crates/sigha-formats/src/pdf_image.rs::samples_to_png | let expected = width as usize * height as usize * channels;	legacy: not examined
-crates/sigha-formats/src/pdf_text.rs::cid_widths | widths.insert(code as u32, width);	legacy: not examined
-crates/sigha-formats/src/pdf_text.rs::cid_widths | widths.insert(start as u32 + n as u32, v as f64);	legacy: not examined
-crates/sigha-formats/src/pdf_text.rs::cid_widths | widths.insert(start as u32 + n as u32, v);	legacy: not examined
-crates/sigha-formats/src/pdf_text.rs::decode | let byte = code as u8;	legacy: not examined
-crates/sigha-formats/src/pdf_text.rs::extract_pages | let number = page.index as u32 + 1;	legacy: not examined
-crates/sigha-formats/src/pdf_text.rs::font_from_dict | differences.insert(code as u8, name.clone());	legacy: not examined
-crates/sigha-formats/src/pdf_text.rs::font_from_dict | simple_encoding(code as u8).chars().next().map_or(0, u32::from)	legacy: not examined
-crates/sigha-formats/src/pdf_text.rs::font_from_dict | widths.insert(code as u32, w);	legacy: not examined
-crates/sigha-formats/src/pdf_text.rs::increment | *last = last.saturating_add(n as u16);	legacy: not examined
-crates/sigha-formats/src/pdf_text.rs::page_box | Obj::Real(r) => Some(*r as f32),	legacy: not examined
-crates/sigha-formats/src/pdf_text.rs::page_rotate | let r = dict.int("Rotate").unwrap_or(0) as i32;	legacy: not examined
-crates/sigha-formats/src/pdf_text.rs::pages | end_x: run.end as f32,	legacy: not examined
-crates/sigha-formats/src/pdf_text.rs::pages | number: page.index as u32 + 1,	legacy: not examined
-crates/sigha-formats/src/pdf_text.rs::pages | size: run.size as f32,	legacy: not examined
-crates/sigha-formats/src/pdf_text.rs::pages | x: run.x as f32,	legacy: not examined
-crates/sigha-formats/src/pdf_text.rs::pages | y: run.y as f32,	legacy: not examined
-crates/sigha-formats/src/pdf_text.rs::paint | crate::pdf_runs::push_rule(&mut self.rules, (a.0 as f32, a.1 as f32), (b.0 as f32, b.1 as f32), width); x2	legacy: not examined
-crates/sigha-formats/src/pdf_text.rs::paint | crate::pdf_runs::push_rule(&mut self.rules, (mid as f32, y0 as f32), (mid as f32, y1 as f32), bw.max(0.3) as f32);	legacy: not examined
-crates/sigha-formats/src/pdf_text.rs::paint | crate::pdf_runs::push_rule(&mut self.rules, (p.0 as f32, p.1 as f32), (q.0 as f32, q.1 as f32), width);	legacy: not examined
-crates/sigha-formats/src/pdf_text.rs::paint | crate::pdf_runs::push_rule(&mut self.rules, (x0 as f32, mid as f32), (x1 as f32, mid as f32), bh.max(0.3) as f32);	legacy: not examined
-crates/sigha-formats/src/pdf_text.rs::paint | let width = (self.gs.line_width * self.ctm_scale()).max(0.2) as f32;	legacy: not examined
-crates/sigha-formats/src/pdf_text.rs::parse_cid_ranges | let mut cid = *first as u32;	legacy: not examined
-crates/sigha-formats/src/pdf_text.rs::parse_cid_ranges | map.insert((code.len(), be(code)), *cid as u32);	legacy: not examined
-crates/sigha-formats/src/pdf_text.rs::parse_cmap | cmap.map.insert((len, code), increment(&base, n as u32));	legacy: not examined
-crates/sigha-formats/src/pdf_text.rs::parse_cmap | let code = lo_code.saturating_add(n as u32);	legacy: not examined
-crates/sigha-formats/src/pdf_text.rs::run_content | self.gs.render = *v as i32;	legacy: not examined
-crates/sigha-formats/src/pdf_text.rs::simple_widths | let first = dict.int("FirstChar").unwrap_or(0).max(0) as u32;	legacy: not examined
-crates/sigha-formats/src/pdf_text.rs::simple_widths | widths.insert(first + i as u32, n as f64);	legacy: not examined
-crates/sigha-formats/src/pdf_text.rs::simple_widths | widths.insert(first + i as u32, v);	legacy: not examined
-crates/sigha-formats/src/pdf_text.rs::split_blocks | let mut ys: Vec<i64> = v.iter().map(|c| (c.y / (med * 0.5)).round() as i64).collect();	legacy: not examined
-crates/sigha-formats/src/pdf_text.rs::type1_builtin_encoding | out.push((code as u8, name.to_string()));	legacy: not examined
-crates/sigha-formats/src/pe.rs::read_exports | .file_offset(names_rva.saturating_add(i as u32 * 4))	legacy: not examined
-crates/sigha-formats/src/pe.rs::read_exports | .file_offset(ordinals_rva.saturating_add(i as u32 * 2))	legacy: not examined
-crates/sigha-formats/src/pe.rs::read_imports | .file_offset(rva.saturating_add(i as u32 * 20))	legacy: not examined
-crates/sigha-formats/src/pe.rs::read_imports | .file_offset(value as u32)	legacy: not examined
-crates/sigha-formats/src/pe.rs::read_imports | let at = match pe.file_offset(thunk_rva.saturating_add(n as u32 * step)) {	legacy: not examined
-crates/sigha-formats/src/rtf.rs::build_cp1252 | t[i] = i as u8 as char; x2	cannot: `rtf.rs:760` loops `i` while it is at or below `MAX_CODEPAGE_INDEX`, which `rtf.rs:749` holds at 255, so the index is a byte
-crates/sigha-formats/src/rtf.rs::text_byte | if self.pic_hex.len() < MAX_BIN as usize {	legacy: not examined
-crates/sigha-formats/src/rtf.rs::word | "outlinelevel" => self.st.heading = Some((n.clamp(0, 5) + 1) as u8),	legacy: not examined
-crates/sigha-formats/src/rtf.rs::word | "s" if p.is_some() => self.style = Some(n as u32),	legacy: not examined
-crates/sigha-formats/src/threemf.rs::flatten | out.triangles.push([(base + a) as u32, (base + b) as u32, (base + c) as u32]);	legacy: not examined
-crates/sigha-formats/src/threemf.rs::read | components.push((t as u32, transform(comp.attr("transform"), "component transform")?));	legacy: not examined
-crates/sigha-formats/src/threemf.rs::read | items.push((id as u32, transform(item.attr("transform"), "item transform")?, part_number));	legacy: not examined
-crates/sigha-formats/src/threemf.rs::read | objects.push(Obj { id: id as u32, name, verts, tris, components });	legacy: not examined
-crates/sigha-formats/src/threemf.rs::read_mesh | Ok(v as u32)	legacy: not examined
-crates/sigha-formats/src/threemf.rs::vertex_index | let at = local.len() as u32;	legacy: not examined
-crates/sigha-formats/src/xlsx.rs::address | letters.insert(0, (b'A' + r as u8) as char);	legacy: not examined
-crates/sigha-formats/src/xlsx.rs::civil_from_days | let d = (doy - (153 * mp + 2) / 5 + 1) as u32;	legacy: not examined
-crates/sigha-formats/src/xlsx.rs::civil_from_days | let m = if mp < 10 { mp + 3 } else { mp - 9 } as u32;	legacy: not examined
-crates/sigha-formats/src/xlsx.rs::date_text | let mut days = serial.floor() as i64;	legacy: not examined
-crates/sigha-formats/src/xlsx.rs::date_text | let mut secs = ((serial - serial.floor()) * 86_400.0).round() as i64;	legacy: not examined
-crates/sigha-formats/src/xlsx.rs::sheet_merges | first_col: c1 as u32,	legacy: not examined
-crates/sigha-formats/src/xlsx.rs::sheet_merges | first_row: r1 as u32,	legacy: not examined
-crates/sigha-formats/src/xlsx.rs::sheet_merges | last_col: c2 as u32,	legacy: not examined
-crates/sigha-formats/src/xlsx.rs::sheet_merges | last_row: r2 as u32,	legacy: not examined
-crates/sigha-formats/src/zip.rs::replace_part | out.extend_from_slice(&(comment.len() as u16).to_le_bytes());	legacy: not examined
-crates/sigha-formats/src/zip.rs::replace_part | out.extend_from_slice(&(extra.len() as u16).to_le_bytes());	legacy: not examined
-crates/sigha-formats/src/zip.rs::replace_part | out.extend_from_slice(&(name.len() as u16).to_le_bytes());	legacy: not examined
-crates/sigha-formats/src/zip.rs::replace_part | out.extend_from_slice(&(placed.len() as u16).to_le_bytes()); x2	legacy: not examined
-crates/sigha-formats/src/zip_write.rs::add_entry | e.extend_from_slice(&((pad - 4) as u16).to_le_bytes());	legacy: not examined
-crates/sigha-formats/src/zip_write.rs::add_entry | self.central.extend_from_slice(&(bytes.len() as u32).to_le_bytes());	limit: MAX_BYTES (u32::MAX): add_entry refuses a member past it before it writes the header
-crates/sigha-formats/src/zip_write.rs::add_entry | self.central.extend_from_slice(&(data.len() as u32).to_le_bytes());	limit: MAX_BYTES (u32::MAX): add_entry refuses a member past it before it writes the header
-crates/sigha-formats/src/zip_write.rs::add_entry | self.central.extend_from_slice(&(offset as u32).to_le_bytes());	limit: MAX_BYTES (u32::MAX): add_entry refuses an offset past it before it writes the header
-crates/sigha-formats/src/zip_write.rs::add_entry | self.out.extend_from_slice(&(bytes.len() as u32).to_le_bytes());	limit: MAX_BYTES (u32::MAX): add_entry refuses a member past it before it writes the header
-crates/sigha-formats/src/zip_write.rs::add_entry | self.out.extend_from_slice(&(data.len() as u32).to_le_bytes());	limit: MAX_BYTES (u32::MAX): add_entry refuses a member past it before it writes the header
-crates/sigha-formats/src/zip_write.rs::finish_with | self.out.extend_from_slice(&(dir_len as u32).to_le_bytes());	limit: MAX_BYTES (u32::MAX): finish_with refuses a directory past it before it writes the record
-crates/sigha-formats/src/zip_write.rs::finish_with | self.out.extend_from_slice(&(dir_offset as u32).to_le_bytes());	limit: MAX_BYTES (u32::MAX): finish_with refuses a directory past it before it writes the record
-crates/sigha-formats/src/zip_write.rs::finish_with | self.out.extend_from_slice(&(self.count as u16).to_le_bytes()); x2	legacy: not examined
+crates/rutrix-formats/src/axml.rs::bytes | offsets.push(data.len() as u32);	legacy: not examined
+crates/rutrix-formats/src/axml.rs::bytes | put_u16(&mut out, header_size as u16);	legacy: not examined
+crates/rutrix-formats/src/axml.rs::bytes | put_u32(&mut out, self.strings.len() as u32);	legacy: not examined
+crates/rutrix-formats/src/axml.rs::bytes | put_u32(&mut out, strings_start as u32);	legacy: not examined
+crates/rutrix-formats/src/axml.rs::bytes | put_u32(&mut out, total as u32);	legacy: not examined
+crates/rutrix-formats/src/axml.rs::encode | let total = out.len() as u32;	legacy: not examined
+crates/rutrix-formats/src/axml.rs::encode | put_u32(&mut out, (8 + 4 * table.len()) as u32);	legacy: not examined
+crates/rutrix-formats/src/axml.rs::intern | let at = self.strings.len() as u32;	legacy: not examined
+crates/rutrix-formats/src/axml.rs::put_length | out.push((len & 0xff) as u8);	legacy: not examined
+crates/rutrix-formats/src/axml.rs::put_length | out.push(0x80 | ((len >> 8) as u8 & 0x7f));	legacy: not examined
+crates/rutrix-formats/src/axml.rs::put_length | out.push(len as u8);	legacy: not examined
+crates/rutrix-formats/src/axml.rs::the_most_attributes_the_count_field_holds_are_written_and_one_more_is_refused | node = node.plain("x", Value::Int(i as i32));	not-a-cast-risk: `axml.rs:529` counts attributes from zero to `n` in a test, and `Value::Int` takes the wider `i32`
+crates/rutrix-formats/src/axml.rs::write_element | put_u16(out, node.attrs.len() as u16);	legacy: not examined
+crates/rutrix-formats/src/axml.rs::write_element | put_u32(out, size as u32);	legacy: not examined
+crates/rutrix-formats/src/docx_model.rs::table | extends.push((start_row, start_cell, row as u32));	legacy: not examined
+crates/rutrix-formats/src/docx_model.rs::table | first_col: col as u32,	legacy: not examined
+crates/rutrix-formats/src/docx_model.rs::table | first_row: row as u32,	cannot: a row costs at least one byte of the part, and `opc::Limits::DOCUMENT` caps a part at 64 MiB
+crates/rutrix-formats/src/docx_model.rs::table | first_row: start_row as u32,	legacy: not examined
+crates/rutrix-formats/src/docx_model.rs::table | last_col: col as u32 + span - 1,	legacy: not examined
+crates/rutrix-formats/src/docx_model.rs::table | last_row: row as u32, x2	legacy: not examined
+crates/rutrix-formats/src/docx_model.rs::table | let first_col = start_cell as u32;	legacy: not examined
+crates/rutrix-formats/src/elf.rs::dynamic_entries | entry_size as usize	legacy: not examined
+crates/rutrix-formats/src/elf.rs::file_offset | Some(self.offset.checked_add(within)? as usize)	legacy: not examined
+crates/rutrix-formats/src/elf.rs::read | && let Ok(bytes) = r.slice(sec.offset as usize, sec.size as usize) {	legacy: not examined
+crates/rutrix-formats/src/elf.rs::read | && let Ok(bytes) = r.slice(seg.offset as usize, seg.file_size as usize) {	legacy: not examined
+crates/rutrix-formats/src/elf.rs::read | && let Some(bytes) = r.slice(seg.offset as usize, seg.file_size as usize).ok() {	legacy: not examined
+crates/rutrix-formats/src/elf.rs::read | Ok(end as usize)	legacy: not examined
+crates/rutrix-formats/src/elf.rs::read | elf.build_id = notes_build_id(&r, sec.offset as usize, bytes);	legacy: not examined
+crates/rutrix-formats/src/elf.rs::read | elf.build_id = notes_build_id(&r, seg.offset as usize, bytes).or(elf.build_id);	legacy: not examined
+crates/rutrix-formats/src/elf.rs::read | let at = phoff as usize + i * usize::from(phentsize);	legacy: not examined
+crates/rutrix-formats/src/elf.rs::read | let at = shoff as usize + i * usize::from(shentsize);	legacy: not examined
+crates/rutrix-formats/src/elf.rs::read | let table_zero = |r: &Reader| -> Result<RawSection, ElfError> { raw_section(r, shoff as usize) };	legacy: not examined
+crates/rutrix-formats/src/elf.rs::read | r.slice(sh.offset as usize, sh.size as usize).map_err(|e| match e {	legacy: not examined
+crates/rutrix-formats/src/elf.rs::read_dynamic | && let Ok(b) = r.slice(off, strsz as usize) {	legacy: not examined
+crates/rutrix-formats/src/elf.rs::read_dynamic | && let Ok(b) = r.slice(table.offset as usize, table.size as usize) {	legacy: not examined
+crates/rutrix-formats/src/elf.rs::read_dynamic | entries = dynamic_entries(r, sec.offset as usize, sec.size as usize, sec.entry_size);	legacy: not examined
+crates/rutrix-formats/src/elf.rs::read_dynamic | entries = dynamic_entries(r, seg.offset as usize, seg.file_size as usize, 0);	legacy: not examined
+crates/rutrix-formats/src/elf.rs::read_symbols | Some(t) => r.slice(t.offset as usize, t.size as usize).unwrap_or(&[]).to_vec(),	legacy: not examined
+crates/rutrix-formats/src/elf.rs::read_symbols | let end = (sec.offset as usize).saturating_add(sec.size as usize);	legacy: not examined
+crates/rutrix-formats/src/elf.rs::read_symbols | let mut at = sec.offset as usize;	legacy: not examined
+crates/rutrix-formats/src/elf.rs::read_symbols | sec.entry_size as usize	legacy: not examined
+crates/rutrix-formats/src/elf.rs::string | let start = at as usize;	legacy: not examined
+crates/rutrix-formats/src/html.rs::flush_para | let level = (list_stack.len().saturating_sub(1)) as u8;	legacy: not examined
+crates/rutrix-formats/src/images.rs::emu | (v.is_finite() && (0.0..1.0e13).contains(&v)).then_some(v.round() as u64)	legacy: not examined
+crates/rutrix-formats/src/pdf.rs::a_revision_the_byte_holds_is_taken_and_one_past_it_is_refused | assert_eq!(revision_byte(MAX_REVISION).ok(), Some(MAX_REVISION as u8));	cannot: the test asserts the constant fits: `MAX_REVISION` is 255 at `pdf.rs:22`, the top of the byte
+crates/rutrix-formats/src/pdf.rs::install_decryptor | Some(Obj::Real(r)) => Some(r as i64),	legacy: not examined
+crates/rutrix-formats/src/pdf.rs::install_decryptor | key_bits: int_field("Length").unwrap_or(40).max(0) as usize,	legacy: not examined
+crates/rutrix-formats/src/pdf.rs::install_decryptor | p: int_field("P").unwrap_or(-1) as i32,	legacy: not examined
+crates/rutrix-formats/src/pdf.rs::int | Obj::Real(r) => Some(*r as i64),	legacy: not examined
+crates/rutrix-formats/src/pdf.rs::object_depth | let count = s.dict.int("N").unwrap_or(0).max(0) as usize;	legacy: not examined
+crates/rutrix-formats/src/pdf.rs::object_depth | let first = s.dict.int("First").unwrap_or(0).max(0) as usize;	legacy: not examined
+crates/rutrix-formats/src/pdf.rs::page_count | Ok(d.int("Count").unwrap_or(0).max(0) as usize)	legacy: not examined
+crates/rutrix-formats/src/pdf.rs::parm_int | Some(Obj::Real(f)) => *f as i64,	legacy: not examined
+crates/rutrix-formats/src/pdf.rs::parse_indirect_at | Some(Obj::Int(n)) if *n >= 0 => Some(*n as usize),	legacy: not examined
+crates/rutrix-formats/src/pdf.rs::parse_object | return Ok(Obj::Ref(a.max(0) as u32, b.max(0) as u16));	legacy: not examined
+crates/rutrix-formats/src/pdf.rs::read_stream_xref | 1 => Entry::At(f1 as usize),	legacy: not examined
+crates/rutrix-formats/src/pdf.rs::read_stream_xref | 2 => Entry::InStream { stream: f1 as u32, index: f2 as u32 },	legacy: not examined
+crates/rutrix-formats/src/pdf.rs::read_stream_xref | Some(Obj::Array(a)) => a.iter().map(|o| if let Obj::Int(i) = o { *i as usize } else { 0 }).collect(),	legacy: not examined
+crates/rutrix-formats/src/pdf.rs::read_stream_xref | Some(Obj::Int(p)) if *p > 0 => Some(*p as usize),	legacy: not examined
+crates/rutrix-formats/src/pdf.rs::read_stream_xref | let count = pair.get(1).copied().unwrap_or(0).max(0) as u32;	legacy: not examined
+crates/rutrix-formats/src/pdf.rs::read_stream_xref | let start = pair.first().copied().unwrap_or(0).max(0) as u32;	legacy: not examined
+crates/rutrix-formats/src/pdf.rs::read_table | Some(Obj::Int(p)) if *p > 0 => Some(*p as usize),	legacy: not examined
+crates/rutrix-formats/src/pdf.rs::read_table | let at = *x as usize;	legacy: not examined
+crates/rutrix-formats/src/pdf.rs::rebuild | for index in 0..count.max(0) as u32 {	legacy: not examined
+crates/rutrix-formats/src/pdf.rs::revision_byte | Ok(revision as u8)	cannot: `pdf.rs:29` refuses a revision at or below zero and `pdf.rs:32` refuses one past `MAX_REVISION`, which `pdf.rs:22` holds at 255, the top of the byte
+crates/rutrix-formats/src/pdf.rs::row_of | Entry::At(off) => (number, off as u32, 0),	legacy: not examined
+crates/rutrix-formats/src/pdf.rs::unpredict | 3 => v.wrapping_add(((u16::from(left) + u16::from(up)) / 2) as u8),	legacy: not examined
+crates/rutrix-formats/src/pdf.rs::unpredict | let bpc = p.int("BitsPerComponent").unwrap_or(8).max(1) as usize;	legacy: not examined
+crates/rutrix-formats/src/pdf.rs::unpredict | let colors = p.int("Colors").unwrap_or(1).max(1) as usize;	legacy: not examined
+crates/rutrix-formats/src/pdf.rs::unpredict | let columns = p.int("Columns").unwrap_or(1).max(1) as usize;	legacy: not examined
+crates/rutrix-formats/src/pdf_cff.rs::offset_of | Some(v as usize)	legacy: not examined
+crates/rutrix-formats/src/pdf_cff.rs::simple_code_to_gid | by_code.insert(code as u8, name.clone());	legacy: not examined
+crates/rutrix-formats/src/pdf_crypt/aes.rs::inv_sbox | inv[v as usize] = i as u8;	legacy: not examined
+crates/rutrix-formats/src/pdf_crypt/rc4.rs::rc4 | *slot = i as u8;	legacy: not examined
+crates/rutrix-formats/src/pdf_image.rs::chunk | out.extend_from_slice(&(body.len() as u32).to_be_bytes());	legacy: not examined
+crates/rutrix-formats/src/pdf_image.rs::samples_to_png | let bytes = png(width as u32, height as u32, colour, palette.as_deref(), samples.get(..expected).unwrap_or(&samples), channels);	legacy: not examined
+crates/rutrix-formats/src/pdf_image.rs::samples_to_png | let expected = width as usize * height as usize * channels;	legacy: not examined
+crates/rutrix-formats/src/pdf_text.rs::cid_widths | widths.insert(code as u32, width);	legacy: not examined
+crates/rutrix-formats/src/pdf_text.rs::cid_widths | widths.insert(start as u32 + n as u32, v as f64);	legacy: not examined
+crates/rutrix-formats/src/pdf_text.rs::cid_widths | widths.insert(start as u32 + n as u32, v);	legacy: not examined
+crates/rutrix-formats/src/pdf_text.rs::decode | let byte = code as u8;	legacy: not examined
+crates/rutrix-formats/src/pdf_text.rs::extract_pages | let number = page.index as u32 + 1;	legacy: not examined
+crates/rutrix-formats/src/pdf_text.rs::font_from_dict | differences.insert(code as u8, name.clone());	legacy: not examined
+crates/rutrix-formats/src/pdf_text.rs::font_from_dict | simple_encoding(code as u8).chars().next().map_or(0, u32::from)	legacy: not examined
+crates/rutrix-formats/src/pdf_text.rs::font_from_dict | widths.insert(code as u32, w);	legacy: not examined
+crates/rutrix-formats/src/pdf_text.rs::increment | *last = last.saturating_add(n as u16);	legacy: not examined
+crates/rutrix-formats/src/pdf_text.rs::page_box | Obj::Real(r) => Some(*r as f32),	legacy: not examined
+crates/rutrix-formats/src/pdf_text.rs::page_rotate | let r = dict.int("Rotate").unwrap_or(0) as i32;	legacy: not examined
+crates/rutrix-formats/src/pdf_text.rs::pages | end_x: run.end as f32,	legacy: not examined
+crates/rutrix-formats/src/pdf_text.rs::pages | number: page.index as u32 + 1,	legacy: not examined
+crates/rutrix-formats/src/pdf_text.rs::pages | size: run.size as f32,	legacy: not examined
+crates/rutrix-formats/src/pdf_text.rs::pages | x: run.x as f32,	legacy: not examined
+crates/rutrix-formats/src/pdf_text.rs::pages | y: run.y as f32,	legacy: not examined
+crates/rutrix-formats/src/pdf_text.rs::paint | crate::pdf_runs::push_rule(&mut self.rules, (a.0 as f32, a.1 as f32), (b.0 as f32, b.1 as f32), width); x2	legacy: not examined
+crates/rutrix-formats/src/pdf_text.rs::paint | crate::pdf_runs::push_rule(&mut self.rules, (mid as f32, y0 as f32), (mid as f32, y1 as f32), bw.max(0.3) as f32);	legacy: not examined
+crates/rutrix-formats/src/pdf_text.rs::paint | crate::pdf_runs::push_rule(&mut self.rules, (p.0 as f32, p.1 as f32), (q.0 as f32, q.1 as f32), width);	legacy: not examined
+crates/rutrix-formats/src/pdf_text.rs::paint | crate::pdf_runs::push_rule(&mut self.rules, (x0 as f32, mid as f32), (x1 as f32, mid as f32), bh.max(0.3) as f32);	legacy: not examined
+crates/rutrix-formats/src/pdf_text.rs::paint | let width = (self.gs.line_width * self.ctm_scale()).max(0.2) as f32;	legacy: not examined
+crates/rutrix-formats/src/pdf_text.rs::parse_cid_ranges | let mut cid = *first as u32;	legacy: not examined
+crates/rutrix-formats/src/pdf_text.rs::parse_cid_ranges | map.insert((code.len(), be(code)), *cid as u32);	legacy: not examined
+crates/rutrix-formats/src/pdf_text.rs::parse_cmap | cmap.map.insert((len, code), increment(&base, n as u32));	legacy: not examined
+crates/rutrix-formats/src/pdf_text.rs::parse_cmap | let code = lo_code.saturating_add(n as u32);	legacy: not examined
+crates/rutrix-formats/src/pdf_text.rs::run_content | self.gs.render = *v as i32;	legacy: not examined
+crates/rutrix-formats/src/pdf_text.rs::simple_widths | let first = dict.int("FirstChar").unwrap_or(0).max(0) as u32;	legacy: not examined
+crates/rutrix-formats/src/pdf_text.rs::simple_widths | widths.insert(first + i as u32, n as f64);	legacy: not examined
+crates/rutrix-formats/src/pdf_text.rs::simple_widths | widths.insert(first + i as u32, v);	legacy: not examined
+crates/rutrix-formats/src/pdf_text.rs::split_blocks | let mut ys: Vec<i64> = v.iter().map(|c| (c.y / (med * 0.5)).round() as i64).collect();	legacy: not examined
+crates/rutrix-formats/src/pdf_text.rs::type1_builtin_encoding | out.push((code as u8, name.to_string()));	legacy: not examined
+crates/rutrix-formats/src/pe.rs::read_exports | .file_offset(names_rva.saturating_add(i as u32 * 4))	legacy: not examined
+crates/rutrix-formats/src/pe.rs::read_exports | .file_offset(ordinals_rva.saturating_add(i as u32 * 2))	legacy: not examined
+crates/rutrix-formats/src/pe.rs::read_imports | .file_offset(rva.saturating_add(i as u32 * 20))	legacy: not examined
+crates/rutrix-formats/src/pe.rs::read_imports | .file_offset(value as u32)	legacy: not examined
+crates/rutrix-formats/src/pe.rs::read_imports | let at = match pe.file_offset(thunk_rva.saturating_add(n as u32 * step)) {	legacy: not examined
+crates/rutrix-formats/src/rtf.rs::build_cp1252 | t[i] = i as u8 as char; x2	cannot: `rtf.rs:760` loops `i` while it is at or below `MAX_CODEPAGE_INDEX`, which `rtf.rs:749` holds at 255, so the index is a byte
+crates/rutrix-formats/src/rtf.rs::text_byte | if self.pic_hex.len() < MAX_BIN as usize {	legacy: not examined
+crates/rutrix-formats/src/rtf.rs::word | "outlinelevel" => self.st.heading = Some((n.clamp(0, 5) + 1) as u8),	legacy: not examined
+crates/rutrix-formats/src/rtf.rs::word | "s" if p.is_some() => self.style = Some(n as u32),	legacy: not examined
+crates/rutrix-formats/src/threemf.rs::flatten | out.triangles.push([(base + a) as u32, (base + b) as u32, (base + c) as u32]);	legacy: not examined
+crates/rutrix-formats/src/threemf.rs::read | components.push((t as u32, transform(comp.attr("transform"), "component transform")?));	legacy: not examined
+crates/rutrix-formats/src/threemf.rs::read | items.push((id as u32, transform(item.attr("transform"), "item transform")?, part_number));	legacy: not examined
+crates/rutrix-formats/src/threemf.rs::read | objects.push(Obj { id: id as u32, name, verts, tris, components });	legacy: not examined
+crates/rutrix-formats/src/threemf.rs::read_mesh | Ok(v as u32)	legacy: not examined
+crates/rutrix-formats/src/threemf.rs::vertex_index | let at = local.len() as u32;	legacy: not examined
+crates/rutrix-formats/src/xlsx.rs::address | letters.insert(0, (b'A' + r as u8) as char);	legacy: not examined
+crates/rutrix-formats/src/xlsx.rs::civil_from_days | let d = (doy - (153 * mp + 2) / 5 + 1) as u32;	legacy: not examined
+crates/rutrix-formats/src/xlsx.rs::civil_from_days | let m = if mp < 10 { mp + 3 } else { mp - 9 } as u32;	legacy: not examined
+crates/rutrix-formats/src/xlsx.rs::date_text | let mut days = serial.floor() as i64;	legacy: not examined
+crates/rutrix-formats/src/xlsx.rs::date_text | let mut secs = ((serial - serial.floor()) * 86_400.0).round() as i64;	legacy: not examined
+crates/rutrix-formats/src/xlsx.rs::sheet_merges | first_col: c1 as u32,	legacy: not examined
+crates/rutrix-formats/src/xlsx.rs::sheet_merges | first_row: r1 as u32,	legacy: not examined
+crates/rutrix-formats/src/xlsx.rs::sheet_merges | last_col: c2 as u32,	legacy: not examined
+crates/rutrix-formats/src/xlsx.rs::sheet_merges | last_row: r2 as u32,	legacy: not examined
+crates/rutrix-formats/src/zip.rs::replace_part | out.extend_from_slice(&(comment.len() as u16).to_le_bytes());	legacy: not examined
+crates/rutrix-formats/src/zip.rs::replace_part | out.extend_from_slice(&(extra.len() as u16).to_le_bytes());	legacy: not examined
+crates/rutrix-formats/src/zip.rs::replace_part | out.extend_from_slice(&(name.len() as u16).to_le_bytes());	legacy: not examined
+crates/rutrix-formats/src/zip.rs::replace_part | out.extend_from_slice(&(placed.len() as u16).to_le_bytes()); x2	legacy: not examined
+crates/rutrix-formats/src/zip_write.rs::add_entry | e.extend_from_slice(&((pad - 4) as u16).to_le_bytes());	legacy: not examined
+crates/rutrix-formats/src/zip_write.rs::add_entry | self.central.extend_from_slice(&(bytes.len() as u32).to_le_bytes());	limit: MAX_BYTES (u32::MAX): add_entry refuses a member past it before it writes the header
+crates/rutrix-formats/src/zip_write.rs::add_entry | self.central.extend_from_slice(&(data.len() as u32).to_le_bytes());	limit: MAX_BYTES (u32::MAX): add_entry refuses a member past it before it writes the header
+crates/rutrix-formats/src/zip_write.rs::add_entry | self.central.extend_from_slice(&(offset as u32).to_le_bytes());	limit: MAX_BYTES (u32::MAX): add_entry refuses an offset past it before it writes the header
+crates/rutrix-formats/src/zip_write.rs::add_entry | self.out.extend_from_slice(&(bytes.len() as u32).to_le_bytes());	limit: MAX_BYTES (u32::MAX): add_entry refuses a member past it before it writes the header
+crates/rutrix-formats/src/zip_write.rs::add_entry | self.out.extend_from_slice(&(data.len() as u32).to_le_bytes());	limit: MAX_BYTES (u32::MAX): add_entry refuses a member past it before it writes the header
+crates/rutrix-formats/src/zip_write.rs::finish_with | self.out.extend_from_slice(&(dir_len as u32).to_le_bytes());	limit: MAX_BYTES (u32::MAX): finish_with refuses a directory past it before it writes the record
+crates/rutrix-formats/src/zip_write.rs::finish_with | self.out.extend_from_slice(&(dir_offset as u32).to_le_bytes());	limit: MAX_BYTES (u32::MAX): finish_with refuses a directory past it before it writes the record
+crates/rutrix-formats/src/zip_write.rs::finish_with | self.out.extend_from_slice(&(self.count as u16).to_le_bytes()); x2	legacy: not examined
 crates/sigha-fuzz/src/mutate.rs::below | if n == 0 { 0 } else { (self.next() % n as u64) as usize }	legacy: not examined
 crates/sigha-fuzz/src/mutate.rs::input | _ => rng.next() as u32,	legacy: not examined
 crates/sigha-fuzz/src/mutate.rs::input | b[p] = b[p].wrapping_add(1 + rng.below(4) as u8);	legacy: not examined
 crates/sigha-fuzz/src/target.rs::inflate_seeds | (lcg >> 33) as u8	legacy: not examined
 crates/sigha-ipc/src/json.rs::write_number | out.push_str(&(n as i64).to_string());	not-a-cast-risk: constant or widening
-crates/sigha-json/src/lib.rs::usize | Value::Num(n) if *n >= 0.0 && n.fract() == 0.0 && *n < 9e15 => Some(*n as usize),	legacy: not examined
-crates/sigha-model/src/lib.rs::shown_number | let magnitude = v.abs().log10().floor() as i32;	legacy: not examined
+crates/rutrix-json/src/lib.rs::usize | Value::Num(n) if *n >= 0.0 && n.fract() == 0.0 && *n < 9e15 => Some(*n as usize),	legacy: not examined
+crates/rutrix-model/src/lib.rs::shown_number | let magnitude = v.abs().log10().floor() as i32;	legacy: not examined
 crates/sigha-net/src/crypto/bignum.rs::add | put(&mut out, i, s as u64);	legacy: not examined
 crates/sigha-net/src/crypto/bignum.rs::mont_mul | put(&mut t, j, sum as u64); x2	legacy: not examined
 crates/sigha-net/src/crypto/bignum.rs::mont_mul | put(&mut t, n, sum as u64); x2	legacy: not examined
@@ -915,40 +915,40 @@ crates/sigha-raster/src/raster/mod.rs::multiply | let v = (cur as u32 * m as u32
 crates/sigha-raster/src/raster/mod.rs::row_span | let mut k = ((x_c - 0.5).ceil() as i32).min(hi);	legacy: not examined
 crates/sigha-raster/src/raster/mod.rs::row_span | let mut k = ((x_c - 0.5).floor() as i32).max(lo);	legacy: not examined
 crates/sigha-raster/src/raster/mod.rs::to_u8 | (v.clamp(0.0, 1.0) * 255.0 + 0.5) as u8	legacy: not examined
-crates/sigha-scene/src/mesh/gltf.rs::build | (pos.len() - 1) as u32	legacy: not examined
-crates/sigha-scene/src/mesh/gltf.rs::build | [v[0] as f32, v[1] as f32, v[2] as f32]	legacy: not examined
-crates/sigha-scene/src/mesh/gltf.rs::build | pos.push([p[0] as f32, p[1] as f32, p[2] as f32]);	legacy: not examined
-crates/sigha-scene/src/mesh/gltf.rs::read_accessor | let ct = idx_of(acc.get("componentType"), loc)? as u32;	legacy: not examined
-crates/sigha-scene/src/mesh/gltf.rs::read_with | Some(v) => read_accessor(&doc, idx_of(Some(v), "indices")?, "SCALAR", &[5121, 5123, 5125], &format!("{} indices", loc))?.0.into_iter().map(|x| x as usize).collect(),	legacy: not examined
-crates/sigha-scene/src/mesh/gltf.rs::read_with | let base = mesh.positions.len() as u32;	pending: MAX_INSTANCED_VERTICES - no lemma yet
-crates/sigha-scene/src/mesh/gltf.rs::read_with | mesh.triangles.push([base + tri[0] as u32, base + tri[1] as u32, base + tri[2] as u32]);	legacy: not examined
-crates/sigha-scene/src/mesh/obj.rs::read | vs.push(v as u32);	legacy: not examined
-crates/sigha-scene/src/mesh/obj.rs::resolve | Ok(r as usize)	legacy: not examined
-crates/sigha-scene/src/mesh/obj.rs::resolve | if r < 0 || r as usize >= count {	legacy: not examined
-crates/sigha-scene/src/mesh/ply.rs::index | Ok(v as usize)	legacy: not examined
-crates/sigha-scene/src/mesh/ply.rs::read | mesh.triangles.push([v0 as u32, prev as u32, cur as u32]);	legacy: not examined
-crates/sigha-scene/src/mesh/ply.rs::write_binary | out.extend_from_slice(&((t * 3 + k) as i32).to_le_bytes());	legacy: not examined
-crates/sigha-scene/src/mesh/ply.rs::write_binary | out.extend_from_slice(&(v as f32).to_le_bytes());	legacy: not examined
-crates/sigha-scene/src/mesh/stl.rs::read | return read_binary(bytes, count as usize);	legacy: not examined
-crates/sigha-scene/src/mesh/stl.rs::vertex | (positions.len() - 1) as u32	legacy: not examined
-crates/sigha-scene/src/mesh/stl.rs::write_binary | out.extend_from_slice(&(*x as f32).to_le_bytes());	legacy: not examined
-crates/sigha-scene/src/mesh/stl.rs::write_binary | out.extend_from_slice(&(mesh.triangles.len() as u32).to_le_bytes());	legacy: not examined
-crates/sigha-scene/src/mesh/stl.rs::write_binary | out.extend_from_slice(&(x as f32).to_le_bytes());	legacy: not examined
-crates/sigha-scene/src/scene/mod.rs::channel | (c + 0.5).floor() as u8	legacy: not examined
-crates/sigha-scene/src/scene/raster3d.rs::triangle | frame.paint(x as u32, y as u32, color)	legacy: not examined
-crates/sigha-scene/src/scene/raster3d.rs::triangle | frame.plot(x as u32, y as u32, z, color)	legacy: not examined
-crates/sigha-scene/src/scene/raster3d.rs::triangle | let x_hi = p0.x.max(p1.x).max(p2.x).ceil().min(frame.width() as f64) as i64;	legacy: not examined
-crates/sigha-scene/src/scene/raster3d.rs::triangle | let x_lo = p0.x.min(p1.x).min(p2.x).floor().max(0.0) as i64;	legacy: not examined
-crates/sigha-scene/src/scene/raster3d.rs::triangle | let y_hi = p0.y.max(p1.y).max(p2.y).ceil().min(frame.height() as f64) as i64;	legacy: not examined
-crates/sigha-scene/src/scene/raster3d.rs::triangle | let y_lo = p0.y.min(p1.y).min(p2.y).floor().max(0.0) as i64;	legacy: not examined
-crates/sigha-scene/src/scene/texture.rs::modulate | *slot = ((b as u32 * t as u32 + 127) / 255) as u8;	legacy: not examined
-crates/sigha-scene/src/scene/texture.rs::sample_bilinear | *slot = (a * (1.0 - ty) + b * ty).round().clamp(0.0, 255.0) as u8;	legacy: not examined
-crates/sigha-scene/src/scene/texture.rs::sample_bilinear | let x0 = x0 as i64;	legacy: not examined
-crates/sigha-scene/src/scene/texture.rs::sample_bilinear | let xi = x.rem_euclid(self.width as i64) as usize;	legacy: not examined
-crates/sigha-scene/src/scene/texture.rs::sample_bilinear | let y0 = y0 as i64;	legacy: not examined
-crates/sigha-scene/src/scene/texture.rs::sample_bilinear | let yi = y.rem_euclid(self.height as i64) as usize;	legacy: not examined
-crates/sigha-scene/src/scene/texture.rs::sample_nearest | let x = (self.wrapped(uv[0]) * self.width as f64).floor() as usize;	legacy: not examined
-crates/sigha-scene/src/scene/texture.rs::sample_nearest | let y = (self.wrapped(uv[1]) * self.height as f64).floor() as usize;	legacy: not examined
+crates/rutrix-scene/src/mesh/gltf.rs::build | (pos.len() - 1) as u32	legacy: not examined
+crates/rutrix-scene/src/mesh/gltf.rs::build | [v[0] as f32, v[1] as f32, v[2] as f32]	legacy: not examined
+crates/rutrix-scene/src/mesh/gltf.rs::build | pos.push([p[0] as f32, p[1] as f32, p[2] as f32]);	legacy: not examined
+crates/rutrix-scene/src/mesh/gltf.rs::read_accessor | let ct = idx_of(acc.get("componentType"), loc)? as u32;	legacy: not examined
+crates/rutrix-scene/src/mesh/gltf.rs::read_with | Some(v) => read_accessor(&doc, idx_of(Some(v), "indices")?, "SCALAR", &[5121, 5123, 5125], &format!("{} indices", loc))?.0.into_iter().map(|x| x as usize).collect(),	legacy: not examined
+crates/rutrix-scene/src/mesh/gltf.rs::read_with | let base = mesh.positions.len() as u32;	pending: MAX_INSTANCED_VERTICES - no lemma yet
+crates/rutrix-scene/src/mesh/gltf.rs::read_with | mesh.triangles.push([base + tri[0] as u32, base + tri[1] as u32, base + tri[2] as u32]);	legacy: not examined
+crates/rutrix-scene/src/mesh/obj.rs::read | vs.push(v as u32);	legacy: not examined
+crates/rutrix-scene/src/mesh/obj.rs::resolve | Ok(r as usize)	legacy: not examined
+crates/rutrix-scene/src/mesh/obj.rs::resolve | if r < 0 || r as usize >= count {	legacy: not examined
+crates/rutrix-scene/src/mesh/ply.rs::index | Ok(v as usize)	legacy: not examined
+crates/rutrix-scene/src/mesh/ply.rs::read | mesh.triangles.push([v0 as u32, prev as u32, cur as u32]);	legacy: not examined
+crates/rutrix-scene/src/mesh/ply.rs::write_binary | out.extend_from_slice(&((t * 3 + k) as i32).to_le_bytes());	legacy: not examined
+crates/rutrix-scene/src/mesh/ply.rs::write_binary | out.extend_from_slice(&(v as f32).to_le_bytes());	legacy: not examined
+crates/rutrix-scene/src/mesh/stl.rs::read | return read_binary(bytes, count as usize);	legacy: not examined
+crates/rutrix-scene/src/mesh/stl.rs::vertex | (positions.len() - 1) as u32	legacy: not examined
+crates/rutrix-scene/src/mesh/stl.rs::write_binary | out.extend_from_slice(&(*x as f32).to_le_bytes());	legacy: not examined
+crates/rutrix-scene/src/mesh/stl.rs::write_binary | out.extend_from_slice(&(mesh.triangles.len() as u32).to_le_bytes());	legacy: not examined
+crates/rutrix-scene/src/mesh/stl.rs::write_binary | out.extend_from_slice(&(x as f32).to_le_bytes());	legacy: not examined
+crates/rutrix-scene/src/scene/mod.rs::channel | (c + 0.5).floor() as u8	legacy: not examined
+crates/rutrix-scene/src/scene/raster3d.rs::triangle | frame.paint(x as u32, y as u32, color)	legacy: not examined
+crates/rutrix-scene/src/scene/raster3d.rs::triangle | frame.plot(x as u32, y as u32, z, color)	legacy: not examined
+crates/rutrix-scene/src/scene/raster3d.rs::triangle | let x_hi = p0.x.max(p1.x).max(p2.x).ceil().min(frame.width() as f64) as i64;	legacy: not examined
+crates/rutrix-scene/src/scene/raster3d.rs::triangle | let x_lo = p0.x.min(p1.x).min(p2.x).floor().max(0.0) as i64;	legacy: not examined
+crates/rutrix-scene/src/scene/raster3d.rs::triangle | let y_hi = p0.y.max(p1.y).max(p2.y).ceil().min(frame.height() as f64) as i64;	legacy: not examined
+crates/rutrix-scene/src/scene/raster3d.rs::triangle | let y_lo = p0.y.min(p1.y).min(p2.y).floor().max(0.0) as i64;	legacy: not examined
+crates/rutrix-scene/src/scene/texture.rs::modulate | *slot = ((b as u32 * t as u32 + 127) / 255) as u8;	legacy: not examined
+crates/rutrix-scene/src/scene/texture.rs::sample_bilinear | *slot = (a * (1.0 - ty) + b * ty).round().clamp(0.0, 255.0) as u8;	legacy: not examined
+crates/rutrix-scene/src/scene/texture.rs::sample_bilinear | let x0 = x0 as i64;	legacy: not examined
+crates/rutrix-scene/src/scene/texture.rs::sample_bilinear | let xi = x.rem_euclid(self.width as i64) as usize;	legacy: not examined
+crates/rutrix-scene/src/scene/texture.rs::sample_bilinear | let y0 = y0 as i64;	legacy: not examined
+crates/rutrix-scene/src/scene/texture.rs::sample_bilinear | let yi = y.rem_euclid(self.height as i64) as usize;	legacy: not examined
+crates/rutrix-scene/src/scene/texture.rs::sample_nearest | let x = (self.wrapped(uv[0]) * self.width as f64).floor() as usize;	legacy: not examined
+crates/rutrix-scene/src/scene/texture.rs::sample_nearest | let y = (self.wrapped(uv[1]) * self.height as f64).floor() as usize;	legacy: not examined
 crates/sigha-squashfs/src/lib.rs::file_bytes | at += u64::from(on_disk as u32);	legacy: not examined
 crates/sigha-squashfs/src/write.rs::append | let offset = self.current.len() as u16;	legacy: not examined
 crates/sigha-squashfs/src/write.rs::emit_dir | inode.extend_from_slice(&(listing.len() as u16).to_le_bytes());	legacy: not examined
@@ -965,15 +965,15 @@ crates/sigha-squashfs/src/write.rs::emit_file | sizes.push(packed.len() as u32);
 crates/sigha-squashfs/src/write.rs::flush | self.done.extend_from_slice(&(0x8000u16 | body.len() as u16).to_le_bytes());	pending: METADATA_SIZE (the flush loop in append) - no lemma yet
 crates/sigha-squashfs/src/write.rs::flush | self.done.extend_from_slice(&(packed.len() as u16).to_le_bytes());	legacy: not examined
 crates/sigha-squashfs/src/write.rs::superblock | put16(&mut out, 22, block_size.trailing_zeros() as u16);	legacy: not examined
-crates/sigha-text/src/cff.rs::offset_of | Some(v as usize)	legacy: not examined
-crates/sigha-text/src/cff.rs::parse | None | Some(0) => (0..glyphs as u32).collect(),	legacy: not examined
-crates/sigha-text/src/cff.rs::private_at | let (size, off) = (size as usize, off as usize);	legacy: not examined
-crates/sigha-text/src/cff.rs::units_per_em_of | upem as f32	legacy: not examined
-crates/sigha-text/src/charstring.rs::call | Some(v as u8)	legacy: not examined
-crates/sigha-text/src/charstring.rs::call | let idx = n as i64 + bias(subrs.len());	legacy: not examined
-crates/sigha-text/src/font.rs::glyph_bbox | let t = |v: f32| (v.is_finite() && v >= f32::from(i16::MIN) && v <= f32::from(i16::MAX)).then_some(v as i16);	legacy: not examined
-crates/sigha-text/src/font.rs::map_format12 | return Some(gid as u16);	not-a-cast-risk: constant or widening
-crates/sigha-text/src/font.rs::map_format4 | let cp = cp as u16;	limit: 0xffff
+crates/rutrix-text/src/cff.rs::offset_of | Some(v as usize)	legacy: not examined
+crates/rutrix-text/src/cff.rs::parse | None | Some(0) => (0..glyphs as u32).collect(),	legacy: not examined
+crates/rutrix-text/src/cff.rs::private_at | let (size, off) = (size as usize, off as usize);	legacy: not examined
+crates/rutrix-text/src/cff.rs::units_per_em_of | upem as f32	legacy: not examined
+crates/rutrix-text/src/charstring.rs::call | Some(v as u8)	legacy: not examined
+crates/rutrix-text/src/charstring.rs::call | let idx = n as i64 + bias(subrs.len());	legacy: not examined
+crates/rutrix-text/src/font.rs::glyph_bbox | let t = |v: f32| (v.is_finite() && v >= f32::from(i16::MIN) && v <= f32::from(i16::MAX)).then_some(v as i16);	legacy: not examined
+crates/rutrix-text/src/font.rs::map_format12 | return Some(gid as u16);	not-a-cast-risk: constant or widening
+crates/rutrix-text/src/font.rs::map_format4 | let cp = cp as u16;	limit: 0xffff
 crates/sigha-xorsat/src/bin/xorsat.rs::cmd_selftest | let v = 1 + (rng.next() % nv as u64) as i32; x3	pending: a literal index printed or drawn as i32; a variable past 2^31 would come out negative and the DIMACS reader would read it as a negative literal
 crates/sigha-xorsat/src/bin/xorsat.rs::dump_model | buf.push_str(&format!("{}", if m[v] { v as i32 } else { -(v as i32) }));	pending: a literal index printed or drawn as i32; a variable past 2^31 would come out negative and the DIMACS reader would read it as a negative literal
 crates/sigha-xorsat/src/bin/xorsat.rs::run_and_report | let deadline = Some(t0 + Duration::from_millis((timeout * 1000.0) as u64));	pending: a timeout in seconds from the command line multiplied by 1000 and truncated; a negative or past-2^64 value is not refused
@@ -1434,7 +1434,7 @@ src/tiff_write.rs::encode | let y0 = i as u32 * rows_per_strip;	legacy: not exam
 src/tiff_write.rs::encode | offsets.push(data.len() as u32);	legacy: not examined
 src/tiff_write.rs::encode | tags.push((TAG_STRIP_COUNTS, TYPE_LONG, strip_count as u32, vec![0; strip_count]));	legacy: not examined
 src/tiff_write.rs::encode | tags.push((TAG_STRIP_OFFSETS, TYPE_LONG, strip_count as u32, vec![0; strip_count]));	legacy: not examined
-src/util.rs::human_size | sigha_guardmax::note(sigha_guardmax::UTIL_HUMAN_SIZE, v as u64);	not-a-cast-risk: constant or widening
+src/util.rs::human_size | rutrix_guardmax::note(rutrix_guardmax::UTIL_HUMAN_SIZE, v as u64);	not-a-cast-risk: constant or widening
 src/video.rs::carried_audio | (a.codec_delay_ns as f64 * rate as f64 / 1e9).round() as u32	legacy: not examined
 src/video.rs::carried_audio | channels: a.channels as u8, x2	legacy: not examined
 src/video.rs::carried_audio | codec_delay_ns: priming_ns(a.edit_start as u32, a.sample_rate),	legacy: not examined

@@ -176,7 +176,7 @@ impl Grammar {
     }
 }
 
-/// The axml element chunk, as `crates/sigha-formats/src/axml.rs` writes it: the chunk
+/// The axml element chunk, as `crates/rutrix-formats/src/axml.rs` writes it: the chunk
 /// header, the node header, then one 0x14-byte record per attribute.
 ///
 /// `size` is `0x10 + 0x14 + 0x14 * attribute_count`: the 0x10 and the 0x14 are the

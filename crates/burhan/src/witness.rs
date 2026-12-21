@@ -154,7 +154,7 @@ fn poly_of(t: &Term) -> Option<Poly> {
             (Term::Name(n), [a, b]) if n == "add" => Some(add(&poly_of(a)?, &poly_of(b)?)),
             (Term::Name(n), [a, b]) if n == "mul" => Some(mul(&poly_of(a)?, &poly_of(b)?)),
             _ => {
-                sigha_base::law!(catchall);
+                rutrix_base::law!(catchall);
                 None
             }
         },
@@ -173,12 +173,12 @@ fn equation_of(hypothesis: &Prop) -> Option<(Poly, Option<String>)> {
         Prop::Exists(name, body) => match body.as_ref() {
             Prop::Eq(left, right) => Some((sub(&poly_of(left)?, &poly_of(right)?), Some(name.clone()))),
             _ => {
-                sigha_base::law!(catchall);
+                rutrix_base::law!(catchall);
                 None
             }
         },
         _ => {
-            sigha_base::law!(catchall);
+            rutrix_base::law!(catchall);
             None
         }
     }

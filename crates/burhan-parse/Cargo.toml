@@ -14,4 +14,4 @@ publish = false
 
 [dev-dependencies]
 burhan = { path = "../burhan" }
-sigha-formats = { path = "../sigha-formats" }
+rutrix-formats = { path = "../rutrix-formats" }

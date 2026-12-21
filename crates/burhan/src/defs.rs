@@ -504,7 +504,7 @@ impl Defs {
         match e {
             // A declared constructor is not a definition, so there is nothing to
             // unfold: it expands to itself.
-            Term::Name(_) | Term::Var(_) | Term::Lit(_) => { sigha_base::law!(catchall); Ok(e.clone()) },
+            Term::Name(_) | Term::Var(_) | Term::Lit(_) => { rutrix_base::law!(catchall); Ok(e.clone()) },
             Term::Succ(a) => Ok(Term::Succ(Box::new(self.expand(a)?))),
             Term::Neg(a) => Ok(Term::Neg(Box::new(self.expand(a)?))),
             Term::Sub(a, b) => Ok(Term::Sub(Box::new(self.expand(a)?), Box::new(self.expand(b)?))),
@@ -649,7 +649,7 @@ fn is_name(s: &str) -> bool {
 fn free_outside(e: &Term, params: &[String]) -> Option<String> {
     match e {
         // A declared constructor is not a free variable.
-        Term::Name(_) => { sigha_base::law!(catchall); None },
+        Term::Name(_) => { rutrix_base::law!(catchall); None },
         Term::Var(v) => {
             if params.iter().any(|p| p == v) {
                 None
@@ -657,7 +657,7 @@ fn free_outside(e: &Term, params: &[String]) -> Option<String> {
                 Some(v.clone())
             }
         }
-        Term::Lit(_) => { sigha_base::law!(catchall); None },
+        Term::Lit(_) => { rutrix_base::law!(catchall); None },
         Term::Succ(a) => free_outside(a, params),
         Term::Neg(a) => free_outside(a, params),
         Term::Sub(a, b) => free_outside(a, params).or_else(|| free_outside(b, params)),

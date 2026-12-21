@@ -215,7 +215,7 @@ pub fn poly_of(term: &Term) -> Option<Poly> {
                 ("pow", 2) => match &args[1] {
                     Term::Lit(n) => pow_poly(&poly_of(&args[0])?, *n),
                     _ => {
-                        sigha_base::law!(catchall);
+                        rutrix_base::law!(catchall);
                         None
                     }
                 },
@@ -226,7 +226,7 @@ pub fn poly_of(term: &Term) -> Option<Poly> {
             }
         }
         _ => {
-            sigha_base::law!(catchall);
+            rutrix_base::law!(catchall);
             None
         }
     }

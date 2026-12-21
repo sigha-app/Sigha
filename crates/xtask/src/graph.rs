@@ -523,8 +523,8 @@ fn resolve_path(
         first => {
             let as_crate = first.replace('-', "_");
             // A path that starts with another crate's name is a dependency on a
-            // module inside that crate: `sigha_formats::pdf::Obj` is the `pdf`
-            // module of sigha-formats. Stopping at the crate threw away the
+            // module inside that crate: `rutrix_formats::pdf::Obj` is the `pdf`
+            // module of rutrix-formats. Stopping at the crate threw away the
             // edge that says which module is used, which is the whole question.
             if let Some(other) = crates.iter().find(|c| c.replace('-', "_") == as_crate) {
                 let Some(mods) = all.get(other) else { return Resolution::External };

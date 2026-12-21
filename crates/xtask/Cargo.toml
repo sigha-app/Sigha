@@ -10,7 +10,7 @@ rust-version = "1.100"
 publish = false
 
 [dependencies]
-sigha-hash = { path = "../sigha-hash" }
+rutrix-hash = { path = "../rutrix-hash" }
 burhan = { path = "../burhan" }
-sigha-formats = { path = "../sigha-formats" }
-sigha-base = { path = "../sigha-base" }
+rutrix-formats = { path = "../rutrix-formats" }
+rutrix-base = { path = "../rutrix-base" }

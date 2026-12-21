@@ -41,7 +41,7 @@ use std::time::{Duration, Instant};
 
 /// A file this step mutates, with the command whose tests are supposed to
 /// protect it. The command is written per file rather than assumed, because the
-/// witnesses are not in the same place in every crate: `sigha-formats` keeps its
+/// witnesses are not in the same place in every crate: `rutrix-formats` keeps its
 /// unit witnesses in the modules and its corpus test in `tests/`, and the corpus
 /// test alone is 17 s, so the lib tests are what runs here.
 struct Target {
@@ -52,20 +52,20 @@ struct Target {
 
 const TARGETS: &[Target] = &[
     Target {
-        file: "crates/sigha-formats/src/pdf.rs",
-        args: &["-p", "sigha-formats", "--lib"],
+        file: "crates/rutrix-formats/src/pdf.rs",
+        args: &["-p", "rutrix-formats", "--lib"],
     },
     Target {
-        file: "crates/sigha-formats/src/xlsx.rs",
-        args: &["-p", "sigha-formats", "--lib"],
+        file: "crates/rutrix-formats/src/xlsx.rs",
+        args: &["-p", "rutrix-formats", "--lib"],
     },
     Target {
-        file: "crates/sigha-scene/src/mesh/gltf.rs",
-        args: &["-p", "sigha-scene", "--lib"],
+        file: "crates/rutrix-scene/src/mesh/gltf.rs",
+        args: &["-p", "rutrix-scene", "--lib"],
     },
     Target {
-        file: "crates/sigha-compress/src/deflate/inflate.rs",
-        args: &["-p", "sigha-base", "--lib"],
+        file: "crates/rutrix-compress/src/deflate/inflate.rs",
+        args: &["-p", "rutrix-base", "--lib"],
     },
 ];
 
@@ -438,7 +438,7 @@ fn cut_declaration(line: &str, law: &str) -> Option<String> {
     let needle = format!("law!({law}");
     let at = line.find(&needle)?;
     // The path in front of the macro is part of the declaration:
-    // `sigha_base::law!(lzw);` is one statement, not a call on `law!`.
+    // `rutrix_base::law!(lzw);` is one statement, not a call on `law!`.
     let start = line[..at]
         .rfind(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || c == ':'))
         .map_or(0, |i| i + 1);

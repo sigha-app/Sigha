@@ -209,7 +209,7 @@ fn capture_with_program(program: &str) -> Result<String, i32> {
     // target directory, and a target directory shared between worktrees answers
     // for whichever tree last built it: measured on 11 December, the same tree
     // with the same shared CARGO_TARGET_DIR gave 1926 rows and 48 dead (a
-    // refusal), and after `touch crates/sigha-base/src/lib.rs` on the same tree it
+    // refusal), and after `touch crates/rutrix-base/src/lib.rs` on the same tree it
     // gave 1972 and zero dead. The number was another worktree's. So the target
     // directory is the one inside this repository and nothing else, and an
     // inherited value is named rather than obeyed.

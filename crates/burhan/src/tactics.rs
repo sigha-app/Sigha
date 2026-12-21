@@ -258,7 +258,7 @@ impl Hyp {
             // read it: an arm that answers `None` for a shape it did not name is the
             // one the `catchall` law is about.
             _ => {
-                sigha_base::law!(catchall);
+                rutrix_base::law!(catchall);
                 None
             }
         }
@@ -1100,7 +1100,7 @@ impl Tactic for NormClose {
                     let stated = current.hyps().iter().find_map(|h| match h {
                         Hyp::Assumed { prop, by } if prop.as_ref() == &at => Some(by.clone()),
                         _ => {
-                            sigha_base::law!(catchall);
+                            rutrix_base::law!(catchall);
                             None
                         }
                     });

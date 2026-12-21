@@ -1,11 +1,11 @@
-crates/sigha-base64/src/lib.rs	gap: no provenance recorded for this format's fixtures	off-path: no caller in the tree
-crates/sigha-base/src/pixels.rs	gap: no provenance recorded for this format's fixtures	off-path: no caller in the tree
-crates/sigha-formats/src/html.rs	gap: no provenance recorded for this format's fixtures	on-path: crates/sigha-formats/src/epub.rs:3
-crates/sigha-formats/src/opc.rs	gap: no provenance recorded for this format's fixtures	on-path: crates/sigha-formats/src/docx.rs:1
-crates/sigha-formats/src/pdf.rs	gap: no provenance recorded for this format's fixtures	on-path: crates/sigha-formats/src/pdf_cff.rs:5
-crates/sigha-formats/src/xml.rs	gap: no provenance recorded for this format's fixtures	on-path: crates/sigha-formats/src/docx.rs:2
-crates/sigha-formats/src/zip.rs	gap: no provenance recorded for this format's fixtures	on-path: crates/sigha-formats/src/compat.rs:1
-crates/sigha-text/src/cff.rs	gap: no provenance recorded for this format's fixtures	on-path: crates/sigha-formats/src/pdf_cff.rs:3
-crates/sigha-text/src/font.rs	gap: no provenance recorded for this format's fixtures	on-path: crates/sigha-formats/src/pdf_text.rs:7
-crates/sigha-text/src/font_cache.rs	gap: no provenance recorded for this format's fixtures	off-path: no caller in the tree
+crates/rutrix-base64/src/lib.rs	gap: no provenance recorded for this format's fixtures	off-path: no caller in the tree
+crates/rutrix-base/src/pixels.rs	gap: no provenance recorded for this format's fixtures	off-path: no caller in the tree
+crates/rutrix-formats/src/html.rs	gap: no provenance recorded for this format's fixtures	on-path: crates/rutrix-formats/src/epub.rs:3
+crates/rutrix-formats/src/opc.rs	gap: no provenance recorded for this format's fixtures	on-path: crates/rutrix-formats/src/docx.rs:1
+crates/rutrix-formats/src/pdf.rs	gap: no provenance recorded for this format's fixtures	on-path: crates/rutrix-formats/src/pdf_cff.rs:5
+crates/rutrix-formats/src/xml.rs	gap: no provenance recorded for this format's fixtures	on-path: crates/rutrix-formats/src/docx.rs:2
+crates/rutrix-formats/src/zip.rs	gap: no provenance recorded for this format's fixtures	on-path: crates/rutrix-formats/src/compat.rs:1
+crates/rutrix-text/src/cff.rs	gap: no provenance recorded for this format's fixtures	on-path: crates/rutrix-formats/src/pdf_cff.rs:3
+crates/rutrix-text/src/font.rs	gap: no provenance recorded for this format's fixtures	on-path: crates/rutrix-formats/src/pdf_text.rs:7
+crates/rutrix-text/src/font_cache.rs	gap: no provenance recorded for this format's fixtures	off-path: no caller in the tree
 rutrix/src/tok.rs	gap: no provenance recorded for this format's fixtures	on-path: rutrix/src/model.rs:24

@@ -25,11 +25,11 @@
 #     removed and refuses the file with the guard in place.
 #     so the buffer is allowed to reach MAX_STREAM + 4 bytes before the next
 #     the evidence that neither was measured: one of them is simply where the
-#   MAX_DEPTH = 64 (crates/sigha-formats/src/pdf.rs:12) has no comment and no
+#   MAX_DEPTH = 64 (crates/rutrix-formats/src/pdf.rs:12) has no comment and no
 #   chain is written out in the row.
-#   crates/sigha-formats/src/pdf.rs:1494  witness, and the code is wrong: the
-#   crates/sigha-formats/src/pdf.rs:1494  witness: the guard is reached at all.
-#   crates/sigha-formats/src/pdf.rs:953, :1113, :1297  witness (crash): a file
+#   crates/rutrix-formats/src/pdf.rs:1494  witness, and the code is wrong: the
+#   crates/rutrix-formats/src/pdf.rs:1494  witness: the guard is reached at all.
+#   crates/rutrix-formats/src/pdf.rs:953, :1113, :1297  witness (crash): a file
 #   kernel; until then it is not proven, and no report may call it proven.
 #   means it stays provable until the type-width bridge is registered in the
 #   src/pdf_raster.rs:2789  witness (crash): MAX_FORM_DEPTH = 16, and pdf_text
@@ -106,51 +106,51 @@
 crates/burhan-parse/generated/axml_element_reader.rs|checked|let declared = fixed.checked_add(records)?;	format: the size the chunk declares is the fixed part plus every record, which is the relation the format states, and the sum is checked because both halves come from the file
 crates/burhan-parse/generated/axml_element_reader.rs|checked|let end = HEADER.checked_add(usize::try_from(records).ok()?)?;	format: the end of the chunk is the header plus every record, and it is computed before the slice so a size the file carries cannot walk past it
 crates/burhan-parse/generated/axml_element_reader.rs|checked|let records = count.checked_mul(STRIDE)?;	format: the axml element chunk fixes one attribute record at 0x14 bytes, and the count is a number the file carries, so the product is checked rather than wrapped
-crates/sigha-formats/src/axml.rs|cmp|if chars > MAX_STRING || text.len() > MAX_STRING {	witness: `sigha_formats::axml::tests::the_longest_string_the_prefix_holds_is_written_and_one_more_is_refused` writes MAX_STRING and refuses one more
-crates/sigha-formats/src/axml.rs|cmp|if node.attrs.len() > MAX_ATTRIBUTES {	witness: `sigha_formats::axml::tests::the_most_attributes_the_count_field_holds_are_written_and_one_more_is_refused` writes MAX_ATTRIBUTES and refuses one more
-crates/sigha-formats/src/axml.rs|cmp|if out.len() > MAX_DOCUMENT {	untestable: a document past four gigabytes is not a test anybody can afford, so the guard is a review item
-crates/sigha-formats/src/compat.rs|cmp|if meta.len() > MAX_FILE {	witness: `crates/sigha-formats/tests/file_size_ceiling.rs::a_file_past_the_ceiling_is_refused_by_its_size` makes a sparse file one byte past `MAX_FILE` and reads the refusal, which comes from the metadata before a byte is read
-crates/sigha-formats/src/docx_model.rs|cmp|if !self.warnings.contains(&m) && self.warnings.len() < 100 {	not-a-limit: a cap on how many warnings are collected, not on what the document may contain
-crates/sigha-formats/src/docx_model.rs|cmp|if n >= MAX_STYLE_CHAIN {	witness-untested: a style chain is walked at most sixteen deep; no test yet: needs a document whose styles inherit seventeen deep, which is content and not a size - a sparse file says nothing here
-crates/sigha-formats/src/elf.rs|cmp|if zero.size > u64::from(u16::MAX) {	format: the extended section count in the section header is sixteen bits, so a count past it is not a count this header can state
-crates/sigha-formats/src/epub.rs|cmp|(n > 0 && n < 100_000).then(|| n * EMU_PER_PX)	witness-untested: an image dimension past a hundred thousand pixels is not converted; no test yet: the dimension comes out of a packaged EPUB, so the fixture is a document rather than a number
-crates/sigha-formats/src/pdf.rs|cmp|if revision > MAX_REVISION {	witness: `sigha_formats::pdf::tests::a_revision_the_byte_holds_is_taken_and_one_past_it_is_refused` takes 255 and refuses 256
-crates/sigha-compress/src/deflate/enc.rs|cmp|if (MIN_MATCH..MAX_MATCH).contains(&len) && i + 1 < input.len() {	not-a-limit: a deflate format constant (the match window), not a limit on input
-crates/sigha-compress/src/deflate/enc.rs|cmp|if best_len < MIN_MATCH { (0, 0) } else { (best_len, best_dist) }	not-a-limit: a deflate format constant (the match window), not a limit on input
-crates/sigha-compress/src/deflate/enc.rs|cmp|if i + MIN_MATCH > input.len() {	not-a-limit: a deflate format constant (the match window), not a limit on input
-crates/sigha-compress/src/deflate/inflate.rs|assert|assert!(n <= 32, );	test: crates/sigha-base/src/deflate/inflate.rs::limits_that_the_callers_cannot_break::a_peek_reads_at_most_thirty_two_bits
-crates/sigha-compress/src/deflate/zlib.rs|assert|assert!(freqs.len() <= MAX_SYMBOLS, );	test: crates/sigha-base/src/deflate/zlib.rs::limits_that_the_callers_cannot_break::a_symbol_past_the_alphabet_is_refused
-crates/sigha-compress/src/deflate/zlib.rs|assert|assert!(max_bits <= 15, );	test: crates/sigha-base/src/deflate/zlib.rs::limits_that_the_callers_cannot_break::a_code_length_past_fifteen_is_refused
-crates/sigha-base/src/pixels.rs|checked|* u64::from(h).saturating_mul(mid).checked_div(1 << 32).unwrap_or(0)	provable from an existing theorem: the divisor is the literal 1<<32, and zero_le/lit_le give 0 < 1<<32, so checked_div cannot see a zero divisor
-crates/sigha-base/src/pixels.rs|checked|let fits = u64::from(w).saturating_mul(mid).checked_div(1 << 32).unwrap_or(0)	provable from an existing theorem: same literal divisor as the row above
-crates/sigha-base/src/pixels.rs|checked|u64::from(w).checked_mul(u64::from(h))?.checked_mul(4)	provable: axiom: a u32 (or u16/u8) field widened into u64/usize, plus a value of the same width, cannot leave a 64-bit integer; the guard is dead on 64-bit
-crates/sigha-base/src/pixels.rs|checked|u64::from(w).checked_mul(u64::from(h))?.checked_mul(per_pixel)	certificate hypothesis, not an axiom: render_rgb_bytes(per_pixel, budget) takes per_pixel with the hypothesis per_pixel <= 4, discharged at each call site by lit_le because the literals are 3 and 4
-crates/sigha-formats/src/pdf.rs|checked|.and_then(|a| a.checked_add(84))	witness: the padding path for a short final group. Input is the same four digits at the end of the stream, "uuuu" then end of data: acc 52_200_624, padded once to 4_437_053_124, past u32::MAX. What the user sees: same as the row above, the damaged-stream warning on the text path and a page drawn without this stream on the render path
-crates/sigha-formats/src/pdf.rs|checked|.and_then(|a| a.checked_add(u32::from(c - b )))	witness: the digit add of the same expression chain, reached by every digit. Input is again "uuuuu"; the add is where a value that fits the multiply can still land past u32::MAX, e.g. acc 4_294_967_294 with digit 1. What the user sees: same damaged-stream warning on the text path, not in the per-page note on the render path
-crates/sigha-formats/src/pdf.rs|checked|.checked_mul(85)	witness: input is a five-digit group near the top of the alphabet, "uuuuu" in a content stream. The multiply fires on the fifth digit: acc after "uuuu" is 52_200_624, times 85 is 4_437_053_040, past u32::MAX = 4_294_967_295. What the user sees: the decode returns an error, the page reader catches it and counts a lost stream, and text extraction reports "one content stream is damaged and could not be decoded, so the text on that page is lost". The render path never reads streams_lost, so it draws the streams that decoded and this drop is not among the facts its per-page note can say
-crates/sigha-formats/src/pdf.rs|cmp|if data.len() > MAX_STREAM {	witness: a comparison on parsed values; the witness must name the input that crosses it and one that does not
-crates/sigha-formats/src/pdf.rs|cmp|if depth > MAX_DEPTH {	witness: a comparison on parsed values; the witness must name the input that crosses it and one that does not
-crates/sigha-formats/src/pdf.rs|cmp|if found.len() > MAX_OBJECTS {	witness: a comparison on parsed values; the witness must name the input that crosses it and one that does not
-crates/sigha-formats/src/pdf.rs|cmp|if items.len() >= 1_000_000 {	witness: the check runs before the push, so an array of exactly the limit still parses and 1_000_000 items is the first refusal - the comparison was `>` when this row was written, and the comment at pdf.rs:1360 says why it is `>=`; the witness must name the input that crosses it and one that does not
-crates/sigha-formats/src/pdf.rs|cmp|if out.len() > MAX_STREAM {	witness: a comparison on parsed values; the witness must name the input that crosses it and one that does not
-crates/sigha-formats/src/pdf.rs|cmp|if revisions > MAX_REVISIONS {	witness: a comparison on parsed values; the witness must name the input that crosses it and one that does not
-crates/sigha-formats/src/pdf.rs|cmp|let default_method = if version >= 5 { Method::Aes256 } else { Method::Rc4 };	not-a-limit: a number the format or the layout fixes, not a limit on what the tool accepts
-crates/sigha-formats/src/rtf.rs|cmp|if bytes.len() > MAX_INPUT {	witness: `crates/sigha-formats/tests/rtf_input_ceiling.rs::an_input_past_the_ceiling_is_refused_before_it_is_parsed` hands the reader thirty-two mebibytes and one byte and reads the refusal, which names what it counted
-crates/sigha-formats/src/rtf.rs|cmp|while i <= MAX_CODEPAGE_INDEX {	format: a codepage table has 256 entries and the index into it is narrowed to a byte, which holds every one of them; 255 is the last index the table has, and the format fixes it
-crates/sigha-formats/src/sniff.rs|checked|Some(u16::from_be_bytes(b.get(at..at.checked_add(2)?)?.try_into().ok()?))	not-a-limit: the addition is guarded so a two-byte read cannot run past the buffer; no value is refused for being large
-crates/sigha-formats/src/xlsx.rs|checked|col = col.checked_mul(26)?.checked_add(digit)?;	format: an A1 column name is letters of a twenty-six letter alphabet, and the guard is the overflow of that arithmetic rather than a ceiling on a number
-crates/sigha-formats/src/zip.rs|checked|b.get(at..at.checked_add(n)?)	not-a-limit: the addition is guarded so the slice cannot run past the buffer; nothing is refused for being large
-crates/sigha-formats/src/zip_write.rs|cmp|if alignment == 0 || !alignment.is_power_of_two() || alignment > 65_536 {	witness: `crates/sigha-formats/tests/zip_alignment.rs::the_largest_alignment_is_taken_and_one_step_past_it_is_refused` writes an entry at 65536 and reads the refusal of 0, 3 and 131072
-crates/sigha-json/src/lib.rs|cmp|Value::Num(n) if *n >= 0.0 && n.fract() == 0.0 && *n < 9e15 => Some(*n as usize),	untestable: the value is an `f64` and the kernel has no `f32` or `f64`; there is no numeral to prove a range about, and the arm refuses the number that does not fit a `usize`
-crates/sigha-json/src/lib.rs|cmp|c if c < 0x20 => return self.err( ),	format: 0x20 comes from the JSON format, not from this tool; a control character in a string is escaped, and the number is no limit on what is accepted
-crates/sigha-json/src/lib.rs|cmp|if depth > 128 {	witness: `crates/sigha-json/tests/nesting.rs::a_hundred_and_twenty_nine_levels_are_read_and_one_more_is_refused` reads 129 levels and refuses the 130th
-crates/sigha-text/src/font.rs|checked|if off.checked_add(len).map(|e| e <= data.len()) != Some(true) {	witness: the operands come from the file; the witness must be an input that makes it return None
-crates/sigha-text/src/font.rs|checked|let i = if gid < n { gid } else { n.checked_sub(1)? };	chain: the guard is the `gid < n` test on the same line; n >= 1 follows from the branch being taken only when n > gid >= 0, which is a chain through the comparison
-crates/sigha-text/src/font.rs|checked|let t = self.data.get(o..o.checked_add(l)?)?;	witness: the operands come from the file; the witness must be an input that makes it return None
-crates/sigha-text/src/font.rs|checked|let table = self.data.get(*o..o.checked_add(*l)?)?;	witness: the operands come from the file; the witness must be an input that makes it return None
-crates/sigha-text/src/font.rs|cmp|if depth >= MAX_COMPONENT_DEPTH {	witness: a comparison on parsed values; the witness must name the input that crosses it and one that does not
-crates/sigha-text/src/font.rs|cmp|let cp = if self.symbolic && cp >= 0xf000 { cp & 0xff } else { cp };	not-a-limit: a number the format or the layout fixes, not a limit on what the tool accepts
-crates/sigha-text/src/font.rs|cmp|let t = |v: f32| (v.is_finite() && v >= f32::from(i16::MIN) && v <= f32::from(i16::MAX)).then_some(v as i16);	witness: a comparison on parsed values; the witness must name the input that crosses it and one that does not
+crates/rutrix-formats/src/axml.rs|cmp|if chars > MAX_STRING || text.len() > MAX_STRING {	witness: `rutrix_formats::axml::tests::the_longest_string_the_prefix_holds_is_written_and_one_more_is_refused` writes MAX_STRING and refuses one more
+crates/rutrix-formats/src/axml.rs|cmp|if node.attrs.len() > MAX_ATTRIBUTES {	witness: `rutrix_formats::axml::tests::the_most_attributes_the_count_field_holds_are_written_and_one_more_is_refused` writes MAX_ATTRIBUTES and refuses one more
+crates/rutrix-formats/src/axml.rs|cmp|if out.len() > MAX_DOCUMENT {	untestable: a document past four gigabytes is not a test anybody can afford, so the guard is a review item
+crates/rutrix-formats/src/compat.rs|cmp|if meta.len() > MAX_FILE {	witness: `crates/rutrix-formats/tests/file_size_ceiling.rs::a_file_past_the_ceiling_is_refused_by_its_size` makes a sparse file one byte past `MAX_FILE` and reads the refusal, which comes from the metadata before a byte is read
+crates/rutrix-formats/src/docx_model.rs|cmp|if !self.warnings.contains(&m) && self.warnings.len() < 100 {	not-a-limit: a cap on how many warnings are collected, not on what the document may contain
+crates/rutrix-formats/src/docx_model.rs|cmp|if n >= MAX_STYLE_CHAIN {	witness-untested: a style chain is walked at most sixteen deep; no test yet: needs a document whose styles inherit seventeen deep, which is content and not a size - a sparse file says nothing here
+crates/rutrix-formats/src/elf.rs|cmp|if zero.size > u64::from(u16::MAX) {	format: the extended section count in the section header is sixteen bits, so a count past it is not a count this header can state
+crates/rutrix-formats/src/epub.rs|cmp|(n > 0 && n < 100_000).then(|| n * EMU_PER_PX)	witness-untested: an image dimension past a hundred thousand pixels is not converted; no test yet: the dimension comes out of a packaged EPUB, so the fixture is a document rather than a number
+crates/rutrix-formats/src/pdf.rs|cmp|if revision > MAX_REVISION {	witness: `rutrix_formats::pdf::tests::a_revision_the_byte_holds_is_taken_and_one_past_it_is_refused` takes 255 and refuses 256
+crates/rutrix-compress/src/deflate/enc.rs|cmp|if (MIN_MATCH..MAX_MATCH).contains(&len) && i + 1 < input.len() {	not-a-limit: a deflate format constant (the match window), not a limit on input
+crates/rutrix-compress/src/deflate/enc.rs|cmp|if best_len < MIN_MATCH { (0, 0) } else { (best_len, best_dist) }	not-a-limit: a deflate format constant (the match window), not a limit on input
+crates/rutrix-compress/src/deflate/enc.rs|cmp|if i + MIN_MATCH > input.len() {	not-a-limit: a deflate format constant (the match window), not a limit on input
+crates/rutrix-compress/src/deflate/inflate.rs|assert|assert!(n <= 32, );	test: crates/rutrix-base/src/deflate/inflate.rs::limits_that_the_callers_cannot_break::a_peek_reads_at_most_thirty_two_bits
+crates/rutrix-compress/src/deflate/zlib.rs|assert|assert!(freqs.len() <= MAX_SYMBOLS, );	test: crates/rutrix-base/src/deflate/zlib.rs::limits_that_the_callers_cannot_break::a_symbol_past_the_alphabet_is_refused
+crates/rutrix-compress/src/deflate/zlib.rs|assert|assert!(max_bits <= 15, );	test: crates/rutrix-base/src/deflate/zlib.rs::limits_that_the_callers_cannot_break::a_code_length_past_fifteen_is_refused
+crates/rutrix-base/src/pixels.rs|checked|* u64::from(h).saturating_mul(mid).checked_div(1 << 32).unwrap_or(0)	provable from an existing theorem: the divisor is the literal 1<<32, and zero_le/lit_le give 0 < 1<<32, so checked_div cannot see a zero divisor
+crates/rutrix-base/src/pixels.rs|checked|let fits = u64::from(w).saturating_mul(mid).checked_div(1 << 32).unwrap_or(0)	provable from an existing theorem: same literal divisor as the row above
+crates/rutrix-base/src/pixels.rs|checked|u64::from(w).checked_mul(u64::from(h))?.checked_mul(4)	provable: axiom: a u32 (or u16/u8) field widened into u64/usize, plus a value of the same width, cannot leave a 64-bit integer; the guard is dead on 64-bit
+crates/rutrix-base/src/pixels.rs|checked|u64::from(w).checked_mul(u64::from(h))?.checked_mul(per_pixel)	certificate hypothesis, not an axiom: render_rgb_bytes(per_pixel, budget) takes per_pixel with the hypothesis per_pixel <= 4, discharged at each call site by lit_le because the literals are 3 and 4
+crates/rutrix-formats/src/pdf.rs|checked|.and_then(|a| a.checked_add(84))	witness: the padding path for a short final group. Input is the same four digits at the end of the stream, "uuuu" then end of data: acc 52_200_624, padded once to 4_437_053_124, past u32::MAX. What the user sees: same as the row above, the damaged-stream warning on the text path and a page drawn without this stream on the render path
+crates/rutrix-formats/src/pdf.rs|checked|.and_then(|a| a.checked_add(u32::from(c - b )))	witness: the digit add of the same expression chain, reached by every digit. Input is again "uuuuu"; the add is where a value that fits the multiply can still land past u32::MAX, e.g. acc 4_294_967_294 with digit 1. What the user sees: same damaged-stream warning on the text path, not in the per-page note on the render path
+crates/rutrix-formats/src/pdf.rs|checked|.checked_mul(85)	witness: input is a five-digit group near the top of the alphabet, "uuuuu" in a content stream. The multiply fires on the fifth digit: acc after "uuuu" is 52_200_624, times 85 is 4_437_053_040, past u32::MAX = 4_294_967_295. What the user sees: the decode returns an error, the page reader catches it and counts a lost stream, and text extraction reports "one content stream is damaged and could not be decoded, so the text on that page is lost". The render path never reads streams_lost, so it draws the streams that decoded and this drop is not among the facts its per-page note can say
+crates/rutrix-formats/src/pdf.rs|cmp|if data.len() > MAX_STREAM {	witness: a comparison on parsed values; the witness must name the input that crosses it and one that does not
+crates/rutrix-formats/src/pdf.rs|cmp|if depth > MAX_DEPTH {	witness: a comparison on parsed values; the witness must name the input that crosses it and one that does not
+crates/rutrix-formats/src/pdf.rs|cmp|if found.len() > MAX_OBJECTS {	witness: a comparison on parsed values; the witness must name the input that crosses it and one that does not
+crates/rutrix-formats/src/pdf.rs|cmp|if items.len() >= 1_000_000 {	witness: the check runs before the push, so an array of exactly the limit still parses and 1_000_000 items is the first refusal - the comparison was `>` when this row was written, and the comment at pdf.rs:1360 says why it is `>=`; the witness must name the input that crosses it and one that does not
+crates/rutrix-formats/src/pdf.rs|cmp|if out.len() > MAX_STREAM {	witness: a comparison on parsed values; the witness must name the input that crosses it and one that does not
+crates/rutrix-formats/src/pdf.rs|cmp|if revisions > MAX_REVISIONS {	witness: a comparison on parsed values; the witness must name the input that crosses it and one that does not
+crates/rutrix-formats/src/pdf.rs|cmp|let default_method = if version >= 5 { Method::Aes256 } else { Method::Rc4 };	not-a-limit: a number the format or the layout fixes, not a limit on what the tool accepts
+crates/rutrix-formats/src/rtf.rs|cmp|if bytes.len() > MAX_INPUT {	witness: `crates/rutrix-formats/tests/rtf_input_ceiling.rs::an_input_past_the_ceiling_is_refused_before_it_is_parsed` hands the reader thirty-two mebibytes and one byte and reads the refusal, which names what it counted
+crates/rutrix-formats/src/rtf.rs|cmp|while i <= MAX_CODEPAGE_INDEX {	format: a codepage table has 256 entries and the index into it is narrowed to a byte, which holds every one of them; 255 is the last index the table has, and the format fixes it
+crates/rutrix-formats/src/sniff.rs|checked|Some(u16::from_be_bytes(b.get(at..at.checked_add(2)?)?.try_into().ok()?))	not-a-limit: the addition is guarded so a two-byte read cannot run past the buffer; no value is refused for being large
+crates/rutrix-formats/src/xlsx.rs|checked|col = col.checked_mul(26)?.checked_add(digit)?;	format: an A1 column name is letters of a twenty-six letter alphabet, and the guard is the overflow of that arithmetic rather than a ceiling on a number
+crates/rutrix-formats/src/zip.rs|checked|b.get(at..at.checked_add(n)?)	not-a-limit: the addition is guarded so the slice cannot run past the buffer; nothing is refused for being large
+crates/rutrix-formats/src/zip_write.rs|cmp|if alignment == 0 || !alignment.is_power_of_two() || alignment > 65_536 {	witness: `crates/rutrix-formats/tests/zip_alignment.rs::the_largest_alignment_is_taken_and_one_step_past_it_is_refused` writes an entry at 65536 and reads the refusal of 0, 3 and 131072
+crates/rutrix-json/src/lib.rs|cmp|Value::Num(n) if *n >= 0.0 && n.fract() == 0.0 && *n < 9e15 => Some(*n as usize),	untestable: the value is an `f64` and the kernel has no `f32` or `f64`; there is no numeral to prove a range about, and the arm refuses the number that does not fit a `usize`
+crates/rutrix-json/src/lib.rs|cmp|c if c < 0x20 => return self.err( ),	format: 0x20 comes from the JSON format, not from this tool; a control character in a string is escaped, and the number is no limit on what is accepted
+crates/rutrix-json/src/lib.rs|cmp|if depth > 128 {	witness: `crates/rutrix-json/tests/nesting.rs::a_hundred_and_twenty_nine_levels_are_read_and_one_more_is_refused` reads 129 levels and refuses the 130th
+crates/rutrix-text/src/font.rs|checked|if off.checked_add(len).map(|e| e <= data.len()) != Some(true) {	witness: the operands come from the file; the witness must be an input that makes it return None
+crates/rutrix-text/src/font.rs|checked|let i = if gid < n { gid } else { n.checked_sub(1)? };	chain: the guard is the `gid < n` test on the same line; n >= 1 follows from the branch being taken only when n > gid >= 0, which is a chain through the comparison
+crates/rutrix-text/src/font.rs|checked|let t = self.data.get(o..o.checked_add(l)?)?;	witness: the operands come from the file; the witness must be an input that makes it return None
+crates/rutrix-text/src/font.rs|checked|let table = self.data.get(*o..o.checked_add(*l)?)?;	witness: the operands come from the file; the witness must be an input that makes it return None
+crates/rutrix-text/src/font.rs|cmp|if depth >= MAX_COMPONENT_DEPTH {	witness: a comparison on parsed values; the witness must name the input that crosses it and one that does not
+crates/rutrix-text/src/font.rs|cmp|let cp = if self.symbolic && cp >= 0xf000 { cp & 0xff } else { cp };	not-a-limit: a number the format or the layout fixes, not a limit on what the tool accepts
+crates/rutrix-text/src/font.rs|cmp|let t = |v: f32| (v.is_finite() && v >= f32::from(i16::MIN) && v <= f32::from(i16::MAX)).then_some(v as i16);	witness: a comparison on parsed values; the witness must name the input that crosses it and one that does not
 
 # --- matched against the axioms on lane/burhan-limits, read from
 # `cargo run -p burhan --example axioms`: 15 trusted, 8 derived, 15 about division.
@@ -177,10 +177,10 @@ crates/sigha-text/src/font.rs|cmp|let t = |v: f32| (v.is_finite() && v >= f32::f
 #
 # The ascii_85 cap is two rows, not one, because the guard reading and the guard
 # stopping are different facts and one of them is false today:
-#   crates/sigha-formats/src/pdf.rs:1494  witness: the guard is reached at all.
+#   crates/rutrix-formats/src/pdf.rs:1494  witness: the guard is reached at all.
 #     Input "uuuuu" repeated in a content stream; the decoded output passes
 #     MAX_STREAM and the reader refuses instead of growing the buffer.
-#   crates/sigha-formats/src/pdf.rs:1494  witness, and the code is wrong: the
+#   crates/rutrix-formats/src/pdf.rs:1494  witness, and the code is wrong: the
 #     check is `out.len() > MAX_STREAM` and it runs before the group is appended,
 #     so the buffer is allowed to reach MAX_STREAM + 4 bytes before the next
 #     iteration refuses. A boundary witness that reads the length after the last
@@ -191,14 +191,14 @@ crates/sigha-text/src/font.rs|cmp|let t = |v: f32| (v.is_finite() && v >= f32::f
 # gone the process dies of stack exhaustion instead of a number growing. They are
 # read the same way and proved differently, so they do not share a column with
 # the ones above.
-#   crates/sigha-formats/src/pdf.rs:953, :1113, :1297  witness (crash): a file
+#   crates/rutrix-formats/src/pdf.rs:953, :1113, :1297  witness (crash): a file
 #     nested past MAX_DEPTH. The witness is a run that dies with the guard
 #     removed and refuses the file with the guard in place.
 #   src/pdf_raster.rs:2789  witness (crash): MAX_FORM_DEPTH = 16, and pdf_text
 #     has MAX_FORM_DEPTH = 8 for the same idea. Two numbers for one concept is
 #     the evidence that neither was measured: one of them is simply where the
 #     person writing it stopped.
-#   MAX_DEPTH = 64 (crates/sigha-formats/src/pdf.rs:12) has no comment and no
+#   MAX_DEPTH = 64 (crates/rutrix-formats/src/pdf.rs:12) has no comment and no
 #     measurement behind it, so its witness proves the guard is read, not that
 #     64 is right.
 #
@@ -210,4 +210,4 @@ crates/sigha-text/src/font.rs|cmp|let t = |v: f32| (v.is_finite() && v >= f32::f
 
 crates/burhan/src/data.rs|checked|Term::Lit(n) => Ok(Term::Lit(n.checked_add(1).ok_or(Error::Refused(	format: the term language's numerals stop at `u128::MAX`, and the case refuses the successor of it rather than wrapping; the witness is `burhan::data::tests::a_numeral_past_the_largest_one_is_refused_not_wrapped`
 crates/burhan/src/data.rs|checked|match fuel.checked_sub(1) {	format: the ceiling is the budget's own value, `NORMALIZE_FUEL`, and the arm that reaches zero is the refusal the message names
-crates/sigha-formats/src/pdf_content/lex.rs|cmp|if depth > MAX_DEPTH {	witness: the ceiling is 64 and it is not derived from anything. It is the object parser's MAX_DEPTH (crates/sigha-formats/src/pdf.rs:40), which carries no comment, no measurement and no citation - the one number in that file that does not say where it came from. The lexer borrows it so that a content stream and a file are bounded by one number instead of two. What would turn it into a decision with a reason is a measurement of the deepest array a real file nests, and that measurement is not in the tree
+crates/rutrix-formats/src/pdf_content/lex.rs|cmp|if depth > MAX_DEPTH {	witness: the ceiling is 64 and it is not derived from anything. It is the object parser's MAX_DEPTH (crates/rutrix-formats/src/pdf.rs:40), which carries no comment, no measurement and no citation - the one number in that file that does not say where it came from. The lexer borrows it so that a content stream and a file are bounded by one number instead of two. What would turn it into a decision with a reason is a measurement of the deepest array a real file nests, and that measurement is not in the tree

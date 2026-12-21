@@ -1039,7 +1039,7 @@ fn type_before(toks: &[Tok], i: isize) -> Option<&'static str> {
     None
 }
 
-/// An arm's body with its `sigha_base::law!(catchall)` declaration taken out,
+/// An arm's body with its `rutrix_base::law!(catchall)` declaration taken out,
 /// and whether it carried one.
 ///
 /// The shape it removes is exactly the one the migration wrote - `{ law!(..);
@@ -1051,7 +1051,7 @@ fn without_declaration(body: &str) -> (String, bool) {
     let t = body.trim();
     if let Some(rest) = t.strip_prefix('{') {
         let rest = rest.trim_start();
-        for decl in ["sigha_guardmax::law!(catchall)", "sigha_base::law!(catchall)", "law!(catchall)"] {
+        for decl in ["rutrix_guardmax::law!(catchall)", "rutrix_base::law!(catchall)", "law!(catchall)"] {
             if let Some(after) = rest.strip_prefix(decl) {
                 let after = after.trim_start();
                 let after = after.strip_prefix(';').unwrap_or(after).trim();
@@ -1065,7 +1065,7 @@ fn without_declaration(body: &str) -> (String, bool) {
         // at all the moment its declaration was deleted, and a site that vanishes
         // takes its own absence with it - the count matched and the gate said
         // nothing. Measured: deleting one declaration from
-        // `Expr::Var(_) | Expr::Lit(_) => { sigha_base::law!(catchall); Ok(e.clone()) }`
+        // `Expr::Var(_) | Expr::Lit(_) => { rutrix_base::law!(catchall); Ok(e.clone()) }`
         // left `cargo xtask laws --check` at exit 0.
         if let Some(inner) = rest.strip_suffix('}') {
             return (inner.trim().to_string(), false);
@@ -1081,7 +1081,7 @@ fn sites_in(rel: &str, src: &str, index: &EnumIndex,
     let code = blank(src);
     // The declarations in this file, counted in the code and not in a comment:
     // `blank` leaves the offsets alone and takes the prose out, so the example
-    // in `sigha_base::laws`' own doc is not a declaration.
+    // in `rutrix_base::laws`' own doc is not a declaration.
     declared.push((rel.to_string(), code.matches("law!(catchall").count()));
     let spans = test_spans(src);
     let toks: Vec<Tok> = tokenize(&code)
@@ -1768,7 +1768,7 @@ pub fn tree(root: &Path) -> Vec<(String, String)> {
 /// The other direction is worse and is also unmeasured: a row that says "there
 /// is a reader here" when there is not. By the same name-free rule eleven files
 /// in the list have no function that takes bytes and returns something else -
-/// `crates/sigha-base/src/pixels.rs`, `crates/sigha-codecs/src/media/video/h264/cabac_i.rs`,
+/// `crates/rutrix-base/src/pixels.rs`, `crates/sigha-codecs/src/media/video/h264/cabac_i.rs`,
 /// `crates/sigha-codecs/src/media/video/h264/cabac_p.rs`,
 /// `crates/sigha-codecs/src/media/video/hevc/ctu.rs`,
 /// `crates/sigha-codecs/src/media/video/hevc/residual.rs`,
@@ -1863,7 +1863,7 @@ fn call_site(files: &[(String, String)], reader: &str) -> Option<String> {
     for (rel, src) in files {
         // An example or a benchmark is not a caller in production: it is a
         // program somebody ran once to measure something. Counting it made a
-        // new file in `crates/sigha-base/examples/` turn `laws` red without
+        // new file in `crates/rutrix-base/examples/` turn `laws` red without
         // touching production code, and the fix a person reaches for then is to
         // delete the example - a gate that stops a measurement is worse than no
         // gate, because it teaches people to hide the work.
@@ -2968,7 +2968,7 @@ fn unwitnessed(path: &Path) -> usize {
 ///
 /// Two directions, and the second is the one a file could not do. A `match` on
 /// an enum whose `_` arm answers `Ok` or `None` for a shape it does not know is
-/// a decision, and every such arm carries `sigha_base::law!(catchall)`: an arm
+/// a decision, and every such arm carries `rutrix_base::law!(catchall)`: an arm
 /// without one is a decision nobody wrote down. And a declaration has to sit in
 /// such an arm: one in a file whose arms do not add up to it is a line guarding
 /// nothing, which is what a row keyed by `file:line` becomes the moment an edit
@@ -3224,10 +3224,10 @@ fn check_one(name: &'static str, now: &[Site], path: &Path) -> LawResult {
 /// Three containers in this tree carry an LZW stream: PDF (`/LZWDecode`), TIFF
 /// (compression 5) and GIF (the picture data). Each hands its own bit order, its
 /// own alphabet and its own early-change rule to the one decoder in
-/// `sigha-base`, so the decoder has three callers and this list says which. A
+/// `rutrix-base`, so the decoder has three callers and this list says which. A
 /// fourth caller is a new container, which is a decision somebody makes on
 /// purpose, not an edit that slips in.
-const LZW_DEFINITION: &str = "crates/sigha-compress/src/lzw.rs";
+const LZW_DEFINITION: &str = "crates/rutrix-compress/src/lzw.rs";
 
 /// The decoder's two entry points. `lzw_decode` is the TIFF and PDF one; the
 /// `_with` form is the same decoder for a file that states its own alphabet.
@@ -3611,7 +3611,7 @@ pub fn report(results: &[LawResult]) -> bool {
                 // Declared in the code: the fix is at the arm, and there is no
                 // file to regenerate.
                 "catchall" => eprintln!(
-                    "xtask laws: catchall is declared where the arm is: put `sigha_base::law!(catchall);` \
+                    "xtask laws: catchall is declared where the arm is: put `rutrix_base::law!(catchall);` \
                      as the first statement of the `_` arm's block, and take out a declaration that has no arm"
                 ),
                 "halfmb" | "kinds" => eprintln!(

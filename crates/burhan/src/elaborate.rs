@@ -406,7 +406,7 @@ fn prop_bound(
                 expr_in_scope(right, env, scope)?,
             )),
             _ => {
-                sigha_base::law!(catchall);
+                rutrix_base::law!(catchall);
                 Ok(Prop::Eq(expr_in_scope(left, env, scope)?, expr_in_scope(right, env, scope)?))
             }
         },

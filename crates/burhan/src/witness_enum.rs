@@ -452,7 +452,7 @@ pub fn written_witness(statement: &crate::source::Term) -> Option<Term> {
         }
         S::All(_, b) | S::Exists(_, b) => written_witness(b),
         _ => {
-            sigha_base::law!(catchall);
+            rutrix_base::law!(catchall);
             None
         }
     }
@@ -483,7 +483,7 @@ fn from_source(t: &crate::source::Term) -> Option<Term> {
             Some(Term::call(&name, out))
         }
         _ => {
-            sigha_base::law!(catchall);
+            rutrix_base::law!(catchall);
             None
         }
     }

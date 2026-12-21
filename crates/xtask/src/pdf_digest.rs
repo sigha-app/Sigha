@@ -176,11 +176,11 @@ fn measure(root: &Path, path: &Path) -> Row {
             return Row { path: rel, pages: 0, chars: 0, digest: empty_digest(), result: format!("error: {e}") };
         }
     };
-    match sigha_formats::pdf_text::extract_pages(&bytes) {
+    match rutrix_formats::pdf_text::extract_pages(&bytes) {
         Ok((pages, _stats)) => {
             let mut text = String::new();
             for page in &pages {
-                if let sigha_formats::pdf_text::PageBody::Text(t) = &page.outcome {
+                if let rutrix_formats::pdf_text::PageBody::Text(t) = &page.outcome {
                     if !text.is_empty() {
                         text.push('\n');
                     }
@@ -191,7 +191,7 @@ fn measure(root: &Path, path: &Path) -> Row {
                 path: rel,
                 pages: pages.len(),
                 chars: text.chars().count(),
-                digest: hex(&sigha_hash::sha2::sha256(text.as_bytes())),
+                digest: hex(&rutrix_hash::sha2::sha256(text.as_bytes())),
                 result: "ok".to_string(),
             }
         }
@@ -200,7 +200,7 @@ fn measure(root: &Path, path: &Path) -> Row {
 }
 
 fn empty_digest() -> String {
-    hex(&sigha_hash::sha2::sha256(b""))
+    hex(&rutrix_hash::sha2::sha256(b""))
 }
 
 fn hex(bytes: &[u8]) -> String {

@@ -125,7 +125,7 @@ pub const LABEL: &str = "derived";
 /// are regenerated in the same commit and not in the one after: on 15 December a
 /// fix that kept the successor on the remainder (`S(r) + w = k` where the line
 /// said `r + w = k`) landed without its table, and eighteen contract rows in
-/// `crates/sigha-codecs` and `crates/sigha-formats` then named a statement the
+/// `crates/sigha-codecs` and `crates/rutrix-formats` then named a statement the
 /// function did not prove - red on `main` for the next three hours.
 pub fn show(p: &Prop) -> String {
     // Printed so that `script::parse_text` reads it back as the same

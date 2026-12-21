@@ -1,17 +1,17 @@
 [workspace]
 resolver = "2"
 members = [
-    "crates/sigha-base",
+    "crates/rutrix-base",
     "crates/burhan-parse",
     "crates/burhan",
-    "crates/sigha-hash",
-    "crates/sigha-base64",
-    "crates/sigha-json",
-    "crates/sigha-guardmax",
-    "crates/sigha-model",
-    "crates/sigha-compress",
-    "crates/sigha-text",
-    "crates/sigha-scene",
-    "crates/sigha-formats",
+    "crates/rutrix-hash",
+    "crates/rutrix-base64",
+    "crates/rutrix-json",
+    "crates/rutrix-guardmax",
+    "crates/rutrix-model",
+    "crates/rutrix-compress",
+    "crates/rutrix-text",
+    "crates/rutrix-scene",
+    "crates/rutrix-formats",
     "crates/xtask",
 ]

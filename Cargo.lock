@@ -6,7 +6,7 @@ version = 4
 name = "burhan"
 version = "0.1.0"
 dependencies = [
- "sigha-base",
+ "rutrix-base",
 ]
 
 [[package]]
@@ -14,71 +14,71 @@ name = "burhan-parse"
 version = "0.1.0"
 dependencies = [
  "burhan",
- "sigha-formats",
+ "rutrix-formats",
 ]
 
 [[package]]
-name = "sigha-base"
+name = "rutrix-base"
 version = "0.1.0"
 dependencies = [
- "sigha-guardmax",
+ "rutrix-guardmax",
 ]
 
 [[package]]
-name = "sigha-base64"
+name = "rutrix-base64"
 version = "0.1.0"
 
 [[package]]
-name = "sigha-compress"
+name = "rutrix-compress"
 version = "0.1.0"
 
 [[package]]
-name = "sigha-formats"
+name = "rutrix-formats"
 version = "0.1.0"
 dependencies = [
- "sigha-base",
- "sigha-compress",
- "sigha-guardmax",
- "sigha-hash",
- "sigha-model",
- "sigha-scene",
- "sigha-text",
+ "rutrix-base",
+ "rutrix-compress",
+ "rutrix-guardmax",
+ "rutrix-hash",
+ "rutrix-model",
+ "rutrix-scene",
+ "rutrix-text",
 ]
 
 [[package]]
-name = "sigha-guardmax"
+name = "rutrix-guardmax"
 version = "0.1.0"
 
 [[package]]
-name = "sigha-hash"
+name = "rutrix-hash"
 version = "0.1.0"
 
 [[package]]
-name = "sigha-json"
+name = "rutrix-json"
 version = "0.1.0"
 dependencies = [
- "sigha-guardmax",
+ "rutrix-guardmax",
 ]
 
 [[package]]
-name = "sigha-model"
+name = "rutrix-model"
 version = "0.1.0"
 
 [[package]]
-name = "sigha-scene"
+name = "rutrix-scene"
 version = "0.1.0"
 dependencies = [
- "sigha-base",
- "sigha-base64",
- "sigha-json",
+ "rutrix-base",
+ "rutrix-base64",
+ "rutrix-json",
 ]
 
 [[package]]
-name = "sigha-text"
+name = "rutrix-text"
 version = "0.1.0"
 dependencies = [
- "sigha-base",
- "sigha-guardmax",
+ "rutrix-base",
+ "rutrix-guardmax",
 ]
 
 [[package]]
@@ -86,7 +86,7 @@ name = "xtask"
 version = "0.1.0"
 dependencies = [
  "burhan",
- "sigha-base",
- "sigha-formats",
- "sigha-hash",
+ "rutrix-base",
+ "rutrix-formats",
+ "rutrix-hash",
 ]

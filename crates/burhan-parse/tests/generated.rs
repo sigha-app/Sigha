@@ -2,7 +2,7 @@
 //!
 //! Three checks, and each one fails for a different mistake: the artifacts must be what
 //! the generator emits now (an edited artifact or an edited description that nobody
-//! regenerated), the reader must read what `sigha-formats` writes (a reader that agrees
+//! regenerated), the reader must read what `rutrix-formats` writes (a reader that agrees
 //! with itself and not with the format), and the theorems must be theorems (a proof
 //! that stopped being one).
 
@@ -10,7 +10,7 @@
 mod reader;
 
 use burhan_parse::AXML_ELEMENT;
-use sigha_formats::axml::{Node, Value, encode};
+use rutrix_formats::axml::{Node, Value, encode};
 
 #[test]
 fn the_artifacts_are_what_the_generator_emits() {

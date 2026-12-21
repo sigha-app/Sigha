@@ -93,7 +93,7 @@ fn main() -> ExitCode {
             script.steps.iter().find_map(|tactic| match tactic {
                 Tactic::Exists(term) => burhan::elaborate::expr(term).ok(),
                 _ => {
-                    sigha_base::law!(catchall);
+                    rutrix_base::law!(catchall);
                     None
                 }
             })
