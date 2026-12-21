@@ -22,3 +22,50 @@ Sigha, and the two numbers are not comparable: the lists in `gates/laws/` were w
 against a tree that carried the application, so rows naming files this repository does
 not have read as dead. That is a list that has to be pruned here, and pruning it is a
 separate change from the copy.
+
+## The lists are scoped to this tree
+
+`gates/laws/` holds lists keyed by the sites a walk of *this* repository finds. They came
+from Sigha, where the walk also passed the application's own crates, so a row here can
+name a file that is not here. The application's laws stay in Sigha with the application.
+
+`cargo xtask laws --check` in this tree, before any pruning:
+
+| list | rows | sites the walk found | dead rows | floor |
+| --- | --- | --- | --- | --- |
+| `limits` | 661 | 226 | 431 | 581 |
+| `readers` | 61 | 10 | 51 (5 sites not in the list) | 60 |
+| `limits-shared` | 83 | 0 groups | 129 | 70 |
+| `catchall` | declared at the site | 87 | 0 | 116 |
+| `lzw` | declared at the site | 1 | 0 | 3 |
+
+729 rows read as dead. 725 of them name a file this repository does not have at all; 4
+name a file that is here but whose site text has moved (`crates/sigha-formats/src/elf.rs`
+twice, `crates/sigha-text/src/font.rs` twice).
+
+`laws --rewrite-keys --write` does not prune these: it rewrites keys only for
+`castwrite`, `catchall` and `lzw`, and none of those is a list file here (`castwrite` is
+retired; the other two are declared at the site). For `limits`, `readers` and
+`limits-shared` the tool refuses by design, because their second column is written by
+hand and a blind redirect would delete it.
+
+Removing the rows whose file is absent, measured in a copy of this tree:
+
+| list | rows before | rows after | dead before | dead after |
+| --- | --- | --- | --- | --- |
+| `limits` | 661 | 232 | 431 | 2 |
+| `readers` | 61 | 10 | 51 | 0 |
+| `limits-shared` | 83 | 13 | 129 | 0 |
+
+Pruning alone does not make the gate pass. Every floor in `crates/xtask/src/laws.rs` was
+set from Sigha's tree, and after the prune each one still fails:
+
+- `limits`: 226 sites, floor 581
+- `readers`: 10 sites, floor 60
+- `limits-shared`: 0 groups, floor 70
+- `catchall`: 87 sites, floor 116
+- `lzw`: 1 site, floor 3
+
+A floor is a claim that the collector still finds what it used to find. Re-basing the
+floors on this tree, or deciding that `laws` is a Sigha gate and not a gate here, is a
+decision, not a copy step. It is not made in this file.
