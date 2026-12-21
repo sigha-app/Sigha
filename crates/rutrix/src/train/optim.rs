@@ -16,6 +16,17 @@ impl Adam {
         Adam { lr, b1: 0.9, b2: 0.999, eps: 1e-8, t: 0 }
     }
 
+    /// The update count, and a way to put it back: a run resumed from a checkpoint
+    /// must continue the same bias correction it stopped on, or the first updates
+    /// after the resume are corrected for a schedule that did not happen.
+    pub fn t(&self) -> u64 {
+        self.t
+    }
+
+    pub fn set_t(&mut self, t: u64) {
+        self.t = t;
+    }
+
     /// Advance the time step (call once per parameter update round).
     pub fn step(&mut self) {
         self.t = self.t.saturating_add(1);
