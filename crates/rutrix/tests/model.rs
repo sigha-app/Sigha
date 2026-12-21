@@ -243,8 +243,8 @@ fn q8_dot_matches_dequantized_arithmetic() {
     let mut blocks = Vec::new();
     for (bi, scale) in [0.5f32, 0.25].iter().enumerate() {
         let mut qs = [0i8; 32];
-        for j in 0..32 {
-            qs[j] = ((j as i32 * 7 + bi as i32 * 3) % 127 - 63) as i8;
+        for (j, q) in qs.iter_mut().enumerate() {
+            *q = ((j as i32 * 7 + bi as i32 * 3) % 127 - 63) as i8;
         }
         blocks.push(Q8Block { scale: f16_from_f32(*scale), qs }); // 0.5 and 0.25 are exact in f16
     }
