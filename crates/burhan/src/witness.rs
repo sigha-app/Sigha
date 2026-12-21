@@ -296,6 +296,42 @@ pub fn witness(goal: &Prop) -> Option<Term> {
     witnesses(goal).into_iter().next().map(|covering| covering.witness)
 }
 
+/// The two sides of the equation with `t` taken out, or `None` when `t` is not in it.
+///
+/// A `Le(Q, Q0)` is `exists t. Q + t = Q0`, so whichever side carries the bare `t`
+/// is the one the witness comes out of; the other is what it has to reach.
+fn equation_pair(left: &Term, right: &Term, name: &str) -> Option<(Poly, Poly)> {
+    let left_poly = poly_of(left)?;
+    let right_poly = poly_of(right)?;
+    // The witness has to be there exactly once with coefficient one. With a
+    // coefficient of two the equation is `2*t + r = Q0` and the answer is
+    // `(Q0 - r)/2` - a division, which this language does not have and this module
+    // does not do. Reading it as if the coefficient were one answers with a term
+    // that still mentions `t`, so the guard is not tidiness: without it the compound
+    // conclusion of `covering_norm_witness` produced a witness built out of the
+    // variable it was supposed to define.
+    let key: Monomial = vec![(name.to_string(), 1u32)];
+    if left_poly.get(&key) == Some(&1) {
+        Some((sub(&left_poly, &variable(name)), right_poly))
+    } else if right_poly.get(&key) == Some(&1) {
+        Some((sub(&right_poly, &variable(name)), left_poly))
+    } else {
+        None
+    }
+}
+
+/// The conjuncts of a `A /\ B /\ C`, left to right.
+fn conjuncts(proposition: &Prop) -> Vec<&Prop> {
+    match proposition {
+        Prop::And(left, right) => {
+            let mut out = conjuncts(left);
+            out.extend(conjuncts(right));
+            out
+        }
+        other => vec![other],
+    }
+}
+
 /// The goal's `Q0 - Q`, the frame's equations, and the variables a `Le` bound.
 #[derive(Clone)]
 struct Equation {
@@ -320,23 +356,45 @@ fn read(goal: &Prop) -> Option<(Poly, Vec<Equation>, Vec<String>)> {
         rest = next;
     }
     // The conclusion is `exists t. Q + t = Q0` - the shape `Le(Q, Q0)` elaborates
-    // to - and the witness is the side with `t` taken out.
-    let (left, right, witness_name) = match rest {
+    // to - and the witness is the side with `t` taken out. A covering goal may also
+    // state the witness inside a conjunction - `covering_norm_witness` asks for
+    // `qnorm` and then says two things about it - so a compound conclusion is read
+    // too: the conjunct that is an equation in `t` fixes the witness, and the rest
+    // of the conjunction is what a caller still owes and not what this module
+    // computes.
+    let (q, q0) = match rest {
         Prop::Exists(name, inner) => match inner.as_ref() {
-            Prop::Eq(left, right) => (left, right, name),
+            Prop::Eq(left, right) => {
+                let (q, q0) = equation_pair(left, right, name)?;
+                (q, q0)
+            }
+            Prop::And(_, _) => {
+                let mut chosen: Option<(Poly, Poly)> = None;
+                for conjunct in conjuncts(inner) {
+                    if let Prop::Eq(left, right) = conjunct {
+                        let Some((q, q0)) = equation_pair(left, right, name) else {
+                            continue;
+                        };
+                        // A conjunct that gives the witness with positive
+                        // coefficients is the one to take: the other spelling
+                        // states the same equation solved for a different
+                        // variable, and reading it would answer with a term the
+                        // goal's own bound does not accept.
+                        let positive = non_negative(&sub(&q0, &q));
+                        if chosen.is_none() || positive {
+                            chosen = Some((q, q0));
+                        }
+                        if positive {
+                            break;
+                        }
+                    }
+                }
+                let (q, q0) = chosen?;
+                (q, q0)
+            }
             _ => return None,
         },
         _ => return None,
-    };
-    let left_poly = poly_of(left)?;
-    let right_poly = poly_of(right)?;
-    let key: Monomial = vec![(witness_name.clone(), 1u32)];
-    let (q, q0) = if left_poly.contains_key(&key) {
-        (sub(&left_poly, &variable(witness_name)), right_poly)
-    } else if right_poly.contains_key(&key) {
-        (sub(&right_poly, &variable(witness_name)), left_poly)
-    } else {
-        return None;
     };
     let difference = sub(&q0, &q);
 
@@ -933,5 +991,58 @@ mod tests {
             crate::kernel::run_script(&env, &script).is_ok(),
             "the emitted script runs"
         );
+    }
+}
+
+#[cfg(test)]
+mod probe {
+    //! What the reader makes of the covering family's own goals, printed when asked.
+    //!
+    //! These are measurements, not assertions about the library: `cargo test
+    //! -p burhan --lib probe -- --nocapture` says what each goal yields, and the
+    //! test itself only fails if a witness comes out written with a `Sub` or a `Neg`,
+    //! which the kernel's `poly_of` refuses and which would be a witness that passes
+    //! a string check and dies at verification.
+
+    fn witnesses(name: &str, goal: &str) -> Option<String> {
+        let parsed = crate::script::parse_goal(goal).expect("the goal parses");
+        let out = super::witness(&parsed).map(|term| crate::show::show_term(&term));
+        println!("{name}: {out:?}");
+        out
+    }
+
+    #[test]
+    fn probe_the_covering_family() {
+        let goals = [
+            (
+                "square_pair_bound",
+                "forall m. forall n. exists q. (m*n + q = m*m + n*n)",
+            ),
+            (
+                "covering_norm_witness",
+                "forall N. forall u. forall v. forall m. forall n. forall kk. (Le(u, N)) -> (Le(v, N)) -> (((m = u) /\\ (n = v)) \\/ ((m + u = N + v) /\\ (u + n = N)) \\/ ((m + v = N + u) /\\ (v + n = N)) \\/ ((m + u = N) /\\ (v + n = N)) \\/ ((m + v = N) /\\ (u + n = N))) -> (3*(m*m + n*n) + kk = N*N + 3*(m*n)) -> exists qnorm. ((qnorm + m*n = m*m + n*n) /\\ (3*qnorm + kk = N*N))",
+            ),
+            (
+                "covering_square",
+                "forall u. forall v. forall N. (Le(u, N)) -> (Le(v, N)) -> exists m. exists n. ((((m = u) /\\ (n = v)) \\/ ((m + u = N + v) /\\ (u + n = N)) \\/ ((m + v = N + u) /\\ (v + n = N)) \\/ ((m + u = N) /\\ (v + n = N)) \\/ ((m + v = N) /\\ (u + n = N))) /\\ (Le(3*(m*m + n*n), N*N + 3*(m*n))))",
+            ),
+            (
+                "covering_norm_bound",
+                "forall N. forall u. forall v. (exists k. u + k = N) -> (exists k. v + k = N) -> exists m. exists n. exists qnorm. (((((m = u) /\\ (n = v)) \\/ ((m + u = N + v) /\\ (u + n = N)) \\/ ((m + v = N + u) /\\ (v + n = N)) \\/ ((m + u = N) /\\ (v + n = N)) \\/ ((m + v = N) /\\ (u + n = N)))) /\\ (qnorm + m*n = m*m + n*n) /\\ (Le(3*qnorm, N*N)))",
+            ),
+            (
+                "corner_mixed",
+                "forall a. forall b. forall c. forall N. (a + b = N) -> (a + c = N) -> exists k. (a*a + k = b*c)",
+            ),
+        ];
+        for (name, goal) in goals {
+            let out = witnesses(name, goal);
+            if let Some(term) = out {
+                assert!(
+                    !term.contains(" - ") && !term.contains('-'),
+                    "{name}: the witness {term} carries a sign the kernel cannot read"
+                );
+            }
+        }
     }
 }
