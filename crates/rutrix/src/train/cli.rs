@@ -65,9 +65,12 @@ usage:
                                                 peak RSS and saves the checkpoint to $SAVE
                                                 (default results/lm.bin). RESUME=<path> continues
                                                 from a saved checkpoint, optimizer state and step
-                                                count included, so a long run is one curve. The
-                                                corpus is a plain text file and is not in the
-                                                tree: data/corpus.txt
+                                                count included, so a long run is one curve.
+                                                VAL_ALT=1 also evaluates the same weights on a
+                                                second slice of the held-out part, so a step's
+                                                move can be read against the slice-to-slice
+                                                spread. The corpus is a plain text file and is
+                                                not in the tree: data/corpus.txt
   cargo run --release -- train lm-gen <checkpoint> <prompt> <tokens> [temperature]
                                                 samples <tokens> bytes from a saved checkpoint after
                                                 <prompt> (a file, truncated to ctx), greedy at
@@ -577,6 +580,36 @@ pub fn lm(args: &[String], threads: usize, out: &str) {
         let _ = b;
         val.push((x, y));
     }
+    // A second validation slice, taken from a different offset in the held-out part:
+    // two numbers on the same weights say how much of a step-to-step move is the
+    // batch and how much is the model.
+    let alt: Option<Vec<(Vec<u32>, Vec<u32>)>> = if std::env::var("VAL_ALT").is_ok() {
+        let offset = corpus.val_len() / 2;
+        // `byte_at` indexes and panics; the first slice is guarded by val_batch's own
+        // assert, and this one needs the same guard or a short corpus reads past the end.
+        assert!(
+            corpus.val_len() / 2 > batch + ctx + 1,
+            "the second validation slice is too small"
+        );
+        Some(
+            (0..val_batches)
+                .map(|_| {
+                    let mut x = Vec::with_capacity(batch * ctx);
+                    let mut y = Vec::with_capacity(batch * ctx);
+                    let base = corpus.train_len() + offset;
+                    for i in 0..batch {
+                        for t in 0..ctx {
+                            x.push(corpus.byte_at(base + i + t) as u32);
+                            y.push(corpus.byte_at(base + i + t + 1) as u32);
+                        }
+                    }
+                    (x, y)
+                })
+                .collect(),
+        )
+    } else {
+        None
+    };
     let val_loss = |model: &lm_model::Lm| -> f64 {
         let sum: f64 = val.iter().map(|(x, y)| model.eval(x, y, batch, threads)).sum();
         sum / val.len() as f64
@@ -619,6 +652,10 @@ pub fn lm(args: &[String], threads: usize, out: &str) {
         val_loss(&model),
         peak_rss_mib()
     );
+    if let Some(alt) = &alt {
+        let sum: f64 = alt.iter().map(|(x, y)| model.eval(x, y, batch, threads)).sum();
+        println!("val on the other slice: {:.4}", sum / alt.len() as f64);
+    }
     let save_to = std::env::var("SAVE").unwrap_or_else(|_| format!("{out}/lm.bin"));
     if let Some(dir) = std::path::Path::new(&save_to).parent() {
         let _ = std::fs::create_dir_all(dir);

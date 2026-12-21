@@ -33,6 +33,11 @@ impl Corpus {
         self.bytes.len() - self.train_end
     }
 
+    /// The byte at an absolute offset, for a caller that wants a slice of its own.
+    pub fn byte_at(&self, at: usize) -> u8 {
+        self.bytes[at]
+    }
+
     pub fn vocab(&self) -> usize {
         256
     }
