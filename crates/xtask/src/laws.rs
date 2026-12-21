@@ -1051,7 +1051,7 @@ fn without_declaration(body: &str) -> (String, bool) {
     let t = body.trim();
     if let Some(rest) = t.strip_prefix('{') {
         let rest = rest.trim_start();
-        for decl in ["rutrix_guardmax::law!(catchall)", "rutrix_base::law!(catchall)", "law!(catchall)"] {
+        for decl in ["rutrix_guardmax::law!(catchall)", "rutrix_base::law!(catchall)", "crate::law!(catchall)", "law!(catchall)"] {
             if let Some(after) = rest.strip_prefix(decl) {
                 let after = after.trim_start();
                 let after = after.strip_prefix(';').unwrap_or(after).trim();
@@ -1119,7 +1119,17 @@ fn sites_in(rel: &str, src: &str, index: &EnumIndex,
         // one-pass rule called that declaration a declaration about nothing.
         let answers = |a: &Arm| -> Option<bool> {
             let (body, carries) = without_declaration(&a.body);
-            let b = body.as_str();
+            // The arm answers by what it returns, not by whether it is written as
+            // one expression or as a block. `_ => None` and
+            // `_ => { law!(catchall); None }` are the same answer, and reading the
+            // shape instead of the meaning made a declared arm disappear from the
+            // list: the site count dropped from 92 to 87 and the declarations that
+            // went with it read as declarations about nothing.
+            let mut b = body.trim();
+            while b.starts_with('{') && b.ends_with('}') && b.len() > 1 {
+                b = b[1..b.len() - 1].trim();
+            }
+            let b = b.trim_end_matches(';').trim();
             if ERROR_BODY.iter().any(|x| b.contains(x)) {
                 return None;
             }

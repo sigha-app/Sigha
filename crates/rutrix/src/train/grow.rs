@@ -289,7 +289,7 @@ pub fn run_arm(
     let mut next_sched = 0usize;
     let mut plateau = match spec.policy {
         Policy::Plateau { patience_s, min_delta } => Some(Plateau::new(patience_s, min_delta)),
-        _ => None,
+        _ => { crate::law!(catchall); None }
     };
 
     std::fs::create_dir_all(out_dir).map_err(|e| e.to_string())?;

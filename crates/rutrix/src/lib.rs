@@ -36,3 +36,15 @@ pub mod vlimg;
 pub fn avx2_available() -> bool {
     gemm::avx2_available()
 }
+
+/// The declaration the laws walker reads, and nothing else: `law!(catchall)` is a
+/// no-op that marks the `_` arm it sits in. The engine carries its own copy
+/// because it has no dependencies, and it is the framework's definition
+/// (`crates/rutrix-guardmax/src/lib.rs`) arm for arm; `cargo xtask laws --check`
+/// fails if the two stop matching, so a copy that drifts is caught, not forgotten.
+#[macro_export]
+macro_rules! law {
+    (catchall) => {
+        const _: () = ();
+    };
+}
