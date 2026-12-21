@@ -183,3 +183,72 @@ impl Mlp {
         std::fs::write(path, buf)
     }
 }
+
+/// One causal self-attention block: QKV projections, a mask, a row softmax and the
+/// output projection, all on the tape.
+///
+/// The heads are columns of the same `d`-wide tensor: head `h` reads
+/// `[h*head_dim, (h+1)*head_dim)` from Q, K and V and writes its result back into the
+/// same place, which is what `slice_cols` and `concat_cols` are for.
+pub struct Attention {
+    pub heads: usize,
+    pub d: usize,
+    pub wq: Linear,
+    pub wk: Linear,
+    pub wv: Linear,
+    pub wo: Linear,
+}
+
+impl Attention {
+    pub fn new(rng: &mut Rng, d: usize, heads: usize) -> Self {
+        assert!(heads > 0 && d % heads == 0, "d must split into heads");
+        Attention {
+            heads,
+            d,
+            wq: Linear::new(rng, d, d),
+            wk: Linear::new(rng, d, d),
+            wv: Linear::new(rng, d, d),
+            wo: Linear::new(rng, d, d),
+        }
+    }
+
+    pub fn n_params(&self) -> usize {
+        [&self.wq, &self.wk, &self.wv, &self.wo]
+            .iter()
+            .map(|l| l.fan_in * l.fan_out + l.fan_out)
+            .sum()
+    }
+
+    /// `x` is `ctx x d`. Returns `ctx x d`, and appends one `(w, b)` per projection.
+    pub fn forward(&self, t: &mut Tape, x: V, nodes: &mut Vec<(V, V)>) -> V {
+        let project = |t: &mut Tape, l: &Linear, nodes: &mut Vec<(V, V)>| {
+            let w = t.leaf(l.w.clone(), l.fan_in, l.fan_out);
+            let b = t.leaf(l.b.clone(), 1, l.fan_out);
+            nodes.push((w, b));
+            let z = t.matmul(x, w);
+            t.add_bias(z, b)
+        };
+        let q = project(t, &self.wq, nodes);
+        let k = project(t, &self.wk, nodes);
+        let v = project(t, &self.wv, nodes);
+        let hd = self.d / self.heads;
+        let scale = 1.0 / (hd as f32).sqrt();
+        let mut heads: Vec<V> = Vec::with_capacity(self.heads);
+        for head in 0..self.heads {
+            let base = head * hd;
+            let qh = t.slice_cols(q, base, hd);
+            let kh = t.slice_cols(k, base, hd);
+            let vh = t.slice_cols(v, base, hd);
+            let scores = t.matmul_tb(qh, kh);
+            let scores = t.scale(scores, scale);
+            let weights = t.causal_softmax(scores);
+            heads.push(t.matmul(weights, vh));
+        }
+        let joined = t.concat_cols(&heads);
+        let w = t.leaf(self.wo.w.clone(), self.wo.fan_in, self.wo.fan_out);
+        let b = t.leaf(self.wo.b.clone(), 1, self.wo.fan_out);
+        nodes.push((w, b));
+        let z = t.matmul(joined, w);
+        t.add_bias(z, b)
+    }
+}

@@ -260,3 +260,5 @@ crates/rutrix/src/vit.rs|assert|assert!(w % (PATCH * MERGE) == 0 && h % (PATCH *
 crates/rutrix/src/train/optim.rs|cmp|if self.t <= i32::MAX as u64 {	none: unrecorded
 crates/rutrix/src/train/graph.rs|assert|assert!((id as usize) < vocab, );	none: unrecorded
 crates/rutrix/src/train/graph.rs|assert|assert!(d > 0, );	none: unrecorded
+crates/rutrix/src/train/graph.rs|assert|assert!(start + len <= c, );	chain: the column slice is bounded by the matrix it reads, and the bound is the matrix width the caller passed rather than a number from outside
+crates/rutrix/src/train/nn.rs|assert|assert!(heads > 0 && d % heads == 0, );	chain: the head count divides the width by construction, and the assert states the relation the attention layer is built on
