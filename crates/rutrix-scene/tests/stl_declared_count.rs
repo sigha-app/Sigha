@@ -44,7 +44,7 @@ fn fixture() -> Vec<u8> {
     ];
     let mut stl = vec![0u8; 80];
     stl[..6].copy_from_slice(b"rutrix");
-    stl.extend_from_slice(&(faces.len() as u32).to_le_bytes());
+    stl.extend_from_slice(&12u32.to_le_bytes());
     for f in faces {
         // A facet is its normal, its three vertices, and the two attribute bytes.
         for _ in 0..3 {
