@@ -237,8 +237,8 @@ crates/rutrix/src/train/continual.rs::softmax_rows_sums_to_one_and_gradient_matc
 crates/rutrix/src/train/graph.rs::softmax_ce | let loss = (loss / bsz as f64) as f32;	legacy: not examined
 crates/rutrix/src/train/grow.rs::probe | let y: Vec<u32> = (0..BATCH).map(|_| (rng.f32() * 10.0) as u32).collect();	legacy: not examined
 crates/rutrix/src/train/lm.rs::forward_with | let pos_ids: Vec<u32> = (0..rows).map(|i| (i % self.ctx) as u32).collect();	cannot: a position id is the row index modulo the context length, so `i % self.ctx < self.ctx` holds before the cast
-crates/rutrix/src/train/lm.rs::generate | out.push(next as u8);	cannot: `next` is a token id of a byte-level model, and every id it can produce is below 256
-crates/rutrix/src/train/lm.rs::generate | window.push(next as u32);	cannot: the cast is `u8` to `u32`, which is total on every value `next` can hold
+crates/rutrix/src/train/lm.rs::generate | out.push(next as u8);	cannot: `next < vocab`, and `Corpus::vocab` returns 256 (`crates/rutrix/src/train/data.rs:36`), so the value fits a `u8`
+crates/rutrix/src/train/lm.rs::generate | window.push(next as u32);	cannot: `next < vocab`, and `Corpus::vocab` returns 256 (`crates/rutrix/src/train/data.rs:36`), so the `usize` fits a `u32`
 crates/rutrix/src/train/mnist.rs::images_reject_a_wrapping_declared_size | let n = (usize::MAX / PIXELS + 1) as u32; // smallest count whose product wraps	legacy: not examined
 crates/rutrix/src/train/nn.rs::save | buf.extend_from_slice(&(l.fan_in as u32).to_le_bytes());	legacy: not examined
 crates/rutrix/src/train/nn.rs::save | buf.extend_from_slice(&(l.fan_out as u32).to_le_bytes());	legacy: not examined
