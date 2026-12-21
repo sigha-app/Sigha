@@ -59,6 +59,7 @@ const WORDS: &[&str] = &[
     "rfl",
     "assumption",
     "rewrite",
+    "cases",
     "obtain k",
     "obtain j",
     "obtain m",
@@ -340,6 +341,14 @@ fn walk(
             let before_words = node_words.len();
             node_words.retain(|word| word_possible(word, target_shape));
             w.dropped += before_words - node_words.len();
+        }
+        // `cases` SPLITS, AND A SPLIT WITH NOTHING TO SPLIT ON IS A REFUSAL. It reads a
+        // disjunction or a conjunction out of the frame, so a node whose frame carries
+        // neither has nothing for it to do - and the word was tried at every node
+        // anyway, which is where the cost came from. The filter is a look at the frame
+        // the walk is already holding, not a second walk.
+        if !frame.iter().any(|h| matches!(h, Prop::Or(..) | Prop::And(..))) {
+            node_words.retain(|word| *word != "cases");
         }
         // THE FRAME'S EQUATIONS, NAMED ONE BY ONE. A bare `rewrite` reads the last
         // hypothesis, so a goal that needs two of them cannot reach the first: the
