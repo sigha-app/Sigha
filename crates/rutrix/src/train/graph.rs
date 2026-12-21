@@ -25,6 +25,15 @@ enum Op {
     MatMulTb { a: V, b: V },
     /// `y = x / sqrt(mean(x^2) + eps) * w`, per row. `w` is the trainable scale.
     RmsNorm { x: V, w: V, eps: f32 },
+    /// `y = x * factor`, an elementwise constant scale.
+    Scale { x: V, factor: f32 },
+    /// Softmax over each row with the entries above the diagonal removed: the
+    /// attention a token may pay to what came before it and to itself.
+    CausalSoftmax { x: V },
+    /// The columns `[start, start + len)` of every row, which is one head.
+    SliceCols { x: V, start: usize, len: usize },
+    /// The columns of every row put back together from the heads.
+    ConcatCols { parts: Vec<V> },
 }
 
 pub struct Tape {
@@ -148,6 +157,66 @@ impl Tape {
             }
         }
         self.push(out, r, c, Op::RmsNorm { x, w, eps })
+    }
+
+    pub fn scale(&mut self, x: V, factor: f32) -> V {
+        let out: Vec<f32> = self.vals[x].iter().map(|v| v * factor).collect();
+        let (r, c) = (self.rows[x], self.cols[x]);
+        self.push(out, r, c, Op::Scale { x, factor })
+    }
+
+    /// Row softmax with the future masked out: entry `j > i` gets no weight at all.
+    pub fn causal_softmax(&mut self, x: V) -> V {
+        let (r, c) = (self.rows[x], self.cols[x]);
+        assert_eq!(r, c, "causal softmax wants a square scores matrix (got {r}x{c})");
+        let xv = &self.vals[x];
+        let mut out = vec![0.0; r * c];
+        for i in 0..r {
+            let mut mx = f32::NEG_INFINITY;
+            for j in 0..=i {
+                mx = mx.max(xv[i * c + j]);
+            }
+            let mut sum = 0.0f32;
+            for j in 0..=i {
+                let e = (xv[i * c + j] - mx).exp();
+                out[i * c + j] = e;
+                sum += e;
+            }
+            for j in 0..=i {
+                out[i * c + j] /= sum;
+            }
+        }
+        self.push(out, r, c, Op::CausalSoftmax { x })
+    }
+
+    /// The columns `[start, start + len)` of every row.
+    pub fn slice_cols(&mut self, x: V, start: usize, len: usize) -> V {
+        let (r, c) = (self.rows[x], self.cols[x]);
+        assert!(start + len <= c, "slice_cols {start}+{len} past {c}");
+        let xv = &self.vals[x];
+        let mut out = Vec::with_capacity(r * len);
+        for i in 0..r {
+            out.extend_from_slice(&xv[i * c + start..i * c + start + len]);
+        }
+        self.push(out, r, len, Op::SliceCols { x, start, len })
+    }
+
+    /// The parts side by side: every row's columns put back in order.
+    pub fn concat_cols(&mut self, parts: &[V]) -> V {
+        assert!(!parts.is_empty(), "concat_cols wants at least one part");
+        let r = self.rows[parts[0]];
+        let width: usize = parts.iter().map(|&p| self.cols[p]).sum();
+        let mut out = vec![0.0; r * width];
+        for i in 0..r {
+            let mut at = i * width;
+            for &p in parts {
+                assert_eq!(self.rows[p], r, "concat_cols rows");
+                let c = self.cols[p];
+                out[at..at + c].copy_from_slice(&self.vals[p][i * c..(i + 1) * c]);
+                at += c;
+            }
+        }
+        self.push(out, r, width, Op::ConcatCols { parts: parts.to_vec() })
     }
 
     pub fn relu(&mut self, x: V) -> V {
@@ -366,6 +435,53 @@ impl Tape {
                     }
                     outs.push((x, dx));
                     outs.push((w, dw));
+                }
+                Op::Scale { x, factor } => {
+                    let x = *x;
+                    let factor = *factor;
+                    outs.push((x, g.iter().map(|v| v * factor).collect()));
+                }
+                Op::CausalSoftmax { x } => {
+                    let x = *x;
+                    let (r, c) = (self.rows[x], self.cols[x]);
+                    let sv = &self.vals[v];
+                    let mut dx = vec![0.0; r * c];
+                    for i in 0..r {
+                        let mut dot = 0.0;
+                        for j in 0..=i {
+                            dot += g[i * c + j] * sv[i * c + j];
+                        }
+                        for j in 0..=i {
+                            dx[i * c + j] = sv[i * c + j] * (g[i * c + j] - dot);
+                        }
+                    }
+                    outs.push((x, dx));
+                }
+                Op::SliceCols { x, start, len } => {
+                    let (x, start, len) = (*x, *start, *len);
+                    let (r, c) = (self.rows[x], self.cols[x]);
+                    let mut dx = vec![0.0; r * c];
+                    for i in 0..r {
+                        for j in 0..len {
+                            dx[i * c + start + j] = g[i * len + j];
+                        }
+                    }
+                    outs.push((x, dx));
+                }
+                Op::ConcatCols { parts } => {
+                    let parts = parts.clone();
+                    let r = self.rows[parts[0]];
+                    let width: usize = parts.iter().map(|&p| self.cols[p]).sum();
+                    for (nth, &p) in parts.iter().enumerate() {
+                        let c = self.cols[p];
+                        let at: usize = parts[..nth].iter().map(|&q| self.cols[q]).sum();
+                        let mut dp = vec![0.0; r * c];
+                        for i in 0..r {
+                            dp[i * c..(i + 1) * c]
+                                .copy_from_slice(&g[i * width + at..i * width + at + c]);
+                        }
+                        outs.push((p, dp));
+                    }
                 }
                 Op::SoftmaxRows { x } => {
                     let x = *x;
