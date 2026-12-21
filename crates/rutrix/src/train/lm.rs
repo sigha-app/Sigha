@@ -264,7 +264,17 @@ impl Lm {
         let mut out = std::io::BufWriter::new(std::fs::File::create(path)?);
         out.write_all(MAGIC)?;
         let heads = self.blocks.first().map(|b| b.attn.heads).unwrap_or(0);
-        for value in [self.vocab, self.d, self.ctx, self.blocks.len(), heads] {
+        let shape = [self.vocab, self.d, self.ctx, self.blocks.len(), heads];
+        // The five words below are `u32`, and the dimensions are `usize` read from the
+        // command line: a dimension past `u32::MAX` would truncate here and `load` would
+        // rebuild a smaller model from a file that looks fine. Refuse instead of cutting.
+        for value in shape {
+            assert!(
+                u32::try_from(value).is_ok(),
+                "the checkpoint stores each dimension as a u32, and {value} does not fit one"
+            );
+        }
+        for value in shape {
             out.write_all(&(value as u32).to_le_bytes())?;
         }
         for p in self.params() {
