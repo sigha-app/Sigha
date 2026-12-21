@@ -420,3 +420,27 @@ fn causal_mask_does_not_leak() {
     let moved = (0..d).any(|j| (before[2 * d + j] - after[2 * d + j]).abs() > 1e-6);
     assert!(moved, "the changed position did not move: the block is inert");
 }
+
+#[test]
+fn the_batch_is_the_next_byte_at_every_position() {
+    // y is x shifted by one: position t predicts the byte at t+1, and a batch teaches
+    // every position rather than only the last one.
+    let path = std::env::temp_dir().join("rutrix-corpus-test.txt");
+    let text: Vec<u8> = (0..4096u32).map(|i| (i % 251) as u8).collect();
+    std::fs::write(&path, &text).unwrap();
+    let corpus = rutrix::train::data::Corpus::load(path.to_str().unwrap(), 5).unwrap();
+    assert_eq!(corpus.train_len() + corpus.val_len(), text.len());
+    let (ctx, batch) = (8usize, 3usize);
+    let (x, y) = corpus.batch(17, batch, ctx).unwrap();
+    assert_eq!(x.len(), batch * ctx);
+    assert_eq!(y.len(), batch * ctx);
+    for i in 0..batch {
+        for t in 0..ctx {
+            assert_eq!(x[i * ctx + t], text[17 + i + t] as u32);
+            assert_eq!(y[i * ctx + t], text[17 + i + t + 1] as u32);
+        }
+    }
+    // A batch that would run past the training split is refused, not clamped.
+    assert!(corpus.batch(corpus.train_len() - 4, batch, ctx).is_none());
+    let _ = std::fs::remove_file(&path);
+}
