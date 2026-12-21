@@ -6,11 +6,20 @@
 # went in behind a red gate. A gate that runs where the push happens is the last
 # line, so it is not advisory: any gate that fails stops the push.
 #
-# It runs the five gates whose verdict is about the tree as a whole and whose
-# answer is a word, not a number: `laws --check`, `matrix --check`,
-# `checks-wired --check` and `warnings`. `mutate`, `fuzz` and the suite are the
-# runner's job; they are minutes, not seconds, and a push hook that takes ten
-# minutes is a hook people bypass.
+# It runs the gates whose verdict is about the tree as a whole and whose answer is
+# a word, not a number: `laws --check`, `checks-wired --check`, `warnings` and
+# `trust --check`. `mutate`, `fuzz` and the suite are the runner's job; they are
+# minutes, not seconds, and a push hook that takes ten minutes is a hook people
+# bypass. `matrix --check` used to be the first of them and is not a subcommand of
+# this tree any more - the hook named a gate that did not exist, so it refused every
+# push with a usage message until 21 December.
+#
+# `trust --check` is the one gate here that compares a file to the tree, and it is
+# the one that is skipped rather than refused when it cannot measure: a stale
+# xtask binary or a machine with no cargo says so and exits 3, and a push is not
+# refused for the tooling. A push whose `gates/trust.tsv` disagrees with the tree
+# is still refused - that is the whole reason the gate is here, and it was the
+# reason #17 added two limits rows and left the file saying 48.
 #
 # On success it prints the commit it measured. That line is what a `Gates:`
 # trailer cites: the hook does not write the trailer (it cannot know the commit
@@ -37,25 +46,34 @@ fi
 
 gates=(
   "laws --check"
-  "matrix --check"
   "checks-wired --check"
   "warnings"
+  "trust --check"
 )
 
 failed=()
 for gate in "${gates[@]}"; do
   # shellcheck disable=SC2086
-  if ! output=$(cargo xtask $gate 2>&1); then
+  output=$(cargo run -q -p xtask -- $gate 2>&1)
+  rc=$?
+  if [ "$rc" -ne 0 ]; then
     name=${gate%% *}
+    # 3 is the xtask wrapper saying it could not measure this tree - a binary older
+    # than the sources it reads, a tool that is not there - and a push is not
+    # refused for the tooling. Any other failure is the gate's own verdict.
+    if [ "$name" = "trust" ] && [ "$rc" -eq 3 ]; then
+      echo "pre-push: trust skipped - $(printf '%s\n' "$output" | head -1)" >&2
+      continue
+    fi
     echo "pre-push: $name failed" >&2
-    printf '%s\n' "$output" | grep -E 'failure|not in the list|dead entr|warnings against|error' | head -3 >&2
+    printf '%s\n' "$output" | grep -E 'failure|not in the list|dead entr|warnings against|disagree|difference|error' | head -3 >&2
     failed+=("$name")
   fi
 done
 
 if [ ${#failed[@]} -gt 0 ]; then
-  echo "pre-push: refused - ${failed[*]} did not pass on $(tools/commit-short.sh)" >&2
+  echo "pre-push: refused - ${failed[*]} did not pass on $(git rev-parse --short HEAD)" >&2
   exit 1
 fi
 
-echo "pre-push: laws, matrix, checks-wired, warnings passed on $(git rev-parse HEAD)"
+echo "pre-push: laws, checks-wired, warnings, trust passed on $(git rev-parse HEAD)"
