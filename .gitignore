@@ -4,3 +4,5 @@ crates/rutrix/data/mnist
 crates/rutrix/sweep.log
 crates/rutrix/data/corpus.txt
 results/
+crates/rutrix/data/books
+crates/rutrix/data/corpus-big.txt
