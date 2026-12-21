@@ -486,6 +486,15 @@ fn main() {
     // for the same 233, because a goal that never closes is walked twice. Use it when
     // the goal in hand matters more than the walk's cost.
     let mut deepen = false;
+    // `--writer`: offer the covering writer before the walk. Measured on one tree at
+    // depth three over the 601: 251 closed / 36294 nodes / 81 s without it and 278
+    // closed / 32774 nodes / 76 s with it. It is opt-in because the walk is what the
+    // pinned `search` rows measure - `le_self_add` closes at 0 nodes under the writer at
+    // every depth and at 137 nodes without it, so a row that records the alphabet's
+    // reach for that goal stops meaning anything when the writer answers first. The two
+    // numbers are not comparable to each other and neither is comparable to a number
+    // measured on a tree before the split: 137 nodes for one goal, 36294 for 601.
+    let mut writer_on = false;
     let mut witnesses: Vec<String> = Vec::new();
     // The library is offered only when it is asked for. Measured: with it always on,
     // a depth-three walk of one real goal goes from 300 nodes to 633, and the two
@@ -511,6 +520,7 @@ fn main() {
             }
             "--no-prune" => prune = false,
             "--deepen" => deepen = true,
+            "--writer" => writer_on = true,
             "--nodes" => {
                 budget = args
                     .next()
@@ -541,7 +551,7 @@ fn main() {
     let text = std::fs::read_to_string(&path).expect("the file reads");
     let out = std::io::stdout();
     let mut out = out.lock();
-    for line in text.lines() {
+    'goals: for line in text.lines() {
         if line.trim().is_empty() || line.starts_with('#') {
             continue;
         }
@@ -574,6 +584,66 @@ fn main() {
         } else {
             vec![budget]
         };
+        // THE WRITER GOES FIRST WHEN IT IS ASKED FOR. A goal whose shape the covering
+        // writer knows does not need a walk: the writer composes the script, the kernel
+        // runs it, and the node count for that goal is the zero the walk was about to
+        // spend finding the same three words. `None` is not a verdict on the goal - it
+        // means the shape is not one the writer has, and the walk below runs as it did.
+        // THE WRITER IS NOT ASKED WHEN THE FLAG IS OFF. Computing the witness and
+        // throwing it away would make the plain path pay for a search it does not use,
+        // and the plain path is the one the numbers are quoted for: a cost inside it
+        // that belongs to the other branch is a comparison that is not clean.
+        let written = if writer_on {
+            goal_after(goal, &[]).and_then(|(g, hyps)| {
+                let full = hyps
+                    .iter()
+                    .rev()
+                    .fold(g, |acc, h| Prop::Imp(Box::new(h.clone()), Box::new(acc)));
+                burhan::witness::best(&full)
+            })
+        } else {
+            None
+        };
+        // THE SCRIPT IS RUN BEFORE THE WALK IS SKIPPED. `best` already runs it, so this
+        // is the second time and it is deliberate: a goal the writer claims and the
+        // kernel refuses would leave the walk unrun and the goal unclosed with nothing
+        // said, and a silent failure of that shape is worse than the nodes.
+        let written = written.filter(|route| {
+            let env = burhan::kernel::Env::nat();
+            burhan::kernel::run_script(&env, &route.script).is_ok()
+        });
+        if writer_on {
+            if let Some(route) = written {
+                let mut w = Walk {
+                    nodes: 0,
+                    dropped: 0,
+                    prune,
+                    budget,
+                    spent_out: false,
+                    closed: vec![(vec![route.script.clone()], route.steps)],
+                    deepest: 0,
+                    widest_cites: 0,
+                    seen: std::collections::HashSet::new(),
+                    unified: 0,
+                };
+                w.nodes = 0;
+                let _ = writeln!(
+                    out,
+                    "{name}\tnodes={}\tdeepest_open={}\tclosed={}\twidest_cites={}\tdropped={}\tunified={}\tms={}",
+                    w.nodes,
+                    w.deepest,
+                    w.closed.len(),
+                    w.widest_cites,
+                    w.dropped,
+                    w.unified,
+                    started.elapsed().as_millis()
+                );
+                for (seq, steps_n) in w.closed.iter().take(6) {
+                    let _ = writeln!(out, "\tCLOSED steps {steps_n}: {}", seq.join("; "));
+                }
+                continue 'goals;
+            }
+        }
         let mut spent = 0usize;
         let mut w;
         let mut at = 0;
