@@ -11,9 +11,9 @@
 # move in the allowed direction is edited by hand, reason and all; `--write`
 # records the counts and keeps each row's existing sentence.
 # Written by `cargo xtask trust --write`.
-proved	602	the library entries that state a claim and close it
+proved	603	the library entries that state a claim and close it
 kernel_rules	33	the rules the checker accepts without proving them: the twenty-seven the three lists counted, plus the two that make the order a rule (`le_intro`, `le_elim`), plus the layer's three (`quot_sound`, `quot_lift`, `quot_lift_compute`), which are counted from 20 December because a rule the checker accepts without proving it is a rule whether or not an environment reaches it - what the layer still changes is reachability, not the count. It went up by one on 21 December by the user's decision: `witness_intro` computes a covering witness and hands it to `identity`, so a wrong witness is an `Error` and not a theorem - the rule widens the surface and not the trust, and it closes goals that were open.
 named	109	limits rows that carry a reason of their own
 unnamed	548	limits rows nobody has examined
-steps	37146	the steps the library's proofs spend, summed over its entries
-aux_vars	2891	the witnesses the library's proofs introduce, summed over its entries
+steps	37200	the steps the library's proofs spend, summed over its entries
+aux_vars	2897	the witnesses the library's proofs introduce, summed over its entries

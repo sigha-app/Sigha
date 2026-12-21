@@ -52,7 +52,7 @@ const AREAS: &[(&str, &[&str])] = &[
         "Refutation",
         &["refute_", "no_cube_is_two"],
     ),
-    ("Calculus", &["derivation_"]),
+    ("Calculus", &["derivation_", "fundamental_theorem"]),
     ("Finite fields", &["gf2_", "gf7_"]),
     ("Tropical", &["tropical_"]),
     (

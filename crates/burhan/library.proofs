@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 603 entries.
+# 604 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -14725,3 +14725,15 @@ steps:
   have e23 : (x^n + a*q) + (x^m + a*r) = a^n + a^m + x*(q + r)
     trans
   trans
+
+=== fundamental_theorem
+source: THE FUNDAMENTAL THEOREM, ADDITIVELY, WITH NO DIVISION AND NO SUBTRACTION: if `(n+1)*fb = b^(n+1)` and `(n+1)*fa = a^(n+1)` and `b^(n+1) - a^(n+1) = q*(b - a)`, then the increment of `(n+1)*f` equals the increment of the telescoping quotient - `(n+1)*fb + a*q = (n+1)*fa + b*q`. THE STATEMENT IS THE DIFFERENCE WITHOUT THE MINUS: `(n+1)*(fb - fa) = (b - a)*q` is what a reader writes, and neither a difference nor a division is a term here, so the two are moved to the two sides and the equation says the same thing. THREE REWRITES AND ONE `identity`: the first antiderivative equation turns `(n+1)*fb` into `b^(n+1)`, the `PowDiff` hypothesis's own equation turns that plus `a*q` into `a^(n+1) + b*q`, and the second antiderivative equation turns the right side's `(n+1)*fa` into `a^(n+1)`. THE `Antideriv` ROW IS A RELATION AND NOT A FUNCTION, and the reason is arithmetic: `x^(n+1)` is not divisible by `n+1` at every `x`, so there is no natural to name as the quotient. Nothing here divides, so nothing here needs the quotient to exist. WHAT THIS DOES NOT SAY: nothing about area, and nothing about a limit - the theorem is the algebraic identity between an antiderivative's increment and the telescoping quotient, and the step from it to an integral is a statement about a process this surface cannot write. Nothing about `n` negative either: the degree is a natural.
+state: closed steps=54 aux_vars=6
+script 1
+goal: forall n. forall a. forall b. forall q. forall fb. forall fa. (Antideriv(n, fb, b)) -> ((Antideriv(n, fa, a)) -> (PowDiff(b, a, S(n), q) -> ((S(n))*fb + a*q = (S(n))*fa + b*q)))
+steps:
+  intros
+  rewrite left S(n)*fb = b^(S(n))
+  rewrite left b^(S(n)) + a*q = a^(S(n)) + b*q
+  rewrite right S(n)*fa = a^(S(n))
+  identity

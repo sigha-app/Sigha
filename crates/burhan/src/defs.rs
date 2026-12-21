@@ -1474,6 +1474,19 @@ pub fn table() -> Defs {
             Term::call("pow", vec![v("a"), v("n")]) + v("x") * v("q")
         )
     );
+    // `Antideriv(n, f, x)`: `f` is the antiderivative of `x^n` at `x`, as the relation
+    // `(n+1)*f = x^(n+1)`. A RELATION AND NOT A FUNCTION, and the reason is not taste:
+    // `x^(n+1)` is not divisible by `n+1` at every `x`, so `f = x^(n+1)/(n+1)` is not a
+    // natural and the quotient does not exist to be named. Stated this way the
+    // statement carries no division, and the theorem that uses it never divides.
+    def!(
+        table,
+        "Antideriv",
+        ["n", "f", "x"] := Prop::Eq(
+            Term::succ(v("n")) * v("f"),
+            Term::call("pow", vec![v("x"), Term::succ(v("n"))])
+        )
+    );
     let rows: Vec<(&str, Vec<&str>, Prop)> = vec![
         (
             "DivMod",

@@ -44,6 +44,7 @@
 # The product of two sums of two squares, expanded. Not the multiplicativity of a
 # norm: no unit and no product of pairs is named, and the statement is the
 # polynomial identity with the two cross terms cancelled.
+fundamental_theorem	script	fundamental_theorem	54	closed		the increment of (n+1)*f equals the increment of the telescoping quotient, additively, with no division
 name	kind	file	steps	outcome	compare	statement
 comm_add	script	01_comm_add	3	closed		p + q = q + p
 assoc_add	script	02_assoc_add	4	closed		(p+q)+r = p+(q+r)
