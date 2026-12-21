@@ -13,6 +13,10 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - name: build xtask
         run: cargo build -p xtask
+      # `probes` runs ./target/debug/search, and `tables` runs the binaries the
+      # gates measure, so every bin is built before a gate asks for one.
+      - name: build every binary
+        run: cargo build --workspace --bins
       - name: test the workspace
         run: cargo test --workspace
       - name: casts
@@ -53,6 +57,8 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - name: build xtask
         run: cargo build -p xtask
+      - name: build every binary
+        run: cargo build --workspace --bins
       # `tables` does not finish inside one local call; on a runner it gets its
       # own job so the rest of the gates are not held behind it.
       - name: tables
