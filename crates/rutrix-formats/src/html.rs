@@ -71,16 +71,6 @@ impl El {
         })
     }
 
-    pub fn own_text(&self) -> String {
-        let mut s = String::new();
-        for n in &self.children {
-            if let Node::Text(t) = n {
-                s.push_str(t);
-            }
-        }
-        s
-    }
-
     pub fn text(&self) -> String {
         let mut s = String::new();
         self.walk(&mut |t| s.push_str(t));

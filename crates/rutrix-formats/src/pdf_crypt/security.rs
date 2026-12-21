@@ -310,8 +310,4 @@ impl Decryptor {
     pub fn decrypt_string(&self, id: ObjectId, data: &[u8]) -> Result<Vec<u8>> {
         self.decrypt(id, data, self.string_method)
     }
-
-    pub fn decrypt_stream(&self, id: ObjectId, data: &[u8]) -> Result<Vec<u8>> {
-        self.decrypt(id, data, self.stream_method)
-    }
 }

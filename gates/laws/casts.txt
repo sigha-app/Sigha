@@ -4,9 +4,6 @@
 # cannot lose a bit, or `legacy: not examined` for one nobody has looked at. The legacy
 # count may only go down. Rewritten by `cargo xtask casts --write`.
 crates/burhan/src/polyspec.rs::term | _ => Term::var(vars[(rng.next() as usize) % vars.len()]),	cannot: the value is reduced modulo the length of a fixed vector before it is used, so the index is in range whatever the width of usize - the modulo is the bound and the cast carries no arithmetic; the invariant is `(rng.next() as usize) % vars.len() < vars.len()`
-crates/rutrix-base/src/bits.rs::peek_bits | Ok(self.peek_wide(n)? as u32)	legacy: not examined
-crates/rutrix-base/src/bits.rs::read_se | Ok(v as i32)	legacy: not examined
-crates/rutrix-base/src/bits.rs::read_ue | Ok(tail) => Ok(((1u64 << zeros) - 1 + u64::from(tail)) as u32),	legacy: not examined
 crates/rutrix-base/src/scale.rs::whole | self.px(points).round() as i32	legacy: not examined
 crates/rutrix-base64/src/lib.rs::decode | if padding as u32 > owed.unwrap_or(0) / 2 {	not-a-cast-risk: constant or widening
 crates/rutrix-base64/src/lib.rs::decode | out.push((acc >> bits) as u8);	legacy: not examined
@@ -64,7 +61,6 @@ crates/rutrix-formats/src/pdf.rs::install_decryptor | p: int_field("P").unwrap_o
 crates/rutrix-formats/src/pdf.rs::int | Obj::Real(r) => Some(*r as i64),	legacy: not examined
 crates/rutrix-formats/src/pdf.rs::object_depth | let count = s.dict.int("N").unwrap_or(0).max(0) as usize;	legacy: not examined
 crates/rutrix-formats/src/pdf.rs::object_depth | let first = s.dict.int("First").unwrap_or(0).max(0) as usize;	legacy: not examined
-crates/rutrix-formats/src/pdf.rs::page_count | Ok(d.int("Count").unwrap_or(0).max(0) as usize)	legacy: not examined
 crates/rutrix-formats/src/pdf.rs::parm_int | Some(Obj::Real(f)) => *f as i64,	legacy: not examined
 crates/rutrix-formats/src/pdf.rs::parse_indirect_at | Some(Obj::Int(n)) if *n >= 0 => Some(*n as usize),	legacy: not examined
 crates/rutrix-formats/src/pdf.rs::parse_object | return Ok(Obj::Ref(a.max(0) as u32, b.max(0) as u16));	legacy: not examined

@@ -148,11 +148,6 @@ pub struct Section {
 }
 
 impl Section {
-    /// Whether the loader keeps the section in memory.
-    pub fn is_allocated(&self) -> bool {
-        self.flags & SHF_ALLOC != 0
-    }
-
     /// Whether the section takes bytes from the file. A section with no
     /// contents is a size and an address and nothing else.
     pub fn has_bytes(&self) -> bool {
@@ -221,24 +216,9 @@ pub struct Elf {
 }
 
 impl Elf {
-    /// The segment an address falls in.
-    pub fn segment_at(&self, vaddr: u64) -> Option<&Segment> {
-        self.segments
-            .iter()
-            .find(|s| vaddr >= s.vaddr && vaddr < s.vaddr.saturating_add(s.mem_size))
-    }
-
     /// Where an address in the loaded image sits in the file.
     pub fn file_offset(&self, vaddr: u64) -> Option<usize> {
         self.segments.iter().find_map(|s| s.file_offset(vaddr))
-    }
-
-    pub fn section_named(&self, name: &str) -> Option<&Section> {
-        self.sections.iter().find(|s| s.name == name)
-    }
-
-    pub fn symbol_named(&self, name: &str) -> Option<&Symbol> {
-        self.symbols.iter().find(|s| s.name == name)
     }
 
     /// The symbols another object can bind to by name.

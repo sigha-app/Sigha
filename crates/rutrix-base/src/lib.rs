@@ -10,10 +10,7 @@
 // spelling for the crate the macro lives in.
 extern crate self as rutrix_base;
 
-pub mod bits;
 pub mod buf;
-pub mod color;
-pub mod endian;
 pub mod escape;
 pub mod stageclock;
 pub mod pixel;
