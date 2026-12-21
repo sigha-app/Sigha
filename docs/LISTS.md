@@ -78,6 +78,30 @@ the prune, not what Rutrix's walk found: `limits` 226, `readers` 10, `limits-sha
 application whose crates they counted. A floor here only goes down.
 
 The numbers are the ones the walk finds for the crates in this workspace. The engine in
-`rutrix/` is a separate cargo workspace and is not counted in them; its 45 sites (38
-limits, 6 readers, 1 catchall arm) show up as new rows until it is decided whether the
-walk covers it.
+`rutrix/` is a member of it, not a separate workspace: the root `Cargo.toml` lists it, and
+`tree_files` walks every `.rs` under the root but `target`, `.git`, `tests` and
+`crates/xtask`, so its 45 sites (38 limits, 6 readers, 1 catchall arm) are rows in these
+numbers.
+
+## A rule in the kernel with no caller
+
+`witness_intro` is one of the thirty-three kernel rules: `crates/burhan/src/kernel.rs:78`
+lists it in `LOGIC`, `crates/burhan/src/shapes.rs:211` gives it a shape (no premises, an
+`Exists` conclusion, the goal as its extra), `crates/burhan/src/kernel.rs:2824` implements
+it, and `crates/burhan/src/cells.rs:99` and `:319` give it a cell. It is counted in
+`kernel_rules: 33` in `gates/trust.tsv`.
+
+Nothing calls it. Measured on 21 December:
+
+- `grep -c witness_intro crates/burhan/library.proofs` = **0**. The library writes
+  `exists` 693 times and `identity` 1046 times, and never this rule.
+- `exists` is a tactic, not this rule: `crates/burhan/src/attempt.rs:62` binds it to
+  `crate::tactics::ExistsWitness`, and that closes with
+  `crate::recorder::exists_intro(...)` (`crates/burhan/src/tactics.rs:560`, `:571`), not
+  with `kernel::witness_intro`.
+- Outside the three files that define it, `witness_intro` appears nowhere in
+  `crates/burhan/src`, and no script step dispatches to it by name.
+
+So the rule is reachable in principle and reached by nothing. It stays for now: removing
+it moves `kernel_rules` from 33 to 32 and touches `trust.tsv`, `cells.rs`, `shapes.rs` and
+`kernel.rs` in one change, which is a decision about the language and not a cleanup.
