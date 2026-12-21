@@ -99,8 +99,14 @@ usage:
   BATCH=n cargo run ...                         rows per window in `train lm` and `train lm-eval`
                                                 (default 32; a value below 1 is read as 1,
                                                 because a window of zero rows is a NaN loss)
-  VAL_BATCHES=n cargo run ...                   windows the `train lm` validation mean is taken
-                                                over (default 4; a value below 1 is read as 1)
+  VAL_BATCHES=n cargo run ...                   the validation set: the number of windows the
+                                                `train lm` mean is taken over (default 128; a
+                                                value below 1 is read as 1). The windows are
+                                                placed by a stride that depends on the count, so
+                                                a different count is a different set and its
+                                                number is not comparable with the default one.
+                                                A count the held-out part cannot hold as disjoint
+                                                windows is refused
   THREADS=n cargo run ...                       matmul threads (default 1 here; the bench uses 2)
   RUTRIX_RESULTS=<dir> cargo run ...            write CSVs somewhere other than results/
 
@@ -595,7 +601,13 @@ pub fn lm(args: &[String], threads: usize, out: &str) {
     let lr: f32 = std::env::var("LR").ok().and_then(|v| v.parse().ok()).unwrap_or(3e-4);
     let seed: u64 = std::env::var("SEED").ok().and_then(|v| v.parse().ok()).unwrap_or(1);
     let eval_every: usize = std::env::var("EVAL_EVERY").ok().and_then(|v| v.parse().ok()).unwrap_or(50);
-    let val_batches = env_count("VAL_BATCHES", 4);
+    // The validation set is PINNED at 128 windows: the windows are placed by a stride that
+    // depends on the count, so 4 windows and 128 windows read different places in the corpus
+    // and their numbers were never comparable with each other. 128 always reads the same 128
+    // places, which is what makes one number comparable with another; `VAL_BATCHES` is for a
+    // deliberate experiment with a different set, and a number measured with it belongs to
+    // that set and not to this one.
+    let val_batches = env_count("VAL_BATCHES", 128);
 
     // The schedule is opt-in: SCHEDULE=cosine decays the rate to zero over TOTAL steps
     // after WARMUP steps of linear ramp. The default is the constant rate every earlier
@@ -687,6 +699,19 @@ pub fn lm(args: &[String], threads: usize, out: &str) {
     let rows = batch * ctx;
     // The validation set is `val_batches` windows spread over the held-out part, not
     // the same window repeated: a mean over one window is a mean over 160 bytes.
+    // A set is only a set if its windows are disjoint: the stride places them, so a count
+    // whose stride falls below one window reads the same bytes twice and the number is not
+    // the one the count claims. The split has to hold `count` windows and the span they end
+    // on, or the run says which of the two numbers is too small.
+    let span = batch + ctx + 1;
+    if corpus.val_len() < val_batches * span + span {
+        eprintln!(
+            "error: VAL_BATCHES={val_batches} disjoint windows of {span} bytes need {} bytes of held-out text and the split has {}; lower VAL_BATCHES or use a longer corpus",
+            val_batches * span + span,
+            corpus.val_len()
+        );
+        std::process::exit(1);
+    }
     let val = corpus.val_windows(batch, ctx, val_batches, 0);
     let mixed = corpus.mixed_windows(batch, ctx, val_batches);
     // A second validation slice, taken from a different offset in the held-out part:
@@ -694,8 +719,17 @@ pub fn lm(args: &[String], threads: usize, out: &str) {
     // batch and how much is the model.
     let alt: Option<Vec<(Vec<u32>, Vec<u32>)>> = if std::env::var("VAL_ALT").is_ok() {
         // The same number of windows, starting half way through the held-out part: two
-        // means over disjoint text, on the same weights.
+        // means over disjoint text, on the same weights. The second half has to hold the
+        // set on its own, or the slice is a set that overlaps itself and the number is not
+        // the one the count claims.
         let half = corpus.val_len() / 2;
+        if corpus.val_len() < half + val_batches * span + span {
+            eprintln!(
+                "error: VAL_ALT=1 needs {val_batches} disjoint windows of {span} bytes in the second half of the split, which has {}; lower VAL_BATCHES or use a longer corpus",
+                corpus.val_len() - half
+            );
+            std::process::exit(1);
+        }
         Some(corpus.val_windows(batch, ctx, val_batches, half))
     } else {
         None
@@ -715,7 +749,10 @@ pub fn lm(args: &[String], threads: usize, out: &str) {
         corpus.train_len(),
         corpus.val_len()
     );
-    println!("lm: params={} step_tokens={rows}", model.n_params());
+    println!(
+        "lm: params={} step_tokens={rows} val_windows={val_batches} (the validation set is these {val_batches} windows and no others)",
+        model.n_params()
+    );
 
     let started = std::time::Instant::now();
     let first_step = step;
@@ -794,6 +831,14 @@ pub fn lm_eval(args: &[String]) {
         eprintln!("error: {file} is too short for one window");
         std::process::exit(1);
     }
+    if bytes.len() < windows * span + span {
+        eprintln!(
+            "error: {file} holds {} bytes, and {windows} disjoint windows of {span} bytes need {}; lower the window count or use a longer file",
+            bytes.len(),
+            windows * span + span
+        );
+        std::process::exit(1);
+    }
     let stride = (bytes.len() - span) / windows;
     let mut sum = 0.0f64;
     let mut counted = 0usize;
@@ -811,7 +856,7 @@ pub fn lm_eval(args: &[String]) {
         counted += 1;
     }
     println!(
-        "lm-eval: {} bytes={} windows={counted} val={:.4}",
+        "lm-eval: {} bytes={} val_windows={counted} val={:.4}",
         file,
         bytes.len(),
         sum / counted as f64
