@@ -83,9 +83,10 @@ usage:
                                                 (default 32, BATCH rows each), so a validation
                                                 number can be attributed to the book it came from
   BATCH=n cargo run ...                         rows per window in `train lm` and `train lm-eval`
-                                                (default 32)
+                                                (default 32; a value below 1 is read as 1,
+                                                because a window of zero rows is a NaN loss)
   VAL_BATCHES=n cargo run ...                   windows the `train lm` validation mean is taken
-                                                over (default 4)
+                                                over (default 4; a value below 1 is read as 1)
   THREADS=n cargo run ...                       matmul threads (default 1 here; the bench uses 2)
   RUTRIX_RESULTS=<dir> cargo run ...            write CSVs somewhere other than results/
 
@@ -512,6 +513,24 @@ pub fn run(args: &[String]) {
     }
 }
 
+/// A count read from the environment, floored at one.
+///
+/// A divisor of zero is not a small run. `BATCH=0` makes a window one row and the mean
+/// inside `eval` a `0.0 / 0.0`, which prints as NaN and reads like a loss; `VAL_BATCHES=0`
+/// makes the validation mean a division by an empty vector. The value is floored, and the
+/// floor says so on stderr: a value that moved in silence is a value the user still
+/// thinks is theirs.
+fn env_count(name: &str, default: usize) -> usize {
+    match std::env::var(name).ok().and_then(|v| v.parse::<usize>().ok()) {
+        Some(0) => {
+            eprintln!("{name}=0 divides by zero; reading it as 1");
+            1
+        }
+        Some(v) => v,
+        None => default,
+    }
+}
+
 /// Peak resident memory of this process, in MiB, from `/proc/self/status`.
 fn peak_rss_mib() -> f64 {
     if let Ok(status) = std::fs::read_to_string("/proc/self/status") {
@@ -540,12 +559,12 @@ pub fn lm(args: &[String], threads: usize, out: &str) {
     let d: usize = std::env::var("D").ok().and_then(|v| v.parse().ok()).unwrap_or(128);
     let heads: usize = std::env::var("HEADS").ok().and_then(|v| v.parse().ok()).unwrap_or(4);
     let ctx: usize = std::env::var("CTX").ok().and_then(|v| v.parse().ok()).unwrap_or(128);
-    let batch: usize = std::env::var("BATCH").ok().and_then(|v| v.parse().ok()).unwrap_or(32);
+    let batch = env_count("BATCH", 32);
     let blocks: usize = std::env::var("BLOCKS").ok().and_then(|v| v.parse().ok()).unwrap_or(2);
     let lr: f32 = std::env::var("LR").ok().and_then(|v| v.parse().ok()).unwrap_or(3e-4);
     let seed: u64 = std::env::var("SEED").ok().and_then(|v| v.parse().ok()).unwrap_or(1);
     let eval_every: usize = std::env::var("EVAL_EVERY").ok().and_then(|v| v.parse().ok()).unwrap_or(50);
-    let val_batches: usize = std::env::var("VAL_BATCHES").ok().and_then(|v| v.parse().ok()).unwrap_or(4);
+    let val_batches = env_count("VAL_BATCHES", 4);
 
     let corpus = match data::Corpus::load(&corpus_path, 5) {
         Ok(c) => c,
@@ -663,7 +682,7 @@ pub fn lm_eval(args: &[String]) {
     // Zero windows is a mean over nothing, which prints as NaN and reads like a loss:
     // the count is floored at one, in the stride and in the loop together.
     let windows: usize = args.get(2).and_then(|v| v.parse().ok()).unwrap_or(32).max(1);
-    let batch: usize = std::env::var("BATCH").ok().and_then(|v| v.parse().ok()).unwrap_or(32);
+    let batch = env_count("BATCH", 32);
     let model = match lm_model::Lm::load_full(&checkpoint)
         .map(|(model, _, _, _)| model)
         .or_else(|_| lm_model::Lm::load(&checkpoint))
