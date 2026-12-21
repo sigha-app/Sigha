@@ -1239,6 +1239,17 @@ pub fn adj3(
     ])
 }
 
+/// `Sq a b` is the equation `b = a * a`.
+///
+/// A relation and not a function. The definition table holds propositions - the
+/// signature is `Vec<(&str, Vec<&str>, Prop)>` - so a square cannot be a term
+/// here, and stating it as the equation is what the table can carry. The term
+/// form, `sq a := a * a`, would need a term-level expansion in the checker and
+/// there is none.
+pub fn sq(a: &Term, b: &Term) -> Prop {
+    Prop::Eq(b.clone(), Term::mul(a.clone(), a.clone()))
+}
+
 /// The conjunction of a list, right-nested.
 ///
 /// The shape a definition with more than one equation has, built in one place so
@@ -1271,6 +1282,7 @@ pub fn table() -> Defs {
             divmod(&v("a"), &v("k"), &v("q"), &v("r"), &v("w")),
         ),
         ("Lt", vec!["a", "b", "k"], lt(&v("a"), &v("b"), &v("k"))),
+        ("Sq", vec!["a", "b"], sq(&v("a"), &v("b"))),
         (
             "ProdOf",
             vec!["a", "n", "s"],
