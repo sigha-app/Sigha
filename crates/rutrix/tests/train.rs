@@ -192,3 +192,127 @@ fn repeated_widening_doubles_the_width_each_time() {
     assert_eq!(mlp.layers[0].fan_out, 32);
     assert_eq!(mlp.layers[1].fan_in, 32);
 }
+
+/// The loss of a tied-head language model at fixed parameters: embedding read at the
+/// ids, the table used again as the output map, cross-entropy against the next id.
+fn tied_loss(table: &[f32], vocab: usize, d: usize, ids: &[u32], targets: &[u32]) -> f64 {
+    let mut t = Tape::new(1);
+    let tv = t.leaf(table.to_vec(), vocab, d);
+    let h = t.embedding(tv, ids);
+    let logits = t.matmul_tb(h, tv);
+    let loss = t.softmax_ce(logits, targets);
+    t.value(loss)[0] as f64
+}
+
+#[test]
+fn embedding_and_tied_head_match_finite_differences() {
+    // One table, read by the embedding and read again transposed by the head: the two
+    // uses are one parameter, so a gradient that does not add up at the same rows is
+    // wrong even when each half looks right.
+    let mut rng = Rng::new(11);
+    let (vocab, d, batch) = (6usize, 3usize, 4usize);
+    let table: Vec<f32> = (0..vocab * d).map(|_| rng.normal()).collect();
+    let ids: Vec<u32> = vec![1, 4, 1, 5];
+    let targets: Vec<u32> = vec![2, 0, 3, 4];
+
+    let mut t = Tape::new(1);
+    let tv = t.leaf(table.clone(), vocab, d);
+    let h = t.embedding(tv, &ids);
+    let logits = t.matmul_tb(h, tv);
+    let loss = t.softmax_ce(logits, &targets);
+    t.backward(loss);
+    let analytic = t.grad(tv).to_vec();
+
+    // The embedding's own rows come back as a copy of the table row, and the head's
+    // gradient lands on the same table: check the forward first, then the gradient.
+    assert_eq!(t.shape(h), (batch, d));
+    for (row, &id) in ids.iter().enumerate() {
+        for j in 0..d {
+            assert_eq!(t.value(h)[row * d + j], table[id as usize * d + j]);
+        }
+    }
+
+    let mut worst = 0.0f64;
+    for i in 0..table.len() {
+        let orig = table[i];
+        let eps = (orig.abs() * 1e-2).max(1e-3);
+        let mut up = table.clone();
+        up[i] = orig + eps;
+        let mut down = table.clone();
+        down[i] = orig - eps;
+        let num = (tied_loss(&up, vocab, d, &ids, &targets) - tied_loss(&down, vocab, d, &ids, &targets))
+            / (2.0 * eps as f64);
+        let an = analytic[i] as f64;
+        let rel = (num - an).abs() / num.abs().max(an.abs()).max(1e-6);
+        worst = worst.max(rel);
+    }
+    assert!(worst < 2e-2, "tied head: worst grad rel err {worst}");
+}
+
+#[test]
+fn rmsnorm_matches_finite_differences() {
+    // Both the input and the scale, because the scale is the parameter the layer
+    // trains and a norm whose scale gradient is missing trains as a no-op. The loss is
+    // a real one - the normalised rows go through a fixed matmul and a cross-entropy -
+    // so the gradient has to travel the whole path, not a hand-made scalar.
+    let mut rng = Rng::new(13);
+    let (batch, d, classes) = (3usize, 4usize, 5usize);
+    let x: Vec<f32> = (0..batch * d).map(|_| rng.normal()).collect();
+    let w: Vec<f32> = (0..d).map(|_| 1.0 + 0.1 * rng.normal()).collect();
+    let head: Vec<f32> = (0..d * classes).map(|_| rng.normal()).collect();
+    let targets: Vec<u32> = vec![0, 3, 1];
+    let eps = 1e-5f32;
+
+    let loss_of = |x: &[f32], w: &[f32]| -> f64 {
+        let mut t = Tape::new(1);
+        let xv = t.leaf(x.to_vec(), batch, d);
+        let wv = t.leaf(w.to_vec(), 1, d);
+        let hv = t.leaf(head.clone(), d, classes);
+        let y = t.rmsnorm(xv, wv, eps);
+        let logits = t.matmul(y, hv);
+        let loss = t.softmax_ce(logits, &targets);
+        t.value(loss)[0] as f64
+    };
+
+    let mut t = Tape::new(1);
+    let xv = t.leaf(x.clone(), batch, d);
+    let wv = t.leaf(w.clone(), 1, d);
+    let hv = t.leaf(head.clone(), d, classes);
+    let y = t.rmsnorm(xv, wv, eps);
+    let logits = t.matmul(y, hv);
+    let loss = t.softmax_ce(logits, &targets);
+    t.backward(loss);
+    let (gx, gw) = (t.grad(xv).to_vec(), t.grad(wv).to_vec());
+
+    let mut worst = 0.0f64;
+    for i in 0..x.len() {
+        let step = (x[i].abs() * 1e-2).max(1e-3);
+        let mut up = x.clone();
+        up[i] += step;
+        let mut down = x.clone();
+        down[i] -= step;
+        let num = (loss_of(&up, &w) - loss_of(&down, &w)) / (2.0 * step as f64);
+        let an = gx[i] as f64;
+        let rel = (num - an).abs() / num.abs().max(an.abs()).max(1e-6);
+        if rel > 0.05 {
+            println!("x[{i}]: numeric {num:.6} analytic {an:.6} rel {rel:.4}");
+        }
+        worst = worst.max(rel);
+    }
+    for i in 0..w.len() {
+        let step = 1e-3f32;
+        let mut up = w.clone();
+        up[i] += step;
+        let mut down = w.clone();
+        down[i] -= step;
+        let num = (loss_of(&x, &up) - loss_of(&x, &down)) / (2.0 * step as f64);
+        let an = gw[i] as f64;
+        let rel = (num - an).abs() / num.abs().max(an.abs()).max(1e-6);
+        if rel > 0.05 {
+            println!("w[{i}]: numeric {num:.6} analytic {an:.6} rel {rel:.4}");
+        }
+        worst = worst.max(rel);
+    }
+    assert!(worst < 2e-2, "rmsnorm: worst grad rel err {worst}");
+}
+
