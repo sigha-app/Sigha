@@ -258,7 +258,7 @@ use crate::term_ops::{add_parts, mul_parts, apply_parts};
 // ---------------------------------------------------------------------------
 
 cell! {
-    row: "add",
+    unit: "add",
     column: "commutative",
     state: "proved",
     evidence: [script("01_comm_add", "library.proofs")],
@@ -268,7 +268,7 @@ cell! {
 }
 
 cell! {
-    row: "add",
+    unit: "add",
     column: "associative",
     state: "proved",
     evidence: [script("02_assoc_add", "library.proofs")],
@@ -278,7 +278,7 @@ cell! {
 }
 
 cell! {
-    row: "add",
+    unit: "add",
     column: "distributive-left",
     state: "not-a-shape",
     evidence: [],
@@ -288,7 +288,7 @@ cell! {
 }
 
 cell! {
-    row: "add",
+    unit: "add",
     column: "distributive-right",
     state: "not-a-shape",
     evidence: [],
@@ -298,7 +298,7 @@ cell! {
 }
 
 cell! {
-    row: "add",
+    unit: "add",
     column: "identity",
     state: "proved",
     evidence: [script("add_zero", "library.proofs")],
@@ -308,7 +308,7 @@ cell! {
 }
 
 cell! {
-    row: "add",
+    unit: "add",
     column: "cancellation",
     state: "owed",
     evidence: [none("add_cancellation")],
@@ -318,7 +318,7 @@ cell! {
 }
 
 cell! {
-    row: "add",
+    unit: "add",
     column: "monotone",
     state: "proved",
     evidence: [script("add_monotone", "library.proofs")],
@@ -328,7 +328,7 @@ cell! {
 }
 
 cell! {
-    row: "add",
+    unit: "add",
     column: "total",
     state: "not-a-shape",
     evidence: [],
@@ -338,7 +338,7 @@ cell! {
 }
 
 cell! {
-    row: "add",
+    unit: "add",
     column: "distinct",
     state: "owed",
     evidence: [none("add_distinct"), test("crates/burhan/tests/proofs.rs::adding_one_is_not_adding_nothing")],
@@ -348,7 +348,7 @@ cell! {
 }
 
 cell! {
-    row: "add",
+    unit: "add",
     column: "injective",
     state: "owed",
     evidence: [none("add_cancel")],
@@ -358,7 +358,7 @@ cell! {
 }
 
 cell! {
-    row: "add",
+    unit: "add",
     column: "transport",
     state: "proved",
     evidence: [theorem("add_congr", "kernel.rs", 1554, "67cd79f815617e1f")],
@@ -377,7 +377,7 @@ cell! {
 // ---------------------------------------------------------------------------
 
 cell! {
-    row: "mul",
+    unit: "mul",
     column: "commutative",
     state: "proved",
     evidence: [script("06_comm_mul", "library.proofs")],
@@ -387,7 +387,7 @@ cell! {
 }
 
 cell! {
-    row: "mul",
+    unit: "mul",
     column: "associative",
     state: "proved",
     evidence: [script("07_assoc_mul", "library.proofs")],
@@ -397,7 +397,7 @@ cell! {
 }
 
 cell! {
-    row: "mul",
+    unit: "mul",
     column: "distributive-left",
     state: "proved",
     evidence: [script("03_distrib", "library.proofs")],
@@ -407,7 +407,7 @@ cell! {
 }
 
 cell! {
-    row: "mul",
+    unit: "mul",
     column: "distributive-right",
     state: "proved",
     evidence: [script("distrib_right", "library.proofs")],
@@ -417,7 +417,7 @@ cell! {
 }
 
 cell! {
-    row: "mul",
+    unit: "mul",
     column: "identity",
     state: "proved",
     evidence: [script("17_mul_one", "library.proofs"), script("18_mul_zero", "library.proofs")],
@@ -427,7 +427,7 @@ cell! {
 }
 
 cell! {
-    row: "mul",
+    unit: "mul",
     column: "cancellation",
     state: "owed",
     evidence: [none("mul_cancel"), test("crates/burhan/tests/proofs.rs::a_nonzero_factor_cancels")],
@@ -437,7 +437,7 @@ cell! {
 }
 
 cell! {
-    row: "mul",
+    unit: "mul",
     column: "monotone",
     state: "proved",
     evidence: [script("mul_monotone", "library.proofs")],
@@ -447,7 +447,7 @@ cell! {
 }
 
 cell! {
-    row: "mul",
+    unit: "mul",
     column: "total",
     state: "not-a-shape",
     evidence: [],
@@ -457,7 +457,7 @@ cell! {
 }
 
 cell! {
-    row: "mul",
+    unit: "mul",
     column: "distinct",
     state: "owed",
     evidence: [none("mul_distinct"), test("crates/burhan/tests/proofs.rs::a_nonzero_factor_tells_products_apart")],
@@ -467,7 +467,7 @@ cell! {
 }
 
 cell! {
-    row: "mul",
+    unit: "mul",
     column: "injective",
     state: "owed",
     evidence: [none("mul_injective"), test("crates/burhan/tests/proofs.rs::a_nonzero_left_factor_cancels")],
@@ -477,7 +477,7 @@ cell! {
 }
 
 cell! {
-    row: "mul",
+    unit: "mul",
     column: "transport",
     state: "proved",
     evidence: [script("mul_congr", "library.proofs")],
@@ -588,3 +588,323 @@ pub fn free_vars(p: &Prop) -> Vec<String> {
     out
 }
 
+
+cell! {
+    unit: "assume",
+    column: "state",
+    state: "proved",
+    evidence: [test("crates/burhan/src/shapes.rs")],
+    risk: "-",
+    shape: "-",
+    note: "no premise, concludes a proposition",
+}
+
+cell! {
+    unit: "refl",
+    column: "state",
+    state: "proved",
+    evidence: [test("crates/burhan/src/shapes.rs")],
+    risk: "-",
+    shape: "-",
+    note: "no premise, concludes an equation",
+}
+
+cell! {
+    unit: "sym",
+    column: "state",
+    state: "proved",
+    evidence: [test("crates/burhan/src/shapes.rs")],
+    risk: "-",
+    shape: "-",
+    note: "one premise, concludes an equation",
+}
+
+cell! {
+    unit: "trans",
+    column: "state",
+    state: "proved",
+    evidence: [test("crates/burhan/src/shapes.rs")],
+    risk: "-",
+    shape: "-",
+    note: "2 premises, concludes an equation",
+}
+
+cell! {
+    unit: "add_congr",
+    column: "state",
+    state: "proved",
+    evidence: [test("crates/burhan/src/shapes.rs")],
+    risk: "-",
+    shape: "-",
+    note: "2 premises, concludes an equation",
+}
+
+cell! {
+    unit: "subst_eq",
+    column: "state",
+    state: "proved",
+    evidence: [test("crates/burhan/src/shapes.rs")],
+    risk: "-",
+    shape: "-",
+    note: "2 premises, concludes a proposition",
+}
+
+cell! {
+    unit: "all_elim",
+    column: "state",
+    state: "proved",
+    evidence: [test("crates/burhan/src/shapes.rs")],
+    risk: "-",
+    shape: "-",
+    note: "one premise, concludes a proposition",
+}
+
+cell! {
+    unit: "all_intro",
+    column: "state",
+    state: "proved",
+    evidence: [test("crates/burhan/src/shapes.rs")],
+    risk: "-",
+    shape: "-",
+    note: "one premise, concludes a universal",
+}
+
+cell! {
+    unit: "imp_intro",
+    column: "state",
+    state: "proved",
+    evidence: [test("crates/burhan/src/shapes.rs")],
+    risk: "-",
+    shape: "-",
+    note: "one premise, concludes an implication",
+}
+
+cell! {
+    unit: "imp_elim",
+    column: "state",
+    state: "proved",
+    evidence: [test("crates/burhan/src/shapes.rs")],
+    risk: "-",
+    shape: "-",
+    note: "2 premises, concludes a proposition",
+}
+
+cell! {
+    unit: "or_intro_left",
+    column: "state",
+    state: "proved",
+    evidence: [test("crates/burhan/src/shapes.rs")],
+    risk: "-",
+    shape: "-",
+    note: "one premise, concludes a disjunction",
+}
+
+cell! {
+    unit: "or_intro_right",
+    column: "state",
+    state: "proved",
+    evidence: [test("crates/burhan/src/shapes.rs")],
+    risk: "-",
+    shape: "-",
+    note: "one premise, concludes a disjunction",
+}
+
+cell! {
+    unit: "or_elim",
+    column: "state",
+    state: "proved",
+    evidence: [test("crates/burhan/src/shapes.rs")],
+    risk: "-",
+    shape: "-",
+    note: "3 premises, concludes a proposition",
+}
+
+cell! {
+    unit: "and_intro",
+    column: "state",
+    state: "proved",
+    evidence: [test("crates/burhan/src/shapes.rs")],
+    risk: "-",
+    shape: "-",
+    note: "2 premises, concludes a conjunction",
+}
+
+cell! {
+    unit: "and_elim_left",
+    column: "state",
+    state: "proved",
+    evidence: [test("crates/burhan/src/shapes.rs")],
+    risk: "-",
+    shape: "-",
+    note: "one premise, concludes a proposition",
+}
+
+cell! {
+    unit: "and_elim_right",
+    column: "state",
+    state: "proved",
+    evidence: [test("crates/burhan/src/shapes.rs")],
+    risk: "-",
+    shape: "-",
+    note: "one premise, concludes a proposition",
+}
+
+cell! {
+    unit: "false_elim",
+    column: "state",
+    state: "proved",
+    evidence: [test("crates/burhan/src/shapes.rs")],
+    risk: "-",
+    shape: "-",
+    note: "one premise, concludes a proposition",
+}
+
+cell! {
+    unit: "exists_intro",
+    column: "state",
+    state: "proved",
+    evidence: [test("crates/burhan/src/shapes.rs")],
+    risk: "-",
+    shape: "-",
+    note: "one premise, concludes an existential",
+}
+
+cell! {
+    unit: "exists_elim",
+    column: "state",
+    state: "proved",
+    evidence: [test("crates/burhan/src/shapes.rs")],
+    risk: "-",
+    shape: "-",
+    note: "2 premises, concludes a proposition",
+}
+
+cell! {
+    unit: "induction_on",
+    column: "state",
+    state: "proved",
+    evidence: [test("crates/burhan/src/shapes.rs")],
+    risk: "-",
+    shape: "-",
+    note: "2 premises, concludes a proposition",
+}
+
+cell! {
+    unit: "nat_strong_ind",
+    column: "state",
+    state: "proved",
+    evidence: [test("crates/burhan/src/shapes.rs")],
+    risk: "-",
+    shape: "-",
+    note: "one premise, concludes a proposition",
+}
+
+cell! {
+    unit: "nat_no_confusion",
+    column: "state",
+    state: "proved",
+    evidence: [test("crates/burhan/src/shapes.rs")],
+    risk: "-",
+    shape: "-",
+    note: "one premise, concludes `False`",
+}
+
+cell! {
+    unit: "nat_lt_dec",
+    column: "state",
+    state: "proved",
+    evidence: [test("crates/burhan/src/shapes.rs")],
+    risk: "-",
+    shape: "-",
+    note: "no premise, concludes a disjunction",
+}
+
+cell! {
+    unit: "le_intro",
+    column: "state",
+    state: "proved",
+    evidence: [test("crates/burhan/src/shapes.rs")],
+    risk: "-",
+    shape: "-",
+    note: "one premise, concludes an existential",
+}
+
+cell! {
+    unit: "le_elim",
+    column: "state",
+    state: "proved",
+    evidence: [test("crates/burhan/src/shapes.rs")],
+    risk: "-",
+    shape: "-",
+    note: "2 premises, concludes a proposition",
+}
+
+cell! {
+    unit: "quot_sound",
+    column: "state",
+    state: "proved",
+    evidence: [test("crates/burhan/src/shapes.rs")],
+    risk: "-",
+    shape: "-",
+    note: "one premise, concludes an equation",
+}
+
+cell! {
+    unit: "quot_lift",
+    column: "state",
+    state: "proved",
+    evidence: [test("crates/burhan/src/shapes.rs")],
+    risk: "-",
+    shape: "-",
+    note: "one premise, concludes a universal",
+}
+
+cell! {
+    unit: "quot_lift_compute",
+    column: "state",
+    state: "proved",
+    evidence: [test("crates/burhan/src/shapes.rs")],
+    risk: "-",
+    shape: "-",
+    note: "no premise, concludes an equation",
+}
+
+cell! {
+    unit: "succ_congr",
+    column: "state",
+    state: "proved",
+    evidence: [test("crates/burhan/src/shapes.rs")],
+    risk: "-",
+    shape: "-",
+    note: "one premise, concludes an equation",
+}
+
+cell! {
+    unit: "divmod",
+    column: "state",
+    state: "proved",
+    evidence: [test("crates/burhan/src/shapes.rs")],
+    risk: "-",
+    shape: "-",
+    note: "no premise, concludes a conjunction",
+}
+
+cell! {
+    unit: "neg",
+    column: "state",
+    state: "proved",
+    evidence: [test("crates/burhan/src/shapes.rs")],
+    risk: "-",
+    shape: "-",
+    note: "no premise, concludes an equation",
+}
+
+cell! {
+    unit: "eval",
+    column: "state",
+    state: "proved",
+    evidence: [test("crates/burhan/src/shapes.rs")],
+    risk: "-",
+    shape: "-",
+    note: "no premise, concludes an equation",
+}
