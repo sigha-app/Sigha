@@ -29,8 +29,11 @@ jobs:
         run: cargo test --workspace
       - name: casts
         run: ./target/debug/xtask casts --check
+      # The count is a measurement only from a cold build: a warm target dir
+      # reports the diagnostics of a run that already happened, and the gate
+      # refuses it. The step gets a directory of its own.
       - name: clippy
-        run: ./target/debug/xtask clippy --check
+        run: CARGO_TARGET_DIR=$(mktemp -d) ./target/debug/xtask clippy --check
       - name: probes
         run: ./target/debug/xtask probes --check
       - name: laws
