@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 601 entries.
+# 602 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -14659,3 +14659,36 @@ steps:
   intros
   identity
 
+=== pow_diff_factors
+source: THE TELESCOPING IDENTITY, at a degree that stays a variable: `x^n - a^n = q*(x - a)`, written additively because a difference is not a term. Induction on `n`, and the successor step is the induction hypothesis times `x` plus `a^n*(x - a)`: the witness is `q' = x*q + a^n`, and the step is three polynomial identities chained by `trans` - the goal regrouped as `x*(x^n + a*q) + a*a^n`, the hypothesis rewriting the bracket, and the grouping undone. NO DIVISION and no cancellation: nothing here divides by `x - a`, which is what makes the identity usable at `x = a`. WHAT THIS DOES NOT SAY: nothing about a limit - the identity is the algebraic half of one, and the step from it to `x^n -> a^n` is a statement about a process and not a polynomial. The degree is a parameter and not a bound: the same entry is the identity at every `n`.
+state: closed steps=77 aux_vars=9
+script 1
+goal: forall n. forall x. forall a. exists q. PowDiff(x, a, n, q)
+steps:
+  induction
+  split n
+  intros
+  exists 0
+  identity
+  intros
+  have w : exists k. S(n) + k = S(n)
+    exists 0
+    identity
+  have ih : forall x. forall a. exists q. (x^n + a*q = a^n + x*q)
+    elim n
+  have inst : exists q. (x^n + a*q = a^n + x*q)
+    all_elim x
+    all_elim a
+    assumption
+  obtain q
+  exists (x*q + a^n)
+  have e1 : x^(S(n)) + a*(x*q + a^n) = x*(x^n + a*q) + a*a^n
+    identity
+  have e2 : x*(x^n + a*q) + a*a^n = a*a^n + x*(a^n + x*q)
+    rewrite left x^n + a*q = a^n + x*q
+    identity
+  have e3 : a*a^n + x*(a^n + x*q) = a^(S(n)) + x*(x*q + a^n)
+    identity
+  have e23 : x*(x^n + a*q) + a*a^n = a^(S(n)) + x*(x*q + a^n)
+    trans
+  trans
