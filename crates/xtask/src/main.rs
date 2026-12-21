@@ -35,6 +35,7 @@ mod shot;
 mod statements;
 mod tables;
 mod test_count;
+mod unclosed;
 mod test_errors;
 mod thread_sweep;
 mod trust;
@@ -214,6 +215,7 @@ fn main() {
         Some("git-identity") => std::process::exit(git_identity::run(&args[1..])),
         Some("mutate") => std::process::exit(mutate::run(&args[1..])),
         Some("test-count") => std::process::exit(test_count::run(&args[1..])),
+        Some("unclosed") => std::process::exit(unclosed::run(&args[1..])),
         Some("trust") => std::process::exit(trust::run(&args[1..])),
         Some("test-errors") => std::process::exit(test_errors::run(&args[1..])),
         Some("predictions") => std::process::exit(predictions::run()),
