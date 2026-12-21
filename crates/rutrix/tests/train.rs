@@ -444,3 +444,41 @@ fn the_batch_is_the_next_byte_at_every_position() {
     assert!(corpus.batch(corpus.train_len() - 4, batch, ctx).is_none());
     let _ = std::fs::remove_file(&path);
 }
+
+#[test]
+fn a_checkpoint_reloads_to_the_same_loss_and_the_same_text() {
+    // The acceptance test for a checkpoint is not that it loads: it is that the model
+    // that comes back is the model that went in. The loss on a fixed batch must match
+    // to the bit, and greedy generation from the same prompt must produce the same
+    // bytes.
+    let mut rng = Rng::new(23);
+    let (vocab, d, ctx, blocks) = (256usize, 8usize, 4usize, 1usize);
+    let mut model = rutrix::train::lm::Lm::new(&mut rng, vocab, d, 2, ctx, blocks);
+    // Move the weights off their initial values so the comparison is not two zeros.
+    for p in model.params_mut() {
+        for v in p.iter_mut() {
+            *v += 0.05 * rng.normal();
+        }
+    }
+    let x: Vec<u32> = (0..ctx).map(|i| (i * 7 % 251) as u32).collect();
+    let y: Vec<u32> = (0..ctx).map(|i| ((i * 7 + 1) % 251) as u32).collect();
+    let before = model.eval(&x, &y, 1, 1);
+
+    let path = std::env::temp_dir().join("rutrix-checkpoint-test.bin");
+    let path_str = path.to_str().unwrap().to_string();
+    model.save(&path_str).expect("save");
+    let reloaded = rutrix::train::lm::Lm::load(&path_str).expect("load");
+    let after = reloaded.eval(&x, &y, 1, 1);
+    assert_eq!(before, after, "the reloaded model does not give the same loss");
+    assert_eq!(reloaded.n_params(), model.n_params());
+
+    let prompt = [65u8, 66, 67];
+    let mut a = Rng::new(5);
+    let mut b = Rng::new(5);
+    assert_eq!(
+        model.generate(&prompt, 12, 0.0, &mut a),
+        reloaded.generate(&prompt, 12, 0.0, &mut b),
+        "greedy generation differs after a reload"
+    );
+    let _ = std::fs::remove_file(&path);
+}
