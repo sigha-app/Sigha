@@ -138,15 +138,16 @@ pub fn run(args: &[String]) -> i32 {
                 .unwrap_or_else(|| fallback.to_string())
         };
         let text = format!(
-            "# The trust ratchet: four numbers, each with the reason written on its row.\n\
+            "# The trust ratchet: six numbers, each with the reason written on its row.\n\
              #\n\
-             # `proved` may only go up, `kernel_rules` and `unnamed` may only go down, and\n\
-             # `named` is recorded and pinned nowhere: a row that stops being unnamed has\n\
-             # improved, and one that gains a reason without leaving the register has moved\n\
-             # nothing. Every row carries the sentence that says what it holds, because a\n\
-             # number that moves without one is a number that moved silently.\n\
+             # `proved` may only go up, and `kernel_rules` and `unnamed` may only go down.\n\
+             # `named` is not a ratchet: it may rise, but the recorded value must equal the\n\
+             # measured one - a direction is not a value. `steps` and `aux_vars` are the\n\
+             # same, recorded and compared for equality. Every row carries the sentence that\n\
+             # says what it holds, because a number that moves without one is a number that\n\
+             # moved silently.\n\
              #\n\
-             # One number alone can be gamed - add trivial entries, drop a rule - so all four\n\
+             # One number alone can be gamed - add trivial entries, drop a rule - so all six\n\
              # are printed together and every direction is pinned. A row whose number has to\n\
              # move in the allowed direction is edited by hand, reason and all; `--write`\n\
              # records the counts and keeps each row's existing sentence.\n\
@@ -183,9 +184,6 @@ pub fn run(args: &[String]) -> i32 {
             return 1;
         }
     };
-    let pin_proved = pins["proved"].value;
-    let pin_rules = pins["kernel_rules"].value;
-    let pin_unnamed = pins["unnamed"].value;
     for name in ["proved", "kernel_rules", "named", "unnamed", "steps", "aux_vars"] {
         match pins.get(name) {
             Some(pin) => println!("trust: pin {name} {} - {}", pin.value, pin.reason),
@@ -195,53 +193,28 @@ pub fn run(args: &[String]) -> i32 {
             None => println!("trust: pin {name} none - the file has no row for it yet"),
         }
     }
-    let mut bad = 0;
-    if closed < pin_proved {
-        eprintln!(
-            "trust: proved fell to {closed} from {pin_proved}: a closed entry that left the library is a proof the tree no longer has"
-        );
-        bad += 1;
-    }
-    if rules.values().sum::<usize>() > pin_rules {
-        eprintln!(
-            "trust: kernel rules rose to {} from {pin_rules}: a rule the checker accepts without proving it is a decision, not a measurement",
-            rules.values().sum::<usize>()
-        );
-        bad += 1;
-    }
-    if unrecorded > pin_unnamed {
-        eprintln!(
-            "trust: unnamed rose to {unrecorded} from {pin_unnamed}: a limits row nobody examined is debt, and the ratchet does not take on more of it"
-        );
-        bad += 1;
-    }
-    if closed > pin_proved || rules.values().sum::<usize>() < pin_rules || unrecorded < pin_unnamed {
+    let measured = Measured {
+        proved: closed,
+        rules: rules.values().sum::<usize>(),
+        named,
+        unnamed: unrecorded,
+        steps,
+        aux,
+    };
+    if measured.proved > pins["proved"].value
+        || measured.rules < pins["kernel_rules"].value
+        || measured.unnamed < pins["unnamed"].value
+    {
         println!(
-            "trust: the tree is ahead of the pin; `cargo xtask trust --write` records {closed} proved, {} rules and {unrecorded} unnamed",
-            rules.values().sum::<usize>()
+            "trust: the tree is ahead of the pin; `cargo xtask trust --write` records {} proved, {} rules and {} unnamed",
+            measured.proved, measured.rules, measured.unnamed
         );
     }
-    // The two totals the count cannot see: an entry can be replaced by a cheaper one
-    // and `proved` does not move, so a tree whose proofs spend fewer steps than the pin
-    // is a different tree and the pin has to be told which. Either direction is a
-    // difference, not a direction: `--write` is the only way past it.
-    if let Some(pin) = pins.get("steps") && steps != pin.value as u64 {
-        eprintln!(
-            "trust: the library spends {steps} steps and the pin says {} - a difference of {}; \n         the pin is a measurement of another tree, and `cargo xtask trust --write` records this one",
-            pin.value,
-            steps as i64 - pin.value as i64
-        );
-        bad += 1;
+    let found = disagreements(&measured, &pins);
+    for line in &found {
+        eprintln!("{line}");
     }
-    if let Some(pin) = pins.get("aux_vars") && aux != pin.value as u64 {
-        eprintln!(
-            "trust: the library introduces {aux} aux vars and the pin says {} - a difference of {}; \n         the pin is a measurement of another tree, and `cargo xtask trust --write` records this one",
-            pin.value,
-            aux as i64 - pin.value as i64
-        );
-        bad += 1;
-    }
-    if bad > 0 {
+    if !found.is_empty() {
         return 1;
     }
     println!("trust: all six numbers hold against {RATCHET}");
@@ -361,6 +334,76 @@ struct Pin {
     reason: String,
 }
 
+/// What the tree measures: the six numbers `gates/trust.tsv` records.
+struct Measured {
+    proved: usize,
+    rules: usize,
+    named: usize,
+    unnamed: usize,
+    steps: u64,
+    aux: u64,
+}
+
+/// Every way the recorded file disagrees with the tree, one line each.
+///
+/// Three of the numbers are ratchets: `proved` may only go up, `kernel_rules` and
+/// `unnamed` only down, and a move in the direction a ratchet allows is not a
+/// complaint. The other three are not ratchets. `named`, `steps` and `aux_vars` may
+/// move either way, but the recorded value has to equal the measured one, because the
+/// file is a measurement of a tree and a recorded number that disagrees with it is a
+/// number about another tree.
+///
+/// `named` went unchecked until 21 December: it was printed and never compared, so
+/// #17 added two limits rows that carry reasons and the file said 48 while the tree
+/// said 51. A direction is not a value, and printing a number is not checking it.
+fn disagreements(m: &Measured, pins: &BTreeMap<String, Pin>) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    let pin = |name: &str| pins.get(name).map(|p| p.value);
+    if let Some(p) = pin("proved") && m.proved < p {
+        out.push(format!(
+            "trust: proved fell to {} from {p}: a closed entry that left the library is a proof the tree no longer has",
+            m.proved
+        ));
+    }
+    if let Some(p) = pin("kernel_rules") && m.rules > p {
+        out.push(format!(
+            "trust: kernel rules rose to {} from {p}: a rule the checker accepts without proving it is a decision, not a measurement",
+            m.rules
+        ));
+    }
+    if let Some(p) = pin("unnamed") && m.unnamed > p {
+        out.push(format!(
+            "trust: unnamed rose to {} from {p}: a limits row nobody examined is debt, and the ratchet does not take on more of it",
+            m.unnamed
+        ));
+    }
+    // The three totals. Either direction is a difference, not a direction: `--write`
+    // is the only way past it.
+    if let Some(p) = pin("named") && m.named != p {
+        out.push(format!(
+            "trust: named is {} in {RATCHET} and {} in the tree - a difference of {}; the count is not a ratchet, but the recorded value has to equal the measured one, and `cargo xtask trust --write` records this one",
+            p,
+            m.named,
+            m.named as i64 - p as i64
+        ));
+    }
+    if let Some(p) = pin("steps") && m.steps != p as u64 {
+        out.push(format!(
+            "trust: the library spends {} steps and the pin says {p} - a difference of {}; \n         the pin is a measurement of another tree, and `cargo xtask trust --write` records this one",
+            m.steps,
+            m.steps as i64 - p as i64
+        ));
+    }
+    if let Some(p) = pin("aux_vars") && m.aux != p as u64 {
+        out.push(format!(
+            "trust: the library introduces {} aux vars and the pin says {p} - a difference of {}; \n         the pin is a measurement of another tree, and `cargo xtask trust --write` records this one",
+            m.aux,
+            m.aux as i64 - p as i64
+        ));
+    }
+    out
+}
+
 /// The pins, read as `name<TAB>number<TAB>reason` rows.
 ///
 /// A row with no reason is refused: the whole point of writing the number down is
@@ -421,4 +464,64 @@ fn crate_dirs(root: &Path) -> Vec<String> {
     }
     out.sort();
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The pins as `gates/trust.tsv` holds them on 21 December, with one row changed.
+    fn pins_named_at(value: usize) -> BTreeMap<String, Pin> {
+        let mut out = BTreeMap::new();
+        for (name, n) in [
+            ("proved", 605),
+            ("kernel_rules", 33),
+            ("named", value),
+            ("unnamed", 212),
+            ("steps", 37212),
+            ("aux_vars", 2907),
+        ] {
+            out.insert(name.to_string(), Pin { value: n, reason: format!("{name} test row") });
+        }
+        out
+    }
+
+    fn measured_named(value: usize) -> Measured {
+        Measured { proved: 605, rules: 33, named: value, unnamed: 212, steps: 37212, aux: 2907 }
+    }
+
+    #[test]
+    fn a_recorded_named_that_lags_the_tree_is_a_disagreement() {
+        // The state #17 left behind: 51 rows carry a reason and the file says 48.
+        let found = disagreements(&measured_named(51), &pins_named_at(48));
+        assert_eq!(found.len(), 1, "{found:?}");
+        let line = &found[0];
+        assert!(line.contains("named"), "{line}");
+        assert!(line.contains(" 48 ") && line.contains(" 51 "), "both numbers, not one: {line}");
+        assert!(line.contains("--write"), "the way out is named: {line}");
+    }
+
+    #[test]
+    fn a_recorded_named_that_leads_the_tree_is_the_same_disagreement() {
+        // Equality is the rule, not a direction: a file that says 51 over a tree that
+        // measures 48 is as wrong as the other way round.
+        let found = disagreements(&measured_named(48), &pins_named_at(51));
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert!(found[0].contains("named"), "{}", found[0]);
+    }
+
+    #[test]
+    fn a_recorded_named_that_matches_the_tree_is_no_disagreement() {
+        assert!(disagreements(&measured_named(51), &pins_named_at(51)).is_empty());
+    }
+
+    #[test]
+    fn a_ratchet_moving_the_way_it_allows_is_no_disagreement() {
+        // named may rise on its own: the recorded value is what has to keep up.
+        let mut measured = measured_named(51);
+        measured.proved = 606;
+        measured.rules = 32;
+        measured.unnamed = 200;
+        assert!(disagreements(&measured, &pins_named_at(51)).is_empty());
+    }
 }
