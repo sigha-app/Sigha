@@ -327,7 +327,7 @@ fn walk(
     // itself. The count that survives is reported, because the branching factor is the
     // whole question - 256 entries offered at every node is a walk that never finishes.
     let mut node_words: Vec<&'static str> = words.to_vec();
-    if let Some((at, _frame)) = goal_after(goal, steps) {
+    if let Some((at, frame)) = goal_after(goal, steps) {
         let target = stripped(&at);
         // THE SHAPE IS THE GOAL'S OWN AND NOT THE STRIPPED ONE. `target` strips the
         // binders for the citation match, and reading the shape off it is what makes a
@@ -340,6 +340,24 @@ fn walk(
             let before_words = node_words.len();
             node_words.retain(|word| word_possible(word, target_shape));
             w.dropped += before_words - node_words.len();
+        }
+        // THE FRAME'S EQUATIONS, NAMED ONE BY ONE. A bare `rewrite` reads the last
+        // hypothesis, so a goal that needs two of them cannot reach the first: the
+        // second `rewrite` rewrites with the same one again and the goal never moves.
+        // The kernel matches a written equation against the frame and rearranges it
+        // when the spelling differs, so naming the hypothesis is the whole word. This
+        // is the only word whose candidates come from the frame, and the frame is why
+        // `word_possible` keeps `rewrite` at every shape: it is a prune on "we tried it
+        // before" that would drop it here.
+        for h in &frame {
+            if let Prop::Eq(a, b) = h {
+                let word = format!(
+                    "rewrite {} = {}",
+                    burhan::show::show_term(a),
+                    burhan::show::show_term(b)
+                );
+                node_words.push(Box::leak(word.into_boxed_str()));
+            }
         }
         let mut offered: Vec<(bool, &str)> = Vec::new();
         for (name, statement) in library {
