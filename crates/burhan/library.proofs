@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 600 entries.
+# 601 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -3717,6 +3717,15 @@ steps:
   subst p*p + q*q = n + p*q
   subst N*N = 3*n + k
   identity
+
+=== normz_expanded
+source: `NormZ` written out: the named definition and the sum it stands for, so an entry that needs the equation does not have to spell the definition's nesting. It is the `divmod_expanded` pattern for the signed norm - the goal is the definition's own expansion and `assumption` is the whole proof, 7 steps and 5 aux vars, the same numbers `divmod_named` costs for the same reason: the name is a name and the expansion is the statement. WHY THE NESTING IS EXACTLY THIS ONE: `assumption` compares trees, so the grouping is the builder's and not a prettier one. WHAT THIS DOES NOT SAY: it does not reduce a hypothesis. `identity` normalises the goal and not the frame, so a goal that is a hypothesis up to normalisation is refused with "the two sides are not one polynomial" - that is the gap this entry sits beside. An entry whose premise is a name can `subst` this equation by writing it out, and cannot reach it through `identity`. MEASURED, and the reason it exists: the case `r = (1, 0)` of the membership rule for the divisor 2 needs `nr + 4m + 2n = 4m^2 + 1 + 4n^2` inside the proof, and the only route to it is this equation written into `subst`, because the frame's copy of it is not something `identity` reads.
+state: closed steps=7 aux_vars=5
+script 1
+goal: forall a1. forall b1. forall a2. forall b2. forall n. NormZ(a1, b1, a2, b2, n) -> (n + ((2*(a1*b1) + (a1*a2 + b1*b2)) + 2*(a2*b2)) = ((a1*a1 + b1*b1) + (a2*a2 + b2*b2)) + (a1*b2 + b1*a2))
+steps:
+  intros
+  assumption
 
 === edge_reduce
 source: one coordinate reduced to a remainder in `[0,N)` with the sign carried in the disjunction: for `a1` and `b1` and a modulus `S(N)`, either `a1 + q*S(N) = b1 + r` or `b1 + q*S(N) + r = a1`, with `S(r) <= S(N)`. The direction is decided by `le_total` on `a1` against `b1`, and each branch divides the slack with `euclidean_division`: at `b1 <= a1` the slack `kk` is already the remainder, and at `a1 <= b1` the slack `jj = q1*S(N) + r1` needs the split on `r1` - at zero the quotient is `q1` and the remainder zero, and at a successor the remainder is `S(kk)` where `S(S(r1)) + kk = S(N)`. WHAT THIS DOES NOT SAY: it reduces one coordinate and nothing else; the second coordinate needs its own call, and the pair the two calls leave in one frame is the caller's problem.
