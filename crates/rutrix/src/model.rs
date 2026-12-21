@@ -18,10 +18,20 @@
 
 use std::time::Instant;
 
+use crate::f16::{f16_from_f32, f16_to_f32};
 use crate::gguf::{self, Gguf};
 use crate::pool::Pool;
 use crate::quant::QTensor;
 use crate::tok::Tokenizer;
+
+/// The widest head the f16 KV decode puts on the stack: Qwen2.5 and Llama are 64 or
+/// 128, and 256 leaves room at 1 KB of stack.
+const MAX_HD: usize = 256;
+
+/// Bytes the KV cache holds per token: K and V, every layer, every kv head, at f16.
+pub fn kv_bytes_per_token(cfg: &Config) -> usize {
+    2 * cfg.n_layer * cfg.n_kv * cfg.head_dim * 2
+}
 
 pub struct Config {
     pub arch: String,
@@ -81,8 +91,10 @@ pub struct Model {
     out: Option<QTensor>,
     pool: Pool,
     buf: Buf,
-    kcache: Vec<Vec<f32>>,
-    vcache: Vec<Vec<f32>>,
+    /// K and V rows stored as f16: half the bytes of f32, decoded to f32 as each
+    /// row is used. The arithmetic stays f32.
+    kcache: Vec<Vec<u16>>,
+    vcache: Vec<Vec<u16>>,
     rope_sin: Vec<f32>,
     rope_cos: Vec<f32>,
     /// Q8 activation scratch for the integer decode dots: quantized once per activation
@@ -276,8 +288,8 @@ pub fn argmax(v: &[f32]) -> u32 {
 /// accumulator is a serial FMA-latency chain.
 fn attn_row(
     qh: &[f32],
-    kc: &[f32],
-    vc: &[f32],
+    kc: &[u16],
+    vc: &[u16],
     kvh: usize,
     hd: usize,
     kv_dim: usize,
@@ -286,23 +298,26 @@ fn attn_row(
     scores: &mut [f32],
     ab: &mut [f32],
 ) {
+    debug_assert!(hd <= MAX_HD, "head_dim {hd} exceeds the f16 decode buffer");
     let sc = &mut scores[..=pos];
-    if crate::gemm::avx2_available() {
-        unsafe {
-            for (t, s) in sc.iter_mut().enumerate() {
-                let kb = &kc[t * kv_dim + kvh * hd..t * kv_dim + kvh * hd + hd];
-                *s = dot4_avx2(qh, kb) * inv_sqrt_hd;
-            }
+    // One stack row per key, decoded from f16 as it is used: the cache is stored at
+    // half the bytes and nothing is copied out of it.
+    let mut row = [0.0f32; MAX_HD];
+    for (t, s) in sc.iter_mut().enumerate() {
+        let kb = &kc[t * kv_dim + kvh * hd..t * kv_dim + kvh * hd + hd];
+        let kd = &mut row[..hd];
+        for (d, &h) in kd.iter_mut().zip(kb) {
+            *d = f16_to_f32(h);
         }
-    } else {
-        for (t, s) in sc.iter_mut().enumerate() {
-            let kb = &kc[t * kv_dim + kvh * hd..t * kv_dim + kvh * hd + hd];
+        *s = if crate::gemm::avx2_available() {
+            unsafe { dot4_avx2(qh, kd) }
+        } else {
             let mut acc = 0.0f32;
             for d in 0..hd {
-                acc += qh[d] * kb[d];
+                acc += qh[d] * kd[d];
             }
-            *s = acc * inv_sqrt_hd;
-        }
+            acc
+        } * inv_sqrt_hd;
     }
     softmax_inplace(sc);
     for a in ab.iter_mut() {
@@ -310,11 +325,15 @@ fn attn_row(
     }
     for (t, &p) in sc.iter().enumerate() {
         let vb = &vc[t * kv_dim + kvh * hd..t * kv_dim + kvh * hd + hd];
+        let vd = &mut row[..hd];
+        for (d, &h) in vd.iter_mut().zip(vb) {
+            *d = f16_to_f32(h);
+        }
         if crate::gemm::avx2_available() {
-            unsafe { axpy_avx2(p, vb, ab) }
+            unsafe { axpy_avx2(p, vd, ab) }
         } else {
             for d in 0..hd {
-                ab[d] += p * vb[d];
+                ab[d] += p * vd[d];
             }
         }
     }
@@ -617,8 +636,8 @@ impl Model {
         }
         let max_ctx = max_ctx.min(n_ctx_train).max(1);
         let kv_dim = n_kv * head_dim;
-        let kcache = (0..n_layer).map(|_| vec![0.0f32; max_ctx * kv_dim]).collect();
-        let vcache = (0..n_layer).map(|_| vec![0.0f32; max_ctx * kv_dim]).collect();
+        let kcache = (0..n_layer).map(|_| vec![0u16; max_ctx * kv_dim]).collect();
+        let vcache = (0..n_layer).map(|_| vec![0u16; max_ctx * kv_dim]).collect();
         let inv_freq = (0..head_dim / 2)
             .map(|i| rope_base.powf(-2.0 * i as f32 / head_dim as f32))
             .collect::<Vec<f32>>();
@@ -712,7 +731,13 @@ impl Model {
     fn kv_bytes(&self) -> usize {
         (self.kcache.iter().map(|v| v.len()).sum::<usize>()
             + self.vcache.iter().map(|v| v.len()).sum::<usize>())
-            * 4
+            * 2
+    }
+
+    /// The stored (f16) K and V rows of one layer. The two paths write the same cache,
+    /// and this is how the test that compares them reads it back.
+    pub fn kv_rows_raw(&self, layer: usize) -> (&[u16], &[u16]) {
+        (&self.kcache[layer], &self.vcache[layer])
     }
 
     pub fn set_threads(&mut self, n: usize) {
@@ -818,8 +843,10 @@ impl Model {
 
             let kc = &mut kcache[li];
             let vc = &mut vcache[li];
-            kc[pos * kv_dim..(pos + 1) * kv_dim].copy_from_slice(&buf.k);
-            vc[pos * kv_dim..(pos + 1) * kv_dim].copy_from_slice(&buf.v);
+            for j in 0..kv_dim {
+                kc[pos * kv_dim + j] = f16_from_f32(buf.k[j]);
+                vc[pos * kv_dim + j] = f16_from_f32(buf.v[j]);
+            }
 
             for h in 0..n_head {
                 let kvh = h / gqa;
@@ -1138,8 +1165,12 @@ impl Model {
                                     rope_inplace_tab(kr, n_kv, hd, pos0 + i, rope_sin, rope_cos);
                                 }
                             }
-                            std::slice::from_raw_parts_mut((kcp as *mut f32).add((pos0 + i) * kv_dim), kv_dim).copy_from_slice(kr);
-                            std::slice::from_raw_parts_mut((vcp as *mut f32).add((pos0 + i) * kv_dim), kv_dim).copy_from_slice(vr);
+                            let kdst = std::slice::from_raw_parts_mut((kcp as *mut u16).add((pos0 + i) * kv_dim), kv_dim);
+                            let vdst = std::slice::from_raw_parts_mut((vcp as *mut u16).add((pos0 + i) * kv_dim), kv_dim);
+                            for j in 0..kv_dim {
+                                kdst[j] = f16_from_f32(kr[j]);
+                                vdst[j] = f16_from_f32(vr[j]);
+                            }
                         }
                     }
                 });
