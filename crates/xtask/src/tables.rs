@@ -204,10 +204,10 @@ fn entry_headers() -> i32 {
                 headless.push(n + 1);
             }
             under_header = false;
-        } else if let Some(rest) = line.strip_prefix("# ") {
-            if let Some(number) = rest.strip_suffix(" entries.") {
-                counted.push((n + 1, number.trim().parse::<usize>().ok()));
-            }
+        } else if let Some(rest) = line.strip_prefix("# ")
+            && let Some(number) = rest.strip_suffix(" entries.")
+        {
+            counted.push((n + 1, number.trim().parse::<usize>().ok()));
         }
     }
     let proved = std::fs::read_to_string(TRUST).ok().and_then(|trust| {

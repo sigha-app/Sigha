@@ -480,7 +480,7 @@ mod script_probe {
     fn add_zero_as_a_script() {
         let script =
             crate::library::script("add_zero").expect("the library has an `add_zero` entry");
-        let t = crate::kernel::run_script(&nat_env(), &script).expect("the entry runs");
+        let t = crate::kernel::run_script(nat_env(), &script).expect("the entry runs");
         assert_eq!(t.steps(), 2, "intros and identity");
         assert!(t.hyps().is_empty(), "a theorem, not a conditional");
         assert_eq!(

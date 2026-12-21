@@ -109,33 +109,27 @@ pub fn run(args: &[String]) -> i32 {
 
     if write {
         let previous = ratchet(&root).unwrap_or_default();
-        if let Some(p) = previous.get("proved") {
-            if closed < p.value {
-                eprintln!(
-                    "trust: proved fell from {} to {closed}; a closed entry that left the library is a proof the tree no longer has, and recording it would hide that",
-                    p.value
-                );
-                return 1;
-            }
+        if let Some(p) = previous.get("proved") && closed < p.value {
+            eprintln!(
+                "trust: proved fell from {} to {closed}; a closed entry that left the library is a proof the tree no longer has, and recording it would hide that",
+                p.value
+            );
+            return 1;
         }
-        if let Some(p) = previous.get("kernel_rules") {
-            if rules.values().sum::<usize>() > p.value {
-                eprintln!(
-                    "trust: kernel rules rose from {} to {}; a rule the checker accepts without proving it is a decision, not a measurement, and the row's reason has to be rewritten by hand",
-                    p.value,
-                    rules.values().sum::<usize>()
-                );
-                return 1;
-            }
+        if let Some(p) = previous.get("kernel_rules") && rules.values().sum::<usize>() > p.value {
+            eprintln!(
+                "trust: kernel rules rose from {} to {}; a rule the checker accepts without proving it is a decision, not a measurement, and the row's reason has to be rewritten by hand",
+                p.value,
+                rules.values().sum::<usize>()
+            );
+            return 1;
         }
-        if let Some(p) = previous.get("unnamed") {
-            if unrecorded > p.value {
-                eprintln!(
-                    "trust: unnamed rose from {} to {unrecorded}; a limits row nobody examined is debt, and recording it would write the debt down as the baseline",
-                    p.value
-                );
-                return 1;
-            }
+        if let Some(p) = previous.get("unnamed") && unrecorded > p.value {
+            eprintln!(
+                "trust: unnamed rose from {} to {unrecorded}; a limits row nobody examined is debt, and recording it would write the debt down as the baseline",
+                p.value
+            );
+            return 1;
         }
         let reason = |name: &str, fallback: &str| -> String {
             previous
@@ -231,25 +225,21 @@ pub fn run(args: &[String]) -> i32 {
     // and `proved` does not move, so a tree whose proofs spend fewer steps than the pin
     // is a different tree and the pin has to be told which. Either direction is a
     // difference, not a direction: `--write` is the only way past it.
-    if let Some(pin) = pins.get("steps") {
-        if steps != pin.value as u64 {
-            eprintln!(
-                "trust: the library spends {steps} steps and the pin says {} - a difference of {}; \n         the pin is a measurement of another tree, and `cargo xtask trust --write` records this one",
-                pin.value,
-                steps as i64 - pin.value as i64
-            );
-            bad += 1;
-        }
+    if let Some(pin) = pins.get("steps") && steps != pin.value as u64 {
+        eprintln!(
+            "trust: the library spends {steps} steps and the pin says {} - a difference of {}; \n         the pin is a measurement of another tree, and `cargo xtask trust --write` records this one",
+            pin.value,
+            steps as i64 - pin.value as i64
+        );
+        bad += 1;
     }
-    if let Some(pin) = pins.get("aux_vars") {
-        if aux != pin.value as u64 {
-            eprintln!(
-                "trust: the library introduces {aux} aux vars and the pin says {} - a difference of {}; \n         the pin is a measurement of another tree, and `cargo xtask trust --write` records this one",
-                pin.value,
-                aux as i64 - pin.value as i64
-            );
-            bad += 1;
-        }
+    if let Some(pin) = pins.get("aux_vars") && aux != pin.value as u64 {
+        eprintln!(
+            "trust: the library introduces {aux} aux vars and the pin says {} - a difference of {}; \n         the pin is a measurement of another tree, and `cargo xtask trust --write` records this one",
+            pin.value,
+            aux as i64 - pin.value as i64
+        );
+        bad += 1;
     }
     if bad > 0 {
         return 1;
@@ -424,10 +414,8 @@ fn crate_dirs(root: &Path) -> Vec<String> {
     let mut out = Vec::new();
     if let Ok(entries) = std::fs::read_dir(root.join("crates")) {
         for e in entries.flatten() {
-            if e.path().join("Cargo.toml").exists() {
-                if let Some(name) = e.file_name().to_str() {
-                    out.push(name.to_string());
-                }
+            if e.path().join("Cargo.toml").exists() && let Some(name) = e.file_name().to_str() {
+                out.push(name.to_string());
             }
         }
     }
