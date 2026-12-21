@@ -34,6 +34,9 @@ enum Op {
     SliceCols { x: V, start: usize, len: usize },
     /// The columns of every row put back together from the heads.
     ConcatCols { parts: Vec<V> },
+    /// The rotation of each (even, odd) pair by a position's angle, with the sine and
+    /// cosine taken from a table instead of computed here.
+    Rope { x: V, sin: Vec<f32>, cos: Vec<f32>, pairs: usize },
 }
 
 pub struct Tape {
@@ -217,6 +220,34 @@ impl Tape {
             }
         }
         self.push(out, r, width, Op::ConcatCols { parts: parts.to_vec() })
+    }
+
+    /// Rotary position embedding: row `i`'s pair `j` is rotated by `(cos, sin)` from
+    /// `tables[i * pairs + j]`.
+    ///
+    /// The tables are the caller's and not recomputed: they are the only place the
+    /// angle is a float, so a different arithmetic for the angle - a pair of naturals
+    /// instead of a sine and a cosine - changes the table and nothing else.
+    pub fn rope(&mut self, x: V, sin: Vec<f32>, cos: Vec<f32>, pairs: usize) -> V {
+        let (rows, cols) = (self.rows[x], self.cols[x]);
+        assert_eq!(sin.len(), rows * pairs, "rope sine table shape");
+        assert_eq!(cos.len(), rows * pairs, "rope cosine table shape");
+        assert_eq!(cols % (2 * pairs), 0, "rope pairs do not tile the row");
+        let heads = cols / (2 * pairs);
+        let xv = &self.vals[x];
+        let mut out = vec![0.0; rows * cols];
+        for i in 0..rows {
+            for h in 0..heads {
+                for j in 0..pairs {
+                    let base = i * cols + h * 2 * pairs + 2 * j;
+                    let (a, b) = (xv[base], xv[base + 1]);
+                    let (s, c) = (sin[i * pairs + j], cos[i * pairs + j]);
+                    out[base] = a * c - b * s;
+                    out[base + 1] = a * s + b * c;
+                }
+            }
+        }
+        self.push(out, rows, cols, Op::Rope { x, sin, cos, pairs })
     }
 
     pub fn relu(&mut self, x: V) -> V {
@@ -482,6 +513,26 @@ impl Tape {
                         }
                         outs.push((p, dp));
                     }
+                }
+                Op::Rope { x, sin, cos, pairs } => {
+                    let (x, pairs) = (*x, *pairs);
+                    let (rows, cols) = (self.rows[x], self.cols[x]);
+                    let heads = cols / (2 * pairs);
+                    let mut dx = vec![0.0; rows * cols];
+                    for i in 0..rows {
+                        for h in 0..heads {
+                            for j in 0..pairs {
+                                let base = i * cols + h * 2 * pairs + 2 * j;
+                                let (ga, gb) = (g[base], g[base + 1]);
+                                let (s, c) = (sin[i * pairs + j], cos[i * pairs + j]);
+                                // The transpose of the rotation is the rotation by the
+                                // negative angle: no new table is needed for it.
+                                dx[base] = ga * c + gb * s;
+                                dx[base + 1] = -ga * s + gb * c;
+                            }
+                        }
+                    }
+                    outs.push((x, dx));
                 }
                 Op::SoftmaxRows { x } => {
                     let x = *x;
