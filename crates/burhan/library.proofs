@@ -14737,3 +14737,12 @@ steps:
   rewrite left b^(S(n)) + a*q = a^(S(n)) + b*q
   rewrite right S(n)*fa = a^(S(n))
   identity
+
+=== widening_split_bilinear
+source: THE SUM OVER TWO WIDENED COPIES, WITHOUT A MINUS: `a` and `b` are the activations of two hidden units and `c` and `d` are the two parts the widening cuts their output weight into - the first copy carries `c` on the first unit and `d` on the second, the second copy carries them the other way round - so the two copies together contribute `(a*c + b*d) + (a*d + b*c)`, which is `(a+b)*(c+d)`: the summed activations times the summed weight. THE CODE CUTS WITH A MINUS THIS SURFACE DOES NOT HAVE: `widen_hidden` splits a weight into `c*w` and `(1-c)*w` with `c` drawn uniformly from 0.4 to 0.6 (`crates/rutrix/src/train/nn.rs`), and `1 - c` is not a term in the naturals, so the two parts are two variables and the weight they add up to is their sum. FIVE STEPS, FOUR AUX: four `intros` and the comparison, no induction and no case split. WHAT THIS DOES NOT SAY: nothing about the bias, which the widening duplicates rather than splits, and nothing about the noise a widened copy may carry - this is the noise-free identity, the one the widening tests assert numerically.
+state: closed steps=5 aux_vars=4
+script 1
+goal: forall a. forall b. forall c. forall d. (a*c + b*d) + (a*d + b*c) = (a+b)*(c+d)
+steps:
+  intros
+  identity

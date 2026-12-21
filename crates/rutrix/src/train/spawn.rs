@@ -664,6 +664,11 @@ mod tests {
 
     #[test]
     fn zero_noise_copy_is_the_same_function_and_a_cold_optimizer() {
+        // NOT A LIBRARY LAW, on purpose, for two separate reasons. The first half is
+        // that a zero perturbation adds nothing to the weights, which is a fact about
+        // `perturb`'s arithmetic and not an identity about a polynomial. The second
+        // is that `reset_optimizer_state` clears the Adam moments, and no term in
+        // this surface can name an optimizer's state.
         let mut rng = Rng::new(7);
         let mut a = Mlp::new(&mut rng, &[5, 8, 3]);
         let b = a.clone();
@@ -688,6 +693,13 @@ mod tests {
 
     #[test]
     fn ensemble_of_one_matches_the_single_net() {
+        // NOT A LIBRARY LAW, on purpose. The claim is that the mean over one member
+        // is that member's own loss, and a mean needs a division. This surface has
+        // none, so the statement collapses to `a = a` - the empty-row shape the
+        // library header warns about - and a row like that raises `proved` without
+        // proving anything. The content is that the averaging code divides by the
+        // member count, which is a fact about `eval_mean_logits` and not a
+        // polynomial.
         let mut rng = Rng::new(3);
         let m = Mlp::new(&mut rng, &[784, 8, 10]);
         let xs: Vec<u8> = (0..32 * 784).map(|_| (rng.f32() * 255.0) as u8).collect();
@@ -715,6 +727,12 @@ mod tests {
 
     #[test]
     fn two_identical_members_average_to_one() {
+        // NOT A LIBRARY LAW, on purpose. Two identical members averaged are one, and
+        // that is `(a + a) / 2 = a`. With no division the only writable form is
+        // `a + a = 2*a`, which `identity` closes because both sides are one
+        // polynomial - vacuous, and the vacuity is invisible to the step count. What
+        // is worth checking is that the code divides by the member count at all, and
+        // that is not a term.
         let mut rng = Rng::new(5);
         let m = Mlp::new(&mut rng, &[784, 8, 10]);
         let xs: Vec<u8> = (0..16 * 784).map(|_| (rng.f32() * 255.0) as u8).collect();
