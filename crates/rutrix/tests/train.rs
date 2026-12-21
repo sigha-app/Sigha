@@ -106,11 +106,10 @@ fn widening_doubles_the_width_and_the_noise_stays_small() {
 }
 
 #[test]
+#[ignore = "needs the MNIST files in data/mnist, which ./fetch_data.sh writes once; without them this test printed `skipping` and passed"]
 fn mnist_smoke_loss_decreases() {
-    let Ok(data) = mnist::load(mnist::DIR) else {
-        eprintln!("no MNIST data; skipping smoke test");
-        return;
-    };
+    let data = mnist::load(mnist::DIR)
+        .expect("this test needs the MNIST files: run ./fetch_data.sh in crates/rutrix");
     let mut rng = Rng::new(11);
     let mut model = Mlp::new(&mut rng, &[784, 32, 10]);
     let mut adam = Adam::new(1e-3);
