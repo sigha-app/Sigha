@@ -850,17 +850,6 @@ pub fn lt(a: &Term, b: &Term, k: &Term) -> Prop {
     Prop::Eq(Term::add(Term::succ(a.clone()), k.clone()), b.clone())
 }
 
-/// `m < n` in the spelling the strong step uses: `exists k. S m + k = n`.
-pub fn below(m: &Term, n: &Term) -> Prop {
-    Prop::Exists(
-        "k".to_string(),
-        Box::new(Prop::Eq(
-            Term::succ(m.clone()) + Term::var("k"),
-            n.clone(),
-        )),
-    )
-}
-
 /// `NormNat(a, b, k, n)`: `k` is the distance between `a` and `b`, and `n` is
 /// `a² − ab + b²` written without a subtraction.
 ///
@@ -1454,6 +1443,17 @@ pub fn table() -> Defs {
         "NormZ",
         ["a1", "b1", "a2", "b2", "n"] := norm_z(&v("a1"), &v("b1"), &v("a2"), &v("b2"), &v("n"))
     );
+    // `Below(m, n)` is `m < n` in the spelling the strong step uses: `exists k. S m + k
+    // = n`. Unlike `Le` and `NormZ` this body has no other caller, so the function that
+    // built it is gone and the row is the one place it is written.
+    def!(
+        table,
+        "Below",
+        ["m", "n"] := Prop::Exists(
+            "k".to_string(),
+            Box::new(Prop::Eq(Term::succ(v("m")) + Term::var("k"), v("n")))
+        )
+    );
     let rows: Vec<(&str, Vec<&str>, Prop)> = vec![
         (
             "DivMod",
@@ -1497,7 +1497,6 @@ pub fn table() -> Defs {
             vec!["a", "b", "m"],
             max2(&v("a"), &v("b"), &v("m")),
         ),
-        ("Below", vec!["m", "n"], below(&v("m"), &v("n"))),
         (
             "ZeroOrSucc",
             vec!["n"],
