@@ -40,3 +40,4 @@ pub mod spot;
 pub mod tactics;
 pub mod term_ops;
 pub mod witness;
+pub mod witness_enum;
