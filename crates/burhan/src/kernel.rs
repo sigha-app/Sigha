@@ -2855,6 +2855,24 @@ pub fn identity(env: &Env, goal: &Prop) -> Result<Thm, Error> {
     let mut spent = 0usize;
     let same = match &goal {
         Prop::Eq(a, b) => {
+            // A goal written as a polynomial needs no reduction to be decided, and
+            // `Env::normal` on a side that is already in `add` and `mul` spends the
+            // definitions' work to arrive at the term it started from. Measured on
+            // the library: 130820 reductions before this, 27237 after, with 476
+            // entries improved and none worse, and `proved`, `steps` and `aux_vars`
+            // unmoved. It cannot accept a false statement - `poly_of` reads `add`
+            // and `mul` as the operations the environment defines them to be and
+            // every other head as an atom compared by its own text, so two equal
+            // polynomials are two equal terms - and a side that is not a polynomial
+            // falls through to the reduction below exactly as it did before.
+            if let (Some(x), Some(y)) = (poly_of("add", "mul", a), poly_of("add", "mul", b)) {
+                if x == y {
+                    return Ok(with_reductions(
+                        conclude(env, "identity", &[], &[], goal.clone())?,
+                        0,
+                    ));
+                }
+            }
             // Two stages, in this order: reduce each side with the environment's
             // definitions, then compare what is left as polynomials in `add` and
             // `mul`. The reduction is `Env::normal`, the same call `convert` made,
@@ -4147,12 +4165,34 @@ mod tests {
         println!("kernel2 add_assoc {}", t.measure_line());
         assert_eq!(t.concl(), &goal);
         assert!(t.hyps().is_empty(), "a theorem, not a conditional");
-        // The rule computes, and says so: `identity` normalises both sides before it
-        // reads them as polynomials, and the number it spent is on the theorem. A zero
-        // here would mean the counter is a constant again.
+        // Both sides are already one polynomial in `add` and `mul`, so the rule
+        // decides without reducing anything, and the number says so. It used to
+        // spend reductions here because it normalised before it compared; the work
+        // was reaching the term it started from.
+        assert_eq!(
+            t.reductions(),
+            0,
+            "an associativity is decided as written: {}",
+            t.measure_line()
+        );
+    }
+
+    /// The counter is not a constant: a goal with a side that is NOT a polynomial
+    /// still pays, because a definition has to run before the comparison can read
+    /// it. `a ^ 1 = a` is the case: `pow` is an atom to the polynomial reader, so the
+    /// comparison cannot see the two sides as one and the definition has to run.
+    ///
+    /// The two tests are the pair that says the number follows the work: zero where
+    /// the work was redundant, more than zero where it is not.
+    #[test]
+    fn a_side_that_is_not_a_polynomial_still_spends_reductions() {
+        let env = env();
+        let a = Term::var("a");
+        let goal = Prop::Eq(Term::pow(a.clone(), Term::lit(1)), a);
+        let t = identity(&env, &goal).expect("a ^ 1 = a closes");
         assert!(
             t.reductions() > 0,
-            "identity spends reductions: {}",
+            "the definition runs and the count says so: {}",
             t.measure_line()
         );
     }
