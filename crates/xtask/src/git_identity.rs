@@ -357,20 +357,20 @@ fn check_trailers(root: &Path, range: Option<&str>) -> i32 {
     // gates speak for. A commit nobody covers is still judged by the rule below.
     let mut covered: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
     for sha in &commits {
-        if let Ok(out) = Command::new("git")
+        let log = Command::new("git")
             .args(["log", "-1", "--format=%B", sha])
             .current_dir(root)
-            .output()
+            .output();
+        if let Ok(out) = log
+            && out.status.success()
         {
-            if out.status.success() {
-                let body = String::from_utf8_lossy(&out.stdout);
-                for line in body.lines() {
-                    if let Some(rest) = line.strip_prefix("Covers:") {
-                        for token in rest.split(|c: char| c == ',' || c == ' ') {
-                            let t = token.trim();
-                            if t.len() >= 7 && t.chars().all(|c| c.is_ascii_hexdigit()) {
-                                covered.insert(t.to_string());
-                            }
+            let body = String::from_utf8_lossy(&out.stdout);
+            for line in body.lines() {
+                if let Some(rest) = line.strip_prefix("Covers:") {
+                    for token in rest.split(|c: char| c == ',' || c == ' ') {
+                        let t = token.trim();
+                        if t.len() >= 7 && t.chars().all(|c| c.is_ascii_hexdigit()) {
+                            covered.insert(t.to_string());
                         }
                     }
                 }

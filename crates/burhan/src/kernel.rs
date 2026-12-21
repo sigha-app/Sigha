@@ -6863,9 +6863,9 @@ fn after_the_close(
                         ))
                     }
                 }
-                let a = elaborate_in_frame(&a, &frame_variables(&goal, &hyps))
+                let a = elaborate_in_frame(a, &frame_variables(&goal, &hyps))
                     .map_err(|e| format!("step {number} (`divmod`): {e}"))?;
-                let k = elaborate_in_frame(&k, &frame_variables(&goal, &hyps))
+                let k = elaborate_in_frame(k, &frame_variables(&goal, &hyps))
                     .map_err(|e| format!("step {number} (`divmod`): {e}"))?;
                 let made = divmod(env, &a, &k).map_err(|e| format!("step {number} (`divmod`): {e:?}"))?;
                 let target = env
@@ -7058,7 +7058,7 @@ fn after_the_close(
                 builds.push(Box::new(move |t| exists_intro(env, &body, &x, &witness, &t)));
             }
             T::Cite(name) => {
-                let Some(text) = crate::library::script(&name) else {
+                let Some(text) = crate::library::script(name) else {
                     return Err(format!(
                         "step {number} (`exact_law {name}`): the library has no entry `{name}`"
                     ));
@@ -7066,7 +7066,7 @@ fn after_the_close(
                 let cited = run_script(env, &text)
                     .map_err(|e| format!("step {number} (`exact_law {name}`): {e}"))?;
                 closed = Some(
-                    cite(env, &cited, &goal, &hyps, &name)
+                    cite(env, &cited, &goal, &hyps, name)
                         .map_err(|e| format!("step {number} (`exact_law {name}`): {e}"))?,
                 );
             }
@@ -7074,7 +7074,7 @@ fn after_the_close(
                 // The entry is a law: it is run through this same interpreter, which
                 // refuses a script that leaves a hypothesis open, so what goes into
                 // the frame is a statement the kernel proved and nothing assumed.
-                let Some(text) = crate::library::script(&name) else {
+                let Some(text) = crate::library::script(name) else {
                     return Err(format!(
                         "step {number} (`cite {name}`): the library has no entry `{name}`"
                     ));
@@ -7385,9 +7385,9 @@ fn after_the_close(
                 // statement is a hypothesis for the steps below, and the discharge
                 // below spends the rule on it. One rule and no binder.
                 let in_frame = frame_variables(&goal, &hyps);
-                let a = elaborate_in_frame(&a, &in_frame)
+                let a = elaborate_in_frame(a, &in_frame)
                     .map_err(|e| format!("step {number} (`lt_dec`): {e}"))?;
-                let b = elaborate_in_frame(&b, &in_frame)
+                let b = elaborate_in_frame(b, &in_frame)
                     .map_err(|e| format!("step {number} (`lt_dec`): {e}"))?;
                 let supplied = nat_lt_dec(env, &a, &b)
                     .map_err(|e| format!("step {number} (`lt_dec`): {e:?}"))?;
@@ -7882,11 +7882,11 @@ fn after_the_close(
                 // is the whole of what this word adds over `exists`, which takes a
                 // witness and asks for the equation afterwards.
                 let in_frame = frame_variables(&goal, &hyps);
-                let a = elaborate_in_frame(&a, &in_frame)
+                let a = elaborate_in_frame(a, &in_frame)
                     .map_err(|e| format!("step {number} (`le_intro`): {e}"))?;
-                let b = elaborate_in_frame(&b, &in_frame)
+                let b = elaborate_in_frame(b, &in_frame)
                     .map_err(|e| format!("step {number} (`le_intro`): {e}"))?;
-                let k = elaborate_in_frame(&k, &in_frame)
+                let k = elaborate_in_frame(k, &in_frame)
                     .map_err(|e| format!("step {number} (`le_intro`): {e}"))?;
                 let want = Prop::Eq(Term::add(a.clone(), k.clone()), b.clone());
                 let Some(premise) = hyps.iter().rev().find(|h| **h == want) else {
@@ -9181,7 +9181,7 @@ mod citation_tests {
         let cited = "script 1\ngoal: forall p. forall q. forall r. forall s. p = q -> r = s -> p + r = q + s\nsteps:\n  intros\n  exact_law add_congruence\n";
         let thm = run_script(&env, cited).expect("the citation closes the goal");
         assert_eq!(
-            crate::show::show(&thm.concl()),
+            crate::show::show(thm.concl()),
             "forall p. forall q. forall r. forall s. (p = q -> (r = s -> add(p, r) = add(q, s)))"
         );
 
