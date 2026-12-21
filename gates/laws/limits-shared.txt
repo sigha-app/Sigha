@@ -11,73 +11,9 @@
 # it without a number" and turns the gate red without saying why, so a site
 # carries the number and the comment beside it carries the reading
 # (`536_870_912; // 512 MiB`).
-ATLAS_MAX	4096	crates/lawha/src/gfx_cpu.rs;crates/lawha/src/gfx_vk.rs
-PICTURES_MAX	4	crates/lawha/src/gfx_cpu.rs;crates/lawha/src/gfx_vk.rs
-TAG_ROWS_PER_STRIP	278	src/tiff_write.rs;src/tiff_read.rs
-TAG_STRIP_COUNTS	279	src/tiff_write.rs;src/tiff_read.rs
-MAX_MATCH	258	crates/sigha-compress/src/deflate/enc.rs;crates/sigha-compress/src/deflate/zlib.rs
-MIN_MATCH	3	crates/sigha-compress/src/deflate/enc.rs;crates/sigha-compress/src/deflate/zlib.rs
-MAX_CHAIN	128	crates/sigha-compress/src/deflate/enc.rs;crates/sigha-compress/src/deflate/zlib.rs
-FIX_0_298631336	2446	src/jpeg_write.rs;src/jpeg_read.rs
-FIX_0_390180644	3196	src/jpeg_write.rs;src/jpeg_read.rs
-FIX_0_541196100	4433	src/jpeg_write.rs;src/jpeg_read.rs
-FIX_0_765366865	6270	src/jpeg_write.rs;src/jpeg_read.rs
-FIX_0_899976223	7373	src/jpeg_write.rs;src/jpeg_read.rs
-FIX_1_175875602	9633	src/jpeg_write.rs;src/jpeg_read.rs
-FIX_1_501321110	12299	src/jpeg_write.rs;src/jpeg_read.rs
-FIX_1_847759065	15137	src/jpeg_write.rs;src/jpeg_read.rs
-FIX_1_961570560	16069	src/jpeg_write.rs;src/jpeg_read.rs
-FIX_2_053119869	16819	src/jpeg_write.rs;src/jpeg_read.rs
-FIX_2_562915447	20995	src/jpeg_write.rs;src/jpeg_read.rs
-FIX_3_072711026	25172	src/jpeg_write.rs;src/jpeg_read.rs
-METADATA_SIZE	8192	crates/sigha-squashfs/src/write.rs;crates/sigha-squashfs/src/lib.rs
-SUPERBLOCK_BYTES	96	crates/sigha-squashfs/src/write.rs;crates/sigha-squashfs/src/lib.rs
-MAX_CODE_LEN	15	src/webp/lossless.rs;src/webp/encode.rs
-ID_BIT_DEPTH	0x6264	crates/sigha-codecs/src/enc/mkv_write.rs;crates/sigha-codecs/src/media/container/mkv.rs
-ATLAS_START	1024	crates/lawha/src/gfx_cpu.rs;crates/lawha/src/gfx_vk.rs
-ID_AUDIO	0xE1	crates/sigha-codecs/src/enc/mkv_write.rs;crates/sigha-codecs/src/media/container/mkv.rs
-ID_CHANNELS	0x9F	crates/sigha-codecs/src/enc/mkv_write.rs;crates/sigha-codecs/src/media/container/mkv.rs
-ID_CLUSTER	0x1F43B675	crates/sigha-codecs/src/enc/mkv_write.rs;crates/sigha-codecs/src/media/container/mkv.rs
-ID_CLUSTER_TIMECODE	0xE7	crates/sigha-codecs/src/enc/mkv_write.rs;crates/sigha-codecs/src/media/container/mkv.rs
-ID_CODEC_DELAY	0x56AA	crates/sigha-codecs/src/enc/mkv_write.rs;crates/sigha-codecs/src/media/container/mkv.rs
-ID_CODEC_ID	0x86	crates/sigha-codecs/src/enc/mkv_write.rs;crates/sigha-codecs/src/media/container/mkv.rs
-ID_CODEC_PRIVATE	0x63A2	crates/sigha-codecs/src/enc/mkv_write.rs;crates/sigha-codecs/src/media/container/mkv.rs
-ID_DEFAULT_DURATION	0x23E383	crates/sigha-codecs/src/enc/mkv_write.rs;crates/sigha-codecs/src/media/container/mkv.rs
-ID_DOC_TYPE	0x4282	crates/sigha-codecs/src/enc/mkv_write.rs;crates/sigha-codecs/src/media/container/mkv.rs
-ID_DURATION	0x4489	crates/sigha-codecs/src/enc/mkv_write.rs;crates/sigha-codecs/src/media/container/mkv.rs
-ID_INFO	0x1549A966	crates/sigha-codecs/src/enc/mkv_write.rs;crates/sigha-codecs/src/media/container/mkv.rs
-ID_SAMPLING_FREQ	0xB5	crates/sigha-codecs/src/enc/mkv_write.rs;crates/sigha-codecs/src/media/container/mkv.rs
-ID_SEGMENT	0x18538067	crates/sigha-codecs/src/enc/mkv_write.rs;crates/sigha-codecs/src/media/container/mkv.rs
-ID_SIMPLE_BLOCK	0xA3	crates/sigha-codecs/src/enc/mkv_write.rs;crates/sigha-codecs/src/media/container/mkv.rs
-ID_TIMECODE_SCALE	0x2AD7B1	crates/sigha-codecs/src/enc/mkv_write.rs;crates/sigha-codecs/src/media/container/mkv.rs
-ID_TRACKS	0x1654AE6B	crates/sigha-codecs/src/enc/mkv_write.rs;crates/sigha-codecs/src/media/container/mkv.rs
-ID_TRACK_ENTRY	0xAE	crates/sigha-codecs/src/enc/mkv_write.rs;crates/sigha-codecs/src/media/container/mkv.rs
-ID_TRACK_NUMBER	0xD7	crates/sigha-codecs/src/enc/mkv_write.rs;crates/sigha-codecs/src/media/container/mkv.rs
-ID_TRACK_TYPE	0x83	crates/sigha-codecs/src/enc/mkv_write.rs;crates/sigha-codecs/src/media/container/mkv.rs
-MAX_PIXELS	80_000_000	crates/sigha-base/src/pixels.rs;crates/sigha-base/src/pixel.rs
-TAG_BITS	258	src/tiff_write.rs;src/tiff_read.rs
-TAG_COMPRESSION	259	src/tiff_write.rs;src/tiff_read.rs
-TAG_EXTRA_SAMPLES	338	src/tiff_write.rs;src/tiff_read.rs
-TAG_HEIGHT	257	src/tiff_write.rs;src/tiff_read.rs
-TAG_PHOTOMETRIC	262	src/tiff_write.rs;src/tiff_read.rs
-TAG_PLANAR	284	src/tiff_write.rs;src/tiff_read.rs
-TAG_SAMPLES	277	src/tiff_write.rs;src/tiff_read.rs
-TAG_SAMPLE_FORMAT	339	src/tiff_write.rs;src/tiff_read.rs
-TAG_STRIP_OFFSETS	273	src/tiff_write.rs;src/tiff_read.rs
-TAG_WIDTH	256	src/tiff_write.rs;src/tiff_read.rs
-FLAG_IGNORE_BASE	0x0002	src/shaper_gsub.rs;src/shaper_gpos.rs
-FLAG_USE_MARK_FILTERING_SET	0x0010	src/shaper_gsub.rs;src/shaper_gpos.rs
-SYNC	0x47	crates/sigha-codecs/src/media/container/mpegts.rs;crates/sigha-codecs/src/media/container/mpegts_mux.rs
-HEAD	4096	crates/sigha-formats/src/sniff.rs;src/sniff.rs
-NONCE	12	crates/sigha-net/src/crypto/chacha.rs;crates/sigha-net/src/crypto/gcm.rs
-CONST_BITS	13	src/jpeg_write.rs;src/jpeg_read.rs
-HASH_BITS	15	crates/sigha-compress/src/deflate/enc.rs;crates/sigha-compress/src/deflate/zlib.rs
-MAX_SF_DELTA	60	crates/sigha-codecs/src/media/audio/aac_frame.rs;crates/sigha-codecs/src/media/audio/aac_cpe.rs
-POLLIN	1	crates/lawha/src/wl_clip.rs;crates/lawha/src/wake.rs
-RTLD_NOW	2	crates/lawha/src/xcb.rs;crates/lawha/src/xkb.rs
-PARSE	0	src/pdf_raster.rs;src/prof.rs
-SS	4	crates/sigha-raster/src/raster/coverage.rs;src/text_tex.rs
-NO_FRAGMENT	4294967295	crates/sigha-squashfs/src/write.rs;crates/sigha-squashfs/src/lib.rs
-OP_QUERY_EXTENSION	98	crates/lawha/src/x11.rs;src/x11_shm.rs
-ATLAS_ID	1	crates/lawha/src/gfx_cpu.rs;crates/lawha/src/gfx_vk.rs
-PADDING	4096	crates/sigha-squashfs/src/write.rs;crates/sigha-squashfs/src/appimage.rs
+MAX_MATCH	258	crates/sigha-compress/src/deflate/enc.rs; crates/sigha-compress/src/deflate/zlib.rs
+MIN_MATCH	3	crates/sigha-compress/src/deflate/enc.rs; crates/sigha-compress/src/deflate/zlib.rs
+MAX_CHAIN	128	crates/sigha-compress/src/deflate/enc.rs; crates/sigha-compress/src/deflate/zlib.rs
+MAX_PIXELS	80_000_000	crates/sigha-base/src/pixels.rs; crates/sigha-base/src/pixel.rs
+HEAD	4096	crates/sigha-formats/src/sniff.rs
+HASH_BITS	15	crates/sigha-compress/src/deflate/enc.rs; crates/sigha-compress/src/deflate/zlib.rs

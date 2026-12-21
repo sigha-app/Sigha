@@ -69,3 +69,15 @@ set from Sigha's tree, and after the prune each one still fails:
 A floor is a claim that the collector still finds what it used to find. Re-basing the
 floors on this tree, or deciding that `laws` is a Sigha gate and not a gate here, is a
 decision, not a copy step. It is not made in this file.
+
+## The floors are this tree's
+
+`LAW_FLOOR` in `crates/xtask/src/laws.rs` now holds what `laws --check` found here after
+the prune, not what Sigha's walk found: `limits` 226, `readers` 10, `limits-shared` 6,
+`catchall` 87, `lzw` 1. Sigha's floors (581, 60, 70, 116, 3) stayed in Sigha with the
+application whose crates they counted. A floor here only goes down.
+
+The numbers are the ones the walk finds for the crates in this workspace. The engine in
+`rutrix/` is a separate cargo workspace and is not counted in them; its 45 sites (38
+limits, 6 readers, 1 catchall arm) show up as new rows until it is decided whether the
+walk covers it.

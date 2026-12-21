@@ -163,14 +163,20 @@ pub struct LawResult {
 /// reads. Its collector is proved on a synthetic tree in `halfmb_tests`, which is
 /// what separates an honest zero from a collector that stopped matching.
 const LAW_FLOOR: &[(&str, usize)] = &[
+    // These numbers are this tree's, not Sigha's. Sigha's walk passed the
+    // application's crates and found 581 limit sites, 70 limits-shared groups
+    // and 60 readers; the application is not copied here, so its floors are not
+    // either. Each number below is what `cargo xtask laws --check` found here on
+    // 21 December after the rows naming absent files were removed, and it only
+    // goes down: a list that drops below its floor has lost its eyes.
     ("castwrite", 174),
-    ("catchall", 116),
+    ("catchall", 87),
     ("halfmb", 0),
     ("kinds", 1),
-    ("lzw", 3),
-    ("limits", 581),
-    ("limits-shared", 70),
-    ("readers", 60),
+    ("lzw", 1),
+    ("limits", 226),
+    ("limits-shared", 6),
+    ("readers", 10),
 ];
 
 fn floor_of(name: &str) -> usize {
