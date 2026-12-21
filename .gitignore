@@ -1,1 +1,4 @@
 /target
+crates/rutrix/models
+crates/rutrix/data/mnist
+crates/rutrix/sweep.log
