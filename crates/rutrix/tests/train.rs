@@ -4,7 +4,7 @@
 use rutrix::gemm;
 use rutrix::train::graph::Tape;
 use rutrix::train::mnist;
-use rutrix::train::nn::Mlp;
+use rutrix::train::nn::{Attention, Mlp};
 use rutrix::train::optim::Adam;
 use rutrix::train::rng::Rng;
 
@@ -316,3 +316,107 @@ fn rmsnorm_matches_finite_differences() {
     assert!(worst < 2e-2, "rmsnorm: worst grad rel err {worst}");
 }
 
+
+#[test]
+fn attention_matches_finite_differences() {
+    // Every projection, through a real loss: the attention output goes into a fixed
+    // head and a cross-entropy, so the gradient travels the mask, the softmax, the
+    // scores and all four matrices. This checks the gradient, not the mask - a mask
+    // that leaked the future would still be internally consistent and pass here,
+    // which is why `causal_mask_does_not_leak` is a separate test.
+    let mut rng = Rng::new(17);
+    let (ctx, d, heads, classes) = (3usize, 4usize, 2usize, 5usize);
+    let mut attn = Attention::new(&mut rng, d, heads);
+    let x: Vec<f32> = (0..ctx * d).map(|_| rng.normal()).collect();
+    let head: Vec<f32> = (0..d * classes).map(|_| rng.normal()).collect();
+    let targets: Vec<u32> = vec![0, 3, 1];
+
+    let loss_of = |attn: &Attention, x: &[f32]| -> f64 {
+        let mut t = Tape::new(1);
+        let xv = t.leaf(x.to_vec(), ctx, d);
+        let mut nodes = Vec::new();
+        let y = attn.forward(&mut t, xv, &mut nodes);
+        let hv = t.leaf(head.clone(), d, classes);
+        let logits = t.matmul(y, hv);
+        let loss = t.softmax_ce(logits, &targets);
+        t.value(loss)[0] as f64
+    };
+
+    let mut t = Tape::new(1);
+    let xv = t.leaf(x.clone(), ctx, d);
+    let mut nodes = Vec::new();
+    let y = attn.forward(&mut t, xv, &mut nodes);
+    let hv = t.leaf(head.clone(), d, classes);
+    let logits = t.matmul(y, hv);
+    let loss = t.softmax_ce(logits, &targets);
+    t.backward(loss);
+    let grads: Vec<Vec<f32>> = nodes.iter().map(|&(w, _)| t.grad(w).to_vec()).collect();
+
+    let mut worst = 0.0f64;
+    for li in 0..4 {
+        let count = attn.wq.w.len();
+        for i in 0..count {
+            let orig = match li {
+                0 => attn.wq.w[i],
+                1 => attn.wk.w[i],
+                2 => attn.wv.w[i],
+                _ => attn.wo.w[i],
+            };
+            let step = (orig.abs() * 1e-2).max(1e-3);
+            let set = |a: &mut Attention, v: f32| match li {
+                0 => a.wq.w[i] = v,
+                1 => a.wk.w[i] = v,
+                2 => a.wv.w[i] = v,
+                _ => a.wo.w[i] = v,
+            };
+            set(&mut attn, orig + step);
+            let up = loss_of(&attn, &x);
+            set(&mut attn, orig - step);
+            let down = loss_of(&attn, &x);
+            set(&mut attn, orig);
+            let num = (up - down) / (2.0 * step as f64);
+            let an = grads[li][i] as f64;
+            // A finite difference in f32 has a noise floor near 1e-4, and a gradient
+            // that is genuinely zero would score 100% on a pure relative error. The
+            // denominator carries that floor so a zero gradient is judged on its
+            // absolute distance instead.
+            worst = worst.max((num - an).abs() / (num.abs() + an.abs() + 1e-2));
+        }
+    }
+    assert!(worst < 3e-2, "attention: worst grad rel err {worst}");
+}
+
+
+#[test]
+fn causal_mask_does_not_leak() {
+    // Position i may read positions 0..=i and nothing after it, so changing the token
+    // at position 2 must leave the outputs at positions 0 and 1 bit-identical.
+    let mut rng = Rng::new(19);
+    let (ctx, d, heads) = (4usize, 4usize, 2usize);
+    let attn = Attention::new(&mut rng, d, heads);
+    let mut x: Vec<f32> = (0..ctx * d).map(|_| rng.normal()).collect();
+    let run = |x: &[f32]| -> Vec<f32> {
+        let mut t = Tape::new(1);
+        let xv = t.leaf(x.to_vec(), ctx, d);
+        let mut nodes = Vec::new();
+        let y = attn.forward(&mut t, xv, &mut nodes);
+        t.value(y).to_vec()
+    };
+    let before = run(&x);
+    for j in 0..d {
+        x[2 * d + j] += 1.5;
+    }
+    let after = run(&x);
+    for i in 0..2 {
+        for j in 0..d {
+            assert_eq!(
+                before[i * d + j], after[i * d + j],
+                "position {i} moved when position 2 changed: the mask leaks the future"
+            );
+        }
+    }
+    // And the position that did change must actually have changed, or the test is
+    // passing because the block does nothing.
+    let moved = (0..d).any(|j| (before[2 * d + j] - after[2 * d + j]).abs() > 1e-6);
+    assert!(moved, "the changed position did not move: the block is inert");
+}
