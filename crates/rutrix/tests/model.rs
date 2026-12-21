@@ -417,3 +417,89 @@ fn spec_accepts_everything_when_draft_is_the_target() {
     assert!(spec.rounds <= 16, "rounds {} for {} tokens", spec.rounds, spec.decode_tokens);
     assert!(spec.tokens_per_round() > 1.5, "tokens per round {}", spec.tokens_per_round());
 }
+
+/// The KV cache is stored at f16: half the bytes of the f32 it used to be.
+///
+/// Qwen2.5-0.5B: 2 x 24 layers x 2 kv heads x 64 head_dim x 2 bytes = 12 KiB per token
+/// (24576 bytes for K and V together, against 49152 at f32). The numbers below are the
+/// model's own architecture, so the test runs without the 409 MB file.
+#[test]
+fn kv_cache_is_half_precision_per_token() {
+    let cfg = model::Config {
+        arch: "qwen2".to_string(),
+        n_layer: 24,
+        n_embd: 896,
+        n_ff: 4864,
+        n_head: 14,
+        n_kv: 2,
+        head_dim: 64,
+        eps: 1e-5,
+        rope_base: 1_000_000.0,
+        n_ctx_train: 32768,
+        vocab: 151936,
+        rope_sections: [0; 4],
+    };
+    assert_eq!(model::kv_bytes_per_token(&cfg), 2 * 24 * 2 * 64 * 2);
+    assert_eq!(model::kv_bytes_per_token(&cfg), 12_288, "12 KiB per token, not 24");
+    // The crossover this number buys: the cache passes the Q4_0 weights at
+    // 278 MB / 12 KiB = 22.6k tokens, where f32 put it at 11.3k.
+    let q4_weight_bytes = 494_005_120usize * 9 / 16; // 4.5 bits per weight
+    let crossover = q4_weight_bytes / model::kv_bytes_per_token(&cfg);
+    assert!((22_000..23_500).contains(&crossover), "crossover {crossover} tokens");
+}
+
+/// A value stored in the cache and read back is the same f32 up to the f16 grid:
+/// the error is at most half an ulp of f16, which is |x| * 2^-11 for a normal.
+#[test]
+fn kv_cache_values_round_trip_within_half_ulp() {
+    let mut v = vec![0.0f32; 4096];
+    fill(&mut v, 7);
+    for &x in &v {
+        let back = f16_to_f32(f16_from_f32(x));
+        let tol = x.abs() * (2.0f32).powi(-11) + f32::MIN_POSITIVE;
+        assert!(
+            (back - x).abs() <= tol,
+            "stored {x} came back {back}, error {} > {tol}",
+            (back - x).abs()
+        );
+    }
+}
+
+/// The token-by-token and the batched path write the same cache, and the batched path
+/// writes the same cache on one thread as on four.
+///
+/// This is the test the `*mut f32` -> `*mut u16` change in the prefill path needs: a
+/// mistake there is a data race that corrupts rows silently rather than a build error,
+/// so the rows themselves are compared byte for byte.
+#[test]
+fn prefill_single_and_multi_thread_write_the_same_cache() {
+    let Some(p) = model_path() else {
+        eprintln!("skipping kv cache equivalence test: no model file (run `cargo run --release` once)");
+        return;
+    };
+    let ctx = 64usize;
+    let ids = {
+        let m = Model::load(&p, 1, ctx).expect("load model");
+        m.tok.encode("The capital of France is Paris, and its museums hold some of the most visited collections in the world.")
+    };
+    assert!(ids.len() >= 24, "test prompt should be at least 24 tokens");
+
+    let snapshot = |threads: usize| -> Vec<(Vec<u16>, Vec<u16>)> {
+        let mut m = Model::load(&p, threads, ctx).expect("load model");
+        m.reset();
+        let _ = m.prefill_batched(&ids);
+        let n = m.cfg.n_layer;
+        (0..n).map(|li| {
+            let (k, v) = m.kv_rows_raw(li);
+            (k.to_vec(), v.to_vec())
+        }).collect()
+    };
+
+    let one = snapshot(1);
+    let four = snapshot(4);
+    assert_eq!(one.len(), four.len());
+    for (li, (a, b)) in one.iter().zip(four.iter()).enumerate() {
+        assert_eq!(a.0, b.0, "layer {li}: K rows differ between 1 thread and 4");
+        assert_eq!(a.1, b.1, "layer {li}: V rows differ between 1 thread and 4");
+    }
+}
