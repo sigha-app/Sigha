@@ -90,6 +90,7 @@ fn blocked_avx2_matches_f64_reference() {
 #[test]
 fn avx2_matches_blocked_scalar() {
     if !gemm::avx2_available() {
+        eprintln!("skipping: this CPU reports no avx2+fma");
         return;
     }
     for n in [6usize, 16, 17, 64, 120, 121, 300] {
@@ -153,6 +154,7 @@ fn q4_dot_matches_dequantized_dot() {
 #[test]
 fn q4_dot_avx2_matches_scalar() {
     if !gemm::avx2_available() {
+        eprintln!("skipping: this CPU reports no avx2+fma");
         return;
     }
     for n in [32usize, 64, 96, 4096, 16384] {
