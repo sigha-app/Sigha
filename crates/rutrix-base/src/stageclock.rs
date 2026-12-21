@@ -1,4 +1,4 @@
-//! Stage clock: with `SIGHA_STAGE_LOG` set, each mark prints one line on
+//! Stage clock: with `RUTRIX_STAGE_LOG` set, each mark prints one line on
 //! stderr saying which stage just finished and how long it took.
 //!
 //! `stage<TAB>name<TAB>since_previous_us<TAB>since_start_us`
@@ -22,7 +22,7 @@ static LAST: OnceLock<Mutex<Instant>> = OnceLock::new();
 /// Whether the clock is on. Read once: the environment does not change under
 /// a running conversion, and a conversion marks a handful of times.
 pub fn on() -> bool {
-    *ON.get_or_init(|| std::env::var_os("SIGHA_STAGE_LOG").is_some_and(|v| !v.is_empty()))
+    *ON.get_or_init(|| std::env::var_os("RUTRIX_STAGE_LOG").is_some_and(|v| !v.is_empty()))
 }
 
 /// Report a span somebody else measured, in microseconds.

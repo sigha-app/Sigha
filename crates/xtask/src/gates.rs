@@ -338,7 +338,7 @@ fn warning_stream(text: &str) -> (Vec<(String, String)>, Vec<String>) {
                     continue;
                 }
                 let text = msg.get("message").and_then(|m| m.as_str()).unwrap_or("");
-                // "`sigha` (lib) generated 1 warning" summarises warnings
+                // "`rutrix` (lib) generated 1 warning" summarises warnings
                 // already counted, so it is not one of them.
                 if text.contains("generated ") {
                     continue;
@@ -490,14 +490,14 @@ fn canary_step() -> i32 {
         .and_then(|p| p.parent().map(Path::to_path_buf));
     let sibling = exe_dir
         .as_ref()
-        .map(|d| d.join("sigha-fuzz"))
+        .map(|d| d.join("rutrix-fuzz"))
         .filter(|p| p.is_file());
-    let out = std::env::temp_dir().join("sigha-fuzz-canary");
+    let out = std::env::temp_dir().join("rutrix-fuzz-canary");
     let mut command = match &sibling {
         Some(path) => std::process::Command::new(path),
         None => {
             let mut c = std::process::Command::new("cargo");
-            c.args(["run", "--quiet", "--offline", "-p", "sigha-fuzz", "--"]);
+            c.args(["run", "--quiet", "--offline", "-p", "rutrix-fuzz", "--"]);
             c
         }
     };
@@ -528,7 +528,7 @@ fn canary_step() -> i32 {
 ///
 /// It starts with the canary, for the same reason that binary proves its own
 /// detector: a clean sweep means nothing if the harness can no longer see a
-/// crash. The canary is a mode of `sigha-fuzz`, not a test case, so `cargo test`
+/// crash. The canary is a mode of `rutrix-fuzz`, not a test case, so `cargo test`
 /// never runs it and the gate has to.
 fn fuzz_step() -> i32 {
     let code = canary_step();
@@ -593,14 +593,14 @@ pub(crate) fn harness_checks() -> i32 {
     // running it reports on a tree that is not this one. One `cargo build` over
     // the package relinks what moved; on a warm tree cargo's fingerprint says
     // nothing moved and the build is a no-op.
-    // The root `sigha` binary is built here as well. `cli_check` runs the app it
+    // The root `rutrix` binary is built here as well. `cli_check` runs the app it
     // finds beside itself, and a workflow builds that binary in an earlier step,
     // so the dependency was invisible: this command on its own stopped at 8/23
     // with a message that reads like a defect in the tree. It builds what it
     // runs, the way the harness binaries already do.
     for args in [
         &["build", "--offline", "-p", "harness", "--bins", "--features", "checks"][..],
-        &["build", "--offline", "-p", "sigha-cli", "--bin", "sigha"][..],
+        &["build", "--offline", "-p", "rutrix-cli", "--bin", "rutrix"][..],
     ] {
         let what = format!("cargo {}", args.join(" "));
         match std::process::Command::new("cargo").args(args).status() {

@@ -84,7 +84,7 @@ const LIST: &str = "gates/laws/casts.txt";
 /// `const fn` that the row above names, and a `revision` byte gained its guard:
 /// the four casts that appeared say why they are safe and the two that went
 /// left with their code, so the pin comes down to the rows: 1470.
-// 1466 -> 254 on 21 December: the pin counted Sigha's tree, and the application's
+// 1466 -> 254 on 21 December: the pin counted Rutrix's tree, and the application's
 // crates - which carried 1212 of those rows - were not copied here. The number is
 // this tree's, and it only goes down.
 const LEGACY_PIN: usize = 254;
@@ -628,7 +628,7 @@ mod tests {
     /// half of the check a test cannot build by hand.
     #[test]
     fn a_cargo_that_is_not_there_is_red() {
-        let code = capture_with_program("cargo-that-sigha-does-not-install")
+        let code = capture_with_program("cargo-that-rutrix-does-not-install")
             .err()
             .expect("a program that does not exist is not a measurement");
         assert_eq!(code, 2, "a program that could not be started is red");

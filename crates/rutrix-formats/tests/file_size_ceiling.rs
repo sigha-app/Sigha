@@ -7,7 +7,7 @@ use std::fs::File;
 /// is sparse - `set_len` writes no data - so the test costs nothing but the entry.
 #[test]
 fn a_file_past_the_ceiling_is_refused_by_its_size() {
-    let dir = std::env::temp_dir().join(format!("sigha-compat-size-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("rutrix-compat-size-{}", std::process::id()));
     std::fs::create_dir_all(&dir).expect("a temp directory");
     let path = dir.join("past-the-ceiling.docx");
     let f = File::create(&path).expect("the file is created");

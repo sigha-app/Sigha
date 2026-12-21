@@ -163,7 +163,7 @@ pub struct LawResult {
 /// reads. Its collector is proved on a synthetic tree in `halfmb_tests`, which is
 /// what separates an honest zero from a collector that stopped matching.
 const LAW_FLOOR: &[(&str, usize)] = &[
-    // These numbers are this tree's, not Sigha's. Sigha's walk passed the
+    // These numbers are this tree's, not Rutrix's. Rutrix's walk passed the
     // application's crates and found 581 limit sites, 70 limits-shared groups
     // and 60 readers; the application is not copied here, so its floors are not
     // either. Each number below is what `cargo xtask laws --check` found here on
@@ -199,10 +199,10 @@ const LAW_RATCHET: &[(&str, usize)] = &[
     // fixtures took the foreign sample from seven readers that had one -
     // aac_dec (ts_aac.ts), flac (mp2.reference.flac), mp2 (ts_mp2.ts), mp3
     // (chirp_tagged.mp3), opus (chirp_opus.opus), vorbis (chirp_vorbis.ogg)
-    // and sigha-squashfs/lib (v4-gzip-128k.sqfs) - and nothing replaced them.
+    // and rutrix-squashfs/lib (v4-gzip-128k.sqfs) - and nothing replaced them.
     ("readers:with no recorded foreign fixture", 57),
     // 1 -> 10 on 21 December in rutrix: the application's limits-shared groups
-    // were left in Sigha with the crates that carried them, so ten consts that
+    // were left in Rutrix with the crates that carried them, so ten consts that
     // are written in more than one file here with one value have no group to sit
     // in. Cutting those groups is work, and the number says so.
     ("limits-shared:consts written twice", 10),
@@ -1768,12 +1768,12 @@ pub fn tree(root: &Path) -> Vec<(String, String)> {
 /// The other direction is worse and is also unmeasured: a row that says "there
 /// is a reader here" when there is not. By the same name-free rule eleven files
 /// in the list have no function that takes bytes and returns something else -
-/// `crates/rutrix-base/src/pixels.rs`, `crates/sigha-codecs/src/media/video/h264/cabac_i.rs`,
-/// `crates/sigha-codecs/src/media/video/h264/cabac_p.rs`,
-/// `crates/sigha-codecs/src/media/video/hevc/ctu.rs`,
-/// `crates/sigha-codecs/src/media/video/hevc/residual.rs`,
-/// `crates/sigha-codecs/src/ocr/tok.rs`, `crates/sigha-net/src/crypto/aead.rs`,
-/// `crates/sigha-net/src/crypto/gcm.rs`, `src/md_read.rs`, `src/pdf_read.rs`,
+/// `crates/rutrix-base/src/pixels.rs`, `crates/rutrix-codecs/src/media/video/h264/cabac_i.rs`,
+/// `crates/rutrix-codecs/src/media/video/h264/cabac_p.rs`,
+/// `crates/rutrix-codecs/src/media/video/hevc/ctu.rs`,
+/// `crates/rutrix-codecs/src/media/video/hevc/residual.rs`,
+/// `crates/rutrix-codecs/src/ocr/tok.rs`, `crates/rutrix-net/src/crypto/aead.rs`,
+/// `crates/rutrix-net/src/crypto/gcm.rs`, `src/md_read.rs`, `src/pdf_read.rs`,
 /// `src/xlsx_read.rs` - but that rule was not verified against each file, so the
 /// eleven are a lead and not a finding.
 ///
@@ -2558,7 +2558,7 @@ fn key_without_space(k: &str) -> String {
 }
 
 /// The classification pass: one row per site in the 25 readers and in
-/// `sigha-limits`, with the class that decides what the guard needs before it
+/// `rutrix-limits`, with the class that decides what the guard needs before it
 /// can be called done.
 ///
 /// Two failures, and a number that is not a failure. A row whose key no site the

@@ -17,7 +17,7 @@
 //! follows `mod` declarations from each crate root, resolves them to `name.rs`,
 //! `name/mod.rs` or a `#[path = "..."]` target, and treats an inline
 //! `mod x { ... }` as a module with the lines inside it. A file nothing declares
-//! appears in no tree, which is how the vendored decoder under `sigha-codecs`
+//! appears in no tree, which is how the vendored decoder under `rutrix-codecs`
 //! reads as absent rather than as forty modules.
 //!
 //! Nothing here parses Rust properly. It blanks comments and string literals

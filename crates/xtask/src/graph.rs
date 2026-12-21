@@ -792,7 +792,7 @@ fn print_dependents(g: &Graph, target: &str) -> i32 {
     let (mut direct, mut indirect) = dependents_of(g, target, within.as_ref());
     // A module query is also a question about its crate: something that
     // depends on the crate depends on everything in it. Without this,
-    // `--dependents crates/sigha-kinds/src/lib.rs` answered "nothing" while
+    // `--dependents crates/rutrix-kinds/src/lib.rs` answered "nothing" while
     // xtask depends on that crate.
     for krate in &owning {
         for (from, to, _) in &g.crate_edges {

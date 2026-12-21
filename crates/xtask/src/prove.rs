@@ -229,8 +229,8 @@ pub fn run(args: &[String]) -> i32 {
 /// is the root package.
 fn package(rel: &str) -> String {
     match rel.strip_prefix("crates/") {
-        Some(rest) => rest.split('/').next().unwrap_or("sigha").to_string(),
-        None => "sigha".to_string(),
+        Some(rest) => rest.split('/').next().unwrap_or("rutrix").to_string(),
+        None => "rutrix".to_string(),
     }
 }
 

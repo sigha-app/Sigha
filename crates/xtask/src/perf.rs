@@ -145,7 +145,7 @@ pub fn run(args: &[String]) -> i32 {
     };
     let bin = bin.unwrap_or_else(|| {
         let dir = if profile == "release" { "release" } else { "debug" };
-        root.join("target").join(dir).join("sigha")
+        root.join("target").join(dir).join("rutrix")
     });
 
     if run_self_test {
@@ -161,7 +161,7 @@ pub fn run(args: &[String]) -> i32 {
     };
     if !bin.exists() {
         eprintln!(
-            "xtask perf: {} does not exist. Build it first: cargo build -p sigha-cli",
+            "xtask perf: {} does not exist. Build it first: cargo build -p rutrix-cli",
             bin.display()
         );
         return 2;
@@ -189,7 +189,7 @@ pub fn run(args: &[String]) -> i32 {
             let _ = std::fs::create_dir_all(dir);
         }
         let mut text = String::new();
-        text.push_str("# sigha perf baseline: written by `cargo xtask perf --write-baseline`\n");
+        text.push_str("# rutrix perf baseline: written by `cargo xtask perf --write-baseline`\n");
         text.push_str("# A number here is worth what its machine line says it is worth.\n");
         text.push_str(&format!("# tree: {tree}\n"));
         text.push_str(&format!("# profile: {profile}\n"));
@@ -288,7 +288,7 @@ fn measure(bin: &Path, root: &Path, spec: &Spec, index: usize) -> Result<Row, St
         .arg(&input)
         .arg(&out)
         .current_dir(root)
-        .env("SIGHA_STAGE_LOG", "1")
+        .env("RUTRIX_STAGE_LOG", "1")
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -730,7 +730,7 @@ fn self_test(root: &Path, bin: &Path, corpus: &str) -> i32 {
         "base 0, floor 20 ms".to_string(),
     );
 
-    let sample = "sigha: Latin face = x\nstage\tparse\t1200\t1500\nstage\traster\t40000\t41500\n";
+    let sample = "rutrix: Latin face = x\nstage\tparse\t1200\t1500\nstage\traster\t40000\t41500\n";
     let parsed = parse_stages(sample);
     check(
         "the stage log parses and skips what is not a stage",

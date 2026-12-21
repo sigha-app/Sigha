@@ -58,7 +58,7 @@
 # `self.records.get(at).copied()`, which cannot panic, so a wrong bound there
 # against the tree yet.
 # and nothing in the kernel turns it into a hypothesis for a certificate, so
-# application or the window, and of `sigha-limits`, the crate those readers call
+# application or the window, and of `rutrix-limits`, the crate those readers call
 # bridge, never added together.
 # certificate hypothesis.
 # certified, provable, chain, witness, not-a-limit, saturation, and the two

@@ -1,8 +1,8 @@
 //! What the drawing side needs from a font face, stated in primitives only.
 //!
 //! A drawing names a font and carries none. Placing its text needs glyph
-//! outlines, and outlines live in `rutrix-text`; `sigha-draw` may not depend on
-//! that crate and `rutrix-text` may not depend on `sigha-draw`. So the two meet
+//! outlines, and outlines live in `rutrix-text`; `rutrix-draw` may not depend on
+//! that crate and `rutrix-text` may not depend on `rutrix-draw`. So the two meet
 //! here, on numbers and points: the drawing side asks a face for its glyphs and
 //! their metrics, and does the geometry itself - the scale the text height asks
 //! for, the rotation about the insertion point, the scanlines a letter covers.

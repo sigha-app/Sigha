@@ -123,8 +123,8 @@ fn workflows(root: &Path) -> Result<String, String> {
 /// longer has.
 ///
 /// The two that made this exist were both green in `verify.yml` and red on the
-/// landing: `-p sigha-codecs --test scalar_path` in `macos.yml` (the file was
-/// removed with the tests no slice names) and `-p sigha-matrix-check --test
+/// landing: `-p rutrix-codecs --test scalar_path` in `macos.yml` (the file was
+/// removed with the tests no slice names) and `-p rutrix-matrix-check --test
 /// audio_rows` in `verify.yml`, where `|| true` meant the step ran nothing and
 /// said nothing. A step that names a target the tree does not have is a step
 /// that measured nothing, and the wiring gate is where that is a failure.
@@ -183,7 +183,7 @@ fn missing_test_targets(root: &Path) -> Vec<String> {
 
 /// Paths a workflow names that the tree does not have.
 ///
-/// `verify.yml` printed the hash of `crates/sigha-matrix-check/fixtures/audio/
+/// `verify.yml` printed the hash of `crates/rutrix-matrix-check/fixtures/audio/
 /// m4a.m4a` under `set -euo pipefail`, and the directory went with the tests no
 /// slice names: the job failed before a single check ran. A workflow that names
 /// a path the tree does not have is a red landing that reads like a broken

@@ -36,7 +36,7 @@ struct Row {
 fn targets(root: &Path, crate_name: &str) -> Vec<String> {
     let mut out = vec!["--lib".to_string()];
     let dir = root.join("crates").join(crate_name).join("tests");
-    if crate_name == "sigha" {
+    if crate_name == "rutrix" {
         // The root package keeps its integration tests at the top.
         let top = root.join("tests");
         out.extend(test_files(&top).into_iter().map(|n| format!("--test={n}")));

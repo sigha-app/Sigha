@@ -1,8 +1,8 @@
-# What this repository carries, and what it left in Sigha
+# What this repository carries, and what it left in Rutrix
 
 This is a copy. `crates/burhan`, `crates/burhan-parse`, `crates/rutrix-base`,
-`crates/xtask` and `gates/` came from `sigha-app/Sigha`, with the crates they need to
-build. Nothing was removed from Sigha.
+`crates/xtask` and `gates/` came from `rutrix-app/Rutrix`, with the crates they need to
+build. Nothing was removed from Rutrix.
 
 ## The one law that is not here
 
@@ -10,7 +10,7 @@ build. Nothing was removed from Sigha.
 application's root crate and checked that every row's probe recognises it, that an
 extension leads back to the row that claims it, and that no extension names two rows.
 That registry belongs to the application and is not copied here, so the law is not either.
-It stays in Sigha, where the registry is.
+It stays in Rutrix, where the registry is.
 
 Three call sites went with it: the two `fileconv::kinds` lookups in the body and the
 `declared_list("kinds", ...)` row that printed it.
@@ -18,7 +18,7 @@ Three call sites went with it: the two `fileconv::kinds` lookups in the body and
 ## What that costs, in numbers
 
 `cargo xtask laws --check` in this repository counts fewer sites than the same command in
-Sigha, and the two numbers are not comparable: the lists in `gates/laws/` were written
+Rutrix, and the two numbers are not comparable: the lists in `gates/laws/` were written
 against a tree that carried the application, so rows naming files this repository does
 not have read as dead. That is a list that has to be pruned here, and pruning it is a
 separate change from the copy.
@@ -26,8 +26,8 @@ separate change from the copy.
 ## The lists are scoped to this tree
 
 `gates/laws/` holds lists keyed by the sites a walk of *this* repository finds. They came
-from Sigha, where the walk also passed the application's own crates, so a row here can
-name a file that is not here. The application's laws stay in Sigha with the application.
+from Rutrix, where the walk also passed the application's own crates, so a row here can
+name a file that is not here. The application's laws stay in Rutrix with the application.
 
 `cargo xtask laws --check` in this tree, before any pruning:
 
@@ -58,7 +58,7 @@ Removing the rows whose file is absent, measured in a copy of this tree:
 | `limits-shared` | 83 | 13 | 129 | 0 |
 
 Pruning alone does not make the gate pass. Every floor in `crates/xtask/src/laws.rs` was
-set from Sigha's tree, and after the prune each one still fails:
+set from Rutrix's tree, and after the prune each one still fails:
 
 - `limits`: 226 sites, floor 581
 - `readers`: 10 sites, floor 60
@@ -67,14 +67,14 @@ set from Sigha's tree, and after the prune each one still fails:
 - `lzw`: 1 site, floor 3
 
 A floor is a claim that the collector still finds what it used to find. Re-basing the
-floors on this tree, or deciding that `laws` is a Sigha gate and not a gate here, is a
+floors on this tree, or deciding that `laws` is a Rutrix gate and not a gate here, is a
 decision, not a copy step. It is not made in this file.
 
 ## The floors are this tree's
 
 `LAW_FLOOR` in `crates/xtask/src/laws.rs` now holds what `laws --check` found here after
-the prune, not what Sigha's walk found: `limits` 226, `readers` 10, `limits-shared` 6,
-`catchall` 87, `lzw` 1. Sigha's floors (581, 60, 70, 116, 3) stayed in Sigha with the
+the prune, not what Rutrix's walk found: `limits` 226, `readers` 10, `limits-shared` 6,
+`catchall` 87, `lzw` 1. Rutrix's floors (581, 60, 70, 116, 3) stayed in Rutrix with the
 application whose crates they counted. A floor here only goes down.
 
 The numbers are the ones the walk finds for the crates in this workspace. The engine in

@@ -30,7 +30,7 @@ fn fixture() -> Vec<u8> {
 /// runs with, built here the same way: an 80-byte comment, the count, one facet.
 fn fuzz_seed() -> Vec<u8> {
     let mut stl = vec![0u8; 80];
-    stl[..5].copy_from_slice(b"sigha");
+    stl[..5].copy_from_slice(b"rutrix");
     stl.extend_from_slice(&1u32.to_le_bytes());
     for v in [0f32, 0., 1., 0., 0., 0., 0., 0., 0., 1., 0., 0.] {
         stl.extend_from_slice(&v.to_le_bytes());

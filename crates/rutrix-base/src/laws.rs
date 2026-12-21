@@ -38,6 +38,6 @@
 // already sits above and the only one with no dependencies of its own. It used to
 // be defined here, which meant a crate that only wanted the declaration had to
 // depend on all of `rutrix-base` - and when this crate started depending on
-// `sigha-limits` and on `sigha-inflate`, that dependency came back the other way
+// `rutrix-limits` and on `rutrix-inflate`, that dependency came back the other way
 // and the two crates depended on each other. The declaration is a statement that
 // expands to nothing; the crate that owns it needs to own nothing else.

@@ -56,15 +56,15 @@ pub fn run(args: &[String]) -> i32 {
         eprintln!("thread-sweep: not inside the repository");
         return 2;
     };
-    let page = root.join("crates/sigha-codecs/data/page2.ppm");
+    let page = root.join("crates/rutrix-codecs/data/page2.ppm");
     if !page.is_file() {
         eprintln!("thread-sweep: missing page {}", page.display());
         return 2;
     }
     let Some(bin) = bin.or_else(|| release_binary(&root)) else {
         eprintln!(
-            "thread-sweep: no release binary at {} (cargo build --release -p sigha-codecs)",
-            target_dir(&root).join("release/sigha-ocr").display()
+            "thread-sweep: no release binary at {} (cargo build --release -p rutrix-codecs)",
+            target_dir(&root).join("release/rutrix-ocr").display()
         );
         return 2;
     };
@@ -83,7 +83,7 @@ pub fn run(args: &[String]) -> i32 {
 
     let cores = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(0);
     println!(
-        "cores: {cores}   page: crates/sigha-codecs/data/page2.ppm   model: {}   decode tokens: {tokens}",
+        "cores: {cores}   page: crates/rutrix-codecs/data/page2.ppm   model: {}   decode tokens: {tokens}",
         model.display()
     );
     println!(
@@ -165,7 +165,7 @@ fn target_dir(root: &Path) -> PathBuf {
 }
 
 fn release_binary(root: &Path) -> Option<PathBuf> {
-    let candidate = target_dir(root).join("release/sigha-ocr");
+    let candidate = target_dir(root).join("release/rutrix-ocr");
     candidate.is_file().then_some(candidate)
 }
 

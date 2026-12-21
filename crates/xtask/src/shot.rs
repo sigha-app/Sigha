@@ -6,7 +6,7 @@ pub fn run(args: &[String]) -> i32 {
         eprintln!("usage: cargo xtask shot OUT.png [--demo NAME] [-- args...]");
         return 2;
     };
-    let bin = std::env::var("SIGHA_BIN").unwrap_or_else(|_| "/tmp/canon-target/release/sigha".to_string());
+    let bin = std::env::var("RUTRIX_BIN").unwrap_or_else(|_| "/tmp/canon-target/release/rutrix".to_string());
     let bin = PathBuf::from(bin);
     if !bin.is_file() {
         eprintln!("shot: no binary at {}; build it first", bin.display());
@@ -57,9 +57,9 @@ pub fn run(args: &[String]) -> i32 {
     let mut cmd = Command::new(&bin);
     cmd.arg("--shot").arg(out);
     if let Some(d) = &demo {
-        cmd.env("SIGHA_DEMO", d);
+        cmd.env("RUTRIX_DEMO", d);
     }
-    cmd.env("SIGHA_BACKEND", std::env::var("SIGHA_BACKEND").unwrap_or_else(|_| "cpu".to_string()));
+    cmd.env("RUTRIX_BACKEND", std::env::var("RUTRIX_BACKEND").unwrap_or_else(|_| "cpu".to_string()));
     cmd.args(&passthrough);
     let status = cmd.status();
     if let Some(mut child) = xvfb {
