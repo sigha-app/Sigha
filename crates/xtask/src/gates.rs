@@ -1,0 +1,688 @@
+//! The checks `cargo xtask gates` used to run, one verb each.
+//!
+//! There is no gate any more. On 11 December 2026 the aggregate was removed: the
+//! step list, the per-tree records that let an interrupted run resume, the
+//! landing path that narrowed the list for a push, and the exit code that
+//! refused a landing over the first red step. Nothing has to pass before a push
+//! now. CI's four required checks are the only automatic barrier, and they run
+//! after the push rather than before it.
+//!
+//! ## A deleted branch takes its documents with it, and nothing guards them
+//!
+//! A theorem used to get a record here before its branch was deleted, and the owner
+//! removed those records: a list of what is gone is a debt ledger. There is no such
+//! record for the documents either: a
+//! `README.md`, a page under `crates/burhan/docs`, any `.md` a branch edited goes
+//! with the branch and no gate notices. Before deleting one, list the files in it
+//! that are not code and say where each one lives - on main, in another live
+//! branch, or only there - and a file that lives only there is a reason to land the
+//! branch, not a reason to delete it.
+//!
+//! ## The pin is measured, and CI is the instrument when the tool cannot finish
+//!
+//! The pin is measured. When the tool cannot finish measuring in this environment,
+//! CI is the instrument, and the merge waits on its result, not on an estimate. A
+//! number typed into `gates/catalogue.tsv` from arithmetic is a number nobody took.
+//!
+//! ## A module that is not in `MODULES` is not in the index
+//!
+//! `catalogue.rs` names every module that registers theorems. A branch that adds a
+//! module and forgets that list breaks nothing: the tree builds, the tests pass, and
+//! every theorem in the new module is outside the index. On 15 December a lane added
+//! `lattice` with six theorems and no `MODULES` row; the missing row was found by
+//! reading the file, not by a gate. When a branch adds a module, the row is part of
+//! the change, and `catalogue --check` on the merged tree is what says so.
+//!
+//! ## A claim of absence names the command and the tree
+//!
+//! A document that says something is not in the tree carries the command it checked
+//! with and the tree it checked, beside the claim. On 15 December the library page
+//! said `coordinate_division` was on no ref while the function was on main, unregistered,
+//! at `eisenstein.rs:7066`: the sentence and the tree disagreed and nothing compared
+//! them. The rule is not library-specific.
+//!
+//! ## A green result is a result about a tree, not about a branch
+//!
+//! Any edit after the gates ran, including `git checkout` of a single file and
+//! `git commit --amend`, invalidates every gate result. Re-run all gates; a green
+//! result from before the edit is not evidence. On 15 December a warning cleanup
+//! removed one `use` line, the gates passed, `pi.rs` was then restored from main
+//! and the commit amended, and `graph --check` was red on main for two minutes:
+//! the map had been regenerated for a tree that was no longer the tree being
+//! pushed.
+//!
+//! What was kept is every check the aggregate ran, reachable on its own, each
+//! reporting its own verdict and its own exit code:
+//!
+//! - `cargo xtask harness-checks` - the harness binaries, which are programs and
+//!   not `#[test]` cases, so `cargo test` never runs them. Every binary in
+//!   `harness/src/bin` is named in exactly one of the two lists below and that is
+//!   checked before anything runs, because a harness nobody listed is a proof
+//!   with nothing that runs it.
+//! - `cargo xtask warnings` - `cargo check --all-targets` in a directory of its
+//!   own, distinct warnings counted against `WARNING_PIN`.
+//! - `cargo xtask fuzz` - the canary first, then every reader fed files that
+//!   lie and every crash ever found replayed. The canary plants a panic, a hang
+//!   and a target that cannot break, because a sweep that reports nothing is
+//!   worth nothing if the harness can no longer see.
+//! - `cargo xtask laws --check` - the source-shape laws, each printing the sites
+//!   it checked and the sites that are not in its list.
+//! - `cargo xtask mutate --check` - one deliberate change at a time in named
+//!   files, and the mutants the suite did not notice, checked both ways against
+//!   `gates/mutants.txt`. It rewrites source files and so refuses a dirty tree.
+//! - `cargo xtask git-identity --trailers` - the trailers on the commits ahead
+//!   of main, which are rules 3 and 5 in `CONTRIBUTING.md`.
+//! - `cargo xtask memory-graph --check` - the edge list parses and `MEMORY.md`
+//!   matches it.
+//! - `cargo xtask ra-real --fail-on-errors` and `cargo xtask clippy-sites` with
+//!   `cargo xtask clippy-pin-scan` - the bar a landing is measured by, and the
+//!   clippy count against `CLIPPY_PIN`.
+//!
+//! Nothing runs them for you. That is the change: a person or a lane chooses
+//! what to run and says which commands it ran, and the command it names is one
+//! that can be run again by whoever reads the claim.
+
+use std::path::{Path, PathBuf};
+/// The harness binaries the gate runs. Each one exits non-zero on a failed
+/// check or panics on an assertion, takes no arguments, and needs no network.
+const HARNESS_CHECKS: [&str; 20] = [
+    "aead_check",
+    "aes_check",
+    "annex_b_dispatch",
+    "bn_check",
+    "cabac_alignment",
+    "check_cabac_init",
+    "cli_check",
+    "crypto_check",
+    "curve_check",
+    "der_check",
+    "ecdsa_check",
+    "hevc_intra_refs",
+    "mark_cache_two_faces",
+    "net_check",
+    "pem_check",
+    "repair_writes",
+    "roots_check",
+    "svg_filter_defaults",
+    "tls_check",
+    "x509_check",
+];
+
+/// The siblings a check starts, which have to be built before it runs. The
+/// loop below builds only the binary it is about to run, and `cli_check` starts
+/// `netsrv` from beside itself. Named rather than discovered: a binary that is
+/// a check's server is not itself a check, and running it in the loop would
+/// block on a socket nobody closes.
+const HARNESS_BUILDS_FIRST: [(&str, &[&str]); 1] = [("cli_check", &["netsrv"])];
+
+/// The harness binaries the gate does not run, each with the reason it cannot
+/// be run here. A name in this list is a declaration, not a skip: the point of
+/// writing it down is that the alternative is a binary nobody ever decided
+/// about.
+const HARNESS_NOT_RUN: [(&str, &str); 31] = [
+    (
+        "pdf_tables_truth",
+        "its input is fixtures/pdf-tables/truth/manifest.tsv, the cell-by-cell truth read by hand out of twelve table PDFs and written down as .tsv. The truth files were removed on 12 December with the rest of the 219 files the tree did not write, and a truth table this build produced from its own extractor would score the extractor against itself",
+    ),
+    (
+        "decoded_size_guard",
+        "its input is fixtures/decoded-size/decoded-size.tsv: byte counts ffmpeg wrote for a decoded picture, measured outside this tree and recorded so the guard would not be checked against its own arithmetic. The 219 files the tree did not write were removed on 12 December, and a table this build computed would be the guard agreeing with itself",
+    ),
+    (
+        "cabac_i_slice",
+        "its input is another decoder's per-bin trace of a stream this tree did not write: fixtures/cabac/vss-slice0.bins and vss-slice1.bins, recorded from the H.264 reference decoder built with its tracing on. The 219 files the tree did not write were removed on 12 December, and nothing in this tree can stand in for another decoder's trace - a trace this build wrote would agree with this build",
+    ),
+    (
+        "stream_scan",
+        "an instrument, not a check, and it says so in its own first paragraph: it prints the stream values that reach arithmetic, an index, an allocation, a loop count or a shift before anything bounds them, and a gate at its precision would teach people to ignore it. Its window is 45 lines, so a bound further up the same function is out of sight, and a bound in another file cannot be seen at all - the rows it prints need a hand. Its own tests do run in the suite; this list is about what the gate would make of the binary",
+    ),
+    (
+        "decoded_size_alloc",
+        "an instrument, not a check: `alloc <pictures> <width> <height>` builds the pictures through `Frame::new` and prints the plane bytes beside the formula, and `decode <file>` opens a stream through `Source::open`; it takes arguments and asserts nothing, so the numbers it prints are the ones `fixtures/decoded-size/PROVENANCE` records rather than a verdict this list could read",
+    ),
+    (
+        "shape_page",
+        "an instrument, not a check: it prints a page's shaping time and the mark-attachment counters and asserts nothing, so running it in the gate would report a number as a verdict",
+    ),
+    (
+        "fuzz",
+        "run by gate step 4, with its own record and its own ceiling, not inside this list's loop",
+    ),
+    (
+        "color_planes",
+        "393,216 pixel triples, 8.6 s: left out for the runner's 119-second ceiling and not for the project, so this is the one check the gate does not run that a person should",
+    ),
+    (
+        "netsrv",
+        "the fixture server net_check starts and stops; run directly it blocks",
+    ),
+    ("audio_diff", "takes two file paths"),
+    (
+        "dec_nofilter",
+        "takes two file paths, an input stream and the yuv to write, so it is a tool for a person reading a decode rather than a check the gate can run",
+    ),
+    (
+        "dec_prefilter",
+        "takes a file path and writes the pre-horizontal yuv for a person to compare against another decoder, so it is a tool rather than a check the gate can run",
+    ),
+    ("avi_remux", "takes an input file"),
+    ("avi_streams", "takes an input file"),
+    ("axml_manifest", "takes an input file"),
+    ("color_probe", "takes an input file and measures rather than checks"),
+    ("dec_dump", "takes an input file and dumps rather than checks"),
+    ("enc", "takes a raw stream and writes an encode"),
+    (
+        "make_chirp",
+        "takes an output path, and its own usage line says so: `cargo run -p harness --features checks --bin make_chirp -- /tmp/chirp.wav`",
+    ),
+    (
+        "make_pdf_fixtures",
+        "writes the table fixtures rather than checking anything, and a run has to leave the tree unchanged; run by hand when a page changes",
+    ),
+    ("mesh_edge_cases", "takes file paths"),
+    ("probe", "takes an input file and reports rather than checks"),
+    ("psnr", "takes two raw streams"),
+    ("roots_probe", "takes an input and measures rather than checks"),
+    ("scene_prove", "takes an output directory"),
+    ("slice_align", "takes an input file"),
+    ("term_probe", "takes an output directory"),
+    ("term_replay", "takes a recording directory"),
+    ("ts_remux", "takes an input file"),
+    (
+        "guardfiles",
+        "an instrument, not a check: it builds a form chain of the depth it is given, draws it, and prints the resident set at each level, so running it in the gate would report a number as a verdict. It reads /proc/self/statm, so it measures on Linux only",
+    ),
+    (
+        "guardmem",
+        "an instrument, not a check: it builds a PDF with N objects, opens it and prints the bytes per object, which is a number to read rather than a verdict. It reads /proc/self/statm, so it measures on Linux only",
+    ),
+];
+
+/// The directory the two lists above describe.
+fn harness_bin_dir() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/harness/src/bin")
+}
+
+/// Every `.rs` file in `harness/src/bin` named in exactly one list, and every
+/// name in a list backed by a file. Returns one line per problem, empty when the
+/// lists and the directory agree.
+fn harness_coverage() -> Vec<String> {
+    let dir = harness_bin_dir();
+    let mut problems = Vec::new();
+    let mut on_disk: Vec<String> = Vec::new();
+    let entries = match std::fs::read_dir(&dir) {
+        Ok(entries) => entries,
+        Err(e) => return vec![format!("cannot read {}: {e}", dir.display())],
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.extension().and_then(|s| s.to_str()) != Some("rs") {
+            continue;
+        }
+        if let Some(stem) = path.file_stem().and_then(|s| s.to_str()) {
+            on_disk.push(stem.to_string());
+        }
+    }
+    on_disk.sort();
+    for name in &on_disk {
+        let in_checks = HARNESS_CHECKS.contains(&name.as_str());
+        let in_not_run = HARNESS_NOT_RUN.iter().any(|(n, _)| n == name);
+        if in_checks && in_not_run {
+            problems.push(format!("{name}: in both lists"));
+        } else if !in_checks && !in_not_run {
+            problems.push(format!("{name}: in neither list, so nothing runs it"));
+        }
+    }
+    for name in HARNESS_CHECKS {
+        if !on_disk.iter().any(|d| d == name) {
+            problems.push(format!("{name}: listed as a check, but no such file"));
+        }
+    }
+    for (name, _) in HARNESS_NOT_RUN {
+        if !on_disk.iter().any(|d| d == name) {
+            problems.push(format!("{name}: listed as not run, but no such file"));
+        }
+    }
+    // The two lists say what runs and the directory says what exists. The
+    // manifest says what builds, and that is the third set: every harness binary
+    // sits behind `required-features = ["checks"]`, so a name in a list with no
+    // `[[bin]]` behind it is a harness that cannot be built at all. Before this
+    // check the gate would have found the binary an earlier build left in the
+    // target directory and run that one: a green tick from a tree that is not
+    // this one.
+    let manifest = std::fs::read_to_string(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/harness/Cargo.toml"),
+    )
+    .unwrap_or_default();
+    let mut declared: Vec<String> = Vec::new();
+    let mut in_bin = false;
+    for line in manifest.lines() {
+        let line = line.trim();
+        if line.starts_with('[') {
+            in_bin = line == "[[bin]]";
+            continue;
+        }
+        if in_bin
+            && let Some(rest) = line.strip_prefix("name")
+            && let Some(value) = rest.trim().strip_prefix('=')
+            && let Some(name) = value.trim().strip_prefix('"').and_then(|v| v.strip_suffix('"'))
+        {
+            declared.push(name.to_string());
+        }
+    }
+    let mut listed: Vec<&str> = HARNESS_CHECKS.to_vec();
+    listed.extend(HARNESS_NOT_RUN.iter().map(|(n, _)| *n));
+    for name in listed {
+        if !declared.iter().any(|d| d.as_str() == name) {
+            problems.push(format!(
+                "{name}: named in a list, but tests/harness/Cargo.toml has no [[bin]] for it"
+            ));
+        }
+    }
+    for name in &declared {
+        if !on_disk.iter().any(|d| d == name) {
+            problems.push(format!(
+                "{name}: a [[bin]] in the manifest, but no file in harness/src/bin"
+            ));
+        }
+    }
+    problems
+}
+
+
+/// The workspace's warning count, pinned at the number the tree carries today.
+///
+/// Three rules make this number mean something, and all three were learned by
+/// getting it wrong:
+///
+///   a count is a triple of command, commit and tree;
+///   count distinct (file, line, message) tuples, never raw warning lines;
+///   and every command starts from its own empty target directory, because two
+///   commands sharing one report the cache rather than the tree.
+///
+/// So the step below compiles into a directory named after the tree, which is
+/// empty the first time that tree is gated, and the step does not run again on a
+/// tree that already has a passing record.
+///
+/// The pin is a count and not `-D warnings` on purpose. The root manifest sets
+/// `unfulfilled_lint_expectations = "deny"`, so denying warnings outright turns
+/// every future `#[expect]` that stops firing into a hard failure - a lint
+/// improvement that breaks a build for having improved. A count ratchet has no
+/// such property: it fails only when the total rises.
+const WARNING_PIN: usize = 0;
+
+
+/// The distinct (location, message) pairs in cargo's JSON diagnostic stream,
+/// together with the packages that stream reported compiling. The second list is
+/// what makes the first a measurement: a change to cargo's output format leaves
+/// the first empty, and an empty list would otherwise equal a pin of zero and
+/// read as a clean tree.
+fn warning_stream(text: &str) -> (Vec<(String, String)>, Vec<String>) {
+    let mut out: Vec<(String, String)> = Vec::new();
+    let mut packages: Vec<String> = Vec::new();
+    for line in text.lines() {
+        let line = line.trim();
+        if !line.starts_with('{') {
+            continue;
+        }
+        let Ok(v) = crate::json::parse(line) else { continue };
+        match v.get("reason").and_then(|r| r.as_str()) {
+            Some("compiler-artifact") => {
+                if let Some(p) = v.get("package_id").and_then(|p| p.as_str()) {
+                    packages.push(p.to_string());
+                }
+            }
+            Some("compiler-message") => {
+                let Some(msg) = v.get("message") else { continue };
+                if msg.get("level").and_then(|l| l.as_str()) != Some("warning") {
+                    continue;
+                }
+                let text = msg.get("message").and_then(|m| m.as_str()).unwrap_or("");
+                // "`sigha` (lib) generated 1 warning" summarises warnings
+                // already counted, so it is not one of them.
+                if text.contains("generated ") {
+                    continue;
+                }
+                let loc = msg
+                    .get("spans")
+                    .and_then(|s| s.as_arr())
+                    .and_then(|a| a.first())
+                    .map(|sp| {
+                        let file = sp.get("file_name").and_then(|f| f.as_str()).unwrap_or("?");
+                        let line = sp.get("line_start").and_then(|l| l.as_f64()).unwrap_or(0.0);
+                        let col = sp.get("column_start").and_then(|c| c.as_f64()).unwrap_or(0.0);
+                        format!("{file}:{}:{}", line as u64, col as u64)
+                    })
+                    .unwrap_or_else(|| "?".to_string());
+                out.push((loc, text.trim().to_string()));
+            }
+            _ => {}
+        }
+    }
+    out.sort();
+    out.dedup();
+    packages.sort();
+    packages.dedup();
+    (out, packages)
+}
+
+
+/// Whether the warning count is a measurement. A count of zero warnings means
+/// nothing unless the same stream named the packages it was reading: a change to
+/// cargo's output format used to leave the count at zero, which equals the pin,
+/// so the step was green having parsed nothing at all.
+fn warning_measurement(packages: usize) -> Result<(), String> {
+    if packages == 0 {
+        return Err(
+            "the diagnostic stream named no package, so the warning count is not a measurement: \
+             cargo's output format changed or the parse is broken"
+                .to_string(),
+        );
+    }
+    Ok(())
+}
+
+/// The workspace's distinct warning count against `WARNING_PIN`.
+///
+/// The count is a triple of command, commit and tree, so it is only a count if
+/// the directory it was taken in started empty: a warm directory reports the
+/// warnings of a build that already happened. The run gets a directory of its
+/// own under the temporary directory, named by this process, and prints it, so
+/// the number in the output names where it came from.
+fn warning_step() -> i32 {
+    let dir = std::env::temp_dir().join(format!("sigha-warnings-{}", std::process::id()));
+    let _cleanup = Cleanup(dir.clone());
+    println!("xtask warnings: measuring in {}", dir.display());
+    let out = match std::process::Command::new("cargo")
+        // `--features harness/checks` because the harness binaries are behind a
+        // feature `cargo test` does not turn on, and a warning inside one is a
+        // warning this count would stop seeing.
+        .args([
+            "check",
+            "--offline",
+            "--all-targets",
+            "--features",
+            "harness/checks",
+            "--message-format=json",
+        ])
+        .env("CARGO_TARGET_DIR", &dir)
+        .output()
+    {
+        Ok(o) => o,
+        Err(e) => {
+            eprintln!("xtask warnings: could not run cargo check: {e}");
+            return 1;
+        }
+    };
+    let text = format!(
+        "{}{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    if !out.status.success() {
+        eprintln!("xtask warnings: cargo check failed, so the warning count is not a measurement");
+        return out.status.code().unwrap_or(1);
+    }
+    let (tuples, packages) = warning_stream(&text);
+    println!(
+        "xtask warnings: {} distinct warnings across {} packages compiled, pinned at {WARNING_PIN}",
+        tuples.len(),
+        packages.len()
+    );
+    // A count of zero warnings means nothing unless the parse also saw the
+    // packages it was reading. A change to cargo's output format used to leave
+    // the count at zero, which equals the pin, so the step was green having
+    // parsed nothing at all.
+    if let Err(msg) = warning_measurement(packages.len()) {
+        eprintln!("xtask warnings: {msg}");
+        return 1;
+    }
+    if tuples.len() > WARNING_PIN {
+        for (loc, msg) in tuples.iter().take(20) {
+            eprintln!("xtask warnings: warning: {msg} at {loc}");
+        }
+        eprintln!(
+            "xtask warnings: {} warnings against a pin of {WARNING_PIN}; the count may only go down",
+            tuples.len()
+        );
+        return 1;
+    }
+    0
+}
+
+/// Removes a directory when it goes out of scope, whatever path the function
+/// takes out of it: the early returns are the ones a hand-written cleanup misses.
+struct Cleanup(std::path::PathBuf);
+
+impl Drop for Cleanup {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+/// The directory `warning_step` built in, removed once the number is out of it.
+///
+/// The directory is a whole `target/` - 0.5 GB on this tree - and it was left
+/// behind every run. Measured on 11 December: seven of them in sixteen minutes
+/// took the machine's temporary filesystem to 96%, and a full disk fails the next
+/// build in a way that reads as a code problem. The path is still printed when
+/// the run starts, because the number in the output should name where it came
+/// from; what changed is that it does not stay there.
+///
+/// The fuzz harness can still see a crash.
+///
+/// Three planted targets, run through the same child path the sweep uses: one
+/// that panics on a pattern, one that never returns on a pattern, and one that
+/// cannot break. The first two must be found, saved as a reproducer named by
+/// their own sha256 and replayed to the same class; the third must report
+/// nothing. Any of the three failing fails the step, which is why the tool exits
+/// non-zero rather than printing a verdict.
+///
+/// This is what caught the replay that waited on a hung child with no deadline:
+/// the harness had been reporting on breaks it could not have seen.
+fn canary_step() -> i32 {
+    let exe_dir = std::env::current_exe()
+        .ok()
+        .and_then(|p| p.parent().map(Path::to_path_buf));
+    let sibling = exe_dir
+        .as_ref()
+        .map(|d| d.join("sigha-fuzz"))
+        .filter(|p| p.is_file());
+    let out = std::env::temp_dir().join("sigha-fuzz-canary");
+    let mut command = match &sibling {
+        Some(path) => std::process::Command::new(path),
+        None => {
+            let mut c = std::process::Command::new("cargo");
+            c.args(["run", "--quiet", "--offline", "-p", "sigha-fuzz", "--"]);
+            c
+        }
+    };
+    command
+        .arg("canary")
+        .arg("--timeout-ms")
+        .arg("400")
+        .arg("--batch")
+        .arg("500")
+        .arg("--out")
+        .arg(&out);
+    match command.status() {
+        Ok(s) if s.success() => 0,
+        Ok(s) => s.code().unwrap_or(1),
+        Err(e) => {
+            eprintln!("xtask fuzz: the canary could not run: {e}");
+            1
+        }
+    }
+}
+
+/// Step 6: every reader that takes a file from a person, fed files that lie.
+///
+/// The binary exits non-zero when any reader crashed or any crash ever found
+/// stopped replaying, and it proves its own detector fires before it reports a
+/// clean run. Its cases are fixed, so the gate takes the same work on every
+/// machine; `fuzz --deep` is the longer hunt for a person with the time.
+///
+/// It starts with the canary, for the same reason that binary proves its own
+/// detector: a clean sweep means nothing if the harness can no longer see a
+/// crash. The canary is a mode of `sigha-fuzz`, not a test case, so `cargo test`
+/// never runs it and the gate has to.
+fn fuzz_step() -> i32 {
+    let code = canary_step();
+    if code != 0 {
+        return code;
+    }
+    let exe_dir = std::env::current_exe()
+        .ok()
+        .and_then(|p| p.parent().map(Path::to_path_buf));
+    let sibling = exe_dir
+        .as_ref()
+        .map(|d| d.join("fuzz"))
+        .filter(|p| p.is_file());
+    let mut command = match &sibling {
+        Some(path) => std::process::Command::new(path),
+        None => {
+            let mut c = std::process::Command::new("cargo");
+            c.args([
+                "run",
+                "--offline",
+                "-p",
+                "harness",
+                "--bin",
+                "fuzz",
+                "--features",
+                "checks",
+            ]);
+            c
+        }
+    };
+    match command.status() {
+        Ok(s) if s.success() => 0,
+        Ok(s) => s.code().unwrap_or(1),
+        Err(e) => {
+            eprintln!("xtask fuzz: the sweep could not run: {e}");
+            1
+        }
+    }
+}
+
+// The four verbs the gate's steps became. Each one is the body that step ran,
+// with the step's bookkeeping removed: no per-tree record, no resume, no
+// numbered line, and no aggregate to be a step of.
+
+/// `cargo xtask harness-checks`: every binary in `harness/src/bin` named in
+/// exactly one of the two lists above, then the ones the first list names.
+pub(crate) fn harness_checks() -> i32 {
+    let problems = harness_coverage();
+    if !problems.is_empty() {
+        for problem in &problems {
+            eprintln!("xtask harness-checks: {problem}");
+        }
+        eprintln!(
+            "xtask harness-checks: every harness binary must be named in exactly one list in gates.rs"
+        );
+        return 1;
+    }
+    // Every binary the list names is built from this tree before any of them
+    // runs. The sibling path below is a `target/` that a CI run restores from a
+    // cache whose key is the lockfile, the toolchain and the cargo config - not
+    // the commit - so a sibling can be a binary an older commit linked, and
+    // running it reports on a tree that is not this one. One `cargo build` over
+    // the package relinks what moved; on a warm tree cargo's fingerprint says
+    // nothing moved and the build is a no-op.
+    // The root `sigha` binary is built here as well. `cli_check` runs the app it
+    // finds beside itself, and a workflow builds that binary in an earlier step,
+    // so the dependency was invisible: this command on its own stopped at 8/23
+    // with a message that reads like a defect in the tree. It builds what it
+    // runs, the way the harness binaries already do.
+    for args in [
+        &["build", "--offline", "-p", "harness", "--bins", "--features", "checks"][..],
+        &["build", "--offline", "-p", "sigha-cli", "--bin", "sigha"][..],
+    ] {
+        let what = format!("cargo {}", args.join(" "));
+        match std::process::Command::new("cargo").args(args).status() {
+            Ok(s) if s.success() => {}
+            Ok(s) => {
+                eprintln!("xtask harness-checks: build failed: {what}");
+                return s.code().unwrap_or(1);
+            }
+            Err(e) => {
+                eprintln!("xtask harness-checks: build could not run: {what}: {e}");
+                return 1;
+            }
+        }
+    }
+    // The checks are siblings of this executable when the workspace has been
+    // built into the same directory, and re-entering cargo seventeen times to
+    // find them costs more on one core than the checks themselves. A cold tree
+    // falls through to the cargo path below.
+    let exe_dir = std::env::current_exe()
+        .ok()
+        .and_then(|p| p.parent().map(Path::to_path_buf));
+    for (i, name) in HARNESS_CHECKS.iter().enumerate() {
+        if let Some((_, needs)) = HARNESS_BUILDS_FIRST.iter().find(|(n, _)| n == name) {
+            for need in *needs {
+                let built = exe_dir
+                    .as_ref()
+                    .map(|d| d.join(need))
+                    .filter(|p| p.is_file());
+                if built.is_some() {
+                    continue;
+                }
+                let args = ["build", "--offline", "-p", "harness", "--bin", need, "--features", "checks"];
+                let what = format!("cargo {}", args.join(" "));
+                println!("xtask harness-checks: {what}, for {name}");
+                match std::process::Command::new("cargo").args(args).status() {
+                    Ok(s) if s.success() => {}
+                    Ok(s) => {
+                        eprintln!("xtask harness-checks: build failed: {what}");
+                        return s.code().unwrap_or(1);
+                    }
+                    Err(e) => {
+                        eprintln!("xtask harness-checks: build could not run: {what}: {e}");
+                        return 1;
+                    }
+                }
+            }
+        }
+        let sibling = exe_dir
+            .as_ref()
+            .map(|d| d.join(name))
+            .filter(|p| p.is_file());
+        let (what, mut command) = match &sibling {
+            Some(path) => (path.display().to_string(), std::process::Command::new(path)),
+            None => {
+                let args = ["run", "--offline", "-p", "harness", "--bin", name, "--features", "checks"];
+                let mut c = std::process::Command::new("cargo");
+                c.args(args);
+                (format!("cargo {}", args.join(" ")), c)
+            }
+        };
+        println!(
+            "xtask harness-checks: {}/{} {what}",
+            i + 1,
+            HARNESS_CHECKS.len()
+        );
+        match command.status() {
+            Ok(s) if s.success() => {}
+            Ok(s) => {
+                eprintln!("xtask harness-checks: check failed: {what}");
+                return s.code().unwrap_or(1);
+            }
+            Err(e) => {
+                eprintln!("xtask harness-checks: check could not run: {what}: {e}");
+                return 1;
+            }
+        }
+    }
+    0
+}
+
+/// `cargo xtask warnings`: the workspace's distinct warning count against the pin.
+pub(crate) fn warnings() -> i32 {
+    warning_step()
+}
+
+/// `cargo xtask fuzz`: the canary, then every reader and every crash ever found.
+pub(crate) fn fuzz() -> i32 {
+    fuzz_step()
+}

@@ -1,0 +1,21 @@
+# Errors in the library test target, as `cargo test -p burhan --lib --offline
+# --no-run` reports them, held as a ratchet by `cargo xtask test-errors`.
+#
+# A ratchet, not a pin: above this number fails, below it passes and the number
+# moves down to what was measured, and a command that reports no count at all
+# fails rather than reading as zero. `cargo check` does not compile `#[cfg(test)]`
+# code, which is how `POW_TWO` named a constant that existed at no commit.
+#
+# `--write` records what was measured. The row is `name<TAB>errors`, and each row
+# names its own command: one number for three targets said which crate moved and
+# never which target did. The integration rows are sums over the test binaries, and
+# they are measured with `cargo build --tests --keep-going` because `cargo test
+# --no-run` stops at the first binary that fails: the same command read 7 one
+# minute and 218 the next, and a ratchet that moves with cargo's finishing order
+# goes red for the wrong reason.
+burhan-lib-tests	0
+burhan-integration-tests	0
+burhan-parse-integration-tests	0
+proved-on-broken-evidence	0
+burhan-examples	0
+xtask-tests	0

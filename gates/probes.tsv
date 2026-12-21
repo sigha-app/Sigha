@@ -1,0 +1,738 @@
+# gates/probes.tsv: every row is one measurement, and what running it produced.
+# `cargo xtask probes --check` runs each row and compares.
+# A row that goes stale is first seen on a pull request: `cargo xtask tables --check`
+# reaches this file from the `verify` workflow on a pull request, and a push to main
+# does not re-measure it. The `le_self_add_shortest` row read 104 for that reason
+# while the tree explored 137, and #970 is the pull request that found it.
+#
+# `kind` says what the row is:
+#   script - `file` is a library entry's name in `crates/burhan/library.proofs`, and the
+#            row runs that entry. It is a name and not a path: the `.script` files this
+#            column used to name are gone, and a row that printed a path which no longer
+#            exists was a row lying about what it checked.
+#            `steps` is a number and only a number, empty when there is none, and
+#            `outcome` is `closed` or `refused at step N: <the reason the kernel gave>`.
+#            A `closed` row with an empty `steps` is an error, and so is a refusal
+#            carrying a step count.
+#   term   - `file` is a term, run through `burhan-calc --simplify`. `compare` names
+#            the other `term` row it must agree with: the two must print the same
+#            `canonical` and `scope` lines, and the `input` echo is the only line that
+#            may differ. A `compare` naming a row that does not exist, a row that is not
+#            `term`, or an empty `compare` on a `term` row is an error and not a skip.
+#   goal   - `file` is a statement, read with the grammar a `goal:` line is read with
+#            (`burhan::script::parse_goal`). `compare` names the other `goal` row it
+#            must agree with: the two must read to the same proposition, compared as a
+#            value and not as printed text, because the shape a binder took is the shape
+#            and not the spelling. The rules are the `term` row's: a `compare` naming a
+#            row that does not exist, a row that is not `goal`, or an empty `compare` on
+#            a `goal` row is an error and not a skip.
+# A row that refuses is a true row: it records a statement the canonical part does not
+# cover, and it says so rather than being deleted. Measured at 448c7107.
+# Round four's eight rows. Every number and every refusal below was produced by
+# running the script on b059b945. The statements are authored, not lifted from a
+# test body: round four measured a set the critic wrote. `n * n = n * n` is
+# deliberately absent - both sides are the same term, so it is a control and not a
+# law.
+# The exterior product of two vectors in the plane: additive on each side, and the
+# sign a swap carries. The three entries are the first whose subject is a product.
+# Gauss reduction and the polarization of the Eisenstein norm. Both are one
+# polynomial identity, so both are `intros` and `identity`; the counts are the
+# prediction the integer entries give, and the gate is what measures them.
+# Subtraction, in the pair encoding the tree already uses: a difference is a pair
+# of naturals, and these three are the laws that make the pair an integer - the
+# common shift, the cancellation that reads a pair back, and the zero.
+# The product of two sums of two squares, expanded. Not the multiplicativity of a
+# norm: no unit and no product of pairs is named, and the statement is the
+# polynomial identity with the two cross terms cancelled.
+fundamental_theorem	script	fundamental_theorem	54	closed		the increment of (n+1)*f equals the increment of the telescoping quotient, additively, with no division
+name	kind	file	steps	outcome	compare	statement
+comm_add	script	01_comm_add	3	closed		p + q = q + p
+assoc_add	script	02_assoc_add	4	closed		(p+q)+r = p+(q+r)
+distrib	script	03_distrib	4	closed		p*(q+r) = p*q + p*r
+comm_mul	script	06_comm_mul	3	closed		p*q = q*p
+assoc_mul	script	07_assoc_mul	4	closed		p*(q*r) = (p*q)*r
+binomial	script	09_binomial	3	closed		(p+q)*(p+q) = p*p + 2*(p*q) + q*q
+pow_diff_factors	script	pow_diff_factors	77	closed		the telescoping identity at a degree that stays a variable: x^n - a^n = q*(x - a), and the successor step is the hypothesis times x
+pow_diff_sum	script	pow_diff_sum	87	closed		the family closes under addition: two citations of pow_diff_factors and the witness q + r
+proportionality_symmetry	script	proportionality_symmetry	22	closed		the cross-multiplied symmetry of a ratio: `a*d = b*c` gives `c*b = d*a`, one `rewrite` and one `identity`, and the 22 steps are the price of the rewrite
+two_distrib	script	10_two_distrib	3	closed		2*(p+q) = 2*p + 2*q
+mul_succ_right	script	11_mul_succ_right	3	closed		p*(q+1) = p*q + p
+succ_succ	script	12_succ_succ	3	closed		(p+1)*(q+1) = p*q + p + q + 1
+zero_left_mul	script	14_zero_left_mul	3	closed		(0+p)*q = p*q
+four_vars	script	15_four_vars	5	closed		(a+b)*(c+d) = a*c + a*d + b*c + b*d
+succ_plus_one	script	succ_plus_one	2	closed		forall a. S(a) = a + 1; closes on both sides of fe56815d, does not reach the Succ arm
+succ_in_sum	script	succ_in_sum	3	closed		forall a. forall b. a + S(b) = a + b + 1; closes on both sides, does not reach the Succ arm
+succ_product	script	succ_product	3	closed		forall a. forall b. S(a) * S(b) = a*b + a + b + 1; closes on both sides, does not reach the Succ arm
+zero_times	script	zero_times	2	closed		forall a. 0 * a = 0; refused on 7811a3b0, closes after 5cf6c3b7 - not a successor probe
+succ_one	script	succ_one	2	closed		forall p. p + 1 = 1 + p; refused until add(m,0) and mul(m,0) had clauses, which landed at 6639974e
+area_identity	script	area_identity	3	closed		the Eisenstein norm with the cross term negative, a*a + b*b - a*b: subtraction and a zero product inside a polynomial
+norm_identity	script	norm_identity	4	closed		the norm expansion with N substituted
+case_split	script	case_split	8	closed		the case split, by `cases` at the primitive - it was code in a test and is an entry now
+assoc_left	term	a + (b + c)			assoc_right	the same sum written left-associated; must print the same canonical and scope lines as assoc_right
+assoc_right	term	(a + b) + c			assoc_left	the same sum written right-associated; must print the same canonical and scope lines as assoc_left
+le_refl	script	le_refl	3	closed		forall a. exists k. a + k = a - a <= a, the law `order::le_refl` used to build by hand
+add_zero	script	add_zero	2	closed		forall a. a + 0 = a - the law `kernel::add_zero`, which the test used to assert by hand
+le_antisym_open	search	gates/laws-statements.tsv		open	O2	forall a. forall b. forall k. forall j. a + k = b -> b + j = a -> a = b - no sequence in the default alphabet at depth 6 (198 nodes), and NOT a claim that no sequence exists: with `cases` in the alphabet the same goal closes in five sequences at depth 6, so this row measures the alphabet without `cases` and says which alphabet it means
+zero_add	script	16_zero_add	2	closed		forall n. 0 + n = n
+mul_one	script	17_mul_one	2	closed		forall n. n * 1 = n
+mul_zero	script	18_mul_zero	2	closed		forall n. n * 0 = 0
+two_n	script	19_two_n	2	closed		forall n. n + n = 2 * n
+le_self_add	script	20_le_self_add	4	closed		forall p. forall q. p <= p + q (witness q)
+le_self_add_shortest	search	gates/laws-statements.tsv	depth=3,nodes=137,witness=a	shortest	le_self_add	`forall a. exists q. a + q = a + a` closes in three words, `intros; exists a; identity`, and in none in two - the witness is named because an alphabet without it reports zero closures at every depth, which is the false row this replaces
+refute_eight_is_nine	script	refute_eight_is_nine	3	closed		two numerals with different heads: `8 = 9` gives `False`, which `false_elim` could spend and nothing made
+refute_pow_zero_is_two	script	refute_pow_zero_is_two	3	closed		the same at a defined function: `2 ^ 0 = 2` is not two constructors until the step reduces both sides
+power_unique_at_an_exponent	script	power_unique_at_an_exponent	10	closed		the uniqueness of `2 ^ b` at a fixed exponent, from two hypotheses joined at a middle term the goal does not mention
+even_or_odd	script	even_or_odd	24	closed		every natural is even or odd, by `cases` on the primitive: the case principle is what the split needs and the strong rule cannot supply
+01_comm_add	script	01_comm_add	3	closed		the entry in the library, refused when it was run from there
+02_assoc_add	script	02_assoc_add	4	closed		the entry in the library, refused when it was run from there
+03_distrib	script	03_distrib	4	closed		the entry in the library, refused when it was run from there
+06_comm_mul	script	06_comm_mul	3	closed		the entry in the library, refused when it was run from there
+07_assoc_mul	script	07_assoc_mul	4	closed		the entry in the library, refused when it was run from there
+09_binomial	script	09_binomial	3	closed		the entry in the library, refused when it was run from there
+10_two_distrib	script	10_two_distrib	3	closed		the entry in the library, refused when it was run from there
+11_mul_succ_right	script	11_mul_succ_right	3	closed		the entry in the library, refused when it was run from there
+12_succ_succ	script	12_succ_succ	3	closed		the entry in the library, refused when it was run from there
+14_zero_left_mul	script	14_zero_left_mul	3	closed		the entry in the library, refused when it was run from there
+15_four_vars	script	15_four_vars	5	closed		the entry in the library, refused when it was run from there
+16_zero_add	script	16_zero_add	2	closed		the entry in the library, refused when it was run from there
+17_mul_one	script	17_mul_one	2	closed		the entry in the library, refused when it was run from there
+18_mul_zero	script	18_mul_zero	2	closed		the entry in the library, refused when it was run from there
+19_two_n	script	19_two_n	2	closed		the entry in the library, refused when it was run from there
+20_le_self_add	script	20_le_self_add	4	closed		the entry in the library, refused when it was run from there
+and_intro	script	and_intro	4	closed		the entry in the library, refused when it was run from there
+induction	script	induction	3	closed		doubling is adding a number to itself: 2*n has the witness n
+or_elim	script	or_elim	8	closed		the entry in the library, refused when it was run from there
+three_quarters_squares	script	three_quarters_squares	5	closed		the identity the 3/4 half rests on: `2*N(A,B)` is the two squares plus the square of the sum, in the pair form with `A = r1 - r1p` and `B = r2 - r2p`
+square_bound_pair	script	square_bound_pair	7	closed		`|x| <= M -> x*x <= M*M` in the pair form, with `k` the slack: the square of the pair `(r, rp)` plus `k` is `M*M` plus the cross term
+linear_bound	script	linear_bound	35	closed		the two halves of the diameter summed: `2*R1 + k1 = D` and `2*R2 + k2 = D` give `2*(R1 + R2) + k = 2*D`, the second rewrite biting an occurrence the first one made
+route_c	script	route_c	104	closed		the division of a natural by `k0 + 1`: a quotient, a remainder and a slack, split on `k0` and then on the slack's variable
+doubled_by_strong_induction	script	doubled_by_strong_induction	2	closed		`2*n = n + n`, which is one identity: the statement the deleted `strong_from_weak` test proved, and it never needed the strong rule
+rewrite_inside_a_product	script	rewrite_inside_a_product	19	closed		the part is a factor, not a summand: `a + b` inside `a*(a + b)`, which a matcher that only reads sums cannot reach
+bezout_successor	script	bezout_successor	9	closed		forall a. (exists k. a = add(k, 1)) -> (exists x. exists y. mul(a, x) = add(mul(add(a, 1), y), 1))
+add_congruence	script	add_congruence	35	closed		forall a. forall b. forall c. forall d. (a = b -> (c = d -> add(a, c) = add(b, d)))
+add_congruence_cited	script	add_congruence_cited	7	closed		forall p. forall q. forall r. forall s. (p = q -> (r = s -> add(p, r) = add(q, s)))
+norm_witness	script	norm_witness	44	closed		forall a. forall b. forall N. ((exists k. (a+b) + k = N) -> (exists t. (a*a + a*b + b*b) + t = N*N))
+corner_mixed	script	corner_mixed	44	closed		forall d. forall b. forall N. ((2*d + b <= N) -> (d*d + d*b + b*b <= N*N))
+corner_region	script	corner_region	46	closed		forall a. forall b. forall N. (2*a <= b + N -> (2*b <= a + N -> (a + b <= N -> a*a + a*b + b*b <= N*N)))
+corner_region_holds	script	corner_region_holds	5	closed		(2*1 <= 1 + 1) and (2*1 <= 1 + 1)
+corner_region_is_false	script	corner_region_is_false	6	closed		(exists t. (1*1 + 1*1 + 1*1) + t = 1*1) -> False
+divmod_named	script	divmod_named	7	closed		DivMod(a, k, q, r, w) -> DivMod(a, k, q, r, w), written with the table's name
+divmod_expanded	script	divmod_expanded	7	closed		the same statement with the definition written out: the same seven steps
+divmod_rule_agrees_with_the_table	script	divmod_rule_agrees_with_the_table	1	closed		the RULE agrees with the table's definition at 7 and 4: the witness form at the numbers the rule computed, one step and no aux vars
+le_intro_reaches_the_order	consumer	script 1\ngoal: (2 + 3 = 5) -> exists k. 2 + k = 5\nsteps:\n  intro\n  le_intro 2 5 3	3	closed		the order `2 <= 5` from the equation `2 + 3 = 5`: `le_intro 2 5 3` spends the hypothesis the witness satisfies and concludes the order, which `Le` expands to `exists k. 2 + k = 5`
+le_intro_wrong_premise	refused	script 1\ngoal: (2 + 4 = 5) -> exists k. 2 + k = 5\nsteps:\n  intro\n  le_intro 2 5 3	2	no hypothesis is `add(2, 3) = 5`		the witness 3 does not satisfy the equation the frame holds, and the step refuses instead of leaving `2 + 3 = 5` as a goal nobody can close
+le_elim_reaches_the_order	consumer	script 1\ngoal: (exists k. 2 + k = 5) -> exists j. 2 + j = 5\nsteps:\n  intro\n  le_elim m\n  exists m\n  assumption	5	closed		the order `2 <= 5` spent by the order's own eliminator: `le_elim m` opens the hypothesis at the fresh variable and the branch re-states the order at it, so the rule is in the proof's usage and not only in the kernel
+le_elim_refuses_a_non_order	refused	script 1\ngoal: (exists k. 2 * k = 4) -> exists j. 2 * j = 4\nsteps:\n  intro\n  le_elim m\n  exists m\n  assumption	2	an existential and not an order		an existential whose body is `2 * k = 4` is not an order, and the order's eliminator refuses it instead of eliminating it under the order's name
+area_right_triangle	script	area_right_triangle	4	closed		the doubled area of a right triangle, shoelace form with the zero terms
+shoelace_symmetric_identity	script	shoelace_symmetric_identity	7	closed		the two alternating sums plus the matching sum are the product of the coordinate sums
+shoelace_quadrilateral_splits	script	shoelace_quadrilateral_splits	9	closed		the shoelace sum of a quadrilateral is the sum of the doubled areas of the two triangles a diagonal cuts it into
+shoelace_pentagon_splits	script	shoelace_pentagon_splits	11	closed		the shoelace sum of a pentagon is the sum of the doubled areas of the three triangles a fan from one vertex cuts it into
+parallelogram_law	script	parallelogram_law	5	closed		the parallelogram law: the squares of the two diagonals add to twice the squares of the two sides, with |u-v|^2 expanded because the grammar has no difference inside a term
+parallelogram_bound	script	parallelogram_bound	14	closed		the parallelogram bound with the witness spelled out: 3*(a*a+b*b) <= 3*(a*a)+3*(a*b) from `b + j = a`, carried by `rewrite_in` on an equation hypothesis
+circle_gap_norm	script	circle_gap_norm	31	closed		the gap equation of the circle: coordinates written as a base plus a gap leave the two gaps on the same circle, one cancellation at the common summand
+circle_parametrisation	script	circle_parametrisation	2	closed		the rational point on the unit circle satisfies the circle equation, with (1 - t*t)^2 expanded because the grammar has no subtraction inside a term
+circle_radius_one	script	circle_radius_one	89	closed		the circle of radius one over the naturals: a*a + b*b = 1 has exactly (1,0) and (0,1), nine leaves of split and no bound lemma
+circle_radius_three	script	circle_radius_three	313	closed		the circle of radius three over the naturals: a*a + b*b = 9 has exactly (3,0) and (0,3), nothing off the axes, twenty-five leaves
+circle_ring_one	script	circle_ring_one	750	closed		the circle of radius one in the ring: (p-q)^2 + (u-v)^2 = 1 has exactly four solutions, stated as four difference equations, four sign cases and no minus sign
+circle_ring_three	script	circle_ring_three	750	closed		the circle of radius three in the ring: (p-q)^2 + (u-v)^2 = 9 has exactly four solutions, the two axes with their signs
+circle_ring_five	script	circle_ring_five	1178	closed		the circle of radius five in the ring: (p-q)^2 + (u-v)^2 = 25 has exactly twelve solutions, four sign variants at each interior point and two at each axis point
+circle_radius_five	script	circle_radius_five	736	closed		the circle of radius five over the naturals: a*a + b*b = 25 has exactly (5,0), (3,4), (4,3) and (0,5), forty-nine leaves
+circle_scale	script	circle_scale	42	closed		the circle of radius n scaled by k: a point of the circle of radius n carried onto one of radius k*n - the inclusion that takes the circle of radius 5 onto four of the six points of radius 25, and not onto the other two
+circle_radius_25_point	consumer	script 1\ngoal: 24*24 + 7*7 = 625\nsteps:\n  identity	1	closed		the point (24,7) of the circle of radius 25: 24*24 + 7*7 = 625 closes in one step. The row used to record a refusal, and that refusal was the normalizer's 512 depth ceiling and not the arithmetic - 576 + 49 is 625 - so an entry about 625 as a sum of two squares was blocked by cost and not by the kernel. Measured after the literal fast path was made to fire inside a clause body, and recorded as a `consumer` row because that is the kind that carries an inline script which must close; it cites nothing.
+sine_addition_parametrised	script	sine_addition_parametrised	3	closed		the sine addition law cleared of denominators: the numerator of s1*c2 + c1*s2 factors as 2*(t1 + t2)*(1 - t1*t2)
+divmod_sandwich_lower	script	divmod_sandwich_lower	22	closed		the lower half of the sandwich: q*(k+1) + r = a from a = q*(k+1) + r, which is q*(k+1) <= a with r as the witness
+divmod_sandwich_upper	script	divmod_sandwich_upper	34	closed		the upper half: a + (w + 1) = (q + 1)*(k + 1) from the division equation and the remainder bound, which is a <= (q+1)*(k+1) with witness w + 1
+hexagon_six_triangles	script	hexagon_six_triangles	7	closed		a centrally symmetric hexagon is six equilateral triangles at the centre, meeting at the Eisenstein 60 degrees, and its shoelace sum equals their doubled areas added
+rhombus_two_triangles	script	rhombus_two_triangles	5	closed		the rhombus the centre makes with V1, V2, V3 is two of the hexagon's triangles: the two-triangle form and the diagonal form of its doubled area agree
+hexagon_rhombus_plus_triangle	script	hexagon_rhombus_plus_triangle	7	closed		the hexagon's doubled area is the rhombus's two triangles plus the third - the comparison of the two numbers, since a region is not a term
+hexagon_rectangle_two_triangles	script	hexagon_rectangle_two_triangles	9	closed		a hexagon that is a rectangle 2-3-5-6 plus the caps 1-2-6 and 3-4-5: the six-edge shoelace equals the rectangle's doubled area plus the two caps'
+kronecker_mixed_product_11	script	kronecker_mixed_product_11	17	closed		the mixed-product property of the Kronecker product at one entry: row (1,1) column (1,1) of (A kron B)(C kron D) equals the matching entry of (A C) kron (B D)
+tangent_addition_composition	script	tangent_addition_composition	3	closed		the angle-addition law carried as a polynomial: the new numerator and denominator are again a circle point
+kronecker_mixed_product_12	script	kronecker_mixed_product_12	17	closed		the mixed-product property at entry (1,4) of the 4x4: row (1,1) against column (2,2), the dot product of four monomials against the product of two 2x2 dot products
+kronecker_mixed_product_21	script	kronecker_mixed_product_21	17	closed		the mixed-product property at entry (4,1) of the 4x4: row (2,2) against column (1,1)
+kronecker_mixed_product_22	script	kronecker_mixed_product_22	17	closed		the mixed-product property at entry (4,4) of the 4x4: row (2,2) against column (2,2), completing the four corners with the (1,1) entry
+kronecker_mixed_product_mixed_11	script	kronecker_mixed_product_mixed_11	27	closed		the mixed product with two-by-two A and C and three-by-three B and D: entry (1,1) of the six by six, six degree-four terms against a two-term times a three-term product
+kronecker_mixed_product_three_by_three_11	script	kronecker_mixed_product_three_by_three_11	37	closed		the mixed product with three-by-three factors on both sides: entry (1,1) of the nine by nine, nine degree-four terms against a three-term times a three-term product
+area_branch_ccw	script	area_branch_ccw	25	closed		the doubled area when the counter-clockwise sum is the larger
+area_branch_cw	script	area_branch_cw	25	closed		the same with the two sums swapped
+doubled_area_row	script	doubled_area_row	4	closed		exists A2. DoubledArea(b, h, A2), the table's row used
+area_trapezoid	script	area_trapezoid	21	closed		the trapezoid cut into a rectangle and two triangles, all doubled: (a + (a + j + k))*h = a*h + a*h + j*h + k*h
+area_heptagon	script	area_heptagon	19	closed		the regular heptagon cut into seven triangles: (7*s)*a = seven copies of s*a
+volume_box	script	volume_box	36	closed		the box: the base's doubled area times the height is w*h*d, three lengths multiplied in any order
+volume_prism	script	volume_prism	53	closed		the prism at any base: doubling the volume is doubling the base's area and multiplying by the height
+mul_congr	script	mul_congr	19	closed		an equation transports through a product on the right
+le_congr_left	script	le_congr_left	25	closed		the left side of an inequality moves along an equation
+le_congr_right	script	le_congr_right	27	closed		the right side of an inequality moves along an equation
+r1_named	script	r1_named	6	closed		R1(A, N, cx, r1) -> R1(A, N, cx, r1), the table's row used
+r1_expanded	script	r1_expanded	6	closed		the same statement with the definition written out
+remainder_under_two	script	remainder_under_two	15	closed		the second conjunct of DivMod, out of the hypothesis by `cases`
+le_trans	script	le_trans	47	closed		transitivity of <= over the two witnesses, with `obtain first`
+divmod_identity	script	divmod_identity	4	closed		dividing by one keeps the number, both equations by `identity`
+distrib_right	script	distrib_right	4	closed		distribution on the right, by `identity`
+z_add_comm	script	z_add_comm	5	closed		the sum of two integers does not depend on the order, by `identity`
+z_add_assoc	script	z_add_assoc	7	closed		the bracketing of three integer sums, by `identity`
+pow_identity	script	pow_identity	2	closed		the first power of a base is the base, by `identity`
+divmod_congr_left	script	divmod_congr_left	21	closed		the dividend is replaced by an equal one, `cases` then `trans`
+divmod_congr_divisor	script	divmod_congr_divisor	39	closed		the divisor is replaced by an equal one, `rewrite` then `trans`
+refute_integer_one_minus_two_is_zero	script	refute_integer_one_minus_two_is_zero	3	closed		the integer 1-2 is not 0-0, by `no_confusion`
+pow_congr	script	pow_congr	37	closed		a power survives an equal base and an equal exponent
+divmod_monotone	script	divmod_monotone	35	closed		the remainder is under the divisor and the quotient times it is at most the dividend
+refute_three_squared_is_eight	script	refute_three_squared_is_eight	3	closed		3^2 is 9 and not 8, so a power does not commute
+refute_one_le_zero	script	refute_one_le_zero	5	closed		1 <= 0 is false, so <= does not run both ways
+add_monotone	script	add_monotone	26	closed		adding a term to both sides keeps <=, the same witness
+mul_monotone	script	mul_monotone	26	closed		multiplying both sides keeps <=, the witness times the factor
+le_total	script	le_total	86	closed		every two naturals are comparable, by a split on the left one and on its witness
+le_of_mul_le_mul_left	script	le_of_mul_le_mul_left	148	closed		multiplication by a positive factor cancels under <=, through le_total and 171
+eq_of_mul_eq_mul_left	script	eq_of_mul_eq_mul_left	169	closed		multiplication by a positive factor cancels under =, citing le_of_mul_le_mul_left and splitting the witness
+pythagoras	script	pythagoras	32	closed		the right angle as a dot product: the premise spent on both sides, `identity` closes
+four_norm	script	four_norm	3	closed		4*N(x,y) = (2x-y)^2 + 3*y^2, by `identity`
+sharp_bound_attained	script	sharp_bound_attained	1	closed		the sharp constant attained at the corner point: 3*(1+2) = 3*3
+mixed_form_two_squares	script	mixed_form_two_squares	3	closed		the mixed form as two squares, by `identity`
+region_sharp_a	script	region_sharp_a	4	closed		the sharp corner, region A, in its own parameters
+region_sharp_b	script	region_sharp_b	4	closed		the sharp corner, region B, in its own parameters
+region_sharp_c	script	region_sharp_c	4	closed		the sharp corner, region C, in its own parameters
+region_sharp_d	script	region_sharp_d	4	closed		the sharp corner, region D, in its own parameters
+grassmann_add_left	script	grassmann_add_left	7	closed		the exterior product is additive on the left: (u + v) with w is u with w plus v with w, one polynomial after the elaboration
+grassmann_add_right	script	grassmann_add_right	7	closed		the exterior product is additive on the right: u with (v + w) is u with v plus u with w
+grassmann_sum_swapped	script	grassmann_sum_swapped	5	closed		the two orientations cancel to the zero integer: the sum of the two differences is the difference of the two sums, so no sign rule is added
+gauss_reduction	script	gauss_reduction	4	closed		Gauss reduction: the step [a, b, c] -> [a, b-2a, c-b+a] leaves the discriminant b*b - 4*a*c unchanged, written with the reduced discriminant expanded because the grammar has no subtraction inside a term
+gauss_reduction_inverse	script	gauss_reduction_inverse	4	closed		the inverse of the reduction step: [a, b, c] -> [a, b+2a, c+b+a] leaves the discriminant b*b - 4*a*c unchanged, and the square's cross and square terms cancel against the product's
+matrix_product_associates_at_11	script	matrix_product_associates_at_11	13	closed		the (1,1) entry of (AB)C = A(BC) for two-by-two matrices, which is the whole statement the language can carry: it has entries, not matrices
+strassen_c11	script	strassen_c11	9	closed		the (1,1) entry of Strassen's seven-product two-by-two product: M1 + M4 - M5 + M7 equals a*e + b*g
+strassen_c12	script	strassen_c12	9	closed		the (1,2) entry of Strassen's product: M3 + M5 equals a*f + b*h
+strassen_c21	script	strassen_c21	9	closed		the (2,1) entry of Strassen's product: M2 + M4 equals c*e + d*g
+strassen_c22	script	strassen_c22	9	closed		the (2,2) entry of Strassen's product: M1 - M2 + M3 + M6 equals c*f + d*h
+clifford_polarization	script	clifford_polarization	5	closed		the polarization identity for Q(x, y) = x*x + x*y + y*y: 2*B(u, v) = Q(u + v) - Q(u) - Q(v)
+eisenstein_norm_at_x_factorisations	script	eisenstein_norm_at_x_factorisations	13	closed		`x*x + x + 1` factored at x = 4, 7, 9, 11, with every factor written as `3*k + 1` where it is one: 21 = 3*7, 57 = 3*19, 91 = 7*13, 133 = 7*19. The generator is `x` and not `p`, which is what the surface can do - there is no `mod` here, so `1 mod 3` is the equation `q = 3*k + 1` and the row carries the three witnesses. Seven conjuncts, thirteen steps.
+eisenstein_norm_multiplicative	script	eisenstein_norm_multiplicative	5	closed		the Eisenstein norm a*a - a*b + b*b is multiplicative: N(a,b)*N(c,d) is N of the product, with the product's coordinates expanded because each is a difference
+eisenstein_divmod_instance	script	eisenstein_divmod_instance	10	closed		one division with remainder in Z[w] at the divisor 2: the point 3 + 2*w, the corner 1 + w, the remainder 1, and 3*N(remainder) <= N(divisor)
+eisenstein_divmod_natural	script	eisenstein_divmod_natural	755	closed		sharp division by a natural in Z[w]: alpha = M*q + r with 3*N(r) <= M*M, the five covering branches, and the covering called at box side S(Dp) because the modulus is S(Dp)
+eisenstein_seven_splits	script	eisenstein_seven_splits	5	closed		7 splits in Z[w]: 7 = (3 + w)*(2 - w) with the two factors conjugate, the product's coordinates 7 and 0, and the two norms equal at 7
+eisenstein_distributivity	script	eisenstein_distributivity	9	closed		the multiplication distributes over addition, with (a + c) and (b + d) kept factored: the reason this is statable where associativity is not
+sub_shift	script	sub_shift	4	closed		a pair is its integer up to a common shift: a - b = (a + s) - (b + s)
+sub_pair_cancel	script	sub_pair_cancel	3	closed		the pair (a + b, b) is the integer a
+sub_self	script	sub_self	2	closed		the diagonal is zero: a - a = 0 - 0
+two_squares_product	script	two_squares_product	5	closed		the product of two sums of two squares is a sum of two squares, expanded: the polynomial shadow of a norm's multiplicativity, with no unit and no product of pairs named
+two_is_prime	script	two_is_prime	77	closed		forall d. forall q. (S(1) <= 2 (witness 0)) /\ ((2 = d*q) -> ((d = 1) \/ (d = 2)))
+euclidean_division	script	euclidean_division	111	closed		forall a. forall b. exists q. exists r. ((a = q*S(b) + r) /\ (S(r) <= S(b) (witness 0)))
+pythagoras_parametrisation	script	pythagoras_parametrisation	3	closed		the parametrization of every Pythagorean triple, with the two squares that can stay factored kept factored
+eisenstein_polarization	script	eisenstein_polarization	5	closed		the polarization identity for N(a,b) = a*a - a*b + b*b, with the three products of sums kept factored, and the note that clifford_polarization is the other convention of the same form
+eisenstein_plus_norm_multiplicative	script	eisenstein_plus_norm_multiplicative	5	closed		N(a,b)*N(c,d) = N of the product in the plus basis, with nine monomials and every coefficient +1, so this basis needs no ZEq where the minus basis does
+eisenstein_plus_two_is_prime	script	eisenstein_plus_two_is_prime	207	closed		two is prime in the plus basis for natural coordinates: a case tree over the four coordinates, with the source line saying the signed case is not covered and naming 7 = (3 + omega)(2 - omega)
+divisors_of_four	script	divisors_of_four	114	closed		if m*n = 4 then m is 1, 2 or 4: arithmetic over the naturals, and not the primality theorem
+eisenstein_plus_norm_two_has_no_solution	script	eisenstein_plus_norm_two_has_no_solution	131	closed		a*a + a*b + b*b = 2 has no solution in natural coordinates: nine leaves, every one a numeral contradiction, and not a claim about signed coordinates
+no_cube_is_two	script	no_cube_is_two	25	closed		no natural number has a cube of two, with the control that c*c*c = 8 refuses; the fourth power does not close and the break is the degree
+eisenstein_signed_norm_multiplicative	script	eisenstein_signed_norm_multiplicative	9	closed		the four-signed plus-basis norm multiplicativity: eight signed coordinates, 52 positive and 48 negative monomials against 76 and 73, nine steps with the normalizer memo and a fuel refusal without it
+order_preserved_by_addition	script	order_preserved_by_addition	18	closed		if a + k = b then a + c + k = b + c: with the witness exposed it is associativity and nothing more, and it does not give a comparison
+tropical_distributivity	script	tropical_distributivity	125	closed		tropical distributivity with the tropical sum as a relation, since the surface has no min; tropical algebra itself stops at min's existence
+elimination_two_equations	script	elimination_two_equations	43	closed		Gaussian elimination as the surface can do it: two equations, one substitution, three rewrites in all - and no step that adds two equations
+elimination_three_equations	script	elimination_three_equations	67	closed		the same elimination through three equations, so the substitution is shown composing and not only working once
+eisenstein_parallelogram_law	script	eisenstein_parallelogram_law	5	closed		the plus-norm parallelogram law, N(u+v) + N(u-v) = 2*N(u) + 2*N(v), with the norm of a difference carried expanded; not the two-squares version and not the rectangle
+eisenstein_triple_product_commutative	script	eisenstein_triple_product_commutative	11	closed		cyclic convolution in the three-coordinate basis is commutative: three coordinate equalities, no difference anywhere
+eisenstein_triple_product_associative	script	eisenstein_triple_product_associative	14	closed		cyclic convolution is associative: three coordinates at once, and it needs no use of 1 + omega + omega^2 = 0
+eisenstein_triple_norm_multiplicative	script	eisenstein_triple_norm_multiplicative	7	closed		N(x)*N(y) = N(x*y) in the three-coordinate basis with every coordinate natural; the source line carries the argument that natural triples reach the whole ring
+eisenstein_triple_norm_is_conjugate_product	script	eisenstein_triple_norm_is_conjugate_product	9	closed		x times its conjugate is (S, T, T), which is the norm in the first coordinate up to the redundancy, with the redundancy written as an existential
+eisenstein_triple_conjugation_is_homomorphism	script	eisenstein_triple_conjugation_is_homomorphism	11	closed		the conjugate of a product is the product of the conjugates in the cyclic convolution, with no redundancy term
+min_exists	script	min_exists	39	closed		the minimum of two numbers exists: le_total cited is the disjunction of the two candidates, and or_elim splits it
+strassen_2x2_seven_products	script	strassen_2x2_seven_products	15	closed		Strassen's seven products as four entry identities for the 2x2 product: rank at most seven, and no lower bound claimed
+det_2x2_multiplicative	script	det_2x2_multiplicative	9	closed		det(AB) = det(A)det(B) for 2x2, both sides as ZEqs: the identity the wedge produces, stated without the wedge
+plucker_2x4	script	plucker_2x4	9	closed		the Plucker relation for the six 2x2 minors of a 2x4 matrix, with the minors written as the differences they are
+exterior_2gen_e1_wedge_e2	script	exterior_2gen_e1_wedge_e2	1	closed		e1 wedge e2 is e12 in Lambda(R^2), with the sign of the a2*b3 / a3*b2 pair fixed by measurement
+exterior_2gen_antisymmetry	script	exterior_2gen_antisymmetry	9	closed		antisymmetry for degree-one elements with pair coefficients, where the negative is a swap; the general form is false and the source line says so
+exterior_2gen_associative	script	exterior_2gen_associative	25	closed		associativity of the product on Lambda(R^2), e12 coordinate, 24 pair variables: the sign is a permutation and not an operation
+clifford_2gen_e1_squared_is_one	script	clifford_2gen_e1_squared_is_one	1	closed		e1 squared is one in Cl(2): the product that separates Clifford from the exterior algebra, one step in the pair encoding
+clifford_2gen_sign_from_pairs	script	clifford_2gen_sign_from_pairs	3	closed		e1*e2 = e12 and e2*e1 = minus e12 in Cl(2), with the sign still a swap of the two parts of a pair
+clifford_2gen_associative	script	clifford_2gen_associative	25	closed		associativity on Cl(2), coefficient of 1, 64 monomials a side in 24 pair variables: squares of one cost seven terms and nothing else
+clifford_e12_squared_is_minus_one	script	clifford_e12_squared_is_minus_one	1	closed		e12 squared is minus one: the coefficient of 1 in e12*e12 is -1, so the basis element squares to minus one and `i` is derived, not assumed
+derivation_2gen_product_rule	script	derivation_2gen_product_rule	3	closed		the product rule for the fixed derivation D(x)=1, D(y)=0: a derivation is a substitution and costs nothing
+derivation_2gen_product_rule_degree_five	script	derivation_2gen_product_rule_degree_five	3	closed		the same product rule at degree five, to show the derivation does not stop being writable when the polynomials grow
+derivation_2gen_power_rule	script	derivation_2gen_power_rule	2	closed		D(x^4) by the Leibniz chain equals 4*x^3: the power rule is the product rule applied three times
+derivation_2gen_second_derivative	script	derivation_2gen_second_derivative	3	closed		the derivation applied twice to x^3*y gives 6*x*y: composing D with itself is still a substitution
+eisenstein_unit_preimage_natural	script	eisenstein_unit_preimage_natural	141	closed		the norm's preimage of 1 in the quadrant is exactly (1,0) and (0,1): two and not six, and the bound is spent leaf by leaf rather than named
+exterior_3gen_e1_wedge_e2	script	exterior_3gen_e1_wedge_e2	1	closed		the first product on Lambda(R^3): e1 wedge e2 is e12, coefficient +1
+exterior_3gen_e2_wedge_e1	script	exterior_3gen_e2_wedge_e1	1	closed		the same product the other way round: e2 wedge e1 is minus e12
+exterior_3gen_e1_e2_e3	script	exterior_3gen_e1_e2_e3	1	closed		the first triple product: e1 wedge e2 wedge e3 is e123, coefficient +1, which is where the parity of three generators first matters
+exterior_3gen_antisymmetry	script	exterior_3gen_antisymmetry	13	closed		antisymmetry at three generators, stated for the part where it is true: for two degree-one elements x = x2*e1 + x3*e2 + x5*e3 and y likewise, the e12 coefficient of x wedge y is the negative of the e12 coefficient of y wedge x
+exterior_3gen_associative	script	exterior_3gen_associative	49	closed		the product on Lambda(R^3) is associative, stated for the e123 coordinate, the largest of the eight: 216 monomials a side in forty-eight pair variables, and the two sides are the same multiset of monomials, so `identity` reads both as one polynomial
+le_mul_left_monotone	script	le_mul_left_monotone	25	closed		multiplication by a fixed factor is monotone, and the proof is a witness (k*c) rather than an induction
+le_square_monotone	script	le_square_monotone	42	closed		squaring is monotone with witness 2*a*k + k*k, no induction, and the rewrite is needed twice
+exterior_3gen_top_class_is_the_determinant	script	exterior_3gen_top_class_is_the_determinant	19	closed		the e123 coordinate of u^v^w is the 3x3 determinant: the one new coordinate three generators add, 18 pair variables
+exterior_3gen_top_class_nonzero	script	exterior_3gen_top_class_nonzero	3	closed		the e123 coefficient of (e1^e2)^e3 is one, and one is not zero
+gaussian_norm_is_sum_of_two_squares	script	gaussian_norm_is_sum_of_two_squares	3	closed		the Gaussian norm is a sum of two squares: a*a + b*b plus twice the cross term is the square of a + b
+gaussian_rounding_coordinate_bound	script	gaussian_rounding_coordinate_bound	4	closed		one coordinate's squared error is at most N*N: the 1/2 constant, coordinate-wise and not the norm bound
+strassen_2x2_conjunction	script	strassen_2x2_conjunction	15	closed		the 2x2 Strassen identity as one statement: seven products spelled out inline, the four entries of C = A*B as a conjunction of four polynomial identities, and nothing about matrix equality or any table of another length
+strassen_bound_instance	script	strassen_bound_instance	2	closed		one instance of the counting bound: with r = 7 and n = 2, 7^4 = 2^9 + 1889, written as the witness because the surface has no order relation
+nine_fourths_bound_instance_3x3	script	nine_fourths_bound_instance_3x3	2	closed		one instance of the counting bound: with r = 23 and n = 3, 23^4 = 3^9 + 260158, written as the witness; the 23 is Laderman's count from the literature and is not grounded here
+171_cancel_common_summand	script	171_cancel_common_summand	31	closed		a common summand cancels on the left
+172_over_half_witness	script	172_over_half_witness	95	closed		the over-half witness survives the halving
+173_under_half_with_zero	script	173_under_half_with_zero	38	closed		the under-half sheet with the zero case inside it
+174_under_half_below	script	174_under_half_below	40	closed		the other side of the under-half case
+175_over_half_closes	script	175_over_half_closes	110	closed		the over-half branch closes
+176_rounding_two_sided	script	176_rounding_two_sided	73	closed		the two under-half sheets assembled
+177_over_half_divisibility	script	177_over_half_divisibility	234	closed		the over-half divisibility
+178_no_fixed_point_of_succ	script	178_no_fixed_point_of_succ	181	closed		the k = S(k) branch refuted
+179_over_half_sheet	script	179_over_half_sheet	72	closed		the over-half sheet in the sheets shape
+180_rounding_both_halves	script	180_rounding_both_halves	64	closed		the two halves joined
+181_rounding_pair_swap	script	181_rounding_pair_swap	78	closed		the pair swapped, the bound unchanged
+182_pair_product	script	182_pair_product	11	closed		the product of two pairs, signed coordinates
+corner_arm_a	script	corner_arm_a	64	closed		region A as a bound, by substitution and identity, no citation
+corner_arm_b	script	corner_arm_b	94	closed		region B as a bound, with the cancellation the region needs
+corner_arm_c	script	corner_arm_c	64	closed		region C as a bound, the mirror of A
+corner_arm_d	script	corner_arm_d	130	closed		region D as a bound, with the cancellation the region needs
+corner_bound	script	corner_bound	211	closed		the four arms assembled over the region R
+rotation_norm	script	rotation_norm	3	closed		the unit rotation is a change of spelling, not a step
+edge_transfer	script	edge_transfer	169	closed		the region conditions moved to the rotated coordinates, once
+edge_branch_b	script	edge_branch_b	68	closed		branch B of the covering: transfer then corner_bound
+edge_branch_d	script	edge_branch_d	70	closed		the far corner: transfer then corner_bound, through a difference
+covering_regions	script	covering_regions	204	closed		the four regions cover the square, five le_total calls and six leaves
+edge_le_swap	script	edge_le_swap	16	closed		the sum inside an inequality swaps sides, one commutation
+edge_le_swap_right	script	edge_le_swap_right	16	closed		the same swap with the sum on the right
+edge_order_below	script	edge_order_below	76	closed		the region-B order condition from the lower half, by 171
+edge_order_above	script	edge_order_above	77	closed		the region-B order condition from the upper half, no cancellation
+edge_cancel	script	edge_cancel	49	closed		the cancellation a difference witness needs, once
+covering_square	script	covering_square	588	closed		the square covered: one of four candidates, linked, with the bound
+normz_bridge	script	normz_bridge	16	closed		the signed norm bridged to the multiplied bound
+normz_expanded	script	normz_expanded	7	closed		the signed norm written out, and the expansion is the statement
+edge_reduce	script	edge_reduce	257	closed		the coordinate reduced to a remainder in [0,N), the sign in the disjunction
+covering_square_no_premise	refused	script 1\ngoal: forall u. forall v. forall N. (v <= N (witness f)) -> exists m. exists n. ((((m = u) /\ (n = v)) \/ ((m + u = N + v) /\ (u + n = N)) \/ ((m + v = N + u) /\ (v + n = N)) \/ ((m + u = N) /\ (v + n = N)) \/ ((m + v = N) /\ (u + n = N))) /\ (3*(m*m + n*n) <= N*N + 3*(m*n) (witness t)))\nsteps:\n  intros\n  cite covering_regions\n  all_elim u\n  all_elim v\n  all_elim N\n  have g1 : ((v <= N (witness f)) -> (((2*u <= v+N (witness w1)) /\ (2*v <= u+N (witness w2)) /\ (u+v <= N (witness w3))) \/ ((2*v <= u (witness w4)) /\ (v+N <= 2*u (witness w5))) \/ ((2*u <= v (witness w6)) /\ (u+N <= 2*v (witness w7))) \/ ((N <= u+v (witness w8)) /\ (v <= 2*u (witness w9)) /\ (u <= 2*v (witness w10)))))\n    imp_elim\n  have g2 : (((2*u <= v+N (witness w1)) /\ (2*v <= u+N (witness w2)) /\ (u+v <= N (witness w3))) \/ ((2*v <= u (witness w4)) /\ (v+N <= 2*u (witness w5))) \/ ((2*u <= v (witness w6)) /\ (u+N <= 2*v (witness w7))) \/ ((N <= u+v (witness w8)) /\ (v <= 2*u (witness w9)) /\ (u <= 2*v (witness w10))))\n    imp_elim\n  or_elim\n  and_left\n  and_right\n  and_left\n  and_right\n  exists u\n  exists v\n  and_intro\n  left\n  and_intro\n  rfl\n  rfl\n  exact_law corner_bound\n  or_elim\n  and_left\n  and_right\n  obtain c1\n  have hsw : ((v + N) + c1 = (N + v) + c1)\n    identity\n  rewrite_in (v + N) + c1 = (N + v) + c1\n  have ha1 : (2*v <= u (witness a1))\n    assumption\n  obtain a1\n  have he : (u <= N (witness e))\n    assumption\n  obtain e\n  exists (e+v)\n  exists e\n  and_intro\n  right\n  left\n  and_intro\n  rewrite right u + e = N\n  identity\n  assumption\n  cite edge_branch_b\n  all_elim u\n  all_elim v\n  all_elim N\n  all_elim e\n  all_elim a1\n  all_elim c1\n  have b1 : (2*v + a1 = u) -> ((N + v + c1 = 2*u) -> exists k. 3*((e+v)*(e+v) + e*e) + k = N*N + 3*((e+v)*e))\n    imp_elim\n  have b2 : (N + v + c1 = 2*u) -> exists k. 3*((e+v)*(e+v) + e*e) + k = N*N + 3*((e+v)*e)\n    imp_elim\n  imp_elim\n  or_elim\n  and_left\n  and_right\n  obtain c2\n  have hsw2 : ((u + N) + c2 = (N + u) + c2)\n    identity\n  rewrite_in (u + N) + c2 = (N + u) + c2\n  have ha2 : (2*u <= v (witness a2))\n    assumption\n  obtain a2\n  have hf : (v <= N (witness f))\n    assumption\n  obtain f\n  exists (f+u)\n  exists f\n  and_intro\n  right\n  right\n  left\n  and_intro\n  rewrite right v + f = N\n  identity\n  assumption\n  cite edge_branch_b\n  all_elim v\n  all_elim u\n  all_elim N\n  all_elim f\n  all_elim a2\n  all_elim c2\n  have d1 : (2*u + a2 = v) -> ((N + u + c2 = 2*v) -> exists k. 3*((f+u)*(f+u) + f*f) + k = N*N + 3*((f+u)*f))\n    imp_elim\n  have d2 : (N + u + c2 = 2*v) -> exists k. 3*((f+u)*(f+u) + f*f) + k = N*N + 3*((f+u)*f)\n    imp_elim\n  imp_elim\n  and_left\n  and_right\n  and_left\n  and_right\n  cite le_total\n  all_elim u\n  all_elim v\n  or_elim\n  obtain dq\n  have ha3 : (v <= 2*u (witness a3))\n    assumption\n  obtain a3\n  have hdau : (dq + a3 = u)\n    cite edge_cancel\n    all_elim u\n    all_elim dq\n    all_elim v\n    all_elim a3\n    have k1 : (v + a3 = 2*u) -> (dq + a3 = u)\n      imp_elim\n    imp_elim\n  have h2dq : (2*dq + a3 = v)\n    subst v = u + dq\n    subst u = dq + a3\n    identity\n  have hd3 : (N <= u+v (witness d3))\n    assumption\n  obtain d3\n  have hNd : (N + dq + d3 = 2*v)\n    rewrite left N + d3 = u + v\n    subst v = u + dq\n    subst u = dq + a3\n    identity\n  have hf3 : (v <= N (witness f3))\n    assumption\n  obtain f3\n  exists (f3+dq)\n  exists f3\n  and_intro\n  right\n  right\n  right\n  left\n  and_intro\n  subst N = v + f3\n  subst v = u + dq\n  subst u = dq + a3\n  identity\n  assumption\n  cite edge_branch_d\n  all_elim u\n  all_elim v\n  all_elim N\n  all_elim dq\n  all_elim f3\n  all_elim a3\n  all_elim d3\n  have e1 : (v + f3 = N) -> ((2*dq + a3 = v) -> ((N + dq + d3 = 2*v) -> exists k. 3*((f3+dq)*(f3+dq) + f3*f3) + k = N*N + 3*((f3+dq)*f3)))\n    imp_elim\n  have e2 : ((2*dq + a3 = v) -> ((N + dq + d3 = 2*v) -> exists k. 3*((f3+dq)*(f3+dq) + f3*f3) + k = N*N + 3*((f3+dq)*f3)))\n    imp_elim\n  have e3 : ((N + dq + d3 = 2*v) -> exists k. 3*((f3+dq)*(f3+dq) + f3*f3) + k = N*N + 3*((f3+dq)*f3))\n    imp_elim\n  imp_elim\n  obtain dq2\n  have ha4 : (u <= 2*v (witness a4))\n    assumption\n  obtain a4\n  have hdau : (dq2 + a4 = v)\n    cite edge_cancel\n    all_elim v\n    all_elim dq2\n    all_elim u\n    all_elim a4\n    have k1 : (u + a4 = 2*v) -> (dq2 + a4 = v)\n      imp_elim\n    imp_elim\n  have h2dq : (2*dq2 + a4 = u)\n    subst u = v + dq2\n    subst v = dq2 + a4\n    identity\n  have hd4 : (N <= u+v (witness d4))\n    assumption\n  obtain d4\n  have hNd : (N + dq2 + d4 = 2*u)\n    rewrite left N + d4 = u + v\n    subst u = v + dq2\n    subst v = dq2 + a4\n    identity\n  have hf4 : (u <= N (witness f4))\n    assumption\n  obtain f4\n  exists (f4+dq2)\n  exists f4\n  and_intro\n  right\n  right\n  right\n  right\n  and_intro\n  subst N = u + f4\n  subst u = v + dq2\n  subst v = dq2 + a4\n  identity\n  assumption\n  cite edge_branch_d\n  all_elim v\n  all_elim u\n  all_elim N\n  all_elim dq2\n  all_elim f4\n  all_elim a4\n  all_elim d4\n  have g1 : (u + f4 = N) -> ((2*dq2 + a4 = u) -> ((N + dq2 + d4 = 2*u) -> exists k. 3*((f4+dq2)*(f4+dq2) + f4*f4) + k = N*N + 3*((f4+dq2)*f4)))\n    imp_elim\n  have g2 : ((2*dq2 + a4 = u) -> ((N + dq2 + d4 = 2*u) -> exists k. 3*((f4+dq2)*(f4+dq2) + f4*f4) + k = N*N + 3*((f4+dq2)*f4)))\n    imp_elim\n  have g3 : ((N + dq2 + d4 = 2*u) -> exists k. 3*((f4+dq2)*(f4+dq2) + f4*f4) + k = N*N + 3*((f4+dq2)*f4))\n    imp_elim\n  imp_elim	6	no hypothesis states the arrow's premise		the covering's sentence without `u <= N` must be refused
+le_parallelogram_upper	script	le_parallelogram_upper	6	closed		the parallelogram bound's upper half, in the witness's letters
+le_parallelogram_lower	script	le_parallelogram_lower	6	closed		the parallelogram bound's lower half, in the witness's letters
+parallelogram_no_premise	refused	script 1\ngoal: forall a. forall b. forall N. (3*(a*a + b*b) <= N*N + 3*(a*b) (witness k))\nsteps:\n  intros\n  cite 20_le_self_add\n  all_elim a\n  all_elim b\n  imp_elim	5	no hypothesis is an arrow into the goal		the norm bound without a modulus must be refused
+norm_shear_product	script	norm_shear_product	3	closed		the determinant of two shears, with the q1*q2 cancelled
+cancel_common_summand_right	script	cancel_common_summand_right	29	closed		the cancellation 171 does from the left, reached from the right
+clifford_sixty_degree_relation	script	clifford_sixty_degree_relation	3	closed		the 60-degree relation J*J + 1 = J, not the orthogonal one
+clifford_sixty_degree_cube	script	clifford_sixty_degree_cube	3	closed		J cubed plus one is zero, with minus one as a numeral on one side
+normz_plus_basis	script	normz_plus_basis	36	closed		the NormZ relation consumed as a polynomial in the plus basis
+clifford_sixty_degree_order_six	script	clifford_sixty_degree_order_six	29	closed		the six canonical powers of the 60-degree generator, no minus anywhere
+div_neg	script	div_neg	142	closed		the residue of a negative number modulo a successor, written as an equation and never as a subtraction
+signed_division	script	signed_division	153	closed		a signed coordinate reduced modulo a successor, with the sign carried by a disjunction of two equations
+square_pair_bound	script	square_pair_bound	45	closed		a product is at most the sum of the squares, with the witness written out in each branch
+covering_norm_witness	script	covering_norm_witness	95	closed		the covering's polynomial bound turned into a bound on the norm carried as a variable, reusing the covering's own witness
+covering_norm_bound	script	covering_norm_bound	110	closed		the box to the norm bound: the covering's candidate, the norm as a variable, and no second proof of the bound
+le_of_succ_le	script	le_of_succ_le	20	closed		successor form of an order gives the plain one, with the same witness; the injection is no_confusion
+covering_norm_bound_succ	script	covering_norm_bound_succ	51	closed		the box to the norm bound with the order premises in successor form, which is what the division entries produce
+signed_pair_norm_bound	script	signed_pair_norm_bound	123	closed		the whole route from a signed pair to the sharp bound on naturals, both divisions and the covering
+covering_norm_bound_no_norm	refused	script 1\ngoal: forall N. forall u. forall v. (exists k. u + k = N) -> (exists k. v + k = N) -> exists m. exists n. exists qnorm. ((((m = u) /\ (n = v)) \/ ((m + u = N + v) /\ (u + n = N)) \/ ((m + v = N + u) /\ (v + n = N)) \/ ((m + u = N) /\ (v + n = N)) \/ ((m + v = N) /\ (u + n = N))) /\ (3*qnorm <= N*N (witness w)))\nsteps:\n  intros\n  exact_law covering_norm_bound	2	which is not that statement at any substitution of its 3 binder(s)		the norm bound with the norm left untied to the coordinates must be refused
+descent_lemma	script	descent_lemma	38	closed		the sharp bound's descent: 3*N(r) <= N(a) and N(a) >= 1 give N(r) < N(a), by a case on N(r); the general Eisenstein division is a premise and not a cited entry
+no_descending_divisors	script	no_descending_divisors	46	closed		no infinite descending chain of divisors, by strong induction with the strong hypothesis named
+bezout_step_identity	script	bezout_step_identity	23	closed		the algebra of one Bezout step: alpha = q*beta + r and g' = s'*beta + t'*r give (t')*alpha + (s' - t'*q)*beta = g', one polynomial identity over twenty naturals
+divides_sum_of_multiples	script	divides_sum_of_multiples	124	closed		a divisor of two elements divides their sum: alpha = u*d and beta = v*d give alpha + beta = (u+v)*d, with the frame read by three cases and the equations named
+square_zero	script	square_zero	42	closed		a vanishing square is zero: p*p = 0 gives p = 0, by cases on p and succ_product plus no_confusion
+sum_of_squares_zero	script	sum_of_squares_zero	104	closed		a vanishing sum of two squares has both zero: one branch by square_zero, the two successor branches refused by succ_product, norm and no_confusion
+am_gm_equality	script	am_gm_equality	37	closed		the equality case of AM-GM: (a+k)^2 + a^2 = 2*a*(a+k) gives k = 0, by two re-associations and 171_cancel_common_summand at the summand
+sum_two_zero	script	sum_two_zero	38	closed		a vanishing sum of two naturals has both zero: the frame is reset by each goal split, so the hypothesis comes back by intros and norm carries it to no_confusion
+cancel_common_sum	script	cancel_common_sum	13	closed		A + X = A + Y gives X = Y by 171 cited at the summand; the entry exists so a caller's variable names never collide with 171's binders
+sum_zero_left	script	sum_zero_left	20	closed		one half of a vanishing sum, stated alone because a conjunction's half cannot be a have statement
+sum_zero_right	script	sum_zero_right	20	closed		the other half of a vanishing sum, the mirror of sum_zero_left
+eisenstein_form_zero	script	eisenstein_form_zero	167	closed		the norm's positive definiteness in the same-sign case: a zero norm forces both distances to zero, by removing the base variables with two have and cancel_common_sum
+eisenstein_form_zero_opp	script	eisenstein_form_zero_opp	205	closed		the norm's positive definiteness in the opposite-sign case: the form is 3*i*i + 3*i*t + t*t, and the coefficient 3 costs the fifty steps this entry has over the same-sign one
+eisenstein_form_zero_neg	script	eisenstein_form_zero_neg	186	closed		the same-sign zero test with both coordinates written as a base minus a distance; the bases are p and q because NormZ captures a name that is also a later parameter
+eisenstein_triple_parallelogram	script	eisenstein_triple_parallelogram	7	closed		the parallelogram law of the hexagonal lattice in the triple basis
+eisenstein_pair_parallelogram	script	eisenstein_pair_parallelogram	9	closed		the same identity with every coordinate a signed pair
+eisenstein_centroid_is_sharp	script	eisenstein_centroid_is_sharp	10	closed		the identity's equality case: three remainders at exactly a third
+three_candidates_smallest	script	three_candidates_smallest	56	closed		the smallest of three candidates against the sum, no division
+bound_assumed_at_a_candidate	script	bound_assumed_at_a_candidate	35	closed		the identity's budget assumed at a candidate centre is circular
+eisenstein_triple_candidates_miss_by_three	script	eisenstein_triple_candidates_miss_by_three	14	closed		the identity's three candidates at a lattice point are three times the bound
+archimedean	script	archimedean	27	closed		the trichotomy every order statement stands on, named: one of two naturals is at most the other
+five_translates_sum_reaches_eighteen	script	five_translates_sum_reaches_eighteen	14	closed		the sum over the five translates is 18 against 5 at the corner, and at least 12 in general, so min <= average cannot reach the bound
+four_norm_matrix	script	four_norm_matrix	17	closed		the diagonal form of the norm, 4N = u^2+3v^2, spelled without subtraction
+rectangular_cover_needs_infinitely_many	script	rectangular_cover_needs_infinitely_many	13	closed		the rectangular frame's constant: the box is 7/12 against the sharp 1/3, and the sharp one needs infinitely many axis-aligned pieces
+mul_succ_left	script	mul_succ_left	3	closed		S(q)*X = q*X + X, the successor on the left factor
+eisenstein_omega_cube	script	eisenstein_omega_cube	11	closed		the cube of omega in the triple basis, six coordinates of cyclic convolutions
+divmod_shift_identity	script	divmod_shift_identity	21	closed		the identity branch of the covering as a shift, both coordinates
+divmod_shift_neg_pair	script	divmod_shift_neg_pair	42	closed		the reflected coordinate with the quotient absorbing the unit
+divmod_shift_neg_single	script	divmod_shift_neg_single	28	closed		the reflected coordinate before the quotient is multiplied out
+divmod_shift_omega_squared	script	divmod_shift_omega_squared	53	closed		the rotated candidate, first coordinate only
+divmod_shift_omega	script	divmod_shift_omega	53	closed		the other rotation, with the counterexample to the per-coordinate split
+divmod_shift_second_identity	script	divmod_shift_second_identity	8	closed		the second coordinate on the identity branch
+divmod_shift_second_neg	script	divmod_shift_second_neg	42	closed		the second coordinate on the branches with v + n = M
+divmod_branch_omega_squared	script	divmod_branch_omega_squared	24	closed		the rotated branch as an existential over the pair, no norm
+divmod_branch_omega	script	divmod_branch_omega	26	closed		the other rotation over the pair, no norm
+eisenstein_conj_pair	script	eisenstein_conj_pair	9	closed		conjugation as a pair of signed pairs, no subtraction
+eisenstein_preimage	script	eisenstein_preimage	113	closed		the preimage: the product of two pairs reduced in both coordinates
+common_divisor_remainder_step	script	common_divisor_remainder_step	21	closed		the hard direction of the divisor-divides-the-remainder step, in the signed form of divisibility, because the plain witness needs a subtraction the surface refuses
+normz_zero_eq	script	normz_zero_eq	1180	closed		the norm is zero only at the origin: four sign cases, the same-sign ones split on the larger distance, the mixed ones by hand
+gcd_bezout_zero	script	gcd_bezout_zero	94	closed		the base of gcd with Bezout at norm zero, g = beta, s = 0, t = 1, citing normz_zero_eq
+sqrt_exists_bound	script	sqrt_exists_bound	146	closed		the square root rounded down, both bounds as equations with written witnesses: strong induction on n, and `split d` on the slack is the whole case analysis, so there is no search
+bigo_n_quadratic	script	bigo_n_quadratic	12	closed		exists C. forall n. exists k. n + k = C*(n*n) - n is O(n*n) at C = 1, and `split n` is the whole case analysis: 0 at 0, n*n + n at S(n)
+littleo_n_quadratic	script	littleo_n_quadratic	15	closed		forall k. exists N. forall n. (exists j. N + j = n) -> (exists m. k*n + m = n*n) - n is o(n*n): N = k, the witness is n*j, and the distance j is the whole proof
+nat_trichotomy	script	nat_trichotomy	99	closed		two naturals: equal, or one below the other, both orderings as witnesses; the weak rule is what lets the hypothesis be used at the very b the step is about
+remainder_product_bound	script	remainder_product_bound	12	closed		a remainder below the divisor keeps the product below the next multiple: one subst and one identity, and the have-and-rewrite route is refused by composition
+common_gap	script	common_gap	27	closed		the gap between a residue and the next multiple: the signed form the division line needs
+signed_residue_parts	script	signed_residue_parts	74	closed		the residue split into its signed parts
+signed_pair_norm	script	signed_pair_norm	241	closed		the norm of a signed pair
+signed_pair_product	script	signed_pair_product	15	closed		a product of signed pairs
+signed_pair_norm_at_shift	script	signed_pair_norm_at_shift	13	closed		the norm of a signed pair at a shift
+le_of_divides	script	le_of_divides	44	closed		a divisor of a successor is at most it, by splitting the quotient and refusing the zero branch
+divides_of_difference	script	divides_of_difference	113	closed		signed divisibility gives divisibility: the multiplicative comparison, then the common summand cancels
+divides_of_mul_add	script	divides_of_mul_add	20	closed		a divisor of two elements divides the first times any factor plus the second, witness t*v + u
+gcd_exists	script	gcd_exists	262	closed		the gcd exists when one of the two numbers is a successor: strong induction on the first, one transfer across the division
+in_interval_upper	script	in_interval_upper	56	closed		the interval with both ends as witnesses survives a larger upper end: the selectors name the conjunction, and the upper witness becomes j + w
+sum_of_base	script	sum_of_base	2	closed		the doubled sum over no terms is the first term: one polynomial
+sum_of_step	script	sum_of_step	19	closed		the recursion clause over the closed body: one named rewrite of the hypothesis, then identity
+sum_of_doubling	script	sum_of_doubling	18	closed		the sum of 0..n doubled is n*(n+1), with no division by two and no induction
+divmod_unique_quotient	script	divmod_unique_quotient	301	closed		the quotient is unique: trans joins the two remainder equations, nat_trichotomy makes the equal branch free, and each other branch cancels q*k and ends in no_confusion
+eisenstein_split_unit_7	script	eisenstein_split_unit_7	7	closed		the two nontrivial cube roots of unity mod 7: 2 and 4, each a cube at 1 + 7*k, inverse to each other, and 2 + 4 + 1 = 7
+eisenstein_split_unit_13	script	eisenstein_split_unit_13	7	closed		the two nontrivial cube roots of unity mod 13: 3 and 9, each a cube at 1 + 13*k, inverse to each other, and 3 + 9 + 1 = 13
+eisenstein_split_unit_19	script	eisenstein_split_unit_19	7	closed		the two nontrivial cube roots of unity mod 19: 7 and 11, each a cube at 1 + 19*k, inverse to each other, and 7 + 11 + 1 = 19
+eisenstein_split_unit_31	script	eisenstein_split_unit_31	7	closed		the two nontrivial cube roots of unity mod 31: 5 and 25, each a cube at 1 + 31*k, inverse to each other, and 5 + 25 + 1 = 31
+eisenstein_split_unit_37	script	eisenstein_split_unit_37	7	closed		the two nontrivial cube roots of unity mod 37: 10 and 26, each a cube at 1 + 37*k, inverse to each other, and 10 + 26 + 1 = 37
+eisenstein_split_unit_43	script	eisenstein_split_unit_43	7	closed		the two nontrivial cube roots of unity mod 43: 6 and 36, each a cube at 1 + 43*k, inverse to each other, and 6 + 36 + 1 = 43
+eisenstein_split_factor_13	script	eisenstein_split_factor_13	5	closed		13 splits in Z[w]: the conjugate pair 4 + 1w and 3 - 1w, coordinates from the rule and both norms 13
+eisenstein_split_factor_19	script	eisenstein_split_factor_19	5	closed		19 splits in Z[w]: the conjugate pair 5 + 2w and 3 - 2w, coordinates from the rule and both norms 19
+eisenstein_split_factor_31	script	eisenstein_split_factor_31	5	closed		31 splits in Z[w]: the conjugate pair 6 + 1w and 5 - 1w, coordinates from the rule and both norms 31
+eisenstein_split_factor_37	script	eisenstein_split_factor_37	5	closed		37 splits in Z[w]: the conjugate pair 7 + 3w and 4 - 3w, coordinates from the rule and both norms 37
+eisenstein_split_factor_43	script	eisenstein_split_factor_43	5	closed		43 splits in Z[w]: the conjugate pair 7 + 1w and 6 - 1w, coordinates from the rule and both norms 43
+eisenstein_split_unit_61	script	eisenstein_split_unit_61	7	closed		the two nontrivial cube roots of unity modulo 61, with `w` read modulo 61 from the factor of the entry beside this one
+eisenstein_split_unit_67	script	eisenstein_split_unit_67	7	closed		the two nontrivial cube roots of unity modulo 67, with `w` read modulo 67 from the factor of the entry beside this one
+eisenstein_split_unit_73	script	eisenstein_split_unit_73	7	closed		the two nontrivial cube roots of unity modulo 73, with `w` read modulo 73 from the factor of the entry beside this one
+eisenstein_split_unit_79	script	eisenstein_split_unit_79	7	closed		the two nontrivial cube roots of unity modulo 79, with `w` read modulo 79 from the factor of the entry beside this one
+eisenstein_split_unit_97	script	eisenstein_split_unit_97	7	closed		the two nontrivial cube roots of unity modulo 97, with `w` read modulo 97 from the factor of the entry beside this one
+eisenstein_split_factor_61	script	eisenstein_split_factor_61	5	closed		61 splits in Z[w]: the coordinates of `9 + 4*w` times its conjugate, and the norm on both sides
+eisenstein_split_factor_67	script	eisenstein_split_factor_67	5	closed		67 splits in Z[w]: the coordinates of `9 + 2*w` times its conjugate, and the norm on both sides
+eisenstein_split_factor_73	script	eisenstein_split_factor_73	5	closed		73 splits in Z[w]: the coordinates of `9 + 1*w` times its conjugate, and the norm on both sides
+eisenstein_split_factor_79	script	eisenstein_split_factor_79	5	closed		79 splits in Z[w]: the coordinates of `10 + 3*w` times its conjugate, and the norm on both sides
+eisenstein_split_factor_97	script	eisenstein_split_factor_97	5	closed		97 splits in Z[w]: the coordinates of `11 + 3*w` times its conjugate, and the norm on both sides
+eisenstein_split_law	refused	script 1\ngoal: forall p. PrimeNat(p) -> (exists k. p = 3*k + 1) -> (exists x. exists j. x*x + x + 1 = p*j)\nsteps:\n  intros\n  obtain k\n  exists 0\n  exists 0\n  identity	5	the two sides are not one polynomial. Left: 1. Right: 0		the general law `p = 1 mod 3 implies p has a root of x*x + x + 1`: the row records the kernel's own refusal at the only witness a script can write without a search, a numeral - `Left: 1. Right: 0`. THE BINDER IS `j` AND NOT `k` because the earlier version of this row spelled it `k` and the kernel refused with `the term would be captured by a binder`, which is a name collision with the hypothesis's witness and NOT a fact about the law; that row claimed a reason the kernel never gave. WHAT THIS ROW DOES NOT SAY: it is not a proof that the law is out of reach - it records one refusal, and the law is not proved in this tree; the eleven constants are the entries and the law is this row
+eisenstein_ramified_three	script	eisenstein_ramified_three	5	closed		3 is ramified: 3 = (1 - w)(2 + w) with both factors of norm 3, so the two factors are associates
+gaussian_split_unit_5	script	gaussian_split_unit_5	7	closed		the two roots of -1 mod 5: 2 and 3, each a square at -1 (x*x + 1 = 5*k), summing to 5 and multiplying to 1 + 5*1
+gaussian_split_unit_13	script	gaussian_split_unit_13	7	closed		the two roots of -1 mod 13: 5 and 8, each a square at -1 (x*x + 1 = 13*k), summing to 13 and multiplying to 1 + 13*3
+gaussian_split_unit_17	script	gaussian_split_unit_17	7	closed		the two roots of -1 mod 17: 4 and 13, each a square at -1 (x*x + 1 = 17*k), summing to 17 and multiplying to 1 + 17*3
+gaussian_split_unit_29	script	gaussian_split_unit_29	7	closed		the two roots of -1 mod 29: 12 and 17, each a square at -1 (x*x + 1 = 29*k), summing to 29 and multiplying to 1 + 29*7
+gaussian_split_unit_37	script	gaussian_split_unit_37	7	closed		the two roots of -1 mod 37: 6 and 31, each a square at -1 (x*x + 1 = 37*k), summing to 37 and multiplying to 1 + 37*5
+gaussian_split_unit_41	script	gaussian_split_unit_41	7	closed		the two roots of -1 mod 41: 9 and 32, each a square at -1 (x*x + 1 = 41*k), summing to 41 and multiplying to 1 + 41*7
+gaussian_split_factor_5	script	gaussian_split_factor_5	1	closed		5 is a sum of two squares, 2*2 + 1*1 = 5, which is 5 = (2 + 1i)(2 - 1i)
+gaussian_split_factor_13	script	gaussian_split_factor_13	1	closed		13 is a sum of two squares, 3*3 + 2*2 = 13, which is 13 = (3 + 2i)(3 - 2i)
+gaussian_split_factor_17	script	gaussian_split_factor_17	1	closed		17 is a sum of two squares, 4*4 + 1*1 = 17, which is 17 = (4 + 1i)(4 - 1i)
+gaussian_split_factor_29	script	gaussian_split_factor_29	1	closed		29 is a sum of two squares, 5*5 + 2*2 = 29, which is 29 = (5 + 2i)(5 - 2i)
+gaussian_split_factor_37	script	gaussian_split_factor_37	1	closed		37 is a sum of two squares, 6*6 + 1*1 = 37, which is 37 = (6 + 1i)(6 - 1i)
+gaussian_split_factor_41	script	gaussian_split_factor_41	1	closed		41 is a sum of two squares, 5*5 + 4*4 = 41, which is 41 = (5 + 4i)(5 - 4i)
+gaussian_ramified_two	script	gaussian_ramified_two	1	closed		2 is ramified: 2 = (1 + i)(1 - i), the norm of 1 + i, and the two factors are associates
+gaussian_norm_multiplicative	script	gaussian_norm_multiplicative	5	closed		the norm of a product is the product of the norms: (a*a + b*b)(c*c + d*d) = (ac - bd)^2 + (ad + bc)^2, with the difference inside a product
+q_pos_eq_refl	script	q_pos_eq_refl	3	closed		forall a. forall b. a*b = a*b
+q_pos_eq_symm	script	q_pos_eq_symm	11	closed		forall a. forall b. forall c. forall d. (a*d = c*b) -> (c*b = a*d)
+q_pos_eq_trans	script	q_pos_eq_trans	78	closed		forall a. forall b. forall c. forall d. forall e. forall f. ((exists k. d = S(k)) -> ((a*d = c*b) -> ((c*f ...
+q_pos_eq_trans_multiplied	script	q_pos_eq_trans_multiplied	37	closed		forall a. forall b. forall c. forall d. forall e. forall f. (a*d = c*b) -> (c*f = e*d) -> ((c*f)*(a*d) = (c...
+q_pos_eq_trans_needs_nonzero	script	q_pos_eq_trans_needs_nonzero	14	closed		((1*0 = 0*1) /\ (0*1 = 0*0)) /\ ((1*1 = 0*1) -> False)
+q_pos_add_well_defined	script	q_pos_add_well_defined	39	closed		forall a. forall b. forall c. forall d. forall ap. forall bp. forall cp. forall dp. (a*bp = ap*b) -> (c*dp ...
+q_pos_mul_well_defined	script	q_pos_mul_well_defined	39	closed		forall a. forall b. forall c. forall d. forall ap. forall bp. forall cp. forall dp. (a*bp = ap*b) -> (c*dp ...
+q_pos_add_spelling	script	q_pos_add_spelling	24	closed		forall a. forall b. forall c. forall d. forall ap. forall bp. forall cp. forall dp. ((a*bp)*(d*dp) + (c*dp)...
+q_pos_archimedean	script	q_pos_archimedean	12	closed		forall a. forall b. forall c. forall d. ((exists e. c*b = S(e)) -> (exists n. exists k. S(a*d) + k = n*(c*b)))
+q_pos_add_comm	script	q_pos_add_comm	5	closed		forall a. forall b. forall c. forall d. (a*d + c*b)*(d*b) = (c*b + a*d)*(b*d)
+q_pos_add_assoc	script	q_pos_add_assoc	7	closed		forall a. forall b. forall c. forall d. forall e. forall f. ((a*d + c*b)*f + e*(b*d))*(b*(d*f)) = (a*(d*f) ...
+q_pos_mul_comm	script	q_pos_mul_comm	5	closed		forall a. forall b. forall c. forall d. (a*c)*(d*b) = (c*a)*(b*d)
+q_pos_mul_assoc	script	q_pos_mul_assoc	7	closed		forall a. forall b. forall c. forall d. forall e. forall f. (a*c*e)*(b*(d*f)) = (a*(c*e))*((b*d)*f)
+q_pos_distrib	script	q_pos_distrib	7	closed		forall a. forall b. forall c. forall d. forall e. forall f. (a*(c*f + e*d))*(b*d*(b*f)) = (a*c*(b*f) + a*e*...
+q_pos_mul_one	script	q_pos_mul_one	3	closed		forall a. forall b. (a*1)*b = a*(b*1)
+q_pos_add_zero	script	q_pos_add_zero	3	closed		forall a. forall b. (a*1 + 0*b)*b = a*(b*1)
+q_pos_mul_inverse	script	q_pos_mul_inverse	4	closed		forall a. forall b. ((exists k. a = S(k)) -> ((a*b)*1 = 1*(b*a)))
+q_pos_dense	script	q_pos_dense	33	closed		forall a. forall b. forall c. forall d. forall k. forall b0. forall d0. ((b = S(b0)) -> ((d = S(d0)) -> ((S...
+q_pos_lt_scaled_well_defined	script	q_pos_lt_scaled_well_defined	56	closed		forall a. forall b. forall c. forall d. forall ap. forall bp. forall k. forall b0. ((bp = S(b0)) -> ((a*bp ...
+q_pos_lt_trans_scaled	script	q_pos_lt_trans_scaled	73	closed		forall a. forall b. forall c. forall d. forall e. forall f. forall k. forall k2. ((S(a*d) + k = c*b) -> ((S...
+q_pos_le_trans	script	q_pos_le_trans	73	closed		forall a. forall b. forall c. forall d. forall e. forall f. forall k. forall k2. ((a*d + k = c*b) -> ((c*f ...
+q_pos_le_add_compat	script	q_pos_le_add_compat	38	closed		forall a. forall b. forall c. forall d. forall e. forall f. forall k. ((a*d + k = c*b) -> ((a*f + e*b)*(d*f...
+q_pos_le_mul_compat	script	q_pos_le_mul_compat	40	closed		forall a. forall b. forall c. forall d. forall e. forall f. forall k. ((a*d + k = c*b) -> (a*e*d*f + k*e*f ...
+q_ord_le_refl	script	q_ord_le_refl	12	closed		forall p. forall m. forall q. forall pp. forall mp. forall qp. forall ppp. forall mpp. forall qpp. forall k...
+q_ord_le_add_compat	script	q_ord_le_add_compat	42	closed		forall p. forall m. forall q. forall pp. forall mp. forall qp. forall ppp. forall mpp. forall qpp. forall k...
+q_ord_add_comm	script	q_ord_add_comm	10	closed		forall p. forall m. forall q. forall pp. forall mp. forall qp. forall ppp. forall mpp. forall qpp. ((p*qp +...
+q_ord_mul_comm	script	q_ord_mul_comm	10	closed		forall p. forall m. forall q. forall pp. forall mp. forall qp. forall ppp. forall mpp. forall qpp. ((p*pp +...
+q_ord_add_assoc	script	q_ord_add_assoc	10	closed		forall p. forall m. forall q. forall pp. forall mp. forall qp. forall ppp. forall mpp. forall qpp. (((p*qp ...
+q_ord_mul_assoc	script	q_ord_mul_assoc	10	closed		forall p. forall m. forall q. forall pp. forall mp. forall qp. forall ppp. forall mpp. forall qpp. (((p*pp ...
+q_ord_distrib	script	q_ord_distrib	10	closed		forall p. forall m. forall q. forall pp. forall mp. forall qp. forall ppp. forall mpp. forall qpp. ((p*(pp*...
+q_ord_add_zero	script	q_ord_add_zero	10	closed		forall p. forall m. forall q. forall pp. forall mp. forall qp. forall ppp. forall mpp. forall qpp. ((p*1 + ...
+q_ord_mul_one	script	q_ord_mul_one	10	closed		forall p. forall m. forall q. forall pp. forall mp. forall qp. forall ppp. forall mpp. forall qpp. ((p*1 + ...
+q_ord_add_neg	script	q_ord_add_neg	10	closed		forall p. forall m. forall q. forall pp. forall mp. forall qp. forall ppp. forall mpp. forall qpp. ((p*q + ...
+q_ord_mul_inverse	script	q_ord_mul_inverse	22	closed		forall p. forall m. forall q. forall w. ((m + w = p) -> (p*(q*w) = q*(w*w) + m*(q*w)))
+q_ord_le_trans	script	q_ord_le_trans	74	closed		forall p. forall m. forall q. forall pp. forall mp. forall qp. forall ppp. forall mpp. forall qpp. forall k...
+q_ord_nonneg_mul	script	q_ord_nonneg_mul	23	closed		forall p. forall m. forall pp. forall mp. forall w1. forall w2. ((m + w1 = p) -> ((mp + w2 = pp) -> (p*pp +...
+gf7_remainder_unique	script	gf7_remainder_unique	434	closed		two divisions of the same number by seven have the same remainder
+gf7_add_welldefined	script	gf7_add_welldefined	53	closed		a + b has one remainder, so the sum is a value
+gf7_mul_welldefined	script	gf7_mul_welldefined	53	closed		a*b has one remainder, so the product is a value
+gf7_carrier	script	gf7_carrier	42	closed		the carrier is 0 to 6, and 7 is not in it
+gf7_add_zero	script	gf7_add_zero	9	closed		a + 0 = a on the carrier
+gf7_mul_one	script	gf7_mul_one	9	closed		a*1 = a on the carrier
+gf7_add_comm	script	gf7_add_comm	76	closed		a + b and b + a have the same remainder
+gf7_mul_comm	script	gf7_mul_comm	76	closed		a*b and b*a have the same remainder
+gf7_add_assoc	script	gf7_add_assoc	218	closed		(a+b)+c and a+(b+c) have the same remainder
+gf7_mul_assoc	script	gf7_mul_assoc	226	closed		(a*b)*c and a*(b*c) have the same remainder
+gf7_distrib	script	gf7_distrib	262	closed		a*(b+c) and a*b + a*c have the same remainder
+gf7_add_inverse	script	gf7_add_inverse	156	closed		every element has an additive inverse in the carrier
+gf7_mul_inverse	script	gf7_mul_inverse	186	closed		every non-zero element has a multiplicative inverse in the carrier
+divmod_add	script	divmod_add	60	closed		two divisions by one modulus give a division of the sum: the quotients and the remainders add
+divmod_add_at	script	divmod_add_at	74	closed		the same with the remainder handed in, so a chain can keep its remainders literal
+gf7_zero_ne_one	script	gf7_zero_ne_one	3	closed		0 and 1 are different elements of the field
+gf7_fermat_1	script	gf7_fermat_1	5	closed		a^6 = 1 in GF(7) at a = 1, written as a division by seven with remainder one
+gf7_fermat_2	script	gf7_fermat_2	5	closed		a^6 = 1 at a = 2: 64 = 9*7 + 1
+gf7_fermat_3	script	gf7_fermat_3	5	closed		a^6 = 1 at a = 3: 729 = 104*7 + 1
+gf7_fermat_4	script	gf7_fermat_4	5	closed		a^6 = 1 at a = 4: 4096 = 585*7 + 1
+gf7_fermat_5	script	gf7_fermat_5	5	closed		a^6 = 1 at a = 5: 15625 = 2232*7 + 1
+gf7_fermat_6	script	gf7_fermat_6	5	closed		a^6 = 1 at a = 6: 46656 = 6665*7 + 1
+gf7_fermat_sum	script	gf7_fermat_sum	385	closed		the sum of the six sixth powers is a division by seven with remainder six, on the term and not on 67171
+pow_six_multiple_is_one	script	pow_six_multiple_is_one	54	closed		a^6 = 1 gives a^(6*m) = 1, by induction on m
+pow_six_plus_remainder	script	pow_six_plus_remainder	40	closed		a^6 = 1 gives a^(6*m + r) = a^r, the general shape of the six cases
+pow_six_plus_remainder_off_by_one	refused	script 1\ngoal: forall j. forall r. forall a. (a ^ 6 = 1) -> (a ^ (6 * j + r) = a ^ (r + 1))\nsteps:\n  intros\n  cite pow_add\n  have hp : a ^ (6 * j + r) = (a ^ (6 * j)) * (a ^ r)\n    all_elim (6 * j)\n    all_elim r\n    all_elim a\n    assumption\n  cite pow_six_multiple_is_one\n  have hj : a ^ (6 * j) = 1\n    all_elim j\n    all_elim a\n    imp_elim\n  have hm : (a ^ (6 * j)) * (a ^ r) = a ^ r\n    subst a ^ (6 * j) = 1\n    identity\n  trans	7	no two hypotheses chain from the goal's left side to its right		the general shape with the exponent off by one: the same proof has nothing to join at trans
+gf7_fermat_sum_depth	consumer	script 1\ngoal: exists q. exists w. DivMod(1 ^ 6 + 2 ^ 6 + 3 ^ 6 + 4 ^ 6 + 5 ^ 6 + 6 ^ 6, 7, q, 6, w)\nsteps:\n  exists 9595\n  exists 0\n  and_intro\n  identity\n  identity	5	closed		the sum of the six sixth powers, closed: the sum reduces (67171 = 7*9595 + 6) and the two conjuncts of `DivMod` are `identity` each. The row used to record the depth fuel refusing at step 5; that refusal was the ceiling and not the statement, and the same 5 steps now close it. The old script's last two steps - a `have` and a `rewrite` that never got to run - are replaced by the two `identity` steps that finish the conjunction. Recorded as a `consumer` row because that is the kind that carries an inline script which must close; it cites nothing, and a library entry for it would be the owner's call.
+gf2_carrier	script	gf2_carrier	22	closed		the carrier is 0 and 1, and 2 is not in it
+gf2_zero_ne_one	script	gf2_zero_ne_one	3	closed		0 and 1 are different elements of the field
+gf2_remainder_unique	script	gf2_remainder_unique	434	closed		two divisions of the same number by two have the same remainder
+gf2_add_welldefined	script	gf2_add_welldefined	53	closed		a + b has one remainder, so the sum is a value
+gf2_mul_welldefined	script	gf2_mul_welldefined	53	closed		a*b has one remainder, so the product is a value
+gf2_add_zero	script	gf2_add_zero	9	closed		a + 0 = a on the carrier
+gf2_mul_one	script	gf2_mul_one	9	closed		a*1 = a on the carrier
+gf2_add_comm	script	gf2_add_comm	76	closed		a + b and b + a have the same remainder
+gf2_mul_comm	script	gf2_mul_comm	76	closed		a*b and b*a have the same remainder
+gf2_add_assoc	script	gf2_add_assoc	218	closed		(a+b)+c and a+(b+c) have the same remainder
+gf2_mul_assoc	script	gf2_mul_assoc	226	closed		(a*b)*c and a*(b*c) have the same remainder
+gf2_distrib	script	gf2_distrib	262	closed		a*(b+c) and a*b + a*c have the same remainder
+gf2_add_inverse	script	gf2_add_inverse	56	closed		every element has an additive inverse in the carrier
+gf2_mul_inverse	script	gf2_mul_inverse	66	closed		every non-zero element has a multiplicative inverse in the carrier
+gf2_negation	script	gf2_negation	11	closed		x + 1 is the negation: 0 + 1 = 1 and 1 + 1 = 0
+gf2_or_polynomial	script	gf2_or_polynomial	91	closed		x + y + x*y is 0, 1, 1, 1 at the four pairs, which is OR
+pow_ge_one	script	pow_ge_one	109	closed		a power of something at least one is at least one, by induction with carry in the zero branch
+mul_mono	script	mul_mono	48	closed		multiplication monotone in both arguments at once, witness x*c + a*y + x*y
+pow_add	script	pow_add	57	closed		exponents add: b^(x+y) = b^x * b^y, by induction on x
+pow_ge_base	script	pow_ge_base	98	closed		a power of at least one at a positive exponent is at least the base, witness g*b
+gf2_and_or_tables	script	gf2_and_or_tables	127	closed		AND is x*y and OR is x + y + x*y, four rows each
+gf7_carrier_exhausts	script	gf7_carrier_exhausts	127	closed		every element below seven is one of 0 to 6
+gf2_carrier_exhausts	script	gf2_carrier_exhausts	42	closed		every element below two is 0 or 1
+divmod_remainder_unique	script	divmod_remainder_unique	435	closed		two divisions of one number by one modulus have the same remainder, for a variable modulus
+gf2_unary_tables	script	gf2_unary_tables	159	closed		the four unary functions are 0, 1, x and x + 1, written as coefficient pairs
+real_lift_identity	script	real_lift_identity	2	closed		forall a. lift(\x. x, quot(a)) = a
+gf7_power_sum_one	script	gf7_power_sum_one	5	closed		the first powers of the seven elements add to zero in GF(7)
+gf7_power_sum_two	script	gf7_power_sum_two	5	closed		the squares of the seven elements add to zero in GF(7)
+gf7_power_sum_three	script	gf7_power_sum_three	5	closed		the cubes of the seven elements add to zero in GF(7)
+gf7_power_sum_four	script	gf7_power_sum_four	15	closed		the fourth powers of the seven elements add to zero in GF(7)
+gf7_power_sum_five	script	gf7_power_sum_five	20	closed		the fifth powers of the seven elements add to zero in GF(7)
+gf7_power_sum_six	script	gf7_power_sum_six	20	closed		the sixth powers of the seven elements add to six, which is minus one
+det2_pair	script	det2_pair	7	closed		the two-by-two determinant as a signed pair, which exists
+det2_adj	script	det2_adj	11	closed		A*adj(A) = det(A)*I for the two-by-two, off the diagonal by commutativity
+det3_pair	script	det3_pair	12	closed		the three-by-three determinant as a signed pair, six terms
+det3_mul	script	det3_mul	19	closed		det(AB) = det(A)*det(B) for the three-by-three, eighteen variables
+det3_adj	script	det3_adj	26	closed		A*adj(A) = det(A)*I for the three-by-three, nine equations
+adj2_pairs	script	adj2_pairs	15	closed		the two-by-two adjugate exists as four signed pairs
+adj3_pairs	script	adj3_pairs	62	closed		the three-by-three adjugate exists as nine signed pairs, transposed
+det2_invertible	script	det2_invertible	327	closed		a nonzero determinant gives a two-sided inverse, adjugate over determinant
+min_le_left	script	min_le_left	35	closed		min(a,b) <= a, by induction on both arguments
+min_le_right	script	min_le_right	33	closed		min(a,b) <= b, the same induction
+min_is_one	script	min_is_one	43	closed		min(a,b) is a or b, the decision the tropical determinant splits on
+min3_le_first	script	min3_le_first	57	closed		the 3-way minimum at its first argument
+min3_le_mid	script	min3_le_mid	57	closed		the 3-way minimum at its middle argument
+min3_le_right	script	min3_le_right	32	closed		the 3-way minimum at its last argument
+min_add_le	script	min_add_le	90	closed		two minima added are bounded by the sum of their upper bounds, witnesses carried
+tdet2_le_main_diagonal	script	tdet2_le_main_diagonal	5	closed		the tropical 2x2 determinant is at most its main diagonal
+tdet2_at_3_1_1_3	script	tdet2_at_3_1_1_3	3	closed		the tropical 2x2 determinant at [[3,1],[1,3]] is 2
+tdet2_mul_le	script	tdet2_mul_le	497	closed		tdet(AB) <= tdet(A) + tdet(B) for tropical 2x2 matrices
+composite_gt_one	script	composite_gt_one	44	closed		a composite number is above one, as a successor of the sum of one
+composite_not_prime	script	composite_not_prime	218	closed		a composite number is not prime
+composite_has_proper_divisor	script	composite_has_proper_divisor	203	closed		a composite number has a divisor that is neither one nor itself
+proper_divisor_implies_composite	script	proper_divisor_implies_composite	243	closed		a proper divisor together with a factor above one makes the number composite
+composite_iff_proper_divisor_forward	script	composite_iff_proper_divisor_forward	5	closed		composite gives both a factor above one and a proper divisor
+composite_iff_proper_divisor_backward	script	composite_iff_proper_divisor_backward	25	closed		a factor above one and a proper divisor give composite
+not_prime_implies_composite_given_decision	script	not_prime_implies_composite_given_decision	16	closed		with a decision between composite and prime, not prime gives composite
+dvd_dec	script	dvd_dec	175	closed		every divisor either divides the number or its divisibility refutes itself
+no_multiple_below	script	no_multiple_below	221	closed		a positive multiple of a positive number is above it, so a small number is not a multiple
+lt_mul_right	script	lt_mul_right	18	closed		multiplying a bound on the right keeps a strict inequality
+remainder_below	script	remainder_below	27	closed		a remainder under a division is below the divisor
+divides_of_remainder	script	divides_of_remainder	31	closed		a divisor of the number divides the remainder of the division
+divides_of_remainder_p	script	divides_of_remainder_p	97	closed		the same at the other side of the division, with the divisor and the quotient swapped
+divides_of_one_factor	script	divides_of_one_factor	32	closed		a divisor of a product with one factor equal to one divides the other factor
+euclid_product	script	euclid_product	736	closed		a prime dividing a product divides one of the two factors, through the division
+euclid_lemma	script	euclid_lemma	72	closed		the lemma itself: a prime dividing a product divides one of the factors
+am_gm_two	script	am_gm_two	33	closed		AM >= GM for two numbers without a division or a root: 4*a*b <= (a+b)*(a+b), split on le_total and closed by the gap squared
+le_mean_between	script	le_mean_between	18	closed		the mean lies between the ends without a division: a <= b gives 2*a <= a+b and a+b <= 2*b, both at the gap itself
+three_square_remainder_two	script	three_square_remainder_two	131	closed		a multiple of three is never two more than a multiple of three: 3*a = 3*b + 2 has no solution, by trichotomy and one cancellation per branch
+three_square_remainder_one	script	three_square_remainder_one	132	closed		a multiple of three plus one is never two more than a multiple of three: 3*a + 1 = 3*b + 2 has no solution, the same three branches at the residual one against two
+eisenstein_form_avoids_two_mod_three	script	eisenstein_form_avoids_two_mod_three	221	closed		the form x*x + 3*(y*y) never takes a value that is two mod three: euclidean division at three, the residue split into four constructor cases, and each residue a citation
+eisenstein_two_mod_three_unsplit	script	eisenstein_two_mod_three_unsplit	21	closed		a prime that is two mod three is not of the form x*x + 3*y*y, the negative half of the hexagonal splitting law
+eisenstein_plus_form_rotation	script	eisenstein_plus_form_rotation	3	closed		the plus-basis form is fixed by the sixty-degree rotation, with the negative coordinate absorbed: x*x + x*y + y*y = (x+y)*(x+y) - x*y
+eisenstein_plus_form_bridge	script	eisenstein_plus_form_bridge	7	closed		the bridge to x*x + 3*y*y at an even second coordinate, and 4*Q = (2x+y)^2 + 3y^2 at every point, with the parity obligation recorded and not spent
+gcd_step	script	gcd_step	174	closed		the Euclidean step keeps the gcd: a gcd of two numbers is the gcd of the second and the remainder
+dvd_trans	script	dvd_trans	56	closed		divisibility is transitive
+least_step2	script	least_step2	155	closed		the least divisor above two steps down: a divisor of the number below the bound gives a smaller one
+prime_of_least	script	prime_of_least	336	closed		the least divisor above two is prime
+bezout_nat	script	bezout_nat	438	closed		a gcd of two positive numbers is a difference of multiples, the Bezout identity without subtraction
+eisenstein_norm_at_quotient	script	eisenstein_norm_at_quotient	272	closed		the norm of a quotient in the ring, bounded by three times it against the square of the divisor
+eisenstein_norm_multiplicative_at_conjugate	script	eisenstein_norm_multiplicative_at_conjugate	9	closed		the norm is multiplicative at the conjugate, the shape a division needs and the ring multiplication does not give
+eisenstein_norm_at_shift	script	eisenstein_norm_at_shift	73	closed		the norm at a shift, both coordinates and one witness: a common shift per coordinate leaves the norm unchanged
+eisenstein_divmod	script	eisenstein_divmod	426	closed		sharp division by a general element in Z[w] whose norm is S(Dp): alpha = beta*q + r with 3*N(r) <= S(Dp), the covering cited from the natural case and the bound moved from the box side to the divisor
+binder_body_conj_flat	goal	exists x. x = 0 /\ x = 0			binder_body_conj_paren	the `exists` body takes the conjunction: a `/\` after the binder does not end it, so the name stays bound in the second half
+binder_body_conj_paren	goal	exists x. (x = 0 /\ x = 0)			binder_body_conj_flat	the same statement with the parenthesis every library entry writes, and it must read as the same proposition
+binder_body_forall_repro	goal	forall a. (exists x. x = a /\ x = a)			binder_body_forall_repro_paren	the reported minimal repro: the `exists` inside a `forall` body takes the conjunction, and `x` is bound in both halves
+binder_body_forall_repro_paren	goal	forall a. (exists x. (x = a /\ x = a))			binder_body_forall_repro	the same repro with the parenthesis written out, and it must read as the same proposition
+binder_body_arrow_flat	goal	exists x. x = 0 -> x = 0			binder_body_arrow_paren	`->` does not end the body either: the arrow is inside the binder, the way it is inside a `forall`
+binder_body_arrow_paren	goal	exists x. (x = 0 -> x = 0)			binder_body_arrow_flat	the arrow case with the parenthesis written out, and it must read as the same proposition
+no_small_divisor	script	no_small_divisor	127	closed		nothing is at once at least two and at most one: the case that closes the least-divisor search at zero
+eisenstein_norm_descent	script	eisenstein_norm_descent	25	closed		the remainder's norm is strictly below the divisor's, from the bound eisenstein_divmod states, with the case split on the remainder's norm
+eisenstein_norm_one_is_unit	script	eisenstein_norm_one_is_unit	18	closed		an element of norm one is invertible and the inverse is its conjugate, written as the two coordinates of the product in signed pairs so that all four witnesses are natural
+eisenstein_divisor_of_parts	script	eisenstein_divisor_of_parts	41	closed		a divisor of the two parts of alpha = beta*q + r divides alpha, with the cofactor u*q + v written down
+eisenstein_divisor_of_parts_divides_remainder	script	eisenstein_divisor_of_parts_divides_remainder	44	closed		a divisor of the dividend and the divisor divides the remainder, written additively as d*w + beta*q = alpha
+search	script	search	514	closed		the least divisor above two, or none: every n at least two has a divisor in [2,j] that is minimal, or has no divisor in [2,j] at all
+case_split_consumer	consumer	script 1\ngoal: forall n. n = 0 \/ exists j. n = S(j)\nsteps:\n  intros\n  cite case_split\n  all_elim n\n  or_elim\n  left\n  assumption\n  right\n  assumption\n	16	closed		a consumer for `case_split`: cite it, specialise its 1 binder(s), then `or_elim` - the top is a disjunction, so `imp_elim` refuses on it and the split is the step that uses the entry
+even_or_odd_consumer	consumer	script 1\ngoal: forall n. ((exists k. n = k + k) \/ (exists k. n = S(k + k)))\nsteps:\n  intros\n  cite even_or_odd\n  all_elim n\n  or_elim\n  left\n  assumption\n  right\n  assumption\n	16	closed		a consumer for `even_or_odd`: cite it, specialise its 1 binder(s), then `or_elim` - the top is a disjunction, so `imp_elim` refuses on it and the split is the step that uses the entry
+le_total_consumer	consumer	script 1\ngoal: forall a. forall b. (exists k. a + k = b) \/ (exists k. b + k = a)\nsteps:\n  intros\n  cite le_total\n  all_elim a\n  all_elim b\n  or_elim\n  left\n  assumption\n  right\n  assumption\n	21	closed		a consumer for `le_total`: cite it, specialise its 2 binder(s), then `or_elim` - the top is a disjunction, so `imp_elim` refuses on it and the split is the step that uses the entry
+nat_trichotomy_consumer	consumer	script 1\ngoal: forall a. forall b. (a = b) \/ ((exists k. S(a) + k = b) \/ (exists k. S(b) + k = a))\nsteps:\n  intros\n  cite nat_trichotomy\n  all_elim a\n  all_elim b\n  or_elim\n  left\n  assumption\n  right\n  assumption\n	21	closed		a consumer for `nat_trichotomy`: cite it, specialise its 2 binder(s), then `or_elim` - the top is a disjunction, so `imp_elim` refuses on it and the split is the step that uses the entry
+min_is_one_consumer	consumer	script 1\ngoal: forall a. forall b. (min(a, b) = a) \/ (min(a, b) = b)\nsteps:\n  intros\n  cite min_is_one\n  all_elim a\n  all_elim b\n  or_elim\n  left\n  assumption\n  right\n  assumption\n	21	closed		a consumer for `min_is_one`: cite it, specialise its 2 binder(s), then `or_elim` - the top is a disjunction, so `imp_elim` refuses on it and the split is the step that uses the entry
+dvd_dec_consumer	consumer	script 1\ngoal: forall d. forall n. (Dvd(d,n) \/ ((Dvd(d,n)) -> False))\nsteps:\n  intros\n  cite dvd_dec\n  all_elim d\n  all_elim n\n  or_elim\n  left\n  assumption\n  right\n  assumption\n	21	closed		a consumer for `dvd_dec`: cite it, specialise its 2 binder(s), then `or_elim` - the top is a disjunction, so `imp_elim` refuses on it and the split is the step that uses the entry
+eisenstein_preimage_obtain_capture	refused	script 1\ngoal: forall a. forall b. forall c. forall d. forall Dp. exists xp. exists xm. exists yp. exists ym. exists q. exists u. exists q2. exists v. ((xp + b*d = a*c + xm) /\ ((yp + b*d = a*d + b*c + ym) /\ (((Le(S(u), S(Dp))) /\ ((xp = xm + q*S(Dp) + u) \/ (xm + u = xp + q*S(Dp)))) /\ ((Le(S(v), S(Dp))) /\ ((yp = ym + q2*S(Dp) + v) \/ (ym + v = yp + q2*S(Dp)))))))\nsteps:\n  cite eisenstein_preimage\n  all_elim a\n  all_elim b\n  all_elim c\n  all_elim d\n  all_elim Dp\n  obtain q\n	7	subst: the term would be captured by a binder, and this refuses rather than renames		a consumer reaching for `obtain` on the entry's existential: the refusal is `obtain`'s capture guard (`subst` refuses rather than renames) and not a broken entry - the entry closes on its own and is citable, and the shape it cannot be opened with is this one
+add_zero_consumer_assumption	consumer	script 1\ngoal: forall a. a + 0 = a\nsteps:\n  cite add_zero\n  assumption	4	closed		a consumer for `add_zero` in the shortest shape there is: the cited statement is the goal, so `assumption` is the whole use
+add_congruence_consumer_elim	consumer	script 1\ngoal: forall a. forall b. forall c. forall d. (a = b) -> (c = d) -> a + c = b + d\nsteps:\n  intros\n  cite add_congruence\n  all_elim a\n  all_elim b\n  all_elim c\n  all_elim d\n  elim	30	closed		a consumer for `add_congruence` in the arrow shape: cite it, specialise its four binders, then `elim` - one `imp_elim` leaves the second arrow as the goal and refuses, and `elim` is the word that spends the pair
+dvd_sq_prime	script	dvd_sq_prime	289	closed		a divisor of p*p is one, p or p*p when p is prime, by euclid_lemma and two cancellations; the names dd, qq, e and f are the capture rule's price
+prime_dvd_one	script	prime_dvd_one	67	closed		no prime divides one: p | 1 gives p + w = 1 and PrimeNat gives p = 2 + k, and the rewrite has to be given the orientation it spends
+prime_divisor	script	prime_divisor	135	closed		every n at least two has a prime divisor: the least divisor the search hands back is prime, and the no-divisor branch contradicts n dividing itself
+pow_dvd_mono	script	pow_dvd_mono	96	closed		a smaller power divides a larger one: if s + k = t then a^k is the cofactor, which is pow_add read backwards
+int_difference_composes	script	int_difference_composes	5	closed		two differences compose: (a-b) + (c-d) = (a+c) - (b+d)
+int_difference_square	script	int_difference_square	3	closed		the difference of two squares, over the signed reading
+int_neg_add	script	int_neg_add	3	closed		the sign distributes through a sum
+int_neg_mul	script	int_neg_mul	3	closed		a sign passes through a product
+int_sub_self	script	int_sub_self	2	closed		a number less itself is zero, over the signed reading
+int_difference_nests	script	int_difference_nests	5	closed		a difference of differences is a difference
+le_witness_binder_k_closes	consumer	script 1\ngoal: forall k. k <= k (witness w)\nsteps:\n  intros\n  exists 0\n  identity	3	closed		`<=` binds the witness's own name, so `forall k. k <= k (witness w)` is `forall k. exists w. k + w = k` and closes - the true statement kept as the control that the fix did not start refusing true sentences
+le_binder_k_zero_refused	refused	script 1\ngoal: forall k. k <= 0 (witness w)\nsteps:\n  intros\n  exists 0\n  identity	3	identity: the two sides are not one polynomial		the statement the old reading accepted as true: `forall k. k <= 0` is false in Nat, and with the witness naming the binder it says so - `k + w = 0` has no witness at `k = 1`, so the goal closes on nothing
+le_app_binder_capture_refused	refused	script 1\ngoal: forall k. Le(k, 0)\nsteps:\n  intros		capture		the same collision by the other road: `Le(...)` is an application of a definition whose body binds `k`, so expanding it under `forall k.` would capture the statement's `k`, and the elaboration refuses before the first step - which is why this row carries no step number
+determination	script	determination	302	closed		the exponent of a prime in n is one: the largest k with p^k dividing n is unique, which is what uniqueness of factorisation says on a surface with no lists; existence of the factorisation itself is not writable here
+p1_relation_symmetry	script	p1_relation_symmetry	22	closed		the projective relation `(a:b) ~ (c:d)` is `a*d = b*c`, and the same statement with the points exchanged is the same product pair: one named rewrite and the commutation
+p1_relation_scaling	script	p1_relation_scaling	4	closed		`(k*a : k*b)` is `(a:b)`: the relation at the scaled pair is one polynomial with no premise, which is what makes a point a ratio and not a pair
+p1_relation_transitivity	script	p1_relation_transitivity	100	closed		the relation is transitive where the shared denominator is not zero: five links build `d*(a*f) = d*(b*e)` out of the two premises, four `trans` steps join them, and `eq_of_mul_eq_mul_left` cancels `d`. The non-zero is the hypothesis `d = S(k)`; at `d = 0` the statement is false
+p1_mul_well_defined	script	p1_mul_well_defined	55	closed		the product of two points does not depend on the representatives: three links, the middle one spending both premises, and no cancellation anywhere, so no non-zero hypothesis
+p1_add_well_defined	script	p1_add_well_defined	55	closed		the sum `(a*d + c*b : b*d)` does not depend on the representatives either; at `b = d = 0` its coordinates are `(0:0)`, which is not a point, which is why the group law on the line is the product and not the sum
+p1_infinity_is_identity	script	p1_infinity_is_identity	3	closed		`(1:0)` is the identity of the product: `(a*1)*0 = 1*(b*0)` is zero on both sides
+p1_inverse_pair	script	p1_inverse_pair	3	closed		`(a:b)` times `(b:a)` is `(a*b : b*a)`, which is the identity `(1:1)` because `(a*b)*1 = 1*(b*a)`
+p1_chart_injective	script	p1_chart_injective	11	closed		`x |-> (x:1)` is injective: `a*1 = c*1` is reduced by `norm` to `a = c` and the hypothesis is what is left
+p1_infinity_is_not_origin	script	p1_infinity_is_not_origin	3	closed		`(1:0)` and `(0:1)` are related only if `1*1 = 0*0`, which is `1 = 0`, and `no_confusion` refuses it
+p1_signed_relation_symmetry	script	p1_signed_relation_symmetry	26	closed		the relation with signs, expanded because the grammar allows a `-` only as a whole side of an equation: `a1*d1 + a2*d2 + c1*b2 + c2*b1 = a1*d2 + a2*d1 + c1*b1 + c2*b2`, symmetric. One line in the pair form, 26 steps expanded
+p1_origin_shared	script	p1_origin_shared	3	closed		every `(0:b)` is the same point: `0*a = 0*b`
+p1_infinity_shared	script	p1_infinity_shared	2	closed		every `(a:0)` is the same point: `a*0 = 1*0`
+eis_prime_euclid	script	eis_prime_euclid	12	closed		primality in Z[w] gives Euclid: a prime that divides a product divides one factor, read off the definition where the definition carries the three conditions together
+eis_prime_not_unit	script	eis_prime_not_unit	8	closed		primality in Z[w] is not a unit: the norm of a prime is not one, read off the definition
+eis_prime_nonzero	script	eis_prime_nonzero	12	closed		primality in Z[w] is not zero: a prime is not the pair (0,0), read off the definition
+eisenstein_prime_dvd_remainder_norm	script	eisenstein_prime_dvd_remainder_norm	537	closed		the congruence the split needs: p divides the divisor norm and N(rho) + p*(2*X - Y) = p*p + N(q)*N(beta) give p divides N(rho)
+int_double_difference	script	int_double_difference	3	closed		twice a difference is the difference of twice each: 2*(a-b) = 2*a - 2*b, the distributive law over the signed reading
+int_three_minus_five	script	int_three_minus_five	1	closed		the concrete case 3 - 5 = -2, which pins the reading at the numerals: truncated subtraction would make it 0 = -2
+triangle_seed_law_k	refused	script 1\ngoal: forall p. forall q. PrimeNat(p) -> (p = 3*q + 1) -> exists m. exists k. (m*m + m + 1 = p*k)\nsteps:\n  intros\n  exists p\n  exists (p+1)\n  identity	4	identity: the two sides are not one polynomial. Left: 1 + 1*(var p) + 1*(var p)*(var p). Right: 1*(var p) + 1*(var p)*(var p)		law K, refused: for a prime `p = 3*q + 1` the surface cannot produce an `m` with `p | m*m + m + 1`. THE WITNESS HAS TO BE A TERM AND EVERY TERM HERE IS A POLYNOMIAL in `p` and `q`: no polynomial `m(p)` makes `p` divide `m*m + m + 1` for infinitely many `p` - substituting `q = (p-1)/3` gives a polynomial `g` in `p`, and `p | g(p)` for infinitely many `p` forces `g = 0`, which would need a rational root of `X*X + X + 1`, and there is none. The nearest candidate is off by exactly one: `m = p`, `k = p + 1` gives `1 + p + p*p` against `p + p*p`. WHAT THIS DOES NOT SAY: it does not say the statement is false - it is true for every prime `p = 3*q + 1` - it says the surface cannot reach it, because the surface has no product, no factorial, no binomial coefficient, no division as a term and no bounded quantification, and every witness it can write is a term in the inputs.
+triangle_max_at_vertex	script	triangle_max_at_vertex	20	closed		the norm on a triangle at a vertex, with the gap as a term and the vertex choice in the hypotheses: `Q(P) + (D + W*(p*jA + r*jC)) = W*W*Q(B)`. The gap is built from the two comparison equations and the two `ZeroOrSucc` hypotheses say it is a natural, so the statement is not the vacuous `<=` - the existential spelling closes with a negative witness (`Le(1,0)` in two steps) and this one cannot
+zero_or_succ	script	zero_or_succ	10	closed		every natural is zero or a successor: `refl` at zero and `n` as its own witness at `S n`, the split `case_split` builds by hand
+divmod_unique_remainder	script	divmod_unique_remainder	63	closed		the remainder is unique once the quotient is: `divmod_unique_quotient` for `q1 = q2`, then `cancel_common_sum` takes `q*k` off the two equations - no trichotomy
+seq_point_refl	script	seq_point_refl	3	closed		a sequence applied at a point is a term equal to itself; the first entry whose goal applies a bound variable
+seq_point_add_zero	script	seq_point_add_zero	3	closed		the application is a term in a polynomial position: `s(n) + 0 = s(n)` by `identity`
+seq_point_symm	script	seq_point_symm	10	closed		equality at a point is symmetric, so an application is a term a rule can rewrite at
+eisenstein_gaussian_prime_remainder_law	script	eisenstein_gaussian_prime_remainder_law	1622	closed		the prime residue law for Z[i] and Z[w]: the two trichotomies with the count of three derived, and the two inert exclusions
+all_elim_with_a_plain_head	consumer	script 1\ngoal: forall a. (forall j. a + j = a + j) -> a + 0 = a + 0\nsteps:\n  intros\n  all_elim (forall j. a + j = a + j) 0\n  assumption	7	closed		the control for the row below: a step that names a universal whose terms are declared names, so the statement a step writes and the statement the goal holds are the same value. Seven steps, and it was seven before the reader learned about binders.
+all_elim_with_a_variable_head	consumer	script 1\ngoal: forall f. (forall j. f(j) = f(j)) -> f(0) = f(0)\nsteps:\n  intros\n  all_elim (forall j. f(j) = f(j)) 0\n  assumption	7	closed		THE SAME STEP AT THE SAME COST, and that is what the fix is measured by: `f(j)` has an undeclared name in head position, so the statement a step writes was `Name("f")` while the goal held `Var("f")` and the comparison refused with the universal in plain sight. It refused before and closes in seven steps now - the same seven as the control, which is what says the difference was the spelling and not the step.
+prodf_pointwise_at_zero	consumer	script 1\ngoal: forall f. forall g. prodf(f, 0) = prodf(g, 0)\nsteps:\n  intros\n  identity	3	closed		the base of the pointwise law for `prodf`: at zero the product is empty on both sides, so two functions with nothing to say about each other agree there. Two steps and a binder, measured.
+below_shifts_to_successor	consumer	script 1\ngoal: forall n. forall j. Below(j, n) -> Below(j, S(n))\nsteps:\n  intros\n  obtain kk\n  exists S(kk)\n  identity	15	closed		a bound at `n` is a bound at `S(n)`, with the witness one successor on: the step the induction of the pointwise law needs, and the first place a `Below` hypothesis is opened - `obtain` and not `elim`, measured.
+below_self_successor	consumer	script 1\ngoal: forall n. Below(n, S(n))\nsteps:\n  intros\n  exists 0\n  identity	3	closed		every `n` is below its own successor, by the witness zero: the second half of the pointwise law's step, where the hypothesis has to be used at the index the product is about to add.
+subst_with_a_variable_head	consumer	script 1\ngoal: forall n. forall f. prodf(f, S(n)) = prodf(f, n) * f(n) -> prodf(f, S(n)) = prodf(f, n) * f(n)\nsteps:\n  intros\n  subst prodf(f, S(n)) = prodf(f, n) * f(n)\n  identity	8	closed		the smallest shape of the step that was blocked: `subst` naming an equation whose terms are applications of a bound name. Eight kernel steps, and it closed at nothing before the reader was given the scope - the hypothesis was in the frame, printed exactly, and unreachable.
+prod_of_clauses	script	prod_of_clauses	6	closed		the product and the factorial: their clauses, the cut, and the two facts
+prod_of_add	script	prod_of_add	21	closed		the product and the factorial: their clauses, the cut, and the two facts
+fact_of_zero_and_succ	script	fact_of_zero_and_succ	22	closed		the product and the factorial: their clauses, the cut, and the two facts
+sum_of_shift	script	sum_of_shift	21	closed		the general sum splits at a cut, per summand, with the lambda shifted
+sum_of_constant	script	sum_of_constant	15	closed		n copies of a constant sum to c*n, by induction on the length
+prodf_permuted_three	script	prodf_permuted_three	2	closed		a product of three symbolic factors is unchanged under a reindexing: the finite case and not the general law, which has no statement here
+prodf_permuted_four	script	prodf_permuted_four	2	closed		the same at four factors, and the count does not move with the number of factors
+prodf_permuted_five	script	prodf_permuted_five	2	closed		the same at five factors; the polynomial grows, not the rule count
+prodf_permuted_six	script	prodf_permuted_six	2	closed		the last finite case that closes: seven symbolic factors do not close at all, measured
+wilson_at_seven	script	wilson_at_seven	1	closed		6! + 1 = 7*103: the statement and not the theorem, because the reindexing has no statement
+wilson_at_eleven	script	wilson_at_eleven	1	closed		10! + 1 = 11*329891, one step: the count does not move with the prime
+wilson_at_thirteen	script	wilson_at_thirteen	1	closed		12! + 1 = 13*36846277, one step
+dimension_law_bound	script	dimension_law_bound	4	closed		the gap between 3*c*(a+c-b) and 4*a*c - b^2 is all positive coefficients once the reduced form is carried as b+n and a+m: the bound on the dimension-law constant, in the only shape that is true
+prodf_pointwise	script	prodf_pointwise	86	closed		THE LAW ITSELF, as the library states it: two functions agreeing below `n` have the same product to `n`, and the proof names `f` on a step. If the reader loses the scope again this row goes red at the first `subst`.
+sum_pointwise	script	sum_pointwise	86	closed		the same law for `sum`, at the same 86 kernel steps: the cost is the induction, not the operation
+sum_of_shift_for_a_function	script	sum_of_shift_for_a_function	21	closed		the shift law for `sum` over an arbitrary summand, at the same 21 kernel steps as the per-summand `sum_of_shift`: the general law is free, and the per-summand entry is its special case
+prod_multiplies_the_binder	refused	script 1\ngoal: prod(\x. x + 1, 3) = 6\nsteps:\n  identity	1	identity: the two sides are not one polynomial		The other half of the trap: `prod(a, n)` multiplies a START and increments it, so a binder handed to it is a value and not a function - the left side prints as 2*L + 3*L*L + L*L*L. This is why `prodf` exists: a product over a permutation of its indices is not a range product, and without `prodf` the reindexing has no spelling at all.
+gram_det_equals_wedge_norm	script	gram_det_equals_wedge_norm	5	closed		the Clifford product read as arithmetic: the product of two norms is the dot squared plus the determinant squared, five steps. The bridge from gaussian_norm_multiplicative to lagrange_doubled_area
+gram_det_equals_wedge_norm_three_d	script	gram_det_equals_wedge_norm_three_d	10	closed		the dimension law at n = 3: the Gram determinant of three vectors is the square of their 3x3 determinant, ten kernel steps and nine auxiliary variables. Six terms a side before squaring, twenty-four monomials after. The row is the unsigned case in single naturals; `exterior_3gen_top_class_is_the_determinant` carries the same identity in the pair encoding at nineteen steps, and the difference is the signs and not the content.
+eisenstein_split_unit_103	script	eisenstein_split_unit_103	7	closed		the cube roots of unity modulo 103 as numerals: 46 and 56, seven kernel steps, the same shape as the smaller primes
+eisenstein_split_unit_109	script	eisenstein_split_unit_109	7	closed		the same at 109: 45 and 63. The table grows and never closes - the general direction needs quadratic reciprocity and a cyclic F_p*, neither of which is in this surface
+lagrange_doubled_area	script	lagrange_doubled_area	5	closed		the dimension law as a consequence: 4ac - b^2 is four times the squared determinant, one polynomial identity in four coordinates, five kernel steps
+covering_bcc_voronoi_vertex_is_five	script	covering_bcc_voronoi_vertex_is_five	7	closed		the BCC Voronoi vertex as four numerals: `lambda1^2 = 12` at `(2,2,-2)`, and the point `(2,1,0)` at squared distance 5 from each of `(0,0,0)`, `(4,0,0)` and `(2,2,2)`. The equidistance is the check - a Voronoi vertex is where the nearest points tie - which is why this is four numbers and not a picture. The row does NOT claim `rho^2 = 5`: a vertex at 5 says `rho^2 >= 5`, and the covering radius being exactly that is the whole cell's job. `det G = 1024` for the same basis is not here: `2048 - 1024 = 1024` refuses at the 512 depth fuel, measured.
+dimension_law_rho2_notation	script	dimension_law_rho2_notation	6	closed		the IsRho2 definition read back as the equation it names: intros then assumption, because the name expands to the goal - a proof about the notation, not about the covering radius
+dimension_law_rho2_at_hex	script	dimension_law_rho2_at_hex	1	closed		the hexagonal form [3,3,3] in the IsRho2 spelling: 1*(36-9) = 3*3*3, the readable version of the pair (3,1)
+dimension_law_rho2_at_square	script	dimension_law_rho2_at_square	1	closed		the square form [2,0,2] in the IsRho2 spelling: 1*(16-0) = 2*2*2, the readable version of the pair (2,1)
+dimension_law_circumcenter_identity	script	dimension_law_circumcenter_identity	4	closed		the circumcentre identity: c*(2a-b)^2 + b*(2a-b)*(2c-b) + a*(2c-b)^2 = (a+c-b)*(4ac-b^2) - degree three, one polynomial, the step behind rho^2 that has no root and no division
+dimension_law_equal_length_denominator_factors	script	dimension_law_equal_length_denominator_factors	3	closed		the law's denominator at a = c factored: (2a+b)*(2a-b) = 4*a*a - b*b - the factorisation only; the cancellation of (2a-b) is not in it
+dimension_law_plus_times	script	dimension_law_plus_times	39	closed		the dimension law with addition and multiplication only: k*c*w + b*b = 4*a*c from the doubled-area and reciprocal hypotheses - two rewrites and an identity, 39 steps, no Sub anywhere
+dimension_law_equal_length_rho2	script	dimension_law_equal_length_rho2	13	closed		IsRho2 at a = c in the definition's own spelling: r*(4*a*a - b*b) = a*a*(2a-b); a*a = rho^2*(2a+b) is the same equation with (2a-b) cancelled and is not claimed
+dimension_law_equal_length_cancel_premise	script	dimension_law_equal_length_cancel_premise	38	closed		the premise eq_of_mul_eq_mul_left needs at a = c: (2a-b)*(r*(2a+b)) = (2a-b)*a*a from IsRho2, produced by one reassociating rewrite and one rewrite with the hypothesis; the cancellation itself is the next entry
+dimension_law_equality_is_only_on_the_diagonal	script	dimension_law_equality_is_only_on_the_diagonal	141	closed		the equality set's hard half: a zero gap forces `n = 0` and `m = 0`, so `k = 3` exactly on the diagonal `a = b = c`. 141 steps - four peels with `sum_zero_left`/`sum_zero_right`, two coefficient expansions, two `square_zero`s. The attained half is `dimension_law_equality_is_attained_on_the_diagonal` at 38 steps, and the two rows together are the equality set.
+dimension_law_rho2_notation	script	dimension_law_rho2_notation	6	closed		the IsRho2 definition read back as the equation it names: intros then assumption, because the name expands to the goal - a proof about the notation, not about the covering radius
+dimension_law_rho2_at_hex	script	dimension_law_rho2_at_hex	1	closed		the hexagonal form [3,3,3] in the IsRho2 spelling: 1*(36-9) = 3*3*3, the readable version of the pair (3,1)
+dimension_law_rho2_at_square	script	dimension_law_rho2_at_square	1	closed		the square form [2,0,2] in the IsRho2 spelling: 1*(16-0) = 2*2*2, the readable version of the pair (2,1)
+dimension_law_circumcenter_identity	script	dimension_law_circumcenter_identity	4	closed		the circumcentre identity: c*(2a-b)^2 + b*(2a-b)*(2c-b) + a*(2c-b)^2 = (a+c-b)*(4ac-b^2) - degree three, one polynomial, the step behind rho^2 that has no root and no division
+dimension_law_two_d_value	consumer	script 1\ngoal: 3*(1*1*(1+1-1)) = 4*1*1 - 1*1\nsteps:\n  identity	1	closed		the 2D value of the dimension-law constant, re-derived from the form and not restated: at `[a,b,c] = [1,1,1]` the discriminant is `4*1*1 - 1*1 = 3` and the numerator `a*c*(a+c-b)` is `1`, so `3*num = D` says `rho*rho = 1/3`, and `k = lambda1^2/rho^2 = 1/(1/3) = 3`. The row fails if the form, the formula or the value moves - change any of the three and the equation stops being one polynomial.
+dimension_law_family_gap	consumer	script 1\ngoal: forall b. 4*(b+1)*(b+1) - b*b + (b + 2) = 3*(b+1)*(b+2)\nsteps:\n  intros\n  identity	2	closed		the family `[a, a-1, a]` in the gap form `dimension_law_bound` states: `a = b+n` and `c = a+m` at `n = 1, m = 0`, where the gap `b*n + 2*b*m + 2*n*n + 5*n*m + 3*m*m` is `b + 2`. So `4*a*c - b*b` exceeds `3*c*(a+c-b)` by exactly `b+2`, for every `b` - the row is the family and not a member, because `b` is free.
+dimension_law_family_factor	consumer	script 1\ngoal: forall b. (3*(b+1) - 1)*(b+2) = 4*(b+1)*(b+1) - b*b\nsteps:\n  intros\n  identity	2	closed		the same family factored: with `a = b+1`, `4*a*a - b*b = (3a-1)(a+1)`, so `k = (3a-1)/a = 3 - 1/a` exactly - the sequence that approaches 3 from below and never reaches it. The diagonal family `[a,a,a]` is `n = m = 0` in the same spelling, where the gap is zero and `k` is 3.
+dimension_law_family_member_two	consumer	script 1\ngoal: 2*(4*2*2 - 1*1) = 5*(2*(2+2-1))\nsteps:\n  identity	1	closed		the family's first member as numerals: at `[2,1,2]`, `D = 15` and `c*(a+c-b) = 6`, so `k = 15/6 = 5/2 = 3 - 1/2`. Written cross-multiplied as `2*D = 5*den`, so no division appears in the statement.
+dimension_law_family_off_by_one_refused	refused	script 1\ngoal: forall b. 4*(b+1)*(b+1) - b*b + (b + 2) = 3*(b+1)*(b+2) + 1\nsteps:\n  intros\n  identity	2	the two sides are not one polynomial		the control for the four rows above: the family's gap with one added to the right side. It must refuse, and it refuses at step 2 with `6 + 9*(var b) + 3*(var b)*(var b)` against `7 + 9*(var b) + 3*(var b)*(var b)`. Without this row the other four could be tautologies that close whatever is written beside them.
+bcc_gram_det_is_sixteen	consumer	script 1\ngoal: 4*(4*3 - 2*2) - 0*(0*3 - 2*2) + 2*(0*2 - 4*2) = 16\nsteps:\n  identity	1	closed		the BCC lattice scaled by two, basis `(2,0,0)`, `(0,2,0)`, `(1,1,1)`: its Gram matrix is `[[4,0,2],[0,4,2],[2,2,3]]` and the determinant is the six-term expansion of a 3x3, written out here with the entries in place - `4*(4*3 - 2*2) - 0*(0*3 - 2*2) + 2*(0*2 - 4*2)` - and it is 16. One step, and the row fails if any one of the nine entries moves, which is the whole of what a determinant is in this language: `det3_pair` and `det3_adj` are the entries that carry it, and `n! = 6` is why the expansion has six terms.
+bcc_lambda_one_squared	consumer	script 1\ngoal: 1*1 + 1*1 + 1*1 = 3\nsteps:\n  identity	1	closed		the same lattice's shortest vector: `(-1,-1,1)` is a lattice vector and its squared norm is `1+1+1 = 3`, which is `lambda1^2`. It is also the third diagonal entry of the Gram matrix - `u3.u3` with `u3 = (1,1,1)` - so the two facts are one number and this row is where they meet.
+bcc_gram_det_off_by_one_refused	refused	script 1\ngoal: 4*(4*3 - 2*2) - 0*(0*3 - 2*2) + 2*(0*2 - 4*2) = 17\nsteps:\n  identity	1	the two sides are not one polynomial		the control for the two rows above: the same determinant with 17 on the right. It must refuse, and it does - so `= 16` is a measurement of this matrix and not a shape that closes whatever number is written.
+dimension_law_k_bound_four	script	dimension_law_k_bound_four	5	closed		the general bound k <= 4 in the 2-D reduction's shadow: the gap 4*c*(a+c-b) - (4*a*c-b*b) is the single square (2*c-b)^2, so the witness is (b+2*n+2*m)^2 and identity closes it - no split, no citation
+dimension_law_k_bound_three	script	dimension_law_k_bound_three	5	closed		the sharp 2-D bound as a Le with the same gap dimension_law_bound writes out, so a proof can close a goal against it without restating the polynomial
+dimension_law_k_equilateral	script	dimension_law_k_equilateral	2	closed		the equality case at a = b = c: 4*a*a - a*a = 3*a*a, the n = m = 0 corner of the bound with the substitution left off
+dimension_law_cubic_bound	script	dimension_law_cubic_bound	3	closed		the cubic form: with a = b+d, a*a + 6*a*b - 3*b*b + (12*b*d + 24*(d*d)) is (2*b+5*d)^2, one polynomial after the substitution
+dimension_law_chord_under_two	script	dimension_law_chord_under_two	6	closed		the chord formula with a non-negative cosine: s*s + 2*(r*r)*c = 2*(r*r) gives s*s <= 2*(r*r) with the witness 2*(r*r)*c - the n >= 4 half of the Delaunay-circle argument, with the cosine as an input
+dimension_law_rectangle_under_two	script	dimension_law_rectangle_under_two	11	closed		the rectangle is under 2: w <= h gives 4*(w*w) <= 2*(w*w + h*h), the gap 2*(h*h) - 2*(w*w) after h = w+n
+dimension_law_hex_k_three	script	dimension_law_hex_k_three	1	closed		the hexagonal lattice at k = 3 as the whole pair lambda_1^2 = 3, rho^2 = 1: 3 = 3*1, the ratio itself not being a term
+dimension_law_square_k_two	script	dimension_law_square_k_two	1	closed		the square lattice at k = 2 as the pair 2 and 1: 2 = 2*1
+dimension_law_bcc_k_twelve_fifths	script	dimension_law_bcc_k_twelve_fifths	1	closed		BCC at k = 12/5 cross-multiplied on the lattice scaled by 4: lambda_1^2 = 12 at (2,2,-2), rho^2 = 5 at (2,1,0), so 5*12 = 12*5
+dimension_law_tetra_k_eight_thirds	script	dimension_law_tetra_k_eight_thirds	1	closed		the regular tetrahedron at 8/3 - the circle bound's value in dimension 3, which no lattice reaches - cross-multiplied at edge squared 8 and R^2 = 3
+dimension_law_x2x1_at_four	script	dimension_law_x2x1_at_four	1	closed		x*x + x + 1 at 4 is 21 = 3*7, a numeral entry of the same shape as the cube-root rows
+dimension_law_x2x1_at_seven	script	dimension_law_x2x1_at_seven	1	closed		x*x + x + 1 at 7 is 57 = 3*19
+dimension_law_x2x1_at_nine	script	dimension_law_x2x1_at_nine	1	closed		x*x + x + 1 at 9 is 91 = 7*13, the first of the four not divisible by 3
+dimension_law_x2x1_at_eleven	script	dimension_law_x2x1_at_eleven	1	closed		x*x + x + 1 at 11 is 133 = 7*19
+dimension_law_doubled_gram	script	dimension_law_doubled_gram	6	closed		the discriminant is the doubled Gram's determinant: det[[2a,b],[b,2c]] = 4ac - b*b, as the Det2 pair (4*a*c, b*b) - so the law's right-hand side has no geometry in it
+dimension_law_gram_det_three	script	dimension_law_gram_det_three	9	closed		Leibniz on the symmetric 3x3 Gram: the six terms collapse to abc + 2def - a*f^2 - c*d^2 - b*e^2, written as the pair (a*b*c + d*f*e + e*d*f, e*b*e + d*d*c + a*f*f)
+dimension_law_k_bound_three_cited	consumer	script 1\ngoal: forall b. forall n. forall m. 4*(b+n)*(b+n+m) - b*b <= 3*(b+n+m)*(b+2*n+m) (witness (b*n + 2*b*m + 2*(n*n) + 5*n*m + 3*(m*m)))\nsteps:\n  intros\n  cite dimension_law_k_bound_three\n  all_elim b\n  all_elim n\n  all_elim m\n  assumption	19	closed		the sharp 3 cited the way a proof reaches for it: cite, the three binders, assumption - the entry is a forall, so a citation is the instantiation and nothing else
+dimension_law_rectangle_under_two_cited	consumer	script 1\ngoal: forall w. forall h. (w <= h (witness n)) -> (4*(w*w) <= 2*(w*w + h*h) (witness (4*w*n + 2*(n*n))))\nsteps:\n  intros\n  cite dimension_law_rectangle_under_two\n  all_elim w\n  all_elim h\n  imp_elim	17	closed		the rectangle bound cited the way a proof reaches for it: cite, the two binders, imp_elim on the ordering hypothesis - the arrow's premise is the cell's own w <= h
+dimension_law_four_ac_is_d_plus_b_squared	script	dimension_law_four_ac_is_d_plus_b_squared	4	closed	c	removed from the discriminant's own equation: 4*a*c = (4*a*c - b*b) + b*b, which is 4ac = |D| + b^2 with the absolute value written as the difference
+dimension_law_denominator_is_square_plus_d	script	dimension_law_denominator_is_square_plus_d	4	closed		the law's denominator as a square plus the discriminant: 4*a*(a+c-b) = (2*a-b)^2 + (4*a*c-b*b), the difference inside a term and no case split on the sign of b
+dimension_law_law_without_rho	script	dimension_law_law_without_rho	4	closed		the law as one polynomial identity with rho^2*|D| written as a*c*(a+c-b): (|D|+b^2)*((2a-b)^2+|D|) = 16*a*(a*c*(a+c-b)) - and NOT the law with rho^2 in it, which is false for an arbitrary natural there
+dimension_law_cubic_bound_le	script	dimension_law_cubic_bound_le	4	closed		the cubic bound as the inequality the paper proof concludes: Delta <= (5a-3b)^2 at a = b+d with the witness 12*b*d + 24*(d*d) - the gap the identity entry computes
+covering_bcc_k_is_at_most_twelve_fifths	consumer	script 1\ngoal: forall rho. Le(5, rho) -> Le(5*12, 12*rho)\nsteps:\n  intros\n  obtain k\n  exists (12*k)\n  identity	14	closed		the bound on the 3D constant, with the vertex's number as the premise: from `rho*rho >= 5` - what `covering_bcc_voronoi_vertex_is_five` gives, since a Voronoi vertex at squared radius 5 means something is at least that far - conclude `12*5 <= 12*rho*rho`, which is `k = lambda1^2/rho^2 <= 12/5` cross-multiplied so that no division appears. `lambda1^2 = 12` is the same lattice's shortest vector. WHAT THIS DOES NOT MEASURE: the equality at `rho*rho = 5`, because that needs the covering radius to BE the vertex and that is the whole cell's job; and the row is monotone in its constants, so on its own it pins the shape `k <= lambda1^2/5` and not the number 12/5 - the number comes from the two rows above it.
+dimension_law_equality_is_attained_on_the_diagonal	consumer	script 1\ngoal: forall b. forall n. forall m. n = 0 -> m = 0 -> b*n + 2*b*m + 2*(n*n) + 5*n*m + 3*(m*m) = 0\nsteps:\n  intros\n  subst n = 0\n  subst m = 0\n  identity	38	closed		the attained half of the equality set, for the whole diagonal family and not one member: in `dimension_law_bound`'s spelling the diagonal `a = b = c` is `n = 0` and `m = 0`, and there the gap `b*n + 2*b*m + 2*(n*n) + 5*n*m + 3*(m*m)` is zero for every `b` - so `k = 3` at every scale, which is the same statement as `[a,a,a]` giving `D = 3*a*a` and `c*(a+c-b) = a*a`. Thirty-eight steps, and the price is the two `subst`s and not the arithmetic. WHAT THIS DOES NOT MEASURE: the converse, that a zero gap forces `n = 0` and `m = 0`. That is the other half of the equality set and it is a different job - the tree's own zero-form machinery is `eisenstein_form_zero` at 167 steps for two variables, and this gap is six terms in three.
+two_squares_difference_is_natural	script	two_squares_difference_is_natural	53	closed		forall x. forall y. exists n. (n + x*y = x*x + y*y)
+eisenstein_norm_is_natural	script	eisenstein_norm_is_natural	175	closed		forall a. forall b. forall c. forall d. exists n. (n + (2*a*b + (a*c + b*d) + 2*c*d) = (a*a + b*b + c*c + d*d) + (a*d + b*c))
+sub_add_cancels	script	sub_add_cancels	19	closed		adding c and subtracting it gives back the value; the shift half of the distributivity lemma, and not a reduction because the kernel clause needs both sides to be successors
+eisenstein_form_at_shift	script	eisenstein_form_at_shift	13	closed		the Eisenstein form depends on the two differences and nothing else; the differences are the variables, which is the form identity can see, and the hypothesis form is refused
+sub_self_is_zero	script	sub_self_is_zero	13	closed		Sub(a, a) = 0 by the second clause and no case analysis; the base of sub_add_self
+sub_add_self	script	sub_add_self	21	closed		Sub(a, a + k) = 0; the induction is on a with k generalised, which is the order that keeps the argument in the shape the reduction needs
+le_sub_zero	script	le_sub_zero	21	closed		Le(a, b) gives Sub(a, b) = 0; the order is the witness, so no case split and no minus sign in any term
+eisenstein_form_same_shift	script	eisenstein_form_same_shift	459	closed		the form is the same at two pairs with the same differences, stated with the equation the caller has; four branches from le_total because the naturals have no subtraction to name the difference
+reduced_form_disc_bound	script	reduced_form_disc_bound	107	closed		the discriminant bound of a reduced form, 3*a*a + b*b <= 4*a*c from the two order witnesses; integers only, and not Lagrange
+max2_upper	script	max2_upper	23	closed		the upper half of the maximum predicate: `Max2(a,b,m)` gives `Le(a,m)` and `Le(b,m)`, opened with `and_right` then `and_left` and closed by `assumption` on each conjunct
+max2_attained	script	max2_attained	9	closed		the maximum is attained: `Max2(a,b,m)` gives `m = a \/ m = b` in three words, `and_left` then `assumption`, because the left conjunct of the definition IS the goal
+max2_exists	script	max2_exists	33	closed		every two naturals have a maximum, and the proof is `cite le_total` plus two symmetric branches - 33 steps against a design estimate of 120-150, because the cited law is not re-proved and the disjunctive form needs no successor case
+le_trans_gap	script	le_trans_gap	22	closed		transitivity in the gap form: `a + kk = b` and `b + j = c` give `a + (kk + j) = c`, the gap constructed from the two hypotheses and no existential at all. The old `le_trans` (47) is vacuous because `Le`'s witness may be negative (`Le(1,0)` closes in 2 steps)
+add_monotone_gap	script	add_monotone_gap	14	closed		monotonicity of addition with the gap unchanged: `a + k = b` gives `(a + c) + k = b + c`, the same `k` on both sides. The old `add_monotone` (26) concludes an existential that is true for every pair
+sub_add_of_le	script	sub_add_of_le	76	closed		the third direction of truncated subtraction: `a + Sub(b, a) = b` from `a <= b`, with the order as the hypothesis
+gaussian_prime_three_mod_four_is_not_two_squares	script	gaussian_prime_three_mod_four_is_not_two_squares	1002	closed		the third conjunct of the prime residue law, standalone: p = 4k+3 is not a sum of two squares - route_c twice, four branches per square, divmod_remainder_unique and no_confusion in each combination
+euclid_prime_is_odd	script	euclid_prime_is_odd	97	closed		a prime above two is odd, stated as p = 1 + 2*k with the hypothesis Le(3, p) because Le(2, p) is false at p = 2: even_or_odd splits, the even branch dies on 2 | p, the odd branch is its own witness
+three_square_residue	script	three_square_residue	104	closed		a square is three times something or three times something plus one: the mod-3 residue walk by `route_c` at k0=2, the fact the mod-4 side spells inline and the mod-3 side had no name for
+eisenstein_prime_two_mod_three_is_not_a_norm	script	eisenstein_prime_two_mod_three_is_not_a_norm	181	closed		a value of x*x+x*y+y*y is never 3k+2, by the mixed form and one square instead of a nine-case walk - 181 steps against the Gaussian twin's 1014
+identity_reads_a_difference_inside_a_product	consumer	script 1\ngoal: forall a. forall b. (a*(a - b) - b*(-b) = a*a - a*b + b*b)\nsteps:\n  intros\n  identity	3	closed		the left side is a product with a difference inside it and the right side is a sum whose middle term is subtracted; the parser read the whole goal as one four-term difference, so `identity` refused a true statement and printed the polynomial of the equation it had built (`a*a + b*b`) rather than the one written (`a*a - a*b + b*b`). Closes in 3 steps once the fourth side of `a - b = c - d` stops swallowing the `+ e` after it
+identity_sum_after_a_subtraction_flat	goal	forall a. forall b. (a*(a - b) - b*(-b) = a*a - a*b + b*b)			identity_sum_after_a_subtraction_paren	the goal the check refused: `-` binds like `+`, so the right side is `(a*a - a*b) + b*b` and the left is a product with a difference inside it. It must read as the same proposition as the bracketed spelling, and before the parser fix it did not: the whole goal became the four-term difference `a + (d + e) = c + b` and every verdict downstream was truthful about that equation instead
+identity_sum_after_a_subtraction_paren	goal	forall a. forall b. (a*(a - b) - b*(-b) = (a*a - a*b) + b*b)			identity_sum_after_a_subtraction_flat	the same statement with the right side bracketed, which no reading of `a - b = c - d` can swallow; the pair pins the parse itself and not the proof, because a proof row can pass on a different equation
+identity_tail_after_a_difference_differs_from_bracketed	differ	forall a. forall b. forall c. forall d. forall e. (a - b = c - d + e)			identity_tail_after_a_difference_differs_from_bracketed_alt	the two readings `-` binding like `+` keeps apart: `(c - d) + e` on the right, against `c - (d + e)`. They must NOT read as the same proposition, and a parser that swallows the `+ e` into the difference makes them the same one
+identity_tail_after_a_difference_differs_from_bracketed_alt	differ	forall a. forall b. forall c. forall d. forall e. (a - b = c - (d + e))			identity_tail_after_a_difference_differs_from_bracketed	and the same pair from the other side, because a row that only names one direction is a row half the table can pass
+identity_tail_after_a_difference_differs_from_no_tail	differ	forall a. forall b. forall c. forall d. forall e. (a - b = c - d + e)			identity_tail_after_a_difference_differs_from_no_tail_alt	the tail is not lost either: the five-term statement is not the four-term one, and measured against the old parser this pair still differed, so it is a row about the shape and not the swallow - the bracketed pair is the one that goes red on the swallow
+identity_tail_after_a_difference_differs_from_no_tail_alt	differ	forall a. forall b. forall c. forall d. (a - b = c - d)			identity_tail_after_a_difference_differs_from_no_tail	the four-term statement with no tail; a different equation from the five-term one under both readings, so it pins that the tail is read and not dropped
+identity_sum_after_a_difference_on_the_left	differ	forall a. forall b. forall c. forall d. forall e. (a - b + c = d - e)			identity_sum_after_a_difference_on_the_left_alt	the same shape on a left side: `(a - b) + c = d - e` against `a - (b + c) = d - e`, and the old parser read the first as the second's equation `a + e = d + (b + c)`
+identity_sum_after_a_difference_on_the_left_alt	differ	forall a. forall b. forall c. forall d. forall e. (a - (b + c) = d - e)			identity_sum_after_a_difference_on_the_left	the left-side pair from the other side, so neither spelling is the one the table trusts
+bambah_bound_octahedral	script	covering_bambah_octahedral_bound	7	closed		Bambah k <= 12/5, octahedral type: the identity 24*N = sum of 36 squares times monomials; the identity only, the deduction is outside the kernel
+elim_finds_the_arrow_premise_in_another_spelling	consumer	script 1\ngoal: forall x. forall a. forall c. forall b. ((x + (a + c) = b + (a + c)) -> (x = b)) -> ((x + a) + c = (b + a) + c) -> x = b\nsteps:\n  intros\n  have h : (x + a) + c = (b + a) + c\n    identity\n  elim	20	closed		the premise `x + (a + c) = b + (a + c)` is stated by the frame's `h` as `(x + a) + c = (b + a) + c`: one polynomial, two associations, and `h` came from `identity` inside a `have` and not from an `intro`, which is the shape `determination` hit. `peel_to_goal` matched the premise with `alpha_eq` alone and refused; it goes through `find_statement` now, and the row is red without that
+le_at_itself_expands_under_its_own_binder	consumer	script 1\ngoal: forall k. Le(k, k)\nsteps:\n  intros\n  exists 0\n  identity\n	3	closed		`forall k. Le(k, k)` is the order at itself and it was refused at the goal, before any step ran: `Le` is `exists k. a + k = b`, the argument `k` went in for `b`, and the binder of the body was already `k`. `subst_prop` refuses that capture and it is right to - the statement would silently become a different one - so the expansion renames the binder instead (`avoid_capture_in_prop`), the way `subst_term` already renames a `Lam`. Red before the rename: the goal itself refused, so no step count existed
+eisenstein_form_zero_mixed	script	eisenstein_form_zero_mixed	186	closed		the fourth sign case: first coordinate a base minus a distance, second a base plus one; the positive side is the negative side plus 3*i*i + 3*i*t + t*t with no base left over, so the base removal is one have and the cost left is the coefficient
+eisenstein_norm_z_swap	script	eisenstein_norm_z_swap	38	closed		the norm is symmetric under exchanging its two coordinates: two bridging identities and two rewrite_in steps on the hypothesis, 38 steps, stated for any n because the argument never reads it
+eisenstein_form_zero_mirror	script	eisenstein_form_zero_mirror	55	closed		the same-sign zero test with the larger distance on the second coordinate, by citing eisenstein_norm_z_swap and eisenstein_form_zero: 55 steps against the sibling's 167
+dual3_power	script	dual3_power	242	closed		the power law on all three channels of the degree-2 jet: x^n, n*x^n and binom(n,2)*x^n, truncation by clause table and no division anywhere
+dual3_embedding	script	dual3_embedding	9	closed		the embedding n |-> (n,0,0) is a homomorphism for + and x, channel by channel: the second and third channels of both operations vanish
+eisenstein_lagrange_identity	script	eisenstein_lagrange_identity	9	closed		forall a1p. forall a1m. forall a2p. forall a2m. forall b1p. forall b1m. forall b2p. forall b2m. (4*((a1p*a1p + a1m*a1m + a2p*a2p + a2m*a2m + a1p*a2m + a1m*a2p) - (2*(a1p*a1m) + a1p*a2p + a1m*a2m + 2*(a2p*a2m)))*((b1p*b1p + b1m*b1m + b2p*b2p + b2m*b2m + b1p*b2m + b1m*b2p) - (2*(b1p*b1m) + b1p*b2p + b1m*b2m + 2*(b2p*b2m))) = 3*(((a1p - a1m)*(b2p - b2m) - (b1p - b1m)*(a2p - a2m))*((a1p - a1m)*(b2p - b2m) - (b1p - b1m)*(a2p - a2m))) + ((2*((a1p - a1m)*(b1p - b1m)) + 2*((a2p - a2m)*(b2p - b2m)) - (a1p - a1m)*(b2p - b2m) - (b1p - b1m)*(a2p - a2m)))*((2*((a1p - a1m)*(b1p - b1m)) + 2*((a2p - a2m)*(b2p - b2m)) - (a1p - a1m)*(b2p - b2m) - (b1p - b1m)*(a2p - a2m))))
+gram_det_three	script	gram_det_three	11	closed		forall a1p. forall a1m. forall a2p. forall a2m. forall b1p. forall b1m. forall b2p. forall b2m. ((2*2 - 1*1 = 3) /\ (4*((a1p*a1p + a1m*a1m + a2p*a2p + a2m*a2m + a1p*a2m + a1m*a2p) - (2*(a1p*a1m) + a1p*a2p + a1m*a2m + 2*(a2p*a2m)))*((b1p*b1p + b1m*b1m + b2p*b2p + b2m*b2m + b1p*b2m + b1m*b2p) - (2*(b1p*b1m) + b1p*b2p + b1m*b2m + 2*(b2p*b2m))) = 3*(((a1p - a1m)*(b2p - b2m) - (b1p - b1m)*(a2p - a2m))*((a1p - a1m)*(b2p - b2m) - (b1p - b1m)*(a2p - a2m))) + ((2*((a1p - a1m)*(b1p - b1m)) + 2*((a2p - a2m)*(b2p - b2m)) - (a1p - a1m)*(b2p - b2m) - (b1p - b1m)*(a2p - a2m)))*((2*((a1p - a1m)*(b1p - b1m)) + 2*((a2p - a2m)*(b2p - b2m)) - (a1p - a1m)*(b2p - b2m) - (b1p - b1m)*(a2p - a2m)))))
+det_antisymmetry	script	det_antisymmetry	5	closed		forall x1. forall y1. forall x2. forall y2. (x1*y2 - x2*y1) = 0 - (x2*y1 - x1*y2)
+wedge_self_zero	script	wedge_self_zero	3	closed		forall x1. forall y1. (x1*y1 - y1*x1) = 0
+hex_lagrange_two_d	script	hex_lagrange_two_d	4	closed		Lagrange in the plane: the square of the sum minus four determinants is the square of the difference plus four off-diagonal terms
+four_mu_sq_minus_lambda_sq	script	four_mu_sq_minus_lambda_sq	3	closed		the difference of two squares at the two lattice constants
+hex_norm_multiplicative	script	hex_norm_multiplicative	5	closed		the norm on Z[w] is multiplicative, in the minus basis where A = a*c - b*d
+poly_refuses_square_eq_linear	refused	script 1\ngoal: forall a. (a*a = a)\nsteps:\n  intros\n  identity	2	identity: the two sides are not one polynomial. Left: 1*(var a)*(var a). Right: 1*(var a)		the polynomial decision procedure must refuse `a*a = a`: a false identity that closes is the silent failure `poly_of` can have, because it would report a false equation as a theorem and say nothing. This row is the guard and not the proof.
+poly_refuses_sum_eq_linear	refused	script 1\ngoal: forall a. forall b. (a + b = a)\nsteps:\n  intros\n  identity	2	identity: the two sides are not one polynomial. Left: 1*(var a) + 1*(var b). Right: 1*(var a)		the same guard on a sum: `a + b = a` must be refused, and the refusal names both polynomials so a reader sees which side failed rather than only that the two disagreed.
+poly_refuses_product_zero	refused	script 1\ngoal: forall a. forall b. (a * b = 0)\nsteps:\n  intros\n  identity	2	identity: the two sides are not one polynomial. Left: 1*(var a)*(var b). Right: 0		the same guard on a product against zero, which is the arm `mul(m, 0)` added a clause for: the false version must stay refused after that clause landed.

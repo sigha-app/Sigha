@@ -1,0 +1,17 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/sigha-base",
+    "crates/burhan-parse",
+    "crates/burhan",
+    "crates/sigha-hash",
+    "crates/sigha-base64",
+    "crates/sigha-json",
+    "crates/sigha-guardmax",
+    "crates/sigha-model",
+    "crates/sigha-compress",
+    "crates/sigha-text",
+    "crates/sigha-scene",
+    "crates/sigha-formats",
+    "crates/xtask",
+]
