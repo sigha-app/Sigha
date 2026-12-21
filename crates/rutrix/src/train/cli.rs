@@ -77,6 +77,15 @@ usage:
                                                 temperature 0 (default) and otherwise from the
                                                 tempered distribution; writes $GEN_OUT
                                                 (default results/generated.txt)
+  cargo run --release -- train lm-eval <checkpoint> <file> [windows]
+                                                the loss of a saved checkpoint on one text file,
+                                                sampled as <windows> windows spread over it
+                                                (default 32, BATCH rows each), so a validation
+                                                number can be attributed to the book it came from
+  BATCH=n cargo run ...                         rows per window in `train lm` and `train lm-eval`
+                                                (default 32)
+  VAL_BATCHES=n cargo run ...                   windows the `train lm` validation mean is taken
+                                                over (default 4)
   THREADS=n cargo run ...                       matmul threads (default 1 here; the bench uses 2)
   RUTRIX_RESULTS=<dir> cargo run ...            write CSVs somewhere other than results/
 
@@ -424,6 +433,7 @@ pub fn run(args: &[String]) {
         Some("selfcheck") => selfcheck(threads),
         Some("lm") => lm(&args[1..], threads, &out),
         Some("lm-gen") => lm_gen(&args[1..]),
+        Some("lm-eval") => lm_eval(&args[1..]),
         Some("probe") => grow::probe(threads),
         Some("grow") => {
             let arm = args.get(1).map(String::as_str).unwrap_or("grow");
@@ -642,6 +652,63 @@ pub fn lm(args: &[String], threads: usize, out: &str) {
         Ok(()) => println!("saved {save_to}"),
         Err(e) => eprintln!("error: cannot save {save_to}: {e}"),
     }
+}
+
+/// `train lm-eval <checkpoint> <file> [windows]`: the loss of a saved model on one text
+/// file, so a number can be attributed to the book it came from and not only to the
+/// whole concatenation.
+pub fn lm_eval(args: &[String]) {
+    let checkpoint = args.first().cloned().unwrap_or_else(|| "results/lm-base.bin".to_string());
+    let file = args.get(1).cloned().unwrap_or_else(|| "data/corpus-big.txt".to_string());
+    // Zero windows is a mean over nothing, which prints as NaN and reads like a loss:
+    // the count is floored at one, in the stride and in the loop together.
+    let windows: usize = args.get(2).and_then(|v| v.parse().ok()).unwrap_or(32).max(1);
+    let batch: usize = std::env::var("BATCH").ok().and_then(|v| v.parse().ok()).unwrap_or(32);
+    let model = match lm_model::Lm::load_full(&checkpoint)
+        .map(|(model, _, _, _)| model)
+        .or_else(|_| lm_model::Lm::load(&checkpoint))
+    {
+        Ok(m) => m,
+        Err(e) => {
+            eprintln!("error: cannot load {checkpoint}: {e}");
+            std::process::exit(1);
+        }
+    };
+    let bytes = match std::fs::read(&file) {
+        Ok(b) => b,
+        Err(e) => {
+            eprintln!("error: cannot read {file}: {e}");
+            std::process::exit(1);
+        }
+    };
+    let ctx = model.ctx;
+    let span = batch + ctx + 1;
+    if bytes.len() <= span * 2 {
+        eprintln!("error: {file} is too short for one window");
+        std::process::exit(1);
+    }
+    let stride = (bytes.len() - span) / windows;
+    let mut sum = 0.0f64;
+    let mut counted = 0usize;
+    for k in 0..windows {
+        let start = k * stride;
+        let mut x = Vec::with_capacity(batch * ctx);
+        let mut y = Vec::with_capacity(batch * ctx);
+        for i in 0..batch {
+            for t in 0..ctx {
+                x.push(bytes[start + i + t] as u32);
+                y.push(bytes[start + i + t + 1] as u32);
+            }
+        }
+        sum += model.eval(&x, &y, batch, 1);
+        counted += 1;
+    }
+    println!(
+        "lm-eval: {} bytes={} windows={counted} val={:.4}",
+        file,
+        bytes.len(),
+        sum / counted as f64
+    );
 }
 
 /// `train lm-gen <checkpoint> <prompt-file> <tokens> [temperature]`: sample from a saved
