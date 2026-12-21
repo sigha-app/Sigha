@@ -597,13 +597,6 @@ pub fn lm(args: &[String], threads: usize, out: &str) {
     let eval_every: usize = std::env::var("EVAL_EVERY").ok().and_then(|v| v.parse().ok()).unwrap_or(50);
     let val_batches = env_count("VAL_BATCHES", 4);
 
-    let corpus = match data::Corpus::load(&corpus_path, 5) {
-        Ok(c) => c,
-        Err(e) => {
-            eprintln!("error: cannot read {corpus_path}: {e}");
-            std::process::exit(1);
-        }
-    };
     // The schedule is opt-in: SCHEDULE=cosine decays the rate to zero over TOTAL steps
     // after WARMUP steps of linear ramp. The default is the constant rate every earlier
     // number was measured with, so nothing already measured changes meaning.
@@ -637,6 +630,18 @@ pub fn lm(args: &[String], threads: usize, out: &str) {
     if schedule != "cosine" && (std::env::var("WARMUP").is_ok() || std::env::var("TOTAL").is_ok()) {
         eprintln!("note: WARMUP and TOTAL only apply to SCHEDULE=cosine; the rate is constant");
     }
+
+    // The rule this function follows, and every command that reads a file should: read and
+    // check every setting first, then open the file. A configuration that cannot work has to
+    // be said in the first second and not after 54 MB has been read and split - the corpus
+    // was opened before `SCHEDULE` was even read until 21 December.
+    let corpus = match data::Corpus::load(&corpus_path, 5) {
+        Ok(c) => c,
+        Err(e) => {
+            eprintln!("error: cannot read {corpus_path}: {e}");
+            std::process::exit(1);
+        }
+    };
     let base_lr = lr;
     let rate = |step: usize| -> f32 {
         if schedule == "cosine" {
