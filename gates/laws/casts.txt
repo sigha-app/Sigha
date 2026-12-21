@@ -239,6 +239,7 @@ crates/rutrix/src/train/grow.rs::probe | let y: Vec<u32> = (0..BATCH).map(|_| (r
 crates/rutrix/src/train/lm.rs::forward_with | let pos_ids: Vec<u32> = (0..rows).map(|i| (i % self.ctx) as u32).collect();	cannot: a position id is the row index modulo the context length, so `i % self.ctx < self.ctx` holds before the cast
 crates/rutrix/src/train/lm.rs::generate | out.push(next as u8);	cannot: `next < vocab`, and `Corpus::vocab` returns 256 (`crates/rutrix/src/train/data.rs:36`), so the value fits a `u8`
 crates/rutrix/src/train/lm.rs::generate | window.push(next as u32);	cannot: `next < vocab`, and `Corpus::vocab` returns 256 (`crates/rutrix/src/train/data.rs:36`), so the `usize` fits a `u32`
+crates/rutrix/src/train/lm.rs::save | out.write_all(&(value as u32).to_le_bytes())?;	cannot: `save` refuses a dimension that does not fit a `u32` before it writes (`u32::try_from` at `crates/rutrix/src/train/lm.rs:273`), so the cast below it cannot truncate
 crates/rutrix/src/train/mnist.rs::images_reject_a_wrapping_declared_size | let n = (usize::MAX / PIXELS + 1) as u32; // smallest count whose product wraps	legacy: not examined
 crates/rutrix/src/train/nn.rs::save | buf.extend_from_slice(&(l.fan_in as u32).to_le_bytes());	legacy: not examined
 crates/rutrix/src/train/nn.rs::save | buf.extend_from_slice(&(l.fan_out as u32).to_le_bytes());	legacy: not examined
@@ -270,6 +271,8 @@ crates/rutrix/tests/kernels.rs::quantization_rounds_half_away_from_zero_on_both_
 crates/rutrix/tests/kernels.rs::quantize_x_into_avx2_bit_identical_to_scalar | let q = (v / d).round().clamp(-127.0, 127.0) as i8;	legacy: not examined
 crates/rutrix/tests/model.rs::q8_dot_matches_dequantized_arithmetic | *q = ((j as i32 * 7 + bi as i32 * 3) % 127 - 63) as i8;	legacy: not examined
 crates/rutrix/tests/model.rs::random_qtensor | qs[j] = (blk[j] / scale).round().clamp(-127.0, 127.0) as i8;	legacy: not examined
+crates/rutrix/tests/train.rs::a_checkpoint_reloads_to_the_same_loss_and_the_same_text | let x: Vec<u32> = (0..ctx).map(|i| (i * 7 % 251) as u32).collect();	cannot: the value is `i * 7 % 251` (plus 1 in `y`) with `i < ctx`, and `ctx` is 4 in this test, so it is below 251 before the cast
+crates/rutrix/tests/train.rs::a_checkpoint_reloads_to_the_same_loss_and_the_same_text | let y: Vec<u32> = (0..ctx).map(|i| ((i * 7 + 1) % 251) as u32).collect();	cannot: the value is `i * 7 % 251` (plus 1 in `y`) with `i < ctx`, and `ctx` is 4 in this test, so it is below 251 before the cast
 crates/xtask/src/clippy_sites.rs::collect | let line_no = span.get("line_start").and_then(Json::as_f64).unwrap_or(0.0) as u64;	legacy: not examined
 crates/xtask/src/gates.rs::warning_stream | format!("{file}:{}:{}", line as u64, col as u64)	legacy: not examined
 crates/xtask/src/laws.rs::functions | depth += lines[j].matches('{').count() as i32 - lines[j].matches('}').count() as i32;	legacy: not examined
