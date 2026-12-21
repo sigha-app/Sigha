@@ -574,39 +574,17 @@ pub fn lm(args: &[String], threads: usize, out: &str) {
     };
 
     let rows = batch * ctx;
-    let mut val = Vec::with_capacity(val_batches);
-    for b in 0..val_batches {
-        let (x, y) = corpus.val_batch(batch, ctx);
-        let _ = b;
-        val.push((x, y));
-    }
+    // The validation set is `val_batches` windows spread over the held-out part, not
+    // the same window repeated: a mean over one window is a mean over 160 bytes.
+    let val = corpus.val_windows(batch, ctx, val_batches, 0);
     // A second validation slice, taken from a different offset in the held-out part:
     // two numbers on the same weights say how much of a step-to-step move is the
     // batch and how much is the model.
     let alt: Option<Vec<(Vec<u32>, Vec<u32>)>> = if std::env::var("VAL_ALT").is_ok() {
-        let offset = corpus.val_len() / 2;
-        // `byte_at` indexes and panics; the first slice is guarded by val_batch's own
-        // assert, and this one needs the same guard or a short corpus reads past the end.
-        assert!(
-            corpus.val_len() / 2 > batch + ctx + 1,
-            "the second validation slice is too small"
-        );
-        Some(
-            (0..val_batches)
-                .map(|_| {
-                    let mut x = Vec::with_capacity(batch * ctx);
-                    let mut y = Vec::with_capacity(batch * ctx);
-                    let base = corpus.train_len() + offset;
-                    for i in 0..batch {
-                        for t in 0..ctx {
-                            x.push(corpus.byte_at(base + i + t) as u32);
-                            y.push(corpus.byte_at(base + i + t + 1) as u32);
-                        }
-                    }
-                    (x, y)
-                })
-                .collect(),
-        )
+        // The same number of windows, starting half way through the held-out part: two
+        // means over disjoint text, on the same weights.
+        let half = corpus.val_len() / 2;
+        Some(corpus.val_windows(batch, ctx, val_batches, half))
     } else {
         None
     };
