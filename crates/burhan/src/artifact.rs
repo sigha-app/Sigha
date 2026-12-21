@@ -1212,9 +1212,6 @@ step\ts2\tsym\t\ts1\t(= (var a) (var a))\n\
 theorem\ts2\t(= (var a) (var a))\n")
     }
 
-    /// The positive case first: a file that checks says what it proved, so the
-    /// refusals below are refusals and not a checker that refuses everything.
-
     /// 1. A header that is not the version line.
     #[test]
     fn a_wrong_header_is_refused() {
@@ -1225,8 +1222,6 @@ theorem\ts2\t(= (var a) (var a))\n")
             "the refusal names the version it wants: {failures:?}"
         );
     }
-
-    /// 2. A rule name the kernel does not have.
 
     /// 3. The wrong number of arguments for the rule.
     #[test]
@@ -1330,15 +1325,6 @@ theorem\ts1\t(= (var a) (var a))\n");
         );
     }
 
-    /// And a declared assumption a step does use is accepted, so 9a and 9b are
-    /// about the declaration and not about refusing every artifact that has one.
-
-    /// The table and the kernel name the same rules, in both directions and with
-    /// no number written down here. A rule the kernel declares and the table does
-    /// not name is a rule no artifact can express; a name in the table the kernel
-    /// does not declare is a rule the checker would accept and the kernel would
-    /// not.
-
     /// A file that declares one inductive and uses its constructor, so the
     /// environment refusals below are about the environment and not about
     /// refusing every artifact that carries one.
@@ -1388,15 +1374,6 @@ theorem\ts1\t(= (sym true) (sym true))\n")
         );
     }
 
-    /// A step that names a constructor of an inductive the artifact did not
-    /// declare.
-
-    /// And the file with the declaration and its use checks, so the three
-    /// refusals above are about the environment and not about the section.
-
-    /// `convert` reads the environment: a step of it is a real step now, not a
-    /// refusal, and the two terms it names are checked in the declared env.
-
     /// A line that names no section is refused, and the refusal lists the sections
     /// the parser reads instead of naming three of them by hand.
     #[test]
@@ -1416,16 +1393,6 @@ theorem\ts1\t(= (sym true) (sym true))\n")
             );
         }
     }
-
-    /// A constructor with no case in the map: the missing premise is the hole
-    /// that makes the induction cover one case and claim to cover the type.
-
-    /// A label that is not a constructor of the inductive being eliminated.
-
-    /// Two cases labelled with the same constructor.
-
-    /// And an unlabelled premise in an `induction_on` step is refused, because a
-    /// case that does not say which constructor it is a case of is not a case.
 
     /// A term survives the one spelling the artifact writes: `show_term` then
     /// `parse_term` is the term it started as, for every shape the language has.
@@ -1494,9 +1461,6 @@ theorem\ts1\t(= (sym true) (sym true))\n")
             );
         }
     }
-
-    /// A step the kernel accepts comes back with the conclusion it produced, so a
-    /// caller can compare it with what the artifact claimed.
 
     /// stopgap: a `use`-scan can be evaded; the crate boundary is the fix.
     ///

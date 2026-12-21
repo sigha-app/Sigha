@@ -1100,10 +1100,6 @@ pub const LABEL: &str = "derived by computation";
 
 #[cfg(test)]
 mod tests {
-    /// The option the owner asked about: the factorial as a definition in the
-    /// inductive environment rather than two axioms in the trusted base. The
-    /// counter it costs is what decides it.
-
     use super::*;
     use crate::defs::Defs;
 
@@ -1247,16 +1243,6 @@ mod tests {
         assert!(Defs::parse("f | x | f(x)").is_err());
         assert!(Defs::parse("f | x | g(x)\ng | x | f(x)").is_err());
     }
-
-    /// The substitution in `normalize` has to be simultaneous. A parameter's name
-    /// and a case binder's name are different names, but a *field* the caller
-    /// passes can mention the parameter's name, and a second pass over the body
-    /// would rewrite inside the field the first pass put there. Two functions with
-    /// the same shape and different parameter names must answer the same call the
-    /// same way, and the answer must be the one the case says.
-
-    /// The same shape in the reader that unfolds definitions: `first(q, p)` is
-    /// `q`, and a second pass for `q` would answer `p`.
 
     /// The one place a numeral is built past the largest one: the successor of
     /// `u128::MAX` has no numeral, and `normalize` refuses instead of wrapping.
