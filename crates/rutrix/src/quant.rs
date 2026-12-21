@@ -99,7 +99,7 @@ impl QTensor {
             gguf::GGML_TYPE_F32 => {
                 assert_eq!(raw.len(), cols * rows * 4, "F32 payload size");
                 let data = raw
-                    .chunks_exact(4)
+                    .as_chunks::<4>().0.iter()
                     .map(|b| f32::from_bits(u32::from_le_bytes([b[0], b[1], b[2], b[3]])))
                     .collect();
                 QTensor::F32 { data, cols }
@@ -108,7 +108,7 @@ impl QTensor {
                 assert_eq!(cols % Q4_BLOCK, 0, "Q4_0 row length must be a multiple of 32");
                 assert_eq!(raw.len(), cols * rows / Q4_BLOCK * 18, "Q4_0 payload size");
                 let mut blocks = Vec::with_capacity(raw.len() / 18);
-                for b in raw.chunks_exact(18) {
+                for b in raw.as_chunks::<18>().0 {
                     let mut qs = [0u8; 16];
                     qs.copy_from_slice(&b[2..18]);
                     // the file's f16 scale bytes are kept as they are: load is a pure copy
@@ -127,7 +127,7 @@ impl QTensor {
                 assert_eq!(cols % Q8_BLOCK, 0, "Q8_0 row length must be a multiple of 32");
                 assert_eq!(raw.len(), cols * rows / Q8_BLOCK * 34, "Q8_0 payload size");
                 let mut blocks = Vec::with_capacity(raw.len() / 34);
-                for b in raw.chunks_exact(34) {
+                for b in raw.as_chunks::<34>().0 {
                     let mut qs = [0i8; 32];
                     for (q, &v) in qs.iter_mut().zip(&b[2..34]) {
                         *q = v as i8;
@@ -141,9 +141,9 @@ impl QTensor {
                 assert_eq!(raw.len(), cols * rows / 256 * 210, "Q6_K payload size");
                 let mut blocks = Vec::with_capacity(cols * rows / Q8_BLOCK);
                 let mut buf = [0.0f32; 256];
-                for sb in raw.chunks_exact(210) {
+                for sb in raw.as_chunks::<210>().0 {
                     q6k_dequant_block(sb, &mut buf);
-                    for g in buf.chunks_exact(Q8_BLOCK) {
+                    for g in buf.as_chunks::<Q8_BLOCK>().0 {
                         let mut amax = 0.0f32;
                         for &v in g {
                             amax = amax.max(v.abs());
@@ -257,8 +257,8 @@ impl QTensor {
     /// `out[r] = row_dot(r, x)`, single threaded. Used by the tests.
     pub fn matvec_st(&self, x: &[f32], out: &mut [f32]) {
         assert_eq!(out.len(), self.rows(), "matvec: out length must equal rows");
-        for r in 0..out.len() {
-            out[r] = self.row_dot(r, x);
+        for (r, o) in out.iter_mut().enumerate() {
+            *o = self.row_dot(r, x);
         }
     }
 

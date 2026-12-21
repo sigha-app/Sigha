@@ -417,7 +417,7 @@ fn quantize_x_into_avx2_bit_identical_to_scalar() {
         let mut qs_ref = vec![0i8; x.len()];
         let mut scales_ref = Vec::with_capacity(nb);
         let mut corr_ref = Vec::with_capacity(nb);
-        for (bi, blk) in x.chunks_exact(32).enumerate() {
+        for (bi, blk) in x.as_chunks::<32>().0.iter().enumerate() {
             let mut amax = 0.0f32;
             for &v in blk {
                 amax = amax.max(v.abs());
