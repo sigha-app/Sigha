@@ -536,3 +536,30 @@ fn each_checkpoint_form_refuses_to_be_read_as_the_other() {
     let _ = std::fs::remove_file(&plain);
     let _ = std::fs::remove_file(&full);
 }
+
+#[test]
+fn a_checkpoint_with_a_zero_in_its_shape_is_refused_not_scored() {
+    // `BLOCKS=0` used to train a model with nothing in it, print a loss, and write a
+    // checkpoint carrying `heads = 0`; a reader loaded that file and scored it. The shape
+    // is checked where the file is read, so every reader gets the refusal and not only the
+    // command that happened to write it.
+    let mut rng = Rng::new(41);
+    let model = rutrix::train::lm::Lm::new(&mut rng, 256, 8, 2, 4, 0);
+    let path = std::env::temp_dir().join("rutrix-empty-shape.bin");
+    let path = path.to_str().unwrap().to_string();
+    model.save(&path).expect("save");
+
+    let err = rutrix::train::lm::Lm::load(&path)
+        .err()
+        .expect("a checkpoint with blocks = 0 was loaded")
+        .to_string();
+    assert!(err.contains("blocks = 0"), "the message does not name the zero: {err}");
+
+    let err = rutrix::train::lm::Lm::load_any(&path)
+        .err()
+        .expect("load_any accepted a checkpoint with blocks = 0")
+        .to_string();
+    assert!(err.contains("blocks = 0"), "the message does not name the zero: {err}");
+
+    let _ = std::fs::remove_file(&path);
+}
