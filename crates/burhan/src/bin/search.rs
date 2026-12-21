@@ -72,6 +72,22 @@ const WORDS: &[&str] = &[
     "exists (k + S(j))",
     "exists (S(k) + j)",
     "exists (k + S(j) + S(0))",
+    // The rest of the vocabulary the interpreter already has and the walk did not
+    // offer. Each one is a word the kernel runs, and the shape prune below drops it
+    // where its precondition cannot hold - a `left` at a goal that is not a
+    // disjunction is a refusal the walk would pay for and never use.
+    "left",
+    "right",
+    "and_intro",
+    "or_elim",
+    "false_elim",
+    "symmetry",
+    "trans",
+    "no_confusion",
+    "carry",
+    "split",
+    "lt_dec",
+    "divmod",
 ];
 
 /// Whether a word can possibly run at a goal of this shape.
@@ -87,7 +103,18 @@ const WORDS: &[&str] = &[
 fn word_possible(word: &str, shape: &str) -> bool {
     match word {
         "intros" | "intro" => matches!(shape, "All" | "Imp"),
-        "rfl" | "identity" => shape == "Eq",
+        "rfl" | "identity" | "symmetry" | "trans" => shape == "Eq",
+        "left" | "right" | "or_elim" => shape == "Or",
+        "and_intro" => shape == "And",
+        "false_elim" => shape == "False",
+        // The rest act on a name, and a word whose name is not in the goal is a refusal
+        // the walk pays for at every node. The guard is the name: `divmod` is offered
+        // where the goal speaks `DivMod`, `lt_dec` where it speaks a `<=`, and so on.
+        "divmod" => shape == "DivMod",
+        "lt_dec" => shape == "Le",
+        "no_confusion" => shape == "False" || shape == "Eq",
+        "carry" => shape == "Eq",
+        "split" => shape == "Eq",
         w if w.starts_with("exists ") => shape == "Exists",
         _ => true,
     }
@@ -103,6 +130,8 @@ fn goal_shape(p: &Prop) -> &'static str {
         Prop::All(..) => "All",
         Prop::Exists(..) => "Exists",
         Prop::False => "False",
+        Prop::Call(name, _) if name == "DivMod" => "DivMod",
+        Prop::Call(name, _) if name == "Le" => "Le",
         Prop::Call(..) => "name",
     }
 }
@@ -337,6 +366,17 @@ fn walk(
         // closes on `forall p q. p+q = q+p`, against 35 nodes and the same 3 closes once
         // the shape is read off `at`.
         let target_shape = goal_shape(&at);
+        // `carry`, `reduce` and `split` are the three widest words: each acts on a name
+        // and none of them says which, so at an equation with nothing of its kind they
+        // are three refusals per node. The guard is the goal's own text - `carry` where
+        // a successor appears, `split` where a conjunction does, `reduce` where a
+        // defined name is called at all.
+        let goal_text = format!("{at:?}");
+        node_words.retain(|w| match *w {
+            "carry" => goal_text.contains("Succ"),
+            "split" => goal_text.contains("And"),
+            _ => true,
+        });
         if w.prune {
             let before_words = node_words.len();
             node_words.retain(|word| word_possible(word, target_shape));
