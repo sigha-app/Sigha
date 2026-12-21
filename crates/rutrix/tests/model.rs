@@ -472,11 +472,11 @@ fn kv_cache_values_round_trip_within_half_ulp() {
 /// mistake there is a data race that corrupts rows silently rather than a build error,
 /// so the rows themselves are compared byte for byte.
 #[test]
+#[ignore = "needs models/qwen2.5-0.5b-instruct-q4_0.gguf, which `cargo run --release` writes once; without it this test returned early and passed, which is a green result for a comparison that never ran"]
 fn prefill_single_and_multi_thread_write_the_same_cache() {
-    let Some(p) = model_path() else {
-        eprintln!("skipping kv cache equivalence test: no model file (run `cargo run --release` once)");
-        return;
-    };
+    let p = model_path().expect(
+        "this test needs a model file: run `cargo run --release` once, or set MODEL=<path>",
+    );
     let ctx = 64usize;
     let ids = {
         let m = Model::load(&p, 1, ctx).expect("load model");
