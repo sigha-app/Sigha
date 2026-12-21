@@ -196,6 +196,9 @@ pub struct Attention {
     /// Rotary tables, `ctx * (head_dim / 2)` of each, when the block rotates instead of
     /// adding a position. `None` is the learned-positional model.
     pub rope: Option<(Vec<f32>, Vec<f32>)>,
+    /// `false` leaves the scaled scores unnormalized, so the layer has no softmax and
+    /// no division by a sum. Only the experiment `ATTN=raw` turns it off.
+    pub normalize: bool,
     pub wq: Linear,
     pub wk: Linear,
     pub wv: Linear,
@@ -209,6 +212,7 @@ impl Attention {
             heads,
             d,
             rope: None,
+            normalize: true,
             wq: Linear::new(rng, d, d),
             wk: Linear::new(rng, d, d),
             wv: Linear::new(rng, d, d),
@@ -263,7 +267,7 @@ impl Attention {
             let vh = t.slice_cols(v, base, hd);
             let scores = t.matmul_tb(qh, kh);
             let scores = t.scale(scores, scale);
-            let weights = t.causal_softmax(scores);
+            let weights = if self.normalize { t.causal_softmax(scores) } else { scores };
             heads.push(t.matmul(weights, vh));
         }
         let joined = t.concat_cols(&heads);
@@ -310,7 +314,7 @@ impl Attention {
             let vh = t.slice_cols(v, base, hd);
             let scores = t.matmul_tb(qh, kh);
             let scores = t.scale(scores, scale);
-            let weights = t.causal_softmax(scores);
+            let weights = if self.normalize { t.causal_softmax(scores) } else { scores };
             heads.push(t.matmul(weights, vh));
         }
         let joined = t.concat_cols(&heads);
