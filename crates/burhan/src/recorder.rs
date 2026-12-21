@@ -178,6 +178,7 @@ pub(crate) fn emit(theorem: &Thm) -> Result<String, Error> {
     let mut stack = vec![(root.clone(), false)];
     let mut steps_text = String::new();
     let mut assumptions: Vec<String> = Vec::new();
+    let mut names: Vec<String> = Vec::new();
     while let Some((step, ready)) = stack.pop() {
         let ptr = std::ptr::from_ref(step.as_ref());
         if ids.contains_key(&ptr) {
@@ -189,6 +190,18 @@ pub(crate) fn emit(theorem: &Thm) -> Result<String, Error> {
                 stack.push((premise.clone().ok_or_else(missing)?, false));
             }
             continue;
+        }
+        for arg in &step.args {
+            for name in artifact::names_in(arg) {
+                if !names.contains(&name) {
+                    names.push(name);
+                }
+            }
+        }
+        for name in artifact::names_in(&step.conclusion) {
+            if !names.contains(&name) {
+                names.push(name);
+            }
         }
         let id = ids.len() + 1;
         let premises = step
@@ -227,6 +240,13 @@ pub(crate) fn emit(theorem: &Thm) -> Result<String, Error> {
         ids.insert(ptr, id);
     }
     let mut out = format!("{}\nenv\t0\n", artifact::VERSION);
+    // Every environment name the steps use is declared before them: a step that
+    // carries a term names `add` or `mul`, and the checker refuses a name the
+    // header did not declare. The names are read out of the printed steps so the
+    // artifact says what it uses and nothing else.
+    for name in &names {
+        out.push_str(&format!("name\t{name}\n"));
+    }
     for (i, prop) in assumptions.iter().enumerate() {
         out.push_str(&format!("assume\th{}\t{}\n", i + 1, prop));
     }

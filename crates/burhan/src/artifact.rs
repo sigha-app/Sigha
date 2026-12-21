@@ -204,12 +204,12 @@ fn apply_with(
 }
 
 /// The one version line an artifact starts with.
-pub const VERSION: &str = "burhan-artifact 1";
+pub const VERSION: &str = "burhan-artifact 2";
 
 /// The sections the parser reads, in the spelling it accepts. This list is the
 /// spec: nothing else in the tree states it, so a section added here is a section
 /// the format has and the parser accepts.
-pub const SECTIONS: &[&str] = &["env", "inductive", "ctor", "assume", "step", "theorem"];
+pub const SECTIONS: &[&str] = &["env", "name", "inductive", "ctor", "assume", "step", "theorem"];
 
 /// What a checked artifact says: how many steps, how many assumptions it declared,
 /// and the proposition it proved.
@@ -276,6 +276,21 @@ struct Declared {
 }
 
 /// Every constructor a term names.
+/// Every environment name a printed term or proposition mentions.
+///
+/// The emitter has the steps as text, and the artifact has to declare each name a
+/// step uses, so this reads the text back rather than re-deriving the walk in a
+/// second place: one reader decides what a name is, and `syms_in_expr` is it.
+pub(crate) fn names_in(text: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    if let Ok(term) = parse_term(text) {
+        syms_in_expr(&term, &mut out);
+    } else if let Ok(prop) = parse_prop(text) {
+        syms_in_prop(&prop, &mut out);
+    }
+    out
+}
+
 fn syms_in_expr(e: &Term, out: &mut Vec<String>) {
     match e {
         // A name is the constant itself, and it is what an artifact's header has
@@ -464,6 +479,11 @@ pub fn check(text: &str) -> Result<Report, Vec<String>> {
     let mut declared: Vec<Declared> = Vec::new();
     let mut pending: Option<(crate::data::Signature, Vec<String>)> = None;
     let mut env_count: Option<usize> = None;
+    // The environment names the steps use: `add`, `mul` and the rest. A name is
+    // not a constructor and belongs to no inductive, so it needs a declaration of
+    // its own; without one a step that carries a term is a step with a hole in it,
+    // which is what the constructor check below refuses.
+    let mut declared_names: Vec<String> = Vec::new();
     let mut seen_content = false;
     let mut used_inductives: Vec<String> = Vec::new();
 
@@ -496,7 +516,7 @@ pub fn check(text: &str) -> Result<Report, Vec<String>> {
                 }
             }
         }
-        if !matches!(fields[0], "env" | "inductive" | "ctor") {
+        if !matches!(fields[0], "env" | "name" | "inductive" | "ctor") {
             seen_content = true;
         }
         match fields[0] {
@@ -527,6 +547,29 @@ pub fn check(text: &str) -> Result<Report, Vec<String>> {
                         fields[1]
                     )),
                 }
+            }
+            "name" => {
+                if seen_content {
+                    failures.push(format!(
+                        "line {line}: a name comes before the first assumption and the first step"
+                    ));
+                    continue;
+                }
+                if fields.len() != 2 {
+                    failures.push(format!(
+                        "line {line}: a name line is `name<TAB>name` and this line has {} field(s)",
+                        fields.len()
+                    ));
+                    continue;
+                }
+                if declared_names.iter().any(|n| n == fields[1]) {
+                    failures.push(format!(
+                        "line {line}: the artifact declares the name `{}` twice",
+                        fields[1]
+                    ));
+                    continue;
+                }
+                declared_names.push(fields[1].to_string());
             }
             "inductive" => {
                 if env_count.is_none() {
@@ -752,6 +795,13 @@ pub fn check(text: &str) -> Result<Report, Vec<String>> {
                 syms_in_prop(&claimed, &mut named);
                 let mut undeclared = false;
                 for ctor in &named {
+                    // A name the header declared is an environment function and not
+                    // a constructor: `add` is applied to two terms, and no inductive
+                    // declares it. It is skipped here and nowhere else - an
+                    // undeclared name still fails the check below.
+                    if declared_names.iter().any(|n| n == ctor) {
+                        continue;
+                    }
                     match declared.iter().find(|d| d.ctors.contains(ctor)) {
                         Some(owner) => {
                             if !used_inductives.contains(&owner.name) {
@@ -978,6 +1028,16 @@ fn as_term(node: &Node) -> Result<Term, String> {
             _ => Err("artifact: a literal is an atom".to_string()),
         },
         ("s", 1) => Ok(Term::Succ(Box::new(as_term(&rest[0])?))),
+        // The two nodes `show_term` prints and this reader could not read back:
+        // `(neg x)` and `(sub a b)`. A term with a subtraction in it printed as
+        // `(neg ...)` and came back "not a term", so an artifact the emitter wrote
+        // was one the checker refused - a printer and a reader that disagree are
+        // two formats, and only one of them was tested.
+        ("neg", 1) => Ok(Term::Neg(Box::new(as_term(&rest[0])?))),
+        ("sub", 2) => Ok(Term::Sub(
+            Box::new(as_term(&rest[0])?),
+            Box::new(as_term(&rest[1])?),
+        )),
         // A name is a declared constant, written as a list so that it cannot be
         // mistaken for a variable: `(name add)` and `(var add)` are different
         // terms and the format says which one it means.
@@ -1128,16 +1188,29 @@ pub fn parse_prop(text: &str) -> Result<Prop, String> {
 mod tests {
     use super::*;
 
+    /// A fixture body with the version line the reader wants on the front.
+    ///
+    /// Every fixture here is built through this, so a version bump cannot leave a
+    /// test asserting yesterday's version: the one place that writes the line is
+    /// `VERSION` itself.
+    fn art(body: &str) -> String {
+        format!("{VERSION}\n{body}")
+    }
+
     /// A one-step artifact and a two-step one, so a refusal is shown by breaking
     /// exactly one thing in a file that otherwise checks.
-    const ONE_STEP: &str = "burhan-artifact 1\nenv\t0\n\
+    fn one_step() -> String {
+        art("env\t0\n\
 step\ts1\trefl\t(var a)\t\t(= (var a) (var a))\n\
-theorem\ts1\t(= (var a) (var a))\n";
+theorem\ts1\t(= (var a) (var a))\n")
+    }
 
-    const TWO_STEPS: &str = "burhan-artifact 1\nenv\t0\n\
+    fn two_steps() -> String {
+        art("env\t0\n\
 step\ts1\trefl\t(var a)\t\t(= (var a) (var a))\n\
 step\ts2\tsym\t\ts1\t(= (var a) (var a))\n\
-theorem\ts2\t(= (var a) (var a))\n";
+theorem\ts2\t(= (var a) (var a))\n")
+    }
 
     /// The positive case first: a file that checks says what it proved, so the
     /// refusals below are refusals and not a checker that refuses everything.
@@ -1145,10 +1218,10 @@ theorem\ts2\t(= (var a) (var a))\n";
     /// 1. A header that is not the version line.
     #[test]
     fn a_wrong_header_is_refused() {
-        let text = ONE_STEP.replace("burhan-artifact 1", "burhan-artifact 2");
+        let text = one_step().replace(VERSION, "burhan-artifact 999");
         let failures = check(&text).expect_err("a version this reader does not know is refused");
         assert!(
-            failures[0].contains("burhan-artifact 1"),
+            failures[0].contains(VERSION),
             "the refusal names the version it wants: {failures:?}"
         );
     }
@@ -1158,7 +1231,7 @@ theorem\ts2\t(= (var a) (var a))\n";
     /// 3. The wrong number of arguments for the rule.
     #[test]
     fn a_wrong_arity_is_refused() {
-        let text = ONE_STEP.replace("\trefl\t(var a)", "\trefl\t(var a);(var a)");
+        let text = one_step().replace("\trefl\t(var a)", "\trefl\t(var a);(var a)");
         let failures = check(&text).expect_err("an extra argument is refused");
         assert!(
             failures.iter().any(|f| f.contains("takes 1 argument")),
@@ -1169,7 +1242,7 @@ theorem\ts2\t(= (var a) (var a))\n";
     /// 4. A conclusion the kernel did not produce.
     #[test]
     fn a_conclusion_the_kernel_did_not_produce_is_refused() {
-        let text = ONE_STEP.replace("(= (var a) (var a))\n", "(= (var a) (var b))\n");
+        let text = one_step().replace("(= (var a) (var a))\n", "(= (var a) (var b))\n");
         let failures = check(&text).expect_err("a claimed conclusion is checked");
         assert!(
             failures
@@ -1182,7 +1255,7 @@ theorem\ts2\t(= (var a) (var a))\n";
     /// 5. A premise that names no earlier step.
     #[test]
     fn a_missing_premise_is_refused() {
-        let text = TWO_STEPS.replace(
+        let text = two_steps().replace(
             "\ts1\t(= (var a) (var a))\ntheorem",
             "\ts9\t(= (var a) (var a))\ntheorem",
         );
@@ -1198,7 +1271,7 @@ theorem\ts2\t(= (var a) (var a))\n";
     /// 7. A step nothing uses.
     #[test]
     fn a_step_nothing_uses_is_refused() {
-        let text = ONE_STEP.replace(
+        let text = one_step().replace(
             "theorem\ts1",
             "step\ts2\trefl\t(var b)\t\t(= (var b) (var b))\ntheorem\ts1",
         );
@@ -1214,7 +1287,7 @@ theorem\ts2\t(= (var a) (var a))\n";
     /// 8. A theorem whose statement is not the conclusion it names.
     #[test]
     fn a_theorem_that_is_not_the_step_is_refused() {
-        let text = ONE_STEP.replace(
+        let text = one_step().replace(
             "theorem\ts1\t(= (var a) (var a))",
             "theorem\ts1\t(= (var a) (var b))",
         );
@@ -1230,10 +1303,10 @@ theorem\ts2\t(= (var a) (var a))\n";
     /// 9a. An assumption a step uses and the header does not declare.
     #[test]
     fn an_undeclared_assumption_is_refused() {
-        let text = "burhan-artifact 1\nenv\t0\n\
+        let text = art("env\t0\n\
 step\ts1\tassume\th\t\t(= (var a) (var b))\n\
-theorem\ts1\t(= (var a) (var b))\n";
-        let failures = check(text).expect_err("an undeclared assumption is refused");
+theorem\ts1\t(= (var a) (var b))\n");
+        let failures = check(&text).expect_err("an undeclared assumption is refused");
         assert!(
             failures
                 .iter()
@@ -1245,10 +1318,10 @@ theorem\ts1\t(= (var a) (var b))\n";
     /// 9b. A declared assumption no step uses.
     #[test]
     fn a_declared_assumption_no_step_uses_is_refused() {
-        let text = "burhan-artifact 1\nenv\t0\nassume\th\t(= (var a) (var b))\n\
+        let text = art("env\t0\nassume\th\t(= (var a) (var b))\n\
 step\ts1\trefl\t(var a)\t\t(= (var a) (var a))\n\
-theorem\ts1\t(= (var a) (var a))\n";
-        let failures = check(text).expect_err("an unused declaration is refused");
+theorem\ts1\t(= (var a) (var a))\n");
+        let failures = check(&text).expect_err("an unused declaration is refused");
         assert!(
             failures
                 .iter()
@@ -1269,17 +1342,19 @@ theorem\ts1\t(= (var a) (var a))\n";
     /// A file that declares one inductive and uses its constructor, so the
     /// environment refusals below are about the environment and not about
     /// refusing every artifact that carries one.
-    const WITH_ENV: &str = "burhan-artifact 1\nenv\t1\n\
+    fn with_env() -> String {
+        art("env\t1\n\
 inductive\tBool\t\n\
 ctor\tBool\ttrue\t\n\
 step\ts1\trefl\t(sym true)\t\t(= (sym true) (sym true))\n\
-theorem\ts1\t(= (sym true) (sym true))\n";
+theorem\ts1\t(= (sym true) (sym true))\n")
+    }
 
     /// The environment line is mandatory: an artifact that needs no inductive
     /// type says `env<TAB>0`, and one that says nothing is refused.
     #[test]
     fn an_artifact_without_an_environment_line_is_refused() {
-        let text = ONE_STEP.replace("env\t0\n", "");
+        let text = one_step().replace("env\t0\n", "");
         let failures = check(&text).expect_err("the environment line is mandatory");
         assert!(
             failures.iter().any(|f| f.contains("no environment line")),
@@ -1290,7 +1365,7 @@ theorem\ts1\t(= (sym true) (sym true))\n";
     /// The count on the line is the number of inductives that follow.
     #[test]
     fn an_environment_line_that_does_not_match_is_refused() {
-        let text = WITH_ENV.replace("env\t1", "env\t2");
+        let text = with_env().replace("env\t1", "env\t2");
         let failures = check(&text).expect_err("the count has to match");
         assert!(
             failures
@@ -1303,7 +1378,7 @@ theorem\ts1\t(= (sym true) (sym true))\n";
     /// An inductive nothing uses is a declaration the proof did not need.
     #[test]
     fn an_inductive_no_step_uses_is_refused() {
-        let text = WITH_ENV.replace("(sym true)", "(var a)");
+        let text = with_env().replace("(sym true)", "(var a)");
         let failures = check(&text).expect_err("an unused inductive is refused");
         assert!(
             failures
