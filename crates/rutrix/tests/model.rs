@@ -271,11 +271,11 @@ fn f16_scale_widening() {
 }
 
 #[test]
+#[ignore = "needs models/qwen2.5-0.5b-instruct-q4_0.gguf, which `cargo run --release` writes once; without it this test returned early and passed"]
 fn tokenizer_matches_reference() {
-    let Some(p) = model_path() else {
-        eprintln!("skipping tokenizer test: no model file (run `cargo run --release` once)");
-        return;
-    };
+    let p = model_path().expect(
+        "this test needs a model file: run `cargo run --release` once, or set MODEL=<path>",
+    );
     let m = Model::load(&p, 1, 64).expect("load model");
     let mut bad = 0;
     for (text, want) in rutrix::tok_vectors::VECTORS {
@@ -295,11 +295,11 @@ fn tokenizer_matches_reference() {
 /// up to f32 summation order, same next-token argmax, and a perplexity that agrees with
 /// the decode path's NLL to well under a point.
 #[test]
+#[ignore = "needs models/qwen2.5-0.5b-instruct-q4_0.gguf, which `cargo run --release` writes once; without it this test returned early and passed"]
 fn prefill_matches_token_by_token() {
-    let Some(p) = model_path() else {
-        eprintln!("skipping prefill equivalence test: no model file (run `cargo run --release` once)");
-        return;
-    };
+    let p = model_path().expect(
+        "this test needs a model file: run `cargo run --release` once, or set MODEL=<path>",
+    );
     let ctx = 64usize;
     let mut m = Model::load(&p, 2, ctx).expect("load model");
     let ids = m.tok.encode("The capital of France is Paris. It has been the political and cultural center of the country for centuries, and its museums hold some of the most visited art collections in the world.");
@@ -375,11 +375,11 @@ fn prefill_matches_token_by_token() {
 }
 
 #[test]
+#[ignore = "needs models/qwen2.5-0.5b-instruct-q4_0.gguf, which `cargo run --release` writes once; without it this test returned early and passed"]
 fn model_generates_paris() {
-    let Some(p) = model_path() else {
-        eprintln!("skipping generation test: no model file (run `cargo run --release` once)");
-        return;
-    };
+    let p = model_path().expect(
+        "this test needs a model file: run `cargo run --release` once, or set MODEL=<path>",
+    );
     let mut m = Model::load(&p, 1, 128).expect("load model");
     let stop: Vec<u32> = m.tok.id_of("<|im_end|>").into_iter().collect();
     let prompt = model::chatml_prompt("What is the capital of France? Answer with one word.");
@@ -398,11 +398,11 @@ fn model_generates_paris() {
 /// catch-up step (which only happens when a whole round is accepted) and the stop-token
 /// cut, on the model the other tests already need.
 #[test]
+#[ignore = "needs models/qwen2.5-0.5b-instruct-q4_0.gguf, which `cargo run --release` writes once; without it this test returned early and passed"]
 fn spec_accepts_everything_when_draft_is_the_target() {
-    let Some(path) = model_path() else {
-        eprintln!("skipping speculative-decoding test: no model file (run `cargo run --release` once)");
-        return;
-    };
+    let path = model_path().expect(
+        "this test needs a model file: run `cargo run --release` once, or set MODEL=<path>",
+    );
     let mut target = Model::load(&path, 1, 128).expect("load model");
     let mut draft = Model::load(&path, 1, 128).expect("load model as draft");
     let stop: Vec<u32> = target.tok.id_of("<|im_end|>").into_iter().collect();
