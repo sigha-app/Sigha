@@ -258,3 +258,5 @@ crates/rutrix/src/train/nn.rs|assert|assert!(layer + 1 < self.layers.len(), );	n
 crates/rutrix/src/train/optim.rs|assert|assert!(self.t >= 1, );	none: unrecorded
 crates/rutrix/src/vit.rs|assert|assert!(w % (PATCH * MERGE) == 0 && h % (PATCH * MERGE) == 0);	none: unrecorded
 crates/rutrix/src/train/optim.rs|cmp|if self.t <= i32::MAX as u64 {	none: unrecorded
+crates/rutrix/src/train/graph.rs|assert|assert!((id as usize) < vocab, );	none: unrecorded
+crates/rutrix/src/train/graph.rs|assert|assert!(d > 0, );	none: unrecorded

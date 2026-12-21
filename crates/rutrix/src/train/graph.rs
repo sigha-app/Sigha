@@ -17,6 +17,14 @@ enum Op {
     Add { a: V, b: V },
     SoftmaxCe { logits: V, targets: Vec<u32> },
     SoftmaxRows { x: V },
+    /// `out[r] = table[ids[r]]`: the row a token id names, copied out of the table.
+    Embedding { table: V, ids: Vec<u32> },
+    /// `C[m x n] = A[m x k] * B[n x k]^T`: the product with the second operand read
+    /// transposed, which is what a tied output head is - the same table the
+    /// embedding read, used as the map from `d` back to the vocabulary.
+    MatMulTb { a: V, b: V },
+    /// `y = x / sqrt(mean(x^2) + eps) * w`, per row. `w` is the trainable scale.
+    RmsNorm { x: V, w: V, eps: f32 },
 }
 
 pub struct Tape {
@@ -89,6 +97,57 @@ impl Tape {
             }
         }
         self.push(out, r, c, Op::AddBias { x, b })
+    }
+
+    /// `table[vocab x d]` read at `ids`: the result is `ids.len() x d`.
+    pub fn embedding(&mut self, table: V, ids: &[u32]) -> V {
+        let d = self.cols[table];
+        let vocab = self.rows[table];
+        assert!(d > 0, "embedding needs a table with columns");
+        for &id in ids {
+            assert!((id as usize) < vocab, "embedding id {id} outside the table ({vocab} rows)");
+        }
+        let tv = &self.vals[table];
+        let mut out = Vec::with_capacity(ids.len() * d);
+        for &id in ids {
+            let base = id as usize * d;
+            out.extend_from_slice(&tv[base..base + d]);
+        }
+        self.push(out, ids.len(), d, Op::Embedding { table, ids: ids.to_vec() })
+    }
+
+    /// `C[m x n] = A[m x k] * B[n x k]^T`.
+    pub fn matmul_tb(&mut self, a: V, b: V) -> V {
+        let (m, k) = (self.rows[a], self.cols[a]);
+        assert_eq!(self.cols[b], k, "matmul_tb inner dims");
+        let n = self.rows[b];
+        let bt = transpose(&self.vals[b], n, k);
+        let mut c = vec![0.0; m * n];
+        matmul(&self.vals[a], &bt, &mut c, m, k, n, self.threads);
+        self.push(c, m, n, Op::MatMulTb { a, b })
+    }
+
+    /// Root-mean-square norm of each row, scaled by the trainable `w[1 x c]`.
+    ///
+    /// This is a tape node and not the inference helper in `model.rs`: the one there
+    /// writes into a buffer and has no backward, and a norm without a backward is a
+    /// layer that cannot be trained. The backward is the closed form, not an
+    /// approximation: `dx = w/s * (dy - xhat * (dy . xhat)/c)` and `dw = sum dy*xhat`.
+    pub fn rmsnorm(&mut self, x: V, w: V, eps: f32) -> V {
+        let (r, c) = (self.rows[x], self.cols[x]);
+        assert_eq!((self.rows[w], self.cols[w]), (1, c), "rmsnorm scale shape");
+        let xv = &self.vals[x];
+        let wv = &self.vals[w];
+        let mut out = vec![0.0; r * c];
+        for i in 0..r {
+            let row = &xv[i * c..(i + 1) * c];
+            let mean: f32 = row.iter().map(|v| v * v).sum::<f32>() / c as f32;
+            let s = (mean + eps).sqrt();
+            for j in 0..c {
+                out[i * c + j] = row[j] / s * wv[j];
+            }
+        }
+        self.push(out, r, c, Op::RmsNorm { x, w, eps })
     }
 
     pub fn relu(&mut self, x: V) -> V {
@@ -254,6 +313,59 @@ impl Tape {
                         }
                     }
                     outs.push((logits, dl));
+                }
+                Op::Embedding { table, ids } => {
+                    let table = *table;
+                    let d = self.cols[table];
+                    let mut dt = vec![0.0; self.vals[table].len()];
+                    for (row, &id) in ids.iter().enumerate() {
+                        let base = id as usize * d;
+                        for j in 0..d {
+                            dt[base + j] += g[row * d + j];
+                        }
+                    }
+                    outs.push((table, dt));
+                }
+                Op::MatMulTb { a, b } => {
+                    let (a, b) = (*a, *b);
+                    let (m, k) = (self.rows[a], self.cols[a]);
+                    let n = self.rows[b];
+                    // C = A * B^T, so dA = dC * B and dB = dC^T * A.
+                    let mut da = vec![0.0; m * k];
+                    matmul(&g, &self.vals[b], &mut da, m, n, k, self.threads);
+                    outs.push((a, da));
+                    let gt = transpose(&g, m, n);
+                    let mut db = vec![0.0; n * k];
+                    matmul(&gt, &self.vals[a], &mut db, n, m, k, self.threads);
+                    outs.push((b, db));
+                }
+                Op::RmsNorm { x, w, eps } => {
+                    let (x, w) = (*x, *w);
+                    let (r, c) = (self.rows[x], self.cols[x]);
+                    let xv = &self.vals[x];
+                    let wv = &self.vals[w];
+                    let mut dx = vec![0.0; r * c];
+                    let mut dw = vec![0.0; c];
+                    for i in 0..r {
+                        let row = &xv[i * c..(i + 1) * c];
+                        let mean: f32 = row.iter().map(|v| v * v).sum::<f32>() / c as f32;
+                        let s = (mean + eps).sqrt();
+                        let xhat: Vec<f32> = row.iter().map(|v| v / s).collect();
+                        for j in 0..c {
+                            dw[j] += g[i * c + j] * xhat[j];
+                        }
+                        // The row's `dy . (w * xhat)`: the scale sits inside the dot
+                        // because it is the output, `xhat * w`, that the loss sees.
+                        let dot: f32 = (0..c).map(|j| g[i * c + j] * wv[j] * xhat[j]).sum();
+                        // dx_k = (1/s)[ dy_k w_k - xhat_k * (dy . (w * xhat)) / c ]:
+                        // the scale multiplies the first term only, not the correction.
+                        for j in 0..c {
+                            dx[i * c + j] =
+                                (g[i * c + j] * wv[j] - xhat[j] * dot / c as f32) / s;
+                        }
+                    }
+                    outs.push((x, dx));
+                    outs.push((w, dw));
                 }
                 Op::SoftmaxRows { x } => {
                     let x = *x;
