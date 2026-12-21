@@ -63,8 +63,11 @@ usage:
                                                 d=128, 4 heads, ctx=128, 2 blocks), <steps> of
                                                 training (default 200); prints val loss, tokens/s,
                                                 peak RSS and saves the checkpoint to $SAVE
-                                                (default results/lm.bin). The corpus is a plain
-                                                text file and is not in the tree: data/corpus.txt
+                                                (default results/lm.bin). RESUME=<path> continues
+                                                from a saved checkpoint, optimizer state and step
+                                                count included, so a long run is one curve. The
+                                                corpus is a plain text file and is not in the
+                                                tree: data/corpus.txt
   cargo run --release -- train lm-gen <checkpoint> <prompt> <tokens> [temperature]
                                                 samples <tokens> bytes from a saved checkpoint after
                                                 <prompt> (a file, truncated to ctx), greedy at
@@ -539,13 +542,33 @@ pub fn lm(args: &[String], threads: usize, out: &str) {
         }
     };
     let mut rng = Rng::new(seed);
-    let mut model = lm_model::Lm::new(&mut rng, corpus.vocab(), d, heads, ctx, blocks);
-    let mut adam = Adam::new(lr);
-    let mut state: Vec<(Vec<f32>, Vec<f32>)> = model
-        .params_mut()
-        .iter()
-        .map(|p| (vec![0.0; p.len()], vec![0.0; p.len()]))
-        .collect();
+    // A resumed run continues the same trajectory: weights, Adam's moments and both
+    // step counts come back from the checkpoint, so the curve across several runs is
+    // one curve and not three restarts stitched together.
+    let resume = std::env::var("RESUME").ok();
+    let (mut model, mut state, mut step, mut adam) = match &resume {
+        Some(path) => match lm_model::Lm::load_full(path) {
+            Ok((model, state, step, adam_t)) => {
+                let mut adam = Adam::new(lr);
+                adam.set_t(adam_t);
+                println!("resumed {path} at step {step}");
+                (model, state, step, adam)
+            }
+            Err(e) => {
+                eprintln!("error: cannot resume {path}: {e}");
+                std::process::exit(1);
+            }
+        },
+        None => {
+            let mut model = lm_model::Lm::new(&mut rng, corpus.vocab(), d, heads, ctx, blocks);
+            let state: Vec<(Vec<f32>, Vec<f32>)> = model
+                .params_mut()
+                .iter()
+                .map(|p| (vec![0.0; p.len()], vec![0.0; p.len()]))
+                .collect();
+            (model, state, 0usize, Adam::new(lr))
+        }
+    };
 
     let rows = batch * ctx;
     let mut val = Vec::with_capacity(val_batches);
@@ -568,7 +591,7 @@ pub fn lm(args: &[String], threads: usize, out: &str) {
     println!("lm: params={} step_tokens={rows}", model.n_params());
 
     let started = std::time::Instant::now();
-    let mut step = 0usize;
+    let first_step = step;
     let mut tokens = 0usize;
     let mut last = 0.0f64;
     while step < steps {
@@ -590,7 +613,8 @@ pub fn lm(args: &[String], threads: usize, out: &str) {
     }
     let secs = started.elapsed().as_secs_f64();
     println!(
-        "done: steps={step} tokens={tokens} wall={secs:.1}s tokens/s={:.0} train_loss={last:.4} val={:.4} peak_rss={:.0}MiB",
+        "done: steps={step} (ran {}) tokens={tokens} wall={secs:.1}s tokens/s={:.0} train_loss={last:.4} val={:.4} peak_rss={:.0}MiB",
+        step - first_step,
         tokens as f64 / secs,
         val_loss(&model),
         peak_rss_mib()
@@ -599,7 +623,7 @@ pub fn lm(args: &[String], threads: usize, out: &str) {
     if let Some(dir) = std::path::Path::new(&save_to).parent() {
         let _ = std::fs::create_dir_all(dir);
     }
-    match model.save(&save_to) {
+    match model.save_full(&save_to, &state, step, adam.t()) {
         Ok(()) => println!("saved {save_to}"),
         Err(e) => eprintln!("error: cannot save {save_to}: {e}"),
     }
@@ -615,7 +639,13 @@ pub fn lm_gen(args: &[String]) {
     let out_path = std::env::var("GEN_OUT").unwrap_or_else(|_| "results/generated.txt".to_string());
 
     let started = std::time::Instant::now();
-    let model = match lm_model::Lm::load(&checkpoint) {
+    // A resume checkpoint carries Adam's moments as well as the weights; generation
+    // wants the weights, so it reads that form when it finds it and the plain one
+    // otherwise.
+    let model = match lm_model::Lm::load_full(&checkpoint)
+        .map(|(model, _, _, _)| model)
+        .or_else(|_| lm_model::Lm::load(&checkpoint))
+    {
         Ok(m) => m,
         Err(e) => {
             eprintln!("error: cannot load {checkpoint}: {e}");

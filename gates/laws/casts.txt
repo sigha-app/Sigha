@@ -239,7 +239,8 @@ crates/rutrix/src/train/grow.rs::probe | let y: Vec<u32> = (0..BATCH).map(|_| (r
 crates/rutrix/src/train/lm.rs::forward_with | let pos_ids: Vec<u32> = (0..rows).map(|i| (i % self.ctx) as u32).collect();	cannot: a position id is the row index modulo the context length, so `i % self.ctx < self.ctx` holds before the cast
 crates/rutrix/src/train/lm.rs::generate | out.push(next as u8);	cannot: `next < vocab`, and `Corpus::vocab` returns 256 (`crates/rutrix/src/train/data.rs:36`), so the value fits a `u8`
 crates/rutrix/src/train/lm.rs::generate | window.push(next as u32);	cannot: `next < vocab`, and `Corpus::vocab` returns 256 (`crates/rutrix/src/train/data.rs:36`), so the `usize` fits a `u32`
-crates/rutrix/src/train/lm.rs::save | out.write_all(&(value as u32).to_le_bytes())?;	cannot: `save` refuses a dimension that does not fit a `u32` before it writes (`u32::try_from` at `crates/rutrix/src/train/lm.rs:273`), so the cast below it cannot truncate
+crates/rutrix/src/train/lm.rs::save | out.write_all(&(value as u32).to_le_bytes())?;	cannot: `save` refuses a dimension that does not fit a `u32` before it writes (`u32::try_from` at `crates/rutrix/src/train/lm.rs:275`), so the cast below it cannot truncate
+crates/rutrix/src/train/lm.rs::save_full | out.write_all(&(value as u32).to_le_bytes())?;	cannot: `save_full` refuses a dimension that does not fit a `u32` before it writes (`u32::try_from` at `crates/rutrix/src/train/lm.rs:310`), so the cast below it cannot truncate
 crates/rutrix/src/train/mnist.rs::images_reject_a_wrapping_declared_size | let n = (usize::MAX / PIXELS + 1) as u32; // smallest count whose product wraps	legacy: not examined
 crates/rutrix/src/train/nn.rs::save | buf.extend_from_slice(&(l.fan_in as u32).to_le_bytes());	legacy: not examined
 crates/rutrix/src/train/nn.rs::save | buf.extend_from_slice(&(l.fan_out as u32).to_le_bytes());	legacy: not examined
