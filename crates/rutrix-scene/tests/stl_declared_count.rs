@@ -22,15 +22,49 @@ fn stated(bytes: &[u8]) -> Option<u32> {
 }
 
 fn fixture() -> Vec<u8> {
-    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../tests/fuzz/dogfood/cube.stl");
-    std::fs::read(path).expect("the dogfood cube is in the tree")
+    // The cube is built here rather than read from a file: the tree carries no
+    // non-code bytes, and a fixture on the agent's machine is a test that fails on
+    // every machine that is not that one. Twelve facets, one per edge pair of a
+    // unit cube, in the binary layout the reader expects: 80 bytes of header, the
+    // count, then 50 bytes a facet.
+    let v = [
+        [0.0f32, 0.0, 0.0],
+        [1.0, 0.0, 0.0],
+        [1.0, 1.0, 0.0],
+        [0.0, 1.0, 0.0],
+        [0.0, 0.0, 1.0],
+        [1.0, 0.0, 1.0],
+        [1.0, 1.0, 1.0],
+        [0.0, 1.0, 1.0],
+    ];
+    let faces: [[usize; 3]; 12] = [
+        [0, 1, 2], [0, 2, 3], [4, 6, 5], [4, 7, 6],
+        [0, 4, 5], [0, 5, 1], [1, 5, 6], [1, 6, 2],
+        [2, 6, 7], [2, 7, 3], [3, 7, 4], [3, 4, 0],
+    ];
+    let mut stl = vec![0u8; 80];
+    stl[..6].copy_from_slice(b"rutrix");
+    stl.extend_from_slice(&12u32.to_le_bytes());
+    for f in faces {
+        // A facet is its normal, its three vertices, and the two attribute bytes.
+        for _ in 0..3 {
+            stl.extend_from_slice(&0f32.to_le_bytes());
+        }
+        for p in f {
+            for c in v[p] {
+                stl.extend_from_slice(&c.to_le_bytes());
+            }
+        }
+        stl.extend_from_slice(&0u16.to_le_bytes());
+    }
+    stl
 }
 
 /// The one-triangle binary STL `tests/harness/src/bin/fuzz.rs` seeds its fuzz
 /// runs with, built here the same way: an 80-byte comment, the count, one facet.
 fn fuzz_seed() -> Vec<u8> {
     let mut stl = vec![0u8; 80];
-    stl[..5].copy_from_slice(b"rutrix");
+    stl[..6].copy_from_slice(b"rutrix");
     stl.extend_from_slice(&1u32.to_le_bytes());
     for v in [0f32, 0., 1., 0., 0., 0., 0., 0., 0., 1., 0., 0.] {
         stl.extend_from_slice(&v.to_le_bytes());
@@ -46,7 +80,7 @@ fn the_stated_count_is_the_facet_count_the_reader_produces() {
     let mut rows: Vec<(&str, u32, usize, usize)> = Vec::new();
 
     for (name, bytes) in [
-        ("tests/fuzz/dogfood/cube.stl", cube.clone()),
+        ("cube built by the test", cube.clone()),
         ("fuzz mesh.stl seed", seed),
     ] {
         let count = stated(&bytes).expect("a binary STL keeps a count at byte 80");
@@ -59,7 +93,7 @@ fn the_stated_count_is_the_facet_count_the_reader_produces() {
     let written = stl::write_binary(&mesh).expect("cube writes");
     let count = stated(&written.bytes).expect("the writer leaves a count at byte 80");
     let (back, _) = stl::read(&written.bytes).expect("what the writer wrote reads");
-    rows.push(("write_binary(cube.stl)", count, back.triangles.len(), written.bytes.len()));
+    rows.push(("write_binary(cube)", count, back.triangles.len(), written.bytes.len()));
 
     for (name, count, produced, len) in &rows {
         println!("{name}\tstated={count}\tproduced={produced}\tlen={len}");

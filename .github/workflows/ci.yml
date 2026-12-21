@@ -10,15 +10,44 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          # `lanes` reads the trailers of the commits a push brings; a shallow
+          # clone has one commit and the page came out empty.
+          fetch-depth: 0
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          # `clippy --check` runs cargo clippy, and the toolchain action does not
+          # install a component it was not asked for.
+          components: clippy
       - name: build xtask
         run: cargo build -p xtask
+      # `probes` runs ./target/debug/search, and `tables` runs the binaries the
+      # gates measure, so every bin is built before a gate asks for one.
+      - name: build every binary
+        run: cargo build --workspace --bins
       - name: test the workspace
-        run: cargo test --workspace
+        # The count is read from cargo's own `test result:` lines, and a run that
+        # prints none of them fails here: a counter that adds up nothing and says
+        # zero is the silent failure this repository does not allow.
+        run: |
+          cargo test --workspace 2>&1 | tee /tmp/test.log
+          lines=$(grep -c '^test result:' /tmp/test.log || true)
+          if [ "$lines" -eq 0 ]; then echo "no 'test result:' line in the run"; exit 1; fi
+          if grep -q '^test result: FAILED' /tmp/test.log; then echo "a target failed"; exit 1; fi
+          awk '/^test result:/ {for(i=1;i<=NF;i++){if($i=="passed;")p+=$(i-1); if($i=="failed;")f+=$(i-1)}} END{printf "tests: %d passed, %d failed over %d targets\n", p, f, NR}' /tmp/test.log
+          echo "targets with a result line: $lines"
       - name: casts
         run: ./target/debug/xtask casts --check
+      # The count is a measurement only from a cold build: a warm target dir
+      # reports the diagnostics of a run that already happened, and the gate
+      # refuses it. The step gets a directory of its own.
       - name: clippy
-        run: ./target/debug/xtask clippy --check
+        # A cold build, and the binary is built into the same directory: xtask
+        # refuses to measure a tree from a target dir it was not built in.
+        run: |
+          d=$(mktemp -d)
+          CARGO_TARGET_DIR=$d cargo build -p xtask
+          CARGO_TARGET_DIR=$d $d/debug/xtask clippy --check
       - name: probes
         run: ./target/debug/xtask probes --check
       - name: laws
@@ -50,9 +79,19 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          # `lanes` reads the trailers of the commits a push brings; a shallow
+          # clone has one commit and the page came out empty.
+          fetch-depth: 0
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          # `clippy --check` runs cargo clippy, and the toolchain action does not
+          # install a component it was not asked for.
+          components: clippy
       - name: build xtask
         run: cargo build -p xtask
+      - name: build every binary
+        run: cargo build --workspace --bins
       # `tables` does not finish inside one local call; on a runner it gets its
       # own job so the rest of the gates are not held behind it.
       - name: tables
