@@ -1,12 +1,13 @@
-# The trust ratchet: four numbers, each with the reason written on its row.
+# The trust ratchet: six numbers, each with the reason written on its row.
 #
-# `proved` may only go up, `kernel_rules` and `unnamed` may only go down, and
-# `named` is recorded and pinned nowhere: a row that stops being unnamed has
-# improved, and one that gains a reason without leaving the register has moved
-# nothing. Every row carries the sentence that says what it holds, because a
-# number that moves without one is a number that moved silently.
+# `proved` may only go up, and `kernel_rules` and `unnamed` may only go down.
+# `named` is not a ratchet: it may rise, but the recorded value must equal the
+# measured one - a direction is not a value. `steps` and `aux_vars` are the
+# same, recorded and compared for equality. Every row carries the sentence that
+# says what it holds, because a number that moves without one is a number that
+# moved silently.
 #
-# One number alone can be gamed - add trivial entries, drop a rule - so all four
+# One number alone can be gamed - add trivial entries, drop a rule - so all six
 # are printed together and every direction is pinned. A row whose number has to
 # move in the allowed direction is edited by hand, reason and all; `--write`
 # records the counts and keeps each row's existing sentence.
