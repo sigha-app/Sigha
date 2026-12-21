@@ -1,5 +1,9 @@
 # gates/probes.tsv: every row is one measurement, and what running it produced.
 # `cargo xtask probes --check` runs each row and compares.
+# A row that goes stale is first seen on a pull request: `cargo xtask tables --check`
+# reaches this file from the `verify` workflow on a pull request, and a push to main
+# does not re-measure it. The `le_self_add_shortest` row read 104 for that reason
+# while the tree explored 137, and #970 is the pull request that found it.
 #
 # `kind` says what the row is:
 #   script - `file` is a library entry's name in `crates/burhan/library.proofs`, and the
@@ -71,7 +75,7 @@ mul_one	script	17_mul_one	2	closed		forall n. n * 1 = n
 mul_zero	script	18_mul_zero	2	closed		forall n. n * 0 = 0
 two_n	script	19_two_n	2	closed		forall n. n + n = 2 * n
 le_self_add	script	20_le_self_add	4	closed		forall p. forall q. p <= p + q (witness q)
-le_self_add_shortest	search	gates/laws-statements.tsv	depth=3,nodes=104,witness=a	shortest	le_self_add	`forall a. exists q. a + q = a + a` closes in three words, `intros; exists a; identity`, and in none in two - the witness is named because an alphabet without it reports zero closures at every depth, which is the false row this replaces
+le_self_add_shortest	search	gates/laws-statements.tsv	depth=3,nodes=137,witness=a	shortest	le_self_add	`forall a. exists q. a + q = a + a` closes in three words, `intros; exists a; identity`, and in none in two - the witness is named because an alphabet without it reports zero closures at every depth, which is the false row this replaces
 refute_eight_is_nine	script	refute_eight_is_nine	3	closed		two numerals with different heads: `8 = 9` gives `False`, which `false_elim` could spend and nothing made
 refute_pow_zero_is_two	script	refute_pow_zero_is_two	3	closed		the same at a defined function: `2 ^ 0 = 2` is not two constructors until the step reduces both sides
 power_unique_at_an_exponent	script	power_unique_at_an_exponent	10	closed		the uniqueness of `2 ^ b` at a fixed exponent, from two hypotheses joined at a middle term the goal does not mention
