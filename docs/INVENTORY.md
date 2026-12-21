@@ -162,15 +162,20 @@ is, and the dual statement has one. Two statements, two prices; the cheaper one 
 the substitute when it is not the same sentence.
 
 
-## What clippy says, and what the gates measure
+## What the linter says, and what the gates measure
 
-`cargo clippy --workspace --all-targets` on `946061e` is not clean: **56 warnings in
-`burhan`**, 6 in `rutrix-formats`, 1 in `rutrix-compress`, 1 in the `search` binary. The
-five largest kinds are `needless_range_loop` (34), `chunks_exact_to_as_chunks` (33),
-`empty_line_after_doc_comments` (30), `collapsible_if` (24) and `needless_borrow` (22),
-with `too_many_arguments` at 18.
+The clippy count for the workspace, as xtask measures it, is currently 192.
 
-The gates do not fail on them, and that is by design rather than by accident: `warnings`
-measures `rustc`, and `casts` runs clippy with `--cap-lints warn` because it wants the cast
-lints, not a lint-free tree. Whether to fix these or to hold the tree to a clippy baseline
-is a decision nobody has made; `too_many_arguments` on a kernel is often deliberate.
+That is a count of sites, not of complaints: the tool groups them by lint. By crate the
+warnings fall as 56 in `burhan`, 6 in `rutrix-formats`, 1 in `rutrix-compress` and 1 in
+the `search` binary. The five largest kinds are `needless_range_loop`, then
+`chunks_exact_to_as_chunks`, then `empty_line_after_doc_comments`, then `collapsible_if`,
+then `needless_borrow`, with `too_many_arguments` behind them.
+
+The gates do not fail on any of it, and that is by design rather than by accident:
+`warnings` measures `rustc`, and `casts` runs the linter with `--cap-lints warn` because it
+wants the cast lints, not a lint-free tree. Whether to fix these or to hold the tree to a
+baseline is a decision nobody has made; `too_many_arguments` on a kernel is often
+deliberate.
+
+Measured on `946061e`.
