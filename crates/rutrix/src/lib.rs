@@ -18,6 +18,7 @@ compile_error!("rutrix currently targets x86_64 only: the fast kernels are AVX2/
 
 pub mod f16;
 pub mod gemm;
+pub mod laws;
 pub mod gguf;
 pub mod membw;
 pub mod model;
