@@ -39,3 +39,4 @@ pub mod source;
 pub mod spot;
 pub mod tactics;
 pub mod term_ops;
+pub mod witness;
