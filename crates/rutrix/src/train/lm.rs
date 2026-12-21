@@ -238,6 +238,8 @@ impl Lm {
 /// is that a reloaded model gives the same loss on the same batch, and `f32` printed to
 /// a few decimals does not.
 const MAGIC: &[u8; 4] = b"RLM1";
+/// The resume form: the same weights, plus Adam's moments and the step counts.
+const MAGIC2: &[u8; 4] = b"RLM2";
 
 impl Lm {
     /// The parameters in the order [`Lm::forward`] spends them, read-only.
@@ -285,6 +287,114 @@ impl Lm {
         out.flush()
     }
 
+    /// The whole training state: weights, Adam's two moments per parameter, the step
+    /// count and Adam's update count. A run resumed from this continues the trajectory
+    /// it stopped on instead of restarting the optimizer at step zero.
+    pub fn save_full(
+        &self,
+        path: &str,
+        state: &[(Vec<f32>, Vec<f32>)],
+        step: usize,
+        adam_t: u64,
+    ) -> std::io::Result<()> {
+        use std::io::Write;
+        let mut out = std::io::BufWriter::new(std::fs::File::create(path)?);
+        out.write_all(MAGIC2)?;
+        let heads = self.blocks.first().map(|b| b.attn.heads).unwrap_or(0);
+        let shape = [self.vocab, self.d, self.ctx, self.blocks.len(), heads];
+        // The same guard `save` carries: a dimension past `u32::MAX` would truncate in the
+        // cast below and `load_full` would rebuild a smaller model from a file that looks
+        // fine. Refuse instead of cutting.
+        for value in shape {
+            assert!(
+                u32::try_from(value).is_ok(),
+                "the checkpoint stores each dimension as a u32, and {value} does not fit one"
+            );
+        }
+        for value in shape {
+            out.write_all(&(value as u32).to_le_bytes())?;
+        }
+        out.write_all(&(step as u64).to_le_bytes())?;
+        out.write_all(&adam_t.to_le_bytes())?;
+        for p in self.params() {
+            for value in p.iter() {
+                out.write_all(&value.to_le_bytes())?;
+            }
+        }
+        for (m, v) in state {
+            for value in m.iter().chain(v.iter()) {
+                out.write_all(&value.to_le_bytes())?;
+            }
+        }
+        out.flush()
+    }
+
+    pub fn load_full(
+        path: &str,
+    ) -> std::io::Result<(Lm, Vec<(Vec<f32>, Vec<f32>)>, usize, u64)> {
+        use std::io::Read;
+        let mut bytes = Vec::new();
+        std::fs::File::open(path)?.read_to_end(&mut bytes)?;
+        let bad = |what: &str| std::io::Error::new(std::io::ErrorKind::InvalidData, what.to_string());
+        if bytes.len() < 4 {
+            return Err(bad("not a rutrix resume checkpoint"));
+        }
+        if &bytes[0..4] == MAGIC {
+            return Err(bad(
+                "this is a weights-only checkpoint (RLM1), which carries no optimizer state; a resume needs the RLM2 form",
+            ));
+        }
+        if &bytes[0..4] != MAGIC2 {
+            return Err(bad("not a rutrix resume checkpoint"));
+        }
+        let mut at = 4usize;
+        let word = |at: &mut usize| -> std::io::Result<u32> {
+            let slice = bytes.get(*at..*at + 4).ok_or_else(|| bad("checkpoint is short"))?;
+            *at += 4;
+            Ok(u32::from_le_bytes([slice[0], slice[1], slice[2], slice[3]]))
+        };
+        let vocab = word(&mut at)? as usize;
+        let d = word(&mut at)? as usize;
+        let ctx = word(&mut at)? as usize;
+        let blocks = word(&mut at)? as usize;
+        let heads = word(&mut at)? as usize;
+        let mut eight = [0u8; 8];
+        eight.copy_from_slice(bytes.get(at..at + 8).ok_or_else(|| bad("checkpoint is short"))?);
+        let step = usize::try_from(u64::from_le_bytes(eight))
+            .map_err(|_| bad("the step count in this checkpoint does not fit a usize"))?;
+        at += 8;
+        eight.copy_from_slice(bytes.get(at..at + 8).ok_or_else(|| bad("checkpoint is short"))?);
+        let adam_t = u64::from_le_bytes(eight);
+        at += 8;
+        let mut rng = Rng::new(0);
+        let mut model = Lm::new(&mut rng, vocab, d, heads, ctx, blocks);
+        let mut cursor = at;
+        let read_into = |slot: &mut f32, cursor: &mut usize| -> std::io::Result<()> {
+            let slice = bytes.get(*cursor..*cursor + 4).ok_or_else(|| bad("checkpoint is short"))?;
+            *slot = f32::from_le_bytes([slice[0], slice[1], slice[2], slice[3]]);
+            *cursor += 4;
+            Ok(())
+        };
+        for p in model.params_mut() {
+            for slot in p.iter_mut() {
+                read_into(slot, &mut cursor)?;
+            }
+        }
+        let mut state = Vec::with_capacity(model.params().len());
+        for p in model.params() {
+            let mut m = vec![0.0f32; p.len()];
+            let mut v = vec![0.0f32; p.len()];
+            for slot in m.iter_mut() {
+                read_into(slot, &mut cursor)?;
+            }
+            for slot in v.iter_mut() {
+                read_into(slot, &mut cursor)?;
+            }
+            state.push((m, v));
+        }
+        Ok((model, state, step, adam_t))
+    }
+
     pub fn load(path: &str) -> std::io::Result<Lm> {
         use std::io::Read;
         let mut bytes = Vec::new();
@@ -298,6 +408,12 @@ impl Lm {
             *at += n;
             Ok(slice.to_vec())
         };
+        if bytes.get(0..4) == Some(&MAGIC2[..]) {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidData,
+                "this is a resume checkpoint (RLM2), whose header carries the step counts; read it with `Lm::load_full`",
+            ));
+        }
         if take(4, &mut at)? != MAGIC {
             return Err(std::io::Error::new(
                 std::io::ErrorKind::InvalidData,
