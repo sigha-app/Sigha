@@ -6522,20 +6522,29 @@ fn after_the_close(
                 // polynomial: an equation the frame already carries is what makes
                 // a rearranged statement true, and refusing it cost a `have` and a
                 // `rewrite_in` per rearrangement.
-                closed = Some(match identity(env, &goal) {
-                    Ok(t) => t,
+                // WHICH OF THE THREE CLOSED IS PART OF THE ANSWER. The word `identity`
+                // is three answers in a row - the polynomial decision, the frame, and a
+                // citation of a library entry - and a number measured on the word alone
+                // does not say which one earned it. The trace names it, so a count of
+                // `identity` closures can be read per source instead of as one number.
+                let (thm, by) = match identity(env, &goal) {
+                    Ok(t) => (t, "decision"),
                     Err(e) => match close_by_frame(env, &hyps, &goal) {
-                        Some(t) => t,
+                        Some(t) => (t, "frame"),
                         // The library last, and only after the two cheap answers
                         // refused: a citation runs an entry's whole script, so it
                         // is paid for by the goals that need it and not by every
                         // goal that `identity` closes.
                         None => match cite_from_library(env, &goal, &hyps) {
-                            Some(t) => t,
+                            Some(t) => (t, "citation"),
                             None => return Err(format!("step {number}: {e:?}")),
                         },
                     },
-                });
+                };
+                if std::env::var_os("BURHAN_TRACE_IDENTITY").is_some() {
+                    eprintln!("identity-by {by}");
+                }
+                closed = Some(thm);
             }
             T::QuotLiftCompute => {
                 let target = env.expand(&goal).map_err(|e| format!("step {number}: {e:?}"))?;
