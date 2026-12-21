@@ -214,7 +214,7 @@ fn unifies(statement: &Prop, goal: &Prop) -> bool {
 /// `exact_law` on an entry the library does not have refuses before it touches the
 /// goal, and `on_goal` is called with the goal the step was about to attack - so the
 /// last goal reported is the one after the prefix.
-fn goal_after(goal: &str, steps: &[&str]) -> Option<Prop> {
+fn goal_after(goal: &str, steps: &[&str]) -> Option<(Prop, Vec<Prop>)> {
     let mut text = String::from("script 1\ngoal: ");
     text.push_str(goal);
     text.push_str("\nsteps:\n");
@@ -225,11 +225,11 @@ fn goal_after(goal: &str, steps: &[&str]) -> Option<Prop> {
     }
     text.push_str("  exact_law __the_walk_reads_the_goal__\n");
     let env = burhan::kernel::Env::nat();
-    let mut last: Option<Prop> = None;
+    let mut last: Option<(Prop, Vec<Prop>)> = None;
     let _ = burhan::kernel::run_script_traced(
         &env,
         &text,
-        &mut |_, goal, _| last = Some(goal.clone()),
+        &mut |_, goal, hyps| last = Some((goal.clone(), hyps.to_vec())),
         &mut |_, _, _, _| {},
     );
     last
@@ -275,6 +275,9 @@ struct Walk {
     deepest: usize,
     /// How many citations the filter offered, at the widest node it saw.
     widest_cites: usize,
+    /// States the walk had already stood on, and the count it skipped because of it.
+    seen: std::collections::HashSet<String>,
+    unified: usize,
     /// How many words the shape prune dropped, summed over the nodes it saw.
     dropped: usize,
     /// Whether a word the goal's shape refuses is dropped before it is tried.
@@ -305,6 +308,18 @@ fn walk(
         w.spent_out = true;
         return;
     }
+    // THE STATE IS THE GOAL AND THE FRAME. A goal on its own is not a state: nine of
+    // the rules move the frame, so two paths that reach the same goal with different
+    // hypotheses can be different places, and unifying them would drop a valid proof
+    // silently. The key carries both, and two states that agree on both are one state.
+    let state_key = goal_after(goal, steps)
+        .map(|(g, hyps)| format!("{g:?}|{hyps:?}"));
+    if let Some(key) = &state_key {
+        if !w.seen.insert(key.clone()) {
+            w.unified += 1;
+            return;
+        }
+    }
     // What can bite here: the citations whose statement unifies with this goal.
     //
     // "Unifies" is a match and not a search: the entry's variables are holes, every
@@ -312,7 +327,7 @@ fn walk(
     // itself. The count that survives is reported, because the branching factor is the
     // whole question - 256 entries offered at every node is a walk that never finishes.
     let mut node_words: Vec<&'static str> = words.to_vec();
-    if let Some(at) = goal_after(goal, steps) {
+    if let Some((at, _frame)) = goal_after(goal, steps) {
         let target = stripped(&at);
         // THE SHAPE IS THE GOAL'S OWN AND NOT THE STRIPPED ONE. `target` strips the
         // binders for the citation match, and reading the shape off it is what makes a
@@ -466,6 +481,8 @@ fn main() {
             closed: Vec::new(),
             deepest: 0,
             widest_cites: 0,
+            seen: std::collections::HashSet::new(),
+            unified: 0,
         };
         let mut steps: Vec<&'static str> = Vec::new();
         let upto = if library_grows { seen } else { library.len() };
@@ -474,12 +491,13 @@ fn main() {
         walk(goal, name, &mut steps, 0, depth, &words, offered, library_exact, &mut w);
         let _ = writeln!(
             out,
-            "{name}\tnodes={}\tdeepest_open={}\tclosed={}\twidest_cites={}\tdropped={}\tms={}",
+            "{name}\tnodes={}\tdeepest_open={}\tclosed={}\twidest_cites={}\tdropped={}\tunified={}\tms={}",
             w.nodes,
             w.deepest,
             w.closed.len(),
             w.widest_cites,
             w.dropped,
+            w.unified,
             started.elapsed().as_millis()
         );
         for (seq, steps_n) in w.closed.iter().take(6) {
