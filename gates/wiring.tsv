@@ -26,3 +26,5 @@ prepush	run by `cargo xtask push` before its gates, and by no workflow: the base
 growth	the prover row is counted in steps - the same number on any machine, and already held by the 112 tests in `burhan` - and the walk row is timed, so on a CI runner it measures the runner and its slope bound would mean nothing; the same reason `perf` is unwired. A future `growth --steps-only` could run in CI, because a step count does not depend on the machine, and that is a change to make when the rows are split by kind
 pdf-digest	the rows are a folder of real PDFs, and that folder is on the owner's machine: CI has no such folder, and the tree carries no foreign bytes for it to read
 mutate	the owner stopped it on 16 December: it mutates the tree and runs the suite, which is 181 s of a merge and a verdict a pull request already gets minutes later. `cargo xtask mutate` still works by hand, and no workflow runs it on a pull request, on a push or on a schedule
+git-identity	--check reads the commits a push brings, and a workflow cannot see the branch a commit was written on
+hooks	--check compares the installed git hooks in a working copy; a runner has none installed
