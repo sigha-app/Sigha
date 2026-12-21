@@ -36,6 +36,7 @@ const AREAS: &[(&str, &[&str])] = &[
         "Dual numbers and jets",
         &["dual3_"],
     ),
+    ("The rope rotation", &["rope_composition_"]),
     (
         "Determinants and the wedge",
         &["det_antisymmetry", "wedge_"],
