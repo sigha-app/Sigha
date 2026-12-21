@@ -42,7 +42,12 @@ jobs:
       # reports the diagnostics of a run that already happened, and the gate
       # refuses it. The step gets a directory of its own.
       - name: clippy
-        run: CARGO_TARGET_DIR=$(mktemp -d) ./target/debug/xtask clippy --check
+        # A cold build, and the binary is built into the same directory: xtask
+        # refuses to measure a tree from a target dir it was not built in.
+        run: |
+          d=$(mktemp -d)
+          CARGO_TARGET_DIR=$d cargo build -p xtask
+          CARGO_TARGET_DIR=$d $d/debug/xtask clippy --check
       - name: probes
         run: ./target/debug/xtask probes --check
       - name: laws
