@@ -59,6 +59,8 @@ jobs:
         # measures whether the statement says anything. This is the gate for that, and
         # `gates/tautologies.tsv` carries the rows that are tautologies on purpose.
         run: ./target/debug/xtask tautology --check
+      - name: decisions
+        run: ./target/debug/xtask decisions --check
       - name: unclosed
         run: ./target/debug/xtask unclosed --check
       - name: test-count
