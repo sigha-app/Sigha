@@ -10,10 +10,6 @@ members = [
     "crates/rutrix-json",
     "crates/rutrix-guardmax",
     "crates/rutrix-model",
-    "crates/rutrix-compress",
-    "crates/rutrix-text",
-    "crates/rutrix-scene",
-    "crates/rutrix-formats",
     "crates/rutrix-axml",
     "crates/xtask",
 ]

@@ -1,0 +1,181 @@
+# What the algebra does and does not give the model
+
+Status: documentation of record, kept next to the model, not in the library.
+Purpose: so that nobody later starts from zero believing the algebra generates the model.
+
+WHERE THE NUMBERS COME FROM, in two kinds. The library entry names and their step counts are
+measured on the tree and can be re-measured with `cargo xtask trust --check` and
+`burhan-index`; every such number below names its entry. The training measurements - the loss
+values, the parameter counts, the seed counts - come from the model lane's own runs and **no
+gate in this tree re-measures them**; they are recorded here as what that lane reported, with
+the run's own caveats in section 5. A number of the first kind that stops matching the tree is a
+bug in this page. A number of the second kind is a claim about a run, and the honest thing to do
+with it is to run again rather than to copy it forward.
+
+The rule that decides which numbers this page may keep is the one `docs/INVENTORY.md` states:
+a number either comes from something that measures it, or says where and when it was measured,
+or it is not here.
+
+Related: `docs/GEOMETRIC-GAINS.md` is the rule about what a geometric gain is worth before it
+is designed around - compute (1 - the ratio) times the size of the term it multiplies, and
+compare that with the seed spread. Section 5 of this page is that rule applied to one result.
+
+---
+
+## 1. The unified covering law
+
+For a lattice with covering radius `rho`, and a Delaunay triangle of the covering with
+squared side lengths `(a, c, z)`, the covering constant `k` satisfies
+
+```
+k * c * z = 4*a*c - (a + c - z)^2
+```
+
+Domain: `a`, `c`, `z` are naturals, the squared side lengths of one Delaunay triangle of the
+covering. `k` is the lattice's covering constant, and the content of the law is that this
+ratio is the same for every Delaunay triangle of the covering of a given lattice.
+
+The three spellings of `z`, one per sign of the mixed Gram entry `b` of the triangle:
+
+| case | spelling of `z` |
+| --- | --- |
+| `b > 0` | `z = a + c - b` |
+| `b = 0` | `z = a + c`, and this case must still state four facets |
+| `b < 0` | `z = a + c + b` |
+
+Two things are load-bearing and must not be smoothed over:
+
+1. The `b < 0` case cannot be written in coordinate form in the library's fragment, because
+   naturals have no negatives. The `(a, c, z)` form is the only writable one, and it is one
+   identity with a different name for the third side. In the hexagonal lattice's own basis
+   `b = -1`; using the wrong sign there gives `k = 1` where the truth is `3`.
+2. The `b = 0` case still states four facets. That is the one thing that does not unify. Do
+   not try to fold it in.
+
+Exact arithmetic checks, by hand, no library needed:
+
+- hexagonal lattice, equilateral triangles `a = c = z`: RHS `= 3a^2`, LHS `= k*a^2`, so `k = 3`.
+- square lattice, right isosceles `a = c`, `z = 2a`: RHS `= 4a^2`, LHS `= 2k*a^2`, so `k = 2`.
+
+Library entries that state it:
+
+- the three case statements, under the names they actually carry in the library:
+  `dimension_law_kcz_at_square`, `dimension_law_kcz_at_hex` and
+  `dimension_law_kcz_at_scaled_square`, **5 steps and 0 aux vars each**, measured on
+  `8c279c9e`. They state the law as `IsKcz(k, a, c, z)` with the domain as a conjunct, which
+  is what lets the `b = -1` case be written at all.
+- the two power entries named in section 2: `dual3_power`, 242 steps and 6 aux vars;
+  `dual3_power_at_a_dual_base`, 63 steps and 8 aux vars.
+
+## 2. The dichotomy: the power law survives exactly only where depth has no content
+
+Setting: a block whose linear map is multiplication by `beta = p + q*u` in `Z[u]`, `u = 1 + w`,
+`u^2 = u - 1`, `N(p + q*u) = p^2 + p*q + q^2`. In the natural basis `(1, 1 + w)` the matrix is
+`[[p, -q], [q, p + q]]`, so every entry is a natural or a single difference, and the statement
+writes in the fragment without a general negation.
+
+The entry that belongs in the library, and its cost: `M_beta * M_gamma = M_(beta*gamma)` is a
+polynomial identity in four variables and four entries, closed by `identity`, one or two steps.
+`M_beta^n = M_(beta^n)` is then one instantiation of the general-base power law, one step, if
+that law is stated over a general commutative ring. If it is stated only for `dual3`, `Z[w]`
+needs its own instance, which is a re-proof rather than a citation, and that is the real cost.
+Total: three to six steps, and no new existential variable.
+
+### (a) Rounding to a sublattice
+
+`pi_m` = nearest point of `m*R`. Measured on 1500 random points per case:
+
+- `pi_m . M_beta = M_beta . pi_m` holds exactly when `beta` is a unit: 0 of 1500 mismatches for
+  `beta = u` (order 6) and `beta = w`, at `m = 1, 2, 3, 5`.
+- it fails for every non-unit: 1002, 1112, 1010, 1263 of 1500 for `beta = 1 + u`, `2`, `1 + 2u`,
+  `2 + u`.
+
+For a unit, `f = pi . M_beta` gives `f^n = pi . M_(beta^n)` exactly, and since `beta` is a
+rotation the depth is periodic with period `ord(beta)`; for `u` that is 6, so `f^6 = pi` and
+depth past 6 adds nothing.
+
+### (b) Reduction mod `p`
+
+`R -> R/pR` is a ring homomorphism, so it commutes with `M_beta` for any `beta`, and
+`f^n = M_(beta^n)` exactly, with no hypothesis on `beta`. The state space is finite (`p^2`), and
+when `beta` is invertible the depth is periodic with period `ord(beta) mod p`:
+
+| `beta` | norm | p=7 | 13 | 19 | 31 | 37 | 43 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `1 + u` | 3 | 6 | 12 | 18 | 30 | 18 | 42 |
+| `2 + u` | 7 | not invertible | 12 | 18 | 15 | 36 | 42 |
+
+At `p = 31` the depth turns over every 30 layers, at `p = 43` every 42. `2 + u` is not
+invertible at `p = 7` because its norm is 7.
+
+### (c) Channel mixing
+
+`C` in `GL_d(Z[w])` is `Z[w]`-linear, hence commutes with `M_beta`, because multiplication is
+central. So `f^n = C^n . M_(beta^n)`, both computable by repeated squaring in `O(log n)`, and the
+capacity lives in `d`, not in `n`. Depth still adds nothing.
+
+### Conclusion
+
+Every nonlinearity that keeps the power law exact makes the depth periodic or constant. Every
+nonlinearity that makes depth add capacity breaks the power law. There is no third case in this
+framework. The pure ring block is linear, with four integers of capacity; the mod-`p` block has
+at most `p^2` states. Neither is a language model, and neither is compared against the baseline.
+
+## 3. What the model is NOT claimed to do
+
+- It is not a model built on the algebra. See section 4.
+- It is not division-free as a whole. Dropping softmax removes the normalisation in attention;
+  a cross-entropy output keeps one softmax, and with it one division.
+- It does not output a probability distribution if the output layer is not softmax.
+- `rho^2` (covering) does not explain position encoding. The tree has no Eisenstein position
+  table; the losing arm was a learned absolute table of 128 rows, and the position problem is
+  injectivity and packing, not covering.
+- No claim of a cheaper transformer beyond the single measured signal in section 5.
+
+## 4. The honest naming
+
+What moved in the measurement was dropping the softmax normalisation in attention. That is a
+known abbreviation in the attention literature; it does not come from the algebra. The algebra
+enters the model only as an explanation of position encoding, and the measurement that was
+supposed to test that explanation was made on a different object (a learned absolute table), so
+it tested nothing about the algebra. The algebra explains and does not generate. The condition
+that would change this: a quantity in the model that the algebra fixes and that training cannot
+choose, together with a prediction that the fixed value beats the tuned one. Until such a
+quantity exists, the honest name for the line is "a cheaper transformer, with one ablation still
+to confirm".
+
+## 5. The one measured signal, and its caveats
+
+`2.9100 -> 2.7968`, at 100 steps, from removing the softmax normalisation.
+
+Caveats, all of them:
+
+- 100 steps only.
+- The arm was raw attention (unnormalised scaled scores), not top-k selection. It is therefore
+  evidence for a different mechanism than the selection-plus-`1/k` design.
+- One seed. It is not yet separated from the seed spread.
+- It is not the algebra at work.
+
+## 6. Corrections of record
+
+Three numbers produced earlier in this line were wrong and must not reappear:
+
+- a predicted validation loss of 2.14: impossible, since with 256 classes the floor is
+  `ln(1 + 255*e^-1) = 4.5519` for squared error pinning logits into `[0, 1]`, and the baseline's
+  2.1935 needs a logit gap of 3.466 where squared error caps the gap at 1;
+- 918k parameters: the model is 426k;
+- the claim that `rho^2` blindness was diagnosed by a measurement: no such measurement exists in
+  the tree.
+
+Two structural defects of the original design, recorded so they are not rebuilt: top-k with a
+straight-through estimator gives `W_q` and `W_k` exactly zero gradient, so the selection is
+never learned; and a power-of-two rescale has derivative zero almost everywhere, so it
+normalises forward and not backward.
+
+## 7. Open measurements
+
+- seed spread at the baseline, three seeds: needed before any margin claim.
+- correct-versus-rest logit margin and top-1 accuracy of the existing checkpoint; the prediction
+  is a margin delta below 0.13, which is the measured 0.1132 loss gap converted at the operating
+  point (`dCE/dmargin = 0.888`).
+- whether the general-base power law is generic over a commutative ring, or specific to `dual3`.
