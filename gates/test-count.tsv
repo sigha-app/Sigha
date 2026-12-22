@@ -9,13 +9,15 @@ burhan	--bin=recall	17
 burhan	--lib	256
 burhan	--test=poly_sweep_state	1
 burhan-parse	--test=generated	4
-rutrix	--lib	42
+rutrix	--lib	43
 rutrix	--test=kernels	28
 rutrix	--test=laws	5
 rutrix	--test=lm_cached	1
 rutrix	--test=lm_clip	2
+rutrix	--test=lm_gen_prompt	1
 rutrix	--test=lm_ids	3
 rutrix	--test=lm_resume	1
+rutrix	--test=lm_resume_stream	1
 rutrix	--test=lm_total	1
 rutrix	--test=lm_window	1
 rutrix	--test=model	15
