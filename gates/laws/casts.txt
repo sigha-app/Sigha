@@ -6,9 +6,16 @@
 (1.0 - (self.b1 as f64).powf(t)) as f32,	legacy: not examined
 (1.0 - (self.b2 as f64).powf(t)) as f32,	legacy: not examined
 (w_bar as usize, h_bar as usize)	legacy: not examined
+*b = (i & 0xFF) as u8;	cannot: `i & 0xFF` leaves a value in 0..=255 before the cast, so `as u8` keeps every bit it was handed - the mask is the bound and it is written on the same line; the byte exists only to make a page resident and is never read back
 *q = ((j as i32 * 37 + b as i32 * 11) % 255 - 127) as i8;	legacy: not examined
 *q = ((j as i32 * 7 + bi as i32 * 3) % 127 - 63) as i8;	legacy: not examined
+*q = v as i8;	limit: `v` is `... % 255 - 127`, so it is inside [-127, 127] before the cast, which is inside `i8`
 .map(|&v| (v / d).round().clamp(-127.0, 127.0) as i8)	legacy: not examined
+.map(|(i, _)| i as u32)	limit: `i` is an index into `logits`, which is the vocabulary - 2727 in this model and never near `2^32` - so a `u32` holds it
+*q = ((s >> 24) as i32 - 128) as i8;	cannot: the value the line means is bits 24..32 of `s` re-centred to -128..127; the `as i32` drops bits 56..64 of `s >> 24` and subtracting 128 cannot carry into the low byte, so the `as i8` receives exactly those 8 bits - every 8-bit pattern is a valid synthetic weight
+*q = ((s >> 33) as i32 % 255 - 127) as i8;	cannot: a synthetic weight byte - `s` is a xorshift word and any 8-bit pattern is a valid quantized weight, so the low 8 bits the `as i8` keeps are the whole value the test means; the blocks are compared against `q8_dot_xq8` over the same bytes and nothing outside them reads the byte
+.map(|&v| (v / d).round().clamp(-127.0, 127.0) as i8)	legacy: not examined
+.map(|(i, _)| i as u32)	limit: `i` is an index into `logits`, the model's vocab row, so it is below the vocab size (151936 for the 0.5B) and far under `u32::MAX`
 Val::F64(v) => Some(v as f32),	legacy: not examined
 Val::I64(v) => Some(v as u32),	legacy: not examined
 Val::U64(v) => Some(v as u32),	legacy: not examined
@@ -78,9 +85,12 @@ let t = self.t as i32;	legacy: not examined
 let targets: Vec<u32> = (0..r).map(|i| (i % c) as u32).collect();	legacy: not examined
 let text: Vec<u8> = raw.iter().map(|&i| i as u8).collect();	limit: `Lm::load_any` reads a byte checkpoint, whose vocabulary is at most 256, so an id is a byte on this path and the cast states that; the file this writes is bytes because that is what the caller opens
 let total = out.len() as u32;	legacy: not examined
+let v = ((s >> (j % 8 * 8)) as i32 + j as i32 * 13 + b as i32 * 29) % 255 - 127;	cannot: the value is reduced `% 255` and offset by -127 before it is stored, so whichever 32 bits of `s` survive, the result is a valid 8-bit pattern - the test compares two kernels on the same bytes and does not read the pattern's value
 let w = bicubic_filter(((x as i32 + xmin) as f64 - center + 0.5) * ss);	legacy: not examined
 let want = (blk[j] / s).round().clamp(-127.0, 127.0) as i8;	cannot: the clamp is the bound and it is written on the same line: `.round().clamp(-127.0, 127.0)` leaves the value in the range an `i8` holds, so the cast narrows a value that is already inside it - the test is the scalar reference the SIMD quantizer is compared against, and if the clamp moved the cast would stop being safe on that line
 let want = (w[b * Q4_BLOCK + j] / s).round().clamp(-8.0, 7.0) as i32;	cannot: the clamp is the bound and it is written on the same line: `.round().clamp(-8.0, 7.0)` is the Q4 range, so the `i32` cast takes a value the format defines and not an unchecked one - the row is a test recomputing what the quantizer stored
+let words = (mb * 1e6 / 8.0) as usize;	limit: `mb` is one of the two literals in the loop above (144.6 and 400.0), so the value is 18075000 or 50000000 whole words - far inside a `usize`, and the division is exact for both
+let words = (mb * 1e6 / 8.0) as usize;	limit: `mb` is one of the two buffer sizes this bench loops over (144.6 and 400), so `words` is at most 5e7 - a 64-bit `usize` holds it with room to spare, and the allocation on the next line would fail first
 let work_ms = started.elapsed().as_millis() as u64;	legacy: not examined
 let x: Vec<u32> = (0..ctx).map(|i| (i * 7 % 251) as u32).collect();	cannot: the value is `i * 7 % 251` (plus 1 in `y`) with `i < ctx`, and `ctx` is 4 in this test, so it is below 251 before the cast
 let xh0 = ((qh >> j) << 4) as u8 & 0x10;	cannot: the `& 0x10` after the cast keeps bit 4 alone, and bit 4 is inside the 8 bits `as u8` keeps, so the truncation cannot change the result - the bits it drops are 8..31, which the mask would zero anyway; the value is 0 or 16
@@ -103,6 +113,7 @@ out.push(next as u32);	limit: `next` is an index into `logits`, a row of `self.v
 out.write_all(&(value as u32).to_le_bytes())?;	cannot: both writers of this row refuse a dimension that does not fit a `u32` before it is written - `save` with its own `u32::try_from`, and `save_full` with the one it takes for the same fields - so the cast below either guard cannot truncate; the row covers the two because the expression is the key and the code is the same line in both
 pos_x[i] = px as i32;	legacy: not examined
 pos_y[i] = py as i32;	legacy: not examined
+println!("rss {} MB", rutrix::model::peak_rss_mb().unwrap_or(0.0) as i64);	cannot: float-to-integer `as` in Rust saturates, so this cannot wrap - `peak_rss_mb()` is a non-negative resident size in megabytes and the cast only feeds a printed diagnostic
 put_u16(&mut out, header_size as u16);	legacy: not examined
 put_u16(out, node.attrs.len() as u16);	legacy: not examined
 put_u32(&mut out, (8 + 4 * table.len()) as u32);	legacy: not examined
@@ -116,6 +127,8 @@ qs[j] = ((s >> 24) as i32 - 128) as i8;	limit: `s >> 24` keeps the top 8 bits of
 qs[j] = (blk[j] / scale).round().clamp(-127.0, 127.0) as i8;	legacy: not examined
 r as i64	legacy: not examined
 return sign | q as u16;	legacy: not examined
+row[COLS + bi * 2] = sc as u8;	cannot: `sc` is a `u16` written out as two bytes - this line stores the low byte and the next line stores `sc >> 8`, so the pair carries the whole value and no bit is lost
+row[bi * 32 + j] = ((s >> 24) as i32 - 128) as i8 as u8;	cannot: the same expression as the `*q` row - the `as i8` keeps the 8 bits the line means (bits 24..32 of `s`, re-centred) and `as u8` reinterprets those same 8 bits, so the two casts together are a byte extraction
 row[x] = v as i32; // `as` truncates toward zero, like the C++ cast	legacy: not examined
 self.dims.first().copied().unwrap_or(1) as usize	legacy: not examined
 self.dims.iter().map(|&d| d as usize).product()	legacy: not examined
