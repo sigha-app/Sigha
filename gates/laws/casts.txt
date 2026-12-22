@@ -14,8 +14,13 @@ Val::I64(v) => Some(v as u32),	legacy: not examined
 Val::U64(v) => Some(v as u32),	legacy: not examined
 Value::Num(n) if *n >= 0.0 && n.fract() == 0.0 && *n < 9e15 => Some(*n as usize),	legacy: not examined
 _ => Term::var(vars[(rng.next() as usize) % vars.len()]),	cannot: the value is reduced modulo the length of a fixed vector before it is used, so the index is in range whatever the width of usize - the modulo is the bound and the cast carries no arithmetic; the invariant is `(rng.next() as usize) % vars.len() < vars.len()`
+_ => rng.next() as u32,	cannot: the arm plants a four-byte number into the input and every one of the 2^32 values is an equally good pattern, so which 32 bits of `rng.next()` survive cannot change what the harness tests
 _mm_extract_epi16::<0>(v) as u16	legacy: not examined
 acc as f32	limit: the test compares an f32 row against this f64 sum, so the narrowing is the point of the line - the sum is accumulated in f64 and cast once at the end, which is strictly more accurate than either path under test
+b[i] = (i as u8).wrapping_mul(17);	limit: the loop above is `for i in 4..16`, so `i` is at most 15 and a `u8` holds it
+b[i] = (i as u8).wrapping_mul(23);	limit: the loop above is `for i in 2..22`, so `i` is at most 21 and a `u8` holds it
+b[i] = (i as u8).wrapping_mul(31);	limit: the loop above is `for i in 16..144`, so `i` is at most 143 and a `u8` holds it
+b[p] = b[p].wrapping_add(1 + rng.below(4) as u8);	limit: `rng.below(4)` returns a value below 4, so it is at most 3 before `as u8` and a `u8` holds it
 best as u32	legacy: not examined
 blk.qs[(r + i) % 16] ^= (r as u8) & 0x33;	legacy: not examined
 buf.extend_from_slice(&(l.fan_in as u32).to_le_bytes());	legacy: not examined
@@ -26,6 +31,7 @@ depth += l2.matches('{').count() as i32 - l2.matches('}').count() as i32;	legacy
 depth += lines[j].matches('{').count() as i32 - lines[j].matches('}').count() as i32;	legacy: not examined
 format!("{file}:{}:{}", line as u64, col as u64)	legacy: not examined
 ids.insert(t.clone(), i as u32);	legacy: not examined
+if n == 0 { 0 } else { (self.next() % n as u64) as usize }	limit: the value that is cast back is `self.next() % n`, which is below `n`, so it fits the `usize` that `n` was widened from
 if padding as u32 > owed.unwrap_or(0) / 2 {	not-a-cast-risk: constant or widening
 if xmax > in_size as i32 {	legacy: not examined
 inv.insert(ch, b as u8);	legacy: not examined
@@ -76,6 +82,8 @@ let want = (blk[j] / s).round().clamp(-127.0, 127.0) as i8;	cannot: the clamp is
 let want = (w[b * Q4_BLOCK + j] / s).round().clamp(-8.0, 7.0) as i32;	cannot: the clamp is the bound and it is written on the same line: `.round().clamp(-8.0, 7.0)` is the Q4 range, so the `i32` cast takes a value the format defines and not an unchecked one - the row is a test recomputing what the quantizer stored
 let work_ms = started.elapsed().as_millis() as u64;	legacy: not examined
 let x: Vec<u32> = (0..ctx).map(|i| (i * 7 % 251) as u32).collect();	cannot: the value is `i * 7 % 251` (plus 1 in `y`) with `i < ctx`, and `ctx` is 4 in this test, so it is below 251 before the cast
+let xh0 = ((qh >> j) << 4) as u8 & 0x10;	cannot: the `& 0x10` after the cast keeps bit 4 alone, and bit 4 is inside the 8 bits `as u8` keeps, so the truncation cannot change the result - the bits it drops are 8..31, which the mask would zero anyway; the value is 0 or 16
+let xh1 = (qh >> (j + 12)) as u8 & 0x10;	cannot: same line shape as `xh0` - `& 0x10` keeps bit 4, which survives `as u8`, so the cast drops only bits the mask discards; the value is 0 or 16
 let xs: Vec<u8> = (0..16 * 784).map(|_| (rng.f32() * 255.0) as u8).collect();	legacy: not examined
 let xs: Vec<u8> = (0..32 * 784).map(|_| (rng.f32() * 255.0) as u8).collect();	legacy: not examined
 let y: Vec<u32> = (0..BATCH).map(|_| (rng.f32() * 10.0) as u32).collect();	legacy: not examined
@@ -121,5 +129,3 @@ vc[i] = (i.wrapping_mul(1543) & 0x7FFF) as u16;	limit: the mask keeps the value 
 window.push(next as u32);	limit: `next` is an index into `logits`, a row of `self.vocab` values, so it is below the vocabulary - and a vocabulary is the number of token ids a corpus can hold, which is bounded by the memory the table of them takes, not by a byte: the ceiling is the length of the row it indexes, and it is far below u32::MAX for any vocabulary that fits in this process
 xmax = in_size as i32;	legacy: not examined
 } else if (f as i64) % 2 == 0 {	legacy: not examined
-let xh0 = ((qh >> j) << 4) as u8 & 0x10;	cannot: the `& 0x10` after the cast keeps bit 4 alone, and bit 4 is inside the 8 bits `as u8` keeps, so the truncation cannot change the result - the bits it drops are 8..31, which the mask would zero anyway; the value is 0 or 16
-let xh1 = (qh >> (j + 12)) as u8 & 0x10;	cannot: same line shape as `xh0` - `& 0x10` keeps bit 4, which survives `as u8`, so the cast drops only bits the mask discards; the value is 0 or 16
