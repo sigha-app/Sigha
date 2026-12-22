@@ -3431,6 +3431,225 @@ pub fn elim_var(
     Ok(out)
 }
 
+
+/// The constructor a term is, written or reduced.
+///
+/// A term of a declared type is written either as the constructor applied to its
+/// arguments - `cons(a, nil)` - or as what that application reduces to. The second
+/// spelling is the one that matters for a type whose constructors are the kernel's own
+/// numerals: `succ(succ(zero))` is `S(S 0)`, and the head of that term is `Succ` and not
+/// a name. The rule reads both by asking the environment what each constructor builds
+/// and matching that shape against the term.
+fn split_ctor(
+    data: &crate::data::Env,
+    sig: &crate::data::Signature,
+    t: &Term,
+) -> Option<(String, Vec<Term>)> {
+    if let Term::Name(name) = t {
+        if sig.ctor(name).is_some() {
+            return Some((name.clone(), Vec::new()));
+        }
+    }
+    if let Term::App(head, args) = t {
+        if let Term::Name(name) = head.as_ref() {
+            if sig.ctor(name).is_some() {
+                return Some((name.clone(), args.clone()));
+            }
+        }
+    }
+    for ctor in &sig.ctors {
+        let placeholders: Vec<Term> = (0..ctor.args.len())
+            .map(|at| Term::var(&format!("_{at}")))
+            .collect();
+        let applied = data
+            .normalize(&Term::sym(ctor.name.clone(), placeholders))
+            .ok()?;
+        if let Some(args) = unify_placeholders(&applied, t) {
+            return Some((ctor.name.clone(), args));
+        }
+    }
+    None
+}
+
+/// The arguments `t` gives the placeholders in `pattern`, when the two are the same
+/// shape.
+fn unify_placeholders(pattern: &Term, t: &Term) -> Option<Vec<Term>> {
+    match pattern {
+        Term::Var(name) if name.starts_with('_') => Some(vec![t.clone()]),
+        Term::Succ(a) => match t {
+            Term::Succ(b) => unify_placeholders(a, b),
+            _ => {
+                rutrix_base::law!(catchall);
+                None
+            },
+        },
+        Term::Lit(a) => match t {
+            Term::Lit(b) if a == b => Some(Vec::new()),
+            _ => {
+                rutrix_base::law!(catchall);
+                None
+            },
+        },
+        Term::Name(a) => match t {
+            Term::Name(b) if a == b => Some(Vec::new()),
+            _ => {
+                rutrix_base::law!(catchall);
+                None
+            },
+        },
+        Term::App(f, args) => match t {
+            Term::App(g, other) if args.len() == other.len() => {
+                let mut out = unify_placeholders(f, g)?;
+                for (a, b) in args.iter().zip(other) {
+                    out.extend(unify_placeholders(a, b)?);
+                }
+                Some(out)
+            }
+            _ => {
+                rutrix_base::law!(catchall);
+                None
+            },
+        },
+        _ => {
+            rutrix_base::law!(catchall);
+            None
+        },
+    }
+}
+
+/// One case of [`elim_closed`]: the constructor it is about, the names its arguments
+/// are bound to, and the theorem that proves the motive at that constructor.
+pub struct ClosedCase<'a> {
+    /// The constructor of the type being eliminated.
+    pub ctor: String,
+    /// One name per argument of that constructor, in the declaration's order.
+    pub binders: Vec<String>,
+    /// A theorem whose conclusion is the motive at `ctor(binders)` and whose hypotheses
+    /// are the motive at the binders of the recursive arguments.
+    pub thm: &'a Thm,
+}
+
+/// `elim_closed`: the motive at a closed value of a declared inductive type.
+///
+/// A case split on a value and not induction. This kernel registers every variable as
+/// `Nat`, because the `forall` binder carries no type, so a variable of a declared type
+/// cannot be named yet: what a closed value of the type can be is a constructor at
+/// closed arguments, and that is what this rule reads. One case per constructor, the
+/// case's hypotheses at the recursive arguments discharged by this same rule at those
+/// arguments, and the conclusion is the motive at the term.
+///
+/// **One normalization and then a refusal.** The term is normalized once, and a term
+/// whose head is not a constructor of `ty` after that is refused - not normalized again
+/// until a head appears. A loop that searches for a head is a bound nobody recorded, and
+/// `gates/trust.tsv` counts exactly the bounds nobody recorded: the refusal is what keeps
+/// that count at zero, and it is a refusal and not a restriction, because a closed term
+/// of a declared type that does not reduce to a constructor is a term of no value.
+///
+/// The variable case is not here and the refusal says so: when the binder carries a type,
+/// the term to eliminate can be a variable, and that is one more arm in `head` below and
+/// not a second rule.
+pub fn elim_closed(
+    env: &Env,
+    data: &crate::data::Env,
+    ty: &str,
+    var: &str,
+    p: &Prop,
+    cases: &[ClosedCase],
+    t: &Term,
+) -> Result<Thm, Error> {
+    let sig = match data.signature(ty) {
+        Some(sig) => sig.clone(),
+        None => {
+            return Err(Error::Refused(format!(
+                "elim_closed: `{ty}` is not a declared type"
+            )))
+        }
+    };
+    let p = env.expand(p)?;
+    check_prop_names(env, &p)?;
+    let t = data.normalize(t)?;
+    if let Term::Var(name) = &t {
+        return Err(Error::Refused(format!(
+            "elim_closed: `{name}` is a variable, and this rule splits a value it can see - a constructor at a term. A variable of `{ty}` is eliminated by `elim_var`, which concludes `forall {name} : {ty}.` from one case per constructor; this rule is the closed-value arm and stays it"
+        )));
+    }
+    let Some((ctor, args)) = split_ctor(data, &sig, &t) else {
+        return Err(Error::Refused(format!(
+            "elim_closed: `{}` does not normalize to a constructor of `{ty}`, and this rule does not normalize again to look for one",
+            crate::show::show_term(&t)
+        )));
+    };
+    let Some(declared) = sig.ctor(&ctor).cloned() else {
+        return Err(Error::Refused(format!(
+            "elim_closed: `{ctor}` is not a constructor of `{ty}`"
+        )));
+    };
+    if declared.args.len() != args.len() {
+        return Err(Error::Refused(format!(
+            "elim_closed: `{ctor}` takes {} argument(s) and is applied to {}",
+            declared.args.len(),
+            args.len()
+        )));
+    }
+    let Some(case) = cases.iter().find(|case| case.ctor == ctor) else {
+        return Err(Error::Refused(format!(
+            "elim_closed: no case for the constructor `{ctor}`"
+        )));
+    };
+    if case.binders.len() != args.len() {
+        return Err(Error::Refused(format!(
+            "elim_closed: the case for `{ctor}` binds {} name(s) and the constructor takes {}",
+            case.binders.len(),
+            args.len()
+        )));
+    }
+    // The constructor at the case's own binders, in the shape the environment gives it:
+    // a declared type whose constructors are the kernel's numerals is applied and then
+    // read back as a numeral, so a case written at `S n` matches a constructor called
+    // `succ`.
+    let applied = data.normalize(&Term::sym(
+        ctor.clone(),
+        case.binders.iter().map(|b| Term::var(b)).collect(),
+    ))?;
+    let at_binders = subst_var(&p, var, &applied)?;
+    if case.thm.concl() != &at_binders {
+        return Err(Error::Mismatch(
+            "elim_closed: the case does not conclude the motive at its own constructor and binders",
+        ));
+    }
+    let recursive = sig.recursive_args(&declared);
+    let mut demanded = Vec::new();
+    for at in &recursive {
+        demanded.push(subst_var(&p, var, &Term::var(&case.binders[*at]))?);
+    }
+    for want in &demanded {
+        if !case.thm.hyps().contains(want) {
+            return Err(Error::Mismatch(
+                "elim_closed: the case does not carry the motive at a recursive argument as a hypothesis",
+            ));
+        }
+    }
+    let mut smaller: Vec<Thm> = Vec::new();
+    for at in &recursive {
+        let ih = elim_closed(env, data, ty, var, &p, cases, &args[*at])?;
+        let want = subst_var(&p, var, &args[*at])?;
+        if ih.concl() != &want {
+            return Err(Error::Mismatch(
+                "elim_closed: the case at a recursive argument does not conclude the motive there",
+            ));
+        }
+        smaller.push(ih);
+    }
+    let mut premises: Vec<&Thm> = vec![case.thm];
+    for ih in &smaller {
+        premises.push(ih);
+    }
+    let concl = subst_var(&p, var, &t)?;
+    let mut out = conclude(env, "elim_closed", &premises, &demanded, concl)?;
+    out.aux += 1;
+    Ok(out)
+}
+
 /// `nat_strong_ind`: from `|- all n. (all m. m < n -> p[m]) -> p` conclude
 /// `|- all n. p`.
 ///
