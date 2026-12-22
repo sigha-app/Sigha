@@ -1,0 +1,81 @@
+# Decisions
+
+One row per decision that changed this tree. A decision kept in a working tree, a
+chat or a wake prompt is a decision the next agent re-makes, and the re-make is
+where two answers to one question come from.
+
+The **number** column is the point of the table. It is the measurement that made
+the decision - the two values that were compared, or the count the tree now
+carries - and it is not an adjective. A row with no number is a preference, and a
+preference is what this table exists to replace.
+
+The **evidence** column names where the number can be read again: a file in this
+tree, an entry in `crates/burhan/library.proofs`, or a metric the gate reads for
+itself. `cargo xtask decisions --check` refuses a row with no date, a row with no
+number, and a row whose evidence names a file or an entry that is not here.
+
+The **date** is the day the row was written, and where the evidence carries its
+own date - `gates/trust.tsv` does, for the rule it added - that date is used. A
+row is amended in place when its number moves; it is not deleted and rewritten,
+because the decision is the same decision and only the measurement changed.
+
+## The rule this file is governed by
+
+**One method per thing.** When a cheaper method for a thing is found, the old one
+is deleted, not kept alongside it. That is a rule and not a measurement, so it
+stands here and not as a row: a row would need a number, and a rule has none. It
+governs the rows below - the induction rule that went when the identity arrived,
+and the module that went when nothing called it, are this rule being applied.
+
+| date | decided | why | number | evidence |
+|---|---|---|---|---|
+| 2026-12-21 | `witness_intro` is a kernel rule, by the user's decision | it computes a covering witness and hands it to `identity`, so a wrong witness is an `Error` and not a theorem: the rule widens the surface and not the trust | kernel_rules went 32 to 33, and it closes goals that were open | `gates/trust.tsv` `trust:kernel_rules` |
+| 2026-12-21 | the tactic search is a tool for goals nobody has proved, not a replacement for the entries' scripts | two reports read the other way are both false: "the search closes the library" and "354 entries are unproved" | the search closes 252 of 606 goals, and the deepest any goal reached is 48 against a cap of 64 | `docs/SEARCH-GAPS.md` |
+| 2026-12-21 | the document that says what this tree carries is corrected where it was wrong, and not deleted | a document that describes the tree is evidence; a file nothing opens is not | the engine crate's 45 sites (38 limits, 6 readers, 1 catchall arm) are counted, and the file now says so | `docs/LISTS.md` |
+| 2026-12-21 | code nothing references is deleted, and a module nothing references goes whole rather than item by item | three modules with no caller at all are a reader for a format this tree does not carry, and deleting them item by item left a bit reader with no reads | 3 modules and 51 items, 733 lines deleted and 0 added | `crates/rutrix-base/src/lib.rs` |
+| 2026-12-21 | the register in `rutrix-guardmax` is not code nothing calls, and it stays | each constant's name is in a parallel string list that describes a guard in another file, so deleting one empties a row of the register | 26 of the 33 guards are constants no file imports, and all 33 are rows of the register | `crates/rutrix-guardmax/src/lib.rs` |
+| 2026-12-22 | the checker carries no induction rule and no goal stack; an equation whose sides meet closes by `identity` | a rule the checker accepts without proving it is a decision, and the identity closes the same goals without one | 164 of 618 entries have a `steps:` block that is exactly the two lines `intros` and `identity`, and those 164 spend 1121 steps between them | `crates/burhan/library.proofs` |
+| 2026-12-22 | a proof that closes on `P = P` is thrown out, and the gate for it is `xtask tautology` | `probes`, `trust`, `tables` and `library-page` all measure that a proof closes and what it costs, and none of them measures whether the statement says anything | `h(g(f(i))) = h(g(f(i)))` passed every gate at 5 steps and 4 aux vars, and 8 entries read as tautologies on purpose | `gates/tautologies.tsv` `tautologies:rows` |
+| 2026-12-22 | the third conjunct of a four-conjunct law is cited from the law and not re-derived | the two sides of a law are one statement, so a conjunct can be named and cited; re-deriving it is a second proof of the same thing | 1002 steps and 40 aux vars became 33 and 4 | `crates/burhan/library.proofs` `gaussian_prime_three_mod_four_is_not_two_squares` |
+| 2026-12-22 | a proof that says nothing is not a syntactic property, and the shape cannot find one | `covering_bambah_octahedral_bound` carried a vacuous identity for as long as it did: `identity` closed it and `proved` counted it | it closed at 7 steps, the same 7 the real certificate costs, and the two rows that are literally `X = X` are kept on purpose | `crates/burhan/library.proofs` `covering_bambah_octahedral_bound` |
+| 2026-12-22 | the calculator's open goals are recorded with the reason it gave, and the table shrinks as well as grows | a refusal nobody reads is a refusal that stopped being recorded, and a row for a goal the calculator now closes is an archive describing a tree that moved | 327 rows, one per goal the calculator leaves open | `gates/unclosed.tsv` `unclosed:rows` |
+| 2026-12-22 | the trust ratchet prints its numbers together and pins every direction | one number alone can be gamed: add trivial entries, or drop a rule | proved 617, kernel_rules 33, named 53, unnamed 212 | `gates/trust.tsv` `trust:proved` `trust:kernel_rules` `trust:named` `trust:unnamed` |
+| 2026-12-22 | `steps` and `aux_vars` are a downward ratchet, and `proved` only goes up | a count compared for equality makes any movement visible, but only a direction says which way is progress: a lane that removes steps is the point of the work, and a step added back is a regression that needs its reason written in the entry's note and the commit body | steps 36322 and aux_vars 2982: #46 removed 969 steps and 36 aux vars from one entry (1002 and 40 to 33 and 4), and #49 removed 54 steps over four (corner_bound 211 to 199, covering_square 588 to 558, euclid_lemma 72 to 66, prime_divisor 135 to 129) | `gates/trust.tsv` `trust:steps` `trust:aux_vars` |
+
+## What the gate checks, and what it does not
+
+It refuses a row with no date, a row with no number, and a row whose evidence
+names a file or a library entry that is not in the tree.
+
+It also reads the number where it can. A row that names a metric in backticks -
+`trust:proved`, `trust:kernel_rules`, `trust:named`, `trust:unnamed`,
+`trust:steps`, `trust:aux_vars`, `unclosed:rows`, `tautologies:rows` - has that
+number read out of the file its evidence names and compared with the row, and a
+row that states a different number is refused. That is the failure this section
+exists for: the first draft carried `proved 612` against a tree that read 617,
+and 326 open goals against a file of 327, and both of them had a pointer that
+resolved. A third number was wrong in a way no pointer could have caught: a
+count of entries closed by the identity came from a keyword filter over the same
+file, and re-run on this tree that filter reads 248 entries and 3230 steps, not
+the 244 and 3215 the draft carried. That row now names its definition instead,
+and the definition is one the file can be counted by. A fourth row carried a
+count that no file in the tree carried at all; the number is now in
+`docs/LISTS.md` and in the row.
+
+What it still cannot do: read a number that is prose. `164 of 618`, `1002 steps
+and 40 aux vars became 33 and 4`, `733 lines deleted` and `26 of the 33` are
+checked by nobody but the reader, and a row whose pointer is right and whose
+number is stale passes. A number in a row is a claim about a tree that was, and
+the only guard against a stale one is the next reader opening the file the row
+names.
+
+Two more holes, named rather than left for someone to find. The metric is matched
+against the whole number cell and not against the clause that names it, so a row
+that names `trust:proved` and states `steps 617` passes: 617 is somewhere in the
+cell. And a metric is read only when the row names it in backticks, so dropping
+the token is enough to opt out of the check.
+
+Five of the twelve rows carry a metric, and the gate reads nine numbers out of the
+tree for them; the other seven are prose, and this gate would pass them stale. The
+gate prints the count it read on every run, so a reader who doubts this sentence
+can run it.

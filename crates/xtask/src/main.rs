@@ -1,5 +1,6 @@
 mod build;
 mod casts;
+mod decisions;
 mod clippy;
 mod clippy_sites;
 mod gates;
@@ -190,6 +191,7 @@ fn main() {
             std::process::exit(2);
         }
         Some("casts") => std::process::exit(casts::run(&args[1..])),
+        Some("decisions") => std::process::exit(decisions::run(&args[1..])),
         Some("tables") => std::process::exit(tables::run(&args[1..])),
         Some("clippy") => std::process::exit(clippy::run(&args[1..])),
         Some("probes") => std::process::exit(probes::run(&args[1..])),
