@@ -5,14 +5,18 @@
 //! every one of its proposals verified, so the tokens that did not fit are dropped from the
 //! answer, not from the count.
 //!
-//! It read 15 of 63: with the same model as draft and target at `k=64` and `max_new=16`,
-//! the target agreed with all 63 proposals and 15 fit into the answer, and the round
-//! counted the 15. Acceptance printed 0.24 for a pair that agreed every time, and the
-//! number moved with where the answer happened to end.
+//! Measured with the same model as draft and target, `k=64` and `max_new=16`: the round
+//! showed the target 63 proposals, it agreed with 49 of them (the batched verification
+//! pass and the draft's one-token-at-a-time forwards do not pick the same argmax on every
+//! row), and 15 fit into the 16-token answer. The count read 15 of 63 - acceptance 0.24
+//! where the target's own rate was 49 of 63, 0.78 - because it counted the tokens that
+//! fit rather than the tokens the target agreed with.
 
 use rutrix::spec::tally_round;
 
-/// `k=64`, `max_new=16`, identical draft and target: 63 proposals, 63 agreements, 15 fit.
+/// The shape of the case, as a rule and not as a measurement: 63 proposals, 63 of them
+/// agreed, 15 of those fitting into the answer. What the old count did with this row was
+/// take the 15.
 #[test]
 fn a_round_that_fills_the_answer_counts_every_agreement() {
     let t = tally_round(63, 63, 15);
