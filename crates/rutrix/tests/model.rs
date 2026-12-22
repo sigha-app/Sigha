@@ -418,6 +418,36 @@ fn spec_accepts_everything_when_draft_is_the_target() {
     assert!(spec.tokens_per_round() > 1.5, "tokens per round {}", spec.tokens_per_round());
 }
 
+/// A prompt longer than the window: `Model::generate` cuts it to the last `max_ctx`
+/// tokens, and the speculative path has to cut it the same way.
+///
+/// It did not: the prompt went to `prefill` whole and the kernel refused it - "prefill:
+/// 281 tokens at position 0 exceed the kv cache (128)" - so a paragraph of text panicked
+/// the speculative run that the plain run answered.
+#[test]
+#[ignore = "needs models/qwen2.5-0.5b-instruct-q4_0.gguf, which `cargo run --release` writes once; without it this test returned early and passed"]
+fn spec_cuts_a_prompt_longer_than_the_window_like_generate_does() {
+    let path = model_path().expect(
+        "this test needs a model file: run `cargo run --release` once, or set MODEL=<path>",
+    );
+    let mut target = Model::load(&path, 1, 128).expect("load model");
+    let mut draft = Model::load(&path, 1, 128).expect("load model as draft");
+    let stop: Vec<u32> = target.tok.id_of("<|im_end|>").into_iter().collect();
+    let prompt = "The capital of France is Paris. ".repeat(40);
+    let window = target.max_ctx;
+    assert!(
+        target.tok.encode(&prompt).len() > window,
+        "the prompt has to be longer than the window of {window} tokens"
+    );
+
+    let plain = target.generate(&prompt, 4, &stop);
+    let spec = rutrix::spec::spec_generate(&mut target, &mut draft, &prompt, 4, &stop, 4);
+    assert_eq!(
+        spec.ids, plain.ids,
+        "speculative output differs from greedy decode on a prompt past the window"
+    );
+}
+
 /// The KV cache is stored at f16: half the bytes of the f32 it used to be.
 ///
 /// Qwen2.5-0.5B: 2 x 24 layers x 2 kv heads x 64 head_dim x 2 bytes = 12 KiB per token
