@@ -10,7 +10,13 @@ use std::path::PathBuf;
 
 /// The ids `train tokenize` writes for a text, using the tree's own table and names.
 fn ids_of(text: &str) -> Vec<u32> {
-    let dir = std::env::temp_dir().join(format!("rutrix-tokenize-{}", std::process::id()));
+    // One directory per text, because the tests run in parallel in one process and a
+    // shared scratch path makes one test read the other's ids.
+    let dir = std::env::temp_dir().join(format!(
+        "rutrix-tokenize-{}-{}",
+        std::process::id(),
+        text.len()
+    ));
     std::fs::create_dir_all(&dir).expect("a scratch directory");
     let input = dir.join("in.txt");
     let out = dir.join("out.ids");
