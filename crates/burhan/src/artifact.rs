@@ -341,7 +341,9 @@ fn syms_in_prop(p: &Prop, out: &mut Vec<String>) {
             syms_in_prop(p, out);
             syms_in_prop(q, out);
         }
-        Prop::All(_, body) | Prop::Exists(_, body) => syms_in_prop(body, out),
+        Prop::All(_, body) | Prop::Exists(_, body) | Prop::AllTy(_, _, body) => {
+            syms_in_prop(body, out)
+        }
         Prop::False => {}
     }
 }
@@ -1111,6 +1113,17 @@ fn as_prop(node: &Node) -> Result<Prop, String> {
             Box::new(as_prop(&rest[0])?),
             Box::new(as_prop(&rest[1])?),
         )),
+        ("all-ty", 3) => {
+            let name = match &rest[0] {
+                Node::Atom(name) => name.clone(),
+                _ => return Err("artifact: a binder names an atom".to_string()),
+            };
+            let ty = match &rest[1] {
+                Node::Atom(ty) => ty.clone(),
+                _ => return Err("artifact: a binder's type names an atom".to_string()),
+            };
+            Ok(Prop::AllTy(name, ty, Box::new(as_prop(&rest[2])?)))
+        }
         ("all", 2) | ("exists", 2) => {
             let name = match &rest[0] {
                 Node::Atom(name) => name.clone(),
@@ -1169,6 +1182,7 @@ pub fn show_prop(p: &Prop) -> String {
         Prop::Or(p, q) => format!("(or {} {})", show_prop(p), show_prop(q)),
         Prop::And(p, q) => format!("(and {} {})", show_prop(p), show_prop(q)),
         Prop::All(name, body) => format!("(all {name} {})", show_prop(body)),
+        Prop::AllTy(name, ty, body) => format!("(all-ty {name} {ty} {})", show_prop(body)),
         Prop::Exists(name, body) => format!("(exists {name} {})", show_prop(body)),
         Prop::False => "false".to_string(),
     }
@@ -1187,6 +1201,22 @@ pub fn parse_prop(text: &str) -> Result<Prop, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A typed binder survives the artifact text: what `show_prop` writes, `parse_prop`
+    /// reads back to the same proposition. Without the `all-ty` head the writer would
+    /// produce a line no reader accepts, and a goal over a `List` would be unreadable
+    /// the moment it was written down.
+    #[test]
+    fn a_typed_binder_round_trips_through_the_artifact_text() {
+        let prop = Prop::AllTy(
+            "xs".to_string(),
+            "List".to_string(),
+            Box::new(Prop::Call("p".to_string(), vec![Term::var("xs")])),
+        );
+        let text = show_prop(&prop);
+        let back = parse_prop(&text).expect("the text reads back");
+        assert_eq!(back, prop, "written as {text}");
+    }
 
     /// A fixture body with the version line the reader wants on the front.
     ///
