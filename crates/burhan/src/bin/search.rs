@@ -128,6 +128,7 @@ fn goal_shape(p: &Prop) -> &'static str {
         Prop::Or(..) => "Or",
         Prop::Imp(..) => "Imp",
         Prop::All(..) => "All",
+        Prop::AllTy(..) => "AllTy",
         Prop::Exists(..) => "Exists",
         Prop::False => "False",
         Prop::Call(name, _) if name == "DivMod" => "DivMod",

@@ -111,6 +111,15 @@ pub fn holds(prop: &Prop, point: &[i128], vars: &mut Vec<String>) -> Option<bool
             vars.pop();
             answer
         }
+        // A typed binder takes one value per point, the same way an untyped one
+        // does here: this check reads equations over the points it was handed, and
+        // which type the binder named does not change the position it takes.
+        Prop::AllTy(name, _, body) => {
+            vars.push(name.clone());
+            let answer = holds(body, point, vars);
+            vars.pop();
+            answer
+        }
         Prop::Eq(a, b) => Some(eval(a, point, vars)? == eval(b, point, vars)?),
         Prop::And(a, b) => Some(holds(a, point, vars)? && holds(b, point, vars)?),
         Prop::Imp(a, b) => Some(!holds(a, point, vars)? || holds(b, point, vars)?),
@@ -122,6 +131,11 @@ pub fn holds(prop: &Prop, point: &[i128], vars: &mut Vec<String>) -> Option<bool
 pub fn binders(prop: &Prop) -> Vec<String> {
     match prop {
         Prop::All(name, body) => {
+            let mut out = vec![name.clone()];
+            out.extend(binders(body));
+            out
+        }
+        Prop::AllTy(name, _, body) => {
             let mut out = vec![name.clone()];
             out.extend(binders(body));
             out

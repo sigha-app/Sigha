@@ -155,7 +155,7 @@ fn free_names_in_order(p: &Prop, bound: &mut Vec<String>, out: &mut Vec<String>)
             free_names_in_order(a, bound, out);
             free_names_in_order(b, bound, out);
         }
-        Prop::All(x, b) | Prop::Exists(x, b) => {
+        Prop::All(x, b) | Prop::Exists(x, b) | Prop::AllTy(x, _, b) => {
             bound.push(x.clone());
             free_names_in_order(b, bound, out);
             bound.pop();
