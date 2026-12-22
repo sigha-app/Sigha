@@ -2,6 +2,9 @@
 //!
 //!     burhan-recall --table              name, goal and steps, one entry per line
 //!     burhan-recall --eval               the measurement, held out and leave-one-out
+//!     burhan-recall --signals            what each goal-side signal is worth
+//!     burhan-recall --purity             the ceiling on any vote among neighbours
+//!     burhan-recall --ablation           a rule keyed to one signal, priced
 //!     burhan-recall "goal text"          the nearest entries and their first tactic
 //!
 //! WHY THIS EXISTS: a goal that arrives with no proof has to take a first step, and
@@ -36,6 +39,43 @@
 //! notes for the reader. Scoring on the name would also let a family of entries
 //! (`gf7_fermat_1` next to `gf7_fermat_2`) answer each other by their names instead
 //! of by their statements.
+//!
+//! THE INDUCTION AND `cases` SIGNALS WERE BUILT, MEASURED THREE WAYS, AND DO NOT PAY.
+//! `--signals` reads ten properties off the goal's own text - a bound variable that
+//! occurs both bare and inside `S( )`, one that occurs under an application, one in an
+//! exponent, a conjunctive or disjunctive hypothesis, a disjunctive conclusion, a
+//! quantifier in the hypothesis, `False`, three or more binders - and prints what each
+//! one is worth. The three measurements, in the order they were taken:
+//!
+//! 1. THE CEILING. Of the five entries nearest an `induction` goal, 9/65 start with
+//!    `induction` (13.8%); of the five nearest a `cases` goal, 8/60 (13.3%)
+//!    (`--purity`). The neighbours do not carry the answer, so no re-weighting of the
+//!    same five can name the step.
+//! 2. THE RULE. Fire one signal and answer `induction` (or `cases`), the baseline
+//!    everywhere else (`--ablation`). Every one of the twenty rows loses accuracy
+//!    against the 78.5% baseline. The best is `var_in_power` answering `induction` and
+//!    `concl_disj` answering `cases`: 10 and 8 goals fired, 3 right and 5 wrong each,
+//!    net -2. And the signal this was all for does not even point the right way:
+//!    `succ_cycle` fires 60 times, holds 1 of the 13 `induction` entries and 55
+//!    `intros` ones, a lift of 0.79x - below one, so a goal that recurses on a
+//!    variable through `S` is *less* likely to start with `induction` than one that
+//!    does not. The first version of this signal counted the binder's own name in
+//!    `forall a.` as an occurrence of `a`, which made every variable look bare and
+//!    the signal fire 103 times at a 5.95x lift; the measurement that killed it was
+//!    the one that asks what it fires on, not the one that asks how well it scores.
+//! 3. THE FEATURES. As tokens in a family of their own (`struct`, the shape plus the
+//!    signals) they do help - 582/628 = 92.7% against 576/628 = 91.7% for `both
+//!    nearest` - and what they buy is the majority class: intros 486/493 against
+//!    477/493, and_intro 47/53 against 44/53. What they cost is the two rare ones:
+//!    induction 1/13 against 4/13, cases 0/12 against 2/12. That is a swap and not a
+//!    gain, and it is written here so the next attempt starts from the number instead
+//!    of the idea. The default a reader should take for a goal nobody has proved is
+//!    `both nearest`: a hard goal is the one this index exists for, and `struct vote`
+//!    is better only at the goals that close by themselves.
+//!
+//! The hypothesis that a case split shows as a conjunction in the hypothesis was
+//! measured and is false here: one goal in 628 has a conjunctive hypothesis and it
+//! starts with `intros`; no goal has a disjunctive one.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -335,6 +375,12 @@ enum Family {
     Text,
     Shape,
     Both,
+    /// The shape with the signals of `--signals` beside it: the same conclusion
+    /// question, plus whether the goal recurses on a variable and whether it carries
+    /// the rare shapes. No word of the goal itself.
+    Struct,
+    /// Everything: the words, the shape, and the signals.
+    All,
 }
 
 impl Family {
@@ -343,16 +389,35 @@ impl Family {
             Family::Text => "text",
             Family::Shape => "shape",
             Family::Both => "both",
+            Family::Struct => "struct",
+            Family::All => "all",
         }
     }
 
     fn of(self, goal: &str) -> Vec<String> {
+        let signal_tokens = || -> Vec<String> {
+            signals(goal)
+                .iter()
+                .map(|s| format!("sig:{}", s.name()))
+                .collect()
+        };
         match self {
             Family::Text => tokens(goal),
             Family::Shape => shape_tokens(goal),
             Family::Both => {
                 let mut out = tokens(goal);
                 out.extend(shape_tokens(goal));
+                out
+            }
+            Family::Struct => {
+                let mut out = shape_tokens(goal);
+                out.extend(signal_tokens());
+                out
+            }
+            Family::All => {
+                let mut out = tokens(goal);
+                out.extend(shape_tokens(goal));
+                out.extend(signal_tokens());
                 out
             }
         }
@@ -610,6 +675,9 @@ fn main() {
     match args.first().map(|s| s.as_str()) {
         Some("--table") => table(&all),
         Some("--eval") => eval(&all),
+        Some("--signals") => signals_report(&all),
+        Some("--purity") => purity_report(&all),
+        Some("--ablation") => ablation_report(&all),
         Some("--help") | Some("-h") | None => usage(),
         Some(other) if other.starts_with("--") => {
             eprintln!("recall: no such flag {other}");
@@ -648,7 +716,7 @@ fn shorten(s: &str, n: usize) -> String {
 
 fn query(all: &[Entry], goal: &str) {
     let refs: Vec<&Entry> = all.iter().collect();
-    for family in [Family::Both, Family::Text, Family::Shape] {
+    for family in [Family::All, Family::Struct, Family::Both, Family::Text, Family::Shape] {
         let corpus = Corpus::build(&refs, family);
         println!("## {} : {}", family.label(), goal);
         for (score, e) in corpus.nearest(goal, VOTE_K, None) {
@@ -712,7 +780,7 @@ fn eval(all: &[Entry]) {
     println!();
     println!("{:<14} {}", "predictor", "hit     rate    non-majority   top3     vs baseline");
     let mut chosen_rows: Vec<(String, f64)> = Vec::new();
-    for family in [Family::Both, Family::Text, Family::Shape] {
+    for family in [Family::All, Family::Struct, Family::Both, Family::Text, Family::Shape] {
         let corpus = Corpus::build(&train, family);
         for (kind, k) in [("nearest", 1usize), ("vote", VOTE_K)] {
             let mut tally = Tally::default();
@@ -764,7 +832,7 @@ fn eval(all: &[Entry]) {
     println!();
     println!("{:<14} {}", "predictor", "hit     rate    non-majority   top3     vs baseline");
     let mut loo: Vec<(Family, &str, Tally)> = Vec::new();
-    for family in [Family::Both, Family::Text, Family::Shape] {
+    for family in [Family::All, Family::Struct, Family::Both, Family::Text, Family::Shape] {
         let corpus = Corpus::build(&all_refs, family);
         for (kind, k) in [("nearest", 1usize), ("vote", VOTE_K)] {
             let mut tally = Tally::default();
@@ -1020,5 +1088,476 @@ mod tests {
         assert!(mcnemar(3, 3) > 0.9);
         assert!(mcnemar(99, 16) < 1e-10);
         assert!(mcnemar(4, 1) > 0.05);
+    }
+}
+
+// ---------------------------------------------------------------- signals
+
+/// A property a goal has that a first step might follow from. Every one is read off
+/// the goal's own text: none of them looks at the entry's name, at its note, or at
+/// what the proof did. Whether one of them is worth having is a question about its
+/// distribution, which `--signals` prints: a signal that half the library carries
+/// cannot tell one entry from another, however plausible it sounds.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
+enum Signal {
+    /// A bound variable occurs both bare and inside `S( )`: the statement recurses
+    /// on that variable, which is what induction is for.
+    SuccCycle,
+    /// A bound variable occurs both bare and under some application: the same shape
+    /// without the successor, for recursion over a function of the variable.
+    VarUnderApp,
+    /// A bound variable is an exponent, or sits inside one: `b ^ x`.
+    VarInPower,
+    /// The goal is an implication and its hypothesis is a conjunction.
+    HypConj,
+    /// The goal is an implication and its hypothesis is a disjunction.
+    HypDisj,
+    /// The conclusion is a disjunction.
+    ConclDisj,
+    /// The hypothesis of an implication quantifies: `(forall i. ...) -> ...`.
+    HypForall,
+    /// The hypothesis of an implication states an existential.
+    HypExists,
+    /// `False` is in the goal.
+    MentionsFalse,
+    /// Three or more binders in front.
+    ManyBinders,
+}
+
+const SIGNALS: [Signal; 10] = [
+    Signal::SuccCycle,
+    Signal::VarUnderApp,
+    Signal::VarInPower,
+    Signal::HypConj,
+    Signal::HypDisj,
+    Signal::ConclDisj,
+    Signal::HypForall,
+    Signal::HypExists,
+    Signal::MentionsFalse,
+    Signal::ManyBinders,
+];
+
+impl Signal {
+    fn name(self) -> &'static str {
+        match self {
+            Signal::SuccCycle => "succ_cycle",
+            Signal::VarUnderApp => "var_under_app",
+            Signal::VarInPower => "var_in_power",
+            Signal::HypConj => "hyp_conj",
+            Signal::HypDisj => "hyp_disj",
+            Signal::ConclDisj => "concl_disj",
+            Signal::HypForall => "hyp_forall",
+            Signal::HypExists => "hyp_exists",
+            Signal::MentionsFalse => "mentions_false",
+            Signal::ManyBinders => "many_binders",
+        }
+    }
+}
+
+/// The goal's tokens with nothing collapsed: identifiers as written, numbers as
+/// written, every operator and every bracket. `tokens` is for scoring, where a
+/// variable's name is noise; this one is for reading a variable's position.
+fn raw_tokens(goal: &str) -> Vec<String> {
+    let c: Vec<char> = goal.chars().collect();
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < c.len() {
+        let ch = c[i];
+        if ch.is_whitespace() {
+            i += 1;
+            continue;
+        }
+        if ch.is_alphanumeric() || ch == '_' || ch == '\'' {
+            let start = i;
+            while i < c.len() && (c[i].is_alphanumeric() || c[i] == '_' || c[i] == '\'') {
+                i += 1;
+            }
+            out.push(c[start..i].iter().collect());
+            continue;
+        }
+        if i + 1 < c.len() {
+            let two: String = c[i..i + 2].iter().collect();
+            if matches!(two.as_str(), "/\\" | "\\/" | "->" | "<=" | ">=") {
+                out.push(two);
+                i += 2;
+                continue;
+            }
+        }
+        out.push(ch.to_string());
+        i += 1;
+    }
+    out
+}
+
+fn is_ident(t: &str) -> bool {
+    t.chars().next().map(|c| c.is_alphabetic() || c == '_').unwrap_or(false)
+}
+
+/// Where a bound variable sits in the goal.
+#[derive(Default, Clone, Copy)]
+struct VarCtx {
+    bare: bool,
+    under_app: bool,
+    under_succ: bool,
+    in_power: bool,
+}
+
+fn var_contexts(goal: &str) -> BTreeMap<String, VarCtx> {
+    let bound = bound_names(goal);
+    let toks = raw_tokens(goal);
+    let mut out: BTreeMap<String, VarCtx> = BTreeMap::new();
+    // A bracket opened straight after a name is an application's argument list;
+    // any other bracket is a group. The distinction is what makes `S(n)` different
+    // from `(n + 1)`.
+    let mut stack: Vec<bool> = Vec::new();
+    for (i, t) in toks.iter().enumerate() {
+        match t.as_str() {
+            "(" => {
+                let after_name = i > 0 && is_ident(&toks[i - 1]);
+                stack.push(after_name);
+                continue;
+            }
+            ")" => {
+                stack.pop();
+                continue;
+            }
+            _ => {}
+        }
+        if !is_ident(t) || !bound.contains(t.as_str()) {
+            continue;
+        }
+        let prev = if i > 0 { toks[i - 1].as_str() } else { "" };
+        // The name in `forall a.` is the binder's declaration and not an occurrence of
+        // the variable: counting it made every variable look bare, and every goal with
+        // an `S(v)` anywhere look like a recursion on `v`.
+        if prev == "forall" || prev == "exists" || prev == "\\" {
+            continue;
+        }
+        let ctx = out.entry(t.clone()).or_default();
+        if stack.iter().any(|x| *x) {
+            ctx.under_app = true;
+        } else {
+            ctx.bare = true;
+        }
+        if prev == "(" && i >= 2 && toks[i - 2] == "S" {
+            ctx.under_succ = true;
+        }
+        if prev == "^" || (prev == "(" && i >= 2 && toks[i - 2] == "^") {
+            ctx.in_power = true;
+        }
+    }
+    out
+}
+
+/// The goal split at its first top-level `->`: the hypothesis and the conclusion.
+fn split_top_arrow(goal: &str) -> Option<(String, String)> {
+    let c: Vec<char> = goal.chars().collect();
+    let mut depth = 0i32;
+    let mut i = 0;
+    while i + 1 < c.len() {
+        match c[i] {
+            '(' => depth += 1,
+            ')' => depth -= 1,
+            _ => {}
+        }
+        if depth == 0 && c[i] == '-' && c[i + 1] == '>' {
+            let left: String = c[..i].iter().collect();
+            let right: String = c[i + 2..].iter().collect();
+            return Some((left, right));
+        }
+        i += 1;
+    }
+    None
+}
+
+fn signals(goal: &str) -> BTreeSet<Signal> {
+    let mut out = BTreeSet::new();
+    let ctx = var_contexts(goal);
+    if ctx.values().any(|v| v.bare && v.under_succ) {
+        out.insert(Signal::SuccCycle);
+    }
+    if ctx.values().any(|v| v.bare && v.under_app) {
+        out.insert(Signal::VarUnderApp);
+    }
+    if ctx.values().any(|v| v.in_power) {
+        out.insert(Signal::VarInPower);
+    }
+    let (_, _, conclusion) = strip_binders(goal);
+    if top_op(&conclusion) == Some("\\/") {
+        out.insert(Signal::ConclDisj);
+    }
+    if let Some((hyp, _)) = split_top_arrow(goal) {
+        if top_op(&hyp) == Some("/\\") {
+            out.insert(Signal::HypConj);
+        }
+        if top_op(&hyp) == Some("\\/") {
+            out.insert(Signal::HypDisj);
+        }
+        if hyp.contains("forall ") {
+            out.insert(Signal::HypForall);
+        }
+        if hyp.contains("exists ") {
+            out.insert(Signal::HypExists);
+        }
+    }
+    if raw_tokens(goal).iter().any(|t| t == "False") {
+        out.insert(Signal::MentionsFalse);
+    }
+    let (foralls, exists, _) = strip_binders(goal);
+    if foralls + exists >= 3 {
+        out.insert(Signal::ManyBinders);
+    }
+    out
+}
+
+/// What each signal is worth: how many goals carry it, what their first tactic is,
+/// and how much more often it is `induction` or `cases` inside the signal than
+/// outside it. A lift of 1.0 is a signal that tells nothing apart.
+fn signals_report(all: &[Entry]) {
+    println!("recall: what a goal's own text says about its first step");
+    println!();
+    println!("entries {}", all.len());
+    println!();
+    println!(
+        "{:<16} {:>7} {:>10} {:>8} {:>8} {:>8}",
+        "signal", "goals", "induction", "cases", "intros", "other"
+    );
+    for s in SIGNALS {
+        let with: Vec<&Entry> = all.iter().filter(|e| signals(&e.goal).contains(&s)).collect();
+        let count = |t: &str, set: &[&Entry]| set.iter().filter(|e| e.first_tactic() == t).count();
+        println!(
+            "{:<16} {:>7} {:>10} {:>8} {:>8} {:>8}",
+            s.name(),
+            with.len(),
+            count("induction", &with),
+            count("cases", &with),
+            count("intros", &with),
+            with.len() - count("induction", &with) - count("cases", &with) - count("intros", &with)
+        );
+    }
+    println!();
+    println!(
+        "{:<16} {:>12} {:>12} {:>8} {:>8}",
+        "signal", "ind lift", "cases lift", "ind hit", "cases hit"
+    );
+    let total = all.len() as f64;
+    for s in SIGNALS {
+        let inside: Vec<&Entry> = all.iter().filter(|e| signals(&e.goal).contains(&s)).collect();
+        let outside: Vec<&Entry> = all.iter().filter(|e| !signals(&e.goal).contains(&s)).collect();
+        let rate = |set: &[&Entry], t: &str| {
+            if set.is_empty() {
+                0.0
+            } else {
+                set.iter().filter(|e| e.first_tactic() == t).count() as f64 / set.len() as f64
+            }
+        };
+        let base_ind = rate(&outside, "induction").max(1.0 / total);
+        let base_cases = rate(&outside, "cases").max(1.0 / total);
+        println!(
+            "{:<16} {:>11.2}x {:>11.2}x {:>7}/{:<5} {:>5}/{:<5}",
+            s.name(),
+            rate(&inside, "induction") / base_ind,
+            rate(&inside, "cases") / base_cases,
+            inside.iter().filter(|e| e.first_tactic() == "induction").count(),
+            inside.len(),
+            inside.iter().filter(|e| e.first_tactic() == "cases").count(),
+            inside.len()
+        );
+    }
+    // Every entry the two rare tactics belong to, with the signals it carries, so
+    // that a signal which misses half of them says so on its own row.
+    println!();
+    println!("## the entries that start with induction or cases");
+    println!();
+    for e in all {
+        let t = e.first_tactic();
+        if t != "induction" && t != "cases" {
+            continue;
+        }
+        let carried: Vec<&str> = signals(&e.goal).iter().map(|s| s.name()).collect();
+        println!(
+            "{:<12} {:<46} {}",
+            t,
+            e.name,
+            if carried.is_empty() {
+                "-".to_string()
+            } else {
+                carried.join(" ")
+            }
+        );
+    }
+}
+
+/// The ceiling on any vote among neighbours: if the five entries nearest to an
+/// `induction` goal start with `intros`, no re-weighting of those five can name the
+/// step. This prints, per class, the share of the five nearest that share the entry's
+/// own first tactic - the number a ranking rule is bounded by before it is written.
+fn purity_report(all: &[Entry]) {
+    let refs: Vec<&Entry> = all.iter().collect();
+    let corpus = Corpus::build(&refs, Family::Both);
+    let mut by_class: BTreeMap<String, (usize, usize, usize)> = BTreeMap::new();
+    for (i, e) in all.iter().enumerate() {
+        let near = corpus.nearest(&e.goal, VOTE_K, Some(i));
+        let same = near
+            .iter()
+            .filter(|(_, n)| n.first_tactic() == e.first_tactic())
+            .count();
+        let slot = by_class.entry(e.first_tactic().to_string()).or_insert((0, 0, 0));
+        slot.0 += same;
+        slot.1 += near.len();
+        slot.2 += 1;
+    }
+    println!("## the five nearest, and how many of them share the entry's first tactic");
+    println!();
+    println!("{:<14} {:>8} {:>12} {:>8}", "tactic", "entries", "same/seen", "rate");
+    let mut rows: Vec<(String, (usize, usize, usize))> = by_class.into_iter().collect();
+    rows.sort_by(|a, b| b.1 .2.cmp(&a.1 .2).then(a.0.cmp(&b.0)));
+    for (t, (same, seen, entries)) in &rows {
+        println!(
+            "{:<14} {:>8} {:>5}/{:<6} {:>7.1}%",
+            t,
+            entries,
+            same,
+            seen,
+            100.0 * *same as f64 / *seen as f64
+        );
+    }
+}
+
+/// What a rule keyed to one signal is worth on its own, on all 628: fire the signal,
+/// answer the tactic, and take the baseline everywhere else. `wrong` is the price -
+/// the entries that carry the signal and take the baseline's tactic instead - so a
+/// rule that fires 103 times to be right 7 times shows its own cost beside its gain.
+fn ablation_report(all: &[Entry]) {
+    let refs: Vec<&Entry> = all.iter().collect();
+    let (maj, _) = majority(&refs);
+    println!("recall: a rule keyed to one signal, priced against the baseline");
+    println!();
+    println!("baseline everywhere the rule does not fire: {maj}");
+    println!();
+    println!(
+        "{:<16} {:<10} {:>7} {:>8} {:>8} {:>8} {:>8}",
+        "signal", "answers", "fires", "right", "wrong", "net", "accuracy"
+    );
+    for s in SIGNALS {
+        for answer in ["induction", "cases"] {
+            let mut fires = 0;
+            let mut right = 0;
+            let mut wrong = 0;
+            let mut correct = 0;
+            for e in all {
+                let truth = e.first_tactic();
+                let fires_here = signals(&e.goal).contains(&s);
+                let predicted = if fires_here { answer } else { maj.as_str() };
+                if fires_here {
+                    fires += 1;
+                    if truth == answer {
+                        right += 1;
+                    } else if truth == maj {
+                        wrong += 1;
+                    }
+                }
+                if predicted == truth {
+                    correct += 1;
+                }
+            }
+            println!(
+                "{:<16} {:<10} {:>7} {:>8} {:>8} {:>8} {:>7.1}%",
+                s.name(),
+                answer,
+                fires,
+                right,
+                wrong,
+                right as i64 - wrong as i64,
+                100.0 * correct as f64 / all.len() as f64
+            );
+        }
+    }
+    println!();
+    println!("baseline accuracy: {:.1}%", 100.0 * all.iter().filter(|e| e.first_tactic() == maj).count() as f64 / all.len() as f64);
+}
+
+#[cfg(test)]
+mod signal_tests {
+    use super::*;
+
+    fn has(goal: &str, s: Signal) -> bool {
+        signals(goal).contains(&s)
+    }
+
+    /// The recursion shape the whole idea rests on: the same variable bare and under
+    /// the successor, in one statement.
+    #[test]
+    fn a_successor_cycle_is_a_variable_seen_twice() {
+        assert!(has(
+            "forall n. exists k. exists r. exists d. ((k*k + r = n) /\\ (S(n) + d = S(k)*S(k)))",
+            Signal::SuccCycle
+        ));
+        // `S(a)` and `S(b)` are successors of variables that appear nowhere else, so
+        // this goal is not a cycle even though it is made of `S`.
+        assert!(!has("forall a. forall b. Le(S(a), S(b))", Signal::SuccCycle));
+    }
+
+    #[test]
+    fn a_variable_in_an_exponent_is_its_own_signal() {
+        assert!(has(
+            "forall x. forall y. forall b. b ^ (x + y) = (b ^ x) * (b ^ y)",
+            Signal::VarInPower
+        ));
+        assert!(!has("forall a. a ^ 6 = 1", Signal::VarInPower));
+    }
+
+    /// The hypothesis the case split was supposed to show in, measured: this library
+    /// has one conjunctive hypothesis and no disjunctive one, so the signal cannot be
+    /// what `cases` follows. The number is asserted so that a library that grows one
+    /// makes this row fail rather than a sentence in the module note go stale.
+    #[test]
+    fn the_hypothesis_signals_are_empty_here() {
+        let all = entries(LIBRARY);
+        let conj = all
+            .iter()
+            .filter(|e| signals(&e.goal).contains(&Signal::HypConj))
+            .count();
+        let disj = all
+            .iter()
+            .filter(|e| signals(&e.goal).contains(&Signal::HypDisj))
+            .count();
+        assert_eq!((conj, disj), (1, 0));
+    }
+
+    /// A rule keyed to a signal is a net loss, which is the finding the module note
+    /// records. Both rows below are the ones that decided it: the signal the idea was
+    /// built on points the wrong way (`succ_cycle` holds 1 of 13 `induction` entries
+    /// and 55 `intros` ones), and the best signal there is buys 3 and pays 5.
+    #[test]
+    fn the_best_hand_rule_still_loses() {
+        let all = entries(LIBRARY);
+        let (maj, _) = majority(&all.iter().collect::<Vec<&Entry>>());
+        assert_eq!(maj, "intros");
+        let price = |s: Signal, answer: &str| {
+            let (mut right, mut wrong, mut fires) = (0i64, 0i64, 0i64);
+            for e in &all {
+                if !signals(&e.goal).contains(&s) {
+                    continue;
+                }
+                fires += 1;
+                if e.first_tactic() == answer {
+                    right += 1;
+                } else if e.first_tactic() == maj {
+                    wrong += 1;
+                }
+            }
+            (fires, right, wrong)
+        };
+        assert_eq!(price(Signal::SuccCycle, "induction"), (60, 1, 55));
+        assert_eq!(price(Signal::VarInPower, "induction"), (10, 3, 5));
+        assert_eq!(price(Signal::ConclDisj, "cases"), (8, 3, 5));
+        for (_, right, wrong) in [
+            price(Signal::SuccCycle, "induction"),
+            price(Signal::VarInPower, "induction"),
+            price(Signal::ConclDisj, "cases"),
+        ] {
+            assert!(right - wrong < 0, "a rule that pays: {right} right, {wrong} wrong");
+        }
     }
 }
