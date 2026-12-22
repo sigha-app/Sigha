@@ -74,7 +74,6 @@ let qi: Vec<i16> = q.iter().map(|&v| (v / qs).round().clamp(-32767.0, 32767.0) a
 let scale = (1.0 / (ss / x.len() as f64 + eps as f64).sqrt()) as f32;	legacy: not examined
 let secs = t0.elapsed().as_millis() as u64;	legacy: not examined
 let src: Vec<u16> = (0..n as u16).map(|i| i.wrapping_mul(259)).collect();	limit: `n` is the row's own length and the test builds it below u16::MAX, so `n as u16` cannot wrap - the cast states the fixture's size
-let start = (rng.f32() as f64 * (corpus.train_len() - rows - 2) as f64) as usize;	cannot: the offset is drawn inside the training split and the product is bounded by `corpus.train_len() - rows - 2`, which is the length the split returned
 let t = self.t as i32;	legacy: not examined
 let targets: Vec<u32> = (0..r).map(|i| (i % c) as u32).collect();	legacy: not examined
 let text: Vec<u8> = raw.iter().map(|&i| i as u8).collect();	limit: `Lm::load_any` reads a byte checkpoint, whose vocabulary is at most 256, so an id is a byte on this path and the cast states that; the file this writes is bytes because that is what the caller opens
