@@ -26,11 +26,10 @@
 //! A check that cannot find a number it needs refuses to run rather than printing a
 //! zero: a zero is a claim.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::path::Path;
 
 const LIBRARY: &str = "crates/burhan/library.proofs";
-const KERNEL: &str = "crates/burhan/src/kernel.rs";
 const LIMITS: &str = "gates/laws/limits.txt";
 const RATCHET: &str = "gates/trust.tsv";
 
@@ -41,18 +40,6 @@ const UNRECORDED: &str = "none: unrecorded";
 
 /// The three lists the kernel counts its rules by, in the order the file declares
 /// them.
-/// The rules that are in the script's vocabulary and are not assertion points: each of
-/// them is built out of `refl` and `subst_eq` and concludes nothing the kernel has to
-/// take on faith. They are named here so that a `conclude` call site added for one of
-/// them is subtracted rather than counted, and the reason each is on the list is the
-/// sentence beside it - a name without one would be a name nobody said why it is free.
-const DERIVED: [(&str, &str); 5] = [
-    ("sym", "a = b from b = a, by refl at the left side and subst_eq"),
-    ("trans", "a = c from a = b and b = c, by subst_eq above its premises"),
-    ("add_congr", "a + c = b + d from two equations, by refl at a + c and two subst_eq"),
-    ("succ_congr", "S a = S b from a = b, by refl at S a and subst_eq"),
-    ("witness_intro", "the existential at a computed witness, handed to identity"),
-];
 
 pub fn run(args: &[String]) -> i32 {
     let mut write = false;
@@ -169,10 +156,7 @@ pub fn run(args: &[String]) -> i32 {
              aux_vars\t{aux}\t{}\n",
             reason("proved", "the library entries that state a claim and close it"),
             rules.len(),
-            reason(
-                "kernel_rules",
-                "the assertion points: every `conclude` call site in `kernel.rs` plus `assume`, minus the rules built from `refl` and `subst_eq` (`sym`, `trans`, `add_congr`, `succ_congr`, `witness_intro`), counted from the source rather than from a list - the lists counted the script vocabulary, which is not the same set and did not move when a rule was added",
-            ),
+            reason("kernel_rules", "every name the kernel asserts a conclusion for, plus every name the three lists give a script: the union `cargo xtask trust-rules` prints, with the place each name came from"),
             reason("named", "limits rows that carry a reason of their own"),
             reason("unnamed", "limits rows nobody has examined"),
             reason("steps", "the steps the library's proofs spend, summed over its entries"),
@@ -293,46 +277,11 @@ fn library_counts(root: &Path) -> Result<(usize, usize, u64, u64), String> {
 
 /// The rule names in the kernel's three lists, per list.
 fn kernel_rules(root: &Path) -> Result<Vec<String>, String> {
-    let text = std::fs::read_to_string(root.join(KERNEL))
-        .map_err(|e| format!("{KERNEL} could not be read: {e}"))?;
-    let mut names: BTreeSet<String> = BTreeSet::new();
-    // Every call of `conclude` or `conclude_citation` is the kernel asserting a
-    // conclusion it did not derive: that is what a rule the checker accepts without
-    // proving is, and the call site is where it happens. The name is the first string
-    // after the opening parenthesis, because the rule is the second parameter of both.
-    for marker in ["conclude(", "conclude_citation("] {
-        let mut from = 0usize;
-        while let Some(at) = text[from..].find(marker) {
-            let open = from + at;
-            from = open + marker.len();
-            // The two functions' own definitions are not call sites.
-            let line_start = text[..open].rfind('\n').map(|i| i + 1).unwrap_or(0);
-            if text[line_start..open].trim_end().ends_with("fn") {
-                continue;
-            }
-            let Some(q) = text[from..].find('"') else { continue };
-            let lit = from + q + 1;
-            let Some(end) = text[lit..].find('"') else { continue };
-            let name = &text[lit..lit + end];
-            if !name.is_empty() && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
-                names.insert(name.to_string());
-            }
-        }
-    }
-    // `assume` builds its own theorem instead of calling `conclude`, and it is the one
-    // rule that does: a hypothesis is not a conclusion the checker derived either.
-    if text.contains("rules.insert(\"assume\"") {
-        names.insert("assume".to_string());
-    }
-    for (derived, _) in DERIVED {
-        names.remove(derived);
-    }
-    if names.is_empty() {
-        return Err(format!(
-            "{KERNEL} has no `conclude` call site, and a kernel with no assertion point is not a kernel with no rules"
-        ));
-    }
-    Ok(names.into_iter().collect())
+    // One derivation, in one place: `trust-rules` prints the same names with the place
+    // each came from, and this row records the count of that set. Two readers counted
+    // this by hand and got two numbers; the number is the tool's now.
+    let names = crate::trust_rules::walk(root)?;
+    Ok(names.into_keys().collect())
 }
 
 /// The rows of the limits register, and how many of them nobody has examined.
@@ -560,17 +509,17 @@ mod tests {
         assert!(disagreements(&measured, &pins_named_at(51)).is_empty());
     }
 
-    /// The count is read from the call sites, and the list of derived rules is the only
-    /// thing subtracted. A rule added to the kernel shows up before the pin can go
-    /// stale, and a rule that proves itself stays out without the count needing a list
-    /// of the vocabulary.
+    /// The count is the union of the call sites and the three lists, read from the
+    /// source: a name the kernel asserts is counted whether or not a list names it, a
+    /// name a list gives a script is counted whether or not the kernel asserts it, and
+    /// the functions' own definitions are not call sites.
     #[test]
-    fn the_rule_count_is_read_from_the_call_sites() {
+    fn the_rule_count_is_read_from_the_call_sites_and_the_lists() {
         let dir = std::env::temp_dir().join("trust-rules-from-call-sites");
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(dir.join("crates/burhan/src")).expect("the scratch tree");
         std::fs::write(
-            dir.join(KERNEL),
+            dir.join("crates/burhan/src/kernel.rs"),
             r#"
 fn conclude(env: &Env, rule: &'static str, premises: &[&Thm]) -> Result<Thm, Error> { todo!() }
 fn conclude_citation(env: &Env, rule: &'static str, concl: Prop) -> Result<Thm, Error> { todo!() }
@@ -580,23 +529,19 @@ pub fn a_new_rule(env: &Env, t: &Thm) -> Result<Thm, Error> {
 pub fn cited(env: &Env, p: Prop) -> Result<Thm, Error> {
     conclude_citation(env, "a_citation", p)
 }
-pub fn sym(env: &Env, t: &Thm) -> Result<Thm, Error> {
-    subst_eq(env, t, &refl(env, &Term::lit(0))?, Side::Left, false)
-}
-pub fn assume(env: &Env, p: &Prop) -> Result<Thm, Error> {
-    let mut rules = BTreeMap::new();
-    rules.insert("assume", 1usize);
-    todo!()
-}
+pub const ARITHMETIC: &[&str] = &["sym", "add_congr"];
+pub const LOGIC: &[&str] = &["a_new_rule", "refl"];
+pub const NUMERAL: &[&str] = &["eval"];
 "#,
         )
         .expect("the fixture source");
         let names = kernel_rules(&dir).expect("the fixture reads");
-        assert!(names.iter().any(|n| n == "a_new_rule"), "a new call site is counted: {names:?}");
+        assert!(names.iter().any(|n| n == "a_new_rule"), "a call site is counted: {names:?}");
         assert!(names.iter().any(|n| n == "a_citation"), "a citation is an assertion point too");
-        assert!(names.iter().any(|n| n == "assume"), "`assume` builds its own theorem and is counted");
-        assert!(!names.iter().any(|n| n == "sym"), "a rule that proves itself is not counted");
+        assert!(names.iter().any(|n| n == "sym"), "a list's name is counted even with no call site");
+        assert!(names.iter().any(|n| n == "eval"), "every one of the three lists is read");
         assert!(!names.iter().any(|n| n == "conclude"), "the function's own definition is not a call site");
+        assert_eq!(names.len(), 6, "the union and nothing twice: {names:?}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
