@@ -282,6 +282,7 @@ fn apply(out: &str, from: usize, to: usize) {
     };
     let mut removed_blocks = 0usize;
     let mut removed_lines = 0usize;
+    let mut skipped = 0usize;
     let head: Vec<&str> = library.lines().take_while(|l| l.starts_with('#')).collect();
     let mut written = head.join("\n") + "\n";
     for (index, block) in library.split("=== ").skip(1).enumerate() {
@@ -310,6 +311,15 @@ fn apply(out: &str, from: usize, to: usize) {
             text.push('\n');
         }
         let Ok(mut current) = run(&text) else {
+            // An entry this tool cannot run is an entry whose `state:` line it must not
+            // touch - and one it must not pass over in silence either: `circle_ring_one`
+            // sat with a stale header for a day because the pass that would have fixed it
+            // skipped the entry quietly. The line names it, and `library-page --check` is
+            // the tool that measures the ones this one cannot.
+            eprintln!(
+                "apply: {name}: the script does not close in either environment, so its state line is left alone"
+            );
+            skipped += 1;
             written.push_str("=== ");
             written.push_str(block);
             continue;
@@ -371,5 +381,5 @@ fn apply(out: &str, from: usize, to: usize) {
         written.push_str(&rebuilt);
     }
     std::fs::write(out, written).expect("the output");
-    println!("apply: {removed_blocks} block(s), {removed_lines} line(s) removed");
+    println!("apply: {removed_blocks} block(s), {removed_lines} line(s) removed, {skipped} entr(ies) left alone");
 }
