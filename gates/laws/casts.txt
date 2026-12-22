@@ -41,6 +41,8 @@ crates/rutrix/src/gguf.rs::open | let mut tensors: Vec<TensorInfo> = Vec::with_c
 crates/rutrix/src/gguf.rs::rows | self.dims.iter().skip(1).map(|&d| d as usize).product::<usize>().max(1)	legacy: not examined
 crates/rutrix/src/gguf.rs::string | let b = self.bytes(n as usize)?;	legacy: not examined
 crates/rutrix/src/gguf.rs::val | let mut a = Vec::with_capacity((n as usize).min(1 << 20));	legacy: not examined
+crates/rutrix/src/kquant.rs::quants | let xh0 = ((qh >> j) << 4) as u8 & 0x10;	cannot: the `& 0x10` after the cast keeps bit 4 alone, and bit 4 is inside the 8 bits `as u8` keeps, so the truncation cannot change the result - the bits it drops are 8..31, which the mask would zero anyway; the value is 0 or 16
+crates/rutrix/src/kquant.rs::quants | let xh1 = (qh >> (j + 12)) as u8 & 0x10;	cannot: same line shape as `xh0` - `& 0x10` keeps bit 4, which survives `as u8`, so the cast drops only bits the mask discards; the value is 0 or 16
 crates/rutrix/src/main.rs::abdot_shape | blk.qs[(r + i) % 16] ^= (r as u8) & 0x33;	legacy: not examined
 crates/rutrix/src/model.rs::argmax | best as u32	legacy: not examined
 crates/rutrix/src/model.rs::rmsnorm_into | let scale = (1.0 / (ss / x.len() as f64 + eps as f64).sqrt()) as f32;	legacy: not examined
