@@ -592,6 +592,17 @@ pub enum Tactic {
     /// gets the wrong body - measured as a `Le` witness `p + j = n` where the base case
     /// was expected, and as "the frame holds no arrow at all" from a later `imp_elim`.
     Induction,
+    /// `induction on <name>`: the same strong induction, on a variable that is already in
+    /// the frame instead of the goal's outermost `forall`.
+    ///
+    /// The kernel's rule takes the variable's name and its body as arguments
+    /// (`kernel::induction_on(env, name, p, base, step)`), so a variable in the frame is
+    /// no harder than a bound one: the body is the goal as it stands. Without this word a
+    /// script has to write a `have` of the general statement, induct inside it, and
+    /// `all_elim` back - five extra steps for a body closed over the frame, and not even
+    /// that when the body mentions the frame's other variables, because the `have`
+    /// re-generalises them and the induction no longer lands on the body.
+    InductionOn(String),
 }
 
 /// The deepest a term may nest, measured rather than chosen.
@@ -932,6 +943,7 @@ fn encode_tactic(tactic: &Tactic) -> String {
             Some(statement) => format!("reduce {}", crate::show::show(statement)),
         },
         Tactic::Induction => "induction".into(),
+        Tactic::InductionOn(name) => format!("induction on {name}"),
     }
 }
 
@@ -2083,7 +2095,27 @@ fn parse_tactics(c: &mut Cursor<'_>, outer: &[String]) -> Result<Vec<Tactic>, Di
                     None => Tactic::Cases,
                 });
             }
-            "induction" => tactics.push(Tactic::Induction),
+            "induction" => {
+                // `induction on <name>` inducts on a variable already in the frame; a bare
+                // `induction` inducts on the goal's outermost `forall`.
+                c.skip_space();
+                let named = if c.line == line_start && c.peek().is_some() && c.peek() != Some('\n')
+                {
+                    let word = c.ident()?.0;
+                    if word != "on" {
+                        return Err(c.error(format!(
+                            "`induction` takes `on <name>` or nothing, and this line has `{word}`"
+                        )));
+                    }
+                    Some(c.ident()?.0)
+                } else {
+                    None
+                };
+                tactics.push(match named {
+                    Some(name) => Tactic::InductionOn(name),
+                    None => Tactic::Induction,
+                });
+            }
             other => return Err(c.error(format!("unknown tactic `{other}`"))),
         }
         c.skip_space();

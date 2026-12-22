@@ -66,9 +66,11 @@ the open problem.
   only name that can be is a proposition-valued definition". A predicate cannot be a bound
   variable; a function can. That is why the statement is about the enumeration and not
   about the set.
-- `induction` works on the goal's outermost `forall` and nowhere else: after `intro n`,
-  `induction` refuses with "the goal is not a universal, so there is no variable to induct
-  on". Inducting on a variable already in the frame takes a `have` of the general statement
-  plus an `all_elim`; with one hypothesis in the frame that cost five extra steps and 17
-  kernel steps, and with a body that mentions the frame's variables the `have` re-generalises
-  them and the induction no longer lands on the body.
+- `induction` works on the goal's outermost `forall`. After `intro n` a bare `induction`
+  refuses with "the goal is not a universal, so there is no variable to induct on", and that
+  refusal is still the one this tree gives. A variable that is in the frame takes
+  `induction on n`, which this tree gained in the same pull request that added this file;
+  before that word existed the route was a `have` of the general statement plus an
+  `all_elim`, and with one hypothesis in the frame that cost five extra steps and 17 kernel
+  steps - and with a body that mentions the frame's variables the `have` re-generalises them
+  and the induction no longer lands on the body.
