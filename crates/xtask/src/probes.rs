@@ -147,7 +147,15 @@ fn call(root: &Path, program: &str, args: &[&str]) -> Result<(bool, String), Str
         .args(args)
         .current_dir(root)
         .output()
-        .map_err(|e| format!("could not run {program}: {e}"))?;
+        .map_err(|e| {
+            if e.kind() == std::io::ErrorKind::NotFound {
+                format!(
+                    "{program} is not built: run `cargo build --workspace --bins` first - this check runs the binaries and does not build them"
+                )
+            } else {
+                format!("could not run {program}: {e}")
+            }
+        })?;
     let mut text = String::from_utf8_lossy(&out.stdout).to_string();
     text.push_str(&String::from_utf8_lossy(&out.stderr));
     Ok((out.status.success(), text))
