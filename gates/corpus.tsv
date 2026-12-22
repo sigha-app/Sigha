@@ -1,14 +1,11 @@
-# The corpus vocabulary is pinned to what this tree derives.
+# The corpus vocabulary is pinned to the run that produced it, and to the tree.
 #
 # path<TAB>vocab<TAB>reason
 #
 # `cargo xtask corpus --render <dir>` writes `names.txt` and `build.json` out of
-# `library.proofs`, and `cargo xtask corpus --check` - which runs in the gates job - fails
-# when either file stops stating what the tree derives: a name the library has gained, a
-# name it has lost, or a count that no longer matches. It names the fields that disagree
-# and the two numbers, so the pin moves by hand with a reason on this row.
-#
-# The row before this one said 433 over a 606-entry library. `library.proofs` is the same
-# at 1bbffe7 as it is here, so that state is not a state of this repository: the numbers
-# came from the lane that built the corpus, and nothing in the tree could re-derive them.
-crates/rutrix/data/new/names.txt	437	the vocabulary this tree derives - 256 bytes and 181 names - pinned to the tree and not to the run: 628 corpus entries, 584 train and 44 held, 277452 proof tokens, and `proofs.ids` hashes to 2be0ad561e71f7154446cf8de36fb64226f92e6255bc4b43e4ce87fab19682f6. The book half of the old `build.json` (`books_train`, `book_tokens`, `leaks`) is not here: it needs the books, which this tree does not carry, and a number nothing can re-derive is not a measurement
+# `library.proofs` and the merge table, and `cargo xtask corpus --check` - the step the gates
+# job runs after `tables --check` - fails when either file stops stating what the tree
+# derives, field by field, naming both numbers. It names any field in `build.json` it cannot
+# derive instead of passing over it, so a number that needs data outside the tree is visible
+# as one.
+crates/rutrix/data/new/names.txt	2726	built from main at 59427e7: the library's 628 entries (584 train + 44 held), 700 names = the cited names, tactics, predicates and functions plus every entry name, and 1800 merges in `mixture.hex` learned on books and proofs at the corpus's own ratio. The vocabulary is the merge table plus the names whose bytes no merge already spells: 256 bytes + 1800 merges + 670 names = 2726, max id 2725. The stream is 29693498 tokens = books 27297650 x1 + proofs 199654 x12, proof share 0.080686, sha256 af2252dfac6b887f1d93d9ad148be2a1bbc2285e9b908ebf0b7f099e632aa5d4. Those four numbers are the run's and are not in `build.json`: the books are not in this tree, and the tokeniser in `corpus.rs` still matches names and not the merge table, so its count would measure a different vocabulary. The same code on `ours.hex` gives 2749 and on `merges.hex` 2926 - a vocabulary is never stated without its table.

@@ -16,6 +16,8 @@ const LIBRARY: &str = "crates/burhan/library.proofs";
 const NAMES: &str = "crates/rutrix/data/new/names.txt";
 const BOOKS: &str = "crates/rutrix/data/books";
 const BUILD_JSON: &str = "crates/rutrix/data/new/build.json";
+/// The merge table the ids are built with: the run's, and named in `build.json`.
+const MERGES: &str = "crates/rutrix/data/new/mixture.hex";
 const USAGE: &str = "usage: cargo xtask corpus --vocab|--splits|--check|--encode <file>|--ids <in> <out>|--leak <books-dir>";
 
 /// The four name sets, kept apart because the Python prints them apart and the counts are the
@@ -151,24 +153,25 @@ pub fn splits(books: &[String], entries: &[String]) -> Splits {
 /// need the books, which this tree does not carry, so a check that read them would
 /// either skip them silently or fail on a file it cannot judge.
 fn derived(
-    names: &Names,
-    all: &[String],
+    names: usize,
+    merges: usize,
+    vocab: usize,
     blocks: usize,
     train: usize,
     held: usize,
-    proof_tokens: usize,
 ) -> Vec<(&'static str, usize)> {
+    // `proof_tokens` is not here yet: the tokeniser in this module matches names and
+    // not the merge table, so its count measures a different vocabulary than the
+    // corpus was built with. A field that measures the wrong thing is the shape this
+    // tree refuses, so the field is absent until the tokeniser reads the table.
     vec![
-        ("names", all.len()),
-        ("vocab", 256 + all.len()),
-        ("cited", names.cited.len()),
-        ("tactics", names.tactics.len()),
-        ("predicates", names.predicates.len()),
-        ("functions", names.functions.len()),
-        ("proof_entries", blocks),
+        ("entries", blocks),
         ("entries_train", train),
         ("entries_held", held),
-        ("proof_tokens", proof_tokens),
+        ("names", names),
+        ("merges", merges),
+        ("vocab", vocab),
+        ("max_id", vocab - 1),
     ]
 }
 
@@ -452,6 +455,19 @@ fn unhex(line: &str) -> Option<Vec<u8>> {
     Some(out)
 }
 
+/// The merges a table holds, as the number of distinct byte sequences in it.
+fn merge_count(table: &str) -> Result<usize, String> {
+    let text = std::fs::read_to_string(table)
+        .map_err(|error| format!("cannot read {table}: {error}"))?;
+    let mut seen: std::collections::HashSet<Vec<u8>> = std::collections::HashSet::new();
+    for line in text.lines().map(str::trim).filter(|line| !line.is_empty() && !line.starts_with('#')) {
+        if let Some(bytes) = unhex(line) {
+            seen.insert(bytes);
+        }
+    }
+    Ok(seen.len())
+}
+
 /// The vocabulary the ids are built with, from a merge table and the names.
 ///
 /// The table is a map from bytes to id and not a list. Ids start at 256, every merge
@@ -567,10 +583,26 @@ pub fn run(args: &[String]) -> i32 {
         };
         let carried_names: Vec<&str> = carried.lines().filter(|l| !l.is_empty()).collect();
         let vocabulary = Vocabulary::new(all.clone());
+        let union = vocabulary_names(&text, &all);
+        let table = MERGES;
+        let merges = match merge_count(table) {
+            Ok(count) => count,
+            Err(error) => {
+                eprintln!("corpus: {error}");
+                return 1;
+            }
+        };
+        let vocab = match vocabulary_with(table, &union) {
+            Ok(vocab) => vocab,
+            Err(error) => {
+                eprintln!("corpus: {error}");
+                return 1;
+            }
+        };
         let blocks = proof_blocks(&text);
         let (train, held) = split_blocks(blocks.clone(), 44);
         let proof_tokens: usize = train.iter().map(|block| tok_count(&vocabulary, block)).sum();
-        let fields = derived(&names, &all, blocks.len(), train.len(), held.len(), proof_tokens);
+        let fields = derived(union.len(), merges, vocab, blocks.len(), train.len(), held.len());
         let mut failures: Vec<String> = Vec::new();
         for (key, value) in &fields {
             match json_number(&build, key) {
@@ -583,14 +615,14 @@ pub fn run(args: &[String]) -> i32 {
                 Some(_) => {}
             }
         }
-        if carried_names.len() != all.len() {
+        if carried_names.len() != union.len() {
             failures.push(format!(
                 "{NAMES} carries {} names and the library derives {}",
                 carried_names.len(),
-                all.len()
+                union.len()
             ));
         }
-        let added: Vec<&String> = all.iter().filter(|n| !carried_names.contains(&n.as_str())).collect();
+        let added: Vec<&String> = union.iter().filter(|n| !carried_names.contains(&n.as_str())).collect();
         if !added.is_empty() {
             failures.push(format!(
                 "{NAMES} does not carry {} name(s) the library derives: {}",
@@ -598,7 +630,7 @@ pub fn run(args: &[String]) -> i32 {
                 added.iter().map(|n| n.as_str()).collect::<Vec<_>>().join(", ")
             ));
         }
-        let gone: Vec<&&str> = carried_names.iter().filter(|n| !all.iter().any(|m| m == *n)).collect();
+        let gone: Vec<&&str> = carried_names.iter().filter(|n| !union.iter().any(|m| m == *n)).collect();
         if !gone.is_empty() {
             failures.push(format!(
                 "{NAMES} carries {} name(s) the library does not: {}",
@@ -628,9 +660,10 @@ pub fn run(args: &[String]) -> i32 {
             );
         }
         println!(
-            "corpus: {BUILD_JSON} and {NAMES} state what the tree derives - {} names, vocabulary {}, {} corpus entries, {} train and {} held, {} proof tokens",
-            all.len(),
-            256 + all.len(),
+            "corpus: {BUILD_JSON} and {NAMES} state what the tree derives - {} names, {} merges, vocabulary {}, {} corpus entries, {} train and {} held, {} proof tokens",
+            union.len(),
+            merges,
+            vocab,
             blocks.len(),
             train.len(),
             held.len(),
@@ -710,6 +743,22 @@ pub fn run(args: &[String]) -> i32 {
             return 1;
         }
         let vocabulary = Vocabulary::new(all.clone());
+        let union = vocabulary_names(&text, &all);
+        let table = MERGES;
+        let merges = match merge_count(table) {
+            Ok(count) => count,
+            Err(error) => {
+                eprintln!("corpus: {error}");
+                return 1;
+            }
+        };
+        let vocab = match vocabulary_with(table, &union) {
+            Ok(vocab) => vocab,
+            Err(error) => {
+                eprintln!("corpus: {error}");
+                return 1;
+            }
+        };
         let blocks = proof_blocks(&text);
         let (train, held) = split_blocks(blocks.clone(), 44);
         let carried: String = train.concat();
@@ -722,7 +771,7 @@ pub fn run(args: &[String]) -> i32 {
         for id in &ids {
             id_bytes.extend_from_slice(&id.to_le_bytes());
         }
-        let names_file = format!("{}\n", all.join("\n"));
+        let names_file = format!("{}\n", union.join("\n"));
         let written: [(&str, Vec<u8>); 3] = [
             ("names.txt", names_file.into_bytes()),
             ("proofs.txt", carried.clone().into_bytes()),
@@ -752,7 +801,7 @@ pub fn run(args: &[String]) -> i32 {
             train.len(),
             held.len()
         );
-        let fields = derived(&names, &all, blocks.len(), train.len(), held.len(), proof_tokens);
+        let fields = derived(union.len(), merges, vocab, blocks.len(), train.len(), held.len());
         let build = build_json(&fields);
         let path = format!("{out}/build.json");
         if let Err(error) = std::fs::write(&path, build.as_bytes()) {
