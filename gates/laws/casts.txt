@@ -41,12 +41,14 @@ let at = self.strings.len() as u32;	legacy: not examined
 let b = b as u8;	legacy: not examined
 let b = self.bytes(n as usize)?;	legacy: not examined
 let bits = (s >> 16) as u32;	legacy: not examined
+let book_held = (held as f64 * book_blocks.len() as f64 / total_blocks as f64).round() as usize;	limit: the product is `held * book_blocks.len() / total_blocks` and `book_blocks.len() <= total_blocks`, so it is at most `held`, which is `total_blocks / 20` of the blocks this file just cut - the `.round()` cannot reach the next integer past that
 let bytes: Vec<u8> = raw.iter().map(|&i| i as u8).collect();	limit: the corpus this path trains is a byte corpus - `Corpus::new` fixes the vocabulary at 256 - so every id the model can emit is below 256 and the cast states that; a wider vocabulary would need a decoder here, and `Lm::generate` now returns ids rather than bytes so the choice is visible
 let ceil_by = |x: f64| (x / align as f64).ceil() as i64 * align;	legacy: not examined
 let fd = ((lp - lm) / (2.0 * eps as f64)) as f32;	legacy: not examined
 let floor_by = |x: f64| (x / align as f64).floor() as i64 * align;	legacy: not examined
 let h = h as u16;	legacy: not examined
 let i = ((v.len() as f64 - 1.0) * p).round() as usize;	limit: an index into the same vector: p is a percentile in 0..=1 and the expression is (len - 1) * p, so the result is at most len - 1 - the cast is from the float round returns and the bound is the length it indexes
+let j = (next() as usize) % (i + 1);	limit: `next()` is the u64 closure `xorshift` returns, and `usize` is 64 bits on every target this tree builds for, so the cast keeps every bit and the remainder is below `i + 1`
 let j = (self.next_u64() % (i as u64 + 1)) as usize;	legacy: not examined
 let ksize = (support.ceil() as usize) * 2 + 1;	legacy: not examined
 let line_no = span.get("line_start").and_then(Json::as_f64).unwrap_or(0.0) as u64;	legacy: not examined
