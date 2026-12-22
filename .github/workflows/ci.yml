@@ -107,3 +107,9 @@ jobs:
       # `docs/SEARCH-GAPS.md` cannot go stale behind a green tables step.
       - name: search-gaps
         run: ./target/debug/xtask search-gaps --check
+      # The half of the corpus check that needs no data: the names file against the vocabulary
+      # the library derives, and `build.json` against the file it describes. The other half - the
+      # splits, the census, the leak check - needs the books, which are not in the tree, and is a
+      # command that refuses without paths rather than a step that would skip itself.
+      - name: corpus
+        run: ./target/debug/xtask corpus --check
