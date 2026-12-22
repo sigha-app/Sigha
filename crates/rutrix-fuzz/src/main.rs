@@ -1,4 +1,4 @@
-//! The fuzz harness for Sigha's readers.
+//! The fuzz harness for this tree's readers.
 //!
 //! Five jobs, one binary:
 //!
@@ -13,7 +13,7 @@
 //!               each, so the parent can time every one of them
 //!
 //! No crate: the PRNG and mutator are in `mutate`, content addressing is
-//! sigha-base's own sha256, and the isolation is the operating system's own
+//! rutrix-base's own sha256, and the isolation is the operating system's own
 //! process boundary. A panic, a hang or an abort in a reader kills the child;
 //! the runner reads the bytes that did it and carries on, so a finding is a file
 //! on disk, not a stack trace someone has to re-derive.
