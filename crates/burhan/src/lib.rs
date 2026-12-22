@@ -19,6 +19,7 @@ pub mod eisenstein;
 pub mod elaborate;
 pub mod environment;
 pub mod induction;
+pub mod inventory;
 pub mod kernel;
 pub mod shapes;
 pub mod measure;
