@@ -353,3 +353,21 @@ session.
 **What this table is for.** Three of the rows above are the reason it exists: `bf51a3b8` and
 the two runs that trained on it cannot be rebuilt by anyone, including us. The v9 entry says so
 in prose; this says it in the one place a reader checks before spending a day on it.
+
+### Reads that hold the whole file
+
+`models::fetch` read a model file into a `Vec` to hash it, which passed on the 428 MB `Q4_0`
+file and was killed on the 1.07 GB `Q4_0` 1.5B one, on a box with 1,992 MB of memory. It now
+hashes in 1 MiB pieces (`rutrix_hash::sha2::Sha256`). The other whole-file reads are listed here
+rather than fixed, because each of them reads something whose size is known and bounded:
+
+| site | largest file it takes | why it is not streamed |
+|---|---|---|
+| `train/data.rs` (corpus) | `corpus-big.txt`, 54,893,549 bytes | the corpus is held whole to place windows over it; a corpus larger than memory is the change, not the read |
+| `train/data.rs` (token stream) | `mixed-big.ids`, 29.8M `u32`s, 119 MB | same |
+| `train/cli.rs` (`tokenize`, `bpemerge`, `lm-eval`) | `corpus-big.txt`, 54.9 MB | same |
+| `train/lm.rs` (checkpoint load, two sites) | a `d=128, 4 blocks` LM checkpoint, a few MB | the whole checkpoint is the thing being loaded |
+| `train/mnist.rs` (two sites) | 47 MB of MNIST images | `./fetch_data.sh` once, fixed size |
+| `vlimg.rs` (page image) | a page PPM, tens of MB | one page at a time, and the tower reads it whole |
+| `examples/q8cold.rs` | the 1.07 GB 1.5B gguf | **on purpose**: the measurement is of a kernel with the file resident, so streaming would measure something else. On a 1.9 GB box this example is killed rather than slow |
+| `rutrix-fuzz`, `xtask/corpus.rs`, `xtask/perf.rs` | fuzz corpora, corpora, command output | kilobytes to tens of MB |
