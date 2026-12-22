@@ -306,6 +306,13 @@ impl Tape {
         self.push(out, r, c, Op::SoftmaxRows { x })
     }
 
+    /// How many operations the tape recorded: one node per op the backward pass will walk.
+    /// A forward that only infers records none, so this is also the check that a measurement
+    /// run is not paying for a tape nobody reads.
+    pub fn nodes(&self) -> usize {
+        self.ops.len()
+    }
+
     pub fn value(&self, v: V) -> &[f32] {
         &self.vals[v]
     }
