@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 619 entries.
+# 622 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -14645,3 +14645,50 @@ goal: forall f. forall g. forall h. forall n. sum(\i. h(g(f(i))), S(n)) = h(g(f(
 steps:
   intros
   identity
+
+=== dual3_product_rule
+state: closed steps=9 aux_vars=6
+script 1
+goal: forall a. forall b. forall c. forall d. forall e. forall f. ((dm1(a,b,c,d,e,f) = a*e + b*d) /\ (dm2(a,b,c,d,e,f) = a*f + b*e + c*d))
+steps:
+  intros
+  and_intro
+  identity
+  identity
+
+=== dual3_power_at_a_dual_base
+state: closed steps=63 aux_vars=8
+script 1
+goal: forall n. forall a. forall b. forall c. (dp1(a,b,c,n)*a = binom(n,1)*b*dp0(a,b,c,n))
+steps:
+  induction
+  intros
+  split n
+  identity
+  all_elim (forall m. ((exists k. add(S(m), k) = S(n)) -> (forall a. forall b. forall c. (dp1(a,b,c,m)*a = binom(m,1)*b*dp0(a,b,c,m))))) n
+  have lt : (exists k. add(S(n), k) = S(n))
+    exists 0
+    identity
+  have hIH : (forall a. forall b. forall c. (dp1(a,b,c,n)*a = binom(n,1)*b*dp0(a,b,c,n)))
+    imp_elim ((exists k. add(S(n), k) = S(n)) -> (forall a. forall b. forall c. (dp1(a,b,c,n)*a = binom(n,1)*b*dp0(a,b,c,n))))
+  all_elim (forall a. forall b. forall c. (dp1(a,b,c,n)*a = binom(n,1)*b*dp0(a,b,c,n))) a
+  all_elim (forall b. forall c. (dp1(a,b,c,n)*a = binom(n,1)*b*dp0(a,b,c,n))) b
+  all_elim (forall c. (dp1(a,b,c,n)*a = binom(n,1)*b*dp0(a,b,c,n))) c
+  have hIHn : (dp1(a,b,c,n)*a = binom(n,1)*b*dp0(a,b,c,n))
+    assumption
+  rewrite left (dp1(a,b,c,n)*a = binom(n,1)*b*dp0(a,b,c,n))
+  identity
+
+=== dual3_chain_rule
+source: THE CHAIN RULE ON A COMPOSITE, in the one form this encoding has: the derivative channel of the outer power at the inner dual, times the inner value, is the outer exponent times the inner derivative channel times the outer value. `dp0(x,1,0,n)` is `x^n` and `dp1(x,1,0,n)` is its derivative channel, so the statement is `(g o f)' * f = m * f' * g(f)` written with `f = x^n`, `g = y^m` and no function symbol anywhere - the composite is the outer channel table applied at the inner triple, which is a substitution and not an operator. THE CHAIN RULE HERE IS A PRODUCT AND A SUM OF CHANNELS AND NOTHING ELSE: the inner derivative channel is read off the inner table, the outer one off the outer table, and the two meet in one multiplication and one sum - there is no quotient, no difference and no limit in it. ONLY `+` AND `*`: the channels are built from addition and multiplication and nothing else - no division, no subtraction, no limit anywhere in this entry. The law is written multiplied through, so the factor that a textbook chain rule puts under the line sits on the left instead, and `x^(n-2)` - which this language cannot write - never has to be written. `binom` comes from Pascal's rule, which is addition. Nilpotence is the absent `b*f` term of `dm2`'s clause body, not a quotient and not a limit. WHAT THIS DOES NOT SAY: nothing about a composite of two different functions - both are powers, because a power is the only composite the surface can write; and nothing about the second derivative of a composite, which is the third channel at a general base and is not stated anywhere in the tree.
+state: closed steps=23 aux_vars=3
+script 1
+goal: forall n. forall m. forall x. (dp1(dp0(x,1,0,n), dp1(x,1,0,n), dp2(x,1,0,n), m)*dp0(x,1,0,n) = binom(m,1)*dp1(x,1,0,n)*dp0(dp0(x,1,0,n), dp1(x,1,0,n), dp2(x,1,0,n), m))
+steps:
+  intros
+  cite dual3_power_at_a_dual_base
+  all_elim (forall n. forall a. forall b. forall c. (dp1(a,b,c,n)*a = binom(n,1)*b*dp0(a,b,c,n))) m
+  all_elim (forall a. forall b. forall c. (dp1(a,b,c,m)*a = binom(m,1)*b*dp0(a,b,c,m))) (dp0(x,1,0,n))
+  all_elim (forall b. forall c. (dp1(dp0(x,1,0,n),b,c,m)*dp0(x,1,0,n) = binom(m,1)*b*dp0(dp0(x,1,0,n),b,c,m))) (dp1(x,1,0,n))
+  all_elim (forall c. (dp1(dp0(x,1,0,n),dp1(x,1,0,n),c,m)*dp0(x,1,0,n) = binom(m,1)*dp1(x,1,0,n)*dp0(dp0(x,1,0,n),dp1(x,1,0,n),c,m))) (dp2(x,1,0,n))
+  assumption
