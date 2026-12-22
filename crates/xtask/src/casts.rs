@@ -53,11 +53,16 @@
 //! - `legacy: not examined` - it was here when the list was cut and nobody has
 //!   looked. The count of these may only go down.
 //!
-//! The line text is part of the key, so a row whose line changed at all shows up
-//! as one `new` and one `dead`, not as an edit. That is deliberate: the key is
-//! the statement, not the place. It also means a `rustfmt` run that re-wraps a
-//! line prints a new/dead pair that is not a change in what the code does - when
-//! the noise shows up, it is that, and the fix is to re-key the row.
+//! The key is the expression, with its spacing flattened, and the place is not part of it.
+//! A row says why *that code* is safe, so the same code in a new function is the same row
+//! and not a second one - `bench_shipped_row` writes the masked product six benchmarks
+//! already carried, and it needed a copy of a reason that had been reviewed. A row whose
+//! expression changed at all shows up as one `new` and one `dead`, not as an edit, and a
+//! `rustfmt` re-wrap is not a change: runs of whitespace are one space.
+//!
+//! What it does not normalise is names. A renamed local variable is a new key and needs a
+//! new reason. That is the failure worth having: the row stops matching and the gate asks,
+//! rather than an old reason silently inheriting a different expression.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -90,7 +95,7 @@ const LIST: &str = "gates/laws/casts.txt";
 // 250 -> 90 on 22 December: the legacy rows are casts nobody has examined, and the four
 // deleted format crates held 160 of them. The pin comes down with the rows in the same
 // change, which is the rule this list has always followed.
-const LEGACY_PIN: usize = 90;
+const LEGACY_PIN: usize = 88;
 
 const USAGE: &str = "usage: cargo xtask casts [--check] [--write [--lower-pin]] [--log FILE]";
 
@@ -297,6 +302,30 @@ fn verdict(program: &str, run: Run) -> Result<String, i32> {
     Ok(String::from_utf8_lossy(&run.stdout).into_owned())
 }
 
+/// The expression as the key: its spacing flattened, and nothing else changed.
+///
+/// What this normalises, said plainly because a key that normalises too much is a key that
+/// lets a different claim inherit an old reason: runs of whitespace become one space, and
+/// the ends are trimmed. A renamed variable, a different constant, a reordered call - each
+/// is a new key and needs its own reason, which is the safe failure: the row stops matching
+/// and the gate asks for a reason instead of letting a stale one through.
+fn expression(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut space = false;
+    for ch in text.trim().chars() {
+        if ch.is_whitespace() {
+            space = true;
+            continue;
+        }
+        if space && !out.is_empty() {
+            out.push(' ');
+        }
+        space = false;
+        out.push(ch);
+    }
+    out
+}
+
 /// Every site clippy named, deduped on the line it is on, keyed the way the list
 /// writes it down. Two casts with the same key are one row with a count: they
 /// are the same statement, and two rows would say there are two places.
@@ -317,26 +346,17 @@ fn sites(text: &str) -> Vec<Site> {
         let src = std::fs::read_to_string(&file).unwrap_or_default();
         let lines: Vec<&str> = src.split('\n').collect();
         let text_of = lines.get(at - 1).copied().unwrap_or("").trim();
-        let key = match crate::laws::enclosing_fn(&src, at) {
-            Some(f) => format!("{file}::{f} | {text_of}"),
-            // No function around it: the line is the only name it has. The
-            // rewrite prints these rather than inventing a name for them.
-            None => format!("{file}:{line}"),
-        };
+        // The key is the expression and not the place: `(i.wrapping_mul(7919) & 0x7FFF) as u16`
+        // is one claim about one expression, and it was eight rows while the key named the
+        // function it sat in. A row says why *that code* is safe, and the same code is safe
+        // for the same reason wherever it is written.
+        let key = expression(text_of);
         out.push(Site { key });
     }
-    let mut counts: BTreeMap<String, usize> = BTreeMap::new();
-    for s in &out {
-        *counts.entry(s.key.clone()).or_insert(0) += 1;
-    }
-    for s in out.iter_mut() {
-        if counts[&s.key] > 1 {
-            s.key = format!("{} x{}", s.key, counts[&s.key]);
-        }
-    }
     out.sort_by(|a, b| a.key.cmp(&b.key));
-    // The two rows of a repeated key say the same thing; keeping both would put
-    // the same line in the file twice and count it twice.
+    // The same expression in six benchmarks is one claim about one expression, so it is one
+    // row. The old key counted them (`x6`) because the key named the place, and six places
+    // needed six rows.
     out.dedup_by(|a, b| a.key == b.key);
     out
 }
@@ -387,6 +407,11 @@ fn names_a_place(reason: &str) -> bool {
 }
 
 /// The list, as rows of (key, reason).
+/// The rows, keyed by the expression, and - for a list written before the key was the
+/// expression - a second index on the part of the old key after the ` | `, so a reason
+/// follows the code it was written about when the key changes shape. The second index is
+/// only consulted for a key the first does not have, so it can only carry a reason across
+/// a re-key and never override one.
 pub(crate) fn read_rows(path: &std::path::Path) -> BTreeMap<String, String> {
     let mut out = BTreeMap::new();
     for line in std::fs::read_to_string(path).unwrap_or_default().lines() {
@@ -398,6 +423,15 @@ pub(crate) fn read_rows(path: &std::path::Path) -> BTreeMap<String, String> {
         let key = it.next().unwrap_or("").trim().to_string();
         let reason = it.next().unwrap_or("").trim().to_string();
         if !key.is_empty() {
+            // An old key was `path::fn | the expression`. The expression is what the reason
+            // is about, so it is recorded under its own name too, and a re-key keeps it.
+            // An old key was `path::fn | text`; a new one is the expression itself, and an
+            // expression can contain ` | ` (a bitwise or). The path is what tells them apart.
+            if let Some((head, text)) = key.split_once(" | ")
+                && head.contains(".rs")
+            {
+                out.entry(expression(text)).or_insert_with(|| reason.clone());
+            }
             out.insert(key, reason);
         }
     }

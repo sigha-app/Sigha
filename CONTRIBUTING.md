@@ -96,7 +96,12 @@ after another inside one workflow step.
 
 Three more read clippy. `clippy-sites` counts the sites and pins nothing,
 `casts` checks the proven narrowings against `gates/laws/casts.txt`, and
-`clippy-pin-scan` reads the documents. `casts` needs
+`clippy-pin-scan` reads the documents. A row of `gates/laws/casts.txt` is keyed by the
+expression and not by the place: the same code in a new function is the same claim, and it
+carries the reason it already had. The key normalises spacing - runs of whitespace are one
+space - and nothing else, so a renamed variable or a different constant is a new row that
+needs a new reason. That is the failure worth having: the row stops matching and the gate
+asks, instead of an old reason inheriting a different expression. `casts` needs
 `-W clippy::cast_possible_truncation` and a run without it finds none of them, so
 the two compiles were two full passes over the same workspace. They are one pass
 now: `cargo xtask clippy --check` removes that lint's rows before comparing the

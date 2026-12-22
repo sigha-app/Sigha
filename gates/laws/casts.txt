@@ -3,133 +3,120 @@
 # A row says `limit:` with the ceiling that makes it safe, `cannot:` with the reason it
 # cannot lose a bit, or `legacy: not examined` for one nobody has looked at. The legacy
 # count may only go down. Rewritten by `cargo xtask casts --write`.
-crates/burhan/src/polyspec.rs::term | _ => Term::var(vars[(rng.next() as usize) % vars.len()]),	cannot: the value is reduced modulo the length of a fixed vector before it is used, so the index is in range whatever the width of usize - the modulo is the bound and the cast carries no arithmetic; the invariant is `(rng.next() as usize) % vars.len() < vars.len()`
-crates/rutrix-axml/src/lib.rs::bytes | offsets.push(data.len() as u32);	legacy: not examined
-crates/rutrix-axml/src/lib.rs::bytes | put_u16(&mut out, header_size as u16);	legacy: not examined
-crates/rutrix-axml/src/lib.rs::bytes | put_u32(&mut out, self.strings.len() as u32);	legacy: not examined
-crates/rutrix-axml/src/lib.rs::bytes | put_u32(&mut out, strings_start as u32);	legacy: not examined
-crates/rutrix-axml/src/lib.rs::bytes | put_u32(&mut out, total as u32);	legacy: not examined
-crates/rutrix-axml/src/lib.rs::encode | let total = out.len() as u32;	legacy: not examined
-crates/rutrix-axml/src/lib.rs::encode | put_u32(&mut out, (8 + 4 * table.len()) as u32);	legacy: not examined
-crates/rutrix-axml/src/lib.rs::intern | let at = self.strings.len() as u32;	legacy: not examined
-crates/rutrix-axml/src/lib.rs::put_length | out.push((len & 0xff) as u8);	legacy: not examined
-crates/rutrix-axml/src/lib.rs::put_length | out.push(0x80 | ((len >> 8) as u8 & 0x7f));	legacy: not examined
-crates/rutrix-axml/src/lib.rs::put_length | out.push(len as u8);	legacy: not examined
-crates/rutrix-axml/src/lib.rs::the_most_attributes_the_count_field_holds_are_written_and_one_more_is_refused | node = node.plain("x", Value::Int(i as i32));	not-a-cast-risk: `axml.rs:529` counts attributes from zero to `n` in a test, and `Value::Int` takes the wider `i32`
-crates/rutrix-axml/src/lib.rs::write_element | put_u16(out, node.attrs.len() as u16);	legacy: not examined
-crates/rutrix-axml/src/lib.rs::write_element | put_u32(out, size as u32);	legacy: not examined
-crates/rutrix-base/src/scale.rs::whole | self.px(points).round() as i32	legacy: not examined
-crates/rutrix-base64/src/lib.rs::decode | if padding as u32 > owed.unwrap_or(0) / 2 {	not-a-cast-risk: constant or widening
-crates/rutrix-base64/src/lib.rs::decode | out.push((acc >> bits) as u8);	legacy: not examined
-crates/rutrix-json/src/lib.rs::usize | Value::Num(n) if *n >= 0.0 && n.fract() == 0.0 && *n < 9e15 => Some(*n as usize),	legacy: not examined
-crates/rutrix-model/src/lib.rs::shown_number | let magnitude = v.abs().log10().floor() as i32;	legacy: not examined
-crates/rutrix/examples/q8bench.rs::make | qs[j] = ((s >> 24) as i32 - 128) as i8;	limit: `s >> 24` keeps the top 8 bits of a u32, so it is at most 255, and subtracting 128 puts the value in [-128, 127] - i8's whole range, so the cast is the identity here and the reason is the shift, not the width of i32
-crates/rutrix/src/f16.rs::f16_from_f32 | return sign | q as u16;	legacy: not examined
-crates/rutrix/src/f16.rs::f16_from_f32 | sign | ((e as u16) << 10) | m as u16	legacy: not examined
-crates/rutrix/src/f16.rs::from_f32_round_trips_every_finite_f16 | let h = h as u16;	legacy: not examined
-crates/rutrix/src/f16.rs::hw | _mm_extract_epi16::<0>(v) as u16	legacy: not examined
-crates/rutrix/src/f16.rs::hw | let bits = (s >> 16) as u32;	legacy: not examined
-crates/rutrix/src/gemm.rs::reference_f64 | c[i * n + j] = s as f32;	legacy: not examined
-crates/rutrix/src/gguf.rs::as_f32 | Val::F64(v) => Some(v as f32),	legacy: not examined
-crates/rutrix/src/gguf.rs::as_u32 | Val::I64(v) => Some(v as u32),	legacy: not examined
-crates/rutrix/src/gguf.rs::as_u32 | Val::U64(v) => Some(v as u32),	legacy: not examined
-crates/rutrix/src/gguf.rs::cols | self.dims.first().copied().unwrap_or(1) as usize	legacy: not examined
-crates/rutrix/src/gguf.rs::elems | self.dims.iter().map(|&d| d as usize).product()	legacy: not examined
-crates/rutrix/src/gguf.rs::nbytes | self.nbytes as usize	legacy: not examined
-crates/rutrix/src/gguf.rs::open | let mut meta = HashMap::with_capacity(n_kv as usize);	legacy: not examined
-crates/rutrix/src/gguf.rs::open | let mut tensors: Vec<TensorInfo> = Vec::with_capacity(n_tensors as usize);	legacy: not examined
-crates/rutrix/src/gguf.rs::rows | self.dims.iter().skip(1).map(|&d| d as usize).product::<usize>().max(1)	legacy: not examined
-crates/rutrix/src/gguf.rs::string | let b = self.bytes(n as usize)?;	legacy: not examined
-crates/rutrix/src/gguf.rs::val | let mut a = Vec::with_capacity((n as usize).min(1 << 20));	legacy: not examined
-crates/rutrix/src/main.rs::abdot_shape | blk.qs[(r + i) % 16] ^= (r as u8) & 0x33;	legacy: not examined
-crates/rutrix/src/model.rs::argmax | best as u32	legacy: not examined
-crates/rutrix/src/model.rs::rmsnorm_into | let scale = (1.0 / (ss / x.len() as f64 + eps as f64).sqrt()) as f32;	legacy: not examined
-crates/rutrix/src/ocr.rs::run | let max_px = mg.u32_of("clip.vision.image_max_pixels").unwrap_or(MAX_PIXELS as u32) as i64;	legacy: not examined
-crates/rutrix/src/ocr.rs::run | let min_px = mg.u32_of("clip.vision.image_min_pixels").unwrap_or(MIN_PIXELS as u32) as i64;	legacy: not examined
-crates/rutrix/src/q4.rs::quantize | q[i] = (v / scale).round().clamp(-8.0, 7.0) as i8;	legacy: not examined
-crates/rutrix/src/q4.rs::quantize_x_avx2 | let q = if q.is_nan() { 0 } else { q as i8 };	legacy: not examined
-crates/rutrix/src/q4.rs::quantize_x_scalar | let q = (v / d).round().clamp(-127.0, 127.0) as i8;	legacy: not examined
-crates/rutrix/src/quant.rs::from_gguf | qs[i] = (g[i] * inv).round().clamp(-127.0, 127.0) as i8;	legacy: not examined
-crates/rutrix/src/tok.rs::byte_to_char_table | let b = b as u8;	legacy: not examined
-crates/rutrix/src/tok.rs::decode | inv.insert(ch, b as u8);	legacy: not examined
-crates/rutrix/src/tok.rs::decode_into | inv.insert(ch, b as u8);	legacy: not examined
-crates/rutrix/src/tok.rs::from_gguf | ids.insert(t.clone(), i as u32);	legacy: not examined
-crates/rutrix/src/tok.rs::from_gguf | merges.insert(pair_key(li, ri), (rank as u32, mi));	legacy: not examined
-crates/rutrix/src/tok.rs::from_gguf | specials.push((tokens[i].clone(), i as u32));	legacy: not examined
-crates/rutrix/src/train/cli.rs::bpemerge | let mut symbols: Vec<Vec<u8>> = (0..256u32).map(|b| vec![b as u8]).collect();	cannot: the loop is `for b in 0..256u32`, so the value is at most 255 and a byte holds every one of them; the wider type is there because a range needs one
-crates/rutrix/src/train/cli.rs::lm | let start = (rng.f32() as f64 * (corpus.train_len() - rows - 2) as f64) as usize;	cannot: the offset is drawn inside the training split and the product is bounded by `corpus.train_len() - rows - 2`, which is the length the split returned
-crates/rutrix/src/train/cli.rs::print_attn_stats | let i = ((v.len() as f64 - 1.0) * p).round() as usize;	limit: an index into the same vector: p is a percentile in 0..=1 and the expression is (len - 1) * p, so the result is at most len - 1 - the cast is from the float round returns and the bound is the length it indexes
-crates/rutrix/src/train/continual.rs::softmax_rows_sums_to_one_and_gradient_matches_fd | let fd = ((lp - lm) / (2.0 * eps as f64)) as f32;	legacy: not examined
-crates/rutrix/src/train/continual.rs::softmax_rows_sums_to_one_and_gradient_matches_fd | let targets: Vec<u32> = (0..r).map(|i| (i % c) as u32).collect();	legacy: not examined
-crates/rutrix/src/train/graph.rs::softmax_ce | let loss = (loss / bsz as f64) as f32;	legacy: not examined
-crates/rutrix/src/train/grow.rs::probe | let y: Vec<u32> = (0..BATCH).map(|_| (rng.f32() * 10.0) as u32).collect();	legacy: not examined
-crates/rutrix/src/train/lm.rs::forward_with | let pos_ids: Vec<u32> = (0..rows).map(|i| (i % self.ctx) as u32).collect();	cannot: a position id is the row index modulo the context length, so `i % self.ctx < self.ctx` holds before the cast
-crates/rutrix/src/train/lm.rs::generate | window.push(next as u32);	limit: `next` is an index into `logits`, a row of `self.vocab` values, so it is below the vocabulary - and a vocabulary is the number of token ids a corpus can hold, which is bounded by the memory the table of them takes, not by a byte: the ceiling is the length of the row it indexes, and it is far below u32::MAX for any vocabulary that fits in this process
-crates/rutrix/src/train/lm.rs::save | out.write_all(&(value as u32).to_le_bytes())?;	cannot: `save` refuses a dimension that does not fit a `u32` before it writes (`u32::try_from` at `crates/rutrix/src/train/lm.rs:275`), so the cast below it cannot truncate
-crates/rutrix/src/train/lm.rs::save_full | out.write_all(&(value as u32).to_le_bytes())?;	cannot: `save_full` refuses a dimension that does not fit a `u32` before it writes (`u32::try_from` at `crates/rutrix/src/train/lm.rs:310`), so the cast below it cannot truncate
-crates/rutrix/src/train/mnist.rs::images_reject_a_wrapping_declared_size | let n = (usize::MAX / PIXELS + 1) as u32; // smallest count whose product wraps	legacy: not examined
-crates/rutrix/src/train/nn.rs::save | buf.extend_from_slice(&(l.fan_in as u32).to_le_bytes());	legacy: not examined
-crates/rutrix/src/train/nn.rs::save | buf.extend_from_slice(&(l.fan_out as u32).to_le_bytes());	legacy: not examined
-crates/rutrix/src/train/nn.rs::save | buf.extend_from_slice(&(self.layers.len() as u32).to_le_bytes());	legacy: not examined
-crates/rutrix/src/train/optim.rs::bias_correction | (1.0 - (self.b1 as f64).powf(t)) as f32,	legacy: not examined
-crates/rutrix/src/train/optim.rs::bias_correction | (1.0 - (self.b2 as f64).powf(t)) as f32,	legacy: not examined
-crates/rutrix/src/train/optim.rs::bias_correction | let t = self.t as i32;	legacy: not examined
-crates/rutrix/src/train/rng.rs::shuffle | let j = (self.next_u64() % (i as u64 + 1)) as usize;	legacy: not examined
-crates/rutrix/src/train/spawn.rs::ensemble_of_one_matches_the_single_net | let xs: Vec<u8> = (0..32 * 784).map(|_| (rng.f32() * 255.0) as u8).collect();	legacy: not examined
-crates/rutrix/src/train/spawn.rs::ensemble_of_one_matches_the_single_net | let ys: Vec<u8> = (0..32).map(|_| (rng.f32() * 10.0) as u8).collect();	legacy: not examined
-crates/rutrix/src/train/spawn.rs::two_identical_members_average_to_one | let xs: Vec<u8> = (0..16 * 784).map(|_| (rng.f32() * 255.0) as u8).collect();	legacy: not examined
-crates/rutrix/src/train/spawn.rs::two_identical_members_average_to_one | let ys: Vec<u8> = (0..16).map(|_| (rng.f32() * 10.0) as u8).collect();	legacy: not examined
-crates/rutrix/src/vit.rs::forward | pos_x[i] = px as i32;	legacy: not examined
-crates/rutrix/src/vit.rs::forward | pos_y[i] = py as i32;	legacy: not examined
-crates/rutrix/src/vlimg.rs::precompute_weights | if xmax > in_size as i32 {	legacy: not examined
-crates/rutrix/src/vlimg.rs::precompute_weights | let ksize = (support.ceil() as usize) * 2 + 1;	legacy: not examined
-crates/rutrix/src/vlimg.rs::precompute_weights | let mut xmax = (center + support + 0.5) as i32;	legacy: not examined
-crates/rutrix/src/vlimg.rs::precompute_weights | let mut xmin = (center - support + 0.5) as i32; // truncation matches C++ cast	legacy: not examined
-crates/rutrix/src/vlimg.rs::precompute_weights | let w = bicubic_filter(((x as i32 + xmin) as f64 - center + 0.5) * ss);	legacy: not examined
-crates/rutrix/src/vlimg.rs::precompute_weights | row[x] = v as i32; // `as` truncates toward zero, like the C++ cast	legacy: not examined
-crates/rutrix/src/vlimg.rs::precompute_weights | xmax = in_size as i32;	legacy: not examined
-crates/rutrix/src/vlimg.rs::round_half_even | r as i64	legacy: not examined
-crates/rutrix/src/vlimg.rs::round_half_even | } else if (f as i64) % 2 == 0 {	legacy: not examined
-crates/rutrix/src/vlimg.rs::smart_resize | (w_bar as usize, h_bar as usize)	legacy: not examined
-crates/rutrix/src/vlimg.rs::smart_resize | let ceil_by = |x: f64| (x / align as f64).ceil() as i64 * align;	legacy: not examined
-crates/rutrix/src/vlimg.rs::smart_resize | let floor_by = |x: f64| (x / align as f64).floor() as i64 * align;	legacy: not examined
-crates/rutrix/tests/kernels.rs::q8_dequant_blocks_into_matches_scalar | *q = ((j as i32 * 37 + b as i32 * 11) % 255 - 127) as i8;	legacy: not examined
-crates/rutrix/tests/kernels.rs::quantization_rounds_half_away_from_zero_on_both_paths | .map(|&v| (v / d).round().clamp(-127.0, 127.0) as i8)	legacy: not examined
-crates/rutrix/tests/kernels.rs::quantize_x_into_avx2_bit_identical_to_scalar | let q = (v / d).round().clamp(-127.0, 127.0) as i8;	legacy: not examined
-crates/rutrix/tests/laws.rs::the_simd_quantizer_rounds_like_the_scalar_one | let want = (blk[j] / s).round().clamp(-127.0, 127.0) as i8;	cannot: the clamp is the bound and it is written on the same line: `.round().clamp(-127.0, 127.0)` leaves the value in the range an `i8` holds, so the cast narrows a value that is already inside it - the test is the scalar reference the SIMD quantizer is compared against, and if the clamp moved the cast would stop being safe on that line
-crates/rutrix/tests/laws.rs::the_stored_scale_is_the_scale_the_weights_were_quantized_against | let want = (w[b * Q4_BLOCK + j] / s).round().clamp(-8.0, 7.0) as i32;	cannot: the clamp is the bound and it is written on the same line: `.round().clamp(-8.0, 7.0)` is the Q4 range, so the `i32` cast takes a value the format defines and not an unchecked one - the row is a test recomputing what the quantizer stored
-crates/rutrix/tests/model.rs::q8_dot_matches_dequantized_arithmetic | *q = ((j as i32 * 7 + bi as i32 * 3) % 127 - 63) as i8;	legacy: not examined
-crates/rutrix/tests/model.rs::random_qtensor | qs[j] = (blk[j] / scale).round().clamp(-127.0, 127.0) as i8;	legacy: not examined
-crates/rutrix/tests/train.rs::a_checkpoint_reloads_to_the_same_loss_and_the_same_text | let x: Vec<u32> = (0..ctx).map(|i| (i * 7 % 251) as u32).collect();	cannot: the value is `i * 7 % 251` (plus 1 in `y`) with `i < ctx`, and `ctx` is 4 in this test, so it is below 251 before the cast
-crates/rutrix/tests/train.rs::a_checkpoint_reloads_to_the_same_loss_and_the_same_text | let y: Vec<u32> = (0..ctx).map(|i| ((i * 7 + 1) % 251) as u32).collect();	cannot: the value is `i * 7 % 251` (plus 1 in `y`) with `i < ctx`, and `ctx` is 4 in this test, so it is below 251 before the cast
-crates/xtask/src/clippy_sites.rs::collect | let line_no = span.get("line_start").and_then(Json::as_f64).unwrap_or(0.0) as u64;	legacy: not examined
-crates/xtask/src/gates.rs::warning_stream | format!("{file}:{}:{}", line as u64, col as u64)	legacy: not examined
-crates/xtask/src/laws.rs::functions | depth += lines[j].matches('{').count() as i32 - lines[j].matches('}').count() as i32;	legacy: not examined
-crates/xtask/src/laws.rs::test_spans | depth += l2.matches('{').count() as i32 - l2.matches('}').count() as i32;	legacy: not examined
-crates/xtask/src/mutate.rs::run | let secs = t0.elapsed().as_millis() as u64;	legacy: not examined
-crates/xtask/src/perf.rs::measure | let work_ms = started.elapsed().as_millis() as u64;	legacy: not examined
-crates/burhan/src/bin/recall.rs::mcnemar | let mut term = 0.5f64.powi(n as i32);	limit: n is wins + losses over one tally of at most the library's 628 entries, so it is below 2^31 by six orders of magnitude - the ceiling is the size of the library and not the width of usize
-crates/rutrix/src/train/lm.rs::generate | out.push(next as u32);	limit: `next` is an index into `logits`, a row of `self.vocab` values, so it is below the vocabulary - a corpus token count, thousands at most - and the ceiling is the length of that row, not the width of u32; the cast is here because the window and the output carry ids as u32
-crates/rutrix/src/train/cli.rs::lm_gen | let text: Vec<u8> = raw.iter().map(|&i| i as u8).collect();	limit: `Lm::load_any` reads a byte checkpoint, whose vocabulary is at most 256, so an id is a byte on this path and the cast states that; the file this writes is bytes because that is what the caller opens
-crates/rutrix/src/train/cli.rs::passk | let bytes: Vec<u8> = raw.iter().map(|&i| i as u8).collect();	limit: the corpus this path trains is a byte corpus - `Corpus::new` fixes the vocabulary at 256 - so every id the model can emit is below 256 and the cast states that; a wider vocabulary would need a decoder here, and `Lm::generate` now returns ids rather than bytes so the choice is visible
-crates/rutrix/src/train/lm.rs::generate_cached | self.row_forward(&mut cache, best as u32, pos, &mut logits);	limit: `best` is an index into `logits`, which is `vec![0.0f32; self.vocab]`, so it is below the vocabulary - 2233 in the model this path was written against, and the ceiling is the length of the vector it came out of, not the width of u32
-crates/rutrix/tests/lm_cached.rs::the_cached_path_emits_the_same_tokens | let prompt: Vec<u32> = (0..len).map(|i| ((i * 37 + case * 11) % 2233) as u32).collect();	limit: the modulo 2233 keeps every id inside the model's vocabulary of 2233, which is far below u32::MAX - the prompt is meant to hold arbitrary ids and any id the model has is a legal token here
-crates/rutrix/tests/lm_ids.rs::a_logprob_is_a_probability | let p = m.token_logprob(&ids, best as u32, ids.len() - 1).exp();	limit: `best` is an index into `row`, which `logits_at` returns with one entry per vocabulary id, so it is below the vocabulary - the ceiling is the length of that row
-crates/rutrix/src/train/lm.rs::generate_cached | out.push(best as u32);	limit: `best` is an index into `logits`, a row of `self.vocab` values, so it is below the vocabulary - a corpus token count, thousands at most - and the ceiling is the length of that row, not the width of u32; the cast is here because the output carries ids as u32
-crates/rutrix/tests/sgemv.rs::wider | acc as f32	limit: the test compares an f32 row against this f64 sum, so the narrowing is the point of the line - the sum is accumulated in f64 and cast once at the end, which is strictly more accurate than either path under test
-crates/rutrix/examples/gemvbench.rs::bench_attn | kc[i] = (i.wrapping_mul(7919) & 0x7FFF) as u16;	limit: the mask keeps the value below 32768, which is inside u16 - the multiply is wrapped and the mask is the bound
-crates/rutrix/examples/gemvbench.rs::bench_shipped_row | kc[i] = (i.wrapping_mul(7919) & 0x7FFF) as u16;	limit: the mask keeps the value below 32768, which is inside u16 - the multiply is wrapped and the mask is the bound
-crates/rutrix/examples/gemvbench.rs::bench_shipped_row | vc[i] = (i.wrapping_mul(1543) & 0x7FFF) as u16;	limit: the mask keeps the value below 32768, which is inside u16 - the multiply is wrapped and the mask is the bound
-crates/rutrix/examples/gemvbench.rs::bench_attn | vc[i] = (i.wrapping_mul(1543) & 0x7FFF) as u16;	limit: the mask keeps the value below 32768, which is inside u16 - the multiply is wrapped and the mask is the bound
-crates/rutrix/examples/gemvbench.rs::bench_attn_all | kc[i] = (i.wrapping_mul(7919) & 0x7FFF) as u16;	limit: the mask keeps the value below 32768, which is inside u16 - the multiply is wrapped and the mask is the bound
-crates/rutrix/examples/gemvbench.rs::bench_attn_all | vc[i] = (i.wrapping_mul(1543) & 0x7FFF) as u16;	limit: the mask keeps the value below 32768, which is inside u16 - the multiply is wrapped and the mask is the bound
-crates/rutrix/examples/gemvbench.rs::bench_attn_variant | kc[i] = (i.wrapping_mul(7919) & 0x7FFF) as u16;	limit: the mask keeps the value below 32768, which is inside u16 - the multiply is wrapped and the mask is the bound
-crates/rutrix/examples/gemvbench.rs::bench_attn_variant | vc[i] = (i.wrapping_mul(1543) & 0x7FFF) as u16;	limit: the mask keeps the value below 32768, which is inside u16 - the multiply is wrapped and the mask is the bound
-crates/rutrix/examples/gemvbench.rs::bench_decomposed | kc[i] = (i.wrapping_mul(7919) & 0x7FFF) as u16;	limit: the mask keeps the value below 32768, which is inside u16 - the multiply is wrapped and the mask is the bound
-crates/rutrix/examples/gemvbench.rs::bench_int16_k | ki[t * kv_dim + d] = (kf[t * kv_dim + d] / s).round().clamp(-32767.0, 32767.0) as i16;	limit: the clamp holds the value inside [-32767, 32767] before the cast, so no i16 bit is lost - 32768 is excluded on purpose so the negation stays representable
-crates/rutrix/examples/gemvbench.rs::bench_int16_k | let qi: Vec<i16> = q.iter().map(|&v| (v / qs).round().clamp(-32767.0, 32767.0) as i16).collect();	limit: the clamp holds the value inside [-32767, 32767] before the cast, so no i16 bit is lost - 32768 is excluded on purpose so the negation stays representable
-crates/rutrix/examples/gemvbench.rs::bench_row_structure | kc[i] = (i.wrapping_mul(7919) & 0x7FFF) as u16;	limit: the mask keeps the value below 32768, which is inside u16 - the multiply is wrapped and the mask is the bound
-crates/rutrix/examples/gemvbench.rs::bench_row_structure | vc[i] = (i.wrapping_mul(1543) & 0x7FFF) as u16;	limit: the mask keeps the value below 32768, which is inside u16 - the multiply is wrapped and the mask is the bound
-crates/rutrix/examples/gemvbench.rs::bench_v_pass | vc[i] = (i.wrapping_mul(1543) & 0x7FFF) as u16;	limit: the mask keeps the value below 32768, which is inside u16 - the multiply is wrapped and the mask is the bound
-crates/rutrix/examples/gemvbench.rs::main | vc2[i] = (i.wrapping_mul(1543) & 0x7FFF) as u16;	limit: the mask keeps the value below 32768, which is inside u16 - the multiply is wrapped and the mask is the bound
-crates/rutrix/src/model.rs::a_ragged_row_decodes_too | let src: Vec<u16> = (0..n as u16).map(|i| i.wrapping_mul(259)).collect();	limit: `n` is the row's own length and the test builds it below u16::MAX, so `n as u16` cannot wrap - the cast states the fixture's size
+(1.0 - (self.b1 as f64).powf(t)) as f32,	legacy: not examined
+(1.0 - (self.b2 as f64).powf(t)) as f32,	legacy: not examined
+(w_bar as usize, h_bar as usize)	legacy: not examined
+*q = ((j as i32 * 37 + b as i32 * 11) % 255 - 127) as i8;	legacy: not examined
+*q = ((j as i32 * 7 + bi as i32 * 3) % 127 - 63) as i8;	legacy: not examined
+.map(|&v| (v / d).round().clamp(-127.0, 127.0) as i8)	legacy: not examined
+Val::F64(v) => Some(v as f32),	legacy: not examined
+Val::I64(v) => Some(v as u32),	legacy: not examined
+Val::U64(v) => Some(v as u32),	legacy: not examined
+Value::Num(n) if *n >= 0.0 && n.fract() == 0.0 && *n < 9e15 => Some(*n as usize),	legacy: not examined
+_ => Term::var(vars[(rng.next() as usize) % vars.len()]),	cannot: the value is reduced modulo the length of a fixed vector before it is used, so the index is in range whatever the width of usize - the modulo is the bound and the cast carries no arithmetic; the invariant is `(rng.next() as usize) % vars.len() < vars.len()`
+_mm_extract_epi16::<0>(v) as u16	legacy: not examined
+acc as f32	limit: the test compares an f32 row against this f64 sum, so the narrowing is the point of the line - the sum is accumulated in f64 and cast once at the end, which is strictly more accurate than either path under test
+best as u32	legacy: not examined
+blk.qs[(r + i) % 16] ^= (r as u8) & 0x33;	legacy: not examined
+buf.extend_from_slice(&(l.fan_in as u32).to_le_bytes());	legacy: not examined
+buf.extend_from_slice(&(l.fan_out as u32).to_le_bytes());	legacy: not examined
+buf.extend_from_slice(&(self.layers.len() as u32).to_le_bytes());	legacy: not examined
+c[i * n + j] = s as f32;	legacy: not examined
+depth += l2.matches('{').count() as i32 - l2.matches('}').count() as i32;	legacy: not examined
+depth += lines[j].matches('{').count() as i32 - lines[j].matches('}').count() as i32;	legacy: not examined
+format!("{file}:{}:{}", line as u64, col as u64)	legacy: not examined
+ids.insert(t.clone(), i as u32);	legacy: not examined
+if padding as u32 > owed.unwrap_or(0) / 2 {	not-a-cast-risk: constant or widening
+if xmax > in_size as i32 {	legacy: not examined
+inv.insert(ch, b as u8);	legacy: not examined
+kc[i] = (i.wrapping_mul(7919) & 0x7FFF) as u16;	limit: the mask keeps the value below 32768, which is inside u16 - the multiply is wrapped and the mask is the bound
+ki[t * kv_dim + d] = (kf[t * kv_dim + d] / s).round().clamp(-32767.0, 32767.0) as i16;	limit: the clamp holds the value inside [-32767, 32767] before the cast, so no i16 bit is lost - 32768 is excluded on purpose so the negation stays representable
+let at = self.strings.len() as u32;	legacy: not examined
+let b = b as u8;	legacy: not examined
+let b = self.bytes(n as usize)?;	legacy: not examined
+let bits = (s >> 16) as u32;	legacy: not examined
+let bytes: Vec<u8> = raw.iter().map(|&i| i as u8).collect();	limit: the corpus this path trains is a byte corpus - `Corpus::new` fixes the vocabulary at 256 - so every id the model can emit is below 256 and the cast states that; a wider vocabulary would need a decoder here, and `Lm::generate` now returns ids rather than bytes so the choice is visible
+let ceil_by = |x: f64| (x / align as f64).ceil() as i64 * align;	legacy: not examined
+let fd = ((lp - lm) / (2.0 * eps as f64)) as f32;	legacy: not examined
+let floor_by = |x: f64| (x / align as f64).floor() as i64 * align;	legacy: not examined
+let h = h as u16;	legacy: not examined
+let i = ((v.len() as f64 - 1.0) * p).round() as usize;	limit: an index into the same vector: p is a percentile in 0..=1 and the expression is (len - 1) * p, so the result is at most len - 1 - the cast is from the float round returns and the bound is the length it indexes
+let j = (self.next_u64() % (i as u64 + 1)) as usize;	legacy: not examined
+let ksize = (support.ceil() as usize) * 2 + 1;	legacy: not examined
+let line_no = span.get("line_start").and_then(Json::as_f64).unwrap_or(0.0) as u64;	legacy: not examined
+let loss = (loss / bsz as f64) as f32;	legacy: not examined
+let magnitude = v.abs().log10().floor() as i32;	legacy: not examined
+let max_px = mg.u32_of("clip.vision.image_max_pixels").unwrap_or(MAX_PIXELS as u32) as i64;	legacy: not examined
+let min_px = mg.u32_of("clip.vision.image_min_pixels").unwrap_or(MIN_PIXELS as u32) as i64;	legacy: not examined
+let mut a = Vec::with_capacity((n as usize).min(1 << 20));	legacy: not examined
+let mut meta = HashMap::with_capacity(n_kv as usize);	legacy: not examined
+let mut symbols: Vec<Vec<u8>> = (0..256u32).map(|b| vec![b as u8]).collect();	cannot: the loop is `for b in 0..256u32`, so the value is at most 255 and a byte holds every one of them; the wider type is there because a range needs one
+let mut tensors: Vec<TensorInfo> = Vec::with_capacity(n_tensors as usize);	legacy: not examined
+let mut term = 0.5f64.powi(n as i32);	limit: n is wins + losses over one tally of at most the library's 628 entries, so it is below 2^31 by six orders of magnitude - the ceiling is the size of the library and not the width of usize
+let mut xmax = (center + support + 0.5) as i32;	legacy: not examined
+let mut xmin = (center - support + 0.5) as i32; // truncation matches C++ cast	legacy: not examined
+let n = (usize::MAX / PIXELS + 1) as u32; // smallest count whose product wraps	legacy: not examined
+let p = m.token_logprob(&ids, best as u32, ids.len() - 1).exp();	limit: `best` is an index into `row`, which `logits_at` returns with one entry per vocabulary id, so it is below the vocabulary - the ceiling is the length of that row
+let pos_ids: Vec<u32> = (0..rows).map(|i| (i % self.ctx) as u32).collect();	cannot: a position id is the row index modulo the context length, so `i % self.ctx < self.ctx` holds before the cast
+let prompt: Vec<u32> = (0..len).map(|i| ((i * 37 + case * 11) % 2233) as u32).collect();	limit: the modulo 2233 keeps every id inside the model's vocabulary of 2233, which is far below u32::MAX - the prompt is meant to hold arbitrary ids and any id the model has is a legal token here
+let q = (v / d).round().clamp(-127.0, 127.0) as i8;	legacy: not examined
+let q = if q.is_nan() { 0 } else { q as i8 };	legacy: not examined
+let qi: Vec<i16> = q.iter().map(|&v| (v / qs).round().clamp(-32767.0, 32767.0) as i16).collect();	limit: the clamp holds the value inside [-32767, 32767] before the cast, so no i16 bit is lost - 32768 is excluded on purpose so the negation stays representable
+let scale = (1.0 / (ss / x.len() as f64 + eps as f64).sqrt()) as f32;	legacy: not examined
+let secs = t0.elapsed().as_millis() as u64;	legacy: not examined
+let src: Vec<u16> = (0..n as u16).map(|i| i.wrapping_mul(259)).collect();	limit: `n` is the row's own length and the test builds it below u16::MAX, so `n as u16` cannot wrap - the cast states the fixture's size
+let start = (rng.f32() as f64 * (corpus.train_len() - rows - 2) as f64) as usize;	cannot: the offset is drawn inside the training split and the product is bounded by `corpus.train_len() - rows - 2`, which is the length the split returned
+let t = self.t as i32;	legacy: not examined
+let targets: Vec<u32> = (0..r).map(|i| (i % c) as u32).collect();	legacy: not examined
+let text: Vec<u8> = raw.iter().map(|&i| i as u8).collect();	limit: `Lm::load_any` reads a byte checkpoint, whose vocabulary is at most 256, so an id is a byte on this path and the cast states that; the file this writes is bytes because that is what the caller opens
+let total = out.len() as u32;	legacy: not examined
+let w = bicubic_filter(((x as i32 + xmin) as f64 - center + 0.5) * ss);	legacy: not examined
+let want = (blk[j] / s).round().clamp(-127.0, 127.0) as i8;	cannot: the clamp is the bound and it is written on the same line: `.round().clamp(-127.0, 127.0)` leaves the value in the range an `i8` holds, so the cast narrows a value that is already inside it - the test is the scalar reference the SIMD quantizer is compared against, and if the clamp moved the cast would stop being safe on that line
+let want = (w[b * Q4_BLOCK + j] / s).round().clamp(-8.0, 7.0) as i32;	cannot: the clamp is the bound and it is written on the same line: `.round().clamp(-8.0, 7.0)` is the Q4 range, so the `i32` cast takes a value the format defines and not an unchecked one - the row is a test recomputing what the quantizer stored
+let work_ms = started.elapsed().as_millis() as u64;	legacy: not examined
+let x: Vec<u32> = (0..ctx).map(|i| (i * 7 % 251) as u32).collect();	cannot: the value is `i * 7 % 251` (plus 1 in `y`) with `i < ctx`, and `ctx` is 4 in this test, so it is below 251 before the cast
+let xs: Vec<u8> = (0..16 * 784).map(|_| (rng.f32() * 255.0) as u8).collect();	legacy: not examined
+let xs: Vec<u8> = (0..32 * 784).map(|_| (rng.f32() * 255.0) as u8).collect();	legacy: not examined
+let y: Vec<u32> = (0..BATCH).map(|_| (rng.f32() * 10.0) as u32).collect();	legacy: not examined
+let y: Vec<u32> = (0..ctx).map(|i| ((i * 7 + 1) % 251) as u32).collect();	cannot: the value is `i * 7 % 251` (plus 1 in `y`) with `i < ctx`, and `ctx` is 4 in this test, so it is below 251 before the cast
+let ys: Vec<u8> = (0..16).map(|_| (rng.f32() * 10.0) as u8).collect();	legacy: not examined
+let ys: Vec<u8> = (0..32).map(|_| (rng.f32() * 10.0) as u8).collect();	legacy: not examined
+merges.insert(pair_key(li, ri), (rank as u32, mi));	legacy: not examined
+node = node.plain("x", Value::Int(i as i32));	not-a-cast-risk: `axml.rs:529` counts attributes from zero to `n` in a test, and `Value::Int` takes the wider `i32`
+offsets.push(data.len() as u32);	legacy: not examined
+out.push((acc >> bits) as u8);	legacy: not examined
+out.push((len & 0xff) as u8);	legacy: not examined
+out.push(0x80 | ((len >> 8) as u8 & 0x7f));	legacy: not examined
+out.push(best as u32);	limit: `best` is an index into `logits`, a row of `self.vocab` values, so it is below the vocabulary - a corpus token count, thousands at most - and the ceiling is the length of that row, not the width of u32; the cast is here because the output carries ids as u32
+out.push(len as u8);	legacy: not examined
+out.push(next as u32);	limit: `next` is an index into `logits`, a row of `self.vocab` values, so it is below the vocabulary - a corpus token count, thousands at most - and the ceiling is the length of that row, not the width of u32; the cast is here because the window and the output carry ids as u32
+out.write_all(&(value as u32).to_le_bytes())?;	cannot: `save` refuses a dimension that does not fit a `u32` before it writes (`u32::try_from` at `crates/rutrix/src/train/lm.rs:275`), so the cast below it cannot truncate
+pos_x[i] = px as i32;	legacy: not examined
+pos_y[i] = py as i32;	legacy: not examined
+put_u16(&mut out, header_size as u16);	legacy: not examined
+put_u16(out, node.attrs.len() as u16);	legacy: not examined
+put_u32(&mut out, (8 + 4 * table.len()) as u32);	legacy: not examined
+put_u32(&mut out, self.strings.len() as u32);	legacy: not examined
+put_u32(&mut out, strings_start as u32);	legacy: not examined
+put_u32(&mut out, total as u32);	legacy: not examined
+put_u32(out, size as u32);	legacy: not examined
+q[i] = (v / scale).round().clamp(-8.0, 7.0) as i8;	legacy: not examined
+qs[i] = (g[i] * inv).round().clamp(-127.0, 127.0) as i8;	legacy: not examined
+qs[j] = ((s >> 24) as i32 - 128) as i8;	limit: `s >> 24` keeps the top 8 bits of a u32, so it is at most 255, and subtracting 128 puts the value in [-128, 127] - i8's whole range, so the cast is the identity here and the reason is the shift, not the width of i32
+qs[j] = (blk[j] / scale).round().clamp(-127.0, 127.0) as i8;	legacy: not examined
+r as i64	legacy: not examined
+return sign | q as u16;	legacy: not examined
+row[x] = v as i32; // `as` truncates toward zero, like the C++ cast	legacy: not examined
+self.dims.first().copied().unwrap_or(1) as usize	legacy: not examined
+self.dims.iter().map(|&d| d as usize).product()	legacy: not examined
+self.dims.iter().skip(1).map(|&d| d as usize).product::<usize>().max(1)	legacy: not examined
+self.nbytes as usize	legacy: not examined
+self.px(points).round() as i32	legacy: not examined
+self.row_forward(&mut cache, best as u32, pos, &mut logits);	limit: `best` is an index into `logits`, which is `vec![0.0f32; self.vocab]`, so it is below the vocabulary - 2233 in the model this path was written against, and the ceiling is the length of the vector it came out of, not the width of u32
+sign | ((e as u16) << 10) | m as u16	legacy: not examined
+specials.push((tokens[i].clone(), i as u32));	legacy: not examined
+vc2[i] = (i.wrapping_mul(1543) & 0x7FFF) as u16;	limit: the mask keeps the value below 32768, which is inside u16 - the multiply is wrapped and the mask is the bound
+vc[i] = (i.wrapping_mul(1543) & 0x7FFF) as u16;	limit: the mask keeps the value below 32768, which is inside u16 - the multiply is wrapped and the mask is the bound
+window.push(next as u32);	limit: `next` is an index into `logits`, a row of `self.vocab` values, so it is below the vocabulary - and a vocabulary is the number of token ids a corpus can hold, which is bounded by the memory the table of them takes, not by a byte: the ceiling is the length of the row it indexes, and it is far below u32::MAX for any vocabulary that fits in this process
+xmax = in_size as i32;	legacy: not examined
+} else if (f as i64) % 2 == 0 {	legacy: not examined
