@@ -1720,3 +1720,51 @@ instruction: 169 us/token for 8,192 iterations of 32 MACs, which is 44 cycles an
 iteration where the arithmetic needs twelve. The softmax is 13.65 us of that (8%,
 4,096 exps at 3.3 ns). The rest is the body around the arithmetic, and the next patch
 to the row has to say which part of that body it removes and measure the removal.
+
+## Where a decode step's time goes, 22 December 2026
+
+Measured on the shipped path, not a replica of it: `RUTRIX_STAGES=1` on `forward_opt`,
+Qwen2.5-0.5B Q4_0, ctx 256, one thread, 84 tokens. Machine: EPYC 9755, 32 MiB of L3,
+**one visible core** (the box the numbers come from, not the machine the build targets).
+
+| stage | bytes read | ms/token | GB/s | share of time | share of bytes |
+| --- | --- | --- | --- | --- | --- |
+| qkv matvec | 13.9 MB | 0.779 | 17.8 | 4.1% | 3.9% |
+| o proj | 10.8 MB | 0.549 | 19.7 | 2.9% | 3.0% |
+| mlp | 198.5 MB | 8.661 | 22.9 | 45.6% | 56.0% |
+| head (Q8) | 144.6 MB | 8.765 | 16.5 | 46.2% | 40.8% |
+| kv store + attn row | - | 0.200 | - | 1.1% | - |
+| norm, embed, rope | - | 0.022 | - | 0.1% | - |
+
+The stage report times its own step and sums to **19.0 ms**, a fifth above the 16-token
+greedy decode (**15.1 to 16.4 ms** across runs, 354.4 MB, so **21.6 to 23.5 GB/s**). Use
+the stage report for shares and the greedy decode for the per-token figure; do not add
+the two. **The attention row is 1.1% of the step**, so it is not a place where a rewrite
+can pay, which is the same conclusion the section above reached from the other end.
+
+**The one tensor that was off the rate was the output projection**: 144.6 MB at 13.9 GB/s
+against 16-23 for the rest, because `q8_dot_xq8_avx2` ran a serial horizontal reduction on
+every 32-weight block, 28 chains a row over 151,936 rows. Deferring the reduction to one
+per row (`q8_dot_xq8_v2`) gives **10.08 -> 8.52-8.77 ms** on the stage (1.15-1.18x), which
+is the whole of the step's gain (17.1 -> 15.1-16.4 ms), with the perplexity **unchanged:
+29.12 before and after, the same mean NLL 3.3713**. Converting the activation to i16 once
+per matvec on top of that measures **1.00x**, so the block loop is not instruction-bound;
+what is left of the head's gap to the Q4 stages is the sign-extend Q8 needs per 32 weights
+and Q4's nibble kernel does not. `crates/rutrix/examples/q8bench.rs` is the instrument.
+
+**The lever that does move it, and what it costs**: the same projection as Q4_0 is 76.6 MB
+and 3.37 ms, which takes the step to 9.4 ms (1.82x) and costs **+8.55% perplexity** (29.12
+to 31.61, mean NLL 3.3713 to 3.4534). **Measured and rejected**: the bar for a change that
+alters the model's answers was 2% and this is four times it, so it is not in the tree.
+
+**Threads do not help on this box**: 15.1-16.4 / 16.6-17.3 / 18.6-19.2 ms per token at
+1 / 2 / 4 threads. That is one vCPU, so 2 and 4 threads only add contention. Nothing here
+measures how the engine scales on a machine with real cores, and a claim about a user's
+machine should not be read out of it.
+
+**A correction to this report, kept because the wrong version was quoted**: until this
+patch the mlp row was the whole layer stack. `stages[6]` was incremented outside the
+per-layer loop, so it read the `ts` from before the stack and charged 24 layers of qkv,
+attention and o to the mlp, which then overlapped stages 1-5 and inflated the sum to
+19.5 ms against a 15.1 ms step. The row above is the per-layer accumulator, fixed in the
+same patch as the numbers.

@@ -85,6 +85,11 @@ impl QTensor {
         }
     }
 
+    /// Whether the decode matvec has a four-row interleaved copy to read.
+    pub fn has_repack(&self) -> bool {
+        matches!(self, QTensor::Q4 { rep: Some(_), .. })
+    }
+
     pub fn kind(&self) -> &'static str {
         match self {
             QTensor::F32 { .. } => "F32",
@@ -733,7 +738,7 @@ unsafe fn q8_dequant_blocks_avx2(blocks: &[Q8Block], out: &mut [f32]) {
 pub fn q8_dot_xq8(blocks: &[Q8Block], xq: &q4::XQ8) -> f32 {
     assert_eq!(xq.scales.len(), blocks.len(), "q8_dot_xq8: block count mismatch");
     if crate::gemm::avx2_available() {
-        unsafe { q8_dot_xq8_avx2(blocks, xq) }
+        unsafe { q8_dot_xq8_v2(blocks, xq) }
     } else {
         let mut acc = 0.0f32;
         for (bi, blk) in blocks.iter().enumerate() {
@@ -749,7 +754,7 @@ pub fn q8_dot_xq8(blocks: &[Q8Block], xq: &q4::XQ8) -> f32 {
 }
 
 #[target_feature(enable = "avx2,fma,f16c")]
-unsafe fn q8_dot_xq8_avx2(blocks: &[Q8Block], xq: &q4::XQ8) -> f32 {
+pub unsafe fn q8_dot_xq8_avx2(blocks: &[Q8Block], xq: &q4::XQ8) -> f32 {
     let mut acc = 0.0f32;
     for (bi, blk) in blocks.iter().enumerate() {
         let w = _mm256_loadu_si256(blk.qs.as_ptr() as *const __m256i); // 32 x i8
@@ -770,6 +775,81 @@ unsafe fn q8_dot_xq8_avx2(blocks: &[Q8Block], xq: &q4::XQ8) -> f32 {
         acc += crate::f16::hw(blk.scale) * xq.scales[bi] * _mm_cvtsi128_si32(v) as f32;
     }
     acc
+}
+
+/// Same dot as [`q8_dot_xq8_avx2`], with the horizontal reduction moved out of the block
+/// loop: each block's eight i32 lane sums go straight into an f32 accumulator scaled by
+/// that block's `w_scale * x_scale`. The old kernel ran a serial 6-instruction horizontal
+/// add chain per 32 weights (28 per row, 151936 rows) and measured 14.3 GB/s on the Q8
+/// head; this is the same arithmetic with the chain done once per row.
+#[target_feature(enable = "avx2,fma,f16c")]
+pub unsafe fn q8_dot_xq8_v2(blocks: &[Q8Block], xq: &q4::XQ8) -> f32 {
+    assert_eq!(xq.scales.len(), blocks.len(), "q8_dot_xq8_v2: block count mismatch");
+    let mut acc0 = _mm256_setzero_ps();
+    let mut acc1 = _mm256_setzero_ps();
+    let nb = blocks.len();
+    let xp = xq.qs.as_ptr();
+    let mut bi = 0;
+    while bi + 2 <= nb {
+        let b0 = &blocks[bi];
+        let b1 = &blocks[bi + 1];
+        let w0 = _mm256_loadu_si256(b0.qs.as_ptr() as *const __m256i);
+        let w1 = _mm256_loadu_si256(b1.qs.as_ptr() as *const __m256i);
+        let x0 = _mm256_loadu_si256(xp.add(bi * Q8_BLOCK) as *const __m256i);
+        let x1 = _mm256_loadu_si256(xp.add((bi + 1) * Q8_BLOCK) as *const __m256i);
+        let s0 = _mm256_add_epi32(
+            _mm256_madd_epi16(
+                _mm256_cvtepi8_epi16(_mm256_castsi256_si128(w0)),
+                _mm256_cvtepi8_epi16(_mm256_castsi256_si128(x0)),
+            ),
+            _mm256_madd_epi16(
+                _mm256_cvtepi8_epi16(_mm256_extracti128_si256(w0, 1)),
+                _mm256_cvtepi8_epi16(_mm256_extracti128_si256(x0, 1)),
+            ),
+        );
+        let s1 = _mm256_add_epi32(
+            _mm256_madd_epi16(
+                _mm256_cvtepi8_epi16(_mm256_castsi256_si128(w1)),
+                _mm256_cvtepi8_epi16(_mm256_castsi256_si128(x1)),
+            ),
+            _mm256_madd_epi16(
+                _mm256_cvtepi8_epi16(_mm256_extracti128_si256(w1, 1)),
+                _mm256_cvtepi8_epi16(_mm256_extracti128_si256(x1, 1)),
+            ),
+        );
+        acc0 = _mm256_fmadd_ps(
+            _mm256_cvtepi32_ps(s0),
+            _mm256_set1_ps(crate::f16::hw(b0.scale) * xq.scales[bi]),
+            acc0,
+        );
+        acc1 = _mm256_fmadd_ps(
+            _mm256_cvtepi32_ps(s1),
+            _mm256_set1_ps(crate::f16::hw(b1.scale) * xq.scales[bi + 1]),
+            acc1,
+        );
+        bi += 2;
+    }
+    if bi < nb {
+        let b0 = &blocks[bi];
+        let w0 = _mm256_loadu_si256(b0.qs.as_ptr() as *const __m256i);
+        let x0 = _mm256_loadu_si256(xp.add(bi * Q8_BLOCK) as *const __m256i);
+        let s0 = _mm256_add_epi32(
+            _mm256_madd_epi16(
+                _mm256_cvtepi8_epi16(_mm256_castsi256_si128(w0)),
+                _mm256_cvtepi8_epi16(_mm256_castsi256_si128(x0)),
+            ),
+            _mm256_madd_epi16(
+                _mm256_cvtepi8_epi16(_mm256_extracti128_si256(w0, 1)),
+                _mm256_cvtepi8_epi16(_mm256_extracti128_si256(x0, 1)),
+            ),
+        );
+        acc0 = _mm256_fmadd_ps(
+            _mm256_cvtepi32_ps(s0),
+            _mm256_set1_ps(crate::f16::hw(b0.scale) * xq.scales[bi]),
+            acc0,
+        );
+    }
+    hsum_ps(_mm256_add_ps(acc0, acc1))
 }
 
 #[inline]

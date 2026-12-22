@@ -898,6 +898,40 @@ fn bench_int16_k(ctx: usize, layers: usize, heads: usize) -> (f64, f32, usize, b
     (best_i16 * 1e6, maxerr, inv_count, argf != argi)
 }
 
+
+/// The shipped row, called as the model calls it - one head at a time, the tree's own
+/// function. This is the number that matters; the variants above are replicas that exist
+/// only to remove one part at a time.
+fn bench_shipped_row(ctx: usize, layers: usize, heads: usize) -> f64 {
+    let kv_dim = heads * HD;
+    let mut q = vec![0.0f32; kv_dim];
+    fill(&mut q, 3);
+    let mut kc = vec![0u16; ctx * kv_dim];
+    let mut vc = vec![0u16; ctx * kv_dim];
+    for i in 0..kc.len() {
+        kc[i] = (i.wrapping_mul(7919) & 0x7FFF) as u16;
+        vc[i] = (i.wrapping_mul(1543) & 0x7FFF) as u16;
+    }
+    let mut scores = vec![0.0f32; ctx];
+    let mut ab = vec![0.0f32; HD];
+    let inv = 1.0 / (HD as f32).sqrt();
+    let reps = 60;
+    let mut best = f64::MAX;
+    for _ in 0..5 {
+        let t = Instant::now();
+        for _ in 0..reps {
+            for _ in 0..layers {
+                for h in 0..heads {
+                    rutrix::model::attn_row(&q[h * HD..h * HD + HD], &kc, &vc, h, HD, kv_dim, ctx - 1, inv, &mut scores, &mut ab);
+                }
+            }
+        }
+        best = best.min(t.elapsed().as_secs_f64() / reps as f64);
+    }
+    black_box(&ab[0]);
+    best
+}
+
 fn main() {
     let ghz = TARGET_GHZ;
     println!("cycles columns are ns x {ghz} GHz (the target's clock, not this box's) | avx2={} | 1 thread", gemm::avx2_available());
@@ -1027,6 +1061,10 @@ fn main() {
     println!("  max |score difference|   : {:e}   (scores after the 1/sqrt(hd) scale)", i16_err);
     println!("  order inversions of 256  : {} of 32640 pairs", i16_inv);
     println!("  argmax changed           : {}", i16_arg);
+    let shipped = bench_shipped_row(ctx, layers, heads);
+    println!("\nSHIPPED attn_row (f4ca0c5, v_pass_registers in place): {:.2} us/token", shipped * 1e6);
+    println!("whole token, this box: matvec {:.1} us + attention {:.1} us = {:.1} us",
+        tt * 1e6, shipped * 1e6, (tt + shipped) * 1e6);
     println!("\nwhole token, this box: matvec {:.1} us + attention {:.1} us (all heads) = {:.1} us",
         tt * 1e6, sa * 1e6, (tt + sa) * 1e6);
 }
