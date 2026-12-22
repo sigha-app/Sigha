@@ -1074,15 +1074,23 @@ pub fn tokenize(args: &[String]) {
         let bytes: Vec<u8> = (0..line.len() / 2)
             .filter_map(|i| u8::from_str_radix(&line[i * 2..i * 2 + 2], 16).ok())
             .collect();
-        table.entry(bytes).or_insert(next);
-        next += 1;
+        if let std::collections::hash_map::Entry::Vacant(slot) = table.entry(bytes) {
+            slot.insert(next);
+            next += 1;
+        }
     }
     let names = std::fs::read_to_string(&names_path).unwrap_or_default();
     for name in names.lines() {
         let name = name.trim();
         if !name.is_empty() {
-            table.entry(name.as_bytes().to_vec()).or_insert(next);
-            next += 1;
+            // A name whose bytes a merge already spells takes that merge's id and does
+            // not extend the vocabulary. Counting it anyway is what made this binary
+            // report 2756 for a table and a names file whose run says 2726, and an id
+            // shifted by one is a different token to the model that was trained on it.
+            if let std::collections::hash_map::Entry::Vacant(slot) = table.entry(name.as_bytes().to_vec()) {
+                slot.insert(next);
+                next += 1;
+            }
         }
     }
     let max_len = table.keys().map(|k| k.len()).max().unwrap_or(1);
