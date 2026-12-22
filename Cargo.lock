@@ -98,6 +98,5 @@ version = "0.1.0"
 dependencies = [
  "burhan",
  "rutrix-base",
- "rutrix-formats",
  "rutrix-hash",
 ]
