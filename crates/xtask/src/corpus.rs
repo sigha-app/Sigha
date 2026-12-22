@@ -16,7 +16,7 @@ const LIBRARY: &str = "crates/burhan/library.proofs";
 const NAMES: &str = "crates/rutrix/data/new/names.txt";
 const BOOKS: &str = "crates/rutrix/data/books";
 const BUILD_JSON: &str = "crates/rutrix/data/new/build.json";
-const USAGE: &str = "usage: cargo xtask corpus --vocab|--splits|--check";
+const USAGE: &str = "usage: cargo xtask corpus --vocab|--splits|--check|--encode <file>";
 
 /// The four name sets, kept apart because the Python prints them apart and the counts are the
 /// only record of which scanner found what.
@@ -185,9 +185,76 @@ fn entry_headers(text: &str) -> Vec<String> {
         .collect()
 }
 
+/// The corpus tokeniser: the longest name that starts here, else the byte.
+///
+/// This is the builder's tokeniser and not `tok.rs`'s. `tok.rs` is BPE over a merge table built
+/// from a GGUF; this one swallows a library name whole, which is why the vocabulary is bytes
+/// followed by names and why a name's id is `256 + its position`.
+///
+/// The reference is `train tokenize` in Rust and not the Python: the Python clamped every id above
+/// 255 to 63, so the first corpus it wrote had every name replaced by `?`. Those files were never
+/// trained on, and the clamp is not reproduced here.
+pub struct Vocabulary {
+    /// Names in id order: `names[0]` is id 256.
+    pub names: Vec<String>,
+    /// Names by their first byte, longest first, so the match at a position is the first that fits.
+    by_first: Vec<(u8, Vec<String>)>,
+}
+
+impl Vocabulary {
+    pub fn new(names: Vec<String>) -> Vocabulary {
+        let mut by_first: Vec<(u8, Vec<String>)> = Vec::new();
+        for name in &names {
+            let Some(first) = name.as_bytes().first().copied() else { continue };
+            match by_first.iter_mut().find(|(byte, _)| *byte == first) {
+                Some((_, list)) => list.push(name.clone()),
+                None => by_first.push((first, vec![name.clone()])),
+            }
+        }
+        for (_, list) in &mut by_first {
+            list.sort_by(|a, b| b.len().cmp(&a.len()).then(a.cmp(b)));
+        }
+        Vocabulary { names, by_first }
+    }
+
+    /// The id of a name, if the vocabulary has it.
+    pub fn id_of(&self, name: &str) -> Option<u32> {
+        self.names.iter().position(|n| n == name).map(|at| 256 + at as u32)
+    }
+
+    /// The ids for a text: a name whole where one starts here, the byte otherwise.
+    pub fn encode(&self, text: &str) -> Vec<u32> {
+        let bytes = text.as_bytes();
+        let mut out = Vec::with_capacity(bytes.len());
+        let mut at = 0;
+        while at < bytes.len() {
+            let mut matched = None;
+            if let Some((_, candidates)) = self.by_first.iter().find(|(byte, _)| *byte == bytes[at]) {
+                for name in candidates {
+                    if bytes[at..].starts_with(name.as_bytes()) {
+                        matched = Some(name.as_str());
+                        break;
+                    }
+                }
+            }
+            match matched {
+                Some(name) => {
+                    out.push(self.id_of(name).expect("a name the matcher found is in the vocabulary"));
+                    at += name.len();
+                }
+                None => {
+                    out.push(bytes[at] as u32);
+                    at += 1;
+                }
+            }
+        }
+        out
+    }
+}
+
 pub fn run(args: &[String]) -> i32 {
     let mode = args.first().map(String::as_str);
-    if !matches!(mode, Some("--vocab") | Some("--splits") | Some("--check")) {
+    if !matches!(mode, Some("--vocab") | Some("--splits") | Some("--check") | Some("--encode")) {
         eprintln!("{USAGE}");
         return 2;
     }
@@ -249,6 +316,32 @@ pub fn run(args: &[String]) -> i32 {
             carried_names.len(),
             all.len(),
             added.iter().map(|n| n.as_str()).collect::<Vec<_>>().join(", ")
+        );
+        return 0;
+    }
+    if mode == Some("--encode") {
+        let Some(path) = args.get(1) else {
+            eprintln!("corpus: --encode needs a file; {USAGE}");
+            return 2;
+        };
+        let text = match std::fs::read_to_string(path) {
+            Ok(text) => text,
+            Err(error) => {
+                eprintln!("corpus: cannot read {path}: {error}");
+                return 1;
+            }
+        };
+        let vocabulary = Vocabulary::new(all);
+        let ids = vocabulary.encode(&text);
+        let named = ids.iter().filter(|id| **id >= 256).count();
+        let byte_question_mark = ids.iter().filter(|id| **id == 63).count();
+        let highest = ids.iter().copied().max().unwrap_or(0);
+        println!(
+            "corpus: {path} {} ids; {} at or above 256 ({:.2}%); {} equal 63; highest {highest}",
+            ids.len(),
+            named,
+            named as f64 * 100.0 / ids.len().max(1) as f64,
+            byte_question_mark
         );
         return 0;
     }
