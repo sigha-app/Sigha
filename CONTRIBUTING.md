@@ -302,6 +302,16 @@ refusal prevents nothing and the log reads as though it did. Measured on 11
 December: `cargo xtask push --gates-only; git push` refused at `laws` and pushed
 the same tree a moment later, with `exit 0` from the second command.
 
+**A run that ends `exit 0` without doing the work it was asked to do is a report,
+not a nuisance.** The exit code is the one claim a caller can read without parsing
+output, so a command that returns success from a run that trained nothing, tested
+nothing or measured nothing has told its caller the opposite of what happened.
+Measured on 22 December: `train lm` with `RESUME` set and no step count ended `exit 0`
+after zero steps and printed the default 200 as though it had run them, and the same
+invocation on another checkpoint ran 197 steps nobody asked for. Both now refuse and
+say where the checkpoint stands. A report that a run did this is the finding, and
+closing it as noise is how the second one ships.
+
 Every commit needs a `Gates:` trailer unless it was written before the rule
 landed: the rule starts at the commit that added it (`RULE_LANDED` in
 `crates/xtask/src/git_identity.rs`), and a commit that does not descend from that
