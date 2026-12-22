@@ -330,6 +330,35 @@ between those two runs. Absolute rates are therefore marked with the session the
 are not carried between sessions; a ratio is carried only when both arms ran interleaved in one
 session.
 
+### The comparison rule, and the hole in the one it replaced
+
+The rule this document used until 22 December was **a difference smaller than the spread is
+zero**. It was written for one comparison and applied to rounds of ten. Ten ideas at three runs
+each is thirty runs, and the round that exposed this measured the chance that at least one of ten
+differences clears its own spread by luck at about 92% - 22% for a single comparison. The spread
+itself is the second half of the hole: the range of three runs averages 1.69 standard deviations,
+so it is a multiple of sigma and not the standard error of a mean, which is sigma over the square
+root of three. Four rules replace it, and they hold for every number measured from here on:
+
+1. **A/B is paired.** Same seed, same data order in both arms, and the comparison is the
+   **paired differences**, not the two means. It costs no extra run and it removes the session's
+   drift, which is the largest term in every rate in this file.
+2. **A win is not one comparison among ten.** Either the round tests fewer ideas, or the
+   p-values are corrected (Holm). A number that comes out of ten uncorrected comparisons is
+   recorded as **unadjusted**, not as a win.
+3. **The run order is randomised, not A,B,A,B.** Regular alternation entangles the arms with any
+   interference whose period is two.
+4. **A rate is not a spread.** The 95% upper bound of 0 out of 12 is 22%, so a proportion is
+   written with its interval and never as a point.
+
+The range's 1.69 sigma is not a substitute for correcting the round: the two move in opposite
+directions, the range making one comparison harder to pass and the round of ten making it far
+easier. Fixing one does not fix the other, and the round of ten is the larger hole of the two.
+
+A performance test is built on the paired form from the start. Retrofitting pairing onto a test
+that measures one arm and compares it to a stored baseline is the same mistake with an extra
+step.
+
 | number | session | how it is produced | rebuildable? |
 |---|---|---|---|
 | v8/v9 stream `bf51a3b8`, 29,521,946 tokens | v8 session, library `6f61d02` | `corpus --render`, `train tokenize`, `corpus --mix 12 2048 20261222` | **unreproducible**: the books half came from a 54,663,573-byte file (`fc9ae3c8`) that no command in this tree produces; re-tokenizing `corpus-big.txt` does not give it |
@@ -349,6 +378,12 @@ session.
 | head 17.9-18.0 GB/s to 25.9-26.6 GB/s (the same change) | same session | `head_bench` inside `pplbench` (144.6 MB of real Q8 weights) | same: the ratio travels, the rate does not |
 | Q4_0 repacked dot 32.15 GB/s, loads only 56.04 | review box, 22 Dec session | `q4bench`, median of 3, one thread | yes as a command; the same command read 10.24 and 15.25 on a loaded box later that day |
 | Q5_0 13.90 shipped, 15.97 without the unpack, 42.98 loads only | review box, 22 Dec session | `q5bench`, median of 5, one thread | yes as a command; same session caveat |
+
+**Two rows above were measured under the rule this section replaces.** `Q4_0 decode 1.19x,
+Q4_K_M decode 1.14x (round 8)` and `head 17.9-18.0 GB/s to 25.9-26.6 GB/s` each compared one arm
+against a baseline in a single session, which is the shape rule 1 replaces. They are kept as the
+record of what was measured and marked **unadjusted**: no paired rerun has been done, so they are
+a direction and not a measured ratio.
 
 **What this table is for.** Three of the rows above are the reason it exists: `bf51a3b8` and
 the two runs that trained on it cannot be rebuilt by anyone, including us. The v9 entry says so
