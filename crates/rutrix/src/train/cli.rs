@@ -66,7 +66,8 @@ usage:
                                                 peak RSS and saves the checkpoint to $SAVE
                                                 (default results/lm.bin). RESUME=<path> continues
                                                 from a saved checkpoint, optimizer state and step
-                                                count included, so a long run is one curve.
+                                                count included, so a long run is one curve; a
+                                                resumed run must give the step it ends at.
                                                 VAL_ALT=1 also evaluates the same weights on a
                                                 second slice of the held-out part, so a step's
                                                 move can be read against the slice-to-slice
@@ -731,6 +732,17 @@ pub fn lm(args: &[String], threads: usize, out: &str) {
             (model, state, 0usize, Adam::new(lr))
         }
     };
+
+    // A resumed run has to say where it ends: the step count defaults to 200, and a
+    // checkpoint at or past 200 resumed with no step count runs no steps at all, prints
+    // `done: steps=200 (ran 0)`, exits 0 and saves the checkpoint back. A run that did
+    // nothing is not a run that succeeded, and the number it needs is the checkpoint's own.
+    if resume.is_some() && steps_arg.is_none() {
+        eprintln!(
+            "error: a resumed run needs the step it ends at, as the second argument (this checkpoint is at step {step}); without it the run's length is the default and the run can end where it started"
+        );
+        std::process::exit(1);
+    }
 
     let rows = batch * ctx;
     // A step draws a window of `rows` bytes and the byte that follows each of them, and it
