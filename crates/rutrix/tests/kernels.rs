@@ -735,3 +735,45 @@ fn q8_dot_xq8_v2_matches_f64_reference() {
         );
     }
 }
+
+/// `q8_matvec_rows` owns the row loop inside one `target_feature` function; its result must
+/// agree with the per-row path, which is the same kernel one call per row. Every row of a
+/// few odd shapes is checked so the remainder block (`bi < bpr`) is exercised too.
+#[test]
+fn q8_matvec_rows_matches_per_row() {
+    use rutrix::quant::{q8_dot_xq8, q8_matvec_rows, Q8Block, Q8_BLOCK};
+    if !gemm::avx2_available() {
+        eprintln!("skipping: this CPU reports no avx2+fma");
+        return;
+    }
+    for (rows, cols) in [(1usize, 32usize), (5, 96), (7, 896), (3, 160)] {
+        let nb = cols / Q8_BLOCK;
+        let mut s = 0x243F6A8885A308D3u64;
+        let mut blocks = Vec::with_capacity(rows * nb);
+        for _ in 0..rows * nb {
+            let mut qs = [0i8; Q8_BLOCK];
+            for q in qs.iter_mut() {
+                s = s.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+                *q = ((s >> 33) as i32 % 255 - 127) as i8;
+            }
+            let scale = rutrix::f16::f16_from_f32(((s >> 40) as f32 / (1u64 << 23) as f32) * 0.02 + 0.0005);
+            blocks.push(Q8Block { scale, qs });
+        }
+        let x: Vec<f32> = (0..cols).map(|i| ((i as f32) * 0.37).sin()).collect();
+        let xq = q4::quantize_x(&x);
+        let want: Vec<f32> = (0..rows).map(|r| q8_dot_xq8(&blocks[r * nb..(r + 1) * nb], &xq)).collect();
+        let mut got = vec![f32::NAN; rows];
+        unsafe { q8_matvec_rows(&blocks, nb, &xq, &mut got) };
+        for r in 0..rows {
+            // The row-loop kernel runs the same arithmetic per row in the same order, so the
+            // two are bit-identical; anything else is a different expression, not rounding.
+            assert_eq!(
+                want[r].to_bits(),
+                got[r].to_bits(),
+                "rows={rows} cols={cols} row {r}: {} vs {}",
+                want[r],
+                got[r]
+            );
+        }
+    }
+}
