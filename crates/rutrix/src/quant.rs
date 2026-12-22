@@ -1121,10 +1121,16 @@ mod q6k_tests {
     /// and a test that says otherwise in its name would be claiming a provenance nobody
     /// checked.
     ///
+    /// The `Q6_K` path serves `Q4_K_M`, and the file this tree downloads is **not** that
+    /// file: `model.rs` and `spec.rs` both fetch `qwen2.5-0.5b-instruct-q4_0.gguf`, which is
+    /// `Q4_0` throughout and carries no `Q6_K` tensor at all. So a pin against the downloaded
+    /// model is not a `Q6_K` pin, and this test cannot become one by pointing at it.
+    ///
     /// TODO: pin the same way on the first super-block of `blk.0.ffn_down.weight` in the
-    /// official Qwen2.5-0.5B `Q4_K_M`, with that file's sha256 in the test, when the file is
-    /// on hand. The Q6_K path is the one this tree has never compared against anything
-    /// outside itself, so that pin is worth having.
+    /// official Qwen2.5-0.5B `Q4_K_M` - the file this kernel exists for - with that file's
+    /// sha256 in the test, either as an optional fixture that skips when the file is absent or
+    /// with the block and the sha recorded here. The `Q6_K` path is the one this tree has
+    /// never compared against anything outside itself, so that pin is worth having.
     #[test]
     fn a_standard_q6k_block_dequantises_to_values_computed_from_the_ggml_formula() {
         let b: [u8; 210] = [
