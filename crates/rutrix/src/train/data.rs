@@ -13,8 +13,9 @@ use std::io;
 /// validation set for every seed, so two runs with different seeds still measure the
 /// same held-out text. The seed only decides the order of the training batches.
 pub struct Corpus {
-    bytes: Vec<u8>,
+    tokens: Vec<u32>,
     train_end: usize,
+    vocab: usize,
 }
 
 impl Corpus {
@@ -22,7 +23,27 @@ impl Corpus {
         let bytes = std::fs::read(path)?;
         assert!(bytes.len() > 1024, "corpus too small: {} bytes", bytes.len());
         let val = bytes.len() * val_percent / 100;
-        Ok(Corpus { train_end: bytes.len() - val, bytes })
+        let tokens: Vec<u32> = bytes.into_iter().map(|b| b as u32).collect();
+        Ok(Corpus { train_end: tokens.len() - val, tokens, vocab: 256 })
+    }
+
+    /// The same split over a `u32` token stream: the byte-plus-names vocabulary is 512
+    /// codes and a byte file cannot carry them, so the stream is written as `u32` and
+    /// read here. `val_percent` keeps the same meaning it has for bytes.
+    pub fn load_ids(path: &str, val_percent: usize, vocab: usize) -> io::Result<Corpus> {
+        let raw = std::fs::read(path)?;
+        assert!(raw.len() % 4 == 0, "token stream is not a whole number of u32");
+        let tokens: Vec<u32> = raw
+            .chunks_exact(4)
+            .map(|c| u32::from_le_bytes([c[0], c[1], c[2], c[3]]))
+            .collect();
+        assert!(tokens.len() > 1024, "corpus too small: {} tokens", tokens.len());
+        assert!(
+            tokens.iter().all(|t| (*t as usize) < vocab),
+            "a token is outside the vocabulary of {vocab}"
+        );
+        let val = tokens.len() * val_percent / 100;
+        Ok(Corpus { train_end: tokens.len() - val, tokens, vocab })
     }
 
     pub fn train_len(&self) -> usize {
@@ -30,11 +51,11 @@ impl Corpus {
     }
 
     pub fn val_len(&self) -> usize {
-        self.bytes.len() - self.train_end
+        self.tokens.len() - self.train_end
     }
 
     pub fn vocab(&self) -> usize {
-        256
+        self.vocab
     }
 
     /// A batch of `batch` windows of `ctx` bytes, and the byte that follows each one.
@@ -51,8 +72,8 @@ impl Corpus {
         let mut y = Vec::with_capacity(batch * ctx);
         for i in 0..batch {
             for t in 0..ctx {
-                x.push(self.bytes[start + i + t] as u32);
-                y.push(self.bytes[start + i + t + 1] as u32);
+                x.push(self.tokens[start + i + t]);
+                y.push(self.tokens[start + i + t + 1]);
             }
         }
         Some((x, y))
@@ -67,8 +88,8 @@ impl Corpus {
     /// are never comparable with each other.
     pub fn mixed_windows(&self, batch: usize, ctx: usize, count: usize) -> Vec<(Vec<u32>, Vec<u32>)> {
         let span = batch + ctx + 1;
-        assert!(self.bytes.len() > span * 2, "corpus too small for a window");
-        let stride = ((self.bytes.len() - span) / count.max(1)).max(1);
+        assert!(self.tokens.len() > span * 2, "corpus too small for a window");
+        let stride = ((self.tokens.len() - span) / count.max(1)).max(1);
         let mut out = Vec::with_capacity(count);
         for k in 0..count {
             let start = k * stride;
@@ -76,8 +97,8 @@ impl Corpus {
             let mut y = Vec::with_capacity(batch * ctx);
             for i in 0..batch {
                 for t in 0..ctx {
-                    x.push(self.bytes[start + i + t] as u32);
-                    y.push(self.bytes[start + i + t + 1] as u32);
+                    x.push(self.tokens[start + i + t]);
+                    y.push(self.tokens[start + i + t + 1]);
                 }
             }
             out.push((x, y));
@@ -112,8 +133,8 @@ impl Corpus {
             let mut y = Vec::with_capacity(batch * ctx);
             for i in 0..batch {
                 for t in 0..ctx {
-                    x.push(self.bytes[start + i + t] as u32);
-                    y.push(self.bytes[start + i + t + 1] as u32);
+                    x.push(self.tokens[start + i + t]);
+                    y.push(self.tokens[start + i + t + 1]);
                 }
             }
             out.push((x, y));

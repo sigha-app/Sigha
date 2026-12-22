@@ -1,0 +1,18 @@
+{
+ "names": 177,
+ "vocab": 433,
+ "cited": 103,
+ "tactics": 35,
+ "predicates": 24,
+ "functions": 15,
+ "proof_entries": 606,
+ "books_train": 79,
+ "books_held": 8,
+ "entries_train": 562,
+ "entries_held": 44,
+ "book_tokens": 53191529,
+ "proof_tokens": 272359,
+ "repeat": 31,
+ "proof_share": 0.13698670965287096,
+ "leaks": 0
+}
