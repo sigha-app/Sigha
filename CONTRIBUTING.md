@@ -467,6 +467,24 @@ The rule: a marker says when to ask, not what the answer is. Ask the thing that
 decides - the merge call, the run, the check - and let its response be the
 verdict.
 
+### A conflict in the library: the newest note, the number measured on the merge
+
+`crates/burhan/library.proofs` is one file that two kinds of work both edit, and the
+conflict is the same one every time: one branch rewrote an entry's `source:` note, the
+other changed the entry's `state:` line because its script got shorter. The resolution
+is not a choice between the two sides:
+
+* **the `source:` note from the side that wrote it last** - it describes the surface, and
+  a note is the newest description of what the kernel does;
+* **the `state:` line measured on the merged tree** - neither side's number, because
+  neither side measured the tree that is about to land. `cargo xtask library-page
+  --check` prints the entry and both numbers, and its number is the one that goes in.
+
+Measured on 22 December: the gate resolved exactly this conflict, took the note from
+main and the count from the branch, and the count was right - 1559 - only because the
+branch's number happened to be the same on the merged tree. The rule is written here so
+the next one is checked instead of assumed.
+
 ### Editing the library invalidates five things, not three
 
 `crates/burhan/library.proofs` is the input to more than the library. Removing 320 blocks
@@ -474,16 +492,19 @@ from it on 22 December turned five checks red, and three of them were the ones a
 would think of:
 
 1. **`probes`** - `gates/probes.tsv` carries a step count per entry, and every entry whose
-   steps moved is a stale row. `cargo xtask probes --check` prints the new number on the
-   line it fails: `probes: NAME: closes at steps=NEW and the row says OLD`. The rows that
-   are not `step!` declarations are marked `hand:` in their reason column, because
-   nothing regenerates them.
+   steps moved is a stale row. `cargo run -p burhan --bin step -- --write-probes`
+   rewrites the rows a `step!` declaration states and leaves every other row alone; the
+   ones nothing generates are marked `hand:` in their reason column. For those,
+   `cargo xtask probes --check` prints the new number on the line it fails:
+   `probes: NAME: closes at steps=NEW and the row says OLD`.
 2. **The entry's own header** - the `state:` line inside `library.proofs`. Nothing writes
    it for an entry that is not a `step!` declaration, so it has to be set from
    `cargo xtask library-page --check`, which names the entry and both numbers.
-3. **`docs/INVENTORY.md`** - the definition table between its markers comes from
-   `cargo run -p burhan --bin index -- --inventory`, and the citation counts in "Entries
-   nobody cites" come from `cargo xtask citations`.
+3. **`docs/INVENTORY.md`** - the definition table between its markers is written by
+   `cargo run -p burhan --bin index -- --inventory --write`, and the citation counts in
+   "Entries nobody cites" come from `cargo xtask citations`. The `--write` is what makes
+   this one a step rather than a paste: it says so when the page already states the
+   table, and it refuses a page with no markers instead of writing one.
 4. **The corpus pin** - `crates/rutrix/data/new/build.json` states `proof_tokens`, which
    is the library's own token count. `cargo xtask corpus --render crates/rutrix/data/new`
    rewrites it, and the reason row in `gates/corpus.tsv` quotes the number and the sha.
