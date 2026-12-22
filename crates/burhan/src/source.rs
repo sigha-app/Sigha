@@ -2071,11 +2071,26 @@ fn parse_tactics(c: &mut Cursor<'_>, outer: &[String]) -> Result<Vec<Tactic>, Di
             "carry" => tactics.push(Tactic::Carry(statement_here(c, outer)?)),
             "reduce" => tactics.push(Tactic::ReduceHyp(statement_here(c, outer)?)),
             "split" => {
-                // `split <var>`: the constructor split at the constructors. The
-                // variable is written down because the word needs one.
+                // `split <var>` splits at the constructors, and the variable is
+                // written down because the word needs one. `split` with nothing
+                // after it splits a conjunction, which needs no variable.
+                //
+                // THE NAME HAS TO BE ON THIS LINE. Without the check the reader
+                // took the next line's first word as the variable - a bare
+                // `split` followed by `exists d` read `exists` as the name and
+                // then refused `d` as an unknown tactic, so the error pointed at
+                // `exists` while the fault was here.
                 c.skip_space();
-                let named = c.ident()?.0;
-                tactics.push(Tactic::SplitOn(named));
+                let named = if c.line == line_start && c.peek().is_some() && c.peek() != Some('\n')
+                {
+                    Some(c.ident()?.0)
+                } else {
+                    None
+                };
+                tactics.push(match named {
+                    Some(name) => Tactic::SplitOn(name),
+                    None => Tactic::AndIntro,
+                });
             }
             "cases" => {
                 // `cases <name>` writes the variable down; a bare `cases` reads the
@@ -2129,6 +2144,33 @@ fn parse_tactics(c: &mut Cursor<'_>, outer: &[String]) -> Result<Vec<Tactic>, Di
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// `split` with nothing after it splits a conjunction, and it does not reach
+    /// into the next line for a name.
+    ///
+    /// The reader used to take the next line's first word as the variable: a bare
+    /// `split` followed by `exists d` read `exists` as the name and then refused
+    /// `d` as an unknown tactic, so the message pointed at `exists` while the
+    /// fault was in `split`. Measured before the fix: `Syntax { line: 13,
+    /// message: "unknown tactic `d`" }`, and with `exists (d)` in that line,
+    /// `expected an identifier`.
+    #[test]
+    fn a_bare_split_does_not_take_the_next_line_as_its_name() {
+        let steps = parse_steps("split\nidentity\n", &[]).expect("the steps parse");
+        assert!(matches!(steps[0], Tactic::AndIntro), "{:?}", steps[0]);
+        assert!(matches!(steps[1], Tactic::Identity), "{:?}", steps[1]);
+    }
+
+    /// `split <var>` still splits at the constructors, with the name on its line.
+    #[test]
+    fn a_named_split_takes_its_name_from_its_own_line() {
+        let steps = parse_steps("split d\nidentity\n", &[]).expect("the steps parse");
+        match &steps[0] {
+            Tactic::SplitOn(name) => assert_eq!(name, "d"),
+            other => panic!("expected a named split, got {other:?}"),
+        }
+        assert!(matches!(steps[1], Tactic::Identity), "{:?}", steps[1]);
+    }
 
     /// The depth bound is what keeps a deep goal from aborting the process: on the
     /// 2 MiB stack a test thread gets, 126 nested terms die and 125 parse, and on
