@@ -484,6 +484,15 @@ fn prop_bound(
             without_capture(expanded, bound)
         }
         STerm::App(head, args) => match head.as_ref() {
+            // An uninterpreted predicate: the name is in the environment's opaque
+            // table, so it is a proposition with arguments and not a definition.
+            STerm::Ident(name) if env.opaque_preds.contains(name) => {
+                let arguments = args
+                    .iter()
+                    .map(|a| expr_in_scope(a, env, scope))
+                    .collect::<Result<Vec<Term>, String>>()?;
+                Ok(Prop::Call(name.clone(), arguments))
+            }
             STerm::Ident(name) if defs.proposition(name).is_some() => {
                 let arguments = args
                     .iter()
