@@ -1,7 +1,8 @@
 # rutrix
 
-CPU LLM inference and a small training engine in Rust, no dependencies. One folder, one
-Cargo workspace, one binary.
+CPU LLM inference and a small training engine in Rust, no dependencies outside this
+workspace: the crate depends on `burhan`, the proof checker beside it, and on nothing from
+crates.io. One folder, one Cargo workspace, one binary.
 
 | Command (run in this folder) | What it does | Needs |
 |---|---|---|
@@ -308,7 +309,7 @@ GEMM (`crate::gemm`, AVX2 6x16 microkernel and threading included), so the dupli
 of `gemm.rs` is deleted and training and inference cannot drift apart. There is one
 `Cargo.toml` to build, one `target/`, one set of tests, and one command to remember.
 
-What the engine is (all of it dependency-free, about 1,100 lines):
+What the engine is (all of it free of crates.io dependencies, about 1,100 lines):
 
 - `src/train/graph.rs` - reverse-mode autograd over a per-step tape: matmul, bias, ReLU,
   add, fused softmax cross-entropy. One tape per step, so peak memory is one step's
@@ -738,7 +739,8 @@ gone the batched path wins from 13 tokens on the sandbox (re-measured), and
 
 ## Layout
 
-    Cargo.toml          workspace + rutrix crate (no dependencies)
+    Cargo.toml          workspace + rutrix crate (no crates.io dependencies; burhan is
+                        the one in-workspace dependency)
     src/gemm.rs         f32 GEMM: naive, blocked scalar, 6x16 AVX2/FMA, threading,
                         packed-B driver for the quantized prefill GEMM
     src/q4.rs           Q4 blocks (32 weights + f16 scale, GGUF's Q4_0 layout), f32 and
