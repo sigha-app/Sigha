@@ -335,3 +335,5 @@ signed_coordinate_reduction	not-an-equation	imp
 dimension_law_kcz_at_square	not-an-equation	imp
 dimension_law_kcz_at_hex	not-an-equation	imp
 dimension_law_kcz_at_scaled_square	not-an-equation	imp
+eisenstein_conjugation_is_involution	not-an-equation	imp
+eisenstein_conjugation_fixed_points	not-an-equation	imp
