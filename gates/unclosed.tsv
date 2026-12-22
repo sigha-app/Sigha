@@ -341,9 +341,9 @@ sum_mono	not-an-equation	imp
 rsum_le_total	not-an-equation	imp
 sum_add	not-an-identity	eq
 sum_cmul	not-an-identity	eq
-dbl_seven_is_doubling	not-an-equation	and
-dbl_nine_is_doubling	not-an-equation	and
-dbl_seven_cycle_one	not-an-equation	and
-dbl_nine_cycle_one	not-an-equation	and
-dbl_seven_every_state_periodic	not-an-equation	and
-dbl_nine_every_state_periodic	not-an-equation	and
+dbl_seven_cycle_one	unrecorded	and
+dbl_nine_cycle_one	unrecorded	and
+dbl_seven_every_state_periodic	unrecorded	and
+dbl_nine_every_state_periodic	unrecorded	and
+butterfly_nine	unrecorded	and
+butterfly_seven	unrecorded	and
