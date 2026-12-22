@@ -538,10 +538,10 @@ pub const NUMERAL: &[&str] = &["eval"];
         let names = kernel_rules(&dir).expect("the fixture reads");
         assert!(names.iter().any(|n| n == "a_new_rule"), "a call site is counted: {names:?}");
         assert!(names.iter().any(|n| n == "a_citation"), "a citation is an assertion point too");
-        assert!(names.iter().any(|n| n == "sym"), "a list's name is counted even with no call site");
-        assert!(names.iter().any(|n| n == "eval"), "every one of the three lists is read");
+        assert!(!names.iter().any(|n| n == "sym"), "a list's name is not a source, and is not counted");
+        assert!(!names.iter().any(|n| n == "eval"));
         assert!(!names.iter().any(|n| n == "conclude"), "the function's own definition is not a call site");
-        assert_eq!(names.len(), 6, "the union and nothing twice: {names:?}");
+        assert_eq!(names.len(), 2, "the two sources and nothing twice: {names:?}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
