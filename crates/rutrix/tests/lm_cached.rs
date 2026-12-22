@@ -21,7 +21,7 @@ fn the_cached_path_emits_the_same_tokens() {
         for case in 0..10usize {
             // Ten prompts of different lengths and different bytes.
             let len = (ctx / 4).max(3) + case;
-            let prompt: Vec<u8> = (0..len).map(|i| ((i * 37 + case * 11) % 251) as u8).collect();
+            let prompt: Vec<u32> = (0..len).map(|i| ((i * 37 + case * 11) % 2233) as u32).collect();
             let n = 8usize;
             let reference = m.generate(&prompt, n, 0.0, &mut rng);
             let cached = m.generate_cached(&prompt, n);
