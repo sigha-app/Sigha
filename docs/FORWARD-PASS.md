@@ -68,7 +68,7 @@ step! {
 ```
 
 `burhan-step --check` renders the script, runs it through `kernel::run_script` and compares
-the measured pair with the declared one: `3 steps, 3 passed, 0 failed`. `--emit NAME`
+the measured pair with the declared one: `6 steps, 6 passed, 0 failed`. `--emit NAME`
 prints the library entry and the probes row from the same declaration, so the three places
 a step's number appears are one number.
 
