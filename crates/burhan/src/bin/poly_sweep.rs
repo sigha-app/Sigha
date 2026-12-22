@@ -64,7 +64,7 @@ fn main() {
     let layered = burhan::kernel::Env::nat_with_layer();
     let mut ok = 0usize;
     let mut failed: Vec<(String, String)> = Vec::new();
-    for (index, block) in LIBRARY.split("=== ").skip(1).enumerate() {
+    for block in LIBRARY.split("=== ").skip(1) {
         let name = block.lines().next().unwrap_or("").trim().to_string();
         let Some(at) = block.find("script 1") else { continue };
         // The script runs to the first line that is not part of it: a `source:` note or
@@ -282,14 +282,8 @@ fn apply(out: &str, from: usize, to: usize) {
     };
     let mut removed_blocks = 0usize;
     let mut removed_lines = 0usize;
-    let mut written = String::from(
-        "# The library: every proof this tree carries, as one entry each.\n\
-         # One file, one entry per proof, each with its own steps. The content of each\n\
-         # entry is the proof exactly as it was written.\n\
-         # 628 entries.\n",
-    );
     let head: Vec<&str> = library.lines().take_while(|l| l.starts_with('#')).collect();
-    written = head.join("\n") + "\n";
+    let mut written = head.join("\n") + "\n";
     for (index, block) in library.split("=== ").skip(1).enumerate() {
         if index < from || index >= to {
             written.push_str("=== ");
