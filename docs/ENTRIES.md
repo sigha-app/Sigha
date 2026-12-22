@@ -628,6 +628,9 @@ must answer with `burhan-index --fixture`.
 | `sum_bias_add_at_128` | 2 variable(s); an equation holds: sum(\i. f(i) + b, 128) = sum(f, 128) + b*128 | STEP 3 OF THE FORWARD PASS, THE BIAS ADD, AT THE WIDTH THE MODEL HAS |
 | `sum_common_denominator_at_32` | 2 variable(s); an equation holds: sum(\i. f(i)*d, 32) = sum(f, 32)*d | STEP 7 OF THE FORWARD PASS, THE WEIGHTS SUM TO ONE, AT THE HEAD DIMENSION |
 | `comp_three_functions` | 4 variable(s); an equation holds: sum(\i. h(g(f(i))), S(n)) = h(g(f(n))) + sum(\i. h(g(f(i))), n) | COMPOSITION OF THREE, at an index, through the defining clause of `sum`: the summand is `\i |
+| `dual3_product_rule` | 6 variable(s); a conjunction holds: ((dm1(a,b,c,d,e,f) = a*e + b*d) /\ (dm2(a,b,c,d,e,f) = a*f + b*e + c*d)) |  |
+| `dual3_power_at_a_dual_base` | 4 variable(s); an equation holds: (dp1(a,b,c,n)*a = binom(n,1)*b*dp0(a,b,c,n)) |  |
+| `dual3_chain_rule` | 3 variable(s); an equation holds: (dp1(dp0(x,1,0,n), dp1(x,1,0,n), dp2(x,1,0,n), m)*dp0(x,1,0,n) = binom(m,1)*dp1(x,1,0,n)*dp0(dp0(x,1,0,n), dp1(x,1,0,n), dp2(x,1,0,n), m)) | THE CHAIN RULE ON A COMPOSITE, in the one form this encoding has: the derivative channel of the outer power at the inner dual, times the inner value, is the out |
 
 ## What this library does not say
 
