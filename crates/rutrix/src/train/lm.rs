@@ -5,6 +5,41 @@
 //! list of parameters in that same order, and the loop that trains them.
 
 use crate::train::graph::{Tape, V};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::Instant;
+
+/// Where a forward pass spends its time, in nanoseconds, by phase: embedding, rmsnorm,
+/// attention, mlp, head.
+///
+/// The training forward is **one** path - the f32 tape, walked backwards - so a counter here
+/// cannot mix two paths the way the decode-stage counters did before they were split by
+/// `int_dots`. There is no second implementation of these matmuls to attribute time to.
+///
+/// A clock read per phase per forward is the whole cost: `Instant::now()` twice per block plus
+/// five at the ends. It touches neither the tape nor the RNG, which is why the checkpoint a
+/// run writes is byte-identical with the counters running and without them - measured by
+/// comparing a 40-step checkpoint against the same run on the tree before this change.
+static T_EMB: AtomicU64 = AtomicU64::new(0);
+static T_NORM: AtomicU64 = AtomicU64::new(0);
+static T_ATTN: AtomicU64 = AtomicU64::new(0);
+static T_MLP: AtomicU64 = AtomicU64::new(0);
+static T_HEAD: AtomicU64 = AtomicU64::new(0);
+
+fn phases() -> [&'static AtomicU64; 5] {
+    [&T_EMB, &T_NORM, &T_ATTN, &T_MLP, &T_HEAD]
+}
+
+/// Zero the five counters, so a run reports its own forward and not the process's.
+pub fn reset_phases() {
+    for c in phases() {
+        c.store(0, Ordering::Relaxed);
+    }
+}
+
+/// The five counters as milliseconds: embedding, norm, attention, mlp, head.
+pub fn phases_ms() -> [f64; 5] {
+    phases().map(|c| c.load(Ordering::Relaxed) as f64 / 1e6)
+}
 use crate::train::nn::{Attention, Mlp};
 use crate::train::optim::Adam;
 use crate::train::rng::Rng;
@@ -108,7 +143,9 @@ impl Lm {
     pub fn forward_with(&self, t: &mut Tape, params: &[V], ids: &[u32]) -> V {
         let rows = ids.len();
         let table = params[0];
+        let mark = Instant::now();
         let mut h = t.embedding(table, ids);
+        T_EMB.fetch_add(mark.elapsed().as_nanos() as u64, Ordering::Relaxed);
         let mut at = 1;
         if !self.pos.is_empty() {
             let pos = params[1];
@@ -120,22 +157,35 @@ impl Lm {
         for b in &self.blocks {
             let n1 = params[at];
             at += 1;
+            let mark = Instant::now();
             let normed = t.rmsnorm(h, n1, self.eps);
+            T_NORM.fetch_add(mark.elapsed().as_nanos() as u64, Ordering::Relaxed);
             let mut nodes: Vec<(V, V)> = Vec::new();
+            let mark = Instant::now();
             let a = b.attn.forward_with(t, normed, params, at, &mut nodes);
+            T_ATTN.fetch_add(mark.elapsed().as_nanos() as u64, Ordering::Relaxed);
             at += nodes.len() * 2;
             h = t.add(h, a);
             let n2 = params[at];
             at += 1;
+            let mark = Instant::now();
             let normed = t.rmsnorm(h, n2, self.eps);
+            T_NORM.fetch_add(mark.elapsed().as_nanos() as u64, Ordering::Relaxed);
             let mut nodes: Vec<(V, V)> = Vec::new();
+            let mark = Instant::now();
             let m = b.mlp.forward_with(t, normed, params, at, &mut nodes);
+            T_MLP.fetch_add(mark.elapsed().as_nanos() as u64, Ordering::Relaxed);
             at += nodes.len() * 2;
             h = t.add(h, m);
         }
         let nf = params[at];
+        let mark = Instant::now();
         let h = t.rmsnorm(h, nf, self.eps);
-        t.matmul_tb(h, table)
+        T_NORM.fetch_add(mark.elapsed().as_nanos() as u64, Ordering::Relaxed);
+        let mark = Instant::now();
+        let out = t.matmul_tb(h, table);
+        T_HEAD.fetch_add(mark.elapsed().as_nanos() as u64, Ordering::Relaxed);
+        out
     }
 
     /// The parameters in the order [`Lm::forward`] pushes them.
@@ -817,5 +867,30 @@ impl Lm {
             pos += 1;
         }
         out
+    }
+}
+
+#[cfg(test)]
+mod phase_tests {
+    use super::*;
+
+    /// The counters count: after a forward they are non-zero, and `reset_phases` puts them
+    /// back to zero. A counter that never moves would print a split of all zeros and look
+    /// like a fast forward.
+    #[test]
+    fn the_phase_counters_move_and_reset() {
+        reset_phases();
+        assert_eq!(phases_ms(), [0.0; 5], "reset must zero all five");
+        let mut rng = crate::train::rng::Rng::new(7);
+        let lm = Lm::new(&mut rng, 256, 32, 2, 16, 1);
+        let mut tape = Tape::new(1);
+        let params = lm.leaves(&mut tape);
+        let _ = lm.forward_with(&mut tape, &params, &[1u32, 2, 3]);
+        let after = phases_ms();
+        let counted: f64 = after.iter().sum();
+        assert!(counted > 0.0, "a forward must move the counters: {after:?}");
+        assert!(tape.nodes() > 0, "a training forward records a tape");
+        reset_phases();
+        assert_eq!(phases_ms(), [0.0; 5], "reset after a run must zero all five");
     }
 }
