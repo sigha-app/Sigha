@@ -92,9 +92,15 @@ nothing.
 ## Entries nobody cites
 
 A proof that nothing spends is a proof nobody has needed, and the count of citations is
-the only way to see it. Measured on `946061e` over `crates/burhan/library.proofs`, by
-the names a `cite` or an `exact_law` step writes: **606 entries, 420 citation steps,
-107 entries cited by at least one other entry, 499 entries cited by nothing.**
+the only way to see it. Measured on `134f4f4` over `crates/burhan/library.proofs`, by
+the names a `cite` or an `exact_law` step writes, with
+`cargo xtask citations`: **628 entries, 425 citation steps, 110 entries cited by at
+least one other entry, 518 entries cited by nothing.**
+
+The command prints those four numbers and nothing else, which is why it exists: this
+paragraph carried 606/420/107/499 measured by hand on `946061e`, and a number measured
+once is a number that is wrong the next time an entry lands. A page that quotes these
+four has to name the command, and the command has to be the one that counted them.
 
 The 499 is not a defect and the page would be misleading if it read like one. Most of
 the library is standalone identities - the `eisenstein_*`, `gf7_*`, `q_pos_*` and
