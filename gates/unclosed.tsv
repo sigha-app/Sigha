@@ -332,3 +332,6 @@ fundamental_theorem	not-an-identity	imp
 rutrix_q8_accumulator_bound	not-an-equation	eq
 rmsnorm_divisor_is_zero_or_succ	not-an-equation	imp
 signed_coordinate_reduction	not-an-equation	imp
+dimension_law_kcz_at_square	not-an-equation	imp
+dimension_law_kcz_at_hex	not-an-equation	imp
+dimension_law_kcz_at_scaled_square	not-an-equation	imp

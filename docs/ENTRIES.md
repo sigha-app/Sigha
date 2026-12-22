@@ -632,6 +632,9 @@ must answer with `burhan-index --fixture`.
 | `dual3_power_at_a_dual_base` | 4 variable(s); an equation holds: (dp1(a,b,c,n)*a = binom(n,1)*b*dp0(a,b,c,n)) |  |
 | `dual3_chain_rule` | 3 variable(s); an equation holds: (dp1(dp0(x,1,0,n), dp1(x,1,0,n), dp2(x,1,0,n), m)*dp0(x,1,0,n) = binom(m,1)*dp1(x,1,0,n)*dp0(dp0(x,1,0,n), dp1(x,1,0,n), dp2(x,1,0,n), m)) | THE CHAIN RULE ON A COMPOSITE, in the one form this encoding has: the derivative channel of the outer power at the inner dual, times the inner value, is the out |
 | `signed_coordinate_reduction` | 3 variable(s); a witness exists for: exists q. exists r. ((exists t. S(r) + t = N) /\ ((a1 + q*N = b1 + r) \/ (b1 + q*N = a1 + r))) | the reduction of a signed coordinate into `[0,N)` without subtraction, for both signs: `a1 - b1` and `b1 - a1` each land in the range with a quotient, and the t |
+| `dimension_law_kcz_at_square` | 4 variable(s); a definition is satisfied: IsKcz(2, 1, 1, 2) | THE DIMENSION-LAW RATIO AT THE SQUARE LATTICE, with the triangle's squared sides as the variables and no `b` anywhere: `k*c*z = 4*a*c - (a+c-z)^2` at `(a,c,z) = |
+| `dimension_law_kcz_at_hex` | 4 variable(s); a definition is satisfied: IsKcz(3, 1, 1, 1) | THE SAME IDENTITY AT Z[w] IN ITS OWN BASIS, where the sign the old spelling could not write is the whole point: the form is `[1,-1,1]`, so `b = -1` and the thir |
+| `dimension_law_kcz_at_scaled_square` | 4 variable(s); a definition is satisfied: IsKcz(2, 5, 8, 9) | THE `b > 0` INSTANCE, on a lattice whose basis is not orthogonal: the form `[5,4,8]` is the square lattice of side `sqrt(5)` written with `b = 4`, so `z = a+c-b |
 
 ## What this library does not say
 

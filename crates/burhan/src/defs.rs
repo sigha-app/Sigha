@@ -1280,6 +1280,42 @@ pub fn is_rho2(r: &Term, a: &Term, b: &Term, c: &Term) -> Prop {
     )
 }
 
+/// `IsKcz(k, a, c, z)`: the dimension-law ratio read off a Delaunay triangle's
+/// squared sides, with the triangle's third side `z` as a variable and no `b`
+/// anywhere in the statement.
+///
+/// `k*c*z = 4*a*c - (a+c-z)^2`, together with `z <= a+c`. The square is what
+/// removes the sign: `a+c-z` is `b` for `b >= 0` and `-b` for `b < 0`, and its
+/// square is `b*b` either way, so one identity covers both signs and only the
+/// spelling of `z` changes - `z = a+c-b` for `b > 0` (the `u-v` side), `z = a+c`
+/// for `b = 0`, `z = a+c+b` for `b < 0` (the `u+v` side). `4*a*c - (a+c-z)^2` is
+/// the form's `4*a*c - b*b`, the discriminant `D`, at every one of the three.
+///
+/// THE DOMAIN IS A CONJUNCT AND NOT A NOTE, because `z <= a+c` is exactly the
+/// condition that the triple is a non-obtuse triangle, which is exactly the
+/// condition that it is a Delaunay triangle of some lattice: measured, all 442
+/// reduced triples have `0, u, v` acute with an empty circumcircle, and a triple
+/// with `z > a+c` has its circumcentre outside itself and is never Delaunay. The
+/// other two conditions - `a <= c <= z` - are the naming convention of the three
+/// sides and are not written here.
+///
+/// WHAT IT DOES NOT BUY: `k = lambda1^2/rho^2`. The identity is arithmetic in
+/// `(a, c, z)` and `k`; it says nothing about the covering radius, because
+/// `rho` is a maximum over Delaunay cells and `lambda1` a minimum over the
+/// lattice, and neither is a term in this language. The entries that use this
+/// name carry `a = lambda1^2` as a hypothesis they never spend, so a reader sees
+/// what is assumed instead of reading it into the identity.
+pub fn is_kcz(k: &Term, a: &Term, c: &Term, z: &Term) -> Prop {
+    let b = a.clone() + c.clone() + Term::Neg(Box::new(z.clone()));
+    conj(vec![
+        le(z, &(a.clone() + c.clone())),
+        Prop::Eq(
+            k.clone() * c.clone() * z.clone(),
+            (Term::Lit(4) * a.clone() * c.clone()) + Term::Neg(Box::new(b.clone() * b)),
+        ),
+    ])
+}
+
 /// `Mul2(a, b, c, d, e, f, g, h, r11, r12, r21, r22)`: the product of two 2x2
 /// matrices, entry by entry.
 ///
@@ -1670,6 +1706,11 @@ pub fn table() -> Defs {
             "IsRho2",
             vec!["r", "a", "b", "c"],
             is_rho2(&v("r"), &v("a"), &v("b"), &v("c")),
+        ),
+        (
+            "IsKcz",
+            vec!["k", "a", "c", "z"],
+            is_kcz(&v("k"), &v("a"), &v("c"), &v("z")),
         ),
         (
             "Mul2",
