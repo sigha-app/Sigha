@@ -825,6 +825,12 @@ pub fn lm(args: &[String], threads: usize, out: &str) {
     // chunk that is cut off still leaves every completed 50 steps behind it.
     let save_every: usize =
         std::env::var("SAVE_EVERY").ok().and_then(|v| v.parse().ok()).unwrap_or(50);
+    // `CLIP=<norm>` is off unless it is set, and unset is the path this loop took before
+    // the option existed: no arithmetic, no log field, the same step.
+    let clip: Option<f32> = std::env::var("CLIP")
+        .ok()
+        .and_then(|v| v.trim().parse::<f32>().ok())
+        .filter(|c| *c > 0.0);
     let started = std::time::Instant::now();
     let first_step = step;
     let mut tokens = 0usize;
@@ -835,7 +841,9 @@ pub fn lm(args: &[String], threads: usize, out: &str) {
             break;
         };
         adam.set_lr(rate(step));
-        last = model.step(&mut adam, &mut state, &x, &y, batch, threads);
+        let (loss, grad_norm) =
+            model.step_clipped(&mut adam, &mut state, &x, &y, batch, threads, clip);
+        last = loss;
         tokens += rows;
         step += 1;
         if save_every > 0 && step % save_every == 0 && step < steps {
@@ -846,8 +854,14 @@ pub fn lm(args: &[String], threads: usize, out: &str) {
         }
         if eval_every > 0 && step % eval_every == 0 {
             let secs = started.elapsed().as_secs_f64();
+            // The norm is the one before clipping, and it is printed only when a clip is
+            // set: a log line that grows a field is a line every reader has to re-learn.
+            let clipped = match clip {
+                Some(c) => format!(" grad-norm {grad_norm:.3} clip {c:.3}"),
+                None => String::new(),
+            };
             println!(
-                "step {step:>6} loss {last:.4} val-pos {:.4} val-mixed {:.4} lr {:.2e} tokens/s {:.0}",
+                "step {step:>6} loss {last:.4} val-pos {:.4} val-mixed {:.4} lr {:.2e} tokens/s {:.0}{clipped}",
                 val_loss(&model),
                 mixed_loss(&model),
                 adam.lr(),
