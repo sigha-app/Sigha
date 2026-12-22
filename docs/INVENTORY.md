@@ -30,7 +30,7 @@ this page said 606 entries and named 106 definitions while the tree had 628 and 
 <!-- inventory:begin -->
 | definition | entries | occurrences |
 | --- | --- | --- |
-| `Le` | 55 | 361 |
+| `Le` | 56 | 362 |
 | `Dvd` | 28 | 265 |
 | `DivMod` | 24 | 81 |
 | `NormZ` | 18 | 37 |
