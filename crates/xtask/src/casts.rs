@@ -463,14 +463,21 @@ pub(crate) fn read_rows(path: &std::path::Path) -> BTreeMap<String, String> {
         let key = it.next().unwrap_or("").trim().to_string();
         let reason = it.next().unwrap_or("").trim().to_string();
         if !key.is_empty() {
-            // An old key was `path::fn | the expression`. The expression is what the reason
-            // is about, so it is recorded under its own name too, and a re-key keeps it.
             // An old key was `path::fn | text`; a new one is the expression itself, and an
-            // expression can contain ` | ` (a bitwise or). The path is what tells them apart.
-            if let Some((head, text)) = key.split_once(" | ")
-                && head.contains(".rs")
+            // expression can contain ` | ` (a bitwise or). The path is what tells them apart,
+            // and the row is re-keyed on the way in, so the check and the write see one list
+            // and one entry per line.
+            let key = match key.split_once(" | ") {
+                Some((head, text)) if head.contains(".rs") => expression(text),
+                _ => key,
+            };
+            if let Some(was) = out.get(&key)
+                && was != &reason
             {
-                out.entry(expression(text)).or_insert_with(|| reason.clone());
+                // Two lines for one expression saying different things: one would be dropped
+                // without a word. The second is kept and the collision is named, because a
+                // row that disappears quietly is a reason nobody can find.
+                eprintln!("casts: two rows for the expression `{key}` say different things; keeping the second");
             }
             out.insert(key, reason);
         }
@@ -754,6 +761,43 @@ mod tests {
     /// `--write` from a run that measured nothing would replace the whole list
     /// with its header. The rows are the measurement; a run that found none is
     /// not evidence that there are none.
+    /// One expression in two functions is one row: the reason is about the code and not the
+    /// place, and the list used to carry one row per function.
+    #[test]
+    fn one_expression_in_two_functions_is_one_row() {
+        let dir = std::env::temp_dir().join(format!("casts-write-dedup-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("casts.txt");
+        std::fs::write(&path, "").unwrap();
+        let rows = read_rows(&path);
+        let sites = vec![Site { key: "x as u8".to_string() }, Site { key: "x as u8".to_string() }];
+        // `--lower-pin`: two rows cannot stay above a pin of 88, and the pin is not what this
+        // test is about.
+        let code = write_list(&path, &rows, &sites, true);
+        assert_eq!(code, 0, "the write went through");
+        let after = std::fs::read_to_string(&path).unwrap();
+        let rows: Vec<&str> = after.lines().filter(|l| !l.starts_with('#')).collect();
+        assert_eq!(rows.len(), 1, "the same expression twice is one row, and this wrote {rows:?}");
+    }
+
+    /// A list written before the key was the expression is read under the expression, one
+    /// entry per line, so the check and the write agree about what the list holds.
+    #[test]
+    fn an_old_key_is_read_as_its_expression() {
+        let dir = std::env::temp_dir().join(format!("casts-read-old-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("casts.txt");
+        std::fs::write(
+            &path,
+            "crates/a/src/lib.rs::f | x as u8\tlimit: the value is masked\n\
+             crates/a/src/lib.rs::g | x as u8\tlimit: the value is masked\n",
+        )
+        .unwrap();
+        let rows = read_rows(&path);
+        assert_eq!(rows.len(), 1, "two functions writing one expression is one entry: {rows:?}");
+        assert_eq!(rows.get("x as u8").map(|r| r.as_str()), Some("limit: the value is masked"));
+    }
+
     #[test]
     fn writing_from_a_run_that_measured_nothing_leaves_the_list_alone() {
         let dir = std::env::temp_dir().join(format!("casts-write-empty-{}", std::process::id()));
