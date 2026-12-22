@@ -104,6 +104,10 @@ pub struct Model {
     pub pos: usize,
     pub max_ctx: usize,
     pub weight_bytes: usize,
+    /// Per-stage decode seconds, summed over tokens (see `stage_report`).
+    pub stages: [f64; 8],
+    /// Tokens timed, so `stage_report` can divide.
+    pub stage_tokens: u64,
     /// Kept for M-RoPE: its positions are not a single counter, so the sin/cos tables
     /// (plain RoPE) cannot be used; angles are computed on the fly from `inv_freq`.
     inv_freq: Vec<f32>,
@@ -325,7 +329,7 @@ unsafe fn decode_f16_row_f16c(src: &[u16], out: &mut [f32], n: usize) {
     }
 }
 
-fn attn_row(
+pub fn attn_row(
     qh: &[f32],
     kc: &[u16],
     vc: &[u16],
@@ -768,6 +772,8 @@ impl Model {
             pos: 0,
             max_ctx,
             weight_bytes,
+            stages: [0.0; 8],
+            stage_tokens: 0,
             inv_freq,
             rope_delta: 0,
         };
@@ -859,7 +865,7 @@ impl Model {
             "forward: token id {token} is outside the vocabulary ({} ids)",
             self.cfg.vocab
         );
-        let Model { cfg, layers, embd, out, out_norm, pool, buf, kcache, vcache, rope_sin, rope_cos, xq, inv_freq, rope_delta, .. } = self;
+        let Model { cfg, layers, embd, out, out_norm, pool, buf, kcache, vcache, rope_sin, rope_cos, xq, inv_freq, rope_delta, stages, stage_tokens, .. } = self;
         let n_embd = cfg.n_embd;
         let n_ff = cfg.n_ff;
         let n_head = cfg.n_head;
@@ -871,11 +877,16 @@ impl Model {
         let inv_sqrt_hd = 1.0 / (hd as f32).sqrt();
         assert!(pos < kcache[0].len() / kv_dim, "forward: position {pos} exceeds the kv cache");
 
+        let ts = std::time::Instant::now();
         embd.row_f32_into(token as usize, &mut buf.x);
+        stages[0] += ts.elapsed().as_secs_f64();
 
         for li in 0..layers.len() {
             let layer = &layers[li];
+            let ts = std::time::Instant::now();
             rmsnorm_into(&buf.x, &layer.attn_norm, eps, &mut buf.h);
+            stages[1] += ts.elapsed().as_secs_f64();
+            let ts = std::time::Instant::now();
 
             if int_dots {
                 // one quantization of h feeds all three projections: same values the
@@ -907,6 +918,8 @@ impl Model {
                 }
             }
 
+            stages[2] += ts.elapsed().as_secs_f64();
+            let ts = std::time::Instant::now();
             if cfg.rope_sections.iter().any(|&s| s != 0) {
                 // M-RoPE: text positions are (p, p, p) with p = kv position + delta
                 // (the delta is what an image left behind; zero for text-only prompts).
@@ -918,6 +931,8 @@ impl Model {
                 rope_inplace_tab(&mut buf.k, n_kv, hd, pos, rope_sin, rope_cos);
             }
 
+            stages[3] += ts.elapsed().as_secs_f64();
+            let ts = std::time::Instant::now();
             let kc = &mut kcache[li];
             let vc = &mut vcache[li];
             for j in 0..kv_dim {
@@ -931,6 +946,8 @@ impl Model {
                 attn_row(qh, kc, vc, kvh, hd, kv_dim, pos, inv_sqrt_hd, &mut buf.scores, &mut buf.attn[h * hd..(h + 1) * hd]);
             }
 
+            stages[4] += ts.elapsed().as_secs_f64();
+            let ts = std::time::Instant::now();
             if int_dots {
                 crate::q4::quantize_x_into(&buf.attn, xq);
                 layer.wo.matvec_decode(pool, xq, &buf.attn, &mut buf.o);
@@ -941,6 +958,8 @@ impl Model {
                 buf.x[i] += buf.o[i];
             }
 
+            stages[5] += ts.elapsed().as_secs_f64();
+            let ts = std::time::Instant::now();
             rmsnorm_into(&buf.x, &layer.ffn_norm, eps, &mut buf.h);
             if int_dots {
                 crate::q4::quantize_x_into(&buf.h, xq);
@@ -962,8 +981,13 @@ impl Model {
             for i in 0..n_embd {
                 buf.x[i] += buf.down[i];
             }
+
+            // Inside the loop: outside it this read the `ts` from before the layer stack
+            // and charged every layer's work to "mlp", which then overlapped stages 1-5.
+            stages[6] += ts.elapsed().as_secs_f64();
         }
 
+        let ts = std::time::Instant::now();
         if want_logits {
             rmsnorm_into(&buf.x, out_norm, eps, &mut buf.hn);
             let outm = out.as_ref().unwrap_or(embd);
@@ -974,7 +998,27 @@ impl Model {
                 outm.matvec_ref(pool, &buf.hn, &mut buf.logits);
             }
         }
+        stages[7] += ts.elapsed().as_secs_f64();
+        *stage_tokens += 1;
         &buf.logits
+    }
+
+    /// What the vocabulary projection actually reads: a tied model projects through
+    /// `embd`, so this names the tensor the head stage uses, its kind, and whether it has
+    /// the four-row repack the other matvecs read.
+    pub fn head_tensor_kind(&self) -> String {
+        let t = self.out.as_ref().unwrap_or(&self.embd);
+        format!(
+            "head tensor: {} {}x{} repack={} bytes={}",
+            t.kind(), t.rows(), t.cols(), t.has_repack(), t.nbytes()
+        )
+    }
+
+    /// Per-stage decode milliseconds per token, summed by `forward_opt`.
+    pub fn stage_report(&self) -> Vec<(&'static str, f64)> {
+        const NAMES: [&str; 8] = ["embed", "norm", "qkv matvec", "rope", "kv store + attn row", "o proj", "mlp", "head"];
+        let n = self.stage_tokens.max(1) as f64;
+        NAMES.iter().enumerate().map(|(i, s)| (*s, self.stages[i] / n * 1e3)).collect()
     }
 
     /// Logits for one hidden-state row (rmsnorm + the vocabulary matvec). Decode calls
@@ -1783,6 +1827,16 @@ pub fn run_demo(threads: usize) -> bool {
         let r = m.generate(&bench_prompt, 16, &stop);
         let rate = r.decode_tokens as f64 / r.decode_s.max(1e-9);
         rates.push((th, rate));
+        if th == 1 && std::env::var("RUTRIX_STAGES").map(|v| v != "0").unwrap_or(false) {
+            println!("  {}", m.head_tensor_kind());
+            let rep = m.stage_report();
+            let total: f64 = rep.iter().map(|(_, v)| *v).sum();
+            println!("  per-stage decode ({} tokens, 1 thread):", m.stage_tokens);
+            for (name, ms) in &rep {
+                println!("    {:<22} {:>8.3} ms/token  {:>5.1}%", name, ms, 100.0 * ms / total.max(1e-9));
+            }
+            println!("    {:<22} {:>8.3} ms/token", "sum of stages", total);
+        }
         println!(
             "  {:>7}   {:>5.1}   {:>8.1}   {}",
             th,
@@ -1790,6 +1844,15 @@ pub fn run_demo(threads: usize) -> bool {
             1000.0 / rate.max(1e-9),
             if th > 1 { "cores permitting" } else { "" }
         );
+    }
+    if false {
+        let rep = m.stage_report();
+        let total: f64 = rep.iter().map(|(_, v)| *v).sum();
+        println!("  per-stage decode ({} tokens, 1 thread):", m.stage_tokens);
+        for (name, ms) in &rep {
+            println!("    {:<22} {:>8.3} ms/token  {:>5.1}%", name, ms, 100.0 * ms / total.max(1e-9));
+        }
+        println!("    {:<22} {:>8.3} ms/token", "sum of stages", total);
     }
     let (_, base) = rates[0];
     if base > 0.0 {
