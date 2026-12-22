@@ -568,7 +568,10 @@ fn row_linear(w: &[f32], b: &[f32], x: &[f32], out: &mut [f32], threads: usize) 
     let fan_in = x.len();
     let fan_out = out.len();
     assert_eq!(w.len(), fan_in * fan_out, "linear shape");
-    crate::gemm::sgemm_blocked_avx2(x, w, out, 1, fan_in, fan_out, threads);
+    // One vector, one row of weights: the gemv reads each weight once, and the blocked
+    // gemm would pack the whole matrix to multiply one vector.
+    let _ = threads;
+    crate::gemm::sgemv_avx2(w, x, out, fan_in);
     for j in 0..fan_out {
         out[j] += b[j];
     }
