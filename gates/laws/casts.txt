@@ -103,7 +103,6 @@ crates/rutrix/tests/model.rs::random_qtensor | qs[j] = (blk[j] / scale).round().
 crates/rutrix/tests/train.rs::a_checkpoint_reloads_to_the_same_loss_and_the_same_text | let x: Vec<u32> = (0..ctx).map(|i| (i * 7 % 251) as u32).collect();	cannot: the value is `i * 7 % 251` (plus 1 in `y`) with `i < ctx`, and `ctx` is 4 in this test, so it is below 251 before the cast
 crates/rutrix/tests/train.rs::a_checkpoint_reloads_to_the_same_loss_and_the_same_text | let y: Vec<u32> = (0..ctx).map(|i| ((i * 7 + 1) % 251) as u32).collect();	cannot: the value is `i * 7 % 251` (plus 1 in `y`) with `i < ctx`, and `ctx` is 4 in this test, so it is below 251 before the cast
 crates/xtask/src/clippy_sites.rs::collect | let line_no = span.get("line_start").and_then(Json::as_f64).unwrap_or(0.0) as u64;	legacy: not examined
-crates/xtask/src/corpus.rs::id_of | self.names.iter().position(|n| n == name).map(|at| 256 + at as u32)	limit: a name id: the vocabulary is refused above 256 names by the builder, so 256 + at cannot leave the id space - the cast is usize to the u32 the trainer reads
 crates/xtask/src/gates.rs::warning_stream | format!("{file}:{}:{}", line as u64, col as u64)	legacy: not examined
 crates/xtask/src/laws.rs::functions | depth += lines[j].matches('{').count() as i32 - lines[j].matches('}').count() as i32;	legacy: not examined
 crates/xtask/src/laws.rs::test_spans | depth += l2.matches('{').count() as i32 - l2.matches('}').count() as i32;	legacy: not examined
