@@ -376,8 +376,12 @@ impl Env {
         // atoms: no rule produces one, and nothing reduces them.
         env.opaque_preds.insert("R".to_string());
         env.opaque_preds.insert("P".to_string());
+        env.opaque_preds.insert("LtR".to_string());
+        env.opaque_preds.insert("LeR".to_string());
         env.opaque_fns.insert("neg".to_string(), 1);
         env.opaque_fns.insert("inv".to_string(), 1);
+        env.opaque_fns.insert("addR".to_string(), 2);
+        env.opaque_fns.insert("mulR".to_string(), 2);
         env.fns.insert(
             "add".to_string(),
             FnDef {
@@ -515,6 +519,57 @@ impl Env {
                         body: Term::add(
                             Term::call("sum", vec![Term::var("f"), Term::var("k")]),
                             Term::App(Box::new(Term::var("f")), vec![Term::var("k")]),
+                        ),
+                    },
+                ],
+            },
+        );
+        // `sumR`: `sum`'s clauses with the addition replaced by the opaque `addR`.
+        // The real line's addition is a symbol the kernel has no clause for, so a
+        // sum over it unfolds into `addR` calls and stops there - the empty sum is
+        // still zero, and the successor clause still adds the term at `k`.
+        env.fns.insert(
+            "sumR".to_string(),
+            FnDef {
+                params: vec!["f".into(), "n".into()],
+                rec: 1,
+                clauses: vec![
+                    Clause {
+                        pats: vec![Pat::Bind("f".into()), Pat::Zero],
+                        body: Term::zero(),
+                    },
+                    Clause {
+                        pats: vec![Pat::Bind("f".into()), Pat::Succ("k".into())],
+                        body: Term::call(
+                            "addR",
+                            vec![
+                                Term::call("sumR", vec![Term::var("f"), Term::var("k")]),
+                                Term::App(Box::new(Term::var("f")), vec![Term::var("k")]),
+                            ],
+                        ),
+                    },
+                ],
+            },
+        );
+        // `nmul`: the repeated addition `c + c + ... + c`, `k` times, over `addR`.
+        env.fns.insert(
+            "nmul".to_string(),
+            FnDef {
+                params: vec!["k".into(), "c".into()],
+                rec: 0,
+                clauses: vec![
+                    Clause {
+                        pats: vec![Pat::Zero, Pat::Bind("c".into())],
+                        body: Term::zero(),
+                    },
+                    Clause {
+                        pats: vec![Pat::Succ("k".into()), Pat::Bind("c".into())],
+                        body: Term::call(
+                            "addR",
+                            vec![
+                                Term::call("nmul", vec![Term::var("k"), Term::var("c")]),
+                                Term::var("c"),
+                            ],
                         ),
                     },
                 ],
