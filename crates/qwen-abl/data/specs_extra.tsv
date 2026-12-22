@@ -1,0 +1,3 @@
+base	base	0	0
+neg136	prune	/workspace/exp/mask_neg136.txt	0
+keep117	prune	/workspace/exp/mask_drop219.txt	0

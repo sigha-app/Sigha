@@ -811,6 +811,60 @@ impl QTensor {
         self.matvec_rows(pool, out, &|t, r| t.row_dot(r, x));
     }
 
+    /// The rows named, in that order, as a tensor of their own.
+    ///
+    /// A pruned head is a set of rows of `wq` that nothing reads and a set of
+    /// columns of `wo` that nothing writes. This is how the rows stop being read:
+    /// the tensor that holds them is rebuilt with only the rows kept, so the
+    /// matvec that follows costs what the kept rows cost and not one row more.
+    pub fn select_rows(&self, rows: &[usize]) -> QTensor {
+        match self {
+            QTensor::Q4 { blocks, cols, .. } => {
+                let bpr = cols / Q4_BLOCK;
+                let mut out = Vec::with_capacity(rows.len() * bpr);
+                for &r in rows {
+                    out.extend_from_slice(&blocks[r * bpr..(r + 1) * bpr]);
+                }
+                let rep = if crate::ocr::gemm::avx2_available() && !out.is_empty() {
+                    Some(std::sync::Arc::new(q4::repack4(&out, bpr)))
+                } else {
+                    None
+                };
+                QTensor::Q4 { blocks: out, cols: *cols, rep }
+            }
+            _ => panic!("select_rows: only a Q4 tensor is pruned here"),
+        }
+    }
+
+    /// The blocks named by `keep`, as a tensor of their own.
+    ///
+    /// `keep` is one flag per 32-column block of a row; a head is two of them.
+    /// The result has the same rows and the kept columns, so `wo` narrowed this
+    /// way reads a shorter attention vector and skips the columns it dropped.
+    pub fn select_cols(&self, keep: &[bool]) -> QTensor {
+        match self {
+            QTensor::Q4 { blocks, cols, .. } => {
+                let bpr = cols / Q4_BLOCK;
+                assert_eq!(keep.len(), bpr, "select_cols: one flag per 32-column block");
+                let rows = blocks.len() / bpr;
+                let kept: Vec<usize> = (0..bpr).filter(|&b| keep[b]).collect();
+                let mut out = Vec::with_capacity(rows * kept.len());
+                for r in 0..rows {
+                    for &b in &kept {
+                        out.push(blocks[r * bpr + b]);
+                    }
+                }
+                let rep = if crate::ocr::gemm::avx2_available() && !out.is_empty() {
+                    Some(std::sync::Arc::new(q4::repack4(&out, kept.len())))
+                } else {
+                    None
+                };
+                QTensor::Q4 { blocks: out, cols: kept.len() * Q4_BLOCK, rep }
+            }
+            _ => panic!("select_cols: only a Q4 tensor is pruned here"),
+        }
+    }
+
     pub fn row_dot_xq8(&self, row: usize, xq: &q4::XQ8) -> f32 {
         match self {
             QTensor::Q4 { blocks, cols, .. } => {

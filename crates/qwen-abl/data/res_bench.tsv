@@ -1,0 +1,4 @@
+# spec	heads	prefill_tok_s	decode_tok_s	prefill_tokens	decode_tokens
+base	336	129.8	35.8	125	32
+neg136	200	137.7	36.6	125	32
+keep117	117	140.4	36.5	125	32

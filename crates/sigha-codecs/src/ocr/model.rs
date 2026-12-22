@@ -38,6 +38,11 @@ pub struct Layer {
 
 struct Buf {
     x: Vec<f32>,
+    /// The kept heads' queries, packed: a pruned `wq` writes here and the
+    /// scatter puts them back at their own offsets in `q`.
+    qk: Vec<f32>,
+    /// The kept heads' attention output, packed: a pruned `wo` reads this.
+    atk: Vec<f32>,
     h: Vec<f32>,
     q: Vec<f32>,
     k: Vec<f32>,
@@ -78,6 +83,41 @@ pub struct Model {
     pub rope_delta: i64,
     
     head_sub: Option<HeadSub>,
+
+    /// Which parts of the network this run switches off. Empty means every part
+    /// is on, which is what every other caller gets: `load` fills it with the
+    /// model's own shape and nothing sets a true until a caller asks.
+    pub ablate: Ablate,
+
+    /// The heads each layer still computes, when the model has been pruned.
+    /// `None` is the whole network.
+    pub pruned: Option<Vec<Vec<usize>>>,
+
+    /// How many feed-forward blocks each layer kept, when the width has been
+    /// pruned. `None` is the whole width. The tensors are already narrowed, so
+    /// this only says how much of the scratch buffers the matvecs fill.
+    pub mlp_keep: Option<Vec<usize>>,
+
+    /// Run the prefill one token at a time. A pruned model has to: the batched
+    /// path multiplies whole weight matrices, and a pruned matrix is not the
+    /// shape that path expects. Set together with `pruned`, so the two runs a
+    /// comparison is made of take the same path.
+    pub force_seq: bool,
+}
+
+/// The parts of the network a run switches off, one flag per part.
+///
+/// A zeroed head writes zeros where its output would be, a zeroed MLP writes
+/// zeros where the down-projection's result would be, and a skipped layer is
+/// not run at all - the residual stream passes through unchanged. Nothing here
+/// changes a weight: the flags are read on every step, so one loaded model can
+/// be measured with any set of them and put back with `ablate_clear`.
+#[derive(Clone, Debug, Default)]
+pub struct Ablate {
+    pub skip_layer: Vec<bool>,
+    pub zero_attn: Vec<bool>,
+    pub zero_mlp: Vec<bool>,
+    pub zero_head: Vec<Vec<bool>>,
 }
 
 struct HeadSub {
@@ -666,6 +706,8 @@ impl Model {
         };
         let buf = Buf {
             x: vec![0.0; n_embd],
+            qk: vec![0.0; q_rows],
+            atk: vec![0.0; q_rows],
             h: vec![0.0; n_embd],
             q: vec![0.0; q_rows],
             k: vec![0.0; kv_rows],
@@ -701,6 +743,15 @@ impl Model {
             inv_freq,
             rope_delta: 0,
             head_sub: None,
+            ablate: Ablate {
+                skip_layer: vec![false; n_layer],
+                zero_attn: vec![false; n_layer],
+                zero_mlp: vec![false; n_layer],
+                zero_head: vec![vec![false; n_head]; n_layer],
+            },
+            pruned: None,
+            mlp_keep: None,
+            force_seq: false,
         };
         m.print_load_summary(path, load_s);
         Ok(m)
@@ -740,6 +791,130 @@ impl Model {
         (self.kcache.iter().map(|v| v.len()).sum::<usize>()
             + self.vcache.iter().map(|v| v.len()).sum::<usize>())
             * 4
+    }
+
+    /// Rebuild every layer's `wq` and `wo` with only the heads in `keep`.
+    ///
+    /// `keep[l][h]` false means head `h` of layer `l` is gone: its 64 rows of
+    /// `wq` are not in the new tensor and its 64 columns of `wo` are not either,
+    /// so neither matrix carries them any more. `kv` is untouched: the KV heads
+    /// are shared by groups of query heads, and a group keeps its KV head unless
+    /// every head in it is gone - this pruning does not try that case, and a
+    /// layer with no kept head in a group keeps the KV rows it no longer uses.
+    pub fn prune_heads(&mut self, keep: &[Vec<bool>]) {
+        assert_eq!(keep.len(), self.layers.len(), "prune_heads: one row per layer");
+        let hd = self.cfg.head_dim;
+        let n_head = self.cfg.n_head;
+        let n_embd = self.cfg.n_embd;
+        let mut kept_idx: Vec<Vec<usize>> = Vec::with_capacity(self.layers.len());
+        for (li, layer) in self.layers.iter_mut().enumerate() {
+            assert_eq!(keep[li].len(), n_head, "prune_heads: one flag per head");
+            let kept: Vec<usize> = (0..n_head).filter(|&h| keep[li][h]).collect();
+            assert!(!kept.is_empty(), "prune_heads: layer {li} keeps no head");
+            let rows: Vec<usize> = kept.iter().flat_map(|&h| h * hd..(h + 1) * hd).collect();
+            layer.wq = layer.wq.select_rows(&rows);
+            let mut colkept = vec![false; n_embd / 32];
+            for &h in &kept {
+                for b in (h * hd) / 32..((h + 1) * hd) / 32 {
+                    colkept[b] = true;
+                }
+            }
+            layer.wo = layer.wo.select_cols(&colkept);
+            kept_idx.push(kept);
+        }
+        self.pruned = Some(kept_idx);
+        self.force_seq = true;
+    }
+
+    /// Drop `rate` of the feed-forward width, as whole 32-neuron blocks.
+    ///
+    /// A Q4 row is quantized in blocks of 32 columns, so a column is not a thing
+    /// that can be dropped on its own: the block is. `by_norm` ranks the blocks
+    /// by the weight they carry - the norm of their gate rows times the norm of
+    /// their down-projection columns - and drops the lightest; otherwise the
+    /// blocks are dropped by a seeded draw, which is the control: if a random
+    /// 40% costs what the lightest 40% costs, the ranking is not what is being
+    /// measured. Either way the choice is made once for the whole block of 32
+    /// and the surviving tensors are rebuilt, so the matvecs that follow cost
+    /// what the surviving width costs.
+    pub fn prune_mlp_frac(&mut self, rate: f64, by_norm: bool, seed: u64) {
+        let n_ff = self.cfg.n_ff;
+        let n_embd = self.cfg.n_embd;
+        assert_eq!(n_ff % 32, 0, "prune_mlp_frac: feed-forward width must be whole 32-blocks");
+        let blocks = n_ff / 32;
+        let keep_blocks = (((blocks as f64) * (1.0 - rate)).round() as usize).clamp(1, blocks);
+        let mut state = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        let mut counts = Vec::with_capacity(self.layers.len());
+        for layer in self.layers.iter_mut() {
+            let mut score: Vec<(f64, usize)> = Vec::with_capacity(blocks);
+            if by_norm {
+                let mut col = vec![0.0f64; n_ff];
+                let mut row = vec![0.0f32; n_ff];
+                for i in 0..n_embd {
+                    layer.wd.row_f32_into(i, &mut row);
+                    for j in 0..n_ff {
+                        col[j] += (row[j] as f64) * (row[j] as f64);
+                    }
+                }
+                let mut g = vec![0.0f32; n_embd];
+                let mut gnorm = vec![0.0f64; n_ff];
+                for j in 0..n_ff {
+                    layer.wg.row_f32_into(j, &mut g);
+                    gnorm[j] = g.iter().map(|v| (*v as f64) * (*v as f64)).sum::<f64>().sqrt();
+                }
+                for b in 0..blocks {
+                    let mut t = 0.0f64;
+                    for j in b * 32..(b + 1) * 32 {
+                        t += gnorm[j] * col[j].sqrt();
+                    }
+                    score.push((t, b));
+                }
+            } else {
+                for b in 0..blocks {
+                    state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+                    score.push(((state >> 11) as f64, b));
+                }
+            }
+            score.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap());
+            let mut kept: Vec<usize> = score[..keep_blocks].iter().map(|x| x.1).collect();
+            kept.sort_unstable();
+            let rows: Vec<usize> = kept.iter().flat_map(|&b| b * 32..(b + 1) * 32).collect();
+            layer.wg = layer.wg.select_rows(&rows);
+            layer.wu = layer.wu.select_rows(&rows);
+            let mut colkept = vec![false; blocks];
+            for &b in &kept {
+                colkept[b] = true;
+            }
+            layer.wd = layer.wd.select_cols(&colkept);
+            counts.push(kept.len() * 32);
+        }
+        self.mlp_keep = Some(counts);
+        self.force_seq = true;
+    }
+
+    pub fn ablate_clear(&mut self) {
+        self.ablate.skip_layer.fill(false);
+        self.ablate.zero_attn.fill(false);
+        self.ablate.zero_mlp.fill(false);
+        for row in self.ablate.zero_head.iter_mut() {
+            row.fill(false);
+        }
+    }
+
+    pub fn ablate_layer(&mut self, l: usize) {
+        self.ablate.skip_layer[l] = true;
+    }
+
+    pub fn ablate_attn(&mut self, l: usize) {
+        self.ablate.zero_attn[l] = true;
+    }
+
+    pub fn ablate_mlp(&mut self, l: usize) {
+        self.ablate.zero_mlp[l] = true;
+    }
+
+    pub fn ablate_head(&mut self, l: usize, h: usize) {
+        self.ablate.zero_head[l][h] = true;
     }
 
     pub fn set_threads(&mut self, n: usize) {
@@ -822,7 +997,7 @@ impl Model {
             "forward: token id {token} is outside the vocabulary ({} ids)",
             self.cfg.vocab
         );
-        let Model { cfg, layers, embd, out, out_norm, pool, buf, kcache, vcache, rope_sin, rope_cos, xq, inv_freq, rope_delta, head_sub, .. } = self;
+        let Model { cfg, layers, embd, out, out_norm, pool, buf, kcache, vcache, rope_sin, rope_cos, xq, inv_freq, rope_delta, head_sub, ablate, pruned, mlp_keep, .. } = self;
         let n_embd = cfg.n_embd;
         let n_ff = cfg.n_ff;
         let n_head = cfg.n_head;
@@ -841,17 +1016,30 @@ impl Model {
 
         for li in 0..layers.len() {
             let layer = &layers[li];
+            if ablate.skip_layer[li] {
+                continue;
+            }
             rmsnorm_into(&buf.x, &layer.attn_norm, eps, &mut buf.h);
             prof_add(1, tm.elapsed());
             tm = std::time::Instant::now();
 
+            let kept_here = pruned.as_ref().map(|p| &p[li]);
             if int_dots {
                 
                 crate::ocr::q4::quantize_x_into(&buf.h, xq);
                 prof_add(2, tm.elapsed());
                 tm = std::time::Instant::now();
                 
-                layer.wq.matvec_decode(pool, xq, &buf.h, &mut buf.q);
+                match kept_here {
+                    Some(kept) => {
+                        let kh = kept.len();
+                        layer.wq.matvec_decode(pool, xq, &buf.h, &mut buf.qk[..kh * hd]);
+                        for (j, &h) in kept.iter().enumerate() {
+                            buf.q[h * hd..(h + 1) * hd].copy_from_slice(&buf.qk[j * hd..(j + 1) * hd]);
+                        }
+                    }
+                    None => layer.wq.matvec_decode(pool, xq, &buf.h, &mut buf.q),
+                }
                 layer.wk.matvec_decode(pool, xq, &buf.h, &mut buf.k);
                 layer.wv.matvec_decode(pool, xq, &buf.h, &mut buf.v);
             } else {
@@ -894,17 +1082,49 @@ impl Model {
             prof_add(4, tm.elapsed());
             tm = std::time::Instant::now();
 
-            for h in 0..n_head {
-                let kvh = h / gqa;
-                let qh = &buf.q[h * hd..(h + 1) * hd];
-                attn_row(qh, kc, vc, kvh, hd, kv_dim, pos, inv_sqrt_hd, &mut buf.scores, &mut buf.attn[h * hd..(h + 1) * hd]);
+            match kept_here {
+                Some(kept) => {
+                    for &h in kept {
+                        let kvh = h / gqa;
+                        let qh = &buf.q[h * hd..(h + 1) * hd];
+                        attn_row(qh, kc, vc, kvh, hd, kv_dim, pos, inv_sqrt_hd, &mut buf.scores, &mut buf.attn[h * hd..(h + 1) * hd]);
+                    }
+                }
+                None => {
+                    for h in 0..n_head {
+                        let kvh = h / gqa;
+                        let qh = &buf.q[h * hd..(h + 1) * hd];
+                        attn_row(qh, kc, vc, kvh, hd, kv_dim, pos, inv_sqrt_hd, &mut buf.scores, &mut buf.attn[h * hd..(h + 1) * hd]);
+                    }
+                }
+            }
+            if ablate.zero_attn[li] {
+                buf.attn.fill(0.0);
+            } else {
+                for h in 0..n_head {
+                    if ablate.zero_head[li][h] {
+                        buf.attn[h * hd..(h + 1) * hd].fill(0.0);
+                    }
+                }
             }
             prof_add(5, tm.elapsed());
             tm = std::time::Instant::now();
 
             if int_dots {
-                crate::ocr::q4::quantize_x_into(&buf.attn, xq);
-                layer.wo.matvec_decode(pool, xq, &buf.attn, &mut buf.o);
+                match kept_here {
+                    Some(kept) => {
+                        let kh = kept.len();
+                        for (j, &h) in kept.iter().enumerate() {
+                            buf.atk[j * hd..(j + 1) * hd].copy_from_slice(&buf.attn[h * hd..(h + 1) * hd]);
+                        }
+                        crate::ocr::q4::quantize_x_into(&buf.atk[..kh * hd], xq);
+                        layer.wo.matvec_decode(pool, xq, &buf.atk[..kh * hd], &mut buf.o);
+                    }
+                    None => {
+                        crate::ocr::q4::quantize_x_into(&buf.attn, xq);
+                        layer.wo.matvec_decode(pool, xq, &buf.attn, &mut buf.o);
+                    }
+                }
             } else {
                 layer.wo.matvec_ref(pool, &buf.attn, &mut buf.o);
             }
@@ -914,29 +1134,33 @@ impl Model {
             prof_add(6, tm.elapsed());
             tm = std::time::Instant::now();
 
+            let kf = mlp_keep.as_ref().map(|k| k[li]).unwrap_or(n_ff);
             rmsnorm_into(&buf.x, &layer.ffn_norm, eps, &mut buf.h);
             prof_add(1, tm.elapsed());
             tm = std::time::Instant::now();
             if int_dots {
                 crate::ocr::q4::quantize_x_into(&buf.h, xq);
-                layer.wg.matvec_decode(pool, xq, &buf.h, &mut buf.gate);
-                layer.wu.matvec_decode(pool, xq, &buf.h, &mut buf.up);
+                layer.wg.matvec_decode(pool, xq, &buf.h, &mut buf.gate[..kf]);
+                layer.wu.matvec_decode(pool, xq, &buf.h, &mut buf.up[..kf]);
             } else {
-                layer.wg.matvec_ref(pool, &buf.h, &mut buf.gate);
-                layer.wu.matvec_ref(pool, &buf.h, &mut buf.up);
+                layer.wg.matvec_ref(pool, &buf.h, &mut buf.gate[..kf]);
+                layer.wu.matvec_ref(pool, &buf.h, &mut buf.up[..kf]);
             }
             prof_add(7, tm.elapsed());
             tm = std::time::Instant::now();
-            for i in 0..n_ff {
+            for i in 0..kf {
                 buf.gate[i] = silu(buf.gate[i]) * buf.up[i];
             }
             prof_add(8, tm.elapsed());
             tm = std::time::Instant::now();
             if int_dots {
-                crate::ocr::q4::quantize_x_into(&buf.gate, xq);
-                layer.wd.matvec_decode(pool, xq, &buf.gate, &mut buf.down);
+                crate::ocr::q4::quantize_x_into(&buf.gate[..kf], xq);
+                layer.wd.matvec_decode(pool, xq, &buf.gate[..kf], &mut buf.down);
             } else {
-                layer.wd.matvec_ref(pool, &buf.gate, &mut buf.down);
+                layer.wd.matvec_ref(pool, &buf.gate[..kf], &mut buf.down);
+            }
+            if ablate.zero_mlp[li] {
+                buf.down.fill(0.0);
             }
             for i in 0..n_embd {
                 buf.x[i] += buf.down[i];
@@ -1058,7 +1282,7 @@ impl Model {
     }
 
     fn prefill_opt(&mut self, ids: &[u32], int_dots: bool) -> PrefillOut {
-        if ids.len() < Self::PREFILL_BATCH_MIN {
+        if self.force_seq || ids.len() < Self::PREFILL_BATCH_MIN {
             return self.prefill_sequential_opt(ids, int_dots);
         }
         
@@ -1128,7 +1352,7 @@ impl Model {
         let t0 = Instant::now();
         let m = ids.len();
         assert!(m > 0, "prefill: empty prompt");
-        let Model { cfg, layers, embd, pool, buf: _, kcache, vcache, rope_sin, rope_cos, pos, max_ctx, inv_freq, .. } = self;
+        let Model { cfg, layers, embd, pool, buf: _, kcache, vcache, rope_sin, rope_cos, pos, max_ctx, inv_freq, ablate, .. } = self;
         let pos0 = *pos;
         assert!(
             pos0 + m <= *max_ctx,
@@ -1172,6 +1396,9 @@ impl Model {
 
         for li in 0..layers.len() {
             let layer = &layers[li];
+            if ablate.skip_layer[li] {
+                continue;
+            }
             {
                 let (xp, hp) = (x.as_ptr() as usize, h.as_mut_ptr() as usize);
                 par_for(pool, m, &|r0, r1| {
@@ -1252,6 +1479,18 @@ impl Model {
                     }
                 });
             }
+            if ablate.zero_attn[li] {
+                attn.fill(0.0);
+            } else {
+                for hh in 0..n_head {
+                    if ablate.zero_head[li][hh] {
+                        for i in 0..m {
+                            let s = i * q_rows + hh * hd;
+                            attn[s..s + hd].fill(0.0);
+                        }
+                    }
+                }
+            }
             matmul_dispatch(&layer.wo, &attn, m, &mut o, int_dots, igemm, pool);
             {
                 let (xp, op) = (x.as_mut_ptr() as usize, o.as_ptr() as usize);
@@ -1295,6 +1534,9 @@ impl Model {
                 });
             }
             matmul_dispatch(&layer.wd, &gate, m, &mut o, int_dots, igemm, pool);
+            if ablate.zero_mlp[li] {
+                o.fill(0.0);
+            }
             {
                 let (xp, op) = (x.as_mut_ptr() as usize, o.as_ptr() as usize);
                 par_for(pool, x.len(), &|a, b| {
