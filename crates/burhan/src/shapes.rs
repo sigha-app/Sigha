@@ -54,6 +54,22 @@ pub enum Kind {
     Theorem,
 }
 
+/// How many theorems a rule spends.
+///
+/// Most rules spend a fixed number whatever they are applied to. The eliminators do not:
+/// a split on a declared type takes one case per constructor, so the count is the
+/// declaration's and not the table's - `elim_var` on a type with two constructors spends
+/// two, and on a type with four it spends four. Writing `u8` for that would have to name
+/// a number the rule does not have, which is the shape of a bound that stops describing
+/// what it bounds.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Premises {
+    /// The rule spends this many theorems, whatever it is given.
+    Fixed(u8),
+    /// One per constructor of the declared type the rule is given.
+    PerConstructor,
+}
+
 /// One rule: the premises it spends, in the order its function takes them, and what it
 /// produces.
 #[derive(Clone, Copy, Debug)]
@@ -62,11 +78,25 @@ pub struct RuleShape {
     pub name: &'static str,
     /// How many theorems the rule spends. The other arguments - a term, a binder name, a
     /// side, a fresh variable - are not premises and are listed in `extras`.
-    pub premises: u8,
+    pub premises: Premises,
     pub conclusion: Pat,
     /// The non-theorem arguments, in the order the function takes them, named the way the
     /// step writes them.
     pub extras: &'static [&'static str],
+}
+
+impl RuleShape {
+    /// How many premises this rule spends at a declaration with `ctors` constructors.
+    ///
+    /// The number is read here and nowhere else, so a row that is counted at its
+    /// declaration cannot be read as a fixed number by accident: `Fixed` answers what it
+    /// says whatever the declaration is, and `PerConstructor` answers the declaration.
+    pub fn premises_at(&self, ctors: usize) -> usize {
+        match self.premises {
+            Premises::Fixed(n) => n as usize,
+            Premises::PerConstructor => ctors,
+        }
+    }
 }
 
 const fn streq(a: &str, b: &str) -> bool {
@@ -122,6 +152,7 @@ pub const ALL_NAMES: [&str; 33] = [
 ];
 
 use Pat::*;
+use Premises::*;
 
 /// `shape!`: one row of the table, saying what it is.
 ///
@@ -138,7 +169,7 @@ macro_rules! shape {
         $crate::shapes::RuleShape {
             kind: $crate::shapes::Kind::KernelRule,
             name: $name,
-            premises: $premises,
+            premises: $crate::shapes::Premises::Fixed($premises),
             conclusion: $conclusion,
             extras: $extras,
         }
@@ -147,7 +178,7 @@ macro_rules! shape {
         $crate::shapes::RuleShape {
             kind: $crate::shapes::Kind::Theorem,
             name: $name,
-            premises: $premises,
+            premises: $crate::shapes::Premises::Fixed($premises),
             conclusion: $conclusion,
             extras: $extras,
         }
@@ -168,61 +199,61 @@ macro_rules! theorem {
 
 pub const RULES: [RuleShape; 33] = [
     // `assume p`: the proposition itself, and the frame records it as a hypothesis.
-    RuleShape { kind: Kind::KernelRule, name: "assume", premises: 0, conclusion: Prop("A"), extras: &["the proposition"] },
+    RuleShape { kind: Kind::KernelRule, name: "assume", premises: Fixed(0), conclusion: Prop("A"), extras: &["the proposition"] },
     // `refl a`: `a = a`.
-    RuleShape { kind: Kind::KernelRule, name: "refl", premises: 0, conclusion: Eq("x", "x"), extras: &["the term"] },
-    RuleShape { kind: Kind::KernelRule, name: "sym", premises: 1, conclusion: Eq("y", "x"), extras: &[] },
-    RuleShape { kind: Kind::KernelRule, name: "trans", premises: 2, conclusion: Eq("x", "z"), extras: &[] },
+    RuleShape { kind: Kind::KernelRule, name: "refl", premises: Fixed(0), conclusion: Eq("x", "x"), extras: &["the term"] },
+    RuleShape { kind: Kind::KernelRule, name: "sym", premises: Fixed(1), conclusion: Eq("y", "x"), extras: &[] },
+    RuleShape { kind: Kind::KernelRule, name: "trans", premises: Fixed(2), conclusion: Eq("x", "z"), extras: &[] },
     // `add_congr` from `a = b` and `c = d` gives `a + c = b + d`.
-    RuleShape { kind: Kind::KernelRule, name: "add_congr", premises: 2, conclusion: Eq("x", "y"), extras: &[] },
+    RuleShape { kind: Kind::KernelRule, name: "add_congr", premises: Fixed(2), conclusion: Eq("x", "y"), extras: &[] },
     // `subst_eq` rewrites one side of an equation with another equation.
-    RuleShape { kind: Kind::KernelRule, name: "subst_eq", premises: 2, conclusion: Prop("A"), extras: &["the side", "the direction"] },
-    RuleShape { kind: Kind::KernelRule, name: "all_elim", premises: 1, conclusion: Prop("A"), extras: &["the instance"] },
-    RuleShape { kind: Kind::KernelRule, name: "all_intro", premises: 1, conclusion: All("x", "A"), extras: &["the binder name"] },
-    RuleShape { kind: Kind::KernelRule, name: "imp_intro", premises: 1, conclusion: Imp("A", "B"), extras: &["the premise discharged"] },
-    RuleShape { kind: Kind::KernelRule, name: "imp_elim", premises: 2, conclusion: Prop("B"), extras: &[] },
-    RuleShape { kind: Kind::KernelRule, name: "or_intro_left", premises: 1, conclusion: Or("A", "B"), extras: &["the other side"] },
-    RuleShape { kind: Kind::KernelRule, name: "or_intro_right", premises: 1, conclusion: Or("A", "B"), extras: &["the other side"] },
-    RuleShape { kind: Kind::KernelRule, name: "or_elim", premises: 3, conclusion: Prop("C"), extras: &[] },
-    RuleShape { kind: Kind::KernelRule, name: "and_intro", premises: 2, conclusion: And("A", "B"), extras: &[] },
-    RuleShape { kind: Kind::KernelRule, name: "and_elim_left", premises: 1, conclusion: Prop("A"), extras: &[] },
-    RuleShape { kind: Kind::KernelRule, name: "and_elim_right", premises: 1, conclusion: Prop("B"), extras: &[] },
-    RuleShape { kind: Kind::KernelRule, name: "false_elim", premises: 1, conclusion: Prop("A"), extras: &["the proposition concluded"] },
-    RuleShape { kind: Kind::KernelRule, name: "exists_intro", premises: 1, conclusion: Exists("x", "A"), extras: &["the body", "the binder name", "the witness"] },
-    RuleShape { kind: Kind::KernelRule, name: "exists_elim", premises: 2, conclusion: Prop("C"), extras: &["the fresh variable"] },
-    RuleShape { kind: Kind::KernelRule, name: "induction_on", premises: 2, conclusion: Prop("A"), extras: &["the variable", "the property"] },
-    RuleShape { kind: Kind::KernelRule, name: "nat_strong_ind", premises: 1, conclusion: Prop("A"), extras: &["the variable", "the property"] },
-    RuleShape { kind: Kind::KernelRule, name: "nat_no_confusion", premises: 1, conclusion: False, extras: &[] },
+    RuleShape { kind: Kind::KernelRule, name: "subst_eq", premises: Fixed(2), conclusion: Prop("A"), extras: &["the side", "the direction"] },
+    RuleShape { kind: Kind::KernelRule, name: "all_elim", premises: Fixed(1), conclusion: Prop("A"), extras: &["the instance"] },
+    RuleShape { kind: Kind::KernelRule, name: "all_intro", premises: Fixed(1), conclusion: All("x", "A"), extras: &["the binder name"] },
+    RuleShape { kind: Kind::KernelRule, name: "imp_intro", premises: Fixed(1), conclusion: Imp("A", "B"), extras: &["the premise discharged"] },
+    RuleShape { kind: Kind::KernelRule, name: "imp_elim", premises: Fixed(2), conclusion: Prop("B"), extras: &[] },
+    RuleShape { kind: Kind::KernelRule, name: "or_intro_left", premises: Fixed(1), conclusion: Or("A", "B"), extras: &["the other side"] },
+    RuleShape { kind: Kind::KernelRule, name: "or_intro_right", premises: Fixed(1), conclusion: Or("A", "B"), extras: &["the other side"] },
+    RuleShape { kind: Kind::KernelRule, name: "or_elim", premises: Fixed(3), conclusion: Prop("C"), extras: &[] },
+    RuleShape { kind: Kind::KernelRule, name: "and_intro", premises: Fixed(2), conclusion: And("A", "B"), extras: &[] },
+    RuleShape { kind: Kind::KernelRule, name: "and_elim_left", premises: Fixed(1), conclusion: Prop("A"), extras: &[] },
+    RuleShape { kind: Kind::KernelRule, name: "and_elim_right", premises: Fixed(1), conclusion: Prop("B"), extras: &[] },
+    RuleShape { kind: Kind::KernelRule, name: "false_elim", premises: Fixed(1), conclusion: Prop("A"), extras: &["the proposition concluded"] },
+    RuleShape { kind: Kind::KernelRule, name: "exists_intro", premises: Fixed(1), conclusion: Exists("x", "A"), extras: &["the body", "the binder name", "the witness"] },
+    RuleShape { kind: Kind::KernelRule, name: "exists_elim", premises: Fixed(2), conclusion: Prop("C"), extras: &["the fresh variable"] },
+    RuleShape { kind: Kind::KernelRule, name: "induction_on", premises: Fixed(2), conclusion: Prop("A"), extras: &["the variable", "the property"] },
+    RuleShape { kind: Kind::KernelRule, name: "nat_strong_ind", premises: Fixed(1), conclusion: Prop("A"), extras: &["the variable", "the property"] },
+    RuleShape { kind: Kind::KernelRule, name: "nat_no_confusion", premises: Fixed(1), conclusion: False, extras: &[] },
     // `nat_lt_dec` spends nothing and decides a comparison.
-    RuleShape { kind: Kind::KernelRule, name: "nat_lt_dec", premises: 0, conclusion: Or("A", "B"), extras: &["the two terms"] },
+    RuleShape { kind: Kind::KernelRule, name: "nat_lt_dec", premises: Fixed(0), conclusion: Or("A", "B"), extras: &["the two terms"] },
     // `le_intro a b k` spends one premise - `a + k = b` - and answers the order
     // `a <= b`. The order is a definition and its expansion is an existential, so the
     // row says the shape the theorem carries and not the name the writer used.
-    RuleShape { kind: Kind::KernelRule, name: "le_intro", premises: 1, conclusion: Exists("x", "A"), extras: &["the two sides", "the witness"] },
-    RuleShape { kind: Kind::KernelRule, name: "le_elim", premises: 2, conclusion: Prop("C"), extras: &["the fresh variable"] },
+    RuleShape { kind: Kind::KernelRule, name: "le_intro", premises: Fixed(1), conclusion: Exists("x", "A"), extras: &["the two sides", "the witness"] },
+    RuleShape { kind: Kind::KernelRule, name: "le_elim", premises: Fixed(2), conclusion: Prop("C"), extras: &["the fresh variable"] },
     // The layer's three. They are counted from here on: a rule the checker accepts
     // without proving it is a rule, whether or not an environment switches it on.
-    RuleShape { kind: Kind::KernelRule, name: "quot_sound", premises: 1, conclusion: Eq("x", "y"), extras: &["the relation", "the proposition"] },
-    RuleShape { kind: Kind::KernelRule, name: "quot_lift", premises: 1, conclusion: All("x", "A"), extras: &["the relation", "the proposition"] },
-    RuleShape { kind: Kind::KernelRule, name: "quot_lift_compute", premises: 0, conclusion: Eq("x", "y"), extras: &["the proposition"] },
+    RuleShape { kind: Kind::KernelRule, name: "quot_sound", premises: Fixed(1), conclusion: Eq("x", "y"), extras: &["the relation", "the proposition"] },
+    RuleShape { kind: Kind::KernelRule, name: "quot_lift", premises: Fixed(1), conclusion: All("x", "A"), extras: &["the relation", "the proposition"] },
+    RuleShape { kind: Kind::KernelRule, name: "quot_lift_compute", premises: Fixed(0), conclusion: Eq("x", "y"), extras: &["the proposition"] },
     // `witness_intro` spends nothing and answers the existential a covering goal
     // states: it computes the witness from the frame and `identity` checks it. A
     // search reading this row learns that the goal can be closed where it stands.
-    RuleShape { kind: Kind::KernelRule, name: "witness_intro", premises: 0, conclusion: Exists("t", "A"), extras: &["the goal"] },
-    RuleShape { kind: Kind::KernelRule, name: "succ_congr", premises: 1, conclusion: Eq("x", "y"), extras: &[] },
+    RuleShape { kind: Kind::KernelRule, name: "witness_intro", premises: Fixed(0), conclusion: Exists("t", "A"), extras: &["the goal"] },
+    RuleShape { kind: Kind::KernelRule, name: "succ_congr", premises: Fixed(1), conclusion: Eq("x", "y"), extras: &[] },
     // `divmod a k` spends nothing and answers a conjunction: `a = q*k + r` and
     // `r + 1 + w = k`, both sides numerals the rule computed. The row says the shape
     // is a conjunction and not which conjuncts: a search that wants the equations
     // reads them off the conclusion the kernel returns.
-    RuleShape { kind: Kind::KernelRule, name: "divmod", premises: 0, conclusion: And("A", "B"), extras: &["the two terms"] },
+    RuleShape { kind: Kind::KernelRule, name: "divmod", premises: Fixed(0), conclusion: And("A", "B"), extras: &["the two terms"] },
     // `neg a` spends nothing and answers `-(-a) = a`: an equation between two terms
     // the rule was given one of, so a search reading this row learns the shape and
     // not the term.
-    RuleShape { kind: Kind::KernelRule, name: "neg", premises: 0, conclusion: Eq("x", "x"), extras: &["the term"] },
+    RuleShape { kind: Kind::KernelRule, name: "neg", premises: Fixed(0), conclusion: Eq("x", "x"), extras: &["the term"] },
     // `eval t` spends nothing and answers `t = <numeral>`: an equation whose left side
     // is the term it was given. A search may try it on any equation whose right side
     // is a numeral and the kernel refuses the rest.
-    RuleShape { kind: Kind::KernelRule, name: "eval", premises: 0, conclusion: Eq("x", "y"), extras: &["the term"] },
+    RuleShape { kind: Kind::KernelRule, name: "eval", premises: Fixed(0), conclusion: Eq("x", "y"), extras: &["the term"] },
 ];
 
 // THE CHECKS, ONE ROW AT A TIME, so the message names the row. A single assertion over
@@ -416,4 +447,31 @@ fn every_theorem_row_closes_at_the_numbers_its_entry_claims() {
         assert_eq!(thm.steps(), steps, "the row `{}` claims {steps} steps", row.name);
         assert_eq!(thm.aux_vars(), aux, "the row `{}` claims {aux} aux vars", row.name);
     }
+}
+
+/// A fixed row answers its own number and a `PerConstructor` row answers the
+/// declaration's, including zero: a type with no constructor is a type whose principle
+/// spends nothing, which is a statement about the type and not about the rule.
+#[test]
+fn a_premise_count_is_read_at_the_declaration() {
+    let fixed = RuleShape {
+        kind: Kind::KernelRule,
+        name: "trans",
+        premises: Fixed(2),
+        conclusion: Eq("x", "z"),
+        extras: &[],
+    };
+    assert_eq!(fixed.premises_at(0), 2, "a fixed count does not move with the declaration");
+    assert_eq!(fixed.premises_at(9), 2);
+
+    let split = RuleShape {
+        kind: Kind::KernelRule,
+        name: "elim_var",
+        premises: PerConstructor,
+        conclusion: Prop("A"),
+        extras: &["the type", "the binder", "the motive", "the cases"],
+    };
+    assert_eq!(split.premises_at(2), 2, "two constructors, two cases");
+    assert_eq!(split.premises_at(4), 4);
+    assert_eq!(split.premises_at(0), 0, "a type with no constructor spends nothing");
 }

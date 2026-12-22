@@ -2383,6 +2383,9 @@ pub fn all_elim(env: &Env, t: &Thm, s: &Term) -> Result<Thm, Error> {
             let concl = subst_var_alpha(p, x, s)?;
             conclude(env, "all_elim", &[t], &[], concl)
         }
+        Prop::AllTy(x, ty, _) => Err(Error::Refused(format!(
+            "all_elim: `forall {x} : {ty}.` is not applied at a term - a typed universal is eliminated by `elim_var` at the binder, and this kernel has no way to check that a term is of `{ty}`"
+        ))),
         _ => Err(Error::Shape("all_elim: not a universal")),
     }
 }
@@ -3324,6 +3327,106 @@ pub fn induction_on(env: &Env, name: &str, p: &Prop, base: &Thm, step: &Thm) -> 
         &[],
         Prop::All(name.to_string(), Box::new(p)),
     )?;
+    out.aux += 1;
+    Ok(out)
+}
+
+/// A case of [`elim_var`]: one constructor of the type being eliminated, and a closed
+/// theorem that its induction step holds.
+pub struct VarCase<'a> {
+    /// The constructor of the type being eliminated.
+    pub ctor: String,
+    /// One name per argument of that constructor, in the declaration's order.
+    pub binders: Vec<String>,
+    /// A closed theorem: `P(r1) -> ... -> P(rn) -> P(ctor(binders))`, one arrow per
+    /// recursive argument, outermost first, in the declaration's order.
+    pub thm: &'a Thm,
+}
+
+/// `elim_var`: the induction principle of a declared type, at the binder that names a
+/// value of it.
+///
+/// `elim_closed` splits a value the caller can see. This one concludes
+/// `forall xs : T. P(xs)` from one case per constructor of `T`, which is a statement
+/// the kernel could not write until the binder carried a type: `forall xs : List.` is
+/// an `AllTy`, and before it existed the only universal this kernel had quantified over
+/// naturals.
+///
+/// THE INDUCTION HYPOTHESIS IS AN ARROW IN THE CASE'S CONCLUSION, NOT A HYPOTHESIS OF
+/// THE CASE, and the difference is the difference between this rule and a false one. A
+/// case that merely assumed `P(r)` would leave that assumption standing while the
+/// conclusion bound `r` free - which proves `forall xs. P(xs)` from `P(xs)`. So a case
+/// must be closed, and its conclusion must be the arrows themselves: at a constructor
+/// with no recursive argument there are none, and the case is `P(ctor(binders))`.
+///
+/// The order the arrows are read in is the declaration's, which is the order
+/// [`crate::data::Signature::recursive_args`] gives: a case written for a different
+/// order is refused rather than matched loosely.
+pub fn elim_var(
+    env: &Env,
+    data: &crate::data::Env,
+    ty: &str,
+    var: &str,
+    p: &Prop,
+    cases: &[VarCase],
+) -> Result<Thm, Error> {
+    let sig = match data.signature(ty) {
+        Some(sig) => sig.clone(),
+        None => {
+            return Err(Error::Refused(format!(
+                "elim_var: `{ty}` is not a declared type"
+            )))
+        }
+    };
+    let p = env.expand(p)?;
+    check_prop_names(env, &p)?;
+    let mut premises: Vec<&Thm> = Vec::new();
+    for declared in &sig.ctors {
+        let Some(case) = cases.iter().find(|case| case.ctor == declared.name) else {
+            return Err(Error::Refused(format!(
+                "elim_var: no case for the constructor `{}` of `{ty}`, and the principle has one case per constructor",
+                declared.name
+            )));
+        };
+        if case.binders.len() != declared.args.len() {
+            return Err(Error::Refused(format!(
+                "elim_var: the case for `{}` binds {} name(s) and the constructor takes {}",
+                declared.name,
+                case.binders.len(),
+                declared.args.len()
+            )));
+        }
+        if !case.thm.hyps().is_empty() {
+            return Err(Error::Mismatch(
+                "elim_var: the case is not closed - its induction hypotheses are arrows in its conclusion, not hypotheses it carries",
+            ));
+        }
+        let applied = data.normalize(&Term::sym(
+            declared.name.clone(),
+            case.binders.iter().map(|b| Term::var(b)).collect(),
+        ))?;
+        let mut want = subst_var(&p, var, &applied)?;
+        for at in sig.recursive_args(declared).iter().rev() {
+            let ih = subst_var(&p, var, &Term::var(&case.binders[*at]))?;
+            want = Prop::Imp(Box::new(ih), Box::new(want));
+        }
+        if case.thm.concl() != &want {
+            return Err(Error::Mismatch(
+                "elim_var: the case does not conclude the induction step for its constructor: the motive at the constructor, under one arrow per recursive argument in the declaration's order",
+            ));
+        }
+        premises.push(case.thm);
+    }
+    for case in cases {
+        if sig.ctor(&case.ctor).is_none() {
+            return Err(Error::Refused(format!(
+                "elim_var: `{}` is not a constructor of `{ty}`",
+                case.ctor
+            )));
+        }
+    }
+    let concl = Prop::AllTy(var.to_string(), ty.to_string(), Box::new(p));
+    let mut out = conclude(env, "elim_var", &premises, &[], concl)?;
     out.aux += 1;
     Ok(out)
 }
