@@ -98,7 +98,9 @@ usage:
                                                 SCHEDULE=cosine, and the run says so
   BATCH=n cargo run ...                         rows per window in `train lm` and `train lm-eval`
                                                 (default 32; a value below 1 is read as 1,
-                                                because a window of zero rows is a NaN loss)
+                                                because a window of zero rows is a NaN loss).
+                                                A BATCH and CTX whose window does not fit in
+                                                the training split is refused before the run
   VAL_BATCHES=n cargo run ...                   the validation set: the number of windows the
                                                 `train lm` mean is taken over (default 128; a
                                                 value below 1 is read as 1). The windows are
@@ -711,6 +713,21 @@ pub fn lm(args: &[String], threads: usize, out: &str) {
     };
 
     let rows = batch * ctx;
+    // A step draws a window of `rows` bytes and the byte that follows each of them, and it
+    // places that window inside the training split: a BATCH and CTX whose window does not
+    // fit there cannot produce one batch. The placement was a subtraction that wrapped - a
+    // panic in a debug build ("attempt to subtract with overflow"), and in a release build
+    // a start past the end of the split, a batch of `None`, a `break` out of the loop, and a
+    // run that trained nothing, printed `done`, and saved a checkpoint. The validation check
+    // below is not this check: that one says whether the held-out part can hold the
+    // validation set, and this says whether the training part can hold one step.
+    if corpus.train_len() < rows + 2 {
+        eprintln!(
+            "error: one step reads BATCH*CTX = {rows} bytes of the training split plus the byte each window predicts, and the split has {}; lower BATCH or CTX, or use a longer corpus",
+            corpus.train_len()
+        );
+        std::process::exit(1);
+    }
     // The validation set is `val_batches` windows spread over the held-out part, not
     // the same window repeated: a mean over one window is a mean over 160 bytes.
     // A set is only a set if its windows are disjoint: the stride places them, so a count
