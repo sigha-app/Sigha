@@ -1545,6 +1545,44 @@ pub fn table() -> Defs {
             Term::call("pow", vec![v("x"), Term::succ(v("n"))])
         )
     );
+    // `DualMul(a,b,c,d,e,f,p,q,r)`: the product of two triples is this triple, with the
+    // three channels written out. THE TRUNCATION IS IN THIS BODY AND IT IS A CHOICE:
+    // the third channel is `a*f + b*e + c*d`, and the term `b*f` is not there. With
+    // `eps^3 = 0` the coefficient of `eps^3` vanishes, so `b*f` never reaches the
+    // product; that absence is the whole of the nilpotence. Nothing in this tree states
+    // it as a sentence - there is no `eps` term, so `eps*eps = 0` is not writable - and
+    // a reader who wants to know what the object is reads this row rather than a clause
+    // body in the kernel. The triples are not a type: they are three naturals passed as
+    // three arguments, because the language has no tuple term.
+    def!(
+        table,
+        "DualMul",
+        ["a", "b", "c", "d", "e", "f", "p", "q", "r"] := Prop::And(
+            Box::new(Prop::Eq(v("p"), v("a") * v("d"))),
+            Box::new(Prop::And(
+                Box::new(Prop::Eq(v("q"), v("a") * v("e") + v("b") * v("d"))),
+                Box::new(Prop::Eq(
+                    v("r"),
+                    v("a") * v("f") + v("b") * v("e") + v("c") * v("d")
+                ))
+            ))
+        )
+    );
+    // `DualAdd`: the same row for the sum, which is the operation `dual3_embedding`
+    // checks the embedding against. Written as a relation and not as a function for the
+    // reason the triples are not a type: a function returns one term, and this returns
+    // three.
+    def!(
+        table,
+        "DualAdd",
+        ["a", "b", "c", "d", "e", "f", "p", "q", "r"] := Prop::And(
+            Box::new(Prop::Eq(v("p"), v("a") + v("d"))),
+            Box::new(Prop::And(
+                Box::new(Prop::Eq(v("q"), v("b") + v("e"))),
+                Box::new(Prop::Eq(v("r"), v("c") + v("f")))
+            ))
+        )
+    );
     let rows: Vec<(&str, Vec<&str>, Prop)> = vec![
         (
             "DivMod",

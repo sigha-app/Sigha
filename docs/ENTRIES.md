@@ -635,6 +635,8 @@ must answer with `burhan-index --fixture`.
 | `dimension_law_kcz_at_square` | 4 variable(s); a definition is satisfied: IsKcz(2, 1, 1, 2) | THE DIMENSION-LAW RATIO AT THE SQUARE LATTICE, with the triangle's squared sides as the variables and no `b` anywhere: `k*c*z = 4*a*c - (a+c-z)^2` at `(a,c,z) = |
 | `dimension_law_kcz_at_hex` | 4 variable(s); a definition is satisfied: IsKcz(3, 1, 1, 1) | THE SAME IDENTITY AT Z[w] IN ITS OWN BASIS, where the sign the old spelling could not write is the whole point: the form is `[1,-1,1]`, so `b = -1` and the thir |
 | `dimension_law_kcz_at_scaled_square` | 4 variable(s); a definition is satisfied: IsKcz(2, 5, 8, 9) | THE `b > 0` INSTANCE, on a lattice whose basis is not orthogonal: the form `[5,4,8]` is the square lattice of side `sqrt(5)` written with `b = 4`, so `z = a+c-b |
+| `eisenstein_conjugation_is_involution` | 6 variable(s); a conjunction holds: ((c1p + c2m = c1m + c2p + a) /\ (c2p + b = c2m)) | HALF OF THIS CONCLUSION IS THE PREMISE, AND THE NAME DOES NOT SAY SO |
+| `eisenstein_conjugation_fixed_points` | 6 variable(s); a conjunction holds: ((c1p = a + c1m) /\ (c2p = c2m)))) | an element is fixed by conjugation exactly when its `omega` part is zero, and the two directions are a conjunction because the language has no biconditional: `P |
 
 ## What this library does not say
 
