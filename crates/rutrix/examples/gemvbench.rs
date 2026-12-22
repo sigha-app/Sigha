@@ -345,6 +345,161 @@ fn bench_attn_all(ctx: usize, layers: usize, heads: usize) -> f64 {
     best
 }
 
+
+// ---- dot variants, to separate call overhead from instruction count ----------------
+
+/// A: one call per key, 8-lane accumulator, shuffle reduction (what the tree does).
+fn scores_a(q: &[f32], row: &[f32], out: &mut [f32], inv: f32) {
+    out[0] = dot(q, row) * inv;
+}
+
+/// B: the same arithmetic with the call inlined by hand - same instructions, no call.
+#[inline(always)]
+fn scores_b(q: &[f32], row: &[f32], out: &mut [f32], inv: f32) {
+    let n = q.len().min(row.len());
+    let mut acc = 0.0f32;
+    if gemm::avx2_available() {
+        unsafe {
+            let mut v = _mm256_setzero_ps();
+            let mut i = 0;
+            while i + 8 <= n {
+                v = _mm256_fmadd_ps(_mm256_loadu_ps(q.as_ptr().add(i)), _mm256_loadu_ps(row.as_ptr().add(i)), v);
+                i += 8;
+            }
+            let hi = _mm256_extractf128_ps(v, 1);
+            let lo = _mm256_castps256_ps128(v);
+            let mut s = _mm_add_ps(lo, hi);
+            s = _mm_hadd_ps(s, s);
+            s = _mm_hadd_ps(s, s);
+            acc = _mm_cvtss_f32(s);
+            while i < n {
+                acc += q[i] * row[i];
+                i += 1;
+            }
+        }
+    } else {
+        for i in 0..n {
+            acc += q[i] * row[i];
+        }
+    }
+    out[0] = acc * inv;
+}
+
+/// C: four keys at once. Four accumulators, one reduction for all four: two `hadd` at the
+/// first level, one at the second, so four keys cost one reduction instead of four.
+#[target_feature(enable = "avx2,fma")]
+unsafe fn scores_c4(q: &[f32], rows: [&[f32]; 4], out: &mut [f32; 4], inv: f32) {
+    let n = q.len();
+    let mut v = [_mm256_setzero_ps(); 4];
+    let mut i = 0;
+    while i + 8 <= n {
+        let qv = _mm256_loadu_ps(q.as_ptr().add(i));
+        let mut k = 0;
+        while k < 4 {
+            v[k] = _mm256_fmadd_ps(qv, _mm256_loadu_ps(rows[k].as_ptr().add(i)), v[k]);
+            k += 1;
+        }
+        i += 8;
+    }
+    // one reduction for four vectors: (a,b) and (c,d) at level 1, the pair at level 2
+    let h01 = _mm256_hadd_ps(v[0], v[1]);
+    let h23 = _mm256_hadd_ps(v[2], v[3]);
+    let h = _mm256_hadd_ps(h01, h23);
+    let lo = _mm256_castps256_ps128(h);
+    let hi = _mm256_extractf128_ps(h, 1);
+    let s = _mm_add_ps(lo, hi);
+    let mut tmp = [0.0f32; 4];
+    _mm_storeu_ps(tmp.as_mut_ptr(), s);
+    for k in 0..4 {
+        out[k] = tmp[k] * inv;
+    }
+}
+
+/// The attention row with a selectable score kernel, so the three can be compared in the
+/// same loop, on the same data, with the same decode.
+fn attn_row_variant(qh: &[f32], kc: &[u16], vc: &[u16], kvh: usize, kv_dim: usize, pos: usize, scores: &mut [f32], ab: &mut [f32], variant: u8) {
+    let inv = 1.0 / (HD as f32).sqrt();
+    let mut row = [0.0f32; HD];
+    let mut rows = [[0.0f32; HD]; 4];
+    let mut t = 0;
+    match variant {
+        0 | 1 => {
+            while t <= pos {
+                let kb = &kc[t * kv_dim + kvh * HD..t * kv_dim + kvh * HD + HD];
+                rutrix::model::decode_f16_row(kb, &mut row);
+                let mut one = [0.0f32; 1];
+                if variant == 0 {
+                    scores_a(qh, &row, &mut one, inv);
+                } else {
+                    scores_b(qh, &row, &mut one, inv);
+                }
+                scores[t] = one[0];
+                t += 1;
+            }
+        }
+        _ => {
+            while t + 4 <= pos + 1 {
+                for k in 0..4 {
+                    let kk = (t + k) * kv_dim + kvh * HD;
+                    rutrix::model::decode_f16_row(&kc[kk..kk + HD], &mut rows[k]);
+                }
+                let mut four = [0.0f32; 4];
+                unsafe { scores_c4(qh, [&rows[0], &rows[1], &rows[2], &rows[3]], &mut four, inv) };
+                for k in 0..4 {
+                    scores[t + k] = four[k];
+                }
+                t += 4;
+            }
+            while t <= pos {
+                let kb = &kc[t * kv_dim + kvh * HD..t * kv_dim + kvh * HD + HD];
+                rutrix::model::decode_f16_row(kb, &mut row);
+                let mut one = [0.0f32; 1];
+                scores_b(qh, &row, &mut one, inv);
+                scores[t] = one[0];
+                t += 1;
+            }
+        }
+    }
+    softmax(&mut scores[..=pos]);
+    for a in ab.iter_mut() {
+        *a = 0.0;
+    }
+    for t in 0..=pos {
+        let vb = &vc[t * kv_dim + kvh * HD..t * kv_dim + kvh * HD + HD];
+        rutrix::model::decode_f16_row(vb, &mut row);
+        axpy(scores[t], &row, ab);
+    }
+}
+
+fn bench_attn_variant(variant: u8, ctx: usize, layers: usize, heads: usize) -> f64 {
+    let kv_dim = heads * HD;
+    let mut q = vec![0.0f32; HD];
+    fill(&mut q, 3);
+    let mut kc = vec![0u16; ctx * kv_dim];
+    let mut vc = vec![0u16; ctx * kv_dim];
+    for i in 0..kc.len() {
+        kc[i] = (i.wrapping_mul(7919) & 0x7FFF) as u16;
+        vc[i] = (i.wrapping_mul(1543) & 0x7FFF) as u16;
+    }
+    let mut scores = vec![0.0f32; ctx];
+    let mut ab = vec![0.0f32; HD];
+    let reps = 40;
+    let mut best = f64::MAX;
+    for _ in 0..5 {
+        let t = Instant::now();
+        for _ in 0..reps {
+            for _ in 0..layers {
+                for h in 0..heads {
+                    attn_row_variant(&q, &kc, &vc, h, kv_dim, ctx - 1, &mut scores, &mut ab, variant);
+                }
+            }
+        }
+        best = best.min(t.elapsed().as_secs_f64() / reps as f64);
+    }
+    black_box(&ab[0]);
+    best
+}
+
 fn main() {
     let ghz = TARGET_GHZ;
     println!("cycles columns are ns x {ghz} GHz (the target's clock, not this box's) | avx2={} | 1 thread", gemm::avx2_available());
@@ -406,6 +561,31 @@ fn main() {
     println!("  all heads one pass: {:8.2} us/token   {:.2} c/MAC", sa * 1e6, sa * 1e9 * ghz / (ctx * 2 * layers * heads * HD) as f64);
     println!("  ratio {:.2}x on {} f16 conversions per token (scalar vs 8-wide)", ss / sv, conversions);
     println!("  ratio {:.2}x (one head at a time vs all heads per layer)", ss / sa);
+    let a = bench_attn_variant(0, ctx, layers, heads);
+    let b = bench_attn_variant(1, ctx, layers, heads);
+    let c = bench_attn_variant(2, ctx, layers, heads);
+    println!("\nscore kernel variants (same decode, same data):");
+    println!("  A one call per key      : {:8.2} us/token", a * 1e6);
+    println!("  B inlined, same maths   : {:8.2} us/token   {:.2}x vs A  (call overhead)", b * 1e6, a / b);
+    println!("  C four keys, one reduce : {:8.2} us/token   {:.2}x vs B  (instruction count)", c * 1e6, b / c);
+    println!("  C vs A                  : {:.2}x", a / c);
+    // what the softmax alone costs at a token's worth of calls: 4 layers x 4 heads x 256
+    let mut v = vec![0.0f32; ctx];
+    fill(&mut v, 5);
+    let reps = 200;
+    let mut best = f64::MAX;
+    for _ in 0..5 {
+        let t = Instant::now();
+        for _ in 0..reps {
+            for _ in 0..layers * heads {
+                let mut w = v.clone();
+                softmax(&mut w);
+                black_box(&w[0]);
+            }
+        }
+        best = best.min(t.elapsed().as_secs_f64() / reps as f64);
+    }
+    println!("\nsoftmax alone: {:.2} us/token for {} exps  ({:.1} ns/exp)", best * 1e6, ctx * layers * heads, best * 1e9 / (ctx * layers * heads) as f64);
     println!("\nwhole token, this box: matvec {:.1} us + attention {:.1} us (all heads) = {:.1} us",
         tt * 1e6, sa * 1e6, (tt + sa) * 1e6);
 }
