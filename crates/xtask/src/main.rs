@@ -12,6 +12,7 @@ mod guard;
 mod git_identity;
 mod hooks;
 mod prepush;
+mod citations;
 mod probes;
 mod push;
 mod json;
@@ -199,6 +200,7 @@ fn main() {
         Some("corpus") => std::process::exit(corpus::run(&args[1..])),
         Some("clippy") => std::process::exit(clippy::run(&args[1..])),
         Some("probes") => std::process::exit(probes::run(&args[1..])),
+        Some("citations") => std::process::exit(citations::run(&args[1..])),
         Some("lanes") => std::process::exit(lanes::run(&args[1..])),
         Some("library-page") => std::process::exit(library_page::run(&args[1..])),
         Some("generated") => std::process::exit(generated::run(&args[1..])),
