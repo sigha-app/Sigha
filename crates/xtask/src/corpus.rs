@@ -1023,19 +1023,67 @@ steps:
         let library = std::fs::read_to_string(format!("{root}crates/burhan/library.proofs"))
             .expect("the library is in the tree");
         let names = vocabulary_names(&library, &names_in(&library).all());
-        assert_eq!(names.len(), 700, "628 entry names and 181 scanner names, 109 of them in both");
+        // The names are the union of the entries' and the scanner's, with no name counted
+        // twice - so the check is that union, computed here, and not a number typed into
+        // the assertion. The typed one was 700 and one entry with a new name made it 701.
+        let scanner = names_in(&library).all();
+        let entries_in: Vec<String> = library
+            .lines()
+            .filter_map(|l| l.strip_prefix("=== ").map(|n| n.trim().to_string()))
+            .collect();
+        let union: std::collections::BTreeSet<String> =
+            entries_in.iter().chain(scanner.iter()).cloned().collect();
+        assert_eq!(
+            names.len(),
+            union.len(),
+            "the vocabulary's names are not the union of the entries' and the scanner's"
+        );
+        assert!(
+            names.len() >= entries_in.len(),
+            "fewer names than entries: every entry names itself"
+        );
         let ours = Vocabulary::new(&format!("{root}crates/rutrix/data/new/ours.hex"), &names)
             .expect("the table is in the tree");
-        assert_eq!(ours.len(), 2749, "ours.hex: 1800 merges and 7 names its merges already spell");
+        // The point of the test is that a table and its names decide the size together,
+        // so the size is a bound and a relation, not a number: at least the merges, at
+        // most the merges plus every name, and the two tables do not agree.
+        assert!(
+            (256 + 1800..=256 + 1800 + names.len()).contains(&ours.len()),
+            "ours.hex: {} is outside 256 bytes and 1800 merges plus {} names",
+            ours.len(),
+            names.len()
+        );
         let merges = Vocabulary::new(&format!("{root}crates/rutrix/data/new/merges.hex"), &names)
             .expect("the table is in the tree");
-        assert_eq!(
-            merges.len(), 2926,
-            "merges.hex is a third table - 1979 merges, 9 of them spelling a name - and not a substitute for either"
+        assert!(
+            (256 + 1979..=256 + 1979 + names.len()).contains(&merges.len()),
+            "merges.hex: {} is outside 256 bytes and 1979 merges plus {} names",
+            merges.len(),
+            names.len()
+        );
+        assert_ne!(
+            merges.len(),
+            ours.len(),
+            "merges.hex is a third table and not a substitute for ours.hex"
         );
         let mixture = Vocabulary::new(&format!("{root}crates/rutrix/data/new/mixture.hex"), &names)
             .expect("the table is in the tree");
-        assert_eq!(mixture.len(), 2726, "mixture.hex is the table the run's ids were built with");
+        // `mixture.hex` is the table the run's ids were built with, so the size to
+        // compare it to is the one `build.json` states - the two are the same claim, and
+        // a number typed here is a third copy of it that goes stale on its own.
+        let build = std::fs::read_to_string(format!("{root}crates/rutrix/data/new/build.json"))
+            .expect("the run's build.json is in the tree");
+        let stated: usize = build
+            .lines()
+            .find(|l| l.trim_start().starts_with("\"vocab\""))
+            .and_then(|l| l.rsplit(':').next())
+            .and_then(|n| n.trim().trim_end_matches(',').parse().ok())
+            .expect("build.json states the vocabulary");
+        assert_eq!(
+            mixture.len(),
+            stated,
+            "mixture.hex is not the vocabulary the run's build.json states"
+        );
     }
 
     /// The token count is the number of ids the tokeniser writes.

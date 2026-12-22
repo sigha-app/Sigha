@@ -211,6 +211,44 @@ impl Lm {
         sum / batch as f64
     }
 
+    /// The logits at one position of a window, in the vocabulary's order.
+    ///
+    /// `ids` is the whole window the caller has; `pos` is the position it wants the
+    /// distribution for, and the window is the last `ctx` ids ending at `pos`. The tape
+    /// is the reference path on purpose: this is the function a measurement reads, and a
+    /// measurement that reads the fast path is measuring the fast path.
+    pub fn logits_at(&self, ids: &[u32], pos: usize) -> Vec<f32> {
+        assert!(!ids.is_empty(), "logits_at: no ids");
+        assert!(pos < ids.len(), "logits_at: position {pos} is outside the window");
+        let start = (pos + 1).saturating_sub(self.ctx);
+        let window = &ids[start..=pos];
+        let at = pos - start;
+        let mut t = Tape::new(1);
+        let params = self.leaves(&mut t);
+        let logits = self.forward_with(&mut t, &params, window);
+        let row = t.value(logits);
+        row[at * self.vocab..(at + 1) * self.vocab].to_vec()
+    }
+
+    /// `ln p(y | ids[..=pos])` - the number a likelihood is built out of.
+    ///
+    /// Without this the lane measured a proxy - the length of the shared prefix of two
+    /// tactic names - which stays at zero for a model that emits bytes at 350 steps, and
+    /// a proxy that cannot move is not a measurement. The log-softmax is written here
+    /// rather than taken from a crate so the number is one subtraction and one sum from
+    /// the row [`Lm::logits_at`] returns.
+    pub fn token_logprob(&self, ids: &[u32], y: u32, pos: usize) -> f32 {
+        let row = self.logits_at(ids, pos);
+        assert!(
+            (y as usize) < row.len(),
+            "token_logprob: id {y} is outside the vocabulary of {}",
+            row.len()
+        );
+        let max = row.iter().cloned().fold(f32::NEG_INFINITY, f32::max);
+        let sum: f32 = row.iter().map(|v| (v - max).exp()).sum();
+        row[y as usize] - max - sum.ln()
+    }
+
     /// Greedy or temperature sampling from `prompt`, `n` tokens.
     ///
     /// The window slides: every step feeds the last `ctx` tokens and samples from the
