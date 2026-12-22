@@ -37,6 +37,12 @@
 //! passes; and a metric is read only where a row names it in backticks, so dropping
 //! the token opts the row out. `docs/DECISIONS.md` states both.
 //!
+//! `--write` is the one mode that edits the table, and it is narrow: a metric row that
+//! states `<label> <digits>` (`named 34`) is rewritten from the file, and a row that
+//! states its number some other way is refused rather than guessed at. The number was
+//! typed by hand twice and went stale twice; the writer is why it does not happen a
+//! third time.
+//!
 //! The evidence column is free text with one rule: a token in backticks that looks
 //! like a path has to exist under the root, and at least one token in the row has
 //! to name an existing path or an entry in `crates/burhan/library.proofs`. A row
@@ -181,9 +187,53 @@ fn cells(line: &str) -> Option<Vec<String>> {
     Some(inner.split('|').map(|c| c.trim().to_string()).collect())
 }
 
+/// Where a row's cell sits inside the line: the offsets of the trimmed cell, so an edit
+/// made against the cell lands in the line and not in the middle of another column.
+fn cell_span(line: &str, index: usize) -> Option<(usize, usize)> {
+    let bytes = line.as_bytes();
+    let mut bounds: Vec<(usize, usize)> = Vec::new();
+    let mut start = 0usize;
+    for (at, byte) in bytes.iter().enumerate() {
+        if *byte == b'|' {
+            bounds.push((start, at));
+            start = at + 1;
+        }
+    }
+    bounds.push((start, bytes.len()));
+    let (from, to) = *bounds.get(index)?;
+    let slice = &line[from..to];
+    let lead = slice.len() - slice.trim_start().len();
+    let trimmed = slice.trim();
+    Some((from + lead, from + lead + trimmed.len()))
+}
+
+/// The digits a row states for a metric's field: `<label> <digits>`, which is the shape
+/// the table writes. `named` does not match inside `unnamed`, because the byte before
+/// the label has to be a separator.
+fn field(cell: &str, label: &str) -> Option<(usize, usize)> {
+    let bytes = cell.as_bytes();
+    let mut from = 0;
+    while let Some(at) = cell[from..].find(label) {
+        let start = from + at;
+        let end = start + label.len();
+        let before_ok = start == 0 || !bytes[start - 1].is_ascii_alphanumeric();
+        if before_ok && bytes.get(end) == Some(&b' ') {
+            let digits: String = cell[end..].trim_start().chars().take_while(|c| c.is_ascii_digit()).collect();
+            if digits.is_empty() {
+                return None;
+            }
+            let digits_at = cell[end..].find(|c: char| c.is_ascii_digit()).map(|offset| end + offset)?;
+            return Some((digits_at, digits_at + digits.len()));
+        }
+        from = start + 1;
+    }
+    None
+}
+
 pub fn run(args: &[String]) -> i32 {
-    if args.is_empty() || !args.iter().all(|a| a == "--check") {
-        eprintln!("decisions: the only mode is --check");
+    let write = args.iter().any(|a| a == "--write");
+    if args.is_empty() || !args.iter().all(|a| a == "--check" || a == "--write") {
+        eprintln!("decisions: the modes are --check and --write");
         return 2;
     }
     let root = crate::repo_root().unwrap_or_else(|| std::path::PathBuf::from("."));
@@ -197,6 +247,7 @@ pub fn run(args: &[String]) -> i32 {
     };
     let known = entries(&root);
     let mut failures: Vec<String> = Vec::new();
+    let mut edits: Vec<(usize, usize, usize, usize)> = Vec::new();
     let mut rows = 0usize;
     let mut metrics = 0usize;
     let mut header_seen = false;
@@ -255,9 +306,21 @@ pub fn run(args: &[String]) -> i32 {
                     Some(v) => {
                         metrics += 1;
                         if !states(number, v) {
-                            failures.push(format!(
-                                "{DOC}:{at}: `{t}` reads {v} and the row does not state it"
-                            ));
+                            let label = t.rsplit(':').next().unwrap_or(t);
+                            match (write, field(number, label)) {
+                                (true, Some((start, end))) => match cell_span(line, COLUMNS - 1) {
+                                    Some((cell, _)) => edits.push((i, cell + start, cell + end, v)),
+                                    None => failures.push(format!(
+                                        "{DOC}:{at}: `{t}` reads {v} and the row's number cell could not be found in it"
+                                    )),
+                                },
+                                (true, None) => failures.push(format!(
+                                    "{DOC}:{at}: `{t}` reads {v}, the row states it another way than `{label} <digits>`, and --write does not guess at prose"
+                                )),
+                                (false, _) => failures.push(format!(
+                                    "{DOC}:{at}: `{t}` reads {v} and the row does not state it"
+                                )),
+                            }
                         }
                     }
                 }
@@ -274,6 +337,37 @@ pub fn run(args: &[String]) -> i32 {
     if !header_seen {
         eprintln!("decisions: {DOC} holds no table");
         return 1;
+    }
+    if write {
+        if !failures.is_empty() {
+            for f in failures.iter().take(30) {
+                eprintln!("decisions: {f}");
+            }
+            eprintln!("decisions: nothing was written; the rows above are not a number --write can read");
+            return 1;
+        }
+        let mut lines: Vec<String> = text.lines().map(|l| l.to_string()).collect();
+        // From the end of a line backwards, so an earlier edit cannot move a later one.
+        edits.sort_by(|a, b| b.0.cmp(&a.0).then(b.1.cmp(&a.1)));
+        let mut written = 0usize;
+        for (line, start, end, value) in &edits {
+            let Some(text_line) = lines.get_mut(*line) else { continue };
+            let (Some(before), Some(after)) = (text_line.get(..*start), text_line.get(*end..)) else {
+                continue;
+            };
+            *text_line = format!("{before}{value}{after}");
+            written += 1;
+        }
+        let mut out = lines.join("\n");
+        if text.ends_with('\n') {
+            out.push('\n');
+        }
+        if let Err(error) = std::fs::write(&path, out) {
+            eprintln!("decisions: {DOC} cannot be written: {error}");
+            return 2;
+        }
+        println!("decisions: {written} number(s) written into {DOC} from the tree; run `--check` for the verdict");
+        return 0;
     }
     for f in failures.iter().take(30) {
         eprintln!("decisions: {f}");
