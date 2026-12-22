@@ -1,10 +1,11 @@
 //! `train tokenize` numbers a name the way the corpus builder numbers it.
 //!
 //! The two used to disagree: the trainer counted a name whose bytes a merge already
-//! spells, so it reported a vocabulary of 2756 for a table and a names file whose run
-//! says 2726, and every id after the first collision was shifted by one. An id shifted
-//! by one is a different token to the model that was trained on it, which is why these
-//! two assertions are about ids and not about a count.
+//! spells, so its vocabulary was larger than the table and the names file give, and
+//! every id after the first collision was shifted by one. An id shifted by one is a
+//! different token to the model that was trained on it, which is why these two
+//! assertions are about ids and not about a count, and why the id they compare is the
+//! one `build.json` states rather than one typed here.
 
 use std::path::PathBuf;
 

@@ -15,7 +15,7 @@
 const LIBRARY: &str = "crates/burhan/library.proofs";
 const NAMES: &str = "crates/rutrix/data/new/names.txt";
 const BOOKS: &str = "crates/rutrix/data/books";
-const BUILD_JSON: &str = "crates/rutrix/data/new/build.json";
+pub(crate) const BUILD_JSON: &str = "crates/rutrix/data/new/build.json";
 /// The merge table the ids are built with: the run's, and named in `build.json`.
 const MERGES: &str = "crates/rutrix/data/new/mixture.hex";
 const USAGE: &str = "usage: cargo xtask corpus --vocab|--splits|--check|--encode <file>|--ids <in> <out>|--leak <books-dir>";
@@ -189,7 +189,7 @@ fn build_json(fields: &[(&str, usize)]) -> String {
 }
 
 /// The keys a `build.json` states, in the order it states them.
-fn json_keys(text: &str) -> Vec<String> {
+pub(crate) fn json_keys(text: &str) -> Vec<String> {
     let mut out = Vec::new();
     let mut rest = text;
     while let Some(at) = rest.find('"') {
@@ -204,7 +204,7 @@ fn json_keys(text: &str) -> Vec<String> {
     out
 }
 
-fn json_number(text: &str, key: &str) -> Option<usize> {
+pub(crate) fn json_number(text: &str, key: &str) -> Option<usize> {
     let needle = format!("\"{key}\"");
     let at = text.find(&needle)? + needle.len();
     let rest = &text[at..];

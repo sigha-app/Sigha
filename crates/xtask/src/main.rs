@@ -24,6 +24,7 @@ mod map;
 mod wiring;
 mod memory;
 mod mutate;
+mod owned_numbers;
 mod perf;
 mod predictions;
 mod queue;
@@ -227,6 +228,7 @@ fn main() {
         Some("trust-rules") => std::process::exit(trust_rules::run(&args[1..])),
         Some("unclosed") => std::process::exit(unclosed::run(&args[1..])),
         Some("tautology") => std::process::exit(tautology::run(&args[1..])),
+        Some("owned-numbers") => std::process::exit(owned_numbers::run(&args[1..])),
         Some("trust") => std::process::exit(trust::run(&args[1..])),
         Some("test-errors") => std::process::exit(test_errors::run(&args[1..])),
         Some("predictions") => std::process::exit(predictions::run()),
