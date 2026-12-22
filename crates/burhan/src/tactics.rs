@@ -545,6 +545,51 @@ impl Tactic for ExistsWitness {
     }
 }
 
+/// How far `exists_numeral` counts before it gives up.
+///
+/// The number is the whole of the claim the refusal makes: "tried the numerals 0 to N and none
+/// closes" is a fact about this search, and a refusal that said only "unclosed" would read as
+/// "not provable", which is a stronger claim than the tree has earned. It is a constant with a
+/// name so that raising it is a decision someone writes down.
+pub const WITNESS_BOUND: u128 = 12;
+
+/// The existential whose witness is a small numeral, closed by normalization at that numeral.
+///
+/// `exists` reads its witnesses off the binders in scope and off the two literals it carries,
+/// so a goal like `exists k. k*k = 9` has no witness it can see: the answer is 3, and nothing in
+/// the goal names 3. This counts from zero and asks whether the body holds at each numeral.
+///
+/// It runs AFTER `exists`, so a witness the goal already carries is still the first answer, and
+/// BEFORE `exists_hole`, which leaves a place for a later step and never fills it.
+pub struct ExistsNumeral;
+
+impl Tactic for ExistsNumeral {
+    fn name(&self) -> &'static str {
+        "exists_numeral"
+    }
+
+    fn apply(&self, goal: &Goal) -> Result<Option<Outcome>, Error> {
+        if !goal.position().is_empty() {
+            return Ok(None);
+        }
+        let Prop::Exists(name, body) = goal.target() else {
+            return Ok(None);
+        };
+        for n in 0..=WITNESS_BOUND {
+            let witness = Term::lit(n);
+            let Ok(at_witness) = crate::kernel::subst_var(body, name, &witness) else {
+                continue;
+            };
+            let sub = Goal::new(at_witness);
+            if let Some(Outcome::Closed(by)) = NormClose.apply(&sub)? {
+                let proof = crate::recorder::exists_intro(body, name, &witness, &by)?;
+                return Ok(Some(Outcome::Closed(proof)));
+            }
+        }
+        Ok(None)
+    }
+}
+
 /// The terms a witness is taken from: the binders in scope, and the two literals a
 /// witness usually is. Nothing is built here, which is the whole limit of the tactic.
 fn witnesses(goal: &Goal) -> Vec<Term> {
@@ -1082,7 +1127,7 @@ pub fn goal_tactics() -> &'static [&'static dyn Tactic] {
     // The list shrank to the tactics that still have a step behind them: the nine
     // whose bodies were old kernel rules are deleted, and a name in this list that
     // cannot apply is a step the search would try and never take.
-    static LIST: &[&dyn Tactic] = &[&Intros, &NormClose, &Refl, &Split, &Rewrite, &OrLeft, &OrRight, &ExistsWitness, &ExistsHole];
+    static LIST: &[&dyn Tactic] = &[&Intros, &NormClose, &Refl, &Split, &Rewrite, &OrLeft, &OrRight, &ExistsWitness, &ExistsNumeral, &ExistsHole];
     LIST
 }
 
