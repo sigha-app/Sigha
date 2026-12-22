@@ -78,6 +78,8 @@ bezout_successor
 bigo_n_quadratic
 binom
 bound_assumed_at_a_candidate
+butterfly_nine
+butterfly_seven
 cancel_common_sum
 cancel_common_summand_right
 carry
@@ -128,6 +130,14 @@ covering_regions
 covering_square
 da1
 da2
+dbl7
+dbl9
+dbl_nine_cycle_one
+dbl_nine_every_state_periodic
+dbl_nine_is_doubling
+dbl_seven_cycle_one
+dbl_seven_every_state_periodic
+dbl_seven_is_doubling
 derivation_2gen_power_rule
 derivation_2gen_product_rule
 derivation_2gen_product_rule_degree_five
@@ -434,6 +444,7 @@ int_sub_self
 int_three_minus_five
 intro
 intros
+iterate
 kronecker_mixed_product_11
 kronecker_mixed_product_12
 kronecker_mixed_product_21
