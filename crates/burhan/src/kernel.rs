@@ -3555,7 +3555,7 @@ pub fn elim_closed(
     let t = data.normalize(t)?;
     if let Term::Var(name) = &t {
         return Err(Error::Refused(format!(
-            "elim_closed: `{name}` is a variable, and a variable of `{ty}` cannot be named yet - the binder carries no type, so every variable in this kernel is a natural. This is the arm the typed binder adds"
+            "elim_closed: `{name}` is a variable, and this rule splits a value it can see - a constructor at a term. A variable of `{ty}` is eliminated by `elim_var`, which concludes `forall {name} : {ty}.` from one case per constructor; this rule is the closed-value arm and stays it"
         )));
     }
     let Some((ctor, args)) = split_ctor(data, &sig, &t) else {
