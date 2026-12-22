@@ -505,7 +505,6 @@ Both rules were measured, not argued: the working script is the `rope_is_a_rotat
 entry in `crates/burhan/library.proofs`, and the failing shapes are in the report that
 preceded it.
 
-### Editing the library invalidates six things, not three
 ### A conflict in the library: the newest note, the number measured on the merge
 
 `crates/burhan/library.proofs` is one file that two kinds of work both edit, and the
@@ -524,7 +523,7 @@ main and the count from the branch, and the count was right - 1559 - only becaus
 branch's number happened to be the same on the merged tree. The rule is written here so
 the next one is checked instead of assumed.
 
-### Editing the library invalidates five things, not three
+### Editing the library invalidates seven things, not three
 
 `crates/burhan/library.proofs` is the input to more than the library. Removing 320 blocks
 from it on 22 December turned five checks red, and three of them were the ones anybody
@@ -553,8 +552,16 @@ would think of:
    many the tactic search closes, so one new entry moves both numbers.
    `cargo xtask search-gaps --print` prints the block the tree produces; the page carries
    it between its markers and `search-gaps --check` compares.
+7. **`gates/unclosed.tsv`** - the row per goal the calculator leaves open, so a new entry
+   that the calculator cannot start on adds a row. `cargo xtask unclosed --write` writes
+   the file and leaves the reasons it cannot state alone; `cargo xtask unclosed --check`
+   refuses a closed goal that still has a row. Written by hand it would be a row with a
+   reason nobody derived, and the gate checks that a row exists and not that its reason is
+   true, so a wrong one would sit there for good.
 
-The sixth one was found the same day as the fifth, by a pull request that added one entry:
+The sixth one was found the same day as the fifth, by a pull request that added one entry,
+and the seventh was found by the next one - `rope_is_a_rotation` went in, every gate was
+read, and CI was red on `unclosed` because nobody had counted that file:
 an entry moves a count on a page nobody had thought of, and the tests in
 `crates/burhan/src/bin/recall.rs` carried three more of the same shape - 584, 526 and 582
 typed into assertions and into a test's own name. Those are properties now: a split
@@ -563,8 +570,8 @@ A number that has to be typed again on every entry is not a measurement, it is a
 with a date.
 
 The rule: after touching `library.proofs`, run `cargo xtask tables --check`, `cargo xtask
-corpus --check`, `cargo xtask decisions --check` and `cargo xtask trust`, and read every
-one of them before the push. A library edit that only ran the library's own tests looks
+corpus --check`, `cargo xtask decisions --check`, `cargo xtask unclosed --check` and `cargo
+xtask trust`, and read every one of them before the push. A library edit that only ran the library's own tests looks
 green and lands red.
 
 ### A patch lands with a witness
