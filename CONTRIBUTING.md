@@ -25,6 +25,7 @@ check names the command and the tree it ran on.
 | the trailers on the commits ahead of main | `cargo xtask git-identity --trailers` |
 | the edge list parses, and `MEMORY.md` matches it | `cargo xtask memory-graph --check` |
 | the numbers `data/new/build.json` states, found as literals or in a name under `crates/rutrix/tests/`, each site with its reason in `gates/laws/owned-numbers.txt` | `cargo xtask owned-numbers --check` |
+| every file under `gates/` has a writer, derived from the tree: the module named after it that writes, or a person's row with the reason, in `gates/writers.tsv` | `cargo xtask writers --check` |
 | the real corpus through the real pipeline | `cargo xtask ra-real --fail-on-errors` |
 
 ### What a machine can and cannot run, said once
