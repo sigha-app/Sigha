@@ -767,3 +767,11 @@ rsum_unfold	script	rsum_unfold	4	closed		hand: not a step! declaration - nothing
 total_unfold	script	total_unfold	3	closed		hand: not a step! declaration - nothing regenerates this row; the same clause at a bare function
 sum_add	script	sum_add	23	closed		hand: not a step! declaration - nothing regenerates this row; the sum of a pointwise sum is the sum of the sums, by `cases` on the length and one `rewrite left` of the equation the hypothesis states
 sum_cmul	script	sum_cmul	23	closed		hand: not a step! declaration - nothing regenerates this row; a constant factor comes out of the sum, by the same `cases` and the same `rewrite left`
+dbl_seven_is_doubling	script	dbl_seven_is_doubling	13	closed		the doubling map on Z/7 at its seven states: 2x mod 7 is 0, 2, 4, 6, 1, 3, 5
+dbl_nine_is_doubling	script	dbl_nine_is_doubling	17	closed		the doubling map on Z/9 at its nine states: 2x mod 9 is 0, 2, 4, 6, 8, 1, 3, 5, 7
+dbl_seven_cycle_one	script	dbl_seven_cycle_one	5	closed		the orbit of one under doubling on Z/7: 1, 2, 4 and back to 1 in three steps
+dbl_nine_cycle_one	script	dbl_nine_cycle_one	11	closed		the orbit of one under doubling on Z/9: 1, 2, 4, 8, 7, 5 and back to 1 in six steps
+dbl_seven_every_state_periodic	script	dbl_seven_every_state_periodic	13	closed		every state of Z/7 returns to itself after three doublings
+dbl_nine_every_state_periodic	script	dbl_nine_every_state_periodic	17	closed		every state of Z/9 returns to itself after six doublings
+butterfly_nine	script	butterfly_nine	5	closed		two states one apart on Z/9, after k doublings: the gap is 2^k until the wrap
+butterfly_seven	script	butterfly_seven	5	closed		two states one apart on Z/7, after k doublings: the gap is 2^k until the wrap

@@ -931,6 +931,42 @@ impl Env {
                 ],
             },
         );
+        // `dbl7`, `dbl8`, `dbl9`: doubling on `Z/m`, one clause table per modulus,
+        // and no rule.
+        //
+        // WHY ONE TABLE PER MODULUS AND NOT ONE `dbl(x, m)`. The wrap is a
+        // comparison, and a clause decides a comparison in exactly one place: its
+        // condition, which is decided on numerals. A conditional remainder is in the
+        // test environment and not in this one for the reason recorded there - at a
+        // free variable the condition is undecided, the unconditional clause answers,
+        // and the recursion has no bottom. A table whose clauses are patterns alone
+        // cannot diverge: on a variable it is stuck, which is what every other table
+        // here does. So the modulus is written into the patterns, as `mod4` writes
+        // its four, and a law about the map is a law at one modulus.
+        //
+        // The first clause is what makes the table total: `SuccN(m, k)` sends a
+        // numeral past the modulus back to `dbl(k)`, so `dbl9(20)` is `dbl9(2)` and
+        // the map is defined on every numeral rather than only on the states. The
+        // clauses after it are one per state, deepest first, for the reason `mod4`
+        // gives: a pattern matches at least as deep as it is written, so a shallow
+        // clause ahead of a deep one would take every successor.
+        for (name, m) in [("dbl7", 7u128), ("dbl8", 8), ("dbl9", 9)] {
+            let mut clauses = vec![Clause {
+                pats: vec![Pat::SuccN(m as usize, "k".into())],
+                body: Term::call(name, vec![Term::var("k")]),
+            }];
+            for i in (1..m).rev() {
+                clauses.push(Clause {
+                    pats: vec![Pat::SuccN(i as usize, "k".into())],
+                    body: Term::lit(2 * i % m),
+                });
+            }
+            clauses.push(Clause { pats: vec![Pat::Zero], body: Term::zero() });
+            env.fns.insert(
+                name.to_string(),
+                FnDef { params: vec!["x".into()], rec: 0, clauses },
+            );
+        }
         env.props.insert(
             "le".to_string(),
             PropDef {
