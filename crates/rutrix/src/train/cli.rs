@@ -914,6 +914,23 @@ pub fn lm(args: &[String], threads: usize, out: &str) {
         }
     }
     let secs = started.elapsed().as_secs_f64();
+    // The forward's five phases, accumulated over the run: where the time a step spends in the
+    // model actually goes. Printed before `done:` so the line that ends the run is still the
+    // last line, and only when something was counted, so a run of zero steps prints nothing.
+    let ph = crate::train::lm::phases_ms();
+    let counted: f64 = ph.iter().sum();
+    if counted > 0.0 {
+        println!(
+            "phases: emb={:.1} norm={:.1} attn={:.1} mlp={:.1} head={:.1} ms of {:.1} ms in forwards ({:.0}% of wall)",
+            ph[0],
+            ph[1],
+            ph[2],
+            ph[3],
+            ph[4],
+            counted,
+            100.0 * counted / (secs * 1e3)
+        );
+    }
     println!(
         "done: steps={step} (ran {}) tokens={tokens} wall={secs:.1}s tokens/s={:.0} train_loss={last:.4} val-pos={:.4} val-mixed={:.4} peak_rss={:.0}MiB",
         step - first_step,
