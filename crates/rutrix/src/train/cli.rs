@@ -595,6 +595,18 @@ fn peak_rss_mib() -> f64 {
 /// the step actually consumed, and the peak resident memory of the process. The corpus
 /// is a plain text file and the vocabulary is 256 bytes, so a run is reproducible from
 /// the file and the seed alone.
+/// The order the batches are drawn in: a seeded shuffle of the start positions, built once
+/// and indexed by the step. `Rng::f32` returns [0,1), so `as usize` of it is always zero and
+/// a hand-rolled Fisher-Yates written that way is a rotation by one, not a shuffle - the
+/// stream walked the corpus in order and the seed decided nothing. This is a function and
+/// not a block inside `lm` so the test can call the thing the run calls.
+fn batch_order(n: usize, seed: u64) -> Vec<usize> {
+    let mut order: Vec<usize> = (0..n).collect();
+    let mut shuffle = Rng::new(seed ^ 0x9E37_79B9_7F4A_7C15);
+    shuffle.shuffle(&mut order);
+    order
+}
+
 pub fn lm(args: &[String], threads: usize, out: &str) {
     let corpus_path = args
         .first()
@@ -825,6 +837,16 @@ pub fn lm(args: &[String], threads: usize, out: &str) {
     // chunk that is cut off still leaves every completed 50 steps behind it.
     let save_every: usize =
         std::env::var("SAVE_EVERY").ok().and_then(|v| v.parse().ok()).unwrap_or(50);
+    // The batch order is a function of the step, not of a stream that restarts: a
+    // permutation of the start positions is built once from the seed, and step k takes
+    // `order[(k * batch) % n]`. Resuming from a checkpoint therefore continues the same
+    // order, so a run cut at any point gives the same loss at the same step however many
+    // times it was stopped. Before this, every resume restarted the sampler at the top of
+    // its stream and the batches after a resume were not the batches that would have been
+    // drawn by a run that was never cut.
+    let span = corpus.train_len().saturating_sub(rows + 2).max(1);
+    let order_n = span.min(1 << 20);
+    let order = batch_order(order_n, seed);
     // `CLIP=<norm>` is off unless it is set, and unset is the path this loop took before
     // the option existed: no arithmetic, no log field, the same step.
     let clip: Option<f32> = std::env::var("CLIP")
@@ -836,7 +858,7 @@ pub fn lm(args: &[String], threads: usize, out: &str) {
     let mut tokens = 0usize;
     let mut last = 0.0f64;
     while step < steps {
-        let start = (rng.f32() as f64 * (corpus.train_len() - rows - 2) as f64) as usize;
+        let start = order[(step.wrapping_mul(batch)) % order_n];
         let Some((x, y)) = corpus.batch(start, batch, ctx) else {
             break;
         };
@@ -1310,4 +1332,21 @@ pub fn lm_gen(args: &[String]) {
         tokens as f64 / gen_secs,
         peak_rss_mib()
     );
+}
+
+#[cfg(test)]
+mod batch_order_tests {
+    /// This calls `batch_order`, which is the function `lm` calls, so it cannot stay green
+    /// while the run builds its order another way.
+    #[test]
+    fn the_batch_order_is_a_shuffle_and_the_seed_moves_it() {
+        use super::batch_order;
+        let build = |seed: u64| batch_order(512, seed);
+        let a = build(1);
+        let rotation: Vec<usize> = (0..512).map(|i| (i + 1) % 512).collect();
+        assert_ne!(a, rotation, "the order is a rotation by one, not a shuffle");
+        let moved = (0..512).filter(|i| a[*i] != *i).count();
+        assert!(moved > 400, "only {moved} of 512 positions moved");
+        assert_ne!(a, build(2), "two seeds gave the same order");
+    }
 }
