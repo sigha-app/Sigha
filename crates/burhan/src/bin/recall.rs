@@ -797,7 +797,7 @@ fn eval(all: &[Entry]) {
         *census.entry(e.first_tactic()).or_insert(0) += 1;
     }
     let mut rows: Vec<(&str, usize)> = census.into_iter().collect();
-    rows.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
+    rows.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(b.0)));
     let line: Vec<String> = rows.iter().map(|(t, c)| format!("{t} {c}")).collect();
     println!("first tactic, all {}: {}", all.len(), line.join(", "));
     println!();
@@ -819,7 +819,7 @@ fn eval(all: &[Entry]) {
         test.len() - test_intros
     );
     println!();
-    println!("{:<14} {}", "predictor", "hit     rate    non-majority   top3     vs baseline");
+    println!("{:<14} hit     rate    non-majority   top3     vs baseline", "predictor");
     let mut chosen_rows: Vec<(String, f64)> = Vec::new();
     for family in [Family::All, Family::Struct, Family::State, Family::Both, Family::Text, Family::Shape] {
         let corpus = Corpus::build(&train, family);
@@ -871,7 +871,7 @@ fn eval(all: &[Entry]) {
         all.len()
     );
     println!();
-    println!("{:<14} {}", "predictor", "hit     rate    non-majority   top3     vs baseline");
+    println!("{:<14} hit     rate    non-majority   top3     vs baseline", "predictor");
     let mut loo: Vec<(Family, &str, Tally)> = Vec::new();
     for family in [Family::All, Family::Struct, Family::State, Family::Both, Family::Text, Family::Shape] {
         let corpus = Corpus::build(&all_refs, family);
@@ -999,8 +999,8 @@ fn eval(all: &[Entry]) {
     );
     println!();
     println!(
-        "{:<44} {:<12} {:<12} {}",
-        "entry", "true", "predicted", "verdict"
+        "{:<44} {:<12} {:<12} verdict",
+        "entry", "true", "predicted"
     );
     let corpus = Corpus::build(&train, chosen_family);
     for e in &test {
@@ -1815,5 +1815,97 @@ mod state_tests {
         assert_eq!(applied, 526);
         assert_eq!(all.len() - applied, 102);
         assert_eq!(with_frame, 279);
+    }
+}
+
+#[cfg(test)]
+mod measurement_tests {
+    use super::*;
+
+    /// The number the module note and the commit report, measured again here. A
+    /// reported rate that nothing re-measures is a claim, and this file's whole
+    /// subject is rates: 41 of 44, against a baseline of 38.
+    #[test]
+    fn the_held_out_measurement_is_the_one_reported() {
+        let all = entries(LIBRARY);
+        let held = held_out_names(&all);
+        let train: Vec<&Entry> = all.iter().filter(|e| !held.contains(&e.name)).collect();
+        let test: Vec<&Entry> = all.iter().filter(|e| held.contains(&e.name)).collect();
+        assert_eq!((train.len(), test.len()), (584, 44));
+        let (maj, _) = majority(&train);
+        let corpus = Corpus::build(&train, Family::Both);
+        let mut hit = 0;
+        for e in &test {
+            let ranked = corpus.ranked(&e.goal, 1, None);
+            if ranked.first().map(|t| t.as_str()) == Some(e.first_tactic()) {
+                hit += 1;
+            }
+        }
+        let baseline = test.iter().filter(|e| e.first_tactic() == maj).count();
+        assert_eq!((hit, baseline), (41, 38), "hit {hit}, baseline {baseline}");
+    }
+
+    /// The ceiling that decided the induction question: of the five entries nearest an
+    /// `induction` goal, nine start with `induction`, and eight for `cases`. If a later
+    /// change makes those neighbours agree more, this row fails and the note above it
+    /// is wrong.
+    #[test]
+    fn the_ceiling_is_what_the_neighbours_carry() {
+        let all = entries(LIBRARY);
+        let refs: Vec<&Entry> = all.iter().collect();
+        let corpus = Corpus::build(&refs, Family::Both);
+        let mut same: BTreeMap<&str, (usize, usize)> = BTreeMap::new();
+        for (i, e) in all.iter().enumerate() {
+            let near = corpus.nearest(&e.goal, VOTE_K, Some(i));
+            let share = near
+                .iter()
+                .filter(|(_, n)| n.first_tactic() == e.first_tactic())
+                .count();
+            let slot = same.entry(e.first_tactic()).or_insert((0, 0));
+            slot.0 += share;
+            slot.1 += near.len();
+        }
+        assert_eq!(same.get("induction").copied(), Some((9, 65)));
+        assert_eq!(same.get("cases").copied(), Some((8, 60)));
+    }
+}
+
+#[cfg(test)]
+mod swap_tests {
+    use super::*;
+
+    /// The finding the whole task ended on: the signals as features lift the total and
+    /// pay for it with the two rare classes. `struct vote` is 582/628 against `both
+    /// nearest` at 576/628, and what it gains are intros and and_intro while induction
+    /// and cases fall. A later change that makes this row fail means the swap is no
+    /// longer the story and the note has to be rewritten.
+    #[test]
+    fn the_swap_is_the_one_reported() {
+        let all = entries(LIBRARY);
+        let refs: Vec<&Entry> = all.iter().collect();
+        let count = |family: Family, k: usize| {
+            let corpus = Corpus::build(&refs, family);
+            let mut by_class: BTreeMap<String, (usize, usize)> = BTreeMap::new();
+            let mut hits = 0;
+            for (i, e) in all.iter().enumerate() {
+                let ranked = corpus.ranked(&e.goal, k, Some(i));
+                let first = ranked.first().cloned().unwrap_or_default();
+                let slot = by_class.entry(e.first_tactic().to_string()).or_insert((0, 0));
+                slot.1 += 1;
+                if first == e.first_tactic() {
+                    slot.0 += 1;
+                    hits += 1;
+                }
+            }
+            (hits, by_class)
+        };
+        let (struct_hits, struct_by) = count(Family::Struct, VOTE_K);
+        let (both_hits, both_by) = count(Family::Both, 1);
+        assert_eq!(struct_hits, 582);
+        assert_eq!(both_hits, 576);
+        assert_eq!(struct_by.get("induction").copied(), Some((1, 13)));
+        assert_eq!(struct_by.get("cases").copied(), Some((0, 12)));
+        assert_eq!(both_by.get("induction").copied(), Some((4, 13)));
+        assert_eq!(both_by.get("cases").copied(), Some((2, 12)));
     }
 }
