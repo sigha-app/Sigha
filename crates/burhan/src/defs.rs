@@ -41,19 +41,8 @@ pub struct Def {
 fn avoid_capture_in_prop(p: &Prop, bind: &std::collections::BTreeMap<String, Term>) -> Prop {
     fn go(p: &Prop, bind: &std::collections::BTreeMap<String, Term>) -> Prop {
         match p {
-            Prop::All(x, b) | Prop::Exists(x, b) => {
-                let (name, body) = if captures(x, bind) {
-                    let fresh = fresh_name(x, b, bind);
-                    (fresh.clone(), rename_bound(b, x, &fresh))
-                } else {
-                    (x.clone(), (**b).clone())
-                };
-                let body = go(&body, bind);
-                match p {
-                    Prop::All(..) => Prop::All(name, Box::new(body)),
-                    _ => Prop::Exists(name, Box::new(body)),
-                }
-            }
+            Prop::All(x, b) => under_binder(x, b, Prop::All, bind),
+            Prop::Exists(x, b) => under_binder(x, b, Prop::Exists, bind),
             Prop::Eq(a, b) => Prop::Eq(a.clone(), b.clone()),
             Prop::Imp(a, b) => Prop::Imp(Box::new(go(a, bind)), Box::new(go(b, bind))),
             Prop::And(a, b) => Prop::And(Box::new(go(a, bind)), Box::new(go(b, bind))),
@@ -62,6 +51,32 @@ fn avoid_capture_in_prop(p: &Prop, bind: &std::collections::BTreeMap<String, Ter
             Prop::Call(n, args) => Prop::Call(n.clone(), args.clone()),
         }
     }
+
+    /// One binder: the name renamed when the substitution would capture it, and
+    /// the variant the caller carried in rather than one read back off `p`.
+    ///
+    /// The two arms above are the whole of the binder cases, so a third binder
+    /// variant - a typed `forall x : T` - is a new arm there and a compile error,
+    /// and not a `_` here that rebuilds it as `Exists`. That is the difference
+    /// between a language extension and a silent change of meaning: this function
+    /// runs on every proposition that a definition's parameters are substituted
+    /// into, and `forall` turning into `exists` is a theorem about the wrong
+    /// statement.
+    fn under_binder(
+        x: &str,
+        b: &Prop,
+        rebuild: fn(String, Box<Prop>) -> Prop,
+        bind: &std::collections::BTreeMap<String, Term>,
+    ) -> Prop {
+        let (name, body) = if captures(x, bind) {
+            let fresh = fresh_name(x, b, bind);
+            (fresh.clone(), rename_bound(b, x, &fresh))
+        } else {
+            (x.to_string(), b.clone())
+        };
+        rebuild(name, Box::new(go(&body, bind)))
+    }
+
     go(p, bind)
 }
 
@@ -1885,6 +1900,50 @@ pub fn r2(b: &Term, n: &Term, cy: &Term, r2: &Term) -> Prop {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A `forall` that a substitution renames is still a `forall`.
+    ///
+    /// `avoid_capture_in_prop` runs on every proposition a definition's parameters
+    /// are substituted into, and a binder whose name a parameter would capture is
+    /// renamed there. The rename must not change which binder it is: `forall k. a +
+    /// k = b` substituted with `a := k` is `forall k'. k + k' = b`, and a rebuild
+    /// that read the variant off the match and fell through to `Exists` would make
+    /// it `exists k'. k + k' = b` - a different statement, silently, in the one
+    /// function every definition goes through.
+    ///
+    /// The test states the requirement for both binders the language has. The
+    /// wildcard that made the third case possible is gone, so a typed `forall` is a
+    /// compile error here rather than a theorem about the wrong statement.
+    #[test]
+    fn a_renamed_forall_is_still_a_forall() {
+        let mut bind = std::collections::BTreeMap::new();
+        bind.insert("a".to_string(), Term::var("k"));
+        let le = |left: Term, right: Term| Prop::Call("le".to_string(), vec![left, right]);
+        let at = Prop::All(
+            "k".to_string(),
+            Box::new(le(Term::var("a"), Term::var("k"))),
+        );
+        let renamed = avoid_capture_in_prop(&at, &bind);
+        match &renamed {
+            Prop::All(name, body) => {
+                assert_eq!(name, "k'", "the binder is renamed, and it stays a `forall`");
+                assert_eq!(
+                    **body,
+                    le(Term::var("a"), Term::var("k'")),
+                    "the body's own `k` moves to the fresh name, and the parameter's `a` is left for the substitution to replace"
+                );
+            }
+            other => panic!("`forall k. a + k = b` came back as {other:?}"),
+        }
+        let there = Prop::Exists(
+            "k".to_string(),
+            Box::new(le(Term::var("a"), Term::var("k"))),
+        );
+        match &avoid_capture_in_prop(&there, &bind) {
+            Prop::Exists(name, _) => assert_eq!(name, "k'"),
+            other => panic!("`exists k. a + k = b` came back as {other:?}"),
+        }
+    }
 
     /// The body a call expands to is the body with every parameter replaced at once.
     ///
