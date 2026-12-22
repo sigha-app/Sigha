@@ -19,6 +19,8 @@ const SRC: &str = "crates/xtask/src";
 /// check *is* wired is stale and fails, so the list cannot outlive its reasons.
 const UNWIRED: &str = "gates/wiring.tsv";
 const WORKFLOWS: &str = ".github/workflows";
+/// The table of checks, which is the claim this gate holds the workflows to.
+const CONTRIBUTING: &str = "CONTRIBUTING.md";
 
 /// The `(subcommand, module)` pairs `main.rs` dispatches.
 fn dispatch(root: &Path) -> Result<Vec<(String, String)>, String> {
@@ -261,6 +263,7 @@ type Wired = BTreeMap<String, Option<String>>;
 /// test at all until it did.
 fn verdict(
     checks: &[(String, String)],
+    all: &[(String, String)],
     wired: &Wired,
     reasons: &[(String, String)],
 ) -> (Vec<String>, Vec<String>) {
@@ -279,10 +282,13 @@ fn verdict(
         }
     }
     for (name, _) in reasons {
-        if !checks.iter().any(|(n, _)| n == name) {
+        if !all.iter().any(|(n, _)| n == name) {
             failures.push(format!(
-                "{UNWIRED} names `{name}` and `xtask {name}` has no `--check` mode"
+                "{UNWIRED} names `{name}` and `xtask {name}` is not a subcommand"
             ));
+        } else if !missing.contains(name) && !checks.iter().any(|(n, _)| n == name) {
+            // A command with no `--check` mode is not in `missing`, so the row is the only
+            // record that it does not run: that is what it is for, and it is not stale.
         } else if !missing.contains(name) {
             failures.push(format!(
                 "{UNWIRED} names `{name}` as unwired, and something runs it now"
@@ -290,6 +296,62 @@ fn verdict(
         }
     }
     (missing, failures)
+}
+
+/// The commands `CONTRIBUTING.md` names in its table of checks, with the line each is on.
+///
+/// The table is a claim about what runs, and this gate read only the other half of it: the
+/// subcommands that have a `--check` mode. `cargo xtask fuzz` was in the table for months
+/// while the crate it runs (`rutrix-fuzz`) was not in this repository at all, and no gate
+/// asked, because `fuzz` has no `--check` and so was not a check by this gate's definition.
+fn claimed(root: &Path) -> Result<Vec<(String, usize)>, String> {
+    let path = root.join(CONTRIBUTING);
+    let text = std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let mut out: Vec<(String, usize)> = Vec::new();
+    for (index, line) in text.lines().enumerate() {
+        if !line.trim_start().starts_with('|') {
+            continue;
+        }
+        let Some(at) = line.find("cargo xtask ") else { continue };
+        let rest = &line[at + "cargo xtask ".len()..];
+        let name: String = rest.chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '-').collect();
+        if !name.is_empty() && !out.iter().any(|(n, _)| n == &name) {
+            out.push((name, index + 1));
+        }
+    }
+    Ok(out)
+}
+
+/// Every command the table names has to be a subcommand that exists, and to run somewhere or
+/// say why it does not.
+fn claims_held(
+    root: &Path,
+    dispatch: &[(String, String)],
+    workflows: &str,
+    wired: &Wired,
+    reasons: &[(String, String)],
+) -> Vec<String> {
+    let mut out = Vec::new();
+    let claimed = match claimed(root) {
+        Ok(claimed) => claimed,
+        Err(e) => return vec![e],
+    };
+    for (name, line) in claimed {
+        if !dispatch.iter().any(|(n, _)| n == &name) {
+            out.push(format!(
+                "`cargo xtask {name}` is named as a check at {CONTRIBUTING}:{line} and is not a subcommand of this xtask at all"
+            ));
+            continue;
+        }
+        let runs = workflows.contains(&format!("xtask {name}"));
+        if runs || wired.contains_key(&name) || reasons.iter().any(|(n, _)| n == &name) {
+            continue;
+        }
+        out.push(format!(
+            "`cargo xtask {name}` is named as a check at {CONTRIBUTING}:{line}, no workflow runs it, and {UNWIRED} does not say why"
+        ));
+    }
+    out
 }
 
 pub fn run(args: &[String]) -> i32 {
@@ -400,7 +462,15 @@ pub fn run(args: &[String]) -> i32 {
         reasons.push((f[0].to_string(), f[1].to_string()));
     }
 
-    let (missing, mut failures) = verdict(&checks, &wired, &reasons);
+    let dispatch = match dispatch(&root) {
+        Ok(d) => d,
+        Err(e) => {
+            eprintln!("wiring: {e}");
+            return 2;
+        }
+    };
+    let (missing, mut failures) = verdict(&checks, &dispatch, &wired, &reasons);
+    failures.extend(claims_held(&root, &dispatch, &text, &wired, &reasons));
     failures.extend(missing_test_targets(&root));
     failures.extend(missing_workflow_paths(&root));
     println!(
