@@ -21,13 +21,31 @@ fn main() {
             std::process::exit(1);
         }
     };
+    // A name the table does not pin is a failure, not a line that matches nothing: the first
+    // version printed nothing and exited 0 for an unknown id, which reads as "that file is
+    // fine" when it means "that file was never checked".
     let mut failed = 0;
+    for id in &want {
+        if !specs.iter().any(|s| &s.id == id) {
+            eprintln!(
+                "models: models.sha256 has no row for `{id}`; it pins: {}",
+                specs.iter().map(|s| s.id.as_str()).collect::<Vec<_>>().join(", ")
+            );
+            failed += 1;
+        }
+    }
     for spec in &specs {
         if !want.is_empty() && !want.iter().any(|w| w == &spec.id) {
             continue;
         }
-        match models::fetch(&spec.id) {
-            Ok(path) => println!("models: {} ok at {}", spec.id, path.display()),
+        match models::fetch_verified(&spec.id) {
+            Ok((path, bytes, sha)) => println!(
+                "models: {} ok at {} ({} bytes, sha256 {})",
+                spec.id,
+                path.display(),
+                bytes,
+                sha
+            ),
             Err(e) => {
                 eprintln!("models: {e}");
                 failed += 1;

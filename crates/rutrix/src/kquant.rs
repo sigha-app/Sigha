@@ -223,6 +223,17 @@ pub unsafe fn q4k_matvec_rows(blocks: &[Q4KBlock], bpr: usize, xq: &XQ8, out: &m
 
 /// AVX2 when this CPU has it; the scalar loop below it is the fallback for a machine
 /// without, not the performance path.
+/// **A design constraint, not a target: the fifth-bit plane does not vectorise.**
+///
+/// `Q5_0` keeps 4 bits in `qs` and the 5th in `qh`, so the kernel has to unpack the plane
+/// into bytes before it can multiply, and that unpack is instruction count no arrangement
+/// removes. Measured on the review box, one thread, median of 5 (`q5bench`): 13.90 GB/s
+/// shipped, 15.97 with the unpack deleted, 42.98 for the loads alone - the ceiling there is
+/// the box's 44-57 GB/s server memory, and the owner's machine is 20-25. A four-row
+/// interleaved repack was built and measured at 15.0-15.9 against a 19 GB/s bar, and deleting
+/// the plane entirely reaches 16.5, so the kernel is bound by instructions and not by memory
+/// and not by the unpack alone. A future round on Q5_0 has to change the format; there is
+/// nothing left in this loop.
 pub fn q5_dot_xq8(blocks: &[Q5Block], xq: &XQ8) -> f32 {
     assert_eq!(xq.scales.len(), blocks.len(), "q5_dot_xq8: block count");
     assert_eq!(xq.qs.len(), blocks.len() * Q5_BLOCK, "q5_dot_xq8: activation length");
@@ -258,6 +269,11 @@ pub fn q5_dot_xq8_scalar(blocks: &[Q5Block], xq: &XQ8) -> f32 {
 
 /// One row of `Q4_K` against the quantised activation. AVX2 when this CPU has it; the
 /// scalar loop is the fallback, not the performance path.
+/// The same ceiling as `Q5_0`, one step further down in bytes: `Q4_K` is 0.5625 B/weight, so a
+/// decode step streams less and the floor is lower, but it is the same floor - the machine's
+/// streaming rate, 44-57 GB/s on the review box and 20-25 on the owner's machine. No number
+/// from the review box is a number for the owner's machine, which is why the `Q4_K_M` figures
+/// live in the run log with the session they were measured in rather than here.
 pub fn q4k_dot_xq8(blocks: &[Q4KBlock], xq: &XQ8) -> f32 {
     let bpr = blocks.len();
     assert_eq!(xq.scales.len(), bpr * 8, "q4k_dot_xq8: block count");

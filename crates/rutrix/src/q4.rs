@@ -862,6 +862,20 @@ pub fn gemm_rep4_int_groups(rep: &Q4Rep4, act: &ActQ8, c_addr: usize, ldc: usize
 pub const ROWS_GROUP: usize = 1;
 
 /// Integer dot with the best kernel this CPU supports.
+///
+/// **The ceiling this kernel works against, and whose it is.** A decode step reads the
+/// weights once per row, so the floor here is the machine's streaming rate - and that rate is
+/// not one number. The review box streams 44-57 GB/s (server memory); the owner's machine is
+/// two channels at 20-25 GB/s. A rate measured on one is not a rate on the other, so every
+/// number below names its machine and none of them is a property of the code.
+///
+/// **Q4_0 is stopped at the memory ceiling.** On the review box the repacked dot measured
+/// 32.15 GB/s against 56.04 for the same bytes loaded and summed (`q4bench`, median of 3,
+/// one thread): the arithmetic this kernel adds over a pure read is the nibble unpack, and
+/// that is the gap. A round that rearranges this loop further has nothing left to win - the
+/// next gain on Q4_0 has to come from reading fewer bytes, not from here. The same session's
+/// numbers were 3x lower on a loaded box, which is why the session is named and the rate is
+/// not repeated anywhere as if it were the kernel's.
 pub fn dot_q4xq8(blocks: &[Q4Block], xq: &XQ8) -> f32 {
     if crate::gemm::avx2_available() {
         dot_q4xq8_avx2(blocks, xq)
