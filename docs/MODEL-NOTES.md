@@ -234,3 +234,32 @@ from argmax, which is where a compressed state has something to compress.
 The bytes above are one width, one head count and one context. They are not a benchmark, and
 they do not say a gated-delta block could not win at another point; they say that at this point
 the term that would pay for it is smaller than the term it replaces.
+
+## The runs, and the freeze on the trainer
+
+One entry per run, with the commit that produced the stream and the commit that produced the
+trainer. A number without those two is not a number.
+
+### v8 - stopped at step 750
+
+- Stream `bf51a3b8`, 29,521,946 tokens, vocabulary 2,727, built from library commit `6f61d02`
+  by `corpus --render` then `train tokenize` then `corpus --mix` (repeat 12, block 2048,
+  seed 20261222).
+- LR 3e-4, cosine, warmup 100, ctx 256, 4 blocks, d 128, batch 8, seed 1.
+- Stopped on purpose, not on a result. **It trained on the old batch order**: the order was a
+  rotation by one rather than a shuffle, so consecutive steps walked the corpus in order and
+  the seed decided nothing. At 28,000 steps the run would have seen 57.3M tokens over a
+  29.5M-token stream - nearly two passes over the same sequence in the same order. Its curve
+  is not comparable with anything trained after `257700b`.
+
+### v9 - from step 0
+
+- Same stream (`bf51a3b8`), same settings, trainer built from `257700b`. The only difference
+  from v8 is the batch order. Compare the two at the same step: if v9 is better, the order
+  was worth the restart, and that is a number to keep.
+
+### Freeze
+
+From `257700b`, nothing in `crates/rutrix/src/train/` lands while a run is in progress. The
+trainer is pinned to a commit for the length of a run; a fix that changes the training path
+starts a new run, not a patch to the old one.
