@@ -146,7 +146,7 @@ const AREAS: &[(&str, &[&str])] = &[
     ),
     (
         "Division",
-        &["divmod_", "euclidean_division", "remainder_under_two", "div_neg", "signed_division", "signed_pair_norm_bound", "common_divisor_", "sqrt_", "remainder_product_bound"],
+        &["divmod_", "euclidean_division", "remainder_under_two", "div_neg", "signed_division", "signed_pair_norm_bound", "common_divisor_", "sqrt_", "remainder_product_bound", "rmsnorm_"],
     ),
     (
         "Rationals",
@@ -180,6 +180,10 @@ const AREAS: &[(&str, &[&str])] = &[
             "sum_of_",
             "fact_of_",
             "sum_pointwise",
+            "sum_composed_",
+            "sum_bias_",
+            "sum_common_",
+            "comp_three_",
             "in_",
             "three_candidates_",
             "bound_assumed_",

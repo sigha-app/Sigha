@@ -34,6 +34,7 @@ mod shaders;
 mod shot;
 mod statements;
 mod tables;
+mod tautology;
 mod test_count;
 mod unclosed;
 mod test_errors;
@@ -216,6 +217,7 @@ fn main() {
         Some("mutate") => std::process::exit(mutate::run(&args[1..])),
         Some("test-count") => std::process::exit(test_count::run(&args[1..])),
         Some("unclosed") => std::process::exit(unclosed::run(&args[1..])),
+        Some("tautology") => std::process::exit(tautology::run(&args[1..])),
         Some("trust") => std::process::exit(trust::run(&args[1..])),
         Some("test-errors") => std::process::exit(test_errors::run(&args[1..])),
         Some("predictions") => std::process::exit(predictions::run()),

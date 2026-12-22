@@ -54,6 +54,11 @@ jobs:
         run: ./target/debug/xtask laws --check
       - name: trust
         run: ./target/debug/xtask trust --check
+      - name: tautology
+        # `probes` and `trust` measure that a proof closes and what it costs; neither
+        # measures whether the statement says anything. This is the gate for that, and
+        # `gates/tautologies.tsv` carries the rows that are tautologies on purpose.
+        run: ./target/debug/xtask tautology --check
       - name: unclosed
         run: ./target/debug/xtask unclosed --check
       - name: test-count
