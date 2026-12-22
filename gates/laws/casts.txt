@@ -108,3 +108,4 @@ crates/xtask/src/laws.rs::functions | depth += lines[j].matches('{').count() as 
 crates/xtask/src/laws.rs::test_spans | depth += l2.matches('{').count() as i32 - l2.matches('}').count() as i32;	legacy: not examined
 crates/xtask/src/mutate.rs::run | let secs = t0.elapsed().as_millis() as u64;	legacy: not examined
 crates/xtask/src/perf.rs::measure | let work_ms = started.elapsed().as_millis() as u64;	legacy: not examined
+crates/burhan/src/bin/recall.rs::mcnemar | let mut term = 0.5f64.powi(n as i32);	limit: n is wins + losses over one tally of at most the library's 628 entries, so it is below 2^31 by six orders of magnitude - the ceiling is the size of the library and not the width of usize
