@@ -1,0 +1,20 @@
+# Statements that say nothing, and why each one is here anyway.
+#
+# `xtask tautology --check` fails on a closed entry whose two sides are the same after
+# its binders are stripped. A row in this file is an entry that does that on purpose, and
+# it needs a reason: the gate refuses a row with no reason, and it refuses a row for an
+# entry that no longer reads as a tautology.
+#
+# Two kinds are here. A DEFINITION ROW states what a name means by writing the name and
+# its body on the two sides of an implication; after the reader unfolds the name the two
+# sides are one proposition, and that is the row working and not the row failing. A
+# REFLEXIVITY BASE is the `x = x` at the bottom of a family that has to exist before the
+# family can be built.
+divmod_named	same name on both sides, so what the row pins is the price: the named form costs the 7 steps and 5 aux vars `divmod_expanded` also costs, and giving a definition a name does not change what it costs
+divmod_expanded	same body on both sides, so what the row pins is the price: the unfolded form costs the 7 steps and 5 aux vars `divmod_named` also costs, and the name and the body it stands for are the same price
+r1_named	same name on both sides, so what the row pins is the price: the named form costs the 6 steps and 4 aux vars `r1_expanded` also costs, and giving a definition a name does not change what it costs
+r1_expanded	same body on both sides, so what the row pins is the price: the unfolded form costs the 6 steps and 4 aux vars `r1_named` also costs, and the name and the body it stands for are the same price
+normz_expanded	definition row: `NormZ` written as the equation it unfolds to
+dimension_law_rho2_notation	definition row: `IsRho2` read back as the equation it names
+q_pos_eq_refl	reflexivity base of the positive-rational equality family; the library's own header says this row is meant
+seq_point_refl	reflexivity base, and the row exists because the surface could not write `s(n)` at all before it; the library's own header says this row is meant
