@@ -83,6 +83,7 @@ cancel_common_summand_right
 carry
 case_split
 cases
+chi
 circle_gap_norm
 circle_parametrisation
 circle_radius_five
@@ -612,6 +613,8 @@ rope_composition_real_second
 rope_is_a_rotation
 rotation_norm
 route_c
+rsum_le_total
+rsum_unfold
 rutrix_block_layout_arithmetic
 rutrix_dequant_linear_at_block
 rutrix_q8_accumulator_bound
@@ -657,9 +660,12 @@ succ_one
 succ_plus_one
 succ_product
 sum
+sum_add
 sum_bias_add_at_128
+sum_cmul
 sum_common_denominator_at_32
 sum_composed_summand_step
+sum_mono
 sum_of_base
 sum_of_constant
 sum_of_doubling
@@ -681,6 +687,7 @@ three_quarters_squares
 three_square_remainder_one
 three_square_remainder_two
 three_square_residue
+total_unfold
 trans
 triangle_max_at_vertex
 tropical_distributivity

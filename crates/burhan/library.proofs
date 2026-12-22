@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 629 entries.
+# 635 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -14243,4 +14243,152 @@ steps:
   identity
   rewrite c2p + b = c2m
   rewrite b = 0
+  identity
+
+=== sum_mono
+source: a pointwise inequality between the summands makes the sums comparable: `sum` is monotone in its summand. The hypothesis is `f(i) <= g(i)` written as a witness, and the conclusion is the same shape at the sum.
+why: the induction is on the length, and the step spends the hypothesis at `n` and the induction hypothesis at `n` in that order, because the difference the hypothesis gives is what the successor clause adds to both sides.
+state: closed steps=102 aux_vars=6
+script 1
+goal: forall f. forall g. forall n. (forall i. (exists k. S(i) + k = n) -> (exists k. f(i) + k = g(i))) -> (exists k. sum(f, n) + k = sum(g, n))
+steps:
+  intros
+  cases n
+  exists 0
+  identity
+  intros
+  have e1 : sum(f, S(n)) = sum(f, n) + f(n)
+    identity
+  have e2 : sum(g, S(n)) = sum(g, n) + g(n)
+    identity
+  subst sum(f, S(n)) = sum(f, n) + f(n)
+  subst sum(g, S(n)) = sum(g, n) + g(n)
+  have hn2 : (forall i. (exists k. S(i) + k = n) -> (exists k. f(i) + k = g(i)))
+    intros
+    obtain kk
+    have bj : (exists k. S(i) + k = S(n))
+      exists (S(kk))
+      identity
+    all_elim (forall i. (exists k. S(i) + k = S(n)) -> (exists k. f(i) + k = g(i))) i
+    imp_elim
+  have ih : (exists k. sum(f, n) + k = sum(g, n))
+    imp_elim
+  obtain k1
+  have b : (exists k. S(n) + k = S(n))
+    exists 0
+    identity
+  have hn : (exists k. f(n) + k = g(n))
+    all_elim (forall i. (exists k. S(i) + k = S(n)) -> (exists k. f(i) + k = g(i))) n
+    imp_elim
+  obtain k2
+  have r1 : ((sum(f, n) + k1) + (f(n) + k2) = sum(g, n) + g(n))
+    identity
+  exists (k1 + k2)
+  identity
+
+=== rsum_le_total
+source: a weighted sum whose weights are at most one is at most the plain total: `chi(i) <= 1` for every index under the length, so `chi(i)*w(i) <= w(i)` pointwise and `sum_mono` finishes.
+why: the pointwise step is the whole content, and it is spent once at the length the induction reaches rather than re-derived inside the sum.
+state: closed steps=147 aux_vars=6
+script 1
+goal: forall chi. forall w. forall n. (forall i. (exists k. S(i) + k = n) -> (exists k. chi(i) + k = 1)) -> (exists k. sum(\i. chi(i) * w(i), n) + k = sum(w, n))
+steps:
+  intros
+  cases n
+  exists 0
+  identity
+  intros
+  have e1 : sum(\i. chi(i) * w(i), S(n)) = sum(\i. chi(i) * w(i), n) + chi(n) * w(n)
+    identity
+  have e2 : sum(w, S(n)) = sum(w, n) + w(n)
+    identity
+  subst sum(\i. chi(i) * w(i), S(n)) = sum(\i. chi(i) * w(i), n) + chi(n) * w(n)
+  subst sum(w, S(n)) = sum(w, n) + w(n)
+  have hn2 : (forall i. (exists k. S(i) + k = n) -> (exists k. chi(i) + k = 1))
+    intros
+    obtain kk
+    have bj : (exists k. S(i) + k = S(n))
+      exists (S(kk))
+      identity
+    all_elim (forall i. (exists k. S(i) + k = S(n)) -> (exists k. chi(i) + k = 1)) i
+    imp_elim
+  have ih : (exists k. sum(\i. chi(i) * w(i), n) + k = sum(w, n))
+    imp_elim
+  obtain k1
+  have b : (exists k. S(n) + k = S(n))
+    exists 0
+    identity
+  have hn0 : (exists k. chi(n) + k = 1)
+    all_elim (forall i. (exists k. S(i) + k = S(n)) -> (exists k. chi(i) + k = 1)) n
+    imp_elim
+  obtain kc
+  have hm0 : ((chi(n) + kc) * w(n) = 1 * w(n))
+    cite mul_congr
+    all_elim (forall a. forall b. forall c. a = b -> a*c = b*c) (chi(n) + kc)
+    all_elim (forall b. forall c. (chi(n) + kc) = b -> (chi(n) + kc)*c = b*c) 1
+    all_elim (forall c. (chi(n) + kc) = 1 -> (chi(n) + kc)*c = 1*c) w(n)
+    imp_elim ((chi(n) + kc) = 1 -> (chi(n) + kc)*w(n) = 1*w(n))
+  have hm : (chi(n) * w(n) + kc * w(n) = 1 * w(n))
+    identity
+  have hn : (exists k. chi(n) * w(n) + k = w(n))
+    exists (kc * w(n))
+    identity
+  obtain k2
+  have r1 : ((sum(\i. chi(i) * w(i), n) + k1) + (chi(n) * w(n) + k2) = sum(w, n) + w(n))
+    identity
+  exists (k1 + k2)
+  identity
+
+=== rsum_unfold
+source: the successor clause of `sum` at the weighted summand, written as an entry so a proof can cite the unfold instead of re-deriving it: `sum(\i. chi(i)*w(i), S n)` is the sum at `n` plus the last term.
+why: `intros` and `identity`: the clause table reduces the left side and the normaliser sees the two sides as one polynomial.
+state: closed steps=4 aux_vars=3
+script 1
+goal: forall chi. forall w. forall n. sum(\i. chi(i) * w(i), S(n)) = sum(\i. chi(i) * w(i), n) + chi(n) * w(n)
+steps:
+  intros
+  identity
+
+=== total_unfold
+source: the same successor clause at a bare function: `sum(w, S n)` is `sum(w, n) + w(n)`. The weighted unfold above is this one with the summand composed.
+why: `intros` and `identity`, for the reason `rsum_unfold` states.
+state: closed steps=3 aux_vars=2
+script 1
+goal: forall w. forall n. sum(w, S(n)) = sum(w, n) + w(n)
+steps:
+  intros
+  identity
+
+=== sum_add
+source: the sum of a pointwise sum is the sum of the sums. This is the general form of `sum_bias_add_at_128`, which is the same law at a fixed length and closes by reduction.
+why: the induction is `cases n` with the frame empty, which gives `all n. P n -> P (S n)` as the successor goal, and the step spends the hypothesis with `rewrite left` of the equation it states - a `rewrite` names an equation and not a hypothesis, so `rewrite left h` is refused and the statement is written out.
+state: closed steps=23 aux_vars=5
+script 1
+goal: forall f. forall g. forall n. sum(\i. f(i) + g(i), n) = sum(f, n) + sum(g, n)
+steps:
+  intro f
+  intro g
+  intro n
+  cases n
+  identity
+  intro n2
+  intro h
+  rewrite left (sum(\i. f(i) + g(i), n)) = (sum(f, n) + sum(g, n))
+  identity
+
+=== sum_cmul
+source: a constant factor comes out of the sum. This is the general form of `sum_common_denominator_at_32`, which is the same law at a fixed length and closes by reduction.
+why: the same induction and the same `rewrite left` as `sum_add`; the successor goal is the induction premise because the frame is empty.
+state: closed steps=23 aux_vars=5
+script 1
+goal: forall c. forall f. forall n. sum(\i. c * f(i), n) = c * sum(f, n)
+steps:
+  intro c
+  intro f
+  intro n
+  cases n
+  identity
+  intro n2
+  intro h
+  rewrite left (sum(\i. c * f(i), n)) = (c * sum(f, n))
   identity
