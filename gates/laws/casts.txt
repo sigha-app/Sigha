@@ -23,6 +23,7 @@ crates/rutrix-base64/src/lib.rs::decode | if padding as u32 > owed.unwrap_or(0) 
 crates/rutrix-base64/src/lib.rs::decode | out.push((acc >> bits) as u8);	legacy: not examined
 crates/rutrix-json/src/lib.rs::usize | Value::Num(n) if *n >= 0.0 && n.fract() == 0.0 && *n < 9e15 => Some(*n as usize),	legacy: not examined
 crates/rutrix-model/src/lib.rs::shown_number | let magnitude = v.abs().log10().floor() as i32;	legacy: not examined
+crates/rutrix/examples/q8bench.rs::make | qs[j] = ((s >> 24) as i32 - 128) as i8;	limit: `s >> 24` keeps the top 8 bits of a u32, so it is at most 255, and subtracting 128 puts the value in [-128, 127] - i8's whole range, so the cast is the identity here and the reason is the shift, not the width of i32
 crates/rutrix/src/f16.rs::f16_from_f32 | return sign | q as u16;	legacy: not examined
 crates/rutrix/src/f16.rs::f16_from_f32 | sign | ((e as u16) << 10) | m as u16	legacy: not examined
 crates/rutrix/src/f16.rs::from_f32_round_trips_every_finite_f16 | let h = h as u16;	legacy: not examined
@@ -117,6 +118,8 @@ crates/rutrix/tests/lm_ids.rs::a_logprob_is_a_probability | let p = m.token_logp
 crates/rutrix/src/train/lm.rs::generate_cached | out.push(best as u32);	limit: `best` is an index into `logits`, a row of `self.vocab` values, so it is below the vocabulary - a corpus token count, thousands at most - and the ceiling is the length of that row, not the width of u32; the cast is here because the output carries ids as u32
 crates/rutrix/tests/sgemv.rs::wider | acc as f32	limit: the test compares an f32 row against this f64 sum, so the narrowing is the point of the line - the sum is accumulated in f64 and cast once at the end, which is strictly more accurate than either path under test
 crates/rutrix/examples/gemvbench.rs::bench_attn | kc[i] = (i.wrapping_mul(7919) & 0x7FFF) as u16;	limit: the mask keeps the value below 32768, which is inside u16 - the multiply is wrapped and the mask is the bound
+crates/rutrix/examples/gemvbench.rs::bench_shipped_row | kc[i] = (i.wrapping_mul(7919) & 0x7FFF) as u16;	limit: the mask keeps the value below 32768, which is inside u16 - the multiply is wrapped and the mask is the bound
+crates/rutrix/examples/gemvbench.rs::bench_shipped_row | vc[i] = (i.wrapping_mul(1543) & 0x7FFF) as u16;	limit: the mask keeps the value below 32768, which is inside u16 - the multiply is wrapped and the mask is the bound
 crates/rutrix/examples/gemvbench.rs::bench_attn | vc[i] = (i.wrapping_mul(1543) & 0x7FFF) as u16;	limit: the mask keeps the value below 32768, which is inside u16 - the multiply is wrapped and the mask is the bound
 crates/rutrix/examples/gemvbench.rs::bench_attn_all | kc[i] = (i.wrapping_mul(7919) & 0x7FFF) as u16;	limit: the mask keeps the value below 32768, which is inside u16 - the multiply is wrapped and the mask is the bound
 crates/rutrix/examples/gemvbench.rs::bench_attn_all | vc[i] = (i.wrapping_mul(1543) & 0x7FFF) as u16;	limit: the mask keeps the value below 32768, which is inside u16 - the multiply is wrapped and the mask is the bound
