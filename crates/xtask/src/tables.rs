@@ -32,7 +32,7 @@
 //! stay commands of their own, because a step that waits on them is a step
 //! nobody reads.
 
-const CHECKS: [(&str, &str); 8] = [
+const CHECKS: [(&str, &str); 9] = [
     ("laws", "the source-shape lists under gates/laws/"),
     ("probes", "the probe rows, and the tree they name"),
     ("fixtures", "every declared format has a real fixture"),
@@ -41,6 +41,7 @@ const CHECKS: [(&str, &str); 8] = [
     ("generated", "the files a function of the tree are absent from it"),
     ("library-page", "every entry in the library is classified and its cost measured"),
     ("entry-headers", "every entry has one header and one state line, and no state line is headless"),
+    ("inventory", "the definition table in docs/INVENTORY.md is what the library says today"),
 ];
 
 /// The checks that guard something the others cannot see.
@@ -99,6 +100,7 @@ pub fn run(args: &[String]) -> i32 {
             "generated" => crate::generated::run(&["--check".to_string()]),
             "library-page" => crate::library_page::run(&["--check".to_string()]),
             "entry-headers" => entry_headers(),
+            "inventory" => inventory(),
             other => {
                 eprintln!("tables: `{other}` is in the list and has no command");
                 return 2;
@@ -279,4 +281,55 @@ fn entry_headers() -> i32 {
         "entry-headers: {headers} entries, one header, one state line and one count line each, and the count is `proved`"
     );
     0
+}
+
+/// `docs/INVENTORY.md` carries the definition table between two markers, and this compares
+/// it with what the library says today.
+///
+/// The page was counted by hand at a named commit and went stale - 606 entries and 106 named
+/// definitions against a tree of 628 and 32 - which is why the numbers are printed by
+/// `burhan::inventory::table_text` and checked here rather than trusted to a reader.
+fn inventory() -> i32 {
+    const PATH: &str = "docs/INVENTORY.md";
+    const LIBRARY: &str = include_str!("../../burhan/library.proofs");
+    const BEGIN: &str = "<!-- inventory:begin -->";
+    const END: &str = "<!-- inventory:end -->";
+    let text = match std::fs::read_to_string(PATH) {
+        Ok(text) => text,
+        Err(e) => {
+            eprintln!("inventory: cannot read {PATH}: {e}");
+            return 1;
+        }
+    };
+    let Some(start) = text.find(BEGIN) else {
+        eprintln!("inventory: {PATH} has no `{BEGIN}` marker");
+        return 1;
+    };
+    let Some(stop) = text.find(END) else {
+        eprintln!("inventory: {PATH} has no `{END}` marker");
+        return 1;
+    };
+    let have = text[start + BEGIN.len()..stop].trim_matches('\n');
+    let want = burhan::inventory::table_text(LIBRARY);
+    let want = want.trim_matches('\n');
+    if have == want {
+        eprintln!("inventory: the definition table is what the library says today");
+        return 0;
+    }
+    let have_lines: Vec<&str> = have.lines().collect();
+    let want_lines: Vec<&str> = want.lines().collect();
+    let mut shown = 0;
+    for i in 0..have_lines.len().max(want_lines.len()) {
+        let a = have_lines.get(i).copied().unwrap_or("<missing>");
+        let b = want_lines.get(i).copied().unwrap_or("<missing>");
+        if a != b {
+            eprintln!("inventory: line {} is `{a}` and the library says `{b}`", i + 1);
+            shown += 1;
+            if shown == 5 {
+                break;
+            }
+        }
+    }
+    eprintln!("inventory: {PATH} disagrees with the library; run `burhan-index --inventory` and replace the block");
+    1
 }
