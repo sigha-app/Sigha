@@ -179,3 +179,55 @@ normalises forward and not backward.
   is a margin delta below 0.13, which is the measured 0.1132 loss gap converted at the operating
   point (`dCE/dmargin = 0.888`).
 - whether the general-base power law is generic over a commutative ring, or specific to `dual3`.
+
+## 8. A gated delta rule, evaluated and not adopted
+
+A gated-delta (Mamba2 + delta rule) block was measured against this model's numbers and comes
+out **negative at this scale**. What is settled is the shape of the trade; the arithmetic below
+was computed at one width, one head count and one context, and is not a claim that holds
+everywhere.
+
+### What the algebra would have to say, and what it can say here
+
+The identity a delta rule rests on is
+
+```
+det(I - beta * k k^T) = 1 - beta * sum_i k_i^2
+```
+
+It is writable in burhan **without a norm**, because the square of the length appears in it and
+not the length itself. It can be stated at `n = 2`, `3` and `4`; general `n` needs induction
+over a sequence, and the library has no sequences, so the general statement is not in reach of
+this fragment today.
+
+**The bounded quantity is the transition operator, not the state.** The state is a sum of outer
+products and its determinant can be anything; the operator `I - beta k k^T` is what the
+identity bounds. A note that says "the state's determinant" is saying something the identity
+does not, and that distinction belongs in any entry written from this.
+
+### The bandwidth arithmetic, at this model
+
+| | state | KV cache at context 256 | weights |
+| --- | --- | --- | --- |
+| bytes | 32 KB | 512 KB | 1.6 MB |
+
+The state is 16x smaller than the cache at that context, but the weights are 1.6 MB and the
+cache is 512 KB, so the **per-token gain is 1.29x** - the state is not the term that dominates.
+KV equals the weights at **context 800**, and the gain reaches **3.5x at 2048**.
+
+THE VARIABLE IS CONTEXT LENGTH, NOT WIDTH. A wider model makes the state *less* useful: the
+weights grow as `d^2` while the cache is linear in `d`, so widening moves the crossover further
+out rather than closer in.
+
+### Why it is worse for us than for the paper's models
+
+Our attention is near-argmax: a 32-dimensional state holds 32 directions against 256 keys, and
+when the attention distribution is close to a selection, the directions it would have to carry
+are not 32 - they are the number of keys the head actually uses. The paper's models sit further
+from argmax, which is where a compressed state has something to compress.
+
+### What this section does not claim
+
+The bytes above are one width, one head count and one context. They are not a benchmark, and
+they do not say a gated-delta block could not win at another point; they say that at this point
+the term that would pay for it is smaller than the term it replaces.
