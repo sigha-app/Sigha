@@ -5,6 +5,8 @@
 //!     burhan-recall --signals            what each goal-side signal is worth
 //!     burhan-recall --purity             the ceiling on any vote among neighbours
 //!     burhan-recall --ablation           a rule keyed to one signal, priced
+//!     burhan-recall --states             what `intros` leaves behind, entry by entry
+//!     burhan-recall --classes            the two rare first steps, by family
 //!     burhan-recall "goal text"          the nearest entries and their first tactic
 //!
 //! WHY THIS EXISTS: a goal that arrives with no proof has to take a first step, and
@@ -76,8 +78,39 @@
 //! The hypothesis that a case split shows as a conjunction in the hypothesis was
 //! measured and is false here: one goal in 628 has a conjunctive hypothesis and it
 //! starts with `intros`; no goal has a disjunctive one.
+//!
+//! THE STATE `intros` LEAVES BEHIND WAS TRIED NEXT, AND IT NAMES 3 OF THE 13.
+//! `--states` runs the entry's own goal line with one `intros` on it through the
+//! kernel and prints what comes back: the goal with its binders taken, and the frame
+//! that came in with them. It applies to 526 of the 628 entries; the other 102 have no
+//! binder to take and their state is the goal itself. The frame is non-empty for 279.
+//! As a family (`state`) it is the one family that is not a function of the goal's
+//! text alone:
+//!
+//! - leave one out (`--classes`), `state nearest` names 3 of the 13 `induction`
+//!   entries and 2 of the 12 `cases` ones at 90.9% overall; `state vote` names 3 and 0
+//!   at 90.6%. Neither is above the goal's own text - `both nearest` names 4 and 2 at
+//!   91.7% - and the best any family reaches is 4/13, against the 8 that would have
+//!   made the signal real.
+//! - the one row worth keeping: `text nearest`, the plainest predictor there is, is
+//!   the best on `cases` at 5/12 while being the worst overall at 89.5%. The vote is
+//!   what costs the rare classes: an entry's nearest neighbour is worth reading, and
+//!   the four after it pull the answer back to the majority.
+//!
+//! WHY IT COULD NOT HELP THE FIRST STEP, which is the question that sent it: for those
+//! 25 entries the first step *is* `induction` or `cases` (`induction` is nullary in
+//! this surface and picks its own variable), so no state after `intros` exists on their
+//! own path. What is measured above is the state `intros` reaches from the goal
+//! directly, which is deterministic and holds none of the answer - and it is the goal
+//! without its binders plus its hypotheses. That is a different question from the one
+//! it was built for, and it answers that one no better. The kernel prints the state in
+//! its own vocabulary (`add(p, q)`, not `p + q`), so this family is not a re-spelling
+//! of the text one either.
 
 use std::collections::{BTreeMap, BTreeSet};
+
+use burhan::kernel::{run_script_traced, Env, Prop};
+use burhan::show::show;
 
 const LIBRARY: &str = include_str!("../../library.proofs");
 
@@ -381,6 +414,10 @@ enum Family {
     Struct,
     /// Everything: the words, the shape, and the signals.
     All,
+    /// The state `intros` leaves behind: the goal with its binders taken, the frame
+    /// that came in with them, and how many hypotheses it holds. The one family that
+    /// is not a function of the goal's text alone.
+    State,
 }
 
 impl Family {
@@ -391,6 +428,7 @@ impl Family {
             Family::Both => "both",
             Family::Struct => "struct",
             Family::All => "all",
+            Family::State => "state",
         }
     }
 
@@ -420,6 +458,7 @@ impl Family {
                 out.extend(signal_tokens());
                 out
             }
+            Family::State => state_tokens(goal),
         }
     }
 }
@@ -678,6 +717,8 @@ fn main() {
         Some("--signals") => signals_report(&all),
         Some("--purity") => purity_report(&all),
         Some("--ablation") => ablation_report(&all),
+        Some("--states") => states_report(&all),
+        Some("--classes") => classes_report(&all),
         Some("--help") | Some("-h") | None => usage(),
         Some(other) if other.starts_with("--") => {
             eprintln!("recall: no such flag {other}");
@@ -716,7 +757,7 @@ fn shorten(s: &str, n: usize) -> String {
 
 fn query(all: &[Entry], goal: &str) {
     let refs: Vec<&Entry> = all.iter().collect();
-    for family in [Family::All, Family::Struct, Family::Both, Family::Text, Family::Shape] {
+    for family in [Family::All, Family::Struct, Family::State, Family::Both, Family::Text, Family::Shape] {
         let corpus = Corpus::build(&refs, family);
         println!("## {} : {}", family.label(), goal);
         for (score, e) in corpus.nearest(goal, VOTE_K, None) {
@@ -780,7 +821,7 @@ fn eval(all: &[Entry]) {
     println!();
     println!("{:<14} {}", "predictor", "hit     rate    non-majority   top3     vs baseline");
     let mut chosen_rows: Vec<(String, f64)> = Vec::new();
-    for family in [Family::All, Family::Struct, Family::Both, Family::Text, Family::Shape] {
+    for family in [Family::All, Family::Struct, Family::State, Family::Both, Family::Text, Family::Shape] {
         let corpus = Corpus::build(&train, family);
         for (kind, k) in [("nearest", 1usize), ("vote", VOTE_K)] {
             let mut tally = Tally::default();
@@ -832,7 +873,7 @@ fn eval(all: &[Entry]) {
     println!();
     println!("{:<14} {}", "predictor", "hit     rate    non-majority   top3     vs baseline");
     let mut loo: Vec<(Family, &str, Tally)> = Vec::new();
-    for family in [Family::All, Family::Struct, Family::Both, Family::Text, Family::Shape] {
+    for family in [Family::All, Family::Struct, Family::State, Family::Both, Family::Text, Family::Shape] {
         let corpus = Corpus::build(&all_refs, family);
         for (kind, k) in [("nearest", 1usize), ("vote", VOTE_K)] {
             let mut tally = Tally::default();
@@ -1559,5 +1600,220 @@ mod signal_tests {
         ] {
             assert!(right - wrong < 0, "a rule that pays: {right} right, {wrong} wrong");
         }
+    }
+}
+// ---------------------------------------------------------------- the state after intros
+
+/// What `intros` leaves behind: the goal with its binders taken and the frame that
+/// came in with them. Every field is the kernel's own rendering, not a reading of the
+/// text: the script below is the entry's own `goal:` line with one step on it, and the
+/// kernel prints what it gets to.
+#[derive(Clone)]
+struct StateAfter {
+    /// Whether `intros` applied at all. A goal with no binder refuses it, and for
+    /// those the state is the goal itself.
+    applied: bool,
+    goal: String,
+    hyps: Vec<String>,
+}
+
+/// One kernel run per distinct goal, however many families ask for it.
+fn state_cache() -> &'static std::sync::Mutex<BTreeMap<String, StateAfter>> {
+    static CACHE: std::sync::OnceLock<std::sync::Mutex<BTreeMap<String, StateAfter>>> =
+        std::sync::OnceLock::new();
+    CACHE.get_or_init(|| std::sync::Mutex::new(BTreeMap::new()))
+}
+
+fn state_after_intros(goal: &str) -> StateAfter {
+    if let Some(hit) = state_cache().lock().expect("the cache").get(goal) {
+        return hit.clone();
+    }
+    let text = format!("script 1\ngoal: {goal}\nsteps:\n  intros\n");
+    let env = Env::nat();
+    let mut captured: Option<(String, Vec<String>)> = None;
+    {
+        let mut before = |_: usize, _: &Prop, _: &[Prop]| {};
+        let mut after = |_: usize, g: &Prop, hyps: &[Prop], _closed: bool| {
+            captured = Some((show(g), hyps.iter().map(show).collect()));
+        };
+        let _ = run_script_traced(&env, &text, &mut before, &mut after);
+    }
+    let state = match captured {
+        Some((goal, hyps)) => StateAfter {
+            applied: true,
+            goal,
+            hyps,
+        },
+        None => StateAfter {
+            applied: false,
+            goal: goal.to_string(),
+            hyps: Vec::new(),
+        },
+    };
+    state_cache()
+        .lock()
+        .expect("the cache")
+        .insert(goal.to_string(), state.clone());
+    state
+}
+
+/// The state's tokens: the goal after `intros`, the frame that came with it, and how
+/// many hypotheses it holds. This is the one family that is not a function of the
+/// goal's text alone.
+fn state_tokens(goal: &str) -> Vec<String> {
+    let state = state_after_intros(goal);
+    let mut out = tokens(&state.goal);
+    out.extend(shape_tokens(&state.goal));
+    out.push(format!("hyps={}", bucket(state.hyps.len())));
+    for h in &state.hyps {
+        let head = match top_op(h) {
+            Some(op) => op.to_string(),
+            None => format!("app:{}", leading_name(h).unwrap_or_else(|| "other".to_string())),
+        };
+        out.push(format!("h:{head}"));
+        out.extend(tokens(h));
+    }
+    out
+}
+
+/// Coverage, and the goals the first-tactic measurement could not name. The question
+/// the state answers is whether the kernel's own rendering of `intros` holds anything
+/// the goal's text does not.
+fn states_report(all: &[Entry]) {
+    let mut applied = 0;
+    let mut refused = 0;
+    let mut with_frame = 0;
+    for e in all {
+        let s = state_after_intros(&e.goal);
+        if s.applied {
+            applied += 1;
+            if !s.hyps.is_empty() {
+                with_frame += 1;
+            }
+        } else {
+            refused += 1;
+        }
+    }
+    println!("recall: what `intros` leaves behind, for every entry");
+    println!();
+    println!("entries                       {}", all.len());
+    println!("  intros applied              {applied}");
+    println!("  intros refused (no binder)  {refused}");
+    println!("  a frame came with it        {with_frame}");
+    println!();
+    println!("## the entries that start with induction or cases");
+    println!();
+    for e in all {
+        let t = e.first_tactic();
+        if t != "induction" && t != "cases" {
+            continue;
+        }
+        let s = state_after_intros(&e.goal);
+        println!("{t:<10} {}", e.name);
+        println!("   goal   {}", shorten(&s.goal, 150));
+        for h in &s.hyps {
+            println!("   hyp    {}", shorten(h, 150));
+        }
+    }
+}
+
+/// The per-class table for every family at once, on the leave-one-out run. The total
+/// hides the question a family was added to answer: how many of the entries that start
+/// with `induction` or `cases` it names, out of 13 and 12.
+fn classes_report(all: &[Entry]) {
+    let refs: Vec<&Entry> = all.iter().collect();
+    let (maj, _) = majority(&refs);
+    println!("recall: the two rare first steps, by family, leave one out");
+    println!();
+    println!("baseline: always \"{maj}\" -> 493/628 = 78.5%, induction 0/13, cases 0/12");
+    println!();
+    println!(
+        "{:<16} {:>9} {:>11} {:>9} {:>9}",
+        "family", "overall", "induction", "cases", "intros"
+    );
+    for family in [
+        Family::State,
+        Family::All,
+        Family::Struct,
+        Family::Both,
+        Family::Shape,
+        Family::Text,
+    ] {
+        let corpus = Corpus::build(&refs, family);
+        for (kind, k) in [("nearest", 1usize), ("vote", VOTE_K)] {
+            let mut by_class: BTreeMap<String, (usize, usize)> = BTreeMap::new();
+            let mut correct = 0;
+            for (i, e) in all.iter().enumerate() {
+                let ranked = corpus.ranked(&e.goal, k, Some(i));
+                let first = ranked.first().cloned().unwrap_or_default();
+                let slot = by_class.entry(e.first_tactic().to_string()).or_insert((0, 0));
+                slot.1 += 1;
+                if first == e.first_tactic() {
+                    slot.0 += 1;
+                    correct += 1;
+                }
+            }
+            let get = |t: &str| {
+                by_class
+                    .get(t)
+                    .map(|(hit, total)| format!("{hit}/{total}"))
+                    .unwrap_or_else(|| "0/0".to_string())
+            };
+            println!(
+                "{:<16} {:>7.1}% {:>11} {:>9} {:>9}",
+                format!("{} {kind}", family.label()),
+                100.0 * correct as f64 / all.len() as f64,
+                get("induction"),
+                get("cases"),
+                get("intros")
+            );
+        }
+    }
+}
+
+#[cfg(test)]
+mod state_tests {
+    use super::*;
+
+    /// The state is the kernel's, not a reading of the text: it comes back in the
+    /// kernel's own vocabulary and with the binders gone.
+    #[test]
+    fn the_state_is_what_the_kernel_prints() {
+        let s = state_after_intros("forall p. forall q. p + q = q + p");
+        assert!(s.applied);
+        assert!(s.hyps.is_empty());
+        assert!(s.goal.contains("add("), "{}", s.goal);
+        assert!(!s.goal.contains("forall"));
+    }
+
+    /// The frame is the half of the state the goal's text does not have.
+    #[test]
+    fn a_frame_comes_in_with_the_binders() {
+        let s = state_after_intros("forall j. forall a. (a ^ 6 = 1) -> (a ^ (6 * j) = 1)");
+        assert!(s.applied);
+        assert_eq!(s.hyps.len(), 1, "{:?}", s.hyps);
+        assert!(s.hyps[0].contains("pow("), "{:?}", s.hyps);
+    }
+
+    /// A goal with no binder refuses `intros`, and its state is the goal itself. The
+    /// count is asserted because the coverage of this family is a number a reader has
+    /// to know: it is not every entry.
+    #[test]
+    fn the_coverage_is_five_hundred_and_twenty_six() {
+        let all = entries(LIBRARY);
+        let mut applied = 0;
+        let mut with_frame = 0;
+        for e in &all {
+            let s = state_after_intros(&e.goal);
+            if s.applied {
+                applied += 1;
+                if !s.hyps.is_empty() {
+                    with_frame += 1;
+                }
+            }
+        }
+        assert_eq!(applied, 526);
+        assert_eq!(all.len() - applied, 102);
+        assert_eq!(with_frame, 279);
     }
 }
