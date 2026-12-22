@@ -60,6 +60,11 @@ const ENTRIES: &[Entry] = &[
     Entry { name: "or_left", shape: Shape::Goal, apply: Some(&crate::tactics::OrLeft) },
     Entry { name: "or_right", shape: Shape::Goal, apply: Some(&crate::tactics::OrRight) },
     Entry { name: "exists", shape: Shape::Goal, apply: Some(&crate::tactics::ExistsWitness) },
+    Entry {
+        name: "exists_numeral",
+        shape: Shape::Goal,
+        apply: Some(&crate::tactics::ExistsNumeral),
+    },
     Entry { name: "exists_hole", shape: Shape::Goal, apply: Some(&crate::tactics::ExistsHole) },
     Entry { name: "run", shape: Shape::Script, apply: None },
     Entry { name: "close_at", shape: Shape::Theorem, apply: None },

@@ -304,11 +304,23 @@ fn via_tactics(
             checked(statement, Engine::Tactics, text)
         }
         Attempt::Stopped { goal, exhausted, last, scope, tried, .. } => {
+            // An existential left open gets the bound in its refusal. "Unclosed" alone reads as
+            // "not provable", and this command cannot say that: what it knows is that it counted
+            // to the bound and stopped.
+            let counted = if last == "exists_hole" {
+                format!(
+                    "; the numerals 0 to {} were tried as witnesses and none closes, so this \
+                     command left the witness as a hole rather than claim there is none",
+                    crate::tactics::WITNESS_BOUND
+                )
+            } else {
+                String::new()
+            };
             Ok(Answer::Unclosed(Unclosed {
                 statement,
                 search: format!(
                     "not solved: the scripts this command writes were refused first - {script_reason}; \
-                     the tactic list stopped with the goal open"
+                     the tactic list stopped with the goal open{counted}"
                 ),
                 goal,
                 after: last,
@@ -428,6 +440,32 @@ pub fn render(answer: &Answer) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The existential whose witness is a numeral nobody names.
+    ///
+    /// `exists` reads its witnesses off the binders in scope and the two literals it carries, so
+    /// `exists k. k*k = 9` had no witness it could see: the answer is 3 and nothing in the goal
+    /// says 3. The calculator counted to the bound and closed it.
+    #[test]
+    fn an_existential_whose_witness_is_a_small_numeral_is_proved() {
+        let answer = answer("exists k. k*k = 9").expect("the statement reads");
+        assert!(answer.proved(), "the witness 3 is inside the bound: {answer:?}");
+    }
+
+    /// The bound is in the refusal, because "unclosed" alone would read as "not provable".
+    #[test]
+    fn an_existential_past_the_bound_says_where_it_stopped() {
+        let answer = answer("exists k. k*k = 10").expect("the statement reads");
+        let Answer::Unclosed(unclosed) = &answer else {
+            panic!("nothing proves `exists k. k*k = 10`");
+        };
+        let bound = crate::tactics::WITNESS_BOUND;
+        assert!(
+            unclosed.search.contains(&format!("numerals 0 to {bound}")),
+            "the refusal states the bound: {}",
+            unclosed.search
+        );
+    }
 
     /// A statement that is false is answered, not crashed on, and the answer
     /// names the goal that stayed open.
