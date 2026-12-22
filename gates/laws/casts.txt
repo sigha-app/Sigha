@@ -23,6 +23,7 @@ crates/rutrix-base64/src/lib.rs::decode | if padding as u32 > owed.unwrap_or(0) 
 crates/rutrix-base64/src/lib.rs::decode | out.push((acc >> bits) as u8);	legacy: not examined
 crates/rutrix-json/src/lib.rs::usize | Value::Num(n) if *n >= 0.0 && n.fract() == 0.0 && *n < 9e15 => Some(*n as usize),	legacy: not examined
 crates/rutrix-model/src/lib.rs::shown_number | let magnitude = v.abs().log10().floor() as i32;	legacy: not examined
+crates/rutrix/examples/q8bench.rs::make | qs[j] = ((s >> 24) as i32 - 128) as i8;	limit: `s >> 24` keeps the top 8 bits of a u32, so it is at most 255, and subtracting 128 puts the value in [-128, 127] - i8's whole range, so the cast is the identity here and the reason is the shift, not the width of i32
 crates/rutrix/src/f16.rs::f16_from_f32 | return sign | q as u16;	legacy: not examined
 crates/rutrix/src/f16.rs::f16_from_f32 | sign | ((e as u16) << 10) | m as u16	legacy: not examined
 crates/rutrix/src/f16.rs::from_f32_round_trips_every_finite_f16 | let h = h as u16;	legacy: not examined
