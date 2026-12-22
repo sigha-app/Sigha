@@ -90,6 +90,14 @@ pub fn spec_generate(
     assert!(k >= 2, "spec_generate: k must be at least 2 (k - 1 draft tokens per round)");
     assert!(draft.max_ctx >= 2, "spec_generate: the draft's context must be at least 2");
     let ids = target.tok.encode(prompt);
+    // The window holds the tokens a model reads last, so a prompt longer than it is cut
+    // the way `Model::generate` cuts it - to the last `max_ctx` tokens, the part the model
+    // can condition on - and to the smaller of the two windows, because the draft prefills
+    // the same ids. Without this a prompt of 281 tokens against a 128-token window panicked
+    // inside `prefill` ("281 tokens at position 0 exceed the kv cache"), where the plain
+    // path generated from the same prompt.
+    let room = target.max_ctx.min(draft.max_ctx);
+    let ids: &[u32] = if ids.len() > room { &ids[ids.len() - room..] } else { &ids[..] };
     let mut res = SpecResult {
         text: String::new(),
         ids: Vec::new(),
@@ -111,14 +119,14 @@ pub fn spec_generate(
     target.reset();
     draft.reset();
     let t0 = Instant::now();
-    let pf = target.prefill(&ids);
+    let pf = target.prefill(ids);
     let n_embd = target.cfg.n_embd;
     let mut next = argmax(target.hidden_logits(&pf.hidden[pf.hidden.len() - n_embd..]));
-    let _ = draft.prefill(&ids);
+    let _ = draft.prefill(ids);
     res.prefill_s = t0.elapsed().as_secs_f64();
 
     let vocab = target.cfg.vocab;
-    let mut committed: Vec<u32> = ids.clone(); // every token the models have seen, in order
+    let mut committed: Vec<u32> = ids.to_vec(); // every token the models have seen, in order
     let mut out: Vec<u32> = Vec::new();
     let mut cand: Vec<u32> = Vec::with_capacity(k);
     let mut logits: Vec<f32> = Vec::new();
