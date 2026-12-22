@@ -1676,3 +1676,28 @@ constant on `{a, a^-1}`, and is not claimed for anything else. And it is not a t
 tree either: the counts at `-479` and `-1391` are an enumeration of reduced forms, the
 covering radii come from the empty-circle computation described above, and no entry states
 any of it.
+
+## Two ideas in the decode attention row, measured and dropped, 22 December 2026
+
+Both were proposed as ways to cut the per-key work of a decode step, and both were
+measured against the shape the tree has: one call per key, a 32-element dot with an
+8-lane accumulator and a shuffle reduction. The profile is an EPYC 9755 with 32 MiB
+of L3 and one visible core, at ctx 256, d 128, 4 layers, 4 heads, hd 32. The
+instrument is `crates/rutrix/examples/gemvbench.rs`; a number from it transfers as an
+instruction-count ratio and not as a time on a machine with a different cache.
+
+| idea | what it bought | why it stays dropped |
+| --- | --- | --- |
+| four keys behind one `hadd` reduction instead of four reductions | **1.05x** (184.1 to 174.7 us/token) | the arithmetic is not the cost; 5% does not pay for a rewrite of the row |
+| all heads of a layer in one pass, one decode per key row | **1.05x** (167.7 us/token, against 191.6 with the decode fixed and one head at a time) | same 5%, same reason |
+
+**The call is not the cost, and that was measured rather than assumed**: the same
+arithmetic written inline by hand came out **slower** than the call (322.2 us against
+184.1), so the compiler was already inlining it. An argument that a rewrite will save
+the call overhead is an argument that has been tried.
+
+**What the row actually spends**, after the f16 decode became eight values per
+instruction: 169 us/token for 8,192 iterations of 32 MACs, which is 44 cycles an
+iteration where the arithmetic needs twelve. The softmax is 13.65 us of that (8%,
+4,096 exps at 3.3 ns). The rest is the body around the arithmetic, and the next patch
+to the row has to say which part of that body it removes and measure the removal.
