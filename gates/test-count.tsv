@@ -10,7 +10,7 @@ burhan	--lib	256
 burhan	--test=calc_check_layer	2
 burhan	--test=poly_sweep_state	1
 burhan-parse	--test=generated	4
-rutrix	--lib	42
+rutrix	--lib	45
 rutrix	--test=kernels	28
 rutrix	--test=laws	5
 rutrix	--test=lm_cached	1
