@@ -39,6 +39,7 @@ pub const Q8_BLOCK: usize = 32;
 pub const Q8_BLOCK_BYTES: usize = 34; // f16 scale + 32 bytes
 
 use crate::gemm::KC;
+use crate::kquant;
 
 #[derive(Clone)]
 pub enum QTensor {
@@ -47,6 +48,10 @@ pub enum QTensor {
     /// has AVX2; `None` otherwise or with `RUTRIX_REPACK=0`). `blocks` stays for prefill/embedding.
     Q4 { blocks: Vec<Q4Block>, cols: usize, rep: Option<std::sync::Arc<q4::Q4Rep4>> },
     Q8 { blocks: Vec<Q8Block>, cols: usize },
+    /// `Q5_0` and `Q4_K` are kept native: they are 0.6875 and 0.5625 bytes per weight,
+    /// and re-quantising either to Q8_0 (1.0625) would read 1.5x to 1.9x the bytes.
+    Q5 { blocks: Vec<kquant::Q5Block>, cols: usize },
+    Q4K { blocks: Vec<kquant::Q4KBlock>, cols: usize },
 }
 
 impl QTensor {
@@ -67,12 +72,24 @@ impl QTensor {
                 assert_eq!(cols % Q8_BLOCK, 0, "rows: Q8 row length {cols} is not a multiple of {Q8_BLOCK}");
                 blocks.len() / (cols / Q8_BLOCK)
             }
+            QTensor::Q5 { blocks, .. } => {
+                assert_eq!(cols % kquant::Q5_BLOCK, 0, "rows: Q5_0 row length {cols} is not a multiple of {}", kquant::Q5_BLOCK);
+                blocks.len() / (cols / kquant::Q5_BLOCK)
+            }
+            QTensor::Q4K { blocks, .. } => {
+                assert_eq!(cols % kquant::Q4K_BLOCK, 0, "rows: Q4_K row length {cols} is not a multiple of {}", kquant::Q4K_BLOCK);
+                blocks.len() / (cols / kquant::Q4K_BLOCK)
+            }
         }
     }
 
     pub fn cols(&self) -> usize {
         match self {
-            QTensor::F32 { cols, .. } | QTensor::Q4 { cols, .. } | QTensor::Q8 { cols, .. } => *cols,
+            QTensor::F32 { cols, .. }
+            | QTensor::Q4 { cols, .. }
+            | QTensor::Q8 { cols, .. }
+            | QTensor::Q5 { cols, .. }
+            | QTensor::Q4K { cols, .. } => *cols,
         }
     }
 
@@ -82,6 +99,8 @@ impl QTensor {
             QTensor::F32 { data, .. } => data.len() * 4,
             QTensor::Q4 { blocks, .. } => blocks.len() * Q4_BLOCK_BYTES,
             QTensor::Q8 { blocks, .. } => blocks.len() * Q8_BLOCK_BYTES,
+            QTensor::Q5 { blocks, .. } => blocks.len() * kquant::Q5_BLOCK_BYTES,
+            QTensor::Q4K { blocks, .. } => blocks.len() * kquant::Q4K_BLOCK_BYTES,
         }
     }
 
@@ -95,6 +114,8 @@ impl QTensor {
             QTensor::F32 { .. } => "F32",
             QTensor::Q4 { .. } => "Q4",
             QTensor::Q8 { .. } => "Q8",
+            QTensor::Q5 { .. } => "Q5_0",
+            QTensor::Q4K { .. } => "Q4_K",
         }
     }
 
@@ -173,6 +194,28 @@ impl QTensor {
                 }
                 QTensor::Q8 { blocks, cols }
             }
+            gguf::GGML_TYPE_Q5_0 => {
+                assert_eq!(cols % kquant::Q5_BLOCK, 0, "Q5_0 row length must be a multiple of 32");
+                assert_eq!(raw.len(), cols * rows / kquant::Q5_BLOCK * kquant::Q5_BLOCK_BYTES, "Q5_0 payload size");
+                let blocks = raw
+                    .as_chunks::<{ kquant::Q5_BLOCK_BYTES }>()
+                    .0
+                    .iter()
+                    .map(kquant::Q5Block::from_bytes)
+                    .collect();
+                QTensor::Q5 { blocks, cols }
+            }
+            gguf::GGML_TYPE_Q4_K => {
+                assert_eq!(cols % kquant::Q4K_BLOCK, 0, "Q4_K row length must be a multiple of 256");
+                assert_eq!(raw.len(), cols * rows / kquant::Q4K_BLOCK * kquant::Q4K_BLOCK_BYTES, "Q4_K payload size");
+                let blocks = raw
+                    .as_chunks::<{ kquant::Q4K_BLOCK_BYTES }>()
+                    .0
+                    .iter()
+                    .map(kquant::Q4KBlock::from_bytes)
+                    .collect();
+                QTensor::Q4K { blocks, cols }
+            }
             other => panic!("gguf: unsupported weight type {other} ({})", gguf::type_name(other)),
         }
     }
@@ -193,6 +236,14 @@ impl QTensor {
                 let bpr = cols / Q4_BLOCK;
                 let bl = &blocks[row * bpr..(row + 1) * bpr];
                 q4::dequant_blocks_into(bl, out);
+            }
+            QTensor::Q5 { blocks, .. } => {
+                let bpr = cols / kquant::Q5_BLOCK;
+                kquant::q5_dequant_into(&blocks[row * bpr..(row + 1) * bpr], out);
+            }
+            QTensor::Q4K { blocks, .. } => {
+                let bpr = cols / kquant::Q4K_BLOCK;
+                kquant::q4k_dequant_into(&blocks[row * bpr..(row + 1) * bpr], out);
             }
             QTensor::Q8 { blocks, .. } => {
                 let bpr = cols / Q8_BLOCK;
@@ -224,6 +275,14 @@ impl QTensor {
             QTensor::Q4 { blocks, .. } => {
                 let bpr = cols / Q4_BLOCK;
                 q4::dot_scalar(&blocks[row * bpr..(row + 1) * bpr], x)
+            }
+            QTensor::Q5 { blocks, .. } => {
+                let bpr = cols / kquant::Q5_BLOCK;
+                kquant::q5_dot_f32(&blocks[row * bpr..(row + 1) * bpr], x)
+            }
+            QTensor::Q4K { blocks, .. } => {
+                let bpr = cols / kquant::Q4K_BLOCK;
+                kquant::q4k_dot_f32(&blocks[row * bpr..(row + 1) * bpr], x)
             }
             QTensor::Q8 { blocks, .. } => {
                 let bpr = cols / Q8_BLOCK;
@@ -257,6 +316,14 @@ impl QTensor {
             QTensor::Q4 { blocks, .. } => {
                 let bpr = cols / Q4_BLOCK;
                 q4::dot_avx2(&blocks[row * bpr..(row + 1) * bpr], x)
+            }
+            QTensor::Q5 { blocks, .. } => {
+                let bpr = cols / kquant::Q5_BLOCK;
+                kquant::q5_dot_f32(&blocks[row * bpr..(row + 1) * bpr], x)
+            }
+            QTensor::Q4K { blocks, .. } => {
+                let bpr = cols / kquant::Q4K_BLOCK;
+                kquant::q4k_dot_f32(&blocks[row * bpr..(row + 1) * bpr], x)
             }
             QTensor::Q8 { blocks, .. } => {
                 let bpr = cols / Q8_BLOCK;
@@ -303,6 +370,26 @@ impl QTensor {
                             out[(base + q) * nrows + j] = ((blk.qs[q] & 0x0F) as i32 - 8) as f32 * s;
                             out[(base + q + 16) * nrows + j] = ((blk.qs[q] >> 4) as i32 - 8) as f32 * s;
                         }
+                    }
+                }
+            }
+            QTensor::Q5 { blocks, .. } => {
+                let bpr = cols / kquant::Q5_BLOCK;
+                let mut row = vec![0.0f32; cols];
+                for j in 0..nrows {
+                    kquant::q5_dequant_into(&blocks[(row0 + j) * bpr..(row0 + j + 1) * bpr], &mut row);
+                    for (p, &v) in row.iter().enumerate() {
+                        out[p * nrows + j] = v;
+                    }
+                }
+            }
+            QTensor::Q4K { blocks, .. } => {
+                let bpr = cols / kquant::Q4K_BLOCK;
+                let mut row = vec![0.0f32; cols];
+                for j in 0..nrows {
+                    kquant::q4k_dequant_into(&blocks[(row0 + j) * bpr..(row0 + j + 1) * bpr], &mut row);
+                    for (p, &v) in row.iter().enumerate() {
+                        out[p * nrows + j] = v;
                     }
                 }
             }
@@ -370,6 +457,34 @@ impl QTensor {
                 let bpr = k / Q4_BLOCK;
                 let pack = move |pc: usize, kc: usize, jc: usize, nc: usize, buf: &mut [f32]| {
                     pack_b_q4(blocks, bpr, pc, kc, jc, nc, n, buf);
+                };
+                if has_avx2 {
+                    match pool {
+                        Some(p) => crate::gemm::sgemm_packed_bq_avx2_pool(a, c, m, k, n, p, &pack),
+                        None => crate::gemm::sgemm_packed_bq_avx2(a, c, m, k, n, threads, &pack),
+                    }
+                } else {
+                    crate::gemm::sgemm_packed_bq_scalar(a, c, m, k, n, threads, &pack);
+                }
+            }
+            QTensor::Q5 { blocks, .. } => {
+                let bpr = k / kquant::Q5_BLOCK;
+                let pack = move |pc: usize, kc: usize, jc: usize, nc: usize, buf: &mut [f32]| {
+                    pack_b_q5(blocks, bpr, pc, kc, jc, nc, n, buf);
+                };
+                if has_avx2 {
+                    match pool {
+                        Some(p) => crate::gemm::sgemm_packed_bq_avx2_pool(a, c, m, k, n, p, &pack),
+                        None => crate::gemm::sgemm_packed_bq_avx2(a, c, m, k, n, threads, &pack),
+                    }
+                } else {
+                    crate::gemm::sgemm_packed_bq_scalar(a, c, m, k, n, threads, &pack);
+                }
+            }
+            QTensor::Q4K { blocks, .. } => {
+                let bpr = k / kquant::Q4K_BLOCK;
+                let pack = move |pc: usize, kc: usize, jc: usize, nc: usize, buf: &mut [f32]| {
+                    pack_b_q4k(blocks, bpr, pc, kc, jc, nc, n, buf);
                 };
                 if has_avx2 {
                     match pool {
@@ -517,7 +632,7 @@ impl QTensor {
         assert_eq!(x.len(), self.cols(), "matvec: x length must equal cols");
         match self {
             QTensor::F32 { .. } => self.matvec_rows(pool, out, &|t, r| t.row_dot(r, x)),
-            QTensor::Q4 { .. } | QTensor::Q8 { .. } => {
+            QTensor::Q4 { .. } | QTensor::Q8 { .. } | QTensor::Q5 { .. } | QTensor::Q4K { .. } => {
                 let xq = q4::quantize_x(x);
                 self.matvec_xq(pool, &xq, out);
             }
@@ -565,7 +680,7 @@ impl QTensor {
                     }
                 });
             }
-            QTensor::Q4 { .. } | QTensor::Q8 { .. } => {
+            QTensor::Q4 { .. } | QTensor::Q8 { .. } | QTensor::Q5 { .. } | QTensor::Q4K { .. } => {
                 self.matvec_rows(pool, out, &|t, r| t.row_dot_xq8(r, xq));
             }
         }
@@ -597,6 +712,14 @@ impl QTensor {
             QTensor::Q4 { blocks, cols, .. } => {
                 let bpr = cols / Q4_BLOCK;
                 q4::dot_q4xq8(&blocks[row * bpr..(row + 1) * bpr], xq)
+            }
+            QTensor::Q5 { blocks, cols } => {
+                let bpr = cols / kquant::Q5_BLOCK;
+                kquant::q5_dot_xq8(&blocks[row * bpr..(row + 1) * bpr], xq)
+            }
+            QTensor::Q4K { blocks, cols } => {
+                let bpr = cols / kquant::Q4K_BLOCK;
+                kquant::q4k_dot_xq8(&blocks[row * bpr..(row + 1) * bpr], xq)
             }
             QTensor::Q8 { blocks, cols } => {
                 let bpr = cols / Q8_BLOCK;
@@ -666,6 +789,40 @@ fn pack_b_q4(blocks: &[Q4Block], bpr: usize, pc: usize, kc: usize, jc: usize, nc
 #[allow(clippy::too_many_arguments)]
 
 #[allow(clippy::too_many_arguments)]
+fn pack_b_q5(blocks: &[kquant::Q5Block], bpr: usize, pc: usize, kc: usize, jc: usize, nc: usize, nrows: usize, buf: &mut [f32]) {
+    let mut tile: BTile = [0.0; 16 * KC];
+    let mut o = 0;
+    let mut jr = 0;
+    while jr < nc {
+        let rows_here = crate::gemm::NR.min(nc - jr).min(nrows - jc - jr);
+        for j in 0..rows_here {
+            let row = jc + jr + j;
+            let bl = &blocks[row * bpr + pc / kquant::Q5_BLOCK..row * bpr + (pc + kc) / kquant::Q5_BLOCK];
+            kquant::q5_dequant_into(bl, &mut tile[j * KC..j * KC + kc]);
+        }
+        pack_tile_transpose(&tile, rows_here, kc, &mut o, buf);
+        jr += crate::gemm::NR;
+    }
+    debug_assert!(o <= buf.len());
+}
+
+fn pack_b_q4k(blocks: &[kquant::Q4KBlock], bpr: usize, pc: usize, kc: usize, jc: usize, nc: usize, nrows: usize, buf: &mut [f32]) {
+    let mut tile: BTile = [0.0; 16 * KC];
+    let mut o = 0;
+    let mut jr = 0;
+    while jr < nc {
+        let rows_here = crate::gemm::NR.min(nc - jr).min(nrows - jc - jr);
+        for j in 0..rows_here {
+            let row = jc + jr + j;
+            let bl = &blocks[row * bpr + pc / kquant::Q4K_BLOCK..row * bpr + (pc + kc) / kquant::Q4K_BLOCK];
+            kquant::q4k_dequant_into(bl, &mut tile[j * KC..j * KC + kc]);
+        }
+        pack_tile_transpose(&tile, rows_here, kc, &mut o, buf);
+        jr += crate::gemm::NR;
+    }
+    debug_assert!(o <= buf.len());
+}
+
 fn pack_b_q8(blocks: &[Q8Block], bpr: usize, pc: usize, kc: usize, jc: usize, nc: usize, nrows: usize, buf: &mut [f32]) {
     let mut tile: BTile = [0.0; 16 * KC];
     let mut o = 0;

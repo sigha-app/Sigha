@@ -1,0 +1,242 @@
+//! The two block formats a real `Q4_K_M` file is made of: `Q5_0` and `Q4_K`.
+//!
+//! `Q6_K` is handled in [`crate::quant`] by dequantising to f32 and re-quantising to
+//! `Q8_0`. These two are kept native, because they are the tensors a decode step streams:
+//! `Q5_0` is 22 bytes per 32 weights (0.6875 B/weight) and `Q4_K` is 144 bytes per 256
+//! (0.5625 B/weight), so re-quantising either one to `Q8_0` (1.0625 B/weight) would read
+//! 1.5x to 1.9x the bytes for nothing.
+//!
+//! The layouts and the dequantisation are llama.cpp's, field for field:
+//! `block_q5_0` and `block_q4_K` in `ggml/src/ggml-common.h`, `dequantize_row_q5_0` and
+//! `dequantize_row_q4_K` in `ggml/src/ggml-quants.c`. Neither is a reinterpretation: the
+//! byte order, the 5th-bit plane of `Q5_0`, and the 6-bit packed scale/min pairs of
+//! `Q4_K` (including its two-part packing above index 3) are copied from there, because a
+//! quantised format is a file contract and not something to re-derive.
+//!
+//! Both formats are *asymmetric*: a value is `d * q + b`, so a dot product against an
+//! activation needs the block's sum of activations as well as its dot with the quants:
+//!
+//! ```text
+//! Q5_0:  sum_i d * (q_i - 16) * x_i      = d * ( sum_i q_i x_i - 16 * sum_i x_i )
+//! Q4_K:  sum_i (d*sc*q_i - dmin*m) * x_i = d*sc * sum_i q_i x_i - dmin*m * sum_i x_i
+//! ```
+//!
+//! `sum_i x_i` is exactly what [`crate::q4::XQ8::corr`] already carries for the Q4_0
+//! kernel: it holds `-8 * sum(x)` for the block, so `sum(x) = -corr / 8`.
+
+use crate::f16::f16_to_f32;
+use crate::q4::XQ8;
+
+/// Weights per `Q5_0` block.
+pub const Q5_BLOCK: usize = 32;
+/// Bytes per `Q5_0` block: f16 scale, the 4-byte fifth-bit plane, then 16 nibble bytes.
+pub const Q5_BLOCK_BYTES: usize = 22;
+
+/// One `Q5_0` block: 32 weights as `d * (q - 16)`, `q` in 0..=31.
+#[derive(Clone, Copy, Default)]
+pub struct Q5Block {
+    pub d: u16,
+    pub qh: [u8; 4],
+    pub qs: [u8; 16],
+}
+
+impl Q5Block {
+    pub fn from_bytes(b: &[u8; Q5_BLOCK_BYTES]) -> Q5Block {
+        Q5Block {
+            d: u16::from_le_bytes([b[0], b[1]]),
+            qh: [b[2], b[3], b[4], b[5]],
+            qs: b[6..22].try_into().expect("16 bytes"),
+        }
+    }
+
+    #[inline]
+    pub fn scale_f32(&self) -> f32 {
+        f16_to_f32(self.d)
+    }
+
+    /// The 32 quants, sign-offset: the value of weight `i` is `scale * (q[i] - 16)`.
+    #[inline]
+    pub fn quants(&self) -> [u8; Q5_BLOCK] {
+        let qh = u32::from_le_bytes(self.qh);
+        let mut q = [0u8; Q5_BLOCK];
+        for j in 0..16 {
+            let xh0 = ((qh >> j) << 4) as u8 & 0x10;
+            let xh1 = (qh >> (j + 12)) as u8 & 0x10;
+            q[j] = (self.qs[j] & 0x0F) | xh0;
+            q[j + 16] = (self.qs[j] >> 4) | xh1;
+        }
+        q
+    }
+}
+
+/// Weights per `Q4_K` block.
+pub const Q4K_BLOCK: usize = 256;
+/// Bytes per `Q4_K` block: f16 scale, f16 min-scale, 12 packed scale/min bytes, 128 nibbles.
+pub const Q4K_BLOCK_BYTES: usize = 144;
+
+/// One `Q4_K` super-block: 8 sub-blocks of 32 weights, each `d*sc*q - dmin*m`.
+#[derive(Clone)]
+pub struct Q4KBlock {
+    pub d: u16,
+    pub dmin: u16,
+    pub scales: [u8; 12],
+    pub qs: [u8; 128],
+}
+
+impl Q4KBlock {
+    pub fn from_bytes(b: &[u8; Q4K_BLOCK_BYTES]) -> Q4KBlock {
+        Q4KBlock {
+            d: u16::from_le_bytes([b[0], b[1]]),
+            dmin: u16::from_le_bytes([b[2], b[3]]),
+            scales: b[4..16].try_into().expect("12 bytes"),
+            qs: b[16..144].try_into().expect("128 bytes"),
+        }
+    }
+
+    /// `(scale, min)` of sub-block `j`, from the 12 packed bytes.
+    ///
+    /// llama.cpp's `get_scale_min_k4`: the first four sub-blocks keep their 6-bit scale in
+    /// byte `j` and their 6-bit min in byte `j + 4`; the last four take the low nibble of
+    /// byte `j + 4` and the top two bits of an earlier byte.
+    #[inline]
+    pub fn scale_min(&self, j: usize) -> (u8, u8) {
+        let q = &self.scales;
+        if j < 4 {
+            (q[j] & 63, q[j + 4] & 63)
+        } else {
+            let sc = (q[j + 4] & 0x0F) | ((q[j - 4] >> 6) << 4);
+            let m = (q[j + 4] >> 4) | ((q[j] >> 6) << 4);
+            (sc, m)
+        }
+    }
+
+    /// Which of the 128 `qs` bytes hold sub-block `j`, and whether it is the high nibble.
+    #[inline]
+    fn qs_of(&self, j: usize) -> (&[u8], bool) {
+        // Two sub-blocks share each run of 32 bytes: even j is the low nibble, odd j the high.
+        let base = (j / 2) * 32;
+        (&self.qs[base..base + 32], j % 2 == 1)
+    }
+}
+
+/// Dequantise a whole row of `Q5_0` blocks into `out` (`out.len() == blocks.len() * 32`).
+pub fn q5_dequant_into(blocks: &[Q5Block], out: &mut [f32]) {
+    assert_eq!(out.len(), blocks.len() * Q5_BLOCK, "q5_dequant_into: out length");
+    for (bi, blk) in blocks.iter().enumerate() {
+        let d = blk.scale_f32();
+        let q = blk.quants();
+        let o = &mut out[bi * Q5_BLOCK..(bi + 1) * Q5_BLOCK];
+        for i in 0..Q5_BLOCK {
+            o[i] = d * (q[i] as f32 - 16.0);
+        }
+    }
+}
+
+/// Dequantise a whole row of `Q4_K` super-blocks into `out` (`out.len() == blocks.len() * 256`).
+pub fn q4k_dequant_into(blocks: &[Q4KBlock], out: &mut [f32]) {
+    assert_eq!(out.len(), blocks.len() * Q4K_BLOCK, "q4k_dequant_into: out length");
+    for (bi, blk) in blocks.iter().enumerate() {
+        let d = f16_to_f32(blk.d);
+        let dmin = f16_to_f32(blk.dmin);
+        for j in 0..8 {
+            let (sc, m) = blk.scale_min(j);
+            let (qs, high) = blk.qs_of(j);
+            let ds = d * sc as f32;
+            let dm = dmin * m as f32;
+            let o = &mut out[bi * Q4K_BLOCK + j * 32..bi * Q4K_BLOCK + (j + 1) * 32];
+            for i in 0..32 {
+                let q = if high { qs[i] >> 4 } else { qs[i] & 0x0F };
+                o[i] = ds * q as f32 - dm;
+            }
+        }
+    }
+}
+
+/// `sum_i dequant(w_i) * x_i` for one row of `Q5_0` against a plain f32 activation.
+pub fn q5_dot_f32(blocks: &[Q5Block], x: &[f32]) -> f32 {
+    assert_eq!(x.len(), blocks.len() * Q5_BLOCK, "q5_dot_f32: x length");
+    let mut acc = 0.0f32;
+    for (bi, blk) in blocks.iter().enumerate() {
+        let q = blk.quants();
+        let mut s = 0.0f32;
+        for i in 0..Q5_BLOCK {
+            s += (q[i] as f32 - 16.0) * x[bi * Q5_BLOCK + i];
+        }
+        acc += blk.scale_f32() * s;
+    }
+    acc
+}
+
+/// `sum_i dequant(w_i) * x_i` for one row of `Q4_K` against a plain f32 activation.
+pub fn q4k_dot_f32(blocks: &[Q4KBlock], x: &[f32]) -> f32 {
+    assert_eq!(x.len(), blocks.len() * Q4K_BLOCK, "q4k_dot_f32: x length");
+    let mut acc = 0.0f32;
+    for (bi, blk) in blocks.iter().enumerate() {
+        let d = f16_to_f32(blk.d);
+        let dmin = f16_to_f32(blk.dmin);
+        for j in 0..8 {
+            let (sc, m) = blk.scale_min(j);
+            let (qs, high) = blk.qs_of(j);
+            let base = bi * Q4K_BLOCK + j * 32;
+            let mut sq = 0.0f32;
+            let mut sx = 0.0f32;
+            for i in 0..32 {
+                let q = if high { qs[i] >> 4 } else { qs[i] & 0x0F };
+                sq += q as f32 * x[base + i];
+                sx += x[base + i];
+            }
+            acc += d * sc as f32 * sq - dmin * m as f32 * sx;
+        }
+    }
+    acc
+}
+
+/// `sum_i x_i` for block `b`, from the correction the Q4_0 kernel already carries:
+/// `corr[b] = -8 * sum(x)`.
+#[inline]
+fn block_sum(xq: &XQ8, b: usize) -> f32 {
+    -xq.corr[b] / 8.0
+}
+
+/// One row of `Q5_0` against the quantised activation, the decode path's arithmetic.
+pub fn q5_dot_xq8(blocks: &[Q5Block], xq: &XQ8) -> f32 {
+    assert_eq!(xq.scales.len(), blocks.len(), "q5_dot_xq8: block count");
+    let mut acc = 0.0f32;
+    for (bi, blk) in blocks.iter().enumerate() {
+        let q = blk.quants();
+        let x = &xq.qs[bi * Q5_BLOCK..(bi + 1) * Q5_BLOCK];
+        let mut sq = 0i32;
+        for i in 0..Q5_BLOCK {
+            sq += q[i] as i32 * x[i] as i32;
+        }
+        let sx = block_sum(xq, bi);
+        acc += blk.scale_f32() * xq.scales[bi] * (sq as f32 - 16.0 * sx);
+    }
+    acc
+}
+
+/// One row of `Q4_K` against the quantised activation.
+pub fn q4k_dot_xq8(blocks: &[Q4KBlock], xq: &XQ8) -> f32 {
+    let bpr = blocks.len();
+    assert_eq!(xq.scales.len(), bpr * 8, "q4k_dot_xq8: block count");
+    let mut acc = 0.0f32;
+    for (bi, blk) in blocks.iter().enumerate() {
+        let d = f16_to_f32(blk.d);
+        let dmin = f16_to_f32(blk.dmin);
+        for j in 0..8 {
+            let (sc, m) = blk.scale_min(j);
+            let (qs, high) = blk.qs_of(j);
+            let b = bi * 8 + j;
+            let x = &xq.qs[b * 32..(b + 1) * 32];
+            let mut sq = 0i32;
+            for i in 0..32 {
+                let q = if high { qs[i] >> 4 } else { qs[i] & 0x0F };
+                sq += q as i32 * x[i] as i32;
+            }
+            let sx = block_sum(xq, b);
+            let xs = xq.scales[b];
+            acc += d * sc as f32 * xs * sq as f32 - dmin * m as f32 * xs * sx;
+        }
+    }
+    acc
+}
