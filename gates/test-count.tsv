@@ -7,6 +7,7 @@
 burhan	--bin=index	1
 burhan	--bin=recall	17
 burhan	--lib	256
+burhan	--test=poly_sweep_state	1
 burhan-parse	--test=generated	4
 rutrix	--lib	37
 rutrix	--test=kernels	28
