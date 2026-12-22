@@ -19,6 +19,7 @@ Dvd
 Fact
 Gcd
 In
+IsKcz
 IsRho2
 Le
 Max2
@@ -76,6 +77,7 @@ dm2
 dp0
 dp1
 dp2
+dual3_power_at_a_dual_base
 dvd_dec
 dvd_trans
 edge_branch_b
@@ -90,6 +92,7 @@ eisenstein_divmod_natural
 eisenstein_form_avoids_two_mod_three
 eisenstein_form_zero
 eisenstein_form_zero_neg
+eisenstein_gaussian_prime_remainder_law
 eisenstein_norm_at_quotient
 eisenstein_norm_at_shift
 eisenstein_norm_z_swap
@@ -175,3 +178,4 @@ three_square_remainder_two
 three_square_residue
 trans
 witness
+zero_or_succ

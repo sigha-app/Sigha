@@ -1,9 +1,14 @@
-# The corpus vocabulary is pinned to the run that produced it.
+# The corpus vocabulary is pinned to what this tree derives.
 #
 # path<TAB>vocab<TAB>reason
 #
-# `cargo xtask corpus --check` refuses a names file that disagrees with the vocabulary recorded in
-# `build.json` beside it, and warns when the library has grown past the file. The warning is a pin
-# and not a failure: a rebuild is a decision, and a vocabulary that changes mid-run makes the
-# checkpoint unusable and every number measured before it incomparable.
-crates/rutrix/data/new/names.txt	433	the vocabulary of the run that produced `mixed3.ids` - 256 bytes and 177 names; the library carries four names this file does not (`IsKcz`, `zero_or_succ`, `dual3_power_at_a_dual_base`, `eisenstein_gaussian_prime_remainder_law`), and the next corpus build picks them up
+# `cargo xtask corpus --render <dir>` writes `names.txt` and `build.json` out of
+# `library.proofs`, and `cargo xtask corpus --check` - which runs in the gates job - fails
+# when either file stops stating what the tree derives: a name the library has gained, a
+# name it has lost, or a count that no longer matches. It names the fields that disagree
+# and the two numbers, so the pin moves by hand with a reason on this row.
+#
+# The row before this one said 433 over a 606-entry library. `library.proofs` is the same
+# at 1bbffe7 as it is here, so that state is not a state of this repository: the numbers
+# came from the lane that built the corpus, and nothing in the tree could re-derive them.
+crates/rutrix/data/new/names.txt	437	the vocabulary this tree derives - 256 bytes and 181 names - pinned to the tree and not to the run: 628 corpus entries, 584 train and 44 held, 277452 proof tokens, and `proofs.ids` hashes to 2be0ad561e71f7154446cf8de36fb64226f92e6255bc4b43e4ce87fab19682f6. The book half of the old `build.json` (`books_train`, `book_tokens`, `leaks`) is not here: it needs the books, which this tree does not carry, and a number nothing can re-derive is not a measurement

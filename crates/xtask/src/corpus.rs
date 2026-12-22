@@ -144,6 +144,65 @@ pub fn splits(books: &[String], entries: &[String]) -> Splits {
 /// One number out of `build.json`, which the builder writes and this reads without a dependency:
 /// the file is one object of `"key": number` pairs, and a parser would be more code than the thing
 /// it parses.
+/// The numbers the tree derives from `library.proofs`, in the order `build.json`
+/// states them.
+///
+/// The book half is not here: `books_train`, `book_tokens`, `proof_share` and `leaks`
+/// need the books, which this tree does not carry, so a check that read them would
+/// either skip them silently or fail on a file it cannot judge.
+fn derived(
+    names: &Names,
+    all: &[String],
+    blocks: usize,
+    train: usize,
+    held: usize,
+    proof_tokens: usize,
+) -> Vec<(&'static str, usize)> {
+    vec![
+        ("names", all.len()),
+        ("vocab", 256 + all.len()),
+        ("cited", names.cited.len()),
+        ("tactics", names.tactics.len()),
+        ("predicates", names.predicates.len()),
+        ("functions", names.functions.len()),
+        ("proof_entries", blocks),
+        ("entries_train", train),
+        ("entries_held", held),
+        ("proof_tokens", proof_tokens),
+    ]
+}
+
+/// `build.json`, in the format the builder wrote it: one object, one number a line,
+/// one space of indent, and no newline after the closing brace.
+fn build_json(fields: &[(&str, usize)]) -> String {
+    let mut out = String::from("{\n");
+    for (at, (key, value)) in fields.iter().enumerate() {
+        out.push_str(&format!(" \"{key}\": {value}"));
+        if at + 1 < fields.len() {
+            out.push(',');
+        }
+        out.push('\n');
+    }
+    out.push('}');
+    out
+}
+
+/// The keys a `build.json` states, in the order it states them.
+fn json_keys(text: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut rest = text;
+    while let Some(at) = rest.find('"') {
+        let after = &rest[at + 1..];
+        let Some(end) = after.find('"') else { break };
+        let key = &after[..end];
+        if after[end + 1..].trim_start().starts_with(':') {
+            out.push(key.to_string());
+        }
+        rest = &after[end + 1..];
+    }
+    out
+}
+
 fn json_number(text: &str, key: &str) -> Option<usize> {
     let needle = format!("\"{key}\"");
     let at = text.find(&needle)? + needle.len();
@@ -426,11 +485,22 @@ pub fn run(args: &[String]) -> i32 {
     let names = names_in(&text);
     let all = names.all();
     if mode == Some("--check") {
-        // Two questions, and they are not the same question. A names file that disagrees with the
-        // vocabulary recorded beside it in `build.json` is an internal inconsistency and nothing
-        // legitimate produces it. The library having grown past the file is a decision with a date
-        // on it - see `gates/corpus.tsv` - because a vocabulary that changes mid-run makes the
-        // checkpoint unusable and every number measured before it incomparable.
+        // One question, and it is about the pin: does `build.json` state what this tree
+        // derives? The file said 606 corpus entries and 177 names against a tree with 628
+        // and 181 for as long as nobody compared the two, which is the failure this check
+        // is for - a pin that describes a state the repository does not have is worse than
+        // no pin, because it reads as a measurement.
+        //
+        // A field the tree cannot derive - the book half, which needs the books - is named
+        // and not counted: a check that passes on data it does not have is the shape this
+        // tree refuses elsewhere.
+        let build = match std::fs::read_to_string(BUILD_JSON) {
+            Ok(text) => text,
+            Err(error) => {
+                eprintln!("corpus: cannot read {BUILD_JSON}: {error}");
+                return 1;
+            }
+        };
         let carried = match std::fs::read_to_string(NAMES) {
             Ok(text) => text,
             Err(error) => {
@@ -438,42 +508,76 @@ pub fn run(args: &[String]) -> i32 {
                 return 1;
             }
         };
-        let build = std::fs::read_to_string(BUILD_JSON).unwrap_or_default();
-        let recorded = json_number(&build, "names");
-        let recorded_vocab = json_number(&build, "vocab");
         let carried_names: Vec<&str> = carried.lines().filter(|l| !l.is_empty()).collect();
-        if let Some(recorded) = recorded {
-            if recorded != carried_names.len() {
-                eprintln!(
-                    "corpus: {NAMES} carries {} names and {BUILD_JSON} records {recorded}: nothing legitimate produces that, and the two files describe the same build",
-                    carried_names.len()
-                );
-                return 1;
+        let vocabulary = Vocabulary::new(all.clone());
+        let blocks = proof_blocks(&text);
+        let (train, held) = split_blocks(blocks.clone(), 44);
+        let proof_tokens: usize = train.iter().map(|block| tok_count(&vocabulary, block)).sum();
+        let fields = derived(&names, &all, blocks.len(), train.len(), held.len(), proof_tokens);
+        let mut failures: Vec<String> = Vec::new();
+        for (key, value) in &fields {
+            match json_number(&build, key) {
+                None => failures.push(format!(
+                    "`{key}` is not in {BUILD_JSON}, and the tree derives {value}"
+                )),
+                Some(recorded) if recorded != *value => failures.push(format!(
+                    "`{key}`: {BUILD_JSON} says {recorded}, the tree derives {value}"
+                )),
+                Some(_) => {}
             }
         }
+        if carried_names.len() != all.len() {
+            failures.push(format!(
+                "{NAMES} carries {} names and the library derives {}",
+                carried_names.len(),
+                all.len()
+            ));
+        }
         let added: Vec<&String> = all.iter().filter(|n| !carried_names.contains(&n.as_str())).collect();
+        if !added.is_empty() {
+            failures.push(format!(
+                "{NAMES} does not carry {} name(s) the library derives: {}",
+                added.len(),
+                added.iter().map(|n| n.as_str()).collect::<Vec<_>>().join(", ")
+            ));
+        }
         let gone: Vec<&&str> = carried_names.iter().filter(|n| !all.iter().any(|m| m == *n)).collect();
         if !gone.is_empty() {
-            eprintln!(
-                "corpus: the file has these names and the library does not: {} - a name the library dropped is a vocabulary that moved, which is a rebuild and not a warning",
+            failures.push(format!(
+                "{NAMES} carries {} name(s) the library does not: {}",
+                gone.len(),
                 gone.iter().map(|n| **n).collect::<Vec<_>>().join(", ")
+            ));
+        }
+        let derived_keys: Vec<&str> = fields.iter().map(|(key, _)| *key).collect();
+        let unchecked: Vec<String> = json_keys(&build)
+            .into_iter()
+            .filter(|key| !derived_keys.contains(&key.as_str()))
+            .collect();
+        if !failures.is_empty() {
+            for failure in &failures {
+                eprintln!("corpus: {failure}");
+            }
+            eprintln!(
+                "corpus: {} failure(s) between the pin and the tree; the pin is written by `cargo xtask corpus --render <dir>` and moved by hand, with the reason on its row in `gates/corpus.tsv`",
+                failures.len()
             );
             return 1;
         }
-        if added.is_empty() {
+        if !unchecked.is_empty() {
             println!(
-                "corpus: {NAMES} is what the library derives - {} names, vocabulary {}",
-                carried_names.len(),
-                recorded_vocab.unwrap_or(256 + carried_names.len())
+                "corpus: {BUILD_JSON} also states {}; this check does not compare them, because the books are not in the tree",
+                unchecked.join(", ")
             );
-            return 0;
         }
         println!(
-            "corpus: {} carries {} names and the library derives {}; the pin in `gates/corpus.tsv` holds the file at the vocabulary of the run that produced the corpus, and the next rebuild picks up: {}",
-            NAMES,
-            carried_names.len(),
+            "corpus: {BUILD_JSON} and {NAMES} state what the tree derives - {} names, vocabulary {}, {} corpus entries, {} train and {} held, {} proof tokens",
             all.len(),
-            added.iter().map(|n| n.as_str()).collect::<Vec<_>>().join(", ")
+            256 + all.len(),
+            blocks.len(),
+            train.len(),
+            held.len(),
+            proof_tokens
         );
         return 0;
     }
@@ -591,9 +695,17 @@ pub fn run(args: &[String]) -> i32 {
             train.len(),
             held.len()
         );
+        let fields = derived(&names, &all, blocks.len(), train.len(), held.len(), proof_tokens);
+        let build = build_json(&fields);
+        let path = format!("{out}/build.json");
+        if let Err(error) = std::fs::write(&path, build.as_bytes()) {
+            eprintln!("corpus: cannot write {path}: {error}");
+            return 1;
+        }
+        println!("corpus: {path} sha256 {}", digest(build.as_bytes()));
         let Some(dir) = args.get(2) else {
             println!(
-                "corpus: no books directory, so build.json is not written: the book half of the count is not measured, and a build.json without it would describe a corpus this run did not see"
+                "corpus: no books directory, so the book half is not measured: `books_train`, `book_tokens` and `leaks` are not in {BUILD_JSON}, because nothing in this tree can re-derive them"
             );
             return 0;
         };
@@ -634,7 +746,7 @@ pub fn run(args: &[String]) -> i32 {
             return 1;
         }
         println!("corpus: {path} {} bytes, {} ids, sha256 {}", book_bytes.len(), book_ids.len(), digest(&book_bytes));
-        let (_, leaked) = match leaked_goals(&text, dir, &splits.books_train, &held) {
+        let (checked, leaked) = match leaked_goals(&text, dir, &splits.books_train, &held) {
             Ok(found) => found,
             Err(error) => {
                 eprintln!("corpus: {error}");
@@ -643,31 +755,15 @@ pub fn run(args: &[String]) -> i32 {
         };
         let repeat = 31usize;
         let total = book_tokens + repeat * proof_tokens;
-        let build = format!(
-            "{{\n \"names\": {},\n \"vocab\": {},\n \"cited\": {},\n \"tactics\": {},\n \"predicates\": {},\n \"functions\": {},\n \"proof_entries\": {},\n \"books_train\": {},\n \"books_held\": {},\n \"entries_train\": {},\n \"entries_held\": {},\n \"book_tokens\": {},\n \"proof_tokens\": {},\n \"repeat\": {},\n \"proof_share\": {},\n \"leaks\": {}\n}}",
-            all.len(),
-            256 + all.len(),
-            names.cited.len(),
-            names.tactics.len(),
-            names.predicates.len(),
-            names.functions.len(),
-            blocks.len(),
+        println!(
+            "corpus: book half - {} train and {} held books, {} book tokens, proofs x{repeat}, proof share {:.6}, {} of {} held-out goal lines appear in a training book",
             splits.books_train.len(),
             splits.books_held.len(),
-            train.len(),
-            held.len(),
             book_tokens,
-            proof_tokens,
-            repeat,
             repeat as f64 * proof_tokens as f64 / total as f64,
-            leaked.len()
+            leaked.len(),
+            checked
         );
-        let path = format!("{out}/build.json");
-        if let Err(error) = std::fs::write(&path, build.as_bytes()) {
-            eprintln!("corpus: cannot write {path}: {error}");
-            return 1;
-        }
-        println!("corpus: {path} sha256 {}", digest(build.as_bytes()));
         return 0;
     }
     if mode == Some("--leak") {
