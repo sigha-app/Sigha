@@ -9910,6 +9910,48 @@ steps:\n\
 mod cases_branch_tests {
     use super::*;
 
+    fn trace_branches(steps: &str) -> Vec<(Prop, Vec<Prop>)> {
+        let text = format!("script 1\ngoal: forall m. (m = m) -> exists k. k = 1\nsteps:\n{steps}");
+        let env = Env::nat();
+        let mut trace = Vec::new();
+        let proved = run_script_traced(
+            &env,
+            &text,
+            &mut |_, goal, hyps| trace.push((goal.clone(), hyps.to_vec())),
+            &mut |_, _, _, _| {},
+        ).expect("the script closes both Nat branches");
+        assert!(proved.hyps().is_empty());
+        trace
+    }
+
+    fn eq_self(term: Term) -> Prop {
+        Prop::Eq(term.clone(), term)
+    }
+
+    fn existential_goal() -> Prop {
+        Prop::Exists("k".into(), Box::new(Prop::Eq(Term::var("k"), Term::Lit(1))))
+    }
+
+    #[test]
+    fn cases_successor_exposes_the_induction_hypothesis() {
+        let trace = trace_branches("  intro m\n  intro h\n  cases m\n  exists 1\n  identity\n  intros\n  exists 1\n  identity\n");
+        let body = existential_goal();
+        let ih = Prop::Imp(Box::new(eq_self(Term::var("m"))), Box::new(body.clone()));
+        let succ_hyp = eq_self(Term::succ(Term::var("m")));
+        let succ = Prop::Imp(Box::new(succ_hyp.clone()), Box::new(body.clone()));
+        assert_eq!(trace[3], (body.clone(), vec![eq_self(Term::Lit(0))]));
+        assert_eq!(trace[5], (Prop::All("m".into(), Box::new(Prop::Imp(Box::new(ih.clone()), Box::new(succ)))), Vec::new()));
+        assert_eq!(trace[6], (body, vec![ih, succ_hyp]));
+    }
+
+    #[test]
+    fn split_has_matching_branch_goals_without_an_induction_hypothesis() {
+        let trace = trace_branches("  intro m\n  intro h\n  split m\n  exists 1\n  identity\n  exists 1\n  identity\n");
+        let body = existential_goal();
+        assert_eq!(trace[3], (body.clone(), vec![eq_self(Term::Lit(0))]));
+        assert_eq!(trace[5], (body, vec![eq_self(Term::succ(Term::var("m")))]));
+    }
+
     /// A script whose every branch closes, and which was rejected before this fix:
     /// the successor branch's frame carried `S(a) + S(k) = 1`, an assumption
     /// mentioning the variable being split on, so neither `induction_on` nor the
