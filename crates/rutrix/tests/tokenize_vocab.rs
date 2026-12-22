@@ -53,7 +53,22 @@ fn a_name_a_merge_already_spells_takes_the_merges_id() {
 }
 
 /// The last name lands on the last id, so nothing was counted twice on the way.
+///
+/// The id is the vocabulary's last, and the vocabulary is `build.json`'s: a number typed
+/// here is a number that goes stale the next time an entry with a new name lands, which
+/// is what happened to the 2725 this test carried.
 #[test]
 fn the_last_name_lands_on_the_last_id() {
-    assert_eq!(ids_of("zero_times\n"), vec![2725, 10], "2726 ids, 0..=2725");
+    let build = std::fs::read_to_string("data/new/build.json").expect("the corpus's build.json");
+    let max_id: u32 = build
+        .lines()
+        .find(|l| l.trim_start().starts_with("\"max_id\""))
+        .and_then(|l| l.rsplit(':').next())
+        .and_then(|n| n.trim().trim_end_matches(',').parse().ok())
+        .expect("build.json states max_id");
+    assert_eq!(
+        ids_of("zero_times\n"),
+        vec![max_id, 10],
+        "the last name did not land on the last id the vocabulary has"
+    );
 }

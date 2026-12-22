@@ -62,3 +62,27 @@ fn the_cached_path_returns_the_same_whole_id() {
         "the cached path came back as {out:?}: a vocabulary of {vocab} does not fit in a byte"
     );
 }
+
+#[test]
+fn a_logprob_is_a_probability() {
+    // `exp` of a log probability is a number in (0, 1], and the one the model puts on the
+    // id it would pick is the largest of them. That is the whole contract the measurement
+    // leans on: without it the number is an arbitrary score with a `ln` in front.
+    let mut rng = Rng::new(9);
+    let m = Lm::with_position(&mut rng, 2233, 32, 2, 16, 2, true);
+    let ids: Vec<u32> = (0..6).map(|i| (i * 37) as u32).collect();
+    let row = m.logits_at(&ids, ids.len() - 1);
+    assert_eq!(row.len(), 2233);
+    let mut best = 0usize;
+    for (i, &v) in row.iter().enumerate() {
+        if v > row[best] {
+            best = i;
+        }
+    }
+    let p = m.token_logprob(&ids, best as u32, ids.len() - 1).exp();
+    assert!(p > 0.0 && p <= 1.0, "the argmax's probability is {p}");
+    for y in [0u32, 1, 500, 2232] {
+        let q = m.token_logprob(&ids, y, ids.len() - 1).exp();
+        assert!(q > 0.0 && q <= p + 1e-6, "id {y} has probability {q}, above the argmax's {p}");
+    }
+}
