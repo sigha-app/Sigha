@@ -48,53 +48,130 @@ fn pad_message(data: &[u8], block: usize, length_bytes: usize) -> Vec<u8> {
     message
 }
 
+const IV256: [u32; 8] = [
+    0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19,
+];
+
+/// One 64-byte block into the state: the compression function, on its own so the streaming
+/// hasher and the one-shot `sha256` are the same code and cannot drift apart.
+fn compress256(state: &mut [u32; 8], block: &[u8]) {
+    let mut w = [0u32; 64];
+    for (i, word) in block.chunks(4).enumerate() {
+        w[i] = u32::from_be_bytes([word[0], word[1], word[2], word[3]]);
+    }
+    for i in 16..64 {
+        let s0 = w[i - 15].rotate_right(7) ^ w[i - 15].rotate_right(18) ^ (w[i - 15] >> 3);
+        let s1 = w[i - 2].rotate_right(17) ^ w[i - 2].rotate_right(19) ^ (w[i - 2] >> 10);
+        w[i] = w[i - 16]
+            .wrapping_add(s0)
+            .wrapping_add(w[i - 7])
+            .wrapping_add(s1);
+    }
+    let mut h = *state;
+    for i in 0..64 {
+        let s1 = h[4].rotate_right(6) ^ h[4].rotate_right(11) ^ h[4].rotate_right(25);
+        let ch = (h[4] & h[5]) ^ (!h[4] & h[6]);
+        let t1 = h[7]
+            .wrapping_add(s1)
+            .wrapping_add(ch)
+            .wrapping_add(K256[i])
+            .wrapping_add(w[i]);
+        let s0 = h[0].rotate_right(2) ^ h[0].rotate_right(13) ^ h[0].rotate_right(22);
+        let maj = (h[0] & h[1]) ^ (h[0] & h[2]) ^ (h[1] & h[2]);
+        let t2 = s0.wrapping_add(maj);
+        h[7] = h[6];
+        h[6] = h[5];
+        h[5] = h[4];
+        h[4] = h[3].wrapping_add(t1);
+        h[3] = h[2];
+        h[2] = h[1];
+        h[1] = h[0];
+        h[0] = t1.wrapping_add(t2);
+    }
+    for i in 0..8 {
+        state[i] = state[i].wrapping_add(h[i]);
+    }
+}
+
+/// A SHA-256 that takes the message in pieces.
+///
+/// `sha256` reads its whole input at once, which is fine for a string and not fine for a file:
+/// it needs the message in memory, and its own padding step makes a second copy of it. A
+/// 1.07 GB model file hashed that way needs more than the 1.9 GB this project's review box has,
+/// and the process is killed - measured, not supposed. This keeps 64 bytes of state and 64
+/// bytes of buffer instead, so the memory it needs does not grow with the file.
+#[derive(Clone)]
+pub struct Sha256 {
+    state: [u32; 8],
+    buf: [u8; 64],
+    buf_len: usize,
+    total: u64,
+}
+
+impl Default for Sha256 {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl Sha256 {
+    pub fn new() -> Self {
+        Sha256 { state: IV256, buf: [0u8; 64], buf_len: 0, total: 0 }
+    }
+
+    /// Absorb bytes. The total length is tracked here because the padding needs it.
+    pub fn update(&mut self, data: &[u8]) {
+        self.total = self.total.wrapping_add(data.len() as u64);
+        self.feed(data);
+    }
+
+    fn feed(&mut self, mut data: &[u8]) {
+        if self.buf_len > 0 {
+            let take = (64 - self.buf_len).min(data.len());
+            self.buf[self.buf_len..self.buf_len + take].copy_from_slice(&data[..take]);
+            self.buf_len += take;
+            data = &data[take..];
+            if self.buf_len == 64 {
+                let block = self.buf;
+                compress256(&mut self.state, &block);
+                self.buf_len = 0;
+            }
+        }
+        // The buffer was partly filled and the input ran out before it filled: those bytes stay
+        // where they are, and resetting `buf_len` below would lose them.
+        if data.is_empty() {
+            return;
+        }
+        let mut chunks = data.chunks_exact(64);
+        for block in &mut chunks {
+            compress256(&mut self.state, block);
+        }
+        let rest = chunks.remainder();
+        self.buf[..rest.len()].copy_from_slice(rest);
+        self.buf_len = rest.len();
+    }
+
+    /// Pad and return the digest. Consumes the hasher: a digest taken twice from one state is
+    /// a number nobody means.
+    pub fn finish(mut self) -> [u8; 32] {
+        let bits = self.total.wrapping_mul(8);
+        let pad_len = if self.buf_len < 56 { 56 - self.buf_len } else { 120 - self.buf_len };
+        let mut tail = [0u8; 128];
+        tail[0] = 0x80;
+        tail[pad_len..pad_len + 8].copy_from_slice(&bits.to_be_bytes());
+        self.feed(&tail[..pad_len + 8]);
+        let mut out = [0u8; 32];
+        for (i, word) in self.state.iter().enumerate() {
+            out[i * 4..i * 4 + 4].copy_from_slice(&word.to_be_bytes());
+        }
+        out
+    }
+}
+
 pub fn sha256(data: &[u8]) -> [u8; 32] {
-    let mut state: [u32; 8] = [
-        0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19,
-    ];
-    for block in pad_message(data, 64, 8).chunks(64) {
-        let mut w = [0u32; 64];
-        for (i, word) in block.chunks(4).enumerate() {
-            w[i] = u32::from_be_bytes([word[0], word[1], word[2], word[3]]);
-        }
-        for i in 16..64 {
-            let s0 = w[i - 15].rotate_right(7) ^ w[i - 15].rotate_right(18) ^ (w[i - 15] >> 3);
-            let s1 = w[i - 2].rotate_right(17) ^ w[i - 2].rotate_right(19) ^ (w[i - 2] >> 10);
-            w[i] = w[i - 16]
-                .wrapping_add(s0)
-                .wrapping_add(w[i - 7])
-                .wrapping_add(s1);
-        }
-        let mut h = state;
-        for i in 0..64 {
-            let s1 = h[4].rotate_right(6) ^ h[4].rotate_right(11) ^ h[4].rotate_right(25);
-            let ch = (h[4] & h[5]) ^ (!h[4] & h[6]);
-            let t1 = h[7]
-                .wrapping_add(s1)
-                .wrapping_add(ch)
-                .wrapping_add(K256[i])
-                .wrapping_add(w[i]);
-            let s0 = h[0].rotate_right(2) ^ h[0].rotate_right(13) ^ h[0].rotate_right(22);
-            let maj = (h[0] & h[1]) ^ (h[0] & h[2]) ^ (h[1] & h[2]);
-            let t2 = s0.wrapping_add(maj);
-            h[7] = h[6];
-            h[6] = h[5];
-            h[5] = h[4];
-            h[4] = h[3].wrapping_add(t1);
-            h[3] = h[2];
-            h[2] = h[1];
-            h[1] = h[0];
-            h[0] = t1.wrapping_add(t2);
-        }
-        for i in 0..8 {
-            state[i] = state[i].wrapping_add(h[i]);
-        }
-    }
-    let mut out = [0u8; 32];
-    for (i, word) in state.iter().enumerate() {
-        out[i * 4..i * 4 + 4].copy_from_slice(&word.to_be_bytes());
-    }
-    out
+    let mut h = Sha256::new();
+    h.update(data);
+    h.finish()
 }
 
 fn sha512_core(data: &[u8]) -> [u64; 8] {
@@ -203,4 +280,79 @@ pub fn sha384(data: &[u8]) -> [u8; 48] {
         out[i * 8..i * 8 + 8].copy_from_slice(&word.to_be_bytes());
     }
     out
+}
+
+#[cfg(test)]
+mod streaming_tests {
+    use super::*;
+
+    fn hex(d: [u8; 32]) -> String {
+        d.iter().map(|b| format!("{b:02x}")).collect()
+    }
+
+    /// The two published vectors, through the streaming path.
+    #[test]
+    fn the_streaming_hasher_matches_the_published_digests() {
+        let mut h = Sha256::new();
+        h.update(b"");
+        assert_eq!(
+            hex(h.finish()),
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        );
+        let mut h = Sha256::new();
+        h.update(b"abc");
+        assert_eq!(
+            hex(h.finish()),
+            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+        );
+    }
+
+    #[test]
+    fn streaming_matches_coreutils_at_block_and_padding_edges() {
+        // Regenerate for each N below:
+        // N=56; python3 -c 'import sys; sys.stdout.buffer.write(bytes(i*37%251 for i in range(int(sys.argv[1]))))' "$N" | sha256sum
+        for (n, want) in [
+            (55, "a13c858b570400e454c8915c7aa258d9ffbe3aec836687c10d6d6ae4b30957f2"),
+            (56, "928e47b7ec93b2357b1dedf2f5f4fa86151cdf7b05f5d0a73cef7a2de1ee02c0"),
+            (63, "7989bf1deea3f3d2efe86fb39f04ccd64e246f3a967f719c64028a39fc0247b3"),
+            (64, "d5ca0cb341f27c6a39546a42e40491105ffbf9f0eee321e908ebe1d7522fee5d"),
+            (65, "8bd5de2fde70235af1c20aba46d26e6547acd939d0297ed5ec74a2b672089e24"),
+            (119, "2707633558db2d37ef2d35da3e40e1c3fde810097ada9e74237183ba8462a83a"),
+            (120, "3b59591d17d11c34645be4192d806fc2e15c20c3eb8b671d6da633c72c8a73b3"),
+            (128, "2fb2dfaa7be7a5a948304751f524b776408ade31bd8e5d297e3ec6d9949f5b4c"),
+            (1048576, "52628e4e79d5cca7c19cadaccc6a62f0f27730596a2002d2083d09b94e6eef64"),
+        ] {
+            let data: Vec<u8> = (0..n).map(|i| u8::try_from(i * 37 % 251).unwrap()).collect();
+            assert_eq!(hex(sha256(&data)), want, "one shot, {n} bytes");
+            for width in [1, 63, 64, 65, 4093] {
+                let mut h = Sha256::new();
+                for chunk in data.chunks(width) {
+                    h.update(chunk);
+                }
+                assert_eq!(hex(h.finish()), want, "{n} bytes in chunks of {width}");
+            }
+        }
+    }
+
+    /// Fed in pieces, it has to give what it gives in one call - at every split point that
+    /// matters: inside the first block, exactly on a block boundary, at the 55/56 byte padding
+    /// edge, and across several blocks. A streaming hasher that only agrees on round lengths is
+    /// a hasher that fails on one file in a thousand.
+    #[test]
+    fn every_split_gives_the_one_shot_digest() {
+        let data: Vec<u8> = (0..300u32).map(|i| (i * 37 % 251) as u8).collect();
+        let want = sha256(&data);
+        for split in [0usize, 1, 55, 56, 63, 64, 65, 127, 128, 200, 299, 300] {
+            let mut h = Sha256::new();
+            h.update(&data[..split]);
+            h.update(&data[split..]);
+            assert_eq!(h.finish(), want, "split at {split}");
+        }
+        // and in one-byte pieces, which is the worst case for the buffer
+        let mut h = Sha256::new();
+        for b in &data[..130] {
+            h.update(std::slice::from_ref(b));
+        }
+        assert_eq!(h.finish(), sha256(&data[..130]), "one byte at a time");
+    }
 }
