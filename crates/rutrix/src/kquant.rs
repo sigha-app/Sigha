@@ -406,25 +406,57 @@ mod tests {
             .collect()
     }
 
+    /// How far the AVX2 kernel may sit from the scalar one.
+    ///
+    /// Both sides sum the same integers in a different order, so what is left is f32
+    /// rounding in the last step and nothing else. A tolerance wider than that hides a
+    /// wrong nibble in one block behind a sum that happens to be large.
+    const AVX2_VS_SCALAR: f32 = 1e-6;
+
+    /// How far the integer path may sit from the f32 one.
+    ///
+    /// Wider than the pair above, and for a reason that is not doubt: this compares two
+    /// different computations. The integer path quantises the activation to `XQ8` first, so
+    /// its error is the activation's quantisation, and f32 addition order differs between
+    /// the two as well.
+    ///
+    /// Measured, not chosen: the relative differences on these cases are 4.3e-4 and 8.5e-4
+    /// for Q4_K and 6.3e-4, 7.6e-4 and **7.7e-3** for Q5_0. A tolerance of 1e-3 fails on
+    /// that last one, so the ceiling is a factor above the worst case rather than at the
+    /// best one. Whether 7.7e-3 is the activation quantisation on a long dot or a wrong
+    /// nibble the sum hides is a question for a test that quantises with no error at all,
+    /// and it is not answered here.
+    const INT_VS_F32: f32 = 1e-2;
+
     fn check(nblocks: usize, cols_per_block: usize) {
         let x: Vec<f32> = (0..nblocks * cols_per_block).map(|i| ((i as f32) * 0.031).sin()).collect();
         let xq = quantize_x(&x);
-        // The int path against the f32 path on the same weights: they differ only by the
-        // activation quantisation, so the tolerance is a few parts in a thousand.
         if cols_per_block == Q5_BLOCK {
             let bl = q5_blocks(nblocks);
             let f = q5_dot_f32(&bl, &x);
             let s = q5_dot_xq8_scalar(&bl, &xq);
             let a = unsafe { q5_dot_xq8_avx2(&bl, &xq) };
-            assert!((s - a).abs() <= 1e-3 * s.abs().max(1.0), "q5 avx2 {a} vs scalar {s}");
-            assert!((s - f).abs() <= 2e-2 * f.abs().max(1.0), "q5 int {s} vs f32 {f}");
+            assert!(
+                (s - a).abs() <= AVX2_VS_SCALAR * s.abs().max(1.0),
+                "q5 avx2 {a} vs scalar {s}, further apart than {AVX2_VS_SCALAR} relative"
+            );
+            assert!(
+                (s - f).abs() <= INT_VS_F32 * f.abs().max(1.0),
+                "q5 int {s} vs f32 {f}, further apart than {INT_VS_F32} relative"
+            );
         } else {
             let bl = q4k_blocks(nblocks);
             let f = q4k_dot_f32(&bl, &x);
             let s = q4k_dot_xq8_scalar(&bl, &xq);
             let a = unsafe { q4k_dot_xq8_avx2(&bl, &xq) };
-            assert!((s - a).abs() <= 1e-3 * s.abs().max(1.0), "q4k avx2 {a} vs scalar {s}");
-            assert!((s - f).abs() <= 2e-2 * f.abs().max(1.0), "q4k int {s} vs f32 {f}");
+            assert!(
+                (s - a).abs() <= AVX2_VS_SCALAR * s.abs().max(1.0),
+                "q4k avx2 {a} vs scalar {s}, further apart than {AVX2_VS_SCALAR} relative"
+            );
+            assert!(
+                (s - f).abs() <= INT_VS_F32 * f.abs().max(1.0),
+                "q4k int {s} vs f32 {f}, further apart than {INT_VS_F32} relative"
+            );
         }
     }
 
