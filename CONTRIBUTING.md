@@ -494,7 +494,7 @@ Both rules were measured, not argued: the working script is the `rope_is_a_rotat
 entry in `crates/burhan/library.proofs`, and the failing shapes are in the report that
 preceded it.
 
-### Editing the library invalidates five things, not three
+### Editing the library invalidates six things, not three
 
 `crates/burhan/library.proofs` is the input to more than the library. Removing 320 blocks
 from it on 22 December turned five checks red, and three of them were the ones anybody
@@ -516,6 +516,18 @@ would think of:
    rewrites it, and the reason row in `gates/corpus.tsv` quotes the number and the sha.
 5. **`docs/DECISIONS.md`** - the row that pins `trust:steps` states the number the library
    costs, and a library edit moves it.
+6. **`docs/SEARCH-GAPS.md`** - the block counts the goals read from the library and how
+   many the tactic search closes, so one new entry moves both numbers.
+   `cargo xtask search-gaps --print` prints the block the tree produces; the page carries
+   it between its markers and `search-gaps --check` compares.
+
+The sixth one was found the same day as the fifth, by a pull request that added one entry:
+an entry moves a count on a page nobody had thought of, and the tests in
+`crates/burhan/src/bin/recall.rs` carried three more of the same shape - 584, 526 and 582
+typed into assertions and into a test's own name. Those are properties now: a split
+partitions, the halves add up to the library, and the ordering the test is about holds.
+A number that has to be typed again on every entry is not a measurement, it is a guess
+with a date.
 
 The rule: after touching `library.proofs`, run `cargo xtask tables --check`, `cargo xtask
 corpus --check`, `cargo xtask decisions --check` and `cargo xtask trust`, and read every
