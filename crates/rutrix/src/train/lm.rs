@@ -785,6 +785,17 @@ impl Lm {
         if ids.is_empty() {
             return out;
         }
+        // The cache holds the window and nothing beyond it: a run longer than the room
+        // left in it used to come back short - eight tokens where eleven were asked for -
+        // which is a different token stream from the reference, silently. `generate`
+        // slides the window and is the one to call for a longer run.
+        let room = self.ctx.saturating_sub(ids.len());
+        assert!(
+            n <= room,
+            "generate_cached fills the window: {room} token(s) fit after a prompt of {} in a window of {}, and {n} were asked for; call `generate`, which slides the window",
+            ids.len(),
+            self.ctx
+        );
         let mut cache = LmCache::new(self.blocks.len(), self.ctx, self.d);
         let mut logits = vec![0.0f32; self.vocab];
         for (pos, token) in ids.iter().enumerate() {
