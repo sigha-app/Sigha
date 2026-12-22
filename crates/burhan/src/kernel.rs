@@ -9492,6 +9492,76 @@ steps:\n\
 }
 
 #[cfg(test)]
+mod induction_rename_tests {
+    use super::*;
+
+    /// The binder collision the word renames for. `induction` builds the step's inner
+    /// universal itself and used to write its variable as `m`; a property that binds
+    /// `m` of its own - `forall n. forall m. n + m = m + n`, inducted on `n` - made
+    /// that substitution capture, and the step was refused rather than renamed.
+    ///
+    /// The name that moves is `m`, and it moves to `m_1`: the first name absent from
+    /// the property and from every identifier the script writes. The property's own
+    /// binder does not move, and that is the other half of the claim - a rename that
+    /// reached it would break the scripts that quote it, which is what the seven
+    /// entries quoting an induction hypothesis are exposed to.
+    ///
+    /// The count is not pinned here: the tree this was written in has no compiler, and
+    /// a number nobody measured is the thing this file refuses. The run that closes it
+    /// should pin it.
+    #[test]
+    fn an_induction_whose_property_binds_the_smaller_name_closes() {
+        let env = Env::nat();
+        let text = "script 1\n\
+goal: forall n. forall m. n + m = m + n\n\
+steps:\n\
+  induction\n\
+  intros\n\
+  identity\n";
+        let mut after: Vec<(usize, String, Vec<String>)> = Vec::new();
+        let proved = run_script_traced(
+            &env,
+            text,
+            &mut |_, _, _| {},
+            &mut |number, goal, hyps, _| {
+                after.push((
+                    number,
+                    crate::show::show(goal),
+                    hyps.iter().map(crate::show::show).collect(),
+                ))
+            },
+        )
+        .expect("the property binds `m`, and the word renames its own variable");
+        let (_, goal, hyps) = after.first().expect("the first step is reported");
+        assert!(
+            hyps.iter().any(|h| h.starts_with("forall m_1.")),
+            "the step's hypothesis names its variable `m_1`: {hyps:?}"
+        );
+        assert!(
+            goal.starts_with("forall m. "),
+            "the property's own binder must not move: {goal}"
+        );
+        assert!(proved.hyps().is_empty());
+    }
+
+    /// The word still refuses where it has to, and the rename must not change that: a
+    /// goal that is not a universal has no variable to induct on. This is the guard on
+    /// the other side of the one above - that test pins that the rename happens, this
+    /// one pins that `induction` did not become permissive.
+    #[test]
+    fn an_induction_on_a_goal_with_no_universal_is_refused() {
+        let env = Env::nat();
+        let text = "script 1\n\
+goal: forall n. n = n\n\
+steps:\n\
+  intros\n\
+  induction\n";
+        let err = run_script(&env, text).expect_err("there is no variable to induct on");
+        assert!(err.contains("there is no variable to induct on"), "{err}");
+    }
+}
+
+#[cfg(test)]
 mod factor_rewrite_tests {
     use super::*;
 
