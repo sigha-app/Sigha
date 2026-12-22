@@ -17,3 +17,7 @@ license = "MIT"
 # `OnceLock`, so the whole check runs once per process, on the first `QTensor::from_gguf`
 # - not per tensor and not per block.
 burhan = { path = "../burhan" }
+# The model-file spec (`models.rs`) verifies a download against the sha256 in
+# `models.sha256`, so it needs a digest. `rutrix-hash` is the workspace's own SHA-2, with
+# nothing behind it, so this adds no fetch and no toolchain requirement.
+rutrix-hash = { path = "../rutrix-hash" }

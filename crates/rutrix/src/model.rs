@@ -1633,9 +1633,12 @@ pub fn chatml_prompt(user: &str) -> String {
     format!("<|im_start|>user\n{user}<|im_end|>\n<|im_start|>assistant\n")
 }
 
+/// The file the demo loads. `models.sha256` pins its byte count and sha256, and
+/// `crate::models::fetch` is the only thing that fetches it: a model file that changed upstream, or a
+/// URL that now serves another quantisation, produces different numbers, and a number
+/// measured on an unpinned file cannot be rebuilt from the tree.
 const MODEL_FILE: &str = "models/qwen2.5-0.5b-instruct-q4_0.gguf";
-const MODEL_URL: &str =
-    "https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/main/qwen2.5-0.5b-instruct-q4_0.gguf";
+const MODEL_ID: &str = "qwen2.5-0.5b-instruct-q4_0.gguf";
 
 fn find_model() -> Option<String> {
     if let Ok(p) = std::env::var("MODEL") {
@@ -1653,17 +1656,16 @@ fn download_model() -> Option<String> {
     if std::env::var("RUTRIX_NO_DOWNLOAD").is_ok() {
         return None;
     }
-    if let Some(dir) = std::path::Path::new(MODEL_FILE).parent() {
-        let _ = std::fs::create_dir_all(dir);
-    }
-    println!("  model file not found, downloading it with curl (about 409 MB, once):");
-    println!("    {MODEL_URL}");
-    let st = std::process::Command::new("curl")
-        .args(["-L", "--fail", "--progress-bar", "-o", MODEL_FILE, MODEL_URL])
-        .status();
-    match st {
-        Ok(s) if s.success() && std::path::Path::new(MODEL_FILE).exists() => Some(MODEL_FILE.to_string()),
-        _ => None,
+    println!("  model file not found, fetching it through the pinned table (about 409 MB, once):");
+    println!("    cargo run -p rutrix --bin models {MODEL_ID}");
+    println!("  the fetch refuses a file that does not match models.sha256, so a number measured");
+    println!("  after it is a number on the pinned file.");
+    match crate::models::fetch(MODEL_ID) {
+        Ok(path) => Some(path.display().to_string()),
+        Err(e) => {
+            println!("  {e}");
+            None
+        }
     }
 }
 
@@ -1678,7 +1680,7 @@ pub fn run_demo(threads: usize) -> bool {
         Some(p) => p,
         None => {
             println!("  no model file and no download. Get it with:");
-            println!("    curl -L --fail -o {MODEL_FILE} \\\n      {MODEL_URL}");
+            println!("    cargo run -p rutrix --bin models {MODEL_ID}");
             println!("  then run again, or set MODEL=/path/to/model.gguf. Skipping the model section.");
             return true;
         }
