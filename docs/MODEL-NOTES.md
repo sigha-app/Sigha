@@ -316,3 +316,40 @@ after.
 repository, so v10's numbers come from a tool that cannot be reproduced from a commit. #114
 moves the periodic evaluation into the log (`val-pos`, `val-mixed`) and is the fix; until it
 lands, every v10 number carries that caveat.
+
+## The numbers, and whether they can be rebuilt
+
+Every number this document states, with the session it was measured in, the command that
+produces it, and whether the tree can produce it again. **A number marked `unreproducible` is
+worth more than a number that is quietly not:** the first sends the next reader elsewhere, the
+second sends them round the same loop this document already went round.
+
+A session is part of the number, not a footnote. The same code on the same box measured 43.3
+GB/s in `membwbench` at 17:40 and 29.4 at 18:10 on 22 December; nothing in the tree changed
+between those two runs. Absolute rates are therefore marked with the session they belong to and
+are not carried between sessions; a ratio is carried only when both arms ran interleaved in one
+session.
+
+| number | session | how it is produced | rebuildable? |
+|---|---|---|---|
+| v8/v9 stream `bf51a3b8`, 29,521,946 tokens | v8 session, library `6f61d02` | `corpus --render`, `train tokenize`, `corpus --mix 12 2048 20261222` | **unreproducible**: the books half came from a 54,663,573-byte file (`fc9ae3c8`) that no command in this tree produces; re-tokenizing `corpus-big.txt` does not give it |
+| v8 stop at step 750 | trainer `257700b` | `train lm` on that stream | **unreproducible**, for the stream's reason - the input is the number |
+| v9 stop at step 1000, `lm-v9-unreproducible-s1.bin` | trainer `257700b` | same | **unreproducible**, same reason; the checkpoint name says so |
+| `corpus-big.txt` `c71bc04d`, 54,893,549 bytes | 22 Dec, review box | `crates/rutrix/download.sh` (87 books pinned in `data/books.sha256`) | yes |
+| `proofs.txt` `4f3f5bd6` | 22 Dec, review box | `corpus --render` | yes |
+| `names.txt` `0aba447d`, 701 entries, vocab 2,727 | 22 Dec, review box | `corpus --render` | yes |
+| `books-big.ids` `2e72a9c7`, 27,575,212 tokens | 22 Dec, review box | `train tokenize` with `mixture.hex` | yes |
+| `proofs.ids` `ef947225` | 22 Dec, review box | `train tokenize` | yes |
+| `mixed-big.ids` `1e59b323`, 29,799,508 tokens | 22 Dec, review box | `corpus --mix ... 12 2048 ... 20261222` | yes: two runs produced the same sha, byte for byte |
+| hold-out 727 blocks, 5.00% | 22 Dec, review box | a property of the mix, not a measurement | yes |
+| the 504-token gap (27,575,716 against 27,575,212) | 22 Dec, review box | the two names tables: `--render` (701 entries, vocab 2,727) against `data/new/names.txt` (677, vocab 2,703) | yes |
+| `ppl 29.1165`, mean_nll 3.3713, scored 508, windows 4, tokens 1027 (Q4_0 0.5B) | 22 Dec, review box | `cargo run --release --example pplbench -- models/qwen2.5-0.5b-instruct-q4_0.gguf` on the file `models.sha256` pins | yes on the pinned file; the session's rates are not carried |
+| `ppl 27.6871`, mean_nll 3.3210, same scored/windows/tokens (Q4_K_M 0.5B) | 22 Dec, review box | the same command on `qwen2.5-0.5b-instruct-q4_k_m.gguf` (491,400,032 bytes, sha256 `74a4da8c...`) | yes on the pinned file |
+| Q4_0 decode 1.19x, Q4_K_M decode 1.14x (round 8) | 22 Dec, review box, interleaved A/B/A/B in one session | the pre-round-8 `pplbench` built against two trees, binaries checked different by sha256 before the first run | the **ratio** is rebuildable in one session; the absolute ms/token are not |
+| head 17.9-18.0 GB/s to 25.9-26.6 GB/s (the same change) | same session | `head_bench` inside `pplbench` (144.6 MB of real Q8 weights) | same: the ratio travels, the rate does not |
+| Q4_0 repacked dot 32.15 GB/s, loads only 56.04 | review box, 22 Dec session | `q4bench`, median of 3, one thread | yes as a command; the same command read 10.24 and 15.25 on a loaded box later that day |
+| Q5_0 13.90 shipped, 15.97 without the unpack, 42.98 loads only | review box, 22 Dec session | `q5bench`, median of 5, one thread | yes as a command; same session caveat |
+
+**What this table is for.** Three of the rows above are the reason it exists: `bf51a3b8` and
+the two runs that trained on it cannot be rebuilt by anyone, including us. The v9 entry says so
+in prose; this says it in the one place a reader checks before spending a day on it.
