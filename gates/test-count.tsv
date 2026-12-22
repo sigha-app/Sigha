@@ -26,5 +26,5 @@ rutrix	--test=train	18
 rutrix-axml	--lib	2
 rutrix-fuzz	--bin=rutrix-fuzz	1
 rutrix-json	--test=nesting	1
-xtask	--bin=xtask	37
+xtask	--bin=xtask	38
 xtask	--test=readme	1
