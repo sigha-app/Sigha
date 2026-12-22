@@ -53,11 +53,26 @@
 //! - `legacy: not examined` - it was here when the list was cut and nobody has
 //!   looked. The count of these may only go down.
 //!
-//! The line text is part of the key, so a row whose line changed at all shows up
-//! as one `new` and one `dead`, not as an edit. That is deliberate: the key is
-//! the statement, not the place. It also means a `rustfmt` run that re-wraps a
-//! line prints a new/dead pair that is not a change in what the code does - when
-//! the noise shows up, it is that, and the fix is to re-key the row.
+//! The key is the expression, with its spacing flattened, and the place is not part of it.
+//! A row says why *that code* is safe, so the same code in a new function is the same row
+//! and not a second one - `bench_shipped_row` writes the masked product six benchmarks
+//! already carried, and it needed a copy of a reason that had been reviewed. A row whose
+//! expression changed at all shows up as one `new` and one `dead`, not as an edit, and a
+//! `rustfmt` re-wrap is not a change: runs of whitespace are one space.
+//!
+//! A key is only split on ` | ` when its head is a path: the old key was `path::fn | the
+//! expression`, and an expression can contain a bitwise or - `((e as u16) << 10) | m as u16`
+//! was cut in half by a plain `split_once` and left three rows pointing at code that does not
+//! exist. If the keying changes again, the separator is not the first thing to reach for.
+//!
+//! The same change removed the `xN` suffix: while the key named the place, six benchmarks
+//! writing one expression were six rows and a suffix kept them apart; with the expression as
+//! the key they are one claim, and a suffix would have made every repeat a row of its own -
+//! the defect this change removes, wearing a different hat.
+//!
+//! What it does not normalise is names. A renamed local variable is a new key and needs a
+//! new reason. That is the failure worth having: the row stops matching and the gate asks,
+//! rather than an old reason silently inheriting a different expression.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -90,7 +105,7 @@ const LIST: &str = "gates/laws/casts.txt";
 // 250 -> 90 on 22 December: the legacy rows are casts nobody has examined, and the four
 // deleted format crates held 160 of them. The pin comes down with the rows in the same
 // change, which is the rule this list has always followed.
-const LEGACY_PIN: usize = 90;
+const LEGACY_PIN: usize = 88;
 
 const USAGE: &str = "usage: cargo xtask casts [--check] [--write [--lower-pin]] [--log FILE]";
 
@@ -128,7 +143,7 @@ pub fn run(args: &[String]) -> i32 {
         }
         i += 1;
     }
-    let text = match log {
+    let mut text = match log {
         Some(path) => match std::fs::read_to_string(&path) {
             Ok(t) => t,
             Err(e) => {
@@ -141,24 +156,41 @@ pub fn run(args: &[String]) -> i32 {
             Err(code) => return code,
         },
     };
-    let sites = sites(&text);
+    let mut found = sites(&text);
     let root = crate::repo_root().unwrap_or_else(|| ".".into());
     let path = root.join(LIST);
     let rows = read_rows(&path);
     if write {
         // The freshness of the run is a fact about the run, not about the tree, so
-        // it is read where the run happened and only `--write` acts on it.
+        // it is read where the run happened and only `--write` acts on it. A run that
+        // saw part of the tree is re-taken rather than refused: the command that needs
+        // the clean build is the one that does it.
         let (fresh, total) = crate::clippy_sites::units(&text);
         if !may_write(fresh, total) {
-            return 1;
+            let cold = std::env::temp_dir().join(format!("rutrix-casts-cold-{}", std::process::id()));
+            eprintln!(
+                "casts: taking the run again in {} rather than asking for a clean target directory",
+                cold.display()
+            );
+            text = match capture_in("cargo", Some(&cold)) {
+                Ok(t) => t,
+                Err(code) => return code,
+            };
+            let _ = std::fs::remove_dir_all(&cold);
+            found = sites(&text);
+            let (fresh, total) = crate::clippy_sites::units(&text);
+            if !may_write(fresh, total) {
+                eprintln!("casts: the second run was still partial, so nothing was written");
+                return 1;
+            }
         }
-        return write_list(&path, &rows, &sites, lower_pin);
+        return write_list(&path, &rows, &found, lower_pin);
     }
     if lower_pin {
         eprintln!("casts: --lower-pin is a mode of --write; on its own it changes nothing");
         return 2;
     }
-    check(&rows, &sites)
+    check(&rows, &found)
 }
 
 /// Check a captured clippy run against the list, without running clippy.
@@ -211,6 +243,16 @@ fn may_write(fresh: usize, total: usize) -> bool {
 /// installed and a `cargo` that answers nothing, and check that both are red. A
 /// measurement that could not be taken is not a tree with no casts.
 fn capture_with_program(program: &str) -> Result<String, i32> {
+    capture_in(program, None)
+}
+
+/// `capture_with_program`, in a target directory the caller names.
+///
+/// `--write` needs a stream that saw every unit, and a warm target directory answers for
+/// the units it built. Asking a person to delete it is asking them to leave the command:
+/// a tool that needs a clean build to write a row is a tool people work around. So the
+/// tool does it - a temporary directory of its own, thrown away after the run.
+fn capture_in(program: &str, target: Option<&std::path::Path>) -> Result<String, i32> {
     // The cache is keyed by the tree. Cargo's diagnostics are replayed from the
     // target directory, and a target directory shared between worktrees answers
     // for whichever tree last built it: measured on 11 December, the same tree
@@ -220,8 +262,11 @@ fn capture_with_program(program: &str) -> Result<String, i32> {
     // directory is the one inside this repository and nothing else, and an
     // inherited value is named rather than obeyed.
     let root = crate::repo_root().unwrap_or_else(|| ".".into());
-    let own = root.join("target");
-    if let Ok(inherited) = std::env::var("CARGO_TARGET_DIR")
+    let own = match target {
+        Some(target) => target.to_path_buf(),
+        None => root.join("target"),
+    };
+    if let (None, Ok(inherited)) = (target, std::env::var("CARGO_TARGET_DIR"))
         && std::path::Path::new(&inherited) != own
     {
         eprintln!(
@@ -297,6 +342,30 @@ fn verdict(program: &str, run: Run) -> Result<String, i32> {
     Ok(String::from_utf8_lossy(&run.stdout).into_owned())
 }
 
+/// The expression as the key: its spacing flattened, and nothing else changed.
+///
+/// What this normalises, said plainly because a key that normalises too much is a key that
+/// lets a different claim inherit an old reason: runs of whitespace become one space, and
+/// the ends are trimmed. A renamed variable, a different constant, a reordered call - each
+/// is a new key and needs its own reason, which is the safe failure: the row stops matching
+/// and the gate asks for a reason instead of letting a stale one through.
+fn expression(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut space = false;
+    for ch in text.trim().chars() {
+        if ch.is_whitespace() {
+            space = true;
+            continue;
+        }
+        if space && !out.is_empty() {
+            out.push(' ');
+        }
+        space = false;
+        out.push(ch);
+    }
+    out
+}
+
 /// Every site clippy named, deduped on the line it is on, keyed the way the list
 /// writes it down. Two casts with the same key are one row with a count: they
 /// are the same statement, and two rows would say there are two places.
@@ -317,26 +386,17 @@ fn sites(text: &str) -> Vec<Site> {
         let src = std::fs::read_to_string(&file).unwrap_or_default();
         let lines: Vec<&str> = src.split('\n').collect();
         let text_of = lines.get(at - 1).copied().unwrap_or("").trim();
-        let key = match crate::laws::enclosing_fn(&src, at) {
-            Some(f) => format!("{file}::{f} | {text_of}"),
-            // No function around it: the line is the only name it has. The
-            // rewrite prints these rather than inventing a name for them.
-            None => format!("{file}:{line}"),
-        };
+        // The key is the expression and not the place: `(i.wrapping_mul(7919) & 0x7FFF) as u16`
+        // is one claim about one expression, and it was eight rows while the key named the
+        // function it sat in. A row says why *that code* is safe, and the same code is safe
+        // for the same reason wherever it is written.
+        let key = expression(text_of);
         out.push(Site { key });
     }
-    let mut counts: BTreeMap<String, usize> = BTreeMap::new();
-    for s in &out {
-        *counts.entry(s.key.clone()).or_insert(0) += 1;
-    }
-    for s in out.iter_mut() {
-        if counts[&s.key] > 1 {
-            s.key = format!("{} x{}", s.key, counts[&s.key]);
-        }
-    }
     out.sort_by(|a, b| a.key.cmp(&b.key));
-    // The two rows of a repeated key say the same thing; keeping both would put
-    // the same line in the file twice and count it twice.
+    // The same expression in six benchmarks is one claim about one expression, so it is one
+    // row. The old key counted them (`x6`) because the key named the place, and six places
+    // needed six rows.
     out.dedup_by(|a, b| a.key == b.key);
     out
 }
@@ -387,6 +447,11 @@ fn names_a_place(reason: &str) -> bool {
 }
 
 /// The list, as rows of (key, reason).
+/// The rows, keyed by the expression, and - for a list written before the key was the
+/// expression - a second index on the part of the old key after the ` | `, so a reason
+/// follows the code it was written about when the key changes shape. The second index is
+/// only consulted for a key the first does not have, so it can only carry a reason across
+/// a re-key and never override one.
 pub(crate) fn read_rows(path: &std::path::Path) -> BTreeMap<String, String> {
     let mut out = BTreeMap::new();
     for line in std::fs::read_to_string(path).unwrap_or_default().lines() {
@@ -398,6 +463,22 @@ pub(crate) fn read_rows(path: &std::path::Path) -> BTreeMap<String, String> {
         let key = it.next().unwrap_or("").trim().to_string();
         let reason = it.next().unwrap_or("").trim().to_string();
         if !key.is_empty() {
+            // An old key was `path::fn | text`; a new one is the expression itself, and an
+            // expression can contain ` | ` (a bitwise or). The path is what tells them apart,
+            // and the row is re-keyed on the way in, so the check and the write see one list
+            // and one entry per line.
+            let key = match key.split_once(" | ") {
+                Some((head, text)) if head.contains(".rs") => expression(text),
+                _ => key,
+            };
+            if let Some(was) = out.get(&key)
+                && was != &reason
+            {
+                // Two lines for one expression saying different things: one would be dropped
+                // without a word. The second is kept and the collision is named, because a
+                // row that disappears quietly is a reason nobody can find.
+                eprintln!("casts: two rows for the expression `{key}` say different things; keeping the second");
+            }
             out.insert(key, reason);
         }
     }
@@ -680,6 +761,43 @@ mod tests {
     /// `--write` from a run that measured nothing would replace the whole list
     /// with its header. The rows are the measurement; a run that found none is
     /// not evidence that there are none.
+    /// One expression in two functions is one row: the reason is about the code and not the
+    /// place, and the list used to carry one row per function.
+    #[test]
+    fn one_expression_in_two_functions_is_one_row() {
+        let dir = std::env::temp_dir().join(format!("casts-write-dedup-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("casts.txt");
+        std::fs::write(&path, "").unwrap();
+        let rows = read_rows(&path);
+        let sites = vec![Site { key: "x as u8".to_string() }, Site { key: "x as u8".to_string() }];
+        // `--lower-pin`: two rows cannot stay above a pin of 88, and the pin is not what this
+        // test is about.
+        let code = write_list(&path, &rows, &sites, true);
+        assert_eq!(code, 0, "the write went through");
+        let after = std::fs::read_to_string(&path).unwrap();
+        let rows: Vec<&str> = after.lines().filter(|l| !l.starts_with('#')).collect();
+        assert_eq!(rows.len(), 1, "the same expression twice is one row, and this wrote {rows:?}");
+    }
+
+    /// A list written before the key was the expression is read under the expression, one
+    /// entry per line, so the check and the write agree about what the list holds.
+    #[test]
+    fn an_old_key_is_read_as_its_expression() {
+        let dir = std::env::temp_dir().join(format!("casts-read-old-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("casts.txt");
+        std::fs::write(
+            &path,
+            "crates/a/src/lib.rs::f | x as u8\tlimit: the value is masked\n\
+             crates/a/src/lib.rs::g | x as u8\tlimit: the value is masked\n",
+        )
+        .unwrap();
+        let rows = read_rows(&path);
+        assert_eq!(rows.len(), 1, "two functions writing one expression is one entry: {rows:?}");
+        assert_eq!(rows.get("x as u8").map(|r| r.as_str()), Some("limit: the value is masked"));
+    }
+
     #[test]
     fn writing_from_a_run_that_measured_nothing_leaves_the_list_alone() {
         let dir = std::env::temp_dir().join(format!("casts-write-empty-{}", std::process::id()));
