@@ -1042,6 +1042,22 @@ pub unsafe fn q8_dot_xq8_avx2(blocks: &[Q8Block], xq: &q4::XQ8) -> f32 {
 /// inlined into the row loop by construction, because both are compiled with the same
 /// features. Called per row through the generic dispatch it costs 1.45x, which is the
 /// difference between 16.1 and 23.4 GB/s on the 151936-row head.
+///
+/// **The row loop must live inside this function.** LLVM will not inline a
+/// `#[target_feature]` function into a caller that does not have those features, so a caller
+/// that loops over rows and calls this once per row pays a call per row *and* loses the
+/// overlap of the next row's loads with the current row's arithmetic. That is the whole
+/// reason the earlier fixed-loop attempt measured zero: the loop was outside. Anyone
+/// "simplifying" this back into a per-row call loses the gain.
+///
+/// **The ceiling, and whose it is.** This runs on the output head, the one tensor every token
+/// reads whole: 144.6 MB for the 0.5B. Measured on the review box in one interleaved session,
+/// before and after the loop moved inside: 8.03-8.06 ms/pass = 17.9-18.0 GB/s against
+/// 5.43-5.58 ms/pass = 25.9-26.6 GB/s. The review box streams 44-57 GB/s; the owner's machine
+/// is two channels at 20-25 GB/s, which is where this kernel now sits - **on that machine the
+/// head is memory-bound and a round aimed at this loop cannot pay.** The next gain on the head
+/// has to come from reading fewer bytes (a smaller head, or a format with a smaller block),
+/// not from the loop.
 #[target_feature(enable = "avx2,fma,f16c")]
 pub unsafe fn q8_matvec_rows(blocks: &[Q8Block], bpr: usize, xq: &q4::XQ8, out: &mut [f32]) {
     assert_eq!(xq.scales.len(), bpr, "q8_matvec_rows: block count mismatch");
