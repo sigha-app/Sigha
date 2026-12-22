@@ -5,5 +5,6 @@
  "names": 700,
  "merges": 1800,
  "vocab": 2726,
- "max_id": 2725
+ "max_id": 2725,
+ "proof_tokens": 199654
 }

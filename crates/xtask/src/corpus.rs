@@ -159,11 +159,8 @@ fn derived(
     blocks: usize,
     train: usize,
     held: usize,
+    proof_tokens: usize,
 ) -> Vec<(&'static str, usize)> {
-    // `proof_tokens` is not here yet: the tokeniser in this module matches names and
-    // not the merge table, so its count measures a different vocabulary than the
-    // corpus was built with. A field that measures the wrong thing is the shape this
-    // tree refuses, so the field is absent until the tokeniser reads the table.
     vec![
         ("entries", blocks),
         ("entries_train", train),
@@ -172,6 +169,7 @@ fn derived(
         ("merges", merges),
         ("vocab", vocab),
         ("max_id", vocab - 1),
+        ("proof_tokens", proof_tokens),
     ]
 }
 
@@ -283,58 +281,77 @@ fn entry_headers(text: &str) -> Vec<String> {
 /// 255 to 63, so the first corpus it wrote had every name replaced by `?`. Those files were never
 /// trained on, and the clamp is not reproduced here.
 pub struct Vocabulary {
-    /// Names in id order: `names[0]` is id 256.
-    pub names: Vec<String>,
-    /// Names by their first byte, longest first, so the match at a position is the first that fits.
-    by_first: Vec<(u8, Vec<String>)>,
+    /// Bytes to id: the merges and the names no merge already spells, numbered from
+    /// 256; the 256 bytes below them are the ids 0..=255.
+    table: std::collections::HashMap<Vec<u8>, u32>,
+    /// The longest key, so a scan at a position knows how far to look back.
+    max_len: usize,
 }
 
 impl Vocabulary {
-    pub fn new(names: Vec<String>) -> Vocabulary {
-        let mut by_first: Vec<(u8, Vec<String>)> = Vec::new();
-        for name in &names {
-            let Some(first) = name.as_bytes().first().copied() else { continue };
-            match by_first.iter_mut().find(|(byte, _)| *byte == first) {
-                Some((_, list)) => list.push(name.clone()),
-                None => by_first.push((first, vec![name.clone()])),
+    /// The vocabulary of a merge table and the names, numbered the way the trainer
+    /// numbers it.
+    pub fn new(merges: &str, names: &[String]) -> Result<Vocabulary, String> {
+        let text = std::fs::read_to_string(merges)
+            .map_err(|error| format!("cannot read {merges}: {error}"))?;
+        Ok(Vocabulary::from_table(&text, names))
+    }
+
+    /// The same, from the table's text rather than its path.
+    ///
+    /// This is the trainer's rule and not a second opinion about it: a merge takes the
+    /// next id, a name takes the next id unless its bytes are already a key, and the
+    /// counter is the vocabulary. The two used to disagree - `train tokenize` counted a
+    /// colliding name and reported 2756 for a table whose run says 2726 - and an id
+    /// shifted by one is a different token to the model trained on it.
+    pub fn from_table(text: &str, names: &[String]) -> Vocabulary {
+        let mut table: std::collections::HashMap<Vec<u8>, u32> = std::collections::HashMap::new();
+        let mut next: u32 = 256;
+        for line in text.lines().map(str::trim).filter(|line| !line.is_empty() && !line.starts_with('#')) {
+            let Some(bytes) = unhex(line) else { continue };
+            if let std::collections::hash_map::Entry::Vacant(slot) = table.entry(bytes) {
+                slot.insert(next);
+                next += 1;
             }
         }
-        for (_, list) in &mut by_first {
-            list.sort_by(|a, b| b.len().cmp(&a.len()).then(a.cmp(b)));
+        for name in names {
+            if let std::collections::hash_map::Entry::Vacant(slot) = table.entry(name.as_bytes().to_vec()) {
+                slot.insert(next);
+                next += 1;
+            }
         }
-        Vocabulary { names, by_first }
+        let max_len = table.keys().map(Vec::len).max().unwrap_or(1);
+        Vocabulary { table, max_len }
     }
 
-    /// The id of a name, if the vocabulary has it.
-    pub fn id_of(&self, name: &str) -> Option<u32> {
-        self.names.iter().position(|n| n == name).map(|at| 256 + at as u32)
+    /// The vocabulary's size: the counter the table ended on.
+    pub fn len(&self) -> usize {
+        256 + self.table.len()
     }
 
-    /// The ids for a text: a name whole where one starts here, the byte otherwise.
+    /// The ids for a text: the longest key that starts here, else the byte.
+    ///
+    /// The scan `train tokenize` runs. The two agree because it is one rule and not two
+    /// implementations of it: longest match, and not rank-ordered BPE - measured on
+    /// held-out books the two give the same tokens per word, so the cheaper scan is what
+    /// the corpus is built with.
     pub fn encode(&self, text: &str) -> Vec<u32> {
-        let bytes = text.as_bytes();
-        let mut out = Vec::with_capacity(bytes.len());
-        let mut at = 0;
-        while at < bytes.len() {
-            let mut matched = None;
-            if let Some((_, candidates)) = self.by_first.iter().find(|(byte, _)| *byte == bytes[at]) {
-                for name in candidates {
-                    if bytes[at..].starts_with(name.as_bytes()) {
-                        matched = Some(name.as_str());
-                        break;
-                    }
+        let data = text.as_bytes();
+        let mut out: Vec<u32> = Vec::with_capacity(data.len() / 2);
+        let mut at = 0usize;
+        while at < data.len() {
+            let mut taken = 0usize;
+            let mut id = data[at] as u32;
+            let hi = self.max_len.min(data.len() - at);
+            for len in (2..=hi).rev() {
+                if let Some(hit) = self.table.get(&data[at..at + len]) {
+                    taken = len;
+                    id = *hit;
+                    break;
                 }
             }
-            match matched {
-                Some(name) => {
-                    out.push(self.id_of(name).expect("a name the matcher found is in the vocabulary"));
-                    at += name.len();
-                }
-                None => {
-                    out.push(bytes[at] as u32);
-                    at += 1;
-                }
-            }
+            out.push(id);
+            at += taken.max(1);
         }
         out
     }
@@ -468,33 +485,6 @@ fn merge_count(table: &str) -> Result<usize, String> {
     Ok(seen.len())
 }
 
-/// The vocabulary the ids are built with, from a merge table and the names.
-///
-/// The table is a map from bytes to id and not a list. Ids start at 256, every merge
-/// takes one, and then every name takes one **unless its bytes are already a merge's
-/// bytes**, in which case it has that merge's id and the vocabulary does not grow.
-/// Two tables with the same 1800 merges therefore give different vocabularies - 2726
-/// for `mixture.hex` and 2749 for `ours.hex` - so the number is only a measurement
-/// beside the table it came from, and `merges.hex`, a third table, gives a third one.
-fn vocabulary_with(table: &str, names: &[String]) -> Result<usize, String> {
-    let text = std::fs::read_to_string(table)
-        .map_err(|error| format!("cannot read {table}: {error}"))?;
-    let mut seen: std::collections::HashSet<Vec<u8>> = std::collections::HashSet::new();
-    let mut next = 256usize;
-    for line in text.lines().map(str::trim).filter(|line| !line.is_empty() && !line.starts_with('#')) {
-        let Some(bytes) = unhex(line) else { continue };
-        if seen.insert(bytes) {
-            next += 1;
-        }
-    }
-    for name in names {
-        if seen.insert(name.as_bytes().to_vec()) {
-            next += 1;
-        }
-    }
-    Ok(next)
-}
-
 /// The sha256 of a byte string, as the builder prints it beside each file it writes.
 fn digest(bytes: &[u8]) -> String {
     hex(&rutrix_hash::sha2::sha256(bytes))
@@ -582,9 +572,15 @@ pub fn run(args: &[String]) -> i32 {
             }
         };
         let carried_names: Vec<&str> = carried.lines().filter(|l| !l.is_empty()).collect();
-        let vocabulary = Vocabulary::new(all.clone());
         let union = vocabulary_names(&text, &all);
         let table = MERGES;
+        let vocabulary = match Vocabulary::new(table, &union) {
+            Ok(vocabulary) => vocabulary,
+            Err(error) => {
+                eprintln!("corpus: {error}");
+                return 1;
+            }
+        };
         let merges = match merge_count(table) {
             Ok(count) => count,
             Err(error) => {
@@ -592,17 +588,11 @@ pub fn run(args: &[String]) -> i32 {
                 return 1;
             }
         };
-        let vocab = match vocabulary_with(table, &union) {
-            Ok(vocab) => vocab,
-            Err(error) => {
-                eprintln!("corpus: {error}");
-                return 1;
-            }
-        };
+        let vocab = vocabulary.len();
         let blocks = proof_blocks(&text);
         let (train, held) = split_blocks(blocks.clone(), 44);
         let proof_tokens: usize = train.iter().map(|block| tok_count(&vocabulary, block)).sum();
-        let fields = derived(union.len(), merges, vocab, blocks.len(), train.len(), held.len());
+        let fields = derived(union.len(), merges, vocab, blocks.len(), train.len(), held.len(), proof_tokens);
         let mut failures: Vec<String> = Vec::new();
         for (key, value) in &fields {
             match json_number(&build, key) {
@@ -683,7 +673,14 @@ pub fn run(args: &[String]) -> i32 {
                 return 1;
             }
         };
-        let vocabulary = Vocabulary::new(all);
+        let union = vocabulary_names(&text, &all);
+        let vocabulary = match Vocabulary::new(MERGES, &union) {
+            Ok(vocabulary) => vocabulary,
+            Err(error) => {
+                eprintln!("corpus: {error}");
+                return 1;
+            }
+        };
         let ids = vocabulary.encode(&text);
         let named = ids.iter().filter(|id| **id >= 256).count();
         let byte_question_mark = ids.iter().filter(|id| **id == 63).count();
@@ -710,7 +707,15 @@ pub fn run(args: &[String]) -> i32 {
                 return 1;
             }
         };
-        let ids = Vocabulary::new(all).encode(&text);
+        let union = vocabulary_names(&text, &all);
+        let vocabulary = match Vocabulary::new(MERGES, &union) {
+            Ok(vocabulary) => vocabulary,
+            Err(error) => {
+                eprintln!("corpus: {error}");
+                return 1;
+            }
+        };
+        let ids = vocabulary.encode(&text);
         let mut bytes = Vec::with_capacity(ids.len() * 4);
         for id in &ids {
             bytes.extend_from_slice(&id.to_le_bytes());
@@ -742,9 +747,15 @@ pub fn run(args: &[String]) -> i32 {
             eprintln!("corpus: cannot create {out}: {error}");
             return 1;
         }
-        let vocabulary = Vocabulary::new(all.clone());
         let union = vocabulary_names(&text, &all);
         let table = MERGES;
+        let vocabulary = match Vocabulary::new(table, &union) {
+            Ok(vocabulary) => vocabulary,
+            Err(error) => {
+                eprintln!("corpus: {error}");
+                return 1;
+            }
+        };
         let merges = match merge_count(table) {
             Ok(count) => count,
             Err(error) => {
@@ -752,13 +763,7 @@ pub fn run(args: &[String]) -> i32 {
                 return 1;
             }
         };
-        let vocab = match vocabulary_with(table, &union) {
-            Ok(vocab) => vocab,
-            Err(error) => {
-                eprintln!("corpus: {error}");
-                return 1;
-            }
-        };
+        let vocab = vocabulary.len();
         let blocks = proof_blocks(&text);
         let (train, held) = split_blocks(blocks.clone(), 44);
         let carried: String = train.concat();
@@ -801,7 +806,7 @@ pub fn run(args: &[String]) -> i32 {
             train.len(),
             held.len()
         );
-        let fields = derived(union.len(), merges, vocab, blocks.len(), train.len(), held.len());
+        let fields = derived(union.len(), merges, vocab, blocks.len(), train.len(), held.len(), proof_tokens);
         let build = build_json(&fields);
         let path = format!("{out}/build.json");
         if let Err(error) = std::fs::write(&path, build.as_bytes()) {
@@ -939,10 +944,11 @@ pub fn run(args: &[String]) -> i32 {
         // `--vocab <merges.hex>`: the vocabulary the ids are built with, from that
         // table and the names it does not already spell.
         let union = vocabulary_names(&text, &all);
-        return match vocabulary_with(table, &union) {
-            Ok(vocab) => {
+        return match Vocabulary::new(table, &union) {
+            Ok(vocabulary) => {
                 println!(
-                    "corpus: vocab {vocab} from {table} and {} names - 256 bytes, one id a merge, and one a name whose bytes no merge has",
+                    "corpus: vocab {} from {table} and {} names - 256 bytes, one id a merge, and one a name whose bytes no merge has",
+                    vocabulary.len(),
                     union.len()
                 );
                 0
@@ -1018,15 +1024,18 @@ steps:
             .expect("the library is in the tree");
         let names = vocabulary_names(&library, &names_in(&library).all());
         assert_eq!(names.len(), 700, "628 entry names and 181 scanner names, 109 of them in both");
-        let ours = vocabulary_with(&format!("{root}crates/rutrix/data/new/ours.hex"), &names)
+        let ours = Vocabulary::new(&format!("{root}crates/rutrix/data/new/ours.hex"), &names)
             .expect("the table is in the tree");
-        assert_eq!(ours, 2749, "ours.hex: 1800 merges and 7 names its merges already spell");
-        let merges = vocabulary_with(&format!("{root}crates/rutrix/data/new/merges.hex"), &names)
+        assert_eq!(ours.len(), 2749, "ours.hex: 1800 merges and 7 names its merges already spell");
+        let merges = Vocabulary::new(&format!("{root}crates/rutrix/data/new/merges.hex"), &names)
             .expect("the table is in the tree");
         assert_eq!(
-            merges, 2926,
+            merges.len(), 2926,
             "merges.hex is a third table - 1979 merges, 9 of them spelling a name - and not a substitute for either"
         );
+        let mixture = Vocabulary::new(&format!("{root}crates/rutrix/data/new/mixture.hex"), &names)
+            .expect("the table is in the tree");
+        assert_eq!(mixture.len(), 2726, "mixture.hex is the table the run's ids were built with");
     }
 
     /// The token count is the number of ids the tokeniser writes.
@@ -1035,7 +1044,7 @@ steps:
     /// length - one walk of the text, not two that could disagree.
     #[test]
     fn the_token_count_is_the_number_of_ids() {
-        let vocabulary = Vocabulary::new(vec!["forall".to_string(), "identity".to_string()]);
+        let vocabulary = Vocabulary::from_table("", &["forall".to_string(), "identity".to_string()]);
         let text = "goal: forall p. identity p";
         assert_eq!(tok_count(&vocabulary, text), vocabulary.encode(text).len());
         assert_eq!(
