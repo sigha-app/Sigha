@@ -304,15 +304,12 @@ fn via_tactics(
             checked(statement, Engine::Tactics, text)
         }
         Attempt::Stopped { goal, exhausted, last, scope, tried, .. } => {
-            // An existential left open gets the bound in its refusal. "Unclosed" alone reads as
+            // An existential left open gets the range in its refusal. "Unclosed" alone reads as
             // "not provable", and this command cannot say that: what it knows is that it counted
-            // to the bound and stopped.
+            // the numerals the goal gave it and stopped. The range is the search's own, read
+            // from the statement, so the sentence and the loop cannot disagree.
             let counted = if last == "exists_hole" {
-                format!(
-                    "; the numerals 0 to {} were tried as witnesses and none closes, so this \
-                     command left the witness as a hole rather than claim there is none",
-                    crate::tactics::WITNESS_BOUND
-                )
+                format!("; {}", crate::tactics::witness_range(&statement).tried_text())
             } else {
                 String::new()
             };
@@ -452,9 +449,9 @@ mod tests {
         assert!(answer.proved(), "the witness 3 is inside the bound: {answer:?}");
     }
 
-    /// The bound is in the refusal, because "unclosed" alone would read as "not provable".
+    /// The range is in the refusal, because "unclosed" alone would read as "not provable".
     #[test]
-    fn an_existential_past_the_bound_says_where_it_stopped() {
+    fn an_existential_past_the_range_says_where_it_stopped() {
         let answer = answer("exists k. k*k = 10").expect("the statement reads");
         let Answer::Unclosed(unclosed) = &answer else {
             panic!("nothing proves `exists k. k*k = 10`");
@@ -462,7 +459,42 @@ mod tests {
         let bound = crate::tactics::WITNESS_BOUND;
         assert!(
             unclosed.search.contains(&format!("numerals 0 to {bound}")),
-            "the refusal states the bound: {}",
+            "the refusal states the range: {}",
+            unclosed.search
+        );
+        assert!(
+            unclosed.search.contains("the largest numeral the goal names is 10"),
+            "the refusal names the numeral the goal carries: {}",
+            unclosed.search
+        );
+    }
+
+    /// A witness the goal does not name but the goal's own numeral reaches.
+    ///
+    /// The fixed bound of 12 this search started with called this unclosed at 13, and nothing
+    /// in the answer said the search had stopped short of the numeral the goal carries. The
+    /// range now comes from the goal, so the witness 13 is inside it.
+    #[test]
+    fn a_witness_past_the_floor_is_found_when_the_goal_names_it() {
+        let answer = answer("exists k. k*k = 169").expect("the statement reads");
+        assert!(answer.proved(), "the witness 13 is inside the goal's own numeral: {answer:?}");
+    }
+
+    /// And the range in the refusal follows the goal rather than the floor.
+    #[test]
+    fn a_goal_whose_witness_is_past_its_own_numeral_states_the_range_it_counted() {
+        let answer = answer("exists k. k*k = 170").expect("the statement reads");
+        let Answer::Unclosed(unclosed) = &answer else {
+            panic!("nothing proves `exists k. k*k = 170`: 170 is not a square");
+        };
+        assert!(
+            unclosed.search.contains("numerals 0 to 170"),
+            "the range follows the numeral the goal names: {}",
+            unclosed.search
+        );
+        assert!(
+            unclosed.search.contains("complete for a witness at most 170"),
+            "the refusal says what the counting was complete for: {}",
             unclosed.search
         );
     }
