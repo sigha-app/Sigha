@@ -16,6 +16,7 @@ rutrix	--test=lm_ids	2
 rutrix	--test=lm_total	1
 rutrix	--test=lm_window	1
 rutrix	--test=model	15
+rutrix	--test=sgemv	2
 rutrix	--test=tokenize_vocab	2
 rutrix	--test=train	18
 rutrix-axml	--lib	2
