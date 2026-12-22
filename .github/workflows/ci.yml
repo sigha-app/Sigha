@@ -103,3 +103,7 @@ jobs:
       # own job so the rest of the gates are not held behind it.
       - name: tables
         run: ./target/debug/xtask tables --check
+      # The page's block is compared against the tree, so the count in
+      # `docs/SEARCH-GAPS.md` cannot go stale behind a green tables step.
+      - name: search-gaps
+        run: ./target/debug/xtask search-gaps --check
