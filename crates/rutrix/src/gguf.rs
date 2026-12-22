@@ -16,7 +16,9 @@ use std::io::{BufReader, Read, Seek, SeekFrom};
 pub const GGML_TYPE_F32: u32 = 0;
 pub const GGML_TYPE_F16: u32 = 1;
 pub const GGML_TYPE_Q4_0: u32 = 2;
+pub const GGML_TYPE_Q5_0: u32 = 6;
 pub const GGML_TYPE_Q8_0: u32 = 8;
+pub const GGML_TYPE_Q4_K: u32 = 12;
 pub const GGML_TYPE_Q6_K: u32 = 14;
 
 /// `(bytes per block, elements per block)` for the tensor types this reader handles.
@@ -25,7 +27,9 @@ pub fn type_layout(ty: u32) -> Option<(usize, usize)> {
         GGML_TYPE_F32 => Some((4, 1)),
         GGML_TYPE_F16 => Some((2, 1)),
         GGML_TYPE_Q4_0 => Some((18, 32)), // f16 scale + 16 packed bytes
+        GGML_TYPE_Q5_0 => Some((22, 32)), // f16 scale + 4-byte 5th-bit plane + 16 nibbles
         GGML_TYPE_Q8_0 => Some((34, 32)), // f16 scale + 32 signed bytes
+        GGML_TYPE_Q4_K => Some((144, 256)), // 2 f16 + 12 packed scale/min bytes + 128 nibbles
         GGML_TYPE_Q6_K => Some((210, 256)), // ql 128 + qh 64 + scales 16 + f16 super-scale
         _ => None,
     }
@@ -36,7 +40,9 @@ pub fn type_name(ty: u32) -> &'static str {
         GGML_TYPE_F32 => "F32",
         GGML_TYPE_F16 => "F16",
         GGML_TYPE_Q4_0 => "Q4_0",
+        GGML_TYPE_Q5_0 => "Q5_0",
         GGML_TYPE_Q8_0 => "Q8_0",
+        GGML_TYPE_Q4_K => "Q4_K",
         GGML_TYPE_Q6_K => "Q6_K",
         _ => "other",
     }
