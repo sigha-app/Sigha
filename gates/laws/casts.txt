@@ -10,20 +10,20 @@ crates/rutrix-base64/src/lib.rs::decode | out.push((acc >> bits) as u8);	legacy:
 crates/rutrix-compress/src/deflate/crc.rs::table | let mut c = i as u32;	limit: 256 (the while condition)
 crates/rutrix-compress/src/deflate/crc.rs::update | let idx = usize::from((c as u8) ^ b);	cannot: the truncation is the algorithm, not a narrowing that lost a check - the step indexes the table by the register's low byte XORed with the input byte, and `usize::from` is total on a u8
 crates/rutrix-compress/src/lzw.rs::lzw_decode_with | vec![code as u8]	legacy: not examined
-crates/rutrix-formats/src/axml.rs::bytes | offsets.push(data.len() as u32);	legacy: not examined
-crates/rutrix-formats/src/axml.rs::bytes | put_u16(&mut out, header_size as u16);	legacy: not examined
-crates/rutrix-formats/src/axml.rs::bytes | put_u32(&mut out, self.strings.len() as u32);	legacy: not examined
-crates/rutrix-formats/src/axml.rs::bytes | put_u32(&mut out, strings_start as u32);	legacy: not examined
-crates/rutrix-formats/src/axml.rs::bytes | put_u32(&mut out, total as u32);	legacy: not examined
-crates/rutrix-formats/src/axml.rs::encode | let total = out.len() as u32;	legacy: not examined
-crates/rutrix-formats/src/axml.rs::encode | put_u32(&mut out, (8 + 4 * table.len()) as u32);	legacy: not examined
-crates/rutrix-formats/src/axml.rs::intern | let at = self.strings.len() as u32;	legacy: not examined
-crates/rutrix-formats/src/axml.rs::put_length | out.push((len & 0xff) as u8);	legacy: not examined
-crates/rutrix-formats/src/axml.rs::put_length | out.push(0x80 | ((len >> 8) as u8 & 0x7f));	legacy: not examined
-crates/rutrix-formats/src/axml.rs::put_length | out.push(len as u8);	legacy: not examined
-crates/rutrix-formats/src/axml.rs::the_most_attributes_the_count_field_holds_are_written_and_one_more_is_refused | node = node.plain("x", Value::Int(i as i32));	not-a-cast-risk: `axml.rs:529` counts attributes from zero to `n` in a test, and `Value::Int` takes the wider `i32`
-crates/rutrix-formats/src/axml.rs::write_element | put_u16(out, node.attrs.len() as u16);	legacy: not examined
-crates/rutrix-formats/src/axml.rs::write_element | put_u32(out, size as u32);	legacy: not examined
+crates/rutrix-axml/src/lib.rs::bytes | offsets.push(data.len() as u32);	legacy: not examined
+crates/rutrix-axml/src/lib.rs::bytes | put_u16(&mut out, header_size as u16);	legacy: not examined
+crates/rutrix-axml/src/lib.rs::bytes | put_u32(&mut out, self.strings.len() as u32);	legacy: not examined
+crates/rutrix-axml/src/lib.rs::bytes | put_u32(&mut out, strings_start as u32);	legacy: not examined
+crates/rutrix-axml/src/lib.rs::bytes | put_u32(&mut out, total as u32);	legacy: not examined
+crates/rutrix-axml/src/lib.rs::encode | let total = out.len() as u32;	legacy: not examined
+crates/rutrix-axml/src/lib.rs::encode | put_u32(&mut out, (8 + 4 * table.len()) as u32);	legacy: not examined
+crates/rutrix-axml/src/lib.rs::intern | let at = self.strings.len() as u32;	legacy: not examined
+crates/rutrix-axml/src/lib.rs::put_length | out.push((len & 0xff) as u8);	legacy: not examined
+crates/rutrix-axml/src/lib.rs::put_length | out.push(0x80 | ((len >> 8) as u8 & 0x7f));	legacy: not examined
+crates/rutrix-axml/src/lib.rs::put_length | out.push(len as u8);	legacy: not examined
+crates/rutrix-axml/src/lib.rs::the_most_attributes_the_count_field_holds_are_written_and_one_more_is_refused | node = node.plain("x", Value::Int(i as i32));	not-a-cast-risk: `axml.rs:529` counts attributes from zero to `n` in a test, and `Value::Int` takes the wider `i32`
+crates/rutrix-axml/src/lib.rs::write_element | put_u16(out, node.attrs.len() as u16);	legacy: not examined
+crates/rutrix-axml/src/lib.rs::write_element | put_u32(out, size as u32);	legacy: not examined
 crates/rutrix-formats/src/docx_model.rs::table | extends.push((start_row, start_cell, row as u32));	legacy: not examined
 crates/rutrix-formats/src/docx_model.rs::table | first_col: col as u32,	legacy: not examined
 crates/rutrix-formats/src/docx_model.rs::table | first_row: row as u32,	cannot: a row costs at least one byte of the part, and `opc::Limits::DOCUMENT` caps a part at 64 MiB
