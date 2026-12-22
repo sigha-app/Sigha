@@ -5,11 +5,8 @@ The `says` column is derived from the entry's own goal line, not written by
 hand; the `for` column is the first sentence of its own `source:` line. A row
 that could not be classified says `unclassified` instead of guessing.
 
-Search it by meaning with `burhan-index "a phrase"`.
-
-One entry is not in this table: `real_lift_identity` is `state: closed-layer`,
-closed with the quotient layer's rules in the environment, and this generator
-builds the base environment. It is the only entry whose state is not `closed`.
+Search it by meaning with `burhan-index "a phrase"`, and check the lookups it
+must answer with `burhan-index --fixture`.
 
 | entry | says | for |
 |---|---|---|
@@ -625,4 +622,25 @@ builds the base environment. It is the only entry whose state is not `closed`.
 | `rutrix_q8_accumulator_bound` | 0 variable(s); an equation holds: 32*127*127 + k = 2147483648 | THE INTEGER ACCUMULATOR OF A Q8 BLOCK CANNOT OVERFLOW |
 | `rutrix_dequant_linear_at_block` | 65 variable(s); an equation holds: ((q0*s)*x0 + (q1*s)*x1 + (q2*s)*x2 + (q3*s)*x3 + (q4*s)*x4 + (q5*s)*x5 + (q6*s)*x6 + (q7*s)*x7 + (q8*s)*x8 + (q9*s)*x9 + (q10*s)*x10 + (q11*s)*x11 + ( | DEQUANTIZATION IS LINEAR IN THE BLOCK SCALE, at the size the decode path uses: thirty-two weights of a block share one scale, so the block's contribution to a d |
 | `rutrix_block_layout_arithmetic` | 0 variable(s); a conjunction holds: (8*32 = 256) /\ (2 + 32 = 34) /\ (2 + 16 = 18) | THE LAYOUT ARITHMETIC OF THE BLOCK FORMATS: eight Q8 blocks of thirty-two weights make the 256-weight super-block the Q6_K path is dequantized in, a Q8 block is |
+| `sum_composed_summand_step` | 3 variable(s); an equation holds: sum(\i. f(g(i)), S(n)) = f(g(n)) + sum(\i. f(g(i)), n) | COMPOSITION AS A TERM, measured rather than assumed: the summand is the composite `\i |
+| `rmsnorm_divisor_is_zero_or_succ` | 3 variable(s); an equation holds: ((k = 0) \/ (exists j. k = S(j))) | THE DIVISOR RMSNORM DIVIDES BY, as the one statement that joins the root to the division |
+| `sum_bias_add_at_128` | 2 variable(s); an equation holds: sum(\i. f(i) + b, 128) = sum(f, 128) + b*128 | STEP 3 OF THE FORWARD PASS, THE BIAS ADD, AT THE WIDTH THE MODEL HAS |
+| `sum_common_denominator_at_32` | 2 variable(s); an equation holds: sum(\i. f(i)*d, 32) = sum(f, 32)*d | STEP 7 OF THE FORWARD PASS, THE WEIGHTS SUM TO ONE, AT THE HEAD DIMENSION |
+| `comp_three_functions` | 4 variable(s); an equation holds: sum(\i. h(g(f(i))), S(n)) = h(g(f(n))) + sum(\i. h(g(f(i))), n) | COMPOSITION OF THREE, at an index, through the defining clause of `sum`: the summand is `\i |
+
+## What this library does not say
+
+A row is here when an entry's own note marks a statement as absent with the
+words `NOT IN THIS LIBRARY`. The second column is that sentence, quoted from the
+note and not paraphrased, so the absence travels with the entry that measured it.
+
+| entry | the absence, in the entry's own words |
+|---|---|
+| `q_pos_lt_scaled_well_defined` | THE UNSCALED FORM - `S(ap*d) + j = c*bp` from the same premises - IS NOT THIS ENTRY AND IS NOT IN THIS LIBRARY: it needs the quotient of `bp*(1+k)` by `b`, which is `divmod` on the naturals and a uniqueness of the quotient that the library does not have. |
+| `eisenstein_gaussian_prime_remainder_law` | Which arm the law calls split is the arm where the discriminant is a square mod `p`, and that equivalence - Euler's criterion, then a descent to `p = a*a + b*b` - is NOT IN THIS LIBRARY: the only Fermat entries here are the six numeral cases on GF(7), and there is no Wilson, no Legendre symbol and no reciprocity. |
+
+The `eisenstein_gaussian_prime_remainder_law` row is the one most likely to be
+asserted by accident: nothing here proves that a prime splits exactly when the
+discriminant is a square mod it, so a split claim has to bring its square root
+with it.
 

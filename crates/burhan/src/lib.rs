@@ -29,6 +29,14 @@ mod recorder;
 /// the rules that made them. The recorder itself stays private - what a caller needs is
 /// the reading, and a caller that could reach the step table could write to it.
 pub use crate::recorder::{extract, Extracted, RecordedStep};
+/// The derivation a theorem carries, as artifact text: one line per kernel step, with
+/// the rule, the arguments, the premises and the conclusion. Read-only by construction -
+/// a caller gets the text and not the step table - and it is the only way to see what a
+/// proof did at the rule level, which is what a script has to be rebuilt from.
+pub fn derivation(theorem: &kernel::Thm) -> Result<String, String> {
+    recorder::emit(theorem).map_err(|error| format!("{error:?}"))
+}
+
 pub mod script;
 pub mod show;
 #[cfg(test)]

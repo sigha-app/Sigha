@@ -329,3 +329,4 @@ pow_diff_factors	not-an-equation	exists
 pow_diff_sum	not-an-equation	exists
 fundamental_theorem	not-an-identity	imp
 rutrix_q8_accumulator_bound	not-an-equation	eq
+rmsnorm_divisor_is_zero_or_succ	not-an-equation	imp
