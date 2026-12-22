@@ -11,6 +11,7 @@ burhan-parse	--test=generated	4
 rutrix	--lib	37
 rutrix	--test=kernels	28
 rutrix	--test=laws	5
+rutrix	--test=lm_ids	1
 rutrix	--test=lm_total	1
 rutrix	--test=lm_window	1
 rutrix	--test=model	15

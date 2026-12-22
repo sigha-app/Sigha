@@ -211,13 +211,15 @@ impl Lm {
         sum / batch as f64
     }
 
-    /// Greedy or temperature sampling from `prompt`, `n` bytes.
+    /// Greedy or temperature sampling from `prompt`, `n` tokens.
     ///
-    /// The window slides: every step feeds the last `ctx` bytes and samples from the
-    /// distribution the model puts on the next one.
-    pub fn generate(&self, prompt: &[u8], n: usize, temperature: f32, rng: &mut Rng) -> Vec<u8> {
-        let mut window: Vec<u32> = prompt.iter().map(|&b| b as u32).collect();
-        let mut out: Vec<u8> = prompt.to_vec();
+    /// The window slides: every step feeds the last `ctx` tokens and samples from the
+    /// distribution the model puts on the next one. Ids come back as ids - this used to
+    /// push `next as u8`, which turned id 2000 into 208 in a vocabulary of 2233 and fed
+    /// the wrong token back into the next step, silently. A vocabulary is not a byte.
+    pub fn generate(&self, prompt: &[u32], n: usize, temperature: f32, rng: &mut Rng) -> Vec<u32> {
+        let mut window: Vec<u32> = prompt.to_vec();
+        let mut out: Vec<u32> = prompt.to_vec();
         for _ in 0..n {
             let start = window.len().saturating_sub(self.ctx);
             let ids = &window[start..];
@@ -253,7 +255,7 @@ impl Lm {
                 }
                 pick
             };
-            out.push(next as u8);
+            out.push(next as u32);
             window.push(next as u32);
         }
         out
