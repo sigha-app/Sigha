@@ -9,7 +9,6 @@ pub use rutrix_compress::deflate::crc;
 pub use rutrix_compress::deflate::deflate;
 pub use rutrix_compress::deflate::inflate;
 
-pub mod axml;
 pub mod compat;
 pub mod docx;
 pub mod elf;

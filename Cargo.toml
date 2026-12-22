@@ -14,5 +14,6 @@ members = [
     "crates/rutrix-text",
     "crates/rutrix-scene",
     "crates/rutrix-formats",
+    "crates/rutrix-axml",
     "crates/xtask",
 ]
