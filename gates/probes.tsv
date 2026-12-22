@@ -279,7 +279,7 @@ corner_arm_a	script	corner_arm_a	64	closed		region A as a bound, by substitution
 corner_arm_b	script	corner_arm_b	94	closed		region B as a bound, with the cancellation the region needs
 corner_arm_c	script	corner_arm_c	64	closed		region C as a bound, the mirror of A
 corner_arm_d	script	corner_arm_d	130	closed		region D as a bound, with the cancellation the region needs
-corner_bound	script	corner_bound	211	closed		the four arms assembled over the region R
+corner_bound	script	corner_bound	199	closed		the four arms assembled over the region R
 rotation_norm	script	rotation_norm	3	closed		the unit rotation is a change of spelling, not a step
 edge_transfer	script	edge_transfer	169	closed		the region conditions moved to the rotated coordinates, once
 edge_branch_b	script	edge_branch_b	68	closed		branch B of the covering: transfer then corner_bound
@@ -290,7 +290,7 @@ edge_le_swap_right	script	edge_le_swap_right	16	closed		the same swap with the s
 edge_order_below	script	edge_order_below	76	closed		the region-B order condition from the lower half, by 171
 edge_order_above	script	edge_order_above	77	closed		the region-B order condition from the upper half, no cancellation
 edge_cancel	script	edge_cancel	49	closed		the cancellation a difference witness needs, once
-covering_square	script	covering_square	588	closed		the square covered: one of four candidates, linked, with the bound
+covering_square	script	covering_square	558	closed		the square covered: one of four candidates, linked, with the bound
 normz_bridge	script	normz_bridge	16	closed		the signed norm bridged to the multiplied bound
 normz_expanded	script	normz_expanded	7	closed		the signed norm written out, and the expansion is the statement
 edge_reduce	script	edge_reduce	257	closed		the coordinate reduced to a remainder in [0,N), the sign in the disjunction
@@ -537,7 +537,7 @@ divides_of_remainder	script	divides_of_remainder	31	closed		a divisor of the num
 divides_of_remainder_p	script	divides_of_remainder_p	97	closed		the same at the other side of the division, with the divisor and the quotient swapped
 divides_of_one_factor	script	divides_of_one_factor	32	closed		a divisor of a product with one factor equal to one divides the other factor
 euclid_product	script	euclid_product	736	closed		a prime dividing a product divides one of the two factors, through the division
-euclid_lemma	script	euclid_lemma	72	closed		the lemma itself: a prime dividing a product divides one of the factors
+euclid_lemma	script	euclid_lemma	66	closed		the lemma itself: a prime dividing a product divides one of the factors
 am_gm_two	script	am_gm_two	33	closed		AM >= GM for two numbers without a division or a root: 4*a*b <= (a+b)*(a+b), split on le_total and closed by the gap squared
 le_mean_between	script	le_mean_between	18	closed		the mean lies between the ends without a division: a <= b gives 2*a <= a+b and a+b <= 2*b, both at the gap itself
 three_square_remainder_two	script	three_square_remainder_two	131	closed		a multiple of three is never two more than a multiple of three: 3*a = 3*b + 2 has no solution, by trichotomy and one cancellation per branch
@@ -578,7 +578,7 @@ add_zero_consumer_assumption	consumer	script 1\ngoal: forall a. a + 0 = a\nsteps
 add_congruence_consumer_elim	consumer	script 1\ngoal: forall a. forall b. forall c. forall d. (a = b) -> (c = d) -> a + c = b + d\nsteps:\n  intros\n  cite add_congruence\n  all_elim a\n  all_elim b\n  all_elim c\n  all_elim d\n  elim	30	closed		a consumer for `add_congruence` in the arrow shape: cite it, specialise its four binders, then `elim` - one `imp_elim` leaves the second arrow as the goal and refuses, and `elim` is the word that spends the pair
 dvd_sq_prime	script	dvd_sq_prime	289	closed		a divisor of p*p is one, p or p*p when p is prime, by euclid_lemma and two cancellations; the names dd, qq, e and f are the capture rule's price
 prime_dvd_one	script	prime_dvd_one	67	closed		no prime divides one: p | 1 gives p + w = 1 and PrimeNat gives p = 2 + k, and the rewrite has to be given the orientation it spends
-prime_divisor	script	prime_divisor	135	closed		every n at least two has a prime divisor: the least divisor the search hands back is prime, and the no-divisor branch contradicts n dividing itself
+prime_divisor	script	prime_divisor	129	closed		every n at least two has a prime divisor: the least divisor the search hands back is prime, and the no-divisor branch contradicts n dividing itself
 pow_dvd_mono	script	pow_dvd_mono	96	closed		a smaller power divides a larger one: if s + k = t then a^k is the cofactor, which is pow_add read backwards
 int_difference_composes	script	int_difference_composes	5	closed		two differences compose: (a-b) + (c-d) = (a+c) - (b+d)
 int_difference_square	script	int_difference_square	3	closed		the difference of two squares, over the signed reading
