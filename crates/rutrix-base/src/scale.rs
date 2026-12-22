@@ -30,8 +30,8 @@
 //!   grid: margin and padding rhythm at the large end.
 //!
 //! The display scale is a runtime value, not a constant: a window dragged between
-//! two monitors changes it, so anything that caches a device-pixel size has to key
-//! that cache on [`Scale::generation`], which moves exactly when the ratio moves.
+//! two monitors changes it, so anything that caches a device-pixel size keys that
+//! cache on the ratio, which is what [`Scale`] compares by.
 
 use std::fmt;
 
@@ -134,8 +134,7 @@ impl fmt::Display for Step {
     }
 }
 
-/// Device pixels per point for the display a window is on, and the count of how
-/// many times it has changed.
+/// Device pixels per point for the display a window is on.
 ///
 /// Built from what the platform reports: a DPI over 96, or the display's own
 /// scale. [`Scale::new`] refuses a ratio that is not a positive finite number
@@ -144,18 +143,17 @@ impl fmt::Display for Step {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Scale {
     ratio: f32,
-    generation: u32,
 }
 
 impl Scale {
-    /// A scale of one device pixel per point, the first generation.
-    pub const ONE: Scale = Scale { ratio: 1.0, generation: 0 };
+    /// A scale of one device pixel per point.
+    pub const ONE: Scale = Scale { ratio: 1.0 };
 
     /// The scale for `ratio` device pixels per point, or `None` when the ratio is
     /// zero, negative, or not a number.
     pub fn new(ratio: f32) -> Option<Scale> {
         if ratio.is_finite() && ratio > 0.0 {
-            Some(Scale { ratio, generation: 0 })
+            Some(Scale { ratio })
         } else {
             None
         }
@@ -164,15 +162,6 @@ impl Scale {
     /// Device pixels per point.
     pub fn ratio(self) -> f32 {
         self.ratio
-    }
-
-    /// How many times this scale has changed since it was first built.
-    ///
-    /// A cache of anything measured in device pixels stores this beside its
-    /// entry and rebuilds when it differs. Without it the window is correct until
-    /// it is dragged to the other monitor.
-    pub fn generation(self) -> u32 {
-        self.generation
     }
 
     /// `points` in device pixels, unsnapped.
