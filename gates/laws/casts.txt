@@ -4,9 +4,6 @@
 # cannot lose a bit, or `legacy: not examined` for one nobody has looked at. The legacy
 # count may only go down. Rewritten by `cargo xtask casts --write`.
 crates/burhan/src/polyspec.rs::term | _ => Term::var(vars[(rng.next() as usize) % vars.len()]),	cannot: the value is reduced modulo the length of a fixed vector before it is used, so the index is in range whatever the width of usize - the modulo is the bound and the cast carries no arithmetic; the invariant is `(rng.next() as usize) % vars.len() < vars.len()`
-crates/rutrix-base/src/scale.rs::whole | self.px(points).round() as i32	legacy: not examined
-crates/rutrix-base64/src/lib.rs::decode | if padding as u32 > owed.unwrap_or(0) / 2 {	not-a-cast-risk: constant or widening
-crates/rutrix-base64/src/lib.rs::decode | out.push((acc >> bits) as u8);	legacy: not examined
 crates/rutrix-axml/src/lib.rs::bytes | offsets.push(data.len() as u32);	legacy: not examined
 crates/rutrix-axml/src/lib.rs::bytes | put_u16(&mut out, header_size as u16);	legacy: not examined
 crates/rutrix-axml/src/lib.rs::bytes | put_u32(&mut out, self.strings.len() as u32);	legacy: not examined
@@ -21,6 +18,9 @@ crates/rutrix-axml/src/lib.rs::put_length | out.push(len as u8);	legacy: not exa
 crates/rutrix-axml/src/lib.rs::the_most_attributes_the_count_field_holds_are_written_and_one_more_is_refused | node = node.plain("x", Value::Int(i as i32));	not-a-cast-risk: `axml.rs:529` counts attributes from zero to `n` in a test, and `Value::Int` takes the wider `i32`
 crates/rutrix-axml/src/lib.rs::write_element | put_u16(out, node.attrs.len() as u16);	legacy: not examined
 crates/rutrix-axml/src/lib.rs::write_element | put_u32(out, size as u32);	legacy: not examined
+crates/rutrix-base/src/scale.rs::whole | self.px(points).round() as i32	legacy: not examined
+crates/rutrix-base64/src/lib.rs::decode | if padding as u32 > owed.unwrap_or(0) / 2 {	not-a-cast-risk: constant or widening
+crates/rutrix-base64/src/lib.rs::decode | out.push((acc >> bits) as u8);	legacy: not examined
 crates/rutrix-json/src/lib.rs::usize | Value::Num(n) if *n >= 0.0 && n.fract() == 0.0 && *n < 9e15 => Some(*n as usize),	legacy: not examined
 crates/rutrix-model/src/lib.rs::shown_number | let magnitude = v.abs().log10().floor() as i32;	legacy: not examined
 crates/rutrix/src/f16.rs::f16_from_f32 | return sign | q as u16;	legacy: not examined
@@ -55,7 +55,9 @@ crates/rutrix/src/tok.rs::decode_into | inv.insert(ch, b as u8);	legacy: not exa
 crates/rutrix/src/tok.rs::from_gguf | ids.insert(t.clone(), i as u32);	legacy: not examined
 crates/rutrix/src/tok.rs::from_gguf | merges.insert(pair_key(li, ri), (rank as u32, mi));	legacy: not examined
 crates/rutrix/src/tok.rs::from_gguf | specials.push((tokens[i].clone(), i as u32));	legacy: not examined
+crates/rutrix/src/train/cli.rs::bpemerge | let mut symbols: Vec<Vec<u8>> = (0..256u32).map(|b| vec![b as u8]).collect();	cannot: the loop is `for b in 0..256u32`, so the value is at most 255 and a byte holds every one of them; the wider type is there because a range needs one
 crates/rutrix/src/train/cli.rs::lm | let start = (rng.f32() as f64 * (corpus.train_len() - rows - 2) as f64) as usize;	cannot: the offset is drawn inside the training split and the product is bounded by `corpus.train_len() - rows - 2`, which is the length the split returned
+crates/rutrix/src/train/cli.rs::print_attn_stats | let i = ((v.len() as f64 - 1.0) * p).round() as usize;	limit: an index into the same vector: p is a percentile in 0..=1 and the expression is (len - 1) * p, so the result is at most len - 1 - the cast is from the float round returns and the bound is the length it indexes
 crates/rutrix/src/train/continual.rs::softmax_rows_sums_to_one_and_gradient_matches_fd | let fd = ((lp - lm) / (2.0 * eps as f64)) as f32;	legacy: not examined
 crates/rutrix/src/train/continual.rs::softmax_rows_sums_to_one_and_gradient_matches_fd | let targets: Vec<u32> = (0..r).map(|i| (i % c) as u32).collect();	legacy: not examined
 crates/rutrix/src/train/graph.rs::softmax_ce | let loss = (loss / bsz as f64) as f32;	legacy: not examined
@@ -101,6 +103,7 @@ crates/rutrix/tests/model.rs::random_qtensor | qs[j] = (blk[j] / scale).round().
 crates/rutrix/tests/train.rs::a_checkpoint_reloads_to_the_same_loss_and_the_same_text | let x: Vec<u32> = (0..ctx).map(|i| (i * 7 % 251) as u32).collect();	cannot: the value is `i * 7 % 251` (plus 1 in `y`) with `i < ctx`, and `ctx` is 4 in this test, so it is below 251 before the cast
 crates/rutrix/tests/train.rs::a_checkpoint_reloads_to_the_same_loss_and_the_same_text | let y: Vec<u32> = (0..ctx).map(|i| ((i * 7 + 1) % 251) as u32).collect();	cannot: the value is `i * 7 % 251` (plus 1 in `y`) with `i < ctx`, and `ctx` is 4 in this test, so it is below 251 before the cast
 crates/xtask/src/clippy_sites.rs::collect | let line_no = span.get("line_start").and_then(Json::as_f64).unwrap_or(0.0) as u64;	legacy: not examined
+crates/xtask/src/corpus.rs::id_of | self.names.iter().position(|n| n == name).map(|at| 256 + at as u32)	limit: a name id: the vocabulary is refused above 256 names by the builder, so 256 + at cannot leave the id space - the cast is usize to the u32 the trainer reads
 crates/xtask/src/gates.rs::warning_stream | format!("{file}:{}:{}", line as u64, col as u64)	legacy: not examined
 crates/xtask/src/laws.rs::functions | depth += lines[j].matches('{').count() as i32 - lines[j].matches('}').count() as i32;	legacy: not examined
 crates/xtask/src/laws.rs::test_spans | depth += l2.matches('{').count() as i32 - l2.matches('}').count() as i32;	legacy: not examined
