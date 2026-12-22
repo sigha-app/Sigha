@@ -32,10 +32,22 @@
 //! number column is prose the gate cannot read, and a row that states no metric is
 //! exactly as trustworthy as its author.
 //!
-//! Two holes are left open and named rather than hidden: the value is matched over
-//! the whole number cell, so a row that names `trust:proved` and states `steps 617`
-//! passes; and a metric is read only where a row names it in backticks, so dropping
-//! the token opts the row out. `docs/DECISIONS.md` states both.
+//! The number is read where the row writes it beside the metric's own label -
+//! `<label> <digits>` or `<digits> <label>` - and a number anywhere else in the cell is
+//! not the row stating that metric. The first draft matched the cell as a whole, and a
+//! row that said `named 34` and `then to 35` two clauses later was green over a stale
+//! number: a gate that passes on the wrong number is worse than no gate, because it is
+//! the one a reader trusts.
+//!
+//! One hole is left open and named rather than hidden: a metric is read only where a row
+//! names it in backticks, so dropping the token opts the row out. `docs/DECISIONS.md`
+//! states it.
+//!
+//! `--write` is the one mode that edits the table, and it is narrow: a metric row that
+//! states `<label> <digits>` (`named 34`) is rewritten from the file, and a row that
+//! states its number some other way is refused rather than guessed at. The number was
+//! typed by hand twice and went stale twice; the writer is why it does not happen a
+//! third time.
 //!
 //! The evidence column is free text with one rule: a token in backticks that looks
 //! like a path has to exist under the root, and at least one token in the row has
@@ -97,25 +109,6 @@ fn metric(root: &Path, token: &str) -> Option<Option<usize>> {
         _ => return None,
     };
     Some(value)
-}
-
-/// Whether `value` appears in `text` as a whole number and not as part of a longer
-/// one, so `617` is not satisfied by `6170`.
-fn states(text: &str, value: usize) -> bool {
-    let needle = value.to_string();
-    let bytes = text.as_bytes();
-    let mut from = 0;
-    while let Some(at) = text[from..].find(&needle) {
-        let start = from + at;
-        let end = start + needle.len();
-        let before_ok = start == 0 || !bytes[start - 1].is_ascii_digit();
-        let after_ok = end >= bytes.len() || !bytes[end].is_ascii_digit();
-        if before_ok && after_ok {
-            return true;
-        }
-        from = start + 1;
-    }
-    false
 }
 
 /// `YYYY-MM-DD`, and a day that the month actually has.
@@ -181,9 +174,74 @@ fn cells(line: &str) -> Option<Vec<String>> {
     Some(inner.split('|').map(|c| c.trim().to_string()).collect())
 }
 
+/// Where a row's cell sits inside the line: the offsets of the trimmed cell, so an edit
+/// made against the cell lands in the line and not in the middle of another column.
+fn cell_span(line: &str, index: usize) -> Option<(usize, usize)> {
+    let bytes = line.as_bytes();
+    let mut bounds: Vec<(usize, usize)> = Vec::new();
+    let mut start = 0usize;
+    for (at, byte) in bytes.iter().enumerate() {
+        if *byte == b'|' {
+            bounds.push((start, at));
+            start = at + 1;
+        }
+    }
+    bounds.push((start, bytes.len()));
+    let (from, to) = *bounds.get(index)?;
+    let slice = &line[from..to];
+    let lead = slice.len() - slice.trim_start().len();
+    let trimmed = slice.trim();
+    Some((from + lead, from + lead + trimmed.len()))
+}
+
+/// The digits a row states for a metric's field. The number has to be written beside its
+/// label - `<label> <digits>` or `<digits> <label>` - and a number elsewhere in the cell is
+/// not the row stating this metric. That is the whole point: a cell that says `named 34`
+/// and `then to 35` further along stated the stale number first, and a gate that accepted
+/// the second one was green over a row that was wrong.
+fn field(cell: &str, label: &str) -> Option<(usize, usize)> {
+    let bytes = cell.as_bytes();
+    let bounded = |at: usize| -> bool {
+        at == 0 || !(bytes[at - 1].is_ascii_alphanumeric() || bytes[at - 1] == b'_')
+    };
+    let ends = |at: usize| -> bool {
+        at >= bytes.len() || !(bytes[at].is_ascii_alphanumeric() || bytes[at] == b'_')
+    };
+    let mut from = 0;
+    while let Some(at) = cell[from..].find(label) {
+        let start = from + at;
+        let end = start + label.len();
+        if bounded(start) && ends(end) {
+            // `<label> <digits>`
+            if bytes.get(end) == Some(&b' ') {
+                let rest = &cell[end + 1..];
+                let digits: String = rest.chars().take_while(|c| c.is_ascii_digit()).collect();
+                if !digits.is_empty() && (digits.len() == rest.len() || !rest.as_bytes()[digits.len()].is_ascii_digit()) {
+                    return Some((end + 1, end + 1 + digits.len()));
+                }
+            }
+            // `<digits> <label>`
+            if start >= 2 && bytes[start - 1] == b' ' {
+                let head = &cell[..start - 1];
+                let digits: String = head.chars().rev().take_while(|c| c.is_ascii_digit()).collect();
+                if !digits.is_empty() {
+                    let at = start - 1 - digits.len();
+                    let before_ok = at == 0 || !bytes[at - 1].is_ascii_digit();
+                    if before_ok {
+                        return Some((at, start - 1));
+                    }
+                }
+            }
+        }
+        from = start + 1;
+    }
+    None
+}
+
 pub fn run(args: &[String]) -> i32 {
-    if args.is_empty() || !args.iter().all(|a| a == "--check") {
-        eprintln!("decisions: the only mode is --check");
+    let write = args.iter().any(|a| a == "--write");
+    if args.is_empty() || !args.iter().all(|a| a == "--check" || a == "--write") {
+        eprintln!("decisions: the modes are --check and --write");
         return 2;
     }
     let root = crate::repo_root().unwrap_or_else(|| std::path::PathBuf::from("."));
@@ -197,6 +255,7 @@ pub fn run(args: &[String]) -> i32 {
     };
     let known = entries(&root);
     let mut failures: Vec<String> = Vec::new();
+    let mut edits: Vec<(usize, usize, usize, usize)> = Vec::new();
     let mut rows = 0usize;
     let mut metrics = 0usize;
     let mut header_seen = false;
@@ -254,10 +313,29 @@ pub fn run(args: &[String]) -> i32 {
                     None => failures.push(format!("{DOC}:{at}: `{t}` cannot be read out of the tree")),
                     Some(v) => {
                         metrics += 1;
-                        if !states(number, v) {
-                            failures.push(format!(
-                                "{DOC}:{at}: `{t}` reads {v} and the row does not state it"
-                            ));
+                        let label = t.rsplit(':').next().unwrap_or(t);
+                        match field(number, label) {
+                            None => failures.push(format!(
+                                "{DOC}:{at}: `{t}` reads {v} and the row does not write it as `{label} <digits>`; a number elsewhere in the cell is not this row stating this metric, so it stays red"
+                            )),
+                            Some((start, end)) => {
+                                let stated: usize = number[start..end].parse().unwrap_or(usize::MAX);
+                                if stated != v {
+                                    let edit = match cell_span(line, COLUMNS - 1) {
+                                        Some((cell, _)) => Some((i, cell + start, cell + end, v)),
+                                        None => None,
+                                    };
+                                    match (write, edit) {
+                                        (true, Some(edit)) => edits.push(edit),
+                                        (true, None) => failures.push(format!(
+                                            "{DOC}:{at}: `{t}` reads {v}, the row states {stated}, and the cell could not be found in the line to write it"
+                                        )),
+                                        (false, _) => failures.push(format!(
+                                            "{DOC}:{at}: `{t}` reads {v} and the row states {stated}"
+                                        )),
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -274,6 +352,37 @@ pub fn run(args: &[String]) -> i32 {
     if !header_seen {
         eprintln!("decisions: {DOC} holds no table");
         return 1;
+    }
+    if write {
+        if !failures.is_empty() {
+            for f in failures.iter().take(30) {
+                eprintln!("decisions: {f}");
+            }
+            eprintln!("decisions: nothing was written; the rows above are not a number --write can read");
+            return 1;
+        }
+        let mut lines: Vec<String> = text.lines().map(|l| l.to_string()).collect();
+        // From the end of a line backwards, so an earlier edit cannot move a later one.
+        edits.sort_by(|a, b| b.0.cmp(&a.0).then(b.1.cmp(&a.1)));
+        let mut written = 0usize;
+        for (line, start, end, value) in &edits {
+            let Some(text_line) = lines.get_mut(*line) else { continue };
+            let (Some(before), Some(after)) = (text_line.get(..*start), text_line.get(*end..)) else {
+                continue;
+            };
+            *text_line = format!("{before}{value}{after}");
+            written += 1;
+        }
+        let mut out = lines.join("\n");
+        if text.ends_with('\n') {
+            out.push('\n');
+        }
+        if let Err(error) = std::fs::write(&path, out) {
+            eprintln!("decisions: {DOC} cannot be written: {error}");
+            return 2;
+        }
+        println!("decisions: {written} number(s) written into {DOC} from the tree; run `--check` for the verdict");
+        return 0;
     }
     for f in failures.iter().take(30) {
         eprintln!("decisions: {f}");
