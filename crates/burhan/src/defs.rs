@@ -42,6 +42,15 @@ fn avoid_capture_in_prop(p: &Prop, bind: &std::collections::BTreeMap<String, Ter
     fn go(p: &Prop, bind: &std::collections::BTreeMap<String, Term>) -> Prop {
         match p {
             Prop::All(x, b) => under_binder(x, b, Prop::All, bind),
+            Prop::AllTy(x, t, b) => {
+                let (name, body) = if captures(x, bind) {
+                    let fresh = fresh_name(x, b, bind);
+                    (fresh.clone(), rename_bound(b, x, &fresh))
+                } else {
+                    (x.to_string(), (**b).clone())
+                };
+                Prop::AllTy(name, t.clone(), Box::new(go(&body, bind)))
+            }
             Prop::Exists(x, b) => under_binder(x, b, Prop::Exists, bind),
             Prop::Eq(a, b) => Prop::Eq(a.clone(), b.clone()),
             Prop::Imp(a, b) => Prop::Imp(Box::new(go(a, bind)), Box::new(go(b, bind))),
@@ -105,6 +114,10 @@ fn fresh_name(name: &str, body: &Prop, bind: &std::collections::BTreeMap<String,
 fn rename_bound(p: &Prop, from: &str, to: &str) -> Prop {
     match p {
         Prop::All(x, b) if x == from => Prop::All(x.clone(), b.clone()),
+        Prop::AllTy(x, t, b) if x == from => Prop::AllTy(x.clone(), t.clone(), b.clone()),
+        Prop::AllTy(x, t, b) => {
+            Prop::AllTy(x.clone(), t.clone(), Box::new(rename_bound(b, from, to)))
+        }
         Prop::Exists(x, b) if x == from => Prop::Exists(x.clone(), b.clone()),
         Prop::All(x, b) => Prop::All(x.clone(), Box::new(rename_bound(b, from, to))),
         Prop::Exists(x, b) => Prop::Exists(x.clone(), Box::new(rename_bound(b, from, to))),
@@ -447,6 +460,11 @@ impl Defs {
                 Box::new(self.expand_prop_calls_in(b, path)?),
             ),
             Prop::All(x, b) => Prop::All(x.clone(), Box::new(self.expand_prop_calls_in(b, path)?)),
+            Prop::AllTy(x, t, b) => Prop::AllTy(
+                x.clone(),
+                t.clone(),
+                Box::new(self.expand_prop_calls_in(b, path)?),
+            ),
             Prop::Exists(x, b) => {
                 Prop::Exists(x.clone(), Box::new(self.expand_prop_calls_in(b, path)?))
             }
@@ -607,6 +625,9 @@ impl Defs {
                 Box::new(self.expand_prop(q)?),
             ),
             Prop::All(x, body) => Prop::All(x.clone(), Box::new(self.expand_prop(body)?)),
+            Prop::AllTy(x, t, body) => {
+                Prop::AllTy(x.clone(), t.clone(), Box::new(self.expand_prop(body)?))
+            }
             Prop::Exists(x, body) => Prop::Exists(x.clone(), Box::new(self.expand_prop(body)?)),
         })
     }
@@ -633,6 +654,7 @@ fn called_in_prop(p: &Prop) -> Vec<String> {
                 go(c, out);
             }
             Prop::All(_, body) | Prop::Exists(_, body) => go(body, out),
+            Prop::AllTy(_, _, body) => go(body, out),
             Prop::Call(name, args) => {
                 out.push(name.clone());
                 for a in args {
@@ -1935,6 +1957,26 @@ mod tests {
             }
             other => panic!("`forall k. a + k = b` came back as {other:?}"),
         }
+        // The typed binder takes the same path, and it is the one the surface can
+        // now write: `forall xs : List.` reaches this function the moment a
+        // definition's parameters are substituted into it.
+        let typed = Prop::AllTy(
+            "k".to_string(),
+            "List".to_string(),
+            Box::new(le(Term::var("a"), Term::var("k"))),
+        );
+        match &avoid_capture_in_prop(&typed, &bind) {
+            Prop::AllTy(name, ty, body) => {
+                assert_eq!(name, "k'", "the typed binder is renamed, and it stays typed");
+                assert_eq!(ty, "List", "the type is carried through the rename");
+                assert_eq!(
+                    **body,
+                    le(Term::var("a"), Term::var("k'")),
+                    "the body's own `k` moves to the fresh name"
+                );
+            }
+            other => panic!("`forall k : List. a + k = b` came back as {other:?}"),
+        }
         let there = Prop::Exists(
             "k".to_string(),
             Box::new(le(Term::var("a"), Term::var("k"))),
@@ -2165,6 +2207,7 @@ mod tests {
                 names_nothing(table, a) && names_nothing(table, b)
             }
             Prop::All(_, b) | Prop::Exists(_, b) => names_nothing(table, b),
+            Prop::AllTy(_, _, b) => names_nothing(table, b),
             Prop::False => true,
         }
     }

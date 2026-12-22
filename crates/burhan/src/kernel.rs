@@ -196,6 +196,20 @@ impl Term {
 pub enum Prop {
     Eq(Term, Term),
     All(String, Box<Prop>),
+    /// `forall x : T. p`: a universal whose binder carries a type.
+    ///
+    /// The binder in [`Prop::All`] carries none, which is why every variable in this
+    /// kernel is a natural and why nothing could be said about a value of a declared
+    /// type. This is the same quantifier with the type written down, and `All` stays
+    /// because every entry in the library is written with it: the parser translates a
+    /// script's `forall` into this one when the script names a type, and a proposition
+    /// written before the type existed keeps the spelling it was written with.
+    ///
+    /// The type is a **name** and not a [`crate::data::Ty`]: `forall xs : List. p` and
+    /// not `forall xs : List A. p`. A `Ty` here would put a type that is not `Hash`
+    /// inside a `Prop`, which is a cache key in `Env::expand_cache`, and a parametric
+    /// binder is a second question with its own answer.
+    AllTy(String, String, Box<Prop>),
     Exists(String, Box<Prop>),
     Imp(Box<Prop>, Box<Prop>),
     And(Box<Prop>, Box<Prop>),
@@ -1520,6 +1534,9 @@ impl Env {
         Ok(match p {
             Prop::Eq(a, b) => Prop::Eq(a.clone(), b.clone()),
             Prop::All(x, b) => Prop::All(x.clone(), Box::new(self.expand(b)?)),
+            Prop::AllTy(x, t, b) => {
+                Prop::AllTy(x.clone(), t.clone(), Box::new(self.expand(b)?))
+            }
             Prop::Exists(x, b) => Prop::Exists(x.clone(), Box::new(self.expand(b)?)),
             Prop::Imp(a, b) => Prop::Imp(Box::new(self.expand(a)?), Box::new(self.expand(b)?)),
             Prop::And(a, b) => Prop::And(Box::new(self.expand(a)?), Box::new(self.expand(b)?)),
@@ -1565,6 +1582,15 @@ pub(crate) fn subst_prop(p: &Prop, bind: &BTreeMap<String, Term>) -> Result<Prop
     Ok(match p {
         Prop::Eq(a, b) => Prop::Eq(subst_term(a, bind), subst_term(b, bind)),
         Prop::All(x, b) => under(x, bind, b, Prop::All)?,
+        Prop::AllTy(x, t, b) => {
+            if bind.contains_key(x) || bind.values().any(|w| mentions(w, x)) {
+                return Err(Error::Refused(format!(
+                    "a substitution under the binder `{x}` would capture it: the statement would \
+                     become a different statement"
+                )));
+            }
+            Prop::AllTy(x.clone(), t.clone(), Box::new(subst_prop(b, bind)?))
+        }
         Prop::Exists(x, b) => under(x, bind, b, Prop::Exists)?,
         Prop::Imp(a, b) => Prop::Imp(
             Box::new(subst_prop(a, bind)?),
@@ -1694,7 +1720,7 @@ fn prop_size(p: &Prop) -> usize {
     1 + match p {
         Prop::Eq(a, b) => term_size(a) + term_size(b),
         Prop::Imp(a, b) | Prop::And(a, b) | Prop::Or(a, b) => prop_size(a) + prop_size(b),
-        Prop::All(_, a) | Prop::Exists(_, a) => prop_size(a),
+        Prop::All(_, a) | Prop::Exists(_, a) | Prop::AllTy(_, _, a) => prop_size(a),
         Prop::False => 0,
         Prop::Call(_, args) => args.iter().map(term_size).sum(),
     }
@@ -1830,7 +1856,7 @@ fn check_prop_names(env: &Env, p: &Prop) -> Result<(), Error> {
             env.check_term(a)?;
             env.check_term(b)
         }
-        Prop::All(_, b) | Prop::Exists(_, b) => check_prop_names(env, b),
+        Prop::All(_, b) | Prop::Exists(_, b) | Prop::AllTy(_, _, b) => check_prop_names(env, b),
         Prop::Imp(a, b) | Prop::And(a, b) | Prop::Or(a, b) => {
             check_prop_names(env, a)?;
             check_prop_names(env, b)
@@ -1908,7 +1934,9 @@ pub(crate) fn mentions(t: &Term, name: &str) -> bool {
 pub(crate) fn mentions_prop(p: &Prop, name: &str) -> bool {
     match p {
         Prop::Eq(a, b) => mentions(a, name) || mentions(b, name),
-        Prop::All(x, b) | Prop::Exists(x, b) => x != name && mentions_prop(b, name),
+        Prop::All(x, b) | Prop::Exists(x, b) | Prop::AllTy(x, _, b) => {
+            x != name && mentions_prop(b, name)
+        }
         Prop::Imp(a, b) | Prop::And(a, b) | Prop::Or(a, b) => {
             mentions_prop(a, name) || mentions_prop(b, name)
         }
@@ -1975,6 +2003,17 @@ pub(crate) fn subst_var(p: &Prop, name: &str, with: &Term) -> Result<Prop, Error
                 ));
             }
             Prop::Exists(x.clone(), Box::new(subst_var(b, name, with)?))
+        }
+        Prop::AllTy(x, t, b) => {
+            if x == name {
+                return Ok(p.clone());
+            }
+            if mentions(with, x) && mentions_var(b, name) {
+                return Err(Error::Shape(
+                    "subst: the term would be captured by a binder, and this refuses rather than renames",
+                ));
+            }
+            Prop::AllTy(x.clone(), t.clone(), Box::new(subst_var(b, name, with)?))
         }
         Prop::Imp(a, b) => Prop::Imp(
             Box::new(subst_var(a, name, with)?),
@@ -2044,6 +2083,22 @@ fn subst_var_alpha(p: &Prop, name: &str, with: &Term) -> Result<Prop, Error> {
                 Prop::Exists(fresh, Box::new(subst_var_alpha(&renamed, name, with)?))
             } else {
                 Prop::Exists(x.clone(), Box::new(subst_var_alpha(b, name, with)?))
+            }
+        }
+        Prop::AllTy(x, t, b) => {
+            if x == name {
+                return Ok(p.clone());
+            }
+            if mentions(with, x) {
+                let fresh = fresh_name(x, p, with);
+                let renamed = subst_var_alpha(b, x, &Term::Var(fresh.clone()))?;
+                Prop::AllTy(
+                    fresh,
+                    t.clone(),
+                    Box::new(subst_var_alpha(&renamed, name, with)?),
+                )
+            } else {
+                Prop::AllTy(x.clone(), t.clone(), Box::new(subst_var_alpha(b, name, with)?))
             }
         }
         Prop::Imp(a, b) => Prop::Imp(
@@ -2126,6 +2181,18 @@ fn alpha_eq(a: &Prop, b: &Prop) -> bool {
         match (a, b) {
             (Prop::Eq(x, y), Prop::Eq(u, v)) => {
                 term(x, u, left, right) && term(y, v, left, right)
+            }
+            // A typed binder is alpha-equal when both bind a variable and both name
+            // the same type: the type is a name, and nothing here renames it.
+            (Prop::AllTy(x, t, p), Prop::AllTy(y, u, q)) => {
+                if t != u {
+                    return false;
+                }
+                let mut left = left.to_vec();
+                let mut right = right.to_vec();
+                left.push(x.clone());
+                right.push(y.clone());
+                prop(p, q, &left, &right)
             }
             (Prop::All(x, p), Prop::All(y, q)) | (Prop::Exists(x, p), Prop::Exists(y, q)) => {
                 let mut left = left.to_vec();
@@ -2503,6 +2570,9 @@ fn rewrite_prop(p: &Prop, from: &Term, to: &Term) -> Prop {
     match p {
         Prop::Eq(a, b) => Prop::Eq(rewrite(a, from, to), rewrite(b, from, to)),
         Prop::All(x, b) => Prop::All(x.clone(), Box::new(rewrite_prop(b, from, to))),
+        Prop::AllTy(x, t, b) => {
+            Prop::AllTy(x.clone(), t.clone(), Box::new(rewrite_prop(b, from, to)))
+        }
         Prop::Exists(x, b) => Prop::Exists(x.clone(), Box::new(rewrite_prop(b, from, to))),
         Prop::Imp(a, b) => Prop::Imp(
             Box::new(rewrite_prop(a, from, to)),
@@ -5662,7 +5732,9 @@ fn mentions_var(p: &Prop, name: &str) -> bool {
 fn binder_captures(p: &Prop, to: &Term) -> bool {
     match p {
         Prop::Eq(_, _) | Prop::False => false,
-        Prop::All(x, b) | Prop::Exists(x, b) => mentions(to, x) || binder_captures(b, to),
+        Prop::All(x, b) | Prop::Exists(x, b) | Prop::AllTy(x, _, b) => {
+            mentions(to, x) || binder_captures(b, to)
+        }
         Prop::Imp(a, b) | Prop::And(a, b) | Prop::Or(a, b) => {
             binder_captures(a, to) || binder_captures(b, to)
         }
@@ -6363,7 +6435,7 @@ fn frame_variables(goal: &Prop, hyps: &[Prop]) -> Vec<String> {
                 term(a, out);
                 term(b, out);
             }
-            Prop::All(_, b) | Prop::Exists(_, b) => prop(b, out),
+            Prop::All(_, b) | Prop::Exists(_, b) | Prop::AllTy(_, _, b) => prop(b, out),
             Prop::Imp(a, b) | Prop::And(a, b) | Prop::Or(a, b) => {
                 prop(a, out);
                 prop(b, out);
@@ -6438,6 +6510,11 @@ fn lower_to_frame_variables(env: &Env, p: &Prop, in_frame: &[String]) -> Prop {
     match p {
         Prop::Eq(a, b) => Prop::Eq(term(a), term(b)),
         Prop::All(x, b) => Prop::All(x.clone(), Box::new(lower_to_frame_variables(env, b, in_frame))),
+        Prop::AllTy(x, t, b) => Prop::AllTy(
+            x.clone(),
+            t.clone(),
+            Box::new(lower_to_frame_variables(env, b, in_frame)),
+        ),
         Prop::Exists(x, b) => {
             Prop::Exists(x.clone(), Box::new(lower_to_frame_variables(env, b, in_frame)))
         }

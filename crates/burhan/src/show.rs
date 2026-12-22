@@ -115,6 +115,7 @@ pub fn show(p: &Prop) -> String {
         Prop::Or(p, q) => format!("({} \\/ {})", operand(p), operand(q)),
         Prop::False => "False".to_string(),
         Prop::All(x, body) => format!("forall {}. {}", x, show(body)),
+        Prop::AllTy(x, t, body) => format!("forall {x} : {t}. {}", show(body)),
         Prop::Exists(x, body) => format!("exists {}. {}", x, show(body)),
         Prop::Call(name, args) => format!(
             "{}({})",
@@ -542,7 +543,7 @@ pub fn free_vars(p: &Prop) -> Vec<String> {
                 prop(q, bound, out)
             }
             Prop::False => {}
-            Prop::All(x, body) | Prop::Exists(x, body) => {
+            Prop::All(x, body) | Prop::Exists(x, body) | Prop::AllTy(x, _, body) => {
                 bound.push(x.clone());
                 prop(body, bound, out);
                 bound.pop();
