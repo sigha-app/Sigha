@@ -435,7 +435,48 @@ fn main() {
         return;
     }
     if args[0] == "--inventory" {
-        print!("{}", burhan::inventory::table_text(LIBRARY));
+        let table = burhan::inventory::table_text(LIBRARY);
+        if !args.iter().any(|a| a == "--write") {
+            print!("{table}");
+            return;
+        }
+        // `--write`: the block goes into the page instead of onto the screen. The page
+        // carries the table between two markers, and a page a person has to paste into is
+        // a page that goes stale the first time nobody does - which is what happened to
+        // this table before it had markers.
+        const PAGE: &str = "docs/INVENTORY.md";
+        let page = match std::fs::read_to_string(PAGE) {
+            Ok(t) => t,
+            Err(e) => {
+                eprintln!("burhan-index: cannot read {PAGE}: {e}");
+                std::process::exit(1);
+            }
+        };
+        let begin = "<!-- inventory:begin -->";
+        let end = "<!-- inventory:end -->";
+        let (Some(at), Some(to)) = (page.find(begin), page.find(end)) else {
+            eprintln!("burhan-index: {PAGE} has no `{begin}` .. `{end}` pair to write between");
+            std::process::exit(1);
+        };
+        if to < at {
+            eprintln!("burhan-index: {PAGE}: the end marker is before the begin marker");
+            std::process::exit(1);
+        }
+        let mut out = String::with_capacity(page.len() + table.len());
+        out.push_str(&page[..at + begin.len()]);
+        out.push('\n');
+        out.push_str(table.trim_end());
+        out.push('\n');
+        out.push_str(&page[to..]);
+        if out == page {
+            println!("burhan-index: {PAGE} already states the table this library gives");
+            return;
+        }
+        if let Err(e) = std::fs::write(PAGE, &out) {
+            eprintln!("burhan-index: cannot write {PAGE}: {e}");
+            std::process::exit(1);
+        }
+        println!("burhan-index: wrote the table into {PAGE}");
         return;
     }
     if args[0] == "--fixture" {

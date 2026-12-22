@@ -265,8 +265,76 @@ fn main() {
                 println!();
             }
         }
+        // `--write-probes`: the rows of `gates/probes.tsv` that a `step!` declaration
+        // states, rewritten from the declaration. Every other row in that file is a
+        // person's, and it stays where it is: the ones that are not generated are marked
+        // `hand:` in their reason column so a reader can tell which is which.
+        Some("--write-probes") => {
+            const PROBES: &str = "gates/probes.tsv";
+            let text = match std::fs::read_to_string(PROBES) {
+                Ok(t) => t,
+                Err(e) => {
+                    eprintln!("burhan-step: cannot read {PROBES}: {e}");
+                    std::process::exit(1);
+                }
+            };
+            let mut lines: Vec<String> = text.lines().map(|l| l.to_string()).collect();
+            let mut written = 0usize;
+            let mut missing: Vec<&str> = Vec::new();
+            for step in STEPS {
+                let row = step.probes_row();
+                let name = row.split('\t').next().unwrap_or("").to_string();
+                let mut found = false;
+                for line in lines.iter_mut() {
+                    if line.starts_with(&format!("{name}\t")) {
+                        // The declaration owns the name, the kind, the file, the steps and
+                        // the outcome. The statement is a sentence somebody wrote about
+                        // why the row is there, and a generated row has none: taking the
+                        // generated row whole would empty that column on every row it
+                        // touched.
+                        let mut fields: Vec<String> = row.split('\t').map(|f| f.to_string()).collect();
+                        let old: Vec<&str> = line.split('\t').collect();
+                        for at in fields.len()..old.len() {
+                            fields.push(old[at].to_string());
+                        }
+                        for at in 6..fields.len().min(old.len()) {
+                            if fields[at].is_empty() {
+                                fields[at] = old[at].to_string();
+                            }
+                        }
+                        let merged = fields.join("\t");
+                        if *line != merged {
+                            *line = merged;
+                            written += 1;
+                        }
+                        found = true;
+                        break;
+                    }
+                }
+                if !found {
+                    missing.push(step.name);
+                }
+            }
+            if !missing.is_empty() {
+                eprintln!(
+                    "burhan-step: {} declaration(s) have no row in {PROBES}: {}",
+                    missing.len(),
+                    missing.join(", ")
+                );
+            }
+            if written > 0 {
+                if let Err(e) = std::fs::write(PROBES, lines.join("\n") + "\n") {
+                    eprintln!("burhan-step: cannot write {PROBES}: {e}");
+                    std::process::exit(1);
+                }
+            }
+            println!("burhan-step: {written} row(s) rewritten in {PROBES} from {} declaration(s)", STEPS.len());
+            if !missing.is_empty() {
+                std::process::exit(1);
+            }
+        }
         _ => {
-            eprintln!("usage: burhan-step --check | --emit NAME | --all");
+            eprintln!("usage: burhan-step --check | --emit NAME | --all | --write-probes");
             std::process::exit(2);
         }
     }
