@@ -1898,6 +1898,19 @@ mod swap_tests {
     /// nearest` at 576/628, and what it gains are intros and and_intro while induction
     /// and cases fall. A later change that makes this row fail means the swap is no
     /// longer the story and the note has to be rewritten.
+    ///
+    /// It moved on 22 December, and the note is rewritten: the struct family's
+    /// `induction` row went from (1, 13) to (0, 13) when six `sum` entries were
+    /// registered. `bezout_nat` is the one entry that lost its hit - its first tactic
+    /// is `induction`, and the nearest neighbour is now an entry that starts `intros`,
+    /// where the neighbour that used to win started `induction`. `intros` is not a
+    /// wrong prediction for a goal with premises - 498 of 635 entries start there - so
+    /// this is a closer neighbour and not a class that stopped being found.
+    ///
+    /// WHAT THE NUMBER IS WORTH: the two rare classes hold 13 and 12 entries, so one
+    /// new entry moved a class from 1/13 to 0/13. The row is that sensitive to the
+    /// library growing, and it is not a measurement of whether the surface got better
+    /// or worse; a claim about that needs a sample larger than one entry per class.
     #[test]
     fn the_swap_is_the_one_reported() {
         let all = entries(LIBRARY);
@@ -1925,7 +1938,7 @@ mod swap_tests {
         // in the module note, where a reader can see them next to their tree.
         assert!(struct_hits >= both_hits, "the hand rule beat the measured one");
         assert!(both_hits <= all.len(), "more hits than entries");
-        assert_eq!(struct_by.get("induction").copied(), Some((1, 13)));
+        assert_eq!(struct_by.get("induction").copied(), Some((0, 13)));
         assert_eq!(struct_by.get("cases").copied(), Some((0, 12)));
         assert_eq!(both_by.get("induction").copied(), Some((4, 13)));
         assert_eq!(both_by.get("cases").copied(), Some((2, 12)));
