@@ -646,6 +646,7 @@ fn numerals_in(prop: &Prop, out: &mut Vec<u128>) {
             term_numerals(right, out);
         }
         Prop::All(_, body) | Prop::Exists(_, body) => numerals_in(body, out),
+        Prop::AllTy(_, _, body) => numerals_in(body, out),
         Prop::Imp(left, right) | Prop::And(left, right) | Prop::Or(left, right) => {
             numerals_in(left, out);
             numerals_in(right, out);

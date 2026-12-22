@@ -135,6 +135,7 @@ fn opened(p: &Prop, out: &mut Vec<String>) {
             opened(body, out);
         }
         Prop::All(_, body) => opened(body, out),
+        Prop::AllTy(_, _, body) => opened(body, out),
         Prop::Imp(a, b) => {
             opened(a, out);
             opened(b, out);
@@ -191,6 +192,7 @@ fn prop_products(p: &Prop, out: &mut Vec<(String, String)>) {
             term_products(b, out);
         }
         Prop::All(_, b) | Prop::Exists(_, b) => prop_products(b, out),
+        Prop::AllTy(_, _, b) => prop_products(b, out),
         Prop::Imp(a, b) | Prop::And(a, b) | Prop::Or(a, b) => {
             prop_products(a, out);
             prop_products(b, out);
