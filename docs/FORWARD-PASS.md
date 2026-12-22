@@ -145,6 +145,28 @@ Two smaller gaps, both writable and both unwritten: a finite table defined by ca
 (row 1), and a bijection on the indices (row 7's "the weights sum to one" and the
 permutation law `prodf_permuted_three` records as reachable).
 
+## The five steps of the argument
+
+The twelve rows above are the chain's steps. These five are the argument that would
+prove the chain: what a forward pass needs before any of those rows is a sentence about
+a whole layer rather than about one law. The numbering is the argument's own and not a
+position in the table above; each line says what the step needs and what the library
+has today.
+
+| # | Step | What it needs | State | Where |
+|---|---|---|---|---|
+| 1 | The bound on the sum of scores | `(sum_{j<T} s_j)^2 <= T^2 * S_q * S_k`, with `s_j = sum_i q_i*k_{j,i}`, `S_q = sum q_i^2` and `S_k = sum k_i^2`. Squaring removes the root. What is missing is Cauchy-Schwarz in the squared form - the Lagrange identity `(sum a^2)(sum b^2) - (sum a*b)^2 = sum_{i<j}(a_i*b_j - a_j*b_i)^2`, where a sum of squares being at least zero is free in the naturals. Cost: one variable, 57 to 162 steps, once, at `d = 32`. | **partial** | `square_pair_bound` (45 steps, 2 aux) is the two-term case, `m*n <= m*m + n*n`, and it is weaker than what the bound needs; `eisenstein_lagrange_identity` (9/8) is Lagrange's identity but over `ZEq` in the Eisenstein norm, not over the naturals in the squared form. Missing: the identity itself. |
+| 2 | Normalisation | `exists r. r*r = S and forall i<d. y_i*r = x_i*c`. What is missing is that every perfect square has a root in the naturals - well-ordering, or strong induction. 10 to 20 steps, and 86 more if the root has to be positive. It opens step 4 for free. | **partial** | `sqrt_exists_bound` (146/8) is the root with its two witnesses, `k*k <= n < (k+1)*(k+1)`, so the existence half is written; `q_pos_mul_inverse` (4/2) is the division by it. Missing: the per-coordinate equation `y_i*r = x_i*c`. |
+| 3 | Non-linearity | `g = z*z`, and the bound `C_{k+1} = C_k^2 * M` means `C^(2^L)` after `L` blocks; the expression does not unfold, so there is no degree in any goal. 134 variables and 131 steps in the layer, against 260 for the coordinate form. Note: a depth above eight blocks needs review. | **partial** | `pow_add` (57/9) is the algebra of `^` the composition needs. Missing: the layer composition itself - `C_{k+1} = C_k^2 * M` as a stated step, and the depth bound. |
+| 4 | Normalising the outputs | The same as step 2, on the vector. It follows from 2 and is not a step of its own. | **partial** | as step 2. |
+| 5 | The loss | `forall j<V. j != y -> s_j + 1 <= s_y`. No log, no division, no exponent. 2725 cases, either one lemma with a bounded quantifier or 2725 steps. | **missing** | nothing states a margin over the vocabulary. `burhan-index "margin"` and `"argmax"` return no entry. |
+
+The recorded alternative for step 3, written as an alternative and not as a
+recommendation: the floor constraint `M*g <= z*z` and `z*z <= M*g + (M-1)` with `M >= C`
+keeps the bound constant whatever the depth, at four steps per unit (2048 against 524) -
+**but it makes a different function**, `g = floor(z*z/M)`. That is a choice between two
+models, not between two proofs.
+
 ## The count
 
 One proved, eleven partial, none unstated. A step that is "only code" is where a wrong
