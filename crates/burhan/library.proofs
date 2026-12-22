@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 626 entries.
+# 628 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -1209,7 +1209,7 @@ steps:
   identity
 
 === region_sharp_a
-source: the sharp corner, region A: a >= 2b and N >= 2a-b, so a = 2b+q and N = 3b+2q+r. The slack t is written out, so 3*(a*a+b*b) <= N*N + 3*(a*b) holds there. Checked, not proved, by brute force: 26,161 points with a, b, N <= 60 in the whole region, no violation; and the four regions A-D cover 8,085 of 8,085 region points at a, b, N <= 40, none uncovered. The brute force is a check on the statement, never the reason it is true.
+source: the sharp corner, region A: a >= 2b and N >= 2a-b, so a = 2b+q and N = 3b+2q+r. The slack t is written out, so 3*(a*a+b*b) <= N*N + 3*(a*b) holds there. Checked, not proved, by brute force: 26,161 points with a, b, N <= 60 in the whole region, no violation; and the four regions A-D cover 8,085 of 8,085 region points at a, b, N <= 40, none uncovered - and the count starts at N = 0, which is the only way it reaches 8,085; over N >= 1 the same sum is 8,084, and both numbers are right for the range they name. The brute force is a check on the statement, never the reason it is true.
 state: closed steps=4 aux_vars=3
 script 1
 goal: forall b. forall q. forall r. 3*((2*b+q)*(2*b+q) + b*b) + ((3*b+q)*q + 2*r*(3*b+2*q) + r*r) = (3*b+2*q+r)*(3*b+2*q+r) + 3*((2*b+q)*b)
@@ -1218,7 +1218,7 @@ steps:
   identity
 
 === region_sharp_b
-source: the sharp corner, region B: b <= a <= 2b with b = u+s, so a = u+2s and N = 2u+3s+k. The slack t is written out, so 3*(a*a+b*b) <= N*N + 3*(a*b) holds there. Checked, not proved, by brute force: 26,161 points with a, b, N <= 60 in the whole region, no violation; and the four regions A-D cover 8,085 of 8,085 region points at a, b, N <= 40, none uncovered. The brute force is a check on the statement, never the reason it is true.
+source: the sharp corner, region B: b <= a <= 2b with b = u+s, so a = u+2s and N = 2u+3s+k. The slack t is written out, so 3*(a*a+b*b) <= N*N + 3*(a*b) holds there. Checked, not proved, by brute force: 26,161 points with a, b, N <= 60 in the whole region, no violation; and the four regions A-D cover 8,085 of 8,085 region points at a, b, N <= 40, none uncovered - and the count starts at N = 0, which is the only way it reaches 8,085; over N >= 1 the same sum is 8,084, and both numbers are right for the range they name. The brute force is a check on the statement, never the reason it is true.
 state: closed steps=4 aux_vars=3
 script 1
 goal: forall u. forall s. forall k. 3*((u+2*s)*(u+2*s) + (u+s)*(u+s)) + (((u+s) + 2*s)*u + k*((2*u+3*s+k) + (u+2*s) + (u+s))) = (2*u+3*s+k)*(2*u+3*s+k) + 3*((u+2*s)*(u+s))
@@ -1227,7 +1227,7 @@ steps:
   identity
 
 === region_sharp_c
-source: the sharp corner, region C: b >= 2a and N >= 2b-a, the mirror of A, so b = 2a+q and N = 3a+2q+r. The slack t is written out, so 3*(a*a+b*b) <= N*N + 3*(a*b) holds there. Checked, not proved, by brute force: 26,161 points with a, b, N <= 60 in the whole region, no violation; and the four regions A-D cover 8,085 of 8,085 region points at a, b, N <= 40, none uncovered. The brute force is a check on the statement, never the reason it is true.
+source: the sharp corner, region C: b >= 2a and N >= 2b-a, the mirror of A, so b = 2a+q and N = 3a+2q+r. The slack t is written out, so 3*(a*a+b*b) <= N*N + 3*(a*b) holds there. Checked, not proved, by brute force: 26,161 points with a, b, N <= 60 in the whole region, no violation; and the four regions A-D cover 8,085 of 8,085 region points at a, b, N <= 40, none uncovered - and the count starts at N = 0, which is the only way it reaches 8,085; over N >= 1 the same sum is 8,084, and both numbers are right for the range they name. The brute force is a check on the statement, never the reason it is true.
 state: closed steps=4 aux_vars=3
 script 1
 goal: forall a. forall q. forall r. 3*((a*a) + (2*a+q)*(2*a+q)) + ((a + (2*a+q))*q + 2*r*(3*a+2*q) + r*r) = (3*a+2*q+r)*(3*a+2*q+r) + 3*((2*a+q)*a)
@@ -1236,7 +1236,7 @@ steps:
   identity
 
 === region_sharp_d
-source: the sharp corner, region D: a <= b <= 2a with a = u+s, the mirror of B, so b = u+2s and N = 2u+3s+k. The slack t is written out, so 3*(a*a+b*b) <= N*N + 3*(a*b) holds there. Checked, not proved, by brute force: 26,161 points with a, b, N <= 60 in the whole region, no violation; and the four regions A-D cover 8,085 of 8,085 region points at a, b, N <= 40, none uncovered. The brute force is a check on the statement, never the reason it is true.
+source: the sharp corner, region D: a <= b <= 2a with a = u+s, the mirror of B, so b = u+2s and N = 2u+3s+k. The slack t is written out, so 3*(a*a+b*b) <= N*N + 3*(a*b) holds there. Checked, not proved, by brute force: 26,161 points with a, b, N <= 60 in the whole region, no violation; and the four regions A-D cover 8,085 of 8,085 region points at a, b, N <= 40, none uncovered - and the count starts at N = 0, which is the only way it reaches 8,085; over N >= 1 the same sum is 8,084, and both numbers are right for the range they name. The brute force is a check on the statement, never the reason it is true.
 state: closed steps=4 aux_vars=3
 script 1
 goal: forall u. forall s. forall k. 3*((u+s)*(u+s) + (u+2*s)*(u+2*s)) + (((u+s) + 2*s)*u + k*((2*u+3*s+k) + (u+s) + (u+2*s))) = (2*u+3*s+k)*(2*u+3*s+k) + 3*((u+s)*(u+2*s))
@@ -3063,7 +3063,7 @@ steps:
   identity
 
 === covering_regions
-source: the four regions cover the square, stated as the disjunction a branch needs: for `p`, `q` in `[0,N]`, either `(x,y)` is in the pentagon `R`, or `(N+q-p, N-p)` is, or `(N+p-q, N-q)` is, or `(N-p, N-q)` is. Each region's conditions are the pentagon's three inequalities written at that candidate. THE DECISION IS FIVE `le_total` CALLS AND SIX LEAVES: `p+q` against `N`, `2q` against `p+N`, `2p` against `q+N`, `q` against `2p`, `p` against `2q`. Four leaves are direct - the conditions are the branch hypotheses themselves - and two need an order fact that `edge_order_below` and `edge_order_above` supply, with `edge_le_swap` and `edge_le_swap_right` for the mirrored instances. NO `obtain` HAPPENS AT THE USE SITE: the branch hypotheses are `<=` and are discharged by `imp_elim` directly, which is what keeps the frame clean between sibling branches. Checked by enumeration, `N` from 1 to 40, every integer point of `[0,N]^2`: 23,820 points, none in no region, every named candidate in `R`, none violating the bound. That check is a check on the statement, never the reason it is true. WHAT THIS DOES NOT SAY: it says nothing about the bound - it names a candidate, and the bound at that candidate is `corner_bound`'s and the branches' job. CITATIONS: one, `edge_order_above`, whose 77 steps stay on that entry - this one pays a single step for it.
+source: THE REGION `R` IS THE VORONOI CELL OF 0 IN THE HEXAGONAL LATTICE, and the three boundaries are bisectors: the norm is `a^2 - a*b + b^2`, and `2p <= q+N`, `2q <= p+N`, `p+q <= N` are the bisectors between 0 and `(N,0)`, between 0 and `(0,N)`, and between 0 and `(N,N)` - checked against the norm on all 121 points of `[0,10]^2`, with no point on the wrong side of any of the three. It is NOT the square lattice's cell: `p+q >= N` is that one, it excludes 55 of the 121 points, and `R` holds 42 - two different lattices, and this entry is about the hexagonal one. THE FOUR REGIONS COVER THE SQUARE, stated as the disjunction a branch needs: for `p`, `q` in `[0,N]`, either `(x,y)` is in the pentagon `R`, or `(N+q-p, N-p)` is, or `(N+p-q, N-q)` is, or `(N-p, N-q)` is. Each region's conditions are the pentagon's three inequalities written at that candidate. THE DECISION IS FIVE `le_total` CALLS AND SIX LEAVES: `p+q` against `N`, `2q` against `p+N`, `2p` against `q+N`, `q` against `2p`, `p` against `2q`. Four leaves are direct - the conditions are the branch hypotheses themselves - and two need an order fact that `edge_order_below` and `edge_order_above` supply, with `edge_le_swap` and `edge_le_swap_right` for the mirrored instances. NO `obtain` HAPPENS AT THE USE SITE: the branch hypotheses are `<=` and are discharged by `imp_elim` directly, which is what keeps the frame clean between sibling branches. Checked by enumeration, `N` from 1 to 40, every integer point of `[0,N]^2`: 23,820 points, none in no region, every named candidate in `R`, none violating the bound. That check is a check on the statement, never the reason it is true. WHAT THIS DOES NOT SAY: it says nothing about the bound - it names a candidate, and the bound at that candidate is `corner_bound`'s and the branches' job. CITATIONS: one, `edge_order_above`, whose 77 steps stay on that entry - this one pays a single step for it.
 state: closed steps=204 aux_vars=3
 script 1
 goal: forall p. forall q. forall N. (Le(p, N)) -> (Le(q, N)) -> (((Le(2*p, q+N)) /\ (Le(2*q, p+N)) /\ (Le(p+q, N))) \/ ((Le(2*q, p)) /\ (Le(q+N, 2*p))) \/ ((Le(2*p, q)) /\ (Le(p+N, 2*q))) \/ ((Le(N, p+q)) /\ (Le(q, 2*p)) /\ (Le(p, 2*q))))
@@ -14809,4 +14809,52 @@ steps:
   and_intro
   exists 4
   identity
+  identity
+
+=== eisenstein_conjugation_is_involution
+source: HALF OF THIS CONCLUSION IS THE PREMISE, AND THE NAME DOES NOT SAY SO. The second conjunct `c2p + b = c2m` is the premise's own second conjunct spent unchanged - `assumption` would close it on its own - so the entry's real content is the first conjunct, the real part, and the name `is_involution` covers two claims of which only one was worked. Read the entry as: the real difference comes back, and the omega difference was never touched. CONJUGATION APPLIED TWICE IS THE IDENTITY, written in the pair encoding `eisenstein_conj_pair` uses and not as a minus sign. Conjugation of the pair `(a, b)` is the pair whose two differences are `a - b` and `-b`, which the equations `c1p + b = a + c1m` and `c2p + b = c2m` state; conjugating that again has real difference `(c1p - c1m) - (c2p - c2m)` and `omega` difference `-(c2p - c2m)`, and the entry says those are `a` and `b`. NOTHING IS SUBTRACTED: the real part is the equation `c1p + c2m = c1m + c2p + a`, and the `omega` part is the hypothesis `c2p + b = c2m` spent unchanged, so the involution is two equations over the naturals rather than a cancellation. WHAT THIS DOES NOT SAY: it says nothing about uniqueness - `eisenstein_conj_pair` hands one pair and this entry says what conjugating it again returns, not that no other pair is the conjugate. THE PRICE: 46 steps and six aux vars, which is the two substitutions and the conjunction, not the algebra.
+why: the statement is the conjugation equations read backwards: the real difference of the double conjugate is `a` once the two hypotheses are substituted, and the `omega` difference is the second hypothesis itself, so the whole entry is `and_intro` and two substitutions and the 46 steps are what the substitutions cost.
+state: closed steps=46 aux_vars=6
+script 1
+goal: forall a. forall b. forall c1p. forall c1m. forall c2p. forall c2m. ((c1p + b = a + c1m) /\ (c2p + b = c2m)) -> ((c1p + c2m = c1m + c2p + a) /\ (c2p + b = c2m))
+steps:
+  intros
+  and_left
+  and_right
+  and_intro
+  rewrite c2p + b = c2m
+  rewrite c1p + b = a + c1m
+  identity
+  assumption
+
+=== eisenstein_conjugation_fixed_points
+source: an element is fixed by conjugation exactly when its `omega` part is zero, and the two directions are a conjunction because the language has no biconditional: `Prop` carries `Eq`, `All`, `Exists`, `Imp`, `And`, `Or` and `False`, so an iff is `(A -> B) /\ (B -> A)` and not a connective. FIXED IS THE SAME PAIR: `c1p = a + c1m` and `c2p = c2m`, which is the conjugate's two differences equal to `a` and to `0`. The forward direction is a cancellation - `c2p + b = c2m` with `c2p = c2m` gives `c2p + b = c2p + 0`, so `b = 0` by `cancel_common_sum` (13) - and the reverse direction spends `b = 0` in each of the two conjugation equations. WHAT THIS DOES NOT SAY: it does not say the fixed elements form the naturals as a subring, and it says nothing about which pairs represent the same element; `eisenstein_conj_pair` fixes the encoding and this entry reads it. THE PRICE: 144 steps and six aux vars, of which the cancellation is cited and its own 13 steps stay on its entry.
+why: the fixed points are a cancellation in one direction and two substitutions in the other, so the steps are the citation's premise being built by substitution and the four equations being spent one at a time; there is no case split because the `omega` difference `c2p - c2m` is zero exactly when `c2p = c2m`.
+state: closed steps=144 aux_vars=6
+script 1
+goal: forall a. forall b. forall c1p. forall c1m. forall c2p. forall c2m. ((c1p + b = a + c1m) /\ (c2p + b = c2m)) -> ((((c1p = a + c1m) /\ (c2p = c2m)) -> (b = 0)) /\ ((b = 0) -> ((c1p = a + c1m) /\ (c2p = c2m))))
+steps:
+  intros
+  and_left
+  and_right
+  and_intro
+  intros
+  and_left
+  and_right
+  have hz : (c2p + b = c2p + 0)
+    rewrite c2p + b = c2m
+    rewrite c2p = c2m
+    identity
+  cite cancel_common_sum
+  all_elim c2p
+  all_elim b
+  all_elim 0
+  imp_elim
+  intros
+  and_intro
+  rewrite c1p + b = a + c1m
+  rewrite b = 0
+  identity
+  rewrite c2p + b = c2m
+  rewrite b = 0
   identity
