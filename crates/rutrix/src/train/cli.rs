@@ -789,6 +789,27 @@ pub fn lm(args: &[String], threads: usize, out: &str) {
     }
     let val = corpus.val_windows(batch, ctx, val_batches, 0);
     let mixed = corpus.mixed_windows(batch, ctx, val_batches);
+    // The same question asked of the training part. `loss` in the eval line is one batch, and
+    // a mean of the last few batches belongs to one invocation and resets on every resume;
+    // neither can say whether the run is learning. This is a fixed set of windows from the
+    // training region, evaluated the way the validation set is, so its number is the model's
+    // and not the call's. It reads the model and nothing else: the checkpoint after 40 steps
+    // is byte-identical with and without the eval running, which is the test that says this
+    // is logging and not a change to the training path.
+    let probe: Vec<(Vec<u32>, Vec<u32>)> = {
+        let span = batch + ctx + 1;
+        let usable = corpus.train_len().saturating_sub(span);
+        let stride = (usable / val_batches.max(1)).max(1);
+        (0..val_batches)
+            .filter_map(|k| corpus.batch(k * stride, batch, ctx))
+            .collect()
+    };
+    let probe_loss = |model: &lm_model::Lm| -> f64 {
+        if probe.is_empty() {
+            return f64::NAN;
+        }
+        probe.iter().map(|(x, y)| model.eval(x, y, batch, threads)).sum::<f64>() / probe.len() as f64
+    };
     // A second validation slice, taken from a different offset in the held-out part:
     // two numbers on the same weights say how much of a step-to-step move is the
     // batch and how much is the model.
@@ -883,7 +904,8 @@ pub fn lm(args: &[String], threads: usize, out: &str) {
                 None => String::new(),
             };
             println!(
-                "step {step:>6} loss {last:.4} val-pos {:.4} val-mixed {:.4} lr {:.2e} tokens/s {:.0}{clipped}",
+                "step {step:>6} loss {last:.4} train-pos {:.4} val-pos {:.4} val-mixed {:.4} lr {:.2e} tokens/s {:.0}{clipped}",
+                probe_loss(&model),
                 val_loss(&model),
                 mixed_loss(&model),
                 adam.lr(),
