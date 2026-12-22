@@ -1,5 +1,6 @@
 script 1
-goal: forall f. (forall n. exists w. Lt(f(n), f(S(n)), w)) -> forall k. forall m0. exists m. exists w. Le(m0, m) /\ Lt(mul(mul(mul(m, m), m), mul(mul(k, k), k)), f(S(m)), w)
+goal: forall f. (forall n. exists w. Lt(0, f(S(n)), w)) -> (forall n. exists w. Lt(f(n), f(S(n)), w)) -> forall k. forall m0. exists m. exists w. Le(m0, m) /\ Lt(mul(mul(mul(m, m), m), mul(mul(k, k), k)), f(S(m)), w)
 steps:
   intro f
+  intro pos
   intro mono
