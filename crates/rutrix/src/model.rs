@@ -551,6 +551,27 @@ fn load_opt_f32(g: &mut Gguf, name: &str, n: usize) -> Result<Vec<f32>, String> 
 }
 
 impl Model {
+    /// Instrument (used by `examples/pplbench`): time `reps` passes of the output
+    /// projection alone on the loaded tensor, and report (ms per pass, weight bytes).
+    /// This separates the head's own kernel rate from the per-token stage counter, which
+    /// is the only way to tell a slow kernel from a slow path around it.
+    pub fn head_bench(&self, reps: usize) -> (f64, usize) {
+        let out = match self.out.as_ref() {
+            Some(o) => o,
+            None => return (0.0, 0),
+        };
+        let cols = self.cfg.n_embd;
+        let x: Vec<f32> = (0..cols).map(|i| ((i as f32) * 0.01).sin()).collect();
+        let mut xq = crate::q4::XQ8::new();
+        crate::q4::quantize_x_into(&x, &mut xq);
+        let mut o = vec![0.0f32; out.rows()];
+        let t = std::time::Instant::now();
+        for _ in 0..reps {
+            out.matvec_decode(&self.pool, &xq, &x, &mut o);
+        }
+        (t.elapsed().as_secs_f64() * 1e3 / reps.max(1) as f64, out.nbytes())
+    }
+
     pub fn load(path: &str, threads: usize, max_ctx: usize) -> Result<Model, String> {
         let t0 = Instant::now();
         let mut g = Gguf::open(path)?;
