@@ -47,6 +47,7 @@ corner_arm_b	not-an-equation	imp
 corner_arm_c	not-an-equation	imp
 corner_arm_d	not-an-equation	imp
 corner_bound	not-an-equation	imp
+rope_is_a_rotation	not-an-identity	imp
 edge_transfer	not-an-equation	imp
 edge_branch_b	not-an-equation	imp
 proportionality_symmetry	not-an-identity	imp
