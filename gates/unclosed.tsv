@@ -73,7 +73,6 @@ eisenstein_unit_preimage_natural	not-an-equation	imp
 le_mul_left_monotone	not-an-equation	imp
 le_square_monotone	not-an-equation	imp
 exterior_3gen_top_class_nonzero	not-an-equation	eq
-strassen_bound_instance	not-an-equation	eq
 nine_fourths_bound_instance_3x3	not-an-equation	eq
 edge_le_swap	not-an-equation	imp
 edge_le_swap_right	not-an-equation	imp
