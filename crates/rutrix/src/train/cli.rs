@@ -61,7 +61,8 @@ usage:
   cargo run --release -- train lm <corpus> [steps]
                                                 a byte-level language model (256-byte vocabulary,
                                                 d=128, 4 heads, ctx=128, 2 blocks), <steps> of
-                                                training (default 200); prints val loss, tokens/s,
+                                                training (default 200, or TOTAL when
+                                                SCHEDULE=cosine names one); prints val loss, tokens/s,
                                                 peak RSS and saves the checkpoint to $SAVE
                                                 (default results/lm.bin). RESUME=<path> continues
                                                 from a saved checkpoint, optimizer state and step
@@ -90,7 +91,8 @@ usage:
                                                 `constant` (the default) never moves the
                                                 rate; `cosine` ramps it up over WARMUP steps
                                                 (default 0) and decays it to zero at TOTAL
-                                                (default: the step count). Any other value is
+                                                (default: the step count; a run that gives no
+                                                step count ends at TOTAL). Any other value is
                                                 refused. WARMUP >= TOTAL means the ramp is the
                                                 whole run; TOTAL below the step count means the
                                                 rate is zero for the rest of it; TOTAL=0 is
@@ -594,7 +596,8 @@ pub fn lm(args: &[String], threads: usize, out: &str) {
         .first()
         .cloned()
         .unwrap_or_else(|| "data/corpus.txt".to_string());
-    let steps: usize = args.get(1).and_then(|v| v.parse().ok()).unwrap_or(200);
+    let steps_arg = args.get(1);
+    let steps: usize = steps_arg.and_then(|v| v.parse().ok()).unwrap_or(200);
     let d = env_shape("D", 128);
     let heads = env_shape("HEADS", 4);
     let ctx = env_shape("CTX", 128);
@@ -644,6 +647,14 @@ pub fn lm(args: &[String], threads: usize, out: &str) {
     if schedule != "cosine" && (std::env::var("WARMUP").is_ok() || std::env::var("TOTAL").is_ok()) {
         eprintln!("note: WARMUP and TOTAL only apply to SCHEDULE=cosine; the rate is constant");
     }
+    // The run ends where the schedule ends. `TOTAL` is the length the cosine decays over,
+    // so a run that names it and no step count runs to it: `SCHEDULE=cosine TOTAL=1000`
+    // with no step count used to stop at the default 200, so the last 800 steps trained at
+    // a rate of zero, the loss stopped moving, and the checkpoint was saved as a 200-step
+    // run of a schedule that was never given its length. A step count given on the command
+    // line still wins, and then a TOTAL below it keeps the documented meaning: the rate
+    // reaches zero at TOTAL and the rest of the run trains at zero.
+    let steps = if schedule == "cosine" && steps_arg.is_none() { total } else { steps };
 
     // The rule this function follows, and every command that reads a file should: read and
     // check every setting first, then open the file. A configuration that cannot work has to
