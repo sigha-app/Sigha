@@ -40,8 +40,8 @@ name a file that is not here. The application's laws stay in Rutrix with the app
 | `lzw` | declared at the site | 1 | 0 | 3 |
 
 729 rows read as dead. 725 of them name a file this repository does not have at all; 4
-name a file that is here but whose site text has moved (`crates/rutrix-formats/src/elf.rs`
-twice, `crates/rutrix-text/src/font.rs` twice).
+name a file that is here but whose site text has moved (an example from a crate that has since been deleted: `crates/rutrix-formats/src/elf.rs`
+twice, `crates/rutrix-text/src/font.rs` twice; both crates are gone now, and the sentence is kept as the shape of the failure rather than as a live example).
 
 `laws --rewrite-keys --write` does not prune these: it rewrites keys only for
 `castwrite`, `catchall` and `lzw`, and none of those is a list file here (`castwrite` is
