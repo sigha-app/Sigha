@@ -899,22 +899,35 @@ unsafe fn q8_dequant_blocks_avx2(blocks: &[Q8Block], out: &mut [f32]) {
 
 /// Integer Q8 x Q8 dot for the integer decode path: `sum_i dequant(w_i) * x_i` where both
 /// sides are Q8 blocks. Sign-extend to i16 and `_mm256_madd_epi16`; exact per block.
+///
+/// The scalar path is its own function, [`q8_dot_xq8_scalar`], so a test can compare the
+/// AVX2 kernel against it on any machine. When the scalar body lived in the `else` arm
+/// here, a test that compared this function with `q8_dot_xq8_v2` was comparing the kernel
+/// with itself on every machine that has AVX2 - which is every machine that runs the
+/// tests - and the assertion could not fail.
 pub fn q8_dot_xq8(blocks: &[Q8Block], xq: &q4::XQ8) -> f32 {
     assert_eq!(xq.scales.len(), blocks.len(), "q8_dot_xq8: block count mismatch");
     if crate::gemm::avx2_available() {
         unsafe { q8_dot_xq8_v2(blocks, xq) }
     } else {
-        let mut acc = 0.0f32;
-        for (bi, blk) in blocks.iter().enumerate() {
-            let xb = &xq.qs[bi * Q8_BLOCK..(bi + 1) * Q8_BLOCK];
-            let mut s = 0i32;
-            for j in 0..32 {
-                s += blk.qs[j] as i32 * xb[j] as i32;
-            }
-            acc += blk.scale_f32() * xq.scales[bi] * s as f32;
-        }
-        acc
+        q8_dot_xq8_scalar(blocks, xq)
     }
+}
+
+/// The scalar Q8 x Q8 dot: the same algebra as [`q8_dot_xq8_v2`] in `f32`, one block at a
+/// time. Public so a test can hold the AVX2 kernel against it wherever AVX2 exists.
+pub fn q8_dot_xq8_scalar(blocks: &[Q8Block], xq: &q4::XQ8) -> f32 {
+    assert_eq!(xq.scales.len(), blocks.len(), "q8_dot_xq8_scalar: block count mismatch");
+    let mut acc = 0.0f32;
+    for (bi, blk) in blocks.iter().enumerate() {
+        let xb = &xq.qs[bi * Q8_BLOCK..(bi + 1) * Q8_BLOCK];
+        let mut s = 0i32;
+        for j in 0..32 {
+            s += blk.qs[j] as i32 * xb[j] as i32;
+        }
+        acc += blk.scale_f32() * xq.scales[bi] * s as f32;
+    }
+    acc
 }
 
 #[target_feature(enable = "avx2,fma,f16c")]
