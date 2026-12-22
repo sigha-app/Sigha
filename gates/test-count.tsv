@@ -4,4 +4,18 @@
 # target that lists fewer tests than its row (a test lost its `#[test]`, which
 # a green suite cannot see), and a target that lists more (a number nobody
 # raised has stopped describing the tree). A `tests/*.rs` file with no row fails.
+burhan	--bin=index	1
 burhan	--lib	249
+burhan-parse	--test=generated	4
+rutrix	--lib	37
+rutrix	--test=kernels	28
+rutrix	--test=laws	5
+rutrix	--test=lm_total	1
+rutrix	--test=lm_window	1
+rutrix	--test=model	15
+rutrix	--test=tokenize_vocab	2
+rutrix	--test=train	18
+rutrix-axml	--lib	2
+rutrix-json	--test=nesting	1
+xtask	--bin=xtask	34
+xtask	--test=readme	1
