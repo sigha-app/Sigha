@@ -8320,10 +8320,21 @@ fn after_the_close(
                     }
                 };
                 let smaller = Term::var(&smaller_name);
+                // The witness of `m < n` was written `k`, and a goal that inducts on a
+                // variable called `k` made the rule refuse: `nat_strong_ind` reads the
+                // existential's binder and will not accept one named like either
+                // variable it compares. The name is the word's, not the script's, so it
+                // moves only when it has to - `k` stays `k` everywhere it does not
+                // collide, because a name that does not move is a name no quoted
+                // hypothesis can lose.
+                let mut witness = "k".to_string();
+                while witness == smaller_name || witness == name {
+                    witness.push('\'');
+                }
                 let below = Prop::Exists(
-                    "k".to_string(),
+                    witness.clone(),
                     Box::new(Prop::Eq(
-                        Term::add(Term::succ(smaller), Term::var("k")),
+                        Term::add(Term::succ(smaller), Term::var(&witness)),
                         Term::var(&name),
                     )),
                 );
@@ -9542,6 +9553,34 @@ steps:\n\
             "the property's own binder must not move: {goal}"
         );
         assert!(proved.hyps().is_empty());
+    }
+
+    /// The other hardcoded name. `induction` also writes the witness of `m < n` as
+    /// `k`, and `nat_strong_ind` refuses an existential whose binder is named like
+    /// either variable it compares - so inducting on a variable called `k` refused on a
+    /// statement that is well formed:
+    ///
+    ///     forall k. k + 0 = k
+    ///     induction
+    ///     identity
+    ///
+    ///     nat_strong_ind: the witness of `m < n` is named like the variable it compares
+    ///
+    /// The witness name now moves when it collides and stays `k` when it does not, which
+    /// is what keeps the entries whose scripts quote `exists k.` in an induction
+    /// hypothesis reading the same as before.
+    #[test]
+    fn an_induction_on_a_variable_named_like_the_witness_closes() {
+        let env = Env::nat();
+        let text = "script 1\n\
+goal: forall k. k + 0 = k\n\
+steps:\n\
+  induction\n\
+  identity\n";
+        let proved = run_script(&env, text)
+            .expect("the witness name moves, and the induction on `k` closes");
+        assert!(proved.hyps().is_empty());
+        assert_eq!(proved.steps(), 7);
     }
 
     /// The word still refuses where it has to, and the rename must not change that: a
