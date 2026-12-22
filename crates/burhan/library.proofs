@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 641 entries.
+# 643 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -14509,6 +14509,31 @@ steps:
   identity
   and_intro
   identity
+  and_intro
+  identity
+  and_intro
+  identity
+  identity
+
+=== butterfly_nine
+source: THE BUTTERFLY, at `m = 9` and with two variables instead of five: two points two apart under doubling, and the separation of their orbits at each step. It is 2, 4, 8 and then 7 - the gap doubles while it fits under the modulus, and the fourth step is 16 - 9, which is where the faster orbit wraps past the top and the separation stops being a doubling. The general definition of sensitivity carries five metavariables (a metric, an epsilon, a delta, a neighbourhood, a step count); here the two orbits are terms, the separation is their difference, and the growth rate is the numeral 2. WHAT THIS DOES NOT SAY: it does not state the law for every pair, because the condition 'while the gap fits' is a comparison and the surface has none in a term - the pair and the modulus are written out, which is what makes the row cheap (5 steps) and what makes it a statement about nine and not about every m.
+state: closed steps=5 aux_vars=0
+script 1
+goal: (iterate(\x. dbl9(x), 1, 2) - iterate(\x. dbl9(x), 1, 0) = 4) /\ (iterate(\x. dbl9(x), 2, 2) - iterate(\x. dbl9(x), 2, 0) = 8) /\ (iterate(\x. dbl9(x), 3, 2) - iterate(\x. dbl9(x), 3, 0) = 7)
+steps:
+  and_intro
+  identity
+  and_intro
+  identity
+  identity
+
+
+=== butterfly_seven
+source: the same butterfly at `m = 7`, where the wrap comes one step earlier: the separation of the orbits of 0 and 1 is 2, then 4, then 1 - 8 is 7 + 1, so the third doubling has already gone round. The pair of rows is the point: the number of steps before the wrap is where the modulus sits relative to the powers of 2, and it is read off the numerals and not computed by a formula.
+state: closed steps=5 aux_vars=0
+script 1
+goal: (iterate(\x. dbl7(x), 1, 1) - iterate(\x. dbl7(x), 1, 0) = 2) /\ (iterate(\x. dbl7(x), 2, 1) - iterate(\x. dbl7(x), 2, 0) = 4) /\ (iterate(\x. dbl7(x), 3, 1) - iterate(\x. dbl7(x), 3, 0) = 1)
+steps:
   and_intro
   identity
   and_intro
