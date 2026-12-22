@@ -59,6 +59,14 @@ jobs:
         # measures whether the statement says anything. This is the gate for that, and
         # `gates/tautologies.tsv` carries the rows that are tautologies on purpose.
         run: ./target/debug/xtask tautology --check
+      - name: writers
+        # Every file under `gates/` has a writer, and the list is derived from the tree:
+        # a new file there cannot land without saying who writes it.
+        run: ./target/debug/xtask writers --check
+      - name: owned-numbers
+        # A number in a test that `data/new/build.json` owns is a second record of a
+        # measurement; the next entry moves the file and leaves the test behind.
+        run: ./target/debug/xtask owned-numbers --check
       - name: decisions
         run: ./target/debug/xtask decisions --check
       - name: unclosed

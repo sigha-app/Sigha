@@ -1,0 +1,29 @@
+# Every file under `gates/`, and the command that writes it. `cargo xtask writers
+# --write` derives this file from the tree: a module that names a path and has a
+# write mode is its writer, preferring the module named after it. `hand` is a file
+# a person writes, and the note says why a writer would be worse than the person.
+# path<TAB>writer<TAB>note
+gates/corpus.tsv	hand	hand: the pin is written by `cargo xtask corpus --render <dir>` and then moved by hand, with the reason on its row - the move is a decision about the number, not a measurement
+gates/fixtures/sources.tsv	hand	hand: an input list, one source per fixture, read by `cargo xtask fixtures --check`; `fixtures --fetch` downloads what it names and writes nothing back
+gates/generated.tsv	hand	hand: the paths that must not be in the tree, read by `cargo xtask generated --check`; a writer would have to be a file that is itself not committed
+gates/growth/rows.tsv	hand	hand: the growth baseline rows, read by `cargo xtask growth --check`; the run writes its generated files under `target/growth/` and never here
+gates/laws/casts.txt	cargo xtask casts --write	derived: the module named after the file names it and has a write mode
+gates/laws/limits-classes.txt	cargo xtask laws --write	derived by hand: `laws --write` rewrites the rows that name a line, and the module is not named after the file
+gates/laws/limits-shared-unknown.txt	cargo xtask laws --write	derived by hand: `laws --write` rewrites the rows that name a line, and the module is not named after the file
+gates/laws/limits-shared.txt	cargo xtask laws --write	derived by hand: `laws --write` rewrites the rows that name a line, and the module is not named after the file
+gates/laws/limits.txt	cargo xtask laws --write	derived by hand: `laws --write` rewrites the site text of every row; the reason column is the review and the writer leaves it alone
+gates/laws/owned-numbers.txt	hand	hand: an exemption list, one reason per site, read by `cargo xtask owned-numbers --check`; the reason is the review, so a writer would write `unrecorded`
+gates/laws/readers.txt	cargo xtask laws --write	derived by hand: `laws --write` rewrites the rows that name a line, and the module is not named after the file
+gates/laws-statements.tsv	hand	hand: the statements the search measurement runs on, one per line; nothing in the tree names it, so nothing in the tree can regenerate it
+gates/mutants.txt	hand	hand: the mutants that survived and the ones declared equivalent, read by `cargo xtask mutate --check` in both directions; a new survivor is a decision somebody writes down
+gates/probes/self-check-closes.tsv	hand	hand: the self-check baseline, read by `cargo xtask probes --check`; the run writes its scripts under a temporary directory and never here
+gates/probes/self-check-open.tsv	hand	hand: the self-check baseline, read by `cargo xtask probes --check`; the run writes its scripts under a temporary directory and never here
+gates/probes-ratchet.tsv	hand	hand: the ratchet, one pinned number per entry, read by `cargo xtask probes --check`; the numbers come from `step --write-probes` into `gates/probes.tsv` and this file is what stops them rising
+gates/probes.tsv	cargo run -p burhan --bin step -- --write-probes	derived by hand: the writer is a burhan binary and not the module that reads the file
+gates/scripts.txt	hand	hand: the exceptions with the reason each one may stay, read by `cargo xtask tables --check`; the reason is the review
+gates/tautologies.tsv	hand	hand: the tautologies kept on purpose, one reason each, read by `cargo xtask tautology --check`; `decisions --write` names this file and writes a different one, which is why the derivation cannot pick it
+gates/test-count.tsv	cargo xtask test-count --write	derived: the module named after the file names it and has a write mode
+gates/test-errors.tsv	cargo xtask test-errors --write	derived: the module named after the file names it and has a write mode
+gates/trust.tsv	cargo xtask trust --write	derived: the module named after the file names it and has a write mode
+gates/unclosed.tsv	cargo xtask unclosed --write	derived: the module named after the file names it and has a write mode
+gates/wiring.tsv	hand	hand: the checks no workflow runs, with the reason each one is unwired, read by `cargo xtask checks-wired --check`; the reason is the decision

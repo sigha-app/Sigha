@@ -24,6 +24,8 @@ check names the command and the tree it ran on.
 | distinct warnings across every target, against `WARNING_PIN` | `cargo xtask warnings` |
 | the trailers on the commits ahead of main | `cargo xtask git-identity --trailers` |
 | the edge list parses, and `MEMORY.md` matches it | `cargo xtask memory-graph --check` |
+| the numbers `data/new/build.json` states, found as literals or in a name under `crates/rutrix/tests/`, each site with its reason in `gates/laws/owned-numbers.txt` | `cargo xtask owned-numbers --check` |
+| every file under `gates/` has a writer, derived from the tree: the module named after it that writes, or a person's row with the reason, in `gates/writers.tsv` | `cargo xtask writers --check` |
 | the real corpus through the real pipeline | `cargo xtask ra-real --fail-on-errors` |
 
 ### What a machine can and cannot run, said once
@@ -477,6 +479,33 @@ The rule: a marker says when to ask, not what the answer is. Ask the thing that
 decides - the merge call, the run, the check - and let its response be the
 verdict.
 
+### A goal's shape decides whether `identity` can use the frame
+
+`identity` closes a goal when the two sides are one polynomial, and it uses the equations
+in the frame to get there - but only when **one side of a frame equation appears as a
+subterm of the goal**. That is a fact about the goal's spelling, not about the language,
+and it decides whether a proof is writable at all:
+
+* `forall x y c s u. (y*s + u = x*c) -> (u*u + 2*(x*c)*(y*s) = (x*c)*(x*c) + (y*s)*(y*s))`
+  closes, because `x*c` is visible inside `(x*c)*(x*c)`.
+* The same claim written with the pair expanded - `u*u + (x*s + y*c)*(x*s + y*c) =
+  (x*x + y*y)*(c*c + s*s)` - does not, because the normaliser turns the right side into
+  monomials and `x*c` stops being a subterm of anything.
+
+The rule that follows: **write the goal so the frame's side is a subterm**, and reach the
+shape a person would write from it by `rewrite`, not by hoping `identity` sees through the
+regrouping.
+
+Order matters for the same reason. In `rope_is_a_rotation` the two `have`s are written
+`h1` then `h3`, and swapping them fails: `h1` expands the squared sum so that
+`2*(x*c)*(y*s)` becomes a contiguous part of the goal's sum, and that is where `h3`'s left
+side lands. A `have` that opens the way for the frame has to be written before the one
+that uses it.
+
+Both rules were measured, not argued: the working script is the `rope_is_a_rotation`
+entry in `crates/burhan/library.proofs`, and the failing shapes are in the report that
+preceded it.
+
 ### A conflict in the library: the newest note, the number measured on the merge
 
 `crates/burhan/library.proofs` is one file that two kinds of work both edit, and the
@@ -495,7 +524,7 @@ main and the count from the branch, and the count was right - 1559 - only becaus
 branch's number happened to be the same on the merged tree. The rule is written here so
 the next one is checked instead of assumed.
 
-### Editing the library invalidates five things, not three
+### Editing the library invalidates seven things, not three
 
 `crates/burhan/library.proofs` is the input to more than the library. Removing 320 blocks
 from it on 22 December turned five checks red, and three of them were the ones anybody
@@ -520,10 +549,30 @@ would think of:
    rewrites it, and the reason row in `gates/corpus.tsv` quotes the number and the sha.
 5. **`docs/DECISIONS.md`** - the row that pins `trust:steps` states the number the library
    costs, and a library edit moves it.
+6. **`docs/SEARCH-GAPS.md`** - the block counts the goals read from the library and how
+   many the tactic search closes, so one new entry moves both numbers.
+   `cargo xtask search-gaps --print` prints the block the tree produces; the page carries
+   it between its markers and `search-gaps --check` compares.
+7. **`gates/unclosed.tsv`** - the row per goal the calculator leaves open, so a new entry
+   that the calculator cannot start on adds a row. `cargo xtask unclosed --write` writes
+   the file and leaves the reasons it cannot state alone; `cargo xtask unclosed --check`
+   refuses a closed goal that still has a row. Written by hand it would be a row with a
+   reason nobody derived, and the gate checks that a row exists and not that its reason is
+   true, so a wrong one would sit there for good.
+
+The sixth one was found the same day as the fifth, by a pull request that added one entry,
+and the seventh was found by the next one - `rope_is_a_rotation` went in, every gate was
+read, and CI was red on `unclosed` because nobody had counted that file:
+an entry moves a count on a page nobody had thought of, and the tests in
+`crates/burhan/src/bin/recall.rs` carried three more of the same shape - 584, 526 and 582
+typed into assertions and into a test's own name. Those are properties now: a split
+partitions, the halves add up to the library, and the ordering the test is about holds.
+A number that has to be typed again on every entry is not a measurement, it is a guess
+with a date.
 
 The rule: after touching `library.proofs`, run `cargo xtask tables --check`, `cargo xtask
-corpus --check`, `cargo xtask decisions --check` and `cargo xtask trust`, and read every
-one of them before the push. A library edit that only ran the library's own tests looks
+corpus --check`, `cargo xtask decisions --check`, `cargo xtask unclosed --check` and `cargo
+xtask trust`, and read every one of them before the push. A library edit that only ran the library's own tests looks
 green and lands red.
 
 ### A patch lands with a witness

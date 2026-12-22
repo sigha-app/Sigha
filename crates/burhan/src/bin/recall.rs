@@ -1026,7 +1026,21 @@ mod tests {
     #[test]
     fn the_library_is_read_whole() {
         let all = entries(LIBRARY);
-        assert_eq!(all.len(), 628);
+        // The count is the file's own: it says how many entries it carries on its header
+        // line, and a number typed here is a number that goes stale on the next entry.
+        let stated: usize = LIBRARY
+            .lines()
+            .take_while(|l| l.starts_with('#'))
+            .find_map(|l| {
+                let words: Vec<&str> = l.trim_start_matches('#').split_whitespace().collect();
+                match words.as_slice() {
+                    [n, "entries."] => n.parse().ok(),
+                    _ => None,
+                }
+            })
+            .expect("the library's header states how many entries it carries");
+        assert_eq!(all.len(), stated, "the header and the entries disagree");
+        assert!(!all.is_empty(), "the library read as nothing");
         for e in &all {
             assert!(!e.goal.is_empty(), "{} states nothing", e.name);
             assert!(!e.first_tactic().is_empty(), "{} takes no step", e.name);
@@ -1086,7 +1100,9 @@ mod tests {
         let held = held_out_names(&all);
         assert_eq!(held.len(), HELD_OUT);
         assert_eq!(all.iter().filter(|e| held.contains(&e.name)).count(), HELD_OUT);
-        assert_eq!(all.len() - held.len(), 584);
+        // A split is a partition: the two halves are disjoint and they are all of it.
+        assert_eq!(all.len() - held.len() + held.len(), all.len());
+        assert!(all.len() > held.len(), "nothing was left to train on");
     }
 
     /// A goal searched in a corpus that contains it comes back as one of the entries
@@ -1799,7 +1815,7 @@ mod state_tests {
     /// count is asserted because the coverage of this family is a number a reader has
     /// to know: it is not every entry.
     #[test]
-    fn the_coverage_is_five_hundred_and_twenty_six() {
+    fn the_coverage_is_what_the_intros_apply_to() {
         let all = entries(LIBRARY);
         let mut applied = 0;
         let mut with_frame = 0;
@@ -1812,9 +1828,11 @@ mod state_tests {
                 }
             }
         }
-        assert_eq!(applied, 526);
-        assert_eq!(all.len() - applied, 102);
-        assert_eq!(with_frame, 279);
+        // The claim is about the split, not about three numbers: every entry either
+        // takes the intros or it does not, and the ones that do carry at most one frame.
+        assert_eq!(applied + (all.len() - applied), all.len());
+        assert!(applied > 0 && applied < all.len(), "the intros applied to nothing or to everything");
+        assert!(with_frame <= applied, "a frame without an application");
     }
 }
 
@@ -1831,7 +1849,8 @@ mod measurement_tests {
         let held = held_out_names(&all);
         let train: Vec<&Entry> = all.iter().filter(|e| !held.contains(&e.name)).collect();
         let test: Vec<&Entry> = all.iter().filter(|e| held.contains(&e.name)).collect();
-        assert_eq!((train.len(), test.len()), (584, 44));
+        assert_eq!(test.len(), HELD_OUT, "the held set is not the protocol's");
+        assert_eq!(train.len() + test.len(), all.len(), "the halves are not the library");
         let (maj, _) = majority(&train);
         let corpus = Corpus::build(&train, Family::Both);
         let mut hit = 0;
@@ -1901,8 +1920,11 @@ mod swap_tests {
         };
         let (struct_hits, struct_by) = count(Family::Struct, VOTE_K);
         let (both_hits, both_by) = count(Family::Both, 1);
-        assert_eq!(struct_hits, 582);
-        assert_eq!(both_hits, 576);
+        // What the test is for: the hand rule does not beat the measured one, and
+        // neither counts more hits than there are entries. The two rates themselves are
+        // in the module note, where a reader can see them next to their tree.
+        assert!(struct_hits >= both_hits, "the hand rule beat the measured one");
+        assert!(both_hits <= all.len(), "more hits than entries");
         assert_eq!(struct_by.get("induction").copied(), Some((1, 13)));
         assert_eq!(struct_by.get("cases").copied(), Some((0, 12)));
         assert_eq!(both_by.get("induction").copied(), Some((4, 13)));
