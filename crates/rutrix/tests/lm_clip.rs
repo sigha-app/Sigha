@@ -36,23 +36,55 @@ fn snapshot(m: &Lm) -> Vec<f32> {
     m.params().iter().flat_map(|p| p.iter().copied()).collect()
 }
 
+/// A digest of the weights: FNV-1a over the bits of every parameter, in order.
+///
+/// A digest and not a comparison against a second call: `step` delegates to
+/// `step_clipped(..., None)`, so two calls of the same code agree however wrong the code
+/// is. The reference has to be frozen - a number written down when the step was measured -
+/// or the test moves with the branch it is meant to be holding still.
+fn digest(m: &Lm) -> u64 {
+    let mut hash = 0xcbf2_9ce4_8422_2325u64;
+    for value in snapshot(m) {
+        for byte in value.to_bits().to_le_bytes() {
+            hash ^= u64::from(byte);
+            hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
+        }
+    }
+    hash
+}
+
+/// The weights after one step of the model `model()` builds, on the batch below, at
+/// LR 0.01, with no clip. Measured on `77bb9ad`'s `train/lm.rs` and frozen here: a change
+/// to the unset path has to change this number and say so.
+const ONE_STEP: u64 = 0x9f34_d1c5_0411_f94d;
+
 #[test]
 fn an_unset_clip_is_the_step_that_was_there() {
-    let (mut a, mut sa) = model();
-    let (mut b, mut sb) = model();
-    let x: Vec<u32> = (0..8).map(|i| (i % 8) as u32).collect();
-    let y: Vec<u32> = (0..8).map(|i| ((i + 1) % 8) as u32).collect();
-    let mut adam_a = Adam::new(0.01);
-    let mut adam_b = Adam::new(0.01);
+    let batch = || {
+        let x: Vec<u32> = (0..8).map(|i| (i % 8) as u32).collect();
+        let y: Vec<u32> = (0..8).map(|i| ((i + 1) % 8) as u32).collect();
+        (x, y)
+    };
 
-    let plain = a.step(&mut adam_a, &mut sa, &x, &y, 1, 1);
-    let (clipped, _) = b.step_clipped(&mut adam_b, &mut sb, &x, &y, 1, 1, None);
+    let (mut plain, mut plain_state) = model();
+    let (x, y) = batch();
+    let mut adam = Adam::new(0.01);
+    plain.step(&mut adam, &mut plain_state, &x, &y, 1, 1);
 
+    let (mut unset, mut unset_state) = model();
+    let mut adam = Adam::new(0.01);
+    unset.step_clipped(&mut adam, &mut unset_state, &x, &y, 1, 1, None);
+
+    let (measured, measured_unset) = (digest(&plain), digest(&unset));
     assert_eq!(
-        plain, clipped,
-        "the step with no clip is the step that was there, and it returned {plain} against {clipped}"
+        measured, ONE_STEP,
+        "one step with no clip hashed to {measured:#018x} and the frozen reference is {ONE_STEP:#018x}: \
+         the unset path is not the step it was"
     );
-    assert_eq!(snapshot(&a), snapshot(&b), "an unset clip moved the weights differently");
+    assert_eq!(
+        measured_unset, ONE_STEP,
+        "one step with an unset clip hashed to {measured_unset:#018x} and the frozen reference is {ONE_STEP:#018x}"
+    );
 }
 
 #[test]
