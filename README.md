@@ -8,8 +8,8 @@ A CPU inference and training engine in Rust, with the proof library it is checke
   tokenizer, and a small training engine with a growing network. No dependencies.
 - `crates/burhan` - the proof library and its kernel: definitions, theorems, shapes.
 - `crates/burhan-parse` - the parser the library's scripts are read with.
-- `crates/rutrix-base`, `-text`, `-json`, `-hash`, `-compress`, `-base64`, `-formats`,
-  `-model`, `-scene`, `-guardmax` - the pieces the rest stands on.
+- `crates/rutrix-base`, `-json`, `-hash`, `-base64`, `-model`, `-axml`, `-guardmax` -
+  the pieces the rest stands on.
 - `crates/xtask` and `gates/` - the checks. `docs/` says what they mean.
 
 ## One command
