@@ -6273,7 +6273,57 @@ pub fn run_script_traced<'e>(
     on_after: &mut dyn FnMut(usize, &Prop, &[Prop], bool),
 ) -> Result<Thm, String> {
     let parsed = crate::script::parse_text(text).map_err(|e| format!("{e:?}"))?;
-    run_steps(env, &parsed.goal, &parsed.steps, &[], on_goal, on_after)
+    let quoted = quoted_names(text);
+    run_steps(env, &parsed.goal, &parsed.steps, &[], &quoted, on_goal, on_after)
+}
+
+/// Every identifier a script writes, by name.
+///
+/// The interpreter builds one binder of its own - the smaller variable of an
+/// induction - and a fresh name for it has to avoid the names the script already
+/// spells. A script that quotes an induction hypothesis quotes its spelling and not
+/// its meaning: `all_elim (forall m. ((exists k. ...` matches a statement written
+/// with those names, so a name that moves under it is the name that breaks it.
+fn quoted_names(text: &str) -> std::collections::BTreeSet<String> {
+    let mut out = std::collections::BTreeSet::new();
+    let mut word = String::new();
+    for ch in text.chars() {
+        if ch.is_ascii_alphanumeric() || ch == '_' || ch == '\'' {
+            word.push(ch);
+        } else if !word.is_empty() {
+            out.insert(std::mem::take(&mut word));
+        }
+    }
+    if !word.is_empty() {
+        out.insert(word);
+    }
+    out
+}
+
+/// A name for the binder the interpreter writes itself, when the one it would write
+/// is captured.
+///
+/// Absent from the proposition being substituted into, from the frame, and from every
+/// name the script quotes - the three places a collision can come from. Numbered the
+/// way `fresh_name` numbers the definitions' binders, so a reader meets one convention
+/// and not two.
+fn fresh_step_name(
+    base: &str,
+    body: &Prop,
+    hyps: &[Prop],
+    quoted: &std::collections::BTreeSet<String>,
+) -> String {
+    let mut n = 1usize;
+    loop {
+        let candidate = format!("{base}_{n}");
+        if !quoted.contains(&candidate)
+            && !mentions_prop(body, &candidate)
+            && !hyps.iter().any(|h| mentions_prop(h, &candidate))
+        {
+            return candidate;
+        }
+        n += 1;
+    }
 }
 
 /// Run a list of steps against a goal and hand back the theorem they built.
@@ -6416,6 +6466,7 @@ fn run_steps<'e>(
     goal: &Prop,
     steps: &[crate::source::Tactic],
     assumed: &[Prop],
+    quoted: &std::collections::BTreeSet<String>,
     on_goal: &mut dyn FnMut(usize, &Prop, &[Prop]),
     on_after: &mut dyn FnMut(usize, &Prop, &[Prop], bool),
 ) -> Result<Thm, String> {
@@ -7423,7 +7474,7 @@ fn after_the_close(
                 // theorem the enclosing script builds assumes them exactly as the
                 // steps around the `have` do. `run_steps` is where that is enforced:
                 // it refuses anything assumed that it was not handed.
-                let proved = run_steps(env, statement, steps, &hyps, &mut |_, _, _| {}, &mut |_, _, _, _| {})
+                let proved = run_steps(env, statement, steps, &hyps, quoted, &mut |_, _, _| {}, &mut |_, _, _, _| {})
                     .map_err(|e| format!("step {number} (`have {name}`): {e}"))?;
                 // The conclusion the nested script actually reached, which is the
                 // statement after the definitions are spent; the frame carries what
@@ -8252,9 +8303,23 @@ fn after_the_close(
                 };
                 // The step the rule reads is `all n. (all m. m < n -> p[m]) -> p`, and
                 // the grammar cannot write the inner `forall`: the word builds it.
-                let smaller = Term::var("m");
-                let at_m = subst_var(&body, &name, &smaller)
-                    .map_err(|e| format!("step {number} (`induction`): {e:?}"))?;
+                //
+                // The variable it builds was written `m`, and a property that binds `m`
+                // itself was refused: the substitution would capture that binder, and
+                // `subst_var` refuses rather than renames. A name the word chose is not
+                // the script's to keep, so it is the word's to rename - and only when it
+                // has to be. `m` stays `m` wherever nothing captures it, because a name
+                // that does not move is a name no quoted statement can lose.
+                let (smaller_name, at_m) = match subst_var(&body, &name, &Term::var("m")) {
+                    Ok(at_m) => ("m".to_string(), at_m),
+                    Err(_) => {
+                        let fresh = fresh_step_name("m", &body, &hyps, quoted);
+                        let at_m = subst_var(&body, &name, &Term::var(&fresh))
+                            .map_err(|e| format!("step {number} (`induction`): {e:?}"))?;
+                        (fresh, at_m)
+                    }
+                };
+                let smaller = Term::var(&smaller_name);
                 let below = Prop::Exists(
                     "k".to_string(),
                     Box::new(Prop::Eq(
@@ -8263,7 +8328,7 @@ fn after_the_close(
                     )),
                 );
                 let ih = Prop::All(
-                    "m".to_string(),
+                    smaller_name,
                     Box::new(Prop::Imp(Box::new(below), Box::new(at_m))),
                 );
                 hyps.push(ih.clone());
@@ -8938,6 +9003,7 @@ steps:\n\
             &goal,
             &steps,
             &[eq, arrow],
+            &std::collections::BTreeSet::new(),
             &mut |_, _, _| {},
             &mut |_, _, _, _| {},
         )
@@ -8975,6 +9041,7 @@ steps:\n\
             &goal,
             &steps,
             &[premise, arrow],
+            &std::collections::BTreeSet::new(),
             &mut |_, _, _| {},
             &mut |_, _, _, _| {},
         )
@@ -9012,6 +9079,7 @@ steps:\n\
             &goal,
             &steps,
             &[premise, arrow],
+            &std::collections::BTreeSet::new(),
             &mut |_, _, _| {},
             &mut |_, _, _, _| {},
         )
@@ -9031,6 +9099,7 @@ steps:\n\
             &goal,
             &steps,
             &[premise, arrow],
+            &std::collections::BTreeSet::new(),
             &mut |_, _, _| {},
             &mut |_, _, _, _| {},
         )
