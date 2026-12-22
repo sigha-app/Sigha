@@ -8728,8 +8728,20 @@ fn after_the_close(
                 // the script's to keep, so it is the word's to rename - and only when it
                 // has to be. `m` stays `m` wherever nothing captures it, because a name
                 // that does not move is a name no quoted statement can lose.
+                // `name != "m"` is load-bearing: with the induction variable itself named
+                // `m`, the substitution succeeds trivially and the guard is built as
+                // `m < m`, which is false and makes the hypothesis useless. Measured on
+                // `forall m. Le(0, m)`: the frame came out as
+                // `forall m. ((exists k. add(S(m), k) = m) -> ...)`, and `S m + k = m` has
+                // no solution. The guard has to compare two different names.
                 let (smaller_name, at_m) = match subst_var(&body, &name, &Term::var("m")) {
-                    Ok(at_m) => ("m".to_string(), at_m),
+                    Ok(at_m) if name != "m" => ("m".to_string(), at_m),
+                    Ok(_) => {
+                        let fresh = fresh_step_name("m", &body, &hyps, quoted);
+                        let at_m = subst_var(&body, &name, &Term::var(&fresh))
+                            .map_err(|e| format!("step {number} (`induction`): {e:?}"))?;
+                        (fresh, at_m)
+                    }
                     Err(_) => {
                         let fresh = fresh_step_name("m", &body, &hyps, quoted);
                         let at_m = subst_var(&body, &name, &Term::var(&fresh))
@@ -9910,6 +9922,48 @@ steps:\n\
 mod cases_branch_tests {
     use super::*;
 
+    fn trace_branches(steps: &str) -> Vec<(Prop, Vec<Prop>)> {
+        let text = format!("script 1\ngoal: forall m. (m = m) -> exists k. k = 1\nsteps:\n{steps}");
+        let env = Env::nat();
+        let mut trace = Vec::new();
+        let proved = run_script_traced(
+            &env,
+            &text,
+            &mut |_, goal, hyps| trace.push((goal.clone(), hyps.to_vec())),
+            &mut |_, _, _, _| {},
+        ).expect("the script closes both Nat branches");
+        assert!(proved.hyps().is_empty());
+        trace
+    }
+
+    fn eq_self(term: Term) -> Prop {
+        Prop::Eq(term.clone(), term)
+    }
+
+    fn existential_goal() -> Prop {
+        Prop::Exists("k".into(), Box::new(Prop::Eq(Term::var("k"), Term::Lit(1))))
+    }
+
+    #[test]
+    fn cases_successor_exposes_the_induction_hypothesis() {
+        let trace = trace_branches("  intro m\n  intro h\n  cases m\n  exists 1\n  identity\n  intros\n  exists 1\n  identity\n");
+        let body = existential_goal();
+        let ih = Prop::Imp(Box::new(eq_self(Term::var("m"))), Box::new(body.clone()));
+        let succ_hyp = eq_self(Term::succ(Term::var("m")));
+        let succ = Prop::Imp(Box::new(succ_hyp.clone()), Box::new(body.clone()));
+        assert_eq!(trace[3], (body.clone(), vec![eq_self(Term::Lit(0))]));
+        assert_eq!(trace[5], (Prop::All("m".into(), Box::new(Prop::Imp(Box::new(ih.clone()), Box::new(succ)))), Vec::new()));
+        assert_eq!(trace[6], (body, vec![ih, succ_hyp]));
+    }
+
+    #[test]
+    fn split_has_matching_branch_goals_without_an_induction_hypothesis() {
+        let trace = trace_branches("  intro m\n  intro h\n  split m\n  exists 1\n  identity\n  exists 1\n  identity\n");
+        let body = existential_goal();
+        assert_eq!(trace[3], (body.clone(), vec![eq_self(Term::Lit(0))]));
+        assert_eq!(trace[5], (body, vec![eq_self(Term::succ(Term::var("m")))]));
+    }
+
     /// A script whose every branch closes, and which was rejected before this fix:
     /// the successor branch's frame carried `S(a) + S(k) = 1`, an assumption
     /// mentioning the variable being split on, so neither `induction_on` nor the
@@ -10052,6 +10106,106 @@ steps:\n\
   induction\n";
         let err = run_script(&env, text).expect_err("there is no variable to induct on");
         assert!(err.contains("there is no variable to induct on"), "{err}");
+    }
+
+    /// The frame the induction step leaves, read from the interpreter's own report.
+    /// These scripts stop after the step on purpose: the claim is the hypothesis it
+    /// built, and a run that is left open still reports the frame the step left.
+    fn frame_after_the_induction(text: &str) -> Vec<Prop> {
+        let env = Env::nat();
+        let mut after: Vec<Vec<Prop>> = Vec::new();
+        let _ = run_script_traced(
+            &env,
+            text,
+            &mut |_, _, _| {},
+            &mut |_, _, hyps, _| after.push(hyps.to_vec()),
+        );
+        after.pop().expect("the induction step is reported")
+    }
+
+    fn exists_sum_to(lhs: Term, rhs: Term) -> Prop {
+        Prop::Exists(
+            "k".into(),
+            Box::new(Prop::Eq(Term::add(lhs, Term::var("k")), rhs)),
+        )
+    }
+
+    /// The hypothesis `induction` builds: `all smaller. smaller < variable ->
+    /// all variable. property`.
+    fn induction_hypothesis(smaller: &str, variable: &str, property: Prop) -> Prop {
+        Prop::All(
+            smaller.into(),
+            Box::new(Prop::Imp(
+                Box::new(exists_sum_to(
+                    Term::succ(Term::var(smaller)),
+                    Term::var(variable),
+                )),
+                Box::new(Prop::All(variable.into(), Box::new(property))),
+            )),
+        )
+    }
+
+    /// The guard compares two names, and the first was written `m` whatever the
+    /// induction variable was called. A variable that IS `m` made the substitution
+    /// succeed trivially and built `m < m`, which is false, so the hypothesis was in
+    /// the frame and could not be spent. Measured on `forall m. exists k. m + k = m`
+    /// before the fix: the frame after `induction on m` was
+    /// `all m. ((exists k. S(m) + k = m) -> ...)`.
+    #[test]
+    fn an_induction_on_a_variable_named_m_compares_two_different_names() {
+        let text = "script 1\n\
+goal: forall m. exists k. m + k = m\n\
+steps:\n\
+  induction on m\n";
+        assert_eq!(
+            frame_after_the_induction(text),
+            vec![induction_hypothesis(
+                "m_1",
+                "m",
+                exists_sum_to(Term::var("m"), Term::var("m")),
+            )]
+        );
+    }
+
+    /// The name it moves to is the first one the script does not spell. A script that
+    /// already writes `m_1` gets `m_2`, and the guard still compares two names.
+    #[test]
+    fn the_fresh_name_skips_one_the_script_already_uses() {
+        let text = "script 1\n\
+goal: forall m_1. forall m. exists k. m + m_1 + k = m\n\
+steps:\n\
+  intro m_1\n\
+  induction on m\n";
+        assert_eq!(
+            frame_after_the_induction(text),
+            vec![induction_hypothesis(
+                "m_2",
+                "m",
+                exists_sum_to(
+                    Term::add(Term::var("m"), Term::var("m_1")),
+                    Term::var("m"),
+                ),
+            )]
+        );
+    }
+
+    /// A variable called `m_1` does not collide: `m` is free, so the guard stays `m`
+    /// and every script that quotes an induction hypothesis written with `m` keeps
+    /// reading the same statement.
+    #[test]
+    fn an_induction_on_a_variable_named_m_1_keeps_the_name_m() {
+        let text = "script 1\n\
+goal: forall m_1. exists k. m_1 + k = m_1\n\
+steps:\n\
+  induction on m_1\n";
+        assert_eq!(
+            frame_after_the_induction(text),
+            vec![induction_hypothesis(
+                "m",
+                "m_1",
+                exists_sum_to(Term::var("m_1"), Term::var("m_1")),
+            )]
+        );
     }
 }
 
