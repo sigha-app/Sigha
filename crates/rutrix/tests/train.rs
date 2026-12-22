@@ -487,7 +487,7 @@ fn a_checkpoint_reloads_to_the_same_loss_and_the_same_text() {
     assert_eq!(before, after, "the reloaded model does not give the same loss");
     assert_eq!(reloaded.n_params(), model.n_params());
 
-    let prompt = [65u8, 66, 67];
+    let prompt = [65u32, 66, 67];
     let mut a = Rng::new(5);
     let mut b = Rng::new(5);
     assert_eq!(
