@@ -167,7 +167,9 @@ pair `(u,v)` with `(u,v)*(c,d) = (u*c, u*d + v*c)` - reach the derivative withou
 second point and without a new type: the first component is the power written in the
 statement, the second is the induction's witness, and the product rule is the step
 `v' = x*v + x^n`. Measured with `burhan-script` on `946061e`, as
-scripts and not as entries: `forall n. forall x. exists v. x*v = n*x^n` closes at 71
+scripts and not as entries - the command is `burhan-script`, the tree is the one named in the
+sentence above, and neither number is re-measured by a gate:
+`forall n. forall x. exists v. x*v = n*x^n` closes at 71
 kernel steps and 7 aux vars against `pow_diff_factors`' 77 and 9, and the two-degree
 version `forall n. forall m. forall x. exists v. x*v = n*x^n + m*x^m` closes at 70 and 3
 against `pow_diff_sum`' 87 and 4. Cheaper on both counters, and it does not replace
@@ -178,11 +180,17 @@ the substitute when it is not the same sentence.
 
 ## What the linter says, and what the gates measure
 
-The clippy count for the workspace, as xtask measures it, is currently 119.
+The clippy count for the workspace is not restated here. `cargo xtask clippy-pin-scan`
+measures it and `gates/clippy-pin.tsv` pins it, and a sentence on this page holding a copy of
+that number is a sentence that goes stale the next time a lint fires. The same rule applies to
+every number on this page that is not in the generated block: it either says where and when it
+was measured, or it is gone.
 
-That is a count of sites, not of complaints: the tool groups them by lint. By crate the
-warnings fall as 56 in `burhan`, 6 in `rutrix-formats`, 1 in `rutrix-compress` and 1 in
-the `search` binary. The five largest kinds are `needless_range_loop`, then
+That is a count of sites, not of complaints: the tool groups them by lint. By crate, measured
+at `946061e` - and this is the kind of sentence that stops being true when a crate moves, so
+read the numbers as a snapshot of that tree and not as a claim about this one - the warnings
+fall as 56 in `burhan`, 6 in `rutrix-formats`, 1 in `rutrix-compress` and 1 in the `search`
+binary. The five largest kinds are `needless_range_loop`, then
 `chunks_exact_to_as_chunks`, then `empty_line_after_doc_comments`, then `collapsible_if`,
 then `needless_borrow`, with `too_many_arguments` behind them.
 
