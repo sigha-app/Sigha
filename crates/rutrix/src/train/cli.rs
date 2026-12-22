@@ -1028,6 +1028,8 @@ pub fn lm_eval(args: &[String]) {
             std::process::exit(1);
         }
     };
+    // Reads the whole file: the largest this takes is the text `lm-eval` scores, a corpus of
+    // tens of megabytes.
     let bytes = match std::fs::read(&file) {
         Ok(b) => b,
         Err(e) => {
@@ -1087,6 +1089,7 @@ pub fn bpemerge(args: &[String]) {
     let in_path = args.first().cloned().unwrap_or_else(|| "data/corpus-big.txt".to_string());
     let out_path = args.get(1).cloned().unwrap_or_else(|| "data/new/ours.hex".to_string());
     let count: usize = args.get(2).and_then(|v| v.parse().ok()).unwrap_or(1800);
+    // Reads the whole input: the largest this takes is a corpus of tens of megabytes.
     let data = std::fs::read(&in_path).expect("bpemerge: cannot read the input");
     // word -> frequency, each word a vector of symbols
     let mut freq: std::collections::HashMap<Vec<u8>, u64> = std::collections::HashMap::new();
@@ -1209,6 +1212,7 @@ pub fn tokenize(args: &[String]) {
         }
     }
     let max_len = table.keys().map(|k| k.len()).max().unwrap_or(1);
+    // Reads the whole input: the largest this takes is `corpus-big.txt`, 54,893,549 bytes.
     let data = std::fs::read(&in_path).expect("tokenize: cannot read the input");
     let mut out: Vec<u32> = Vec::with_capacity(data.len() / 2);
     let mut i = 0usize;
@@ -1336,6 +1340,7 @@ pub fn lm_gen(args: &[String]) {
         }
     };
     let load_secs = started.elapsed().as_secs_f64();
+    // Reads the whole prompt file, which is a prompt: kilobytes.
     let prompt = match std::fs::read(&prompt_path) {
         Ok(mut bytes) => {
             // The window holds the bytes the model reads last, so a prompt longer than
