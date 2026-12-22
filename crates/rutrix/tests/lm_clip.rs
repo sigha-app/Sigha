@@ -76,10 +76,14 @@ fn an_unset_clip_is_the_step_that_was_there() {
     unset.step_clipped(&mut adam, &mut unset_state, &x, &y, 1, 1, None);
 
     let (measured, measured_unset) = (digest(&plain), digest(&unset));
+    // Two ways this fails, and the message says both: the clip path changed the step it was
+    // supposed to leave alone, or the model's initialisation moved under the frozen number.
     assert_eq!(
         measured, ONE_STEP,
-        "one step with no clip hashed to {measured:#018x} and the frozen reference is {ONE_STEP:#018x}: \
-         the unset path is not the step it was"
+        "one step with no clip hashed to {measured:#018x} and the frozen reference is {ONE_STEP:#018x}. \
+         Either the unset path is no longer the step it was, or the initialisation `model()` builds \
+         changed - the digest covers the weights after the step, so it cannot tell those two apart \
+         and the number above is what a re-measurement has to explain"
     );
     assert_eq!(
         measured_unset, ONE_STEP,
