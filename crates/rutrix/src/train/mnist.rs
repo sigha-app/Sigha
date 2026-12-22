@@ -27,6 +27,8 @@ fn bad(path: &str, what: String) -> io::Error {
 /// Read an IDX image file: magic 2051, declared count, 28x28 rows, and exactly
 /// `count * 28 * 28` image bytes. Returns the pixels and the declared count.
 fn read_images(path: &str) -> io::Result<(Vec<u8>, usize)> {
+    // Reads the whole file: the largest this takes is the 47 MB MNIST training images
+    // (`./fetch_data.sh`, once).
     let buf = std::fs::read(path)?;
     if buf.len() < 16 || read_be_u32(&buf, 0) != 2051 {
         return Err(bad(path, "bad IDX magic".to_string()));

@@ -20,6 +20,9 @@ pub struct Corpus {
 
 impl Corpus {
     pub fn load(path: &str, val_percent: usize) -> io::Result<Corpus> {
+        // Reads the whole corpus. The largest this takes is `corpus-big.txt`, 54,893,549
+        // bytes from 87 pinned books; a corpus bigger than the machine's memory would have to
+        // be windowed, and this is the path that would have to change.
         let bytes = std::fs::read(path)?;
         assert!(bytes.len() > 1024, "corpus too small: {} bytes", bytes.len());
         let val = bytes.len() * val_percent / 100;
@@ -31,6 +34,8 @@ impl Corpus {
     /// codes and a byte file cannot carry them, so the stream is written as `u32` and
     /// read here. `val_percent` keeps the same meaning it has for bytes.
     pub fn load_ids(path: &str, val_percent: usize, vocab: usize) -> io::Result<Corpus> {
+        // Reads the whole file: the largest this takes is a token stream, 29.8M `u32`s
+        // (119 MB) for `mixed-big.ids`.
         let raw = std::fs::read(path)?;
         assert!(raw.len() % 4 == 0, "token stream is not a whole number of u32");
         let tokens: Vec<u32> = raw
