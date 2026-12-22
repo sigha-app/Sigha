@@ -62,7 +62,7 @@ Library entries that state it:
 - the three case statements, under the names they actually carry in the library:
   `dimension_law_kcz_at_square`, `dimension_law_kcz_at_hex` and
   `dimension_law_kcz_at_scaled_square`, **5 steps and 0 aux vars each**, measured on
-  `{main}`. They state the law as `IsKcz(k, a, c, z)` with the domain as a conjunct, which
+  `8c279c9e`. They state the law as `IsKcz(k, a, c, z)` with the domain as a conjunct, which
   is what lets the `b = -1` case be written at all.
 - the two power entries named in section 2: `dual3_power`, 242 steps and 6 aux vars;
   `dual3_power_at_a_dual_base`, 63 steps and 8 aux vars.
