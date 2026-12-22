@@ -13,7 +13,9 @@
 //! a function (three or more characters, lowercase first, before `(`).
 
 const LIBRARY: &str = "crates/burhan/library.proofs";
-const USAGE: &str = "usage: cargo xtask corpus --vocab";
+const NAMES: &str = "crates/rutrix/data/new/names.txt";
+const BOOKS: &str = "crates/rutrix/data/books";
+const USAGE: &str = "usage: cargo xtask corpus --vocab|--splits|--check";
 
 /// The four name sets, kept apart because the Python prints them apart and the counts are the
 /// only record of which scanner found what.
@@ -109,13 +111,68 @@ fn identifiers_before_paren(text: &str) -> Vec<String> {
     out
 }
 
+/// The two hash splits, the way the builder takes them: sort by the sha256 of the name, hold out
+/// the tail.
+pub struct Splits {
+    pub books_train: Vec<String>,
+    pub books_held: Vec<String>,
+    pub entries_train: Vec<String>,
+    pub entries_held: Vec<String>,
+}
+
+pub fn splits(books: &[String], entries: &[String]) -> Splits {
+    let sorted = |items: &[String]| -> Vec<String> {
+        let mut out: Vec<(String, String)> = items
+            .iter()
+            .map(|item| (hex(&rutrix_hash::sha2::sha256(item.as_bytes())), item.clone()))
+            .collect();
+        out.sort();
+        out.into_iter().map(|(_, item)| item).collect()
+    };
+    let books_sorted = sorted(books);
+    let entries_sorted = sorted(entries);
+    let split = |items: Vec<String>, held: usize| {
+        let at = items.len().saturating_sub(held);
+        (items[..at].to_vec(), items[at..].to_vec())
+    };
+    let (books_train, books_held) = split(books_sorted, 8);
+    let (entries_train, entries_held) = split(entries_sorted, 44);
+    Splits { books_train, books_held, entries_train, entries_held }
+}
+
+fn hex(bytes: &[u8]) -> String {
+    let mut out = String::with_capacity(bytes.len() * 2);
+    for byte in bytes {
+        out.push_str(&format!("{byte:02x}"));
+    }
+    out
+}
+
+/// The book file names in `BOOKS`.
+fn book_names() -> Result<Vec<String>, String> {
+    let entries = std::fs::read_dir(BOOKS).map_err(|error| format!("cannot read {BOOKS}: {error}"))?;
+    let mut names: Vec<String> = entries
+        .flatten()
+        .filter(|entry| entry.path().is_file())
+        .filter_map(|entry| entry.file_name().into_string().ok())
+        .collect();
+    names.sort();
+    Ok(names)
+}
+
+/// The entry headers in the library, `=== <name>` each.
+fn entry_headers(text: &str) -> Vec<String> {
+    text.lines()
+        .filter_map(|line| line.strip_prefix("=== "))
+        .map(|name| format!("=== {name}"))
+        .collect()
+}
+
 pub fn run(args: &[String]) -> i32 {
-    match args.first().map(String::as_str) {
-        Some("--vocab") => {}
-        _ => {
-            eprintln!("{USAGE}");
-            return 2;
-        }
+    let mode = args.first().map(String::as_str);
+    if !matches!(mode, Some("--vocab") | Some("--splits") | Some("--check")) {
+        eprintln!("{USAGE}");
+        return 2;
     }
     let text = match std::fs::read_to_string(LIBRARY) {
         Ok(text) => text,
@@ -126,6 +183,59 @@ pub fn run(args: &[String]) -> i32 {
     };
     let names = names_in(&text);
     let all = names.all();
+    if mode == Some("--check") {
+        let carried = match std::fs::read_to_string(NAMES) {
+            Ok(text) => text,
+            Err(error) => {
+                eprintln!("corpus: cannot read {NAMES}: {error}");
+                return 1;
+            }
+        };
+        let mut produced = String::new();
+        for name in &all {
+            produced.push_str(name);
+            produced.push('\n');
+        }
+        if produced == carried {
+            println!("corpus: {NAMES} is what the library derives - {} names", all.len());
+            return 0;
+        }
+        let carried_names: Vec<&str> = carried.lines().filter(|l| !l.is_empty()).collect();
+        let added: Vec<&String> = all.iter().filter(|n| !carried_names.contains(&n.as_str())).collect();
+        let gone: Vec<&&str> = carried_names.iter().filter(|n| !all.iter().any(|m| m == *n)).collect();
+        eprintln!("corpus: {NAMES} is not what the library derives - {} carried, {} derived", carried_names.len(), all.len());
+        if !added.is_empty() {
+            eprintln!("corpus: the library has these names and the file does not: {}", added.iter().map(|n| n.as_str()).collect::<Vec<_>>().join(", "));
+        }
+        if !gone.is_empty() {
+            eprintln!("corpus: the file has these names and the library does not: {}", gone.iter().map(|n| **n).collect::<Vec<_>>().join(", "));
+        }
+        eprintln!("corpus: regenerate it with `cargo xtask corpus --vocab` once the vocabulary is settled");
+        return 1;
+    }
+    if mode == Some("--splits") {
+        let books = match book_names() {
+            Ok(books) => books,
+            Err(error) => {
+                eprintln!("corpus: {error}");
+                return 1;
+            }
+        };
+        let entries = entry_headers(&text);
+        let splits = splits(&books, &entries);
+        println!(
+            "corpus: books {} = {} train + {} held; entries {} = {} train + {} held",
+            books.len(), splits.books_train.len(), splits.books_held.len(),
+            entries.len(), splits.entries_train.len(), splits.entries_held.len()
+        );
+        for name in &splits.books_held {
+            println!("held book: {name}");
+        }
+        for name in &splits.entries_held {
+            println!("held entry: {name}");
+        }
+        return 0;
+    }
     println!(
         "corpus: vocab {} = 256 bytes + {} names (cited {}, tactics {}, predicates {}, functions {})",
         256 + all.len(),
