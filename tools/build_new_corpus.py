@@ -99,7 +99,9 @@ def tok_ids(text, pad=512):
         out.extend(text[pos:m.start()].encode('utf-8', errors='ignore'))
         out.append(code[m.group(0)]); pos=m.end()
     out.extend(text[pos:].encode('utf-8', errors='ignore'))
-    return [x if x < 256 else 63 for x in out]
+    # Name codes are 256 and above by construction; clamping them to a byte was a bug
+    # that wrote every name as `?` in the first corpus. The ids are already valid.
+    return out
 with open(f'{OUT}/books.ids','wb') as f:
     for b in train_books:
         ids=tok_ids(open(f'{BOOKS}/{b}', errors='ignore').read())
