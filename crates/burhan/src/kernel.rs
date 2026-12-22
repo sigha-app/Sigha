@@ -575,6 +575,46 @@ impl Env {
                 ],
             },
         );
+        // `iterate`: `f` applied `k` times to `x`. The empty iterate is `x`, and
+        // the successor clause applies `f` once more, so `iterate(f, k, x)` is
+        // `f^k(x)`.
+        //
+        // A DYNAMICAL SYSTEM NEEDS THIS TO STATE ITS OWN LAWS. "The orbit comes
+        // back" is `iterate(f, k, x) = x`, and without this table that sentence
+        // has no spelling: the alternative is a pigeonhole on values, which
+        // proves a step towards the claim rather than the claim. Recursion is on
+        // `k`, and the function rides along untouched.
+        env.fns.insert(
+            "iterate".to_string(),
+            FnDef {
+                params: vec!["f".into(), "k".into(), "x".into()],
+                rec: 1,
+                clauses: vec![
+                    Clause {
+                        pats: vec![
+                            Pat::Bind("f".into()),
+                            Pat::Zero,
+                            Pat::Bind("x".into()),
+                        ],
+                        body: Term::var("x"),
+                    },
+                    Clause {
+                        pats: vec![
+                            Pat::Bind("f".into()),
+                            Pat::Succ("k".into()),
+                            Pat::Bind("x".into()),
+                        ],
+                        body: Term::App(
+                            Box::new(Term::var("f")),
+                            vec![Term::call(
+                                "iterate",
+                                vec![Term::var("f"), Term::var("k"), Term::var("x")],
+                            )],
+                        ),
+                    },
+                ],
+            },
+        );
         // `prodf`: the product of a function over a range, `f(0) * ... * f(n-1)`.
         //
         // `prod(a, n)` multiplies a START and increments it; this multiplies a
