@@ -38,6 +38,7 @@ mod search_gaps;
 mod tables;
 mod tautology;
 mod test_count;
+mod trust_rules;
 mod unclosed;
 mod test_errors;
 mod thread_sweep;
@@ -221,6 +222,7 @@ fn main() {
         Some("git-identity") => std::process::exit(git_identity::run(&args[1..])),
         Some("mutate") => std::process::exit(mutate::run(&args[1..])),
         Some("test-count") => std::process::exit(test_count::run(&args[1..])),
+        Some("trust-rules") => std::process::exit(trust_rules::run(&args[1..])),
         Some("unclosed") => std::process::exit(unclosed::run(&args[1..])),
         Some("tautology") => std::process::exit(tautology::run(&args[1..])),
         Some("trust") => std::process::exit(trust::run(&args[1..])),
