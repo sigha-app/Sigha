@@ -50,22 +50,27 @@ struct Target {
     args: &'static [&'static str],
 }
 
+/// RETARGETED ON 22 DECEMBER, when the four format crates were deleted and every file
+/// this used to name went with them. The prover is what is left, and it is also where a
+/// silently wrong branch matters most: a kernel that accepts a step it should refuse is
+/// the failure this project exists to prevent, and a mutant the suite does not kill is
+/// the only evidence that the suite would notice.
 const TARGETS: &[Target] = &[
     Target {
-        file: "crates/rutrix-formats/src/pdf.rs",
-        args: &["-p", "rutrix-formats", "--lib"],
+        file: "crates/burhan/src/kernel.rs",
+        args: &["-p", "burhan", "--lib"],
     },
     Target {
-        file: "crates/rutrix-formats/src/xlsx.rs",
-        args: &["-p", "rutrix-formats", "--lib"],
+        file: "crates/burhan/src/tactics.rs",
+        args: &["-p", "burhan", "--lib"],
     },
     Target {
-        file: "crates/rutrix-scene/src/mesh/gltf.rs",
-        args: &["-p", "rutrix-scene", "--lib"],
+        file: "crates/burhan/src/elaborate.rs",
+        args: &["-p", "burhan", "--lib"],
     },
     Target {
-        file: "crates/rutrix-compress/src/deflate/inflate.rs",
-        args: &["-p", "rutrix-base", "--lib"],
+        file: "crates/burhan/src/calc.rs",
+        args: &["-p", "burhan", "--lib"],
     },
 ];
 
