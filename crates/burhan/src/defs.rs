@@ -1236,8 +1236,30 @@ pub fn det3(
     conj(vec![Prop::Eq(p.clone(), positive), Prop::Eq(n.clone(), negative)])
 }
 
-/// `IsRho2(r, a, b, c)`: the covering radius squared of the reduced binary form
-/// `[a, b, c]`, as a relation and not as a value.
+/// `IsRho2(r, a, b, c)`: the covering radius squared of the binary form `[a, b, c]`
+/// in the positive reduced spelling `0 <= b <= a <= c`, as a relation and not as a
+/// value.
+///
+/// THE DOMAIN IS PART OF THE CLAIM, AND IT IS NOT `|b| <= a <= c`. Measured on 356
+/// reduced forms, with the covering radius taken as the largest circumradius over
+/// the lattice's own Delaunay triangles and not from this equation: it holds at all
+/// 156 forms with `b > 0` and all 44 with `b = 0`, and it FAILS at all 156 with
+/// `b < 0` - at `[1, -1, 1]`, which is Z[w] in its own basis, `rho^2 = 1/3` while
+/// the right-hand side reads `1*1*3 = 3`. It also fails outside `b <= a`: `[1, 3, 3]`
+/// has `b > a` and the equation claims `r = 1` where the covering radius squared is
+/// `1/3`, which is 15 of the 55 non-reduced forms with `b >= 0` measured.
+///
+/// WHY, AND WHAT THE OTHER SPELLINGS ARE: `0, u, v` is the Delaunay triangle only
+/// when `b >= 0`, and it is a Delaunay triangle at all only when `b <= a` (it is
+/// acute exactly then, and its circumcircle is empty exactly then - measured on all
+/// 442 reduced triples and broken on the non-reduced ones). At `b < 0` the Delaunay
+/// triangle is `0, u, u+v` and the right-hand side is `a*c*(a+b+c)`, which is
+/// `a*c*(a+c-|b|)`; the absolute value is not a term here, so the `b < 0` case has
+/// no spelling in these four letters at all. It does have one in the triangle's
+/// squared sides: with `z` the squared third side - `z = a+c-b` for `b > 0`,
+/// `z = a+c` for `b = 0`, `z = a+c+b` for `b < 0` - the sentence is `r*D = a*c*z`
+/// with `D = 4*a*c - (a+c-z)^2` in all three, and the square is what removes the
+/// sign.
 ///
 /// `r*(4*a*c - b*b) = a*c*(a+c-b)` is the law's own sentence with `rho^2` on the
 /// left and multiplied out, so it needs no division and no symbol the term language
