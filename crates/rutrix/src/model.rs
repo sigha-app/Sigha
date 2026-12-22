@@ -286,6 +286,45 @@ pub fn argmax(v: &[f32]) -> u32 {
 /// compares them). The inner loops use 4 independent f32 accumulators when the CPU has
 /// AVX2: the value is the sequential dot to f32 rounding only in grouping, and a single
 /// accumulator is a serial FMA-latency chain.
+/// Decode one cached row from f16 into `out`, eight values per `vcvtph2ps` when the core
+/// has F16C, and one software conversion at a time otherwise.
+///
+/// The two paths agree bit for bit on every non-NaN pattern (63,490 of the 65,536), on the
+/// infinities and on the subnormals; the exhaustive test below is the proof. They differ on
+/// the 2,046 NaN patterns only: `vcvtph2ps` returns a quiet NaN where the software path keeps
+/// the signalling one. Both are NaN, so a cache holding one would poison the row either way
+/// - but the difference is stated here rather than called "identical".
+#[inline]
+pub fn decode_f16_row(src: &[u16], out: &mut [f32]) {
+    let n = src.len().min(out.len());
+    #[cfg(target_arch = "x86_64")]
+    {
+        if crate::gemm::avx2_available() && std::is_x86_feature_detected!("f16c") {
+            unsafe { decode_f16_row_f16c(src, out, n) };
+            return;
+        }
+    }
+    for (d, &h) in out[..n].iter_mut().zip(&src[..n]) {
+        *d = f16_to_f32(h);
+    }
+}
+
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "avx2,fma,f16c")]
+unsafe fn decode_f16_row_f16c(src: &[u16], out: &mut [f32], n: usize) {
+    use std::arch::x86_64::*;
+    let mut i = 0;
+    while i + 8 <= n {
+        let h = _mm_loadu_si128(src.as_ptr().add(i) as *const __m128i);
+        _mm256_storeu_ps(out.as_mut_ptr().add(i), _mm256_cvtph_ps(h));
+        i += 8;
+    }
+    while i < n {
+        out[i] = f16_to_f32(src[i]);
+        i += 1;
+    }
+}
+
 fn attn_row(
     qh: &[f32],
     kc: &[u16],
@@ -306,9 +345,7 @@ fn attn_row(
     for (t, s) in sc.iter_mut().enumerate() {
         let kb = &kc[t * kv_dim + kvh * hd..t * kv_dim + kvh * hd + hd];
         let kd = &mut row[..hd];
-        for (d, &h) in kd.iter_mut().zip(kb) {
-            *d = f16_to_f32(h);
-        }
+        decode_f16_row(kb, kd);
         *s = if crate::gemm::avx2_available() {
             unsafe { dot4_avx2(qh, kd) }
         } else {
@@ -326,9 +363,7 @@ fn attn_row(
     for (t, &p) in sc.iter().enumerate() {
         let vb = &vc[t * kv_dim + kvh * hd..t * kv_dim + kvh * hd + hd];
         let vd = &mut row[..hd];
-        for (d, &h) in vd.iter_mut().zip(vb) {
-            *d = f16_to_f32(h);
-        }
+        decode_f16_row(vb, vd);
         if crate::gemm::avx2_available() {
             unsafe { axpy_avx2(p, vd, ab) }
         } else {
@@ -1846,4 +1881,46 @@ pub fn run_demo(threads: usize) -> bool {
     println!("  Every number above is this machine, this build. Compare PPL with llama.cpp on the");
     println!("  same file (see README) before trusting the forward pass on a new model.");
     ok
+}
+
+#[cfg(test)]
+mod decode_tests {
+    use super::*;
+
+    /// The vector decode agrees with the software one on every pattern that is not a NaN,
+    /// and returns a NaN wherever the software one does. The NaN payloads are the one place
+    /// the two instructions differ, and that is asserted rather than glossed.
+    #[test]
+    fn the_vector_decode_matches_the_software_one_everywhere_but_nan_payloads() {
+        let src: Vec<u16> = (0..=u16::MAX).collect();
+        let mut got = vec![0.0f32; src.len()];
+        decode_f16_row(&src, &mut got);
+        let mut nan_patterns = 0;
+        for (i, &h) in src.iter().enumerate() {
+            let want = f16_to_f32(h);
+            let exp = (h >> 10) & 0x1F;
+            let mant = h & 0x3FF;
+            if exp == 0x1F && mant != 0 {
+                nan_patterns += 1;
+                assert!(got[i].is_nan() && want.is_nan(), "f16 {i:#06x}: not both NaN");
+            } else {
+                assert_eq!(got[i].to_bits(), want.to_bits(), "f16 {i:#06x}: got {} want {}", got[i], want);
+            }
+        }
+        assert_eq!(nan_patterns, 2046, "every NaN pattern was covered (2 signs x 1023 payloads)");
+    }
+
+    /// A row that is not a multiple of eight still decodes: the tail takes the software
+    /// path and the whole row must still match.
+    #[test]
+    fn a_ragged_row_decodes_too() {
+        for n in 0..40usize {
+            let src: Vec<u16> = (0..n as u16).map(|i| i.wrapping_mul(259)).collect();
+            let mut got = vec![0.0f32; n];
+            decode_f16_row(&src, &mut got);
+            for (i, &h) in src.iter().enumerate() {
+                assert_eq!(got[i].to_bits(), f16_to_f32(h).to_bits(), "n={n} i={i}");
+            }
+        }
+    }
 }
