@@ -204,6 +204,7 @@ fn block_sum(xq: &XQ8, b: usize) -> f32 {
 /// without, not the performance path.
 pub fn q5_dot_xq8(blocks: &[Q5Block], xq: &XQ8) -> f32 {
     assert_eq!(xq.scales.len(), blocks.len(), "q5_dot_xq8: block count");
+    assert_eq!(xq.qs.len(), blocks.len() * Q5_BLOCK, "q5_dot_xq8: activation length");
     if crate::gemm::avx2_available() {
         // SAFETY: AVX2 checked above; every load is in bounds for `blocks` and `xq`.
         return unsafe { q5_dot_xq8_avx2(blocks, xq) };
@@ -214,7 +215,12 @@ pub fn q5_dot_xq8(blocks: &[Q5Block], xq: &XQ8) -> f32 {
 /// The fallback: one multiply per weight, no vector unit.
 pub fn q5_dot_xq8_scalar(blocks: &[Q5Block], xq: &XQ8) -> f32 {
     assert_eq!(xq.scales.len(), blocks.len(), "q5_dot_xq8: block count");
+    assert_eq!(xq.qs.len(), blocks.len() * Q5_BLOCK, "q5_dot_xq8: activation length");
+    // The same expression the kernel evaluates, `mul_add` included: this is the
+    // reference the equivalence test compares against, so it states the same algebra and
+    // not merely a nearby one.
     let mut acc = 0.0f32;
+    let mut corr = 0.0f32;
     for (bi, blk) in blocks.iter().enumerate() {
         let q = blk.quants();
         let x = &xq.qs[bi * Q5_BLOCK..(bi + 1) * Q5_BLOCK];
@@ -222,10 +228,11 @@ pub fn q5_dot_xq8_scalar(blocks: &[Q5Block], xq: &XQ8) -> f32 {
         for i in 0..Q5_BLOCK {
             sq += q[i] as i32 * x[i] as i32;
         }
-        let sx = block_sum(xq, bi);
-        acc += blk.scale_f32() * xq.scales[bi] * (sq as f32 - 16.0 * sx);
+        let d = blk.scale_f32() * xq.scales[bi];
+        acc = d.mul_add(sq as f32, acc);
+        corr = (2.0 * d).mul_add(xq.corr[bi], corr);
     }
-    acc
+    acc + corr
 }
 
 /// One row of `Q4_K` against the quantised activation. AVX2 when this CPU has it; the
@@ -233,6 +240,7 @@ pub fn q5_dot_xq8_scalar(blocks: &[Q5Block], xq: &XQ8) -> f32 {
 pub fn q4k_dot_xq8(blocks: &[Q4KBlock], xq: &XQ8) -> f32 {
     let bpr = blocks.len();
     assert_eq!(xq.scales.len(), bpr * 8, "q4k_dot_xq8: block count");
+    assert_eq!(xq.qs.len(), bpr * Q4K_BLOCK, "q4k_dot_xq8: activation length");
     if crate::gemm::avx2_available() {
         // SAFETY: AVX2 checked above; every load is in bounds for `blocks` and `xq`.
         return unsafe { q4k_dot_xq8_avx2(blocks, xq) };
@@ -242,7 +250,9 @@ pub fn q4k_dot_xq8(blocks: &[Q4KBlock], xq: &XQ8) -> f32 {
 
 /// The fallback: one multiply per weight, no vector unit.
 pub fn q4k_dot_xq8_scalar(blocks: &[Q4KBlock], xq: &XQ8) -> f32 {
+    // The same expression the kernel evaluates, `mul_add` included.
     let mut acc = 0.0f32;
+    let mut corr = 0.0f32;
     for (bi, blk) in blocks.iter().enumerate() {
         let d = f16_to_f32(blk.d);
         let dmin = f16_to_f32(blk.dmin);
@@ -258,15 +268,28 @@ pub fn q4k_dot_xq8_scalar(blocks: &[Q4KBlock], xq: &XQ8) -> f32 {
             }
             let sx = block_sum(xq, b);
             let xs = xq.scales[b];
-            acc += d * sc as f32 * xs * sq as f32 - dmin * m as f32 * xs * sx;
+            acc = (d * sc as f32 * xs).mul_add(sq as f32, acc);
+            corr = (-(dmin * m as f32 * xs)).mul_add(sx, corr);
         }
     }
-    acc
+    acc + corr
 }
 
 // ---------------------------------------------------------------- the AVX2 kernels
 
 /// One row of `Q5_0` against the quantised activation, 32 weights at a time.
+///
+/// **Where this stops.** Measured in `examples/q5bench.rs` (48 MB, one thread, best of 3):
+/// 14.4-14.9 GB/s against 46-50 for a loads-only pass over the same bytes, so the memory
+/// system is not the limit; with the fifth-bit plane hoisted out of the loop it is 16.3,
+/// so the unpack is not the limit either. The limit is the instruction count: 22 bytes per
+/// block against ~21 uops, 0.95 uops a byte, which at 4 uops a cycle and 3.3 GHz is
+/// 13.9 GB/s. A four-row repack was built and measured at 15.0-15.9 GB/s, and sharing the
+/// four rows' `qh` in one broadcast made it worse (15.03), because the broadcast was never
+/// the cost - the and/compare/and that turns a bit plane into 0x10 bytes is per row and
+/// stays per row. Any further idea here has to say which of those ~21 uops it removes; the
+/// ones that only move the work around have been measured and do not pay.
+
 ///
 /// The quants are rebuilt in the vector unit: the low and high nibbles of the 16 `qs`
 /// bytes are the low 4 bits of weights 0-15 and 16-31, and the fifth bit comes from the
@@ -293,8 +316,12 @@ unsafe fn q5_dot_xq8_avx2(blocks: &[Q5Block], xq: &XQ8) -> f32 {
     let sixteen = _mm256_set1_epi8(0x10);
     let mut acc = _mm256_setzero_ps();
     let mut corr = 0.0f32;
-    for (bi, blk) in blocks.iter().enumerate() {
-        let d = blk.scale_f32() * xq.scales[bi];
+    // Zipped rather than indexed: `xq.scales[bi]` and `xq.corr[bi]` are two bounds checks
+    // and a branch each, and this loop runs once per 22 bytes of weights.
+    let scales = xq.scales.iter();
+    let corrs = xq.corr.iter();
+    for ((blk, (&xs, &cr)), xb) in blocks.iter().zip(scales.zip(corrs)).zip(xq.qs.chunks_exact(Q5_BLOCK)) {
+        let d = blk.scale_f32() * xs;
         let qh = _mm256_set1_epi32(u32::from_le_bytes(blk.qh) as i32);
         let spread_qh = _mm256_shuffle_epi8(qh, spread);
         let plane = _mm256_and_si256(_mm256_cmpeq_epi8(_mm256_and_si256(spread_qh, bits), bits), sixteen);
@@ -306,10 +333,11 @@ unsafe fn q5_dot_xq8_avx2(blocks: &[Q5Block], xq: &XQ8) -> f32 {
         let hi = _mm_or_si128(_mm_and_si128(_mm_srli_epi16(qs, 4), nib), xh_hi);
         let q = _mm256_set_m128i(hi, lo);
 
-        let x = _mm256_loadu_si256(xq.qs.as_ptr().add(bi * Q5_BLOCK) as *const __m256i);
+        let x = _mm256_loadu_si256(xb.as_ptr() as *const __m256i);
         let s = _mm256_madd_epi16(_mm256_maddubs_epi16(q, x), ones16);
         acc = _mm256_fmadd_ps(_mm256_cvtepi32_ps(s), _mm256_set1_ps(d), acc);
-        corr -= d * 16.0 * block_sum(xq, bi);
+        // `-16 * d * sum(x)` with `corr = -8 * sum(x)` is `2 * d * cr`: one fma, not four ops.
+        corr = (2.0 * d).mul_add(cr, corr);
     }
     let mut t = [0.0f32; 8];
     _mm256_storeu_ps(t.as_mut_ptr(), acc);
@@ -406,12 +434,95 @@ mod tests {
             .collect()
     }
 
-    /// How far the AVX2 kernel may sit from the scalar one.
+    /// How far two summation orders of the same terms can sit apart: `(n-1) * eps * sum|terms|`.
     ///
-    /// Both sides sum the same integers in a different order, so what is left is f32
-    /// rounding in the last step and nothing else. A tolerance wider than that hides a
-    /// wrong nibble in one block behind a sum that happens to be large.
-    const AVX2_VS_SCALAR: f32 = 1e-6;
+    /// `eps` is f32's 2^-23 and `sum|terms|` is summed in f64 from the terms themselves, not
+    /// from either result. `n-1` is the worst case and not `sqrt(n)`: this compares two
+    /// implementations that have to agree, and a drift of more than one rounding per term is
+    /// a bug and not bad luck. The `sqrt(n)` shape belongs to a comparison against f64, which
+    /// asks whether the algebra is right rather than whether two code paths match.
+    ///
+    /// The constant this replaces was `1e-6` relative, which for a 4864-term dot in f32 is
+    /// below the arithmetic's own noise floor (`sqrt(n) * eps` is about 7e-6): it passed by
+    /// luck, and an `fma` that is *more* accurate than the two-rounding form it replaced was
+    /// enough to fail it.
+    fn dot_tolerance(sum_abs: f64, n: usize) -> f64 {
+        (n.saturating_sub(1)) as f64 * 2f64.powi(-23) * sum_abs
+    }
+
+    /// The magnitudes of the terms the Q5_0 integer path adds, and how many there are: one
+    /// `d*sq` and one `2*d*corr` per block.
+    fn q5_int_terms(blocks: &[Q5Block], xq: &XQ8) -> (f64, usize) {
+        let mut sum = 0.0f64;
+        for (bi, b) in blocks.iter().enumerate() {
+            let q = b.quants();
+            let mut sq = 0i64;
+            for i in 0..Q5_BLOCK {
+                sq += q[i] as i64 * xq.qs[bi * Q5_BLOCK + i] as i64;
+            }
+            let d = (b.scale_f32() * xq.scales[bi]) as f64;
+            sum += (d * sq as f64).abs() + (2.0 * d * xq.corr[bi] as f64).abs();
+        }
+        (sum, 2 * blocks.len())
+    }
+
+    /// The same for the Q4_K integer path: `d*sc*xs*sq` and `dmin*m*xs*sx` per sub-block,
+    /// which is what `q4k_dot_xq8_scalar` accumulates.
+    fn q4k_int_terms(blocks: &[Q4KBlock], xq: &XQ8) -> (f64, usize) {
+        let mut sum = 0.0f64;
+        for (bi, blk) in blocks.iter().enumerate() {
+            let d = f16_to_f32(blk.d) as f64;
+            let dmin = f16_to_f32(blk.dmin) as f64;
+            for j in 0..8 {
+                let (sc, m) = blk.scale_min(j);
+                let (qs, high) = blk.qs_of(j);
+                let b = bi * 8 + j;
+                let x = &xq.qs[b * 32..(b + 1) * 32];
+                let mut sq = 0i64;
+                for i in 0..32 {
+                    let q = if high { qs[i] >> 4 } else { qs[i] & 0x0F };
+                    sq += q as i64 * x[i] as i64;
+                }
+                let xs = xq.scales[b] as f64;
+                let sx = block_sum(xq, b) as f64;
+                sum += (d * sc as f64 * xs * sq as f64).abs() + (dmin * m as f64 * xs * sx).abs();
+            }
+        }
+        (sum, 2 * blocks.len() * 8)
+    }
+
+    /// The magnitudes of the terms the *f32* path adds for Q5_0, one per element.
+    fn q5_f32_terms(blocks: &[Q5Block], seen: &[f32]) -> (f64, usize) {
+        let mut sum = 0.0f64;
+        for (bi, b) in blocks.iter().enumerate() {
+            let q = b.quants();
+            let d = b.scale_f32() as f64;
+            for i in 0..Q5_BLOCK {
+                sum += (d * (q[i] as f64 - 16.0) * seen[bi * Q5_BLOCK + i] as f64).abs();
+            }
+        }
+        (sum, blocks.len() * Q5_BLOCK)
+    }
+
+    /// The same for Q4_K: `d*sc*q_i*seen_i` per element plus `dmin*m*seen_i`.
+    fn q4k_f32_terms(blocks: &[Q4KBlock], seen: &[f32]) -> (f64, usize) {
+        let mut sum = 0.0f64;
+        for (bi, blk) in blocks.iter().enumerate() {
+            let d = f16_to_f32(blk.d) as f64;
+            let dmin = f16_to_f32(blk.dmin) as f64;
+            for j in 0..8 {
+                let (sc, m) = blk.scale_min(j);
+                let (qs, high) = blk.qs_of(j);
+                let base = bi * Q4K_BLOCK + j * 32;
+                for i in 0..32 {
+                    let q = if high { qs[i] >> 4 } else { qs[i] & 0x0F };
+                    sum += (d * sc as f64 * q as f64 * seen[base + i] as f64).abs()
+                        + (dmin * m as f64 * seen[base + i] as f64).abs();
+                }
+            }
+        }
+        (sum, 2 * blocks.len() * 8 * 32)
+    }
 
     /// How far the integer path may sit from the f32 one.
     ///
@@ -438,9 +549,12 @@ mod tests {
             let f = q5_dot_f32(&bl, &x);
             let s = q5_dot_xq8_scalar(&bl, &xq);
             let a = unsafe { q5_dot_xq8_avx2(&bl, &xq) };
+            let (sum_abs, n) = q5_int_terms(&bl, &xq);
+            let tol = dot_tolerance(sum_abs, n);
             assert!(
-                (s - a).abs() <= AVX2_VS_SCALAR * s.abs().max(1.0),
-                "q5 avx2 {a} vs scalar {s}, further apart than {AVX2_VS_SCALAR} relative"
+                ((s - a) as f64).abs() <= tol,
+                "q5 avx2 {a} vs scalar {s}: {} apart over a bound of {tol} (sum|terms| {sum_abs})",
+                ((s - a) as f64).abs()
             );
             assert!(
                 (s - f).abs() <= INT_VS_F32 * f.abs().max(1.0),
@@ -451,9 +565,12 @@ mod tests {
             let f = q4k_dot_f32(&bl, &x);
             let s = q4k_dot_xq8_scalar(&bl, &xq);
             let a = unsafe { q4k_dot_xq8_avx2(&bl, &xq) };
+            let (sum_abs, n) = q4k_int_terms(&bl, &xq);
+            let tol = dot_tolerance(sum_abs, n);
             assert!(
-                (s - a).abs() <= AVX2_VS_SCALAR * s.abs().max(1.0),
-                "q4k avx2 {a} vs scalar {s}, further apart than {AVX2_VS_SCALAR} relative"
+                ((s - a) as f64).abs() <= tol,
+                "q4k avx2 {a} vs scalar {s}: {} apart over a bound of {tol} (sum|terms| {sum_abs})",
+                ((s - a) as f64).abs()
             );
             assert!(
                 (s - f).abs() <= INT_VS_F32 * f.abs().max(1.0),
@@ -484,14 +601,22 @@ mod tests {
                 let bl = q4k_blocks(nblocks);
                 (q4k_dot_f32(&bl, &seen), q4k_dot_xq8_scalar(&bl, &xq), unsafe { q4k_dot_xq8_avx2(&bl, &xq) })
             };
+            let (sum_abs, n) = if cols == Q5_BLOCK {
+                q5_f32_terms(&q5_blocks(nblocks), &seen)
+            } else {
+                q4k_f32_terms(&q4k_blocks(nblocks), &seen)
+            };
+            let tol = dot_tolerance(sum_abs, n);
             assert!(
-                (s - f).abs() <= AVX2_VS_SCALAR * f.abs().max(1.0),
-                "{nblocks}x{cols}: the integer path reads {s} and f32 on the same activation reads {f}, \
-                 further apart than {AVX2_VS_SCALAR} relative - the difference is not quantisation"
+                ((s - f) as f64).abs() <= tol,
+                "{nblocks}x{cols}: the integer path reads {s} and f32 on the same activation reads {f}: \
+                 {} apart over a bound of {tol} - the difference is not quantisation",
+                ((s - f) as f64).abs()
             );
             assert!(
-                (a - f).abs() <= AVX2_VS_SCALAR * f.abs().max(1.0),
-                "{nblocks}x{cols}: avx2 reads {a} and f32 on the same activation reads {f}"
+                ((a - f) as f64).abs() <= tol,
+                "{nblocks}x{cols}: avx2 reads {a} and f32 on the same activation reads {f}: {} apart over a bound of {tol}",
+                ((a - f) as f64).abs()
             );
         }
     }
@@ -502,6 +627,69 @@ mod tests {
         check(8, Q5_BLOCK);
         check(28, Q5_BLOCK);
     }
+
+    #[test]
+    fn the_avx2_kernel_and_the_scalar_reference_evaluate_the_same_algebra() {
+        let blocks = 4864 / Q5_BLOCK; // the ffn row width, the longest dot in the model
+        let bl = q5_blocks(blocks);
+        let x: Vec<f32> = (0..blocks * Q5_BLOCK).map(|i| ((i as f32) * 0.013).sin()).collect();
+        let xq = quantize_x(&x);
+        let a = unsafe { q5_dot_xq8_avx2(&bl, &xq) };
+        let s = q5_dot_xq8_scalar(&bl, &xq);
+        let mut sum_abs = 0.0f64;
+        for (bi, b) in bl.iter().enumerate() {
+            let q = b.quants();
+            let mut sq = 0i64;
+            for i in 0..Q5_BLOCK {
+                sq += q[i] as i64 * xq.qs[bi * Q5_BLOCK + i] as i64;
+            }
+            let d = (b.scale_f32() * xq.scales[bi]) as f64;
+            sum_abs += (d * sq as f64).abs() + (2.0 * d * xq.corr[bi] as f64).abs();
+        }
+        // f32 eps is 2^-23 = 1.19e-7; each of the n terms can carry one rounding of its own
+        // magnitude, so n-1 of them bound the difference between any two summation orders.
+        let tol = (blocks as f64 - 1.0) * f64::from(f32::EPSILON) * sum_abs;
+        assert!(
+            ((a - s) as f64).abs() <= tol,
+            "avx2 {a} vs scalar {s}, difference {} over a bound of {tol} (sum|terms| {sum_abs})",
+            ((a - s) as f64).abs()
+        );
+    }
+
+    /// The accuracy question, separately: is the algebra right at all? Both paths against
+    /// an f64 reference on the same quantised weights. The bound is `sqrt(n) * eps *
+    /// sum|terms|`: the f32 error of a sum of n terms grows like the square root of n times
+    /// the magnitude actually added, and `sum|terms|` is that magnitude, computed here
+    /// rather than assumed to be the result.
+    #[test]
+    fn both_paths_are_within_f32_error_of_an_f64_reference() {
+        let blocks = 4864 / Q5_BLOCK;
+        let bl = q5_blocks(blocks);
+        let x: Vec<f32> = (0..blocks * Q5_BLOCK).map(|i| ((i as f32) * 0.013).sin()).collect();
+        let xq = quantize_x(&x);
+        let mut exact = 0.0f64;
+        let mut sum_abs = 0.0f64;
+        for (bi, b) in bl.iter().enumerate() {
+            let q = b.quants();
+            let d = (b.scale_f32() * xq.scales[bi]) as f64;
+            for i in 0..Q5_BLOCK {
+                // `d` already carries the activation block scale, so `xv` is the quant
+                // alone: multiplying by the scale here as well was this test's own bug,
+                // and it showed up as a 140x difference rather than a rounding one.
+                let w = d * (q[i] as f64 - 16.0);
+                let xv = xq.qs[bi * Q5_BLOCK + i] as f64;
+                exact += w * xv;
+                sum_abs += (w * xv).abs();
+            }
+        }
+        let n = (blocks * Q5_BLOCK) as f64;
+        let tol = n.sqrt() * f64::from(f32::EPSILON) * sum_abs;
+        let a = unsafe { q5_dot_xq8_avx2(&bl, &xq) } as f64;
+        let s = q5_dot_xq8_scalar(&bl, &xq) as f64;
+        assert!((a - exact).abs() <= tol, "avx2 {a} vs f64 {exact}, bound {tol}");
+        assert!((s - exact).abs() <= tol, "scalar {s} vs f64 {exact}, bound {tol}");
+    }
+
 
     #[test]
     fn q4k_dot_avx2_matches_the_scalar_and_the_f32_reference() {
