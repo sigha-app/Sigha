@@ -3478,15 +3478,24 @@ fn unify_placeholders(pattern: &Term, t: &Term) -> Option<Vec<Term>> {
         Term::Var(name) if name.starts_with('_') => Some(vec![t.clone()]),
         Term::Succ(a) => match t {
             Term::Succ(b) => unify_placeholders(a, b),
-            _ => None,
+            _ => {
+                rutrix_base::law!(catchall);
+                None
+            },
         },
         Term::Lit(a) => match t {
             Term::Lit(b) if a == b => Some(Vec::new()),
-            _ => None,
+            _ => {
+                rutrix_base::law!(catchall);
+                None
+            },
         },
         Term::Name(a) => match t {
             Term::Name(b) if a == b => Some(Vec::new()),
-            _ => None,
+            _ => {
+                rutrix_base::law!(catchall);
+                None
+            },
         },
         Term::App(f, args) => match t {
             Term::App(g, other) if args.len() == other.len() => {
@@ -3496,9 +3505,15 @@ fn unify_placeholders(pattern: &Term, t: &Term) -> Option<Vec<Term>> {
                 }
                 Some(out)
             }
-            _ => None,
+            _ => {
+                rutrix_base::law!(catchall);
+                None
+            },
         },
-        _ => None,
+        _ => {
+            rutrix_base::law!(catchall);
+            None
+        },
     }
 }
 
