@@ -147,7 +147,7 @@ const AREAS: &[(&str, &[&str])] = &[
     ),
     (
         "Division",
-        &["divmod_", "euclidean_division", "remainder_under_two", "div_neg", "signed_division", "signed_pair_norm_bound", "common_divisor_", "sqrt_", "remainder_product_bound", "rmsnorm_"],
+        &["divmod_", "euclidean_division", "remainder_under_two", "div_neg", "signed_division", "signed_coordinate_reduction", "signed_pair_norm_bound", "common_divisor_", "sqrt_", "remainder_product_bound", "rmsnorm_"],
     ),
     (
         "Rationals",
