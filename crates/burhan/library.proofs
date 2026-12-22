@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 622 entries.
+# 623 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -3496,7 +3496,7 @@ steps:
   elim b0 (b1 + b3) b0
 
 === covering_square
-source: the covering of the square, assembled: for a point `(u,v)` with `u <= N` and `v <= N` there is a candidate `(m,n)` whose coordinates are tied to `u`, `v` and `N`, and the sharp bound holds there. The decision is `covering_regions` (204); each of the four regions is then closed by the entry that already carries its bound - `corner_bound` for A, `edge_branch_b` for B and, with `u` and `v` swapped, for C, and `edge_branch_d` for D. THE LINKS ARE FIVE, NOT FOUR: D's candidate is `(N-u, N-v)`, and the two ways of reaching it - through `u <= v` and through `v <= u` - produce the two coordinates in the two orders, so the last disjunct ties `m` to `v` and `n` to `u`. Every disjunct still ties both coordinates to the point, so the sentence is not the vacuous one; the fifth is a spelling of D, not a fifth candidate. D IS STILL THE WHOLE PRICE, AND IT IS NOW PAID IN SUBSTITUTIONS: A, B and C are citations and their links are one `rewrite` each, while D needs the difference witness `dq` (`u + dq = v` or `v + dq = u`), and turning it into the two equations `edge_branch_d` takes is `edge_cancel` (58, cited twice) plus, for each equation, TWO SUBSTITUTIONS AND ONE `identity` - `2*dq + a3 = v` is `subst v = u + dq`, `subst u = dq + a3`, `identity`, and the witness link `(f3+dq) + u = N` is `subst N = v + f3`, `subst v = u + dq`, `subst u = dq + a3`, `identity`. A substitution spends every occurrence at once for about three rules, which is why the chains that used to walk these steps with `have ... identity` plus `rewrite left` are gone. THE WITNESS IS THE REMAINDER TIMES A UNIT: the links tie `(m,n)` to the point `(u,v)`, and the point is the remainder's coordinates; the four candidates are the four units applied after the shift, so `3*N(witness) <= N*N` is `3*N(remainder) <= N(divisor)`. THE STEP THIS ENTRY DOES NOT MAKE, AND THE NEXT ONE TO BUILD: getting the point. `Z[w]`'s coordinates are signed pairs in this tree (`NormZ(a1,b1,a2,b2,n)`), and this covering lives on the natural square `[0,N]^2`, so the two are not the same space: the missing step reduces a signed coordinate `a1 - b1` into `[0,N)` - stated without subtraction as `exists q. exists r. (a1 + q*N = b1 + r) /\ (r < N)` - and it is NOT a citation of `euclidean_division`, because the case `a1 < b1` divides a difference rather than a number. That step is unmeasured; `normz_bridge` (16) is the half of the connection that IS measured. WHAT THIS DOES NOT SAY: it says nothing about `alpha` and `beta` - this is the covering of a square of sides `N`, and the step from an element of `Z[w]` to a point of that square is `eisenstein_division`'s, not this entry's. It also does not say the candidate is the nearest point; it says one of the four is in the pentagon, which is weaker and is what the bound needs. THE PRICE: 558 steps, of which `covering_regions` is 204 and D's two cases are about 190. It was 588 before the four `have`-chains in B and D became one `elim` each: `imp_elim` refuses to chain nested arrows ("a hypothesis is an arrow whose consequent is another arrow, so this step will not chain it") and `elim` spends the chain in one step. It was 836 before the four derivations in D were re-spelled as substitutions and the two reassociations were dropped, and 863 before the `corner_bound` citation at A became `exact_law`, which is 27 steps on its own. WHAT THE 248 STEPS WERE: `identity` fell from 98 rules to 28, `subst_eq` from 148 to 60, `refl` from 44 to 24, and no statement changed - the old bodies derived each equation by naming an intermediate equality and then rewriting the goal with it, at about five rules per `rewrite`, where the substitution rewrites the goal with the hypothesis itself and needs no intermediate. CITATIONS: one, `corner_bound`, whose 199 steps stay on that entry - the 558 here is this entry's own work, and the bound it reaches is not counted inside it.
+source: the covering of the square, assembled: for a point `(u,v)` with `u <= N` and `v <= N` there is a candidate `(m,n)` whose coordinates are tied to `u`, `v` and `N`, and the sharp bound holds there. The decision is `covering_regions` (204); each of the four regions is then closed by the entry that already carries its bound - `corner_bound` for A, `edge_branch_b` for B and, with `u` and `v` swapped, for C, and `edge_branch_d` for D. THE LINKS ARE FIVE, NOT FOUR: D's candidate is `(N-u, N-v)`, and the two ways of reaching it - through `u <= v` and through `v <= u` - produce the two coordinates in the two orders, so the last disjunct ties `m` to `v` and `n` to `u`. Every disjunct still ties both coordinates to the point, so the sentence is not the vacuous one; the fifth is a spelling of D, not a fifth candidate. D IS STILL THE WHOLE PRICE, AND IT IS NOW PAID IN SUBSTITUTIONS: A, B and C are citations and their links are one `rewrite` each, while D needs the difference witness `dq` (`u + dq = v` or `v + dq = u`), and turning it into the two equations `edge_branch_d` takes is `edge_cancel` (58, cited twice) plus, for each equation, TWO SUBSTITUTIONS AND ONE `identity` - `2*dq + a3 = v` is `subst v = u + dq`, `subst u = dq + a3`, `identity`, and the witness link `(f3+dq) + u = N` is `subst N = v + f3`, `subst v = u + dq`, `subst u = dq + a3`, `identity`. A substitution spends every occurrence at once for about three rules, which is why the chains that used to walk these steps with `have ... identity` plus `rewrite left` are gone. THE WITNESS IS THE REMAINDER TIMES A UNIT: the links tie `(m,n)` to the point `(u,v)`, and the point is the remainder's coordinates; the four candidates are the four units applied after the shift, so `3*N(witness) <= N*N` is `3*N(remainder) <= N(divisor)`. THE STEP THIS ENTRY DOES NOT MAKE, AND THE NEXT ONE TO BUILD: getting the point. `Z[w]`'s coordinates are signed pairs in this tree (`NormZ(a1,b1,a2,b2,n)`), and this covering lives on the natural square `[0,N]^2`, so the two are not the same space: the missing step reduces a signed coordinate `a1 - b1` into `[0,N)` - stated without subtraction as `exists q. exists r. (a1 + q*N = b1 + r) /\ (r < N)` - and it is NOT a citation of `euclidean_division`, because the case `a1 < b1` divides a difference rather than a number. That step is unmeasured; `normz_bridge` (16) is the half of the connection that IS measured. WHAT THIS DOES NOT SAY: it says nothing about `alpha` and `beta` - this is the covering of a square of sides `N`, and the step from an element of `Z[w]` to a point of that square is `eisenstein_division`'s, not this entry's. It also does not say the candidate is the nearest point; it says one of the four is in the pentagon, which is weaker and is what the bound needs. THE PRICE: 558 steps, of which `covering_regions` is 204 and D's two cases are about 190. It was 588 before the four `have`-chains in B and D became one `elim` each: `imp_elim` refuses to chain nested arrows ("a hypothesis is an arrow whose consequent is another arrow, so this step will not chain it") and `elim` spends the chain in one step. It was 836 before the four derivations in D were re-spelled as substitutions and the two reassociations were dropped, and 863 before the `corner_bound` citation at A became `exact_law`, which is 27 steps on its own. WHAT THE 248 STEPS WERE: `identity` fell from 98 rules to 28, `subst_eq` from 148 to 60, `refl` from 44 to 24, and no statement changed - the old bodies derived each equation by naming an intermediate equality and then rewriting the goal with it, at about five rules per `rewrite`, where the substitution rewrites the goal with the hypothesis itself and needs no intermediate. CITATIONS: one, `corner_bound`, whose 199 steps stay on that entry - the 558 here is this entry's own work, and the bound it reaches is not counted inside it. THE ONE-DIRECTIONAL FORM IS FALSE, AND THE INSTANCE IS SMALL: the reduction cannot be stated as `exists q. exists r. (a1 + q*N = b1 + r) /\ (r < N)` for every `a1`, `b1`. With `a1 = 5`, `b1 = 0`, `N = 2`, every `q`, `r` with `5 + 2*q = r` has `r >= 2` - a nine-step script, `forall q. forall r. ((5 + q*2 = r) -> Le(2, r))` - so that spelling holds only while `a1 < b1 + N`, not for every pair. The disjunct that does hold for every pair at `N > 0` is `signed_coordinate_reduction` (503), which is the step this entry does not make.
 why: the five links are five spellings of the four candidates and the four regions are four different witnesses, so the price is the shape of the sentence and the peels, not the algebra: every citation discharges its hypotheses one arrow at a time, and the only chain a substitution can spend at once is the one whose variable is bare. The 248 steps this entry lost are exactly those chains; what remains is five disjuncts under four citations, which is the sentence itself.
 state: closed steps=558 aux_vars=3
 script 1
@@ -14692,3 +14692,85 @@ steps:
   all_elim (forall b. forall c. (dp1(dp0(x,1,0,n),b,c,m)*dp0(x,1,0,n) = binom(m,1)*b*dp0(dp0(x,1,0,n),b,c,m))) (dp1(x,1,0,n))
   all_elim (forall c. (dp1(dp0(x,1,0,n),dp1(x,1,0,n),c,m)*dp0(x,1,0,n) = binom(m,1)*dp1(x,1,0,n)*dp0(dp0(x,1,0,n),dp1(x,1,0,n),c,m))) (dp2(x,1,0,n))
   assumption
+
+=== signed_coordinate_reduction
+source: the reduction of a signed coordinate into `[0,N)` without subtraction, for both signs: `a1 - b1` and `b1 - a1` each land in the range with a quotient, and the two cases are the disjunction. It is the step `covering_square`'s own note names as the one its covering does not make, and it is NOT a citation of `euclidean_division`: a division of a number is not a division of a difference. THE DISJUNCTION IS THE SIGN, NOT A WEAKER CLAIM: for `a1 >= b1` the second disjunct carries the witness `q = ceil((a1-b1)/N)`, for `a1 < b1` the first carries `q = ceil((b1-a1)/N)`, so every pair of naturals is covered at `N > 0` and the sentence is a congruence, not a size bound. THE SUBTRACTION IS NEVER WRITTEN: `le_total` (86) splits the two signs, and the complement `N - r0` is `route_c`'s own `w` - `r0 + 1 + w = k+1` gives the remainder `w+1` in the branch where `r0` is a successor, so the case split on `r0` is zero against successor and nothing else is needed. WHAT THIS DOES NOT SAY: it does not choose between the two quotients when both disjuncts could hold, and it says nothing about the box the covering then uses - `covering_regions` is that step. THE PRICE: 503 steps, `le_total` and `route_c` cited, whose own steps stay on those entries; the script is 74 lines and the two branches differ only in which side of the disjunction they stand on.
+why: the proof is the division of a difference and the difference is the sign, so the two branches are the same four steps with `left` and `right` swapped: the quotient and remainder come from `route_c`, the case split on the remainder's zero against successor turns `route_c`'s complement into the remainder the second branch needs, and every equation is closed by substitution rather than by a chain of `have`s, which is where the steps are.
+state: closed steps=503 aux_vars=7
+script 1
+goal: forall a1. forall b1. forall N. (exists k. S(0) + k = N) -> exists q. exists r. ((exists t. S(r) + t = N) /\ ((a1 + q*N = b1 + r) \/ (b1 + q*N = a1 + r)))
+steps:
+  intros
+  obtain k
+  cite le_total
+  all_elim a1
+  all_elim b1
+  or_elim
+  obtain d
+  cite route_c
+  all_elim k
+  all_elim d
+  obtain q0
+  obtain r0
+  obtain w
+  and_left
+  and_right
+  cases r0
+  exists q0
+  exists 0
+  and_intro
+  exists k
+  identity
+  left
+  rewrite S(0) + k = N
+  rewrite a1 + d = b1
+  rewrite d = q0*(k + 1) + 0
+  identity
+  intros
+  exists q0 + 1
+  exists w + 1
+  and_intro
+  exists r0
+  rewrite S(r0) + 1 + w = k + 1
+  rewrite S(0) + k = N
+  identity
+  left
+  rewrite S(0) + k = N
+  rewrite a1 + d = b1
+  rewrite d = q0*(k + 1) + S(r0)
+  rewrite S(r0) + 1 + w = k + 1
+  identity
+  obtain d
+  cite route_c
+  all_elim k
+  all_elim d
+  obtain q0
+  obtain r0
+  obtain w
+  and_left
+  and_right
+  cases r0
+  exists q0
+  exists 0
+  and_intro
+  exists k
+  identity
+  right
+  rewrite S(0) + k = N
+  rewrite b1 + d = a1
+  rewrite d = q0*(k + 1) + 0
+  identity
+  intros
+  exists q0 + 1
+  exists w + 1
+  and_intro
+  exists r0
+  rewrite S(r0) + 1 + w = k + 1
+  rewrite S(0) + k = N
+  identity
+  right
+  rewrite S(0) + k = N
+  rewrite b1 + d = a1
+  rewrite d = q0*(k + 1) + S(r0)
+  rewrite S(r0) + 1 + w = k + 1
+  identity
