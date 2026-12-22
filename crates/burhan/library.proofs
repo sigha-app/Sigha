@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 628 entries.
+# 629 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -1415,6 +1415,21 @@ script 1
 goal: forall t. forall d. 3*(d*d + d*t + t*t) + 3*((t+d)*t) = 3*((t+d)*(t+d) + t*t)
 steps:
   intros
+  identity
+
+=== rope_is_a_rotation
+source: the rotation the RoPE tables apply, at one pair of coordinates, is a rotation: `u = x*c - y*s` and `v = x*s + y*c` send the pair `(x,y)` to a pair whose norm is the old norm times `c*c + s*s`. THE MINUS IS NOT IN THE STATEMENT AND DOES NOT NEED TO BE: `u` is pinned by the relation `y*s + u = x*c`, which is what a difference is when a term cannot be negative, and the identity is proved against that relation with no monus definition and no floor. WHY THIS IS NOT `rotation_norm`: that entry is the Eisenstein unit rotation, `(x,y)` to `(-y, x-y)`, which is a different map on a different ring; this one is the real rotation the model's tables encode, and the two share a name and not a statement. WHAT THIS SAYS: one rotation step preserves the squared norm up to the factor `c*c + s*s`, at 53 steps and five auxiliary variables. WHAT IT DOES NOT SAY: it does not compose two rotations (the angle addition is `rope_composition_real_*`, which is stated over the reals), it says nothing about the f32 tables the code reads, and it does not claim the pair `(u,v)` exists for every `x y c s` - the caller brings the relation, and `y*s <= x*c` is what makes `u` a natural. HOW THE PROOF GOES, because the shape is the proof: `identity` uses a frame equation only when one of its sides appears as a subterm of the goal, so `h3` - the one equation that needs the frame - is stated with `(x*c)*(x*c)` on its right, where `x*c` is visible; and `h1` is rewritten into the goal BEFORE `h3`, because after `h1` the goal carries `2*(x*c)*(y*s)` as a contiguous part of its sum and `h3`'s left side has somewhere to land.
+state: closed steps=53 aux_vars=5
+script 1
+goal: forall x. forall y. forall c. forall s. forall u. (y*s + u = x*c) -> (u*u + (x*s + y*c)*(x*s + y*c) = (x*x + y*y)*(c*c + s*s))
+steps:
+  intros
+  have h1 : (x*s + y*c)*(x*s + y*c) = (x*x)*(s*s) + 2*(x*c)*(y*s) + (y*y)*(c*c)
+    identity
+  have h3 : u*u + 2*(x*c)*(y*s) = (x*c)*(x*c) + (y*s)*(y*s)
+    identity
+  rewrite (x*s + y*c)*(x*s + y*c) = (x*x)*(s*s) + 2*(x*c)*(y*s) + (y*y)*(c*c)
+  rewrite u*u + 2*(x*c)*(y*s) = (x*c)*(x*c) + (y*s)*(y*s)
   identity
 
 === edge_transfer

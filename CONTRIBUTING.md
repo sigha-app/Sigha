@@ -467,6 +467,33 @@ The rule: a marker says when to ask, not what the answer is. Ask the thing that
 decides - the merge call, the run, the check - and let its response be the
 verdict.
 
+### A goal's shape decides whether `identity` can use the frame
+
+`identity` closes a goal when the two sides are one polynomial, and it uses the equations
+in the frame to get there - but only when **one side of a frame equation appears as a
+subterm of the goal**. That is a fact about the goal's spelling, not about the language,
+and it decides whether a proof is writable at all:
+
+* `forall x y c s u. (y*s + u = x*c) -> (u*u + 2*(x*c)*(y*s) = (x*c)*(x*c) + (y*s)*(y*s))`
+  closes, because `x*c` is visible inside `(x*c)*(x*c)`.
+* The same claim written with the pair expanded - `u*u + (x*s + y*c)*(x*s + y*c) =
+  (x*x + y*y)*(c*c + s*s)` - does not, because the normaliser turns the right side into
+  monomials and `x*c` stops being a subterm of anything.
+
+The rule that follows: **write the goal so the frame's side is a subterm**, and reach the
+shape a person would write from it by `rewrite`, not by hoping `identity` sees through the
+regrouping.
+
+Order matters for the same reason. In `rope_is_a_rotation` the two `have`s are written
+`h1` then `h3`, and swapping them fails: `h1` expands the squared sum so that
+`2*(x*c)*(y*s)` becomes a contiguous part of the goal's sum, and that is where `h3`'s left
+side lands. A `have` that opens the way for the frame has to be written before the one
+that uses it.
+
+Both rules were measured, not argued: the working script is the `rope_is_a_rotation`
+entry in `crates/burhan/library.proofs`, and the failing shapes are in the report that
+preceded it.
+
 ### Editing the library invalidates five things, not three
 
 `crates/burhan/library.proofs` is the input to more than the library. Removing 320 blocks

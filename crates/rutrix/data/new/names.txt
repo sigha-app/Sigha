@@ -609,6 +609,7 @@ rope_composition_imag_first
 rope_composition_imag_second
 rope_composition_real_first
 rope_composition_real_second
+rope_is_a_rotation
 rotation_norm
 route_c
 rutrix_block_layout_arithmetic
