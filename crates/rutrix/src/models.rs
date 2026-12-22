@@ -11,7 +11,7 @@
 
 use std::path::{Path, PathBuf};
 
-use rutrix_hash::sha2::sha256;
+use rutrix_hash::sha2::Sha256;
 
 /// One row of `models.sha256`.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -91,7 +91,7 @@ fn hex(digest: &[u8; 32]) -> String {
 }
 
 /// Check a file's bytes against its row: the byte count first (cheap, and it catches a
-/// truncated download before hashing 400 MB), then the sha256.
+/// truncated download before hashing anything), then the sha256.
 pub fn check(spec: &Spec, data: &[u8]) -> Result<(), String> {
     if data.len() as u64 != spec.bytes {
         return Err(format!(
@@ -101,7 +101,9 @@ pub fn check(spec: &Spec, data: &[u8]) -> Result<(), String> {
             data.len()
         ));
     }
-    let got = hex(&sha256(data));
+    let mut h = Sha256::new();
+    h.update(data);
+    let got = hex(&h.finish());
     if got != spec.sha256 {
         return Err(format!(
             "{}: expected sha256 {}, got {}",
@@ -109,6 +111,46 @@ pub fn check(spec: &Spec, data: &[u8]) -> Result<(), String> {
         ));
     }
     Ok(())
+}
+
+/// The same check, on a file, without holding it: 1 MiB at a time into the streaming hasher.
+///
+/// `check` takes a `&[u8]`, which is fine for the tests and not fine for a model: reading a
+/// 1.07 GB file whole needs more memory than the review box has (1.9 GB), and the process is
+/// killed - measured, not supposed. The memory this needs is one 1 MiB buffer, whatever the
+/// file's size.
+pub fn check_file(spec: &Spec, path: &Path) -> Result<(u64, String), String> {
+    use std::io::Read;
+
+    let mut f = std::fs::File::open(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let meta = f.metadata().map_err(|e| format!("{}: {e}", path.display()))?;
+    if meta.len() != spec.bytes {
+        return Err(format!(
+            "{}: expected {} bytes, got {}",
+            spec.id,
+            spec.bytes,
+            meta.len()
+        ));
+    }
+    let mut h = Sha256::new();
+    let mut buf = vec![0u8; 1 << 20];
+    loop {
+        let n = f.read(&mut buf).map_err(|e| format!("{}: {e}", path.display()))?;
+        if n == 0 {
+            break;
+        }
+        h.update(&buf[..n]);
+    }
+    let got = hex(&h.finish());
+    if got != spec.sha256 {
+        return Err(format!(
+            "{}: expected sha256 {}, got {}",
+            spec.id, spec.sha256, got
+        ));
+    }
+    // The numbers that were checked, not a second read of the file: a caller that prints
+    // them is printing the measurement that passed, and cannot print a different one.
+    Ok((meta.len(), got))
 }
 
 /// The row for `id`, or an error naming what the table does have.
@@ -123,25 +165,24 @@ pub fn spec_for(id: &str) -> Result<Spec, String> {
     }
 }
 
-/// Fetch one pinned file and return its path, or an error.
+/// Fetch one pinned file and return its path, verified size and digest, or an error.
 ///
 /// An existing file is hashed, not trusted: a partial download or a file that changed
 /// upstream has to be caught here or every number measured afterwards is a number on
 /// something else. A file that does not match is deleted, so the next run fetches again
 /// instead of measuring the wrong file twice.
 ///
-/// The whole file is read to hash it. That is the same bytes a `sha256sum` would stream, and
-/// the process that wants the file loads it into memory anyway; a 400 MB read once per fetch
-/// is not the cost worth engineering around here.
-pub fn fetch(id: &str) -> Result<PathBuf, String> {
+/// The file is hashed in 1 MiB pieces (`check_file`), so the memory this needs does not grow
+/// with it: the first version read the whole file into a `Vec`, which passed on a 428 MB model
+/// and was killed on a 1.07 GB one.
+pub fn fetch_verified(id: &str) -> Result<(PathBuf, u64, String), String> {
     let spec = spec_for(id)?;
     let dir = models_dir();
     std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     let path = dir.join(&spec.id);
     if path.exists() {
-        let data = std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?;
-        match check(&spec, &data) {
-            Ok(()) => return Ok(path),
+        match check_file(&spec, &path) {
+            Ok(v) => return Ok((path, v.0, v.1)),
             Err(e) => {
                 eprintln!("models: {e} - deleting it and fetching again");
                 let _ = std::fs::remove_file(&path);
@@ -159,12 +200,17 @@ pub fn fetch(id: &str) -> Result<PathBuf, String> {
         let _ = std::fs::remove_file(&path);
         return Err(format!("{}: curl exited {status}", spec.id));
     }
-    let data = std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?;
-    if let Err(e) = check(&spec, &data) {
-        let _ = std::fs::remove_file(&path);
-        return Err(format!("{e}; the download was deleted"));
+    match check_file(&spec, &path) {
+        Ok(v) => Ok((path, v.0, v.1)),
+        Err(e) => {
+            let _ = std::fs::remove_file(&path);
+            Err(format!("{e}; the download was deleted"))
+        }
     }
-    Ok(path)
+}
+
+pub fn fetch(id: &str) -> Result<PathBuf, String> {
+    fetch_verified(id).map(|(p, _, _)| p)
 }
 
 #[cfg(test)]

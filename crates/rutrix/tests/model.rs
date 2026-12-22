@@ -510,9 +510,23 @@ fn prefill_single_and_multi_thread_write_the_same_cache() {
     let ctx = 64usize;
     let ids = {
         let m = Model::load(&p, 1, ctx).expect("load model");
-        m.tok.encode("The capital of France is Paris, and its museums hold some of the most visited collections in the world.")
+        // The prompt has to be longer than a handful of tokens, or the rows compared
+        // below are one row of the cache: the sentence this test used to carry is 21
+        // tokens, and the bound it asserted was 24, so the assertion fired before any
+        // row was compared - and the test is `#[ignore]`d, so nothing ever ran it.
+        m.tok.encode(
+            "The capital of France is Paris, and its museums hold some of the most visited \
+             collections in the world. A visitor who arrives in the morning can walk from \
+             the Louvre to the river, cross the bridge, and still have the afternoon for \
+             the cathedral on the island, which is where the city began.",
+        )
     };
-    assert!(ids.len() >= 24, "test prompt should be at least 24 tokens");
+    assert!(
+        ids.len() >= 24,
+        "test prompt is {} tokens, and the comparison needs at least 24",
+        ids.len()
+    );
+    assert!(ids.len() <= ctx, "test prompt is {} tokens and the window is {ctx}", ids.len());
 
     let snapshot = |threads: usize| -> Vec<(Vec<u16>, Vec<u16>)> {
         let mut m = Model::load(&p, threads, ctx).expect("load model");

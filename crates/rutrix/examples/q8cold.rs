@@ -199,6 +199,11 @@ fn main() {
 
     // Mimic the model process's memory state: 491 MB read from the gguf into a Vec (so both
     // the page cache and an anonymous copy are resident) before a fresh head buffer.
+    // **Reads the whole model file on purpose**, and this is the one site where that is the
+    // measurement: the point is to have the gguf's bytes resident while the kernel is timed, so
+    // streaming them would measure something else. The largest file it takes is the 1.07 GB
+    // 1.5B target, which needs more memory than a 1.9 GB box has - on such a box this example
+    // is killed rather than slow, and that is worth knowing before running it there.
     let model_bytes = std::fs::read(std::env::var("GGUF").unwrap_or_else(|_| "/home/sandbox/models/qwen05-q4_0.gguf".into()))
         .unwrap_or_default();
     let mut mm_t = Vec::new();
