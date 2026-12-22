@@ -60,6 +60,11 @@
 //! expression changed at all shows up as one `new` and one `dead`, not as an edit, and a
 //! `rustfmt` re-wrap is not a change: runs of whitespace are one space.
 //!
+//! A key is only split on ` | ` when its head is a path: the old key was `path::fn | the
+//! expression`, and an expression can contain a bitwise or - `((e as u16) << 10) | m as u16`
+//! was cut in half by a plain `split_once` and left three rows pointing at code that does not
+//! exist. If the keying changes again, the separator is not the first thing to reach for.
+//!
 //! What it does not normalise is names. A renamed local variable is a new key and needs a
 //! new reason. That is the failure worth having: the row stops matching and the gate asks,
 //! rather than an old reason silently inheriting a different expression.
