@@ -323,6 +323,59 @@ pub fn sgemm_blocked_avx2(a: &[f32], b: &[f32], c: &mut [f32], m: usize, k: usiz
     gemm_packed(micro_avx2, a, b, c, m, k, n, threads);
 }
 
+/// `out = w^T x` for a weight matrix stored `fan_in x fan_out`, row-major.
+///
+/// This is the shape a single-token step needs, and the blocked gemm is the wrong tool
+/// for it: with `m = 1` its packer copies the whole weight matrix into panels to
+/// multiply one vector, and five of the six microkernel rows do nothing. Here the
+/// weights are read once, in order, and each one meets the input element it multiplies.
+pub fn sgemv_avx2(w: &[f32], x: &[f32], out: &mut [f32], fan_in: usize) {
+    assert_eq!(x.len(), fan_in, "sgemv: x has the wrong length");
+    assert_eq!(w.len(), fan_in * out.len(), "sgemv: w has the wrong shape");
+    if avx2_available() {
+        unsafe { sgemv_inner(w, x, out, fan_in) }
+    } else {
+        let n = out.len();
+        out.fill(0.0);
+        for i in 0..fan_in {
+            let xi = x[i];
+            for j in 0..n {
+                out[j] += xi * w[i * n + j];
+            }
+        }
+    }
+}
+
+#[target_feature(enable = "avx2,fma")]
+unsafe fn sgemv_inner(w: &[f32], x: &[f32], out: &mut [f32], fan_in: usize) {
+    let n = out.len();
+    let op = out.as_mut_ptr();
+    for o in out.iter_mut() {
+        *o = 0.0;
+    }
+    for i in 0..fan_in {
+        let xi = _mm256_set1_ps(*x.get_unchecked(i));
+        let row = w.as_ptr().add(i * n);
+        let mut j = 0;
+        while j + 16 <= n {
+            let a = _mm256_loadu_ps(op.add(j));
+            let b = _mm256_loadu_ps(op.add(j + 8));
+            _mm256_storeu_ps(op.add(j), _mm256_fmadd_ps(xi, _mm256_loadu_ps(row.add(j)), a));
+            _mm256_storeu_ps(op.add(j + 8), _mm256_fmadd_ps(xi, _mm256_loadu_ps(row.add(j + 8)), b));
+            j += 16;
+        }
+        while j + 8 <= n {
+            let a = _mm256_loadu_ps(op.add(j));
+            _mm256_storeu_ps(op.add(j), _mm256_fmadd_ps(xi, _mm256_loadu_ps(row.add(j)), a));
+            j += 8;
+        }
+        while j < n {
+            *op.add(j) += *x.get_unchecked(i) * *row.add(j);
+            j += 1;
+        }
+    }
+}
+
 /// Square helper: `C = A * B` with all three n x n.
 pub fn sgemm_square_avx2(a: &[f32], b: &[f32], c: &mut [f32], n: usize, threads: usize) {
     sgemm_blocked_avx2(a, b, c, n, n, n, threads);
