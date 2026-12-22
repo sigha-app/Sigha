@@ -351,6 +351,10 @@ root of three. Four rules replace it, and they hold for every number measured fr
 4. **A rate is not a spread.** The 95% upper bound of 0 out of 12 is 22%, so a proportion is
    written with its interval and never as a point.
 
+The range's 1.69 sigma is not a substitute for correcting the round: the two move in opposite
+directions, the range making one comparison harder to pass and the round of ten making it far
+easier. Fixing one does not fix the other, and the round of ten is the larger hole of the two.
+
 A performance test is built on the paired form from the start. Retrofitting pairing onto a test
 that measures one arm and compares it to a stored baseline is the same mistake with an extra
 step.
