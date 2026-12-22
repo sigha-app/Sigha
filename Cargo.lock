@@ -40,23 +40,6 @@ name = "rutrix-base64"
 version = "0.1.0"
 
 [[package]]
-name = "rutrix-compress"
-version = "0.1.0"
-
-[[package]]
-name = "rutrix-formats"
-version = "0.1.0"
-dependencies = [
- "rutrix-base",
- "rutrix-compress",
- "rutrix-guardmax",
- "rutrix-hash",
- "rutrix-model",
- "rutrix-scene",
- "rutrix-text",
-]
-
-[[package]]
 name = "rutrix-guardmax"
 version = "0.1.0"
 
@@ -74,23 +57,6 @@ dependencies = [
 [[package]]
 name = "rutrix-model"
 version = "0.1.0"
-
-[[package]]
-name = "rutrix-scene"
-version = "0.1.0"
-dependencies = [
- "rutrix-base",
- "rutrix-base64",
- "rutrix-json",
-]
-
-[[package]]
-name = "rutrix-text"
-version = "0.1.0"
-dependencies = [
- "rutrix-base",
- "rutrix-guardmax",
-]
 
 [[package]]
 name = "xtask"
