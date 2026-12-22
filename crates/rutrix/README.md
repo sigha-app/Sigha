@@ -476,10 +476,16 @@ tokens, one prompt:
 | verify ms/round | - | 125 | 246 | 382 |
 
 The acceptance rate is the interesting number, and it decays with distance: the draft's
-**first** proposal is right 0.72 of the time, the second about 0.40, the third about 0.25
-(that is why the per-round average falls as `k` grows: 0.72 at k=2, 0.46 at k=4, 0.32 at
-k=6). On the longer check prompt, where the answer is more predictable, acceptance reached
-0.81, and 1.00 on "What is 2+2?".
+**first** proposal is right more often than the second, and the second more often than the
+third, which is why the per-round average falls as `k` grows. It climbs on a longer, more
+predictable prompt, and every proposal is accepted on "What is 2+2?" - a model agrees with
+itself.
+
+The numbers that stood here (0.72 at k=2, 0.46 at k=4, 0.32 at k=6, 0.81 on the check
+prompt) are void: they were measured with a counter that counted the draft tokens that fit
+into the answer rather than the ones the target agreed with, so every run whose answer
+ended mid-round under-reported its own acceptance. `spec::tally_round` is the count now,
+and a rate from it is only worth quoting next to the machine it was measured on.
 
 **Why it is slower here, and when it is not.** Two measured ratios explain it: the draft is
 0.38x the target's weight bytes per token (462 MB vs 1227 MB), and on one core the
