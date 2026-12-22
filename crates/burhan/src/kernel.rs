@@ -303,6 +303,12 @@ pub struct PropDef {
 pub struct Env {
     pub fns: BTreeMap<String, FnDef>,
     pub props: BTreeMap<String, PropDef>,
+    /// Names the surface may use without a body: an uninterpreted predicate and an
+    /// uninterpreted function. A predicate here may appear in a hypothesis and is
+    /// refused in a conclusion, so no rule can produce one; a function here is an
+    /// atom to the term walk and reduces to nothing.
+    pub opaque_preds: std::collections::BTreeSet<String>,
+    pub opaque_fns: std::collections::BTreeMap<String, usize>,
     /// Whether `Name("zero")` is the numeral zero in this environment.
     ///
     /// The arithmetic tables answered `zero` as a name for the empty sum, and terms
@@ -346,6 +352,8 @@ impl Clone for Env {
         Env {
             fns: self.fns.clone(),
             props: self.props.clone(),
+            opaque_preds: self.opaque_preds.clone(),
+            opaque_fns: self.opaque_fns.clone(),
             zero_is_nat: self.zero_is_nat,
             layer: self.layer,
             conds: self.conds.clone(),
@@ -362,6 +370,14 @@ impl Env {
     pub fn nat() -> Env {
         let mut env = Env::default();
         env.zero_is_nat = true;
+        // The uninterpreted symbols a surface theory is written with: a predicate
+        // for the carrier and one for the completeness schema, and the two
+        // operations a field needs and this term language has no node for. They are
+        // atoms: no rule produces one, and nothing reduces them.
+        env.opaque_preds.insert("R".to_string());
+        env.opaque_preds.insert("P".to_string());
+        env.opaque_fns.insert("neg".to_string(), 1);
+        env.opaque_fns.insert("inv".to_string(), 1);
         env.fns.insert(
             "add".to_string(),
             FnDef {
@@ -1048,7 +1064,11 @@ impl Env {
             Term::Name(n) => match self.arity(n) {
                 Some(0) => Ok(()),
                 Some(_) => Err(Error::Shape("a name applied at no arguments")),
-                None => Err(Error::Unknown(n.clone())),
+                None => match self.opaque_fns.get(n) {
+                    Some(0) => Ok(()),
+                    Some(_) => Err(Error::Shape("a name applied at no arguments")),
+                    None => Err(Error::Unknown(n.clone())),
+                },
             },
             Term::Succ(a) => self.check_term(a),
             Term::Neg(a) => self.check_term(a),
@@ -1065,7 +1085,10 @@ impl Env {
                     // number, and a mismatch is one refusal.
                     let expected = match self.arity(n) {
                         Some(k) => k,
-                        None => return Err(Error::Unknown(n.to_string())),
+                        None => match self.opaque_fns.get(n) {
+                            Some(k) => *k,
+                            None => return Err(Error::Unknown(n.to_string())),
+                        },
                     };
                     if expected != args.len() {
                         return Err(Error::Shape("applied at the wrong arity"));
@@ -1543,6 +1566,9 @@ impl Env {
             Prop::Or(a, b) => Prop::Or(Box::new(self.expand(a)?), Box::new(self.expand(b)?)),
             Prop::False => Prop::False,
             Prop::Call(name, args) => {
+                if !self.props.contains_key(name) && self.opaque_preds.contains(name) {
+                    return Ok(Prop::Call(name.clone(), args.clone()));
+                }
                 let def = match self.props.get(name) {
                     Some(d) => d.clone(),
                     None => return Err(Error::Unknown(name.clone())),
@@ -1785,9 +1811,13 @@ fn conclude(
         .map(|h| env.expand(&h))
         .collect::<Result<Vec<_>, _>>()?;
     let concl = env.expand(&concl)?;
-    for p in hyps.iter().chain(std::iter::once(&concl)) {
-        check_prop_names(env, p)?;
+    for p in hyps.iter() {
+        check_prop_names_allowing_opaque(env, p, true, &[])?;
     }
+    // An uninterpreted predicate may be the conclusion only when it is already one
+    // of the hypotheses: `assume` carries it and does not invent it, and no rule can
+    // hand back a proposition it was not given.
+    check_prop_names_allowing_opaque(env, &concl, false, &hyps)?;
     let mut rules = BTreeMap::new();
     for t in premises {
         for (k, v) in &t.rules {
@@ -1851,18 +1881,45 @@ fn with_reductions(mut t: Thm, n: usize) -> Thm {
 /// A theorem may not carry an unexpanded proposition name, and every term in it
 /// is built from names the environment declares.
 fn check_prop_names(env: &Env, p: &Prop) -> Result<(), Error> {
+    check_prop_names_allowing_opaque(env, p, false, &[])
+}
+
+/// The same walk, with the one question this file has to ask twice: an uninterpreted
+/// predicate may sit in a hypothesis and may never be the conclusion of a rule. A
+/// theorem with one in its conclusion would be a rule producing it, which is the
+/// thing the opaque table exists not to be.
+fn check_prop_names_allowing_opaque(
+    env: &Env,
+    p: &Prop,
+    in_hypothesis: bool,
+    hyps: &[Prop],
+) -> Result<(), Error> {
     match p {
         Prop::Eq(a, b) => {
             env.check_term(a)?;
             env.check_term(b)
         }
-        Prop::All(_, b) | Prop::Exists(_, b) | Prop::AllTy(_, _, b) => check_prop_names(env, b),
+        Prop::All(_, b) | Prop::Exists(_, b) | Prop::AllTy(_, _, b) => {
+            check_prop_names_allowing_opaque(env, b, in_hypothesis, hyps)
+        }
         Prop::Imp(a, b) | Prop::And(a, b) | Prop::Or(a, b) => {
-            check_prop_names(env, a)?;
-            check_prop_names(env, b)
+            check_prop_names_allowing_opaque(env, a, in_hypothesis, hyps)?;
+            check_prop_names_allowing_opaque(env, b, in_hypothesis, hyps)
         }
         Prop::False => Ok(()),
-        Prop::Call(n, _) => Err(Error::Unknown(format!("unexpanded proposition `{n}`"))),
+        Prop::Call(n, args) => {
+            // An uninterpreted predicate is an atom, not an unexpanded definition:
+            // it may sit anywhere a proposition sits. What stops a rule producing
+            // one is that no rule concludes a `Call` - `assume` is the only way in,
+            // and its hypothesis and conclusion are the same proposition.
+            if env.opaque_preds.contains(n) {
+                for a in args {
+                    env.check_term(a)?;
+                }
+                return Ok(());
+            }
+            Err(Error::Unknown(format!("unexpanded proposition `{n}`")))
+        }
     }
 }
 
@@ -2264,7 +2321,11 @@ fn rewrite(t: &Term, from: &Term, to: &Term) -> Term {
 /// `p |- p`.
 pub fn assume(env: &Env, p: &Prop) -> Result<Thm, Error> {
     let p = env.expand(p)?;
-    check_prop_names(env, &p)?;
+    // The one rule that may hold an uninterpreted predicate: its hypothesis and its
+    // conclusion are the same proposition, so nothing is invented here. Every other
+    // rule reaches an opaque conclusion only through `conclude`, which refuses one
+    // that is not already a hypothesis.
+    check_prop_names_allowing_opaque(env, &p, true, &[])?;
     let mut rules = BTreeMap::new();
     rules.insert("assume", 1usize);
     Ok(Thm { hyps: vec![p.clone()], concl: p, steps: 1, reductions: 0, aux: 0, rules, id: next_thm_id() })
@@ -9988,6 +10049,47 @@ steps:\n\
         let proved = run_script(&env, text).expect("both branches close");
         assert_eq!(proved.steps(), 26);
         assert!(proved.hyps().is_empty());
+    }
+}
+
+#[cfg(test)]
+mod opaque_atom_tests {
+    use super::*;
+
+    /// An uninterpreted predicate is an atom: it may be a hypothesis, it may be a
+    /// goal, and no rule closes it from nothing. The first half is what makes a
+    /// surface theory writable; the second is what stops the atom being a rule.
+    #[test]
+    fn an_opaque_predicate_closes_only_when_it_is_a_hypothesis() {
+        let env = Env::nat();
+        let proved = run_script(
+            &env,
+            "script 1\ngoal: forall x. R(x) -> R(x)\nsteps:\n  intros\n  assumption\n",
+        )
+        .expect("an opaque predicate may be a hypothesis and a goal");
+        assert!(proved.hyps().is_empty());
+        assert_eq!(proved.steps(), 3);
+
+        let err = run_script(&env, "script 1\ngoal: R(0)\nsteps:\n  identity\n")
+            .expect_err("nothing produces an opaque predicate");
+        assert!(err.contains("the goal is not an equation"), "{err}");
+    }
+
+    /// An uninterpreted function is an atom to the term walk: it has the arity the
+    /// table states and it reduces to nothing.
+    #[test]
+    fn an_opaque_function_is_a_term_and_does_not_reduce() {
+        let env = Env::nat();
+        let proved = run_script(
+            &env,
+            "script 1\ngoal: forall x. neg(x) = neg(x)\nsteps:\n  intros\n  identity\n",
+        )
+        .expect("`neg` is a term");
+        assert_eq!(proved.steps(), 2);
+        let one = Term::App(Box::new(Term::Name("neg".into())), vec![Term::Lit(0)]);
+        assert!(env.check_term(&one).is_ok());
+        let none = Term::App(Box::new(Term::Name("neg".into())), vec![]);
+        assert!(env.check_term(&none).is_err());
     }
 }
 

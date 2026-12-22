@@ -662,10 +662,27 @@ fn self_calls(e: &Term, name: &str, out: &mut Vec<(String, Vec<Term>)>) {
 /// before it stores. A theorem built under one `Env` is a theorem about the
 /// symbols that `Env` declares, which is why `kernel::induction_on` and the
 /// reducer `Env::normalize` take it: they are what read it.
-#[derive(Clone, Default, Debug)]
+#[derive(Clone, Debug)]
 pub struct Env {
     sigs: Vec<Signature>,
     fns: Vec<Fn>,
+    /// Names the surface may use without a body. A predicate here is a proposition
+    /// with arguments and no definition; a function here is a term the reducer has
+    /// no clause for. Both are atoms, and nothing in this file produces one.
+    pub opaque_preds: std::collections::BTreeSet<String>,
+    pub opaque_fns: std::collections::BTreeMap<String, usize>,
+}
+
+impl Default for Env {
+    fn default() -> Env {
+        let mut opaque_preds = std::collections::BTreeSet::new();
+        opaque_preds.insert("R".to_string());
+        opaque_preds.insert("P".to_string());
+        let mut opaque_fns = std::collections::BTreeMap::new();
+        opaque_fns.insert("neg".to_string(), 1);
+        opaque_fns.insert("inv".to_string(), 1);
+        Env { sigs: Vec::new(), fns: Vec::new(), opaque_preds, opaque_fns }
+    }
 }
 
 impl Env {
@@ -1467,7 +1484,7 @@ mod tests {
     /// is about `normalize` and not about the checks `define` runs.
     #[test]
     fn normalize_unfolds_a_definition() {
-        let env = Env { sigs: vec![list()], fns: vec![append_fn()] };
+        let env = Env { sigs: vec![list()], fns: vec![append_fn()], ..Env::default() };
         assert_eq!(
             env.normalize(&append(nil(), nil())).expect("`append` of two empty lists normalises"),
             nil(),
