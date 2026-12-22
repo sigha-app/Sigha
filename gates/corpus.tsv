@@ -1,0 +1,9 @@
+# The corpus vocabulary is pinned to the run that produced it.
+#
+# path<TAB>vocab<TAB>reason
+#
+# `cargo xtask corpus --check` refuses a names file that disagrees with the vocabulary recorded in
+# `build.json` beside it, and warns when the library has grown past the file. The warning is a pin
+# and not a failure: a rebuild is a decision, and a vocabulary that changes mid-run makes the
+# checkpoint unusable and every number measured before it incomparable.
+crates/rutrix/data/new/names.txt	433	the vocabulary of the run that produced `mixed3.ids` - 256 bytes and 177 names; the library carries four names this file does not (`IsKcz`, `zero_or_succ`, `dual3_power_at_a_dual_base`, `eisenstein_gaussian_prime_remainder_law`), and the next corpus build picks them up

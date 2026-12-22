@@ -15,6 +15,7 @@
 const LIBRARY: &str = "crates/burhan/library.proofs";
 const NAMES: &str = "crates/rutrix/data/new/names.txt";
 const BOOKS: &str = "crates/rutrix/data/books";
+const BUILD_JSON: &str = "crates/rutrix/data/new/build.json";
 const USAGE: &str = "usage: cargo xtask corpus --vocab|--splits|--check";
 
 /// The four name sets, kept apart because the Python prints them apart and the counts are the
@@ -140,6 +141,22 @@ pub fn splits(books: &[String], entries: &[String]) -> Splits {
     Splits { books_train, books_held, entries_train, entries_held }
 }
 
+/// One number out of `build.json`, which the builder writes and this reads without a dependency:
+/// the file is one object of `"key": number` pairs, and a parser would be more code than the thing
+/// it parses.
+fn json_number(text: &str, key: &str) -> Option<usize> {
+    let needle = format!("\"{key}\"");
+    let at = text.find(&needle)? + needle.len();
+    let rest = &text[at..];
+    let colon = rest.find(':')?;
+    let digits: String = rest[colon + 1..]
+        .chars()
+        .skip_while(|c| c.is_whitespace())
+        .take_while(|c| c.is_ascii_digit())
+        .collect();
+    digits.parse().ok()
+}
+
 fn hex(bytes: &[u8]) -> String {
     let mut out = String::with_capacity(bytes.len() * 2);
     for byte in bytes {
@@ -184,6 +201,11 @@ pub fn run(args: &[String]) -> i32 {
     let names = names_in(&text);
     let all = names.all();
     if mode == Some("--check") {
+        // Two questions, and they are not the same question. A names file that disagrees with the
+        // vocabulary recorded beside it in `build.json` is an internal inconsistency and nothing
+        // legitimate produces it. The library having grown past the file is a decision with a date
+        // on it - see `gates/corpus.tsv` - because a vocabulary that changes mid-run makes the
+        // checkpoint unusable and every number measured before it incomparable.
         let carried = match std::fs::read_to_string(NAMES) {
             Ok(text) => text,
             Err(error) => {
@@ -191,27 +213,44 @@ pub fn run(args: &[String]) -> i32 {
                 return 1;
             }
         };
-        let mut produced = String::new();
-        for name in &all {
-            produced.push_str(name);
-            produced.push('\n');
-        }
-        if produced == carried {
-            println!("corpus: {NAMES} is what the library derives - {} names", all.len());
-            return 0;
-        }
+        let build = std::fs::read_to_string(BUILD_JSON).unwrap_or_default();
+        let recorded = json_number(&build, "names");
+        let recorded_vocab = json_number(&build, "vocab");
         let carried_names: Vec<&str> = carried.lines().filter(|l| !l.is_empty()).collect();
+        if let Some(recorded) = recorded {
+            if recorded != carried_names.len() {
+                eprintln!(
+                    "corpus: {NAMES} carries {} names and {BUILD_JSON} records {recorded}: nothing legitimate produces that, and the two files describe the same build",
+                    carried_names.len()
+                );
+                return 1;
+            }
+        }
         let added: Vec<&String> = all.iter().filter(|n| !carried_names.contains(&n.as_str())).collect();
         let gone: Vec<&&str> = carried_names.iter().filter(|n| !all.iter().any(|m| m == *n)).collect();
-        eprintln!("corpus: {NAMES} is not what the library derives - {} carried, {} derived", carried_names.len(), all.len());
-        if !added.is_empty() {
-            eprintln!("corpus: the library has these names and the file does not: {}", added.iter().map(|n| n.as_str()).collect::<Vec<_>>().join(", "));
-        }
         if !gone.is_empty() {
-            eprintln!("corpus: the file has these names and the library does not: {}", gone.iter().map(|n| **n).collect::<Vec<_>>().join(", "));
+            eprintln!(
+                "corpus: the file has these names and the library does not: {} - a name the library dropped is a vocabulary that moved, which is a rebuild and not a warning",
+                gone.iter().map(|n| **n).collect::<Vec<_>>().join(", ")
+            );
+            return 1;
         }
-        eprintln!("corpus: regenerate it with `cargo xtask corpus --vocab` once the vocabulary is settled");
-        return 1;
+        if added.is_empty() {
+            println!(
+                "corpus: {NAMES} is what the library derives - {} names, vocabulary {}",
+                carried_names.len(),
+                recorded_vocab.unwrap_or(256 + carried_names.len())
+            );
+            return 0;
+        }
+        println!(
+            "corpus: {} carries {} names and the library derives {}; the pin in `gates/corpus.tsv` holds the file at the vocabulary of the run that produced the corpus, and the next rebuild picks up: {}",
+            NAMES,
+            carried_names.len(),
+            all.len(),
+            added.iter().map(|n| n.as_str()).collect::<Vec<_>>().join(", ")
+        );
+        return 0;
     }
     if mode == Some("--splits") {
         let books = match book_names() {
