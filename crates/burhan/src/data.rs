@@ -678,9 +678,13 @@ impl Default for Env {
         let mut opaque_preds = std::collections::BTreeSet::new();
         opaque_preds.insert("R".to_string());
         opaque_preds.insert("P".to_string());
+        opaque_preds.insert("LtR".to_string());
+        opaque_preds.insert("LeR".to_string());
         let mut opaque_fns = std::collections::BTreeMap::new();
         opaque_fns.insert("neg".to_string(), 1);
         opaque_fns.insert("inv".to_string(), 1);
+        opaque_fns.insert("addR".to_string(), 2);
+        opaque_fns.insert("mulR".to_string(), 2);
         Env { sigs: Vec::new(), fns: Vec::new(), opaque_preds, opaque_fns }
     }
 }
