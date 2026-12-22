@@ -594,6 +594,7 @@ must answer with `burhan-index --fixture`.
 | `max2_upper` | 3 variable(s); a conjunction holds: (Le(a, m) /\ Le(b, m)) | `Max2` is the maximum of two naturals as a predicate on the third: `m` is one of them and both are below it |
 | `max2_attained` | 3 variable(s); an equation holds: (m = a \/ m = b) | the maximum is ATTAINED at one of the two numbers: `Max2(a, b, m)` gives `m = a` or `m = b` |
 | `max2_exists` | 2 variable(s); a definition is satisfied: Max2(a, b, m) | every two naturals have a maximum |
+| `least_of_three_norms_at_one` | 4 variable(s); a conjunction holds: ((Le((a1*a1 + a2*a2), (b1*b1 + b2*b2))) /\ (Le((a1*a1 + a2*a2), ((a1+b1)*(a1+b1) + (a2+b2)*(a2+b2))))) \/ (((Le((b1*b1 + b2*b2), (a1*a1 + a2*a2))) /\  | THE SELECTION AT BOUND ONE: of the three nonzero vectors of the box `[0,1]^2` - `a`, `b` and `a + b` - one has a norm no larger than the other two |
 | `le_trans_gap` | 5 variable(s); an equation holds: (a + (kk + j) = c) | transitivity with the two gaps written and the sum constructed: `a + kk = b` and `b + j = c` give `a + (kk + j) = c` |
 | `add_monotone_gap` | 4 variable(s); an equation holds: ((a + c) + k = b + c) | monotonicity of addition with the gap carried unchanged: `a + k = b` gives `(a + c) + k = b + c` |
 | `gaussian_prime_three_mod_four_is_not_two_squares` | 4 variable(s); unclassified: False | THE THIRD CONJUNCT OF `eisenstein_gaussian_prime_remainder_law`, STANDALONE: a prime that is `4k+3` is not a sum of two squares |

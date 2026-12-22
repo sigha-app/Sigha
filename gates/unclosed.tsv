@@ -5,6 +5,7 @@
 # a row to write by hand.
 case_split	not-an-equation	eq
 even_or_odd	not-an-equation	or
+least_of_three_norms_at_one	not-an-equation	or
 power_unique_at_an_exponent	not-an-identity	eq
 refute_eight_is_nine	not-an-equation	eq
 refute_pow_zero_is_two	not-an-equation	eq

@@ -141,6 +141,7 @@ const AREAS: &[(&str, &[&str])] = &[
             "square_bound_pair",
             "square_pair_bound",
             "linear_bound",
+            "least_of_three_norms_at_one",
             "proportionality_symmetry",
         ],
     ),

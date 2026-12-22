@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 618 entries.
+# 619 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -14087,6 +14087,53 @@ steps:
   and_intro
   exists 0
   identity
+  assumption
+
+=== least_of_three_norms_at_one
+source: THE SELECTION AT BOUND ONE: of the three nonzero vectors of the box `[0,1]^2` - `a`, `b` and `a + b` - one has a norm no larger than the other two. This is the step a least-element argument takes once the box is fixed, and it is proved the way the box forces: two comparisons, each split by `le_total` (86 steps, 6 aux, cited here once per comparison), four leaves, and three of the four leaves are two hypotheses each. THE FOURTH LEAF IS THE ONLY WORK: when `c <= a <= b` the least is `c` and `c <= b` has to be produced, which is `le_trans` (47, cited once) and not an assumption. `imp_elim` refuses that shape - "a hypothesis is an arrow whose consequent is another arrow, so this step will not chain it" - and `elim` spends the pair in one step, which is the same lesson the four `have`-chains in `covering_square` and `corner_bound` carry. WHAT THIS DOES NOT SAY: it does not say the box has a least element, because the box contains the origin and `Le(0, x)` holds for every `x` by the witness `x` - "the least vector in the box" without a non-degeneracy conjunct is TRUE IN 25 STEPS with the witness `(0,0)`, and a statement proved that way says nothing. It also does not say anything for a bound other than one, and nothing about a lattice. THE GENERAL STATEMENT IS OPEN. WHY `identity` DOES NOT CLOSE IT, for the next reader: the coefficients are symbolic, so each comparison is `exists k. x + k = y`, an existential whose witness is the difference of two quadratics, and `identity` decides equations between numerals.
+state: closed steps=106 aux_vars=4
+script 1
+goal: forall a1. forall a2. forall b1. forall b2. ((Le((a1*a1 + a2*a2), (b1*b1 + b2*b2))) /\ (Le((a1*a1 + a2*a2), ((a1+b1)*(a1+b1) + (a2+b2)*(a2+b2))))) \/ (((Le((b1*b1 + b2*b2), (a1*a1 + a2*a2))) /\ (Le((b1*b1 + b2*b2), ((a1+b1)*(a1+b1) + (a2+b2)*(a2+b2))))) \/ ((Le(((a1+b1)*(a1+b1) + (a2+b2)*(a2+b2)), (a1*a1 + a2*a2))) /\ (Le(((a1+b1)*(a1+b1) + (a2+b2)*(a2+b2)), (b1*b1 + b2*b2)))))
+steps:
+  intros
+  cite le_total
+  all_elim (a1*a1 + a2*a2)
+  all_elim (b1*b1 + b2*b2)
+  or_elim
+  cite le_total
+  all_elim (a1*a1 + a2*a2)
+  all_elim ((a1+b1)*(a1+b1) + (a2+b2)*(a2+b2))
+  or_elim
+  left
+  and_intro
+  assumption
+  assumption
+  right
+  right
+  and_intro
+  assumption
+  cite le_trans
+  all_elim ((a1+b1)*(a1+b1) + (a2+b2)*(a2+b2))
+  all_elim (a1*a1 + a2*a2)
+  all_elim (b1*b1 + b2*b2)
+  elim
+  cite le_total
+  all_elim (b1*b1 + b2*b2)
+  all_elim ((a1+b1)*(a1+b1) + (a2+b2)*(a2+b2))
+  or_elim
+  right
+  left
+  and_intro
+  assumption
+  assumption
+  right
+  right
+  and_intro
+  cite le_trans
+  all_elim ((a1+b1)*(a1+b1) + (a2+b2)*(a2+b2))
+  all_elim (b1*b1 + b2*b2)
+  all_elim (a1*a1 + a2*a2)
+  elim
   assumption
 
 === le_trans_gap
