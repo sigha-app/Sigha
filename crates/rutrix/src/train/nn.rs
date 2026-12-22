@@ -2,6 +2,14 @@
 //! (Net2WiderNet-style neuron splitting).
 
 use crate::gemm;
+
+/// One row of attention statistics, collected only when `ATTN_CAPTURE` is set:
+/// `(max score - median score in nats, largest weight / the row's total weight)`.
+pub fn attn_rows() -> &'static std::sync::Mutex<Vec<(f64, f64)>> {
+    static ROWS: std::sync::OnceLock<std::sync::Mutex<Vec<(f64, f64)>>> =
+        std::sync::OnceLock::new();
+    ROWS.get_or_init(|| std::sync::Mutex::new(Vec::new()))
+}
 use crate::train::graph::{Tape, V};
 use crate::train::rng::Rng;
 
@@ -268,6 +276,29 @@ impl Attention {
             let scores = t.matmul_tb(qh, kh);
             let scores = t.scale(scores, scale);
             let weights = if self.normalize { t.causal_softmax(scores) } else { scores };
+            if std::env::var("ATTN_CAPTURE").is_ok() {
+                let sv = t.value(scores).to_vec();
+                let wv = t.value(weights).to_vec();
+                let r = t.shape(scores).0;
+                let mut acc = attn_rows().lock().unwrap();
+                for i in 0..r {
+                    let mut row: Vec<f32> = sv[i * r..i * r + i + 1].to_vec();
+                    row.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+                    let med = row[row.len() / 2] as f64;
+                    let max = *row.last().unwrap() as f64;
+                    // Scores are signed, so a ratio of them is not a sharpness; the gap in
+                    // nats is, and `exp(gap)` is the factor the softmax actually applies.
+                    let ratio = max - med;
+                    let wrow = &wv[i * r..i * r + i + 1];
+                    let total: f64 = wrow.iter().map(|v| *v as f64).sum();
+                    let top = if total.abs() > 1e-12 {
+                        wrow.iter().cloned().fold(f32::MIN, f32::max) as f64 / total
+                    } else {
+                        f64::NAN
+                    };
+                    acc.push((ratio, top));
+                }
+            }
             heads.push(t.matmul(weights, vh));
         }
         let joined = t.concat_cols(&heads);
@@ -315,6 +346,29 @@ impl Attention {
             let scores = t.matmul_tb(qh, kh);
             let scores = t.scale(scores, scale);
             let weights = if self.normalize { t.causal_softmax(scores) } else { scores };
+            if std::env::var("ATTN_CAPTURE").is_ok() {
+                let sv = t.value(scores).to_vec();
+                let wv = t.value(weights).to_vec();
+                let r = t.shape(scores).0;
+                let mut acc = attn_rows().lock().unwrap();
+                for i in 0..r {
+                    let mut row: Vec<f32> = sv[i * r..i * r + i + 1].to_vec();
+                    row.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+                    let med = row[row.len() / 2] as f64;
+                    let max = *row.last().unwrap() as f64;
+                    // Scores are signed, so a ratio of them is not a sharpness; the gap in
+                    // nats is, and `exp(gap)` is the factor the softmax actually applies.
+                    let ratio = max - med;
+                    let wrow = &wv[i * r..i * r + i + 1];
+                    let total: f64 = wrow.iter().map(|v| *v as f64).sum();
+                    let top = if total.abs() > 1e-12 {
+                        wrow.iter().cloned().fold(f32::MIN, f32::max) as f64 / total
+                    } else {
+                        f64::NAN
+                    };
+                    acc.push((ratio, top));
+                }
+            }
             heads.push(t.matmul(weights, vh));
         }
         let joined = t.concat_cols(&heads);
