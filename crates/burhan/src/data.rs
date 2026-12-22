@@ -26,13 +26,15 @@
 //! of why termination is not a search here: it is a shape a body either has or
 //! does not have.
 //!
-//! **The recursor.** A declaration generates its elimination principle, which is
-//! `kernel::induction_on` at the signature: one premise per constructor, each
-//! proving the case at the constructor's own arguments with the hypotheses its
-//! recursive arguments give it. Computation is the [`Fn`] table's iota, not a
-//! separate recursor term: `Term` has no binders, so a case is a body with names
-//! rather than a lambda, and the generated recursor is the pair (premises in
-//! `induction_on`, cases in `normalize`) instead of one higher-order constant.
+//! **The recursor.** There is none here, and this sentence used to say there was: a
+//! declaration does not generate an elimination principle. `kernel::induction_on` is
+//! induction on the **naturals** at one variable - a base at zero and a step from
+//! `n` to `S n` - and it is not a recursor for a declared type, whose cases are one
+//! per constructor with a hypothesis per recursive argument. What a declaration gives
+//! is its constructors and the [`Fn`] table's iota: a case is a body with names
+//! rather than a lambda, because `Term` carries no binder for a case to be. A reader
+//! who believed the old sentence would think the eliminator existed, and the design
+//! for the datatype extension was written by someone who did.
 
 use crate::kernel::{self, Error, Term};
 #[cfg(test)]
@@ -129,6 +131,32 @@ pub struct Signature {
     pub ctors: Vec<Ctor>,
 }
 
+/// Whether the kernel already owns this name, and what it is there.
+///
+/// The arithmetic functions of [`kernel::Env::nat`] and the definitions in
+/// [`crate::defs::table`] are names a statement can write and the kernel reads as
+/// something. A constructor may not take one: `inductive Foo | add : Foo` would make
+/// `add` a constructor in a goal that `identity` still treats as addition, and the two
+/// readings would meet in a proof nobody could replay.
+fn reserved(ctor: &Ctor) -> Option<&'static str> {
+    let name = ctor.name.as_str();
+    let nat = kernel::Env::nat();
+    if nat.fns.contains_key(name) {
+        return Some("an arithmetic function");
+    }
+    if nat.props.contains_key(name) {
+        return Some("a proposition of the kernel");
+    }
+    let table = crate::defs::table();
+    if table.names().iter().any(|n| *n == name) {
+        return Some("a definition in the table");
+    }
+    if table.propositions().iter().any(|p| p.name == name) {
+        return Some("a proposition in the table");
+    }
+    None
+}
+
 impl Signature {
     /// The constructor with this name, if the signature has one.
     pub fn ctor(&self, name: &str) -> Option<&Ctor> {
@@ -180,6 +208,20 @@ impl Signature {
             }
             if self.ctors[..i].iter().any(|c| c.name == ctor.name) {
                 return Err(format!("`{}` is declared twice", ctor.name));
+            }
+            // A constructor is a term the kernel will see, and two of the kernel's own
+            // names are not free: `identity` is polynomial in the arithmetic ones, so a
+            // constructor called `add` would be a symbol that means addition in one
+            // place and a constructor in another. The definition table is the same
+            // hazard one level up: `Le` and `Dvd` are propositions a statement can
+            // write, and a constructor with that name would be the same word for two
+            // things. Refused here, at the declaration, because it is a malformed
+            // declaration and not a mistake a use site can report.
+            if let Some(owner) = reserved(ctor) {
+                return Err(format!(
+                    "`{}` is a constructor name the kernel already uses for {owner}",
+                    ctor.name
+                ));
             }
             for ty in &ctor.args {
                 self.check_arg(ty, earlier)?;
@@ -1102,6 +1144,51 @@ pub const LABEL: &str = "derived by computation";
 mod tests {
     use super::*;
     use crate::defs::Defs;
+
+    /// A constructor may not take a name the kernel already reads as something.
+    ///
+    /// `inductive Foo | add : Foo` passes every other check in `check`: the name is a
+    /// name, it is declared once, and it takes no argument that could be negative. It
+    /// is still wrong, because `add` is the kernel's addition and `identity` is
+    /// polynomial in it - so the same word would be a constructor in a goal and an
+    /// arithmetic function in a proof, and the proof would be one nobody could replay.
+    #[test]
+    fn a_constructor_named_after_a_kernel_function_is_refused() {
+        let sig = Signature {
+            name: "Foo".into(),
+            params: vec![],
+            ctors: vec![Ctor { name: "add".into(), args: vec![] }],
+        };
+        let refused = sig.check(&[]).expect_err("`add` is the kernel's");
+        assert!(refused.contains("kernel already uses"), "{refused}");
+    }
+
+    /// The same for a name the definition table owns.
+    #[test]
+    fn a_constructor_named_after_a_definition_is_refused() {
+        let sig = Signature {
+            name: "Foo".into(),
+            params: vec![],
+            ctors: vec![Ctor { name: "Le".into(), args: vec![] }],
+        };
+        let refused = sig.check(&[]).expect_err("`Le` is a proposition in the table");
+        assert!(refused.contains("in the table"), "{refused}");
+    }
+
+    /// And a name the kernel does not own still passes, so the check is not a blanket
+    /// refusal of every constructor.
+    #[test]
+    fn a_constructor_the_kernel_does_not_own_passes() {
+        let sig = Signature {
+            name: "Foo".into(),
+            params: vec![],
+            ctors: vec![
+                Ctor { name: "nil".into(), args: vec![] },
+                Ctor { name: "cons".into(), args: vec![Ty::SelfType] },
+            ],
+        };
+        sig.check(&[]).expect("`nil` and `cons` are nobody else's");
+    }
 
     fn sym(name: &str, args: Vec<Term>) -> Term {
         Term::sym(name.to_string(), args)
