@@ -65,7 +65,10 @@ Library entries that state it:
   `8c279c9e`. They state the law as `IsKcz(k, a, c, z)` with the domain as a conjunct, which
   is what lets the `b = -1` case be written at all.
 - the two power entries named in section 2: `dual3_power`, 242 steps and 6 aux vars;
-  `dual3_power_at_a_dual_base`, 63 steps and 8 aux vars.
+  `dual3_power_at_a_dual_base`, **60 steps** and 8 aux vars. This one was 63 steps at
+  `8c279c9e`, the commit it used to cite: the number was right about that commit and
+  wrong about the tree, because a later cleanup took three steps out and nothing
+  re-read this page. The sha is where a number was measured, not what it is.
 
 ## 2. The dichotomy: the power law survives exactly only where depth has no content
 
