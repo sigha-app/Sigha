@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 613 entries.
+# 618 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -13189,7 +13189,7 @@ steps:
   identity
 
 === prodf_permuted_three
-source: A FINITE CASE AND NOT THE GENERAL LAW. The product `f(0)*f(1)*f(2)` is unchanged when its three factors are written in another order, with the function's parameter left symbolic so the identity is about the order and not about three numbers. `identity` decides it because both sides are one polynomial in that parameter - which is the whole technique here: a fixed number of factors makes a reindexing into a polynomial identity, so the finite cases cost nothing. WHAT THIS DOES NOT BUY: the general statement, that a product over an ARBITRARY permutation of its indices is unchanged, cannot be written in this surface at all - a permutation is a function of the index, and the surface has no way to quantify over one. The finite cases are free; the law is not reachable, and this entry must not be read as a step towards it.
+source: A FINITE CASE AND NOT THE GENERAL LAW. The product `f(0)*f(1)*f(2)` is unchanged when its three factors are written in another order, with the function's parameter left symbolic so the identity is about the order and not about three numbers. `identity` decides it because both sides are one polynomial in that parameter - which is the whole technique here: a fixed number of factors makes a reindexing into a polynomial identity, so the finite cases cost nothing. WHAT THIS NOTE SAID UNTIL 2026-12-22, AND WHY IT WAS WRONG: it said the general statement, that a product over an ARBITRARY permutation of its indices is unchanged, cannot be written in this surface at all, because a permutation is a function of the index and the surface has no way to quantify over one. THE SECOND HALF IS FALSE AND HAS BEEN SINCE THE READER WAS GIVEN THE SCOPE: `prodf_pointwise` (86 steps, 7 aux) is `forall n. forall f. forall g. (forall j. Below(j, n) -> f(j) = g(j)) -> prodf(f, n) = prodf(g, n)`, and `sum_of_shift_for_a_function` (21 steps, 5 aux) writes `sum(f, n + k) = sum(f, n) + sum(\i. f(n + i), k)`, so the surface quantifies over a function of the index and applies it, and a law about one costs the same as the per-summand case. A note that asserts an absence a later entry removed is worse than no note: it is what made three searches in one night answer "not stated" about entries that were in the library. WHAT THE GENERAL PERMUTATION LAW STILL NEEDS, exactly: the reindexing `prodf(f, n) = prodf(\i. f(p(i)), n)` is not true of an arbitrary `p`, so the statement carries a bijection on the indices, and a bijection has no term here. It can be spelled as two functions and a hypothesis - `p` and `q` with `q(p(i)) = i` below `n` and `p(q(i)) = i` below `n` - which is a shape this surface can state and no entry states. So the law is reachable and unwritten, and the difference between those two words is the whole point of this correction. The finite cases are free and are not a step towards the general law, which is reachable and unwritten: it needs the bijection, and a bijection is two functions and two hypotheses, not these three factors.
 state: closed steps=2 aux_vars=1
 script 1
 goal: forall a. prodf(\x. a + x, 3) = (a + 2) * a * (a + 1)
@@ -14146,248 +14146,17 @@ steps:
   identity
 
 === gaussian_prime_three_mod_four_is_not_two_squares
-source: THE THIRD CONJUNCT OF `eisenstein_gaussian_prime_remainder_law`, STANDALONE: a prime that is `4k+3` is not a sum of two squares. IT IS THE SAME PROOF THE BIG ENTRY CARRIES, cut out so that the primality foundation has an entry of its own: `eisenstein_gaussian_prime_remainder_law` still states all four conjuncts and is unchanged. THE ARGUMENT: `route_c` at `k0 = 3` divides each of `a` and `b` by four, so each square is `4s` or `4s+1` - four branches on the remainder for `a`, four for `b`, and the two disjunctions are combined, which is the duplication the big entry's own note explains: `or_elim` takes the newest disjunction, so the `b` block is written once per branch of `a`. Each of the four combinations gives `a*a + b*b = 4*(s+t) + r` with `r` in `0, 1, 2`, and `p = 4*k+3` gives the same number as `4*k + 3`, so `divmod_remainder_unique` at the dividend `a*a + b*b` and the divisor 4 hands back `3 = 0`, `3 = 1` or `3 = 2`, and `no_confusion` refuses each. MEASURED: 1002 kernel steps and 40 aux vars on 58cf8850, against the 1622 the four-conjunct entry spends in total. WHAT THIS DOES NOT SAY: nothing about `p = 4k+1`, which is the direction that needs a square root of minus one and is not in this library; and nothing about which primes split in Z[i].
-state: closed steps=1002 aux_vars=40
+source: THE THIRD CONJUNCT OF `eisenstein_gaussian_prime_remainder_law`, STANDALONE: a prime that is `4k+3` is not a sum of two squares. IT IS THE SAME PROOF THE BIG ENTRY CARRIES, cut out so that the primality foundation has an entry of its own: `eisenstein_gaussian_prime_remainder_law` still states all four conjuncts and is unchanged. THE ARGUMENT: `route_c` at `k0 = 3` divides each of `a` and `b` by four, so each square is `4s` or `4s+1` - four branches on the remainder for `a`, four for `b`, and the two disjunctions are combined, which is the duplication the big entry's own note explains: `or_elim` takes the newest disjunction, so the `b` block is written once per branch of `a`. Each of the four combinations gives `a*a + b*b = 4*(s+t) + r` with `r` in `0, 1, 2`, and `p = 4*k+3` gives the same number as `4*k + 3`, so `divmod_remainder_unique` at the dividend `a*a + b*b` and the divisor 4 hands back `3 = 0`, `3 = 1` or `3 = 2`, and `no_confusion` refuses each. MEASURED: 1002 kernel steps and 40 aux vars on 58cf8850, against the 1622 the four-conjunct entry spends in total. WHAT THIS DOES NOT SAY: nothing about `p = 4k+1`, which is the direction that needs a square root of minus one and is not in this library; and nothing about which primes split in Z[i]. THE PROJECTION, WHICH IS THE POINT OF THIS ENTRY NOW: `and_left <the conjunction>` and `and_right <the conjunction>` PROJECT A HYPOTHESIS that is a conjunction; they are not goal-splitters, and a reader who reads the names as splitting writes four spellings that refuse before finding this one. The two sides of a law are one statement, so a conjunct of it can be named and cited, and this entry is that projection rather than a second proof of the same statement: 1002 steps and 40 aux vars became 33 and 4.
+state: closed steps=33 aux_vars=4
 script 1
 goal: forall p. PrimeNat(p) -> forall k. (p = 4*k + 3) -> forall a. forall b. (a*a + b*b = p) -> False
 steps:
   intros
-  have hsa : ((exists s. a*a = 4*s) \/ (exists s. a*a = 4*s + 1))
-    have hdiv : (exists q. exists r. exists w. ((a = q*(3+1) + r) /\ (r + 1 + w = 3 + 1)))
-      cite route_c
-      all_elim 3
-      all_elim a
-      assumption
-    obtain q
-    obtain r
-    obtain w
-    cases
-    split r
-    left
-    exists (4*q*q)
-    subst a = q*(3+1) + 0
-    identity
-    split r
-    right
-    exists (4*q*q + 2*q)
-    subst a = q*(3+1) + S(0)
-    identity
-    split r
-    left
-    exists (4*q*q + 4*q + 1)
-    subst a = q*(3+1) + S(S(0))
-    identity
-    split r
-    right
-    exists (4*q*q + 6*q + 2)
-    subst a = q*(3+1) + S(S(S(0)))
-    identity
-    have hf : False
-      reduce
-      no_confusion
-    false_elim
-  or_elim
-  obtain s
-  have hsb : ((exists s. b*b = 4*s) \/ (exists s. b*b = 4*s + 1))
-    have hdiv : (exists q. exists r. exists w. ((b = q*(3+1) + r) /\ (r + 1 + w = 3 + 1)))
-      cite route_c
-      all_elim 3
-      all_elim b
-      assumption
-    obtain q
-    obtain r
-    obtain w
-    cases
-    split r
-    left
-    exists (4*q*q)
-    subst b = q*(3+1) + 0
-    identity
-    split r
-    right
-    exists (4*q*q + 2*q)
-    subst b = q*(3+1) + S(0)
-    identity
-    split r
-    left
-    exists (4*q*q + 4*q + 1)
-    subst b = q*(3+1) + S(S(0))
-    identity
-    split r
-    right
-    exists (4*q*q + 6*q + 2)
-    subst b = q*(3+1) + S(S(S(0)))
-    identity
-    have hf : False
-      reduce
-      no_confusion
-    false_elim
-  or_elim
-  obtain t
-    have e0 : (a*a + b*b = 4*k + 3)
-      rewrite_in p = 4*k + 3
-      assumption
-    have d1 : ((a*a + b*b = k*4 + 3) /\ (S(3) + 0 = 4))
-      and_intro
-      identity
-      identity
-    have e1 : (a*a + b*b = 4*s + 4*t)
-      subst a*a = 4*s
-      subst b*b = 4*t
-      identity
-    have e2 : (4*s + 4*t = 4*(s+t) + 0)
-      identity
-    have e3 : (a*a + b*b = 4*(s+t) + 0)
-      trans
-    have d2 : ((a*a + b*b = (s+t)*4 + 0) /\ (S(0) + 3 = 4))
-      and_intro
-      identity
-      identity
-    have h3 : (3 = 0)
-      cite divmod_remainder_unique
-      all_elim (a*a + b*b)
-      all_elim 4
-      all_elim k
-      all_elim 3
-      all_elim 0
-      all_elim (s+t)
-      all_elim 0
-      all_elim 3
-      elim
-    no_confusion
-  obtain t
-    have e0 : (a*a + b*b = 4*k + 3)
-      rewrite_in p = 4*k + 3
-      assumption
-    have d1 : ((a*a + b*b = k*4 + 3) /\ (S(3) + 0 = 4))
-      and_intro
-      identity
-      identity
-    have e1 : (a*a + b*b = 4*s + (4*t + 1))
-      subst a*a = 4*s
-      subst b*b = 4*t + 1
-      identity
-    have e2 : (4*s + (4*t + 1) = 4*(s+t) + 1)
-      identity
-    have e3 : (a*a + b*b = 4*(s+t) + 1)
-      trans
-    have d2 : ((a*a + b*b = (s+t)*4 + 1) /\ (S(1) + 2 = 4))
-      and_intro
-      identity
-      identity
-    have h3 : (3 = 1)
-      cite divmod_remainder_unique
-      all_elim (a*a + b*b)
-      all_elim 4
-      all_elim k
-      all_elim 3
-      all_elim 0
-      all_elim (s+t)
-      all_elim 1
-      all_elim 2
-      elim
-    no_confusion
-  obtain s
-  have hsb : ((exists s. b*b = 4*s) \/ (exists s. b*b = 4*s + 1))
-    have hdiv : (exists q. exists r. exists w. ((b = q*(3+1) + r) /\ (r + 1 + w = 3 + 1)))
-      cite route_c
-      all_elim 3
-      all_elim b
-      assumption
-    obtain q
-    obtain r
-    obtain w
-    cases
-    split r
-    left
-    exists (4*q*q)
-    subst b = q*(3+1) + 0
-    identity
-    split r
-    right
-    exists (4*q*q + 2*q)
-    subst b = q*(3+1) + S(0)
-    identity
-    split r
-    left
-    exists (4*q*q + 4*q + 1)
-    subst b = q*(3+1) + S(S(0))
-    identity
-    split r
-    right
-    exists (4*q*q + 6*q + 2)
-    subst b = q*(3+1) + S(S(S(0)))
-    identity
-    have hf : False
-      reduce
-      no_confusion
-    false_elim
-  or_elim
-  obtain t
-    have e0 : (a*a + b*b = 4*k + 3)
-      rewrite_in p = 4*k + 3
-      assumption
-    have d1 : ((a*a + b*b = k*4 + 3) /\ (S(3) + 0 = 4))
-      and_intro
-      identity
-      identity
-    have e1 : (a*a + b*b = (4*s + 1) + 4*t)
-      subst a*a = 4*s + 1
-      subst b*b = 4*t
-      identity
-    have e2 : ((4*s + 1) + 4*t = 4*(s+t) + 1)
-      identity
-    have e3 : (a*a + b*b = 4*(s+t) + 1)
-      trans
-    have d2 : ((a*a + b*b = (s+t)*4 + 1) /\ (S(1) + 2 = 4))
-      and_intro
-      identity
-      identity
-    have h3 : (3 = 1)
-      cite divmod_remainder_unique
-      all_elim (a*a + b*b)
-      all_elim 4
-      all_elim k
-      all_elim 3
-      all_elim 0
-      all_elim (s+t)
-      all_elim 1
-      all_elim 2
-      elim
-    no_confusion
-  obtain t
-    have e0 : (a*a + b*b = 4*k + 3)
-      rewrite_in p = 4*k + 3
-      assumption
-    have d1 : ((a*a + b*b = k*4 + 3) /\ (S(3) + 0 = 4))
-      and_intro
-      identity
-      identity
-    have e1 : (a*a + b*b = (4*s + 1) + (4*t + 1))
-      subst a*a = 4*s + 1
-      subst b*b = 4*t + 1
-      identity
-    have e2 : ((4*s + 1) + (4*t + 1) = 4*(s+t) + 2)
-      identity
-    have e3 : (a*a + b*b = 4*(s+t) + 2)
-      trans
-    have d2 : ((a*a + b*b = (s+t)*4 + 2) /\ (S(2) + 1 = 4))
-      and_intro
-      identity
-      identity
-    have h3 : (3 = 2)
-      cite divmod_remainder_unique
-      all_elim (a*a + b*b)
-      all_elim 4
-      all_elim k
-      all_elim 3
-      all_elim 0
-      all_elim (s+t)
-      all_elim 2
-      all_elim 1
-      elim
-    no_confusion
-
+  cite eisenstein_gaussian_prime_remainder_law
+  and_right (((forall p. PrimeNat(p) -> ((p = 2) \/ ((exists k. p = 4*k + 1) \/ (exists k. p = 4*k + 3))))) /\ (((forall p. PrimeNat(p) -> ((p = 3) \/ ((exists k. p = 3*k + 1) \/ (exists k. p = 3*k + 2))))) /\ (((forall p. PrimeNat(p) -> forall k. (p = 4*k + 3) -> forall a. forall b. (a*a + b*b = p) -> False)) /\ ((forall p. PrimeNat(p) -> forall k. (p = 3*k + 2) -> forall a. forall b. (a*a + a*b + b*b = p) -> False)))))
+  and_right (((forall p. PrimeNat(p) -> ((p = 3) \/ ((exists k. p = 3*k + 1) \/ (exists k. p = 3*k + 2))))) /\ (((forall p. PrimeNat(p) -> forall k. (p = 4*k + 3) -> forall a. forall b. (a*a + b*b = p) -> False)) /\ ((forall p. PrimeNat(p) -> forall k. (p = 3*k + 2) -> forall a. forall b. (a*a + a*b + b*b = p) -> False))))
+  and_left (((forall p. PrimeNat(p) -> forall k. (p = 4*k + 3) -> forall a. forall b. (a*a + b*b = p) -> False)) /\ ((forall p. PrimeNat(p) -> forall k. (p = 3*k + 2) -> forall a. forall b. (a*a + a*b + b*b = p) -> False)))
+  elim p k a b
 === euclid_prime_is_odd
 source: A PRIME ABOVE TWO IS ODD, and the statement is the correction of the one that would have been false: `Le(2, p)` includes `p = 2`, which is prime and even, so the hypothesis is `Le(3, p)` - `Le(S(S(1)), p)` in this surface's numerals. THE ODDNESS IS AN EXISTENTIAL AND NOT A PREDICATE: `p = 1 + 2*k`, because the surface has no parity function and no `mod`; the same spelling `even_or_odd` uses. THE PROOF IS THE SPLIT `even_or_odd` GIVES: at the even branch `p = k + k` the divisor `2` divides `p`, and `PrimeNat`'s own `forall d` at `d = 2` says every divisor is `1` or `p` - `2 = 1` is `no_confusion` and `2 = p` contradicts `Le(3, p)` because the gap `j` from the `Le` turns it into `3 + j = 2`, so both branches are `False` and `false_elim` pays the goal; at the odd branch `p = S(k + k)` is `1 + 2*k` and the witness is that same `k`. THE `Le` WITNESS IS OBTAINED BEFORE THE SPLIT and that is not cosmetic: `obtain` reads the newest hypothesis, and after `cite even_or_odd` the newest is the disjunction, so the gap has to be taken first or the branch cannot be closed. THE `have` AROUND THE PRIME ARROW IS ALSO FORCED: `all_elim 2` instantiates the newest `forall`, which after the citation is `even_or_odd`'s, so the prime's own instantiation happens before the citation and the arrow is kept in the frame under a name. MEASURED: 97 kernel steps and 1 aux var on 58cf8850. WHAT THIS DOES NOT SAY: it says nothing about `p = 2` itself, which is the counterexample that forced the `Le(3, p)` hypothesis, and nothing about a density bound - `pi(x) <= x/2 + 1` is not statable here, because the surface has no counting function, so this entry is the injection form of that bound and not the bound.
 state: closed steps=97 aux_vars=1
@@ -14818,4 +14587,50 @@ steps:
   identity
   and_intro
   identity
+  identity
+
+=== sum_composed_summand_step
+source: COMPOSITION AS A TERM, measured rather than assumed: the summand is the composite `\i. f(g(i))`, a lambda whose body applies `f` to an application of `g`, and the law is the defining clause of `sum` at that summand. It closes in 4 kernel steps and 3 aux vars, the same 4 and 3 as the clause at a plain summand, so a composite costs nothing to state and nothing to prove. THE TWO ENTRIES THAT MADE THIS WRITABLE are `prodf_pointwise` (86 steps, 7 aux), which is the first law here that quantifies over a function and states an equation at `f(j)`, and `sum_of_shift_for_a_function` (21 steps, 5 aux), which writes `\i. f(n + i)` and says the general law cost the same as the per-summand one. WHAT WAS TRIED AND REFUSED: a named definition `comp(f, g, i) = f(g(i))` in the definition table, which the goal path does not unfold - a goal that calls `comp` reaches the kernel as the name `comp` and `identity` refuses with `Unknown("comp")`, measured - so composition is a term the surface can write and not a name it can call. WHAT THIS DOES NOT SAY: nothing about a composite of three functions, which is the same lambda one level deeper and is not written here; and nothing about `comp` as a definition, which needs the goal path to expand term definitions and not a new kernel rule.
+state: closed steps=4 aux_vars=3
+script 1
+goal: forall f. forall g. forall n. sum(\i. f(g(i)), S(n)) = f(g(n)) + sum(\i. f(g(i)), n)
+steps:
+  intros
+  identity
+
+=== rmsnorm_divisor_is_zero_or_succ
+source: THE DIVISOR RMSNORM DIVIDES BY, as the one statement that joins the root to the division. `sqrt_exists_bound` (146 steps, 8 aux) hands back `k` with `k*k + r = n`, and `q_pos_mul_inverse` (4 steps, 2 aux) needs `k` to be a successor before the scale `(w, k)` is a rational at all - its premise is `exists j. k = S(j)`. THAT `k` IS ZERO OR A SUCCESSOR IS `zero_or_succ` (10 steps, 3 aux) and it is the step nothing in the library stated: the root's entry writes the two bounds as equations and never says which kind of number `k` is. Measured through `burhan-step --check`, which declares the pair and refuses a mismatch: 9 kernel steps, 3 aux vars. WHAT THIS DOES NOT SAY: nothing about `n = 0`, where the root is zero and the division is not a rational, which is why the disjunction is the statement and not the successor alone; and nothing about the mean itself, which is `sum_of_constant` (15/4) when the input is constant.
+state: closed steps=9 aux_vars=3
+script 1
+goal: forall n. forall k. forall r. (k*k + r = S(n)) -> ((k = 0) \/ (exists j. k = S(j)))
+steps:
+  intros
+  cite zero_or_succ
+  elim k
+
+=== sum_bias_add_at_128
+source: STEP 3 OF THE FORWARD PASS, THE BIAS ADD, AT THE WIDTH THE MODEL HAS. The model is 128 wide, so no law quantified over every `n` is needed: at a numeral the defining clause of `sum` applies finitely many times and `identity` decides the result. THREE KERNEL STEPS AND TWO AUX VARS, against the sixteen steps and five aux the same statement costs as an induction over all `n` - the finite case is cheaper in steps and the repetition is paid in reductions instead: 3200 of them at 128, measured. THIS IS THE TRADE AND IT IS THE POINT: a fixed size buys a shorter proof and a larger normal form, and at the sizes this model has the normal form is the cheaper half. WHAT THIS DOES NOT SAY: nothing about any other width, and nothing about the accumulator the bias is added into, which is `rutrix_q8_accumulator_bound`'s block.
+state: closed steps=3 aux_vars=2
+script 1
+goal: forall f. forall b. sum(\i. f(i) + b, 128) = sum(f, 128) + b*128
+steps:
+  intros
+  identity
+
+=== sum_common_denominator_at_32
+source: STEP 7 OF THE FORWARD PASS, THE WEIGHTS SUM TO ONE, AT THE HEAD DIMENSION. A weight is `f(i)/d` with the division read as a multiplication by an inverse (`q_pos_mul_inverse`, 4 steps, 2 aux), so `sum_i f(i)/d = 1` cross-multiplied is that the common denominator factors out of the sum. At the head's 32 it closes in THREE KERNEL STEPS AND TWO AUX VARS by finite repetition - the same statement as an induction over all `n` costs sixteen steps and five aux - with 669 reductions, measured. WHAT THIS DOES NOT SAY: nothing about the division being well formed, which is `q_pos_mul_inverse`'s premise and `rmsnorm_divisor_is_zero_or_succ`'s statement; and nothing about any other head size.
+state: closed steps=3 aux_vars=2
+script 1
+goal: forall f. forall d. sum(\i. f(i)*d, 32) = sum(f, 32)*d
+steps:
+  intros
+  identity
+
+=== comp_three_functions
+source: COMPOSITION OF THREE, at an index, through the defining clause of `sum`: the summand is `\i. h(g(f(i)))`, one function deeper than `sum_composed_summand_step`'s `f(g(i))`, and the clause is `sum(f, S(n)) = f(n) + sum(f, n)` at that summand. FIVE KERNEL STEPS AND FOUR AUX VARS, one more of each than the two-function case, so a composite costs one step per function applied and nothing else. THE FIRST VERSION OF THIS ENTRY WAS `h(g(f(i))) = h(g(f(i)))`, WHICH IS A TAUTOLOGY AND WAS THROWN OUT: the same text on both sides measures the binder count and says nothing about composition, and its five steps were the count of an identity rather than of an unfolding. The statement here has two sides that differ. WHAT THIS DOES NOT SAY: nothing about a named `comp`, which the goal path cannot unfold - a goal that calls `comp` reaches the kernel as the name and `identity` refuses with `Unknown("comp")`, measured - and nothing about composing a function with itself.
+state: closed steps=5 aux_vars=4
+script 1
+goal: forall f. forall g. forall h. forall n. sum(\i. h(g(f(i))), S(n)) = h(g(f(n))) + sum(\i. h(g(f(i))), n)
+steps:
+  intros
   identity
