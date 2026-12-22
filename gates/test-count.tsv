@@ -24,6 +24,7 @@ rutrix	--test=sgemv	2
 rutrix	--test=tokenize_vocab	2
 rutrix	--test=train	18
 rutrix-axml	--lib	2
+rutrix-fuzz	--bin=rutrix-fuzz	1
 rutrix-json	--test=nesting	1
 xtask	--bin=xtask	37
 xtask	--test=readme	1
