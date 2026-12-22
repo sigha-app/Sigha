@@ -40,6 +40,15 @@ name = "rutrix-base64"
 version = "0.1.0"
 
 [[package]]
+name = "rutrix-fuzz"
+version = "0.1.0"
+dependencies = [
+ "rutrix",
+ "rutrix-hash",
+ "rutrix-json",
+]
+
+[[package]]
 name = "rutrix-guardmax"
 version = "0.1.0"
 
