@@ -75,7 +75,7 @@ usage:
                                                 not in the tree: data/corpus.txt
   cargo run --release -- train lm-gen <checkpoint> <prompt> <tokens> [temperature]
                                                 samples <tokens> bytes from a saved checkpoint after
-                                                <prompt> (a file, truncated to ctx), greedy at
+                                                <prompt> (a file, cut to its last ctx bytes), greedy at
                                                 temperature 0 (default) and otherwise from the
                                                 tempered distribution; writes $GEN_OUT
                                                 (default results/generated.txt)
@@ -1277,7 +1277,13 @@ pub fn lm_gen(args: &[String]) {
     let load_secs = started.elapsed().as_secs_f64();
     let prompt = match std::fs::read(&prompt_path) {
         Ok(mut bytes) => {
-            bytes.truncate(model.ctx);
+            // The window holds the bytes the model reads last, so a prompt longer than
+            // `ctx` keeps its end and not its start: `truncate` kept the head, and a
+            // 200-byte prompt was continued from the file's first 128 bytes instead of
+            // from the sentence it ends with - the same model, a different text.
+            if bytes.len() > model.ctx {
+                bytes.drain(..bytes.len() - model.ctx);
+            }
             bytes
         }
         Err(e) => {
