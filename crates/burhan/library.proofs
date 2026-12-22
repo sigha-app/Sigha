@@ -1209,7 +1209,7 @@ steps:
   identity
 
 === region_sharp_a
-source: the sharp corner, region A: a >= 2b and N >= 2a-b, so a = 2b+q and N = 3b+2q+r. The slack t is written out, so 3*(a*a+b*b) <= N*N + 3*(a*b) holds there. Checked, not proved, by brute force: 26,161 points with a, b, N <= 60 in the whole region, no violation; and the four regions A-D cover 8,085 of 8,085 region points at a, b, N <= 40, none uncovered. The brute force is a check on the statement, never the reason it is true.
+source: the sharp corner, region A: a >= 2b and N >= 2a-b, so a = 2b+q and N = 3b+2q+r. The slack t is written out, so 3*(a*a+b*b) <= N*N + 3*(a*b) holds there. Checked, not proved, by brute force: 26,161 points with a, b, N <= 60 in the whole region, no violation; and the four regions A-D cover 8,085 of 8,085 region points at a, b, N <= 40, none uncovered - and the count starts at N = 0, which is the only way it reaches 8,085; over N >= 1 the same sum is 8,084, and both numbers are right for the range they name. The brute force is a check on the statement, never the reason it is true.
 state: closed steps=4 aux_vars=3
 script 1
 goal: forall b. forall q. forall r. 3*((2*b+q)*(2*b+q) + b*b) + ((3*b+q)*q + 2*r*(3*b+2*q) + r*r) = (3*b+2*q+r)*(3*b+2*q+r) + 3*((2*b+q)*b)
@@ -1218,7 +1218,7 @@ steps:
   identity
 
 === region_sharp_b
-source: the sharp corner, region B: b <= a <= 2b with b = u+s, so a = u+2s and N = 2u+3s+k. The slack t is written out, so 3*(a*a+b*b) <= N*N + 3*(a*b) holds there. Checked, not proved, by brute force: 26,161 points with a, b, N <= 60 in the whole region, no violation; and the four regions A-D cover 8,085 of 8,085 region points at a, b, N <= 40, none uncovered. The brute force is a check on the statement, never the reason it is true.
+source: the sharp corner, region B: b <= a <= 2b with b = u+s, so a = u+2s and N = 2u+3s+k. The slack t is written out, so 3*(a*a+b*b) <= N*N + 3*(a*b) holds there. Checked, not proved, by brute force: 26,161 points with a, b, N <= 60 in the whole region, no violation; and the four regions A-D cover 8,085 of 8,085 region points at a, b, N <= 40, none uncovered - and the count starts at N = 0, which is the only way it reaches 8,085; over N >= 1 the same sum is 8,084, and both numbers are right for the range they name. The brute force is a check on the statement, never the reason it is true.
 state: closed steps=4 aux_vars=3
 script 1
 goal: forall u. forall s. forall k. 3*((u+2*s)*(u+2*s) + (u+s)*(u+s)) + (((u+s) + 2*s)*u + k*((2*u+3*s+k) + (u+2*s) + (u+s))) = (2*u+3*s+k)*(2*u+3*s+k) + 3*((u+2*s)*(u+s))
@@ -1227,7 +1227,7 @@ steps:
   identity
 
 === region_sharp_c
-source: the sharp corner, region C: b >= 2a and N >= 2b-a, the mirror of A, so b = 2a+q and N = 3a+2q+r. The slack t is written out, so 3*(a*a+b*b) <= N*N + 3*(a*b) holds there. Checked, not proved, by brute force: 26,161 points with a, b, N <= 60 in the whole region, no violation; and the four regions A-D cover 8,085 of 8,085 region points at a, b, N <= 40, none uncovered. The brute force is a check on the statement, never the reason it is true.
+source: the sharp corner, region C: b >= 2a and N >= 2b-a, the mirror of A, so b = 2a+q and N = 3a+2q+r. The slack t is written out, so 3*(a*a+b*b) <= N*N + 3*(a*b) holds there. Checked, not proved, by brute force: 26,161 points with a, b, N <= 60 in the whole region, no violation; and the four regions A-D cover 8,085 of 8,085 region points at a, b, N <= 40, none uncovered - and the count starts at N = 0, which is the only way it reaches 8,085; over N >= 1 the same sum is 8,084, and both numbers are right for the range they name. The brute force is a check on the statement, never the reason it is true.
 state: closed steps=4 aux_vars=3
 script 1
 goal: forall a. forall q. forall r. 3*((a*a) + (2*a+q)*(2*a+q)) + ((a + (2*a+q))*q + 2*r*(3*a+2*q) + r*r) = (3*a+2*q+r)*(3*a+2*q+r) + 3*((2*a+q)*a)
@@ -1236,7 +1236,7 @@ steps:
   identity
 
 === region_sharp_d
-source: the sharp corner, region D: a <= b <= 2a with a = u+s, the mirror of B, so b = u+2s and N = 2u+3s+k. The slack t is written out, so 3*(a*a+b*b) <= N*N + 3*(a*b) holds there. Checked, not proved, by brute force: 26,161 points with a, b, N <= 60 in the whole region, no violation; and the four regions A-D cover 8,085 of 8,085 region points at a, b, N <= 40, none uncovered. The brute force is a check on the statement, never the reason it is true.
+source: the sharp corner, region D: a <= b <= 2a with a = u+s, the mirror of B, so b = u+2s and N = 2u+3s+k. The slack t is written out, so 3*(a*a+b*b) <= N*N + 3*(a*b) holds there. Checked, not proved, by brute force: 26,161 points with a, b, N <= 60 in the whole region, no violation; and the four regions A-D cover 8,085 of 8,085 region points at a, b, N <= 40, none uncovered - and the count starts at N = 0, which is the only way it reaches 8,085; over N >= 1 the same sum is 8,084, and both numbers are right for the range they name. The brute force is a check on the statement, never the reason it is true.
 state: closed steps=4 aux_vars=3
 script 1
 goal: forall u. forall s. forall k. 3*((u+s)*(u+s) + (u+2*s)*(u+2*s)) + (((u+s) + 2*s)*u + k*((2*u+3*s+k) + (u+s) + (u+2*s))) = (2*u+3*s+k)*(2*u+3*s+k) + 3*((u+s)*(u+2*s))
@@ -3063,7 +3063,7 @@ steps:
   identity
 
 === covering_regions
-source: the four regions cover the square, stated as the disjunction a branch needs: for `p`, `q` in `[0,N]`, either `(x,y)` is in the pentagon `R`, or `(N+q-p, N-p)` is, or `(N+p-q, N-q)` is, or `(N-p, N-q)` is. Each region's conditions are the pentagon's three inequalities written at that candidate. THE DECISION IS FIVE `le_total` CALLS AND SIX LEAVES: `p+q` against `N`, `2q` against `p+N`, `2p` against `q+N`, `q` against `2p`, `p` against `2q`. Four leaves are direct - the conditions are the branch hypotheses themselves - and two need an order fact that `edge_order_below` and `edge_order_above` supply, with `edge_le_swap` and `edge_le_swap_right` for the mirrored instances. NO `obtain` HAPPENS AT THE USE SITE: the branch hypotheses are `<=` and are discharged by `imp_elim` directly, which is what keeps the frame clean between sibling branches. Checked by enumeration, `N` from 1 to 40, every integer point of `[0,N]^2`: 23,820 points, none in no region, every named candidate in `R`, none violating the bound. That check is a check on the statement, never the reason it is true. WHAT THIS DOES NOT SAY: it says nothing about the bound - it names a candidate, and the bound at that candidate is `corner_bound`'s and the branches' job. CITATIONS: one, `edge_order_above`, whose 77 steps stay on that entry - this one pays a single step for it.
+source: THE REGION `R` IS THE VORONOI CELL OF 0 IN THE HEXAGONAL LATTICE, and the three boundaries are bisectors: the norm is `a^2 - a*b + b^2`, and `2p <= q+N`, `2q <= p+N`, `p+q <= N` are the bisectors between 0 and `(N,0)`, between 0 and `(0,N)`, and between 0 and `(N,N)` - checked against the norm on all 121 points of `[0,10]^2`, with no point on the wrong side of any of the three. It is NOT the square lattice's cell: `p+q >= N` is that one, it excludes 55 of the 121 points, and `R` holds 42 - two different lattices, and this entry is about the hexagonal one. THE FOUR REGIONS COVER THE SQUARE, stated as the disjunction a branch needs: for `p`, `q` in `[0,N]`, either `(x,y)` is in the pentagon `R`, or `(N+q-p, N-p)` is, or `(N+p-q, N-q)` is, or `(N-p, N-q)` is. Each region's conditions are the pentagon's three inequalities written at that candidate. THE DECISION IS FIVE `le_total` CALLS AND SIX LEAVES: `p+q` against `N`, `2q` against `p+N`, `2p` against `q+N`, `q` against `2p`, `p` against `2q`. Four leaves are direct - the conditions are the branch hypotheses themselves - and two need an order fact that `edge_order_below` and `edge_order_above` supply, with `edge_le_swap` and `edge_le_swap_right` for the mirrored instances. NO `obtain` HAPPENS AT THE USE SITE: the branch hypotheses are `<=` and are discharged by `imp_elim` directly, which is what keeps the frame clean between sibling branches. Checked by enumeration, `N` from 1 to 40, every integer point of `[0,N]^2`: 23,820 points, none in no region, every named candidate in `R`, none violating the bound. That check is a check on the statement, never the reason it is true. WHAT THIS DOES NOT SAY: it says nothing about the bound - it names a candidate, and the bound at that candidate is `corner_bound`'s and the branches' job. CITATIONS: one, `edge_order_above`, whose 77 steps stay on that entry - this one pays a single step for it.
 state: closed steps=204 aux_vars=3
 script 1
 goal: forall p. forall q. forall N. (Le(p, N)) -> (Le(q, N)) -> (((Le(2*p, q+N)) /\ (Le(2*q, p+N)) /\ (Le(p+q, N))) \/ ((Le(2*q, p)) /\ (Le(q+N, 2*p))) \/ ((Le(2*p, q)) /\ (Le(p+N, 2*q))) \/ ((Le(N, p+q)) /\ (Le(q, 2*p)) /\ (Le(p, 2*q))))
