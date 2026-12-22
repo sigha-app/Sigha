@@ -1578,6 +1578,145 @@ mod tests {
             "the refusal names the shape it refused: {message}"
         );
     }
+
+    /// The cases of a type, and the motive at a closed value of it.
+    ///
+    /// The statement is deliberately small - `xs = xs` - because what the rule claims is
+    /// about *which* case is used where, not about the motive: the value is
+    /// `cons(0, cons(1, nil))`, the case at `cons` is the one that applies, and the
+    /// hypothesis it asks for at its tail is the same rule at `cons(1, nil)`, which is
+    /// the same rule at `nil`. Without the rule the two cases say nothing about a value
+    /// with two constructors in it.
+    #[test]
+    fn a_case_split_on_a_closed_value_uses_the_cases() {
+        use crate::kernel::{self, ClosedCase, Term};
+        let mut data = Env::new();
+        data.declare(list()).expect("the list type");
+        let mut env = crate::kernel::Env::nat();
+        // The constructors are terms of the environment the rule is given: a name the
+        // kernel cannot look up is a term it refuses, and a type's constructors are
+        // exactly the names a case split on that type needs.
+        for (name, arity) in [("nil", 0usize), ("cons", 2)] {
+            env.fns.insert(
+                name.to_string(),
+                crate::kernel::FnDef {
+                    params: (0..arity).map(|at| format!("_{at}")).collect(),
+                    rec: 0,
+                    clauses: Vec::new(),
+                },
+            );
+        }
+        let var = "xs";
+        let motive = Prop::Eq(Term::var(var), Term::var(var));
+
+        let at_nil = Prop::Eq(nil(), nil());
+        let nil_case = kernel::identity(&env, &at_nil).expect("`nil = nil`");
+        let ih = kernel::assume(&env, &motive).expect("the motive at the tail");
+        let at_cons = Prop::Eq(
+            cons(Term::var("a"), Term::var("xs")),
+            cons(Term::var("a"), Term::var("xs")),
+        );
+        let closed = kernel::identity(&env, &at_cons).expect("`cons(a, xs) = cons(a, xs)`");
+        let carried = kernel::and_intro(&env, &ih, &closed).expect("carry the hypothesis");
+        let cons_case = kernel::and_elim_right(&env, &carried).expect("read the goal back out");
+
+        let cases = vec![
+            ClosedCase { ctor: "nil".into(), binders: vec![], thm: &nil_case },
+            ClosedCase {
+                ctor: "cons".into(),
+                binders: vec!["a".into(), "xs".into()],
+                thm: &cons_case,
+            },
+        ];
+        let two = cons(Term::lit(0), cons(Term::lit(1), nil()));
+        let theorem = kernel::elim_closed(&env, &data, "List", var, &motive, &cases, &two)
+            .expect("the two cases at a value with two constructors");
+        assert_eq!(
+            theorem.concl(),
+            &Prop::Eq(two.clone(), two.clone()),
+            "the conclusion is the motive at the term"
+        );
+        assert!(
+            theorem.hyps().is_empty(),
+            "every hypothesis the cases asked for is discharged"
+        );
+    }
+
+    /// A variable is not a closed value, and the refusal says which rule has it instead.
+    ///
+    /// It used to say the typed binder had not arrived yet. It has: `elim_var` concludes
+    /// `forall xs : T. P(xs)` from one case per constructor, and a refusal that points at
+    /// the rule that does the job is worth more than one that points at a gap that closed.
+    #[test]
+    fn a_variable_is_refused_by_name_and_not_by_shape() {
+        use crate::kernel::{self, ClosedCase, Term};
+        let data = factorial_env().expect("the type");
+        let env = crate::kernel::Env::nat();
+        let motive = Prop::Eq(Term::var("n"), Term::var("n"));
+        let zero = kernel::identity(&env, &Prop::Eq(Term::lit(0), Term::lit(0))).expect("0 = 0");
+        let cases = vec![ClosedCase { ctor: "zero".into(), binders: vec![], thm: &zero }];
+        let refused =
+            kernel::elim_closed(&env, &data, "NatD", "n", &motive, &cases, &Term::var("n"))
+                .expect_err("a variable is not a closed value");
+        let message = format!("{refused:?}");
+        assert!(
+            message.contains("elim_var") && message.contains("closed-value arm"),
+            "the refusal names the rule that eliminates a variable: {message}"
+        );
+    }
+
+    /// A term that does not reduce to a constructor is refused, and the refusal names
+    /// the shape.
+    ///
+    /// `NatD`'s constructors are `zero` and `succ`, and they build the kernel's numerals,
+    /// so `S 0` is read as `succ(zero)`. What is not read is a term whose shape no
+    /// constructor builds: `0 + 0` normalizes to a numeral that is nobody's application.
+    /// One normalization, then a refusal. A variable is the other refusal and it has its
+    /// own test - it is refused by name, and before this rule looks at any shape.
+    #[test]
+    fn a_term_no_constructor_builds_is_refused() {
+        use crate::kernel::{self, ClosedCase, Term};
+        let data = factorial_env().expect("the type");
+        let env = crate::kernel::Env::nat();
+        let motive = Prop::Eq(Term::var("n"), Term::var("n"));
+        let zero = kernel::identity(&env, &Prop::Eq(Term::lit(0), Term::lit(0))).expect("0 = 0");
+        let cases = vec![ClosedCase { ctor: "zero".into(), binders: vec![], thm: &zero }];
+        let refused = kernel::elim_closed(
+            &env,
+            &data,
+            "NatD",
+            "n",
+            &motive,
+            &cases,
+            &Term::add(Term::lit(0), Term::lit(0)),
+        )
+        .expect_err("not a value this rule reads");
+        let message = format!("{refused:?}");
+        assert!(
+            message.contains("does not normalize to a constructor"),
+            "the refusal names the shape: {message}"
+        );
+    }
+
+    /// A case at the wrong statement is refused: the rule reads the cases, it does not
+    /// trust them.
+    #[test]
+    fn a_case_that_concludes_something_else_is_refused() {
+        use crate::kernel::{self, ClosedCase, Term};
+        let data = factorial_env().expect("the type");
+        let env = crate::kernel::Env::nat();
+        let motive = Prop::Eq(Term::add(Term::lit(0), Term::var("n")), Term::var("n"));
+        let wrong = Prop::Eq(Term::succ(Term::lit(0)), Term::lit(0));
+        let case = kernel::assume(&env, &wrong).expect("the wrong statement, assumed");
+        let cases = vec![ClosedCase { ctor: "zero".into(), binders: vec![], thm: &case }];
+        let refused =
+            kernel::elim_closed(&env, &data, "NatD", "n", &motive, &cases, &Term::lit(0))
+                .expect_err("a case at the wrong statement");
+        assert!(
+            format!("{refused:?}").contains("does not conclude the motive"),
+            "{refused:?}"
+        );
+    }
 }
 
 #[cfg(test)]
