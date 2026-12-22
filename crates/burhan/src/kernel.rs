@@ -6594,6 +6594,19 @@ fn peel_to_goal(
                 body = *conclusion;
             }
             _ => {
+                // An existential is the one shape a script reaches for here and `elim`
+                // cannot open: `obtain <fresh>` is the word that does. A message that says
+                // only what `elim` will not take leaves the reader searching for a word
+                // that already exists - measured: `elim` on `exists k. p + k = f(p)` said
+                // "neither an arrow nor a universal", and the conclusion drawn from it was
+                // that the language had no existential elimination at all.
+                if matches!(&body, Prop::Exists(..)) {
+                    return Err(format!(
+                        "the hypothesis is an existential at `{}`, and `elim` opens arrows and \
+                         universals; for an existential hypothesis use `obtain <fresh>`",
+                        crate::show::show(&body)
+                    ));
+                }
                 return Err(format!(
                     "the hypothesis is neither an arrow nor a universal at `{}`, and it is not \
                      the goal",
@@ -8751,6 +8764,18 @@ fn after_the_close(
                 let step_hyp = ih.clone();
                 let variable = name.clone();
                 let proved = body.clone();
+                // `nat_strong_ind` concludes `all n. p`. For `induction` that is the goal
+                // itself: the binder it wraps is the goal's own, which the word took off.
+                // `induction on x` has already spent that binder - `intro x` put the
+                // variable in the frame and the goal is the body at it - so the rule's
+                // `all x` is a binder nothing asked for. It was reaching the final
+                // statement check and refusing finished proofs: `forall p. Le(0, p)`
+                // with `intro p; induction on p` produced
+                // `forall p. forall p. exists k. add(p, k) = f(p)` and was refused as
+                // "the theorem is not the goal", on a script every step of which was
+                // accepted. Read back at the variable, which is what `split` already does
+                // with the same rule.
+                let read_back = matches!(step, T::InductionOn(_));
                 builds.push(Box::new(move |t| {
                     // The hypothesis is carried, not required to be used: a proof that
                     // never reads it still has to hand it back to `imp_intro`.
@@ -8758,7 +8783,12 @@ fn after_the_close(
                     let body_proof = and_elim_right(env, &carried)?;
                     let arrow = imp_intro(env, &step_hyp, &body_proof)?;
                     let step = all_intro(env, &variable, &arrow)?;
-                    nat_strong_ind(env, &variable, &proved, &step)
+                    let strong = nat_strong_ind(env, &variable, &proved, &step)?;
+                    if read_back {
+                        all_elim(env, &strong, &Term::var(&variable))
+                    } else {
+                        Ok(strong)
+                    }
                 }));
                 goal = body;
             }
@@ -9986,6 +10016,26 @@ steps:\n\
             .expect("the witness name moves, and the induction on `k` closes");
         assert!(proved.hyps().is_empty());
         assert_eq!(proved.steps(), 7);
+    }
+
+    /// `induction on <name>` inducts on a variable the frame already has, so it must not
+    /// put that variable's binder back: after `intro p` the goal is the body at a free
+    /// `p`, and the rule's conclusion is `all p. body`, so the script came out with two
+    /// binders and was refused at the last line as "the theorem is not the goal" - on a
+    /// script every step of which was accepted. Measured on `forall p. Le(0, p)` with
+    /// `intro p; induction on p`: the steps proved `forall p. forall p. exists k. ...`.
+    #[test]
+    fn an_induction_on_a_variable_the_frame_has_does_not_bind_it_again() {
+        let env = Env::nat();
+        let text = "script 1\n\
+goal: forall p. p = p\n\
+steps:\n\
+  intro p\n\
+  induction on p\n\
+  identity\n";
+        let proved = run_script(&env, text)
+            .expect("the binder `intro p` spent is not put back by `induction on p`");
+        assert!(proved.hyps().is_empty());
     }
 
     /// The word still refuses where it has to, and the rename must not change that: a
