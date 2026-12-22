@@ -421,11 +421,13 @@ mod tests {
     /// the two as well.
     ///
     /// Measured, not chosen: the relative differences on these cases are 4.3e-4 and 8.5e-4
-    /// for Q4_K and 6.3e-4, 7.6e-4 and **7.7e-3** for Q5_0. A tolerance of 1e-3 fails on
-    /// that last one, so the ceiling is a factor above the worst case rather than at the
-    /// best one. Whether 7.7e-3 is the activation quantisation on a long dot or a wrong
-    /// nibble the sum hides is a question for a test that quantises with no error at all,
-    /// and it is not answered here.
+    /// for Q4_K and 6.3e-4, 7.6e-4 and **7.7e-3** for Q5_0. A tolerance of 1e-3 fails on that
+    /// last one, and a factor of ten between one case and the rest is the shape a wrong nibble
+    /// hides in, so it was asked: `the_int_path_matches_f32_on_the_activation_it_actually_saw`
+    /// compares both paths on the activation the integer path really saw, and they agree to
+    /// 1e-6 there. The 7.7e-3 is the activation's quantisation and not the kernel. This ceiling
+    /// is a factor above the worst measured quantisation error, and the test above is what
+    /// keeps it from becoming a place to hide one.
     const INT_VS_F32: f32 = 1e-2;
 
     fn check(nblocks: usize, cols_per_block: usize) {
@@ -456,6 +458,40 @@ mod tests {
             assert!(
                 (s - f).abs() <= INT_VS_F32 * f.abs().max(1.0),
                 "q4k int {s} vs f32 {f}, further apart than {INT_VS_F32} relative"
+            );
+        }
+    }
+
+    /// The integer path against f32 with the *same* activation, so quantisation cannot be
+    /// part of the difference.
+    ///
+    /// `check` compares the integer path against the f32 one on the original activation, and
+    /// one case sits 7.7e-3 away while the rest sit at 4e-4 to 9e-4 - a factor of ten, which
+    /// is the shape a wrong nibble hides in. This takes the activation the integer path
+    /// actually saw (`xq.dequant()`), so the only thing left between the two numbers is
+    /// arithmetic: if the gap is the activation's quantisation it disappears here, and if it
+    /// stays then the kernel is wrong on that case.
+    #[test]
+    fn the_int_path_matches_f32_on_the_activation_it_actually_saw() {
+        for (nblocks, cols) in [(1, Q5_BLOCK), (8, Q5_BLOCK), (28, Q5_BLOCK), (1, Q4K_BLOCK), (4, Q4K_BLOCK)] {
+            let x: Vec<f32> = (0..nblocks * cols).map(|i| ((i as f32) * 0.031).sin()).collect();
+            let xq = quantize_x(&x);
+            let seen = xq.dequantize();
+            let (f, s, a) = if cols == Q5_BLOCK {
+                let bl = q5_blocks(nblocks);
+                (q5_dot_f32(&bl, &seen), q5_dot_xq8_scalar(&bl, &xq), unsafe { q5_dot_xq8_avx2(&bl, &xq) })
+            } else {
+                let bl = q4k_blocks(nblocks);
+                (q4k_dot_f32(&bl, &seen), q4k_dot_xq8_scalar(&bl, &xq), unsafe { q4k_dot_xq8_avx2(&bl, &xq) })
+            };
+            assert!(
+                (s - f).abs() <= AVX2_VS_SCALAR * f.abs().max(1.0),
+                "{nblocks}x{cols}: the integer path reads {s} and f32 on the same activation reads {f}, \
+                 further apart than {AVX2_VS_SCALAR} relative - the difference is not quantisation"
+            );
+            assert!(
+                (a - f).abs() <= AVX2_VS_SCALAR * f.abs().max(1.0),
+                "{nblocks}x{cols}: avx2 reads {a} and f32 on the same activation reads {f}"
             );
         }
     }
