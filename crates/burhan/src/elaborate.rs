@@ -424,13 +424,24 @@ fn prop_bound(
         )),
         STerm::Exists(name, body) => {
             bound.push(name.clone());
-            let inner = prop_bound(body, env, defs, bound, scope);
+            // The binder is in scope for the body, and the scope is what tells an
+            // applied name from a typo: without this push a function bound by a
+            // quantifier that is not the goal line's leading `forall` lowers to
+            // `Name`, and `check_term` answers `Unknown`. `bound` alone is read
+            // only by the capture check in `expand`, so it cannot carry this.
+            let mut inner_scope = scope.to_vec();
+            inner_scope.push(name.clone());
+            let inner = prop_bound(body, env, defs, bound, &inner_scope);
             bound.pop();
             Ok(Prop::Exists(name.clone(), Box::new(inner?)))
         }
         STerm::All(name, body) => {
             bound.push(name.clone());
-            let inner = prop_bound(body, env, defs, bound, scope);
+            // Same push as the `Exists` arm, and the same reason: an inner
+            // `forall` binds a function just as the goal line's prefix does.
+            let mut inner_scope = scope.to_vec();
+            inner_scope.push(name.clone());
+            let inner = prop_bound(body, env, defs, bound, &inner_scope);
             bound.pop();
             Ok(Prop::All(name.clone(), Box::new(inner?)))
         }
@@ -992,5 +1003,38 @@ mod tests {
                 )]
             ))
         );
+    }
+}
+
+#[cfg(test)]
+mod scope_tests {
+    use crate::kernel::{self, Env};
+
+    /// A binder that is not on the goal line's leading `forall` prefix reaches
+    /// application position. Before the `scope` push in `prop_bound`, the first of
+    /// these refused `Unknown("f")` and the second refused at its second `intros`
+    /// with "the goal has no binder", because the inner binder never entered the
+    /// scope the elaborator reads.
+    #[test]
+    fn a_binder_inside_the_body_applies() {
+        for text in [
+            "script 1\ngoal: exists f. f(0) = 0\nsteps:\n  exists (\\x. x)\n  identity\n",
+            "script 1\ngoal: forall n. (forall f. f(0) = f(0))\nsteps:\n  intros\n  identity\n",
+            "script 1\ngoal: forall a. (exists f. f(0) = a)\nsteps:\n  intros\n  exists (\\x. x + a)\n  identity\n",
+        ] {
+            let thm = kernel::run_script(&Env::nat(), text)
+                .unwrap_or_else(|e| panic!("{text}\nrefused: {e}"));
+            assert!(thm.steps() >= 2, "{text}\nclosed in {} steps", thm.steps());
+        }
+    }
+
+    /// The other half, and the reason the fix is in `prop_bound` and not in
+    /// `frame_variables`: a name that nothing binds is still refused. Widening the
+    /// scope to the body's own binders must not turn a typo into a variable.
+    #[test]
+    fn an_unbound_name_is_still_refused() {
+        let text = "script 1\ngoal: exists f. g(0) = 0\nsteps:\n  exists (\\x. x)\n  identity\n";
+        let err = kernel::run_script(&Env::nat(), text).expect_err("an unbound name must refuse");
+        assert!(err.contains("g"), "{err}");
     }
 }
