@@ -23,6 +23,7 @@ pub mod gguf;
 pub mod kquant;
 pub mod membw;
 pub mod model;
+pub mod models;
 pub mod ocr;
 pub mod pool;
 pub mod q4;
