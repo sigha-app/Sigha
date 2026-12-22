@@ -45,9 +45,9 @@ crates/rutrix-base/src/pixel.rs|checked|let bottom = y.checked_add(height)?;	non
 crates/rutrix-base/src/pixel.rs|checked|let right = x.checked_add(width)?;	none: unrecorded
 crates/rutrix-base/src/pixels.rs|checked|u64::from(w).checked_mul(u64::from(h))?.checked_mul(3)	none: unrecorded
 crates/rutrix-base/src/pixels.rs|cmp|matches!(bytes, Some(n) if n <= MAX_RENDER_BYTES)	none: unrecorded
-crates/rutrix-formats/src/axml.rs|cmp|if chars > MAX_STRING || text.len() > MAX_STRING {	witness: a string of MAX_STRING characters and bytes is written and one more is refused, which is the last length the two-byte prefix states
-crates/rutrix-formats/src/axml.rs|cmp|if node.attrs.len() > MAX_ATTRIBUTES {	witness: an element with MAX_ATTRIBUTES attributes is written and one more is refused, which is the last count the u16 field holds
-crates/rutrix-formats/src/axml.rs|cmp|if out.len() > MAX_DOCUMENT {	untestable: a document past four gigabytes is not a test anybody can afford, so the guard is a review item and the cast is exact only under it
+crates/rutrix-axml/src/lib.rs|cmp|if chars > MAX_STRING || text.len() > MAX_STRING {	witness: a string of MAX_STRING characters and bytes is written and one more is refused, which is the last length the two-byte prefix states
+crates/rutrix-axml/src/lib.rs|cmp|if node.attrs.len() > MAX_ATTRIBUTES {	witness: an element with MAX_ATTRIBUTES attributes is written and one more is refused, which is the last count the u16 field holds
+crates/rutrix-axml/src/lib.rs|cmp|if out.len() > MAX_DOCUMENT {	untestable: a document past four gigabytes is not a test anybody can afford, so the guard is a review item and the cast is exact only under it
 crates/rutrix-formats/src/compat.rs|cmp|if meta.len() > MAX_FILE {	none: unrecorded
 crates/rutrix-formats/src/docx_model.rs|checked|*slot = slot.saturating_add(u32::try_from(lines).unwrap_or(u32::MAX));	none: unrecorded
 crates/rutrix-formats/src/docx_model.rs|cmp|if !self.warnings.contains(&m) && self.warnings.len() < 100 {	none: unrecorded

@@ -14,4 +14,4 @@ publish = false
 
 [dev-dependencies]
 burhan = { path = "../burhan" }
-rutrix-formats = { path = "../rutrix-formats" }
+rutrix-axml = { path = "../rutrix-axml" }
