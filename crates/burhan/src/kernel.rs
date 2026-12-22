@@ -8690,15 +8690,21 @@ fn after_the_close(
                 goal = first;
                 hyps = first_hyps;
             }
-            T::Induction => {
-                let (name, body) = match &goal {
-                    Prop::All(x, body) => (x.clone(), (**body).clone()),
-                    _ => {
-                        return Err(format!(
-                            "step {number} (`induction`): the goal is not a universal, so there is \
-                             no variable to induct on: {goal:?}"
-                        ))
-                    }
+            T::Induction | T::InductionOn(_) => {
+                let (name, body) = match step {
+                    // `induction on x`: the variable is in the frame and the body is the
+                    // goal as it stands. The frame's binders carry no type, and the rule
+                    // is the naturals' case principle, so none is needed.
+                    T::InductionOn(x) => (x.clone(), goal.clone()),
+                    _ => match &goal {
+                        Prop::All(x, body) => (x.clone(), (**body).clone()),
+                        _ => {
+                            return Err(format!(
+                                "step {number} (`induction`): the goal is not a universal, so there is \
+                                 no variable to induct on: {goal:?}"
+                            ))
+                        }
+                    },
                 };
                 // The step the rule reads is `all n. (all m. m < n -> p[m]) -> p`, and
                 // the grammar cannot write the inner `forall`: the word builds it.
