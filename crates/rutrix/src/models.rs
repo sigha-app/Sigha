@@ -250,6 +250,7 @@ mod tests {
         let ids: Vec<&str> = specs.iter().map(|s| s.id.as_str()).collect();
         assert!(ids.contains(&"qwen2.5-0.5b-instruct-q4_0.gguf"), "the demo's file: {ids:?}");
         assert!(ids.contains(&"qwen2.5-0.5b-instruct-q4_k_m.gguf"), "the Q6_K file: {ids:?}");
+        assert!(ids.contains(&"qwen2.5-1.5b-instruct-q4_0.gguf"), "the speculative target: {ids:?}");
         for s in &specs {
             assert!(s.bytes > 0, "{}: a row with no byte count", s.id);
             assert!(s.url.starts_with("https://"), "{}: {}", s.id, s.url);
