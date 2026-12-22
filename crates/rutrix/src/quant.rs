@@ -687,7 +687,91 @@ impl QTensor {
                     }
                 });
             }
-            QTensor::Q4 { .. } | QTensor::Q8 { .. } | QTensor::Q5 { .. } | QTensor::Q4K { .. } => {
+            QTensor::Q8 { blocks, cols } => {
+                // The row loop has to live inside a `target_feature` function: LLVM will not
+                // inline the AVX2 kernel into a caller without those features, so a per-row
+                // call through the generic path costs 1.45x on the 151936-row head (16.4
+                // GB/s against 23.5 for the same work in one call).
+                let bpr = cols / Q8_BLOCK;
+                let rows = blocks.len() / bpr;
+                let t = pool.threads().min(rows.max(1));
+                let rows_per = rows.div_ceil(t.max(1));
+                let out_addr = out.as_mut_ptr() as usize;
+                let avx2 = crate::gemm::avx2_available();
+                pool.run(&move |i: usize| {
+                    let r0 = (i * rows_per).min(rows);
+                    let r1 = ((i + 1) * rows_per).min(rows);
+                    if r0 >= r1 {
+                        return;
+                    }
+                    let bl = &blocks[r0 * bpr..r1 * bpr];
+                    // SAFETY: each participant writes a disjoint, in-bounds row range.
+                    let o = unsafe { std::slice::from_raw_parts_mut((out_addr as *mut f32).add(r0), r1 - r0) };
+                    if avx2 {
+                        // SAFETY: AVX2 was probed once, outside the row loop.
+                        unsafe { q8_matvec_rows(bl, bpr, xq, o) };
+                    } else {
+                        for (k, slot) in o.iter_mut().enumerate() {
+                            *slot = q8_dot_xq8_scalar(&bl[k * bpr..(k + 1) * bpr], xq);
+                        }
+                    }
+                });
+            }
+            QTensor::Q5 { blocks, cols } => {
+                // Same reason as the Q8 arm above: the row loop has to live inside a
+                // `target_feature` function or the kernel is called once per row.
+                let bpr = cols / kquant::Q5_BLOCK;
+                let rows = blocks.len() / bpr;
+                let t = pool.threads().min(rows.max(1));
+                let rows_per = rows.div_ceil(t.max(1));
+                let out_addr = out.as_mut_ptr() as usize;
+                let avx2 = crate::gemm::avx2_available();
+                pool.run(&move |i: usize| {
+                    let r0 = (i * rows_per).min(rows);
+                    let r1 = ((i + 1) * rows_per).min(rows);
+                    if r0 >= r1 {
+                        return;
+                    }
+                    let bl = &blocks[r0 * bpr..r1 * bpr];
+                    // SAFETY: each participant writes a disjoint, in-bounds row range.
+                    let o = unsafe { std::slice::from_raw_parts_mut((out_addr as *mut f32).add(r0), r1 - r0) };
+                    if avx2 {
+                        // SAFETY: AVX2 was probed once, outside the row loop.
+                        unsafe { kquant::q5_matvec_rows(bl, bpr, xq, o) };
+                    } else {
+                        for (k, slot) in o.iter_mut().enumerate() {
+                            *slot = kquant::q5_dot_xq8(&bl[k * bpr..(k + 1) * bpr], xq);
+                        }
+                    }
+                });
+            }
+            QTensor::Q4K { blocks, cols } => {
+                let bpr = cols / kquant::Q4K_BLOCK;
+                let rows = blocks.len() / bpr;
+                let t = pool.threads().min(rows.max(1));
+                let rows_per = rows.div_ceil(t.max(1));
+                let out_addr = out.as_mut_ptr() as usize;
+                let avx2 = crate::gemm::avx2_available();
+                pool.run(&move |i: usize| {
+                    let r0 = (i * rows_per).min(rows);
+                    let r1 = ((i + 1) * rows_per).min(rows);
+                    if r0 >= r1 {
+                        return;
+                    }
+                    let bl = &blocks[r0 * bpr..r1 * bpr];
+                    // SAFETY: each participant writes a disjoint, in-bounds row range.
+                    let o = unsafe { std::slice::from_raw_parts_mut((out_addr as *mut f32).add(r0), r1 - r0) };
+                    if avx2 {
+                        // SAFETY: AVX2 was probed once, outside the row loop.
+                        unsafe { kquant::q4k_matvec_rows(bl, bpr, xq, o) };
+                    } else {
+                        for (k, slot) in o.iter_mut().enumerate() {
+                            *slot = kquant::q4k_dot_xq8(&bl[k * bpr..(k + 1) * bpr], xq);
+                        }
+                    }
+                });
+            }
+            QTensor::Q4 { .. } => {
                 self.matvec_rows(pool, out, &|t, r| t.row_dot_xq8(r, xq));
             }
         }
@@ -899,22 +983,35 @@ unsafe fn q8_dequant_blocks_avx2(blocks: &[Q8Block], out: &mut [f32]) {
 
 /// Integer Q8 x Q8 dot for the integer decode path: `sum_i dequant(w_i) * x_i` where both
 /// sides are Q8 blocks. Sign-extend to i16 and `_mm256_madd_epi16`; exact per block.
+///
+/// The scalar path is its own function, [`q8_dot_xq8_scalar`], so a test can compare the
+/// AVX2 kernel against it on any machine. When the scalar body lived in the `else` arm
+/// here, a test that compared this function with `q8_dot_xq8_v2` was comparing the kernel
+/// with itself on every machine that has AVX2 - which is every machine that runs the
+/// tests - and the assertion could not fail.
 pub fn q8_dot_xq8(blocks: &[Q8Block], xq: &q4::XQ8) -> f32 {
     assert_eq!(xq.scales.len(), blocks.len(), "q8_dot_xq8: block count mismatch");
     if crate::gemm::avx2_available() {
         unsafe { q8_dot_xq8_v2(blocks, xq) }
     } else {
-        let mut acc = 0.0f32;
-        for (bi, blk) in blocks.iter().enumerate() {
-            let xb = &xq.qs[bi * Q8_BLOCK..(bi + 1) * Q8_BLOCK];
-            let mut s = 0i32;
-            for j in 0..32 {
-                s += blk.qs[j] as i32 * xb[j] as i32;
-            }
-            acc += blk.scale_f32() * xq.scales[bi] * s as f32;
-        }
-        acc
+        q8_dot_xq8_scalar(blocks, xq)
     }
+}
+
+/// The scalar Q8 x Q8 dot: the same algebra as [`q8_dot_xq8_v2`] in `f32`, one block at a
+/// time. Public so a test can hold the AVX2 kernel against it wherever AVX2 exists.
+pub fn q8_dot_xq8_scalar(blocks: &[Q8Block], xq: &q4::XQ8) -> f32 {
+    assert_eq!(xq.scales.len(), blocks.len(), "q8_dot_xq8_scalar: block count mismatch");
+    let mut acc = 0.0f32;
+    for (bi, blk) in blocks.iter().enumerate() {
+        let xb = &xq.qs[bi * Q8_BLOCK..(bi + 1) * Q8_BLOCK];
+        let mut s = 0i32;
+        for j in 0..32 {
+            s += blk.qs[j] as i32 * xb[j] as i32;
+        }
+        acc += blk.scale_f32() * xq.scales[bi] * s as f32;
+    }
+    acc
 }
 
 #[target_feature(enable = "avx2,fma,f16c")]
@@ -941,6 +1038,69 @@ pub unsafe fn q8_dot_xq8_avx2(blocks: &[Q8Block], xq: &q4::XQ8) -> f32 {
     acc
 }
 
+/// A whole Q8 matvec row range in one `target_feature` function: the kernel body is
+/// inlined into the row loop by construction, because both are compiled with the same
+/// features. Called per row through the generic dispatch it costs 1.45x, which is the
+/// difference between 16.1 and 23.4 GB/s on the 151936-row head.
+#[target_feature(enable = "avx2,fma,f16c")]
+pub unsafe fn q8_matvec_rows(blocks: &[Q8Block], bpr: usize, xq: &q4::XQ8, out: &mut [f32]) {
+    assert_eq!(xq.scales.len(), bpr, "q8_matvec_rows: block count mismatch");
+    assert_eq!(xq.qs16.len(), bpr * Q8_BLOCK, "q8_matvec_rows: i16 activation length");
+    let rows = out.len();
+    let xp = xq.qs16.as_ptr();
+    for r in 0..rows {
+        let row = &blocks[r * bpr..(r + 1) * bpr];
+        let mut acc0 = _mm256_setzero_ps();
+        let mut acc1 = _mm256_setzero_ps();
+        let mut bi = 0;
+        while bi + 2 <= bpr {
+            let b0 = &row[bi];
+            let b1 = &row[bi + 1];
+            let w0 = _mm256_loadu_si256(b0.qs.as_ptr() as *const __m256i);
+            let w1 = _mm256_loadu_si256(b1.qs.as_ptr() as *const __m256i);
+            let x0 = _mm256_loadu_si256(xp.add(bi * Q8_BLOCK) as *const __m256i);
+            let x0h = _mm256_loadu_si256(xp.add(bi * Q8_BLOCK + 16) as *const __m256i);
+            let x1 = _mm256_loadu_si256(xp.add((bi + 1) * Q8_BLOCK) as *const __m256i);
+            let x1h = _mm256_loadu_si256(xp.add((bi + 1) * Q8_BLOCK + 16) as *const __m256i);
+            let s0 = _mm256_add_epi32(
+                _mm256_madd_epi16(_mm256_cvtepi8_epi16(_mm256_castsi256_si128(w0)), x0),
+                _mm256_madd_epi16(_mm256_cvtepi8_epi16(_mm256_extracti128_si256(w0, 1)), x0h),
+            );
+            let s1 = _mm256_add_epi32(
+                _mm256_madd_epi16(_mm256_cvtepi8_epi16(_mm256_castsi256_si128(w1)), x1),
+                _mm256_madd_epi16(_mm256_cvtepi8_epi16(_mm256_extracti128_si256(w1, 1)), x1h),
+            );
+            acc0 = _mm256_fmadd_ps(
+                _mm256_cvtepi32_ps(s0),
+                _mm256_set1_ps(crate::f16::hw(b0.scale) * xq.scales[bi]),
+                acc0,
+            );
+            acc1 = _mm256_fmadd_ps(
+                _mm256_cvtepi32_ps(s1),
+                _mm256_set1_ps(crate::f16::hw(b1.scale) * xq.scales[bi + 1]),
+                acc1,
+            );
+            bi += 2;
+        }
+        if bi < bpr {
+            let b0 = &row[bi];
+            let w0 = _mm256_loadu_si256(b0.qs.as_ptr() as *const __m256i);
+            let x0 = _mm256_loadu_si256(xp.add(bi * Q8_BLOCK) as *const __m256i);
+            let x0h = _mm256_loadu_si256(xp.add(bi * Q8_BLOCK + 16) as *const __m256i);
+            let s0 = _mm256_add_epi32(
+                _mm256_madd_epi16(_mm256_cvtepi8_epi16(_mm256_castsi256_si128(w0)), x0),
+                _mm256_madd_epi16(_mm256_cvtepi8_epi16(_mm256_extracti128_si256(w0, 1)), x0h),
+            );
+            acc0 = _mm256_fmadd_ps(
+                _mm256_cvtepi32_ps(s0),
+                _mm256_set1_ps(crate::f16::hw(b0.scale) * xq.scales[bi]),
+                acc0,
+            );
+        }
+        out[r] = hsum_ps(_mm256_add_ps(acc0, acc1));
+    }
+}
+
 /// Same dot as [`q8_dot_xq8_avx2`], with the horizontal reduction moved out of the block
 /// loop: each block's eight i32 lane sums go straight into an f32 accumulator scaled by
 /// that block's `w_scale * x_scale`. The old kernel ran a serial 6-instruction horizontal
@@ -951,8 +1111,9 @@ pub unsafe fn q8_dot_xq8_v2(blocks: &[Q8Block], xq: &q4::XQ8) -> f32 {
     assert_eq!(xq.scales.len(), blocks.len(), "q8_dot_xq8_v2: block count mismatch");
     let mut acc0 = _mm256_setzero_ps();
     let mut acc1 = _mm256_setzero_ps();
+    assert_eq!(xq.qs16.len(), blocks.len() * Q8_BLOCK, "q8_dot_xq8_v2: i16 activation length");
     let nb = blocks.len();
-    let xp = xq.qs.as_ptr();
+    let xp = xq.qs16.as_ptr();
     let mut bi = 0;
     while bi + 2 <= nb {
         let b0 = &blocks[bi];
@@ -960,26 +1121,16 @@ pub unsafe fn q8_dot_xq8_v2(blocks: &[Q8Block], xq: &q4::XQ8) -> f32 {
         let w0 = _mm256_loadu_si256(b0.qs.as_ptr() as *const __m256i);
         let w1 = _mm256_loadu_si256(b1.qs.as_ptr() as *const __m256i);
         let x0 = _mm256_loadu_si256(xp.add(bi * Q8_BLOCK) as *const __m256i);
+        let x0h = _mm256_loadu_si256(xp.add(bi * Q8_BLOCK + 16) as *const __m256i);
         let x1 = _mm256_loadu_si256(xp.add((bi + 1) * Q8_BLOCK) as *const __m256i);
+        let x1h = _mm256_loadu_si256(xp.add((bi + 1) * Q8_BLOCK + 16) as *const __m256i);
         let s0 = _mm256_add_epi32(
-            _mm256_madd_epi16(
-                _mm256_cvtepi8_epi16(_mm256_castsi256_si128(w0)),
-                _mm256_cvtepi8_epi16(_mm256_castsi256_si128(x0)),
-            ),
-            _mm256_madd_epi16(
-                _mm256_cvtepi8_epi16(_mm256_extracti128_si256(w0, 1)),
-                _mm256_cvtepi8_epi16(_mm256_extracti128_si256(x0, 1)),
-            ),
+            _mm256_madd_epi16(_mm256_cvtepi8_epi16(_mm256_castsi256_si128(w0)), x0),
+            _mm256_madd_epi16(_mm256_cvtepi8_epi16(_mm256_extracti128_si256(w0, 1)), x0h),
         );
         let s1 = _mm256_add_epi32(
-            _mm256_madd_epi16(
-                _mm256_cvtepi8_epi16(_mm256_castsi256_si128(w1)),
-                _mm256_cvtepi8_epi16(_mm256_castsi256_si128(x1)),
-            ),
-            _mm256_madd_epi16(
-                _mm256_cvtepi8_epi16(_mm256_extracti128_si256(w1, 1)),
-                _mm256_cvtepi8_epi16(_mm256_extracti128_si256(x1, 1)),
-            ),
+            _mm256_madd_epi16(_mm256_cvtepi8_epi16(_mm256_castsi256_si128(w1)), x1),
+            _mm256_madd_epi16(_mm256_cvtepi8_epi16(_mm256_extracti128_si256(w1, 1)), x1h),
         );
         acc0 = _mm256_fmadd_ps(
             _mm256_cvtepi32_ps(s0),
@@ -997,15 +1148,10 @@ pub unsafe fn q8_dot_xq8_v2(blocks: &[Q8Block], xq: &q4::XQ8) -> f32 {
         let b0 = &blocks[bi];
         let w0 = _mm256_loadu_si256(b0.qs.as_ptr() as *const __m256i);
         let x0 = _mm256_loadu_si256(xp.add(bi * Q8_BLOCK) as *const __m256i);
+        let x0h = _mm256_loadu_si256(xp.add(bi * Q8_BLOCK + 16) as *const __m256i);
         let s0 = _mm256_add_epi32(
-            _mm256_madd_epi16(
-                _mm256_cvtepi8_epi16(_mm256_castsi256_si128(w0)),
-                _mm256_cvtepi8_epi16(_mm256_castsi256_si128(x0)),
-            ),
-            _mm256_madd_epi16(
-                _mm256_cvtepi8_epi16(_mm256_extracti128_si256(w0, 1)),
-                _mm256_cvtepi8_epi16(_mm256_extracti128_si256(x0, 1)),
-            ),
+            _mm256_madd_epi16(_mm256_cvtepi8_epi16(_mm256_castsi256_si128(w0)), x0),
+            _mm256_madd_epi16(_mm256_cvtepi8_epi16(_mm256_extracti128_si256(w0, 1)), x0h),
         );
         acc0 = _mm256_fmadd_ps(
             _mm256_cvtepi32_ps(s0),
