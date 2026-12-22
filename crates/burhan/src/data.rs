@@ -65,18 +65,22 @@ pub enum Ty {
     Arrow(Box<Ty>, Box<Ty>),
     /// `Prop`: the layer's sort.
     ///
-    /// A constructor argument may be a proposition, and it may not stand in the
-    /// domain of an arrow in one: a proposition on the left of an arrow is a
-    /// negative occurrence, and it is refused the way `SelfType` there is. The base
-    /// kernel has no `Prop` at all - `data.rs`'s own doc says so - and this variant
-    /// exists for the layer's two rules to have something to be about.
+    /// No constructor may take one. The case for a constructor that took a
+    /// proposition would have to quantify over propositions - `forall p, P(mk p)` -
+    /// and this language binds variables of the natural sort only, so a type
+    /// declared with one could be declared and never eliminated.
+    /// [`Signature::check`] refuses it, and the variant stays because the layer's
+    /// rules are about propositions and this is the type that says so. The base
+    /// kernel has no `Prop` at all - this module's own doc says so.
     Prop,
     /// `Quot(A, r)`: the layer's type former, the classes of `A` under the
     /// relation `r`.
     ///
     /// `r` is a name, not a type: a relation is a proposition the environment
-    /// defines, and what a type can carry here is its name. The type is positive in
-    /// `A` and has no other argument to be negative in.
+    /// defines, and what a type can carry here is its name. No constructor may take
+    /// one: the case for such a constructor would have to state that the motive
+    /// respects `r`, and this language cannot write that condition, so the type
+    /// would be declared and never eliminated. [`Signature::check`] refuses it.
     Quot(Box<Ty>, String),
 }
 
@@ -168,6 +172,14 @@ impl Signature {
                 return Err(format!("`{}` lists the parameter `{p}` twice", self.name));
             }
         }
+        if self.ctors.is_empty() {
+            return Err(format!(
+                "`{}` has no constructor: nothing of it can be built, so the eliminator it generates \
+                 has no case to prove and concludes any motive at any term offered as a value of the \
+                 type. A type with no constructor is refused",
+                self.name
+            ));
+        }
         for (i, ctor) in self.ctors.iter().enumerate() {
             if !is_name(&ctor.name) {
                 return Err(format!("`{}` is not a constructor name", ctor.name));
@@ -229,25 +241,26 @@ impl Signature {
                 }
                 Ok(())
             }
-            // A proposition is a type a constructor may take, and it is positive
-            // here because an argument position is a positive position.
-            Ty::Prop => Ok(()),
-            Ty::Quot(inner, _) => {
-                if inner.mentions_self() {
-                    return Err(format!(
-                        "`{}` occurs inside `Quot` in a constructor argument of `{}`, which is a nested inductive type",
-                        self.name, self.name
-                    ));
-                }
-                self.check_arg(inner, earlier)
-            }
+            // A proposition is not a constructor argument, in a field or under an
+            // arrow. The case for a constructor that took one would have to
+            // quantify over propositions, and this language binds variables of the
+            // natural sort only: the type would be declared and never eliminated.
+            Ty::Prop => Err(format!(
+                "`Prop` is a constructor argument of `{}`: the case for that constructor would \
+                 quantify over propositions, and this language cannot write that quantifier, so the \
+                 type could be declared and never eliminated",
+                self.name
+            )),
+            // A quotient is not one either. Its case would have to state that the
+            // motive respects the relation, and there is no way to write that
+            // condition here.
+            Ty::Quot(_, _) => Err(format!(
+                "`Quot` is a constructor argument of `{}`: the case for that constructor would have \
+                 to state that the motive respects the relation, and this language cannot write that \
+                 condition, so the type could be declared and never eliminated",
+                self.name
+            )),
             Ty::Arrow(a, b) => {
-                if matches!(a.as_ref(), Ty::Prop) {
-                    return Err(format!(
-                        "`Prop` is in the domain of an arrow in a constructor argument of `{}`, which is a negative occurrence",
-                        self.name
-                    ));
-                }
                 if a.mentions_self() {
                     return Err(format!(
                         "`{}` occurs in the domain of an arrow in a constructor argument, which is a negative occurrence",
@@ -1206,6 +1219,95 @@ mod tests {
         let theorem = kernel::induction_on(&env, "n", &p, &base, &step).expect("the case principle");
         assert_eq!(theorem.concl(), &Prop::All("n".into(), Box::new(p)));
         assert!(theorem.hyps().is_empty(), "the hypothesis is discharged");
+    }
+
+    #[test]
+    fn a_type_with_no_constructor_is_refused() {
+        let empty = Signature {
+            name: "Void".into(),
+            params: vec![],
+            ctors: vec![],
+        };
+        let err = empty.check(&[]).unwrap_err();
+        assert!(err.contains("Void") && err.contains("no constructor"), "{err}");
+        let mut env = Env::new();
+        assert!(env.declare(empty).is_err(), "the environment refuses it too");
+    }
+
+    /// A proposition is not a constructor argument.
+    ///
+    /// The case for a constructor that took one would have to quantify over
+    /// propositions, and this language binds variables of the natural sort only, so
+    /// the type would be declared and never eliminated.
+    #[test]
+    fn a_proposition_argument_is_refused() {
+        let bad = Signature {
+            name: "Witness".into(),
+            params: vec![],
+            ctors: vec![Ctor {
+                name: "mk".into(),
+                args: vec![Ty::Prop],
+            }],
+        };
+        let err = bad.check(&[]).unwrap_err();
+        assert!(err.contains("Witness") && err.contains("Prop"), "{err}");
+        let mut env = Env::new();
+        assert!(env.declare(bad).is_err(), "the environment refuses it too");
+    }
+
+    /// The same for a quotient, and for a proposition under an arrow: the field
+    /// and the codomain are the same refusal, because the case is written the same
+    /// way at both.
+    #[test]
+    fn a_quotient_argument_is_refused() {
+        let bad = Signature {
+            name: "Class".into(),
+            params: vec![],
+            ctors: vec![Ctor {
+                name: "mk".into(),
+                args: vec![Ty::Quot(Box::new(Ty::Nat), "eq".into())],
+            }],
+        };
+        let err = bad.check(&[]).unwrap_err();
+        assert!(err.contains("Class") && err.contains("Quot"), "{err}");
+        let under_arrow = Signature {
+            name: "High".into(),
+            params: vec![],
+            ctors: vec![Ctor {
+                name: "mk".into(),
+                args: vec![Ty::Arrow(Box::new(Ty::Nat), Box::new(Ty::Prop))],
+            }],
+        };
+        let err = under_arrow.check(&[]).unwrap_err();
+        assert!(err.contains("High") && err.contains("Prop"), "{err}");
+    }
+
+    /// The two refusals are narrow: a type with one nullary constructor, and a
+    /// constructor that takes a function to a natural, are both declared as they
+    /// were before.
+    #[test]
+    fn the_two_refusals_do_not_reach_a_type_the_layer_can_use() {
+        let unit = Signature {
+            name: "Unit".into(),
+            params: vec![],
+            ctors: vec![Ctor {
+                name: "tt".into(),
+                args: vec![],
+            }],
+        };
+        unit.check(&[])
+            .expect("a type with one nullary constructor is a type");
+        let function = Signature {
+            name: "Fn1".into(),
+            params: vec![],
+            ctors: vec![Ctor {
+                name: "mk".into(),
+                args: vec![Ty::Arrow(Box::new(Ty::Nat), Box::new(Ty::Nat))],
+            }],
+        };
+        function
+            .check(&[])
+            .expect("a function from the naturals is a constructor argument");
     }
 
     #[test]
