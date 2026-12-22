@@ -559,10 +559,14 @@ impl Model {
     /// This separates the head's own kernel rate from the per-token stage counter, which
     /// is the only way to tell a slow kernel from a slow path around it.
     pub fn head_bench(&self, reps: usize) -> (f64, usize) {
-        let out = match self.out.as_ref() {
-            Some(o) => o,
-            None => return (0.0, 0),
-        };
+        // A measurement that returns zero when it cannot measure is worse than a panic:
+        // `pplbench` prints "0.00 ms/pass = 0.0 GB/s over 0.0 MB" and the reader takes it
+        // for a slow kernel. There is no output projection only when the model has no
+        // head, which no real gguf does.
+        let out = self
+            .out
+            .as_ref()
+            .expect("head_bench: the model has no output projection to time");
         let cols = self.cfg.n_embd;
         let x: Vec<f32> = (0..cols).map(|i| ((i as f32) * 0.01).sin()).collect();
         let mut xq = crate::q4::XQ8::new();
