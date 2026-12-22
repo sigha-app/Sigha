@@ -834,6 +834,15 @@ seven functions counted by nobody.
 - Skipped: picking a side in the conflict, or the number the branch carried before
   it was rebased.
 
+**A sha in the text is not that measurement.** On 22 December `docs/MODEL-NOTES.md`
+gave a library entry's step count and cited the commit it was read on. The count was
+right about that commit and wrong about the tree: `dual3_power_at_a_dual_base` was 63
+steps at `8c279c9e` and 60 on the tree that would land, because a later cleanup took
+three steps out and nothing re-read the page. A citation makes a number honest about the
+past and hides that it moved, which is worse than no citation, because it reads as
+checked. The tree is the thing that lands, so a number of the first kind is measured on
+the tree; the sha says where it was measured, not what it is.
+
 **One pin per pull request.** Two pull requests that both move the same pin conflict
 in a way neither can resolve, because the second one has to recompute from a number
 that does not exist yet. `CLAIM_PIN` moves in one pull request at a time, and the
