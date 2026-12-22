@@ -18,7 +18,7 @@ const BOOKS: &str = "crates/rutrix/data/books";
 pub(crate) const BUILD_JSON: &str = "crates/rutrix/data/new/build.json";
 /// The merge table the ids are built with: the run's, and named in `build.json`.
 const MERGES: &str = "crates/rutrix/data/new/mixture.hex";
-const USAGE: &str = "usage: cargo xtask corpus --vocab|--splits|--check|--encode <file>|--ids <in> <out>|--leak <books-dir>";
+const USAGE: &str = "usage: cargo xtask corpus --vocab|--splits|--check|--encode <file>|--ids <in> <out>|--mix <books.ids> <proofs.ids> <repeat> <block> <out> <seed>|--leak <books-dir>";
 
 /// The four name sets, kept apart because the Python prints them apart and the counts are the
 /// only record of which scanner found what.
@@ -529,11 +529,33 @@ fn leaked_goals(
     Ok((checked, leaked))
 }
 
+/// The generator the mix draws from: xorshift64, seeded, so the order is a function of the
+/// seed and of nothing else.
+fn xorshift(seed: u64) -> impl FnMut() -> u64 {
+    let mut state = seed | 1;
+    move || {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        state
+    }
+}
+
+/// Fisher-Yates over a u64 stream. `Rng::f32` is in [0,1) and `as usize` of it is always
+/// zero, which turns this into a rotation by one: the trainer had exactly that, so the loop
+/// is written once here and called from everywhere in this file.
+fn shuffle_with(v: &mut [usize], next: &mut impl FnMut() -> u64) {
+    for i in (1..v.len()).rev() {
+        let j = (next() as usize) % (i + 1);
+        v.swap(i, j);
+    }
+}
+
 pub fn run(args: &[String]) -> i32 {
     let mode = args.first().map(String::as_str);
     if !matches!(
         mode,
-        Some("--vocab") | Some("--splits") | Some("--check") | Some("--encode") | Some("--ids") | Some("--leak") | Some("--render")
+        Some("--vocab") | Some("--splits") | Some("--check") | Some("--encode") | Some("--ids") | Some("--mix") | Some("--leak") | Some("--render")
     ) {
         eprintln!("{USAGE}");
         return 2;
@@ -691,6 +713,147 @@ pub fn run(args: &[String]) -> i32 {
             named,
             named as f64 * 100.0 / ids.len().max(1) as f64,
             byte_question_mark
+        );
+        return 0;
+    }
+    if mode == Some("--mix") {
+        // `--mix <books.ids> <proofs.ids> <repeat> <block> <out> <seed>`: the training stream
+        // with the proof block spread through it, and a held-out slice drawn from the whole
+        // stream instead of from its tail.
+        //
+        // The stream used to be the books and then the proofs twelve times, which put every
+        // proof in the last 8% of the file. A model trained on that learns the books and
+        // meets the proofs last; the validation slice, taken as the last 5%, was therefore a
+        // measurement of the proof block alone, and it read worse than uniform while the
+        // training loss fell - the two were not describing the same distribution.
+        //
+        // Both halves are cut into fixed-size blocks, so a block carries the same number of
+        // tokens wherever it lands. The held-out slice is a seeded sample of blocks taken
+        // from each class at the same rate, so the validation distribution is the training
+        // distribution by construction, and it is written at the end of the stream because
+        // the trainer's own split takes the tail. Everything is a function of the seed: the
+        // same two halves and the same seed rebuild the same bytes, or the numbers measured
+        // on them cannot be rebuilt either.
+        let (Some(books_path), Some(proofs_path), Some(repeat), Some(block), Some(out_path), Some(seed)) = (
+            args.get(1),
+            args.get(2),
+            args.get(3).and_then(|v| v.parse::<usize>().ok()),
+            args.get(4).and_then(|v| v.parse::<usize>().ok()),
+            args.get(5),
+            args.get(6).and_then(|v| v.parse::<u64>().ok()),
+        ) else {
+            eprintln!("corpus: --mix needs <books.ids> <proofs.ids> <repeat> <block> <out> <seed>; {USAGE}");
+            return 2;
+        };
+        let read = |path: &str| match std::fs::read(path) {
+            Ok(bytes) => bytes,
+            Err(error) => {
+                eprintln!("corpus: cannot read {path}: {error}");
+                std::process::exit(1);
+            }
+        };
+        let books = read(books_path);
+        let proofs = read(proofs_path);
+        if books.len() % 4 != 0 || proofs.len() % 4 != 0 {
+            eprintln!("corpus: a stream that is not a whole number of u32 is not an ids file");
+            return 1;
+        }
+        let mut proof_stream = Vec::with_capacity(proofs.len() * repeat);
+        for _ in 0..repeat {
+            proof_stream.extend_from_slice(&proofs);
+        }
+        let cut = |bytes: &[u8], block: usize| -> Vec<Vec<u8>> {
+            let step = block * 4;
+            bytes.chunks(step).map(|c| c.to_vec()).collect()
+        };
+        let book_blocks = cut(&books, block);
+        let proof_blocks = cut(&proof_stream, block);
+        // A seeded permutation of the block indices, so the order is a function of the seed
+        // and not of the order the two halves happen to be in.
+        let mut next = xorshift(seed);
+        // The held-out slice: the same fraction of each class, so its class mix is the
+        // stream's class mix.
+        let total_blocks = book_blocks.len() + proof_blocks.len();
+        let held = total_blocks / 20;
+        let book_held = (held as f64 * book_blocks.len() as f64 / total_blocks as f64).round() as usize;
+        let proof_held = held.saturating_sub(book_held).min(proof_blocks.len());
+        let mut book_order: Vec<usize> = (0..book_blocks.len()).collect();
+        let mut proof_order: Vec<usize> = (0..proof_blocks.len()).collect();
+        shuffle_with(&mut book_order, &mut next);
+        shuffle_with(&mut proof_order, &mut next);
+        let (book_val, book_train) = book_order.split_at(book_held.min(book_order.len()));
+        let (proof_val, proof_train) = proof_order.split_at(proof_held);
+        let mut train_blocks: Vec<Vec<u8>> = Vec::with_capacity(total_blocks - held);
+        for &i in book_train {
+            train_blocks.push(book_blocks[i].clone());
+        }
+        for &i in proof_train {
+            train_blocks.push(proof_blocks[i].clone());
+        }
+        // The training blocks in a seeded order, then the held-out blocks: the trainer takes
+        // its validation from the tail of the file, so the tail is exactly the held-out slice.
+        let mut order: Vec<usize> = (0..train_blocks.len()).collect();
+        shuffle_with(&mut order, &mut next);
+        let mut out: Vec<u8> = Vec::with_capacity(books.len() + proof_stream.len());
+        for &i in &order {
+            out.extend_from_slice(&train_blocks[i]);
+        }
+        let mut val: Vec<u8> = Vec::new();
+        let mut val_order: Vec<(bool, usize)> = Vec::new();
+        for &i in book_val {
+            val_order.push((false, i));
+        }
+        for &i in proof_val {
+            val_order.push((true, i));
+        }
+        let mut val_index: Vec<usize> = (0..val_order.len()).collect();
+        shuffle_with(&mut val_index, &mut next);
+        for k in &val_index {
+            let (is_proof, i) = val_order[*k];
+            val.extend_from_slice(if is_proof { &proof_blocks[i] } else { &book_blocks[i] });
+        }
+        // The trainer takes its validation as the last 5% of the file, so the held-out slice
+        // has to start exactly where that split starts. A block boundary does not land on the
+        // 95% mark, so the slice is trimmed at the front by the difference: a few thousand
+        // tokens of a block that would otherwise be counted as validation and never trained
+        // on. Without this the split and the slice disagree by a block and the validation is
+        // not the slice that was drawn.
+        let total_all = (out.len() + val.len()) / 4;
+        let boundary = total_all * 95 / 100;
+        let want = total_all - boundary;
+        if val.len() / 4 > want {
+            let drop = (val.len() / 4 - want) * 4;
+            val.drain(..drop);
+        } else if val.len() / 4 < want {
+            // The other side of the same boundary: the slice is short, so the tokens between
+            // it and the 95% mark move from the training stream into the validation.
+            let need = (want - val.len() / 4) * 4;
+            let at = out.len() - need;
+            let mut moved: Vec<u8> = out.split_off(at);
+            moved.extend_from_slice(&val);
+            val = moved;
+        }
+        out.extend_from_slice(&val);
+        if let Err(error) = std::fs::write(out_path, &out) {
+            eprintln!("corpus: cannot write {out_path}: {error}");
+            return 1;
+        }
+        let total = out.len() / 4;
+        let val_tokens = val.len() / 4;
+        let proof_tokens: usize = proof_blocks.iter().map(|b| b.len() / 4).sum();
+        println!(
+            "corpus: {out_path} {total} tokens ({} bytes), blocks {block} tokens: books {} blocks + proofs {} blocks x{repeat}, held out {} blocks = {val_tokens} tokens ({:.4} of the stream, books {} / proofs {}), proof share of the stream {:.6}, seed {seed}, sha256 {}",
+            out.len(),
+            book_blocks.len(),
+            proof_blocks.len(),
+            val_order.len(),
+            val_tokens as f64 / total as f64,
+            book_held,
+            proof_held,
+            // `proof_tokens` already counts the repeated stream: multiplying by `repeat`
+            // again read 0.968 where the truth is 0.081.
+            proof_tokens as f64 / total as f64,
+            hex(&rutrix_hash::sha2::sha256(&out))
         );
         return 0;
     }
@@ -1100,5 +1263,32 @@ steps:
             text.len() - "forall".len() - "identity".len() + 2,
             "the two names are one id each and every other byte is one"
         );
+    }
+}
+
+#[cfg(test)]
+mod mix_tests {
+    /// The seeded shuffle in `--mix` has to be a shuffle and not a rotation: a rotation walks
+    /// the corpus in order, which is the thing mixing exists to avoid, and it makes the seed
+    /// decide nothing. The hand-rolled loop beside the trainer was a rotation because
+    /// `Rng::f32` is in [0,1) and `as usize` of it is always zero; this one draws from a
+    /// u64, and this test is what says so.
+    fn shuffle_of(n: usize, seed: u64) -> Vec<usize> {
+        // The functions the run calls, not a copy of them: a test that re-implements the
+        // shuffle compares a copy with itself and stays green when the real one changes.
+        let mut next = super::xorshift(seed);
+        let mut v: Vec<usize> = (0..n).collect();
+        super::shuffle_with(&mut v, &mut next);
+        v
+    }
+
+    #[test]
+    fn the_mix_order_is_a_shuffle_and_the_seed_moves_it() {
+        let a = shuffle_of(1024, 20261222);
+        let rotation: Vec<usize> = (0..1024).map(|i| (i + 1) % 1024).collect();
+        assert_ne!(a, rotation, "the order is a rotation by one, not a shuffle");
+        let moved = (0..1024).filter(|i| a[*i] != *i).count();
+        assert!(moved > 900, "only {moved} of 1024 positions moved");
+        assert_ne!(a, shuffle_of(1024, 777), "two seeds gave the same order");
     }
 }
