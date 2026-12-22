@@ -422,6 +422,63 @@ fn tok_count(vocabulary: &Vocabulary, text: &str) -> usize {
     vocabulary.encode(text).len()
 }
 
+/// The names the vocabulary is built from: the four scanners' names and the entry
+/// names, once each.
+///
+/// An entry name is `=== <name>` in the library and is not one of the four scanners'
+/// - it is the name of a proof, not of a tactic or a predicate - but the tokeniser
+/// carries it, so the union is what the ids are numbered over.
+fn vocabulary_names(text: &str, all: &[String]) -> Vec<String> {
+    let mut out: Vec<String> = all.to_vec();
+    for line in text.lines() {
+        if let Some(name) = line.strip_prefix("=== ") {
+            out.push(name.trim().to_string());
+        }
+    }
+    out.sort();
+    out.dedup();
+    out
+}
+
+/// A hex line as bytes, or `None` when it is not hex.
+fn unhex(line: &str) -> Option<Vec<u8>> {
+    if line.len() % 2 != 0 || !line.chars().all(|c| c.is_ascii_hexdigit()) {
+        return None;
+    }
+    let mut out = Vec::with_capacity(line.len() / 2);
+    for at in (0..line.len()).step_by(2) {
+        out.push(u8::from_str_radix(&line[at..at + 2], 16).ok()?);
+    }
+    Some(out)
+}
+
+/// The vocabulary the ids are built with, from a merge table and the names.
+///
+/// The table is a map from bytes to id and not a list. Ids start at 256, every merge
+/// takes one, and then every name takes one **unless its bytes are already a merge's
+/// bytes**, in which case it has that merge's id and the vocabulary does not grow.
+/// Two tables with the same 1800 merges therefore give different vocabularies - 2726
+/// for `mixture.hex` and 2749 for `ours.hex` - so the number is only a measurement
+/// beside the table it came from, and `merges.hex`, a third table, gives a third one.
+fn vocabulary_with(table: &str, names: &[String]) -> Result<usize, String> {
+    let text = std::fs::read_to_string(table)
+        .map_err(|error| format!("cannot read {table}: {error}"))?;
+    let mut seen: std::collections::HashSet<Vec<u8>> = std::collections::HashSet::new();
+    let mut next = 256usize;
+    for line in text.lines().map(str::trim).filter(|line| !line.is_empty() && !line.starts_with('#')) {
+        let Some(bytes) = unhex(line) else { continue };
+        if seen.insert(bytes) {
+            next += 1;
+        }
+    }
+    for name in names {
+        if seen.insert(name.as_bytes().to_vec()) {
+            next += 1;
+        }
+    }
+    Ok(next)
+}
+
 /// The sha256 of a byte string, as the builder prints it beside each file it writes.
 fn digest(bytes: &[u8]) -> String {
     hex(&rutrix_hash::sha2::sha256(bytes))
@@ -829,6 +886,24 @@ pub fn run(args: &[String]) -> i32 {
         }
         return 0;
     }
+    if let Some(table) = args.get(1) {
+        // `--vocab <merges.hex>`: the vocabulary the ids are built with, from that
+        // table and the names it does not already spell.
+        let union = vocabulary_names(&text, &all);
+        return match vocabulary_with(table, &union) {
+            Ok(vocab) => {
+                println!(
+                    "corpus: vocab {vocab} from {table} and {} names - 256 bytes, one id a merge, and one a name whose bytes no merge has",
+                    union.len()
+                );
+                0
+            }
+            Err(error) => {
+                eprintln!("corpus: {error}");
+                1
+            }
+        };
+    }
     println!(
         "corpus: vocab {} = 256 bytes + {} names (cited {}, tactics {}, predicates {}, functions {})",
         256 + all.len(),
@@ -879,6 +954,30 @@ steps:
             "=== a\ngoal: forall p. p = p\n> intros\n> identity\n<closed>\n"
         );
         assert_eq!(entries(library).len(), 2, "both entries are read");
+    }
+
+    /// The vocabulary is the merge table plus the names it does not already spell.
+    ///
+    /// Two tables with the same 1800 merges give different vocabularies, which is why
+    /// the number is never stated without its table: `mixture.hex` gives 2726 and
+    /// `ours.hex` gives 2749, and a name whose bytes a merge already has takes that
+    /// merge's id instead of a new one.
+    #[test]
+    fn the_vocabulary_is_the_table_plus_the_names_it_does_not_spell() {
+        let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../");
+        let library = std::fs::read_to_string(format!("{root}crates/burhan/library.proofs"))
+            .expect("the library is in the tree");
+        let names = vocabulary_names(&library, &names_in(&library).all());
+        assert_eq!(names.len(), 700, "628 entry names and 181 scanner names, 109 of them in both");
+        let ours = vocabulary_with(&format!("{root}crates/rutrix/data/new/ours.hex"), &names)
+            .expect("the table is in the tree");
+        assert_eq!(ours, 2749, "ours.hex: 1800 merges and 7 names its merges already spell");
+        let merges = vocabulary_with(&format!("{root}crates/rutrix/data/new/merges.hex"), &names)
+            .expect("the table is in the tree");
+        assert_eq!(
+            merges, 2926,
+            "merges.hex is a third table - 1979 merges, 9 of them spelling a name - and not a substitute for either"
+        );
     }
 
     /// The token count is the number of ids the tokeniser writes.
