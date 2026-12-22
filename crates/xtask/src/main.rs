@@ -23,7 +23,6 @@ mod map;
 mod wiring;
 mod memory;
 mod mutate;
-mod pdf_digest;
 mod perf;
 mod predictions;
 mod queue;
@@ -223,7 +222,6 @@ fn main() {
         Some("trust") => std::process::exit(trust::run(&args[1..])),
         Some("test-errors") => std::process::exit(test_errors::run(&args[1..])),
         Some("predictions") => std::process::exit(predictions::run()),
-        Some("pdf-digest") => std::process::exit(pdf_digest::run(&args[1..])),
         Some("perf") => std::process::exit(perf::run(&args[1..])),
         Some("growth") => std::process::exit(growth::run(&args[1..])),
         Some("memory-graph") => std::process::exit(memory::run(&args[1..])),
@@ -250,8 +248,6 @@ fn main() {
             eprintln!("       cargo xtask prepush [--check] [--range A..B] [--remote NAME]");
             eprintln!("       cargo xtask git-identity [--check | --trailers [--range A..B]]");
             eprintln!("       cargo xtask mutate [--list] [--sample N] [--only FILE] [--check [FILE]]");
-            eprintln!("       cargo xtask pdf-digest --dir DIR [--out FILE.tsv]");
-            eprintln!("       cargo xtask pdf-digest --check FILE.tsv --dir DIR");
             eprintln!("       cargo xtask harness-checks");
             eprintln!("       cargo xtask warnings");
             eprintln!("       cargo xtask fuzz");

@@ -213,7 +213,7 @@ must answer with `burhan-index --fixture`.
 | `edge_le_swap_right` | 3 variable(s); a definition is satisfied: (Le(M, v + u)) | the same swap with the sum on the right: from `M <= u + v` conclude `M <= v + u` |
 | `edge_order_below` | 3 variable(s); a definition is satisfied: (Le(2*v, u)) | the region-B order condition derived from the lower half: from `u + v <= M` and `v + M <= 2u` conclude `2v <= u` |
 | `edge_order_above` | 3 variable(s); a definition is satisfied: (Le(v + M, 2*u)) | the region-B order condition derived from the upper half: from `M <= u + v` and `2v <= u` conclude `v+M <= 2u` |
-| `covering_regions` | 3 variable(s); a conjunction holds: (((Le(2*p, q+N)) /\ (Le(2*q, p+N)) /\ (Le(p+q, N))) \/ ((Le(2*q, p)) /\ (Le(q+N, 2*p))) \/ ((Le(2*p, q)) /\ (Le(p+N, 2*q))) \/ ((Le(N, p+q)) /\ (Le(q, | the four regions cover the square, stated as the disjunction a branch needs: for `p`, `q` in `[0,N]`, either `(x,y)` is in the pentagon `R`, or `(N+q-p, N-p)` i |
+| `covering_regions` | 3 variable(s); a conjunction holds: (((Le(2*p, q+N)) /\ (Le(2*q, p+N)) /\ (Le(p+q, N))) \/ ((Le(2*q, p)) /\ (Le(q+N, 2*p))) \/ ((Le(2*p, q)) /\ (Le(p+N, 2*q))) \/ ((Le(N, p+q)) /\ (Le(q, | THE REGION `R` IS THE VORONOI CELL OF 0 IN THE HEXAGONAL LATTICE, and the three boundaries are bisectors: the norm is `a^2 - a*b + b^2`, and `2p <= q+N`, `2q <= |
 | `171_cancel_common_summand` | 3 variable(s); an equation holds: (x = b) | a common summand cancels on the left: from a + x = a + b conclude x = b |
 | `172_over_half_witness` | 3 variable(s); a witness exists for: exists j. (1 + k2) + j = r | the witness the over-half case of the rounding lemma needs, with the same j it is handed |
 | `173_under_half_with_zero` | 5 variable(s); a witness exists for: exists qp. exists qm. exists wp. exists wm. exists k2. ((a + wm + qm*S(b) = qp*S(b) + wp + s) /\ (wp*wm = 0) /\ (2*(wp + wm) + k2 = S(b))) | the under-half sheet of the rounding lemma, with the zero case inside it rather than beside it |
@@ -635,6 +635,8 @@ must answer with `burhan-index --fixture`.
 | `dimension_law_kcz_at_square` | 4 variable(s); a definition is satisfied: IsKcz(2, 1, 1, 2) | THE DIMENSION-LAW RATIO AT THE SQUARE LATTICE, with the triangle's squared sides as the variables and no `b` anywhere: `k*c*z = 4*a*c - (a+c-z)^2` at `(a,c,z) = |
 | `dimension_law_kcz_at_hex` | 4 variable(s); a definition is satisfied: IsKcz(3, 1, 1, 1) | THE SAME IDENTITY AT Z[w] IN ITS OWN BASIS, where the sign the old spelling could not write is the whole point: the form is `[1,-1,1]`, so `b = -1` and the thir |
 | `dimension_law_kcz_at_scaled_square` | 4 variable(s); a definition is satisfied: IsKcz(2, 5, 8, 9) | THE `b > 0` INSTANCE, on a lattice whose basis is not orthogonal: the form `[5,4,8]` is the square lattice of side `sqrt(5)` written with `b = 4`, so `z = a+c-b |
+| `eisenstein_conjugation_is_involution` | 6 variable(s); a conjunction holds: ((c1p + c2m = c1m + c2p + a) /\ (c2p + b = c2m)) | HALF OF THIS CONCLUSION IS THE PREMISE, AND THE NAME DOES NOT SAY SO |
+| `eisenstein_conjugation_fixed_points` | 6 variable(s); a conjunction holds: ((c1p = a + c1m) /\ (c2p = c2m)))) | an element is fixed by conjugation exactly when its `omega` part is zero, and the two directions are a conjunction because the language has no biconditional: `P |
 
 ## What this library does not say
 

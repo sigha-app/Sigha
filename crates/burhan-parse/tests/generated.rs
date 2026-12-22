@@ -10,7 +10,7 @@
 mod reader;
 
 use burhan_parse::AXML_ELEMENT;
-use rutrix_formats::axml::{Node, Value, encode};
+use rutrix_axml::{Node, Value, encode};
 
 #[test]
 fn the_artifacts_are_what_the_generator_emits() {
