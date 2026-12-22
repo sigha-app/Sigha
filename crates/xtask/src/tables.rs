@@ -32,7 +32,7 @@
 //! stay commands of their own, because a step that waits on them is a step
 //! nobody reads.
 
-const CHECKS: [(&str, &str); 10] = [
+const CHECKS: [(&str, &str); 11] = [
     ("laws", "the source-shape lists under gates/laws/"),
     ("probes", "the probe rows, and the tree they name"),
     ("fixtures", "every declared format has a real fixture"),
@@ -43,6 +43,7 @@ const CHECKS: [(&str, &str); 10] = [
     ("entry-headers", "every entry has one header and one state line, and no state line is headless"),
     ("inventory", "the definition table in docs/INVENTORY.md is what the library says today"),
     ("no-scripts", "the tree is Rust, and a scripting language is a file somebody has to run"),
+    ("citations", "the count docs/INVENTORY.md quotes is the count the library gives"),
 ];
 
 /// The checks that guard something the others cannot see.
@@ -97,6 +98,7 @@ pub fn run(args: &[String]) -> i32 {
             "probes" => crate::probes::run(&["--check".to_string()]),
             "fixtures" => crate::fixtures::run(&["--check".to_string()]),
             "checks-wired" => crate::wiring::run(&["--check".to_string()]),
+            "citations" => crate::citations::run(&["--check".to_string()]),
             "lanes" => crate::lanes::run(&["--check".to_string()]),
             "generated" => crate::generated::run(&["--check".to_string()]),
             "library-page" => crate::library_page::run(&["--check".to_string()]),
