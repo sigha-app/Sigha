@@ -32,7 +32,7 @@
 //! stay commands of their own, because a step that waits on them is a step
 //! nobody reads.
 
-const CHECKS: [(&str, &str); 9] = [
+const CHECKS: [(&str, &str); 10] = [
     ("laws", "the source-shape lists under gates/laws/"),
     ("probes", "the probe rows, and the tree they name"),
     ("fixtures", "every declared format has a real fixture"),
@@ -42,6 +42,7 @@ const CHECKS: [(&str, &str); 9] = [
     ("library-page", "every entry in the library is classified and its cost measured"),
     ("entry-headers", "every entry has one header and one state line, and no state line is headless"),
     ("inventory", "the definition table in docs/INVENTORY.md is what the library says today"),
+    ("no-scripts", "the tree is Rust, and a scripting language is a file somebody has to run"),
 ];
 
 /// The checks that guard something the others cannot see.
@@ -100,6 +101,7 @@ pub fn run(args: &[String]) -> i32 {
             "generated" => crate::generated::run(&["--check".to_string()]),
             "library-page" => crate::library_page::run(&["--check".to_string()]),
             "entry-headers" => entry_headers(),
+            "no-scripts" => no_scripts(),
             "inventory" => inventory(),
             other => {
                 eprintln!("tables: `{other}` is in the list and has no command");
@@ -331,5 +333,88 @@ fn inventory() -> i32 {
         }
     }
     eprintln!("inventory: {PATH} disagrees with the library; run `burhan-index --inventory` and replace the block");
+    1
+}
+
+/// The tree is Rust, and a script is a file somebody has to run by hand.
+///
+/// The rule is the owner's and it has been broken three times in one night: the corpus builder was
+/// written in Python twice while a Rust version was being written beside it. A rule stated and
+/// broken three times needs a check rather than a fourth statement.
+///
+/// The extensions are the ones an interpreter runs - `.py`, `.sh`, `.js`, `.ts`, `.rb`, `.pl`.
+/// Everything else the tree carries is data or a document, and a file that must be one of these
+/// goes in `gates/scripts.txt` with the reason, so an exception is a decision somebody wrote down
+/// instead of a file nobody noticed.
+const SCRIPTS: &str = "gates/scripts.txt";
+const SCRIPT_EXTENSIONS: [&str; 6] = ["py", "sh", "js", "ts", "rb", "pl"];
+
+/// Every scripting-language file in the tree, as a path.
+fn script_files(root: &std::path::Path) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut stack = vec![root.to_path_buf()];
+    while let Some(dir) = stack.pop() {
+        let Ok(entries) = std::fs::read_dir(&dir) else { continue };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            let name = entry.file_name().to_string_lossy().to_string();
+            if path.is_dir() {
+                if name == "target" || name == ".git" {
+                    continue;
+                }
+                stack.push(path);
+                continue;
+            }
+            let Some(extension) = path.extension().and_then(|e| e.to_str()) else { continue };
+            if SCRIPT_EXTENSIONS.contains(&extension) {
+                out.push(path.strip_prefix(root).unwrap_or(&path).display().to_string());
+            }
+        }
+    }
+    out.sort();
+    out
+}
+
+fn no_scripts() -> i32 {
+    let root = std::path::Path::new(".");
+    let found = script_files(root);
+    let recorded = match std::fs::read_to_string(root.join(SCRIPTS)) {
+        Ok(text) => text,
+        Err(error) => {
+            eprintln!("no-scripts: cannot read {SCRIPTS}: {error}");
+            return 1;
+        }
+    };
+    let mut keys: Vec<&str> = Vec::new();
+    for line in recorded.lines() {
+        if line.trim().is_empty() || line.starts_with('#') {
+            continue;
+        }
+        let Some((key, _reason)) = line.split_once('\t') else {
+            eprintln!("no-scripts: {SCRIPTS}: a row is `path<TAB>reason`: {line}");
+            return 1;
+        };
+        keys.push(key.trim());
+    }
+    let mut failures = 0;
+    for file in &found {
+        if !keys.contains(&file.as_str()) {
+            eprintln!("no-scripts: {file} is a scripting language, and this tree is Rust");
+            failures += 1;
+        }
+    }
+    for key in &keys {
+        if !found.iter().any(|file| file == key) {
+            eprintln!("no-scripts: {SCRIPTS} records `{key}` and the tree does not have it");
+            failures += 1;
+        }
+    }
+    if failures == 0 {
+        println!(
+            "no-scripts: {} scripting file(s), every one recorded with a reason",
+            found.len()
+        );
+        return 0;
+    }
     1
 }
