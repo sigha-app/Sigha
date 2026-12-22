@@ -793,11 +793,13 @@ impl Model {
             c.eps, c.rope_base, c.n_ctx_train
         );
         println!(
-            "  weights     : {:.1} MB in memory ({} tensors: {} Q4 blocks, {} Q8 blocks, tied output: {})",
+            "  weights     : {:.1} MB in memory ({} tensors: {} Q4_0, {} Q5_0, {} Q4_K, {} Q8 (Q8_0 or Q6_K requantized), tied output: {})",
             self.weight_bytes as f64 / 1e6,
             self.layers.len() * 7 + 2,
-            count_q4(self),
-            count_q8(self),
+            count_kind(self, "Q4_0"),
+            count_kind(self, "Q5_0"),
+            count_kind(self, "Q4_K"),
+            count_kind(self, "Q8"),
             self.out.is_none()
         );
         println!(
@@ -1535,35 +1537,25 @@ impl Model {
     }
 }
 
-fn count_q4(m: &Model) -> usize {
+/// How many weight tensors of the model are stored as `kind` (its `QTensor::kind`).
+///
+/// The load summary prints one number per stored format, because a `Q4_K_M` file is not
+/// one format: the official Qwen2.5-0.5B `Q4_K_M` is 133 `Q5_0`, 12 `Q4_K`, 12 `Q6_K`
+/// (requantized to `Q8` here) and 13 `Q8_0`, and a single "Q4 blocks" count hid that.
+fn count_kind(m: &Model, kind: &str) -> usize {
     let mut n = 0;
     for l in &m.layers {
         for t in [&l.wq, &l.wk, &l.wv, &l.wo, &l.wg, &l.wu, &l.wd] {
-            if matches!(t, QTensor::Q4 { .. }) {
+            if t.kind() == kind {
                 n += 1;
             }
         }
     }
-    if matches!(m.embd, QTensor::Q4 { .. }) {
-        n += 1;
-    }
-    n
-}
-
-fn count_q8(m: &Model) -> usize {
-    let mut n = 0;
-    for l in &m.layers {
-        for t in [&l.wq, &l.wk, &l.wv, &l.wo, &l.wg, &l.wu, &l.wd] {
-            if matches!(t, QTensor::Q8 { .. }) {
-                n += 1;
-            }
-        }
-    }
-    if matches!(m.embd, QTensor::Q8 { .. }) {
+    if m.embd.kind() == kind {
         n += 1;
     }
     if let Some(o) = &m.out {
-        if matches!(o, QTensor::Q8 { .. }) {
+        if o.kind() == kind {
             n += 1;
         }
     }

@@ -1746,7 +1746,7 @@ Qwen2.5-0.5B Q4_0, ctx 256, one thread, 84 tokens. Machine: EPYC 9755, 32 MiB of
 | norm, embed, rope | - | 0.022 | - | 0.1% | - |
 
 The stage report times its own step and sums to **19.0 ms**, a fifth above the 16-token
-greedy decode (**15.1 to 16.4 ms** across runs, 354.4 MB, so **21.6 to 23.5 GB/s**). Use
+greedy decode (**15.1 to 16.4 ms** across runs, 346.1 MB, so **21.1 to 22.9 GB/s**). Use
 the stage report for shares and the greedy decode for the per-token figure; do not add
 the two. **The attention row is 1.1% of the step**, so it is not a place where a rewrite
 can pay, which is the same conclusion the section above reached from the other end.
