@@ -454,6 +454,9 @@ pub fn run(args: &[String]) {
         Some("selfcheck") => selfcheck(threads),
         Some("lm") => lm(&args[1..], threads, &out),
         Some("lm-gen") => lm_gen(&args[1..]),
+        Some("passk") => passk(&args[1..]),
+        Some("tokenize") => tokenize(&args[1..]),
+        Some("bpemerge") => bpemerge(&args[1..]),
         Some("lm-eval") => lm_eval(&args[1..]),
         Some("probe") => grow::probe(threads),
         Some("grow") => {
@@ -647,7 +650,13 @@ pub fn lm(args: &[String], threads: usize, out: &str) {
     // check every setting first, then open the file. A configuration that cannot work has to
     // be said in the first second and not after 54 MB has been read and split - the corpus
     // was opened before `SCHEDULE` was even read until 21 December.
-    let corpus = match data::Corpus::load(&corpus_path, 5) {
+    let ids = std::env::var("IDS").map(|v| v == "1").unwrap_or(false);
+    let vocab_env: usize = std::env::var("VOCAB").ok().and_then(|v| v.parse().ok()).unwrap_or(512);
+    let corpus = match if ids {
+        data::Corpus::load_ids(&corpus_path, 5, vocab_env)
+    } else {
+        data::Corpus::load(&corpus_path, 5)
+    } {
         Ok(c) => c,
         Err(e) => {
             eprintln!("error: cannot read {corpus_path}: {e}");
@@ -846,6 +855,45 @@ fn attn_raw_from_env() -> bool {
     std::env::var("ATTN").map(|v| v == "raw").unwrap_or(false)
 }
 
+/// The rows `ATTN_CAPTURE` collected, as percentiles: the tail is the point.
+fn print_attn_stats() {
+    let rows = crate::train::nn::attn_rows().lock().unwrap().clone();
+    if rows.is_empty() {
+        println!("attn: no rows captured");
+        return;
+    }
+    let pct = |v: &mut Vec<f64>, p: f64| -> f64 {
+        v.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+        let i = ((v.len() as f64 - 1.0) * p).round() as usize;
+        v[i]
+    };
+    let mut ratios: Vec<f64> = rows.iter().map(|(r, _)| *r).filter(|r| r.is_finite()).collect();
+    let mut tops: Vec<f64> = rows.iter().map(|(_, t)| *t).filter(|t| t.is_finite()).collect();
+    let n = rows.len();
+    let med = |v: &mut Vec<f64>| pct(v, 0.5);
+    let med_exp = med(&mut ratios).exp();
+    println!("attn rows={n} (scores rows over every head and layer, causal entries only)");
+    println!(
+        "max-median gap (nats): p10={:.2} p50={:.2} p90={:.2} p99={:.2} max={:.2} mean={:.2}  [exp(p50)={:.1}]",
+        pct(&mut ratios, 0.10),
+        med(&mut ratios),
+        pct(&mut ratios, 0.90),
+        pct(&mut ratios, 0.99),
+        *ratios.last().unwrap_or(&f64::NAN),
+        ratios.iter().sum::<f64>() / ratios.len().max(1) as f64,
+        med_exp
+    );
+    println!(
+        "top-weight share: p10={:.4} p50={:.4} p90={:.4} p99={:.4} max={:.4} mean={:.4}",
+        pct(&mut tops, 0.10),
+        med(&mut tops),
+        pct(&mut tops, 0.90),
+        pct(&mut tops, 0.99),
+        *tops.last().unwrap_or(&f64::NAN),
+        tops.iter().sum::<f64>() / tops.len().max(1) as f64
+    );
+}
+
 pub fn lm_eval(args: &[String]) {
     let checkpoint = args.first().cloned().unwrap_or_else(|| "results/lm-base.bin".to_string());
     let file = args.get(1).cloned().unwrap_or_else(|| "data/corpus-big.txt".to_string());
@@ -908,6 +956,240 @@ pub fn lm_eval(args: &[String]) {
         bytes.len(),
         sum / counted as f64
     );
+    if std::env::var("ATTN_CAPTURE").is_ok() {
+        print_attn_stats();
+    }
+}
+
+/// `train bpemerge <text> <out.hex> <count>`: learn the merge table on our own corpus.
+///
+/// A byte-level BPE, written here rather than borrowed: count the adjacent pairs over the
+/// whitespace-separated words weighted by their frequency, take the most frequent, merge
+/// it everywhere, repeat. The output is the same hex format `train tokenize` reads, so a
+/// learned table and a borrowed one are the same kind of object and can be compared on
+/// the same held-out text.
+pub fn bpemerge(args: &[String]) {
+    let in_path = args.first().cloned().unwrap_or_else(|| "data/corpus-big.txt".to_string());
+    let out_path = args.get(1).cloned().unwrap_or_else(|| "data/new/ours.hex".to_string());
+    let count: usize = args.get(2).and_then(|v| v.parse().ok()).unwrap_or(1800);
+    let data = std::fs::read(&in_path).expect("bpemerge: cannot read the input");
+    // word -> frequency, each word a vector of symbols
+    let mut freq: std::collections::HashMap<Vec<u8>, u64> = std::collections::HashMap::new();
+    let mut cur: Vec<u8> = Vec::new();
+    for &b in &data {
+        if b == b' ' || b == b'\n' || b == b'\r' || b == b'\t' {
+            if !cur.is_empty() {
+                *freq.entry(std::mem::take(&mut cur)).or_insert(0) += 1;
+            }
+        } else {
+            cur.push(b);
+        }
+    }
+    if !cur.is_empty() {
+        *freq.entry(cur).or_insert(0) += 1;
+    }
+    // The distinct-word list is capped: the tail of singletons costs the whole loop and
+    // moves no pair count that matters. Sorted by frequency, so the cap keeps the words
+    // the corpus is actually made of.
+    let cap: usize = std::env::var("BPE_WORDS").ok().and_then(|v| v.parse().ok()).unwrap_or(40_000);
+    let mut by_freq: Vec<(&Vec<u8>, &u64)> = freq.iter().collect();
+    by_freq.sort_by(|a, b| b.1.cmp(a.1));
+    by_freq.truncate(cap);
+    let covered: u64 = by_freq.iter().map(|(_, f)| **f).sum();
+    let total: u64 = freq.values().sum();
+    let mut words: Vec<(Vec<u32>, u64)> =
+        by_freq.iter().map(|(w, f)| (w.iter().map(|b| *b as u32).collect(), **f)).collect();
+    let mut symbols: Vec<Vec<u8>> = (0..256u32).map(|b| vec![b as u8]).collect();
+    let mut merges: Vec<(u32, u32)> = Vec::new();
+    let mut next_id: u32 = 256;
+    for _ in 0..count {
+        let mut pairs: std::collections::HashMap<(u32, u32), u64> = std::collections::HashMap::new();
+        for (w, f) in &words {
+            for i in 0..w.len().saturating_sub(1) {
+                *pairs.entry((w[i], w[i + 1])).or_insert(0) += *f;
+            }
+        }
+        let Some((best, best_count)) = pairs.iter().max_by_key(|(_, c)| **c).map(|(p, c)| (*p, *c)) else {
+            break;
+        };
+        if best_count < 2 {
+            break;
+        }
+        let mut merged = symbols[best.0 as usize].clone();
+        merged.extend_from_slice(&symbols[best.1 as usize]);
+        symbols.push(merged);
+        let new_id = next_id;
+        next_id += 1;
+        merges.push(best);
+        for (w, _) in words.iter_mut() {
+            let mut out: Vec<u32> = Vec::with_capacity(w.len());
+            let mut i = 0usize;
+            while i < w.len() {
+                if i + 1 < w.len() && w[i] == best.0 && w[i + 1] == best.1 {
+                    out.push(new_id);
+                    i += 2;
+                } else {
+                    out.push(w[i]);
+                    i += 1;
+                }
+            }
+            *w = out;
+        }
+    }
+    let mut text = String::new();
+    for (a, b) in &merges {
+        let mut bytes = symbols[*a as usize].clone();
+        bytes.extend_from_slice(&symbols[*b as usize]);
+        text.push_str(&bytes.iter().map(|x| format!("{x:02x}")).collect::<String>());
+        text.push('\n');
+    }
+    std::fs::write(&out_path, &text).expect("bpemerge: cannot write the output");
+    println!(
+        "bpemerge: words={} of {} distinct ({:.2} of the tokens) merges={} out={out_path} (learned on {in_path}, {} bytes)",
+        words.len(),
+        freq.len(),
+        covered as f64 / total.max(1) as f64,
+        merges.len(),
+        data.len()
+    );
+}
+
+/// `train tokenize <merges.hex> <names.txt> <in> <out>`: longest-match over the merge
+/// table and the name table, bytes below 256, written as a `u32` stream. Longest match
+/// and not rank-ordered BPE: measured on held-out books the two give the same tokens
+/// per word (1.67 against 1.67), so the cheaper scan is what the corpus is built with.
+pub fn tokenize(args: &[String]) {
+    let merges_path = args.first().cloned().unwrap_or_else(|| "data/new/merges.hex".to_string());
+    let names_path = args.get(1).cloned().unwrap_or_else(|| "data/new/names.txt".to_string());
+    let in_path = args.get(2).cloned().unwrap_or_else(|| "data/corpus-big.txt".to_string());
+    let out_path = args.get(3).cloned().unwrap_or_else(|| "data/new/tokens.ids".to_string());
+    let mut table: std::collections::HashMap<Vec<u8>, u32> = std::collections::HashMap::new();
+    let mut next: u32 = 256;
+    let merges = std::fs::read_to_string(&merges_path).unwrap_or_default();
+    for line in merges.lines() {
+        let line = line.trim();
+        if line.is_empty() {
+            continue;
+        }
+        let bytes: Vec<u8> = (0..line.len() / 2)
+            .filter_map(|i| u8::from_str_radix(&line[i * 2..i * 2 + 2], 16).ok())
+            .collect();
+        if let std::collections::hash_map::Entry::Vacant(slot) = table.entry(bytes) {
+            slot.insert(next);
+            next += 1;
+        }
+    }
+    let names = std::fs::read_to_string(&names_path).unwrap_or_default();
+    for name in names.lines() {
+        let name = name.trim();
+        if !name.is_empty() {
+            // A name whose bytes a merge already spells takes that merge's id and does
+            // not extend the vocabulary. Counting it anyway is what made this binary
+            // report 2756 for a table and a names file whose run says 2726, and an id
+            // shifted by one is a different token to the model that was trained on it.
+            if let std::collections::hash_map::Entry::Vacant(slot) = table.entry(name.as_bytes().to_vec()) {
+                slot.insert(next);
+                next += 1;
+            }
+        }
+    }
+    let max_len = table.keys().map(|k| k.len()).max().unwrap_or(1);
+    let data = std::fs::read(&in_path).expect("tokenize: cannot read the input");
+    let mut out: Vec<u32> = Vec::with_capacity(data.len() / 2);
+    let mut i = 0usize;
+    while i < data.len() {
+        let mut taken = 0usize;
+        let mut id = data[i] as u32;
+        let hi = max_len.min(data.len() - i);
+        for len in (2..=hi).rev() {
+            if let Some(hit) = table.get(&data[i..i + len]) {
+                taken = len;
+                id = *hit;
+                break;
+            }
+        }
+        out.push(id);
+        i += taken.max(1);
+    }
+    let mut bytes = Vec::with_capacity(out.len() * 4);
+    for t in &out {
+        bytes.extend_from_slice(&t.to_le_bytes());
+    }
+    std::fs::write(&out_path, &bytes).expect("tokenize: cannot write the output");
+    println!(
+        "tokenize: merges={} names={} vocab={next} in={} bytes out={} tokens ({} bytes/token) -> {out_path}",
+        merges.lines().filter(|l| !l.trim().is_empty()).count(),
+        names.lines().filter(|l| !l.trim().is_empty()).count(),
+        data.len(),
+        out.len(),
+        data.len() as f64 / out.len().max(1) as f64
+    );
+}
+
+/// `train passk <checkpoint> <goals.tsv> <samples> <tokens> [temperature]`: for each goal,
+/// sample `samples` continuations and write one `script 1` file per sample, so a shell
+/// loop can hand each of them to `burhan-script` and count the closes.
+pub fn passk(args: &[String]) {
+    let checkpoint = args.first().cloned().unwrap_or_else(|| "results/lm.bin".to_string());
+    let goals_path = args.get(1).cloned().unwrap_or_else(|| "/tmp/goals100.tsv".to_string());
+    let samples: usize = args.get(2).and_then(|v| v.parse().ok()).unwrap_or(100);
+    let tokens: usize = args.get(3).and_then(|v| v.parse().ok()).unwrap_or(40);
+    let temperature: f32 = args.get(4).and_then(|v| v.parse().ok()).unwrap_or(0.8);
+    let out = std::env::var("PASSK_OUT").unwrap_or_else(|_| "/tmp/passk".to_string());
+    let model = match lm_model::Lm::load_full(&checkpoint, false)
+        .map(|(model, _, _, _)| model)
+        .or_else(|_| lm_model::Lm::load_full(&checkpoint, true).map(|(model, _, _, _)| model))
+        .or_else(|_| lm_model::Lm::load_with(&checkpoint, false))
+    {
+        Ok(m) => m,
+        Err(e) => {
+            eprintln!("error: cannot load {checkpoint}: {e}");
+            std::process::exit(1);
+        }
+    };
+    let goals = match std::fs::read_to_string(&goals_path) {
+        Ok(t) => t,
+        Err(e) => {
+            eprintln!("error: cannot read {goals_path}: {e}");
+            std::process::exit(1);
+        }
+    };
+    let _ = std::fs::create_dir_all(&out);
+    let seed: u64 = std::env::var("PASSK_SEED").ok().and_then(|v| v.parse().ok()).unwrap_or(11);
+    let mut rng = Rng::new(seed);
+    let mut written = 0usize;
+    let mut with_steps = 0usize;
+    let mut goals_used = 0usize;
+    for (gi, line) in goals.lines().enumerate() {
+        let Some((name, goal)) = line.split_once('\t') else { continue };
+        goals_used += 1;
+        let prompt = format!("=== {name}\ngoal: {goal}\n> ");
+        for si in 0..samples {
+            let raw = model.generate(prompt.as_bytes(), tokens, temperature, &mut rng);
+            let text = String::from_utf8_lossy(&raw).to_string();
+            let mut steps: Vec<String> = Vec::new();
+            for l in text.split('\n') {
+                if let Some(t) = l.strip_prefix("> ") {
+                    if !t.trim().is_empty() {
+                        steps.push(t.trim().to_string());
+                    }
+                }
+            }
+            if !steps.is_empty() {
+                with_steps += 1;
+            }
+            let body = format!(
+                "script 1\ngoal: {goal}\nsteps:\n{}\n",
+                steps.iter().map(|s| format!("  {s}")).collect::<Vec<_>>().join("\n")
+            );
+            let path = format!("{out}/g{gi}_s{si}.proofs");
+            if std::fs::write(&path, body).is_err() {
+                eprintln!("error: cannot write {path}");
+            }
+            written += 1;
+        }
+    }
+    println!("passk: goals={goals_used} samples_each={samples} files={written} with_at_least_one_step={with_steps} temperature={temperature} tokens={tokens} out={out}");
 }
 
 /// `train lm-gen <checkpoint> <prompt-file> <tokens> [temperature]`: sample from a saved

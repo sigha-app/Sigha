@@ -6,3 +6,6 @@ crates/rutrix/data/corpus.txt
 results/
 crates/rutrix/data/books
 crates/rutrix/data/corpus-big.txt
+crates/rutrix/data/new/*.ids
+crates/rutrix/data/new/books_train.txt
+crates/rutrix/data/new/proofs_train.txt
