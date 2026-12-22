@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 635 entries.
+# 641 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -14392,3 +14392,126 @@ steps:
   intro h
   rewrite left (sum(\i. c * f(i), n)) = (c * sum(f, n))
   identity
+=== dbl_seven_is_doubling
+source: the doubling map on `Z/7` at each of its seven states: `2x mod 7` is 0, 2, 4, 6, 1, 3, 5. THIS ROW IS THE TABLE'S OWN CLAIM, not a consequence of another entry: `dbl7` is a clause table like `mod4`, its modulus is written into its patterns because the surface decides a comparison only in a clause's condition and a conditional table diverges on an open term, and this row is what says the table it defines is doubling and not some other map. What it costs is one `identity` per state and no witness: the map is a definition, so a value of it is a reduction.
+state: closed steps=13 aux_vars=0
+script 1
+goal: (dbl7(0) = 0) /\ (dbl7(1) = 2) /\ (dbl7(2) = 4) /\ (dbl7(3) = 6) /\ (dbl7(4) = 1) /\ (dbl7(5) = 3) /\ (dbl7(6) = 5)
+steps:
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  identity
+
+
+=== dbl_nine_is_doubling
+source: the doubling map on `Z/9` at each of its nine states: `2x mod 9` is 0, 2, 4, 6, 8, 1, 3, 5, 7. The same row as `dbl_seven_is_doubling` at the modulus whose order of 2 is six, and the one the butterfly is stated on: 2 is a unit mod 9, so this map is a permutation of the nine states.
+state: closed steps=17 aux_vars=0
+script 1
+goal: (dbl9(0) = 0) /\ (dbl9(1) = 2) /\ (dbl9(2) = 4) /\ (dbl9(3) = 6) /\ (dbl9(4) = 8) /\ (dbl9(5) = 1) /\ (dbl9(6) = 3) /\ (dbl9(7) = 5) /\ (dbl9(8) = 7)
+steps:
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  identity
+
+
+=== dbl_seven_cycle_one
+source: the orbit of one under doubling on `Z/7`: 1, 2, 4 and back to 1 in three steps, which is the order of 2 in `(Z/7)*` - 2^3 = 8 = 7 + 1. THE THREE VALUES ARE THE POINT AND NOT THE RETURN ALONE: a return at step three says the period divides three, and the two values before it say it does not divide one or two. This is the whole of the odd-modulus claim at this modulus, and it is `iterate` doing the work: the orbit is a term, not a pigeonhole.
+state: closed steps=5 aux_vars=0
+script 1
+goal: (iterate(\x. dbl7(x), 1, 1) = 2) /\ (iterate(\x. dbl7(x), 2, 1) = 4) /\ (iterate(\x. dbl7(x), 3, 1) = 1)
+steps:
+  and_intro
+  identity
+  and_intro
+  identity
+  identity
+
+
+=== dbl_nine_cycle_one
+source: the orbit of one under doubling on `Z/9`: 1, 2, 4, 8, 7, 5 and back to 1 in six steps, the order of 2 in `(Z/9)*` - 2^6 = 64 = 7*9 + 1. Six values, so the period is not one, two, three or four, and the last one is the return. The wrap is visible inside the orbit and not only at the end: 8 doubles to 16, which is 7 mod 9.
+state: closed steps=11 aux_vars=0
+script 1
+goal: (iterate(\x. dbl9(x), 1, 1) = 2) /\ (iterate(\x. dbl9(x), 2, 1) = 4) /\ (iterate(\x. dbl9(x), 3, 1) = 8) /\ (iterate(\x. dbl9(x), 4, 1) = 7) /\ (iterate(\x. dbl9(x), 5, 1) = 5) /\ (iterate(\x. dbl9(x), 6, 1) = 1)
+steps:
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  identity
+
+
+=== dbl_seven_every_state_periodic
+source: every state of `Z/7` returns to itself after three doublings: 2 is a unit mod 7, so the map is a permutation of the seven states and no path has a tail. The seven equations are the general sentence with its cases written out - at a free `x` the table is stuck, so `forall x. x < 7 -> iterate(f, 3, x) = x` is a seven-way split, and this row is the same content without the split. Together with `dbl_seven_cycle_one` it says every path is periodic and the period of the longest one is three.
+state: closed steps=13 aux_vars=0
+script 1
+goal: (iterate(\x. dbl7(x), 3, 0) = 0) /\ (iterate(\x. dbl7(x), 3, 1) = 1) /\ (iterate(\x. dbl7(x), 3, 2) = 2) /\ (iterate(\x. dbl7(x), 3, 3) = 3) /\ (iterate(\x. dbl7(x), 3, 4) = 4) /\ (iterate(\x. dbl7(x), 3, 5) = 5) /\ (iterate(\x. dbl7(x), 3, 6) = 6)
+steps:
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  identity
+
+
+=== dbl_nine_every_state_periodic
+source: every state of `Z/9` returns to itself after six doublings, for the reason the seven states do at 7: 2 is a unit mod 9. This is the odd-modulus half of item two at the modulus the butterfly uses, and the pair of rows with `dbl_nine_cycle_one` is the statement that the period of the map is the order of 2 and that every path is on a cycle.
+state: closed steps=17 aux_vars=0
+script 1
+goal: (iterate(\x. dbl9(x), 6, 0) = 0) /\ (iterate(\x. dbl9(x), 6, 1) = 1) /\ (iterate(\x. dbl9(x), 6, 2) = 2) /\ (iterate(\x. dbl9(x), 6, 3) = 3) /\ (iterate(\x. dbl9(x), 6, 4) = 4) /\ (iterate(\x. dbl9(x), 6, 5) = 5) /\ (iterate(\x. dbl9(x), 6, 6) = 6) /\ (iterate(\x. dbl9(x), 6, 7) = 7) /\ (iterate(\x. dbl9(x), 6, 8) = 8)
+steps:
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  identity
+
