@@ -11,9 +11,4 @@
 # it without a number" and turns the gate red without saying why, so a site
 # carries the number and the comment beside it carries the reading
 # (`536_870_912; // 512 MiB`).
-MAX_MATCH	258	crates/rutrix-compress/src/deflate/enc.rs; crates/rutrix-compress/src/deflate/zlib.rs
-MIN_MATCH	3	crates/rutrix-compress/src/deflate/enc.rs; crates/rutrix-compress/src/deflate/zlib.rs
-MAX_CHAIN	128	crates/rutrix-compress/src/deflate/enc.rs; crates/rutrix-compress/src/deflate/zlib.rs
 MAX_PIXELS	80_000_000	crates/rutrix-base/src/pixels.rs; crates/rutrix-base/src/pixel.rs
-HEAD	4096	crates/rutrix-formats/src/sniff.rs
-HASH_BITS	15	crates/rutrix-compress/src/deflate/enc.rs; crates/rutrix-compress/src/deflate/zlib.rs
