@@ -1950,6 +1950,25 @@ fn line_refs_in_columns(path: &Path) -> usize {
     n
 }
 
+/// The new row a gone row probably became: the same file, and the one row that arrived in it.
+///
+/// A row whose line changed - `if ids.len() < X` gaining a `self.force_seq ||` in front of
+/// it - is a `new` and a `gone` pair, and the reason has to be carried across by hand because
+/// the code it is about changed. Finding the pair is a search, and this does it and says what
+/// it found: the match is the file, and it only speaks when exactly one row arrived there, so
+/// a file with two new rows gets no guess. It is a hint from the list, not a decision - the
+/// row is left as it is until somebody writes the reason.
+fn moved_hint<'a>(gone: &str, arrived: &'a [String]) -> Option<&'a String> {
+    let file = |key: &str| key.split(['|', ':']).next().unwrap_or("").to_string();
+    let was = file(gone);
+    let candidates: Vec<&String> =
+        arrived.iter().filter(|key| file(key) == was).collect();
+    match candidates.len() {
+        1 => Some(candidates[0]),
+        _ => None,
+    }
+}
+
 /// The text of a list with every line-keyed row renamed to the site's symbol
 /// key, and the rows the tree has no site for returned unchanged and named. A
 /// pure function so a test can hold it to the two things that matter: it reaches
@@ -3566,6 +3585,12 @@ pub fn report(results: &[LawResult]) -> bool {
         }
         for s in &r.dead {
             eprintln!("xtask laws: {stray} {s}");
+            if let Some(now) = moved_hint(s, &r.new) {
+                eprintln!(
+                    "xtask laws: {stray}    this looks like the row for {now}, which moved - the same \
+                     file and the one new row in it, not a decision: carry the reason across by hand"
+                );
+            }
         }
         if r.name == "readers" {
             println!(
