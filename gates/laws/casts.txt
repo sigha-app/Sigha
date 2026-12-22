@@ -56,6 +56,7 @@ let mut term = 0.5f64.powi(n as i32);	limit: n is wins + losses over one tally o
 let mut xmax = (center + support + 0.5) as i32;	legacy: not examined
 let mut xmin = (center - support + 0.5) as i32; // truncation matches C++ cast	legacy: not examined
 let n = (usize::MAX / PIXELS + 1) as u32; // smallest count whose product wraps	legacy: not examined
+let norm = grads	limit: the norm is compared with an f32 clip and printed as one, so it comes back to f32 after an f64 sum that keeps the small gradients from vanishing; a norm past f32::MAX is a model whose gradients are already infinite, and what the scale does then is a finite ceiling over an infinite length
 let p = m.token_logprob(&ids, best as u32, ids.len() - 1).exp();	limit: `best` is an index into `row`, which `logits_at` returns with one entry per vocabulary id, so it is below the vocabulary - the ceiling is the length of that row
 let pos_ids: Vec<u32> = (0..rows).map(|i| (i % self.ctx) as u32).collect();	cannot: a position id is the row index modulo the context length, so `i % self.ctx < self.ctx` holds before the cast
 let prompt: Vec<u32> = (0..len).map(|i| ((i * 37 + case * 11) % 2233) as u32).collect();	limit: the modulo 2233 keeps every id inside the model's vocabulary of 2233, which is far below u32::MAX - the prompt is meant to hold arbitrary ids and any id the model has is a legal token here
@@ -82,7 +83,7 @@ let y: Vec<u32> = (0..ctx).map(|i| ((i * 7 + 1) % 251) as u32).collect();	cannot
 let ys: Vec<u8> = (0..16).map(|_| (rng.f32() * 10.0) as u8).collect();	legacy: not examined
 let ys: Vec<u8> = (0..32).map(|_| (rng.f32() * 10.0) as u8).collect();	legacy: not examined
 merges.insert(pair_key(li, ri), (rank as u32, mi));	legacy: not examined
-node = node.plain("x", Value::Int(i as i32));	not-a-cast-risk: `axml.rs:529` counts attributes from zero to `n` in a test, and `Value::Int` takes the wider `i32`
+node = node.plain("x", Value::Int(i as i32));	not-a-cast-risk: the attribute count in `axml`'s test starts at zero and stops at `n`, and `Value::Int` takes the wider `i32`
 offsets.push(data.len() as u32);	legacy: not examined
 out.push((acc >> bits) as u8);	legacy: not examined
 out.push((len & 0xff) as u8);	legacy: not examined
@@ -90,7 +91,7 @@ out.push(0x80 | ((len >> 8) as u8 & 0x7f));	legacy: not examined
 out.push(best as u32);	limit: `best` is an index into `logits`, a row of `self.vocab` values, so it is below the vocabulary - a corpus token count, thousands at most - and the ceiling is the length of that row, not the width of u32; the cast is here because the output carries ids as u32
 out.push(len as u8);	legacy: not examined
 out.push(next as u32);	limit: `next` is an index into `logits`, a row of `self.vocab` values, so it is below the vocabulary - a corpus token count, thousands at most - and the ceiling is the length of that row, not the width of u32; the cast is here because the window and the output carry ids as u32
-out.write_all(&(value as u32).to_le_bytes())?;	cannot: `save` refuses a dimension that does not fit a `u32` before it writes (`u32::try_from` at `crates/rutrix/src/train/lm.rs:275`), so the cast below it cannot truncate
+out.write_all(&(value as u32).to_le_bytes())?;	cannot: both writers of this row refuse a dimension that does not fit a `u32` before it is written - `save` with its own `u32::try_from`, and `save_full` with the one it takes for the same fields - so the cast below either guard cannot truncate; the row covers the two because the expression is the key and the code is the same line in both
 pos_x[i] = px as i32;	legacy: not examined
 pos_y[i] = py as i32;	legacy: not examined
 put_u16(&mut out, header_size as u16);	legacy: not examined
@@ -120,4 +121,3 @@ vc[i] = (i.wrapping_mul(1543) & 0x7FFF) as u16;	limit: the mask keeps the value 
 window.push(next as u32);	limit: `next` is an index into `logits`, a row of `self.vocab` values, so it is below the vocabulary - and a vocabulary is the number of token ids a corpus can hold, which is bounded by the memory the table of them takes, not by a byte: the ceiling is the length of the row it indexes, and it is far below u32::MAX for any vocabulary that fits in this process
 xmax = in_size as i32;	legacy: not examined
 } else if (f as i64) % 2 == 0 {	legacy: not examined
-let norm = grads	limit: the norm is compared with an f32 clip and printed as one, so it comes back to f32 after an f64 sum that keeps the small gradients from vanishing; a norm past f32::MAX is a model whose gradients are already infinite, and what the scale does then is a finite ceiling over an infinite length

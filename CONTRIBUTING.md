@@ -98,7 +98,11 @@ Three more read clippy. `clippy-sites` counts the sites and pins nothing,
 `casts` checks the proven narrowings against `gates/laws/casts.txt`, and
 `clippy-pin-scan` reads the documents. A row of `gates/laws/casts.txt` is keyed by the
 expression and not by the place: the same code in a new function is the same claim, and it
-carries the reason it already had. The key normalises spacing - runs of whitespace are one
+carries the reason it already had. A reason names functions and guards and not line numbers: the key is the expression, the
+line moves, and a number in free text is the thing that goes stale. When two functions write
+the same expression, the row says so and names the guard in each - a row that merges two
+reasons into one has to carry both, or the list stops saying one of them is safe.
+The key normalises spacing - runs of whitespace are one
 space - and nothing else, so a renamed variable or a different constant is a new row that
 needs a new reason. That is the failure worth having: the row stops matching and the gate
 asks, instead of an old reason inheriting a different expression. `casts` needs

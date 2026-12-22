@@ -65,6 +65,11 @@
 //! was cut in half by a plain `split_once` and left three rows pointing at code that does not
 //! exist. If the keying changes again, the separator is not the first thing to reach for.
 //!
+//! The same change removed the `xN` suffix: while the key named the place, six benchmarks
+//! writing one expression were six rows and a suffix kept them apart; with the expression as
+//! the key they are one claim, and a suffix would have made every repeat a row of its own -
+//! the defect this change removes, wearing a different hat.
+//!
 //! What it does not normalise is names. A renamed local variable is a new key and needs a
 //! new reason. That is the failure worth having: the row stops matching and the gate asks,
 //! rather than an old reason silently inheriting a different expression.
@@ -138,7 +143,7 @@ pub fn run(args: &[String]) -> i32 {
         }
         i += 1;
     }
-    let text = match log {
+    let mut text = match log {
         Some(path) => match std::fs::read_to_string(&path) {
             Ok(t) => t,
             Err(e) => {
@@ -151,24 +156,41 @@ pub fn run(args: &[String]) -> i32 {
             Err(code) => return code,
         },
     };
-    let sites = sites(&text);
+    let mut found = sites(&text);
     let root = crate::repo_root().unwrap_or_else(|| ".".into());
     let path = root.join(LIST);
     let rows = read_rows(&path);
     if write {
         // The freshness of the run is a fact about the run, not about the tree, so
-        // it is read where the run happened and only `--write` acts on it.
+        // it is read where the run happened and only `--write` acts on it. A run that
+        // saw part of the tree is re-taken rather than refused: the command that needs
+        // the clean build is the one that does it.
         let (fresh, total) = crate::clippy_sites::units(&text);
         if !may_write(fresh, total) {
-            return 1;
+            let cold = std::env::temp_dir().join(format!("rutrix-casts-cold-{}", std::process::id()));
+            eprintln!(
+                "casts: taking the run again in {} rather than asking for a clean target directory",
+                cold.display()
+            );
+            text = match capture_in("cargo", Some(&cold)) {
+                Ok(t) => t,
+                Err(code) => return code,
+            };
+            let _ = std::fs::remove_dir_all(&cold);
+            found = sites(&text);
+            let (fresh, total) = crate::clippy_sites::units(&text);
+            if !may_write(fresh, total) {
+                eprintln!("casts: the second run was still partial, so nothing was written");
+                return 1;
+            }
         }
-        return write_list(&path, &rows, &sites, lower_pin);
+        return write_list(&path, &rows, &found, lower_pin);
     }
     if lower_pin {
         eprintln!("casts: --lower-pin is a mode of --write; on its own it changes nothing");
         return 2;
     }
-    check(&rows, &sites)
+    check(&rows, &found)
 }
 
 /// Check a captured clippy run against the list, without running clippy.
@@ -221,6 +243,16 @@ fn may_write(fresh: usize, total: usize) -> bool {
 /// installed and a `cargo` that answers nothing, and check that both are red. A
 /// measurement that could not be taken is not a tree with no casts.
 fn capture_with_program(program: &str) -> Result<String, i32> {
+    capture_in(program, None)
+}
+
+/// `capture_with_program`, in a target directory the caller names.
+///
+/// `--write` needs a stream that saw every unit, and a warm target directory answers for
+/// the units it built. Asking a person to delete it is asking them to leave the command:
+/// a tool that needs a clean build to write a row is a tool people work around. So the
+/// tool does it - a temporary directory of its own, thrown away after the run.
+fn capture_in(program: &str, target: Option<&std::path::Path>) -> Result<String, i32> {
     // The cache is keyed by the tree. Cargo's diagnostics are replayed from the
     // target directory, and a target directory shared between worktrees answers
     // for whichever tree last built it: measured on 11 December, the same tree
@@ -230,8 +262,11 @@ fn capture_with_program(program: &str) -> Result<String, i32> {
     // directory is the one inside this repository and nothing else, and an
     // inherited value is named rather than obeyed.
     let root = crate::repo_root().unwrap_or_else(|| ".".into());
-    let own = root.join("target");
-    if let Ok(inherited) = std::env::var("CARGO_TARGET_DIR")
+    let own = match target {
+        Some(target) => target.to_path_buf(),
+        None => root.join("target"),
+    };
+    if let (None, Ok(inherited)) = (target, std::env::var("CARGO_TARGET_DIR"))
         && std::path::Path::new(&inherited) != own
     {
         eprintln!(
