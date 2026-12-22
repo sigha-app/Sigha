@@ -1,0 +1,6 @@
+base	base	0	0
+m20norm	mlpnorm	0.2	0
+m40norm	mlpnorm	0.4	0
+m60norm	mlpnorm	0.6	0
+m20rand	mlprand	0.2	0
+m40rand	mlprand	0.4	0

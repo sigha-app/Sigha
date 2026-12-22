@@ -270,7 +270,7 @@ crates/sigha-codecs/src/ocr/model.rs|assert|assert!(pos0 + m <= self.max_ctx, );
 crates/sigha-codecs/src/ocr/model.rs|cmp|c < 0x80	none: unrecorded
 crates/sigha-codecs/src/ocr/model.rs|cmp|if c < 0x80 {	none: unrecorded
 crates/sigha-codecs/src/ocr/model.rs|cmp|if id >= 151643 || head_token_allowed(&piece) {	none: unrecorded
-crates/sigha-codecs/src/ocr/model.rs|cmp|if ids.len() < Self::PREFILL_BATCH_MIN {	none: unrecorded
+crates/sigha-codecs/src/ocr/model.rs|cmp|if self.force_seq || ids.len() < Self::PREFILL_BATCH_MIN {	none: unrecorded
 crates/sigha-codecs/src/ocr/q4.rs|assert|assert!(bpr > 0 && blocks.len().is_multiple_of(bpr), );	none: unrecorded
 crates/sigha-codecs/src/ocr/q4.rs|assert|assert!(g0 <= g1 && g1 <= rep.groups);	none: unrecorded
 crates/sigha-codecs/src/ocr/q4.rs|assert|assert!(g1 <= rep.groups && act.k / Q4_BLOCK == rep.bpr && crate::ocr::gemm::avx2_available());	none: unrecorded

@@ -1,0 +1,17 @@
+[package]
+name = "qwen-abl"
+version = "0.1.0"
+edition = "2024"
+# The compiler this tree is built and tested with.
+rust-version = "1.100"
+description = "Ablation harness: a GGUF model writes burhan steps and the kernel says which ones it accepts"
+license = "MIT"
+publish = false
+
+[[bin]]
+name = "qwen-abl"
+path = "src/main.rs"
+
+[dependencies]
+sigha-codecs = { path = "../sigha-codecs" }
+burhan = { path = "../burhan" }

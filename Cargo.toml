@@ -29,6 +29,7 @@ members = [
     "crates/sigha-hash",
     "crates/sigha-compress",
     "crates/sigha-xorsat",
+    "crates/qwen-abl",
 ]
 # Every member, so a plain `cargo test` or `cargo build` at the root runs the
 # whole suite. Naming a single default member here made `cargo test` run zero

@@ -642,6 +642,7 @@ crates/sigha-codecs/src/ocr/model.rs::argmax | best as u32	legacy: not examined
 crates/sigha-codecs/src/ocr/model.rs::load_state | let max_ctx = u64::from_le_bytes(hdr[4..12].try_into().unwrap()) as usize;	legacy: not examined
 crates/sigha-codecs/src/ocr/model.rs::load_state | let plen = u64::from_le_bytes(hdr[28..36].try_into().unwrap()) as usize;	legacy: not examined
 crates/sigha-codecs/src/ocr/model.rs::load_state | let pos = u64::from_le_bytes(hdr[12..20].try_into().unwrap()) as usize;	legacy: not examined
+crates/sigha-codecs/src/ocr/model.rs::prune_mlp_frac | let keep_blocks = (((blocks as f64) * (1.0 - rate)).round() as usize).clamp(1, blocks);	limit: the value that reaches `kept` is the `.clamp(1, blocks)` on the same line (`model.rs:845`), so it is a whole number of 32-blocks between 1 and `blocks` = `n_ff / 32` whatever `rate` is - a negative product saturates to 0 in the `as usize` and the clamp lifts it to 1, and anything above `blocks` is capped by the same clamp, so the cast cannot put a row outside the block range
 crates/sigha-codecs/src/ocr/model.rs::restrict_head_arabic | for id in 0..vocab as u32 {	legacy: not examined
 crates/sigha-codecs/src/ocr/model.rs::rmsnorm_into | let scale = (1.0 / (ss / x.len() as f64 + eps as f64).sqrt()) as f32;	legacy: not examined
 crates/sigha-codecs/src/ocr/ocr.rs::run | let max_px = mg.u32_of("clip.vision.image_max_pixels").unwrap_or(MAX_PIXELS as u32) as i64;	legacy: not examined
