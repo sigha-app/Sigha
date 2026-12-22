@@ -2,6 +2,7 @@
 //!
 //!     burhan-index --build        write docs/ENTRIES.md
 //!     burhan-index --fixture      the lookups this index is required to answer
+//!     burhan-index --inventory    the definition table and the entries that name each row
 //!     burhan-index "square root"  the entries whose words match, best first
 //!
 //! WHY THIS EXISTS: three times in one night a step was reported "not stated"
@@ -426,11 +427,15 @@ fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let all = entries();
     if args.is_empty() || args[0] == "--help" {
-        eprintln!("usage: burhan-index --build | --fixture | <phrase>");
+        eprintln!("usage: burhan-index --build | --fixture | --inventory | <phrase>");
         std::process::exit(2);
     }
     if args[0] == "--build" {
         build(&all);
+        return;
+    }
+    if args[0] == "--inventory" {
+        print!("{}", burhan::inventory::table_text(LIBRARY));
         return;
     }
     if args[0] == "--fixture" {
