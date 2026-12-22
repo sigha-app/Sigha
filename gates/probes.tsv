@@ -761,3 +761,9 @@ signed_coordinate_reduction	script	signed_coordinate_reduction	503	closed		the r
 eisenstein_conjugation_is_involution	script	eisenstein_conjugation_is_involution	46	closed		conjugation applied twice returns the pair it started from, in the difference encoding, in 46 steps
 eisenstein_conjugation_fixed_points	script	eisenstein_conjugation_fixed_points	144	closed		the pair is fixed by conjugation exactly when the omega part is zero, both directions as one conjunction, in 144 steps
 rope_is_a_rotation	script	rope_is_a_rotation	53	closed		the rotation the RoPE tables apply preserves the squared norm: with `u` pinned by `y*s + u = x*c`, `u*u + (x*s + y*c)*(x*s + y*c) = (x*x + y*y)*(c*c + s*s)` at 53 steps and 5 aux, against the relation and not against a subtraction
+sum_mono	script	sum_mono	102	closed		hand: not a step! declaration - nothing regenerates this row; the sum is monotone in its summand: the witness the hypothesis gives at every index under the length is the witness at the sum
+rsum_le_total	script	rsum_le_total	147	closed		hand: not a step! declaration - nothing regenerates this row; weights at most one make a weighted sum at most the plain total, spent through the pointwise step and `sum_mono`
+rsum_unfold	script	rsum_unfold	4	closed		hand: not a step! declaration - nothing regenerates this row; the successor clause of `sum` at the weighted summand, cited instead of re-derived
+total_unfold	script	total_unfold	3	closed		hand: not a step! declaration - nothing regenerates this row; the same clause at a bare function
+sum_add	script	sum_add	23	closed		hand: not a step! declaration - nothing regenerates this row; the sum of a pointwise sum is the sum of the sums, by `cases` on the length and one `rewrite left` of the equation the hypothesis states
+sum_cmul	script	sum_cmul	23	closed		hand: not a step! declaration - nothing regenerates this row; a constant factor comes out of the sum, by the same `cases` and the same `rewrite left`
