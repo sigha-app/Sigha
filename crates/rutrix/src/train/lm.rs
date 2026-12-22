@@ -211,13 +211,15 @@ impl Lm {
         sum / batch as f64
     }
 
-    /// Greedy or temperature sampling from `prompt`, `n` bytes.
+    /// Greedy or temperature sampling from `prompt`, `n` tokens.
     ///
-    /// The window slides: every step feeds the last `ctx` bytes and samples from the
-    /// distribution the model puts on the next one.
-    pub fn generate(&self, prompt: &[u8], n: usize, temperature: f32, rng: &mut Rng) -> Vec<u8> {
-        let mut window: Vec<u32> = prompt.iter().map(|&b| b as u32).collect();
-        let mut out: Vec<u8> = prompt.to_vec();
+    /// The window slides: every step feeds the last `ctx` tokens and samples from the
+    /// distribution the model puts on the next one. Ids come back as ids - this used to
+    /// push `next as u8`, which turned id 2000 into 208 in a vocabulary of 2233 and fed
+    /// the wrong token back into the next step, silently. A vocabulary is not a byte.
+    pub fn generate(&self, prompt: &[u32], n: usize, temperature: f32, rng: &mut Rng) -> Vec<u32> {
+        let mut window: Vec<u32> = prompt.to_vec();
+        let mut out: Vec<u32> = prompt.to_vec();
         for _ in 0..n {
             let start = window.len().saturating_sub(self.ctx);
             let ids = &window[start..];
@@ -253,7 +255,7 @@ impl Lm {
                 }
                 pick
             };
-            out.push(next as u8);
+            out.push(next as u32);
             window.push(next as u32);
         }
         out
@@ -690,8 +692,8 @@ impl Lm {
     /// `generate` is the reference and stays: it feeds the whole window every token and
     /// recomputes what it already had. This one runs the prompt once, then one row per
     /// token over the cache, and there is no `ctx x ctx` anywhere in it.
-    pub fn generate_cached(&self, prompt: &[u8], n: usize) -> Vec<u8> {
-        let mut out: Vec<u8> = prompt.to_vec();
+    pub fn generate_cached(&self, prompt: &[u32], n: usize) -> Vec<u32> {
+        let mut out: Vec<u32> = prompt.to_vec();
         // The rope model only. A learned position table would have to be added per
         // position here as well, and this row path does not read it - so it refuses
         // instead of quietly emitting a different token stream from `generate`.
@@ -700,7 +702,7 @@ impl Lm {
             "generate_cached is written for the rope model; this one carries a learned position table of {} rows",
             self.ctx
         );
-        let ids: Vec<u32> = prompt.iter().map(|&b| b as u32).collect();
+        let ids: Vec<u32> = prompt.to_vec();
         let start = ids.len().saturating_sub(self.ctx);
         let ids = &ids[start..];
         if ids.is_empty() {
@@ -722,7 +724,7 @@ impl Lm {
             if pos >= self.ctx {
                 break;
             }
-            out.push(best as u8);
+            out.push(best as u32);
             self.row_forward(&mut cache, best as u32, pos, &mut logits);
             pos += 1;
         }

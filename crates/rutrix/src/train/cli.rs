@@ -1193,8 +1193,12 @@ pub fn passk(args: &[String]) {
         goals_used += 1;
         let prompt = format!("=== {name}\ngoal: {goal}\n> ");
         for si in 0..samples {
-            let raw = model.generate(prompt.as_bytes(), tokens, temperature, &mut rng);
-            let text = String::from_utf8_lossy(&raw).to_string();
+            let ids: Vec<u32> = prompt.as_bytes().iter().map(|&b| b as u32).collect();
+            let raw = model.generate(&ids, tokens, temperature, &mut rng);
+            // The corpus this path trains is a byte corpus - `Corpus::new` fixes the
+            // vocabulary at 256 - so an id is a byte here.
+            let bytes: Vec<u8> = raw.iter().map(|&i| i as u8).collect();
+            let text = String::from_utf8_lossy(&bytes).to_string();
             let mut steps: Vec<String> = Vec::new();
             for l in text.split('\n') {
                 if let Some(t) = l.strip_prefix("> ") {
@@ -1257,7 +1261,10 @@ pub fn lm_gen(args: &[String]) {
     };
     let mut rng = Rng::new(7);
     let gen_started = std::time::Instant::now();
-    let text = model.generate(&prompt, tokens, temperature, &mut rng);
+    let ids: Vec<u32> = prompt.iter().map(|&b| b as u32).collect();
+    let raw = model.generate(&ids, tokens, temperature, &mut rng);
+    // A byte checkpoint, and `Lm::load_any` reads a vocabulary of at most 256.
+    let text: Vec<u8> = raw.iter().map(|&i| i as u8).collect();
     let gen_secs = gen_started.elapsed().as_secs_f64();
     if let Some(dir) = std::path::Path::new(&out_path).parent() {
         let _ = std::fs::create_dir_all(dir);
