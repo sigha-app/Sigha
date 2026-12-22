@@ -535,6 +535,8 @@ impl Lm {
     ) -> std::io::Result<(Lm, Vec<(Vec<f32>, Vec<f32>)>, usize, u64)> {
         use std::io::Read;
         let mut bytes = Vec::new();
+        // Reads the whole checkpoint. The largest this takes is a `d=128, 4 blocks` LM
+        // checkpoint with its optimizer state - a few megabytes - so the file is held whole.
         std::fs::File::open(path)?.read_to_end(&mut bytes)?;
         let bad = |what: &str| std::io::Error::new(std::io::ErrorKind::InvalidData, what.to_string());
         if bytes.len() < 4 {
@@ -614,6 +616,8 @@ impl Lm {
     pub fn load_with(path: &str, rope: bool) -> std::io::Result<Lm> {
         use std::io::Read;
         let mut bytes = Vec::new();
+        // Reads the whole checkpoint. The largest this takes is a `d=128, 4 blocks` LM
+        // checkpoint with its optimizer state - a few megabytes - so the file is held whole.
         std::fs::File::open(path)?.read_to_end(&mut bytes)?;
         let short = || std::io::Error::new(std::io::ErrorKind::InvalidData, "checkpoint is short");
         let mut at = 0usize;
