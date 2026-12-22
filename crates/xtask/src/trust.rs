@@ -30,7 +30,6 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 const LIBRARY: &str = "crates/burhan/library.proofs";
-const KERNEL: &str = "crates/burhan/src/kernel.rs";
 const LIMITS: &str = "gates/laws/limits.txt";
 const RATCHET: &str = "gates/trust.tsv";
 
@@ -41,7 +40,6 @@ const UNRECORDED: &str = "none: unrecorded";
 
 /// The three lists the kernel counts its rules by, in the order the file declares
 /// them.
-const RULE_LISTS: [&str; 3] = ["ARITHMETIC", "LOGIC", "NUMERAL"];
 
 pub fn run(args: &[String]) -> i32 {
     let mut write = false;
@@ -88,12 +86,10 @@ pub fn run(args: &[String]) -> i32 {
     let named = limit_sites - unrecorded;
     println!("trust: proved {closed} library entries closed, of {entries}");
     println!("trust: steps {steps} over {entries} entries, aux_vars {aux}");
-    println!("trust: kernel rules {} named", rules.values().sum::<usize>());
+    println!("trust: kernel rules {} named", rules.len());
     println!("trust: named {named} limits rows with a reason written on them");
     println!("trust: unnamed {unrecorded} limits rows nobody examined");
-    for (list, n) in &rules {
-        println!("trust:   {list} {n}");
-    }
+    println!("trust:   {}", rules.join(" "));
     // The per-crate split. Every number this counts lives in burhan today, and a
     // crate with no entries and no rules says zero rather than being left out: a
     // crate that is missing from the table reads as one nobody measured.
@@ -101,7 +97,7 @@ pub fn run(args: &[String]) -> i32 {
     for dir in crate_dirs(&root) {
         per_crate.insert(dir.clone(), (0, 0));
     }
-    per_crate.insert("burhan".to_string(), (closed, rules.values().sum::<usize>()));
+    per_crate.insert("burhan".to_string(), (closed, rules.len()));
     for (krate, (v, a)) in &per_crate {
         println!("trust: crate {krate} proved {v} kernel rules {a}");
     }
@@ -116,11 +112,11 @@ pub fn run(args: &[String]) -> i32 {
             );
             return 1;
         }
-        if let Some(p) = previous.get("kernel_rules") && rules.values().sum::<usize>() > p.value {
+        if let Some(p) = previous.get("kernel_rules") && rules.len() > p.value {
             eprintln!(
                 "trust: kernel rules rose from {} to {}; a rule the checker accepts without proving it is a decision, not a measurement, and the row's reason has to be rewritten by hand",
                 p.value,
-                rules.values().sum::<usize>()
+                rules.len()
             );
             return 1;
         }
@@ -159,8 +155,8 @@ pub fn run(args: &[String]) -> i32 {
              steps\t{steps}\t{}\n\
              aux_vars\t{aux}\t{}\n",
             reason("proved", "the library entries that state a claim and close it"),
-            rules.values().sum::<usize>(),
-            reason("kernel_rules", "the rules the checker accepts without proving them"),
+            rules.len(),
+            reason("kernel_rules", "every name the kernel asserts a conclusion for, plus every name the three lists give a script: the union `cargo xtask trust-rules` prints, with the place each name came from"),
             reason("named", "limits rows that carry a reason of their own"),
             reason("unnamed", "limits rows nobody has examined"),
             reason("steps", "the steps the library's proofs spend, summed over its entries"),
@@ -172,7 +168,7 @@ pub fn run(args: &[String]) -> i32 {
         }
         println!(
             "trust: {RATCHET} recorded {closed} proved, {} kernel rules, {named} named, {unrecorded} unnamed",
-            rules.values().sum::<usize>()
+            rules.len()
         );
         return 0;
     }
@@ -195,7 +191,7 @@ pub fn run(args: &[String]) -> i32 {
     }
     let measured = Measured {
         proved: closed,
-        rules: rules.values().sum::<usize>(),
+        rules: rules.len(),
         named,
         unnamed: unrecorded,
         steps,
@@ -280,24 +276,12 @@ fn library_counts(root: &Path) -> Result<(usize, usize, u64, u64), String> {
 }
 
 /// The rule names in the kernel's three lists, per list.
-fn kernel_rules(root: &Path) -> Result<BTreeMap<String, usize>, String> {
-    let text = std::fs::read_to_string(root.join(KERNEL))
-        .map_err(|e| format!("{KERNEL} could not be read: {e}"))?;
-    let mut out = BTreeMap::new();
-    for list in RULE_LISTS {
-        let marker = format!("pub const {list}: &[&str] = &[");
-        let start = text
-            .find(&marker)
-            .ok_or_else(|| format!("{KERNEL} has no `{list}` list; a missing list is not zero rules"))?
-            + marker.len();
-        let rest = &text[start..];
-        let end = rest
-            .find(']')
-            .ok_or_else(|| format!("{KERNEL}: the `{list}` list is not closed"))?;
-        let names = rest[..end].matches('"').count() / 2;
-        out.insert(list.to_string(), names);
-    }
-    Ok(out)
+fn kernel_rules(root: &Path) -> Result<Vec<String>, String> {
+    // One derivation, in one place: `trust-rules` prints the same names with the place
+    // each came from, and this row records the count of that set. Two readers counted
+    // this by hand and got two numbers; the number is the tool's now.
+    let names = crate::trust_rules::walk(root)?;
+    Ok(names.into_keys().collect())
 }
 
 /// The rows of the limits register, and how many of them nobody has examined.
@@ -523,5 +507,41 @@ mod tests {
         measured.rules = 32;
         measured.unnamed = 200;
         assert!(disagreements(&measured, &pins_named_at(51)).is_empty());
+    }
+
+    /// The count is the union of the call sites and the three lists, read from the
+    /// source: a name the kernel asserts is counted whether or not a list names it, a
+    /// name a list gives a script is counted whether or not the kernel asserts it, and
+    /// the functions' own definitions are not call sites.
+    #[test]
+    fn the_rule_count_is_read_from_the_call_sites_and_the_lists() {
+        let dir = std::env::temp_dir().join("trust-rules-from-call-sites");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("crates/burhan/src")).expect("the scratch tree");
+        std::fs::write(
+            dir.join("crates/burhan/src/kernel.rs"),
+            r#"
+fn conclude(env: &Env, rule: &'static str, premises: &[&Thm]) -> Result<Thm, Error> { todo!() }
+fn conclude_citation(env: &Env, rule: &'static str, concl: Prop) -> Result<Thm, Error> { todo!() }
+pub fn a_new_rule(env: &Env, t: &Thm) -> Result<Thm, Error> {
+    conclude(env, "a_new_rule", &[t])
+}
+pub fn cited(env: &Env, p: Prop) -> Result<Thm, Error> {
+    conclude_citation(env, "a_citation", p)
+}
+pub const ARITHMETIC: &[&str] = &["sym", "add_congr"];
+pub const LOGIC: &[&str] = &["a_new_rule", "refl"];
+pub const NUMERAL: &[&str] = &["eval"];
+"#,
+        )
+        .expect("the fixture source");
+        let names = kernel_rules(&dir).expect("the fixture reads");
+        assert!(names.iter().any(|n| n == "a_new_rule"), "a call site is counted: {names:?}");
+        assert!(names.iter().any(|n| n == "a_citation"), "a citation is an assertion point too");
+        assert!(!names.iter().any(|n| n == "sym"), "a list's name is not a source, and is not counted");
+        assert!(!names.iter().any(|n| n == "eval"));
+        assert!(!names.iter().any(|n| n == "conclude"), "the function's own definition is not a call site");
+        assert_eq!(names.len(), 2, "the two sources and nothing twice: {names:?}");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
