@@ -20,6 +20,7 @@ pub mod f16;
 pub mod gemm;
 pub mod laws;
 pub mod gguf;
+pub mod kquant;
 pub mod membw;
 pub mod model;
 pub mod ocr;
