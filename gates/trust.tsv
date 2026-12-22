@@ -13,7 +13,7 @@
 # records the counts and keeps each row's existing sentence.
 # Written by `cargo xtask trust --write`.
 proved	627	the library entries that state a claim and close it
-kernel_rules	37	every name the kernel asserts a conclusion for and every name the three lists give a script: the union `cargo xtask trust-rules` prints, with the place each name came from (a `conclude` line, a `conclude_citation` line, or a list). It reads 37 on 22 December. Two readers counted this by hand and got 31 and 35, so the number is the tool's now: the 27 names both a list and a call site give, the 6 a list gives and no call site does (`add_congr`, `assume`, `succ_congr`, `sym`, `trans`, `witness_intro`), and the 4 a call site gives and no list does (`cite`, `exact_law`, `identity`, `elim_var`).
+kernel_rules	32	the functions that return a theorem with no obligation, counted from the source in three places: every `conclude` call site, every `conclude_citation` call site, and every function that builds `Ok(Thm { ... })` itself (`assume` is the one that does). The three lists are read only to name what they give and no source produces: `sym`, `trans`, `add_congr`, `succ_congr` and `witness_intro` are printed as unclassified with the reason each is derived, and are not counted. It reads 32 on 22 December; two readers counted it by hand before and got 31 and 35, which is why the number is the tool's.
 named	34	limits rows that carry a reason of their own
 unnamed	59	limits rows nobody has examined
 steps	37231	the steps the library's proofs spend, summed over its entries
