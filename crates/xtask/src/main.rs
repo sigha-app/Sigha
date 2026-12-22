@@ -33,6 +33,7 @@ mod ra_real;
 mod shaders;
 mod shot;
 mod statements;
+mod search_gaps;
 mod tables;
 mod tautology;
 mod test_count;
@@ -192,6 +193,7 @@ fn main() {
         Some("casts") => std::process::exit(casts::run(&args[1..])),
         Some("decisions") => std::process::exit(decisions::run(&args[1..])),
         Some("tables") => std::process::exit(tables::run(&args[1..])),
+        Some("search-gaps") => std::process::exit(search_gaps::run(&args[1..])),
         Some("clippy") => std::process::exit(clippy::run(&args[1..])),
         Some("probes") => std::process::exit(probes::run(&args[1..])),
         Some("lanes") => std::process::exit(lanes::run(&args[1..])),

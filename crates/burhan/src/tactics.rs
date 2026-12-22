@@ -545,6 +545,179 @@ impl Tactic for ExistsWitness {
     }
 }
 
+/// The floor of the witness search: the numerals tried when the goal names none.
+///
+/// The number is part of the claim the refusal makes: "tried the numerals 0 to N and none
+/// closes" is a fact about this search, and a refusal that said only "unclosed" would read as
+/// "not provable", which is a stronger claim than the tree has earned. It is a constant with a
+/// name so that raising it is a decision someone writes down.
+///
+/// It is a floor and not the bound. A fixed bound is the silent-failure shape: `exists k. k*k =
+/// 169` fails at a bound of 12 even though the goal names 169 and the witness is 13, so the
+/// search would report the goal unclosed for a reason nobody could see. The range is
+/// [`witness_range`]'s, and it reads the goal.
+pub const WITNESS_BOUND: u128 = 12;
+
+/// The most numerals `exists_numeral` will count to, whatever the goal names.
+///
+/// [`witness_range`] takes the largest numeral the goal carries as its ceiling, because for a
+/// goal shaped like `k*k = N` or `k + a = N` a witness is at most `N` and counting to `N` is
+/// therefore complete for that shape. A goal may name a numeral far past anything a witness
+/// search can count to - `exists k. k + 1 = <a number with 38 digits>` is a statement a person
+/// can write - so the ceiling is here, and a goal past it is not silently cut short: the range
+/// says which numeral it named and the refusal says the search did not reach it.
+///
+/// 4096 is a count of normalization attempts and not a measurement of anything. It is chosen so
+/// that the worst case stays inside what one goal may spend: each attempt normalizes a term the
+/// goal already carries, so the cost is linear in the ceiling, and the search is bounded per
+/// goal rather than per run.
+pub const WITNESS_CEILING: u128 = 4096;
+
+/// The numerals a witness search counts to, and the largest numeral the goal carries.
+///
+/// A range and not a number, because the refusal has to say which numerals were tried and the
+/// search has to try exactly those. Two places computing the bound is how the message and the
+/// loop come to disagree.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct WitnessRange {
+    /// The largest numeral tried, inclusive.
+    pub ceiling: u128,
+    /// The largest numeral the goal carries, if it carries one.
+    pub named: Option<u128>,
+}
+
+impl WitnessRange {
+    /// What a refusal says about this range.
+    ///
+    /// The three cases say three different things: no numeral in the goal means the floor was
+    /// all there was to go on; a numeral the range covers means the search was complete for the
+    /// shapes the counting covers and not for the rest; a numeral past the ceiling means the
+    /// search stopped short of what the goal named and says so.
+    pub fn tried_text(&self) -> String {
+        match self.named {
+            Some(named) if named > self.ceiling => format!(
+                "the numerals 0 to {} were tried as witnesses and none closes, and the goal names \
+                 {named}, which is past the {}-numeral ceiling this command counts to, so the \
+                 search did not reach it: the witness is left as a hole and nothing here says \
+                 there is none",
+                self.ceiling, self.ceiling
+            ),
+            Some(named) => format!(
+                "the numerals 0 to {} were tried as witnesses and none closes - the largest \
+                 numeral the goal names is {named}, and counting to it is complete for a witness \
+                 at most {named}, which is the shapes `k*k = N` and `k + a = N`, but not for a \
+                 witness past it: the witness is left as a hole rather than claimed absent",
+                self.ceiling
+            ),
+            None => format!(
+                "the numerals 0 to {} were tried as witnesses and none closes - the goal names no \
+                 numeral, so {} is the floor of the search and not a proof that no witness \
+                 exists: the witness is left as a hole",
+                self.ceiling, self.ceiling
+            ),
+        }
+    }
+}
+
+/// The numerals a witness search counts to for this goal.
+///
+/// The largest numeral the goal carries is the ceiling, floored at [`WITNESS_BOUND`] for a goal
+/// that carries none and capped at [`WITNESS_CEILING`] for one that carries a numeral no search
+/// can count to. Counting is complete for the shapes where the witness is at most the numeral -
+/// `k*k = N`, `k + a = N` - and it is not complete in general: `exists k. k*k = 2*N` has a
+/// witness past `N`, and the refusal says the search counted rather than that no witness exists.
+pub fn witness_range(target: &Prop) -> WitnessRange {
+    let mut found = Vec::new();
+    numerals_in(target, &mut found);
+    let named = found.into_iter().max();
+    let ceiling = match named {
+        Some(named) if named > WITNESS_CEILING => WITNESS_CEILING,
+        Some(named) if named > WITNESS_BOUND => named,
+        _ => WITNESS_BOUND,
+    };
+    WitnessRange { ceiling, named }
+}
+
+/// Every numeral a proposition names, in no order.
+fn numerals_in(prop: &Prop, out: &mut Vec<u128>) {
+    match prop {
+        Prop::Eq(left, right) => {
+            term_numerals(left, out);
+            term_numerals(right, out);
+        }
+        Prop::All(_, body) | Prop::Exists(_, body) => numerals_in(body, out),
+        Prop::Imp(left, right) | Prop::And(left, right) | Prop::Or(left, right) => {
+            numerals_in(left, out);
+            numerals_in(right, out);
+        }
+        Prop::False => {}
+        Prop::Call(_, args) => {
+            for term in args {
+                term_numerals(term, out);
+            }
+        }
+    }
+}
+
+/// Every numeral a term carries.
+fn term_numerals(term: &Term, out: &mut Vec<u128>) {
+    match term {
+        Term::Lit(n) => out.push(*n),
+        Term::Var(_) | Term::Name(_) => {}
+        Term::App(head, args) => {
+            term_numerals(head, out);
+            for arg in args {
+                term_numerals(arg, out);
+            }
+        }
+        Term::Succ(inner) | Term::Neg(inner) => term_numerals(inner, out),
+        Term::Sub(left, right) => {
+            term_numerals(left, out);
+            term_numerals(right, out);
+        }
+        Term::Lam(_, body) => term_numerals(body, out),
+    }
+}
+
+/// The existential whose witness is a numeral, closed by normalization at that numeral.
+///
+/// `exists` reads its witnesses off the binders in scope and off the two literals it carries,
+/// so a goal like `exists k. k*k = 9` has no witness it can see: the answer is 3, and nothing in
+/// the goal names 3. This counts from zero to [`witness_range`]'s ceiling and asks whether the
+/// body holds at each numeral.
+///
+/// It runs AFTER `exists`, so a witness the goal already carries is still the first answer, and
+/// BEFORE `exists_hole`, which leaves a place for a later step and never fills it.
+pub struct ExistsNumeral;
+
+impl Tactic for ExistsNumeral {
+    fn name(&self) -> &'static str {
+        "exists_numeral"
+    }
+
+    fn apply(&self, goal: &Goal) -> Result<Option<Outcome>, Error> {
+        if !goal.position().is_empty() {
+            return Ok(None);
+        }
+        let Prop::Exists(name, body) = goal.target() else {
+            return Ok(None);
+        };
+        let range = witness_range(goal.target());
+        for n in 0..=range.ceiling {
+            let witness = Term::lit(n);
+            let Ok(at_witness) = crate::kernel::subst_var(body, name, &witness) else {
+                continue;
+            };
+            let sub = Goal::new(at_witness);
+            if let Some(Outcome::Closed(by)) = NormClose.apply(&sub)? {
+                let proof = crate::recorder::exists_intro(body, name, &witness, &by)?;
+                return Ok(Some(Outcome::Closed(proof)));
+            }
+        }
+        Ok(None)
+    }
+}
+
 /// The terms a witness is taken from: the binders in scope, and the two literals a
 /// witness usually is. Nothing is built here, which is the whole limit of the tactic.
 fn witnesses(goal: &Goal) -> Vec<Term> {
@@ -1082,7 +1255,7 @@ pub fn goal_tactics() -> &'static [&'static dyn Tactic] {
     // The list shrank to the tactics that still have a step behind them: the nine
     // whose bodies were old kernel rules are deleted, and a name in this list that
     // cannot apply is a step the search would try and never take.
-    static LIST: &[&dyn Tactic] = &[&Intros, &NormClose, &Refl, &Split, &Rewrite, &OrLeft, &OrRight, &ExistsWitness, &ExistsHole];
+    static LIST: &[&dyn Tactic] = &[&Intros, &NormClose, &Refl, &Split, &Rewrite, &OrLeft, &OrRight, &ExistsWitness, &ExistsNumeral, &ExistsHole];
     LIST
 }
 
