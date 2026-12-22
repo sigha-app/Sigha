@@ -10,10 +10,10 @@
 # sides are one proposition, and that is the row working and not the row failing. A
 # REFLEXIVITY BASE is the `x = x` at the bottom of a family that has to exist before the
 # family can be built.
-divmod_named	definition row: `DivMod(a,k,q,r,w) -> DivMod(a,k,q,r,w)` states that the name means its body, which is what the reader unfolds
-divmod_expanded	definition row: the definition written as the equation it unfolds to
-r1_named	definition row: `R1(A,N,cx,r1)` against its body
-r1_expanded	definition row: `R1` written as the equation it unfolds to
+divmod_named	same name on both sides, so what the row pins is the price: the named form costs the 7 steps and 5 aux vars `divmod_expanded` also costs, and giving a definition a name does not change what it costs
+divmod_expanded	same body on both sides, so what the row pins is the price: the unfolded form costs the 7 steps and 5 aux vars `divmod_named` also costs, and the name and the body it stands for are the same price
+r1_named	same name on both sides, so what the row pins is the price: the named form costs the 6 steps and 4 aux vars `r1_expanded` also costs, and giving a definition a name does not change what it costs
+r1_expanded	same body on both sides, so what the row pins is the price: the unfolded form costs the 6 steps and 4 aux vars `r1_named` also costs, and the name and the body it stands for are the same price
 normz_expanded	definition row: `NormZ` written as the equation it unfolds to
 dimension_law_rho2_notation	definition row: `IsRho2` read back as the equation it names
 q_pos_eq_refl	reflexivity base of the positive-rational equality family; the library's own header says this row is meant
