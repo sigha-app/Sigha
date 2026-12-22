@@ -670,3 +670,68 @@ fn integer_prefill_gemm_matches_decode_dot() {
     assert!(!plain.matmul_prefill_int(&vec![0.0; 32], 1, &mut c, &pool));
     assert_eq!(c, vec![7.0; 4]);
 }
+
+/// The i16-activation Q8 kernel against an f64 reference on the *same* quantised data.
+/// Block sums are exact integers; the only rounding is the per-block f32 scale product and
+/// the f32 lane accumulation, so the bound is sqrt(32*nb)*eps*sum|terms| with sum|terms|
+/// computed from the terms themselves (learning: never a hand-picked epsilon).
+/// nb = 5 and nb = 7 force the `if bi < nb` remainder block; nb = 4 does not.
+#[test]
+fn q8_dot_xq8_v2_matches_f64_reference() {
+    use rutrix::quant::{q8_dot_xq8_scalar, q8_dot_xq8_v2, Q8Block, Q8_BLOCK};
+    for nb in [1usize, 4, 5, 7, 28] {
+        let mut s = 0x9e3779b97f4a7c15u64;
+        let mut blocks = Vec::new();
+        for b in 0..nb {
+            s = s.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            let scale = ((s >> 40) as f32 / (1u64 << 23) as f32) * 0.02 + 0.0005;
+            let mut qs = [0i8; Q8_BLOCK];
+            for (j, q) in qs.iter_mut().enumerate() {
+                let v = ((s >> (j % 8 * 8)) as i32 + j as i32 * 13 + b as i32 * 29) % 255 - 127;
+                *q = v as i8;
+            }
+            blocks.push(Q8Block { scale: rutrix::f16::f16_from_f32(scale), qs });
+        }
+        let mut x = vec![0.0f32; nb * Q8_BLOCK];
+        fill(&mut x, 4242 + nb as u64);
+        let xq = q4::quantize_x(&x);
+        // f64 reference over the same quantised integers.
+        let mut want = 0.0f64;
+        let mut sum_abs = 0.0f64;
+        for (bi, blk) in blocks.iter().enumerate() {
+            let mut acc = 0i64;
+            for j in 0..Q8_BLOCK {
+                acc += blk.qs[j] as i64 * xq.qs[bi * Q8_BLOCK + j] as i64;
+            }
+            let term = acc as f64 * (blk.scale_f32() as f64 * xq.scales[bi] as f64);
+            want += term;
+            sum_abs += term.abs();
+        }
+        let got = unsafe { q8_dot_xq8_v2(&blocks, &xq) };
+        let scalar = q8_dot_xq8_scalar(&blocks, &xq);
+        let bound = (32.0 * nb as f64).sqrt() * f32::EPSILON as f64 * sum_abs;
+        assert!(
+            (got as f64 - want).abs() <= bound,
+            "nb={nb}: {got} vs f64 {want} (bound {bound})"
+        );
+        assert!(
+            (scalar as f64 - want).abs() <= bound,
+            "nb={nb}: scalar {scalar} vs f64 {want} (bound {bound})"
+        );
+        // The wrapper dispatches: on AVX2 it must be the kernel, and without AVX2 the
+        // scalar path. Either way it agrees with the scalar path to the same bound, which
+        // is the assertion that means something on a machine where both exist.
+        // v2 and the scalar add the same block terms in different orders: the scalar adds
+        // them in sequence, v2 accumulates into eight f32 lanes and reduces the lanes at
+        // the end, so the two differ by rounding alone. The bound is the two paths'
+        // rounding added together, `(n-1) * 2^-23 * sum|terms|` for each, with `nb-1`
+        // additions in the scalar and 7 in the lane reduction. Measured on the fixtures
+        // below the difference is 1 ulp (nb=7: -14.319865 against -14.319864), which is
+        // why this is not an equality.
+        let order_bound = ((nb.saturating_sub(1)) as f64 + 7.0) * 2f64.powi(-23) * sum_abs;
+        assert!(
+            (got as f64 - scalar as f64).abs() <= order_bound,
+            "nb={nb}: v2 {got} vs scalar {scalar} (order bound {order_bound})"
+        );
+    }
+}

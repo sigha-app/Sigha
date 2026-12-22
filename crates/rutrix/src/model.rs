@@ -104,7 +104,10 @@ pub struct Model {
     pub pos: usize,
     pub max_ctx: usize,
     pub weight_bytes: usize,
-    /// Per-stage decode seconds, summed over tokens (see `stage_report`).
+    /// Per-stage decode seconds, summed over the integer-path tokens only (see
+    /// `stage_report`): the f32 reference path is a different set of kernels, and mixing
+    /// its tokens into these counters made the Q4_K_M file read as if the Q5_0 matvec ran
+    /// at 4.3 GB/s when it runs at 14.6.
     pub stages: [f64; 8],
     /// Tokens timed, so `stage_report` can divide.
     pub stage_tokens: u64,
@@ -551,6 +554,31 @@ fn load_opt_f32(g: &mut Gguf, name: &str, n: usize) -> Result<Vec<f32>, String> 
 }
 
 impl Model {
+    /// Instrument (used by `examples/pplbench`): time `reps` passes of the output
+    /// projection alone on the loaded tensor, and report (ms per pass, weight bytes).
+    /// This separates the head's own kernel rate from the per-token stage counter, which
+    /// is the only way to tell a slow kernel from a slow path around it.
+    pub fn head_bench(&self, reps: usize) -> (f64, usize) {
+        // A measurement that returns zero when it cannot measure is worse than a panic:
+        // `pplbench` prints "0.00 ms/pass = 0.0 GB/s over 0.0 MB" and the reader takes it
+        // for a slow kernel. There is no output projection only when the model has no
+        // head, which no real gguf does.
+        let out = self
+            .out
+            .as_ref()
+            .expect("head_bench: the model has no output projection to time");
+        let cols = self.cfg.n_embd;
+        let x: Vec<f32> = (0..cols).map(|i| ((i as f32) * 0.01).sin()).collect();
+        let mut xq = crate::q4::XQ8::new();
+        crate::q4::quantize_x_into(&x, &mut xq);
+        let mut o = vec![0.0f32; out.rows()];
+        let t = std::time::Instant::now();
+        for _ in 0..reps {
+            out.matvec_decode(&self.pool, &xq, &x, &mut o);
+        }
+        (t.elapsed().as_secs_f64() * 1e3 / reps.max(1) as f64, out.nbytes())
+    }
+
     pub fn load(path: &str, threads: usize, max_ctx: usize) -> Result<Model, String> {
         let t0 = Instant::now();
         let mut g = Gguf::open(path)?;
@@ -881,13 +909,13 @@ impl Model {
 
         let ts = std::time::Instant::now();
         embd.row_f32_into(token as usize, &mut buf.x);
-        stages[0] += ts.elapsed().as_secs_f64();
+        if int_dots { stages[0] += ts.elapsed().as_secs_f64(); }
 
         for li in 0..layers.len() {
             let layer = &layers[li];
             let ts = std::time::Instant::now();
             rmsnorm_into(&buf.x, &layer.attn_norm, eps, &mut buf.h);
-            stages[1] += ts.elapsed().as_secs_f64();
+            if int_dots { stages[1] += ts.elapsed().as_secs_f64(); }
             let ts = std::time::Instant::now();
 
             if int_dots {
@@ -920,7 +948,7 @@ impl Model {
                 }
             }
 
-            stages[2] += ts.elapsed().as_secs_f64();
+            if int_dots { stages[2] += ts.elapsed().as_secs_f64(); }
             let ts = std::time::Instant::now();
             if cfg.rope_sections.iter().any(|&s| s != 0) {
                 // M-RoPE: text positions are (p, p, p) with p = kv position + delta
@@ -933,7 +961,7 @@ impl Model {
                 rope_inplace_tab(&mut buf.k, n_kv, hd, pos, rope_sin, rope_cos);
             }
 
-            stages[3] += ts.elapsed().as_secs_f64();
+            if int_dots { stages[3] += ts.elapsed().as_secs_f64(); }
             let ts = std::time::Instant::now();
             let kc = &mut kcache[li];
             let vc = &mut vcache[li];
@@ -948,7 +976,7 @@ impl Model {
                 attn_row(qh, kc, vc, kvh, hd, kv_dim, pos, inv_sqrt_hd, &mut buf.scores, &mut buf.attn[h * hd..(h + 1) * hd]);
             }
 
-            stages[4] += ts.elapsed().as_secs_f64();
+            if int_dots { stages[4] += ts.elapsed().as_secs_f64(); }
             let ts = std::time::Instant::now();
             if int_dots {
                 crate::q4::quantize_x_into(&buf.attn, xq);
@@ -960,7 +988,7 @@ impl Model {
                 buf.x[i] += buf.o[i];
             }
 
-            stages[5] += ts.elapsed().as_secs_f64();
+            if int_dots { stages[5] += ts.elapsed().as_secs_f64(); }
             let ts = std::time::Instant::now();
             rmsnorm_into(&buf.x, &layer.ffn_norm, eps, &mut buf.h);
             if int_dots {
@@ -986,7 +1014,7 @@ impl Model {
 
             // Inside the loop: outside it this read the `ts` from before the layer stack
             // and charged every layer's work to "mlp", which then overlapped stages 1-5.
-            stages[6] += ts.elapsed().as_secs_f64();
+            if int_dots { stages[6] += ts.elapsed().as_secs_f64(); }
         }
 
         let ts = std::time::Instant::now();
@@ -1000,8 +1028,8 @@ impl Model {
                 outm.matvec_ref(pool, &buf.hn, &mut buf.logits);
             }
         }
-        stages[7] += ts.elapsed().as_secs_f64();
-        *stage_tokens += 1;
+        if int_dots { stages[7] += ts.elapsed().as_secs_f64(); }
+        if int_dots { *stage_tokens += 1; }
         &buf.logits
     }
 
