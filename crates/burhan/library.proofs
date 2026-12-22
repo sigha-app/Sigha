@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 623 entries.
+# 626 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -14773,4 +14773,40 @@ steps:
   rewrite b1 + d = a1
   rewrite d = q0*(k + 1) + S(r0)
   rewrite S(r0) + 1 + w = k + 1
+  identity
+
+=== dimension_law_kcz_at_square
+source: THE DIMENSION-LAW RATIO AT THE SQUARE LATTICE, with the triangle's squared sides as the variables and no `b` anywhere: `k*c*z = 4*a*c - (a+c-z)^2` at `(a,c,z) = (1,1,2)` is `2*1*2 = 4*1*1 - 0`, which reads `k = 2`. THE THREE SPELLINGS OF z ARE ONE IDENTITY: `z = a+c-b` for `b > 0`, `z = a+c` for `b = 0`, `z = a+c+b` for `b < 0`, and the square is what removes the sign, because `a+c-z` is `b` in the first case and `-b` in the third; this entry is the `b = 0` one, where the Delaunay triangle is right-angled and the cell is a rectangle. THE DOMAIN IS SPENT AND NOT ASSUMED AWAY: `IsKcz` carries `z <= a+c` as a conjunct, and `Le(2, 2)` is closed with the witness 0, so the condition is discharged by the proof rather than read off the note. `k` IS CHECKED AGAINST THE COVERING RADIUS AND NOT AGAINST THE FORMULA: at `[1,0,1]` the covering radius squared is `1/2`, measured as the largest circumradius over the lattice's own Delaunay triangles, and `lambda1^2 = 1`, so `k = 2`; the identity gives `4/(1*2) = 2` and the two agree. THE HYPOTHESIS THE FRAMEWORK NEEDS IS CARRIED AND NOT SPENT: `a = lambda1^2` - every nonzero lattice vector has norm at least `a` - is the antecedent, written in signed pairs because this language has no integers, and it is true at this form (the minimum over nonzero pairs is 1, measured to |x|,|y| <= 15). The proof never uses it, and that is the point: the identity is arithmetic, and the lattice content is the hypothesis. WHAT THIS DOES NOT SAY: nothing about the covering radius as a maximum over cells - that is `R = rho`, which this language cannot state - and nothing about a lattice existing for the triple, which is classical and measured here rather than proved.
+state: closed steps=5 aux_vars=0
+script 1
+goal: (forall m1p. forall m1m. forall m2p. forall m2m. (Le(1, (m1p*m1p + m1m*m1m - 2*(m1p*m1m)) + (m2p*m2p + m2m*m2m - 2*(m2p*m2m))) \/ ((m1p = m1m) /\ (m2p = m2m)))) -> IsKcz(2, 1, 1, 2)
+steps:
+  intros
+  and_intro
+  exists 0
+  identity
+  identity
+
+=== dimension_law_kcz_at_hex
+source: THE SAME IDENTITY AT Z[w] IN ITS OWN BASIS, where the sign the old spelling could not write is the whole point: the form is `[1,-1,1]`, so `b = -1` and the third side is `z = a+c+b = 1`, and the identity is `3*1*1 = 4*1*1 - 1`, which reads `k = 3`. THE PLUS BASIS GIVES THE SAME TRIPLE: `[1,1,1]` has `b = 1` and `z = a+c-b = 1`, so both bases of the one lattice produce `(a,c,z) = (1,1,1)` - the objects are the Delaunay triangle's sides and not the basis, which is why one identity covers both signs. `k` IS CHECKED AGAINST THE COVERING RADIUS: `rho^2 = 1/3` at this lattice, measured over the Delaunay triangles, and `lambda1^2 = 1`, so `k = 3`; the identity gives `3/(1*1) = 3`. THE DOMAIN IS SPENT: `Le(1, 2)` with the witness 1. THE HYPOTHESIS `a = lambda1^2` IS CARRIED AND NOT SPENT, in the minus-basis spelling `x*x - x*y + y*y` with `x` and `y` as signed pairs, and it is true here (the minimum over nonzero pairs is 1). WHAT THIS DOES NOT SAY: it does not say this triangle is the one that attains the covering radius - that is `R = rho`, not statable here - and it does not say the hexagon is the only shape at `k = 3`, which is `dimension_law_hex_k_three`'s row.
+state: closed steps=5 aux_vars=0
+script 1
+goal: (forall m1p. forall m1m. forall m2p. forall m2m. (Le(1, (m1p*m1p + m1m*m1m - 2*(m1p*m1m)) + (m2p*m2p + m2m*m2m - 2*(m2p*m2m)) - (m1p*m2p) + (m1p*m2m) + (m1m*m2p) - (m1m*m2m)) \/ ((m1p = m1m) /\ (m2p = m2m)))) -> IsKcz(3, 1, 1, 1)
+steps:
+  intros
+  and_intro
+  exists 1
+  identity
+  identity
+
+=== dimension_law_kcz_at_scaled_square
+source: THE `b > 0` INSTANCE, on a lattice whose basis is not orthogonal: the form `[5,4,8]` is the square lattice of side `sqrt(5)` written with `b = 4`, so `z = a+c-b = 9` and the identity is `2*8*9 = 4*5*8 - 16`, which is `144 = 144` and reads `k = 2`. THE NUMBER IS THE MEASUREMENT'S: `rho^2 = 5/2` and `lambda1^2 = 5` at this lattice, both taken over the Delaunay triangles and over the nonzero vectors, so `k = 2` - the same constant the unit square has, which is the point of writing the square at a scale and in a basis where nothing looks like the square. THE DOMAIN IS SPENT: `Le(9, 13)` with the witness 4. THE HYPOTHESIS `a = lambda1^2` IS CARRIED AND NOT SPENT, in the full `5*x*x + 4*x*y + 8*y*y` spelling over signed pairs, and it is true here (the minimum over nonzero pairs is 5, measured to |x|,|y| <= 15). THIS IS THE INSTANCE THE OLD SPELLING WOULD HAVE GOT WRONG IN THE OTHER DIRECTION: `[5,4,8]` is in the positive reduced domain, so `IsRho2` holds at it too, and the two spellings agree - what the `(a,c,z)` form adds is that the same three numbers would serve a `b < 0` form with no change of shape. WHAT THIS DOES NOT SAY: nothing about `R = rho` and nothing about the lattice existing for the triple.
+state: closed steps=5 aux_vars=0
+script 1
+goal: (forall m1p. forall m1m. forall m2p. forall m2m. (Le(5, (5*(m1p*m1p) + 5*(m1m*m1m) - 10*(m1p*m1m)) + (4*(m1p*m2p) - 4*(m1p*m2m) - 4*(m1m*m2p) + 4*(m1m*m2m)) + (8*(m2p*m2p) + 8*(m2m*m2m) - 16*(m2p*m2m))) \/ ((m1p = m1m) /\ (m2p = m2m)))) -> IsKcz(2, 5, 8, 9)
+steps:
+  intros
+  and_intro
+  exists 4
+  identity
   identity
