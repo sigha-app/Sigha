@@ -1371,7 +1371,7 @@ steps:
 
 === corner_bound
 source: the sharp corner assembled from its four arms: from `2*m <= n + N`, `2*n <= m + N` and `m + n <= N` - the region R - conclude `3*(m*m + n*n) <= N*N + 3*(m*n)`. THE REGION IS WRITTEN OUT HERE BECAUSE IT WAS NOT WRITTEN OUT ANYWHERE ELSE: R = {2a <= b+N, 2b <= a+N, a+b <= N}. `region_sharp_a`'s source line counts 8,085 of 8,085 region points without saying what the region is, and the region it means is this one. R IS A PENTAGON, NOT A TRIANGLE: with a, b >= 0 it has five vertices - (0,0), (N/2,0), (2N/3,N/3), (N/3,2N/3), (0,N/2) - and its three unit images cover the whole circle, R over [0,90], wR over [90,225] and w*w*R over [225,360]. Read as a triangle the third of the plane it covers looks wrong and the coverage looks like a gap; it is not. THE HEXAGON IS NOT {3N <= 1}. The level set {3N <= 1} is an ellipse and it is WIDER than the Voronoi cell of 0; points lie between the two, and they belong to a neighbouring cell, not to an uncovered gap. The region this entry and its arms cover is the hexagon, so a reader who substitutes the ellipse will find uncovered points that are not a hole. Checked by enumeration, and the enumeration is a check on the statement, never the reason it is true: 300,000 points in [-0.8,0.8]^2, of which 117,054 lie in the Voronoi cell of 0, and NONE of them is uncovered by R, wR and w*w*R together. The unit cell [0,1]^2 is covered by the four translates of the cell at 0, 1, w and 1+w: 300,000 points, none uncovered. And the bound is ATTAINED on the hexagon - the largest 3N over it is 1.000, at the six vertices (+-2/3,+-1/3) and (+-1/3,+-2/3) - so no weakening of it is available. ALL THREE CONDITIONS ARE NEEDED: on `a+b <= N` alone the bound is false at (0,1,1), where 3*(0*0 + 1*1) = 3 against N*N + 3*0*1 = 1, so a reader who takes the region for the triangle states a false lemma. The split is three `le_total` calls, each arm is cited for its own region, and the two-premise arms are applied by having the inner arrow first - `imp_elim` will not chain two arrows. WHAT THIS DOES NOT SAY: it does not say the bound holds outside R, and it says nothing about which arm a point falls in beyond the split's own order - the arms overlap on their boundaries, so a point on `2*n = m` lies in two of them and the entry takes whichever the split reaches first. It also does not carry the bound to the rotated sectors: the arms are stated for naturals in the positive quadrant, and a point of wR or w*w*R reaches them only after its coordinates are brought back. THAT STEP IS FREE, AND `rotation_norm` IS WHY: the rotated point `(-t, d)` has norm `d*d + d*t + t*t`, the point `(t+d, t)` has norm `(t+d)*(t+d) - (t+d)*t + t*t`, and the two are the same polynomial, so an application stated in `corner_bound`'s own coordinates needs no wrapper and no extra step. The corollary for a reader: there is deliberately no wrapper entry for the rotated sectors, because a wrapper would be a lemma about a change of spelling.
-state: closed steps=211 aux_vars=3
+state: closed steps=199 aux_vars=3
 script 1
 goal: forall m. forall n. forall N. (Le(2*m, n + N)) -> (Le(2*n, m + N)) -> (Le(m + n, N)) -> (Le(3*(m*m + n*n), N*N + 3*(m*n)))
 steps:
@@ -1406,11 +1406,7 @@ steps:
   all_elim u
   all_elim s1
   all_elim k0
-  have hinB1 : (n + s1 = m) -> ((m + n) + k0 = N) -> (exists k. 3*(m*m + n*n) + k = N*N + 3*(m*n))
-    imp_elim
-  have hinB2 : ((m + n) + k0 = N) -> (exists k. 3*(m*m + n*n) + k = N*N + 3*(m*n))
-    imp_elim
-  imp_elim
+  elim
   obtain s2
   cite le_total
   all_elim (2*m)
@@ -1434,11 +1430,7 @@ steps:
   all_elim u2
   all_elim s2
   all_elim k0
-  have hinD1 : (m + s2 = n) -> ((m + n) + k0 = N) -> (exists k. 3*(m*m + n*n) + k = N*N + 3*(m*n))
-    imp_elim
-  have hinD2 : ((m + n) + k0 = N) -> (exists k. 3*(m*m + n*n) + k = N*N + 3*(m*n))
-    imp_elim
-  imp_elim
+  elim
 
 === rotation_norm
 source: the unit rotation is free, and this is why there is no wrapper: multiplying a pair by `w` sends `(x,y)` to `(-y, x-y)`, and at `x = t+d`, `y = t` that is `(-t, d)` whose norm is `d*d + d*t + t*t`. The point `(t+d, t)` has norm `(t+d)*(t+d) - (t+d)*t + t*t`, and the two are the SAME polynomial - the cross term `3*((t+d)*t)` is the only difference between them. So `3*(d*d + d*t + t*t) <= N*N` and `3*((t+d)*(t+d) + t*t) <= N*N + 3*((t+d)*t)` are one proposition written two ways, and an entry stated in the second form applies to the rotated sector with no step at all. WHAT THIS DOES NOT SAY: it says nothing about the sign of the coordinates - it is an identity between polynomials, so it holds whatever the coordinates mean. It does not carry the region conditions across; that is `corner_bound`'s job and this entry does not do it. And it is the reason a wrapper for the rotated sectors would be a wrapper around a change of spelling, which is why the corner's application is zero steps and not a lemma.
@@ -3504,9 +3496,9 @@ steps:
   elim b0 (b1 + b3) b0
 
 === covering_square
-source: the covering of the square, assembled: for a point `(u,v)` with `u <= N` and `v <= N` there is a candidate `(m,n)` whose coordinates are tied to `u`, `v` and `N`, and the sharp bound holds there. The decision is `covering_regions` (204); each of the four regions is then closed by the entry that already carries its bound - `corner_bound` for A, `edge_branch_b` for B and, with `u` and `v` swapped, for C, and `edge_branch_d` for D. THE LINKS ARE FIVE, NOT FOUR: D's candidate is `(N-u, N-v)`, and the two ways of reaching it - through `u <= v` and through `v <= u` - produce the two coordinates in the two orders, so the last disjunct ties `m` to `v` and `n` to `u`. Every disjunct still ties both coordinates to the point, so the sentence is not the vacuous one; the fifth is a spelling of D, not a fifth candidate. D IS STILL THE WHOLE PRICE, AND IT IS NOW PAID IN SUBSTITUTIONS: A, B and C are citations and their links are one `rewrite` each, while D needs the difference witness `dq` (`u + dq = v` or `v + dq = u`), and turning it into the two equations `edge_branch_d` takes is `edge_cancel` (58, cited twice) plus, for each equation, TWO SUBSTITUTIONS AND ONE `identity` - `2*dq + a3 = v` is `subst v = u + dq`, `subst u = dq + a3`, `identity`, and the witness link `(f3+dq) + u = N` is `subst N = v + f3`, `subst v = u + dq`, `subst u = dq + a3`, `identity`. A substitution spends every occurrence at once for about three rules, which is why the chains that used to walk these steps with `have ... identity` plus `rewrite left` are gone. THE WITNESS IS THE REMAINDER TIMES A UNIT: the links tie `(m,n)` to the point `(u,v)`, and the point is the remainder's coordinates; the four candidates are the four units applied after the shift, so `3*N(witness) <= N*N` is `3*N(remainder) <= N(divisor)`. THE STEP THIS ENTRY DOES NOT MAKE, AND THE NEXT ONE TO BUILD: getting the point. `Z[w]`'s coordinates are signed pairs in this tree (`NormZ(a1,b1,a2,b2,n)`), and this covering lives on the natural square `[0,N]^2`, so the two are not the same space: the missing step reduces a signed coordinate `a1 - b1` into `[0,N)` - stated without subtraction as `exists q. exists r. (a1 + q*N = b1 + r) /\ (r < N)` - and it is NOT a citation of `euclidean_division`, because the case `a1 < b1` divides a difference rather than a number. That step is unmeasured; `normz_bridge` (16) is the half of the connection that IS measured. WHAT THIS DOES NOT SAY: it says nothing about `alpha` and `beta` - this is the covering of a square of sides `N`, and the step from an element of `Z[w]` to a point of that square is `eisenstein_division`'s, not this entry's. It also does not say the candidate is the nearest point; it says one of the four is in the pentagon, which is weaker and is what the bound needs. THE PRICE: 588 steps, of which `covering_regions` is 204 and D's two cases are about 190. It was 836 before the four derivations in D were re-spelled as substitutions and the two reassociations were dropped, and 863 before the `corner_bound` citation at A became `exact_law`, which is 27 steps on its own. WHAT THE 248 STEPS WERE: `identity` fell from 98 rules to 28, `subst_eq` from 148 to 60, `refl` from 44 to 24, and no statement changed - the old bodies derived each equation by naming an intermediate equality and then rewriting the goal with it, at about five rules per `rewrite`, where the substitution rewrites the goal with the hypothesis itself and needs no intermediate. CITATIONS: one, `corner_bound`, whose 211 steps stay on that entry - the 588 here is this entry's own work, and the bound it reaches is not counted inside it.
+source: the covering of the square, assembled: for a point `(u,v)` with `u <= N` and `v <= N` there is a candidate `(m,n)` whose coordinates are tied to `u`, `v` and `N`, and the sharp bound holds there. The decision is `covering_regions` (204); each of the four regions is then closed by the entry that already carries its bound - `corner_bound` for A, `edge_branch_b` for B and, with `u` and `v` swapped, for C, and `edge_branch_d` for D. THE LINKS ARE FIVE, NOT FOUR: D's candidate is `(N-u, N-v)`, and the two ways of reaching it - through `u <= v` and through `v <= u` - produce the two coordinates in the two orders, so the last disjunct ties `m` to `v` and `n` to `u`. Every disjunct still ties both coordinates to the point, so the sentence is not the vacuous one; the fifth is a spelling of D, not a fifth candidate. D IS STILL THE WHOLE PRICE, AND IT IS NOW PAID IN SUBSTITUTIONS: A, B and C are citations and their links are one `rewrite` each, while D needs the difference witness `dq` (`u + dq = v` or `v + dq = u`), and turning it into the two equations `edge_branch_d` takes is `edge_cancel` (58, cited twice) plus, for each equation, TWO SUBSTITUTIONS AND ONE `identity` - `2*dq + a3 = v` is `subst v = u + dq`, `subst u = dq + a3`, `identity`, and the witness link `(f3+dq) + u = N` is `subst N = v + f3`, `subst v = u + dq`, `subst u = dq + a3`, `identity`. A substitution spends every occurrence at once for about three rules, which is why the chains that used to walk these steps with `have ... identity` plus `rewrite left` are gone. THE WITNESS IS THE REMAINDER TIMES A UNIT: the links tie `(m,n)` to the point `(u,v)`, and the point is the remainder's coordinates; the four candidates are the four units applied after the shift, so `3*N(witness) <= N*N` is `3*N(remainder) <= N(divisor)`. THE STEP THIS ENTRY DOES NOT MAKE, AND THE NEXT ONE TO BUILD: getting the point. `Z[w]`'s coordinates are signed pairs in this tree (`NormZ(a1,b1,a2,b2,n)`), and this covering lives on the natural square `[0,N]^2`, so the two are not the same space: the missing step reduces a signed coordinate `a1 - b1` into `[0,N)` - stated without subtraction as `exists q. exists r. (a1 + q*N = b1 + r) /\ (r < N)` - and it is NOT a citation of `euclidean_division`, because the case `a1 < b1` divides a difference rather than a number. That step is unmeasured; `normz_bridge` (16) is the half of the connection that IS measured. WHAT THIS DOES NOT SAY: it says nothing about `alpha` and `beta` - this is the covering of a square of sides `N`, and the step from an element of `Z[w]` to a point of that square is `eisenstein_division`'s, not this entry's. It also does not say the candidate is the nearest point; it says one of the four is in the pentagon, which is weaker and is what the bound needs. THE PRICE: 558 steps, of which `covering_regions` is 204 and D's two cases are about 190. It was 588 before the four `have`-chains in B and D became one `elim` each: `imp_elim` refuses to chain nested arrows ("a hypothesis is an arrow whose consequent is another arrow, so this step will not chain it") and `elim` spends the chain in one step. It was 836 before the four derivations in D were re-spelled as substitutions and the two reassociations were dropped, and 863 before the `corner_bound` citation at A became `exact_law`, which is 27 steps on its own. WHAT THE 248 STEPS WERE: `identity` fell from 98 rules to 28, `subst_eq` from 148 to 60, `refl` from 44 to 24, and no statement changed - the old bodies derived each equation by naming an intermediate equality and then rewriting the goal with it, at about five rules per `rewrite`, where the substitution rewrites the goal with the hypothesis itself and needs no intermediate. CITATIONS: one, `corner_bound`, whose 199 steps stay on that entry - the 558 here is this entry's own work, and the bound it reaches is not counted inside it.
 why: the five links are five spellings of the four candidates and the four regions are four different witnesses, so the price is the shape of the sentence and the peels, not the algebra: every citation discharges its hypotheses one arrow at a time, and the only chain a substitution can spend at once is the one whose variable is bare. The 248 steps this entry lost are exactly those chains; what remains is five disjuncts under four citations, which is the sentence itself.
-state: closed steps=588 aux_vars=3
+state: closed steps=558 aux_vars=3
 script 1
 goal: forall u. forall v. forall N. (Le(u, N)) -> (Le(v, N)) -> exists m. exists n. ((((m = u) /\ (n = v)) \/ ((m + u = N + v) /\ (u + n = N)) \/ ((m + v = N + u) /\ (v + n = N)) \/ ((m + u = N) /\ (v + n = N)) \/ ((m + v = N) /\ (u + n = N))) /\ (Le(3*(m*m + n*n), N*N + 3*(m*n))))
 steps:
@@ -3561,11 +3553,7 @@ steps:
   all_elim e
   all_elim a1
   all_elim c1
-  have b1 : (2*v + a1 = u) -> ((N + v + c1 = 2*u) -> exists k. 3*((e+v)*(e+v) + e*e) + k = N*N + 3*((e+v)*e))
-    imp_elim
-  have b2 : (N + v + c1 = 2*u) -> exists k. 3*((e+v)*(e+v) + e*e) + k = N*N + 3*((e+v)*e)
-    imp_elim
-  imp_elim
+  elim
   or_elim
   and_left
   and_right
@@ -3596,11 +3584,7 @@ steps:
   all_elim f
   all_elim a2
   all_elim c2
-  have d1 : (2*u + a2 = v) -> ((N + u + c2 = 2*v) -> exists k. 3*((f+u)*(f+u) + f*f) + k = N*N + 3*((f+u)*f))
-    imp_elim
-  have d2 : (N + u + c2 = 2*v) -> exists k. 3*((f+u)*(f+u) + f*f) + k = N*N + 3*((f+u)*f)
-    imp_elim
-  imp_elim
+  elim
   and_left
   and_right
   and_left
@@ -3658,13 +3642,7 @@ steps:
   all_elim f3
   all_elim a3
   all_elim d3
-  have e1 : (v + f3 = N) -> ((2*dq + a3 = v) -> ((N + dq + d3 = 2*v) -> exists k. 3*((f3+dq)*(f3+dq) + f3*f3) + k = N*N + 3*((f3+dq)*f3)))
-    imp_elim
-  have e2 : ((2*dq + a3 = v) -> ((N + dq + d3 = 2*v) -> exists k. 3*((f3+dq)*(f3+dq) + f3*f3) + k = N*N + 3*((f3+dq)*f3)))
-    imp_elim
-  have e3 : ((N + dq + d3 = 2*v) -> exists k. 3*((f3+dq)*(f3+dq) + f3*f3) + k = N*N + 3*((f3+dq)*f3))
-    imp_elim
-  imp_elim
+  elim
   obtain dq2
   have ha4 : (Le(u, 2*v))
     assumption
@@ -3714,13 +3692,7 @@ steps:
   all_elim f4
   all_elim a4
   all_elim d4
-  have g1 : (u + f4 = N) -> ((2*dq2 + a4 = u) -> ((N + dq2 + d4 = 2*u) -> exists k. 3*((f4+dq2)*(f4+dq2) + f4*f4) + k = N*N + 3*((f4+dq2)*f4)))
-    imp_elim
-  have g2 : ((2*dq2 + a4 = u) -> ((N + dq2 + d4 = 2*u) -> exists k. 3*((f4+dq2)*(f4+dq2) + f4*f4) + k = N*N + 3*((f4+dq2)*f4)))
-    imp_elim
-  have g3 : ((N + dq2 + d4 = 2*u) -> exists k. 3*((f4+dq2)*(f4+dq2) + f4*f4) + k = N*N + 3*((f4+dq2)*f4))
-    imp_elim
-  imp_elim
+  elim
 
 === normz_bridge
 source: the bridge from the tree's signed norm to the multiplied bound the covering states: from `n + p*q = p*p + q*q` - which is `NormZ(p,0,q,0,n)`, the norm of the point `(p,q)` with both coordinates natural - and `3*n + k = N*N`, conclude `3*(p*p + q*q) + k = N*N + 3*(p*q)`, which is the `3*(m*m+n*n) <= N*N + 3*(m*n)` of `covering_square` at `m = p`, `n = q`. The step is the move the covering's own comment calls `after moving the negative term`: `3*(p*p+q*q) = 3*n + 3*(p*q)` because `p*p+q*q = n + p*q`, and then `N*N` is `3*n + k`. THE PRICE: 16 steps, and the two substitutions are the whole of the work: both equations are in the frame already, so `subst` spends each one on the goal in a single step and needs no `have` to name it first. It was 84 before, and 60 of those were two `rewrite` steps plus the two `have`s that existed only to re-spell the hypotheses the frame already held. WHAT THIS DOES NOT SAY: it says nothing about a point whose coordinates are not natural. `NormZ` carries the coordinates as differences `a1-b1` and `a2-b2`, and this entry takes `b1 = b2 = 0`; the case with a negative coordinate is the step this entry does not make, and it is the step `eisenstein_division` needs first.
@@ -11241,8 +11213,8 @@ steps:
   assumption
 
 === euclid_lemma
-source: Euclid's lemma in the shape the surface states it: for `PrimeNat(pi)`, if `pi` divides `a*be` then it divides `a` or `be`. THE SPLIT IS ON THE PRIME ITSELF, because `euclidean_division` needs its divisor to be a successor and `PrimeNat` does not say `pi` is one: at `pi = 0` the hypothesis is `forall d. (exists k. 2 + k = 0) /\\ ...`, its left conjunct is `2 + k = 0`, `norm` reads that as `S(S(k)) = 0`, and `no_confusion` refutes it. AT `pi = S(pi)` the whole statement is `euclid_product` at `n = a*be` and the same pair, with the equality premise supplied by `identity`. THE BINDER IS `pi` IN BOTH BRANCHES: `split pi` names the predecessor `pi`, so the successor branch is about `S(pi)` and not about a fresh name. Measured at 72 kernel steps and 6 aux vars on 7ef8b3de.
-state: closed steps=72 aux_vars=6
+source: Euclid's lemma in the shape the surface states it: for `PrimeNat(pi)`, if `pi` divides `a*be` then it divides `a` or `be`. THE SPLIT IS ON THE PRIME ITSELF, because `euclidean_division` needs its divisor to be a successor and `PrimeNat` does not say `pi` is one: at `pi = 0` the hypothesis is `forall d. (exists k. 2 + k = 0) /\\ ...`, its left conjunct is `2 + k = 0`, `norm` reads that as `S(S(k)) = 0`, and `no_confusion` refutes it. AT `pi = S(pi)` the whole statement is `euclid_product` at `n = a*be` and the same pair, with the equality premise supplied by `identity`. THE BINDER IS `pi` IN BOTH BRANCHES: `split pi` names the predecessor `pi`, so the successor branch is about `S(pi)` and not about a fresh name. Measured at 66 kernel steps and 6 aux vars, down from 72 when the `have`-chain that walked the nested implication became one `elim`.
+state: closed steps=66 aux_vars=6
 script 1
 goal: forall pi. forall a. forall be. PrimeNat(pi) -> Dvd(pi, a*be) -> (Dvd(pi,a) \/ Dvd(pi,be))
 steps:
@@ -11260,11 +11232,7 @@ steps:
   all_elim be
   have hEq : a*be = a*be
     identity
-  have hA : (PrimeNat(S(pi)) -> Dvd(S(pi), a*be) -> (Dvd(S(pi),a) \/ Dvd(S(pi),be)))
-    imp_elim
-  have hB : (Dvd(S(pi), a*be) -> (Dvd(S(pi),a) \/ Dvd(S(pi),be)))
-    imp_elim
-  imp_elim
+  elim
 
 === three_square_remainder_two
 source: a multiple of three is never two more than a multiple of three: `3*a = 3*b + 2` has no solution. THE PROOF IS TRICHOTOMY AND ONE CANCELLATION, and the order of the three branches is what makes it cheap: `nat_trichotomy` gives `a = b` first, and there the equation is already two sides sharing `3*b`, so one `have` of `3*b + 0 = 3*b + 2` and `cancel_common_sum` at `3*b` leave `0 = 2`, which `no_confusion` refuses. The two strict branches are the same argument one step out: `b = S(a) + d` turns the right side into `3*a + (3 + 3*d) + 2` and `a = S(b) + d` turns the left into `3*b + (3 + 3*d)`, and each is cancelled at `3*b` or `3*a` before the residual equation - `0 = 3 + 3*d + 2` in one case and `3 + 3*d = 2` in the other - is refused by the same eliminator, which peels the successor chain until the two sides separate. THE REWRITE THAT MAKES THE STRICT BRANCHES WORK IS `symmetry` BEFORE `rewrite_in`: `rewrite_in` reads the frame newest first and spends the first hypothesis that carries the equation's left side as a subterm, so the flipped equation has to be in the frame and the hypothesis to be rewritten has to be re-assumed after it - the `have h0 : (3*a = 3*b + 2)` with `assumption` is that re-assumption and not a restatement. WHAT THIS DOES NOT SAY: nothing about division - the statement is arithmetic over the naturals and names no quotient, so it is the arithmetic every residue argument needs and not a decision procedure for one.
@@ -12155,7 +12123,7 @@ steps:
   no_confusion
 
 === prime_divisor
-state: closed steps=135 aux_vars=1
+state: closed steps=129 aux_vars=1
 script 1
 goal: forall n. Le(2, n) -> (exists p. (PrimeNat(p) /\ Dvd(p, n)))
 steps:
@@ -12189,11 +12157,7 @@ steps:
   all_elim (forall m. Le(2, m) -> Dvd(m, n) -> (forall g. (Le(2, g) /\ Le(S(g), m)) -> (Dvd(g, n) -> False)) -> PrimeNat(m)) c
   have hL : (Le(2, c) -> (Dvd(c, n) -> ((forall g. (Le(2, g) /\ Le(S(g), c)) -> (Dvd(g, n) -> False)) -> PrimeNat(c))))
     assumption
-  have hA : (Dvd(c, n) -> ((forall g. (Le(2, g) /\ Le(S(g), c)) -> (Dvd(g, n) -> False)) -> PrimeNat(c)))
-    imp_elim
-  have hB : ((forall g. (Le(2, g) /\ Le(S(g), c)) -> (Dvd(g, n) -> False)) -> PrimeNat(c))
-    imp_elim
-  imp_elim
+  elim
   assumption
   cite le_refl
   all_elim (forall a. exists k. a + k = a) n
