@@ -292,3 +292,27 @@ and must not be compared as if they were.
 That is the whole of the 504-token difference between 27,575,212 and 27,575,716. The render
 table is the canonical one. **Cleanup owed: `data/new/names.txt` should be deleted or
 regenerated from `--render`, so the tree stops carrying two versions of the same table.**
+
+### v10 - the evaluator has to be told the same shape the run was told
+
+v10 runs from step 0 on `mixed-big.ids` (`1e59b323`) at `a8512c7`.
+
+`train lm-eval` must be given `POS=rope`, exactly as the training run was:
+
+    POS=rope VOCAB=2727 CTX=256 BLOCKS=4 D=128 HEADS=4 BATCH=8 \
+      rutrix train lm-eval ckpt/lm-v10-s1.bin ckpt/mixed-big.ids 128
+
+Without `POS`, the evaluator works out the parameter count for learned positions, expects a
+file larger than the one on disk, and says
+
+    error: cannot load ckpt/lm-v10-s1.bin: checkpoint is short
+
+**The checkpoint is not short.** The message blames the file when the command is wrong. The
+first time it appeared, it was read as a save truncated by a kill: a valid step-250 checkpoint
+was deleted and the run restarted from zero. Check the command before deleting the file, not
+after.
+
+**The run's only measure is currently outside the tree.** `train lm-eval` is not in the
+repository, so v10's numbers come from a tool that cannot be reproduced from a commit. #114
+moves the periodic evaluation into the log (`val-pos`, `val-mixed`) and is the fix; until it
+lands, every v10 number carries that caveat.
