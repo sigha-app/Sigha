@@ -624,6 +624,280 @@ fn bench_decomposed(variant: u8, ctx: usize, layers: usize, heads: usize) -> f64
     best
 }
 
+// ---- the V pass, the feature check, and the structure of the real row ----------------
+
+/// What one `gemm::avx2_available()` costs. The tree calls it twice per key inside
+/// `attn_row`, which is 8,192 calls a token at ctx 256, 4 layers, 4 heads.
+fn bench_feature_check() -> f64 {
+    let reps = 1_000_000;
+    let mut n = 0u64;
+    let t = Instant::now();
+    for _ in 0..reps {
+        if gemm::avx2_available() {
+            n += 1;
+        }
+    }
+    let per = t.elapsed().as_secs_f64() / reps as f64;
+    black_box(n);
+    per
+}
+
+/// The V pass of one token: decode a cached value row and add `p * v` into the accumulator.
+/// `variant` 0 is both, 1 the decode only, 2 the axpy only (valid here: the accumulator
+/// changes every iteration, so nothing can be hoisted).
+fn bench_v_pass(variant: u8, ctx: usize, layers: usize, heads: usize) -> f64 {
+    let kv_dim = heads * HD;
+    let mut vc = vec![0u16; ctx * kv_dim];
+    for i in 0..vc.len() {
+        vc[i] = (i.wrapping_mul(1543) & 0x7FFF) as u16;
+    }
+    let mut row = [0.0f32; HD];
+    let mut ab = [0.0f32; HD];
+    let p = 0.001f32;
+    let reps = 60;
+    let mut best = f64::MAX;
+    for _ in 0..5 {
+        let t = Instant::now();
+        for _ in 0..reps {
+            for _ in 0..layers {
+                for h in 0..heads {
+                    for k in 0..ctx {
+                        let vb = &vc[k * kv_dim + h * HD..k * kv_dim + h * HD + HD];
+                        match variant {
+                            0 => {
+                                rutrix::model::decode_f16_row(vb, &mut row);
+                                axpy(p, &row, &mut ab);
+                            }
+                            1 => rutrix::model::decode_f16_row(vb, &mut row),
+                            _ => axpy(p, &row, &mut ab),
+                        }
+                    }
+                }
+            }
+        }
+        best = best.min(t.elapsed().as_secs_f64() / reps as f64);
+    }
+    black_box(&ab[0]);
+    best
+}
+
+/// The row as `attn_row` writes it, and the same row with the feature test hoisted out of
+/// the key loops. `hoisted` false reproduces the tree: two `avx2_available()` calls per key.
+fn bench_row_structure(hoisted: bool, ctx: usize, layers: usize, heads: usize) -> f64 {
+    let kv_dim = heads * HD;
+    let mut q = vec![0.0f32; HD];
+    fill(&mut q, 3);
+    let mut kc = vec![0u16; ctx * kv_dim];
+    let mut vc = vec![0u16; ctx * kv_dim];
+    for i in 0..kc.len() {
+        kc[i] = (i.wrapping_mul(7919) & 0x7FFF) as u16;
+        vc[i] = (i.wrapping_mul(1543) & 0x7FFF) as u16;
+    }
+    let mut scores = vec![0.0f32; ctx];
+    let mut ab = vec![0.0f32; HD];
+    let mut row = [0.0f32; HD];
+    let inv = 1.0 / (HD as f32).sqrt();
+    let reps = 60;
+    let mut best = f64::MAX;
+    for _ in 0..5 {
+        let t = Instant::now();
+        for _ in 0..reps {
+            for _ in 0..layers {
+                for h in 0..heads {
+                    let avx_once = gemm::avx2_available();
+                    for k in 0..ctx {
+                        let kb = &kc[k * kv_dim + h * HD..k * kv_dim + h * HD + HD];
+                        rutrix::model::decode_f16_row(kb, &mut row);
+                        let avx = if hoisted { avx_once } else { gemm::avx2_available() };
+                        scores[k] = if avx { dot(&q, &row) } else { 0.0 } * inv;
+                    }
+                    softmax(&mut scores[..ctx]);
+                    for a in ab.iter_mut() {
+                        *a = 0.0;
+                    }
+                    for k in 0..ctx {
+                        let vb = &vc[k * kv_dim + h * HD..k * kv_dim + h * HD + HD];
+                        rutrix::model::decode_f16_row(vb, &mut row);
+                        let avx = if hoisted { avx_once } else { gemm::avx2_available() };
+                        if avx {
+                            axpy(scores[k], &row, &mut ab);
+                        }
+                    }
+                }
+            }
+        }
+        best = best.min(t.elapsed().as_secs_f64() / reps as f64);
+    }
+    black_box(&ab[0]);
+    best
+}
+
+/// The V pass with the accumulator held in registers across all the keys instead of read
+/// and written back once per key: `ab` is loaded once and stored once per (layer, head),
+/// where the tree's `axpy` loads and stores it 256 times.
+#[target_feature(enable = "avx2,fma")]
+unsafe fn bench_v_pass_register(ctx: usize, layers: usize, heads: usize, kv_dim: usize, vc: &[u16]) -> f64 {
+    let reps = 60;
+    let mut best = f64::MAX;
+    let mut out = [0.0f32; HD];
+    for _ in 0..5 {
+        let t = Instant::now();
+        for _ in 0..reps {
+            for _ in 0..layers {
+                for h in 0..heads {
+                    let mut a0 = _mm256_setzero_ps();
+                    let mut a1 = _mm256_setzero_ps();
+                    let mut a2 = _mm256_setzero_ps();
+                    let mut a3 = _mm256_setzero_ps();
+                    for k in 0..ctx {
+                        let vb = &vc[k * kv_dim + h * HD..k * kv_dim + h * HD + HD];
+                        let mut row = [0.0f32; HD];
+                        rutrix::model::decode_f16_row(vb, &mut row);
+                        let p = 0.001f32;
+                        let pv = _mm256_set1_ps(p);
+                        a0 = _mm256_fmadd_ps(pv, _mm256_loadu_ps(row.as_ptr()), a0);
+                        a1 = _mm256_fmadd_ps(pv, _mm256_loadu_ps(row.as_ptr().add(8)), a1);
+                        a2 = _mm256_fmadd_ps(pv, _mm256_loadu_ps(row.as_ptr().add(16)), a2);
+                        a3 = _mm256_fmadd_ps(pv, _mm256_loadu_ps(row.as_ptr().add(24)), a3);
+                    }
+                    _mm256_storeu_ps(out.as_mut_ptr(), a0);
+                    _mm256_storeu_ps(out.as_mut_ptr().add(8), a1);
+                    _mm256_storeu_ps(out.as_mut_ptr().add(16), a2);
+                    _mm256_storeu_ps(out.as_mut_ptr().add(24), a3);
+                }
+            }
+        }
+        best = best.min(t.elapsed().as_secs_f64() / reps as f64);
+    }
+    black_box(&out[0]);
+    best
+}
+
+// ---- int16 cache: the user's variant, timed and priced in error ---------------------
+
+/// The K sweep against an int16 cache with one scale per row, against the f16 cache.
+/// Returns (us per token, max |score difference|, inversions among the 256 scores, argmax
+/// changed).
+fn bench_int16_k(ctx: usize, layers: usize, heads: usize) -> (f64, f32, usize, bool) {
+    let kv_dim = heads * HD;
+    let mut q = vec![0.0f32; HD];
+    fill(&mut q, 3);
+    // f16 cache, as the tree holds it
+    let mut kf = vec![0.0f32; ctx * kv_dim];
+    fill(&mut kf, 17);
+    let mut kc = vec![0u16; ctx * kv_dim];
+    for i in 0..kf.len() {
+        kc[i] = rutrix::f16::f16_from_f32(kf[i]);
+        kf[i] = f16_to_f32(kc[i]);
+    }
+    // int16 cache: one scale per key row (a whole key vector), quantised from the f16 values
+    let mut ki = vec![0i16; ctx * kv_dim];
+    let mut scale = vec![0.0f32; ctx];
+    for t in 0..ctx {
+        let mut mx = 0.0f32;
+        for d in 0..kv_dim {
+            mx = mx.max(kf[t * kv_dim + d].abs());
+        }
+        let s = if mx > 0.0 { mx / 32767.0 } else { 1.0 };
+        scale[t] = s;
+        for d in 0..kv_dim {
+            ki[t * kv_dim + d] = (kf[t * kv_dim + d] / s).round().clamp(-32767.0, 32767.0) as i16;
+        }
+    }
+    let qmx = q.iter().fold(0.0f32, |a, b| a.max(b.abs()));
+    let qs = if qmx > 0.0 { qmx / 32767.0 } else { 1.0 };
+    let qi: Vec<i16> = q.iter().map(|&v| (v / qs).round().clamp(-32767.0, 32767.0) as i16).collect();
+    let inv = 1.0 / (HD as f32).sqrt();
+
+    // time: f16 sweep (decode + f32 dot) against int16 sweep (integer dot, no decode)
+    let reps = 60;
+    let mut best_f16 = f64::MAX;
+    let mut best_i16 = f64::MAX;
+    for _ in 0..5 {
+        let t0 = Instant::now();
+        for _ in 0..reps {
+            for _ in 0..layers {
+                for h in 0..heads {
+                    for t in 0..ctx {
+                        let kb = &kc[t * kv_dim + h * HD..t * kv_dim + h * HD + HD];
+                        let mut row = [0.0f32; HD];
+                        rutrix::model::decode_f16_row(kb, &mut row);
+                        black_box(dot(&q, &row));
+                    }
+                }
+            }
+        }
+        best_f16 = best_f16.min(t0.elapsed().as_secs_f64() / reps as f64);
+        let t1 = Instant::now();
+        for _ in 0..reps {
+            for _ in 0..layers {
+                for h in 0..heads {
+                    for t in 0..ctx {
+                        let kb = &ki[t * kv_dim + h * HD..t * kv_dim + h * HD + HD];
+                        let mut acc = 0i32;
+                        unsafe {
+                            let mut v = _mm256_setzero_si256();
+                            let mut i = 0;
+                            while i + 16 <= HD {
+                                let a = _mm256_loadu_si256(kb.as_ptr().add(i) as *const __m256i);
+                                let b = _mm256_loadu_si256(qi.as_ptr().add(i) as *const __m256i);
+                                v = _mm256_add_epi32(v, _mm256_madd_epi16(a, b));
+                                i += 16;
+                            }
+                            let mut tmp = [0i32; 8];
+                            _mm256_storeu_si256(tmp.as_mut_ptr() as *mut __m256i, v);
+                            for x in tmp {
+                                acc += x;
+                            }
+                        }
+                        black_box(acc as f32 * qs * scale[t]);
+                    }
+                }
+            }
+        }
+        best_i16 = best_i16.min(t1.elapsed().as_secs_f64() / reps as f64);
+    }
+
+    // error: the 256 scores of one head, both ways
+    let mut sf = vec![0.0f32; ctx];
+    let mut si = vec![0.0f32; ctx];
+    for t in 0..ctx {
+        let mut row = [0.0f32; HD];
+        rutrix::model::decode_f16_row(&kc[t * kv_dim..t * kv_dim + HD], &mut row);
+        sf[t] = dot(&q, &row) * inv;
+        let kb = &ki[t * kv_dim..t * kv_dim + HD];
+        let mut acc = 0i32;
+        unsafe {
+            let mut v = _mm256_setzero_si256();
+            let mut i = 0;
+            while i + 16 <= HD {
+                let a = _mm256_loadu_si256(kb.as_ptr().add(i) as *const __m256i);
+                let b = _mm256_loadu_si256(qi.as_ptr().add(i) as *const __m256i);
+                v = _mm256_add_epi32(v, _mm256_madd_epi16(a, b));
+                i += 16;
+            }
+            let mut tmp = [0i32; 8];
+            _mm256_storeu_si256(tmp.as_mut_ptr() as *mut __m256i, v);
+            for x in tmp {
+                acc += x;
+            }
+        }
+        si[t] = acc as f32 * qs * scale[t] * inv;
+    }
+    let maxerr = (0..ctx).fold(0.0f32, |a, t| a.max((sf[t] - si[t]).abs()));
+    let mut inv_count = 0;
+    for a in 0..ctx {
+        for b in a + 1..ctx {
+            if (sf[a] < sf[b]) != (si[a] < si[b]) {
+                inv_count += 1;
+            }
+        }
+    }
+    let argf = (0..ctx).fold(0, |best, t| if sf[t] > sf[best] { t } else { best });
+    let argi = (0..ctx).fold(0, |best, t| if si[t] > si[best] { t } else { best });
+    (best_i16 * 1e6, maxerr, inv_count, argf != argi)
+}
+
 fn main() {
     let ghz = TARGET_GHZ;
     println!("cycles columns are ns x {ghz} GHz (the target's clock, not this box's) | avx2={} | 1 thread", gemm::avx2_available());
@@ -727,6 +1001,32 @@ fn main() {
         }
         println!("  {:<46} {:8.2} us/token   {:.2}x vs 0", names[v as usize], t * 1e6, base / t);
     }
+    let fc = bench_feature_check();
+    let v0 = bench_v_pass(0, ctx, layers, heads);
+    let v1 = bench_v_pass(1, ctx, layers, heads);
+    let v2 = bench_v_pass(2, ctx, layers, heads);
+    let rn = bench_row_structure(false, ctx, layers, heads);
+    let rh = bench_row_structure(true, ctx, layers, heads);
+    let calls = ctx * layers * heads * 2;
+    println!("\nthe V pass and the structure of the real row:");
+    println!("  V pass decode + axpy      : {:8.2} us/token", v0 * 1e6);
+    println!("  V pass decode only        : {:8.2} us/token", v1 * 1e6);
+    println!("  V pass axpy only          : {:8.2} us/token", v2 * 1e6);
+    println!("  avx2_available()          : {:8.2} ns/call  -> {:6.2} us/token at {} calls", fc * 1e9, fc * calls as f64 * 1e6, calls);
+    println!("  whole row, check per key  : {:8.2} us/token  (what the tree does)", rn * 1e6);
+    println!("  whole row, check hoisted  : {:8.2} us/token   {:.2}x", rh * 1e6, rn / rh);
+    let mut vc2 = vec![0u16; ctx * heads * HD];
+    for i in 0..vc2.len() {
+        vc2[i] = (i.wrapping_mul(1543) & 0x7FFF) as u16;
+    }
+    let vr = unsafe { bench_v_pass_register(ctx, layers, heads, heads * HD, &vc2) };
+    println!("  V pass, accumulator in registers : {:8.2} us/token   {:.1}x vs the axpy loop", vr * 1e6, v0 / vr);
+    let (i16_us, i16_err, i16_inv, i16_arg) = bench_int16_k(ctx, layers, heads);
+    println!("\nint16 cache, one scale per key row (the user's variant):");
+    println!("  K sweep int16            : {:8.2} us/token   (f16 with decode: {:.2})", i16_us, 25.11);
+    println!("  max |score difference|   : {:e}   (scores after the 1/sqrt(hd) scale)", i16_err);
+    println!("  order inversions of 256  : {} of 32640 pairs", i16_inv);
+    println!("  argmax changed           : {}", i16_arg);
     println!("\nwhole token, this box: matvec {:.1} us + attention {:.1} us (all heads) = {:.1} us",
         tt * 1e6, sa * 1e6, (tt + sa) * 1e6);
 }
