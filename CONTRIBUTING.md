@@ -24,6 +24,7 @@ check names the command and the tree it ran on.
 | distinct warnings across every target, against `WARNING_PIN` | `cargo xtask warnings` |
 | the trailers on the commits ahead of main | `cargo xtask git-identity --trailers` |
 | the edge list parses, and `MEMORY.md` matches it | `cargo xtask memory-graph --check` |
+| the numbers `data/new/build.json` states, found as literals or in a name under `crates/rutrix/tests/`, each site with its reason in `gates/laws/owned-numbers.txt` | `cargo xtask owned-numbers --check` |
 | the real corpus through the real pipeline | `cargo xtask ra-real --fail-on-errors` |
 
 ### What a machine can and cannot run, said once
