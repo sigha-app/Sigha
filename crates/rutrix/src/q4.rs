@@ -240,6 +240,9 @@ unsafe fn dequant_blocks_avx2(blocks: &[Q4Block], out: &mut [f32]) {
 /// An f32 activation vector quantized to Q8 blocks (32 i8 + scale per block), plus the
 /// per-block correction term the Q4 offset needs. Built once per matvec.
 pub struct XQ8 {
+    /// The same values as `qs`, widened once per activation. The Q8 kernel's weight side
+    /// needs `vpmovsxbw` anyway; without this the activation pays for one per block too.
+    pub qs16: Vec<i16>,
     pub qs: Vec<i8>,
     pub scales: Vec<f32>,
     /// `-8 * sum(qs of block)`, as f32 (exact: |sum| <= 32*127).
@@ -250,7 +253,7 @@ impl XQ8 {
     /// An empty scratch, ready for [`quantize_x_into`]. Decode keeps one of these alive
     /// for the whole session so the per-matvec quantization never touches the heap.
     pub fn new() -> XQ8 {
-        XQ8 { qs: Vec::new(), scales: Vec::new(), corr: Vec::new() }
+        XQ8 { qs: Vec::new(), qs16: Vec::new(), scales: Vec::new(), corr: Vec::new() }
     }
 
     /// Expand the quantized activation back to f32 (`qs[i] * scales[i / 32]`). Only the
@@ -289,6 +292,7 @@ pub fn quantize_x_into(x: &[f32], out: &mut XQ8) {
     out.scales.clear();
     out.corr.clear();
     out.qs.resize(x.len(), 0i8);
+    out.qs16.clear();
     out.scales.resize(nb, 0.0f32);
     out.corr.resize(nb, 0.0f32);
     if crate::gemm::avx2_available() {
@@ -296,6 +300,8 @@ pub fn quantize_x_into(x: &[f32], out: &mut XQ8) {
     } else {
         quantize_x_scalar(x, out);
     }
+    out.qs16.clear();
+    out.qs16.extend(out.qs.iter().map(|&v| v as i16));
 }
 
 fn quantize_x_scalar(x: &[f32], out: &mut XQ8) {
