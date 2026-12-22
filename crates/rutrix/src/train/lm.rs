@@ -211,13 +211,15 @@ impl Lm {
         sum / batch as f64
     }
 
-    /// Greedy or temperature sampling from `prompt`, `n` bytes.
+    /// Greedy or temperature sampling from `prompt`, `n` tokens.
     ///
-    /// The window slides: every step feeds the last `ctx` bytes and samples from the
-    /// distribution the model puts on the next one.
-    pub fn generate(&self, prompt: &[u8], n: usize, temperature: f32, rng: &mut Rng) -> Vec<u8> {
-        let mut window: Vec<u32> = prompt.iter().map(|&b| b as u32).collect();
-        let mut out: Vec<u8> = prompt.to_vec();
+    /// The window slides: every step feeds the last `ctx` tokens and samples from the
+    /// distribution the model puts on the next one. Ids come back as ids - this used to
+    /// push `next as u8`, which turned id 2000 into 208 in a vocabulary of 2233 and fed
+    /// the wrong token back into the next step, silently. A vocabulary is not a byte.
+    pub fn generate(&self, prompt: &[u32], n: usize, temperature: f32, rng: &mut Rng) -> Vec<u32> {
+        let mut window: Vec<u32> = prompt.to_vec();
+        let mut out: Vec<u32> = prompt.to_vec();
         for _ in 0..n {
             let start = window.len().saturating_sub(self.ctx);
             let ids = &window[start..];
@@ -253,7 +255,7 @@ impl Lm {
                 }
                 pick
             };
-            out.push(next as u8);
+            out.push(next as u32);
             window.push(next as u32);
         }
         out
@@ -538,5 +540,197 @@ impl Lm {
             ));
         }
         Ok(model)
+    }
+}
+
+// ---------------------------------------------------------------- cached generation
+
+/// A key/value cache: one row of `d` per position, per block.
+///
+/// `k[b][pos * d .. (pos + 1) * d]` is the key the block wrote at that position, and the
+/// same for `v`. Prefill writes it once; a decode step reads it and appends one row.
+pub struct LmCache {
+    k: Vec<Vec<f32>>,
+    v: Vec<Vec<f32>>,
+}
+
+impl LmCache {
+    pub fn new(blocks: usize, ctx: usize, d: usize) -> LmCache {
+        LmCache { k: vec![vec![0.0; ctx * d]; blocks], v: vec![vec![0.0; ctx * d]; blocks] }
+    }
+}
+
+/// `out = w · x + b`, with `w` row-major `fan_in x fan_out`.
+///
+/// The same `gemm` the tape calls, with one row: the arithmetic is the tape's, so the two
+/// paths can be compared token for token instead of approximately.
+fn row_linear(w: &[f32], b: &[f32], x: &[f32], out: &mut [f32], threads: usize) {
+    let fan_in = x.len();
+    let fan_out = out.len();
+    assert_eq!(w.len(), fan_in * fan_out, "linear shape");
+    // One vector, one row of weights: the gemv reads each weight once, and the blocked
+    // gemm would pack the whole matrix to multiply one vector.
+    let _ = threads;
+    crate::gemm::sgemv_avx2(w, x, out, fan_in);
+    for j in 0..fan_out {
+        out[j] += b[j];
+    }
+}
+
+/// The tape's `rmsnorm` on one row, in the same order and the same precision: the mean is
+/// an f32 sum along the row, and the two paths have to agree to the bit for a comparison
+/// of tokens to mean anything.
+fn row_rmsnorm(x: &[f32], w: &[f32], eps: f32, out: &mut [f32]) {
+    let c = x.len();
+    let mean: f32 = x.iter().map(|v| v * v).sum::<f32>() / c as f32;
+    let s = (mean + eps).sqrt();
+    for j in 0..c {
+        out[j] = x[j] / s * w[j];
+    }
+}
+
+/// The tape's `rope`, on one row at one position.
+fn row_rope(x: &mut [f32], sin: &[f32], cos: &[f32], pairs: usize) {
+    let cols = x.len();
+    let heads = cols / (2 * pairs);
+    for h in 0..heads {
+        for j in 0..pairs {
+            let base = h * 2 * pairs + 2 * j;
+            let (a, b) = (x[base], x[base + 1]);
+            let (s, c) = (sin[j], cos[j]);
+            x[base] = a * c - b * s;
+            x[base + 1] = a * s + b * c;
+        }
+    }
+}
+
+impl Lm {
+    /// One position through the network, reading and extending the cache.
+    fn row_forward(&self, cache: &mut LmCache, token: u32, pos: usize, logits: &mut [f32]) {
+        let d = self.d;
+        let eps = self.eps;
+        let mut x: Vec<f32> = self.table[token as usize * d..(token as usize + 1) * d].to_vec();
+        let mut normed = vec![0.0f32; d];
+        let mut q = vec![0.0f32; d];
+        let mut k = vec![0.0f32; d];
+        let mut v = vec![0.0f32; d];
+        let mut joined = vec![0.0f32; d];
+        let mut o = vec![0.0f32; d];
+        for (bi, block) in self.blocks.iter().enumerate() {
+            row_rmsnorm(&x, &block.norm1, eps, &mut normed);
+            let a = &block.attn;
+            row_linear(&a.wq.w, &a.wq.b, &normed, &mut q, 1);
+            row_linear(&a.wk.w, &a.wk.b, &normed, &mut k, 1);
+            row_linear(&a.wv.w, &a.wv.b, &normed, &mut v, 1);
+            if let Some((sin, cos)) = &a.rope {
+                let pairs = (d / a.heads) / 2;
+                let at = pos * pairs;
+                row_rope(&mut q, &sin[at..at + pairs], &cos[at..at + pairs], pairs);
+                row_rope(&mut k, &sin[at..at + pairs], &cos[at..at + pairs], pairs);
+            }
+            cache.k[bi][pos * d..(pos + 1) * d].copy_from_slice(&k);
+            cache.v[bi][pos * d..(pos + 1) * d].copy_from_slice(&v);
+            let hd = d / a.heads;
+            let scale = 1.0 / (hd as f32).sqrt();
+            let mut scores = vec![0.0f32; pos + 1];
+            for h in 0..a.heads {
+                let base = h * hd;
+                let qh = &q[base..base + hd];
+                for t in 0..=pos {
+                    let kh = &cache.k[bi][t * d + base..t * d + base + hd];
+                    let mut dot = 0.0f32;
+                    for i in 0..hd {
+                        dot += qh[i] * kh[i];
+                    }
+                    scores[t] = dot * scale;
+                }
+                // The same row softmax the tape's `causal_softmax` writes.
+                let mut mx = f32::NEG_INFINITY;
+                for s in scores.iter() {
+                    mx = mx.max(*s);
+                }
+                let mut sum = 0.0f32;
+                for s in scores.iter_mut() {
+                    *s = (*s - mx).exp();
+                    sum += *s;
+                }
+                for j in 0..hd {
+                    let mut acc = 0.0f32;
+                    for t in 0..=pos {
+                        acc += (scores[t] / sum) * cache.v[bi][t * d + base + j];
+                    }
+                    joined[base + j] = acc;
+                }
+            }
+            row_linear(&a.wo.w, &a.wo.b, &joined, &mut o, 1);
+            for j in 0..d {
+                x[j] += o[j];
+            }
+            row_rmsnorm(&x, &block.norm2, eps, &mut normed);
+            let mut h1 = vec![0.0f32; block.mlp.layers[0].fan_out];
+            row_linear(&block.mlp.layers[0].w, &block.mlp.layers[0].b, &normed, &mut h1, 1);
+            for value in h1.iter_mut() {
+                *value = value.max(0.0);
+            }
+            let mut h2 = vec![0.0f32; block.mlp.layers[1].fan_out];
+            row_linear(&block.mlp.layers[1].w, &block.mlp.layers[1].b, &h1, &mut h2, 1);
+            for j in 0..d {
+                x[j] += h2[j];
+            }
+        }
+        row_rmsnorm(&x, &self.norm_f, eps, &mut normed);
+        // The head: `x · table^T`, one dot per vocabulary row.
+        for j in 0..self.vocab {
+            let row = &self.table[j * d..(j + 1) * d];
+            let mut dot = 0.0f32;
+            for i in 0..d {
+                dot += normed[i] * row[i];
+            }
+            logits[j] = dot;
+        }
+    }
+
+    /// Greedy generation with a cache: prefill writes it once, each token reads one row.
+    ///
+    /// `generate` is the reference and stays: it feeds the whole window every token and
+    /// recomputes what it already had. This one runs the prompt once, then one row per
+    /// token over the cache, and there is no `ctx x ctx` anywhere in it.
+    pub fn generate_cached(&self, prompt: &[u32], n: usize) -> Vec<u32> {
+        let mut out: Vec<u32> = prompt.to_vec();
+        // The rope model only. A learned position table would have to be added per
+        // position here as well, and this row path does not read it - so it refuses
+        // instead of quietly emitting a different token stream from `generate`.
+        assert!(
+            self.pos.is_empty(),
+            "generate_cached is written for the rope model; this one carries a learned position table of {} rows",
+            self.ctx
+        );
+        let ids: Vec<u32> = prompt.to_vec();
+        let start = ids.len().saturating_sub(self.ctx);
+        let ids = &ids[start..];
+        if ids.is_empty() {
+            return out;
+        }
+        let mut cache = LmCache::new(self.blocks.len(), self.ctx, self.d);
+        let mut logits = vec![0.0f32; self.vocab];
+        for (pos, token) in ids.iter().enumerate() {
+            self.row_forward(&mut cache, *token, pos, &mut logits);
+        }
+        let mut pos = ids.len();
+        for _ in 0..n {
+            let mut best = 0usize;
+            for (i, &v) in logits.iter().enumerate() {
+                if v > logits[best] {
+                    best = i;
+                }
+            }
+            if pos >= self.ctx {
+                break;
+            }
+            out.push(best as u32);
+            self.row_forward(&mut cache, best as u32, pos, &mut logits);
+            pos += 1;
+        }
+        out
     }
 }
