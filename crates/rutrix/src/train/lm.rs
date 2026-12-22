@@ -172,6 +172,25 @@ impl Lm {
         batch: usize,
         threads: usize,
     ) -> f64 {
+        self.step_clipped(adam, state, x, y, batch, threads, None).0
+    }
+
+    /// The same step, with the global gradient norm clipped before the update.
+    ///
+    /// The norm is the L2 over every gradient in the model, and it is returned as it was
+    /// *before* any clipping: a run that clips has to be able to say what it clipped, or
+    /// the number that made it clip is the one thing nobody wrote down. `clip` of `None`
+    /// is the path this model trained on before the option existed, unchanged.
+    pub fn step_clipped(
+        &mut self,
+        adam: &mut Adam,
+        state: &mut [(Vec<f32>, Vec<f32>)],
+        x: &[u32],
+        y: &[u32],
+        batch: usize,
+        threads: usize,
+        clip: Option<f32>,
+    ) -> (f64, f32) {
         let mut t = Tape::new(threads);
         let params = self.leaves(&mut t);
         let mut total: Option<V> = None;
@@ -190,10 +209,27 @@ impl Lm {
         t.backward(loss);
         adam.step();
         let grads: Vec<Vec<f32>> = params.iter().map(|&p| t.grad(p).to_vec()).collect();
-        for ((p, g), (m, v)) in self.params_mut().into_iter().zip(&grads).zip(state.iter_mut()) {
-            adam.update(p, g, m, v);
+        let norm = grads
+            .iter()
+            .flat_map(|g| g.iter())
+            .map(|g| (*g as f64) * (*g as f64))
+            .sum::<f64>()
+            .sqrt() as f32;
+        let scale = match clip {
+            Some(c) if c > 0.0 && norm > c => c / norm,
+            _ => 1.0,
+        };
+        if scale == 1.0 {
+            for ((p, g), (m, v)) in self.params_mut().into_iter().zip(&grads).zip(state.iter_mut()) {
+                adam.update(p, g, m, v);
+            }
+        } else {
+            for ((p, g), (m, v)) in self.params_mut().into_iter().zip(&grads).zip(state.iter_mut()) {
+                let clipped: Vec<f32> = g.iter().map(|g| g * scale).collect();
+                adam.update(p, &clipped, m, v);
+            }
         }
-        t.value(loss)[0] as f64
+        (t.value(loss)[0] as f64, norm)
     }
 
     /// The loss with no gradient and no update, for the validation number.
