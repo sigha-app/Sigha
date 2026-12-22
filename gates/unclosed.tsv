@@ -337,3 +337,7 @@ dimension_law_kcz_at_hex	not-an-equation	imp
 dimension_law_kcz_at_scaled_square	not-an-equation	imp
 eisenstein_conjugation_is_involution	not-an-equation	imp
 eisenstein_conjugation_fixed_points	not-an-equation	imp
+sum_mono	not-an-equation	imp
+rsum_le_total	not-an-equation	imp
+sum_add	not-an-identity	eq
+sum_cmul	not-an-identity	eq
