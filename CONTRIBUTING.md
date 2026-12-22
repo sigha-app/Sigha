@@ -467,6 +467,34 @@ The rule: a marker says when to ask, not what the answer is. Ask the thing that
 decides - the merge call, the run, the check - and let its response be the
 verdict.
 
+### Editing the library invalidates five things, not three
+
+`crates/burhan/library.proofs` is the input to more than the library. Removing 320 blocks
+from it on 22 December turned five checks red, and three of them were the ones anybody
+would think of:
+
+1. **`probes`** - `gates/probes.tsv` carries a step count per entry, and every entry whose
+   steps moved is a stale row. `cargo xtask probes --check` prints the new number on the
+   line it fails: `probes: NAME: closes at steps=NEW and the row says OLD`. The rows that
+   are not `step!` declarations are marked `hand:` in their reason column, because
+   nothing regenerates them.
+2. **The entry's own header** - the `state:` line inside `library.proofs`. Nothing writes
+   it for an entry that is not a `step!` declaration, so it has to be set from
+   `cargo xtask library-page --check`, which names the entry and both numbers.
+3. **`docs/INVENTORY.md`** - the definition table between its markers comes from
+   `cargo run -p burhan --bin index -- --inventory`, and the citation counts in "Entries
+   nobody cites" come from `cargo xtask citations`.
+4. **The corpus pin** - `crates/rutrix/data/new/build.json` states `proof_tokens`, which
+   is the library's own token count. `cargo xtask corpus --render crates/rutrix/data/new`
+   rewrites it, and the reason row in `gates/corpus.tsv` quotes the number and the sha.
+5. **`docs/DECISIONS.md`** - the row that pins `trust:steps` states the number the library
+   costs, and a library edit moves it.
+
+The rule: after touching `library.proofs`, run `cargo xtask tables --check`, `cargo xtask
+corpus --check`, `cargo xtask decisions --check` and `cargo xtask trust`, and read every
+one of them before the push. A library edit that only ran the library's own tests looks
+green and lands red.
+
 ### A patch lands with a witness
 
 A behaviour fix arrives with a test that fails before it and passes after, and
