@@ -500,6 +500,130 @@ fn bench_attn_variant(variant: u8, ctx: usize, layers: usize, heads: usize) -> f
     best
 }
 
+// ---- decomposing one iteration of the row ------------------------------------------
+
+/// One (layer, head) of the decode row, with one part of the iteration removed at a time.
+/// Every variant walks the same `ctx` keys over the same cache, so the difference between
+/// two rows is the part that was removed.
+unsafe fn row_decomposed(
+    qh: &[f32],
+    kc: &[u16],
+    kv_dim: usize,
+    pos: usize,
+    variant: u8,
+    sink: &mut f32,
+) {
+    let inv = 1.0 / (HD as f32).sqrt();
+    let mut row = [0.0f32; HD];
+    let mut buf = [0.0f32; 8 * HD];
+    match variant {
+        // 0: what the tree does - decode, then one call per key
+        0 => {
+            for t in 0..=pos {
+                let kb = &kc[t * kv_dim..t * kv_dim + HD];
+                rutrix::model::decode_f16_row(kb, &mut row);
+                *sink += dot(qh, &row) * inv;
+            }
+        }
+        // 1: decode only, the dot removed
+        1 => {
+            for t in 0..=pos {
+                let kb = &kc[t * kv_dim..t * kv_dim + HD];
+                rutrix::model::decode_f16_row(kb, &mut row);
+                *sink += row[0];
+            }
+        }
+        // 2: the dot only, on one row decoded once (no decode in the loop)
+        2 => {
+            rutrix::model::decode_f16_row(&kc[..HD], &mut row);
+            for _ in 0..=pos {
+                *sink += dot(qh, &row) * inv;
+            }
+        }
+        // 3: the dot with the reduction removed - the four lanes are stored, not summed
+        3 => {
+            rutrix::model::decode_f16_row(&kc[..HD], &mut row);
+            for _ in 0..=pos {
+                let mut v = _mm256_setzero_ps();
+                let mut i = 0;
+                while i + 8 <= HD {
+                    v = _mm256_fmadd_ps(_mm256_loadu_ps(qh.as_ptr().add(i)), _mm256_loadu_ps(row.as_ptr().add(i)), v);
+                    i += 8;
+                }
+                let mut tmp = [0.0f32; 8];
+                _mm256_storeu_ps(tmp.as_mut_ptr(), v);
+                *sink += tmp[0];
+            }
+        }
+        // 4: the dot and the reduction, on raw pointers (no slice indexing in the loop)
+        4 => {
+            rutrix::model::decode_f16_row(&kc[..HD], &mut row);
+            let qp = qh.as_ptr();
+            let rp = row.as_ptr();
+            for _ in 0..=pos {
+                let mut v = _mm256_setzero_ps();
+                let mut i = 0;
+                while i + 8 <= HD {
+                    v = _mm256_fmadd_ps(_mm256_loadu_ps(qp.add(i)), _mm256_loadu_ps(rp.add(i)), v);
+                    i += 8;
+                }
+                let hi = _mm256_extractf128_ps(v, 1);
+                let lo = _mm256_castps256_ps128(v);
+                let mut s = _mm_add_ps(lo, hi);
+                s = _mm_hadd_ps(s, s);
+                s = _mm_hadd_ps(s, s);
+                *sink += _mm_cvtss_f32(s) * inv;
+            }
+        }
+        // 5: eight keys decoded into one buffer first, then eight dots over it
+        _ => {
+            let mut t = 0;
+            while t + 8 <= pos + 1 {
+                for k in 0..8 {
+                    let kb = &kc[(t + k) * kv_dim..(t + k) * kv_dim + HD];
+                    rutrix::model::decode_f16_row(kb, &mut buf[k * HD..k * HD + HD]);
+                }
+                for k in 0..8 {
+                    *sink += dot(qh, &buf[k * HD..k * HD + HD]) * inv;
+                }
+                t += 8;
+            }
+            while t <= pos {
+                let kb = &kc[t * kv_dim..t * kv_dim + HD];
+                rutrix::model::decode_f16_row(kb, &mut row);
+                *sink += dot(qh, &row) * inv;
+                t += 1;
+            }
+        }
+    }
+}
+
+fn bench_decomposed(variant: u8, ctx: usize, layers: usize, heads: usize) -> f64 {
+    let kv_dim = heads * HD;
+    let mut q = vec![0.0f32; HD];
+    fill(&mut q, 3);
+    let mut kc = vec![0u16; ctx * kv_dim];
+    for i in 0..kc.len() {
+        kc[i] = (i.wrapping_mul(7919) & 0x7FFF) as u16;
+    }
+    let reps = 60;
+    let mut best = f64::MAX;
+    let mut sink = 0.0f32;
+    for _ in 0..5 {
+        let t = Instant::now();
+        for _ in 0..reps {
+            for _ in 0..layers {
+                for h in 0..heads {
+                    unsafe { row_decomposed(&q, &kc[h * HD..], kv_dim, ctx - 1, variant, &mut sink) };
+                }
+            }
+        }
+        best = best.min(t.elapsed().as_secs_f64() / reps as f64);
+    }
+    black_box(sink);
+    best
+}
+
 fn main() {
     let ghz = TARGET_GHZ;
     println!("cycles columns are ns x {ghz} GHz (the target's clock, not this box's) | avx2={} | 1 thread", gemm::avx2_available());
@@ -586,6 +710,23 @@ fn main() {
         best = best.min(t.elapsed().as_secs_f64() / reps as f64);
     }
     println!("\nsoftmax alone: {:.2} us/token for {} exps  ({:.1} ns/exp)", best * 1e6, ctx * layers * heads, best * 1e9 / (ctx * layers * heads) as f64);
+    println!("\ndecomposing one iteration (same keys, same cache, one part removed):");
+    let names = [
+        "0 decode + dot + reduce (the tree)",
+        "1 decode only, no dot",
+        "2 dot only, row decoded once",
+        "3 dot, reduction removed",
+        "4 dot + reduce on raw pointers",
+        "5 eight keys decoded first, then eight dots",
+    ];
+    let mut base = 0.0;
+    for v in 0..6u8 {
+        let t = bench_decomposed(v, ctx, layers, heads);
+        if v == 0 {
+            base = t;
+        }
+        println!("  {:<46} {:8.2} us/token   {:.2}x vs 0", names[v as usize], t * 1e6, base / t);
+    }
     println!("\nwhole token, this box: matvec {:.1} us + attention {:.1} us (all heads) = {:.1} us",
         tt * 1e6, sa * 1e6, (tt + sa) * 1e6);
 }
