@@ -1,5 +1,6 @@
 # Every model file this crate fetches: id, bytes, sha256, and the one URL it comes from.
-# A row is a pin, not a note: `models.sh` refuses a file that does not match it and deletes
+# A row is a pin, not a note: `cargo run -p rutrix --bin models` refuses a file that does not
+# match it and deletes
 # what it downloaded, so a number measured on one of these files can be rebuilt from the
 # tree instead of remembered.
 #

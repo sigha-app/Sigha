@@ -1275,7 +1275,8 @@ mod q6k_tests {
     /// file, and the 210 bytes themselves hash to
     /// `f5a6bce9e00c1482abfa3be4af1d7b157b95432e81cd318584051ae434347d22`.
     ///
-    /// The check is `sha256sum` on the file, not a claim: `models.sh` refuses the download
+    /// The check is the sha256 of the file, not a claim: `cargo run -p rutrix --bin models`
+    /// refuses the download
     /// unless the whole file matches that sha, and the block was cut from the file that
     /// passed. `Q4_0` - the file the demo fetches - carries no `Q6_K` tensor at all, which is
     /// why this pin comes from the `Q4_K_M` file and not from the demo's.
