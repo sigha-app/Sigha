@@ -6273,7 +6273,57 @@ pub fn run_script_traced<'e>(
     on_after: &mut dyn FnMut(usize, &Prop, &[Prop], bool),
 ) -> Result<Thm, String> {
     let parsed = crate::script::parse_text(text).map_err(|e| format!("{e:?}"))?;
-    run_steps(env, &parsed.goal, &parsed.steps, &[], on_goal, on_after)
+    let quoted = quoted_names(text);
+    run_steps(env, &parsed.goal, &parsed.steps, &[], &quoted, on_goal, on_after)
+}
+
+/// Every identifier a script writes, by name.
+///
+/// The interpreter builds one binder of its own - the smaller variable of an
+/// induction - and a fresh name for it has to avoid the names the script already
+/// spells. A script that quotes an induction hypothesis quotes its spelling and not
+/// its meaning: `all_elim (forall m. ((exists k. ...` matches a statement written
+/// with those names, so a name that moves under it is the name that breaks it.
+fn quoted_names(text: &str) -> std::collections::BTreeSet<String> {
+    let mut out = std::collections::BTreeSet::new();
+    let mut word = String::new();
+    for ch in text.chars() {
+        if ch.is_ascii_alphanumeric() || ch == '_' || ch == '\'' {
+            word.push(ch);
+        } else if !word.is_empty() {
+            out.insert(std::mem::take(&mut word));
+        }
+    }
+    if !word.is_empty() {
+        out.insert(word);
+    }
+    out
+}
+
+/// A name for the binder the interpreter writes itself, when the one it would write
+/// is captured.
+///
+/// Absent from the proposition being substituted into, from the frame, and from every
+/// name the script quotes - the three places a collision can come from. Numbered the
+/// way `fresh_name` numbers the definitions' binders, so a reader meets one convention
+/// and not two.
+fn fresh_step_name(
+    base: &str,
+    body: &Prop,
+    hyps: &[Prop],
+    quoted: &std::collections::BTreeSet<String>,
+) -> String {
+    let mut n = 1usize;
+    loop {
+        let candidate = format!("{base}_{n}");
+        if !quoted.contains(&candidate)
+            && !mentions_prop(body, &candidate)
+            && !hyps.iter().any(|h| mentions_prop(h, &candidate))
+        {
+            return candidate;
+        }
+        n += 1;
+    }
 }
 
 /// Run a list of steps against a goal and hand back the theorem they built.
@@ -6416,6 +6466,7 @@ fn run_steps<'e>(
     goal: &Prop,
     steps: &[crate::source::Tactic],
     assumed: &[Prop],
+    quoted: &std::collections::BTreeSet<String>,
     on_goal: &mut dyn FnMut(usize, &Prop, &[Prop]),
     on_after: &mut dyn FnMut(usize, &Prop, &[Prop], bool),
 ) -> Result<Thm, String> {
@@ -7423,7 +7474,7 @@ fn after_the_close(
                 // theorem the enclosing script builds assumes them exactly as the
                 // steps around the `have` do. `run_steps` is where that is enforced:
                 // it refuses anything assumed that it was not handed.
-                let proved = run_steps(env, statement, steps, &hyps, &mut |_, _, _| {}, &mut |_, _, _, _| {})
+                let proved = run_steps(env, statement, steps, &hyps, quoted, &mut |_, _, _| {}, &mut |_, _, _, _| {})
                     .map_err(|e| format!("step {number} (`have {name}`): {e}"))?;
                 // The conclusion the nested script actually reached, which is the
                 // statement after the definitions are spent; the frame carries what
@@ -8252,9 +8303,23 @@ fn after_the_close(
                 };
                 // The step the rule reads is `all n. (all m. m < n -> p[m]) -> p`, and
                 // the grammar cannot write the inner `forall`: the word builds it.
-                let smaller = Term::var("m");
-                let at_m = subst_var(&body, &name, &smaller)
-                    .map_err(|e| format!("step {number} (`induction`): {e:?}"))?;
+                //
+                // The variable it builds was written `m`, and a property that binds `m`
+                // itself was refused: the substitution would capture that binder, and
+                // `subst_var` refuses rather than renames. A name the word chose is not
+                // the script's to keep, so it is the word's to rename - and only when it
+                // has to be. `m` stays `m` wherever nothing captures it, because a name
+                // that does not move is a name no quoted statement can lose.
+                let (smaller_name, at_m) = match subst_var(&body, &name, &Term::var("m")) {
+                    Ok(at_m) => ("m".to_string(), at_m),
+                    Err(_) => {
+                        let fresh = fresh_step_name("m", &body, &hyps, quoted);
+                        let at_m = subst_var(&body, &name, &Term::var(&fresh))
+                            .map_err(|e| format!("step {number} (`induction`): {e:?}"))?;
+                        (fresh, at_m)
+                    }
+                };
+                let smaller = Term::var(&smaller_name);
                 let below = Prop::Exists(
                     "k".to_string(),
                     Box::new(Prop::Eq(
@@ -8263,7 +8328,7 @@ fn after_the_close(
                     )),
                 );
                 let ih = Prop::All(
-                    "m".to_string(),
+                    smaller_name,
                     Box::new(Prop::Imp(Box::new(below), Box::new(at_m))),
                 );
                 hyps.push(ih.clone());
@@ -8938,6 +9003,7 @@ steps:\n\
             &goal,
             &steps,
             &[eq, arrow],
+            &std::collections::BTreeSet::new(),
             &mut |_, _, _| {},
             &mut |_, _, _, _| {},
         )
@@ -8975,6 +9041,7 @@ steps:\n\
             &goal,
             &steps,
             &[premise, arrow],
+            &std::collections::BTreeSet::new(),
             &mut |_, _, _| {},
             &mut |_, _, _, _| {},
         )
@@ -9012,6 +9079,7 @@ steps:\n\
             &goal,
             &steps,
             &[premise, arrow],
+            &std::collections::BTreeSet::new(),
             &mut |_, _, _| {},
             &mut |_, _, _, _| {},
         )
@@ -9031,6 +9099,7 @@ steps:\n\
             &goal,
             &steps,
             &[premise, arrow],
+            &std::collections::BTreeSet::new(),
             &mut |_, _, _| {},
             &mut |_, _, _, _| {},
         )
@@ -9419,6 +9488,76 @@ steps:\n\
         let proved = run_script(&env, text).expect("both branches close");
         assert_eq!(proved.steps(), 26);
         assert!(proved.hyps().is_empty());
+    }
+}
+
+#[cfg(test)]
+mod induction_rename_tests {
+    use super::*;
+
+    /// The binder collision the word renames for. `induction` builds the step's inner
+    /// universal itself and used to write its variable as `m`; a property that binds
+    /// `m` of its own - `forall n. forall m. n + m = m + n`, inducted on `n` - made
+    /// that substitution capture, and the step was refused rather than renamed.
+    ///
+    /// The name that moves is `m`, and it moves to `m_1`: the first name absent from
+    /// the property and from every identifier the script writes. The property's own
+    /// binder does not move, and that is the other half of the claim - a rename that
+    /// reached it would break the scripts that quote it, which is what the seven
+    /// entries quoting an induction hypothesis are exposed to.
+    ///
+    /// The count is not pinned here: the tree this was written in has no compiler, and
+    /// a number nobody measured is the thing this file refuses. The run that closes it
+    /// should pin it.
+    #[test]
+    fn an_induction_whose_property_binds_the_smaller_name_closes() {
+        let env = Env::nat();
+        let text = "script 1\n\
+goal: forall n. forall m. n + m = m + n\n\
+steps:\n\
+  induction\n\
+  intros\n\
+  identity\n";
+        let mut after: Vec<(usize, String, Vec<String>)> = Vec::new();
+        let proved = run_script_traced(
+            &env,
+            text,
+            &mut |_, _, _| {},
+            &mut |number, goal, hyps, _| {
+                after.push((
+                    number,
+                    crate::show::show(goal),
+                    hyps.iter().map(crate::show::show).collect(),
+                ))
+            },
+        )
+        .expect("the property binds `m`, and the word renames its own variable");
+        let (_, goal, hyps) = after.first().expect("the first step is reported");
+        assert!(
+            hyps.iter().any(|h| h.starts_with("forall m_1.")),
+            "the step's hypothesis names its variable `m_1`: {hyps:?}"
+        );
+        assert!(
+            goal.starts_with("forall m. "),
+            "the property's own binder must not move: {goal}"
+        );
+        assert!(proved.hyps().is_empty());
+    }
+
+    /// The word still refuses where it has to, and the rename must not change that: a
+    /// goal that is not a universal has no variable to induct on. This is the guard on
+    /// the other side of the one above - that test pins that the rename happens, this
+    /// one pins that `induction` did not become permissive.
+    #[test]
+    fn an_induction_on_a_goal_with_no_universal_is_refused() {
+        let env = Env::nat();
+        let text = "script 1\n\
+goal: forall n. n = n\n\
+steps:\n\
+  intros\n\
+  induction\n";
+        let err = run_script(&env, text).expect_err("there is no variable to induct on");
+        assert!(err.contains("there is no variable to induct on"), "{err}");
     }
 }
 

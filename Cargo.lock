@@ -14,7 +14,7 @@ name = "burhan-parse"
 version = "0.1.0"
 dependencies = [
  "burhan",
- "rutrix-formats",
+ "rutrix-axml",
 ]
 
 [[package]]
@@ -23,6 +23,10 @@ version = "0.1.0"
 dependencies = [
  "burhan",
 ]
+
+[[package]]
+name = "rutrix-axml"
+version = "0.1.0"
 
 [[package]]
 name = "rutrix-base"
@@ -94,6 +98,5 @@ version = "0.1.0"
 dependencies = [
  "burhan",
  "rutrix-base",
- "rutrix-formats",
  "rutrix-hash",
 ]
