@@ -30,11 +30,11 @@ this page said 606 entries and named 106 definitions while the tree had 628 and 
 <!-- inventory:begin -->
 | definition | entries | occurrences |
 | --- | --- | --- |
-| `Le` | 55 | 381 |
-| `Dvd` | 28 | 274 |
+| `Le` | 55 | 361 |
+| `Dvd` | 28 | 265 |
 | `DivMod` | 24 | 81 |
 | `NormZ` | 18 | 37 |
-| `PrimeNat` | 14 | 41 |
+| `PrimeNat` | 14 | 40 |
 | `Composite` | 7 | 13 |
 | `IsRho2` | 6 | 11 |
 | `Sub` | 5 | 32 |
