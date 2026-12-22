@@ -14,17 +14,18 @@
 //! target that lists more, because a number nobody raised is a pin that has
 //! stopped describing the tree. A `tests/*.rs` file with no row fails too, so a
 //! new test file cannot arrive unpinned.
+//!
+//! The targets are the workspace's own answer, asked with `cargo metadata`, and not a
+//! list kept here. That is what it took to see them all: the list used to be `--lib` and
+//! `tests/*.rs` of one crate, so a bin with tests in it was outside the table - a new bin
+//! arrived, its tests ran, and the total this check prints did not move. A target that
+//! lists a test and has no row is refused now, which is the same shape as `no-scripts`:
+//! what exists is caught, and what is new is said out loud.
 
 use std::path::Path;
 use std::process::Command;
 
 const TABLE: &str = "gates/test-count.tsv";
-
-/// The crates whose tests are counted. `burhan` is where the incident was, and
-/// it is the crate whose tests are a product rather than a harness: every one of
-/// them states a claim. The rest of the tree can be added here crate by crate as
-/// their counts are settled, and each addition is one row per target.
-const CRATES: &[&str] = &["burhan"];
 
 struct Row {
     crate_name: String,
@@ -32,30 +33,61 @@ struct Row {
     count: usize,
 }
 
-/// Every test target of one crate: `--lib`, then each `tests/*.rs`.
-fn targets(root: &Path, crate_name: &str) -> Vec<String> {
-    let mut out = vec!["--lib".to_string()];
-    let dir = root.join("crates").join(crate_name).join("tests");
-    if crate_name == "rutrix" {
-        // The root package keeps its integration tests at the top.
-        let top = root.join("tests");
-        out.extend(test_files(&top).into_iter().map(|n| format!("--test={n}")));
+/// `cargo metadata`, which is the workspace's own account of what it contains.
+fn metadata(root: &Path) -> Result<crate::json::Json, String> {
+    let out = Command::new("cargo")
+        .args(["metadata", "--format-version", "1", "--no-deps"])
+        .current_dir(root)
+        .output()
+        .map_err(|e| format!("cargo metadata: {e}"))?;
+    if !out.status.success() {
+        return Err(format!(
+            "cargo metadata exited {}: {}",
+            out.status,
+            String::from_utf8_lossy(&out.stderr).lines().next().unwrap_or("")
+        ));
     }
-    out.extend(test_files(&dir).into_iter().map(|n| format!("--test={n}")));
-    out
+    crate::json::parse(&String::from_utf8_lossy(&out.stdout))
 }
 
-fn test_files(dir: &Path) -> Vec<String> {
-    let mut names: Vec<String> = match std::fs::read_dir(dir) {
-        Ok(entries) => entries
-            .filter_map(|e| e.ok())
-            .filter(|e| e.path().extension().is_some_and(|x| x == "rs"))
-            .map(|e| e.path().file_stem().unwrap_or_default().to_string_lossy().to_string())
-            .collect(),
-        Err(_) => Vec::new(),
-    };
-    names.sort();
-    names
+/// Every target of the workspace a `cargo test` can select: each crate's `--lib`, each of
+/// its bins, and each of its integration test files.
+///
+/// Examples, benches and the build script are not here: `cargo test` does not run their
+/// tests as tests of the package, and a target that cannot be selected cannot be pinned.
+/// The answer is the metadata's, so a crate, a bin or a test file added tomorrow is in
+/// this list without an edit here.
+fn targets_of(meta: &crate::json::Json) -> Vec<(String, String)> {
+    let mut out: Vec<(String, String)> = Vec::new();
+    for p in meta.get("packages").and_then(|v| v.as_arr()).unwrap_or(&[]) {
+        let Some(crate_name) = p.get("name").and_then(|n| n.as_str()) else { continue };
+        for t in p.get("targets").and_then(|v| v.as_arr()).unwrap_or(&[]) {
+            let Some(name) = t.get("name").and_then(|n| n.as_str()) else { continue };
+            let kinds: Vec<&str> = t
+                .get("kind")
+                .and_then(|k| k.as_arr())
+                .unwrap_or(&[])
+                .iter()
+                .filter_map(|k| k.as_str())
+                .collect();
+            let target = if kinds
+                .iter()
+                .any(|k| matches!(*k, "lib" | "rlib" | "dylib" | "proc-macro"))
+            {
+                "--lib".to_string()
+            } else if kinds.contains(&"bin") {
+                format!("--bin={name}")
+            } else if kinds.contains(&"test") {
+                format!("--test={name}")
+            } else {
+                continue;
+            };
+            out.push((crate_name.to_string(), target));
+        }
+    }
+    out.sort();
+    out.dedup();
+    out
 }
 
 /// What one target lists, or why it could not be listed.
@@ -113,18 +145,31 @@ pub fn run(args: &[String]) -> i32 {
     }
     let root = crate::repo_root().unwrap_or_else(|| std::path::PathBuf::from("."));
 
-    let mut rows: Vec<Row> = Vec::new();
-    for c in CRATES {
-        for t in targets(&root, c) {
-            match listed(&root, c, &t) {
-                Ok(n) => rows.push(Row { crate_name: (*c).to_string(), target: t, count: n }),
-                Err(e) => {
-                    eprintln!("xtask test-count: {e}");
-                    return 2;
-                }
+    let meta = match metadata(&root) {
+        Ok(m) => m,
+        Err(e) => {
+            eprintln!("xtask test-count: {e}");
+            return 2;
+        }
+    };
+    // Every target is listed, including the ones that list no test: a target whose row
+    // pins tests and which now lists none is the shape this check exists for, and it
+    // cannot be told from a target that is gone unless the listing says which it is.
+    let mut seen: Vec<Row> = Vec::new();
+    for (c, t) in targets_of(&meta) {
+        match listed(&root, &c, &t) {
+            Ok(n) => seen.push(Row { crate_name: c, target: t, count: n }),
+            Err(e) => {
+                eprintln!("xtask test-count: {e}");
+                return 2;
             }
         }
     }
+    let rows: Vec<Row> = seen
+        .iter()
+        .filter(|r| r.count > 0)
+        .map(|r| Row { crate_name: r.crate_name.clone(), target: r.target.clone(), count: r.count })
+        .collect();
     if rows.is_empty() {
         eprintln!("xtask test-count: no target listed a test, so this would compare nothing");
         return 2;
@@ -187,13 +232,23 @@ pub fn run(args: &[String]) -> i32 {
         }
     }
     for p in &recorded {
-        if !rows.iter().any(|r| r.crate_name == p.crate_name && r.target == p.target) {
-            eprintln!(
+        if rows.iter().any(|r| r.crate_name == p.crate_name && r.target == p.target) {
+            continue;
+        }
+        // A row can stop matching for two reasons, and they are not the same news: the
+        // target is gone, or the target is still there and lists no test at all - which
+        // is what a test losing its `#[test]` looks like from here.
+        match seen.iter().find(|r| r.crate_name == p.crate_name && r.target == p.target) {
+            Some(_) => eprintln!(
+                "xtask test-count: {} {} is pinned in {TABLE} at {} and the target now lists no test at all",
+                p.crate_name, p.target, p.count
+            ),
+            None => eprintln!(
                 "xtask test-count: {} {} is pinned in {TABLE} and the tree no longer has it",
                 p.crate_name, p.target
-            );
-            failures += 1;
+            ),
         }
+        failures += 1;
     }
     if failures > 0 {
         eprintln!(
@@ -207,4 +262,40 @@ pub fn run(args: &[String]) -> i32 {
         rows.len()
     );
     0
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A bin with tests is a target. The enumeration reads every kind of target the
+    /// metadata names - the lib, each bin, each integration test file - and not the two
+    /// the table used to hold. That is the fix: `burhan --bin recall` arrived with seven
+    /// tests and the table did not move, because nothing asked what the workspace had.
+    #[test]
+    fn every_kind_of_target_the_metadata_names_is_enumerated() {
+        let meta = crate::json::parse(
+            r#"{"packages":[
+                {"name":"alpha","targets":[
+                    {"name":"alpha","kind":["lib"]},
+                    {"name":"alpha","kind":["bin"]},
+                    {"name":"helper","kind":["bin"]},
+                    {"name":"alpha","kind":["test"]},
+                    {"name":"readme","kind":["test"]},
+                    {"name":"alpha","kind":["example"]},
+                    {"name":"build-script-build","kind":["custom-build"]}
+                ]}
+            ]}"#,
+        )
+        .expect("the fixture parses");
+        let found = targets_of(&meta);
+        let want: Vec<(String, String)> = vec![
+            ("alpha".into(), "--bin=alpha".into()),
+            ("alpha".into(), "--bin=helper".into()),
+            ("alpha".into(), "--lib".into()),
+            ("alpha".into(), "--test=alpha".into()),
+            ("alpha".into(), "--test=readme".into()),
+        ];
+        assert_eq!(found, want, "a lib, each bin and each test file, and nothing else");
+    }
 }
