@@ -1267,16 +1267,18 @@ mod q6k_tests {
     /// and a test that says otherwise in its name would be claiming a provenance nobody
     /// checked.
     ///
-    /// The `Q6_K` path serves `Q4_K_M`, and the file this tree downloads is **not** that
-    /// file: `model.rs` and `spec.rs` both fetch `qwen2.5-0.5b-instruct-q4_0.gguf`, which is
-    /// `Q4_0` throughout and carries no `Q6_K` tensor at all. So a pin against the downloaded
-    /// model is not a `Q6_K` pin, and this test cannot become one by pointing at it.
+    /// **Where these 210 bytes come from, now checked.** They are the first super-block of
+    /// `blk.0.ffn_down.weight` in the official Qwen2.5-0.5B `Q4_K_M`
+    /// (`qwen2.5-0.5b-instruct-q4_k_m.gguf`, 491,400,032 bytes, sha256
+    /// `74a4da8c9fdbcd15bd1f6d01d621410d31c6fc00986f5eb687824e7b93d7a9db`, the row `models.sha256`
+    /// pins): tensor type 14 (`Q6_K`), dims `[4864, 896]`, block at byte 244,186,976 of the
+    /// file, and the 210 bytes themselves hash to
+    /// `f5a6bce9e00c1482abfa3be4af1d7b157b95432e81cd318584051ae434347d22`.
     ///
-    /// TODO: pin the same way on the first super-block of `blk.0.ffn_down.weight` in the
-    /// official Qwen2.5-0.5B `Q4_K_M` - the file this kernel exists for - with that file's
-    /// sha256 in the test, either as an optional fixture that skips when the file is absent or
-    /// with the block and the sha recorded here. The `Q6_K` path is the one this tree has
-    /// never compared against anything outside itself, so that pin is worth having.
+    /// The check is `sha256sum` on the file, not a claim: `models.sh` refuses the download
+    /// unless the whole file matches that sha, and the block was cut from the file that
+    /// passed. `Q4_0` - the file the demo fetches - carries no `Q6_K` tensor at all, which is
+    /// why this pin comes from the `Q4_K_M` file and not from the demo's.
     #[test]
     fn a_standard_q6k_block_dequantises_to_values_computed_from_the_ggml_formula() {
         let b: [u8; 210] = [
