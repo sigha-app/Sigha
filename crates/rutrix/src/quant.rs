@@ -168,6 +168,13 @@ impl QTensor {
                 }
                 QTensor::Q8 { blocks, cols }
             }
+            // A native `Q6_K` (210 bytes per 256 weights, 0.8203 B/weight against Q8_0's
+            // 1.0625) was built and measured and dropped: 13.19 GB/s on a standalone bench
+            // (57 MB, one thread, best of 3) against a gate of 18, with the Q8 kernel it
+            // would replace already at about 17. The format saves 23% of the bytes and the
+            // kernel lost more than that, so this requantize stays. The next attempt has to
+            // beat 18 GB/s before it is wired, and 32 weights at a time with two scales in
+            // one vector is the shape it has to do it in.
             gguf::GGML_TYPE_Q6_K => {
                 assert_eq!(cols % 256, 0, "Q6_K row length must be a multiple of 256");
                 assert_eq!(raw.len(), cols * rows / 256 * 210, "Q6_K payload size");
@@ -1095,6 +1102,58 @@ pub fn q6k_dequant_block(b: &[u8], out: &mut [f32; 256]) {
             out[o + 32] = d * s(is + 2) * q2 as f32;
             out[o + 64] = d * s(is + 4) * q3 as f32;
             out[o + 96] = d * s(is + 6) * q4 as f32;
+        }
+    }
+}
+
+#[cfg(test)]
+mod q6k_tests {
+    use super::*;
+
+    /// A `Q6_K` super-block in the standard `block_q6_K` layout - `ql[128] qh[64] scales[16]`
+    /// then `d` as the last field, which is the order ggml declares - with the seven expected
+    /// values computed independently in Python from llama.cpp's `dequantize_row_q6_K`
+    /// (`ggml-quants.c`). This tree's `q6k_dequant_block` is what is compared against them, so
+    /// what this pins is the arithmetic: the same formula in two languages agree.
+    ///
+    /// What it does not pin is where the 210 bytes came from. They are a block that
+    /// dequantises to these numbers, not a block proved to be a named tensor of a named file,
+    /// and a test that says otherwise in its name would be claiming a provenance nobody
+    /// checked.
+    ///
+    /// TODO: pin the same way on the first super-block of `blk.0.ffn_down.weight` in the
+    /// official Qwen2.5-0.5B `Q4_K_M`, with that file's sha256 in the test, when the file is
+    /// on hand. The Q6_K path is the one this tree has never compared against anything
+    /// outside itself, so that pin is worth having.
+    #[test]
+    fn a_standard_q6k_block_dequantises_to_values_computed_from_the_ggml_formula() {
+        let b: [u8; 210] = [
+        0x27, 0x79, 0x30, 0xfb, 0x06, 0xd8, 0x15, 0xad, 0x9b, 0xed, 0x79, 0xc3, 0x97, 0xdd, 0x1c, 0x7a, 0x10, 0xf1, 0x75, 0xbd, 0x78, 0x50, 0x8d, 0x65, 0xa7, 0x1e, 0xbb, 0x10, 0x48, 0x4a, 0xfc, 0x71, 0x87, 0xec, 0x41, 0x36, 0x55, 0x60, 0xef, 0xf0, 0xfc, 0x04,
+        0xde, 0xe1, 0x79, 0x0a, 0x59, 0xb6, 0x16, 0x8b, 0xb1, 0x6d, 0xa0, 0x4d, 0xc9, 0x12, 0x6a, 0x10, 0x92, 0xd4, 0x17, 0x93, 0xbb, 0xe4, 0xfe, 0xf1, 0xc1, 0x10, 0x26, 0x0a, 0x98, 0xef, 0xde, 0x18, 0x2b, 0xc4, 0x3d, 0x8b, 0xa9, 0x32, 0xf6, 0x12, 0x01, 0x52,
+        0x1b, 0x56, 0x89, 0x7d, 0x1d, 0x6f, 0x33, 0x26, 0x5e, 0xa1, 0xf9, 0xaf, 0xd8, 0x4a, 0x10, 0x93, 0xdd, 0x31, 0xcb, 0xec, 0xfb, 0xb7, 0x3a, 0xc8, 0x39, 0x7e, 0x4a, 0x08, 0x4e, 0xab, 0x57, 0xfe, 0x90, 0xda, 0x90, 0xd4, 0x31, 0xfd, 0xce, 0x0b, 0x6f, 0xf6,
+        0x7e, 0x07, 0xaa, 0x61, 0xa8, 0x89, 0x6a, 0x96, 0x4b, 0x59, 0x61, 0x15, 0x65, 0x50, 0x56, 0x95, 0xa6, 0xac, 0x86, 0x5b, 0x67, 0xa4, 0x6d, 0xa5, 0x44, 0xad, 0x49, 0x61, 0xb9, 0x43, 0x22, 0xa2, 0x5c, 0x40, 0x49, 0xd6, 0x92, 0x04, 0x27, 0x65, 0x92, 0x55,
+        0x4a, 0xa9, 0x6a, 0x56, 0x59, 0x92, 0x96, 0x29, 0x9a, 0xc6, 0x6b, 0x96, 0x4a, 0xd6, 0x51, 0xe9, 0xe9, 0xb4, 0x15, 0xa6, 0xa6, 0x28, 0xd5, 0x25, 0x31, 0xda, 0xbc, 0x1b, 0x91, 0xce, 0x6c, 0x4b, 0x50, 0x3b, 0xd5, 0x80, 0xad, 0xaa, 0xca, 0x26, 0x2b, 0x81,
+        ];
+        let mut out = [0.0f32; 256];
+        q6k_dequant_block(&b, &mut out);
+        let want = [
+            (0usize, -0.006113f32),
+            (32, 0.008483),
+            (64, 0.003956),
+            (96, -0.015398),
+            (127, 0.002673),
+            (128, 0.002851),
+            (255, 0.021671),
+        ];
+        // The reference values carry six decimals and the dequantisation is exact arithmetic
+        // on them (one f16 scale times an i8 scale times a 6-bit integer), so the tolerance
+        // is the reference's own printing precision: 1e-6 absolute plus a part in 10^4.
+        for (i, w) in want {
+            let got = out[i];
+            assert!(
+                (got - w).abs() <= 1e-6 + 1e-4 * w.abs(),
+                "element {i}: got {got}, reference {w}"
+            );
         }
     }
 }
