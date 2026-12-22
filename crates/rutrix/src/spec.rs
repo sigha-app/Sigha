@@ -52,6 +52,26 @@ pub struct SpecResult {
     pub verify_s: f64,
 }
 
+/// One verification round's bookkeeping, separated from the loop so it can be checked
+/// without a model.
+///
+/// `proposed` draft tokens were shown to the target, it agreed with `agreed` of them, and
+/// `kept` of those fit into the answer before it ended (a stop token, or `max_new`).
+/// `dropped` is the difference: tokens the target agreed with that the answer had no room
+/// for. A dropped token was not a rejected proposal, so it stays in `accepted` and out of
+/// nothing - the rate is the target's, not the answer's.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RoundTally {
+    pub drafted: usize,
+    pub accepted: usize,
+    pub dropped: usize,
+}
+
+pub fn tally_round(proposed: usize, agreed: usize, kept: usize) -> RoundTally {
+    let agreed = agreed.min(proposed);
+    RoundTally { drafted: proposed, accepted: agreed, dropped: agreed.saturating_sub(kept) }
+}
+
 impl SpecResult {
     pub fn acceptance(&self) -> f64 {
         if self.drafted == 0 {
@@ -219,10 +239,9 @@ pub fn spec_generate(
         target.rollback_to(n_past + j + 1);
         draft.rollback_to((n_past + j + 1).min(n_past + kk - 1));
         res.rounds += 1;
-        res.drafted += kk - 1;
-        // Only the draft tokens that made it into the answer: a stop inside the accepted
-        // run truncated it, and counting all `j` inflated the acceptance rate.
-        res.accepted += pushed;
+        let t = tally_round(kk - 1, j, pushed);
+        res.drafted += t.drafted;
+        res.accepted += t.accepted;
         if hit_stop {
             break;
         }
