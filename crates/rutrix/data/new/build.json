@@ -1,12 +1,9 @@
 {
- "names": 181,
- "vocab": 437,
- "cited": 106,
- "tactics": 35,
- "predicates": 25,
- "functions": 15,
- "proof_entries": 628,
+ "entries": 628,
  "entries_train": 584,
  "entries_held": 44,
- "proof_tokens": 277452
+ "names": 700,
+ "merges": 1800,
+ "vocab": 2726,
+ "max_id": 2725
 }
