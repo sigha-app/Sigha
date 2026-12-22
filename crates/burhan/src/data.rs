@@ -1474,6 +1474,110 @@ mod tests {
             "the `nil` case of `append` is its second argument, so the call is `nil`"
         );
     }
+    /// Induction at a variable of a declared type, which this kernel can state only
+    /// now that a binder carries a type: the conclusion is an `AllTy`.
+    ///
+    /// The motive is `xs = xs` because what the rule claims is about the cases and the
+    /// arrows between them, not about the motive. The step at `cons` is closed - the
+    /// induction hypothesis is the arrow's premise - and the rule reads the arrows in
+    /// the declaration's order.
+    #[test]
+    fn induction_on_a_variable_of_a_declared_type() {
+        use crate::kernel::{self, Term, VarCase};
+        let mut data = Env::new();
+        data.declare(list()).expect("the list type");
+        let mut env = crate::kernel::Env::nat();
+        for (name, arity) in [("nil", 0usize), ("cons", 2)] {
+            env.fns.insert(
+                name.to_string(),
+                crate::kernel::FnDef {
+                    params: (0..arity).map(|at| format!("_{at}")).collect(),
+                    rec: 0,
+                    clauses: Vec::new(),
+                },
+            );
+        }
+        let var = "xs";
+        let motive = Prop::Eq(Term::var(var), Term::var(var));
+
+        let at_nil = kernel::identity(&env, &Prop::Eq(nil(), nil())).expect("`nil = nil`");
+        let at_cons = kernel::identity(
+            &env,
+            &Prop::Eq(
+                cons(Term::var("a"), Term::var("xs")),
+                cons(Term::var("a"), Term::var("xs")),
+            ),
+        )
+        .expect("`cons(a, xs) = cons(a, xs)`");
+        let cons_step = kernel::imp_intro(&env, &motive, &at_cons).expect("the step at `cons`");
+        assert!(
+            cons_step.hyps().is_empty(),
+            "a case is closed: its induction hypothesis is an arrow in its conclusion"
+        );
+
+        let cases = vec![
+            VarCase { ctor: "nil".into(), binders: vec![], thm: &at_nil },
+            VarCase {
+                ctor: "cons".into(),
+                binders: vec!["a".into(), "xs".into()],
+                thm: &cons_step,
+            },
+        ];
+        let theorem =
+            kernel::elim_var(&env, &data, "List", var, &motive, &cases).expect("the principle");
+        assert_eq!(
+            theorem.concl(),
+            &Prop::AllTy("xs".into(), "List".into(), Box::new(motive.clone())),
+            "the principle concludes the universal over the typed binder"
+        );
+        assert!(theorem.hyps().is_empty(), "the cases are closed and so is the result");
+    }
+
+    /// A case that carries its induction hypothesis as a hypothesis instead of an arrow
+    /// is refused: that shape proves the universal from the motive at the very variable
+    /// it binds.
+    #[test]
+    fn a_case_that_assumes_its_induction_hypothesis_is_refused() {
+        use crate::kernel::{self, Term, VarCase};
+        let mut data = Env::new();
+        data.declare(list()).expect("the list type");
+        let mut env = crate::kernel::Env::nat();
+        for (name, arity) in [("nil", 0usize), ("cons", 2)] {
+            env.fns.insert(
+                name.to_string(),
+                crate::kernel::FnDef {
+                    params: (0..arity).map(|at| format!("_{at}")).collect(),
+                    rec: 0,
+                    clauses: Vec::new(),
+                },
+            );
+        }
+        let var = "xs";
+        let motive = Prop::Eq(Term::var(var), Term::var(var));
+        let at_nil = kernel::identity(&env, &Prop::Eq(nil(), nil())).expect("`nil = nil`");
+        let ih = kernel::assume(&env, &motive).expect("the motive at the tail");
+        let at_cons = kernel::identity(
+            &env,
+            &Prop::Eq(
+                cons(Term::var("a"), Term::var("xs")),
+                cons(Term::var("a"), Term::var("xs")),
+            ),
+        )
+        .expect("`cons(a, xs) = cons(a, xs)`");
+        let open = kernel::and_intro(&env, &ih, &at_cons).expect("carry the hypothesis");
+        let open = kernel::and_elim_right(&env, &open).expect("read the goal back out");
+        let cases = vec![
+            VarCase { ctor: "nil".into(), binders: vec![], thm: &at_nil },
+            VarCase { ctor: "cons".into(), binders: vec!["a".into(), "xs".into()], thm: &open },
+        ];
+        let refused = kernel::elim_var(&env, &data, "List", var, &motive, &cases)
+            .expect_err("an open case is not an induction step");
+        let message = format!("{refused:?}");
+        assert!(
+            message.contains("not closed"),
+            "the refusal names the shape it refused: {message}"
+        );
+    }
 }
 
 #[cfg(test)]
