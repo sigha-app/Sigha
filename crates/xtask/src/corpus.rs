@@ -278,11 +278,140 @@ impl Vocabulary {
     }
 }
 
+/// One library entry, as the corpus builder reads it.
+struct Entry {
+    name: String,
+    goal: Option<String>,
+    steps: Vec<String>,
+}
+
+/// The entries of `library.proofs`, in the order the file has them.
+///
+/// The parser is the Python builder's and not a general one: a `=== ` line starts an
+/// entry, a `goal:` line sets its goal (the last one wins, as it did there), and an
+/// indented non-empty line is a step. Everything else - `state:`, `script`,
+/// `source:`, `why:`, `layer:` - is not part of the block the corpus carries.
+fn entries(text: &str) -> Vec<Entry> {
+    let mut out: Vec<Entry> = Vec::new();
+    for line in text.split('\n') {
+        if let Some(rest) = line.strip_prefix("=== ") {
+            out.push(Entry {
+                name: rest.trim().to_string(),
+                goal: None,
+                steps: Vec::new(),
+            });
+        } else if let Some(entry) = out.last_mut() {
+            if let Some(goal) = line.strip_prefix("goal:") {
+                entry.goal = Some(goal.trim().to_string());
+            } else if line.starts_with("  ") && !line.trim().is_empty() {
+                entry.steps.push(line.trim().to_string());
+            }
+        }
+    }
+    out
+}
+
+/// The proof blocks the corpus carries: `=== name`, the goal, each step marked `> `,
+/// and `<closed>`.
+///
+/// An entry with no goal or no step is not in the corpus and not in the count: a block
+/// is a goal and the steps that closed it, and one without either says nothing to
+/// train on.
+fn proof_blocks(text: &str) -> Vec<String> {
+    entries(text)
+        .iter()
+        .filter(|entry| entry.goal.is_some() && !entry.steps.is_empty())
+        .map(|entry| {
+            let mut block = format!(
+                "=== {}\ngoal: {}\n",
+                entry.name,
+                entry.goal.as_deref().unwrap_or("")
+            );
+            for step in &entry.steps {
+                block.push_str("> ");
+                block.push_str(step);
+                block.push('\n');
+            }
+            block.push_str("<closed>\n");
+            block
+        })
+        .collect()
+}
+
+/// The blocks split the way the builder splits them: by the sha256 of the block's own
+/// first line - `=== name` - with the tail held out.
+fn split_blocks(blocks: Vec<String>, held: usize) -> (Vec<String>, Vec<String>) {
+    let mut keyed: Vec<(String, String)> = blocks
+        .into_iter()
+        .map(|block| {
+            let first = block.lines().next().unwrap_or("").to_string();
+            (hex(&rutrix_hash::sha2::sha256(first.as_bytes())), block)
+        })
+        .collect();
+    keyed.sort();
+    let items: Vec<String> = keyed.into_iter().map(|(_, block)| block).collect();
+    let at = items.len().saturating_sub(held);
+    (items[..at].to_vec(), items[at..].to_vec())
+}
+
+/// The tokens in a text: one per byte, and one per name the vocabulary swallows whole.
+///
+/// That is exactly the number of ids `encode` writes - a name replaces its own length
+/// in bytes with one id - so the count is the ids' length and not a second walk of the
+/// text that could disagree with the first.
+fn tok_count(vocabulary: &Vocabulary, text: &str) -> usize {
+    vocabulary.encode(text).len()
+}
+
+/// The sha256 of a byte string, as the builder prints it beside each file it writes.
+fn digest(bytes: &[u8]) -> String {
+    hex(&rutrix_hash::sha2::sha256(bytes))
+}
+
+/// The held-out goal lines that appear verbatim in the training books.
+///
+/// A held-out goal line a book carries is a held-out number that is not held out, and
+/// a goal of twenty characters or fewer is not counted: a short goal appears in a book
+/// by accident and says nothing about leakage.
+fn leaked_goals(
+    text: &str,
+    dir: &str,
+    books_train: &[String],
+    held: &[String],
+) -> Result<(usize, Vec<String>), String> {
+    let mut corpus = String::new();
+    for book in books_train {
+        let book_text = std::fs::read_to_string(format!("{dir}/{book}"))
+            .map_err(|error| format!("cannot read {dir}/{book}: {error}"))?;
+        corpus.push(' ');
+        corpus.push_str(&normalise(&book_text));
+    }
+    let mut checked = 0;
+    let mut leaked = Vec::new();
+    for block in held {
+        let name = block
+            .lines()
+            .next()
+            .unwrap_or("")
+            .trim_start_matches("=== ");
+        let Some(goal) = goal_line(text, name) else { continue };
+        let goal = normalise(&goal);
+        if goal.len() <= 20 {
+            continue;
+        }
+        checked += 1;
+        if corpus.contains(&goal) {
+            leaked.push(goal);
+        }
+    }
+    Ok((checked, leaked))
+}
+
 pub fn run(args: &[String]) -> i32 {
     let mode = args.first().map(String::as_str);
     if !matches!(
         mode,
-        Some("--vocab") | Some("--splits") | Some("--check") | Some("--encode") | Some("--ids") | Some("--leak")
+        Some("--vocab") | Some("--splits") | Some("--check") | Some("--encode") | Some("--ids") | Some("--leak") | Some("--render")
     ) {
         eprintln!("{USAGE}");
         return 2;
@@ -399,6 +528,148 @@ pub fn run(args: &[String]) -> i32 {
         println!("corpus: {output} holds {} ids, {} bytes, little-endian u32", ids.len(), bytes.len());
         return 0;
     }
+    if mode == Some("--render") {
+        // `--render <out-dir> [<books-dir>]`: the corpus, from the library and the books.
+        //
+        // The library half is the whole of `names.txt`, `proofs.txt`, `proofs.ids` and
+        // the counts in `build.json` that are about the proofs. The book half needs the
+        // books, which this tree does not carry - `download.sh` fetches them - so
+        // `build.json` is written only when they are here, and the command says so when
+        // they are not rather than writing a file with the book numbers missing.
+        //
+        // `proofs.txt` is written beside the ids so a hash can be checked against the
+        // thing it is a hash of: the ids are the corpus, and the text is what they were
+        // taken from.
+        let Some(out) = args.get(1) else {
+            eprintln!("corpus: --render needs an output directory; {USAGE}");
+            return 2;
+        };
+        if let Err(error) = std::fs::create_dir_all(out) {
+            eprintln!("corpus: cannot create {out}: {error}");
+            return 1;
+        }
+        let vocabulary = Vocabulary::new(all.clone());
+        let blocks = proof_blocks(&text);
+        let (train, held) = split_blocks(blocks.clone(), 44);
+        let carried: String = train.concat();
+        let proof_tokens: usize = train.iter().map(|block| tok_count(&vocabulary, block)).sum();
+        let mut ids: Vec<u32> = Vec::new();
+        for block in &train {
+            ids.extend(vocabulary.encode(block));
+        }
+        let mut id_bytes = Vec::with_capacity(ids.len() * 4);
+        for id in &ids {
+            id_bytes.extend_from_slice(&id.to_le_bytes());
+        }
+        let names_file = format!("{}\n", all.join("\n"));
+        let written: [(&str, Vec<u8>); 3] = [
+            ("names.txt", names_file.into_bytes()),
+            ("proofs.txt", carried.clone().into_bytes()),
+            ("proofs.ids", id_bytes),
+        ];
+        for (name, bytes) in &written {
+            let path = format!("{out}/{name}");
+            if let Err(error) = std::fs::write(&path, bytes) {
+                eprintln!("corpus: cannot write {path}: {error}");
+                return 1;
+            }
+            if *name == "proofs.ids" {
+                println!(
+                    "corpus: {path} {} bytes, {} ids, sha256 {}",
+                    bytes.len(),
+                    ids.len(),
+                    digest(bytes)
+                );
+            } else {
+                println!("corpus: {path} {} bytes, sha256 {}", bytes.len(), digest(bytes));
+            }
+        }
+        println!(
+            "corpus: {} entries, {} in the corpus, {} train and {} held; {proof_tokens} proof tokens",
+            entries(&text).len(),
+            blocks.len(),
+            train.len(),
+            held.len()
+        );
+        let Some(dir) = args.get(2) else {
+            println!(
+                "corpus: no books directory, so build.json is not written: the book half of the count is not measured, and a build.json without it would describe a corpus this run did not see"
+            );
+            return 0;
+        };
+        let book_list = match std::fs::read_dir(dir) {
+            Ok(entries) => entries
+                .flatten()
+                .filter(|entry| entry.path().is_file())
+                .filter_map(|entry| entry.file_name().into_string().ok())
+                .collect::<Vec<_>>(),
+            Err(error) => {
+                eprintln!("corpus: cannot read {dir}: {error}");
+                return 1;
+            }
+        };
+        let mut names_sorted = book_list;
+        names_sorted.sort();
+        let splits = splits(&names_sorted, &entry_headers(&text));
+        let mut book_tokens = 0usize;
+        let mut book_ids: Vec<u32> = Vec::new();
+        for book in &splits.books_train {
+            let book_text = match std::fs::read_to_string(format!("{dir}/{book}")) {
+                Ok(text) => text,
+                Err(error) => {
+                    eprintln!("corpus: cannot read {dir}/{book}: {error}");
+                    return 1;
+                }
+            };
+            book_tokens += tok_count(&vocabulary, &book_text);
+            book_ids.extend(vocabulary.encode(&book_text));
+        }
+        let mut book_bytes = Vec::with_capacity(book_ids.len() * 4);
+        for id in &book_ids {
+            book_bytes.extend_from_slice(&id.to_le_bytes());
+        }
+        let path = format!("{out}/books.ids");
+        if let Err(error) = std::fs::write(&path, &book_bytes) {
+            eprintln!("corpus: cannot write {path}: {error}");
+            return 1;
+        }
+        println!("corpus: {path} {} bytes, {} ids, sha256 {}", book_bytes.len(), book_ids.len(), digest(&book_bytes));
+        let (_, leaked) = match leaked_goals(&text, dir, &splits.books_train, &held) {
+            Ok(found) => found,
+            Err(error) => {
+                eprintln!("corpus: {error}");
+                return 1;
+            }
+        };
+        let repeat = 31usize;
+        let total = book_tokens + repeat * proof_tokens;
+        let build = format!(
+            "{{\n \"names\": {},\n \"vocab\": {},\n \"cited\": {},\n \"tactics\": {},\n \"predicates\": {},\n \"functions\": {},\n \"proof_entries\": {},\n \"books_train\": {},\n \"books_held\": {},\n \"entries_train\": {},\n \"entries_held\": {},\n \"book_tokens\": {},\n \"proof_tokens\": {},\n \"repeat\": {},\n \"proof_share\": {},\n \"leaks\": {}\n}}",
+            all.len(),
+            256 + all.len(),
+            names.cited.len(),
+            names.tactics.len(),
+            names.predicates.len(),
+            names.functions.len(),
+            blocks.len(),
+            splits.books_train.len(),
+            splits.books_held.len(),
+            train.len(),
+            held.len(),
+            book_tokens,
+            proof_tokens,
+            repeat,
+            repeat as f64 * proof_tokens as f64 / total as f64,
+            leaked.len()
+        );
+        let path = format!("{out}/build.json");
+        if let Err(error) = std::fs::write(&path, build.as_bytes()) {
+            eprintln!("corpus: cannot write {path}: {error}");
+            return 1;
+        }
+        println!("corpus: {path} sha256 {}", digest(build.as_bytes()));
+        return 0;
+    }
     if mode == Some("--leak") {
         // The held-out entries against the training books: a held-out goal line that appears
         // verbatim in a book is a held-out number that is not held out.
@@ -421,33 +692,13 @@ pub fn run(args: &[String]) -> i32 {
         names.sort();
         let entries = entry_headers(&text);
         let splits = splits(&names, &entries);
-        let mut corpus = String::new();
-        for book in &splits.books_train {
-            match std::fs::read_to_string(format!("{dir}/{book}")) {
-                Ok(text) => {
-                    corpus.push(' ');
-                    corpus.push_str(&normalise(&text));
-                }
-                Err(error) => {
-                    eprintln!("corpus: cannot read {dir}/{book}: {error}");
-                    return 1;
-                }
+        let (checked, leaked) = match leaked_goals(&text, dir, &splits.books_train, &splits.entries_held) {
+            Ok(found) => found,
+            Err(error) => {
+                eprintln!("corpus: {error}");
+                return 1;
             }
-        }
-        let mut checked = 0;
-        let mut leaked = Vec::new();
-        for held in &splits.entries_held {
-            let name = held.trim_start_matches("=== ");
-            let Some(goal) = goal_line(&text, name) else { continue };
-            let goal = normalise(&goal);
-            if goal.len() <= 20 {
-                continue;
-            }
-            checked += 1;
-            if corpus.contains(&goal) {
-                leaked.push(goal);
-            }
-        }
+        };
         println!(
             "corpus: {} held-out goal lines checked against {} training books; {} appear verbatim",
             checked,
@@ -495,4 +746,58 @@ pub fn run(args: &[String]) -> i32 {
         println!("{name}");
     }
     0
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A block is the goal and the steps that closed it, and an entry without a step
+    /// is not a block.
+    ///
+    /// The format is the one the corpus was built with: `=== name`, the goal, each
+    /// step marked `> `, and `<closed>` on its own line. `state:`, `script` and
+    /// `source:` are not in the block - they describe the proof and are not what it
+    /// says - and an entry with no step teaches nothing, so it is not in the corpus
+    /// and not in the count.
+    #[test]
+    fn a_block_is_the_goal_and_its_steps() {
+        let library = "\
+=== a
+state: closed steps=2 aux_vars=0
+script 1
+goal: forall p. p = p
+steps:
+  intros
+  identity
+=== b
+state: open steps=0 aux_vars=0
+script 2
+goal: forall p. p = p
+steps:
+";
+        let blocks = proof_blocks(library);
+        assert_eq!(blocks.len(), 1, "the entry with no step is not a block");
+        assert_eq!(
+            blocks[0],
+            "=== a\ngoal: forall p. p = p\n> intros\n> identity\n<closed>\n"
+        );
+        assert_eq!(entries(library).len(), 2, "both entries are read");
+    }
+
+    /// The token count is the number of ids the tokeniser writes.
+    ///
+    /// A name is one id and the bytes it replaced are gone, so the count is the ids'
+    /// length - one walk of the text, not two that could disagree.
+    #[test]
+    fn the_token_count_is_the_number_of_ids() {
+        let vocabulary = Vocabulary::new(vec!["forall".to_string(), "identity".to_string()]);
+        let text = "goal: forall p. identity p";
+        assert_eq!(tok_count(&vocabulary, text), vocabulary.encode(text).len());
+        assert_eq!(
+            tok_count(&vocabulary, text),
+            text.len() - "forall".len() - "identity".len() + 2,
+            "the two names are one id each and every other byte is one"
+        );
+    }
 }
