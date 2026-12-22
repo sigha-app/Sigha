@@ -45,6 +45,7 @@
 # norm: no unit and no product of pairs is named, and the statement is the
 # polynomial identity with the two cross terms cancelled.
 fundamental_theorem	script	fundamental_theorem	54	closed		the increment of (n+1)*f equals the increment of the telescoping quotient, additively, with no division
+least_of_three_norms_at_one	script	least_of_three_norms_at_one	106	closed		one of the three nonzero vectors of the box at bound one has a norm no larger than the other two - two le_total splits, four leaves, and the fourth is the one that needs le_trans and elim
 name	kind	file	steps	outcome	compare	statement
 comm_add	script	01_comm_add	3	closed		p + q = q + p
 assoc_add	script	02_assoc_add	4	closed		(p+q)+r = p+(q+r)
