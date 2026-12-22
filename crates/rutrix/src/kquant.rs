@@ -200,6 +200,27 @@ fn block_sum(xq: &XQ8, b: usize) -> f32 {
 
 /// One row of `Q5_0` against the quantised activation, the decode path's arithmetic.
 ///
+/// A whole Q5_0 matvec row range in one `target_feature` function, so the kernel is inlined
+/// into the row loop instead of being called once per row: LLVM will not inline a
+/// `target_feature` function into a caller without those features, and on the Q8 head that
+/// boundary alone cost 1.45x (16.4 against 23.5 GB/s).
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "avx2,fma,f16c")]
+pub unsafe fn q5_matvec_rows(blocks: &[Q5Block], bpr: usize, xq: &XQ8, out: &mut [f32]) {
+    for r in 0..out.len() {
+        out[r] = q5_dot_xq8_avx2(&blocks[r * bpr..(r + 1) * bpr], xq);
+    }
+}
+
+/// [`q5_matvec_rows`] for Q4_K.
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "avx2,fma,f16c")]
+pub unsafe fn q4k_matvec_rows(blocks: &[Q4KBlock], bpr: usize, xq: &XQ8, out: &mut [f32]) {
+    for r in 0..out.len() {
+        out[r] = q4k_dot_xq8_avx2(&blocks[r * bpr..(r + 1) * bpr], xq);
+    }
+}
+
 /// AVX2 when this CPU has it; the scalar loop below it is the fallback for a machine
 /// without, not the performance path.
 pub fn q5_dot_xq8(blocks: &[Q5Block], xq: &XQ8) -> f32 {
