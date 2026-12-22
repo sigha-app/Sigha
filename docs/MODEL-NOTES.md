@@ -263,3 +263,56 @@ trainer. A number without those two is not a number.
 From `257700b`, nothing in `crates/rutrix/src/train/` lands while a run is in progress. The
 trainer is pinned to a commit for the length of a run; a fix that changes the training path
 starts a new run, not a patch to the old one.
+
+### v9 - stopped at step 1000, the stream it trained on is not reproducible
+
+v9 ran from step 0 to **step 1000** of 28,000 on `mixed.ids` (`bf51a3b8`, 29,521,946 tokens,
+vocab 2,727). The checkpoint is kept as `lm-v9-unreproducible-s1.bin`.
+
+It stopped because **half of its stream cannot be produced by any command in this tree**. The
+books half came from a text file built by a script that no longer exists: 54,663,573 bytes,
+`fc9ae3c8`. The books directory in the tree concatenates to 55,247,424 bytes - a difference of
+583,851 bytes that matches no single book, so the input itself was different, not just its
+order. Re-tokenizing the tree's `corpus-big.txt` does not reproduce it either.
+
+The stream that replaces it, `mixed-big.ids` (`1e59b323`, 29,799,508 tokens), is built end to
+end from commands: `download.sh` -> `corpus-big.txt` (`c71bc04d`), `corpus --render` ->
+`proofs.txt` (`4f3f5bd6`) and `names.txt` (`0aba447d`, 701 entries), `train tokenize` with
+`mixture.hex` -> `books-big.ids` (`2e72a9c7`, 27,575,212 tokens) and `proofs.ids` (`ef947225`),
+then `corpus --mix ... 12 2048 ... 20261222`. Two runs of the mix produced the same sha, byte
+for byte.
+
+**The hold-out is at block level here (727 blocks, 5.00%), not at book level.** v9 held out 8
+whole books. The two streams are different designs; their numbers are not the same experiment
+and must not be compared as if they were.
+
+**Two names tables existed in the tree and they are not interchangeable.** `names.txt` from
+`--render` (701 entries, vocab 2,727) is the one that reproduces `ef947225`;
+`data/new/names.txt` (677 entries, vocab 2,703) produces 185,623 tokens and a different sha.
+That is the whole of the 504-token difference between 27,575,212 and 27,575,716. The render
+table is the canonical one. **Cleanup owed: `data/new/names.txt` should be deleted or
+regenerated from `--render`, so the tree stops carrying two versions of the same table.**
+
+### v10 - the evaluator has to be told the same shape the run was told
+
+v10 runs from step 0 on `mixed-big.ids` (`1e59b323`) at `a8512c7`.
+
+`train lm-eval` must be given `POS=rope`, exactly as the training run was:
+
+    POS=rope VOCAB=2727 CTX=256 BLOCKS=4 D=128 HEADS=4 BATCH=8 \
+      rutrix train lm-eval ckpt/lm-v10-s1.bin ckpt/mixed-big.ids 128
+
+Without `POS`, the evaluator works out the parameter count for learned positions, expects a
+file larger than the one on disk, and says
+
+    error: cannot load ckpt/lm-v10-s1.bin: checkpoint is short
+
+**The checkpoint is not short.** The message blames the file when the command is wrong. The
+first time it appeared, it was read as a save truncated by a kill: a valid step-250 checkpoint
+was deleted and the run restarted from zero. Check the command before deleting the file, not
+after.
+
+**The run's only measure is currently outside the tree.** `train lm-eval` is not in the
+repository, so v10's numbers come from a tool that cannot be reproduced from a commit. #114
+moves the periodic evaluation into the log (`val-pos`, `val-mixed`) and is the fix; until it
+lands, every v10 number carries that caveat.

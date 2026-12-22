@@ -1634,7 +1634,7 @@ pub fn chatml_prompt(user: &str) -> String {
 }
 
 /// The file the demo loads. `models.sha256` pins its byte count and sha256, and
-/// `models.sh` is the only thing that fetches it: a model file that changed upstream, or a
+/// `crate::models::fetch` is the only thing that fetches it: a model file that changed upstream, or a
 /// URL that now serves another quantisation, produces different numbers, and a number
 /// measured on an unpinned file cannot be rebuilt from the tree.
 const MODEL_FILE: &str = "models/qwen2.5-0.5b-instruct-q4_0.gguf";
