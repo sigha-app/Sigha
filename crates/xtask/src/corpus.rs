@@ -16,7 +16,7 @@ const LIBRARY: &str = "crates/burhan/library.proofs";
 const NAMES: &str = "crates/rutrix/data/new/names.txt";
 const BOOKS: &str = "crates/rutrix/data/books";
 const BUILD_JSON: &str = "crates/rutrix/data/new/build.json";
-const USAGE: &str = "usage: cargo xtask corpus --vocab|--splits|--check|--encode <file>";
+const USAGE: &str = "usage: cargo xtask corpus --vocab|--splits|--check|--encode <file>|--ids <in> <out>|--leak <books-dir>";
 
 /// The four name sets, kept apart because the Python prints them apart and the counts are the
 /// only record of which scanner found what.
@@ -177,6 +177,32 @@ fn book_names() -> Result<Vec<String>, String> {
     Ok(names)
 }
 
+/// The goal line of one entry.
+fn goal_line(text: &str, name: &str) -> Option<String> {
+    let header = format!("=== {name}");
+    let mut inside = false;
+    for line in text.lines() {
+        if line.trim_end() == header {
+            inside = true;
+            continue;
+        }
+        if inside {
+            if line.starts_with("===") {
+                return None;
+            }
+            if let Some(goal) = line.strip_prefix("goal:") {
+                return Some(goal.trim().to_string());
+            }
+        }
+    }
+    None
+}
+
+/// Whitespace collapsed, so a line break in a book does not hide a leak.
+fn normalise(text: &str) -> String {
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
 /// The entry headers in the library, `=== <name>` each.
 fn entry_headers(text: &str) -> Vec<String> {
     text.lines()
@@ -254,7 +280,10 @@ impl Vocabulary {
 
 pub fn run(args: &[String]) -> i32 {
     let mode = args.first().map(String::as_str);
-    if !matches!(mode, Some("--vocab") | Some("--splits") | Some("--check") | Some("--encode")) {
+    if !matches!(
+        mode,
+        Some("--vocab") | Some("--splits") | Some("--check") | Some("--encode") | Some("--ids") | Some("--leak")
+    ) {
         eprintln!("{USAGE}");
         return 2;
     }
@@ -344,6 +373,91 @@ pub fn run(args: &[String]) -> i32 {
             byte_question_mark
         );
         return 0;
+    }
+    if mode == Some("--ids") {
+        // `--ids <in> <out>`: one text in, its ids out as u32 little-endian.
+        let (Some(input), Some(output)) = (args.get(1), args.get(2)) else {
+            eprintln!("corpus: --ids needs an input and an output; {USAGE}");
+            return 2;
+        };
+        let text = match std::fs::read_to_string(input) {
+            Ok(text) => text,
+            Err(error) => {
+                eprintln!("corpus: cannot read {input}: {error}");
+                return 1;
+            }
+        };
+        let ids = Vocabulary::new(all).encode(&text);
+        let mut bytes = Vec::with_capacity(ids.len() * 4);
+        for id in &ids {
+            bytes.extend_from_slice(&id.to_le_bytes());
+        }
+        if let Err(error) = std::fs::write(output, &bytes) {
+            eprintln!("corpus: cannot write {output}: {error}");
+            return 1;
+        }
+        println!("corpus: {output} holds {} ids, {} bytes, little-endian u32", ids.len(), bytes.len());
+        return 0;
+    }
+    if mode == Some("--leak") {
+        // The held-out entries against the training books: a held-out goal line that appears
+        // verbatim in a book is a held-out number that is not held out.
+        let Some(dir) = args.get(1) else {
+            eprintln!("corpus: --leak needs a books directory; {USAGE}");
+            return 2;
+        };
+        let books = match std::fs::read_dir(dir) {
+            Ok(entries) => entries
+                .flatten()
+                .filter(|entry| entry.path().is_file())
+                .filter_map(|entry| entry.file_name().into_string().ok())
+                .collect::<Vec<_>>(),
+            Err(error) => {
+                eprintln!("corpus: cannot read {dir}: {error}");
+                return 1;
+            }
+        };
+        let mut names: Vec<String> = books.clone();
+        names.sort();
+        let entries = entry_headers(&text);
+        let splits = splits(&names, &entries);
+        let mut corpus = String::new();
+        for book in &splits.books_train {
+            match std::fs::read_to_string(format!("{dir}/{book}")) {
+                Ok(text) => {
+                    corpus.push(' ');
+                    corpus.push_str(&normalise(&text));
+                }
+                Err(error) => {
+                    eprintln!("corpus: cannot read {dir}/{book}: {error}");
+                    return 1;
+                }
+            }
+        }
+        let mut checked = 0;
+        let mut leaked = Vec::new();
+        for held in &splits.entries_held {
+            let name = held.trim_start_matches("=== ");
+            let Some(goal) = goal_line(&text, name) else { continue };
+            let goal = normalise(&goal);
+            if goal.len() <= 20 {
+                continue;
+            }
+            checked += 1;
+            if corpus.contains(&goal) {
+                leaked.push(goal);
+            }
+        }
+        println!(
+            "corpus: {} held-out goal lines checked against {} training books; {} appear verbatim",
+            checked,
+            splits.books_train.len(),
+            leaked.len()
+        );
+        for line in leaked.iter().take(5) {
+            println!("leak: {line}");
+        }
+        return if leaked.is_empty() { 0 } else { 1 };
     }
     if mode == Some("--splits") {
         let books = match book_names() {
