@@ -87,7 +87,7 @@ pub fn input(seed: u64, index: u64, seeds: &[Vec<u8>]) -> Vec<u8> {
                     2 => 0x7fff,
                     3 => 0xffff,
                     4 => 0x8000,
-                    _ => rng.next() as u32,
+                    _ => (rng.next() & u64::from(u32::MAX)) as u32,
                 };
                 let by = v.to_le_bytes();
                 let n = 4.min(b.len() - p);
