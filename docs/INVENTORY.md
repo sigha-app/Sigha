@@ -5,10 +5,14 @@ who names them, so the next conversion starts from a number and not from a guess
 
 ## How the numbers were taken
 
-For each definition in `table()`, over `crates/burhan/library.proofs` at `946061e`:
+For each definition in `table()`, over `crates/burhan/library.proofs` as it stands:
 
 - **occurrences** - how many times `Name(` appears;
-- **entries** - how many of the 606 entries contain it at least once.
+- **entries** - how many entries contain it at least once.
+
+The block below the next heading is printed by `burhan-index --inventory` and compared with
+this file by `cargo xtask tables --check`, so it is measured on every pull request rather
+than at whichever commit it was last counted at.
 
 A Rust call site is not this count and was the reason this page exists: `neg`,
 `divmod` and `le` are also names of kernel rules, so a `rg` over the tree counts
@@ -18,33 +22,43 @@ are the proofs that break if its expansion changes.
 
 ## The table
 
+GENERATED, NOT COUNTED BY HAND. `burhan-index --inventory` prints this block and
+`cargo xtask tables --check` compares it with the file, so a row that goes stale turns a
+pull request red instead of waiting for a reader to notice. The hand-counted version of
+this page said 606 entries and named 106 definitions while the tree had 628 and 32.
+
+<!-- inventory:begin -->
 | definition | entries | occurrences |
 | --- | --- | --- |
-| `Le` | 51 | 369 |
-| `Dvd` | 28 | 283 |
+| `Le` | 55 | 381 |
+| `Dvd` | 28 | 274 |
 | `DivMod` | 24 | 81 |
 | `NormZ` | 18 | 37 |
-| `PrimeNat` | 14 | 35 |
+| `PrimeNat` | 14 | 41 |
 | `Composite` | 7 | 13 |
 | `IsRho2` | 6 | 11 |
 | `Sub` | 5 | 32 |
 | `SumOf` | 4 | 8 |
 | `DoubledArea` | 4 | 5 |
+| `Below` | 3 | 24 |
 | `Gcd` | 3 | 19 |
 | `Max2` | 3 | 4 |
-| `Below` | 2 | 23 |
+| `IsKcz` | 3 | 3 |
+| `In` | 2 | 10 |
 | `Det2` | 2 | 5 |
 | `R1` | 2 | 3 |
-| `In` | 1 | 9 |
+| `PowDiff` | 2 | 2 |
 | `Fact` | 1 | 6 |
 | `ZeroOrSucc` | 1 | 4 |
 | `Adj2` | 1 | 2 |
-| `R2` | 1 | 1 |
-| `ProdOf` | 1 | 1 |
+| `Antideriv` | 1 | 2 |
 | `Adj3` | 1 | 1 |
-| `WedgeV` `Value` `Sq` `NormNat` `Neg` `Mul3` `Mul2` `Lt` `GcdEisDivZ` `GcdEisDiv` `GcdEis` `EisMulZ` `EisMul` `DvdEisZ` `DvdEis` `Det3` `Apart` | 0 | 0 |
+| `ProdOf` | 1 | 1 |
+| `R2` | 1 | 1 |
+| `Apart` `Det3` `DualAdd` `DualMul` `DvdEis` `DvdEisZ` `EisMul` `EisMulZ` `GcdEis` `GcdEisDiv` `GcdEisDivZ` `Lt` `Mul2` `Mul3` `Neg` `NormNat` `Sq` `Value` `WedgeV` | 0 | 0 |
 
-39 definitions. **17 of them are named by no entry at all**, and that is the finding
+44 definitions. **19 of them are named by no entry at all.**
+<!-- inventory:end -->
 worth keeping: a definition in the table is a name a statement *may* use, so a row
 nothing names is a row that costs a reader attention and proves nothing about the
 tree. `NormNat` is one of the seventeen and the only one checked by hand: no entry, no
