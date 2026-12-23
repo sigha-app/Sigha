@@ -37,6 +37,12 @@
 //! entry whose `born:` names a commit this repository no longer has, because a rewritten
 //! history leaves every one of them pointing at nothing. `provenance` with no argument is
 //! still the full measurement, and `--write` is still how the file is regenerated.
+//!
+//! `--write --base <rev>` regenerates only the entries the change touched, at the cost of the
+//! change. It cannot vouch for the rest, so it does not pretend to: every entry's `lib:` line
+//! is checked against the library at the commit the entry was born in, which is one `git show`
+//! per distinct birth and no interpreter run at all. An entry whose proof moved under a line
+//! nobody touched fails here instead of waiting for the next full measurement.
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -184,7 +190,16 @@ pub fn run(root: &Path, args: &[String]) -> i32 {
         eprintln!("provenance: --check measures what changed; --write regenerates the file. One or the other");
         return 2;
     }
-    if check { check_entry(root, &base) } else { measure(root, write) }
+    if check {
+        check_entry(root, &base)
+    } else {
+        // `--check` has a base it can default to, because a comparison against `origin/main`
+        // is the same comparison a pull request makes. `--write` has no such default: writing
+        // only the changed entries when the caller asked for all of them would leave the rest
+        // of the file unmeasured and call it regenerated.
+        let explicit = args.iter().position(|a| a == "--base").and_then(|i| args.get(i + 1)).cloned();
+        measure(root, write, explicit.as_deref())
+    }
 }
 
 /// Every entry in a library, by name, as the text between its `=== name` line and the next.
@@ -346,7 +361,52 @@ fn check_entry(root: &Path, base: &str) -> i32 {
     1
 }
 
-fn measure(root: &Path, write: bool) -> i32 {
+/// Every entry's `lib:` line against the library at the commit it was born in.
+///
+/// The line records the size and the hash of the library at that moment, so checking it needs
+/// one `git show` per distinct birth and no interpreter run. A proof that changed under a line
+/// nobody touched moves the hash of every commit after it, and this is where that shows up.
+fn verify_lib_lines(root: &Path, text: &str) -> Vec<String> {
+    let mut declared: Vec<(String, String, String)> = Vec::new();
+    let mut current = String::new();
+    let mut born: Option<String> = None;
+    for line in text.lines() {
+        if let Some(rest) = line.strip_prefix("=== ") {
+            current = rest.trim().to_string();
+            born = None;
+        } else if let Some(rest) = line.strip_prefix("born: ") {
+            born = rest.split_whitespace().next().map(|s| s.to_string());
+        } else if let Some(rest) = line.strip_prefix("lib: ") {
+            if let Some(sha) = &born {
+                declared.push((current.clone(), sha.clone(), rest.trim().to_string()));
+            }
+        }
+    }
+    let mut cache: BTreeMap<String, String> = BTreeMap::new();
+    let mut problems = Vec::new();
+    for (name, sha, have) in declared {
+        if !cache.contains_key(&sha) {
+            match library_at(root, &sha) {
+                Ok(library) => {
+                    cache.insert(sha.clone(), library);
+                }
+                Err(e) => {
+                    problems.push(format!("{name}: the library at {sha} cannot be read: {e}"));
+                    continue;
+                }
+            }
+        }
+        let library = &cache[&sha];
+        // `have` is the text after `lib: `, so the comparison is built the same way.
+        let want = format!("entries={} hash={}", count_entries(library), hex12(library.as_bytes()));
+        if want != have {
+            problems.push(format!("{name}: {have} | the library at {sha} says {want}"));
+        }
+    }
+    problems
+}
+
+fn measure(root: &Path, write: bool, base: Option<&str>) -> i32 {
     let text = match std::fs::read_to_string(root.join(LIBRARY)) {
         Ok(text) => text,
         Err(e) => {
@@ -381,9 +441,35 @@ fn measure(root: &Path, write: bool) -> i32 {
         None | Some(None) => true,
         Some(Some(value)) => value == "unrecorded",
     };
+    // With a base, only the entries whose text changed are measured: that is the cost of the
+    // change, and the `lib:` sweep below is what covers the rest.
+    let changed: Option<Vec<String>> = match base {
+        Some(rev) => match git(root, &["show", &format!("{rev}:{LIBRARY}")]) {
+            Ok(base_text) => {
+                let before = entries(&base_text);
+                let now = entries(&text);
+                Some(
+                    now.iter()
+                        .filter(|(name, body)| before.get(*name) != Some(*body))
+                        .map(|(name, _)| name.clone())
+                        .collect(),
+                )
+            }
+            Err(e) => {
+                eprintln!("provenance: {rev}: {e}");
+                return 1;
+            }
+        },
+        None => None,
+    };
     let mut births: BTreeMap<String, Birth> = BTreeMap::new();
     let mut failed = 0;
     for name in &names {
+        if let Some(changed) = &changed {
+            if !changed.contains(name) {
+                continue;
+            }
+        }
         match birth_commit(root, name) {
             Ok(Some((sha, date))) => match measure_at_birth(root, name, &sha) {
                 Ok((steps, aux, witness, entries, hash)) => {
@@ -404,7 +490,25 @@ fn measure(root: &Path, write: bool) -> i32 {
             }
         }
     }
-    println!("provenance: {} entries, {} with a birth measured", names.len(), births.len());
+    match &changed {
+        Some(c) => println!(
+            "provenance: {} entries, {} changed against {}, {} with a birth measured",
+            names.len(),
+            c.len(),
+            base.unwrap_or(""),
+            births.len()
+        ),
+        None => println!("provenance: {} entries, {} with a birth measured", names.len(), births.len()),
+    }
+    // The `lib:` line is the one field that does not need the interpreter: the library at the
+    // entry's birth commit either hashes to what the line says or it does not. That is what
+    // makes a partial write safe - it covers every entry, including the ones this run did not
+    // measure.
+    let lib_problems = verify_lib_lines(root, &text);
+    println!(
+        "provenance: lib lines checked against their birth commits: {} disagree",
+        lib_problems.len()
+    );
     if !write {
         for (name, b) in births.iter().take(5) {
             println!(
@@ -418,6 +522,35 @@ fn measure(root: &Path, write: bool) -> i32 {
     if failed > 0 {
         eprintln!("provenance: {failed} entries have no measurement, so nothing is written");
         return 1;
+    }
+    if !lib_problems.is_empty() {
+        for p in lib_problems.iter().take(20) {
+            eprintln!("provenance: {p}");
+        }
+        if lib_problems.len() > 20 {
+            eprintln!("provenance: and {} more", lib_problems.len() - 20);
+        }
+        eprintln!(
+            "provenance: {} entries whose proof does not hash to their `lib:` line, so nothing is written",
+            lib_problems.len()
+        );
+        return 1;
+    }
+    // The lines an entry already carries, by name. A `state:` line comes before them, so they
+    // cannot be collected as the writer walks the file: an entry this run did not measure has
+    // to find its own three lines already here.
+    let mut existing: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    let mut current = String::new();
+    for line in text.lines() {
+        if let Some(rest) = line.strip_prefix("=== ") {
+            current = rest.trim().to_string();
+            existing.entry(current.clone()).or_default();
+        } else if line.starts_with("born: ")
+            || line.starts_with("cost_at_birth: ")
+            || line.starts_with("lib: ")
+        {
+            existing.entry(current.clone()).or_default().push(line.to_string());
+        }
     }
     let mut out = String::with_capacity(text.len() + names.len() * 120);
     let mut name = String::new();
@@ -434,20 +567,32 @@ fn measure(root: &Path, write: bool) -> i32 {
         if line.starts_with("born: ")
             || line.starts_with("cost_at_birth: ")
             || line.starts_with("lib: ")
-            || line.trim_end() == "kind: unrecorded"
         {
+            // Rewritten at the `state:` line above them, from the measurement or from `existing`.
+            continue;
+        }
+        if line.trim_end() == "kind: unrecorded" {
             continue;
         }
         out.push_str(line);
         out.push('\n');
         if line.starts_with("state: ") {
-            let Some(b) = births.get(&name) else { continue };
-            out.push_str(&format!("born: {} {}\n", &b.sha[..12.min(b.sha.len())], b.date));
-            out.push_str(&format!(
-                "cost_at_birth: steps={} aux={} witness={}\n",
-                b.steps, b.aux, b.witness
-            ));
-            out.push_str(&format!("lib: entries={} hash={}\n", b.entries, b.hash));
+            match births.get(&name) {
+                Some(b) => {
+                    for l in expected(b) {
+                        out.push_str(&l);
+                        out.push('\n');
+                    }
+                }
+                None => {
+                    if let Some(lines) = existing.get(&name) {
+                        for l in lines {
+                            out.push_str(l);
+                            out.push('\n');
+                        }
+                    }
+                }
+            }
         }
     }
     if let Err(e) = std::fs::write(root.join(LIBRARY), out) {
