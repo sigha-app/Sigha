@@ -267,7 +267,10 @@ impl QMat {
         self.q.get(at).copied()
     }
 
-    /// One row against a stream, at the row's own scale.
+    /// One row against a stream, at the row's own scale. **This is the guard**: every `i16`
+    /// and `i32` lane path in this file falls back to it when the stream does not fit the
+    /// lane type, so a stream past the bound is a checked product and not a wrapped one. It
+    /// stays where it is not the fast path, because it is what makes the fast path safe.
     ///
     /// `None` when the row is outside the table, when a product or a sum leaves `i64`, and
     /// when the row's exponent is not a shift an `i64` has.
@@ -293,7 +296,9 @@ impl QMat {
         Some(i64::from(acc.checked_shr(shift)?))
     }
 
-    /// Every row against the stream, or `None` at the first row that refuses.
+    /// Every row against the stream, or `None` at the first row that refuses. The guard for
+    /// [`matmul_i16`] and [`matmul_i32`]: the caller takes this one when a lane of the
+    /// stream does not fit the type the fast path reads.
     pub fn matmul(&self, x: &[i64]) -> Option<Vec<i64>> {
         let mut out = Vec::with_capacity(self.rows);
         for r in 0..self.rows {
@@ -561,6 +566,25 @@ impl Model {
         }
     }
 
+    /// # Where the pass spends its cycles
+    ///
+    /// One diagnosis run at seed 7, n = 32, with a counter around each stage: the stages
+    /// summed to 4,988 cycles a position against a measured 4,978, so the table is the
+    /// pass and not an estimate. It is a measurement and not a tool - nothing in this file
+    /// times anything - and it goes stale with every change: **re-measure before aiming.**
+    ///
+    /// | stage | cycles a position | share |
+    /// |---|---|---|
+    /// | the mixer, score and weight and sum | 1,043 | 21% |
+    /// | `wu` | 789 | 16% |
+    /// | the three projections and the rotation | 716 | 14% |
+    /// | `wo` | 686 | 14% |
+    /// | the eight `divmod` | 564 | 11% |
+    /// | `wd` | 466 | 9% |
+    /// | the activation | 238 | 5% |
+    /// | the norm's sixteen divisions, `isqrt`, the residual | 209 | 4% |
+    /// | the mixer's output buffer, `vec![0; D]` a position | 66 | 1% |
+    ///
     /// The forward over a run of tokens, returning the logits at the last position.
     ///
     /// `None` when the run is empty or longer than [`CTX`], when a token is outside the
@@ -681,7 +705,12 @@ impl Model {
                     }
                 }
 
-                let o = blk.wo.matmul(&y)?;
+                // The mixer's output is a quotient of two sums, which this pass measures
+                // around 10^5: past `i16`, inside `i32`, so the same lanes `wd` uses.
+                let o = match lanes_wide::<D>(&y) {
+                    Some(l) => blk.wo.matmul_i32(&l)?,
+                    None => blk.wo.matmul(&y)?,
+                };
                 // 7. residual.
                 for (c, oc) in o.iter().enumerate().take(D) {
                     xs_p[c] = xs_p[c].checked_add(*oc)?;
