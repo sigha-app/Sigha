@@ -352,3 +352,5 @@ le_add_mono	not-an-equation	imp
 sumR_sq_nonneg	unrecorded	eq
 prodf_zero_last	not-an-identity	eq
 periodic_point_of_repeat	not-an-equation	imp
+tail_sum_eight_under_the_bound	unrecorded	le
+tail_eight_values_are_the_orbits	unrecorded	and
