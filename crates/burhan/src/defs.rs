@@ -333,7 +333,7 @@ impl Defs {
                 ));
             }
         }
-        if called_in_prop(&def.body).iter().any(|c| *c == def.name) {
+        if called_in_prop(&def.body).contains(&def.name.as_str()) {
             return Err(format!(
                 "`{}` mentions itself: `{}` is recursion, which this reader does not unfold",
                 def.name, def.name
@@ -697,32 +697,38 @@ fn is_name(s: &str) -> bool {
 
 /// The first free variable of the body that is not one of `params`.
 fn free_outside<'a>(e: &'a Term, params: &[String]) -> Option<&'a str> {
-    match e {
-        // A declared constructor is not a free variable.
-        Term::Name(_) => { rutrix_base::law!(catchall); None },
-        Term::Var(v) => {
-            if params.iter().any(|p| p == v) {
-                None
-            } else {
-                Some(v.as_str())
+    fn go<'a>(e: &'a Term, params: &[String], bound: &mut Vec<&'a str>) -> Option<&'a str> {
+        match e {
+            // A declared constructor is not a free variable.
+            Term::Name(_) => { rutrix_base::law!(catchall); None },
+            Term::Var(v) => {
+                if params.iter().any(|p| p == v) || bound.contains(&v.as_str()) {
+                    None
+                } else {
+                    Some(v.as_str())
+                }
+            }
+            Term::Lit(_) => { rutrix_base::law!(catchall); None },
+            Term::Succ(a) => go(a, params, bound),
+            Term::Neg(a) => go(a, params, bound),
+            Term::Sub(a, b) => go(a, params, bound).or_else(|| go(b, params, bound)),
+            Term::Lam(n, a) => {
+                // The binder is bound inside its body, so it is not free there. The
+                // stack holds borrows of the binders on the way down: a list of owned
+                // names would have been a copy of what the terms already say.
+                bound.push(&**n);
+                let out = go(a, params, bound);
+                bound.pop();
+                out
+            }
+            _ if add_parts(e).or_else(|| mul_parts(e)).is_some() => { let (a, c) = add_parts(e).or_else(|| mul_parts(e)).unwrap(); go(a, params, bound).or_else(|| go(c, params, bound)) },
+            // The head is walked as well: a head that is a variable can be free.
+            Term::App(head, args) => {
+                go(head, params, bound).or_else(|| args.iter().find_map(|a| go(a, params, bound)))
             }
         }
-        Term::Lit(_) => { rutrix_base::law!(catchall); None },
-        Term::Succ(a) => free_outside(a, params),
-        Term::Neg(a) => free_outside(a, params),
-        Term::Sub(a, b) => free_outside(a, params).or_else(|| free_outside(b, params)),
-        Term::Lam(n, a) => {
-            // The binder is bound inside its body, so it is not free there.
-            let mut inner = params.to_vec();
-            inner.push(n.to_string());
-            free_outside(a, &inner)
-        }
-        _ if add_parts(e).or_else(|| mul_parts(e)).is_some() => { let (a, c) = add_parts(e).or_else(|| mul_parts(e)).unwrap(); free_outside(a, params).or_else(|| free_outside(c, params)) },
-        // The head is walked as well: a head that is a variable can be free.
-        Term::App(head, args) => {
-            free_outside(head, params).or_else(|| args.iter().find_map(|a| free_outside(a, params)))
-        }
     }
+    go(e, params, &mut Vec::new())
 }
 
 /// Every definition name the term calls, in the order they appear.
@@ -767,6 +773,9 @@ fn called(e: &Term) -> Vec<&str> {
 /// arguments stay in the same order, so a statement written against the old
 /// relation reads the same way - `show` printed it as the conjunction already.
 pub fn divmod(a: &Term, k: &Term, q: &Term, r: &Term, w: &Term) -> Prop {
+    // The one builder here that takes terms and not names: `artifact` asks it about a
+    // `DivMod` whose quotient and remainder are already terms, and a term the two
+    // equations both name has to be written twice in the body that is handed back.
     Prop::And(
         Box::new(Prop::Eq(a.clone(), (q.clone() * k.clone()) + r.clone())),
         Box::new(Prop::Eq(Term::Succ(Box::new(r.clone())) + w.clone(), k.clone())),
@@ -777,15 +786,16 @@ pub fn divmod(a: &Term, k: &Term, q: &Term, r: &Term, w: &Term) -> Prop {
 /// written witnesses: `a + i = k` says `k` is at or above `a`, and `k + j = b`
 /// says `k` is at or below `b`. No comparison appears, which is the shape every
 /// statement in this tree takes.
-pub fn in_interval(a: &Term, b: &Term, k: &Term) -> Prop {
+pub fn in_interval(a: &str, b: &str, k: &str) -> Prop {
+    let t = Term::var;
     Prop::And(
         Box::new(Prop::Exists(
             "i".to_string(),
-            Box::new(Prop::Eq(Term::add(a.clone(), Term::var("i")), k.clone())),
+            Box::new(Prop::Eq(Term::add(t(a), Term::var("i")), t(k))),
         )),
         Box::new(Prop::Exists(
             "j".to_string(),
-            Box::new(Prop::Eq(Term::add(k.clone(), Term::var("j")), b.clone())),
+            Box::new(Prop::Eq(Term::add(t(k), Term::var("j")), t(b))),
         )),
     )
 }
@@ -794,11 +804,11 @@ pub fn in_interval(a: &Term, b: &Term, k: &Term) -> Prop {
 /// so that no division appears: `2*s = 2*(n+1)*a + n*(n+1)`. The two recursion
 /// clauses are theorems over this body, not clauses of a definition, because a
 /// definition here is one proposition and has no second clause.
-pub fn sum_of(a: &Term, n: &Term, s: &Term) -> Prop {
+pub fn sum_of(a: &str, n: &str, s: &str) -> Prop {
+    let t = Term::var;
     Prop::Eq(
-        Term::lit(2) * s.clone(),
-        Term::lit(2) * (Term::succ(n.clone()) * a.clone())
-            + (n.clone() * Term::succ(n.clone())),
+        Term::lit(2) * t(s),
+        Term::lit(2) * (Term::succ(t(n)) * t(a)) + (t(n) * Term::succ(t(n))),
     )
 }
 
@@ -811,21 +821,24 @@ pub fn sum_of(a: &Term, n: &Term, s: &Term) -> Prop {
 /// term at `n` and this does not, because `Fact` needs n factors and the term
 /// language has no truncated subtraction to write `n-1` with. `prod(a, 0)` is one,
 /// which is the empty product and not a special case.
-pub fn prod_of(a: &Term, n: &Term, s: &Term) -> Prop {
-    Prop::Eq(s.clone(), Term::call("prod", vec![a.clone(), n.clone()]))
+pub fn prod_of(a: &str, n: &str, s: &str) -> Prop {
+    let t = Term::var;
+    Prop::Eq(t(s), Term::call("prod", vec![t(a), t(n)]))
 }
 
 /// `Fact(n, s)`: `s` is `n!`, which is `ProdOf(1, n, s)` - the product of the first
 /// `n` numbers, and one at zero because the product is empty there.
-pub fn fact(n: &Term, s: &Term) -> Prop {
-    Prop::Eq(s.clone(), Term::call("prod", vec![Term::lit(1), n.clone()]))
+pub fn fact(n: &str, s: &str) -> Prop {
+    let t = Term::var;
+    Prop::Eq(t(s), Term::call("prod", vec![Term::lit(1), t(n)]))
 }
 
 /// `Dvd(d, n)`: `d` divides `n`, as `exists q. d*q = n`.
-pub fn dvd(d: &Term, n: &Term) -> Prop {
+pub fn dvd(d: &str, n: &str) -> Prop {
+    let t = Term::var;
     Prop::Exists(
         "q".to_string(),
-        Box::new(Prop::Eq(d.clone() * Term::var("q"), n.clone())),
+        Box::new(Prop::Eq(t(d) * Term::var("q"), t(n))),
     )
 }
 
@@ -845,19 +858,18 @@ pub fn dvd(d: &Term, n: &Term) -> Prop {
 /// What this does not say: nothing at `a = b = 0`. Every `e` divides zero, so no
 /// `d` is greatest there and the relation is false at that pair, which is why the
 /// existence theorem carries `a > 0 \/ b > 0`.
-pub fn gcd(d: &Term, a: &Term, b: &Term) -> Prop {
-    let divides = |e: &Term| {
-        Prop::And(Box::new(dvd(e, a)), Box::new(dvd(e, b)))
-    };
+pub fn gcd(d: &str, a: &str, b: &str) -> Prop {
+    let t = Term::var;
+    let divides = |e: &str| Prop::And(Box::new(dvd(e, a)), Box::new(dvd(e, b)));
     Prop::And(
         Box::new(divides(d)),
         Box::new(Prop::All(
             "e".to_string(),
             Box::new(Prop::Imp(
-                Box::new(divides(&Term::var("e"))),
+                Box::new(divides("e")),
                 Box::new(Prop::Exists(
                     "w".to_string(),
-                    Box::new(Prop::Eq(Term::var("e") + Term::var("w"), d.clone())),
+                    Box::new(Prop::Eq(Term::var("e") + Term::var("w"), t(d))),
                 )),
             )),
         )),
@@ -871,19 +883,20 @@ pub fn gcd(d: &Term, a: &Term, b: &Term) -> Prop {
 /// premise because the divisor relation is not a term. The body is the shape
 /// `two_is_prime` was hand-written in, with `p` for `2` and `d` and `q` bound here
 /// instead of hoisted.
-pub fn prime_nat(p: &Term) -> Prop {
+pub fn prime_nat(p: &str) -> Prop {
+    let t = Term::var;
     Prop::All(
         "d".to_string(),
         Box::new(Prop::And(
             Box::new(Prop::Exists(
                 "k".to_string(),
-                Box::new(Prop::Eq(Term::lit(2) + Term::var("k"), p.clone())),
+                Box::new(Prop::Eq(Term::lit(2) + Term::var("k"), t(p))),
             )),
             Box::new(Prop::Imp(
-                Box::new(dvd(&Term::var("d"), p)),
+                Box::new(dvd("d", p)),
                 Box::new(Prop::Or(
                     Box::new(Prop::Eq(Term::var("d"), Term::lit(1))),
-                    Box::new(Prop::Eq(Term::var("d"), p.clone())),
+                    Box::new(Prop::Eq(Term::var("d"), t(p))),
                 )),
             )),
         )),
@@ -894,10 +907,11 @@ pub fn prime_nat(p: &Term) -> Prop {
 ///
 /// The same proposition the tree wrote by hand as a `Le` with a witness -
 /// `eisenstein::three_lt_four` at `eisenstein.rs:653` is one place - with a name.
-pub fn lt(a: &Term, b: &Term, k: &Term) -> Prop {
+pub fn lt(a: &str, b: &str, k: &str) -> Prop {
+    let t = Term::var;
     // `S a <= b (witness k)` is the equation `S a + k = b`. The witness is
     // written, so the statement is the equation and not the existential.
-    Prop::Eq(Term::add(Term::succ(a.clone()), k.clone()), b.clone())
+    Prop::Eq(Term::add(Term::succ(t(a)), t(k)), t(b))
 }
 
 /// `NormNat(a, b, k, n)`: `k` is the distance between `a` and `b`, and `n` is
@@ -907,7 +921,7 @@ pub fn lt(a: &Term, b: &Term, k: &Term) -> Prop {
 /// value is `k*k + a*b`, which is `(a − b)² + ab` with the difference standing in
 /// as the witness. At `a = b` both directions hold at `k = 0` and both give the
 /// same value, which is what `norm_nat_unique` turns into one value per pair.
-pub fn norm_nat(a: &Term, b: &Term, k: &Term, n: &Term) -> Prop {
+pub fn norm_nat(a: &str, b: &str, k: &str, n: &str) -> Prop {
     Prop::And(Box::new(apart(a, b, k)), Box::new(value(a, b, k, n)))
 }
 
@@ -921,15 +935,16 @@ pub fn norm_nat(a: &Term, b: &Term, k: &Term, n: &Term) -> Prop {
 /// between two sums of naturals, `n + negative = positive`. A pair `(a, b)` is the
 /// signed coordinate `a - b`, which is the shape the integers already have here,
 /// and the two coordinates are a pair of pairs.
-pub fn norm_z(a1: &Term, b1: &Term, a2: &Term, b2: &Term, n: &Term) -> Prop {
-    let positive = (a1.clone() * a1.clone())
-        + (b1.clone() * b1.clone())
-        + ((a2.clone() * a2.clone()) + (b2.clone() * b2.clone()))
-        + ((a1.clone() * b2.clone()) + (b1.clone() * a2.clone()));
-    let negative = (Term::lit(2) * (a1.clone() * b1.clone()))
-        + ((a1.clone() * a2.clone()) + (b1.clone() * b2.clone()))
-        + (Term::lit(2) * (a2.clone() * b2.clone()));
-    Prop::Eq(n.clone() + negative, positive)
+pub fn norm_z(a1: &str, b1: &str, a2: &str, b2: &str, n: &str) -> Prop {
+    let t = Term::var;
+    let positive = (t(a1) * t(a1))
+        + (t(b1) * t(b1))
+        + ((t(a2) * t(a2)) + (t(b2) * t(b2)))
+        + ((t(a1) * t(b2)) + (t(b1) * t(a2)));
+    let negative = (Term::lit(2) * (t(a1) * t(b1)))
+        + ((t(a1) * t(a2)) + (t(b1) * t(b2)))
+        + (Term::lit(2) * (t(a2) * t(b2)));
+    Prop::Eq(t(n) + negative, positive)
 }
 
 /// `EisMul(a, c, x)`: the product of the two signed pairs `a` and `c` is `x`.
@@ -943,34 +958,29 @@ pub fn norm_z(a1: &Term, b1: &Term, a2: &Term, b2: &Term, n: &Term) -> Prop {
 /// What it does not say: it is not a function. The surface has no functions, so
 /// the product is a relation with the result as a parameter, and every use that
 /// wants the result names it.
-pub fn eis_mul(a: &[Term; 4], c: &[Term; 4], x: &[Term; 4]) -> Prop {
+pub fn eis_mul(a: [&str; 4], c: [&str; 4], x: [&str; 4]) -> Prop {
+    let t = Term::var;
     let real = Prop::Eq(
-        x[0].clone()
-            + (a[0].clone() * c[1].clone()
-                + a[1].clone() * c[0].clone()
-                + a[2].clone() * c[2].clone()
-                + a[3].clone() * c[3].clone()),
-        (a[0].clone() * c[0].clone()
-            + a[1].clone() * c[1].clone()
-            + a[2].clone() * c[3].clone()
-            + a[3].clone() * c[2].clone())
-            + x[1].clone(),
+        t(x[0])
+            + (t(a[0]) * t(c[1]) + t(a[1]) * t(c[0]) + t(a[2]) * t(c[2]) + t(a[3]) * t(c[3])),
+        (t(a[0]) * t(c[0]) + t(a[1]) * t(c[1]) + t(a[2]) * t(c[3]) + t(a[3]) * t(c[2]))
+            + t(x[1]),
     );
     let omega = Prop::Eq(
-        x[2].clone()
-            + (a[0].clone() * c[3].clone()
-                + a[1].clone() * c[2].clone()
-                + a[2].clone() * c[1].clone()
-                + a[3].clone() * c[0].clone()
-                + a[2].clone() * c[2].clone()
-                + a[3].clone() * c[3].clone()),
-        (a[0].clone() * c[2].clone()
-            + a[1].clone() * c[3].clone()
-            + a[2].clone() * c[0].clone()
-            + a[3].clone() * c[1].clone()
-            + a[2].clone() * c[3].clone()
-            + a[3].clone() * c[2].clone())
-            + x[3].clone(),
+        t(x[2])
+            + (t(a[0]) * t(c[3])
+                + t(a[1]) * t(c[2])
+                + t(a[2]) * t(c[1])
+                + t(a[3]) * t(c[0])
+                + t(a[2]) * t(c[2])
+                + t(a[3]) * t(c[3])),
+        (t(a[0]) * t(c[2])
+            + t(a[1]) * t(c[3])
+            + t(a[2]) * t(c[0])
+            + t(a[3]) * t(c[1])
+            + t(a[2]) * t(c[3])
+            + t(a[3]) * t(c[2]))
+            + t(x[3]),
     );
     Prop::And(Box::new(real), Box::new(omega))
 }
@@ -980,13 +990,8 @@ pub fn eis_mul(a: &[Term; 4], c: &[Term; 4], x: &[Term; 4]) -> Prop {
 /// The quotient is four coordinates the relation does not name, which is the same
 /// shape `Dvd` has on the naturals: `exists q. d*q = a`, with the product written
 /// by [`eis_mul`] because it is a relation and not a term.
-pub fn dvd_eis(d: &[Term; 4], a: &[Term; 4]) -> Prop {
-    let q = [
-        Term::var("q1p"),
-        Term::var("q1m"),
-        Term::var("q2p"),
-        Term::var("q2m"),
-    ];
+pub fn dvd_eis(d: [&str; 4], a: [&str; 4]) -> Prop {
+    let q = ["q1p", "q1m", "q2p", "q2m"];
     Prop::Exists(
         "q1p".to_string(),
         Box::new(Prop::Exists(
@@ -995,7 +1000,7 @@ pub fn dvd_eis(d: &[Term; 4], a: &[Term; 4]) -> Prop {
                 "q2p".to_string(),
                 Box::new(Prop::Exists(
                     "q2m".to_string(),
-                    Box::new(eis_mul(d, &q, a)),
+                    Box::new(eis_mul(d, q, a)),
                 )),
             )),
         )),
@@ -1013,15 +1018,8 @@ pub fn dvd_eis(d: &[Term; 4], a: &[Term; 4]) -> Prop {
 ///
 /// The comparison is `exists k. ne + k = nd`, which is `Le`, so the statement
 /// stays in the positive fragment and no negation appears.
-pub fn gcd_eis(d: &[Term; 4], a: &[Term; 4], b: &[Term; 4]) -> Prop {
-    let e = [
-        Term::var("e1p"),
-        Term::var("e1m"),
-        Term::var("e2p"),
-        Term::var("e2m"),
-    ];
-    let nd = Term::var("nd");
-    let ne = Term::var("ne");
+pub fn gcd_eis(d: [&str; 4], a: [&str; 4], b: [&str; 4]) -> Prop {
+    let e = ["e1p", "e1m", "e2p", "e2m"];
     let greatest = Prop::All(
         "e1p".to_string(),
         Box::new(Prop::All(
@@ -1031,18 +1029,18 @@ pub fn gcd_eis(d: &[Term; 4], a: &[Term; 4], b: &[Term; 4]) -> Prop {
                 Box::new(Prop::All(
                     "e2m".to_string(),
                     Box::new(Prop::Imp(
-                        Box::new(dvd_eis(&e, a)),
+                        Box::new(dvd_eis(e, a)),
                         Box::new(Prop::Imp(
-                            Box::new(dvd_eis(&e, b)),
+                            Box::new(dvd_eis(e, b)),
                             Box::new(Prop::Exists(
                                 "ne".to_string(),
                                 Box::new(Prop::Exists(
                                     "nd".to_string(),
                                     Box::new(Prop::And(
-                                        Box::new(norm_z(&e[0], &e[1], &e[2], &e[3], &ne)),
+                                        Box::new(norm_z(e[0], e[1], e[2], e[3], "ne")),
                                         Box::new(Prop::And(
-                                            Box::new(norm_z(&d[0], &d[1], &d[2], &d[3], &nd)),
-                                            Box::new(le(&ne, &nd)),
+                                            Box::new(norm_z(d[0], d[1], d[2], d[3], "nd")),
+                                            Box::new(le(Term::var("ne"), Term::var("nd"))),
                                         )),
                                     )),
                                 )),
@@ -1080,13 +1078,8 @@ pub fn gcd_eis(d: &[Term; 4], a: &[Term; 4], b: &[Term; 4]) -> Prop {
 /// in that form at all - which is what `gcd_exists`'s exclusion premise is for. This
 /// form's third conjunct `c | d` becomes VACUOUS at `d = 0`, because `c | 0` is true for
 /// every `c`, so the implication holds for every `c` without choosing anything.
-pub fn gcd_eis_div(d: &[Term; 4], a: &[Term; 4], b: &[Term; 4]) -> Prop {
-    let c = [
-        Term::var("c1p"),
-        Term::var("c1m"),
-        Term::var("c2p"),
-        Term::var("c2m"),
-    ];
+pub fn gcd_eis_div(d: [&str; 4], a: [&str; 4], b: [&str; 4]) -> Prop {
+    let c = ["c1p", "c1m", "c2p", "c2m"];
     Prop::And(
         Box::new(dvd_eis(d, a)),
         Box::new(Prop::And(
@@ -1101,10 +1094,10 @@ pub fn gcd_eis_div(d: &[Term; 4], a: &[Term; 4], b: &[Term; 4]) -> Prop {
                             "c2m".to_string(),
                             Box::new(Prop::Imp(
                                 Box::new(Prop::And(
-                                    Box::new(dvd_eis(&c, a)),
-                                    Box::new(dvd_eis(&c, b)),
+                                    Box::new(dvd_eis(c, a)),
+                                    Box::new(dvd_eis(c, b)),
                                 )),
-                                Box::new(dvd_eis(&c, d)),
+                                Box::new(dvd_eis(c, d)),
                             )),
                         )),
                     )),
@@ -1124,15 +1117,15 @@ pub fn gcd_eis_div(d: &[Term; 4], a: &[Term; 4], b: &[Term; 4]) -> Prop {
 /// `x1 = a1*c1 - a2*c2` and `x2 = a1*c2 + a2*c1 - a2*c2`, and each is one
 /// equation the caller can substitute. Nothing computes: the result is a
 /// parameter, the same way `EisMul`'s is.
-pub fn eis_mul_z(a1: &Term, a2: &Term, c1: &Term, c2: &Term, x1: &Term, x2: &Term) -> Prop {
+pub fn eis_mul_z(a1: &str, a2: &str, c1: &str, c2: &str, x1: &str, x2: &str) -> Prop {
+    let t = Term::var;
     let real = Prop::Eq(
-        x1.clone(),
-        (a1.clone() * c1.clone()) + Term::Neg(Box::new(a2.clone() * c2.clone())),
+        t(x1),
+        (t(a1) * t(c1)) + Term::Neg(Box::new(t(a2) * t(c2))),
     );
     let omega = Prop::Eq(
-        x2.clone(),
-        ((a1.clone() * c2.clone()) + (a2.clone() * c1.clone()))
-            + Term::Neg(Box::new(a2.clone() * c2.clone())),
+        t(x2),
+        ((t(a1) * t(c2)) + (t(a2) * t(c1))) + Term::Neg(Box::new(t(a2) * t(c2))),
     );
     Prop::And(Box::new(real), Box::new(omega))
 }
@@ -1141,14 +1134,12 @@ pub fn eis_mul_z(a1: &Term, a2: &Term, c1: &Term, c2: &Term, x1: &Term, x2: &Ter
 ///
 /// `exists q1 q2. EisMulZ(d, q, a)`, which is the same shape `Dvd` has on the
 /// naturals and the same shape `DvdEis` has on the parts.
-pub fn dvd_eis_z(d1: &Term, d2: &Term, a1: &Term, a2: &Term) -> Prop {
-    let q1 = Term::var("q1");
-    let q2 = Term::var("q2");
+pub fn dvd_eis_z(d1: &str, d2: &str, a1: &str, a2: &str) -> Prop {
     Prop::Exists(
         "q1".to_string(),
         Box::new(Prop::Exists(
             "q2".to_string(),
-            Box::new(eis_mul_z(d1, d2, &q1, &q2, a1, a2)),
+            Box::new(eis_mul_z(d1, d2, "q1", "q2", a1, a2)),
         )),
     )
 }
@@ -1161,15 +1152,13 @@ pub fn dvd_eis_z(d1: &Term, d2: &Term, a1: &Term, a2: &Term) -> Prop {
 /// the one a gcd step needs, because the step's work is carrying `d | a` and
 /// `d | b` across `b = q*a + r`.
 pub fn gcd_eis_div_z(
-    d1: &Term,
-    d2: &Term,
-    a1: &Term,
-    a2: &Term,
-    b1: &Term,
-    b2: &Term,
+    d1: &str,
+    d2: &str,
+    a1: &str,
+    a2: &str,
+    b1: &str,
+    b2: &str,
 ) -> Prop {
-    let e1 = Term::var("e1");
-    let e2 = Term::var("e2");
     Prop::And(
         Box::new(dvd_eis_z(d1, d2, a1, a2)),
         Box::new(Prop::And(
@@ -1180,10 +1169,10 @@ pub fn gcd_eis_div_z(
                     "e2".to_string(),
                     Box::new(Prop::Imp(
                         Box::new(Prop::And(
-                            Box::new(dvd_eis_z(&e1, &e2, a1, a2)),
-                            Box::new(dvd_eis_z(&e1, &e2, b1, b2)),
+                            Box::new(dvd_eis_z("e1", "e2", a1, a2)),
+                            Box::new(dvd_eis_z("e1", "e2", b1, b2)),
                         )),
-                        Box::new(dvd_eis_z(&e1, &e2, d1, d2)),
+                        Box::new(dvd_eis_z("e1", "e2", d1, d2)),
                     )),
                 )),
             )),
@@ -1204,10 +1193,11 @@ pub fn gcd_eis_div_z(
 ///
 /// This is a definition and not an axiom: the laws are theorems about the coordinate formula,
 /// proved once and cited downstream, so Cramer does not re-expand the determinant each time.
-pub fn wedge_v(a1: &Term, a2: &Term, b1: &Term, b2: &Term, v: &Term) -> Prop {
+pub fn wedge_v(a1: &str, a2: &str, b1: &str, b2: &str, v: &str) -> Prop {
+    let t = Term::var;
     Prop::Eq(
-        v.clone(),
-        (a1.clone() * b2.clone()) + Term::Neg(Box::new(a2.clone() * b1.clone())),
+        t(v),
+        (t(a1) * t(b2)) + Term::Neg(Box::new(t(a2) * t(b1))),
     )
 }
 
@@ -1217,17 +1207,18 @@ pub fn wedge_v(a1: &Term, a2: &Term, b1: &Term, b2: &Term, v: &Term) -> Prop {
 /// written as `2 <= a`, which is the only order this surface has. The product is
 /// the equation `n = a*b` and not a term, so the definition states what `n` is
 /// without naming a factor as a function of `n`.
-pub fn composite(n: &Term) -> Prop {
-    let two = Term::succ(Term::lit(1));
+pub fn composite(n: &str) -> Prop {
+    let t = Term::var;
+    let two = || Term::succ(Term::lit(1));
     Prop::Exists(
         "a".to_string(),
         Box::new(Prop::Exists(
             "b".to_string(),
             Box::new(Prop::And(
-                Box::new(le(&two, &Term::var("a"))),
+                Box::new(le(two(), t("a"))),
                 Box::new(Prop::And(
-                    Box::new(le(&two, &Term::var("b"))),
-                    Box::new(Prop::Eq(n.clone(), Term::var("a") * Term::var("b"))),
+                    Box::new(le(two(), t("b"))),
+                    Box::new(Prop::Eq(t(n), t("a") * t("b"))),
                 )),
             )),
         )),
@@ -1235,16 +1226,18 @@ pub fn composite(n: &Term) -> Prop {
 }
 
 /// `b + k = a or a + k = b`: `k` is the distance between the two coordinates.
-fn apart(a: &Term, b: &Term, k: &Term) -> Prop {
+fn apart(a: &str, b: &str, k: &str) -> Prop {
+    let t = Term::var;
     Prop::Or(
-        Box::new(Prop::Eq(b.clone() + k.clone(), a.clone())),
-        Box::new(Prop::Eq(a.clone() + k.clone(), b.clone())),
+        Box::new(Prop::Eq(t(b) + t(k), t(a))),
+        Box::new(Prop::Eq(t(a) + t(k), t(b))),
     )
 }
 
 /// `n = k*k + a*b`: the value half of the relation.
-fn value(a: &Term, b: &Term, k: &Term, n: &Term) -> Prop {
-    Prop::Eq(n.clone(), (k.clone() * k.clone()) + (a.clone() * b.clone()))
+fn value(a: &str, b: &str, k: &str, n: &str) -> Prop {
+    let t = Term::var;
+    Prop::Eq(t(n), (t(k) * t(k)) + (t(a) * t(b)))
 }
 
 
@@ -1257,10 +1250,11 @@ fn value(a: &Term, b: &Term, k: &Term, n: &Term) -> Prop {
 /// instead of relating them by a difference, so a proof can substitute `p` and `n`
 /// away and be left with the polynomial - which is what the multiplicativity entry
 /// does, and what a difference `p + b*c = a*d + n` would not let it do.
-pub fn det2(a: &Term, b: &Term, c: &Term, d: &Term, p: &Term, n: &Term) -> Prop {
+pub fn det2(a: &str, b: &str, c: &str, d: &str, p: &str, n: &str) -> Prop {
+    let t = Term::var;
     conj(vec![
-        Prop::Eq(p.clone(), a.clone() * d.clone()),
-        Prop::Eq(n.clone(), b.clone() * c.clone()),
+        Prop::Eq(t(p), t(a) * t(d)),
+        Prop::Eq(t(n), t(b) * t(c)),
     ])
 }
 
@@ -1271,15 +1265,12 @@ pub fn det2(a: &Term, b: &Term, c: &Term, d: &Term, p: &Term, n: &Term) -> Prop 
 /// positives are the even permutations `(1,2,3)`, `(2,3,1)`, `(3,1,2)` and the three
 /// negatives are the odd ones `(3,2,1)`, `(2,1,3)`, `(1,3,2)`, written out rather
 /// than indexed because the surface has no lists and `n` is fixed.
-pub fn det3(m: [&Term; 9], p: &Term, n: &Term) -> Prop {
+pub fn det3(m: [&str; 9], p: &str, n: &str) -> Prop {
+    let t = Term::var;
     let [a, b, c, d, e, f, g, h, i] = m;
-    let positive = (a.clone() * e.clone() * i.clone())
-        + (b.clone() * f.clone() * g.clone())
-        + (c.clone() * d.clone() * h.clone());
-    let negative = (c.clone() * e.clone() * g.clone())
-        + (b.clone() * d.clone() * i.clone())
-        + (a.clone() * f.clone() * h.clone());
-    conj(vec![Prop::Eq(p.clone(), positive), Prop::Eq(n.clone(), negative)])
+    let positive = (t(a) * t(e) * t(i)) + (t(b) * t(f) * t(g)) + (t(c) * t(d) * t(h));
+    let negative = (t(c) * t(e) * t(g)) + (t(b) * t(d) * t(i)) + (t(a) * t(f) * t(h));
+    conj(vec![Prop::Eq(t(p), positive), Prop::Eq(t(n), negative)])
 }
 
 /// `IsRho2(r, a, b, c)`: the covering radius squared of the binary form `[a, b, c]`
@@ -1318,11 +1309,11 @@ pub fn det3(m: [&Term; 9], p: &Term, n: &Term) -> Prop {
 /// and `a*x = a*y` conclude `x = y` - and the kernel has additive cancellation and
 /// no multiplicative one, so the law stays a statement about the numbers a proof
 /// already holds and not a theorem about `rho^2` as a name.
-pub fn is_rho2(r: &Term, a: &Term, b: &Term, c: &Term) -> Prop {
+pub fn is_rho2(r: &str, a: &str, b: &str, c: &str) -> Prop {
+    let t = Term::var;
     Prop::Eq(
-        r.clone()
-            * ((Term::Lit(4) * a.clone() * c.clone()) + Term::Neg(Box::new(b.clone() * b.clone()))),
-        a.clone() * c.clone() * (a.clone() + c.clone() + Term::Neg(Box::new(b.clone()))),
+        t(r) * ((Term::Lit(4) * t(a) * t(c)) + Term::Neg(Box::new(t(b) * t(b)))),
+        t(a) * t(c) * (t(a) + t(c) + Term::Neg(Box::new(t(b)))),
     )
 }
 
@@ -1351,13 +1342,14 @@ pub fn is_rho2(r: &Term, a: &Term, b: &Term, c: &Term) -> Prop {
 /// lattice, and neither is a term in this language. The entries that use this
 /// name carry `a = lambda1^2` as a hypothesis they never spend, so a reader sees
 /// what is assumed instead of reading it into the identity.
-pub fn is_kcz(k: &Term, a: &Term, c: &Term, z: &Term) -> Prop {
-    let b = a.clone() + c.clone() + Term::Neg(Box::new(z.clone()));
+pub fn is_kcz(k: &str, a: &str, c: &str, z: &str) -> Prop {
+    let t = Term::var;
+    let b = || t(a) + t(c) + Term::Neg(Box::new(t(z)));
     conj(vec![
-        le(z, &(a.clone() + c.clone())),
+        le(t(z), t(a) + t(c)),
         Prop::Eq(
-            k.clone() * c.clone() * z.clone(),
-            (Term::Lit(4) * a.clone() * c.clone()) + Term::Neg(Box::new(b.clone() * b)),
+            t(k) * t(c) * t(z),
+            (Term::Lit(4) * t(a) * t(c)) + Term::Neg(Box::new(b() * b())),
         ),
     ])
 }
@@ -1369,15 +1361,16 @@ pub fn is_kcz(k: &Term, a: &Term, c: &Term, z: &Term) -> Prop {
 /// by the sum that makes it. The product is a relation and not a term because the
 /// surface has no matrix: a caller that needs the product's entries to be `subst`ed
 /// or `rewrite`d needs them as names, and a sum written inline cannot be either.
-pub fn mul2(left: [&Term; 4], right: [&Term; 4], out: [&Term; 4]) -> Prop {
+pub fn mul2(left: [&str; 4], right: [&str; 4], out: [&str; 4]) -> Prop {
+    let t = Term::var;
     let [a, b, c, d] = left;
     let [e, f, g, h] = right;
     let [r11, r12, r21, r22] = out;
     conj(vec![
-        Prop::Eq(r11.clone(), a.clone() * e.clone() + b.clone() * g.clone()),
-        Prop::Eq(r12.clone(), a.clone() * f.clone() + b.clone() * h.clone()),
-        Prop::Eq(r21.clone(), c.clone() * e.clone() + d.clone() * g.clone()),
-        Prop::Eq(r22.clone(), c.clone() * f.clone() + d.clone() * h.clone()),
+        Prop::Eq(t(r11), t(a) * t(e) + t(b) * t(g)),
+        Prop::Eq(t(r12), t(a) * t(f) + t(b) * t(h)),
+        Prop::Eq(t(r21), t(c) * t(e) + t(d) * t(g)),
+        Prop::Eq(t(r22), t(c) * t(f) + t(d) * t(h)),
     ])
 }
 
@@ -1387,20 +1380,21 @@ pub fn mul2(left: [&Term; 4], right: [&Term; 4], out: [&Term; 4]) -> Prop {
 /// products, named rather than written, for the reason `Mul2` gives. Nine entries
 /// and nine names, which is why the row has twenty-seven parameters and the
 /// statement that cites it is long even though nothing in it is hard.
-pub fn mul3(left: [&Term; 9], right: [&Term; 9], out: [&Term; 9]) -> Prop {
+pub fn mul3(left: [&str; 9], right: [&str; 9], out: [&str; 9]) -> Prop {
+    let t = Term::var;
     let [a, b, c, d, e, f, g, h, i] = left;
     let [j, k, l, m, n, o, p, q, r] = right;
     let [r11, r12, r13, r21, r22, r23, r31, r32, r33] = out;
     conj(vec![
-        Prop::Eq(r11.clone(), a.clone() * j.clone() + b.clone() * m.clone() + c.clone() * p.clone()),
-        Prop::Eq(r12.clone(), a.clone() * k.clone() + b.clone() * n.clone() + c.clone() * q.clone()),
-        Prop::Eq(r13.clone(), a.clone() * l.clone() + b.clone() * o.clone() + c.clone() * r.clone()),
-        Prop::Eq(r21.clone(), d.clone() * j.clone() + e.clone() * m.clone() + f.clone() * p.clone()),
-        Prop::Eq(r22.clone(), d.clone() * k.clone() + e.clone() * n.clone() + f.clone() * q.clone()),
-        Prop::Eq(r23.clone(), d.clone() * l.clone() + e.clone() * o.clone() + f.clone() * r.clone()),
-        Prop::Eq(r31.clone(), g.clone() * j.clone() + h.clone() * m.clone() + i.clone() * p.clone()),
-        Prop::Eq(r32.clone(), g.clone() * k.clone() + h.clone() * n.clone() + i.clone() * q.clone()),
-        Prop::Eq(r33.clone(), g.clone() * l.clone() + h.clone() * o.clone() + i.clone() * r.clone()),
+        Prop::Eq(t(r11), t(a) * t(j) + t(b) * t(m) + t(c) * t(p)),
+        Prop::Eq(t(r12), t(a) * t(k) + t(b) * t(n) + t(c) * t(q)),
+        Prop::Eq(t(r13), t(a) * t(l) + t(b) * t(o) + t(c) * t(r)),
+        Prop::Eq(t(r21), t(d) * t(j) + t(e) * t(m) + t(f) * t(p)),
+        Prop::Eq(t(r22), t(d) * t(k) + t(e) * t(n) + t(f) * t(q)),
+        Prop::Eq(t(r23), t(d) * t(l) + t(e) * t(o) + t(f) * t(r)),
+        Prop::Eq(t(r31), t(g) * t(j) + t(h) * t(m) + t(i) * t(p)),
+        Prop::Eq(t(r32), t(g) * t(k) + t(h) * t(n) + t(i) * t(q)),
+        Prop::Eq(t(r33), t(g) * t(l) + t(h) * t(o) + t(i) * t(r)),
     ])
 }
 
@@ -1411,14 +1405,15 @@ pub fn mul3(left: [&Term; 9], right: [&Term; 9], out: [&Term; 9]) -> Prop {
 /// with its parts exchanged: `-b` is `(0, b)`. The cofactors are written out - the
 /// entry `(i, j)` is the cofactor at `(j, i)`, which is the transpose that makes
 /// `A*adj(A) = det(A)*I` hold rather than `A*C = det*I` at the cofactor matrix.
-pub fn adj2(left: [&Term; 4], out: [&Term; 4]) -> Prop {
+pub fn adj2(left: [&str; 4], out: [&str; 4]) -> Prop {
+    let t = Term::var;
     let [a, b, c, d] = left;
     let [p11, n12, n21, p22] = out;
     conj(vec![
-        Prop::Eq(p11.clone(), d.clone()),
-        Prop::Eq(n12.clone(), b.clone()),
-        Prop::Eq(n21.clone(), c.clone()),
-        Prop::Eq(p22.clone(), a.clone()),
+        Prop::Eq(t(p11), t(d)),
+        Prop::Eq(t(n12), t(b)),
+        Prop::Eq(t(n21), t(c)),
+        Prop::Eq(t(p22), t(a)),
     ])
 }
 
@@ -1429,28 +1424,29 @@ pub fn adj2(left: [&Term; 4], out: [&Term; 4]) -> Prop {
 /// removed, and the sign `(i+j)` even puts the minor's product first and the odd
 /// puts it second. Nothing is subtracted: a negative cofactor is the pair with the
 /// two products exchanged.
-pub fn adj3(m: [&Term; 9], parts: [&Term; 18]) -> Prop {
+pub fn adj3(m: [&str; 9], parts: [&str; 18]) -> Prop {
+    let t = Term::var;
     let [a, b, c, d, e, f, g, h, i] = m;
     let [p11, n11, p12, n12, p13, n13, p21, n21, p22, n22, p23, n23, p31, n31, p32, n32, p33, n33] = parts;
     conj(vec![
-        Prop::Eq(p11.clone(), e.clone() * i.clone()),
-        Prop::Eq(n11.clone(), f.clone() * h.clone()),
-        Prop::Eq(p12.clone(), c.clone() * h.clone()),
-        Prop::Eq(n12.clone(), b.clone() * i.clone()),
-        Prop::Eq(p13.clone(), b.clone() * f.clone()),
-        Prop::Eq(n13.clone(), c.clone() * e.clone()),
-        Prop::Eq(p21.clone(), f.clone() * g.clone()),
-        Prop::Eq(n21.clone(), d.clone() * i.clone()),
-        Prop::Eq(p22.clone(), a.clone() * i.clone()),
-        Prop::Eq(n22.clone(), c.clone() * g.clone()),
-        Prop::Eq(p23.clone(), c.clone() * d.clone()),
-        Prop::Eq(n23.clone(), a.clone() * f.clone()),
-        Prop::Eq(p31.clone(), d.clone() * h.clone()),
-        Prop::Eq(n31.clone(), e.clone() * g.clone()),
-        Prop::Eq(p32.clone(), b.clone() * g.clone()),
-        Prop::Eq(n32.clone(), a.clone() * h.clone()),
-        Prop::Eq(p33.clone(), a.clone() * e.clone()),
-        Prop::Eq(n33.clone(), b.clone() * d.clone()),
+        Prop::Eq(t(p11), t(e) * t(i)),
+        Prop::Eq(t(n11), t(f) * t(h)),
+        Prop::Eq(t(p12), t(c) * t(h)),
+        Prop::Eq(t(n12), t(b) * t(i)),
+        Prop::Eq(t(p13), t(b) * t(f)),
+        Prop::Eq(t(n13), t(c) * t(e)),
+        Prop::Eq(t(p21), t(f) * t(g)),
+        Prop::Eq(t(n21), t(d) * t(i)),
+        Prop::Eq(t(p22), t(a) * t(i)),
+        Prop::Eq(t(n22), t(c) * t(g)),
+        Prop::Eq(t(p23), t(c) * t(d)),
+        Prop::Eq(t(n23), t(a) * t(f)),
+        Prop::Eq(t(p31), t(d) * t(h)),
+        Prop::Eq(t(n31), t(e) * t(g)),
+        Prop::Eq(t(p32), t(b) * t(g)),
+        Prop::Eq(t(n32), t(a) * t(h)),
+        Prop::Eq(t(p33), t(a) * t(e)),
+        Prop::Eq(t(n33), t(b) * t(d)),
     ])
 }
 
@@ -1461,8 +1457,9 @@ pub fn adj3(m: [&Term; 9], parts: [&Term; 18]) -> Prop {
 /// here, and stating it as the equation is what the table can carry. The term
 /// form, `sq a := a * a`, would need a term-level expansion in the checker and
 /// there is none.
-pub fn sq(a: &Term, b: &Term) -> Prop {
-    Prop::Eq(b.clone(), Term::mul(a.clone(), a.clone()))
+pub fn sq(a: &str, b: &str) -> Prop {
+    let t = Term::var;
+    Prop::Eq(t(b), Term::mul(t(a), t(a)))
 }
 
 /// `Sub a b c` is the equation `a = b + c`: `c` is what is left of `a` after `b`.
@@ -1474,8 +1471,9 @@ pub fn sq(a: &Term, b: &Term) -> Prop {
 /// wrong reason. `a = b + c` says the same thing about the numbers and says
 /// nothing about their order: when `b` is larger there is no such `c`, so the
 /// statement is false rather than silently zero.
-pub fn sub(a: &Term, b: &Term, c: &Term) -> Prop {
-    Prop::Eq(a.clone(), Term::add(b.clone(), c.clone()))
+pub fn sub(a: &str, b: &str, c: &str) -> Prop {
+    let t = Term::var;
+    Prop::Eq(t(a), Term::add(t(b), t(c)))
 }
 
 /// `Neg a b` is the equation `a + b = 0`: `b` is the negative of `a`.
@@ -1483,8 +1481,9 @@ pub fn sub(a: &Term, b: &Term, c: &Term) -> Prop {
 /// An equation between naturals, for the reason `Sub` is one: a `Term::Neg` is a
 /// sign and not a number - `Lit` never carries one - so a statement that has to
 /// write a negative value down writes the pair that sums to zero.
-pub fn neg(a: &Term, b: &Term) -> Prop {
-    Prop::Eq(Term::add(a.clone(), b.clone()), Term::zero())
+pub fn neg(a: &str, b: &str) -> Prop {
+    let t = Term::var;
+    Prop::Eq(Term::add(t(a), t(b)), Term::zero())
 }
 
 /// The conjunction of a list, right-nested.
@@ -1520,7 +1519,7 @@ pub fn table() -> Defs {
     // name that is not a name, a parameter repeated, a body that reaches outside its
     // parameters and a definition that mentions itself, and the macro is the door
     // every other definition will come through.
-    def!(table, "Le", ["a", "b"] := le(&v("a"), &v("b")));
+    def!(table, "Le", ["a", "b"] := le(v("a"), v("b")));
     // `NormZ` is the norm of a signed point, written as the equation the surface can
     // state: `n + negative = positive`, the two halves spelled out because a
     // subtraction is not a term the kernel reads. The body stays the `norm_z`
@@ -1528,7 +1527,7 @@ pub fn table() -> Defs {
     def!(
         table,
         "NormZ",
-        ["a1", "b1", "a2", "b2", "n"] := norm_z(&v("a1"), &v("b1"), &v("a2"), &v("b2"), &v("n"))
+        ["a1", "b1", "a2", "b2", "n"] := norm_z("a1", "b1", "a2", "b2", "n")
     );
     // `Below(m, n)` is `m < n` in the spelling the strong step uses: `exists k. S m + k
     // = n`. Unlike `Le` and `NormZ` this body has no other caller, so the function that
@@ -1618,42 +1617,42 @@ pub fn table() -> Defs {
             vec!["a", "k", "q", "r", "w"],
             divmod(&v("a"), &v("k"), &v("q"), &v("r"), &v("w")),
         ),
-        ("Lt", vec!["a", "b", "k"], lt(&v("a"), &v("b"), &v("k"))),
-        ("Sq", vec!["a", "b"], sq(&v("a"), &v("b"))),
+        ("Lt", vec!["a", "b", "k"], lt("a", "b", "k")),
+        ("Sq", vec!["a", "b"], sq("a", "b")),
         (
             "Sub",
             vec!["a", "b", "c"],
-            sub(&v("a"), &v("b"), &v("c")),
+            sub("a", "b", "c"),
         ),
-        ("Neg", vec!["a", "b"], neg(&v("a"), &v("b"))),
+        ("Neg", vec!["a", "b"], neg("a", "b")),
         (
             "ProdOf",
             vec!["a", "n", "s"],
-            prod_of(&v("a"), &v("n"), &v("s")),
+            prod_of("a", "n", "s"),
         ),
-        ("Fact", vec!["n", "s"], fact(&v("n"), &v("s"))),
-        ("Dvd", vec!["d", "n"], dvd(&v("d"), &v("n"))),
+        ("Fact", vec!["n", "s"], fact("n", "s")),
+        ("Dvd", vec!["d", "n"], dvd("d", "n")),
         (
             "In",
             vec!["a", "b", "k"],
-            in_interval(&v("a"), &v("b"), &v("k")),
+            in_interval("a", "b", "k"),
         ),
         (
             "SumOf",
             vec!["a", "n", "s"],
-            sum_of(&v("a"), &v("n"), &v("s")),
+            sum_of("a", "n", "s"),
         ),
         (
             "Gcd",
             vec!["d", "a", "b"],
-            gcd(&v("d"), &v("a"), &v("b")),
+            gcd("d", "a", "b"),
         ),
-        ("PrimeNat", vec!["p"], prime_nat(&v("p"))),
-        ("Composite", vec!["n"], composite(&v("n"))),
+        ("PrimeNat", vec!["p"], prime_nat("p")),
+        ("Composite", vec!["n"], composite("n")),
         (
             "Max2",
             vec!["a", "b", "m"],
-            max2(&v("a"), &v("b"), &v("m")),
+            max2("a", "b", "m"),
         ),
         (
             "ZeroOrSucc",
@@ -1663,7 +1662,7 @@ pub fn table() -> Defs {
         (
             "NormNat",
             vec!["a", "b", "k", "n"],
-            norm_nat(&v("a"), &v("b"), &v("k"), &v("n")),
+            norm_nat("a", "b", "k", "n"),
         ),
         (
             "EisMul",
@@ -1672,17 +1671,17 @@ pub fn table() -> Defs {
                 "x2m",
             ],
             eis_mul(
-                &[v("a1p"), v("a1m"), v("a2p"), v("a2m")],
-                &[v("c1p"), v("c1m"), v("c2p"), v("c2m")],
-                &[v("x1p"), v("x1m"), v("x2p"), v("x2m")],
+                ["a1p", "a1m", "a2p", "a2m"],
+                ["c1p", "c1m", "c2p", "c2m"],
+                ["x1p", "x1m", "x2p", "x2m"],
             ),
         ),
         (
             "DvdEis",
             vec!["d1p", "d1m", "d2p", "d2m", "a1p", "a1m", "a2p", "a2m"],
             dvd_eis(
-                &[v("d1p"), v("d1m"), v("d2p"), v("d2m")],
-                &[v("a1p"), v("a1m"), v("a2p"), v("a2m")],
+                ["d1p", "d1m", "d2p", "d2m"],
+                ["a1p", "a1m", "a2p", "a2m"],
             ),
         ),
         (
@@ -1692,9 +1691,9 @@ pub fn table() -> Defs {
                 "b2m",
             ],
             gcd_eis(
-                &[v("d1p"), v("d1m"), v("d2p"), v("d2m")],
-                &[v("a1p"), v("a1m"), v("a2p"), v("a2m")],
-                &[v("b1p"), v("b1m"), v("b2p"), v("b2m")],
+                ["d1p", "d1m", "d2p", "d2m"],
+                ["a1p", "a1m", "a2p", "a2m"],
+                ["b1p", "b1m", "b2p", "b2m"],
             ),
         ),
         (
@@ -1704,79 +1703,79 @@ pub fn table() -> Defs {
                 "b2m",
             ],
             gcd_eis_div(
-                &[v("d1p"), v("d1m"), v("d2p"), v("d2m")],
-                &[v("a1p"), v("a1m"), v("a2p"), v("a2m")],
-                &[v("b1p"), v("b1m"), v("b2p"), v("b2m")],
+                ["d1p", "d1m", "d2p", "d2m"],
+                ["a1p", "a1m", "a2p", "a2m"],
+                ["b1p", "b1m", "b2p", "b2m"],
             ),
         ),
         (
             "EisMulZ",
             vec!["a1", "a2", "c1", "c2", "x1", "x2"],
             eis_mul_z(
-                &v("a1"), &v("a2"), &v("c1"), &v("c2"), &v("x1"), &v("x2"),
+                "a1", "a2", "c1", "c2", "x1", "x2",
             ),
         ),
         (
             "DvdEisZ",
             vec!["d1", "d2", "a1", "a2"],
-            dvd_eis_z(&v("d1"), &v("d2"), &v("a1"), &v("a2")),
+            dvd_eis_z("d1", "d2", "a1", "a2"),
         ),
         (
             "GcdEisDivZ",
             vec!["d1", "d2", "a1", "a2", "b1", "b2"],
             gcd_eis_div_z(
-                &v("d1"), &v("d2"), &v("a1"), &v("a2"), &v("b1"), &v("b2"),
+                "d1", "d2", "a1", "a2", "b1", "b2",
             ),
         ),
         (
             "WedgeV",
             vec!["a1", "a2", "b1", "b2", "v"],
-            wedge_v(&v("a1"), &v("a2"), &v("b1"), &v("b2"), &v("v")),
+            wedge_v("a1", "a2", "b1", "b2", "v"),
         ),
-        ("Apart", vec!["a", "b", "k"], apart(&v("a"), &v("b"), &v("k"))),
+        ("Apart", vec!["a", "b", "k"], apart("a", "b", "k")),
         (
             "Value",
             vec!["a", "b", "k", "n"],
-            value(&v("a"), &v("b"), &v("k"), &v("n")),
+            value("a", "b", "k", "n"),
         ),
         (
             "DoubledArea",
             vec!["b", "h", "A2"],
-            doubled_area(&v("b"), &v("h"), &v("A2")),
+            doubled_area("b", "h", "A2"),
         ),
         (
             "R1",
             vec!["A", "N", "cx", "r1"],
-            r1(&v("A"), &v("N"), &v("cx"), &v("r1")),
+            r1("A", "N", "cx", "r1"),
         ),
         (
             "R2",
             vec!["B", "N", "cy", "r2"],
-            r2(&v("B"), &v("N"), &v("cy"), &v("r2")),
+            r2("B", "N", "cy", "r2"),
         ),
         (
             "Det2",
             vec!["a", "b", "c", "d", "p", "n"],
-            det2(&v("a"), &v("b"), &v("c"), &v("d"), &v("p"), &v("n")),
+            det2("a", "b", "c", "d", "p", "n"),
         ),
         (
             "Det3",
             vec!["a", "b", "c", "d", "e", "f", "g", "h", "i", "p", "n"],
             det3(
-                [&v("a"), &v("b"), &v("c"), &v("d"), &v("e"), &v("f"), &v("g"), &v("h"), &v("i")],
-                &v("p"),
-                &v("n"),
+                ["a", "b", "c", "d", "e", "f", "g", "h", "i"],
+                "p",
+                "n",
             ),
         ),
         (
             "IsRho2",
             vec!["r", "a", "b", "c"],
-            is_rho2(&v("r"), &v("a"), &v("b"), &v("c")),
+            is_rho2("r", "a", "b", "c"),
         ),
         (
             "IsKcz",
             vec!["k", "a", "c", "z"],
-            is_kcz(&v("k"), &v("a"), &v("c"), &v("z")),
+            is_kcz("k", "a", "c", "z"),
         ),
         (
             "Mul2",
@@ -1784,9 +1783,9 @@ pub fn table() -> Defs {
                 "a", "b", "c", "d", "e", "f", "g", "h", "r11", "r12", "r21", "r22",
             ],
             mul2(
-                [&v("a"), &v("b"), &v("c"), &v("d")],
-                [&v("e"), &v("f"), &v("g"), &v("h")],
-                [&v("r11"), &v("r12"), &v("r21"), &v("r22")],
+                ["a", "b", "c", "d"],
+                ["e", "f", "g", "h"],
+                ["r11", "r12", "r21", "r22"],
             ),
         ),
         (
@@ -1797,17 +1796,17 @@ pub fn table() -> Defs {
                 "r11", "r12", "r13", "r21", "r22", "r23", "r31", "r32", "r33",
             ],
             mul3(
-                [&v("a"), &v("b"), &v("c"), &v("d"), &v("e"), &v("f"), &v("g"), &v("h"), &v("i")],
-                [&v("j"), &v("k"), &v("l"), &v("m"), &v("n"), &v("o"), &v("p"), &v("q"), &v("r")],
-                [&v("r11"), &v("r12"), &v("r13"), &v("r21"), &v("r22"), &v("r23"), &v("r31"), &v("r32"), &v("r33")],
+                ["a", "b", "c", "d", "e", "f", "g", "h", "i"],
+                ["j", "k", "l", "m", "n", "o", "p", "q", "r"],
+                ["r11", "r12", "r13", "r21", "r22", "r23", "r31", "r32", "r33"],
             ),
         ),
         (
             "Adj2",
             vec!["a", "b", "c", "d", "p11", "n12", "n21", "p22"],
             adj2(
-                [&v("a"), &v("b"), &v("c"), &v("d")],
-                [&v("p11"), &v("n12"), &v("n21"), &v("p22")],
+                ["a", "b", "c", "d"],
+                ["p11", "n12", "n21", "p22"],
             ),
         ),
         (
@@ -1819,8 +1818,8 @@ pub fn table() -> Defs {
                 "p31", "n31", "p32", "n32", "p33", "n33",
             ],
             adj3(
-                [&v("a"), &v("b"), &v("c"), &v("d"), &v("e"), &v("f"), &v("g"), &v("h"), &v("i")],
-                [&v("p11"), &v("n11"), &v("p12"), &v("n12"), &v("p13"), &v("n13"), &v("p21"), &v("n21"), &v("p22"), &v("n22"), &v("p23"), &v("n23"), &v("p31"), &v("n31"), &v("p32"), &v("n32"), &v("p33"), &v("n33")],
+                ["a", "b", "c", "d", "e", "f", "g", "h", "i"],
+                ["p11", "n11", "p12", "n12", "p13", "n13", "p21", "n21", "p22", "n22", "p23", "n23", "p31", "n31", "p32", "n32", "p33", "n33"],
             ),
         ),
     ];
@@ -1837,10 +1836,10 @@ pub fn table() -> Defs {
 }
 
 /// `a <= b`, as `exists k. a + k = b`.
-pub fn le(a: &Term, b: &Term) -> Prop {
+pub fn le(a: Term, b: Term) -> Prop {
     Prop::Exists(
         "k".to_string(),
-        Box::new(Prop::Eq(a.clone() + Term::var("k"), b.clone())),
+        Box::new(Prop::Eq(a + Term::var("k"), b)),
     )
 }
 
@@ -1863,16 +1862,14 @@ pub fn le(a: &Term, b: &Term) -> Prop {
 /// that list is folded with - `Max2` nested, one level per element, so no list
 /// type and no recursion is needed. `m` is the outer one at each level: the
 /// nesting is `Max2(a, Max2(b, ...), m)` and the laws below compose with it.
-pub fn max2(a: &Term, b: &Term, m: &Term) -> Prop {
+pub fn max2(a: &str, b: &str, m: &str) -> Prop {
+    let t = Term::var;
     Prop::And(
         Box::new(Prop::Or(
-            Box::new(Prop::Eq(m.clone(), a.clone())),
-            Box::new(Prop::Eq(m.clone(), b.clone())),
+            Box::new(Prop::Eq(t(m), t(a))),
+            Box::new(Prop::Eq(t(m), t(b))),
         )),
-        Box::new(Prop::And(
-            Box::new(le(a, m)),
-            Box::new(le(b, m)),
-        )),
+        Box::new(Prop::And(Box::new(le(t(a), t(m))), Box::new(le(t(b), t(m))))),
     )
 }
 
@@ -1881,8 +1878,9 @@ pub fn max2(a: &Term, b: &Term, m: &Term) -> Prop {
 /// The row names the doubled quantity and not the area: at `b = h = 1` no natural
 /// `A` satisfies `2*A = b*h`, so a row that named `A` would name a value that does
 /// not always exist.
-pub fn doubled_area(b: &Term, h: &Term, a2: &Term) -> Prop {
-    Prop::Eq(a2.clone(), b.clone() * h.clone())
+pub fn doubled_area(b: &str, h: &str, a2: &str) -> Prop {
+    let t = Term::var;
+    Prop::Eq(t(a2), t(b) * t(h))
 }
 
 /// `R1(A, N, cx, r1)`: `r1 + N*cx = A`, the real coordinate of the remainder after
@@ -1891,13 +1889,15 @@ pub fn doubled_area(b: &Term, h: &Term, a2: &Term) -> Prop {
 /// A definition and not a statement: with `r1` free the equation names it, so it
 /// cannot be false. The imaginary coordinate is the same equation and carries no
 /// slack of its own - the slack in this family is `DivMod`'s `w`.
-pub fn r1(a: &Term, n: &Term, cx: &Term, r1: &Term) -> Prop {
-    Prop::Eq(r1.clone() + (n.clone() * cx.clone()), a.clone())
+pub fn r1(a: &str, n: &str, cx: &str, r1: &str) -> Prop {
+    let t = Term::var;
+    Prop::Eq(t(r1) + (t(n) * t(cx)), t(a))
 }
 
 /// `R2(B, N, cy, r2)`: `r2 + N*cy = B`, the imaginary coordinate of the remainder.
-pub fn r2(b: &Term, n: &Term, cy: &Term, r2: &Term) -> Prop {
-    Prop::Eq(r2.clone() + (n.clone() * cy.clone()), b.clone())
+pub fn r2(b: &str, n: &str, cy: &str, r2: &str) -> Prop {
+    let t = Term::var;
+    Prop::Eq(t(r2) + (t(n) * t(cy)), t(b))
 }
 
 #[cfg(test)]
@@ -1985,13 +1985,12 @@ mod tests {
                 body: Prop::Eq(Term::var("a"), Term::var("b")),
             })
             .expect("the row is well formed");
-        let (a, b) = (Term::var("a"), Term::var("b"));
         let expanded = table
-            .expand_prop_name("R", &[b.clone(), a.clone()])
+            .expand_prop_name("R", &[Term::var("b"), Term::var("a")])
             .expect("the call expands");
         assert_eq!(
             expanded,
-            Prop::Eq(b.clone(), a.clone()),
+            Prop::Eq(Term::var("b"), Term::var("a")),
             "`R(b, a)` is `b = a`, not `b = b`"
         );
     }
@@ -2008,11 +2007,10 @@ mod tests {
                 body: Prop::Eq(Term::var("a"), Term::var("b")),
             })
             .expect("the row is well formed");
-        let (a, b) = (Term::var("a"), Term::var("b"));
         let expanded = table
-            .expand_prop_name("R", &[a.clone(), b.clone()])
+            .expand_prop_name("R", &[Term::var("a"), Term::var("b")])
             .expect("the call expands");
-        assert_eq!(expanded, Prop::Eq(a, b));
+        assert_eq!(expanded, Prop::Eq(Term::var("a"), Term::var("b")));
     }
 
     /// `def!` with `=` writes a term definition, and the name expands to its body.
@@ -2024,11 +2022,10 @@ mod tests {
     fn the_macro_writes_a_term_definition() {
         let mut table = Defs::default();
         def!(table, "twice", ["a"] = Term::add(Term::var("a"), Term::var("a")));
-        let a = Term::var("a");
-        let call = Term::App(Box::new(Term::Name("twice".to_string())), vec![a.clone()]);
+        let call = Term::call("twice", vec![Term::var("a")]);
         assert_eq!(
             table.expand(&call).expect("the call expands"),
-            Term::add(a.clone(), a.clone()),
+            Term::add(Term::var("a"), Term::var("a")),
             "`twice(a)` is `a + a`"
         );
         assert_eq!(table.names(), vec!["twice"]);
@@ -2041,12 +2038,11 @@ mod tests {
     fn the_macro_writes_a_proposition_definition() {
         let mut table = Defs::default();
         def!(table, "R", ["a", "b"] := Prop::Eq(Term::var("a"), Term::var("b")));
-        let (a, b) = (Term::var("a"), Term::var("b"));
         assert_eq!(
             table
-                .expand_prop_name("R", &[b.clone(), a.clone()])
+                .expand_prop_name("R", &[Term::var("b"), Term::var("a")])
                 .expect("the call expands"),
-            Prop::Eq(b.clone(), a.clone()),
+            Prop::Eq(Term::var("b"), Term::var("a")),
             "`R(b, a)` is `b = a`"
         );
         assert!(table.get("R").is_none(), "a proposition is not a term definition");
@@ -2137,14 +2133,13 @@ mod tests {
         let table = table();
         let definition = table.proposition("Le").expect("`Le` is a definition");
         assert_eq!(definition.params, vec!["a".to_string(), "b".to_string()]);
-        let (a, b) = (Term::var("a"), Term::var("b"));
         assert_eq!(
             table
-                .expand_prop_name("Le", &[a.clone(), b.clone()])
+                .expand_prop_name("Le", &[Term::var("a"), Term::var("b")])
                 .expect("the call expands"),
             Prop::Exists(
                 "k".to_string(),
-                Box::new(Prop::Eq(a + Term::var("k"), b.clone()))
+                Box::new(Prop::Eq(Term::var("a") + Term::var("k"), Term::var("b")))
             ),
             "`Le(a, b)` is `exists k. a + k = b`"
         );
