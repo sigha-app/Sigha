@@ -366,14 +366,15 @@ impl Goal {
 
 /// What a tactic did to a goal.
 ///
-/// `Closed` carries its theorem by value, which is the large variant here and
-/// the reason the lint fires: a tactic step is one outcome for one goal and is
-/// used at once, so boxing it would make every caller unwrap a box to reach the
-/// theorem it just asked for.
-#[allow(clippy::large_enum_variant)]
+/// `Closed` carries its theorem boxed. A theorem is the large value in this tree and
+/// the other variant is a list and a builder, so an outcome by value would be a
+/// theorem-sized slot for every step that split; the box costs one allocation per
+/// closed goal, and a caller reads through it to reach the theorem it just asked
+/// for. That is the trade the lint asks for, and it is the right one here: an
+/// `Outcome` is passed by value at every step of a search.
 pub enum Outcome {
     /// The goal is closed: this theorem proves it.
-    Closed(Thm),
+    Closed(Box<Thm>),
     /// The goal is replaced by these subgoals, and `build` puts their proofs
     /// back together into one for this goal.
     Split { goals: Vec<Goal>, build: Builder },
@@ -424,7 +425,7 @@ impl Tactic for Refl {
         if a != b {
             return Ok(None);
         }
-        Ok(Some(Outcome::Closed(crate::recorder::refl(a)?)))
+        Ok(Some(Outcome::Closed(Box::new(crate::recorder::refl(a)?))))
     }
 }
 
@@ -479,7 +480,7 @@ impl Tactic for Exact {
         for hyp in goal.hyps() {
             if let Hyp::Assumed { prop, by } = hyp {
                 if prop.as_ref() == goal.target() {
-                    return Ok(Some(Outcome::Closed(by.clone())));
+                    return Ok(Some(Outcome::Closed(Box::new(by.clone()))));
                 }
             }
         }
@@ -522,21 +523,18 @@ impl Tactic for ExistsWitness {
             for hyp in goal.hyps() {
                 if let Hyp::Assumed { prop, by } = hyp {
                     if prop.as_ref() == &at_witness {
-                        return Ok(Some(Outcome::Closed(crate::recorder::exists_intro(
-                            body, name, &witness, by,
-                        )?)));
+                        return Ok(Some(Outcome::Closed(Box::new(
+                            crate::recorder::exists_intro(body, name, &witness, by)?,
+                        ))));
                     }
                 }
             }
             if let Prop::Eq(a, b) = &at_witness {
                 if a == b {
                     let proof = crate::recorder::refl(a)?;
-                    return Ok(Some(Outcome::Closed(crate::recorder::exists_intro(
-                        body,
-                        name,
-                        &witness,
-                        &proof,
-                    )?)));
+                    return Ok(Some(Outcome::Closed(Box::new(
+                        crate::recorder::exists_intro(body, name, &witness, &proof)?,
+                    ))));
                 }
             }
         }
@@ -711,7 +709,7 @@ impl Tactic for ExistsNumeral {
             let sub = Goal::new(at_witness);
             if let Some(Outcome::Closed(by)) = NormClose.apply(&sub)? {
                 let proof = crate::recorder::exists_intro(body, name, &witness, &by)?;
-                return Ok(Some(Outcome::Closed(proof)));
+                return Ok(Some(Outcome::Closed(Box::new(proof))));
             }
         }
         Ok(None)
@@ -1238,7 +1236,7 @@ impl Tactic for NormClose {
                 Opened::Premise(p) => crate::recorder::imp_intro(p, &thm)?,
             };
         }
-        Ok(Some(Outcome::Closed(thm)))
+        Ok(Some(Outcome::Closed(Box::new(thm))))
     }
 }
 
@@ -1331,7 +1329,9 @@ mod tests {
 
         fn apply(&self, goal: &Goal) -> Result<Option<Outcome>, Error> {
             match goal.target() {
-                Prop::Eq(l, r) if l == r => Ok(Some(Outcome::Closed(recorder::refl(l)?))),
+                Prop::Eq(l, r) if l == r => {
+                    Ok(Some(Outcome::Closed(Box::new(recorder::refl(l)?))))
+                }
                 _ => Ok(None),
             }
         }
