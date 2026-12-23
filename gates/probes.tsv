@@ -775,3 +775,10 @@ dbl_seven_every_state_periodic	script	dbl_seven_every_state_periodic	13	closed		
 dbl_nine_every_state_periodic	script	dbl_nine_every_state_periodic	17	closed		every state of Z/9 returns to itself after six doublings
 butterfly_nine	script	butterfly_nine	5	closed		two states one apart on Z/9, after k doublings: the gap is 2^k until the wrap
 butterfly_seven	script	butterfly_seven	5	closed		two states one apart on Z/7, after k doublings: the gap is 2^k until the wrap
+iterate_add	script	iterate_add	24	closed		iterating a+b times is iterating b after a
+p_index_comm	script	p_index_comm	23	closed		the index of a function applied to a sum does not see the order of the sum
+sumR_shift0	script	sumR_shift0	3	closed		a sum shifted by zero is the sum
+le_add_mono	script	le_add_mono	29	closed		adding the same number to both sides keeps the order
+sumR_sq_nonneg	script	sumR_sq_nonneg	4	closed		a sum of squares is not below zero
+prodf_zero_last	script	prodf_zero_last	13	closed		a product whose last factor is zero is zero
+periodic_point_of_repeat	script	periodic_point_of_repeat	65	closed		a trajectory that meets itself is periodic at the meeting point

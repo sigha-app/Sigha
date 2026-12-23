@@ -445,6 +445,7 @@ int_three_minus_five
 intro
 intros
 iterate
+iterate_add
 kronecker_mixed_product_11
 kronecker_mixed_product_12
 kronecker_mixed_product_21
@@ -452,6 +453,7 @@ kronecker_mixed_product_22
 kronecker_mixed_product_mixed_11
 kronecker_mixed_product_three_by_three_11
 lagrange_doubled_area
+le_add_mono
 le_congr_left
 le_congr_right
 le_mean_between
@@ -488,6 +490,7 @@ min_is_one
 min_le_left
 min_le_right
 mixed_form_two_squares
+mul
 mul_congr
 mul_mono
 mul_monotone
@@ -523,8 +526,10 @@ p1_relation_scaling
 p1_relation_symmetry
 p1_relation_transitivity
 p1_signed_relation_symmetry
+p_index_comm
 parallelogram_bound
 parallelogram_law
+periodic_point_of_repeat
 plucker_2x4
 pow_add
 pow_congr
@@ -549,6 +554,7 @@ prodf_permuted_four
 prodf_permuted_six
 prodf_permuted_three
 prodf_pointwise
+prodf_zero_last
 proper_divisor_implies_composite
 proportionality_symmetry
 pythagoras
@@ -671,6 +677,9 @@ succ_one
 succ_plus_one
 succ_product
 sum
+sumR
+sumR_shift0
+sumR_sq_nonneg
 sum_add
 sum_bias_add_at_128
 sum_cmul
