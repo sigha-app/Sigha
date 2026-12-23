@@ -20,7 +20,7 @@ gates/mutants.txt	hand	hand: the mutants that survived and the ones declared equ
 gates/probes/self-check-closes.tsv	hand	hand: the self-check baseline, read by `cargo xtask probes --check`; the run writes its scripts under a temporary directory and never here
 gates/probes/self-check-open.tsv	hand	hand: the self-check baseline, read by `cargo xtask probes --check`; the run writes its scripts under a temporary directory and never here
 gates/probes-ratchet.tsv	hand	hand: the ratchet, one pinned number per entry, read by `cargo xtask probes --check`; the numbers come from `step --write-probes` into `gates/probes.tsv` and this file is what stops them rising
-gates/probes.tsv	cargo xtask probes --write	derived: the module named after the file names it and has a write mode
+gates/probes.tsv	hand	hand: a row is added by hand when an entry arrives, because a writer would have to invent the entry's statement and the file that measures it; `cargo run -p burhan --bin step -- --write-probes` rewrites the steps and the outcome of the rows a declaration covers, and `cargo xtask probes --check` runs every row and compares
 gates/scripts.txt	hand	hand: the exceptions with the reason each one may stay, read by `cargo xtask tables --check`; the reason is the review
 gates/tautologies.tsv	hand	hand: the tautologies kept on purpose, one reason each, read by `cargo xtask tautology --check`; `decisions --write` names this file and writes a different one, which is why the derivation cannot pick it
 gates/test-count.tsv	cargo xtask test-count --write	derived: the module named after the file names it and has a write mode
