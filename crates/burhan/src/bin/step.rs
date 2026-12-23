@@ -301,8 +301,9 @@ fn main() {
                         // touched.
                         let mut fields: Vec<String> = row.split('\t').map(|f| f.to_string()).collect();
                         let old: Vec<&str> = line.split('\t').collect();
-                        for at in fields.len()..old.len() {
-                            fields.push(old[at].to_string());
+                        let keep = fields.len();
+                        for v in &old[keep..] {
+                            fields.push(v.to_string());
                         }
                         for at in 6..fields.len().min(old.len()) {
                             if fields[at].is_empty() {

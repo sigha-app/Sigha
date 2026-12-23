@@ -348,8 +348,8 @@ fn sweep() {
         // count: a state for every prefix, so nothing falls to the unigram. The sweep measures
         // both, because the answer decides whether the table is a count or a cover.
         let mut prefixes: HashMap<&[usize], Vec<usize>> = HashMap::new();
-        for i in 0..n {
-            prefixes.entry(&table.grams[i][..k - 1]).or_default().push(i);
+        for (i, g) in table.grams.iter().enumerate() {
+            prefixes.entry(&g[..k - 1]).or_default().push(i);
         }
         for budget in [10_000usize, 20_000] {
             if budget >= n {
