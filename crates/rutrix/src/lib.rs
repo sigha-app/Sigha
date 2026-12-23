@@ -25,6 +25,9 @@ pub mod exact;
 pub mod f16;
 pub mod gemm;
 pub mod laws;
+pub mod lm_laws;
+pub mod lm_int;
+pub mod lm_prim;
 pub mod gguf;
 pub mod kquant;
 pub mod membw;
@@ -57,3 +60,4 @@ macro_rules! law {
         const _: () = ();
     };
 }
+pub mod lm_v11;

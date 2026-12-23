@@ -16,7 +16,7 @@
 //!
 //! Why a source scan and not a linker section: collecting the declarations at run
 //! time would take `inventory` or `linkme`, and this tree does not take
-//! third-party code. The reader was `cargo xtask matrix`, and it left the tree
+//! third-party code. The reader was a `matrix` subcommand, and it left the tree
 //! with the table it wrote: what stays is the vocabulary below, which is the
 //! whole of what a declaration may say.
 
