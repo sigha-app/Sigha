@@ -185,6 +185,20 @@ impl Domain {
         }
     }
 
+    /// Whether this point is the one the search does not start at.
+    ///
+    /// The naturals do not contain zero at all: their values run from one, so the all-zero
+    /// vector is not in the space and nothing has to be skipped. GF(2) does contain zero, and
+    /// the two domains have to enumerate the same thing or the comparison between them is a
+    /// comparison of two different searches. So GF(2) enumerates `Gf(2)^k` without the zero
+    /// vector: a coordinate may be zero, the vector that is all zeros is not searched.
+    pub fn is_the_zero_vector(&self, point: &[(String, i128)]) -> bool {
+        match self {
+            Domain::Nat { .. } => false,
+            Domain::Gf2 => point.iter().all(|(_, value)| *value == 0),
+        }
+    }
+
     /// What a term is worth at a point, or `None` when this domain has no number for it.
     pub fn eval(&self, term: &Term, point: &[i128], vars: &[String]) -> Option<i128> {
         match self {
@@ -346,21 +360,27 @@ pub fn solve(prop: &Prop, domain: Domain) -> Result<Search, Refusal> {
             stats.confirmations += 1;
         }
         stats.compared += 1;
-        let Some((_, forward_point)) = table.iter().find(|(v, _)| *v == value) else {
-            return false;
-        };
-        let mut solution = Vec::new();
-        for name in &names {
-            let value = if let Some(at) = forward.iter().position(|n| n == name) {
-                forward_point[at]
-            } else {
-                let at = backward.iter().position(|n| n == name).expect("a binder");
-                tuple[at]
-            };
-            solution.push((name.clone(), value));
+        // Every forward entry that carries this value, in the order the forward half produced
+        // them: a match the domain does not start at is passed over and the next one is tried,
+        // rather than ending the search on a point the space does not contain.
+        for (_, forward_point) in table.iter().filter(|(v, _)| *v == value) {
+            let mut solution = Vec::new();
+            for name in &names {
+                let value = if let Some(at) = forward.iter().position(|n| n == name) {
+                    forward_point[at]
+                } else {
+                    let at = backward.iter().position(|n| n == name).expect("a binder");
+                    tuple[at]
+                };
+                solution.push((name.clone(), value));
+            }
+            if domain.is_the_zero_vector(&solution) {
+                continue;
+            }
+            answer = Some(solution);
+            return true;
         }
-        answer = Some(solution);
-        true
+        false
     });
 
     stats.bits = filter.as_ref().map(|f| f.bits()).unwrap_or(0);
@@ -565,25 +585,13 @@ mod tests {
 
         let over_gf2 = solve(&prop, Domain::Gf2).expect("separable");
         let values = over_gf2.values().expect("GF(2) has solutions to x + y = z");
-        // The first point in this domain's order is `[0, 0, 0]`, and it is a solution: zero plus
-        // zero is zero. It is also the point that proves nothing about `x^3 = x`, so the
-        // interesting one is checked separately below rather than assumed to be first.
-        assert_eq!(values, vec![0, 0, 0], "the enumeration order of GF(2) changed");
+        // The solution comes out of the search and is not written here: GF(2) enumerates its
+        // space without the zero vector, exactly as the naturals start at one, so the point that
+        // falls out is the first non-zero one and it is the one that shows `x^3 = x`.
+        assert_eq!(values, vec![1, 1, 0], "the search did not return the first non-zero solution");
         assert_eq!(over_gf2.stats.bits, 0, "GF(2) must not carry a Bloom filter");
         assert_eq!(over_gf2.stats.confirmations, 0, "GF(2) has no filter to confirm against");
         assert_eq!(over_gf2.stats.compared, 1, "one direct comparison is the whole meet");
-
-        // `x^3` is `x` in GF(2), so `x + y = z` holds at `[1, 1, 0]`. That is the point the
-        // trivial solution hides, and it is the one that says the field is read as a field.
-        let interesting = vec![1i128, 1, 0];
-        let (_, body0) = super::binders(&prop);
-        let crate::kernel::Prop::Eq(l0, r0) = body0 else { panic!("the statement is an equation") };
-        let names0 = vec!["x".to_string(), "y".to_string(), "z".to_string()];
-        assert_eq!(
-            Domain::Gf2.eval(l0, &interesting, &names0),
-            Domain::Gf2.eval(r0, &interesting, &names0),
-            "[1, 1, 0] does not solve x^3 + y^3 = z^3 in GF(2)"
-        );
 
         // The point is checked against the statement in the domain, not trusted: a search that
         // returns a tuple which does not solve the equation fails here.
