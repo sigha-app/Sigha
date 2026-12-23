@@ -360,9 +360,10 @@ fn narrow(y: i64, xmax: i64) -> i16 {
 
 /// One row of a linear layer: the integer dot, then the row's shift.
 fn linear_row(m: &QMat, row: usize, x: &[i16], trace: &mut Trace) -> i64 {
+    let w = &m.q[row * m.cols..(row + 1) * m.cols];
     let mut acc = 0i64;
-    for c in 0..m.cols {
-        acc += m.at(row, c) as i64 * x[c] as i64;
+    for (&q, &xv) in w.iter().zip(&x[..m.cols]) {
+        acc += q as i64 * xv as i64;
     }
     trace.accumulator(Op::Linear, acc);
     acc >> m.e[row]
@@ -373,10 +374,10 @@ fn linear_into(m: &QMat, x: &[i16], out: &mut [i16], xmax: i64, trace: &mut Trac
     assert_eq!(x.len(), m.cols, "the activation has one entry per column");
     assert_eq!(out.len(), m.rows, "the output has one entry per row");
     let mut vals = Vec::with_capacity(m.rows);
-    for r in 0..m.rows {
+    for (r, o) in out.iter_mut().enumerate() {
         let v = linear_row(m, r, x, trace);
         vals.push(v);
-        out[r] = narrow(v, xmax);
+        *o = narrow(v, xmax);
     }
     trace.spend(Op::Linear, &vals);
 }
@@ -419,10 +420,10 @@ impl Model {
             let t = ids[p] as usize;
             assert!(t < self.vocab, "token {t} is outside the vocabulary");
             let mut x = vec![0i16; d];
-            for c in 0..d {
+            for (c, xc) in x.iter_mut().enumerate() {
                 let a = ((self.table.at(t, c) as i64) << S) >> self.table.e[t];
                 let b = ((self.pos.at(p, c) as i64) << S) >> self.pos.e[p];
-                x[c] = narrow(a + b, xmax);
+                *xc = narrow(a + b, xmax);
             }
             let vals: Vec<i64> = x.iter().map(|&v| v as i64).collect();
             trace.spend(Op::Embed, &vals);
@@ -434,11 +435,11 @@ impl Model {
             let mut qs: Vec<Vec<i16>> = Vec::with_capacity(n);
             let mut ks: Vec<Vec<i16>> = Vec::with_capacity(n);
             let mut vs: Vec<Vec<i16>> = Vec::with_capacity(n);
-            for p in 0..n {
+            for xp in &xs {
                 let (mut q, mut k, mut v) = (vec![0i16; d], vec![0i16; d], vec![0i16; d]);
-                linear_into(&blk.wq, &xs[p], &mut q, xmax, trace);
-                linear_into(&blk.wk, &xs[p], &mut k, xmax, trace);
-                linear_into(&blk.wv, &xs[p], &mut v, xmax, trace);
+                linear_into(&blk.wq, xp, &mut q, xmax, trace);
+                linear_into(&blk.wk, xp, &mut k, xmax, trace);
+                linear_into(&blk.wv, xp, &mut v, xmax, trace);
                 qs.push(q);
                 ks.push(k);
                 vs.push(v);
@@ -449,10 +450,10 @@ impl Model {
                 for h in 0..self.heads {
                     let base = h * hd;
                     let mut scores = Vec::with_capacity(p + 1);
-                    for j in 0..=p {
+                    for kj in ks.iter().take(p + 1) {
                         let mut acc = 0i64;
                         for c in 0..hd {
-                            acc += qs[p][base + c] as i64 * ks[j][base + c] as i64;
+                            acc += qs[p][base + c] as i64 * kj[base + c] as i64;
                         }
                         trace.accumulator(Op::Score, acc);
                         scores.push(acc >> S);
