@@ -110,12 +110,15 @@ fn lin_back(m: &QMat, d: &[i64]) -> Vec<i64> {
     // overflow goes, and that is the point. What changes is that the gradient is no longer the
     // derivative: it is the derivative times a different constant per tensor, so any optimiser
     // other than the one that normalises per tensor would train a different model.
-    let e_t = m.e.iter().copied().max().unwrap_or(0) as i32;
-    let rows_max = (m.rows as i64).saturating_mul(QMAX);
-    let bits = 64 - rows_max.leading_zeros() as i32;
-    let shift = 16 + bits - e_t;
+    // THE GAIN IS ONE, FOR EVERY TENSOR AND EVERY `e`. `out[c] = sum_r (d[r] * 2^(16-e[r])) * q[r][c]`
+    // and the derivative is `sum_r d[r] * q[r][c] * 2^-e[r]`, so `out = true * 2^(16 - S_final)`:
+    // one factor per call, independent of `e` and of `rows`. With `S_final = 16` that factor is one.
+    // `e` changes how many bits the result FILLS, not what it MEANS, and shifting by a per-tensor
+    // amount confuses the two: each tensor's gradient becomes a different constant, which the
+    // optimiser's per-tensor peak hides, but `dxin` SUMS two of these paths - and a sum of two
+    // different constants is a different direction. That is what the cosine measured.
     for v in out.iter_mut() {
-        *v >>= shift.clamp(0, 40);
+        *v >>= 16;
     }
     out
 }
@@ -591,6 +594,13 @@ struct Grad {
     /// returned it. If the two disagree in width the sum mixes scales; if one is mostly zero the
     /// sum is decided by the other one and the direction is lost without a scale changing at all.
     path: [[i64; 3]; 2],
+    /// `dy`, the gradient the attention output received, per block. It is the last stage that is
+    /// shared by both paths: everything before it is FFN and everything after it is attention.
+    dys: Vec<Vec<Vec<i64>>>,
+    /// `dq` and `daq`, the two stages of the attention path: the score's gradient and the one the
+    /// square's chain rule makes of it.
+    dqs: Vec<Vec<Vec<i64>>>,
+    daqs: Vec<Vec<Vec<i64>>>,
     dxin2s: Vec<Vec<Vec<i64>>>,
     /// THE GAIN, STEP BY STEP, for the first block only: `dx` in, `dxin2`, `dn`, `dw`, `dv`,
     /// the weight sum, `dq`. A single number for the whole block says the gradient grew by
@@ -614,6 +624,9 @@ impl Grad {
             dxs: Vec::new(),
             dhhs: Vec::new(),
             path: [[0; 3]; 2],
+            dys: Vec::new(),
+            dqs: Vec::new(),
+            daqs: Vec::new(),
             dxin2s: Vec::new(),
             dbg: [0; 7],
             diag: [[0; 2]; 6],
@@ -635,6 +648,9 @@ fn backward(m: &Model, tokens: &[u32], o: &Out, dl: &[i64], kind: Kind, g: &mut 
     g.dxs.clear();
     g.dhhs.clear();
     g.path = [[0; 3]; 2];
+    g.dys.clear();
+    g.dqs.clear();
+    g.daqs.clear();
     g.dxin2s.clear();
     // the output projection
     for r in 0..m.vocab {
@@ -721,6 +737,7 @@ fn backward(m: &Model, tokens: &[u32], o: &Out, dl: &[i64], kind: Kind, g: &mut 
         for p in 0..n {
             dy.push(lin_back(&blk.wo, &dxin2[p]));
         }
+        g.dys.push(dy.clone());
         for row in &dy {
             for &v in row {
                 g.dy_max = g.dy_max.max(v.abs());
@@ -814,6 +831,7 @@ fn backward(m: &Model, tokens: &[u32], o: &Out, dl: &[i64], kind: Kind, g: &mut 
             g.diag[1] = diag_of(&dq);
             g.diag[2] = diag_of(&dv);
         }
+        g.dqs.push(dq.clone());
         // dL/da = 2a * dL/dq, the product first and the shift once - never `2a >> S`.
         let mut daq = vec![vec![0i64; D]; n];
         let mut dak = vec![vec![0i64; D]; n];
@@ -830,6 +848,7 @@ fn backward(m: &Model, tokens: &[u32], o: &Out, dl: &[i64], kind: Kind, g: &mut 
                 g.live += 2;
             }
         }
+        g.daqs.push(daq.clone());
         for nm in 0..3 {
             let (mat, dd) = match nm {
                 0 => (&blk.wq, &daq),
@@ -894,7 +913,7 @@ fn diag_of(rows: &[Vec<i64>]) -> [i64; 2] {
 /// It is not a knob. `g.all` sums `n` products of a weight (7 bits) and a gradient, so it needs
 /// `SG + S + bits(n) + bits(QMAX) <= 63`; at 30 that is 6 + 7 + 30 + 12 = 55, and the run measured
 /// 49 - the bound is what the shape allows, the measurement says how much of it is used.
-pub const SG: u32 = 30;
+pub const SG: u32 = 12;
 
 /// The largest magnitude in a vector, as an `i32` so `i16::MIN` does not trap.
 fn amax(v: &[i16]) -> i32 {
@@ -1143,8 +1162,14 @@ impl F32 {
         Vec<Vec<Vec<f32>>>,
         Vec<Vec<Vec<f32>>>,
         Vec<Vec<Vec<f32>>>,
+        Vec<Vec<Vec<f32>>>,
+        Vec<Vec<Vec<f32>>>,
+        Vec<Vec<Vec<f32>>>,
     ) {
         let mut traced: Vec<Vec<Vec<f32>>> = Vec::new();
+        let mut traced_dy: Vec<Vec<Vec<f32>>> = Vec::new();
+        let mut traced_dq: Vec<Vec<Vec<f32>>> = Vec::new();
+        let mut traced_daq: Vec<Vec<Vec<f32>>> = Vec::new();
         let mut traced_dhh: Vec<Vec<Vec<f32>>> = Vec::new();
         let mut traced_xin2: Vec<Vec<Vec<f32>>> = Vec::new();
         let n = tokens.len();
@@ -1215,6 +1240,7 @@ impl F32 {
             for p in 0..n {
                 dy.push(mm_back(&c.y[p], &self.w[b + 3], D, D, &dxin2[p]));
             }
+            traced_dy.push(dy.clone());
             let mut dxin = dxin2.clone();
             let mut dq = vec![vec![0f32; D]; n];
             let mut dk = vec![vec![0f32; D]; n];
@@ -1253,6 +1279,7 @@ impl F32 {
                     }
                 }
             }
+            traced_dq.push(dq.clone());
             let mut daq = vec![vec![0f32; D]; n];
             let mut dak = vec![vec![0f32; D]; n];
             for p in 0..n {
@@ -1294,7 +1321,7 @@ impl F32 {
         g.push(gtable);
         g.push(gpos);
         g.push(gcoef);
-        (g, traced, traced_dhh, traced_xin2)
+        (g, traced, traced_dhh, traced_xin2, traced_dy, traced_dq, traced_daq)
     }
 }
 
@@ -1346,7 +1373,7 @@ fn ratio_report(m: &Model, g: &Grad, tokens: &[u32], target: usize, step: usize)
         .enumerate()
         .map(|(i, v)| (v - mx).exp() / ssum - if i == target { 1.0 } else { 0.0 })
         .collect();
-    let (fg, ftraced, f_dhh, f_xin2) = f.backward(tokens, &caches, &dl);
+    let (fg, ftraced, f_dhh, f_xin2, f_dy, f_dq, f_daq) = f.backward(tokens, &caches, &dl);
     // the integer list is [table, pos, block tensors...]; the f32 one puts the blocks first.
     let map = |t: usize| -> usize {
         if t == 0 {
@@ -1401,6 +1428,18 @@ fn ratio_report(m: &Model, g: &Grad, tokens: &[u32], target: usize, step: usize)
         let (na, nb2) = (na.sqrt(), nb2.sqrt());
         let cos = if na > 0.0 && nb2 > 0.0 { dot / (na * nb2) } else { 0.0 };
         dl2.push_str(&format!(" dx{i}=cos{cos:.3}"));
+        if let Some(fy) = f_dy.get(i) {
+            let (cy, ry) = cos_i_f(&g.dys[i], fy);
+            dl2.push_str(&format!(" dy{i}=cos{cy:.3}/n{ry:.1e}"));
+        }
+        if let Some(fq) = f_dq.get(i) {
+            let (cq, rq) = cos_i_f(&g.dqs[i], fq);
+            dl2.push_str(&format!(" dq{i}=cos{cq:.3}/n{rq:.1e}"));
+        }
+        if let Some(fa) = f_daq.get(i) {
+            let (ca, ra) = cos_i_f(&g.daqs[i], fa);
+            dl2.push_str(&format!(" daq{i}=cos{ca:.3}/n{ra:.1e}"));
+        }
         if let (Some(fh), Some(fx)) = (f_dhh.get(i), f_xin2.get(i)) {
             let (c1, r1) = cos_i_f(&g.dhhs[i], fh);
             let (c2, r2) = cos_i_f(&g.dxin2s[i], fx);
@@ -1413,6 +1452,30 @@ fn ratio_report(m: &Model, g: &Grad, tokens: &[u32], target: usize, step: usize)
         format!("bits{b} zeros{}‰", if a[2] > 0 { 1000 * a[1] / a[2] } else { 0 })
     };
     println!("# step {step} paths: wu[{}] wq[{}]", w(&g.path[0]), w(&g.path[1]));
+    // WHICH TENSORS ARE ON THE CEILING. A tensor whose gradient is saturated has a cosine that
+    // means nothing, so the two numbers have to be read together and never apart.
+    let bits_line: Vec<String> = g
+        .all
+        .iter()
+        .enumerate()
+        .map(|(i, v)| {
+            let m = v.iter().fold(0i64, |a, &b| a.max(b.abs()));
+            let b = if m == 0 { 0 } else { 64 - m.unsigned_abs().leading_zeros() };
+            format!("t{i}:{b}{}", if b >= 63 { "!" } else { "" })
+        })
+        .collect();
+    println!("# step {step} g.all bits: {}", bits_line.join(" "));
+    // THE LADDER, BLOCK BY BLOCK. `dx` is what one block hands to the next and `dq` is what the
+    // attention path makes of it; if either grows by a constant number of bits per block, that
+    // constant is the thing to find, and it is not a rounding error.
+    let bmax = |rows: &Vec<Vec<i64>>| -> u32 {
+        let m = rows.iter().flat_map(|r| r.iter()).fold(0i64, |a, &b| a.max(b.abs()));
+        if m == 0 { 0 } else { 64 - m.unsigned_abs().leading_zeros() }
+    };
+    let dxb: Vec<String> = g.dxs.iter().map(|d| format!("{}", bmax(d))).collect();
+    let dqb: Vec<String> = g.dqs.iter().map(|d| format!("{}", bmax(d))).collect();
+    let dyb: Vec<String> = g.dys.iter().map(|d| format!("{}", bmax(d))).collect();
+    println!("# step {step} ladder: dx[{}] dy[{}] dq[{}]", dxb.join(","), dyb.join(","), dqb.join(","));
 }
 
 fn stream(step: usize, vocab: usize) -> (Vec<u32>, usize) {
@@ -1587,7 +1650,7 @@ fn run_f32(vocab: usize, blocks: usize, steps: usize, learned: bool, log_every: 
         for i in 0..logits.len() {
             dl[i] = (logits[i] - mx).exp() / s - if i == target { 1.0 } else { 0.0 };
         }
-        let (g, _, _, _) = net.backward(&tokens, &caches, &dl);
+        let (g, _, _, _, _, _, _) = net.backward(&tokens, &caches, &dl);
         let n = g.len();
         let gt = g[n - 3].clone();
         let gp = g[n - 2].clone();
