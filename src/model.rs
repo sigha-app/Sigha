@@ -48,6 +48,8 @@ pub const ADDRESSES: usize = 256;
 pub const ADDRESS_SCALE: i64 = 12;
 /// The slots a row has: one point each, and a point is two coordinates.
 pub const SLOTS: usize = D / 2;
+/// The tokens a window of the corpus is: the width of a run a trainer reads.
+pub const WIDTH_TOKENS: usize = 4;
 
 /// The fixed address of a token in `Z[w]`: four base-four digits at [`ADDRESS_SCALE`].
 ///
@@ -101,6 +103,7 @@ pub fn token_address(token: usize) -> Option<[i64; D]> {
 /// axis the first does not lie on, and the determinant of that pair is a coordinate of the
 /// first, which is not zero. Two positions that differ in a bit read a different point in
 /// the slot that bit names.
+#[derive(Clone, Debug)]
 pub struct Embedding {
     /// Slot `j` of the position: `position[j][bit_j(position)]`.
     pub position: [[Eis; 2]; SLOTS],
@@ -378,8 +381,36 @@ fn lanes_wide<const N: usize>(x: &[i64]) -> Option<[i32; N]> {
     Some(out)
 }
 
+/// A clamp or a narrowing is trained inside the loop and not applied after it.
+///
+/// `QMAX = 63` was applied to a model that had already trained, and every input answered the
+/// same token. That was not a fault in the clamp: the model had been shaped for one range and
+/// cut to another. A rounding that is in the pass from the first step is a rounding the
+/// weights grow up with.
+///
+/// For the backward pass it is the same family as the shift: the clamp's derivative is zero
+/// outside its range, so a slope that reports zero there is a weight that never comes back.
+/// Its slope is carried like every other rounding's - with its scale, and not as a zero.
+///
+/// A weight's place in the narrow width, and the alternative the algebra offers if the
+/// numbers do not move.
+///
+/// The alternative, recorded here and not written: a state of eight points of `Z[w]` is the
+/// same count as `L^3(Z[w])`, which has eight components - one, three, three and one. If the
+/// state were an element of the exterior algebra instead, the product would be the wedge:
+/// bilinear, exact over the whole numbers, with no rounding and no division, so `divmod`
+/// would leave the pass. The activation that squares (`quadratic_with_linear`) would go with
+/// it, and `t*t` would stop being a way to leave `i64`. The sign is not settled by that
+/// algebra - an exterior power is a vector space and it has negatives; the sign lives in the
+/// ordering of the three - so this is a shape the pass could take and not a claim that it
+/// solves the sign.
+///
+/// It is not this pass. It is what to build if the fifty steps come back zero with the slope
+/// corrected.
+///
 /// One block: the three projections attention reads, the one it writes, and the two the
 /// feed-forward widens and narrows with.
+#[derive(Clone, Debug)]
 pub struct Block {
     /// Queries.
     pub wq: QMat,
@@ -431,6 +462,7 @@ pub struct Trace {
 /// There is no token table and no position table. A token is read at its fixed address,
 /// [`token_address`], which is a function and not four thousand and ninety-six stored
 /// numbers, and a position is read at [`Embedding`], which is thirty-two numbers.
+#[derive(Clone, Debug)]
 pub struct Model {
     /// The vocabulary size.
     pub vocab: usize,
@@ -545,6 +577,11 @@ fn activate(hvec: &mut [i64], trace: &mut Trace) -> Option<()> {
 }
 
 impl Model {
+    /// A copy of this model, for a step that is tried before it is taken.
+    pub fn clone_for_fit(&self) -> Model {
+        self.clone()
+    }
+
     /// A model of the given shape, seeded so a run is reproducible without a checkpoint.
     pub fn seeded(seed: u64, vocab: usize, blocks: usize) -> Model {
         let mut layers = Vec::with_capacity(blocks);
@@ -757,8 +794,21 @@ impl Model {
         // same sign and the argmax never moved - and a distance is what the model's own
         // loss will measure, so the readout and the trainer state the same number.
         let last = &xs[n - 1];
-        // `N(x)` is the same number for every row of one pass, so subtracting the distance
-        // from it changes no argmax and turns the logits from a total into a difference.
+        // The readout is the same distance, written as a product and not as a norm:
+        //
+        //   `N(x - a) = N(x) + N(a) - (x*conj(a) + a*conj(x))`
+        //
+        // `N(x)` is one number for every row of a pass, so it cancels out of the argmax and
+        // is not spent here; `N(a_r)` is a property of the token's address and not of the
+        // run. The middle term is a ring element and its `w` coefficient is zero, which is
+        // what makes it a whole number: for `x = (a, b)` and `a_r = (c, d)` it is
+        // `2*a*c - a*d - b*c + 2*b*d`, so the readout is the dot product of the state with
+        // `(2c - d, 2d - c)` on every point, minus `N(a_r)`.
+        //
+        // The real part of `x*conj(a)` is not that term: `conj` moves the `1` coefficient
+        // too - `conj(a + b*w) = (a - b) - b*w` - so the `1` coefficient of a product with a
+        // conjugate is not the invariant, and a readout built on it is off by `a*d - b*c`
+        // on every point.
         let mut own = 0i64;
         for j in 0..SLOTS {
             own = own.checked_add(Eis::new(last[2 * j], last[2 * j + 1]).norm()?)?;
@@ -911,6 +961,33 @@ mod tests {
         assert_ne!(seen[0], seen[1]);
         assert_ne!(seen[1], seen[2]);
         assert_ne!(seen[0], seen[2]);
+    }
+
+    /// The closest two addresses, and the margin the covering radius gives the hinge.
+    ///
+    /// `Z[w]` is covered by equilateral triangles, so the covering radius is `lambda / sqrt(3)`
+    /// where `lambda` is the shortest distance between two of the points, and a hinge margin
+    /// that means anything is `lambda^2 / 3`. A margin of zero accepts differences smaller
+    /// than that, and a window whose answer sits on a Voronoi edge is not stable.
+    #[test]
+    fn the_closest_two_addresses() {
+        let addresses: Vec<[i64; D]> = (0..ADDRESSES).filter_map(token_address).collect();
+        assert_eq!(addresses.len(), ADDRESSES, "every token has an address");
+        let mut closest = i64::MAX;
+        for i in 0..addresses.len() {
+            for j in (i + 1)..addresses.len() {
+                let mut d = 0i64;
+                for c in 0..SLOTS {
+                    let x = Eis::new(addresses[i][2 * c], addresses[i][2 * c + 1]);
+                    let y = Eis::new(addresses[j][2 * c], addresses[j][2 * c + 1]);
+                    let diff = x.checked_sub(y).expect("a difference");
+                    d = d.checked_add(diff.norm().expect("a norm")).expect("a sum");
+                }
+                closest = closest.min(d);
+            }
+        }
+        println!("closest pair: {closest} · lambda^2/3 = {}", closest / 3);
+        assert!(closest > 0, "two tokens are two addresses");
     }
 
     /// Two hundred and fifty-six tokens are two hundred and fifty-six addresses, and the
