@@ -353,3 +353,6 @@ prodf_zero_last	not-an-identity	eq
 periodic_point_of_repeat	not-an-equation	imp
 tail_sum_eight_under_the_bound	unrecorded	le
 tail_eight_values_are_the_orbits	unrecorded	and
+lm_accumulator_bound	not-an-equation	eq
+lm_score_fits_in_i64	not-an-equation	eq
+lm_weighted_sum_fits_in_i64	not-an-equation	eq

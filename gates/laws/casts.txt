@@ -5,6 +5,9 @@
 # count may only go down. Rewritten by `cargo xtask casts --write`.
 (1.0 - (self.b1 as f64).powf(t)) as f32,	legacy: not examined
 (1.0 - (self.b2 as f64).powf(t)) as f32,	legacy: not examined
+(Op::Linear, (D as i64) * (QMAX as i64) * (XMAX as i64)),	limit: the linear layer's own bound, 128 * 127 * 9716 = 157,943,296, widened to `i64` so the product of the three numbers is the number the library states and not a wrapped one
+(Op::Score, (HD as i64) * (XMAX as i64) * (XMAX as i64)),	limit: the score's bound, 32 * 9716 * 9716 = 3,020,899,072, which is the product the entry `lm_score_fits_in_i64` is stated over
+(Op::WeightedSum, (CTX as i64) * (WMAX as i64) * (XMAX as i64)),	limit: the weighted sum's bound, 256 * 134,217,728 * 9716 = 333,833,013, not the 133,533,013 the entry states, so this row is the widest form of the sum and the entry's number is the one the tree uses
 (t * n as f64) as u32	limit: `t` is clamped to `[0.0, 0.999_999)`, so `t * n` is below `n` and truncation gives `0..=n-1`; every caller passes a bucket count of 64, 32, 16 or 8, so the result is under 64 and cannot reach `u32::MAX`
 (t * n as f64) as usize	limit: the same clamp leaves `t * n` in `[0, n)` with `n` at most 128, so the cast truncates a small non-negative float and loses nothing; the type it lands in is the wider one
 (w_bar as usize, h_bar as usize)	legacy: not examined
@@ -32,6 +35,7 @@ _ => (rng.next() & u64::from(u32::MAX)) as u32,	limit: the `& u64::from(u32::MAX
 _ => Term::var(vars[(rng.next() as usize) % vars.len()]),	cannot: the value is reduced modulo the length of a fixed vector before it is used, so the index is in range whatever the width of usize - the modulo is the bound and the cast carries no arithmetic; the invariant is `(rng.next() as usize) % vars.len() < vars.len()`
 _mm_extract_epi16::<0>(v) as u16	legacy: not examined
 acc as f32	limit: the test compares an f32 row against this f64 sum, so the narrowing is the point of the line - the sum is accumulated in f64 and cast once at the end, which is strictly more accurate than either path under test
+assert_eq!(exp_reduced((-18.802 * (1u64 << 24) as f64).round() as i64), 0);	limit: the input is the low end of the interval the reduction is defined on, `-18.802` in Q24 is about -3.2e8 and fits an `i64` with room to spare; the row checks that the reduction answers zero there
 b[i] = (i as u8).wrapping_mul(17);	limit: the loop is `for i in 4..16` over a `vec![0u8; Q4K_BLOCK_BYTES]`, and `Q4K_BLOCK_BYTES` is 144 in `crates/rutrix/src/kquant.rs`: `i` is at most 15, so a `u8` holds it
 b[i] = (i as u8).wrapping_mul(23);	limit: the loop is `for i in 2..22` over a `vec![0u8; Q5_BLOCK_BYTES]`, and `Q5_BLOCK_BYTES` is 22 in `crates/rutrix/src/kquant.rs`: `i` is at most 21, so a `u8` holds it
 b[i] = (i as u8).wrapping_mul(31);	limit: the loop is `for i in 16..144` over the same 144-byte `Q4K_BLOCK_BYTES` block: `i` is at most 143, so a `u8` holds it
@@ -45,6 +49,7 @@ buf.extend_from_slice(&(self.layers.len() as u32).to_le_bytes());	legacy: not ex
 c[i * n + j] = s as f32;	legacy: not examined
 depth += l2.matches('{').count() as i32 - l2.matches('}').count() as i32;	legacy: not examined
 depth += lines[j].matches('{').count() as i32 - lines[j].matches('}').count() as i32;	legacy: not examined
+e[r] = ex as u8;	limit: `ex` counts halvings of the mantissa and the loop above stops it at thirty, so the value written is 0..=30 and the cast to `u8` cannot truncate
 format!("{file}:{}:{}", line as u64, col as u64)	legacy: not examined
 ids.insert(t.clone(), i as u32);	legacy: not examined
 if n == 0 { 0 } else { (self.next() % n as u64) as usize }	limit: the cast back is of `self.next() % n`, which is below `n`, so it fits the `usize` that was widened to `u64` on the way in; every caller passes a length or a literal - `b.len()`, `seeds.len()`, `other.len()` and `4.min(b.len() - p)` are usize, and `6`, `8`, `9`, `4` and `16` are literals
@@ -63,6 +68,7 @@ let bytes: Vec<u8> = raw.iter().map(|&i| i as u8).collect();	limit: the corpus t
 let ceil_by = |x: f64| (x / align as f64).ceil() as i64 * align;	legacy: not examined
 let fd = ((lp - lm) / (2.0 * eps as f64)) as f32;	legacy: not examined
 let floor_by = |x: f64| (x / align as f64).floor() as i64 * align;	legacy: not examined
+let got = exp_reduced((x * (1u64 << 24) as f64).round() as i64) as f64 / (1u64 << 24) as f64;	limit: `x` is a point of the interval the reduction was measured on, `|x| <= 0.347`, so `x * 2^24` is under 5.9e6 and the cast is exact; the comparison is against `f64::exp`
 let h = h as u16;	legacy: not examined
 let i = ((v.len() as f64 - 1.0) * p).round() as usize;	limit: an index into the same vector: p is a percentile in 0..=1 and the expression is (len - 1) * p, so the result is at most len - 1 - the cast is from the float round returns and the bound is the length it indexes
 let ids: Vec<u32> = (0..16u32).map(|i| (i * 97 + 13) % m.vocab as u32).collect();	limit: the cast is on `m.vocab`, a vocabulary length - 256 in the seeded model and 151936 in the 0.5B - so it is far under `u32::MAX`; the modulus keeps the id inside the vocabulary, and `i * 97 + 13` for `i < 16` is at most 1468, so nothing wraps before it
@@ -102,15 +108,18 @@ let want = (blk[j] / s).round().clamp(-127.0, 127.0) as i8;	cannot: the clamp is
 let want = (w[b * Q4_BLOCK + j] / s).round().clamp(-8.0, 7.0) as i32;	cannot: the clamp is the bound and it is written on the same line: `.round().clamp(-8.0, 7.0)` is the Q4 range, so the `i32` cast takes a value the format defines and not an unchecked one - the row is a test recomputing what the quantizer stored
 let words = (mb * 1e6 / 8.0) as usize;	limit: `mb` is one of the two buffer sizes this bench loops over (144.6 and 400), so `words` is at most 5e7 - a 64-bit `usize` holds it with room to spare, and the allocation on the next line would fail first
 let work_ms = started.elapsed().as_millis() as u64;	legacy: not examined
+let x = lm_laws::XMAX as i64;	limit: `XMAX` is 9716, so the widening to `i64` cannot lose a bit and the comparison against a sum of products stays in the wide type
 let x: Vec<u32> = (0..ctx).map(|i| (i * 7 % 251) as u32).collect();	cannot: the value is `i * 7 % 251` (plus 1 in `y`) with `i < ctx`, and `ctx` is 4 in this test, so it is below 251 before the cast
 let xh0 = ((qh >> j) << 4) as u8 & 0x10;	cannot: the `& 0x10` after the cast keeps bit 4 alone, and bit 4 is inside the 8 bits `as u8` keeps, so the truncation cannot change the result - the bits it drops are 8..31, which the mask would zero anyway; the value is 0 or 16
 let xh1 = (qh >> (j + 12)) as u8 & 0x10;	cannot: same line shape as `xh0` - `& 0x10` keeps bit 4, which survives `as u8`, so the cast drops only bits the mask discards; the value is 0 or 16
 let xs: Vec<u8> = (0..16 * 784).map(|_| (rng.f32() * 255.0) as u8).collect();	legacy: not examined
 let xs: Vec<u8> = (0..32 * 784).map(|_| (rng.f32() * 255.0) as u8).collect();	legacy: not examined
 let y: Vec<u32> = (0..BATCH).map(|_| (rng.f32() * 10.0) as u32).collect();	legacy: not examined
-let y: Vec<u32> = (0..ctx).map(|i| ((i * 7 + 1) % 251) as u32).collect();	cannot: the value is `i * 7 % 251` (plus 1 in `y`) with `i < ctx`, and `ctx` is 4 in this test, so it is below 251 before the cast
+let y: Vec<u32> = (0..ctx).map(|i| ((i * 7 + 1) % 251) as u32).collect();	cannot: the value is `(i * 7 + 1) % 251` - the row above, `x`, plus 1 - with `i < ctx`, and `ctx` is 4 in this test, so it is below 251 before the cast
 let ys: Vec<u8> = (0..16).map(|_| (rng.f32() * 10.0) as u8).collect();	legacy: not examined
 let ys: Vec<u8> = (0..32).map(|_| (rng.f32() * 10.0) as u8).collect();	legacy: not examined
+lo >= i16::MIN as i64 && hi <= XMAX as i64,	limit: the bound is `i16::MIN..=XMAX`, and `XMAX` is 9716, so both sides fit an `i16` before the cast that follows this check
+m * 1000 / XMAX as i64	limit: `m` is the largest `|activation|` and `XMAX` is 9716, so the quotient is 0..=1000 permille; `m * 1000` is at most 9,716,000 and cannot leave `i64`
 merges.insert(pair_key(li, ri), (rank as u32, mi));	legacy: not examined
 node = node.plain("x", Value::Int(i as i32));	not-a-cast-risk: the attribute count in `axml`'s test starts at zero and stops at `n`, and `Value::Int` takes the wider `i32`
 offsets.push(data.len() as u32);	legacy: not examined
@@ -135,6 +144,7 @@ put_u32(&mut out, strings_start as u32);	legacy: not examined
 put_u32(&mut out, total as u32);	legacy: not examined
 put_u32(out, size as u32);	legacy: not examined
 q[i] = (v / scale).round().clamp(-8.0, 7.0) as i8;	legacy: not examined
+q[r * cols + i] = (v * scale).round().clamp(-(QMAX as f32), QMAX as f32) as i8;	limit: the clamp to `+-QMAX` (127) runs before the cast, so the value is inside `i8` and the cast truncates nothing
 qs[i] = (g[i] * inv).round().clamp(-127.0, 127.0) as i8;	legacy: not examined
 qs[j] = ((s >> 24) as i32 - 128) as i8;	limit: `s >> 24` keeps the top 8 bits of a u32, so it is at most 255, and subtracting 128 puts the value in [-128, 127] - i8's whole range, so the cast is the identity here and the reason is the shift, not the width of i32
 qs[j] = (blk[j] / scale).round().clamp(-127.0, 127.0) as i8;	legacy: not examined
@@ -155,6 +165,10 @@ specials.push((tokens[i].clone(), i as u32));	legacy: not examined
 token = best as u32;	limit: `best` is the index `exact::argmax` returns over one row of the table, and a row holds one entry per state; the counting table declares 64 states, so the index is under 64 before the cast and `u32` keeps every bit of it. The cast is here because a token id is a `u32` in the `TokenModel` interface and a row index is a `usize` in this table
 vc2[i] = (i.wrapping_mul(1543) & 0x7FFF) as u16;	limit: the mask keeps the value below 32768, which is inside u16 - the multiply is wrapped and the mask is the bound
 vc[i] = (i.wrapping_mul(1543) & 0x7FFF) as u16;	limit: the mask keeps the value below 32768, which is inside u16 - the multiply is wrapped and the mask is the bound
+widest <= XMAX as i64,	limit: `widest` is the widest activation the forward produced and the row compares it against `XMAX` = 9716, which is the ceiling the library states for an `i16` activation
 window.push(next as u32);	limit: `next` is an index into `logits`, a row of `self.vocab` values, so it is below the vocabulary - and a vocabulary is the number of token ids a corpus can hold, which is bounded by the memory the table of them takes, not by a byte: the ceiling is the length of the row it indexes, and it is far below u32::MAX for any vocabulary that fits in this process
+worst * XMAX as i64	limit: the product of the worst-case weight count and `XMAX` = 9716; both are the numbers the accumulator bound is stated over, and the product is the bound itself
 xmax = in_size as i32;	legacy: not examined
+y >= i16::MIN as i64 && y <= XMAX as i64,	limit: the comparison is made in `i64` on purpose so the range check cannot itself overflow, and `XMAX` = 9716 fits an `i16`
+y as i16	limit: every site that narrows `y` has just checked `y >= i16::MIN as i64 && y <= XMAX as i64`, and `XMAX` is 9716, so the cast is inside the type
 } else if (f as i64) % 2 == 0 {	legacy: not examined

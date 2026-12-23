@@ -1,8 +1,8 @@
 //! `step!`: a step declared once, and the checker measures the number it declares.
 //!
-//!     burhan-step --check        run every declared step, compare the counts
-//!     burhan-step --emit NAME    print the library entry and the probes row
-//!     burhan-step --all          print every entry and every probes row
+//!     step --check        run every declared step, compare the counts
+//!     step --emit NAME    print the library entry and the probes row
+//!     step --all          print every entry and every probes row
 //!
 //! WHY THIS EXISTS: an entry's step count is typed by hand today, and a number typed
 //! by hand is a claim nothing measures. `step!` takes the four things a step has - the
@@ -281,7 +281,7 @@ fn main() {
             let text = match std::fs::read_to_string(PROBES) {
                 Ok(t) => t,
                 Err(e) => {
-                    eprintln!("burhan-step: cannot read {PROBES}: {e}");
+                    eprintln!("step: cannot read {PROBES}: {e}");
                     std::process::exit(1);
                 }
             };
@@ -324,24 +324,24 @@ fn main() {
             }
             if !missing.is_empty() {
                 eprintln!(
-                    "burhan-step: {} declaration(s) have no row in {PROBES}: {}",
+                    "step: {} declaration(s) have no row in {PROBES}: {}",
                     missing.len(),
                     missing.join(", ")
                 );
             }
             if written > 0 {
                 if let Err(e) = std::fs::write(PROBES, lines.join("\n") + "\n") {
-                    eprintln!("burhan-step: cannot write {PROBES}: {e}");
+                    eprintln!("step: cannot write {PROBES}: {e}");
                     std::process::exit(1);
                 }
             }
-            println!("burhan-step: {written} row(s) rewritten in {PROBES} from {} declaration(s)", STEPS.len());
+            println!("step: {written} row(s) rewritten in {PROBES} from {} declaration(s)", STEPS.len());
             if !missing.is_empty() {
                 std::process::exit(1);
             }
         }
         _ => {
-            eprintln!("usage: burhan-step --check | --emit NAME | --all | --write-probes");
+            eprintln!("usage: step --check | --emit NAME | --all | --write-probes");
             std::process::exit(2);
         }
     }
