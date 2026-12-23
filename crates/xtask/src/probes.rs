@@ -172,7 +172,7 @@ fn call(root: &Path, program: &str, args: &[&str]) -> Result<(bool, String), Str
 /// before, and the same 653 rows in the same order after.
 struct Library {
     texts: BTreeMap<String, String>,
-    states: BTreeMap<String, (usize, usize)>,
+    states: BTreeMap<String, (usize, usize, Option<usize>)>,
     why: std::collections::BTreeSet<String>,
     ratchet: BTreeMap<String, (usize, usize, String)>,
 }
@@ -212,8 +212,19 @@ fn library(root: &Path) -> &'static Library {
                         .split_whitespace()
                         .find_map(|w| w.strip_prefix("aux_vars="))
                         .and_then(|v| v.parse().ok());
+                    // A STATE LINE WITHOUT `witness_vars=` IS REFUSED AND NOT READ AS
+                    // ZERO. A default would let a column look measured when nothing
+                    // measured it, which is the failure this whole file exists against.
+                    // A STATE LINE WITHOUT `witness_vars=` STAYS `None` AND IS NEVER
+                    // READ AS ZERO. A default would let the column look measured when
+                    // nothing measured it, and the refusal belongs where the row is
+                    // compared, because that is the place that can name the row.
+                    let witness = rest
+                        .split_whitespace()
+                        .find_map(|w| w.strip_prefix("witness_vars="))
+                        .and_then(|v| v.parse().ok());
                     if let (Some(steps), Some(aux)) = (steps, aux) {
-                        lib.states.insert(n.clone(), (steps, aux));
+                        lib.states.insert(n.clone(), (steps, aux, witness));
                     }
                     continue;
                 }
@@ -288,7 +299,7 @@ fn ratchet(root: &Path) -> BTreeMap<String, (usize, usize, String)> {
 /// `entry_text` skips it, so the proof the walker runs and the record the reader sees
 /// were two places that could disagree - `even_or_odd` said 23 steps and cost 27, and
 /// `induction` said 8 and cost 7. This reads the line so the check can compare them.
-fn entry_state(root: &Path, name: &str) -> Option<(usize, usize)> {
+fn entry_state(root: &Path, name: &str) -> Option<(usize, usize, Option<usize>)> {
     library(root).states.get(name).copied()
 }
 
@@ -315,7 +326,12 @@ fn check_statement(root: &Path, text: &str, name: &str, row_name: &str) -> Resul
     // The entry's own `state:` line is a claim about the same proof, and it is the
     // one a reader sees: a line that says 23 steps for a proof that costs 27 is the
     // record disagreeing with the tree.
-    if let Some((steps, aux)) = entry_state(root, name) {
+    if let Some((steps, aux, witness)) = entry_state(root, name) {
+        let Some(witness) = witness else {
+            return Err(format!(
+                "{row_name}: the state line has no `witness_vars=`, so the column would read zero without being measured"
+            ));
+        };
         let measured = theorem.measure_line();
         let got_steps: usize = measured
             .split_whitespace()
@@ -327,9 +343,14 @@ fn check_statement(root: &Path, text: &str, name: &str, row_name: &str) -> Resul
             .find_map(|w| w.strip_prefix("aux_vars="))
             .and_then(|v| v.parse().ok())
             .unwrap_or(0);
-        if (got_steps, got_aux) != (steps, aux) {
+        let got_witness: usize = measured
+            .split_whitespace()
+            .find_map(|w| w.strip_prefix("witness_vars="))
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(0);
+        if (got_steps, got_aux, got_witness) != (steps, aux, witness) {
             return Err(format!(
-                "{row_name}: the entry says steps={steps} aux_vars={aux} and the proof costs steps={got_steps} aux_vars={got_aux}"
+                "{row_name}: the entry says steps={steps} aux_vars={aux} witness_vars={witness} and the proof costs steps={got_steps} aux_vars={got_aux} witness_vars={got_witness}"
             ));
         }
     }
@@ -877,16 +898,183 @@ pub fn run_check(root: &Path) -> i32 {
     0
 }
 
-pub fn run(args: &[String]) -> i32 {
-    if args.first().map(String::as_str) != Some("--check") {
-        eprintln!("usage: cargo xtask probes --check");
-        return 2;
+/// The numeric fields of a `state:` line, and the line with them rewritten.
+///
+/// Only three words are touched, and each is replaced where it already sits, so a
+/// word this tool did not write stays exactly where it was: a difference between the
+/// old line and the new one is the measurement, never the rewrite.
+fn restate(line: &str, steps: usize, aux: usize, witness: usize) -> (String, Vec<(String, Option<usize>, usize)>) {
+    let body = line.strip_prefix("state:").unwrap_or(line);
+    let mut words: Vec<String> = Vec::new();
+    let mut changes: Vec<(String, Option<usize>, usize)> = Vec::new();
+    let mut saw_witness = false;
+    for word in body.split_whitespace() {
+        let mut replaced: Option<String> = None;
+        for (key, value) in [("steps=", steps), ("aux_vars=", aux), ("witness_vars=", witness)] {
+            if let Some(rest) = word.strip_prefix(key) {
+                let old: Option<usize> = rest.parse().ok();
+                if old != Some(value) {
+                    changes.push((key.trim_end_matches('=').to_string(), old, value));
+                }
+                if key == "witness_vars=" {
+                    saw_witness = true;
+                }
+                replaced = Some(format!("{key}{value}"));
+            }
+        }
+        match replaced {
+            Some(word) => words.push(word),
+            None => words.push(word.to_string()),
+        }
     }
-    match std::env::current_dir() {
-        Ok(root) => run_check(&root),
+    if !saw_witness {
+        // A line that never carried the column reads zero without being measured, so
+        // the measurement is written where the reader will see it.
+        changes.push(("witness_vars".to_string(), None, witness));
+        words.push(format!("witness_vars={witness}"));
+    }
+    (format!("state: {}", words.join(" ")), changes)
+}
+
+/// Write back the numbers each entry costs, measured rather than typed.
+///
+/// Until this existed, every `state:` line was written by hand: `even_or_odd` said 23
+/// steps and cost 27, `induction` said 8 and cost 7. Nothing in the tree could produce
+/// the line, so the record and the proof were two places that could disagree, and the
+/// check could only report the disagreement. This runs each entry through the one
+/// walker and writes `steps=`, `aux_vars=` and `witness_vars=` from that run.
+///
+/// It prints every field it would change, by entry and by name, before it writes
+/// anything, and `--apply` is what writes: a run without it changes no file, and a
+/// second `--apply` run reports zero changes because the first one wrote measurements.
+/// An entry whose steps do not build a theorem is reported and left as it was.
+pub fn run_write_state(root: &Path, apply: bool) -> i32 {
+    let path = root.join("crates/burhan/library.proofs");
+    let text = match std::fs::read_to_string(&path) {
+        Ok(text) => text,
         Err(e) => {
             eprintln!("probes: {e}");
-            1
+            return 1;
+        }
+    };
+    let mut out = String::with_capacity(text.len() + 4096);
+    let mut name = String::new();
+    let mut failed = 0;
+    let mut changed_entries = 0;
+    for line in text.lines() {
+        if let Some(rest) = line.strip_prefix("=== ") {
+            name = rest.trim().to_string();
+            out.push_str(line);
+            out.push('\n');
+            continue;
+        }
+        let Some(body) = line.strip_prefix("state:") else {
+            out.push_str(line);
+            out.push('\n');
+            continue;
+        };
+        if name.is_empty() {
+            eprintln!("probes: a `state:` line sits before any entry, so it belongs to no proof");
+            failed += 1;
+            out.push_str(line);
+            out.push('\n');
+            continue;
+        }
+        let script = match entry_text(root, &name) {
+            Ok(script) => script,
+            Err(e) => {
+                eprintln!("probes: {name}: {e}");
+                failed += 1;
+                out.push_str(line);
+                out.push('\n');
+                continue;
+            }
+        };
+        let env = if burhan::library::layer_on(&name) {
+            burhan::kernel::Env::nat_with_layer()
+        } else {
+            burhan::kernel::Env::nat()
+        };
+        let theorem = match burhan::kernel::run_script(&env, &script) {
+            Ok(theorem) => theorem,
+            Err(e) => {
+                eprintln!("probes: {name}: the steps do not build a theorem: {e}");
+                failed += 1;
+                out.push_str(line);
+                out.push('\n');
+                continue;
+            }
+        };
+        let measured = theorem.measure_line();
+        let number = |key: &str| -> Option<usize> {
+            measured
+                .split_whitespace()
+                .find_map(|w| w.strip_prefix(key).and_then(|v| v.parse().ok()))
+        };
+        let (Some(steps), Some(aux), Some(witness)) =
+            (number("kernel_steps="), number("aux_vars="), number("witness_vars="))
+        else {
+            eprintln!("probes: {name}: the measurement `{measured}` is not three numbers, so nothing is written for it");
+            failed += 1;
+            out.push_str(line);
+            out.push('\n');
+            continue;
+        };
+        let (new_line, changes) = restate(line, steps, aux, witness);
+        if !changes.is_empty() {
+            changed_entries += 1;
+            for (field, old, new) in &changes {
+                let old = match old {
+                    Some(v) => v.to_string(),
+                    None => "absent".to_string(),
+                };
+                println!("{name}: {field} {old} -> {new}");
+            }
+        }
+        out.push_str(&new_line);
+        out.push('\n');
+        let _ = body;
+    }
+    if failed > 0 {
+        eprintln!("probes: {failed} entries were not measured, so nothing was written");
+        return 1;
+    }
+    if changed_entries == 0 {
+        println!("probes: every state line already carries its measurement (0 changes)");
+        return 0;
+    }
+    if !apply {
+        println!("probes: {changed_entries} entries would change; nothing written (pass --apply)");
+        return 0;
+    }
+    if let Err(e) = std::fs::write(&path, out) {
+        eprintln!("probes: {e}");
+        return 1;
+    }
+    println!("probes: {changed_entries} entries rewritten in {}", path.display());
+    0
+}
+
+pub fn run(args: &[String]) -> i32 {
+    let apply = args.iter().any(|a| a == "--apply");
+    match args.first().map(String::as_str) {
+        Some("--check") => match std::env::current_dir() {
+            Ok(root) => run_check(&root),
+            Err(e) => {
+                eprintln!("probes: {e}");
+                1
+            }
+        },
+        Some("--write-state") => match std::env::current_dir() {
+            Ok(root) => run_write_state(&root, apply),
+            Err(e) => {
+                eprintln!("probes: {e}");
+                1
+            }
+        },
+        _ => {
+            eprintln!("usage: cargo xtask probes --check | --write-state [--apply]");
+            2
         }
     }
 }
