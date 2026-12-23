@@ -3,12 +3,11 @@
 //! A target is one entry point: bytes in, a result out, and nothing else. No target takes a
 //! path or reads the filesystem, so every finding is replayable from the saved bytes alone.
 //!
-//! WHAT IS HERE, and what is not: the two block formats this tree added (`Q4_K` and `Q5_0`,
-//! `rutrix::kquant`) and the JSON reader (`rutrix-json::parse`). Those are the readers that
-//! take bytes and nothing else. `gguf` is not a target because `Gguf::open` takes a path -
-//! it would have to be given a file per input, and a finding from it would not replay from
-//! the saved bytes; that is a change to the reader and not to this list. `rutrix-axml` has
-//! an encoder here and no decoder, so there is nothing to feed.
+//! WHAT IS HERE, and what is not: the JSON reader (`rutrix-json::parse`). It is a reader that
+//! takes bytes and nothing else. The block formats this list used to drive (`Q4_K`, `Q5_0`)
+//! and `gguf` left with the engine; `gguf` was never a target anyway, because `Gguf::open`
+//! took a path, and a finding from it would not have replayed from the saved bytes.
+//! `rutrix-axml` has an encoder here and no decoder, so there is nothing to feed.
 
 pub enum Outcome {
     /// The reader accepted the bytes and produced this much output.

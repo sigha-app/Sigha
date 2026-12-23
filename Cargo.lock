@@ -43,7 +43,6 @@ version = "0.1.0"
 name = "rutrix-fuzz"
 version = "0.1.0"
 dependencies = [
- "rutrix",
  "rutrix-hash",
  "rutrix-json",
 ]
@@ -75,7 +74,6 @@ version = "0.1.0"
 name = "xtask"
 version = "0.1.0"
 dependencies = [
- "burhan",
  "rutrix-base",
  "rutrix-hash",
 ]

@@ -14,7 +14,7 @@
 //! proves is not the width the code uses, which is the failure the entries exist to catch.
 
 use rutrix::lm_int::{bounds, Model, Trace, Widths, SHIPPED};
-use rutrix::lm_laws::{self, Op, S, XMAX};
+use rutrix::lm_laws::{Op, S, XMAX};
 
 /// A model small enough to run in a test and shaped like the real one: one head per two
 /// coordinates, a window of six positions, two blocks.

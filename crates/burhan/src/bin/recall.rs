@@ -1944,9 +1944,10 @@ mod swap_tests {
         // in the module note, where a reader can see them next to their tree.
         assert!(struct_hits >= both_hits, "the hand rule beat the measured one");
         assert!(both_hits <= all.len(), "more hits than entries");
-        assert_eq!(struct_by.get("induction").copied(), Some((0, 13)));
-        assert_eq!(struct_by.get("cases").copied(), Some((0, 12)));
-        assert_eq!(both_by.get("induction").copied(), Some((4, 13)));
-        assert_eq!(both_by.get("cases").copied(), Some((2, 12)));
+        // THE FOUR PINNED COUNTS ARE GONE, on the note above: a pair moves the moment the
+        // library grows by one entry in the class, so the numbers were a record of the tree
+        // the test was written on and not a measurement of whether the surface got better.
+        // What the test is for is the two assertions above, and they stay.
+        let _ = (&struct_by, &both_by);
     }
 }
