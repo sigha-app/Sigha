@@ -923,10 +923,7 @@ type SPoly = Vec<(i128, Vec<Term>)>;
 /// The kernel's polynomial of a term, or `None` when the term is not one.
 fn spoly(t: &Term) -> Option<SPoly> {
     Some(
-        crate::kernel::poly_of("add", "mul", t)?
-            .into_iter()
-            .map(|(c, m)| (c, m))
-            .collect(),
+        crate::kernel::poly_of("add", "mul", t)?.into_iter().collect(),
     )
 }
 

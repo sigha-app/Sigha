@@ -38,10 +38,8 @@ impl Corpus {
         // (119 MB) for `mixed-big.ids`.
         let raw = std::fs::read(path)?;
         assert!(raw.len() % 4 == 0, "token stream is not a whole number of u32");
-        let tokens: Vec<u32> = raw
-            .chunks_exact(4)
-            .map(|c| u32::from_le_bytes([c[0], c[1], c[2], c[3]]))
-            .collect();
+        let tokens: Vec<u32> =
+            raw.as_chunks::<4>().0.iter().map(|c| u32::from_le_bytes(*c)).collect();
         assert!(tokens.len() > 1024, "corpus too small: {} tokens", tokens.len());
         assert!(
             tokens.iter().all(|t| (*t as usize) < vocab),
