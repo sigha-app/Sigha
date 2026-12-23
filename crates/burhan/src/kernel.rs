@@ -8183,8 +8183,12 @@ fn after_the_close(
                     .map_err(|e| format!("step {number} (`rewrite_in`): {e}"))?;
                 let right = elaborate_in_frame(b, &in_frame)
                     .map_err(|e| format!("step {number} (`rewrite_in`): {e}"))?;
-                let want = Prop::Eq(left.clone(), right.clone());
-                let Some(eq_h) = hyps.iter().rev().find(|h| **h == want).cloned() else {
+                let Some(eq_h) = hyps
+                    .iter()
+                    .rev()
+                    .find(|h| matches!(h, Prop::Eq(a, b) if a == &left && b == &right))
+                    .cloned()
+                else {
                     return Err(format!(
                         "step {number} (`rewrite_in`): no hypothesis states `{} = {}`",
                         crate::show::show_term(&left),
