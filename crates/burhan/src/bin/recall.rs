@@ -1842,7 +1842,13 @@ mod measurement_tests {
 
     /// The number the module note and the commit report, measured again here. A
     /// reported rate that nothing re-measures is a claim, and this file's whole
-    /// subject is rates: 41 of 44, against a baseline of 38.
+    /// subject is rates: 41 of 44, against a baseline of 37.
+    ///
+    /// The baseline moved from 38 to 37 when the library grew by thirteen entries: it is
+    /// the count of held-out entries whose first tactic is the majority tactic of the
+    /// *train* half, so adding entries to the train half moves it without any predictor
+    /// getting better or worse. The hit count is 41 either way, and that is what says the
+    /// change is the corpus and not the predictor.
     #[test]
     fn the_held_out_measurement_is_the_one_reported() {
         let all = entries(LIBRARY);
@@ -1861,7 +1867,7 @@ mod measurement_tests {
             }
         }
         let baseline = test.iter().filter(|e| e.first_tactic() == maj).count();
-        assert_eq!((hit, baseline), (41, 38), "hit {hit}, baseline {baseline}");
+        assert_eq!((hit, baseline), (41, 37), "hit {hit}, baseline {baseline}, majority {maj}");
     }
 
     /// The ceiling that decided the induction question: of the five entries nearest an

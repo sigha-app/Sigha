@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 653 entries.
+# 666 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -16680,3 +16680,161 @@ steps:
   identity
   identity
 
+
+=== lm_embedding_is_a_one_hot_linear
+source: THE EMBEDDING IS THE HEAD'S OWN LINEAR LAYER AT A ONE-HOT INPUT. A token id selects one row of the table, and the row one position selected plus the row the next position selected is the sum of the two rows: `(1*a + 0*b) + (0*a + 1*b) = a + b`. That is what lets one table stand at both ends of the model - the embedding reads a row with a one-hot left operand, the head multiplies by the same table with a `d`-wide left operand, and the two are the same operation with a different left side, so the additive law of `lm_linear_is_additive` covers both. WHAT THIS DOES NOT SAY: nothing about the table's contents, and nothing about how an id finds its row - the one-hot is the identity's left operand and not a claim of this entry.
+state: closed steps=3 aux_vars=2 witness_vars=0
+born: b7848ad5e3c9 2026-12-23
+cost_at_birth: steps=3 aux=2 witness=0
+lib: entries=666 hash=f1e9b0acca49
+script 1
+goal: forall a. forall b. (1*a + 0*b) + (0*a + 1*b) = a + b
+steps:
+  intros
+  identity
+
+=== lm_linear_is_additive
+source: A LINEAR LAYER IS ADDITIVE IN ITS INPUT, at width two and one output coordinate: the output at `x + y` is the output at `x` plus the output at `y`. The left side multiplies each sum; the right side multiplies each term and adds, so the two sides are different texts and the entry is not `P = P`. This is the law the integer dot rests on: an accumulator may split the activation into its parts, add the partial sums, and get the same number, which is why the engine can add one term at a time and why a row can be blocked. WHAT THIS DOES NOT SAY: nothing about the shift that follows the dot and nothing about rounding - both sides are exact in the integers, and the shift is the separate step.
+state: closed steps=7 aux_vars=6 witness_vars=0
+born: b7848ad5e3c9 2026-12-23
+cost_at_birth: steps=7 aux=6 witness=0
+lib: entries=666 hash=f1e9b0acca49
+script 1
+goal: forall w0. forall w1. forall a0. forall a1. forall b0. forall b1. (w0*(a0 + b0) + w1*(a1 + b1)) = ((w0*a0 + w1*a1) + (w0*b0 + w1*b1))
+steps:
+  intros
+  identity
+
+=== lm_linear_is_homogeneous
+source: A LINEAR LAYER IS HOMOGENEOUS: scaling the input by a constant scales the output by that constant, so a per-row scale can be applied once to the sum instead of once per term. This is the law that makes an integer weight row usable at all - the row's weights are `q_i * 2^-e`, and `2^-e` is a constant every term carries, so the row is the integer dot and then one shift. The two sides differ: the left scales each product, the right scales the sum. WHAT THIS DOES NOT SAY: nothing about whether the shift is exact - the constant here is any integer and the engine's is a power of two, which is the entry `rutrix_dequant_linear_at_block` and not this one.
+state: closed steps=6 aux_vars=5 witness_vars=0
+born: b7848ad5e3c9 2026-12-23
+cost_at_birth: steps=6 aux=5 witness=0
+lib: entries=666 hash=f1e9b0acca49
+script 1
+goal: forall w0. forall w1. forall a0. forall a1. forall c. (w0*(c*a0) + w1*(c*a1)) = c*(w0*a0 + w1*a1)
+steps:
+  intros
+  identity
+
+=== lm_two_linears_compose
+source: TWO LINEAR LAYERS ARE ONE LINEAR LAYER: the composition of two two-by-two maps is the matrix product, at both output coordinates. This is the law that says the model is one map and not a chain of unrelated ones, and it is the one the engine would spend if it ever folded two projections into one matrix - the fold is legal exactly because the right side of each equation is the product's row. The entry is a conjunction because a two-output layer is two statements and a proof of one of them says nothing about the other. WHAT THIS DOES NOT SAY: nothing about three layers, which is this law twice, and nothing about the shift between the two layers, which is where the integers lose the part below the scale and the fold would change the answer.
+state: closed steps=13 aux_vars=10 witness_vars=0
+born: b7848ad5e3c9 2026-12-23
+cost_at_birth: steps=13 aux=10 witness=0
+lib: entries=666 hash=f1e9b0acca49
+script 1
+goal: forall a0. forall a1. forall m00. forall m01. forall m10. forall m11. forall n00. forall n01. forall n10. forall n11. ((n00*(m00*a0 + m01*a1) + n01*(m10*a0 + m11*a1)) = ((n00*m00 + n01*m10)*a0 + (n00*m01 + n01*m11)*a1)) /\ ((n10*(m00*a0 + m01*a1) + n11*(m10*a0 + m11*a1)) = ((n10*m00 + n11*m10)*a0 + (n10*m01 + n11*m11)*a1))
+steps:
+  intros
+  and_intro
+  identity
+  identity
+
+=== lm_residual_is_associative
+source: THE RESIDUAL SUM MAY BE GROUPED ANY WAY: `(x + y) + z = x + (y + z)`. The block adds its output to the stream, the next block adds its own to that, and the engine keeps one accumulator it adds into - the law is what says the accumulator's order is not part of the model. It is the weakest entry in this set on purpose: it is stated because the op it covers is a step of the forward and every step needs a law, and an op whose law is trivial is still an op whose law has to be written down. WHAT THIS DOES NOT SAY: nothing about the integers' range - the sum of four blocks' outputs can leave the width an `i16` carries, which is the width the shifts are chosen against and not a claim here.
+state: closed steps=4 aux_vars=3 witness_vars=0
+born: b7848ad5e3c9 2026-12-23
+cost_at_birth: steps=4 aux=3 witness=0
+lib: entries=666 hash=f1e9b0acca49
+script 1
+goal: forall x. forall y. forall z. (x + y) + z = x + (y + z)
+steps:
+  intros
+  identity
+
+=== lm_activation_is_the_quadratic
+source: THE ACTIVATION IS THE QUADRATIC `s(t) = t*t + c*t`, AND THIS IS WHAT IT DOES TO A SUM: `s(a + b) = s(a) + s(b) + 2*a*b`. The two sides are the same function at different arguments, which is the whole of what a polynomial activation buys: it is a polynomial, so every statement about it is an identity, and the cross term `2*a*b` is the only part of the output that is not the two inputs' own activations. It is also why the model has no `relu` and no `silu`: both need a case on the sign or a division, and this needs neither. WHAT THIS DOES NOT SAY: nothing about the constant `c`'s value - it is a variable here and a fixed integer in the engine - and nothing about the activation being bounded, which it is not, because the shifts are what keep the values in range.
+state: closed steps=4 aux_vars=3 witness_vars=0
+born: b7848ad5e3c9 2026-12-23
+cost_at_birth: steps=4 aux=3 witness=0
+lib: entries=666 hash=f1e9b0acca49
+script 1
+goal: forall a. forall b. forall c. ((a + b)*(a + b) + c*(a + b)) = ((a*a + c*a) + (b*b + c*b)) + 2*(a*b)
+steps:
+  intros
+  identity
+
+=== lm_score_is_bilinear
+source: THE ATTENTION SCORE IS BILINEAR: `(a*q0 + b*q1)*k = a*(q0*k) + b*(q1*k)` at one coordinate of the head. The score is the dot of the query with the key, the dot is a sum of products, and this is that sum split by the query's own parts - so a query that is a sum of two things scores as the sum of the two scores. This is the law that lets the engine compute a score without materializing the head's width as anything but an accumulator. WHAT THIS DOES NOT SAY: nothing about the key's side, which is the same statement with the roles swapped and is not written here; and nothing about the scale `1/sqrt(head_dim)` that a softmax attention applies to the score, which this model does not apply.
+state: closed steps=6 aux_vars=5 witness_vars=0
+born: b7848ad5e3c9 2026-12-23
+cost_at_birth: steps=6 aux=5 witness=0
+lib: entries=666 hash=f1e9b0acca49
+script 1
+goal: forall a. forall b. forall q0. forall q1. forall k. ((a*q0 + b*q1)*k) = (a*(q0*k) + b*(q1*k))
+steps:
+  intros
+  identity
+
+=== lm_weight_is_a_square_plus_a_constant
+source: THE ATTENTION WEIGHT IS `w(s) = s*s + c`, AND THIS IS WHAT IT DOES TO A SUM: `w(s0 + s1) = s0*s0 + s1*s1 + 2*s0*s1 + c`. This is the polynomial that replaces softmax, and the constant is the whole reason it can: a square is zero at zero and a softmax's exponential is never zero, so the constant is what keeps a weight from vanishing when a score is zero. That the weight is at least `c` is the claim this entry does NOT make - it needs an order, this goal has none, and the engine asserts the divisor is positive on the run instead of proving it here. WHAT THIS DOES NOT SAY: nothing about the weight being small enough for an `i16`, which is the bound `lm_weighted_sum_fits_in_i64` states; and nothing about the weight's size relative to another's, because there is no normalization of the weights here, only of their sum.
+state: closed steps=4 aux_vars=3 witness_vars=0
+born: b7848ad5e3c9 2026-12-23
+cost_at_birth: steps=4 aux=3 witness=0
+lib: entries=666 hash=f1e9b0acca49
+script 1
+goal: forall s0. forall s1. forall c. ((s0 + s1)*(s0 + s1) + c) = ((s0*s0 + s1*s1) + 2*(s0*s1)) + c
+steps:
+  intros
+  identity
+
+=== lm_quadratic_weight_makes_attention_a_product
+source: A WEIGHTED SUM OF SCORES IS A PRODUCT: `(q*k0)*v0 + (q*k1)*v1 = q*(k0*v0 + k1*v1)`. The left side is attention as it is written - a weight per position, times that position's value, added up - and the right side is the same number as one product of the query with a sum that does not mention the query at all. That sum is a running state: it can be built once for every position that came before, so the work is linear in the positions instead of quadratic, and the query only multiplies it at the end. It is the reason this model has no softmax and loses nothing by it: an exponential weight would not factor this way, and a quadratic one does. WHAT THIS DOES NOT SAY: nothing about the divisor - the normalizer is the separate entry `lm_normalizer_scales_out` - and nothing about two heads or two coordinates, which is this identity at each of them.
+state: closed steps=6 aux_vars=5 witness_vars=0
+born: b7848ad5e3c9 2026-12-23
+cost_at_birth: steps=6 aux=5 witness=0
+lib: entries=666 hash=f1e9b0acca49
+script 1
+goal: forall q. forall k0. forall k1. forall v0. forall v1. ((q*k0)*v0 + (q*k1)*v1) = q*(k0*v0 + k1*v1)
+steps:
+  intros
+  identity
+
+=== lm_normalizer_scales_out
+source: THE NORMALIZER'S FACTOR COMES OUT OF THE PRODUCT: `(c*y)*d = c*(y*d)`. Attention divides its weighted sum by the weights' own sum, and the division is one integer division per coordinate - `y = n / d` - whose remainder is the entry `euclidean_division` and not this one. What this entry states is the part the division cannot break: a factor common to the numerator and the denominator is a factor of the result, so the engine may keep the numerator and the denominator at their own scales and divide once, instead of dividing at every position. WHAT THIS DOES NOT SAY: nothing about the divisor being nonzero or positive - the constant in `lm_weight_is_a_square_plus_a_constant` is what makes it so and that claim is not in this language; the engine asserts it.
+state: closed steps=4 aux_vars=3 witness_vars=0
+born: b7848ad5e3c9 2026-12-23
+cost_at_birth: steps=4 aux=3 witness=0
+lib: entries=666 hash=f1e9b0acca49
+script 1
+goal: forall y. forall d. forall c. (c*y)*d = c*(y*d)
+steps:
+  intros
+  identity
+
+=== lm_accumulator_bound
+source: THE INTEGER ACCUMULATOR OF A LINEAR LAYER CANNOT OVERFLOW. A row is `d` = 128 weights, each at most 127 in magnitude, each multiplied by an activation at most 9716 in magnitude, so the row reaches at most 128*127*9716 = 157943296, and 2^31 is 2147483648, which leaves 1989540352 of headroom before an `i32` would wrap. THE 9716 IS NOT A CHOICE AND NOT A ROUND NUMBER: it is the largest activation the model's own activation fits an `i16` at, which is the solution of `(t*t >> 12) + t <= 32767` and it is 9716 - at 9717 the same polynomial reaches 32768 and leaves the type. So the bound is derived from the arithmetic and not picked to make the sum small. The three factors are this crate's own constants - `lm_laws::D`, `QMAX` and `XMAX` - and `crates/rutrix/tests/lm_laws.rs` compares them with the numbers on this goal line, so a width that moves breaks a test rather than a proof. WHAT THIS DOES NOT SAY: it bounds ONE row of ONE layer and not the sum of two rows, and it says nothing about the activation quantizer's own error, which no goal in this language can state.
+state: closed steps=2 aux_vars=0 witness_vars=1
+born: b7848ad5e3c9 2026-12-23
+cost_at_birth: steps=2 aux=0 witness=1
+lib: entries=666 hash=f1e9b0acca49
+script 1
+goal: exists k. 128*127*9716 + k = 2147483648
+steps:
+  exists 1989540352
+  identity
+
+=== lm_score_fits_in_i64
+source: THE ATTENTION SCORE'S DOT CANNOT OVERFLOW AN i64. A head is 32 coordinates, each a product of two activations at most 9716 in magnitude, so the dot before the shift reaches at most 32*9716*9716 = 3020820992, and 2^32 is 4294967296, which leaves 1274146304 of headroom - and 2^32 and not 2^31, because the sum is past the `i32` this crate's linear accumulator stays inside. This is the accumulator `Score` sums into; the shift that follows it is by the activation scale, so the score itself is at most 737505, and that is the number the weight's own bound needs. The 32 is `head_dim`, this crate's constant, and `crates/rutrix/tests/lm_laws.rs` compares it with the number on this line. WHAT THIS DOES NOT SAY: nothing about the shift being exact, and nothing about a head wider than this one.
+state: closed steps=2 aux_vars=0 witness_vars=1
+born: b7848ad5e3c9 2026-12-23
+cost_at_birth: steps=2 aux=0 witness=1
+lib: entries=666 hash=f1e9b0acca49
+script 1
+goal: exists k. 32*9716*9716 + k = 4294967296
+steps:
+  exists 1274146304
+  identity
+
+=== lm_weighted_sum_fits_in_i64
+source: THE WEIGHTED SUM CANNOT OVERFLOW AN i64. The attention sums at most 256 positions, each value at most 9716 in magnitude, and each weight at most 134217728: a weight is `(s*s >> 12) + 4096` and a score is at most 737505 by `lm_score_fits_in_i64`, so `s*s` is at most 543913625025 and the weight is at most 132795508, under the 2^27 this line states. The sum therefore reaches at most 256*134217728*9716 = 333839217983488, and 2^63 is 9223372036854775808, which leaves 9223038197636792320 of headroom. WHAT THIS DOES NOT SAY: nothing about the divisor's size, which is the sum of the weights and not of their products, and nothing about the division's rounding, which is `euclidean_division`.
+state: closed steps=2 aux_vars=0 witness_vars=1
+born: b7848ad5e3c9 2026-12-23
+cost_at_birth: steps=2 aux=0 witness=1
+lib: entries=666 hash=f1e9b0acca49
+script 1
+goal: exists k. 256*134217728*9716 + k = 9223372036854775808
+steps:
+  exists 9223038197636792320
+  identity
