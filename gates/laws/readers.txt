@@ -1,3 +1,0 @@
-crates/rutrix-base64/src/lib.rs	gap: no provenance recorded for this format's fixtures	off-path: no caller in the tree
-crates/rutrix/src/tok.rs	gap: no provenance recorded for this format's fixtures	on-path: crates/rutrix/src/model.rs:25
-crates/rutrix/src/model.rs	gap: no provenance recorded for this format's fixtures	on-path: crates/rutrix/src/main.rs:788

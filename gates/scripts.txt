@@ -1,9 +1,0 @@
-# The scripting languages this tree does not carry, and the files that are the exception.
-#
-# path<TAB>reason
-#
-# `tables --check` refuses a `.py`, `.sh`, `.js`, `.ts`, `.rb` or `.pl` file with no row here, and
-# a row whose file is gone. The rule is that the tree is Rust; an exception is a decision somebody
-# wrote down rather than a file nobody noticed.
-crates/rutrix/download.sh	fetches the books the corpus is built from, over the network, with curl and sha256sum - the checksums it verifies are in `gates/fixtures/sources.tsv`, and a Rust port would be a network client this tree does not have. It does not ship and it computes nothing: the day something in the product needs to fetch, that is a Rust job and this row does not cover it
-crates/rutrix/fetch_data.sh	fetches the MNIST IDX files the training loader reads - it is four curl calls and an unzip, and the loader refuses a file whose size is not the one it expects, so the script is a convenience and not a check. It does not ship and it computes nothing: the day something in the product needs to fetch, that is a Rust job and this row does not cover it

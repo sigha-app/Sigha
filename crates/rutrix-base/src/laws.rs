@@ -8,9 +8,8 @@
 //! after an edit above them is a chore that leaves the ones nobody noticed.
 //!
 //! `law!` is the same decision, written where the code is. Its position is the
-//! record: `cargo xtask laws --check` reads the declarations out of the source,
-//! refuses a site that carries none, and refuses a declaration that sits where
-//! no site is.
+//! record: a reader who wants to know why an arm answers without a law finds the
+//! declaration beside it, or finds that there is none.
 //!
 //! The macro has one arm per law, so a law's name that is not one of them does
 //! not compile on the line that wrote it. What it leaves behind is empty: a
