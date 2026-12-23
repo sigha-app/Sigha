@@ -1,3 +1,5 @@
+use std::borrow::Cow;
+
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Inline {
     pub text: String,
@@ -166,10 +168,10 @@ impl Block {
     ) -> (Option<Vec<String>>, Vec<Vec<String>>) {
         let head = header
             .as_ref()
-            .map(|h| h.iter().map(|c| shown_number(&c.text)).collect());
+            .map(|h| h.iter().map(|c| shown_number(&c.text).into_owned()).collect());
         let body = rows
             .iter()
-            .map(|r| r.iter().map(|c| shown_number(&c.text)).collect())
+            .map(|r| r.iter().map(|c| shown_number(&c.text).into_owned()).collect())
             .collect();
         (head, body)
     }
@@ -212,7 +214,11 @@ impl Doc {
         for b in &self.blocks {
             match b {
                 Block::Heading(_, inl) => {
-                    let t = text_of(inl).trim().to_string();
+                    // trimmed in place: the text is already owned here
+                    let mut t = text_of(inl);
+                    t.truncate(t.trim_end().len());
+                    let lead = t.len() - t.trim_start().len();
+                    t.drain(..lead);
                     let dup = last.as_deref() == Some(t.as_str());
                     keep.push(!dup);
                     if !dup {
@@ -272,10 +278,10 @@ impl Doc {
 /// and six significant digits is as much of it as a table needs. Anything that
 /// is not a plain decimal number comes back untouched, and so does a whole
 /// number: it is a value somebody wrote, not a float printed to its last bit.
-pub fn shown_number(s: &str) -> String {
+pub fn shown_number(s: &str) -> Cow<'_, str> {
     let t = s.trim();
     if t.len() < 8 {
-        return s.to_string();
+        return Cow::Borrowed(s);
     }
     // A whole number is read back as it went in. Rounding it to six significant
     // digits does not shorten anything - it is already as short as it is - and the trip
@@ -283,14 +289,14 @@ pub fn shown_number(s: &str) -> String {
     // `9007199254740992`, a twenty-digit id came back as a different number, and the
     // leading zeros of `00012345678901` were dropped.
     if !(t.contains('.') || t.contains('e') || t.contains('E')) {
-        return s.to_string();
+        return Cow::Borrowed(s);
     }
-    let Ok(v) = t.parse::<f64>() else { return s.to_string() };
+    let Ok(v) = t.parse::<f64>() else { return Cow::Borrowed(s) };
     if !v.is_finite() {
-        return s.to_string();
+        return Cow::Borrowed(s);
     }
     if v == 0.0 {
-        return "0".to_string();
+        return Cow::Borrowed("0");
     }
     let magnitude = v.abs().log10().floor() as i32;
     let decimals = (6 - 1 - magnitude).clamp(0, 12) as usize;
@@ -303,5 +309,5 @@ pub fn shown_number(s: &str) -> String {
             out.pop();
         }
     }
-    out
+    Cow::Owned(out)
 }

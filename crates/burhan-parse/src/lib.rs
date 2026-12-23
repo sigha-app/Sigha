@@ -239,7 +239,7 @@ impl Grammar {
 use burhan::data::{Case, Ctor, Env, Fn, Signature, Ty};
 use burhan::kernel::{self, Error, Expr, Op, Prop, Thm};
 
-fn sym(name: &str, args: Vec<Expr>) -> Expr { Expr::Sym(name.to_string(), args) }
+fn sym(name: &str, args: Vec<Expr>) -> Expr { Expr::Sym(String::from(name), args) }
 fn var(name: &str) -> Expr { Expr::var(name) }
 fn call(name: &str, args: Vec<Expr>) -> Expr { sym(name, args) }
 fn nil() -> Expr { sym("nil", vec![]) }
@@ -497,11 +497,11 @@ pub fn size_statement() -> Prop {
 "#;
         template
             .replace("__NAME__", self.name)
-            .replace("__HEADER__", &header.to_string())
-            .replace("__STRIDE__", &stride.to_string())
+            .replace("__HEADER__", &format!("{header}"))
+            .replace("__STRIDE__", &format!("{stride}"))
             .replace("__STRIDE_HEX__", &format!("{stride:X}"))
-            .replace("__BASE__", &base.to_string())
-            .replace("__COUNT__", &count.to_string())
-            .replace("__TOTAL__", &total.to_string())
+            .replace("__BASE__", &format!("{base}"))
+            .replace("__COUNT__", &format!("{count}"))
+            .replace("__TOTAL__", &format!("{total}"))
     }
 }
