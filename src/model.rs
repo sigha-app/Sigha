@@ -320,14 +320,28 @@ impl QMat {
     /// [`QMAX`] and a lane is any `i16`, so sixty-four terms are under `i32::MAX` by a
     /// factor of eight.
     pub fn matmul_i16(&self, x: &[i16]) -> Option<Vec<i64>> {
-        let mut out = Vec::with_capacity(self.rows);
-        for r in 0..self.rows {
+        let mut out = vec![0i64; self.rows];
+        self.matmul_i16_into(x, &mut out)?;
+        Some(out)
+    }
+
+    /// The same product, written into the buffer the caller already has.
+    ///
+    /// The three projections of one position each allocated a `Vec` - ninety-six allocations
+    /// a pass at [`CTX`] positions - where the caller can hold one buffer for the whole block.
+    /// `None` when `out` is shorter than the rows, which is the only thing this adds to the
+    /// product's own refusals.
+    pub fn matmul_i16_into(&self, x: &[i16], out: &mut [i64]) -> Option<()> {
+        if out.len() < self.rows {
+            return None;
+        }
+        for (r, cell) in out.iter_mut().enumerate().take(self.rows) {
             let base = r.checked_mul(self.cols)?;
             let row = self.q.get(base..base.checked_add(self.cols)?)?;
             let shift = *self.e.get(r)?;
-            out.push(i64::from(crate::simd::dot_i16(row, x).checked_shr(shift)?));
+            *cell = i64::from(crate::simd::dot_i16(row, x).checked_shr(shift)?);
         }
-        Some(out)
+        Some(())
     }
 
     /// Every row against a stream in `i32` lanes, for a stream that fits `i32` and not
@@ -657,26 +671,37 @@ impl Model {
         }
 
         for blk in &self.blocks {
-            let mut qs: Vec<Vec<i64>> = Vec::with_capacity(n);
-            let mut ks: Vec<Vec<i64>> = Vec::with_capacity(n);
-            let mut vs: Vec<Vec<i64>> = Vec::with_capacity(n);
-            for xp in xs.iter() {
+            // The three streams flat, in one buffer for the block: a `Vec` a position in each
+            // of the three products was ninety-six allocations a pass, and a buffer the
+            // product writes into is one. Position `p` is the slice `p*D .. (p+1)*D` of each.
+            let mut qkv = vec![0i64; 3 * n * D];
+            let (qs, rest) = qkv.split_at_mut(n * D);
+            let (ks, vs) = rest.split_at_mut(n * D);
+            for (p, xp) in xs.iter().enumerate() {
                 // 3. matmul, and 2. the rotation by `1 + w` on the query and the key.
                 // The four `16x16` products take a stream this pass measures at most 149
                 // in magnitude, so they run on `i16` lanes; the check is the conversion, and
                 // a stream that does not fit takes the checked product instead.
-                let (mut q, mut k, v) = match lanes::<D>(xp) {
+                let at = p.checked_mul(D)?;
+                let end = at.checked_add(D)?;
+                let q = qs.get_mut(at..end)?;
+                let k = ks.get_mut(at..end)?;
+                let v = vs.get_mut(at..end)?;
+                match lanes::<D>(xp) {
                     Some(l) => {
-                        (blk.wq.matmul_i16(&l)?, blk.wk.matmul_i16(&l)?, blk.wv.matmul_i16(&l)?)
+                        blk.wq.matmul_i16_into(&l, q)?;
+                        blk.wk.matmul_i16_into(&l, k)?;
+                        blk.wv.matmul_i16_into(&l, v)?;
                     }
-                    None => (blk.wq.matmul(xp)?, blk.wk.matmul(xp)?, blk.wv.matmul(xp)?),
-                };
-                Eis::turn_pairs(&mut q)?;
-                Eis::turn_pairs(&mut k)?;
+                    None => {
+                        q.copy_from_slice(&blk.wq.matmul(xp)?);
+                        k.copy_from_slice(&blk.wk.matmul(xp)?);
+                        v.copy_from_slice(&blk.wv.matmul(xp)?);
+                    }
+                }
+                Eis::turn_pairs(q)?;
+                Eis::turn_pairs(k)?;
                 trace.rotations += 2 * D;
-                qs.push(q);
-                ks.push(k);
-                vs.push(v);
             }
 
             // The mixer's product is exact in `i64` when every projection is at most
@@ -689,19 +714,20 @@ impl Model {
             let small = qs
                 .iter()
                 .chain(ks.iter())
-                .flatten()
                 .all(|x| x.unsigned_abs() <= Eis::SMALL.unsigned_abs());
 
             for p in 0..n {
                 let xs_p = xs.get_mut(p)?;
-                let query = qs.get(p)?;
+                let at = p.checked_mul(D)?;
+                let query = qs.get(at..at.checked_add(D)?)?;
                 let mut y = vec![0i64; D];
                 for h in 0..HEADS {
                     let base = h * HD;
                     let mut num = [0i64; HD];
                     let mut den = 0i64;
                     for j in 0..=p {
-                        let key = ks.get(j)?;
+                        let kt = j.checked_mul(D)?;
+                        let key = ks.get(kt..kt.checked_add(D)?)?;
                         // The score is a point of the ring: the head reads its half of the
                         // stream as `HD / 2` points, and the query meets the conjugate of
                         // the key, which is the product whose norm is the size of the pair.
@@ -720,7 +746,7 @@ impl Model {
                         trace.widest_score = trace.widest_score.max(w);
                         den = den.checked_add(w)?;
                         for (c, cell) in num.iter_mut().enumerate() {
-                            let v = *vs.get(j).and_then(|row| row.get(base + c))?;
+                            let v = *vs.get(j.checked_mul(D)?.checked_add(base)?.checked_add(c)?)?;
                             *cell = cell.checked_add(w.checked_mul(v)?)?;
                         }
                     }
