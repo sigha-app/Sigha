@@ -295,8 +295,8 @@ fn run(goal: &str, steps: &[&str]) -> burhan::measure::Row {
         text.push_str(s);
         text.push('\n');
     }
-    let name: &'static str = Box::leak("search".to_string().into_boxed_str());
-    let src: &'static str = Box::leak(text.clone().into_boxed_str());
+    let name: &'static str = "search";
+    let src: &'static str = Box::leak(text.into_boxed_str());
     burhan::measure::row_of(name, "search", src)
 }
 
@@ -437,7 +437,7 @@ fn walk(root: &Root, steps: &mut Vec<&'static str>, depth: usize, parent: Option
         if root.library_exact {
             offered.retain(|(exact, _)| *exact);
         }
-        offered.sort_by_key(|(exact, name)| (!*exact, name.to_string()));
+        offered.sort_by_key(|(exact, name)| (!*exact, *name));
         if offered.len() > w.widest_cites {
             w.widest_cites = offered.len();
         }

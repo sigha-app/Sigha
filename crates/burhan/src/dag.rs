@@ -170,22 +170,24 @@ mod tests {
     #[test]
     fn a_key_that_shares_a_bit_with_another_is_still_its_own_node() {
         let mut dag = Dag::with_room_for(2);
-        let mut first_of_each_bit: std::collections::HashMap<usize, String> = std::collections::HashMap::new();
+        let mut first_of_each_bit: std::collections::HashMap<usize, usize> = std::collections::HashMap::new();
         let mut collided = None;
         for n in 0..2000 {
             let key = format!("state {n}");
             let bit = dag.bit(&key);
             match first_of_each_bit.get(&bit) {
                 Some(other) => {
-                    collided = Some((other.clone(), key.clone()));
+                    collided = Some((*other, n));
                     break;
                 }
                 None => {
-                    first_of_each_bit.insert(bit, key);
+                    first_of_each_bit.insert(bit, n);
                 }
             }
         }
-        let (first, second) = collided.expect("two keys out of two thousand share a bit in a 128-bit bitmap");
+        let (first_at, second_at) = collided.expect("two keys out of two thousand share a bit in a 128-bit bitmap");
+        let first = format!("state {first_at}");
+        let second = format!("state {second_at}");
         let Visit::New(a) = dag.visit(&first, None) else { panic!("the first key is new") };
         let Visit::New(b) = dag.visit(&second, None) else {
             panic!("`{second}` shares a bit with `{first}` and was dropped as a repeat")

@@ -137,15 +137,17 @@ pub fn statement(text: &str) -> Result<Prop, String> {
     // A statement on the command line has no declaration header either, so its free
     // names become the binders a header would have written - `Nat`, in the order they
     // appear, outermost first - which is what the module wrapper used to do for it.
-    let mut names: Vec<String> = Vec::new();
+    let mut names: Vec<&str> = Vec::new();
     free_names_in_order(&prop, &mut Vec::new(), &mut names);
+    // The binder a `Prop::All` holds is the node's own name: the walk borrows it from
+    // the statement, and the node it builds has to own it.
+    let names: Vec<String> = names.into_iter().rev().map(|name| name.to_string()).collect();
     Ok(names
         .into_iter()
-        .rev()
         .fold(prop, |acc, name| Prop::All(name, Box::new(acc))))
 }
 
-fn free_names_in_order(p: &Prop, bound: &mut Vec<String>, out: &mut Vec<String>) {
+fn free_names_in_order<'a>(p: &'a Prop, bound: &mut Vec<&'a str>, out: &mut Vec<&'a str>) {
     match p {
         Prop::Eq(a, b) => {
             free_term_names(a, bound, out);
@@ -156,7 +158,7 @@ fn free_names_in_order(p: &Prop, bound: &mut Vec<String>, out: &mut Vec<String>)
             free_names_in_order(b, bound, out);
         }
         Prop::All(x, b) | Prop::Exists(x, b) | Prop::AllTy(x, _, b) => {
-            bound.push(x.clone());
+            bound.push(x.as_str());
             free_names_in_order(b, bound, out);
             bound.pop();
         }
@@ -169,11 +171,11 @@ fn free_names_in_order(p: &Prop, bound: &mut Vec<String>, out: &mut Vec<String>)
     }
 }
 
-fn free_term_names(t: &crate::kernel::Term, bound: &[String], out: &mut Vec<String>) {
+fn free_term_names<'a>(t: &'a crate::kernel::Term, bound: &mut Vec<&'a str>, out: &mut Vec<&'a str>) {
     match t {
         crate::kernel::Term::Var(n) => {
-            if !bound.contains(n) && !out.contains(n) {
-                out.push(n.clone());
+            if !bound.contains(&n.as_str()) && !out.contains(&n.as_str()) {
+                out.push(n.as_str());
             }
         }
         crate::kernel::Term::Succ(a) => free_term_names(a, bound, out),
@@ -184,9 +186,9 @@ fn free_term_names(t: &crate::kernel::Term, bound: &[String], out: &mut Vec<Stri
         }
         crate::kernel::Term::Lam(n, a) => {
             // The binder is bound in its own body, so it is not free there.
-            let mut inner = bound.to_vec();
-            inner.push(n.to_string());
-            free_term_names(a, &inner, out)
+            bound.push(n);
+            free_term_names(a, bound, out);
+            bound.pop();
         }
         crate::kernel::Term::App(head, args) => {
             free_term_names(head, bound, out);

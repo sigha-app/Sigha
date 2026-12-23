@@ -28,6 +28,7 @@
 //! the first sentence of the entry's own `source:` line, cut at a sentence end. When
 //! the goal cannot be classified the row says `unclassified` rather than guessing.
 
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 
 const LIBRARY: &str = include_str!("../../library.proofs");
@@ -231,16 +232,16 @@ fn score_of(e: &Entry, words: &[String]) -> usize {
 }
 
 /// Every closed entry that matches, best first, ties broken by name.
-fn search(phrase: &str, all: &[Entry]) -> Vec<(usize, String)> {
+fn search<'a>(phrase: &str, all: &'a [Entry]) -> Vec<(usize, &'a str)> {
     let words = expand(phrase);
-    let mut scored: Vec<(usize, String)> = Vec::new();
+    let mut scored: Vec<(usize, &'a str)> = Vec::new();
     for e in all.iter().filter(|e| e.state == "closed") {
         let score = score_of(e, &words);
         if score > 0 {
-            scored.push((score, e.name.clone()));
+            scored.push((score, e.name.as_str()));
         }
     }
-    scored.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
+    scored.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(b.1)));
     scored
 }
 
@@ -258,74 +259,71 @@ const DISCRIMINANT_ENTRIES: &[&str] = &[
     "reduced_form_disc_bound",
 ];
 
-fn top(ranked: &[(usize, String)], n: usize) -> Vec<String> {
-    ranked.iter().take(n).map(|(_, name)| name.clone()).collect()
+fn top<'a>(ranked: &[(usize, &'a str)], n: usize) -> Vec<&'a str> {
+    ranked.iter().take(n).map(|(_, name)| *name).collect()
 }
 
 /// The fixture's checks, without the printing, so a test can read them.
-fn fixture_checks(all: &[Entry]) -> Vec<(String, bool)> {
-    let mut checks: Vec<(String, bool)> = Vec::new();
+fn fixture_checks(all: &[Entry]) -> Vec<(Cow<'static, str>, bool)> {
+    let mut checks: Vec<(Cow<'static, str>, bool)> = Vec::new();
     let disc = search("discriminant", all);
     for name in DISCRIMINANT_ENTRIES {
         checks.push((
-            format!("discriminant: `{name}` in the first twenty"),
+            Cow::Owned(format!("discriminant: `{name}` in the first twenty")),
             top(&disc, 20).iter().any(|n| n == name),
         ));
     }
     checks.push((
-        "discriminant: `dimension_law_doubled_gram` in the first three".to_string(),
-        top(&disc, 3).iter().any(|n| n == "dimension_law_doubled_gram"),
+        Cow::Borrowed("discriminant: `dimension_law_doubled_gram` in the first three"),
+        top(&disc, 3).contains(&"dimension_law_doubled_gram"),
     ));
     checks.push((
-        "discriminant: `min3_le_first` not in the first ten".to_string(),
-        !top(&disc, 10).iter().any(|n| n == "min3_le_first"),
+        Cow::Borrowed("discriminant: `min3_le_first` not in the first ten"),
+        !top(&disc, 10).contains(&"min3_le_first"),
     ));
     let split = search("which primes split", all);
     checks.push((
-        "which primes split: `eisenstein_gaussian_prime_remainder_law` in the first ten".to_string(),
-        top(&split, 10).iter().any(|n| n == "eisenstein_gaussian_prime_remainder_law"),
+        Cow::Borrowed("which primes split: `eisenstein_gaussian_prime_remainder_law` in the first ten"),
+        top(&split, 10).contains(&"eisenstein_gaussian_prime_remainder_law"),
     ));
     checks.push((
-        "which primes split: `parallelogram_law` not in the first ten".to_string(),
-        !top(&split, 10).iter().any(|n| n == "parallelogram_law"),
+        Cow::Borrowed("which primes split: `parallelogram_law` not in the first ten"),
+        !top(&split, 10).contains(&"parallelogram_law"),
     ));
     checks.push((
-        "which primes split: the remainder law in the first three".to_string(),
-        top(&split, 3)
-            .iter()
-            .any(|n| n == "eisenstein_gaussian_prime_remainder_law"),
+        Cow::Borrowed("which primes split: the remainder law in the first three"),
+        top(&split, 3).contains(&"eisenstein_gaussian_prime_remainder_law"),
     ));
     let law = search("splitting law", all);
     checks.push((
-        "splitting law: `parallelogram_law` not in the first ten".to_string(),
-        !top(&law, 10).iter().any(|n| n == "parallelogram_law"),
+        Cow::Borrowed("splitting law: `parallelogram_law` not in the first ten"),
+        !top(&law, 10).contains(&"parallelogram_law"),
     ));
     let root = search("square root", all);
     checks.push((
-        "square root: `sqrt_exists_bound` in the first three".to_string(),
-        top(&root, 3).iter().any(|n| n == "sqrt_exists_bound"),
+        Cow::Borrowed("square root: `sqrt_exists_bound` in the first three"),
+        top(&root, 3).contains(&"sqrt_exists_bound"),
     ));
     let mx = search("max of two", all);
     checks.push((
-        "max of two: `max2_upper` in the first three".to_string(),
-        top(&mx, 3).iter().any(|n| n == "max2_upper"),
+        Cow::Borrowed("max of two: `max2_upper` in the first three"),
+        top(&mx, 3).contains(&"max2_upper"),
     ));
     let gram = search("gram determinant", all);
     checks.push((
-        "gram determinant: `gram_det_equals_wedge_norm` in the first five".to_string(),
-        top(&gram, 5).iter().any(|n| n == "gram_det_equals_wedge_norm"),
+        Cow::Borrowed("gram determinant: `gram_det_equals_wedge_norm` in the first five"),
+        top(&gram, 5).contains(&"gram_det_equals_wedge_norm"),
     ));
     let reduced = search("reduced form", all);
     checks.push((
-        "reduced form: `reduced_form_disc_bound` in the first five".to_string(),
-        top(&reduced, 5).iter().any(|n| n == "reduced_form_disc_bound"),
+        Cow::Borrowed("reduced form: `reduced_form_disc_bound` in the first five"),
+        top(&reduced, 5).contains(&"reduced_form_disc_bound"),
     ));
     let inert = search("inert", all);
     checks.push((
-        "inert: `circle_radius_three` or the remainder law in the first ten".to_string(),
-        top(&inert, 10)
-            .iter()
-            .any(|n| n == "circle_radius_three" || n == "eisenstein_gaussian_prime_remainder_law"),
+        Cow::Borrowed("inert: `circle_radius_three` or the remainder law in the first ten"),
+        top(&inert, 10).contains(&"circle_radius_three")
+            || top(&inert, 10).contains(&"eisenstein_gaussian_prime_remainder_law"),
     ));
     checks
 }
@@ -493,7 +491,7 @@ fn main() {
         by_name.insert(e.name.as_str(), e);
     }
     for (i, (score, name)) in ranked.iter().take(10).enumerate() {
-        let e = by_name[name.as_str()];
+        let e = by_name[*name];
         println!(
             "{}. {}  (score {})\n    says: {}\n    for:  {}\n",
             i + 1,
@@ -516,7 +514,7 @@ mod tests {
         let failed: Vec<String> = fixture_checks(&all)
             .into_iter()
             .filter(|(_, ok)| !ok)
-            .map(|(label, _)| label)
+            .map(|(label, _)| label.into_owned())
             .collect();
         assert!(failed.is_empty(), "failed lookups: {failed:?}");
     }
