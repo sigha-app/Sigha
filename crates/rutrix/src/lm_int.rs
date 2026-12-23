@@ -160,7 +160,10 @@ impl QMat {
             // `e <= S` true by construction instead of checking it, and a row that small
             // loses nothing the activation could hold.
             e[r] = ex.min(S) as u8;
-            let scale = (1u64 << ex) as f32;
+            // The scale is the exponent that is stored, not the one the row could carry: a
+            // row quantized at `2^ex` and read back at `2^e` with `e < ex` comes back
+            // `2^(ex-e)` times too large, and every weight in it is wrong by that factor.
+            let scale = (1u64 << ex.min(S)) as f32;
             for (i, &v) in row.iter().enumerate() {
                 q[r * cols + i] = (v * scale).round().clamp(-(qmax as f32), qmax as f32) as i8;
             }
