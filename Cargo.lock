@@ -54,6 +54,9 @@ dependencies = [
 [[package]]
 name = "rutrix-model"
 version = "0.1.0"
+dependencies = [
+ "rutrix-base",
+]
 
 [[package]]
 name = "xtask"
