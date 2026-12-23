@@ -67,8 +67,14 @@ fn the_last_name_lands_on_the_last_id() {
         .and_then(|l| l.rsplit(':').next())
         .and_then(|n| n.trim().trim_end_matches(',').parse().ok())
         .expect("build.json states max_id");
+    // The name to ask about is the last one `names.txt` carries, not a name typed here:
+    // `zero_times` was the last until an entry named `zhegalkin_two_variables` landed, and
+    // then this test asked about a name that was no longer last and called the vocabulary
+    // wrong. The file is the list; the number comes from it.
+    let names = std::fs::read_to_string("data/new/names.txt").expect("the corpus's names");
+    let last = names.lines().filter(|l| !l.trim().is_empty()).last().expect("a name").trim();
     assert_eq!(
-        ids_of("zero_times\n"),
+        ids_of(&format!("{last}\n")),
         vec![max_id, 10],
         "the last name did not land on the last id the vocabulary has"
     );
