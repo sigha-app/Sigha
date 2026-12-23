@@ -621,6 +621,38 @@ fn each_checkpoint_form_refuses_to_be_read_as_the_other() {
     let _ = std::fs::remove_file(&full);
 }
 
+/// The reader against a real checkpoint, when one is on this machine.
+///
+/// ```text
+/// RUTRIX_CHECKPOINT=/path/to/lm.bin cargo test -p rutrix --test train -- --ignored a_real_checkpoint
+/// ```
+///
+/// It is `#[ignore]`d because a checkpoint is not in the tree and a test that skips itself when
+/// the file is missing is a green result for a comparison that never ran. What it checks is that
+/// the reader agrees with the file about its own shape, and that the optimizer moments are not
+/// read as weights: a reader that takes 12x the parameters as weights, or that starts at the
+/// wrong offset, returns a model whose shape looks right and whose numbers are the middle of the
+/// file.
+#[test]
+#[ignore = "needs a checkpoint file; set RUTRIX_CHECKPOINT and run with --ignored"]
+fn a_real_checkpoint_reads_and_reports_its_own_shape() {
+    let path = std::env::var("RUTRIX_CHECKPOINT").expect("set RUTRIX_CHECKPOINT to a checkpoint path");
+    let bytes = std::fs::read(&path).expect("read the checkpoint");
+    let (m, state, step, adam_t) =
+        rutrix::train::lm::Lm::load_full(&path, true).expect("the checkpoint loads");
+    let heads = m.blocks.first().map(|b| b.attn.heads).unwrap_or(0);
+    assert_eq!(heads, 4, "four heads, one count for both K and V");
+    assert!(m.pos.is_empty(), "a rope checkpoint has no positional table");
+    assert_eq!(state.len(), m.params().len(), "one moment pair per parameter");
+    assert_eq!(step as u64, adam_t, "a full checkpoint carries both counts");
+    // 40-byte header + 12 copies of the parameters: the weights, then Adam's two moments.
+    assert_eq!(bytes.len(), 40 + 12 * m.n_params(), "the file is the size its header predicts");
+    eprintln!(
+        "checkpoint {}: vocab {} d {} ctx {} blocks {} heads {} params {} step {}",
+        path, m.vocab, m.d, m.ctx, m.blocks.len(), heads, m.n_params(), step
+    );
+}
+
 /// The header of the real checkpoint, and the reader against it.
 ///
 /// These are the first 24 bytes of the file the trainer resumes from, read off it: `RLM2`,
