@@ -10,6 +10,7 @@
 //! one of them makes the graph smaller than the truth, and a summary that does
 //! not say so reads as complete.
 
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::time::Instant;
@@ -135,9 +136,10 @@ pub struct Graph {
     pub blind: BTreeMap<&'static str, usize>,
 }
 
-/// One crate's modules: its name, every module path under it, and the
-/// (module path, file) pairs the walk found.
-type CrateModules = (String, BTreeSet<String>, Vec<(String, PathBuf)>);
+/// One crate's modules: its name and the (module path, file) pairs the walk
+/// found. The module paths themselves live in `Graph::modules`, keyed by crate,
+/// so this is the file list and not a second copy of the set.
+type CrateModules = (String, Vec<(String, PathBuf)>);
 
 fn metadata(root: &Path) -> Result<crate::json::Json, String> {
     let out = std::process::Command::new("cargo")
@@ -220,20 +222,19 @@ pub fn build(root: &Path) -> Result<Graph, String> {
         }
         for (parent, child) in &declared {
             let edge = (format!("{krate}::{parent}"), format!("{krate}::{child}"));
-            module_edges.insert(edge.clone());
-            confidence.insert(edge, Confidence::Extracted);
+            confidence.insert(edge.to_owned(), Confidence::Extracted);
+            module_edges.insert(edge);
         }
-        modules.insert(krate.clone(), found.clone());
         for (m, f) in &files {
-            file_owner.insert(f.clone(), (krate.clone(), m.clone()));
+            file_owner.insert(f.to_owned(), (krate.to_owned(), m.to_owned()));
         }
-        per_crate.push((krate.clone(), found, files));
+        per_crate.push((krate.to_owned(), files));
+        modules.insert(krate.to_owned(), found);
     }
-    let all_modules = modules.clone();
 
     // Pass two: the edges, now that every crate's modules are known.
-    for (krate, found, files) in &per_crate {
-        let crates_here = crates.clone();
+    for (krate, files) in &per_crate {
+        let found = &modules[krate];
         // Every module path is written with its crate in front, because a path
         // can name a module of another crate and one key space is easier to
         // answer questions in than two.
@@ -246,20 +247,19 @@ pub fn build(root: &Path) -> Result<Graph, String> {
                 let is_use = line.starts_with("use ") || line.starts_with("pub use ");
                 if !is_use {
                     for path in path_expressions(line) {
-                        match resolve_path(module_path, &path, found, &crates_here, &all_modules, krate) {
+                        match resolve_path(module_path, &path, found, &crates, &modules, krate) {
                             Resolution::Module(to, c) => {
                                 if &to != module_path {
-                                    module_edges.insert((q(module_path), to.clone()));
-                                    path_edges.insert((q(module_path), to.clone()));
-                                    confidence.entry((q(module_path), to)).or_insert(c);
+                                    let key = (q(module_path), to);
+                                    confidence.entry(key.to_owned()).or_insert(c);
+                                    module_edges.insert(key.to_owned());
+                                    path_edges.insert(key);
                                 }
                             }
                             Resolution::External => {}
-                            Resolution::Unresolved => unresolved_paths.push((
-                                krate.clone(),
-                                module_path.clone(),
-                                path.clone(),
-                            )),
+                            Resolution::Unresolved => {
+                                unresolved_paths.push((krate.to_owned(), module_path.to_owned(), path))
+                            }
                         }
                     }
                     continue;
@@ -267,20 +267,21 @@ pub fn build(root: &Path) -> Result<Graph, String> {
                 for path in use_paths(line) {
                     if path.contains('*') {
                         globs += 1;
-                        glob_modules.insert(module_path.clone());
+                        glob_modules.insert(module_path.to_owned());
                         continue;
                     }
-                    match resolve_path(module_path, &path, found, &crates_here, &all_modules, krate) {
+                    match resolve_path(module_path, &path, found, &crates, &modules, krate) {
                         Resolution::Module(to, c) => {
                             if &to != module_path {
-                                module_edges.insert((q(module_path), to.clone()));
-                                use_edges.insert((q(module_path), to.clone()));
-                                confidence.entry((q(module_path), to)).or_insert(c);
+                                let key = (q(module_path), to);
+                                confidence.entry(key.to_owned()).or_insert(c);
+                                module_edges.insert(key.to_owned());
+                                use_edges.insert(key);
                             }
                         }
                         Resolution::External => {}
                         Resolution::Unresolved => {
-                            unresolved.push((krate.clone(), module_path.clone(), path.clone()))
+                            unresolved.push((krate.to_owned(), module_path.to_owned(), path))
                         }
                     }
                 }
@@ -380,7 +381,7 @@ fn collect_modules(
     let masked = mask(&text);
     let dir = file.parent().unwrap_or(Path::new("."));
     let mut pending_path: Option<String> = None;
-    let mut depth_at_inline: Vec<(usize, String)> = Vec::new();
+    let mut depth_at_inline: Vec<usize> = Vec::new();
     let mut depth = 0usize;
     for raw in masked.lines() {
         let line = raw.trim();
@@ -425,21 +426,21 @@ fn collect_modules(
                     }
                 };
                 if target.is_file() {
-                    edges.insert((prefix.to_string(), child.clone()));
                     collect_modules(&target, &child, found, files, blind, seen, edges);
+                    edges.insert((prefix.to_string(), child));
                 } else {
                     *blind.entry("a `mod` with no file behind it").or_default() += 1;
                     found.insert(child);
                 }
             } else {
-                edges.insert((prefix.to_string(), child.clone()));
-                found.insert(child.clone());
-                depth_at_inline.push((depth, child));
+                edges.insert((prefix.to_string(), child.to_owned()));
+                found.insert(child);
+                depth_at_inline.push(depth);
             }
         }
         depth += raw.bytes().filter(|b| *b == b'{').count();
         depth = depth.saturating_sub(raw.bytes().filter(|b| *b == b'}').count());
-        while let Some((d, _)) = depth_at_inline.last() {
+        while let Some(d) = depth_at_inline.last() {
             if *d > depth {
                 depth_at_inline.pop();
             } else {
@@ -505,19 +506,19 @@ fn resolve_path(
         return Resolution::External;
     }
     let mut base: Vec<String> = from.split("::").map(|s| s.to_string()).collect();
-    let mut rest: Vec<&str> = segs.clone();
+    let mut rest: &[&str] = &segs;
     match segs[0] {
         "crate" => {
             base = vec!["crate".to_string()];
-            rest = segs[1..].to_vec();
+            rest = &segs[1..];
         }
-        "self" => rest = segs[1..].to_vec(),
+        "self" => rest = &segs[1..],
         "super" => {
             while rest.first() == Some(&"super") {
                 if base.len() > 1 {
                     base.pop();
                 }
-                rest = rest[1..].to_vec();
+                rest = &rest[1..];
             }
         }
         first => {
@@ -559,36 +560,46 @@ fn resolve_path(
             }
             // Every scope that could hold this name is a candidate. One is a
             // rule; more than one is a guess and the edge says so.
-            let mut candidates: Vec<Vec<String>> = Vec::new();
-            let mut scope: Vec<String> = from.split("::").map(|s| s.to_string()).collect();
-            while !scope.is_empty() {
-                let mut candidate = scope.clone();
-                candidate.push(first.to_string());
-                if modules.contains(&candidate.join("::")) {
-                    candidates.push(scope.clone());
+            // Counted, not collected: only the widest scope is used, and the
+            // count is what tells a rule from a guess.
+            let mut scopes: Vec<String> = from.split("::").map(|s| s.to_string()).collect();
+            let mut hits = 0usize;
+            let mut widest: Option<usize> = None;
+            while !scopes.is_empty() {
+                let mut probe = scopes.join("::");
+                probe.push_str("::");
+                probe.push_str(first);
+                if modules.contains(&probe) {
+                    hits += 1;
+                    if widest.is_none() {
+                        widest = Some(scopes.len());
+                    }
                 }
-                scope.pop();
+                scopes.pop();
             }
-            match candidates.len() {
+            match hits {
                 0 => return Resolution::External,
                 1 => {
-                    base = candidates.remove(0);
+                    base.truncate(widest.unwrap_or(0));
                     confidence = Confidence::Inferred;
                 }
                 _ => {
-                    base = candidates.remove(0);
+                    base.truncate(widest.unwrap_or(0));
                     confidence = Confidence::Ambiguous;
                 }
             }
         }
     }
-    let mut candidate = base.clone();
-    for seg in &rest {
+    // The one place the base is needed as text after it has been consumed.
+    let base_joined = if rest.is_empty() { base.join("::") } else { String::new() };
+    let base_len = base.len();
+    let mut candidate = base;
+    for seg in rest {
         candidate.push((*seg).to_string());
     }
     // The longest prefix that is a module path wins: an item inside a module
     // resolves to the module that holds it.
-    while candidate.len() >= base.len() {
+    while candidate.len() >= base_len {
         let joined = candidate.join("::");
         if modules.contains(&joined) {
             return Resolution::Module(format!("{krate}::{joined}"), confidence);
@@ -599,7 +610,7 @@ fn resolve_path(
         candidate.pop();
     }
     if rest.is_empty() {
-        Resolution::Module(format!("{krate}::{}", base.join("::")), confidence)
+        Resolution::Module(format!("{krate}::{base_joined}"), confidence)
     } else {
         Resolution::Unresolved
     }
@@ -610,13 +621,13 @@ fn resolve_path(
 fn crate_cycle(g: &Graph) -> Option<Vec<String>> {
     fn dfs(
         node: &str,
-        edges: &BTreeMap<String, Vec<String>>,
+        edges: &BTreeMap<&str, Vec<&str>>,
         state: &mut BTreeMap<String, u8>,
         stack: &mut Vec<String>,
     ) -> Option<Vec<String>> {
         match state.get(node).copied().unwrap_or(0) {
             1 => {
-                let mut cycle = stack.clone();
+                let mut cycle = stack.to_vec();
                 cycle.push(node.to_string());
                 return Some(cycle);
             }
@@ -636,12 +647,12 @@ fn crate_cycle(g: &Graph) -> Option<Vec<String>> {
         state.insert(node.to_string(), 2);
         None
     }
-    let mut edges: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    let mut edges: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
     for (a, b, k) in &g.crate_edges {
         if *k == Kind::Dev {
             continue;
         }
-        edges.entry(a.clone()).or_default().push(b.clone());
+        edges.entry(a.as_str()).or_default().push(b.as_str());
     }
     let mut state = BTreeMap::new();
     for c in &g.crates {
@@ -683,15 +694,15 @@ fn summary(g: &Graph) -> String {
     if let Some(cycle) = crate_cycle(g) {
         s.push_str(&format!("cycle in the crate graph: {}\n", cycle.join(" -> ")));
     }
-    let mut ranked: Vec<(String, usize)> = g
+    let mut ranked: Vec<(&str, usize)> = g
         .crates
         .iter()
         .map(|c| {
             let (direct, indirect) = dependents_of(g, c, None);
-            (c.clone(), direct.len() + indirect.len())
+            (c.as_str(), direct.len() + indirect.len())
         })
         .collect();
-    ranked.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
+    ranked.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(b.0)));
     s.push_str("crates by dependents (direct + indirect):\n");
     for (c, n) in ranked.iter().take(5) {
         s.push_str(&format!("  {c}: {n}\n"));
@@ -699,46 +710,47 @@ fn summary(g: &Graph) -> String {
     s
 }
 
-fn dependents_of(
-    g: &Graph,
+fn dependents_of<'a>(
+    g: &'a Graph,
     target: &str,
     within: Option<&BTreeSet<String>>,
-) -> (BTreeSet<String>, BTreeSet<String>) {
-    let mut direct: BTreeSet<String> = BTreeSet::new();
-    let mut reverse: BTreeMap<String, Vec<String>> = BTreeMap::new();
+) -> (BTreeSet<&'a str>, BTreeSet<&'a str>) {
+    let mut direct: BTreeSet<&str> = BTreeSet::new();
+    let mut reverse: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
     for (a, b, _) in &g.crate_edges {
-        reverse.entry(b.clone()).or_default().push(a.clone());
+        reverse.entry(b.as_str()).or_default().push(a.as_str());
     }
     // Both kinds are real dependencies: a `use` line and a path expression
     // written in the code. The `mod` star is left out on purpose.
     // Module paths repeat across crates (every crate has a `crate` module), so
     // a module query is answered inside the crate the file belongs to.
-    let inside = |m: &String| within.map(|w| w.contains(m)).unwrap_or(true);
+    let inside = |m: &str| within.map(|w| w.contains(m)).unwrap_or(true);
     for (a, b) in g.use_edges.iter().chain(g.path_edges.iter()) {
         if !(inside(a) && inside(b)) {
             continue;
         }
-        reverse.entry(b.clone()).or_default().push(a.clone());
+        reverse.entry(b.as_str()).or_default().push(a.as_str());
     }
     let name = target_module(g, target);
     for (to, froms) in &reverse {
-        if *to == target || to.ends_with(&name) || to == &name {
+        if *to == target || to.ends_with(name.as_str()) || *to == name.as_str() {
             for f in froms {
-                direct.insert(f.clone());
+                direct.insert(*f);
             }
         }
     }
-    let mut indirect: BTreeSet<String> = BTreeSet::new();
-    let mut frontier: Vec<String> = direct.iter().cloned().collect();
+    let mut indirect: BTreeSet<&str> = BTreeSet::new();
+    let mut frontier: Vec<&str> = direct.iter().copied().collect();
     while let Some(n) = frontier.pop() {
         // The crate root holds every module, so walking on through it would
         // make every sibling an indirect dependent of every other one.
         if n == "crate" {
             continue;
         }
-        for from in reverse.get(&n).cloned().unwrap_or_default() {
-            if !direct.contains(&from) && indirect.insert(from.clone()) {
-                frontier.push(from);
+        let Some(froms) = reverse.get(n) else { continue };
+        for from in froms {
+            if !direct.contains(*from) && indirect.insert(*from) {
+                frontier.push(*from);
             }
         }
     }
@@ -772,23 +784,23 @@ fn target_module(g: &Graph, target: &str) -> String {
 }
 
 /// The crate a `--dependents` argument belongs to, when it names a file.
-fn target_crate(g: &Graph, target: &str) -> Option<String> {
+fn target_crate<'a>(g: &'a Graph, target: &str) -> Option<&'a str> {
     if !target.ends_with(".rs") {
         return None;
     }
     g.file_owner
         .iter()
         .find(|(f, _)| f.to_string_lossy().ends_with(target))
-        .map(|(_, (k, _))| k.clone())
+        .map(|(_, (k, _))| k.as_str())
 }
 
 fn print_dependents(g: &Graph, target: &str) -> i32 {
     let resolved = target_module(g, target);
-    let owning: Vec<String> = target_crate(g, target).into_iter().collect();
+    let owning: Vec<&str> = target_crate(g, target).into_iter().collect();
     let within: Option<BTreeSet<String>> = owning
         .first()
-        .and_then(|k| g.modules.get(k).cloned())
-        .map(|set| set.into_iter().map(|m| format!("{}::{m}", owning[0])).collect());
+        .and_then(|k| g.modules.get(*k))
+        .map(|set| set.iter().map(|m| format!("{}::{m}", owning[0])).collect());
     let (mut direct, mut indirect) = dependents_of(g, target, within.as_ref());
     // A module query is also a question about its crate: something that
     // depends on the crate depends on everything in it. Without this,
@@ -796,19 +808,19 @@ fn print_dependents(g: &Graph, target: &str) -> i32 {
     // xtask depends on that crate.
     for krate in &owning {
         for (from, to, _) in &g.crate_edges {
-            if to == krate && !direct.contains(from) {
-                direct.insert(from.clone());
+            if to.as_str() == *krate && !direct.contains(from.as_str()) {
+                direct.insert(from.as_str());
             }
         }
     }
-    let declared_by: Vec<String> = g
+    let declared_by: Vec<&str> = g
         .module_edges
         .iter()
         .filter(|(parent, child)| *child == resolved && within.as_ref().map(|w| w.contains(parent)).unwrap_or(true))
-        .map(|(parent, _)| parent.clone())
+        .map(|(parent, _)| parent.as_str())
         .collect();
     for d in &declared_by {
-        indirect.remove(d);
+        indirect.remove(*d);
     }
     if direct.is_empty() && indirect.is_empty() && declared_by.is_empty() {
         println!("graph: nothing depends on `{target}`");
@@ -817,8 +829,8 @@ fn print_dependents(g: &Graph, target: &str) -> i32 {
     // A chain that passes through a glob or an unresolved path is a lower
     // bound, and saying so is the difference between a number and a claim.
     let mut reasons: Vec<String> = Vec::new();
-    let touched = |m: &String| direct.contains(m) || indirect.contains(m) || *m == resolved;
-    let globs_in_chain = g.glob_modules.iter().filter(|m| touched(m)).count();
+    let touched = |m: &str| direct.contains(m) || indirect.contains(m) || m == resolved;
+    let globs_in_chain = g.glob_modules.iter().filter(|m| touched(m.as_str())).count();
     if globs_in_chain > 0 {
         reasons.push(format!(
             "{globs_in_chain} module(s) in this chain import a glob (`use a::*`), which brings names in with no edge written"
@@ -827,14 +839,14 @@ fn print_dependents(g: &Graph, target: &str) -> i32 {
     let unresolved_in_chain = g
         .unresolved_paths
         .iter()
-        .filter(|(_, from, _)| touched(from))
+        .filter(|(_, from, _)| touched(from.as_str()))
         .count();
     if unresolved_in_chain > 0 {
         reasons.push(format!(
             "{unresolved_in_chain} path expression(s) in this chain did not resolve to a module"
         ));
     }
-    let unresolved_use = g.unresolved.iter().filter(|(_, from, _)| touched(from)).count();
+    let unresolved_use = g.unresolved.iter().filter(|(_, from, _)| touched(from.as_str())).count();
     if unresolved_use > 0 {
         reasons.push(format!("{unresolved_use} `use` path(s) in this chain did not resolve"));
     }
@@ -845,15 +857,17 @@ fn print_dependents(g: &Graph, target: &str) -> i32 {
             println!("  {d}");
         }
     }
-    let tag = |m: &String| {
-        g.confidence
-            .get(&(resolved.clone(), m.clone()))
-            .or_else(|| {
-                g.confidence
-                    .iter()
-                    .find(|((_, to), _)| to == m)
-                    .map(|(_, c)| c)
-            })
+    // One borrowed view of the confidence map, so a lookup is a comparison and
+    // not a pair of fresh strings for every name printed.
+    let by_pair: BTreeMap<(&str, &str), Confidence> = g
+        .confidence
+        .iter()
+        .map(|((from, to), c)| ((from.as_str(), to.as_str()), *c))
+        .collect();
+    let tag = |m: &str| {
+        by_pair
+            .get(&(resolved.as_str(), m))
+            .or_else(|| by_pair.iter().find(|((_, to), _)| *to == m).map(|(_, c)| c))
             .map(|c| c.as_str())
             .unwrap_or("INFERRED")
     };
@@ -1015,7 +1029,7 @@ fn via_rust_analyzer(root: &Path, file: &Path, symbol: Option<&str>) -> i32 {
                             .collect();
                         if !n.is_empty() {
                             let col = l.find(n.as_str()).unwrap_or(0);
-                            found = Some((n.clone(), i + 1, col));
+                            found = Some((n, i + 1, col));
                         }
                         break;
                     }
@@ -1055,9 +1069,9 @@ fn via_rust_analyzer(root: &Path, file: &Path, symbol: Option<&str>) -> i32 {
     let mut stdout = child.stdout.take().expect("piped");
     let mut next_id = 1u64;
 
-    let mut send = |method: &str, params: crate::json::Json, id: Option<u64>| {
+    let mut send = |method: &str, params: &str, id: Option<u64>| {
         let mut msg = format!("{{\"jsonrpc\":\"2.0\",\"method\":{method:?},\"params\":");
-        msg.push_str(&render(&params));
+        msg.push_str(params);
         if let Some(id) = id {
             msg.push_str(&format!(",\"id\":{id}"));
         }
@@ -1070,15 +1084,15 @@ fn via_rust_analyzer(root: &Path, file: &Path, symbol: Option<&str>) -> i32 {
     let root_uri = format!("file://{}", root.display());
     send(
         "initialize",
-        obj(vec![
+        &render(&obj(vec![
             ("processId", crate::json::Json::Num(std::process::id() as f64)),
-            ("rootUri", crate::json::Json::Str(root_uri.clone())),
+            ("rootUri", crate::json::Json::Str(root_uri)),
             ("capabilities", obj(vec![])),
-        ]),
+        ])),
         Some(next_id),
     );
     next_id += 1;
-    send("initialized", obj(vec![]), None);
+    send("initialized", &render(&obj(vec![])), None);
 
     // The initialize reply arrives before the workspace is loaded, and a
     // reference request answered then returns nothing at all. A symbol query
@@ -1090,7 +1104,7 @@ fn via_rust_analyzer(root: &Path, file: &Path, symbol: Option<&str>) -> i32 {
         next_id += 1;
         send(
             "workspace/symbol",
-            obj(vec![("query", crate::json::Json::Str("targets".to_string()))]),
+            &render(&obj(vec![("query", crate::json::Json::Str("targets".to_string()))])),
             Some(pid),
         );
         match wait_response(&mut stdout, pid) {
@@ -1112,25 +1126,24 @@ fn via_rust_analyzer(root: &Path, file: &Path, symbol: Option<&str>) -> i32 {
     }
 
     let uri = format!("file://{}", file.display());
+    // Rendered once: the first ask and every retry send the same body, and only
+    // the id differs.
+    let refs = render(&obj(vec![
+        (
+            "textDocument",
+            obj(vec![("uri", crate::json::Json::Str(uri))]),
+        ),
+        (
+            "position",
+            obj(vec![
+                ("line", crate::json::Json::Num((line - 1) as f64)),
+                ("character", crate::json::Json::Num(col as f64)),
+            ]),
+        ),
+        ("context", obj(vec![("includeDeclaration", crate::json::Json::Bool(false))])),
+    ]));
     let id = next_id;
-    send(
-        "textDocument/references",
-        obj(vec![
-            (
-                "textDocument",
-                obj(vec![("uri", crate::json::Json::Str(uri.clone()))]),
-            ),
-            (
-                "position",
-                obj(vec![
-                    ("line", crate::json::Json::Num((line - 1) as f64)),
-                    ("character", crate::json::Json::Num(col as f64)),
-                ]),
-            ),
-            ("context", obj(vec![("includeDeclaration", crate::json::Json::Bool(false))])),
-        ]),
-        Some(id),
-    );
+    send("textDocument/references", &refs, Some(id));
 
     // The index can still be filling after the first symbol replies, and an
     // empty reference list then means "not yet", not "nothing". Ask again.
@@ -1138,21 +1151,7 @@ fn via_rust_analyzer(root: &Path, file: &Path, symbol: Option<&str>) -> i32 {
     for _ in 0..10 {
         let rid = next_id;
         next_id += 1;
-        send(
-            "textDocument/references",
-            obj(vec![
-                ("textDocument", obj(vec![("uri", crate::json::Json::Str(uri.clone()))])),
-                (
-                    "position",
-                    obj(vec![
-                        ("line", crate::json::Json::Num((line - 1) as f64)),
-                        ("character", crate::json::Json::Num(col as f64)),
-                    ]),
-                ),
-                ("context", obj(vec![("includeDeclaration", crate::json::Json::Bool(false))])),
-            ]),
-            Some(rid),
-        );
+        send("textDocument/references", &refs, Some(rid));
         let got = wait_response(&mut stdout, rid);
         let empty = got
             .as_ref()
@@ -1261,8 +1260,6 @@ const KEYWORDS: &[&str] = &[
 struct Item {
     line: usize,
     kind: &'static str,
-    /// `render`, or `Shape::render` for a method.
-    display: String,
     name: String,
     impl_ty: Option<String>,
     module: String,
@@ -1390,7 +1387,9 @@ pub(crate) fn callers(args: &[String]) -> i32 {
             }
         }
     }
-    direct.sort_by_key(|(f, l)| (index.defs[*f].file.clone(), *l, *f));
+    direct.sort_by(|a, b| {
+        (index.defs[a.0].file.as_path(), a.1, a.0).cmp(&(index.defs[b.0].file.as_path(), b.1, b.0))
+    });
     direct.dedup();
 
     out!("== direct callers ({}) ===============================================", direct.len());
@@ -1408,7 +1407,9 @@ pub(crate) fn callers(args: &[String]) -> i32 {
         .filter(|(n, d)| **d > 0 && !targets.contains(n))
         .map(|(n, d)| (*n, *d))
         .collect();
-    reach.sort_by_key(|(n, d)| (*d, index.defs[*n].qualified.clone()));
+    reach.sort_by(|a, b| {
+        (a.1, index.defs[a.0].qualified.as_str()).cmp(&(b.1, index.defs[b.0].qualified.as_str()))
+    });
     let mut per_module: HashMap<&str, (usize, usize)> = HashMap::new();
     for (n, d) in &reach {
         let e = per_module.entry(index.defs[*n].module.as_str()).or_insert((0, usize::MAX));
@@ -1444,12 +1445,12 @@ pub(crate) fn callers(args: &[String]) -> i32 {
                 continue;
             }
             let holder = enclosing(&index, file, i + 1);
-            let impl_ty = holder.and_then(|d| index.defs[d].impl_ty.clone());
+            let impl_ty = holder.and_then(|d| index.defs[d].impl_ty.as_deref());
             for tok in tokens(line, i + 1) {
                 if tok.text != name {
                     continue;
                 }
-                match resolve_item(&index, &tok, &module, &uses, impl_ty.as_deref(), &pkgs) {
+                match resolve_item(&index, &tok, &module, &uses, impl_ty, &pkgs) {
                     Res::One(d, _) if targets.contains(&d) => resolved_mentions += 1,
                     Res::One(d, _) => unresolved.push((
                         map::rel(&root, file),
@@ -1500,7 +1501,7 @@ fn depth_of(args: &[String]) -> Option<usize> {
 fn count_mentions(src: &mut Sources, files: &[PathBuf], name: &str) -> usize {
     let mut n = 0;
     for file in files {
-        let masked = src.get(file).masked.clone();
+        let masked = &src.get(file).masked;
         for line in masked.split('\n') {
             if map::mentions(line, name) {
                 n += 1;
@@ -1511,7 +1512,7 @@ fn count_mentions(src: &mut Sources, files: &[PathBuf], name: &str) -> usize {
 }
 
 impl Index {
-    fn build(tree: &Tree, src: &mut Sources, pkgs: &HashMap<String, String>) -> Index {
+    fn build(tree: &Tree, src: &mut Sources, pkgs: &HashMap<String, &str>) -> Index {
         let started = Instant::now();
         let files = map::tree_files(tree, src);
         let mut defs: Vec<Def> = Vec::new();
@@ -1520,26 +1521,32 @@ impl Index {
         let mut by_bare: HashMap<String, Vec<usize>> = HashMap::new();
 
         for file in &files {
-            let masked = src.get(file).masked.clone();
+            let masked = &src.get(file).masked;
             let lines: Vec<&str> = masked.split('\n').collect();
             let items = items_in(tree, file, &lines);
+            let mut here: Vec<usize> = Vec::new();
             for it in items {
-                let qualified = format!("{}::{}", it.module, it.display);
+                // `render`, or `Shape::render` for a method.
+                let qualified = match &it.impl_ty {
+                    Some(ty) => format!("{}::{ty}::{}", it.module, it.name),
+                    None => format!("{}::{}", it.module, it.name),
+                };
                 let idx = defs.len();
+                here.push(idx);
+                by_qualified.entry(qualified.to_owned()).or_default().push(idx);
+                by_bare.entry(it.name.to_owned()).or_default().push(idx);
                 defs.push(Def {
                     module: it.module,
                     name: it.name,
-                    qualified: qualified.clone(),
+                    qualified,
                     kind: it.kind,
-                    file: file.clone(),
+                    file: file.to_owned(),
                     line: it.line,
                     end: it.line,
                     impl_ty: it.impl_ty,
                 });
-                by_file.entry(file.clone()).or_default().push(idx);
-                by_qualified.entry(qualified).or_default().push(idx);
-                by_bare.entry(defs[idx].name.clone()).or_default().push(idx);
             }
+            by_file.entry(file.to_owned()).or_default().extend(here);
         }
 
         let mut index = Index {
@@ -1556,11 +1563,11 @@ impl Index {
         };
 
         for file in &files {
-            let masked = src.get(file).masked.clone();
+            let masked = &src.get(file).masked;
             let lines: Vec<&str> = masked.split('\n').collect();
             let module = file_module(tree, file);
             let package = package_of(tree, &module, file);
-            let uses = use_map(&masked, &module, &package, pkgs);
+            let uses = use_map(masked, &module, &package, pkgs);
             let mine: Vec<usize> = by_file.get(file).cloned().unwrap_or_default();
 
             for &i in &mine {
@@ -1579,41 +1586,51 @@ impl Index {
 
             for &i in &mine {
                 let (start, end) = (index.defs[i].line, index.defs[i].end);
-                let impl_ty = index.defs[i].impl_ty.clone();
-                let own = index.defs[i].name.clone();
-                for ln in start..=end.min(lines.len()) {
-                    let line = lines[ln - 1];
-                    let t = line.trim_start();
-                    if t.starts_with("use ") || t.starts_with("pub use ") {
-                        continue;
+                // Resolved against the index as it stands, then applied: the
+                // counters and the reverse map are written after the reads, so
+                // no name has to be copied out to keep the borrow alive.
+                let mut hits: Vec<(usize, bool, usize)> = Vec::new();
+                let mut many = 0usize;
+                {
+                    let impl_ty = index.defs[i].impl_ty.as_deref();
+                    let own = index.defs[i].name.as_str();
+                    for ln in start..=end.min(lines.len()) {
+                        let line = lines[ln - 1];
+                        let t = line.trim_start();
+                        if t.starts_with("use ") || t.starts_with("pub use ") {
+                            continue;
+                        }
+                        let declared = item_decl(t).map(|(_, n)| n);
+                        for tok in tokens(line, ln) {
+                            if tok.text == own && tok.qual.is_none() && !tok.dot && ln == start {
+                                continue; // the definition naming itself
+                            }
+                            if tok.qual.is_none() && declared.as_deref() == Some(tok.text) {
+                                continue; // a declaration names an item, it does not call it
+                            }
+                            match resolve_item(&index, &tok, &module, &uses, impl_ty, pkgs) {
+                                Res::One(to, by_name) => {
+                                    if to != i {
+                                        hits.push((to, by_name, ln));
+                                    }
+                                }
+                                Res::Many(_) => many += 1,
+                                Res::None => {}
+                            }
+                        }
                     }
-                    let declared = item_decl(t).map(|(_, n)| n);
-                    for tok in tokens(line, ln) {
-                        if tok.text == own && tok.qual.is_none() && !tok.dot && ln == start {
-                            continue; // the definition naming itself
-                        }
-                        if tok.qual.is_none() && declared.as_deref() == Some(tok.text) {
-                            continue; // a declaration names an item, it does not call it
-                        }
-                        match resolve_item(&index, &tok, &module, &uses, impl_ty.as_deref(), pkgs) {
-                            Res::One(to, by_name) => {
-                                if to == i {
-                                    continue;
-                                }
-                                index.sites += 1;
-                                if by_name {
-                                    index.by_name_only += 1;
-                                }
-                                index.rev.entry(to).or_default().push((i, ln));
-                            }
-                            Res::Many(_) => {
-                                index.ambiguous += 1;
-                                if file.to_string_lossy().contains("crates/burhan/") {
-                                    index.burhan_ambiguous += 1;
-                                }
-                            }
-                            Res::None => {}
-                        }
+                }
+                for (to, by_name, ln) in hits {
+                    index.sites += 1;
+                    if by_name {
+                        index.by_name_only += 1;
+                    }
+                    index.rev.entry(to).or_default().push((i, ln));
+                }
+                if many > 0 {
+                    index.ambiguous += many;
+                    if file.to_string_lossy().contains("crates/burhan/") {
+                        index.burhan_ambiguous += many;
                     }
                 }
             }
@@ -1637,31 +1654,32 @@ fn enclosing(index: &Index, file: &Path, line: usize) -> Option<usize> {
     best.map(|(_, d)| d)
 }
 
-fn file_module(tree: &Tree, file: &Path) -> String {
+fn file_module<'a>(tree: &'a Tree, file: &Path) -> Cow<'a, str> {
     let (module, _) = map::module_at(tree, file, 1);
     if !module.is_empty() {
-        return module;
+        return Cow::Borrowed(module);
     }
     tree.by_file
         .get(file)
-        .and_then(|v| v.iter().max_by_key(|(s, e, _, _)| e - s).map(|(_, _, p, _)| p.clone()))
-        .unwrap_or_default()
+        .and_then(|v| v.iter().max_by_key(|(s, e, _, _)| e - s).map(|(_, _, p, _)| p.as_str()))
+        .map(Cow::Borrowed)
+        .unwrap_or(Cow::Borrowed(""))
 }
 
-fn package_of(tree: &Tree, module: &str, file: &Path) -> String {
+fn package_of<'a>(tree: &'a Tree, module: &str, file: &Path) -> Cow<'a, str> {
     if let Some((first, _)) = module.split_once("::") {
-        return first.to_string();
+        return Cow::Owned(first.to_string());
     }
     for p in &tree.packages {
         if file.starts_with(&p.dir) {
-            return p.name.clone();
+            return Cow::Borrowed(p.name.as_str());
         }
     }
-    String::new()
+    Cow::Borrowed("")
 }
 
-fn crate_names(tree: &Tree) -> HashMap<String, String> {
-    tree.packages.iter().map(|p| (p.name.replace('-', "_"), p.name.clone())).collect()
+fn crate_names(tree: &Tree) -> HashMap<String, &str> {
+    tree.packages.iter().map(|p| (p.name.replace('-', "_"), p.name.as_str())).collect()
 }
 
 // ------------------------------------------------------------------- items
@@ -1693,13 +1711,14 @@ fn items_in(tree: &Tree, file: &Path, lines: &[&str]) -> Vec<Item> {
             impls.push((depth + 1, ty));
         }
         if let Some((kind, name)) = item_decl(t) {
-            let (impl_ty, display) = match (kind, impls.last()) {
-                ("fn", Some((_, ty))) => (Some(ty.clone()), format!("{ty}::{name}")),
-                _ => (None, name.clone()),
+            let impl_ty = match (kind, impls.last()) {
+                ("fn", Some((_, ty))) => Some(ty.to_owned()),
+                _ => None,
             };
             let module = map::module_at(tree, file, i + 1).0;
-            let module = if module.is_empty() { map::rel(&tree.root, file) } else { module };
-            out.push(Item { line: i + 1, kind, display, name, impl_ty, module });
+            // copy at the boundary: the item outlives the file text
+            let module = if module.is_empty() { map::rel(&tree.root, file) } else { String::from(module) };
+            out.push(Item { line: i + 1, kind, name, impl_ty, module });
         }
         depth += opens - closes;
         while impls.last().is_some_and(|(d, _)| *d > depth) {
@@ -1853,7 +1872,7 @@ fn use_map(
     masked: &str,
     module: &str,
     package: &str,
-    pkgs: &HashMap<String, String>,
+    pkgs: &HashMap<String, &str>,
 ) -> HashMap<String, String> {
     let mut out = HashMap::new();
     let mut pending = String::new();
@@ -1881,7 +1900,7 @@ fn expand_use(
     stmt: &str,
     module: &str,
     package: &str,
-    pkgs: &HashMap<String, String>,
+    pkgs: &HashMap<String, &str>,
     out: &mut HashMap<String, String>,
 ) {
     let stmt = stmt.trim();
@@ -1947,23 +1966,23 @@ fn split_top(s: &str) -> Vec<String> {
 /// `crate::a::B` in module `pkg::x::y` is `pkg::a::B`; `super::B` is `pkg::x::B`.
 /// A path that starts outside this workspace resolves to nothing, because the
 /// tool has no way to read that source.
-fn root_path(path: &str, module: &str, package: &str, pkgs: &HashMap<String, String>) -> Option<String> {
+fn root_path(path: &str, module: &str, package: &str, pkgs: &HashMap<String, &str>) -> Option<String> {
     let mut segs: Vec<&str> = path.split("::").map(str::trim).collect();
     if segs.is_empty() || package.is_empty() {
         return None;
     }
     let first = segs.remove(0);
-    let mut out: Vec<String> = match first {
-        "crate" => vec![package.to_string()],
-        "self" => module.split("::").map(str::to_string).collect(),
+    let mut out: Vec<&str> = match first {
+        "crate" => vec![package],
+        "self" => module.split("::").collect(),
         "super" => {
-            let mut v: Vec<String> = module.split("::").map(str::to_string).collect();
+            let mut v: Vec<&str> = module.split("::").collect();
             v.pop();
             v
         }
-        other => vec![pkgs.get(other)?.clone()],
+        other => vec![*pkgs.get(other)?],
     };
-    out.extend(segs.into_iter().map(str::to_string));
+    out.extend(segs);
     Some(out.join("::"))
 }
 
@@ -2041,7 +2060,7 @@ fn resolve_item(
     module: &str,
     uses: &HashMap<String, String>,
     impl_ty: Option<&str>,
-    pkgs: &HashMap<String, String>,
+    pkgs: &HashMap<String, &str>,
 ) -> Res {
     let id = tok.text;
     if let Some(qual) = &tok.qual {

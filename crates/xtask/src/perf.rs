@@ -27,6 +27,7 @@
 //!   cargo xtask perf --write-baseline [--profile dev|release] [--bin PATH]
 //!   cargo xtask perf --check [--tolerance 0.35] [--profile dev|release] [--bin PATH]
 
+use std::borrow::Cow;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -84,9 +85,9 @@ pub fn run(args: &[String]) -> i32 {
     let mut write = false;
     let mut check = false;
     let mut tolerance = TOLERANCE;
-    let mut profile = "dev".to_string();
+    let mut profile: &str = "dev";
     let mut bin: Option<PathBuf> = None;
-    let mut corpus = CORPUS.to_string();
+    let mut corpus: &str = CORPUS;
 
     let mut it = args.iter();
     while let Some(arg) = it.next() {
@@ -102,7 +103,7 @@ pub fn run(args: &[String]) -> i32 {
                 }
             },
             "--profile" => match it.next() {
-                Some(p) if p == "dev" || p == "release" => profile = p.clone(),
+                Some(p) if p == "dev" || p == "release" => profile = p.as_str(),
                 _ => {
                     eprintln!("xtask perf: --profile wants dev or release");
                     return 2;
@@ -116,7 +117,7 @@ pub fn run(args: &[String]) -> i32 {
                 }
             },
             "--corpus" => match it.next() {
-                Some(p) => corpus = p.clone(),
+                Some(p) => corpus = p.as_str(),
                 None => {
                     eprintln!("xtask perf: --corpus wants a path");
                     return 2;
@@ -149,10 +150,10 @@ pub fn run(args: &[String]) -> i32 {
     });
 
     if run_self_test {
-        return self_test(&root, &bin, &corpus);
+        return self_test(&root, &bin, corpus);
     }
 
-    let specs = match load_corpus(&root, &corpus) {
+    let specs = match load_corpus(&root, corpus) {
         Ok(s) => s,
         Err(e) => {
             eprintln!("xtask perf: {e}");
@@ -168,8 +169,9 @@ pub fn run(args: &[String]) -> i32 {
     }
 
     let calibration = calibrate();
+    let corpus_digest = corpus_md5(&specs);
     let mut rows = Vec::new();
-    for (i, spec) in specs.iter().enumerate() {
+    for (i, spec) in specs.into_iter().enumerate() {
         match measure(&bin, &root, spec, i) {
             Ok(r) => rows.push(r),
             Err(e) => {
@@ -196,7 +198,7 @@ pub fn run(args: &[String]) -> i32 {
         text.push_str(&format!("# rustc: {rustc}\n"));
         text.push_str(&format!("# cpus: {cpus}\n"));
         text.push_str(&format!("# calibration_mb_s: {calibration:.1}\n"));
-        text.push_str(&format!("# corpus_md5: {}\n", corpus_md5(&specs)));
+        text.push_str(&format!("# corpus_md5: {corpus_digest}\n"));
         text.push_str("# exit\twork_ms\tpeak_rss_kb\tout_bytes\tout_md5\tsay_md5\tstages\n");
         for r in &rows {
             text.push_str(&format!(
@@ -231,11 +233,11 @@ pub fn run(args: &[String]) -> i32 {
             // is not a property of the tree, so there is nothing to compare
             // against and nothing to fail.
             println!("xtask perf: no baseline here ({e}); reporting the numbers on this machine, no comparison");
-            report_rows(&rows, calibration, &profile);
+            report_rows(&rows, calibration, profile);
             return 0;
         }
     };
-    compare(&base, &rows, calibration, tolerance, &profile)
+    compare(&base, &rows, calibration, tolerance, profile)
 }
 
 fn load_corpus(root: &Path, rel: &str) -> Result<Vec<Spec>, String> {
@@ -256,8 +258,9 @@ fn load_corpus(root: &Path, rel: &str) -> Result<Vec<Spec>, String> {
                 n + 1
             ));
         };
-        let input = input.trim().to_string();
-        let target = target.trim().to_string();
+        // copy at the boundary: a row outlives the file text it was read from
+        let input = String::from(input.trim());
+        let target = String::from(target.trim());
         if input.is_empty() || target.is_empty() {
             return Err(format!("{}:{}: empty input or target", path.display(), n + 1));
         }
@@ -272,12 +275,12 @@ fn load_corpus(root: &Path, rel: &str) -> Result<Vec<Spec>, String> {
     Ok(out)
 }
 
-fn measure(bin: &Path, root: &Path, spec: &Spec, index: usize) -> Result<Row, String> {
+fn measure(bin: &Path, root: &Path, spec: Spec, index: usize) -> Result<Row, String> {
     let input = root.join(&spec.input);
     let stem = Path::new(&spec.input)
         .file_stem()
-        .map(|s| s.to_string_lossy().to_string())
-        .unwrap_or_else(|| "input".to_string());
+        .map(|s| s.to_string_lossy())
+        .unwrap_or(Cow::Borrowed("input"));
     let out_dir = root.join("target").join("perf-out");
     std::fs::create_dir_all(&out_dir).map_err(|e| format!("creating {}: {e}", out_dir.display()))?;
     let out = out_dir.join(format!("{index:02}-{stem}.{}", spec.target));
@@ -328,7 +331,7 @@ fn measure(bin: &Path, root: &Path, spec: &Spec, index: usize) -> Result<Row, St
     let bytes = std::fs::read(&out).unwrap_or_default();
     let say = normalize_say(String::from_utf8_lossy(&said).trim(), &input, &out);
     Ok(Row {
-        spec: spec.clone(),
+        spec,
         stages,
         exit: status.code().unwrap_or(-1),
         work_ms,
@@ -355,7 +358,8 @@ fn parse_stages(stderr: &str) -> Vec<(String, u64)> {
         }
         let (Some(name), Some(us)) = (f.next(), f.next()) else { continue };
         if let Ok(us) = us.parse::<u64>() {
-            out.push((name.to_string(), us));
+            // copy at the boundary: a row outlives the log it was read from
+            out.push((String::from(name), us));
         }
     }
     out
@@ -375,7 +379,8 @@ fn parse_stages_field(field: &str) -> Vec<(String, u64)> {
         let mut it = part.splitn(2, ':');
         let (Some(n), Some(us)) = (it.next(), it.next()) else { continue };
         if let Ok(us) = us.parse::<u64>() {
-            out.push((n.to_string(), us));
+            // copy at the boundary: a row outlives the baseline text it was read from
+            out.push((String::from(n), us));
         }
     }
     out
@@ -385,8 +390,8 @@ fn parse_stages_field(field: &str) -> Vec<(String, u64)> {
 /// conversion in another directory is the same sentence. What is left is what
 /// the words say, which is the thing being pinned.
 fn normalize_say(say: &str, input: &Path, out: &Path) -> String {
-    let mut s = say.replace(&out.display().to_string(), "<output>");
-    s = s.replace(&input.display().to_string(), "<input>");
+    let mut s = say.replace(&format!("{}", out.display()), "<output>");
+    s = s.replace(&format!("{}", input.display()), "<input>");
     s
 }
 
@@ -435,7 +440,7 @@ fn calibrate() -> f64 {
 /// Eight characters cut from the full sha: `--short` is the shortest prefix
 /// unique in *this* clone, so a shallow checkout stamps a different string than
 /// a full one. tools/commit-short.sh is the same rule for the shell side.
-fn git_short(root: &Path) -> String {
+fn git_short(root: &Path) -> Cow<'static, str> {
     Command::new("git")
         .args(["rev-parse", "HEAD"])
         .current_dir(root)
@@ -443,24 +448,28 @@ fn git_short(root: &Path) -> String {
         .ok()
         .filter(|o| o.status.success())
         .map(|o| {
-            String::from_utf8_lossy(&o.stdout)
-                .trim()
-                .chars()
-                .take(8)
-                .collect::<String>()
+            Cow::Owned(
+                String::from_utf8_lossy(&o.stdout)
+                    .trim()
+                    .chars()
+                    .take(8)
+                    .collect::<String>(),
+            )
         })
-        .unwrap_or_else(|| "unknown".to_string())
+        .unwrap_or(Cow::Borrowed("unknown"))
 }
 
-fn toolchain() -> String {
+fn toolchain() -> Cow<'static, str> {
     Command::new("rustc")
         .arg("-V")
         .output()
         .ok()
         .filter(|o| o.status.success())
-        .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
-        .unwrap_or_else(|| "rustc unknown".to_string())
+        .map(|o| Cow::Owned(crate::map::trimmed(String::from_utf8_lossy(&o.stdout).into_owned())))
+        .unwrap_or(Cow::Borrowed("rustc unknown"))
 }
+
+
 
 fn corpus_md5(specs: &[Spec]) -> String {
     let mut text = String::new();
@@ -484,12 +493,13 @@ fn read_baseline(path: &Path) -> Result<Baseline, String> {
         if let Some(rest) = line.strip_prefix("# ") {
             let mut it = rest.splitn(2, ':');
             let (Some(k), Some(v)) = (it.next(), it.next()) else { continue };
-            let v = v.trim().to_string();
+            let v = v.trim();
             match k.trim() {
                 "calibration_mb_s" => calibration = v.parse().unwrap_or(0.0),
-                "tree" => tree = v,
-                "profile" => profile = v,
-                "rustc" => rustc = v,
+                // copy at the boundary: the header outlives the file text
+                "tree" => tree = String::from(v),
+                "profile" => profile = String::from(v),
+                "rustc" => rustc = String::from(v),
                 "cpus" => cpus = v.parse().unwrap_or(0),
                 _ => {}
             }
@@ -503,13 +513,14 @@ fn read_baseline(path: &Path) -> Result<Baseline, String> {
             return Err(format!("{}: a row is 7 tab-separated fields", path.display()));
         }
         rows.push(Row {
-            spec: Spec { input: f[0].to_string(), target: f[1].to_string() },
+            // copy at the boundary: a row outlives the baseline text
+            spec: Spec { input: String::from(f[0]), target: String::from(f[1]) },
             exit: f[2].parse().unwrap_or(-1),
             work_ms: f[3].parse().unwrap_or(0),
             peak_rss_kb: f[4].parse().unwrap_or(0),
             out_bytes: f[5].parse().unwrap_or(0),
-            out_md5: f[6].to_string(),
-            say_md5: f[7.min(f.len() - 1)].to_string(),
+            out_md5: String::from(f[6]),
+            say_md5: String::from(f[7.min(f.len() - 1)]),
             say: String::new(),
             stages: f.get(8).map(|s| parse_stages_field(s)).unwrap_or_default(),
         });
@@ -683,7 +694,7 @@ fn compare(base: &Baseline, rows: &[Row], calibration: f64, tolerance: f64, prof
 
 fn self_test(root: &Path, bin: &Path, corpus: &str) -> i32 {
     let mut failed = 0usize;
-    let mut check = |what: &str, ok: bool, detail: String| {
+    let mut check = |what: &str, ok: bool, detail: &str| {
         if ok {
             println!("ok   {what}: {detail}");
         } else {
@@ -695,39 +706,39 @@ fn self_test(root: &Path, bin: &Path, corpus: &str) -> i32 {
     check(
         "md5 of nothing",
         md5_hex(b"") == "d41d8cd98f00b204e9800998ecf8427e",
-        md5_hex(b""),
+        &md5_hex(b""),
     );
     check(
         "md5 of abc",
         md5_hex(b"abc") == "900150983cd24fb0d6963f7d28e17f72",
-        md5_hex(b"abc"),
+        &md5_hex(b"abc"),
     );
 
     let mut a = vec![7u8; 4096];
-    let b = a.clone();
-    check("identical buffers agree", md5_hex(&a) == md5_hex(&b), "4096 bytes".to_string());
+    let b = vec![7u8; 4096];
+    check("identical buffers agree", md5_hex(&a) == md5_hex(&b), "4096 bytes");
     a[2047] ^= 1;
-    check("one flipped bit shows", md5_hex(&a) != md5_hex(&b), "byte 2047 ^ 1".to_string());
+    check("one flipped bit shows", md5_hex(&a) != md5_hex(&b), "byte 2047 ^ 1");
 
     check(
         "budget: a row at the tolerance passes",
         !over_budget(1000, 1350, 0.35, MS_FLOOR),
-        "base 1000, got 1350, tolerance 0.35".to_string(),
+        "base 1000, got 1350, tolerance 0.35",
     );
     check(
         "budget: a row over it fails",
         over_budget(1000, 1351, 0.35, MS_FLOOR),
-        "base 1000, got 1351, tolerance 0.35".to_string(),
+        "base 1000, got 1351, tolerance 0.35",
     );
     check(
         "budget: a row under the floor is not flagged by noise",
         !over_budget(2, 9, 0.35, MS_FLOOR),
-        "base 2 ms, got 9 ms, floor 20 ms".to_string(),
+        "base 2 ms, got 9 ms, floor 20 ms",
     );
     check(
         "budget: a zero baseline only fails past the floor",
         !over_budget(0, 19, 0.35, MS_FLOOR) && over_budget(0, 21, 0.35, MS_FLOOR),
-        "base 0, floor 20 ms".to_string(),
+        "base 0, floor 20 ms",
     );
 
     let sample = "rutrix: Latin face = x\nstage\tparse\t1200\t1500\nstage\traster\t40000\t41500\n";
@@ -735,34 +746,34 @@ fn self_test(root: &Path, bin: &Path, corpus: &str) -> i32 {
     check(
         "the stage log parses and skips what is not a stage",
         parsed.len() == 2 && parsed[1].0 == "raster" && parsed[1].1 == 40_000,
-        format!("{parsed:?}"),
+        &format!("{parsed:?}"),
     );
 
-    let runs: Vec<f64> = (0..3).map(|_| calibrate()).collect();
+    let runs: [f64; 3] = [calibrate(), calibrate(), calibrate()];
     let median = {
-        let mut s = runs.clone();
+        let mut s = runs;
         s.sort_by(|x, y| x.partial_cmp(y).unwrap_or(std::cmp::Ordering::Equal));
         s[1]
     };
-    let spread = (runs.iter().cloned().fold(f64::MIN, f64::max)
-        - runs.iter().cloned().fold(f64::MAX, f64::min))
+    let spread = (runs.iter().copied().fold(f64::MIN, f64::max)
+        - runs.iter().copied().fold(f64::MAX, f64::min))
         / median.max(1e-9);
     check(
         "the clock on this box is steady enough to record",
         spread <= 0.5,
-        format!("three calibration runs {:.0}/{:.0}/{:.0} MB/s, spread {:.0}%", runs[0], runs[1], runs[2], spread * 100.0),
+        &format!("three calibration runs {:.0}/{:.0}/{:.0} MB/s, spread {:.0}%", runs[0], runs[1], runs[2], spread * 100.0),
     );
 
     match load_corpus(root, corpus) {
         Ok(specs) => {
-            check("the corpus parses and resolves", true, format!("{} rows", specs.len()));
+            check("the corpus parses and resolves", true, &format!("{} rows", specs.len()));
         }
-        Err(e) => check("the corpus parses and resolves", false, e),
+        Err(e) => check("the corpus parses and resolves", false, &e),
     }
     check(
         "the binary to sweep exists",
         bin.exists(),
-        bin.display().to_string(),
+        &format!("{}", bin.display()),
     );
 
     if failed > 0 {
