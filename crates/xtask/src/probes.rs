@@ -213,7 +213,7 @@ fn library(root: &Path) -> &'static Library {
                     lib.why.insert(n.clone());
                     continue;
                 }
-                if line.starts_with("source: ") || line.starts_with("layer: ") {
+                if burhan::library::is_header_line(line) {
                     continue;
                 }
                 body.push_str(line);
