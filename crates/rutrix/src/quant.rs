@@ -47,7 +47,9 @@ pub enum QTensor {
     /// `rep` is the 4-row interleaved copy the decode matvec reads (built at load when the CPU
     /// has AVX2; `None` otherwise or with `RUTRIX_REPACK=0`). `blocks` stays for prefill/embedding.
     Q4 { blocks: Vec<Q4Block>, cols: usize, rep: Option<std::sync::Arc<q4::Q4Rep4>> },
-    Q8 { blocks: Vec<Q8Block>, cols: usize },
+    /// `rep` is the 4-row interleaved copy the decode matvec reads, built the same way
+    /// and under the same condition as the Q4 one.
+    Q8 { blocks: Vec<Q8Block>, cols: usize, rep: Option<std::sync::Arc<q4::Q8Rep4>> },
     /// `Q5_0` and `Q4_K` are kept native: they are 0.6875 and 0.5625 bytes per weight,
     /// and re-quantising either to Q8_0 (1.0625) would read 1.5x to 1.9x the bytes.
     Q5 { blocks: Vec<kquant::Q5Block>, cols: usize },
@@ -166,7 +168,14 @@ impl QTensor {
                     }
                     blocks.push(Q8Block { scale: u16::from_le_bytes([b[0], b[1]]), qs });
                 }
-                QTensor::Q8 { blocks, cols }
+                let rep = if crate::gemm::avx2_available()
+                    && std::env::var("RUTRIX_REPACK").map(|v| v != "0").unwrap_or(true)
+                {
+                    Some(std::sync::Arc::new(q4::repack4_q8(&blocks, cols / Q8_BLOCK)))
+                } else {
+                    None
+                };
+                QTensor::Q8 { blocks, cols, rep }
             }
             // A native `Q6_K` (210 bytes per 256 weights, 0.8203 B/weight against Q8_0's
             // 1.0625) was built and measured and dropped: 13.19 GB/s on a standalone bench
@@ -199,7 +208,14 @@ impl QTensor {
                         blocks.push(Q8Block { scale: scale_h, qs });
                     }
                 }
-                QTensor::Q8 { blocks, cols }
+                let rep = if crate::gemm::avx2_available()
+                    && std::env::var("RUTRIX_REPACK").map(|v| v != "0").unwrap_or(true)
+                {
+                    Some(std::sync::Arc::new(q4::repack4_q8(&blocks, cols / Q8_BLOCK)))
+                } else {
+                    None
+                };
+                QTensor::Q8 { blocks, cols, rep }
             }
             gguf::GGML_TYPE_Q5_0 => {
                 assert_eq!(cols % kquant::Q5_BLOCK, 0, "Q5_0 row length must be a multiple of 32");
@@ -715,7 +731,34 @@ impl QTensor {
                     }
                 });
             }
-            QTensor::Q8 { blocks, cols } => {
+            QTensor::Q8 { rep: Some(rep), blocks, .. } => {
+                // 4-row interleaved kernel: the activation block is loaded once and spent
+                // on four rows. The (rows % 4) leftover rows go through the single-row dot
+                // on thread 0, the same split the Q4 path makes.
+                let groups = rep.groups;
+                let bpr = rep.bpr;
+                let rows = blocks.len() / bpr;
+                let t = pool.threads().min(groups.max(1));
+                let per = groups.div_ceil(t.max(1));
+                let out_addr = out.as_mut_ptr() as usize;
+                let blocks_addr = blocks.as_ptr() as usize;
+                pool.run(&move |i: usize| {
+                    let g0 = (i * per).min(groups);
+                    let g1 = ((i + 1) * per).min(groups);
+                    if g0 < g1 {
+                        // SAFETY: each participant writes a disjoint, in-bounds row range.
+                        let o = unsafe { std::slice::from_raw_parts_mut((out_addr as *mut f32).add(g0 * 4), (g1 - g0) * 4) };
+                        unsafe { q4::dot_rep4_q8(rep, g0, g1, xq, o) };
+                    }
+                    if i == 0 && groups * 4 < rows {
+                        // SAFETY: the tail rows sit outside every group and are written once.
+                        let b = unsafe { std::slice::from_raw_parts(blocks_addr as *const Q8Block, rows * bpr) };
+                        let o = unsafe { std::slice::from_raw_parts_mut((out_addr as *mut f32).add(groups * 4), rows - groups * 4) };
+                        unsafe { q8_matvec_rows(&b[groups * 4 * bpr..], bpr, xq, o) };
+                    }
+                });
+            }
+            QTensor::Q8 { blocks, cols, .. } => {
                 // The row loop has to live inside a `target_feature` function: LLVM will not
                 // inline the AVX2 kernel into a caller without those features, so a per-row
                 // call through the generic path costs 1.45x on the 151936-row head (16.4
@@ -840,7 +883,7 @@ impl QTensor {
                 let bpr = cols / kquant::Q4K_BLOCK;
                 kquant::q4k_dot_xq8(&blocks[row * bpr..(row + 1) * bpr], xq)
             }
-            QTensor::Q8 { blocks, cols } => {
+            QTensor::Q8 { blocks, cols, .. } => {
                 let bpr = cols / Q8_BLOCK;
                 q8_dot_xq8(&blocks[row * bpr..(row + 1) * bpr], xq)
             }
