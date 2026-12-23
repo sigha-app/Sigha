@@ -13,6 +13,7 @@ burhan	--test=poly_sweep_state	1
 burhan-parse	--test=generated	4
 rutrix	--lib	56
 rutrix	--test=ab_kernels	2
+rutrix	--test=brain	2
 rutrix	--test=counting	5
 rutrix	--test=growth	1
 rutrix	--test=kernels	30
