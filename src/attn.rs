@@ -16,7 +16,7 @@
 //! * `wq`, `wk`, `wv`, `wo` - a product by a table, whose rows are scaled by a shift;
 //! * the rotation by `1 + w` on the query and the key;
 //! * the score `sum_c q_c * conj(k_c)`, which is bilinear and needs both of its transposes;
-//! * the weight `N(s + 1)`, a norm shifted by one;
+//! * the weight `N(s + (1, 1))`, a norm shifted by the rotor;
 //! * the proportion `num / den`, whose transpose carries `1/den` to both sides.
 //!
 //! The conjugate is not multiplication: `conj(a + b*w) = (a - b) - b*w`, so the transpose of
@@ -67,9 +67,9 @@ pub fn score_adjoint(g: Eis, q: &[Eis], k: &[Eis]) -> Option<(Vec<Eis>, Vec<Eis>
     Some((gq, gk))
 }
 
-/// The weight: `N(s + 1)`, and its transpose is the norm's at `s + 1`.
+/// The weight: `N(s + (1, 1))`, and its transpose is the norm's at `s + (1, 1)`.
 pub fn weight_adjoint(u: i64, s: Eis) -> Option<Eis> {
-    adjoint_norm(u, s.checked_add(Eis::ONE)?)
+    adjoint_norm(u, s.checked_add(ROTOR)?)
 }
 
 /// The proportion: `num / den`, and the transpose carries `1/den` to both sides.
@@ -202,7 +202,7 @@ mod tests {
         }
     }
 
-    /// The weight's transpose is the norm's at `s + 1`, and it is never a flat zero.
+    /// The weight's transpose is the norm's at `s + (1, 1)`, and it is never a flat zero.
     #[test]
     fn the_weights_transpose_is_the_norms_at_s_plus_one() {
         let mut s = 13u64;
@@ -214,7 +214,7 @@ mod tests {
             let dir = point(s);
             s = seeded(s);
             let u = i64::from((s >> 33) as u32 % 21) - 10;
-            let shifted = at.checked_add(Eis::ONE).expect("a sum");
+            let shifted = at.checked_add(ROTOR).expect("a sum");
             let forward = Dyad::seeded(shifted, dir).norm().expect("a norm");
             let backward = weight_adjoint(u, at).expect("a transpose");
             let left = inner(forward.n, Eis::new(u, 0)).expect("an inner product");
