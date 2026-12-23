@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 682 entries.
+# 684 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -17253,4 +17253,22 @@ steps:
   and_intro
   exists m
   identity
+  identity
+
+=== lm_the_shift_splits_a_power_of_two
+source: THE EXPONENT ADDS AND THE POWERS MULTIPLY, AT BASE TWO. `2^(x+y) = 2^x * 2^y` is `pow_add` at `b = 2` and nothing else: the reduction `x = m*ln2 + r` splits an exponent into an integer part and a remainder, and what makes the integer part an exponent rather than a second multiplication is this identity. THE STEP COUNT IS THREE BECAUSE THE WORK IS NOT HERE: `pow_add` carries the induction at 57 kernel steps and this row spends it in one citation, so the cost of the reduction's arithmetic lives in that entry and not in every use of it. WHAT THIS DOES NOT SAY: nothing about the remainder and nothing about `ln2`, which are not terms this kernel has; it says the exponent splits, which is the whole of what a shift needs from the reduction.
+state: closed steps=3 aux_vars=2 witness_vars=0
+script 1
+goal: forall x. forall y. pow(2, x + y) = pow(2, x) * pow(2, y)
+steps:
+  intros
+  exact_law pow_add
+
+=== lm_the_activation_difference_factors
+source: THE QUADRATIC ACTIVATION'S DIFFERENCE IS A PRODUCT, SO IT CANNOT CANCEL. `s(t) = t*t + t` and `s(a) - s(b) = (a - b)*(a + b + 1)`: the difference of two values is the difference of the inputs times something, so two different inputs never share a value and the activation has no flat direction of the kind a saturating non-linearity has. THAT IS THE ARGUMENT FOR THE POLYNOMIAL AND AGAINST A SILU: a saturating gate's difference can be zero at two different inputs, and this one's cannot. The two sides are one polynomial in `a` and `b`, so `identity` closes it; the cost is the two variables and nothing else. WHAT THIS DOES NOT SAY: it does not say the factor `a + b + 1` is never zero on the naturals - it is zero at no natural pair, and that is a separate statement about the order; and it says nothing about the scaled form the forward uses, where the square is shifted.
+state: closed steps=3 aux_vars=2 witness_vars=0
+script 1
+goal: forall a. forall b. (a*a + a) - (b*b + b) = (a - b)*(a + b + 1)
+steps:
+  intros
   identity
