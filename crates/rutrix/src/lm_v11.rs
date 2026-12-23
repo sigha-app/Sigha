@@ -303,7 +303,7 @@ impl Model {
     #[inline]
     fn row(&self, m: &QMat, r: usize, x: &[i16], t: &mut Trace) -> i64 {
         let mut acc = Int::of(0);
-        for (c, &xc) in x.iter().enumerate().take(m.cols) {
+        for (c, &xc) in x[..m.cols].iter().enumerate() {
             acc = add_t(acc, mul_t(Int::of(m.at(r, c) as i64), Int::of(xc as i64), t), t);
         }
         shr_t(acc, m.e[r] as u32, t).get()
