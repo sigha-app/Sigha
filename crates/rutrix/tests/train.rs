@@ -460,6 +460,42 @@ fn the_batch_is_the_next_byte_at_every_position() {
     let _ = std::fs::remove_file(&path);
 }
 
+/// A checkpoint says in its header whether the model carries a learned positional table or a
+/// rotation, so a reader is not guessing from a flag it was handed.
+///
+/// `RLM1` and `RLM2` do not say, and `load_any` took the answer from `POS=rope` in the
+/// environment: a file that does not say what is inside it makes every reader guess, and a
+/// wrong guess is a model that runs and scores something else. `RLM3` and `RLM4` carry the byte.
+#[test]
+fn the_checkpoint_header_says_whether_the_model_is_a_rope_model() {
+    let mut rng = Rng::new(3);
+    let (vocab, d, ctx, blocks) = (256usize, 8usize, 4usize, 1usize);
+    for rope in [false, true] {
+        let mut model = rutrix::train::lm::Lm::with_position(&mut rng, vocab, d, 2, ctx, blocks, rope);
+        for p in model.params_mut() {
+            for v in p.iter_mut() {
+                *v += 0.05 * rng.normal();
+            }
+        }
+        let path = std::env::temp_dir().join(format!("rutrix-checkpoint-rope-{rope}.bin"));
+        let p = path.to_str().unwrap().to_string();
+        model.save(&p).expect("save");
+        // Hand the loader the opposite of the truth: the header decides, and the model comes
+        // back whole instead of running out of floats or leaving some behind.
+        let loaded = rutrix::train::lm::Lm::load_any(&p, !rope).expect("load with the wrong flag");
+        assert_eq!(loaded.pos.is_empty(), rope, "rope={rope}: the header did not decide");
+        assert_eq!(loaded.n_params(), model.n_params(), "rope={rope}: the shapes differ");
+        let x: Vec<u32> = (0..ctx).map(|i| (i * 7 % 251) as u32).collect();
+        let y: Vec<u32> = (0..ctx).map(|i| ((i * 7 + 1) % 251) as u32).collect();
+        assert_eq!(
+            loaded.eval(&x, &y, 1, 1),
+            model.eval(&x, &y, 1, 1),
+            "rope={rope}: the reloaded model scores something else"
+        );
+        let _ = std::fs::remove_file(&path);
+    }
+}
+
 #[test]
 fn a_checkpoint_reloads_to_the_same_loss_and_the_same_text() {
     // The acceptance test for a checkpoint is not that it loads: it is that the model
