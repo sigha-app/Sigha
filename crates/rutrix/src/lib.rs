@@ -20,6 +20,8 @@ compile_error!("rutrix currently targets x86_64 only: the fast kernels are AVX2/
 /// trainer wrote it, which a directory listing cannot.
 pub const TRAINER_COMMIT: &str = env!("RUTRIX_COMMIT");
 
+pub mod counting;
+pub mod exact;
 pub mod f16;
 pub mod gemm;
 pub mod laws;
