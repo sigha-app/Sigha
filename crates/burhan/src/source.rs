@@ -3,6 +3,7 @@
 //! This module deliberately does not elaborate terms or construct theorems.
 //! It accepts the surface grammar and returns syntax only.
 
+use std::borrow::Cow;
 use std::fmt;
 
 pub const FORMAT_VERSION: u16 = 1;
@@ -28,7 +29,9 @@ impl Span {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Diagnostic {
     pub span: Span,
-    pub message: String,
+    /// A diagnostic's text: written at the point it is raised, so a fixed message
+    /// borrows the literal it was written as and only a formatted one is built.
+    pub message: Cow<'static, str>,
 }
 
 impl fmt::Display for Diagnostic {
@@ -59,10 +62,10 @@ impl Module {
         if self.version != FORMAT_VERSION {
             return Err(Diagnostic {
                 span: Span::point(0, 1, 1),
-                message: format!(
+                message: Cow::Owned(format!(
                     "cannot encode source version {}; this build writes version {}",
                     self.version, FORMAT_VERSION
-                ),
+                )),
             });
         }
         let mut out = format!("burhan {}\n", self.version);
@@ -723,9 +726,8 @@ impl<'a> Cursor<'a> {
         false
     }
 
-    fn error(&self, message: impl Into<String>) -> Diagnostic {
-        let text = message.into();
-        Diagnostic { span: self.start(), message: text }
+    fn error(&self, message: impl Into<Cow<'static, str>>) -> Diagnostic {
+        Diagnostic { span: self.start(), message: message.into() }
     }
 }
 
@@ -997,10 +999,10 @@ pub fn parse(text: &str) -> Result<Module, Diagnostic> {
     if version != FORMAT_VERSION {
         return Err(Diagnostic {
             span: header_start.to(header_end),
-            message: format!(
+            message: Cow::Owned(format!(
                 "unsupported source format version {}; this build supports {}",
                 version, FORMAT_VERSION
-            ),
+            )),
         });
     }
     while c.pos < header_end {
@@ -1934,7 +1936,7 @@ fn parse_tactics(c: &mut Cursor<'_>, outer: &[String]) -> Result<Vec<Tactic>, Di
                 if parts.len() != 2 {
                     return Err(Diagnostic {
                         span: Span::point(0, 1, 1),
-                        message: "`divmod` takes two terms: `divmod a k`".to_string(),
+                        message: Cow::Borrowed("`divmod` takes two terms: `divmod a k`"),
                     });
                 }
                 let a = parse_term(&mut Cursor::new(parts[0]))?;
@@ -1953,7 +1955,7 @@ fn parse_tactics(c: &mut Cursor<'_>, outer: &[String]) -> Result<Vec<Tactic>, Di
                 if parts.len() != 3 {
                     return Err(Diagnostic {
                         span: Span::point(0, 1, 1),
-                        message: "`le_intro` takes three terms: `le_intro a b k`".to_string(),
+                        message: Cow::Borrowed("`le_intro` takes three terms: `le_intro a b k`"),
                     });
                 }
                 let a = parse_term(&mut Cursor::new(parts[0]))?;

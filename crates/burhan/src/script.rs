@@ -184,7 +184,7 @@ pub fn parse_goal_in(text: &str, outer: &[String]) -> Result<Prop, ScriptError> 
         return Err(ScriptError::Goal("the goal has no term".to_string()));
     }
     let term = source::parse_term_text(rest)
-        .map_err(|diagnostic| ScriptError::Goal(diagnostic.message))?;
+        .map_err(|diagnostic| ScriptError::Goal(diagnostic.message.into_owned()))?;
     // The binders are passed to the elaborator as a scope, so an applied name that
     // is one of them is a variable of function type and not an unknown definition.
     // The names above the line are in that scope too: a step writes the statement it
