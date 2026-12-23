@@ -13,7 +13,7 @@
 //! A range that leaves its bound is a finding and not a flake: it means the width the entry
 //! proves is not the width the code uses, which is the failure the entries exist to catch.
 
-use rutrix::lm_int::{bounds, Model, Trace, Widths, SHIPPED};
+use rutrix::lm_int::{bounds, Model, QMat, Trace, Widths, SHIPPED};
 use rutrix::lm_laws::{Op, S, XMAX};
 
 /// A model small enough to run in a test and shaped like the real one: one head per two
@@ -178,4 +178,30 @@ fn the_forward_does_not_reach_the_sampler() {
     let forward = include_str!("../src/lm_int.rs");
     assert!(!forward.contains("lm_sample::"), "lm_int calls into the sampler");
     assert!(!forward.contains("exp_reduced"), "lm_int calls the sampler's exponential");
+}
+
+/// A row smaller than the activation's own scale still reads back exactly.
+///
+/// The embed turns a stored weight into an activation with `(w << S) >> e`, which is the
+/// exact value only while `e <= S`. The row's exponent is the largest one that fits `i8`,
+/// so a row whose largest weight is below `2^-S` used to take an `e` of 13 and up, and from
+/// there the shift was a floor: every weight of the row rounded down, and the negative ones
+/// rounded away from zero. `QMat::quantize` clamps `e` at `S`, which makes the condition
+/// true by construction; this is the check that would have caught it missing.
+#[test]
+fn a_row_below_the_activation_scale_reads_back_exactly() {
+    for m in [0.01f32, 0.005, 0.001] {
+        let w: Vec<f32> = (0..32).map(|i| m * ((i as f32 / 16.0) - 1.0)).collect();
+        let q = QMat::quantize(&w, 1, 32, 127);
+        let e = q.e[0];
+        assert!(e <= S as u8, "a row's scale 2^{e} is finer than the activation's 2^{S}");
+        for c in 0..32 {
+            let v = q.at(0, c) as i64;
+            assert_eq!(
+                (v << S) >> e,
+                v << (S - e as u32),
+                "column {c} of the row whose largest weight is {m} lost its low bit"
+            );
+        }
+    }
 }

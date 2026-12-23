@@ -153,7 +153,13 @@ impl QMat {
                     ex += 1;
                 }
             }
-            e[r] = ex as u8;
+            // THE ACTIVE SCALE IS THE FINEST ONE THIS LAYER CAN CARRY. The embed reads a
+            // weight back as `(w << S) >> e`, which is the exact value only while `e <= S`;
+            // past that the shift is a floor, so a row whose largest weight is below `2^-S`
+            // would lose its low bit and round every negative weight down. Clamping makes
+            // `e <= S` true by construction instead of checking it, and a row that small
+            // loses nothing the activation could hold.
+            e[r] = ex.min(S) as u8;
             let scale = (1u64 << ex) as f32;
             for (i, &v) in row.iter().enumerate() {
                 q[r * cols + i] = (v * scale).round().clamp(-(qmax as f32), qmax as f32) as i8;
