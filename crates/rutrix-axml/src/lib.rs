@@ -294,8 +294,18 @@ pub fn encode(root: &Node) -> Result<Vec<u8>, Error> {
     for node in &nodes {
         for a in &node.attrs {
             let at = pool.intern(&a.name);
-            if !attr_ids.iter().any(|(i, _)| *i == at) {
-                attr_ids.push((at, a.id));
+            // A name can be used twice: once as a platform attribute and once as a
+            // plain one. The table is per string and not per attribute, so the platform
+            // number is the one that has to be there - a name that arrives plain first
+            // and platform second used to keep the zero, and the system then read the
+            // platform attribute as text and ignored it.
+            match attr_ids.iter_mut().find(|(i, _)| *i == at) {
+                Some(slot) => {
+                    if slot.1 == 0 {
+                        slot.1 = a.id;
+                    }
+                }
+                None => attr_ids.push((at, a.id)),
             }
         }
     }
