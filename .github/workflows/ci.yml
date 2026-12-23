@@ -10,7 +10,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      # The toolchain is the one `rust-toolchain.toml` names, and not `stable`: rustup
+      # reads that file and installs exactly it, so a run here and a run in a sandbox are
+      # the same compiler. `stable` would move under the tree without a commit.
+      - name: the toolchain the tree names
+        run: rustup show active-toolchain && rustup component add clippy rust-analyzer rust-src
       # THE GATES ARE NOT HERE ANY MORE. `tables`, `laws`, `casts`, `trust`, `probes`,
       # `inventory` and `library-page` left CI with `crates/xtask` when the tree became one
       # crate. What is left is the compiler and the tests, and the tests are run: the numbers
