@@ -3209,7 +3209,7 @@ fn cite_from_library(env: &Env, goal: &Prop, hyps: &[Prop]) -> Option<Thm> {
 /// term the existential is spent on.
 pub fn witness_intro(env: &Env, goal: &Prop) -> Result<Thm, Error> {
     let witness = crate::witness::witness(goal)
-        .ok_or_else(|| Error::Shape("witness_intro: no witness for this goal"))?;
+        .ok_or(Error::Shape("witness_intro: no witness for this goal"))?;
     let (name, body) = match goal {
         Prop::Exists(name, body) => (name.clone(), body.as_ref().clone()),
         _ => {
@@ -5837,7 +5837,7 @@ fn false_by_peeling(env: &Env, start: &Thm) -> Option<Thm> {
     }
 }
 
-pub fn run_script<'e>(env: &'e Env, text: &str) -> Result<Thm, String> {
+pub fn run_script(env: &Env, text: &str) -> Result<Thm, String> {
     run_script_traced(env, text, &mut |_, _, _| {}, &mut |_, _, _, _| {})
 }
 
@@ -7827,7 +7827,7 @@ fn after_the_close(
                             continue;
                         }
                         let concl = derived.concl().clone();
-                        if &concl == &goal {
+                        if concl == goal {
                             injected = true;
                             closed = Some(derived);
                             break;
@@ -8204,7 +8204,7 @@ fn after_the_close(
                 // equation. A statement whose reverse is already there is neither - the
                 // frame carries both directions and the step has nothing to add.
                 if let (Some(written), Some(only)) = (&statement, &only) {
-                    let found = hyps.iter().find(|h| only.is(*h)).cloned();
+                    let found = hyps.iter().find(|h| only.is(h)).cloned();
                     if found.is_none() {
                         let shown: Vec<String> = hyps.iter().map(crate::show::show).collect();
                         return Err(format!(
@@ -8816,7 +8816,7 @@ fn after_the_close(
                 let wanted = Handle::read(env, statement.as_ref(), "carry", number, &frame_variables(&goal, &hyps))?;
                 let h = match &wanted {
                     None => hyps.first().cloned(),
-                    Some(wanted) => hyps.iter().find(|h| wanted.is(*h)).cloned(),
+                    Some(wanted) => hyps.iter().find(|h| wanted.is(h)).cloned(),
                 };
                 let Some(h) = h else {
                     if let Some(wanted) = &wanted {

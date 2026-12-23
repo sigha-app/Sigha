@@ -89,10 +89,7 @@ pub(crate) const COMPILED_IN: &[&str] = &["tables", "memory-graph"];
 /// An unknown name is guarded: the dispatch below prints usage for one, and a guard that lets an
 /// undeclared command through is the guard this exists to be.
 fn refuses_on_a_stale_binary(cmd: Option<&str>) -> bool {
-    match cmd {
-        Some(cmd) if !COMPILED_IN.contains(&cmd) => false,
-        _ => true,
-    }
+    !cmd.is_some_and(|c| !COMPILED_IN.contains(&c))
 }
 
 /// Prove the binary is the one the tree would build.

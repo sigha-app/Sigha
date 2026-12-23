@@ -667,9 +667,7 @@ pub fn run(args: &[String]) -> i32 {
         reports.last().map(|r| r.head.clone()).unwrap_or(cursor),
         summary.display()
     );
-    if held == 0 && !opts.dry_run && reports.iter().all(|r| r.landed) {
-        0
-    } else if opts.dry_run {
+    if opts.dry_run || (held == 0 && reports.iter().all(|r| r.landed)) {
         0
     } else {
         1
