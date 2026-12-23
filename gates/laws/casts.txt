@@ -56,6 +56,7 @@ ki[t * kv_dim + d] = (kf[t * kv_dim + d] / s).round().clamp(-32767.0, 32767.0) a
 let at = self.strings.len() as u32;	legacy: not examined
 let b = b as u8;	legacy: not examined
 let b = self.bytes(n as usize)?;	legacy: not examined
+let best = Model::argmax_scores(&scores) as u32;	limit: `argmax_scores` returns an index into `scores`, which is `vec![0.0f32; m.cfg.vocab]`, so the value is below the vocab size (256 in this test, 151936 in the 0.5B) and far under `u32::MAX`; the cast names the next id in a greedy decode
 let bits = (s >> 16) as u32;	legacy: not examined
 let book_held = (held as f64 * book_blocks.len() as f64 / total_blocks as f64).round() as usize;	limit: the product is `held * book_blocks.len() / total_blocks` and `book_blocks.len() <= total_blocks`, so it is at most `held`, which is `total_blocks / 20` of the blocks this file just cut - the `.round()` cannot reach the next integer past that
 let bytes: Vec<u8> = raw.iter().map(|&i| i as u8).collect();	limit: the corpus this path trains is a byte corpus - `Corpus::new` fixes the vocabulary at 256 - so every id the model can emit is below 256 and the cast states that; a wider vocabulary would need a decoder here, and `Lm::generate` now returns ids rather than bytes so the choice is visible
@@ -113,6 +114,7 @@ let ys: Vec<u8> = (0..32).map(|_| (rng.f32() * 10.0) as u8).collect();	legacy: n
 merges.insert(pair_key(li, ri), (rank as u32, mi));	legacy: not examined
 node = node.plain("x", Value::Int(i as i32));	not-a-cast-risk: the attribute count in `axml`'s test starts at zero and stops at `n`, and `Value::Int` takes the wider `i32`
 offsets.push(data.len() as u32);	legacy: not examined
+out.insert(pair_key(l, r), (rank as u32, mi));	limit: `rank` counts entries of the merge list handed to `from_parts`, and a merge list is bounded by the vocabulary it merges into - one merged token per row, ids indexed by `u32` - so a real list is under 200k ranks and the count cannot reach `u32::MAX`
 out.push((acc >> bits) as u8);	legacy: not examined
 out.push((len & 0xff) as u8);	legacy: not examined
 out.push(0x80 | ((len >> 8) as u8 & 0x7f));	legacy: not examined
