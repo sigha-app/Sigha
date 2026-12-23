@@ -1,9 +1,0 @@
-[package]
-name = "rutrix-axml"
-version = "0.1.0"
-edition = "2021"
-description = "The Android binary XML writer, on its own so the reader's tests can read what it writes"
-license = "MIT"
-publish = false
-
-[dependencies]
