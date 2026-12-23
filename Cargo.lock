@@ -22,7 +22,6 @@ name = "rutrix"
 version = "0.1.0"
 dependencies = [
  "burhan",
- "rutrix-hash",
 ]
 
 [[package]]

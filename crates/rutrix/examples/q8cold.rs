@@ -204,8 +204,8 @@ fn main() {
     // streaming them would measure something else. The largest file it takes is the 1.07 GB
     // 1.5B target, which needs more memory than a 1.9 GB box has - on such a box this example
     // is killed rather than slow, and that is worth knowing before running it there.
-    let model_bytes = std::fs::read(std::env::var("GGUF").unwrap_or_else(|_| "/home/sandbox/models/qwen05-q4_0.gguf".into()))
-        .unwrap_or_default();
+    let gguf = std::env::var("GGUF").expect("set GGUF=/path/to/model.gguf");
+    let model_bytes = std::fs::read(&gguf).unwrap_or_default();
     let mut mm_t = Vec::new();
     for _ in 0..3 {
         let buf = make_plain();

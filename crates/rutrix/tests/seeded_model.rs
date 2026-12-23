@@ -1,6 +1,6 @@
 //! A model built from a seed, with no file behind it.
 //!
-//! These are the tests that used to load a Qwen GGUF: the weights came from a download, the
+//! These are the tests that used to load a downloaded checkpoint: the weights came from it,
 //! pin, and more memory than a laptop has. A seed is the same input without any of that -
 //! `Rng::new(n)` fills the tensors, `Model::from_weights` assembles them, and the forward pass
 //! either reproduces the ids it produced on the tree that recorded them or it does not.

@@ -347,8 +347,8 @@ fn integer_q4xq8_dot_matches_f32_dot() {
 
 // ---- Q6_K dequantization against the reference implementation ----
 //
-// One real super-block (256 weights) of Qwen2.5-1.5B-Instruct's output.weight, taken from
-// the official Q4_0 GGUF, and the values `gguf-py` 2.2.6 returns for it via
+// One real super-block (256 weights) of an `output.weight` row, taken from a real Q4_0
+// GGUF, and the values `gguf-py` 2.2.6 returns for it via
 // `dequantize(bytes, GGMLQuantizationType.Q6_K)`. The layout was pinned by this block:
 // bit-identical, max |diff| 0.0 over all 256 values.
 #[test]
