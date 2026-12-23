@@ -368,8 +368,7 @@ impl Env {
     /// `zero`, `+`, `*`, `^`, `min` and `<=`, which is every arithmetic name the old
     /// kernel spent eighteen axioms on, plus the tropical sum.
     pub fn nat() -> Env {
-        let mut env = Env::default();
-        env.zero_is_nat = true;
+        let mut env = Env { zero_is_nat: true, ..Default::default() };
         // The uninterpreted symbols a surface theory is written with: a predicate
         // for the carrier and one for the completeness schema, and the two
         // operations a field needs and this term language has no node for. They are
