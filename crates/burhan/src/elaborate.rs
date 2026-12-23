@@ -260,45 +260,48 @@ pub fn prop_in_scope(term: &STerm, env: &Env, defs: &Defs, scope: &[String]) -> 
     prop_bound(term, env, defs, &mut Vec::new(), scope)
 }
 
-/// A name that no name in `avoid` can capture: the one asked for, or the first numbered
-/// one that is free.
+/// A name that nothing `taken` accepts can capture: the one asked for, or the first
+/// numbered one that is free.
 ///
 /// `k` is what a reader expects a witness to be called, so the generated name is that
 /// one whenever nothing is in the way, and `k1`, `k2` ... when something is.
-fn fresh_binder(preferred: &str, avoid: &[String]) -> String {
-    if !avoid.iter().any(|a| a == preferred) {
+///
+/// The caller answers "is this name in the way?" from whatever it already holds - the
+/// binders in scope, the variables of a term - so the names are asked about where they
+/// are instead of being collected into one list to be asked about.
+fn fresh_binder(preferred: &str, taken: impl std::ops::Fn(&str) -> bool) -> String {
+    if !taken(preferred) {
         return preferred.to_string();
     }
     let mut n = 1;
     loop {
         let candidate = format!("{preferred}{n}");
-        if !avoid.iter().any(|a| a == &candidate) {
+        if !taken(&candidate) {
             return candidate;
         }
         n += 1;
     }
 }
 
-/// The variables of a term, in the order they appear.
-fn variables(e: &Term) -> Vec<String> {
-    fn go(e: &Term, out: &mut Vec<String>) {
+/// The variables of a term, in the order they appear, named by the term itself: the
+/// walk borrows each name, so a variable of a term is never copied out of it.
+fn variables(e: &Term) -> Vec<&str> {
+    fn go<'a>(e: &'a Term, out: &mut Vec<&'a str>) {
         match e {
             Term::Var(v) => {
-                if !out.iter().any(|o| o == v) {
-                    out.push(v.clone());
+                if !out.contains(&v.as_str()) {
+                    out.push(v);
                 }
             }
             Term::Lit(_) | Term::Name(_) => {}
             Term::Succ(a) | Term::Neg(a) => go(a, out),
             Term::Sub(a, b) => { go(a, out); go(b, out) }
-            Term::Lam(n, a) => {
+            // A binder's own name is not a variable of the term: what the body says
+            // about it is said under the binder, so the walk leaves nothing behind.
+            Term::Lam(_, a) => {
                 let before = out.len();
                 go(a, out);
-                let n = n.to_string();
                 out.truncate(before);
-                if !out.iter().any(|o| o == &n) {
-                    // A binder's own name is not a variable of the term.
-                }
             }
             Term::App(h, args) => {
                 go(h, out);
@@ -320,19 +323,22 @@ fn variables(e: &Term) -> Vec<String> {
 /// where `le`'s own body binds `k`. The refusal that reaches a reader from there says
 /// "the body could not be substituted", which names neither the definition nor the
 /// name - and a reader cannot repair what the message does not name.
-fn expand(name: &str, args: &[Term], defs: &Defs, bound: &[String]) -> Result<Prop, String> {
+fn expand(name: &str, args: &[Term], defs: &Defs, bound: &[&str]) -> Result<Prop, String> {
     match defs.expand_prop_name(name, args) {
         Ok(prop) => Ok(prop),
         Err(error) => {
-            let body = defs.proposition(name).map(|def| def.body.clone());
-            let collides = body
-                .as_ref()
-                .map(binders_of)
+            // The body is read where the table holds it: the walk over its binders
+            // borrows them, so the definition is not copied to be asked a question.
+            let collides = defs
+                .proposition(name)
+                .map(|def| binders_of(&def.body))
                 .unwrap_or_default()
                 .into_iter()
                 .find(|binder| {
-                    bound.iter().any(|b| b == binder)
-                        || args.iter().any(|arg| variables(arg).iter().any(|v| v == binder))
+                    bound.contains(&binder.as_str())
+                        || args
+                            .iter()
+                            .any(|arg| variables(arg).contains(&binder.as_str()))
                 });
             match collides {
                 Some(binder) => Err(format!(
@@ -362,35 +368,40 @@ pub(crate) fn binders_of(p: &Prop) -> Vec<String> {
 }
 
 /// A proposition whose top binder is renamed when `bound` already holds its name.
-fn without_capture(prop: Prop, bound: &[String]) -> Result<Prop, String> {
-    let name = match &prop {
-        Prop::Exists(name, _) | Prop::All(name, _) => name.clone(),
-        _ => return Ok(prop),
-    };
-    if !bound.iter().any(|b| b == &name) {
-        return Ok(prop);
+///
+/// The proposition is taken by value: a binder that is not in the way is handed back
+/// as it came, and one that is gets a fresh name in place of the name it held.
+fn without_capture(prop: Prop, bound: &[&str]) -> Result<Prop, String> {
+    match prop {
+        Prop::Exists(name, body) if bound.contains(&name.as_str()) => {
+            let (fresh, body) = rename_binder(name, body, bound)?;
+            Ok(Prop::Exists(fresh, body))
+        }
+        Prop::All(name, body) if bound.contains(&name.as_str()) => {
+            let (fresh, body) = rename_binder(name, body, bound)?;
+            Ok(Prop::All(fresh, body))
+        }
+        other => Ok(other),
     }
-    let fresh = fresh_binder(&name, bound);
-    Ok(match prop {
-        Prop::Exists(_, body) => {
-            let body = crate::kernel::subst_var(&body, &name, &Term::var(&fresh))
-                .map_err(|e| format!("renaming the binder `{name}` to `{fresh}` failed: {e:?}"))?;
-            Prop::Exists(fresh, Box::new(body))
-        }
-        Prop::All(_, body) => {
-            let body = crate::kernel::subst_var(&body, &name, &Term::var(&fresh))
-                .map_err(|e| format!("renaming the binder `{name}` to `{fresh}` failed: {e:?}"))?;
-            Prop::All(fresh, Box::new(body))
-        }
-        _ => unreachable!("the binder was read above"),
-    })
 }
 
-fn prop_bound(
-    term: &STerm,
+/// The binder under a name `bound` does not hold, and the body rewritten to say it.
+fn rename_binder(
+    name: String,
+    body: Box<Prop>,
+    bound: &[&str],
+) -> Result<(String, Box<Prop>), String> {
+    let fresh = fresh_binder(&name, |candidate| bound.contains(&candidate));
+    let body = crate::kernel::subst_var(&body, &name, &Term::var(&fresh))
+        .map_err(|e| format!("renaming the binder `{name}` to `{fresh}` failed: {e:?}"))?;
+    Ok((fresh, Box::new(body)))
+}
+
+fn prop_bound<'a>(
+    term: &'a STerm,
     env: &Env,
     defs: &Defs,
-    bound: &mut Vec<String>,
+    bound: &mut Vec<&'a str>,
     scope: &[String],
 ) -> Result<Prop, String> {
     match term {
@@ -423,7 +434,9 @@ fn prop_bound(
             Box::new(prop_bound(right, env, defs, bound, scope)?),
         )),
         STerm::Exists(name, body) => {
-            bound.push(name.clone());
+            // `bound` names the binders the text wrote, borrowed from it: the name
+            // goes in as the slice it is and comes out again when the body is done.
+            bound.push(name.as_str());
             // The binder is in scope for the body, and the scope is what tells an
             // applied name from a typo: without this push a function bound by a
             // quantifier that is not the goal line's leading `forall` lowers to
@@ -436,7 +449,8 @@ fn prop_bound(
             Ok(Prop::Exists(name.clone(), Box::new(inner?)))
         }
         STerm::All(name, body) => {
-            bound.push(name.clone());
+            // The same push, borrowed the same way.
+            bound.push(name.as_str());
             // Same push as the `Exists` arm, and the same reason: an inner
             // `forall` binds a function just as the goal line's prefix does.
             let mut inner_scope = scope.to_vec();
@@ -466,17 +480,20 @@ fn prop_bound(
             let left = expr_in_scope(left, env, scope)?;
             let right = expr_in_scope(right, env, scope)?;
             let preferred = match witness.as_ref() {
-                STerm::Ident(name) => name.clone(),
-                _ => "k".to_string(),
+                STerm::Ident(name) => name.as_str(),
+                _ => "k",
             };
-            let mut avoid = bound.clone();
-            avoid.extend(variables(&left));
-            avoid.extend(variables(&right));
-            let name = fresh_binder(&preferred, &avoid);
-            Ok(Prop::Exists(
-                name.clone(),
-                Box::new(Prop::Eq(left + Term::var(&name), right)),
-            ))
+            // The names the witness may not take are asked about where they are -
+            // the binders in scope and the variables of the two sides - instead of
+            // being collected into one list first.
+            let (left_vars, right_vars) = (variables(&left), variables(&right));
+            let name = fresh_binder(preferred, |candidate| {
+                bound.contains(&candidate)
+                    || left_vars.contains(&candidate)
+                    || right_vars.contains(&candidate)
+            });
+            let body = Box::new(Prop::Eq(left + Term::var(&name), right));
+            Ok(Prop::Exists(name, body))
         }
         // A name that stands for a proposition, written alone or applied.
         STerm::Ident(name) if defs.proposition(name).is_some() => {
@@ -607,10 +624,10 @@ pub fn definition_in(
         .type_expr
         .as_ref()
         .ok_or_else(|| at("a definition needs a result type after `:`".to_string()))?;
-    let declared = match type_expr {
+    let declared: Option<&str> = match type_expr {
         STerm::Ident(type_name) if type_name == "Nat" => None,
-        STerm::Ident(type_name) if type_name == "Prop" => Some("Prop".to_string()),
-        STerm::Ident(type_name) if env.signature(type_name).is_some() => Some(type_name.clone()),
+        STerm::Ident(type_name) if type_name == "Prop" => Some("Prop"),
+        STerm::Ident(type_name) if env.signature(type_name).is_some() => Some(type_name.as_str()),
         other => {
             return Err(at(format!(
                 "`{}` is not a result type this build elaborates: \
@@ -657,8 +674,11 @@ pub fn definition_in(
                     && named.iter().all(|name| sig.ctor(name).is_some())
             })
             .collect();
+        // The one signature the cases fit, borrowed from the environment: what the
+        // arms read from it is read before the function is defined, and the function
+        // takes its own copy of the type's name when it is built.
         let signature = match candidates.as_slice() {
-            [signature] => (*signature).clone(),
+            [signature] => *signature,
             [] => {
                 return Err(at(format!(
                     "the cases of `{name}` ({}) are not the constructors of any type the file \
@@ -681,7 +701,7 @@ pub fn definition_in(
             .binders
             .iter()
             .find(|binder| binder.names.iter().any(|name| name == subject))
-            .and_then(|binder| binder.type_name.clone());
+            .and_then(|binder| binder.type_name.as_deref());
         match declared_type {
             Some(ty) if ty == signature.name => {}
             Some(ty) => {
@@ -718,7 +738,7 @@ pub fn definition_in(
         env.define(function).map_err(at)?;
         return Ok(Elaborated::Function(name));
     }
-    if declared.as_deref() == Some("Prop") {
+    if declared == Some("Prop") {
         if sort_of(body_term) != Sort::Prop {
             return Err(at(
                 "the declared type is `Prop` and the body is a natural-number term".to_string(),
@@ -728,7 +748,7 @@ pub fn definition_in(
         return Ok(Elaborated::Prop(Box::new(PropDef { name, params, body })));
     }
     let body = expr_in(body_term, env).map_err(at)?;
-    match &declared {
+    match declared {
         None => {}
         Some(type_name) => {
             let of_type = match &body {
