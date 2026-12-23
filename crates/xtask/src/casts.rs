@@ -420,30 +420,100 @@ fn is_test(key: &str) -> bool {
     }
 }
 
-/// Whether a `cannot:` names something a reader can go and check: a source
-/// line, or an identifier in backticks.
-fn names_a_place(reason: &str) -> bool {
-    let body = reason.trim_start_matches("cannot:");
+/// The words of a line, so a claim about it can be compared with what the line
+/// actually holds.
+fn words(text: &str) -> BTreeSet<String> {
+    let mut out = BTreeSet::new();
     let mut word = String::new();
-    let mut words: Vec<String> = Vec::new();
-    for c in body.chars() {
-        if c.is_ascii_alphanumeric() || "/._-".contains(c) {
+    for c in text.chars() {
+        if c.is_ascii_alphanumeric() || c == '_' {
             word.push(c);
-        } else {
-            if !word.is_empty() {
-                words.push(std::mem::take(&mut word));
-            }
+        } else if !word.is_empty() {
+            out.insert(std::mem::take(&mut word));
         }
     }
     if !word.is_empty() {
-        words.push(word);
+        out.insert(word);
     }
-    let file_line = words.iter().any(|w| match w.rsplit_once(':') {
-        Some((f, n)) => f.ends_with(".rs") && !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()),
-        None => false,
-    });
-    let invariant = body.contains('`') && body.matches('`').count() >= 2;
-    file_line || invariant
+    out
+}
+
+/// The words a claim may use without the line having to hold them: the syntax
+/// every line is written in. `for b in 0..256u32` is a bound about a range, and
+/// `for` and `in` are the words the language spells it with.
+const KEYWORDS: &[&str] = &[
+    "as", "break", "const", "continue", "else", "enum", "false", "fn", "for", "if", "impl", "in",
+    "let", "loop", "match", "mod", "move", "mut", "pub", "ref", "return", "static", "struct",
+    "true", "trait", "type", "unsafe", "use", "where", "while",
+];
+
+/// The names of the library's entries, which a row may cite instead of a line.
+fn entry_names(root: &std::path::Path) -> BTreeSet<String> {
+    std::fs::read_to_string(root.join("crates/burhan/library.proofs"))
+        .unwrap_or_default()
+        .lines()
+        .filter_map(|l| l.strip_prefix("=== "))
+        .map(|n| n.trim().to_string())
+        .collect()
+}
+
+/// Whether a `cannot:` names something a reader can go and check: a source line
+/// the tree has, an entry the library carries, or a word the cast's own line
+/// holds.
+///
+/// Backticks on their own are not a place. The gate reads a string, so any
+/// sentence in them passes - `a scaffold value is built by the test that reads
+/// it` was accepted for twenty-one rows that were not scaffolding at all, and a
+/// check that accepts the shape of a claim is the same substring check this
+/// repository keeps finding: green, and measuring nothing.
+fn names_a_place(reason: &str, key: &str, root: &std::path::Path) -> bool {
+    let body = reason.trim_start_matches("cannot:");
+    let entries = entry_names(root);
+    let line = words(key);
+    let mut spans = body.split('`');
+    spans.next();
+    loop {
+        let Some(span) = spans.next() else { break };
+        if spans.next().is_none() {
+            break;
+        }
+        let span = span.trim();
+        if let Some((file, n)) = span.rsplit_once(':') {
+            if file.ends_with(".rs") && !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()) {
+                let text = std::fs::read_to_string(root.join(file)).unwrap_or_default();
+                if text.lines().count() >= n.parse().unwrap_or(usize::MAX) {
+                    return true;
+                }
+            }
+        }
+        if entries.contains(span) {
+            return true;
+        }
+        let cited = words(span);
+        if !cited.is_empty()
+            && cited
+                .iter()
+                .all(|w| line.contains(w) || KEYWORDS.contains(&w.as_str()))
+        {
+            return true;
+        }
+    }
+    false
+}
+
+/// Whether a sentence shared by several rows names, for every other row it is
+/// shared with, something that tells the two apart. A reason is about code, so
+/// one sentence may cover two rows when it says what separates them; a sentence
+/// copied onto twenty-one rows says nothing about any of them, and that is what
+/// a template is.
+fn names_a_sibling(reason: &str, key: &str, keys: &[String]) -> bool {
+    let mine = words(key);
+    let said = words(reason);
+    keys.iter().filter(|o| o.as_str() != key).all(|other| {
+        let mut apart = words(other);
+        apart.retain(|w| !mine.contains(w));
+        apart.is_empty() || apart.iter().any(|w| said.contains(w))
+    })
 }
 
 /// The list, as rows of (key, reason).
@@ -504,10 +574,34 @@ fn check(rows: &BTreeMap<String, String>, sites: &[Site]) -> i32 {
     // happen", and it is only worth writing when it names the place the claim
     // can be checked: the guard, the invariant, or the line. A `cannot:` with no
     // name is a slogan with a colon after it.
+    let root = crate::repo_root().unwrap_or_else(|| ".".into());
     let vague: Vec<(&String, &String)> = rows
         .iter()
-        .filter(|(_, r)| r.starts_with("cannot:") && !names_a_place(r))
+        .filter(|(k, r)| r.starts_with("cannot:") && !names_a_place(r, k, &root))
         .collect();
+    // One sentence on two rows is a reason when it says what tells them apart,
+    // and a template when it does not. Twenty-one rows carried the same
+    // `test scaffolding or a debug counter` sentence and not one of them was
+    // scaffolding: the cheapest way to pass a gate that reads a string is to
+    // write the same string once and paste it, so the copy is what is refused.
+    let mut by_reason: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    for (k, r) in rows {
+        if r.starts_with("cannot:") {
+            by_reason.entry(r.clone()).or_default().push(k.clone());
+        }
+    }
+    let mut shared: Vec<(String, String, String)> = Vec::new();
+    for (reason, keys) in &by_reason {
+        if keys.len() < 2 {
+            continue;
+        }
+        for k in keys {
+            if !names_a_sibling(reason, k, keys) {
+                let other = keys.iter().find(|o| *o != k).unwrap();
+                shared.push((k.clone(), reason.clone(), other.clone()));
+            }
+        }
+    }
     // Production and test counted apart: 669 of the rows are test code, and a
     // number that mixes them cannot show production getting better. The test
     // rows stay in the list on purpose - a test that computes a wrong value in
@@ -554,7 +648,14 @@ fn check(rows: &BTreeMap<String, String>, sites: &[Site]) -> i32 {
     for (k, r) in &vague {
         eprintln!(
             "casts: reason {k} says `{r}`; a `cannot:` names the place it can be checked - a \
-             `file.rs:123` or an invariant in backticks"
+             `file.rs:123` the tree has, an entry in `crates/burhan/library.proofs`, or a word \
+             the cast's own line holds"
+        );
+    }
+    for (k, r, other) in &shared {
+        eprintln!(
+            "casts: reason {k} says `{r}`; the same sentence is on {other}, and it names nothing \
+             that tells the two apart - a shared reason has to say what separates them"
         );
     }
     let mut ok = true;
@@ -562,7 +663,7 @@ fn check(rows: &BTreeMap<String, String>, sites: &[Site]) -> i32 {
     // command ran clippy without `-W clippy::cast_possible_truncation` and found
     // zero sites, which reads exactly like a tree with no casts: a measurement
     // of nothing, dressed as a measurement. There is no legitimate zero here.
-    if !new.is_empty() || !dead.is_empty() || !bad.is_empty() || !vague.is_empty() {
+    if !new.is_empty() || !dead.is_empty() || !bad.is_empty() || !vague.is_empty() || !shared.is_empty() {
         ok = false;
         eprintln!(
             "casts: a cast that is not in gates/laws/casts.txt is a cast nobody said why it is \
@@ -804,6 +905,107 @@ mod tests {
         let rows = read_rows(&path);
         assert_eq!(rows.len(), 1, "two functions writing one expression is one entry: {rows:?}");
         assert_eq!(rows.get("x as u8").map(|r| r.as_str()), Some("limit: the value is masked"));
+    }
+
+    /// A `cannot:` is a claim about a line, and the check reads the claim's
+    /// words against that line. Backticks are not a place: the sentence the gate
+    /// used to accept for twenty-one rows names nothing, and it is refused here.
+    /// The list the tree carries passes the two rules about a `cannot:`. A rule
+    /// that only the fixtures satisfy is a rule about the fixtures.
+    #[test]
+    fn every_cannot_in_the_list_names_a_place_and_its_own_reason() {
+        let root = crate::repo_root().expect("the repository root");
+        let rows = read_rows(&root.join(LIST));
+        assert!(!rows.is_empty(), "the list was read");
+        let mut by_reason: std::collections::BTreeMap<String, Vec<String>> = Default::default();
+        for (k, r) in &rows {
+            if !r.starts_with("cannot:") {
+                continue;
+            }
+            assert!(names_a_place(r, k, &root), "`{k}` says `{r}`, which names no place");
+            by_reason.entry(r.clone()).or_default().push(k.clone());
+        }
+        for (reason, keys) in &by_reason {
+            if keys.len() < 2 {
+                continue;
+            }
+            for k in keys {
+                assert!(
+                    names_a_sibling(reason, k, keys),
+                    "`{k}` shares a sentence with {keys:?} that does not say what tells them apart"
+                );
+            }
+        }
+    }
+
+    /// A sentence may cover two rows when it says what separates them, and it
+    /// may not be pasted across rows that it says nothing about. The pair in
+    /// `gates/laws/casts.txt` names the other row; the twenty-one rows that said
+    /// `test scaffolding or a debug counter` named none of theirs.
+    #[test]
+    fn a_shared_reason_has_to_say_what_tells_the_rows_apart() {
+        let x = "let x: Vec<u32> = (0..ctx).map(|i| (i * 7 % 251) as u32).collect();".to_string();
+        let y = "let y: Vec<u32> = (0..ctx).map(|i| ((i * 7 + 1) % 251) as u32).collect();".to_string();
+        let keys = vec![x.clone(), y.clone()];
+        let pair = "cannot: the value is `i * 7 % 251` (plus 1 in `y`) with `i < ctx`, and `ctx` \
+                    is 4 in this test, so it is below 251 before the cast";
+        assert!(names_a_sibling(pair, &x, &keys), "the row written from x names y");
+        assert!(
+            !names_a_sibling(pair, &y, &keys),
+            "the row written from y names only itself, so the sentence is written from one side"
+        );
+
+        let many: Vec<String> = (0..21).map(|n| format!("let v{n} = x as u8;")).collect();
+        let template = "cannot: test scaffolding or a debug counter: the value is built by the test \
+                        that reads it (`a scaffold value is built by the test that reads it`)";
+        assert!(
+            !names_a_sibling(template, &many[0], &many),
+            "a sentence on twenty-one rows names none of them"
+        );
+    }
+
+    #[test]
+    fn a_cannot_that_names_nothing_is_refused() {
+        let dir = std::env::temp_dir().join(format!("casts-names-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("crates/burhan")).unwrap();
+        std::fs::write(
+            dir.join("crates/burhan/library.proofs"),
+            "=== lm_the_box_is_the_activation_range\nstate: closed\n",
+        )
+        .unwrap();
+        std::fs::create_dir_all(dir.join("crates/a/src")).unwrap();
+        std::fs::write(dir.join("crates/a/src/lib.rs"), "fn f() {\n    x as u8;\n}\n").unwrap();
+
+        let line = "let v = ((s >> 33) as i32 % 255 - 127) as i8;";
+        assert!(
+            !names_a_place(
+                "cannot: test scaffolding or a debug counter: the value is built by the test \
+                 that reads it (`a scaffold value is built by the test that reads it`)",
+                line,
+                &dir
+            ),
+            "a sentence in backticks that names nothing is refused"
+        );
+        assert!(
+            names_a_place("cannot: `s` is a xorshift word, so `s >> 33` fits", line, &dir),
+            "a word the line holds is a place"
+        );
+        assert!(
+            names_a_place(
+                "cannot: the bound is the library's (`lm_the_box_is_the_activation_range`)",
+                line,
+                &dir
+            ),
+            "an entry the library carries is a place"
+        );
+        assert!(
+            names_a_place("cannot: the guard is on `crates/a/src/lib.rs:2`", line, &dir),
+            "a line the tree has is a place"
+        );
+        assert!(
+            !names_a_place("cannot: the guard is on `crates/a/src/lib.rs:900`", line, &dir),
+            "a line past the end of the file is not a place"
+        );
     }
 
     #[test]

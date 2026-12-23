@@ -10,6 +10,7 @@ burhan	--lib	271
 burhan	--test=calc_check_layer	2
 burhan	--test=chain	3
 burhan	--test=poly_sweep_state	1
+burhan	--test=tactic_doc	2
 burhan-parse	--test=generated	4
 rutrix	--lib	56
 rutrix	--test=ab_kernels	2
@@ -45,9 +46,9 @@ rutrix-fuzz	--bin=rutrix-fuzz	1
 rutrix-hash	--lib	3
 rutrix-int	--bin=rutrix-int	3
 rutrix-json	--test=nesting	1
-xtask	--bin=xtask	38
+xtask	--bin=xtask	41
 xtask	--test=guard_per_command	2
 xtask	--test=ignore_table	1
-xtask	--test=ignored_tests_are_run	2
+xtask	--test=message_commands	2
 xtask	--test=readme	1
 xtask	--test=rounds_log	2

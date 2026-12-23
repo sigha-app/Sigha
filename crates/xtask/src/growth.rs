@@ -33,7 +33,7 @@
 //!   cargo xtask growth --check    fail a row whose ratio passes its limit
 //!
 //! It reads the binaries a row names from the tree's own `target/`, so
-//! `CARGO_TARGET_DIR` does not move them: `cargo build -p burhan --bin burhan-prove`
+//! `CARGO_TARGET_DIR` does not move them: `cargo build -p burhan --bin burhan-calc`
 //! with the variable unset before the check, as `casts` does for clippy.
 
 use std::path::{Path, PathBuf};
@@ -688,11 +688,11 @@ fn steps_at(root: &Path, driver: &str, size: u64) -> Result<f64, String> {
         format!("burhan 1\n\ntheorem reversal_{size} ({params} : Nat) : {lhs} = {rhs} := by auto\n"),
     )
     .map_err(|e| format!("{}: {e}", file.display()))?;
-    let prover = root.join("target/debug/burhan-prove");
+    let prover = root.join("target/debug/burhan-calc");
     let out = Command::new(&prover)
         .arg(&file)
         .output()
-        .map_err(|e| format!("{}: {e} (build it with `cargo build -p burhan --bin burhan-prove`)", prover.display()))?;
+        .map_err(|e| format!("{}: {e} (build it with `cargo build -p burhan --bin burhan-calc`)", prover.display()))?;
     let text = String::from_utf8_lossy(&out.stdout).to_string();
     for line in text.lines() {
         if let Some(rest) = line.split("kernel_steps=").nth(1) {

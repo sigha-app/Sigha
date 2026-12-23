@@ -2,7 +2,7 @@
 //!
 //! `docs/INVENTORY.md` used to be counted by hand at a named commit and went stale: it said
 //! 606 entries and named 106 definitions while the tree had 628 and 32. The same function
-//! prints the page (`burhan-index --inventory`) and checks it (`xtask tables`), so a
+//! prints the page (`index --inventory`) and checks it (`xtask tables`), so a
 //! document of numbers cannot drift from the tree it describes.
 //!
 //! WHAT IS COUNTED, and why it is not a search over the source: `neg`, `divmod` and `le` are
