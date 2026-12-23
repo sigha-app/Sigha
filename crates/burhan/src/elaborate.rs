@@ -32,6 +32,7 @@
 //! `f(a) = body[x := a]` an equation with `f` on the right, which the kernel
 //! cannot unfold and re-check, so `defs::Defs::insert` refuses it.
 
+use crate::sym::intern;
 use std::borrow::Cow;
 use crate::data::{self, Case, Env, Fn};
 use crate::defs::{Def, Defs, PropDef};
@@ -135,7 +136,7 @@ pub fn expr_with_scope(
         STerm::Ident(name)
             if env.is_ctor(name) || env.function(name).is_some() || Some(name.as_str()) == self_name =>
         {
-            Ok(Term::Name(name.clone()))
+            Ok(Term::Name(intern(name)))
         }
         STerm::Ident(name) => Ok(Term::var(name)),
         STerm::Add(left, right) => Ok(expr_with_scope(left, env, self_name, scope)? + expr_with_scope(right, env, self_name, scope)?),
@@ -156,7 +157,7 @@ pub fn expr_with_scope(
         // A binder is a lowering and not a decision: the kernel has the node, and
         // what it means to a proof is beta's business.
         STerm::Lam(name, body) => Ok(Term::Lam(
-            name.as_str().into(),
+            intern(name),
             Box::new(expr_with_scope(body, env, self_name, scope)?),
         )),
         STerm::Succ(inner) => Ok(Term::succ(expr_with_scope(inner, env, self_name, scope)?)),
@@ -290,7 +291,7 @@ fn variables(e: &Term) -> Vec<&str> {
         match e {
             Term::Var(v) => {
                 if !out.contains(&v.as_str()) {
-                    out.push(v);
+                    out.push(v.as_str());
                 }
             }
             Term::Lit(_) | Term::Name(_) => {}
@@ -354,12 +355,12 @@ fn expand(name: &str, args: &[Term], defs: &Defs, bound: &[&str]) -> Result<Prop
 
 /// The names a proposition binds, outermost first.
 pub(crate) fn binders_of(p: &Prop) -> Vec<String> {
-    let mut out = Vec::new();
+    let mut out: Vec<String> = Vec::new();
     let mut walk = p;
     loop {
         match walk {
             Prop::All(name, body) | Prop::Exists(name, body) => {
-                out.push(name.clone());
+                out.push(name.as_str().to_string());
                 walk = body;
             }
             _ => return out,
@@ -374,12 +375,12 @@ pub(crate) fn binders_of(p: &Prop) -> Vec<String> {
 fn without_capture(prop: Prop, bound: &[&str]) -> Result<Prop, String> {
     match prop {
         Prop::Exists(name, body) if bound.contains(&name.as_str()) => {
-            let (fresh, body) = rename_binder(name, body, bound)?;
-            Ok(Prop::Exists(fresh, body))
+            let (fresh, body) = rename_binder(name.as_str().to_string(), body, bound)?;
+            Ok(Prop::Exists(intern(&fresh), body))
         }
         Prop::All(name, body) if bound.contains(&name.as_str()) => {
-            let (fresh, body) = rename_binder(name, body, bound)?;
-            Ok(Prop::All(fresh, body))
+            let (fresh, body) = rename_binder(name.as_str().to_string(), body, bound)?;
+            Ok(Prop::All(intern(&fresh), body))
         }
         other => {
             sigha_base::law!(catchall);
@@ -450,7 +451,7 @@ fn prop_bound<'a>(
             inner_scope.push(name);
             let inner = prop_bound(body, env, defs, bound, &inner_scope);
             bound.pop();
-            Ok(Prop::Exists(name.clone(), Box::new(inner?)))
+            Ok(Prop::Exists(intern(name), Box::new(inner?)))
         }
         STerm::All(name, body) => {
             // The same push, borrowed the same way.
@@ -462,7 +463,7 @@ fn prop_bound<'a>(
             inner_scope.push(name);
             let inner = prop_bound(body, env, defs, bound, &inner_scope);
             bound.pop();
-            Ok(Prop::All(name.clone(), Box::new(inner?)))
+            Ok(Prop::All(intern(name), Box::new(inner?)))
         }
         // `a - b = c - d` is the equation between naturals, `a + d = c + b`.
         STerm::ZEq(a, b, c, d) => Ok(Prop::Eq(
@@ -498,7 +499,7 @@ fn prop_bound<'a>(
                     || right_vars.contains(&candidate)
             });
             let body = Box::new(Prop::Eq(left + Term::var(&name), right));
-            Ok(Prop::Exists(name, body))
+            Ok(Prop::Exists(intern(&name), body))
         }
         // A name that stands for a proposition, written alone or applied.
         STerm::Ident(name) if defs.proposition(name).is_some() => {
@@ -513,7 +514,7 @@ fn prop_bound<'a>(
                     .iter()
                     .map(|a| expr_in_scope(a, env, scope))
                     .collect::<Result<Vec<Term>, String>>()?;
-                Ok(Prop::Call(name.clone(), arguments))
+                Ok(Prop::Call(intern(name), arguments))
             }
             STerm::Ident(name) if defs.proposition(name).is_some() => {
                 let arguments = args
@@ -559,7 +560,7 @@ pub fn statement_in(
     let mut statement = prop_in(type_expr, env, defs).map_err(owned)?;
     for binder in declaration.binders.iter().rev() {
         for name in binder.names.iter().rev() {
-            statement = Prop::All(name.clone(), Box::new(statement));
+            statement = Prop::All(intern(name), Box::new(statement));
         }
     }
     defs.expand_prop(&statement).map_err(owned)
@@ -759,10 +760,10 @@ pub fn definition_in(
         Some(type_name) => {
             let of_type = match &body {
                 // a parameter of the declared type, written by name
-                Term::Var(v) => params.contains(v),
+                Term::Var(v) => params.iter().any(|p| p.as_str() == v.as_str()),
                 Term::Name(ctor) => env
                     .signature(type_name)
-                    .is_some_and(|signature| signature.ctor(ctor).is_some()),
+                    .is_some_and(|signature| signature.ctor(ctor.as_str()).is_some()),
                 _ => false,
             };
             if !of_type {
@@ -844,8 +845,7 @@ mod tests {
     fn a_witness_names_the_binder_it_introduces() {
         let prop = |text: &str| crate::script::parse_goal(text).expect("the goal parses");
         let exists = |binder: &str| {
-            Prop::Exists(
-                binder.to_string(),
+            Prop::Exists(intern(binder),
                 Box::new(Prop::Eq(
                     Term::add(Term::var("k"), Term::var(binder)),
                     Term::lit(0),
@@ -854,18 +854,17 @@ mod tests {
         };
         assert_eq!(
             prop("forall k. k <= 0 (witness w)"),
-            Prop::All("k".to_string(), Box::new(exists("w"))),
+            Prop::All(intern("k"), Box::new(exists("w"))),
             "the witness `w` is the binder, so the statement's `k` stays free inside it"
         );
         assert_eq!(
             prop("forall k. k <= 0 (witness (k + 1))"),
-            Prop::All("k".to_string(), Box::new(exists("k1"))),
+            Prop::All(intern("k"), Box::new(exists("k1"))),
             "a witness that is a term keeps `k` unless `k` is taken, and here it is"
         );
         assert_eq!(
             prop("forall j. j <= 0 (witness 0)"),
-            Prop::All("j".to_string(), Box::new(Prop::Exists(
-                "k".to_string(),
+            Prop::All(intern("j"), Box::new(Prop::Exists(intern("k"),
                 Box::new(Prop::Eq(
                     Term::add(Term::var("j"), Term::var("k")),
                     Term::lit(0),

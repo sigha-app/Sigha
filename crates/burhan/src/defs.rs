@@ -18,6 +18,8 @@
 //! something the kernel can unfold and re-check, so `parse` refuses a body that
 //! mentions its own name instead of accepting a definition it cannot unfold.
 
+use crate::sym::Sym;
+use crate::sym::intern;
 use crate::chain;
 use crate::kernel::{self, Term, Prop};
 use crate::term_ops::{add_parts, mul_parts, sym_parts, apply_parts};
@@ -43,10 +45,10 @@ fn avoid_capture_in_prop(p: Prop, bind: &std::collections::BTreeMap<String, Term
         match p {
             Prop::All(x, b) => under_binder(x, *b, Prop::All, bind),
             Prop::AllTy(x, t, b) => {
-                let (name, body) = if captures(&x, bind) {
-                    let fresh = fresh_name(&x, &b, bind);
-                    let body = rename_bound(*b, &x, &fresh);
-                    (fresh, body)
+                let (name, body) = if captures(x.as_str(), bind) {
+                    let fresh = fresh_name(x.as_str(), &b, bind);
+                    let body = rename_bound(*b, x.as_str(), &fresh);
+                    (intern(&fresh), body)
                 } else {
                     (x, *b)
                 };
@@ -73,15 +75,15 @@ fn avoid_capture_in_prop(p: Prop, bind: &std::collections::BTreeMap<String, Term
     /// into, and `forall` turning into `exists` is a theorem about the wrong
     /// statement.
     fn under_binder(
-        x: String,
+        x: Sym,
         b: Prop,
-        rebuild: fn(String, Box<Prop>) -> Prop,
+        rebuild: fn(Sym, Box<Prop>) -> Prop,
         bind: &std::collections::BTreeMap<String, Term>,
     ) -> Prop {
-        let (name, body) = if captures(&x, bind) {
-            let fresh = fresh_name(&x, &b, bind);
-            let body = rename_bound(b, &x, &fresh);
-            (fresh, body)
+        let (name, body) = if captures(x.as_str(), bind) {
+            let fresh = fresh_name(x.as_str(), &b, bind);
+            let body = rename_bound(b, x.as_str(), &fresh);
+            (intern(&fresh), body)
         } else {
             (x, b)
         };
@@ -143,7 +145,7 @@ fn rename_bound(p: Prop, from: &str, to: &str) -> Prop {
 
 fn rename_term(t: Term, from: &str, to: &str) -> Term {
     match t {
-        Term::Var(n) if n == from => Term::Var(to.to_string()),
+        Term::Var(n) if n == from => Term::Var(intern(to)),
         Term::Var(n) => Term::Var(n),
         Term::Lit(n) => Term::Lit(n),
         Term::Name(n) => Term::Name(n),
@@ -153,7 +155,7 @@ fn rename_term(t: Term, from: &str, to: &str) -> Term {
             Box::new(rename_term(*a, from, to)),
             Box::new(rename_term(*b, from, to)),
         ),
-        Term::Lam(n, a) if &*n == from => Term::Lam(n, a),
+        Term::Lam(n, a) if n.as_str() == from => Term::Lam(n, a),
         Term::Lam(n, a) => Term::Lam(n, Box::new(rename_term(*a, from, to))),
         Term::App(f, args) => Term::App(
             Box::new(rename_term(*f, from, to)),
@@ -442,8 +444,8 @@ impl Defs {
                     .into_iter()
                     .map(|a| self.expand(&a))
                     .collect::<Result<_, _>>()?;
-                if self.proposition(&name).is_some() {
-                    self.expand_prop_call(&name, &args, path)?
+                if self.proposition(name.as_str()).is_some() {
+                    self.expand_prop_call(name.as_str(), &args, path)?
                 } else {
                     Prop::Call(name, args)
                 }
@@ -546,7 +548,7 @@ impl Defs {
             Term::Succ(a) => Ok(Term::Succ(Box::new(self.expand(a)?))),
             Term::Neg(a) => Ok(Term::Neg(Box::new(self.expand(a)?))),
             Term::Sub(a, b) => Ok(Term::Sub(Box::new(self.expand(a)?), Box::new(self.expand(b)?))),
-            Term::Lam(n, a) => Ok(Term::Lam(n.clone(), Box::new(self.expand(a)?))),
+            Term::Lam(n, a) => Ok(Term::Lam(*n, Box::new(self.expand(a)?))),
             _ if add_parts(e).is_some() => { let (a, c) = add_parts(e).unwrap(); Ok(Term::add(self.expand(a)?, self.expand(c)?)) },
             _ if mul_parts(e).is_some() => { let (a, c) = mul_parts(e).unwrap(); Ok(Term::mul(self.expand(a)?, self.expand(c)?)) },
             _ if apply_parts(e).is_some() => { let (f, args) = apply_parts(e).unwrap(); Ok(Term::apply(self.expand(f)?, args.iter().map(|a| self.expand(a)).collect::<Result<Vec<Term>, String>>()?)) },
@@ -566,8 +568,8 @@ impl Defs {
                 // Only a name can be applied: the head is a declared constructor
                 // or a variable standing for a definition.
                 let f: &str = match head.as_ref() {
-                    Term::Name(n) => n,
-                    Term::Var(v) => v,
+                    Term::Name(n) => n.as_str(),
+                    Term::Var(v) => v.as_str(),
                     _ => return Err("a term is applied, and only a name can be".to_string()),
                 };
                 let def = self
@@ -702,7 +704,7 @@ fn free_outside<'a>(e: &'a Term, params: &[String]) -> Option<&'a str> {
             // A declared constructor is not a free variable.
             Term::Name(_) => { sigha_base::law!(catchall); None },
             Term::Var(v) => {
-                if params.iter().any(|p| p == v) || bound.contains(&v.as_str()) {
+                if params.iter().any(|p| p.as_str() == v.as_str()) || bound.contains(&v.as_str()) {
                     None
                 } else {
                     Some(v.as_str())
@@ -716,7 +718,7 @@ fn free_outside<'a>(e: &'a Term, params: &[String]) -> Option<&'a str> {
                 // The binder is bound inside its body, so it is not free there. The
                 // stack holds borrows of the binders on the way down: a list of owned
                 // names would have been a copy of what the terms already say.
-                bound.push(&**n);
+                bound.push(n.as_str());
                 let out = go(a, params, bound);
                 bound.pop();
                 out
@@ -789,12 +791,10 @@ pub fn divmod(a: &Term, k: &Term, q: &Term, r: &Term, w: &Term) -> Prop {
 pub fn in_interval(a: &str, b: &str, k: &str) -> Prop {
     let t = Term::var;
     Prop::And(
-        Box::new(Prop::Exists(
-            "i".to_string(),
+        Box::new(Prop::Exists(intern("i"),
             Box::new(Prop::Eq(Term::add(t(a), Term::var("i")), t(k))),
         )),
-        Box::new(Prop::Exists(
-            "j".to_string(),
+        Box::new(Prop::Exists(intern("j"),
             Box::new(Prop::Eq(Term::add(t(k), Term::var("j")), t(b))),
         )),
     )
@@ -836,8 +836,7 @@ pub fn fact(n: &str, s: &str) -> Prop {
 /// `Dvd(d, n)`: `d` divides `n`, as `exists q. d*q = n`.
 pub fn dvd(d: &str, n: &str) -> Prop {
     let t = Term::var;
-    Prop::Exists(
-        "q".to_string(),
+    Prop::Exists(intern("q"),
         Box::new(Prop::Eq(t(d) * Term::var("q"), t(n))),
     )
 }
@@ -863,12 +862,10 @@ pub fn gcd(d: &str, a: &str, b: &str) -> Prop {
     let divides = |e: &str| Prop::And(Box::new(dvd(e, a)), Box::new(dvd(e, b)));
     Prop::And(
         Box::new(divides(d)),
-        Box::new(Prop::All(
-            "e".to_string(),
+        Box::new(Prop::All(intern("e"),
             Box::new(Prop::Imp(
                 Box::new(divides("e")),
-                Box::new(Prop::Exists(
-                    "w".to_string(),
+                Box::new(Prop::Exists(intern("w"),
                     Box::new(Prop::Eq(Term::var("e") + Term::var("w"), t(d))),
                 )),
             )),
@@ -885,11 +882,9 @@ pub fn gcd(d: &str, a: &str, b: &str) -> Prop {
 /// instead of hoisted.
 pub fn prime_nat(p: &str) -> Prop {
     let t = Term::var;
-    Prop::All(
-        "d".to_string(),
+    Prop::All(intern("d"),
         Box::new(Prop::And(
-            Box::new(Prop::Exists(
-                "k".to_string(),
+            Box::new(Prop::Exists(intern("k"),
                 Box::new(Prop::Eq(Term::lit(2) + Term::var("k"), t(p))),
             )),
             Box::new(Prop::Imp(
@@ -992,14 +987,10 @@ pub fn eis_mul(a: [&str; 4], c: [&str; 4], x: [&str; 4]) -> Prop {
 /// by [`eis_mul`] because it is a relation and not a term.
 pub fn dvd_eis(d: [&str; 4], a: [&str; 4]) -> Prop {
     let q = ["q1p", "q1m", "q2p", "q2m"];
-    Prop::Exists(
-        "q1p".to_string(),
-        Box::new(Prop::Exists(
-            "q1m".to_string(),
-            Box::new(Prop::Exists(
-                "q2p".to_string(),
-                Box::new(Prop::Exists(
-                    "q2m".to_string(),
+    Prop::Exists(intern("q1p"),
+        Box::new(Prop::Exists(intern("q1m"),
+            Box::new(Prop::Exists(intern("q2p"),
+                Box::new(Prop::Exists(intern("q2m"),
                     Box::new(eis_mul(d, q, a)),
                 )),
             )),
@@ -1020,22 +1011,16 @@ pub fn dvd_eis(d: [&str; 4], a: [&str; 4]) -> Prop {
 /// stays in the positive fragment and no negation appears.
 pub fn gcd_eis(d: [&str; 4], a: [&str; 4], b: [&str; 4]) -> Prop {
     let e = ["e1p", "e1m", "e2p", "e2m"];
-    let greatest = Prop::All(
-        "e1p".to_string(),
-        Box::new(Prop::All(
-            "e1m".to_string(),
-            Box::new(Prop::All(
-                "e2p".to_string(),
-                Box::new(Prop::All(
-                    "e2m".to_string(),
+    let greatest = Prop::All(intern("e1p"),
+        Box::new(Prop::All(intern("e1m"),
+            Box::new(Prop::All(intern("e2p"),
+                Box::new(Prop::All(intern("e2m"),
                     Box::new(Prop::Imp(
                         Box::new(dvd_eis(e, a)),
                         Box::new(Prop::Imp(
                             Box::new(dvd_eis(e, b)),
-                            Box::new(Prop::Exists(
-                                "ne".to_string(),
-                                Box::new(Prop::Exists(
-                                    "nd".to_string(),
+                            Box::new(Prop::Exists(intern("ne"),
+                                Box::new(Prop::Exists(intern("nd"),
                                     Box::new(Prop::And(
                                         Box::new(norm_z(e[0], e[1], e[2], e[3], "ne")),
                                         Box::new(Prop::And(
@@ -1084,14 +1069,10 @@ pub fn gcd_eis_div(d: [&str; 4], a: [&str; 4], b: [&str; 4]) -> Prop {
         Box::new(dvd_eis(d, a)),
         Box::new(Prop::And(
             Box::new(dvd_eis(d, b)),
-            Box::new(Prop::All(
-                "c1p".to_string(),
-                Box::new(Prop::All(
-                    "c1m".to_string(),
-                    Box::new(Prop::All(
-                        "c2p".to_string(),
-                        Box::new(Prop::All(
-                            "c2m".to_string(),
+            Box::new(Prop::All(intern("c1p"),
+                Box::new(Prop::All(intern("c1m"),
+                    Box::new(Prop::All(intern("c2p"),
+                        Box::new(Prop::All(intern("c2m"),
                             Box::new(Prop::Imp(
                                 Box::new(Prop::And(
                                     Box::new(dvd_eis(c, a)),
@@ -1135,10 +1116,8 @@ pub fn eis_mul_z(a1: &str, a2: &str, c1: &str, c2: &str, x1: &str, x2: &str) -> 
 /// `exists q1 q2. EisMulZ(d, q, a)`, which is the same shape `Dvd` has on the
 /// naturals and the same shape `DvdEis` has on the parts.
 pub fn dvd_eis_z(d1: &str, d2: &str, a1: &str, a2: &str) -> Prop {
-    Prop::Exists(
-        "q1".to_string(),
-        Box::new(Prop::Exists(
-            "q2".to_string(),
+    Prop::Exists(intern("q1"),
+        Box::new(Prop::Exists(intern("q2"),
             Box::new(eis_mul_z(d1, d2, "q1", "q2", a1, a2)),
         )),
     )
@@ -1163,10 +1142,8 @@ pub fn gcd_eis_div_z(
         Box::new(dvd_eis_z(d1, d2, a1, a2)),
         Box::new(Prop::And(
             Box::new(dvd_eis_z(d1, d2, b1, b2)),
-            Box::new(Prop::All(
-                "e1".to_string(),
-                Box::new(Prop::All(
-                    "e2".to_string(),
+            Box::new(Prop::All(intern("e1"),
+                Box::new(Prop::All(intern("e2"),
                     Box::new(Prop::Imp(
                         Box::new(Prop::And(
                             Box::new(dvd_eis_z("e1", "e2", a1, a2)),
@@ -1210,10 +1187,8 @@ pub fn wedge_v(a1: &str, a2: &str, b1: &str, b2: &str, v: &str) -> Prop {
 pub fn composite(n: &str) -> Prop {
     let t = Term::var;
     let two = || Term::succ(Term::lit(1));
-    Prop::Exists(
-        "a".to_string(),
-        Box::new(Prop::Exists(
-            "b".to_string(),
+    Prop::Exists(intern("a"),
+        Box::new(Prop::Exists(intern("b"),
             Box::new(Prop::And(
                 Box::new(le(two(), t("a"))),
                 Box::new(Prop::And(
@@ -1535,8 +1510,7 @@ pub fn table() -> Defs {
     def!(
         table,
         "Below",
-        ["m", "n"] := Prop::Exists(
-            "k".to_string(),
+        ["m", "n"] := Prop::Exists(intern("k"),
             Box::new(Prop::Eq(Term::succ(v("m")) + Term::var("k"), v("n")))
         )
     );
@@ -1837,8 +1811,7 @@ pub fn table() -> Defs {
 
 /// `a <= b`, as `exists k. a + k = b`.
 pub fn le(a: Term, b: Term) -> Prop {
-    Prop::Exists(
-        "k".to_string(),
+    Prop::Exists(intern("k"),
         Box::new(Prop::Eq(a + Term::var("k"), b)),
     )
 }
@@ -1921,9 +1894,8 @@ mod tests {
     fn a_renamed_forall_is_still_a_forall() {
         let mut bind = std::collections::BTreeMap::new();
         bind.insert("a".to_string(), Term::var("k"));
-        let le = |left: Term, right: Term| Prop::Call("le".to_string(), vec![left, right]);
-        let at = Prop::All(
-            "k".to_string(),
+        let le = |left: Term, right: Term| Prop::Call(intern("le"), vec![left, right]);
+        let at = Prop::All(intern("k"),
             Box::new(le(Term::var("a"), Term::var("k"))),
         );
         let renamed = avoid_capture_in_prop(at, &bind);
@@ -1942,8 +1914,8 @@ mod tests {
         // now write: `forall xs : List.` reaches this function the moment a
         // definition's parameters are substituted into it.
         let typed = Prop::AllTy(
-            "k".to_string(),
-            "List".to_string(),
+            intern("k"),
+            intern("List"),
             Box::new(le(Term::var("a"), Term::var("k"))),
         );
         match &avoid_capture_in_prop(typed, &bind) {
@@ -1958,8 +1930,7 @@ mod tests {
             }
             other => panic!("`forall k : List. a + k = b` came back as {other:?}"),
         }
-        let there = Prop::Exists(
-            "k".to_string(),
+        let there = Prop::Exists(intern("k"),
             Box::new(le(Term::var("a"), Term::var("k"))),
         );
         match &avoid_capture_in_prop(there, &bind) {
@@ -2061,7 +2032,7 @@ mod tests {
         def!(
             table,
             "IsZero",
-            ["m"] := Prop::Call("Zero".to_string(), vec![Term::var("m")])
+            ["m"] := Prop::Call(intern("Zero"), vec![Term::var("m")])
         );
         let m = Term::var("m");
         assert_eq!(
@@ -2085,12 +2056,12 @@ mod tests {
         def!(
             table,
             "A",
-            ["n"] := Prop::Call("B".to_string(), vec![Term::var("n")])
+            ["n"] := Prop::Call(intern("B"), vec![Term::var("n")])
         );
         def!(
             table,
             "B",
-            ["n"] := Prop::Call("A".to_string(), vec![Term::var("n")])
+            ["n"] := Prop::Call(intern("A"), vec![Term::var("n")])
         );
         let error = table
             .expand_prop_name("A", &[Term::var("n")])
@@ -2137,8 +2108,7 @@ mod tests {
             table
                 .expand_prop_name("Le", &[Term::var("a"), Term::var("b")])
                 .expect("the call expands"),
-            Prop::Exists(
-                "k".to_string(),
+            Prop::Exists(intern("k"),
                 Box::new(Prop::Eq(Term::var("a") + Term::var("k"), Term::var("b")))
             ),
             "`Le(a, b)` is `exists k. a + k = b`"
@@ -2193,7 +2163,9 @@ mod tests {
         match t {
             Term::App(head, args) => {
                 let defined = match head.as_ref() {
-                    Term::Name(n) => table.get(n).is_some() || table.proposition(n).is_some(),
+                    Term::Name(n) => {
+                        table.get(n.as_str()).is_some() || table.proposition(n.as_str()).is_some()
+                    }
                     _ => false,
                 };
                 defined || names_a_definition(table, head) || args.iter().any(|a| names_a_definition(table, a))

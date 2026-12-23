@@ -156,26 +156,26 @@ fn show_into(p: &Prop, out: &mut String) {
         Prop::False => out.push_str("False"),
         Prop::All(x, body) => {
             out.push_str("forall ");
-            out.push_str(x);
+            out.push_str(x.as_str());
             out.push_str(". ");
             show_into(body, out);
         }
         Prop::AllTy(x, t, body) => {
             out.push_str("forall ");
-            out.push_str(x);
+            out.push_str(x.as_str());
             out.push_str(" : ");
-            out.push_str(t);
+            out.push_str(t.as_str());
             out.push_str(". ");
             show_into(body, out);
         }
         Prop::Exists(x, body) => {
             out.push_str("exists ");
-            out.push_str(x);
+            out.push_str(x.as_str());
             out.push_str(". ");
             show_into(body, out);
         }
         Prop::Call(name, args) => {
-            out.push_str(name);
+            out.push_str(name.as_str());
             out.push('(');
             for (at, arg) in args.iter().enumerate() {
                 if at > 0 {
@@ -233,11 +233,11 @@ pub fn show_term(e: &Term) -> String {
 /// The same text, written into a buffer. See `show_into`.
 fn show_term_into(e: &Term, out: &mut String) {
     match e {
-        Term::Var(v) => out.push_str(v),
+        Term::Var(v) => out.push_str(v.as_str()),
         Term::Lit(n) => {
             let _ = write!(out, "{n}");
         }
-        Term::Name(name) => out.push_str(name),
+        Term::Name(name) => out.push_str(name.as_str()),
         Term::Succ(a) => {
             out.push_str("S(");
             show_term_into(a, out);
@@ -254,7 +254,7 @@ fn show_term_into(e: &Term, out: &mut String) {
             show_term_into(b, out);
             out.push(')');
         }
-        Term::Lam(name, body) => show_lam_into(name, body, out),
+        Term::Lam(name, body) => show_lam_into(name.as_str(), body, out),
         // `add(a, Neg(b))` is `a - b`: the kernel carries the sign and the
         // language carries the subtraction, and this is the spelling that reads
         // back as the same term.
@@ -598,7 +598,7 @@ pub fn free_vars(p: &Prop) -> Vec<String> {
             Term::Name(_) => {}
             Term::Var(v) => {
                 if !bound.contains(&v.as_str()) {
-                    out.push(v)
+                    out.push(v.as_str())
                 }
             }
             Term::Lit(_) => {}
@@ -607,7 +607,7 @@ pub fn free_vars(p: &Prop) -> Vec<String> {
             Term::Sub(a, b) => { expr(a, bound, out); expr(b, bound, out) }
             Term::Lam(n, a) => {
                 // The binder is bound in its own body, so it is not free there.
-                bound.push(n);
+                bound.push(n.as_str());
                 expr(a, bound, out);
                 bound.pop();
             }
@@ -644,7 +644,7 @@ pub fn free_vars(p: &Prop) -> Vec<String> {
             }
             Prop::False => {}
             Prop::All(x, body) | Prop::Exists(x, body) | Prop::AllTy(x, _, body) => {
-                bound.push(x);
+                bound.push(x.as_str());
                 prop(body, bound, out);
                 bound.pop();
             }

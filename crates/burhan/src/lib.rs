@@ -48,6 +48,7 @@ mod polyspec;
 pub mod sos;
 pub mod simplify;
 pub mod source;
+pub mod sym;
 pub mod spot;
 pub mod tactic_doc;
 pub mod tactics;

@@ -90,6 +90,7 @@
 //!   kernel built every step, so this cannot catch a wrong rule; it catches a
 //!   script that proved something else.
 
+use crate::sym::intern;
 use std::fmt;
 
 use crate::kernel::Prop;
@@ -204,8 +205,8 @@ pub fn parse_goal_in(text: &str, outer: &[String]) -> Result<Prop, ScriptError> 
             // A typed binder over a sort the surface does not have is carried as the
             // kernel's `AllTy`; `Nat` is the one sort it does have, and a binder over
             // it is the untyped binder it has always been.
-            Some(ty) => Prop::AllTy(name, ty, Box::new(prop)),
-            None => Prop::All(name, Box::new(prop)),
+            Some(ty) => Prop::AllTy(intern(&name), intern(&ty), Box::new(prop)),
+            None => Prop::All(intern(&name), Box::new(prop)),
         };
     }
     Ok(prop)
