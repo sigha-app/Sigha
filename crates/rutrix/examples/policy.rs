@@ -39,7 +39,7 @@ fn main() {
     let mut lr = 3e-4f32;
     let mut adam = Adam::new(lr);
     adam.set_t(step0 as u64);
-    let mut state: Vec<(Vec<f32>, Vec<f32>)> = adam_state.drain(..).collect();
+    let mut state: Vec<(Vec<f32>, Vec<f32>)> = std::mem::take(&mut adam_state);
     let mut start = 0usize;
     let mut grown = 0usize;
     let mut traj: Vec<(Vec<u32>, u32, f64)> = Vec::new();
@@ -97,11 +97,9 @@ fn main() {
                 lr *= 0.5;
                 adam.set_lr(lr);
             }
-            5 => {
-                if m.blocks.len() > 4 {
-                    m.blocks.pop();
-                    grown = grown.saturating_sub(1);
-                }
+            5 if m.blocks.len() > 4 => {
+                m.blocks.pop();
+                grown = grown.saturating_sub(1);
             }
             _ => {}
         }

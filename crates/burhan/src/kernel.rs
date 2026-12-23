@@ -10066,7 +10066,7 @@ mod cite_into_frame_tests {
         let thm = cite(&env, &cited, &a, std::slice::from_ref(&a), "a_law")
             .expect("the citation spends the hypothesis");
         assert_eq!(thm.concl(), &a, "the citation concludes the goal");
-        assert_eq!(thm.hyps(), &[a.clone()], "the premise it spent is still its hypothesis");
+        assert_eq!(thm.hyps(), std::slice::from_ref(&a), "the premise it spent is still its hypothesis");
         assert_eq!(thm.steps(), 1, "and it still costs the citation's one step");
     }
 

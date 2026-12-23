@@ -50,10 +50,10 @@ fn binaries(root: &Path) -> BTreeSet<String> {
         let bin_dir = crate_dir.path().join("src/bin");
         for entry in std::fs::read_dir(bin_dir).into_iter().flatten().flatten() {
             let path = entry.path();
-            if path.extension().is_some_and(|e| e == "rs") {
-                if let Some(stem) = path.file_stem().and_then(|s| s.to_str()) {
-                    out.insert(stem.to_string());
-                }
+            if path.extension().is_some_and(|e| e == "rs")
+                && let Some(stem) = path.file_stem().and_then(|s| s.to_str())
+            {
+                out.insert(stem.to_string());
             }
         }
     }
