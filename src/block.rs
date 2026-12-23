@@ -25,6 +25,29 @@
 //! proportion cancels its total. `EMBED_SCALE = 12` is that measurement's answer, and a
 //! block that runs after that embedding sees coordinates of that size.
 //!
+//! # What the block costs, and why its state does not fit a register
+//!
+//! Measured at `D = 16` with the values the model builds, `rdtsc`, best of 50: the block is
+//! **1468 cycles** with the checked `i64`/`i128` product, and **928** with the same product
+//! over `i16` lanes ([`crate::simd::dot_i16`]) - a factor of 1.58. The product is 95% of it:
+//! **1398 against 790** for the product alone (1.77x), so the norm, the activation and the
+//! residual together are about seventy cycles.
+//!
+//! The 1.77x is not the shape's ceiling and is not a promise: it is a naive port that calls
+//! `dot_i16` four times per row and reduces each horizontally. A register-resident version is
+//! **estimated** at 300-400 cycles, about 4x, and has **not** been measured.
+//!
+//! The register budget is measured, and it is the reason a register-resident version is not
+//! free: the state is 16 points = 32 `i16` = 64 bytes = **2 ymm**, and the weights are
+//! 16 x 16 points = 512 `i16` = 1024 bytes = **32 ymm** - twice the sixteen-register file. A
+//! 16 x 16 product over points does not fit in registers; four rows at a time does (8 ymm of
+//! weights, 2 for the state, 2 accumulators).
+//!
+//! And the block refuses a state of large coefficients before any of that matters: the
+//! activation squares the norm, so a state whose coefficients are `15844` leaves `i64` in
+//! `t*t` at shift eight and the block answers `None`. At `127`-magnitude weights and `D = 16`
+//! the coefficients have to stay under about `7` for the block to answer at all.
+
 //! # What the block promises
 //!
 //! The dimension is preserved: `n` in, `n` out, with `W` an `n x n` matrix. `None` when
