@@ -40,6 +40,10 @@ const AREAS: &[(&str, &[&str])] = &[
         "Dynamical systems",
         &["dbl_", "butterfly_", "tail_"],
     ),
+    (
+        "Logic gates on Z/2",
+        &["logic_gates_", "de_morgan_", "zhegalkin_"],
+    ),
     ("The rope rotation", &["rope_composition_", "rope_is_a_rotation"]),
     ("The constants rutrix quantizes with", &["rutrix_"]),
     ("The language model's forward", &["lm_"]),

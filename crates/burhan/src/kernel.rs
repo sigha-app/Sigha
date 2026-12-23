@@ -1002,6 +1002,76 @@ impl Env {
                 FnDef { params: vec!["x".into()], rec: 0, clauses },
             );
         }
+        // `mod2`, and the four logic gates on it: `and2`, `xor2`, `not2`, `or2`.
+        //
+        // A GATE IS NOT A BOOLEAN CONNECTIVE HERE, IT IS A NUMBER. The surface has one
+        // carrier, the naturals, so a gate on `{0,1}` is a term that happens to land
+        // in `{0,1}` when its arguments do. `and2` is the product, which needs no
+        // reduction: a product of two elements of `{0,1}` is one of them. The other
+        // three need the sum to come back under two, and that is `mod2` - `mod4`'s
+        // table at the divisor two, three clauses and no rule.
+        //
+        // WHY THE REDUCTION IS A TABLE AND NOT A CONDITION: the same reason the
+        // doubling map is, and it is recorded at `divmod_env` - a clause whose
+        // condition is decided on numerals only diverges on an open term. A table of
+        // patterns is stuck on a variable and total on a numeral, which is what a
+        // law stated at the four points of `{0,1}^2` needs.
+        env.fns.insert(
+            "mod2".to_string(),
+            FnDef {
+                params: vec!["n".into()],
+                rec: 0,
+                clauses: vec![
+                    Clause {
+                        pats: vec![Pat::SuccN(2, "k".into())],
+                        body: Term::call("mod2", vec![Term::var("k")]),
+                    },
+                    Clause { pats: vec![Pat::SuccN(1, "k".into())], body: Term::lit(1) },
+                    Clause { pats: vec![Pat::Zero], body: Term::zero() },
+                ],
+            },
+        );
+        // The four gates: one clause each, all binds, no recursion. `xor2` and `not2`
+        // are the sum under two, `or2` is the sum plus the product under two - the
+        // absorption `x + y + x*y` that makes `or` agree with `and` and `xor` at
+        // every point of `{0,1}^2` and not with either alone.
+        for (name, params, body) in [
+            (
+                "and2",
+                vec!["x".to_string(), "y".to_string()],
+                Term::mul(Term::var("x"), Term::var("y")),
+            ),
+            (
+                "xor2",
+                vec!["x".to_string(), "y".to_string()],
+                Term::call("mod2", vec![Term::add(Term::var("x"), Term::var("y"))]),
+            ),
+            (
+                "not2",
+                vec!["x".to_string()],
+                Term::call(
+                    "mod2",
+                    vec![Term::add(Term::lit(1), Term::var("x"))],
+                ),
+            ),
+            (
+                "or2",
+                vec!["x".to_string(), "y".to_string()],
+                Term::call(
+                    "mod2",
+                    vec![Term::add(
+                        Term::add(Term::var("x"), Term::var("y")),
+                        Term::mul(Term::var("x"), Term::var("y")),
+                    )],
+                ),
+            ),
+        ] {
+            let pats = params.iter().map(|p| Pat::Bind(p.clone())).collect();
+            env.fns.insert(
+                name.to_string(),
+                FnDef { params, rec: 0, clauses: vec![Clause { pats, body }] },
+            );
+        }
         env.props.insert(
             "le".to_string(),
             PropDef {
