@@ -245,6 +245,28 @@ fn narrow(v: i64) -> i16 {
 
 /// The square of every coordinate, at the activation scale: a natural, never negative.
 #[inline]
+/// The Eisenstein norm of `a + b*w`, `w^2 = w - 1`: `N(a + b w) = a^2 - a b + b^2`.
+///
+/// This is the term the algebra replaces the square with. It is a natural (never negative),
+/// it is multiplicative, and `N(a + b w) = (a - b/2)^2 + 3 b^2 / 4` shows it is the squared
+/// distance in the hexagonal lattice - which is the point: the same number of bits covers a
+/// disc of the same area with a shorter radius than the square lattice does.
+///
+/// Returns `None` when the norm leaves `i32`, which is the ceiling the entry states.
+pub fn norm(a: i64, b: i64) -> Option<i32> {
+    let n = a * a - a * b + b * b;
+    i32::try_from(n).ok()
+}
+
+/// The norm shifted by `S`, the way `squared` shifts the square.
+///
+/// The largest `|a|, |b|` the activations hold is `XMAX`; `N` at that corner is `XMAX^2`, and
+/// shifted by `S` it is `69,141` - inside `i32` with room, which is why the norm path needs a
+/// wider type than the square path did.
+pub fn norm_shifted(a: i64, b: i64) -> Option<i32> {
+    norm(a, b).map(|n| n >> S)
+}
+
 fn squared(x: &[i16], out: &mut [i16], trace: &mut Trace) {
     for i in 0..x.len() {
         let a = x[i] as i64;
@@ -430,4 +452,31 @@ pub fn laws_are_in_the_library() -> Result<(), String> {
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod norm_tests {
+    use super::*;
+
+    /// The norm at the corner of the activation box, shifted, is the number the entry states.
+    #[test]
+    fn the_shifted_norm_fits_in_i32() {
+        let corner = norm_shifted(XMAX, -XMAX).expect("the corner fits");
+        assert_eq!(corner, 69_141, "the corner of the box, N(9716 - 9716 w) >> S");
+        assert_eq!(norm_shifted(XMAX, 0).expect("the axis fits"), 23_047);
+    }
+
+    /// `N(z w) = N(z) N(w)`: the norm is multiplicative, which is what makes it a norm.
+    #[test]
+    fn the_norm_is_multiplicative() {
+        for &(a, b) in &[(1i64, 0i64), (2, 3), (-4, 5), (7, -2)] {
+            for &(c, d) in &[(1i64, 0i64), (3, -1), (-2, 6)] {
+                // w^2 = -1 - w, so (a + b w)(c + d w) = (ac - bd) + (ad + bc - bd) w.
+                let (ra, rb) = (a * c - b * d, a * d + b * c - b * d);
+                let left = norm(ra, rb).expect("fits");
+                let right = (norm(a, b).expect("fits") as i64 * norm(c, d).expect("fits") as i64) as i32;
+                assert_eq!(left, right, "N({a}+{b}w)N({c}+{d}w)");
+            }
+        }
+    }
 }
