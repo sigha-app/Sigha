@@ -17,6 +17,7 @@ pub mod model;
 /// The three operations that are arithmetic on a whole number.
 pub mod ops;
 pub mod sample;
+pub mod simd;
 
 /// The training step: the weights move, and the loss says which way.
 pub mod train;

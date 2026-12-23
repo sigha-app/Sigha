@@ -172,8 +172,13 @@ pub struct QMat {
     pub rows: usize,
     /// How many columns.
     pub cols: usize,
-    /// The weights, row major.
-    pub q: Vec<i64>,
+    /// The weights, row major, in the narrow width the product is spent in.
+    ///
+    /// A weight is at most [`QMAX`] in magnitude, so `i16` holds it with room to spare, and
+    /// the narrow width is what lets a portable build spend sixteen of them in one
+    /// instruction: a dot product over `i16` accumulated into `i32` is `pmaddwd` and a dot
+    /// product over `i64` is not.
+    pub q: Vec<i16>,
     /// One exponent per row: the row is scaled by `2^-e`.
     pub e: Vec<u32>,
 }
@@ -194,7 +199,8 @@ impl QMat {
                     .wrapping_mul(6_364_136_223_846_793_005)
                     .wrapping_add(1_442_695_040_888_963_407);
                 let u = ((s >> 33) % span) as i64 - QMAX;
-                q.push(u / scale.max(1));
+                let weight = u / scale.max(1);
+                q.push(weight.clamp(i64::from(i16::MIN), i64::from(i16::MAX)) as i16);
             }
             e.push(6);
         }
@@ -207,7 +213,7 @@ impl QMat {
     /// `usize` - the multiplication that makes it is checked, so a table whose shape is
     /// past what an index can hold is a `None` and not a wrapped index into another row.
     #[inline]
-    pub fn at(&self, row: usize, col: usize) -> Option<i64> {
+    pub fn at(&self, row: usize, col: usize) -> Option<i16> {
         let at = row.checked_mul(self.cols)?.checked_add(col)?;
         self.q.get(at).copied()
     }
@@ -218,13 +224,24 @@ impl QMat {
     /// when the row's exponent is not a shift an `i64` has.
     pub fn row_dot(&self, row: usize, x: &[i64]) -> Option<i64> {
         let base = row.checked_mul(self.cols)?;
-        let mut acc = 0i64;
+        // The accumulator is `i32`: a weight is at most `QMAX` and the widest activation a
+        // pass reaches is 15844, so a term is at most `15844 * 127 = 2_012_188` and sixty-
+        // four of them are `1.3 * 10^8` - a factor of sixteen under `i32::MAX`. The bound is
+        // stated and it is also checked: an activation outside `i32`, a product or a sum
+        // that leaves it is `None` and not a wrapped number.
+        //
+        // The activation is an `i32` and not an `i16`, which is what keeps this a product
+        // and not a `pmaddwd`: the state leaves the `i16` range inside one block, so a lane
+        // of `i16` would have to be scaled first, and a scale is a number the pass does not
+        // have. The weights are `i16` and that is half the bytes a product reads.
+        let mut acc = 0i32;
         for (c, &xc) in x.iter().enumerate().take(self.cols) {
             let weight = *self.q.get(base.checked_add(c)?)?;
-            acc = acc.checked_add(weight.checked_mul(xc)?)?;
+            let lane = i32::try_from(xc).ok()?;
+            acc = acc.checked_add(i32::from(weight).checked_mul(lane)?)?;
         }
         let shift = *self.e.get(row)?;
-        acc.checked_shr(shift)
+        Some(i64::from(acc.checked_shr(shift)?))
     }
 
     /// Every row against the stream, or `None` at the first row that refuses.
