@@ -6,7 +6,7 @@
 //! |---|---|---|
 //! | 16x16 (wq, wk, wv, wo) | 654 | 234 (2.79x) |
 //! | 64x16 (wu) | 2,416 | 754 (3.20x) |
-//! | 16x64 (wd) | 2,706 | not taken: the activation reaches 43,549, past `i16` |
+//! | 16x64 (wd) | 2,706 | 2,102 on `i32` lanes (1.29x): the activation reaches 43,549, past `i16` |
 //!
 //! Four of the first and one of the second are 1,690 cycles a position against 5,032, and
 //! the six products are 4,334 against 7,676. The pass at `n = 32` is 244,326 against
@@ -52,5 +52,7 @@ fn main() {
     println!("64x16   checked {slow:>8.1}   i16 {fast:>8.1}   {:.2}x", slow / fast);
 
     let slow = best(200, || b.wd.matmul(&x64).map(|o| o[0]).unwrap_or(0));
-    println!("16x64   checked {slow:>8.1}   i16 not taken, the activation is past 32767");
+    let wide: Vec<i32> = x64.iter().map(|&v| i32::try_from(v).unwrap_or(0)).collect();
+    let fast = best(200, || b.wd.matmul_i32(&wide).map(|o| o[0]).unwrap_or(0));
+    println!("16x64   checked {slow:>8.1}   i32 {fast:>8.1}   {:.2}x", slow / fast);
 }

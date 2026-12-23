@@ -39,6 +39,9 @@ pub const CTX: usize = 32;
 pub const F: usize = 4 * D;
 /// The largest magnitude a table weight carries.
 pub const QMAX: i64 = 127;
+/// The largest a stream lane may be for an `i32` accumulator over a [`F`] wide row to stay
+/// inside its type: `i32::MAX / (QMAX * F)`, which is 264,207.
+pub const WIDE: i32 = i32::MAX / (QMAX as i32 * F as i32);
 /// How many tokens have an address: four base-four digits, and no more.
 pub const ADDRESSES: usize = 256;
 /// The scale a digit of an address is written at.
@@ -318,6 +321,25 @@ impl QMat {
         }
         Some(out)
     }
+
+    /// Every row against a stream in `i32` lanes, for a stream that fits `i32` and not
+    /// `i16`: the activation reaches 43,549 and this is the product that reads it.
+    ///
+    /// The arithmetic is `i32` and the accumulator is `i32`, which is exact because
+    /// [`lanes_wide`] refuses a lane past [`WIDE`]: a term is at most `127 * 264,207` and
+    /// sixty-four of them are under `i32::MAX`. The products and the sums wrap in the type
+    /// and cannot, which is the same trade [`crate::simd`] makes and for the same reason -
+    /// the bound is checked where the lane enters, not asserted where it is used.
+    pub fn matmul_i32(&self, x: &[i32]) -> Option<Vec<i64>> {
+        let mut out = Vec::with_capacity(self.rows);
+        for r in 0..self.rows {
+            let base = r.checked_mul(self.cols)?;
+            let row = self.q.get(base..base.checked_add(self.cols)?)?;
+            let shift = *self.e.get(r)?;
+            out.push(i64::from(crate::simd::dot_i32(row, x).checked_shr(shift)?));
+        }
+        Some(out)
+    }
 }
 
 /// A stream in `i16` lanes, or `None` when a lane does not fit `i16`.
@@ -329,6 +351,24 @@ fn lanes<const N: usize>(x: &[i64]) -> Option<[i16; N]> {
     let mut out = [0i16; N];
     for (slot, &v) in out.iter_mut().zip(x) {
         *slot = i16::try_from(v).ok()?;
+    }
+    Some(out)
+}
+
+/// A stream in `i32` lanes, or `None` when a lane is past what the accumulator carries.
+///
+/// The bound is not "fits `i32`": a row of [`F`] lanes each a weight of at most [`QMAX`]
+/// against a lane of the stream sums to `QMAX * F * |lane|`, so a lane past [`WIDE`] leaves
+/// the `i32` accumulator even though it fits the type. This is the check that makes the
+/// product exact, and it is asked at every call rather than promised.
+fn lanes_wide<const N: usize>(x: &[i64]) -> Option<[i32; N]> {
+    let mut out = [0i32; N];
+    for (slot, &v) in out.iter_mut().zip(x) {
+        let lane = i32::try_from(v).ok()?;
+        if lane.unsigned_abs() > WIDE.unsigned_abs() {
+            return None;
+        }
+        *slot = lane;
     }
     Some(out)
 }
@@ -654,15 +694,18 @@ impl Model {
                 }
 
                 // `wu` reads the state, which this pass measures at most 8,438: `i16` lanes
-                // and the same conversion check. `wd` reads the activation, which reaches
-                // 43,549 and does not fit, so it stays on the checked product.
+                // and the same conversion check.
                 let mut hvec = match lanes::<F>(&xs_p[..]) {
                     Some(l) => blk.wu.matmul_i16(&l)?,
                     None => blk.wu.matmul(&xs_p[..])?,
                 };
                 // 5. the activation, in the buffer it is read from.
                 activate(&mut hvec, trace)?;
-                let down = blk.wd.matmul(&hvec)?;
+                // `wd` reads that buffer, which reaches 43,549: past `i16`, inside `i32`.
+                let down = match lanes_wide::<F>(&hvec) {
+                    Some(l) => blk.wd.matmul_i32(&l)?,
+                    None => blk.wd.matmul(&hvec)?,
+                };
                 for (c, dc) in down.iter().enumerate().take(D) {
                     xs_p[c] = xs_p[c].checked_add(*dc)?;
                 }

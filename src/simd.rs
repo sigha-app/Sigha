@@ -141,6 +141,78 @@ unsafe fn dot_avx2(a: &[i16], b: &[i16]) -> i32 {
     sum
 }
 
+/// The dot of an `i16` weight row against an `i32` stream: the one product whose stream is
+/// past `i16` and still inside `i32`.
+///
+/// # The precondition
+///
+/// The accumulator is `i32` and the sums wrap in it, so every lane of `b` must be at most
+/// `i32::MAX / (QMAX * len)` in magnitude - 264,207 over a sixty-four wide row. That is what
+/// `model::lanes_wide` checks before it builds the stream; a lane past it is refused there
+/// and the checked product takes over, so this path is exact and not a bet.
+#[inline]
+pub fn dot_i32(a: &[i16], b: &[i32]) -> i32 {
+    #[cfg(target_arch = "x86_64")]
+    {
+        if avx2() {
+            // SAFETY: `avx2()` reported the feature at run time, and the function reads no
+            // lane past `min(a.len(), b.len())`.
+            return unsafe { dot_i32_avx2(a, b) };
+        }
+    }
+    dot_i32_scalar(a, b)
+}
+
+/// The portable path: one lane at a time, widened to `i32`.
+#[inline]
+pub fn dot_i32_scalar(a: &[i16], b: &[i32]) -> i32 {
+    let mut sum = 0i32;
+    for (weight, lane) in a.iter().zip(b) {
+        sum = sum.wrapping_add(i32::from(*weight).wrapping_mul(*lane));
+    }
+    sum
+}
+
+/// The AVX2 path: eight lanes in one `vpmulld`, widened from `i16` in one instruction.
+///
+/// # Safety
+///
+/// The caller must have established that the processor has AVX2. Both slices are read with
+/// unaligned loads, eight lanes at a time, and no lane past `min(a.len(), b.len())` is
+/// touched; the accumulator is stored into an array of eight `i32`, which is one vector.
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "avx2")]
+unsafe fn dot_i32_avx2(a: &[i16], b: &[i32]) -> i32 {
+    use std::arch::x86_64::{
+        __m128i, __m256i, _mm_loadu_si128, _mm256_add_epi32, _mm256_cvtepi16_epi32,
+        _mm256_loadu_si256, _mm256_mullo_epi32, _mm256_setzero_si256, _mm256_storeu_si256,
+    };
+    let n = a.len().min(b.len());
+    let mut acc = _mm256_setzero_si256();
+    let mut i = 0;
+    while i + 8 <= n {
+        // SAFETY: `i + 8 <= n`, and `n` is the shorter length, so both loads read eight lanes
+        // inside their own slice; `loadu` needs no alignment.
+        let va = unsafe { _mm_loadu_si128(a.as_ptr().add(i).cast::<__m128i>()) };
+        // SAFETY: the same bound, on the same length.
+        let vb = unsafe { _mm256_loadu_si256(b.as_ptr().add(i).cast::<__m256i>()) };
+        acc = _mm256_add_epi32(acc, _mm256_mullo_epi32(_mm256_cvtepi16_epi32(va), vb));
+        i += 8;
+    }
+    let mut lanes = [0i32; 8];
+    // SAFETY: `lanes` is eight `i32`, which is exactly one `__m256i`.
+    unsafe { _mm256_storeu_si256(lanes.as_mut_ptr().cast::<__m256i>(), acc) };
+    let mut sum = 0i32;
+    for lane in lanes {
+        sum = sum.wrapping_add(lane);
+    }
+    while i < n {
+        sum = sum.wrapping_add(i32::from(a[i]).wrapping_mul(b[i]));
+        i += 1;
+    }
+    sum
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -170,6 +242,21 @@ mod tests {
         let a = [crate::model::QMAX as i16; 64];
         let b = [i16::MAX; 64];
         assert_eq!(dot_i16(&a, &b), dot_scalar(&a, &b), "the widest lane the type has");
+    }
+
+    /// The two paths of the `i32` dot are one answer, at every length from zero to a row and
+    /// at the widest lane the accumulator takes.
+    #[test]
+    fn the_i32_paths_are_one_answer() {
+        let mut s = 11u64;
+        for len in 0..=64usize {
+            let a: Vec<i16> = (0..len).map(|_| spread(&mut s, crate::model::QMAX)).collect();
+            let b: Vec<i32> = (0..len).map(|_| i32::from(spread(&mut s, 40)) * 5_000).collect();
+            assert_eq!(dot_i32(&a, &b), dot_i32_scalar(&a, &b), "length {len}");
+        }
+        let a = [crate::model::QMAX as i16; 64];
+        let b = [crate::model::WIDE; 64];
+        assert_eq!(dot_i32(&a, &b), dot_i32_scalar(&a, &b), "the widest lane the bound takes");
     }
 
     /// The AVX2 path called by name, so the comparison is a path against a path on every
