@@ -32,10 +32,10 @@ use rutrix::tokenizer256;
 /// The size of the model's head: how many logits a forward pass produces, and the largest
 /// token it has a row for.
 ///
-/// The one line that changes when the head moves from sixty-four to the tokenizer's two
-/// hundred and fifty-six.
+/// The tokenizer's table is `0..=255` and the head is now that whole table: every byte has
+/// a row, so a text is never refused for being outside the head.
 pub fn head_size() -> usize {
-    64
+    256
 }
 
 /// A prediction: what went in, what came out, and the number the model chose on.
@@ -138,45 +138,44 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_head_is_sixty_four_today() {
-        assert_eq!(head_size(), 64, "the number the refusal names");
+    fn the_head_is_the_whole_tokenizer() {
+        assert_eq!(head_size(), 256, "one row per byte of the tokenizer's table");
     }
 
     #[test]
     fn a_text_inside_the_head_runs_and_predicts() {
-        // The bytes of `123` are 0x31, 0x32, 0x33: all three are inside a 64 token head.
+        // The bytes of `123` are 0x31, 0x32, 0x33: inside the head, as they always were.
+        // The argmax moved with the head: more rows means more scores to beat.
         let prediction = predict("123");
         assert!(prediction.is_some(), "digits are inside the head");
         if let Some(prediction) = prediction {
             assert_eq!(prediction.tokens, vec![0x31, 0x32, 0x33], "the ids are the bytes");
             assert_eq!(prediction.tokens.len(), 3);
             assert_eq!(prediction.logit0, 208733, "the first logit of this run");
-            assert_eq!(prediction.argmax, 59, "the id it scored highest");
-            assert_eq!(prediction.best, 291248, "and the value it scored");
-            assert_eq!(prediction.decoded.as_deref(), Some(";"), "id 59 read back");
+            assert_eq!(prediction.argmax, 68, "the id it scored highest");
+            assert_eq!(prediction.best, 359060, "and the value it scored");
+            assert_eq!(prediction.decoded.as_deref(), Some("D"), "id 68 read back");
         }
     }
 
     #[test]
-    fn a_letter_is_outside_the_head_and_says_so() {
-        // `a` is 0x61 and the head has rows up to 0x3f, so the text is refused rather
-        // than folded into a row that belongs to another byte.
-        let reason = match tokens("abc") {
-            Ok(ids) => panic!("abc cannot be inside a 64 token head, got {ids:?}"),
-            Err(reason) => reason,
-        };
-        assert_eq!(reason, "token 0x61 is outside the model's 64 token head");
-        assert!(predict("abc").is_none(), "a refused text has no prediction");
+    fn a_letter_is_inside_the_head_now() {
+        // `a` is 0x61. The head has a row for every byte of the table now, so the text
+        // runs instead of being refused for a row that does not exist.
+        let ids = tokens("abc").expect("abc is inside a 256 token head");
+        assert_eq!(ids, vec![0x61, 0x62, 0x63], "the ids are the bytes");
+        let prediction = predict("abc").expect("a text inside the head predicts");
+        assert_eq!(prediction.tokens.len(), 3);
+        assert!(prediction.decoded.is_some(), "the next byte reads back");
     }
 
     #[test]
-    fn arabic_is_outside_the_head_too() {
-        let reason = match tokens("مرحبا") {
-            Ok(ids) => panic!("Arabic bytes are past 0x80, got {ids:?}"),
-            Err(reason) => reason,
-        };
-        assert!(reason.contains("outside the model's 64 token head"), "{reason}");
-        assert!(predict("مرحبا").is_none());
+    fn arabic_is_inside_the_head_too() {
+        // Arabic is UTF-8 bytes past 0x80, and every one of them is a row now.
+        let ids = tokens("مرحبا").expect("Arabic is inside a 256 token head");
+        assert_eq!(ids.len(), "مرحبا".len(), "one id per byte");
+        assert!(ids.iter().all(|&id| id >= 0x80), "every byte is past the old head");
+        assert!(predict("مرحبا").is_some(), "an Arabic text predicts");
     }
 
     #[test]

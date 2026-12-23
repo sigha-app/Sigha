@@ -24,7 +24,7 @@ use crate::model::{CTX, Model, Trace};
 /// The seed every property is stated at: one model, reproducible from the name alone.
 const SEED: u64 = 7;
 /// The vocabulary every property is stated at.
-const VOCAB: usize = 64;
+const VOCAB: usize = 256;
 /// The blocks every property is stated at: one, because a property is not about depth.
 const BLOCKS: usize = 1;
 /// How many times the determinism property runs the same input.
