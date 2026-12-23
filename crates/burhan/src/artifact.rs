@@ -109,7 +109,9 @@ pub fn rule_named(name: &str) -> Option<&'static Rule> {
 /// compares it with what the artifact claims; a rule that silently produced
 /// something else would be a rule the artifact lied about.
 pub fn apply(rule: &str, args: &[String], premises: &[Thm]) -> Result<Thm, String> {
-    apply_with(rule, args, premises, &[], None)
+    let args: Vec<&str> = args.iter().map(String::as_str).collect();
+    let premises: Vec<&Thm> = premises.iter().collect();
+    apply_with(rule, &args, &premises, &[], None)
 }
 
 /// One step, replayed by calling the kernel's own rule.
@@ -125,9 +127,9 @@ pub fn apply(rule: &str, args: &[String], premises: &[Thm]) -> Result<Thm, Strin
 /// side as the numeral `0`/`1`/`2` that `Side` already travels as.
 fn apply_with(
     rule: &str,
-    args: &[String],
-    premises: &[Thm],
-    _labels: &[(String, String)],
+    args: &[&str],
+    premises: &[&Thm],
+    _labels: &[(&str, &str)],
     env: Option<&Env>,
 ) -> Result<Thm, String> {
     let Some(env) = env else {
@@ -153,9 +155,9 @@ fn apply_with(
             premises.len()
         ));
     }
-    let term = |at: usize| -> Result<Term, String> { parse_term(&args[at]) };
-    let prop = |at: usize| -> Result<Prop, String> { parse_prop(&args[at]) };
-    let premise = |at: usize| -> &Thm { &premises[at] };
+    let term = |at: usize| -> Result<Term, String> { parse_term(args[at]) };
+    let prop = |at: usize| -> Result<Prop, String> { parse_prop(args[at]) };
+    let premise = |at: usize| -> &Thm { premises[at] };
     let out = match rule {
         "assume" => kernel::assume(env, &prop(0)?),
         "refl" => kernel::refl(env, &term(0)?),
@@ -173,7 +175,7 @@ fn apply_with(
             };
             kernel::subst_eq(env, premise(0), premise(1), side, false)
         }
-        "all_intro" => kernel::all_intro(env, &args[0], premise(0)),
+        "all_intro" => kernel::all_intro(env, args[0], premise(0)),
         "all_elim" => kernel::all_elim(env, premise(0), &term(0)?),
         "imp_intro" => kernel::imp_intro(env, &prop(0)?, premise(0)),
         "imp_elim" => kernel::imp_elim(env, premise(0), premise(1)),
@@ -184,19 +186,19 @@ fn apply_with(
         "or_intro_right" => kernel::or_intro_right(env, &prop(0)?, premise(0)),
         "or_elim" => kernel::or_elim(env, premise(0), premise(1), premise(2)),
         "false_elim" => kernel::false_elim(env, premise(0), &prop(0)?),
-        "exists_intro" => kernel::exists_intro(env, &prop(0)?, &args[1], &term(2)?, premise(0)),
-        "exists_elim" => kernel::exists_elim(env, premise(0), &args[0], premise(1)),
+        "exists_intro" => kernel::exists_intro(env, &prop(0)?, args[1], &term(2)?, premise(0)),
+        "exists_elim" => kernel::exists_elim(env, premise(0), args[0], premise(1)),
         "identity" => kernel::identity(env, &prop(0)?),
-        "nat_strong_ind" => kernel::nat_strong_ind(env, &args[0], &prop(1)?, premise(0)),
+        "nat_strong_ind" => kernel::nat_strong_ind(env, args[0], &prop(1)?, premise(0)),
         "nat_no_confusion" => kernel::nat_no_confusion(env, premise(0)),
         "nat_lt_dec" => kernel::nat_lt_dec(env, &term(0)?, &term(1)?),
         "le_intro" => kernel::le_intro(env, &term(0)?, &term(1)?, &term(2)?, premise(0)),
-        "le_elim" => kernel::le_elim(env, premise(0), &args[0], premise(1)),
+        "le_elim" => kernel::le_elim(env, premise(0), args[0], premise(1)),
         "divmod" => kernel::divmod(env, &term(0)?, &term(1)?),
         "neg" => kernel::neg(env, &term(0)?),
         "eval" => kernel::eval(env, &term(0)?),
-        "quot_sound" => kernel::quot_sound(env, &args[0], premise(0), &prop(1)?),
-        "quot_lift" => kernel::quot_lift(env, &args[0], premise(0), &prop(1)?),
+        "quot_sound" => kernel::quot_sound(env, args[0], premise(0), &prop(1)?),
+        "quot_lift" => kernel::quot_lift(env, args[0], premise(0), &prop(1)?),
         "quot_lift_compute" => kernel::quot_lift_compute(env, &prop(0)?),
         other => return Err(format!("`{other}` is a rule this kernel has no step for")),
     };
@@ -228,51 +230,63 @@ pub struct Report {
 
 /// A type of a constructor argument, as the artifact writes it: `(nat)`,
 /// `(param A)`, `(self)`, `(named List (param A))`, `(arrow (nat) (self))`.
-fn as_ty(node: &Node) -> Result<crate::data::Ty, String> {
+///
+/// The node is taken by value: a reader that only borrows its input has to copy
+/// every name it puts in the type it builds, and the name is already owned by the
+/// node it came from.
+fn as_ty(node: Node) -> Result<crate::data::Ty, String> {
     use crate::data::Ty;
-    let list = match node {
+    let mut list = match node {
         Node::List(items) => items,
         Node::Atom(a) => return Err(format!("artifact: `{a}` is not a type")),
     };
-    let head = match list.first() {
-        Some(Node::Atom(h)) => h.clone(),
+    if list.is_empty() {
+        return Err("artifact: a type has no head".to_string());
+    }
+    let head = match list.remove(0) {
+        Node::Atom(head) => head,
         _ => return Err("artifact: a type has no head".to_string()),
     };
-    let rest = &list[1..];
-    match (head.as_str(), rest.len()) {
+    let rest = list;
+    let count = rest.len();
+    let mut items = rest.into_iter();
+    match (head.as_str(), count) {
         ("nat", 0) => Ok(Ty::Nat),
         ("self", 0) => Ok(Ty::SelfType),
-        ("param", 1) => match &rest[0] {
-            Node::Atom(name) => Ok(Ty::Param(name.clone())),
+        ("param", 1) => match one(items.next())? {
+            Node::Atom(name) => Ok(Ty::Param(name)),
             _ => Err("artifact: a parameter is named by an atom".to_string()),
         },
         ("named", n) if n >= 1 => {
-            let name = match &rest[0] {
-                Node::Atom(name) => name.clone(),
+            let name = match one(items.next())? {
+                Node::Atom(name) => name,
                 _ => return Err("artifact: a type is named by an atom".to_string()),
             };
             let mut args = Vec::new();
-            for item in &rest[1..] {
+            for item in items {
                 args.push(as_ty(item)?);
             }
             Ok(Ty::Named(name, args))
         }
-        ("arrow", 2) => Ok(Ty::Arrow(
-            Box::new(as_ty(&rest[0])?),
-            Box::new(as_ty(&rest[1])?),
-        )),
+        ("arrow", 2) => {
+            let left = as_ty(one(items.next())?)?;
+            let right = as_ty(one(items.next())?)?;
+            Ok(Ty::Arrow(Box::new(left), Box::new(right)))
+        }
         _ => Err(format!(
-            "artifact: `{head}` with {} argument(s) is not a type",
-            rest.len()
+            "artifact: `{head}` with {count} argument(s) is not a type"
         )),
     }
 }
 
 /// One inductive type the artifact declared, and the constructors that name it,
 /// so a declaration nothing uses can be named in a refusal.
-struct Declared {
-    name: String,
-    ctors: Vec<String>,
+struct Declared<'a> {
+    /// The name as the artifact wrote it. The text outlives the check, so the
+    /// record points at the name instead of copying it.
+    name: &'a str,
+    /// The constructors, which are names the text wrote as well.
+    ctors: Vec<&'a str>,
 }
 
 /// Every constructor a term names.
@@ -284,65 +298,68 @@ struct Declared {
 pub(crate) fn names_in(text: &str) -> Vec<String> {
     let mut out = Vec::new();
     if let Ok(term) = parse_term(text) {
-        syms_in_expr(&term, &mut out);
+        syms_in_expr(term, &mut out);
     } else if let Ok(prop) = parse_prop(text) {
-        syms_in_prop(&prop, &mut out);
+        syms_in_prop(prop, &mut out);
     }
     out
 }
 
-fn syms_in_expr(e: &Term, out: &mut Vec<String>) {
+/// The names a term carries, moved out of it: the walk takes the term by value so
+/// that a name it collects is the one the term held and not a copy of it.
+fn syms_in_expr(e: Term, out: &mut Vec<String>) {
     match e {
         // A name is the constant itself, and it is what an artifact's header has
         // to declare: `add` in a term is a name the environment holds, and a term
         // that uses one the artifact did not declare is a term with a hole.
-        Term::Name(name) => out.push(name.clone()),
+        Term::Name(name) => out.push(name),
         // The head of an application is a term, so a variable of function type
         // contributes whatever names it carries and nothing of its own.
         Term::App(head, args) => {
-            syms_in_expr(head, out);
+            syms_in_expr(*head, out);
             for a in args {
                 syms_in_expr(a, out);
             }
         }
-        Term::Succ(inner) => syms_in_expr(inner, out),
-        Term::Neg(inner) => syms_in_expr(inner, out),
+        Term::Succ(inner) => syms_in_expr(*inner, out),
+        Term::Neg(inner) => syms_in_expr(*inner, out),
         Term::Sub(a, b) => {
-            syms_in_expr(a, out);
-            syms_in_expr(b, out);
+            syms_in_expr(*a, out);
+            syms_in_expr(*b, out);
         }
         // The body of a binder is walked: a name it uses is a name the artifact has
         // to declare, and the binder itself is not a name.
-        Term::Lam(_, body) => syms_in_expr(body, out),
+        Term::Lam(_, body) => syms_in_expr(*body, out),
         Term::Var(_) | Term::Lit(_) => {}
     }
 }
 
-/// Every constructor a proposition names.
-fn syms_in_prop(p: &Prop, out: &mut Vec<String>) {
+/// Every constructor a proposition names, moved out of it the way `syms_in_expr`
+/// moves a term's.
+fn syms_in_prop(p: Prop, out: &mut Vec<String>) {
     match p {
         Prop::Eq(a, b) => {
             syms_in_expr(a, out);
             syms_in_expr(b, out);
         }
         Prop::And(a, b) => {
-            syms_in_prop(a, out);
-            syms_in_prop(b, out);
+            syms_in_prop(*a, out);
+            syms_in_prop(*b, out);
         }
         // A proposition name is declared the way a term name is: `le` in a
         // statement is a name in the environment, not a connective.
         Prop::Call(name, args) => {
-            out.push(name.clone());
+            out.push(name);
             for a in args {
                 syms_in_expr(a, out);
             }
         }
         Prop::Imp(p, q) | Prop::Or(p, q) => {
-            syms_in_prop(p, out);
-            syms_in_prop(q, out);
+            syms_in_prop(*p, out);
+            syms_in_prop(*q, out);
         }
         Prop::All(_, body) | Prop::Exists(_, body) | Prop::AllTy(_, _, body) => {
-            syms_in_prop(body, out)
+            syms_in_prop(*body, out)
         }
         Prop::False => {}
     }
@@ -462,11 +479,16 @@ impl Recorder {
 ///    assumption no step uses.
 pub fn check(text: &str) -> Result<Report, Vec<String>> {
     let mut failures: Vec<String> = Vec::new();
-    let mut assumptions: Vec<(String, Prop)> = Vec::new();
-    let mut steps: Vec<(String, Thm)> = Vec::new();
-    let mut used_assumptions: Vec<String> = Vec::new();
-    let mut used_steps: Vec<String> = Vec::new();
-    let mut theorem: Option<(String, Prop)> = None;
+    // Every name below is a slice of the artifact text, which outlives the check:
+    // the ids the header declares and the steps are named are the ones the text
+    // wrote, so the record points at them instead of keeping a second copy.
+    let mut assumptions: Vec<(&str, Prop)> = Vec::new();
+    let mut steps: Vec<(&str, Thm)> = Vec::new();
+    // The assumptions a step used, by their place in `assumptions`: an index is
+    // the name the header declared, so nothing here copies one.
+    let mut used_assumptions: Vec<usize> = Vec::new();
+    let mut used_steps: Vec<&str> = Vec::new();
+    let mut theorem: Option<(&str, Prop)> = None;
     let mut seen_header = false;
     let mut env: crate::data::Env = crate::data::Env::new();
     // The environment the rules are replayed against. The kernel's definitions
@@ -478,16 +500,19 @@ pub fn check(text: &str) -> Result<Report, Vec<String>> {
     // artifact cannot do is replay against a definition the header declared and
     // this environment does not carry.
     let kernel_env = Env::nat();
-    let mut declared: Vec<Declared> = Vec::new();
-    let mut pending: Option<(crate::data::Signature, Vec<String>)> = None;
+    let mut declared: Vec<Declared<'_>> = Vec::new();
+    // The name the declaration was read from, the signature it was built as, and
+    // the constructors that name it. The name is the slice of the artifact text
+    // and not a copy of it: the text outlives the check.
+    let mut pending: Option<(&str, crate::data::Signature, Vec<&str>)> = None;
     let mut env_count: Option<usize> = None;
     // The environment names the steps use: `add`, `mul` and the rest. A name is
     // not a constructor and belongs to no inductive, so it needs a declaration of
     // its own; without one a step that carries a term is a step with a hole in it,
     // which is what the constructor check below refuses.
-    let mut declared_names: Vec<String> = Vec::new();
+    let mut declared_names: Vec<&str> = Vec::new();
     let mut seen_content = false;
-    let mut used_inductives: Vec<String> = Vec::new();
+    let mut used_inductives: Vec<&str> = Vec::new();
 
     for (index, raw) in text.lines().enumerate() {
         let line = index + 1;
@@ -510,8 +535,7 @@ pub fn check(text: &str) -> Result<Report, Vec<String>> {
         // An inductive's constructors come right after it, so any other line ends
         // the one that was open.
         if fields[0] != "ctor" {
-            if let Some((signature, ctors)) = pending.take() {
-                let name = signature.name.clone();
+            if let Some((name, signature, ctors)) = pending.take() {
                 match env.declare(signature) {
                     Ok(()) => declared.push(Declared { name, ctors }),
                     Err(e) => failures.push(format!("line {line}: the inductive `{name}`: {e}")),
@@ -564,14 +588,14 @@ pub fn check(text: &str) -> Result<Report, Vec<String>> {
                     ));
                     continue;
                 }
-                if declared_names.iter().any(|n| n == fields[1]) {
+                if declared_names.iter().any(|n| *n == fields[1]) {
                     failures.push(format!(
                         "line {line}: the artifact declares the name `{}` twice",
                         fields[1]
                     ));
                     continue;
                 }
-                declared_names.push(fields[1].to_string());
+                declared_names.push(fields[1]);
             }
             "inductive" => {
                 if env_count.is_none() {
@@ -597,7 +621,7 @@ pub fn check(text: &str) -> Result<Report, Vec<String>> {
                     params,
                     ctors: Vec::new(),
                 };
-                pending = Some((signature, Vec::new()));
+                pending = Some((fields[1], signature, Vec::new()));
             }
             "ctor" => {
                 if fields.len() < 3 || fields.len() > 4 {
@@ -607,7 +631,7 @@ pub fn check(text: &str) -> Result<Report, Vec<String>> {
                     ));
                     continue;
                 }
-                let (signature, ctors) = match pending.as_mut() {
+                let (_, signature, ctors) = match pending.as_mut() {
                     Some(open) => open,
                     None => {
                         failures.push(format!(
@@ -628,7 +652,7 @@ pub fn check(text: &str) -> Result<Report, Vec<String>> {
                 let mut ok = true;
                 if fields.len() == 4 && !fields[3].is_empty() {
                     for piece in fields[3].split(';') {
-                        match parse_node(piece).and_then(|node| as_ty(&node)) {
+                        match parse_node(piece).and_then(as_ty) {
                             Ok(ty) => args.push(ty),
                             Err(e) => {
                                 failures.push(format!("line {line}: {e}"));
@@ -640,7 +664,7 @@ pub fn check(text: &str) -> Result<Report, Vec<String>> {
                 if !ok {
                     continue;
                 }
-                ctors.push(fields[2].to_string());
+                ctors.push(fields[2]);
                 signature.ctors.push(crate::data::Ctor {
                     name: fields[2].to_string(),
                     args,
@@ -654,7 +678,7 @@ pub fn check(text: &str) -> Result<Report, Vec<String>> {
                     ));
                     continue;
                 }
-                let name = fields[1].to_string();
+                let name = fields[1];
                 if assumptions.iter().any(|(other, _)| *other == name) {
                     failures.push(format!(
                         "line {line}: the assumption `{name}` is declared twice"
@@ -674,7 +698,7 @@ pub fn check(text: &str) -> Result<Report, Vec<String>> {
                     ));
                     continue;
                 }
-                let id = fields[1].to_string();
+                let id = fields[1];
                 if steps.iter().any(|(other, _)| *other == id) {
                     failures.push(format!("line {line}: the step id `{id}` is used twice"));
                     continue;
@@ -684,32 +708,33 @@ pub fn check(text: &str) -> Result<Report, Vec<String>> {
                     continue;
                 }
                 let rule = fields[2];
-                let args: Vec<String> = if fields[3].is_empty() {
+                let args: Vec<&str> = if fields[3].is_empty() {
                     Vec::new()
                 } else {
-                    fields[3].split(';').map(|a| a.to_string()).collect()
+                    fields[3].split(';').collect()
                 };
-                let premise_ids: Vec<String> = if fields[4].is_empty() {
+                let premise_ids: Vec<&str> = if fields[4].is_empty() {
                     Vec::new()
                 } else {
-                    fields[4].split(',').map(|a| a.to_string()).collect()
+                    fields[4].split(',').collect()
                 };
                 // A premise is `id`, or `ctor=id` when the rule needs to know
                 // which case the step is. `induction_on` needs the pairing: one
                 // premise per constructor, and which constructor each belongs to.
-                let mut labels: Vec<(String, String)> = Vec::new();
-                for piece in &premise_ids {
+                let mut labels: Vec<(&str, &str)> = Vec::new();
+                for piece in premise_ids {
                     match piece.split_once('=') {
-                        Some((label, id)) => labels.push((label.to_string(), id.to_string())),
-                        None => labels.push((String::new(), piece.clone())),
+                        Some((label, id)) => labels.push((label, id)),
+                        None => labels.push(("", piece)),
                     }
                 }
-                let mut premises: Vec<Thm> = Vec::new();
+                // The premises are borrowed from the steps already checked: a
+                // theorem is read, not copied, until the artifact is accepted.
+                let mut premises: Vec<&Thm> = Vec::new();
                 let mut ok = true;
-                let ids_only: Vec<String> = labels.iter().map(|(_, id)| id.clone()).collect();
-                for premise in &ids_only {
+                for (_, premise) in &labels {
                     match steps.iter().rev().find(|(other, _)| other == premise) {
-                        Some((_, thm)) => premises.push(thm.clone()),
+                        Some((_, thm)) => premises.push(thm),
                         None => {
                             failures.push(format!(
                                 "line {line}: the step `{id}` takes `{premise}` as a premise and no earlier step has that id"
@@ -722,17 +747,15 @@ pub fn check(text: &str) -> Result<Report, Vec<String>> {
                     continue;
                 }
                 if rule == "assume" {
-                    let name = match args.first() {
-                        Some(name) => name.clone(),
-                        None => {
-                            failures.push(format!(
-                                "line {line}: an `assume` step names the assumption it uses and this one names none"
-                            ));
-                            continue;
-                        }
+                    let Some(name) = args.first() else {
+                        failures.push(format!(
+                            "line {line}: an `assume` step names the assumption it uses and this one names none"
+                        ));
+                        continue;
                     };
-                    match assumptions.iter().find(|(other, _)| *other == name) {
-                        Some((_, prop)) => {
+                    match assumptions.iter().position(|(other, _)| other == name) {
+                        Some(at) => {
+                            let (_, prop) = &assumptions[at];
                             let thm = match kernel::assume(&kernel_env, prop) {
                                 Ok(thm) => thm,
                                 Err(e) => {
@@ -744,7 +767,7 @@ pub fn check(text: &str) -> Result<Report, Vec<String>> {
                             };
                             match parse_prop(fields[5]) {
                                 Ok(claimed) if claimed == *prop => {
-                                    used_assumptions.push(name);
+                                    used_assumptions.push(at);
                                     steps.push((id, thm));
                                 }
                                 Ok(claimed) => failures.push(format!(
@@ -789,12 +812,12 @@ pub fn check(text: &str) -> Result<Report, Vec<String>> {
                 let mut named: Vec<String> = Vec::new();
                 for arg in &args {
                     if let Ok(expr) = parse_term(arg) {
-                        syms_in_expr(&expr, &mut named);
+                        syms_in_expr(expr, &mut named);
                     } else if let Ok(prop) = parse_prop(arg) {
-                        syms_in_prop(&prop, &mut named);
+                        syms_in_prop(prop, &mut named);
                     }
                 }
-                syms_in_prop(&claimed, &mut named);
+                syms_in_prop(claimed, &mut named);
                 let mut undeclared = false;
                 for ctor in &named {
                     // A name the header declared is an environment function and not
@@ -804,10 +827,10 @@ pub fn check(text: &str) -> Result<Report, Vec<String>> {
                     if declared_names.iter().any(|n| n == ctor) {
                         continue;
                     }
-                    match declared.iter().find(|d| d.ctors.contains(ctor)) {
+                    match declared.iter().find(|d| d.ctors.contains(&ctor.as_str())) {
                         Some(owner) => {
                             if !used_inductives.contains(&owner.name) {
-                                used_inductives.push(owner.name.clone());
+                                used_inductives.push(owner.name);
                             }
                         }
                         None => {
@@ -821,9 +844,9 @@ pub fn check(text: &str) -> Result<Report, Vec<String>> {
                 if undeclared {
                     continue;
                 }
-                for premise in &ids_only {
-                    if !used_steps.contains(premise) {
-                        used_steps.push(premise.clone());
+                for (_, premise) in labels {
+                    if !used_steps.contains(&premise) {
+                        used_steps.push(premise);
                     }
                 }
                 steps.push((id, produced));
@@ -843,7 +866,7 @@ pub fn check(text: &str) -> Result<Report, Vec<String>> {
                     continue;
                 }
                 match parse_prop(fields[2]) {
-                    Ok(prop) => theorem = Some((fields[1].to_string(), prop)),
+                    Ok(prop) => theorem = Some((fields[1], prop)),
                     Err(e) => failures.push(format!("line {line}: {e}")),
                 }
             }
@@ -854,8 +877,7 @@ pub fn check(text: &str) -> Result<Report, Vec<String>> {
         }
     }
 
-    if let Some((signature, ctors)) = pending.take() {
-        let name = signature.name.clone();
+    if let Some((name, signature, ctors)) = pending.take() {
         match env.declare(signature) {
             Ok(()) => declared.push(Declared { name, ctors }),
             Err(e) => failures.push(format!("the inductive `{name}`: {e}")),
@@ -892,27 +914,30 @@ pub fn check(text: &str) -> Result<Report, Vec<String>> {
 
     let mut remaining_hypotheses = Vec::new();
     let mut kernel_steps = 0;
-    let conclusion = match &theorem {
-        Some((id, statement)) => match steps.iter().find(|(other, _)| other == id) {
-            Some((_, thm)) if thm.concl() == statement => {
-                used_steps.push(id.clone());
+    // The theorem line is taken by value: the statement it carries is the
+    // conclusion when the step agrees with it, so the report keeps that statement
+    // rather than reading the same proposition back out of the step to copy it.
+    let conclusion = match theorem {
+        Some((id, statement)) => match steps.iter().find(|(other, _)| other == &id) {
+            Some((_, thm)) if thm.concl() == &statement => {
+                used_steps.push(id);
                 remaining_hypotheses = thm.hyps().to_vec();
                 kernel_steps = thm.steps();
-                thm.concl().clone()
+                statement
             }
             Some((_, thm)) => {
                 failures.push(format!(
                     "the theorem `{id}` is stated `{}` and the step concludes `{}`",
-                    show_prop(statement),
+                    show_prop(&statement),
                     show_prop(thm.concl())
                 ));
-                statement.clone()
+                statement
             }
             None => {
                 failures.push(format!(
                     "the theorem names the step `{id}` and no step has that id"
                 ));
-                statement.clone()
+                statement
             }
         },
         None => {
@@ -928,8 +953,8 @@ pub fn check(text: &str) -> Result<Report, Vec<String>> {
             ));
         }
     }
-    for (name, _) in &assumptions {
-        if !used_assumptions.contains(name) {
+    for (at, (name, _)) in assumptions.iter().enumerate() {
+        if !used_assumptions.contains(&at) {
             failures.push(format!(
                 "the assumption `{name}` is declared and no step uses it"
             ));
@@ -1001,9 +1026,19 @@ fn parse_node(text: &str) -> Result<Node, String> {
     Ok(top.pop().expect("one node"))
 }
 
+/// The next item of a list the arity match has already counted. The count and the
+/// list come from the same node, so this cannot be `None`; it is an error and not a
+/// panic so that the reader never unwinds on a text it was handed.
+fn one(node: Option<Node>) -> Result<Node, String> {
+    node.ok_or_else(|| "artifact: a list is shorter than its head says".to_string())
+}
+
 /// `(var a)`, `(lit 5)`, `(s x)`, `(+ a b)`, `(* a b)`, `(app f a b)`.
-fn as_term(node: &Node) -> Result<Term, String> {
-    let list = match node {
+///
+/// The node is taken by value for the same reason `as_ty` takes one: a name the
+/// term holds moves into the term it becomes.
+fn as_term(node: Node) -> Result<Term, String> {
+    let mut list = match node {
         Node::List(items) => items,
         Node::Atom(a) => {
             return Err(format!(
@@ -1011,17 +1046,22 @@ fn as_term(node: &Node) -> Result<Term, String> {
             ))
         }
     };
-    let head = match list.first() {
-        Some(Node::Atom(h)) => h.clone(),
+    if list.is_empty() {
+        return Err("artifact: a term has no head".to_string());
+    }
+    let head = match list.remove(0) {
+        Node::Atom(head) => head,
         _ => return Err("artifact: a term has no head".to_string()),
     };
-    let rest = &list[1..];
-    match (head.as_str(), rest.len()) {
-        ("var", 1) => match &rest[0] {
-            Node::Atom(name) => Ok(Term::Var(name.clone())),
+    let rest = list;
+    let count = rest.len();
+    let mut items = rest.into_iter();
+    match (head.as_str(), count) {
+        ("var", 1) => match one(items.next())? {
+            Node::Atom(name) => Ok(Term::Var(name)),
             _ => Err("artifact: a variable name is an atom".to_string()),
         },
-        ("lit", 1) => match &rest[0] {
+        ("lit", 1) => match one(items.next())? {
             Node::Atom(n) => {
                 Ok(Term::lit(n.parse::<u128>().map_err(|_| {
                     format!("artifact: `{n}` is not a numeral")
@@ -1029,22 +1069,23 @@ fn as_term(node: &Node) -> Result<Term, String> {
             }
             _ => Err("artifact: a literal is an atom".to_string()),
         },
-        ("s", 1) => Ok(Term::Succ(Box::new(as_term(&rest[0])?))),
+        ("s", 1) => Ok(Term::Succ(Box::new(as_term(one(items.next())?)?))),
         // The two nodes `show_term` prints and this reader could not read back:
         // `(neg x)` and `(sub a b)`. A term with a subtraction in it printed as
         // `(neg ...)` and came back "not a term", so an artifact the emitter wrote
         // was one the checker refused - a printer and a reader that disagree are
         // two formats, and only one of them was tested.
-        ("neg", 1) => Ok(Term::Neg(Box::new(as_term(&rest[0])?))),
-        ("sub", 2) => Ok(Term::Sub(
-            Box::new(as_term(&rest[0])?),
-            Box::new(as_term(&rest[1])?),
-        )),
+        ("neg", 1) => Ok(Term::Neg(Box::new(as_term(one(items.next())?)?))),
+        ("sub", 2) => {
+            let left = as_term(one(items.next())?)?;
+            let right = as_term(one(items.next())?)?;
+            Ok(Term::Sub(Box::new(left), Box::new(right)))
+        }
         // A name is a declared constant, written as a list so that it cannot be
         // mistaken for a variable: `(name add)` and `(var add)` are different
         // terms and the format says which one it means.
-        ("name", 1) => match &rest[0] {
-            Node::Atom(name) => Ok(Term::Name(name.clone())),
+        ("name", 1) => match one(items.next())? {
+            Node::Atom(name) => Ok(Term::Name(name)),
             _ => Err("artifact: a name is written as an atom".to_string()),
         },
         // `(app f a b)`: the head is a term, because in this kernel it is. The old
@@ -1052,24 +1093,26 @@ fn as_term(node: &Node) -> Result<Term, String> {
         // `(app add a b)` with a name, and the name case is `(app (name add) a b)`
         // now. One form, one meaning.
         ("app", n) if n >= 1 => {
-            let head = as_term(&rest[0])?;
+            let head = as_term(one(items.next())?)?;
             let mut args = Vec::new();
-            for item in &rest[1..] {
+            for item in items {
                 args.push(as_term(item)?);
             }
             Ok(Term::App(Box::new(head), args))
         }
         _ => Err(format!(
-            "artifact: `{head}` with {} argument(s) is not a term",
-            rest.len()
+            "artifact: `{head}` with {count} argument(s) is not a term"
         )),
     }
 }
 
 /// The propositions, as S-expressions: `(= a b)`, `(call le a b)`, `(imp p q)`,
 /// `(or p q)`, `(and p q)`, `(all x p)`, `(exists x p)`, `false`.
-fn as_prop(node: &Node) -> Result<Prop, String> {
-    let list = match node {
+///
+/// Taken by value, like `as_term`: the binder names it builds with are the ones
+/// the parsed node held.
+fn as_prop(node: Node) -> Result<Prop, String> {
+    let mut list = match node {
         Node::List(items) => items,
         Node::Atom(a) if a == "false" => return Ok(Prop::False),
         Node::Atom(a) => {
@@ -1078,58 +1121,71 @@ fn as_prop(node: &Node) -> Result<Prop, String> {
             ))
         }
     };
-    let head = match list.first() {
-        Some(Node::Atom(h)) => h.clone(),
+    if list.is_empty() {
+        return Err("artifact: a proposition has no head".to_string());
+    }
+    let head = match list.remove(0) {
+        Node::Atom(head) => head,
         _ => return Err("artifact: a proposition has no head".to_string()),
     };
-    let rest = &list[1..];
-    match (head.as_str(), rest.len()) {
-        ("=", 2) => Ok(Prop::Eq(as_term(&rest[0])?, as_term(&rest[1])?)),
+    let rest = list;
+    let count = rest.len();
+    let mut items = rest.into_iter();
+    match (head.as_str(), count) {
+        ("=", 2) => {
+            let left = as_term(one(items.next())?)?;
+            let right = as_term(one(items.next())?)?;
+            Ok(Prop::Eq(left, right))
+        }
         // `(call le a b)`: a proposition named by the environment, the way `(name
         // add)` names a term. `le` is not a connective in this kernel - it is a
         // definition whose body is `exists k. a + k = b` - so the format writes the
         // name it is, and `(<= a b)` with no witness would be a spelling for a
         // proposition the kernel no longer has.
         ("call", n) if n >= 1 => {
-            let name = match &rest[0] {
-                Node::Atom(name) => name.clone(),
+            let name = match one(items.next())? {
+                Node::Atom(name) => name,
                 _ => return Err("artifact: a proposition name is an atom".to_string()),
             };
             let mut args = Vec::new();
-            for item in &rest[1..] {
+            for item in items {
                 args.push(as_term(item)?);
             }
             Ok(Prop::Call(name, args))
         }
-        ("imp", 2) => Ok(Prop::Imp(
-            Box::new(as_prop(&rest[0])?),
-            Box::new(as_prop(&rest[1])?),
-        )),
-        ("or", 2) => Ok(Prop::Or(
-            Box::new(as_prop(&rest[0])?),
-            Box::new(as_prop(&rest[1])?),
-        )),
-        ("and", 2) => Ok(Prop::And(
-            Box::new(as_prop(&rest[0])?),
-            Box::new(as_prop(&rest[1])?),
-        )),
+        ("imp", 2) => {
+            let left = as_prop(one(items.next())?)?;
+            let right = as_prop(one(items.next())?)?;
+            Ok(Prop::Imp(Box::new(left), Box::new(right)))
+        }
+        ("or", 2) => {
+            let left = as_prop(one(items.next())?)?;
+            let right = as_prop(one(items.next())?)?;
+            Ok(Prop::Or(Box::new(left), Box::new(right)))
+        }
+        ("and", 2) => {
+            let left = as_prop(one(items.next())?)?;
+            let right = as_prop(one(items.next())?)?;
+            Ok(Prop::And(Box::new(left), Box::new(right)))
+        }
         ("all-ty", 3) => {
-            let name = match &rest[0] {
-                Node::Atom(name) => name.clone(),
+            let name = match one(items.next())? {
+                Node::Atom(name) => name,
                 _ => return Err("artifact: a binder names an atom".to_string()),
             };
-            let ty = match &rest[1] {
-                Node::Atom(ty) => ty.clone(),
+            let ty = match one(items.next())? {
+                Node::Atom(ty) => ty,
                 _ => return Err("artifact: a binder's type names an atom".to_string()),
             };
-            Ok(Prop::AllTy(name, ty, Box::new(as_prop(&rest[2])?)))
+            let body = as_prop(one(items.next())?)?;
+            Ok(Prop::AllTy(name, ty, Box::new(body)))
         }
         ("all", 2) | ("exists", 2) => {
-            let name = match &rest[0] {
-                Node::Atom(name) => name.clone(),
+            let name = match one(items.next())? {
+                Node::Atom(name) => name,
                 _ => return Err("artifact: a binder names an atom".to_string()),
             };
-            let body = Box::new(as_prop(&rest[1])?);
+            let body = Box::new(as_prop(one(items.next())?)?);
             Ok(if head == "all" {
                 Prop::All(name, body)
             } else {
@@ -1137,8 +1193,7 @@ fn as_prop(node: &Node) -> Result<Prop, String> {
             })
         }
         _ => Err(format!(
-            "artifact: `{head}` with {} argument(s) is not a proposition",
-            rest.len()
+            "artifact: `{head}` with {count} argument(s) is not a proposition"
         )),
     }
 }
@@ -1190,12 +1245,12 @@ pub fn show_prop(p: &Prop) -> String {
 
 /// The term a field names, or an error naming the field.
 pub fn parse_term(text: &str) -> Result<Term, String> {
-    as_term(&parse_node(text)?)
+    as_term(parse_node(text)?)
 }
 
 /// The proposition a field names, or an error naming the field.
 pub fn parse_prop(text: &str) -> Result<Prop, String> {
-    as_prop(&parse_node(text)?)
+    as_prop(parse_node(text)?)
 }
 
 #[cfg(test)]
@@ -1428,20 +1483,24 @@ theorem\ts1\t(= (sym true) (sym true))\n")
     /// `parse_term` is the term it started as, for every shape the language has.
     #[test]
     fn a_term_round_trips_through_its_one_spelling() {
-        let a = Term::var("a");
+        // A fixture is a term and not a handle on one term: each shape is built
+        // where it is written, so no fixture copies another to say the same thing.
         let terms = vec![
-            a.clone(),
+            Term::var("a"),
             Term::lit(7),
-            Term::Succ(Box::new(a.clone())),
-            a.clone() + Term::lit(1),
-            a.clone() * (a.clone() + Term::lit(2)),
+            Term::Succ(Box::new(Term::var("a"))),
+            Term::var("a") + Term::lit(1),
+            Term::var("a") * (Term::var("a") + Term::lit(2)),
             // `App` carries a term in head position now, not a name: the same
             // application, with the head built instead of spelled.
-            Term::apply(Term::Name("f".to_string()), vec![a.clone(), Term::lit(3)]),
+            Term::apply(
+                Term::Name("f".to_string()),
+                vec![Term::var("a"), Term::lit(3)],
+            ),
             // A constructor application. It was `Term::Sym` and is now sugar over
             // an application whose head is a name, which is the same shape the
             // archive spelling `(sym NAME arg ...)` had.
-            Term::sym("succ", vec![a.clone(), Term::lit(2)]),
+            Term::sym("succ", vec![Term::var("a"), Term::lit(2)]),
         ];
         for term in terms {
             let text = show_term(&term);
@@ -1456,29 +1515,38 @@ theorem\ts1\t(= (sym true) (sym true))\n")
     /// The same for propositions, binders included.
     #[test]
     fn a_proposition_round_trips_through_its_one_spelling() {
-        let (a, b) = (Term::var("a"), Term::var("b"));
+        // The same: one proposition per shape, built where it is written.
         let props = vec![
-            Prop::Eq(a.clone(), b.clone()),
+            Prop::Eq(Term::var("a"), Term::var("b")),
             // The order was `Prop::Le(a, b, k)` with a witness and is now a
             // proposition named by the environment: restated as the call it is.
-            Prop::Call("le".to_string(), vec![a.clone(), b.clone()]),
-            crate::defs::divmod(&a.clone(), &b.clone(), &a.clone(), &b.clone(), &Term::lit(1)),
-            Prop::Call("pow".to_string(), vec![Term::lit(2), a.clone(), b.clone()]),
+            Prop::Call("le".to_string(), vec![Term::var("a"), Term::var("b")]),
+            crate::defs::divmod(
+                &Term::var("a"),
+                &Term::var("b"),
+                &Term::var("a"),
+                &Term::var("b"),
+                &Term::lit(1),
+            ),
+            Prop::Call(
+                "pow".to_string(),
+                vec![Term::lit(2), Term::var("a"), Term::var("b")],
+            ),
             Prop::Imp(
                 Box::new(Prop::All(
                     "x".to_string(),
-                    Box::new(Prop::Eq(Term::var("x"), a.clone())),
+                    Box::new(Prop::Eq(Term::var("x"), Term::var("a"))),
                 )),
                 Box::new(Prop::False),
             ),
             Prop::And(
                 Box::new(Prop::Or(
-                    Box::new(Prop::Eq(a.clone(), b.clone())),
+                    Box::new(Prop::Eq(Term::var("a"), Term::var("b"))),
                     Box::new(Prop::False),
                 )),
                 Box::new(Prop::Exists(
                     "y".to_string(),
-                    Box::new(Prop::Eq(Term::var("y"), b.clone())),
+                    Box::new(Prop::Eq(Term::var("y"), Term::var("b"))),
                 )),
             ),
         ];
