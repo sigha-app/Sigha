@@ -170,10 +170,12 @@ pub fn activation(tokens: &[u8]) -> Option<Activation> {
     }
     let min = *sizes.iter().min()?;
     let max = *sizes.iter().max()?;
-    let mut sorted = sizes.clone();
-    sorted.sort_unstable();
-    sorted.dedup();
-    Some(Activation { cells: sizes.len(), min, max, distinct: sorted.len(), clamped: 0 })
+    let cells = sizes.len();
+    // The list is sorted where it stands: `min` and `max` are taken above, and what is
+    // left to read is how many values there are and how many of them are distinct.
+    sizes.sort_unstable();
+    sizes.dedup();
+    Some(Activation { cells, min, max, distinct: sizes.len(), clamped: 0 })
 }
 
 /// The state's diagonal: each token's point as the rope left it, which is what the head
