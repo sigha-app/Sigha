@@ -409,9 +409,9 @@ pub fn recheck(target: &Poly, generators: &[Poly], coefficients: &[Q]) -> bool {
         acc = add_poly(acc, &scaled);
     }
     acc.retain(|_, c| !c.is_zero());
-    let mut want = target.clone();
-    want.retain(|_, c| !c.is_zero());
-    acc == want
+    // The two are equal when the same monomials carry the same coefficients, and
+    // `target` is only read: a copy of it would be a second map to drop.
+    acc.iter().eq(target.iter().filter(|(_, c)| !c.is_zero()))
 }
 
 #[cfg(test)]
