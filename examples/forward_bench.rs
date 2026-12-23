@@ -29,8 +29,6 @@
 //!
 //! `_rdtsc` is used here and nowhere in `src/`: a counter read is the only way to price a
 //! change, and this file is a benchmark that CI builds and never runs.
-use rutrix::block::{ACT_SHIFT, block_with_shift};
-use rutrix::eis::Eis;
 use rutrix::model::{Model, Trace};
 use std::hint::black_box;
 
@@ -91,22 +89,8 @@ fn main() {
         last = run;
     }
 
-    // One of the model's six products, against the block `block.rs` prices.
+    // One of the model's six products, so a change to it has a number of its own.
     let x: Vec<i64> = (0..D).map(|_| spread(&mut 9u64, 6)).collect();
     let one = best(50, || m.blocks[0].wq.matmul(&x).map(|o| o[0]).unwrap_or(0));
     println!("one QMat product, {D}x{D}   {one:>10.1} cycles");
-
-    let mut s = 9u64;
-    let xs: Vec<Eis> = (0..D)
-        .map(|_| Eis::new(spread(&mut s, 6), spread(&mut s, 6)))
-        .collect();
-    let w: Vec<Eis> = (0..D * D)
-        .map(|_| Eis::new(spread(&mut s, 127), spread(&mut s, 127)))
-        .collect();
-    let blk = best(50, || {
-        block_with_shift(&xs, &w, ACT_SHIFT)
-            .map(|o| o[0].a)
-            .unwrap_or(0)
-    });
-    println!("block.rs block, {D} wide    {blk:>10.1} cycles");
 }

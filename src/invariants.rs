@@ -20,6 +20,7 @@
 //! Every number this file prints is named by the assertion that reads it.
 
 use crate::model::{CTX, Model, Trace};
+use crate::sample::argmax;
 
 /// The seed every property is stated at: one model, reproducible from the name alone.
 const SEED: u64 = 7;
@@ -41,22 +42,6 @@ fn run(m: &Model, tokens: &[u32]) -> (Vec<i64>, Trace) {
     // would be a finding and not a shape the test can carry on past.
     let logits = m.forward(tokens, &mut trace).expect("the invariant's run fits the type");
     (logits, trace)
-}
-
-/// The answer: the first index that reaches the largest logit.
-///
-/// The rule is the smallest index, because the fold replaces only on `>`. A tie is not an
-/// error to report - it is an answer with a stated rule - and this function is the rule
-/// the binaries print with.
-fn argmax(logits: &[i64]) -> Option<usize> {
-    let mut best: Option<(usize, i64)> = None;
-    for (i, &v) in logits.iter().enumerate() {
-        match best {
-            Some((_, b)) if v <= b => {}
-            _ => best = Some((i, v)),
-        }
-    }
-    best.map(|(i, _)| i)
 }
 
 /// The inputs the properties below are stated over: one token, two tokens, and the six the
