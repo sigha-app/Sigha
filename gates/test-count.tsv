@@ -49,5 +49,6 @@ rutrix-json	--test=nesting	1
 xtask	--bin=xtask	41
 xtask	--test=guard_per_command	2
 xtask	--test=ignore_table	1
+xtask	--test=message_commands	2
 xtask	--test=readme	1
 xtask	--test=rounds_log	2

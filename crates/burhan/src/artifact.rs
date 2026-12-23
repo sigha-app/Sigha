@@ -22,7 +22,7 @@
 //!   checker must not depend on anything that builds a proof for a program, and
 //!   the test at the bottom of this module scans this file's `use` lines for
 //!   `prove` and `tactics`. A path written in full, or a re-export, walks past
-//!   that scan. The real boundary is a `burhan-kernel` crate that the checker
+//!   that scan. The real boundary is a kernel crate of its own, which the tree does not have yet and that the checker
 //!   depends on and the prover does not, and that split is a separate item.
 //! - the artifact declares its **assumptions**: the axioms and rules the proof
 //!   rests on are named in the header with their statements, and a step that uses
