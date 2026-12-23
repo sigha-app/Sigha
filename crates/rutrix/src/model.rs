@@ -80,6 +80,30 @@ struct Buf {
     logits: Vec<f32>,
 }
 
+/// One layer's weights as plain `f32`, row-major, for a model that was never a file.
+pub struct LayerWeights {
+    pub attn_norm: Vec<f32>,
+    pub ffn_norm: Vec<f32>,
+    pub wq: Vec<f32>,
+    pub wk: Vec<f32>,
+    pub wv: Vec<f32>,
+    pub wo: Vec<f32>,
+    pub wg: Vec<f32>,
+    pub wu: Vec<f32>,
+    pub wd: Vec<f32>,
+    pub bq: Option<Vec<f32>>,
+    pub bk: Option<Vec<f32>>,
+    pub bv: Option<Vec<f32>>,
+}
+
+/// Every tensor a `Model` needs, as `f32`, for `Model::from_weights`.
+pub struct Weights {
+    pub embd: Vec<f32>,
+    pub out: Option<Vec<f32>>,
+    pub out_norm: Vec<f32>,
+    pub layers: Vec<LayerWeights>,
+}
+
 pub struct Model {
     /// Long-prompt prefill through the integer GEMM (`RUTRIX_INT_PREFILL=0` turns it off).
     pub int_prefill: bool,
@@ -772,6 +796,143 @@ impl Model {
             None // tied embeddings: reuse token_embd
         };
 
+        let cfg = Config {
+            arch,
+            n_layer,
+            n_embd,
+            n_ff,
+            n_head,
+            n_kv,
+            head_dim,
+            eps,
+            rope_base,
+            n_ctx_train,
+            vocab,
+            rope_sections,
+        };
+        let load_s = t0.elapsed().as_secs_f64();
+        Self::assemble(cfg, tok, embd, layers, out_norm, out, threads, max_ctx, path, load_s)
+    }
+
+    /// A model with no file behind it.
+    ///
+    /// The caller hands over a config, a tokenizer and one `f32` slice per tensor; the shapes
+    /// are checked here against the config exactly as a load checks them against the file, so a
+    /// model that never had a file is held to the same rules as one that did. The tokenizer is a
+    /// parameter and not something this looks up: a model built from a seed has a vocab chosen by
+    /// its caller, and a function that went looking for one would be the file dependency this
+    /// exists to remove.
+    pub fn from_weights(
+        cfg: Config,
+        tok: Tokenizer,
+        w: Weights,
+        threads: usize,
+        max_ctx: usize,
+    ) -> Result<Model, String> {
+        let n_embd = cfg.n_embd;
+        let n_ff = cfg.n_ff;
+        let vocab = tok.vocab_len();
+        let q_rows = cfg.n_head * cfg.head_dim;
+        let kv_rows = cfg.n_kv * cfg.head_dim;
+        // One f32 slice in, one tensor out. `QTensor::from_gguf` is the only constructor the
+        // quantised types have, and F32 is one of the types it reads, so the file's byte order
+        // is the shape a tensor has to arrive in either way.
+        let qt = |data: &[f32], rows: usize, cols: usize, what: &str| -> Result<QTensor, String> {
+            if data.len() != rows * cols {
+                return Err(format!(
+                    "model: {what} has {} elements, expected {rows}x{cols}",
+                    data.len()
+                ));
+            }
+            let mut bytes = Vec::with_capacity(data.len() * 4);
+            for v in data {
+                bytes.extend_from_slice(&v.to_le_bytes());
+            }
+            Ok(QTensor::from_gguf(crate::gguf::GGML_TYPE_F32, &bytes, cols, rows))
+        };
+        let norm = |v: &[f32], what: &str| -> Result<Vec<f32>, String> {
+            if v.len() != n_embd {
+                return Err(format!("model: {what} has {} elements, expected {n_embd}", v.len()));
+            }
+            Ok(v.to_vec())
+        };
+        if w.layers.len() != cfg.n_layer {
+            return Err(format!(
+                "model: {} layers of weights for a config of {}",
+                w.layers.len(),
+                cfg.n_layer
+            ));
+        }
+        let embd = qt(&w.embd, vocab, n_embd, "token_embd")?;
+        let out = match &w.out {
+            Some(o) => Some(qt(o, vocab, n_embd, "output")?),
+            None => None,
+        };
+        let out_norm = norm(&w.out_norm, "output_norm")?;
+        let mut layers = Vec::with_capacity(cfg.n_layer);
+        for (i, l) in w.layers.iter().enumerate() {
+            let p = format!("blk.{i}");
+            // A `Layer` carries an absent bias as an empty vec, which is what a file with no
+            // bias tensor gives the load path: one representation, so the two paths agree.
+            let bias = |b: &Option<Vec<f32>>, want: usize, what: &str| -> Result<Vec<f32>, String> {
+                match b {
+                    None => Ok(Vec::new()),
+                    Some(v) if v.len() == want => Ok(v.clone()),
+                    Some(v) => Err(format!(
+                        "model: {p}.{what} has {} elements, expected {want}",
+                        v.len()
+                    )),
+                }
+            };
+            layers.push(Layer {
+                attn_norm: norm(&l.attn_norm, &format!("{p}.attn_norm"))?,
+                ffn_norm: norm(&l.ffn_norm, &format!("{p}.ffn_norm"))?,
+                wq: qt(&l.wq, q_rows, n_embd, &format!("{p}.attn_q"))?,
+                wk: qt(&l.wk, kv_rows, n_embd, &format!("{p}.attn_k"))?,
+                wv: qt(&l.wv, kv_rows, n_embd, &format!("{p}.attn_v"))?,
+                wo: qt(&l.wo, n_embd, q_rows, &format!("{p}.attn_output"))?,
+                wg: qt(&l.wg, n_ff, n_embd, &format!("{p}.ffn_gate"))?,
+                wu: qt(&l.wu, n_ff, n_embd, &format!("{p}.ffn_up"))?,
+                wd: qt(&l.wd, n_embd, n_ff, &format!("{p}.ffn_down"))?,
+                bq: bias(&l.bq, q_rows, "attn_q.bias")?,
+                bk: bias(&l.bk, kv_rows, "attn_k.bias")?,
+                bv: bias(&l.bv, kv_rows, "attn_v.bias")?,
+            });
+        }
+        Self::assemble(cfg, tok, embd, layers, out_norm, out, threads, max_ctx, "<weights>", 0.0)
+    }
+
+    /// The last half of a load, and the whole of `from_weights`: everything that turns a
+    /// config, a tokenizer and a set of tensors into a `Model`.
+    ///
+    /// `load` parses a file and calls this; `from_weights` is handed tensors by a caller and
+    /// calls the same thing, so a model that never had a file behind it runs the same code as
+    /// one that did. That is the point: the engine is the thing under test, and a file is one
+    /// way to hand it weights, not the only one.
+    #[allow(clippy::too_many_arguments)]
+    fn assemble(
+        cfg: Config,
+        tok: Tokenizer,
+        embd: QTensor,
+        layers: Vec<Layer>,
+        out_norm: Vec<f32>,
+        out: Option<QTensor>,
+        threads: usize,
+        max_ctx: usize,
+        source: &str,
+        load_s: f64,
+    ) -> Result<Model, String> {
+        let n_layer = cfg.n_layer;
+        let n_embd = cfg.n_embd;
+        let n_ff = cfg.n_ff;
+        let n_head = cfg.n_head;
+        let n_kv = cfg.n_kv;
+        let head_dim = cfg.head_dim;
+        let n_ctx_train = cfg.n_ctx_train;
+        let rope_base = cfg.rope_base;
+        let vocab = tok.vocab_len();
+        let q_rows = n_head * head_dim;
+        let kv_rows = n_kv * head_dim;
         let mut weight_bytes = embd.nbytes() + out.as_ref().map(|o| o.nbytes()).unwrap_or(0);
         for l in &layers {
             weight_bytes += l.wq.nbytes()
@@ -798,20 +959,6 @@ impl Model {
             .collect::<Vec<f32>>();
         let (rope_sin, rope_cos) = rope_tables(max_ctx, head_dim, &inv_freq);
 
-        let cfg = Config {
-            arch,
-            n_layer,
-            n_embd,
-            n_ff,
-            n_head,
-            n_kv,
-            head_dim,
-            eps,
-            rope_base,
-            n_ctx_train,
-            vocab,
-            rope_sections,
-        };
         let buf = Buf {
             x: vec![0.0; n_embd],
             h: vec![0.0; n_embd],
@@ -827,7 +974,6 @@ impl Model {
             scores: vec![0.0; max_ctx],
             logits: vec![0.0; vocab],
         };
-        let load_s = t0.elapsed().as_secs_f64();
         let m = Model {
             cfg,
             tok,
@@ -851,7 +997,7 @@ impl Model {
             inv_freq,
             rope_delta: 0,
         };
-        m.print_load_summary(path, load_s);
+        m.print_load_summary(source, load_s);
         Ok(m)
     }
 
