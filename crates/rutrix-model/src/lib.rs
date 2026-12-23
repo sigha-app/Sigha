@@ -3,6 +3,7 @@ use std::borrow::Cow;
 
 pub mod attention;
 pub mod block;
+pub mod embed;
 pub mod forward;
 pub mod rope;
 
