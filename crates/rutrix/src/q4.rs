@@ -626,6 +626,124 @@ pub fn repack4(blocks: &[Q4Block], bpr: usize) -> Q4Rep4 {
     Q4Rep4 { lines, scales, groups, bpr }
 }
 
+/// Four rows of Q8_0, interleaved by block so the decode matvec can hold one activation
+/// block in registers and spend it on four rows.
+///
+/// The single-row Q8 kernel loads 32 weight bytes, splits them into two 16-value halves,
+/// widens both and runs `vpmaddwd` against the same two activation halves. That activation
+/// work is identical for every row, so a group of four rows costs one activation load per
+/// block instead of four: the repack is what buys the bandwidth, not a different sum.
+#[derive(Clone, Debug)]
+pub struct Q8Rep4 {
+    /// One line per (group, block column): the four rows' 32 bytes each, side by side.
+    pub lines: Vec<[i8; 128]>,
+    /// The four rows' block scales, kept as the file's f16 bits.
+    pub scales: Vec<[u16; 4]>,
+    pub groups: usize,
+    pub bpr: usize,
+}
+
+/// Repack `blocks` (row-major, `bpr` blocks per row) into groups of four rows.
+pub fn repack4_q8(blocks: &[crate::quant::Q8Block], bpr: usize) -> Q8Rep4 {
+    assert!(bpr > 0 && blocks.len() % bpr == 0, "repack4_q8: blocks must be whole rows");
+    let rows = blocks.len() / bpr;
+    let groups = rows / 4;
+    let mut lines = Vec::with_capacity(groups * bpr);
+    let mut scales = Vec::with_capacity(groups * bpr);
+    for g in 0..groups {
+        for b in 0..bpr {
+            let mut line = [0i8; 128];
+            let mut sc = [0u16; 4];
+            for r in 0..4 {
+                let blk = &blocks[(g * 4 + r) * bpr + b];
+                line[r * 32..r * 32 + 32].copy_from_slice(&blk.qs);
+                sc[r] = blk.scale;
+            }
+            lines.push(line);
+            scales.push(sc);
+        }
+    }
+    Q8Rep4 { lines, scales, groups, bpr }
+}
+
+/// Four rows of the Q8 matvec, with the activation loaded once per block.
+///
+/// The arithmetic per row is the one `q8_matvec_rows` does, in the same order and with the
+/// same pairing of blocks into two accumulators, so the two paths produce the same bits
+/// and not merely the same value to within a rounding.
+#[target_feature(enable = "avx2,fma,f16c")]
+pub unsafe fn dot_group_rep4_q8(rep: &Q8Rep4, g: usize, xq: &XQ8, out: &mut [f32; 4]) {
+    let bpr = rep.bpr;
+    let base = g * bpr;
+    let xp = xq.qs16.as_ptr();
+    let mut acc = [[_mm256_setzero_ps(); 2]; 4];
+    let mut bi = 0;
+    while bi + 2 <= bpr {
+        let sc0 = rep.scales[base + bi];
+        let sc1 = rep.scales[base + bi + 1];
+        let x0 = _mm256_loadu_si256(xp.add(bi * 32) as *const __m256i);
+        let x0h = _mm256_loadu_si256(xp.add(bi * 32 + 16) as *const __m256i);
+        let x1 = _mm256_loadu_si256(xp.add((bi + 1) * 32) as *const __m256i);
+        let x1h = _mm256_loadu_si256(xp.add((bi + 1) * 32 + 16) as *const __m256i);
+        for r in 0..4 {
+            let l0 = &rep.lines[base + bi][r * 32..r * 32 + 32];
+            let l1 = &rep.lines[base + bi + 1][r * 32..r * 32 + 32];
+            let w0 = _mm256_loadu_si256(l0.as_ptr() as *const __m256i);
+            let w1 = _mm256_loadu_si256(l1.as_ptr() as *const __m256i);
+            let s0 = _mm256_add_epi32(
+                _mm256_madd_epi16(_mm256_cvtepi8_epi16(_mm256_castsi256_si128(w0)), x0),
+                _mm256_madd_epi16(_mm256_cvtepi8_epi16(_mm256_extracti128_si256(w0, 1)), x0h),
+            );
+            let s1 = _mm256_add_epi32(
+                _mm256_madd_epi16(_mm256_cvtepi8_epi16(_mm256_castsi256_si128(w1)), x1),
+                _mm256_madd_epi16(_mm256_cvtepi8_epi16(_mm256_extracti128_si256(w1, 1)), x1h),
+            );
+            acc[r][0] = _mm256_fmadd_ps(
+                _mm256_cvtepi32_ps(s0),
+                _mm256_set1_ps(crate::f16::hw(sc0[r]) * xq.scales[bi]),
+                acc[r][0],
+            );
+            acc[r][1] = _mm256_fmadd_ps(
+                _mm256_cvtepi32_ps(s1),
+                _mm256_set1_ps(crate::f16::hw(sc1[r]) * xq.scales[bi + 1]),
+                acc[r][1],
+            );
+        }
+        bi += 2;
+    }
+    if bi < bpr {
+        let sc0 = rep.scales[base + bi];
+        let x0 = _mm256_loadu_si256(xp.add(bi * 32) as *const __m256i);
+        let x0h = _mm256_loadu_si256(xp.add(bi * 32 + 16) as *const __m256i);
+        for r in 0..4 {
+            let l0 = &rep.lines[base + bi][r * 32..r * 32 + 32];
+            let w0 = _mm256_loadu_si256(l0.as_ptr() as *const __m256i);
+            let s0 = _mm256_add_epi32(
+                _mm256_madd_epi16(_mm256_cvtepi8_epi16(_mm256_castsi256_si128(w0)), x0),
+                _mm256_madd_epi16(_mm256_cvtepi8_epi16(_mm256_extracti128_si256(w0, 1)), x0h),
+            );
+            acc[r][0] = _mm256_fmadd_ps(
+                _mm256_cvtepi32_ps(s0),
+                _mm256_set1_ps(crate::f16::hw(sc0[r]) * xq.scales[bi]),
+                acc[r][0],
+            );
+        }
+    }
+    for r in 0..4 {
+        out[r] = hsum_ps(_mm256_add_ps(acc[r][0], acc[r][1]));
+    }
+}
+
+/// Walk the groups of four rows and write their dots.
+pub unsafe fn dot_rep4_q8(rep: &Q8Rep4, g0: usize, g1: usize, xq: &XQ8, out: &mut [f32]) {
+    assert_eq!(out.len(), (g1 - g0) * 4, "dot_rep4_q8: out length must be 4 per group");
+    for g in g0..g1 {
+        let mut v = [0f32; 4];
+        dot_group_rep4_q8(rep, g, xq, &mut v);
+        out[(g - g0) * 4..(g - g0) * 4 + 4].copy_from_slice(&v);
+    }
+}
+
 #[target_feature(enable = "avx2,fma,f16c")]
 unsafe fn dot_group_rep4_avx2(rep: &Q4Rep4, g: usize, xq: &XQ8, out: &mut [f32; 4]) {
     let nib = _mm256_set1_epi8(0x0F);
@@ -995,4 +1113,54 @@ pub fn matvec_pool(
             unsafe { *(out_addr as *mut f32).add(r) = v };
         }
     });
+}
+
+#[cfg(test)]
+mod q8_rep4_tests {
+    use super::*;
+    use crate::quant::Q8Block;
+
+    /// A deterministic block set: the point is the two paths, not the data.
+    fn blocks(rows: usize, bpr: usize) -> Vec<Q8Block> {
+        let mut out = Vec::with_capacity(rows * bpr);
+        let mut state: u32 = 0x1234_5678;
+        for r in 0..rows * bpr {
+            let mut qs = [0i8; 32];
+            for q in qs.iter_mut() {
+                state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+                *q = (((state >> 16) % 255) as i32 - 127) as i8;
+            }
+            out.push(Q8Block { scale: 0x1c00u16.wrapping_add(((r % 8) as u16) * 0x10), qs });
+        }
+        out
+    }
+
+    /// The four-row interleaved kernel and the single-row kernel must produce the same
+    /// bits, not the same value to within a rounding: the arithmetic per row is the same
+    /// arithmetic, and the repack only changes where the weights sit in memory.
+    #[test]
+    fn the_interleaved_q8_kernel_matches_the_single_row_kernel() {
+        if !crate::gemm::avx2_available() {
+            // A pass that measured nothing is not a pass. Say so where the log shows it.
+            eprintln!("SKIPPED: no AVX2, so the interleaved Q8 kernel was not compared");
+            return;
+        }
+        let (bpr, rows) = (8usize, 16usize);
+        let b = blocks(rows, bpr);
+        let rep = repack4_q8(&b, bpr);
+        assert_eq!(rep.groups, rows / 4);
+        assert_eq!(rep.lines.len(), (rows / 4) * bpr);
+        let cols = bpr * 32;
+        let x: Vec<f32> = (0..cols).map(|i| ((i * 37 % 101) as f32 - 50.0) / 64.0).collect();
+        let xq = quantize_x(&x);
+        let mut single = vec![0f32; rows];
+        unsafe { crate::quant::q8_matvec_rows(&b, bpr, &xq, &mut single) };
+        let mut inter = vec![0f32; rows];
+        unsafe { dot_rep4_q8(&rep, 0, rep.groups, &xq, &mut inter) };
+        let mut worst = 0f32;
+        for r in 0..rows {
+            worst = worst.max((single[r] - inter[r]).abs());
+        }
+        assert_eq!(worst, 0.0, "single {single:?} interleaved {inter:?}");
+    }
 }

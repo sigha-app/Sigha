@@ -51,7 +51,7 @@ fn random_qtensor(rows: usize, cols: usize, kind: &str, seed: u64) -> QTensor {
                     blocks.push(Q8Block { scale: scale_h, qs });
                 }
             }
-            QTensor::Q8 { blocks, cols }
+            QTensor::Q8 { blocks, cols, rep: None }
         }
         other => panic!("unknown kind {other}"),
     }
@@ -248,7 +248,7 @@ fn q8_dot_matches_dequantized_arithmetic() {
         }
         blocks.push(Q8Block { scale: f16_from_f32(*scale), qs }); // 0.5 and 0.25 are exact in f16
     }
-    let t = QTensor::Q8 { blocks: blocks.clone(), cols: 64 };
+    let t = QTensor::Q8 { blocks: blocks.clone(), cols: 64, rep: None };
     let x: Vec<f32> = (0..64).map(|i| ((i as f32) * 0.13).sin()).collect();
 
     let mut want = 0.0f32;
