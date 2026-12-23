@@ -105,6 +105,25 @@ pub fn block_with_shift(x: &[Eis], weights: &[Eis], shift: u32) -> Option<Vec<Ei
     Some(out)
 }
 
+/// The block with the direction activation: `y = dir(W x) + x`, where `dir` is the sector of
+/// the mixed point scaled by its linear magnitude ([`ops::direction_activation`]).
+///
+/// What differs from [`block_with_shift`] is what the activation reads: that one takes the
+/// norm of the mixed point and squares it, which is why its stream has to keep its
+/// coefficients under about seven; this one reads the point's direction and a linear size, so
+/// there is no square and no ceiling of that shape. It writes a point and not a real number,
+/// which is the same type the residual adds to.
+///
+/// `None` when `x` is empty, when `weights` is not `n*n`, and when any step refuses.
+pub fn block_direction(x: &[Eis], weights: &[Eis]) -> Option<Vec<Eis>> {
+    let n = x.len();
+    let mut out = matvec_eis(weights, x, n, n)?;
+    for (z, carried) in out.iter_mut().zip(x.iter()) {
+        *z = ops::direction_activation(*z)?.checked_add(*carried)?;
+    }
+    Some(out)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -179,6 +198,51 @@ mod tests {
         assert_eq!(block(&X, &W[..8]), None, "eight weights for nine cells");
         assert_eq!(block(&X, &[]), None);
         assert_eq!(block(&[], &W), None, "an empty state has no dimension");
+    }
+
+    /// The block that reads the direction instead of squaring the norm takes the state the
+    /// polynomial one refuses, and it keeps going until the magnitude itself leaves `i64`.
+    #[test]
+    fn the_direction_block_takes_what_the_polynomial_one_refuses() {
+        let w = &W;
+        for coefficient in [1_000_000i64, 1_000_000_000] {
+            let big = [Eis::new(coefficient, -coefficient); 3];
+            assert_eq!(block(&big, w), None, "the polynomial block refuses {coefficient}");
+            assert!(
+                block_direction(&big, w).is_some(),
+                "the direction block refuses {coefficient}"
+            );
+        }
+        // The polynomial block takes 15844 with these weights and refuses a million; the
+        // direction block takes both, and stops where the magnitude leaves `i64`.
+        let huge = [Eis::new(i64::MAX / 2, 0); 3];
+        assert_eq!(block_direction(&huge, w), None, "the magnitude leaves i64");
+    }
+
+    /// The activation reads a direction and a size, and the direction is one of the six.
+    #[test]
+    fn the_direction_is_one_of_the_six_and_the_size_is_linear() {
+        use crate::ops::{direction_activation, magnitude, sector};
+        let six = [
+            Eis::new(1, 0),
+            Eis::new(1, 1),
+            Eis::new(0, 1),
+            Eis::new(-1, 0),
+            Eis::new(-1, -1),
+            Eis::new(0, -1),
+        ];
+        for (k, unit) in six.iter().enumerate() {
+            assert_eq!(sector(*unit), *unit, "a unit is its own sector, k = {k}");
+            assert_eq!(magnitude(*unit), Some(2), "a unit has size two");
+            let scaled = direction_activation(unit.checked_mul(Eis::new(9, 0)).unwrap_or(Eis::ONE));
+            assert_eq!(scaled, unit.checked_mul(Eis::new(18, 0)), "the size is linear");
+        }
+        assert_eq!(sector(Eis::ZERO), Eis::ONE, "the origin has no direction");
+        assert_eq!(magnitude(Eis::ZERO), Some(0));
+        // Inside one wedge the sector is the same and the size grows with the point.
+        assert_eq!(sector(Eis::new(5, 1)), Eis::ONE);
+        assert_eq!(sector(Eis::new(1, 5)), Eis::ROTOR);
+        assert_eq!(magnitude(Eis::new(5, 1)), Some(5 + 1 + 4));
     }
 
     /// The shift is the caller's, so two shifts are two answers, and the zero shift is

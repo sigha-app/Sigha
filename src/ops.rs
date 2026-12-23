@@ -11,6 +11,8 @@
 //! BOTH ARE INTEGER. There is no float here, and no rounding but the floor a
 //! shift already is.
 
+use crate::eis::Eis;
+
 /// The integer square root of `n`: the largest `r` with `r*r <= n`.
 ///
 /// The statement is the property, not the loop: the answer is the largest `r` whose
@@ -52,6 +54,59 @@ pub fn isqrt(n: i64) -> i64 {
 /// Whether `r*r` passes `n`, counting a square that leaves `i64` as past it.
 fn exceeds(r: i64, n: i64) -> bool {
     r.checked_mul(r).is_none_or(|square| square > n)
+}
+
+/// The sector a point of the ring points in: one of the six units, sixty degrees apart.
+///
+/// The three lines `b = 0`, `a = 0` and `a = b` through the origin cut the plane into six
+/// wedges, and the three signs of `b`, `a` and `a - b` say which one a point is in - three
+/// comparisons, no multiply and no norm. The answer is the unit at the start of the wedge,
+/// so the six answers are [`Eis::unit_pow`]'s `0..6`.
+///
+/// The origin has no direction and answers [`Eis::ONE`], which is the one arbitrary choice
+/// here: a caller that cares can test the point for zero first.
+pub fn sector(z: Eis) -> Eis {
+    let (a, b) = (z.a, z.b);
+    // `a - b` at the ends of the type saturates rather than wrapping: the sign is all this
+    // reads, and a wrapped difference would be a wrong wedge.
+    let d = a.saturating_sub(b);
+    // A point on one of the three lines is on a boundary, and the six units sit on those
+    // lines: it answers the unit it is on, so a unit is its own sector. Inside a wedge the
+    // three signs are enough.
+    let k = if b == 0 {
+        if a >= 0 { 0 } else { 3 }
+    } else if a == 0 {
+        if b > 0 { 2 } else { 5 }
+    } else if d == 0 {
+        if b > 0 { 1 } else { 4 }
+    } else {
+        match (b > 0, a > 0) {
+            (true, true) => if d > 0 { 0 } else { 1 },
+            (true, false) => 2,
+            (false, false) => if d < 0 { 3 } else { 4 },
+            (false, true) => 5,
+        }
+    };
+    Eis::unit_pow(k)
+}
+
+/// The linear size of a point: `|a| + |b| + |a - b|`, which is `2` at the units and zero only
+/// at the origin.
+///
+/// It is a measure and not the norm: linear in the coefficients, so a caller that needs a
+/// size without a square has one. `None` when the sum does not fit in `i64`, which takes
+/// coefficients at the ends of the type and nothing a pass reaches.
+pub fn magnitude(z: Eis) -> Option<i64> {
+    let (a, b) = (i128::from(z.a), i128::from(z.b));
+    i64::try_from(a.abs() + b.abs() + (a - b).abs()).ok()
+}
+
+/// The activation the direction makes possible: the sector of `z`, scaled by its linear
+/// magnitude. No square, no division, and no norm.
+///
+/// `None` when the magnitude does not fit, which is the only way this refuses.
+pub fn direction_activation(z: Eis) -> Option<Eis> {
+    sector(z).checked_mul(Eis::new(magnitude(z)?, 0))
 }
 
 /// The polynomial activation `s(t) = t + t*t/2^shift`: a quadratic and its linear term.

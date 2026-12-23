@@ -380,6 +380,58 @@ pub fn activation(t: i64) -> Option<i64> {
     crate::ops::quadratic_with_linear(t, S)
 }
 
+/// Which activation the pass runs.
+///
+/// The two are not two spellings of one thing: the polynomial squares the size of a number
+/// and the direction reads the sector of a point and its linear size, so a run of one is not
+/// a run of the other and every pinned number moves between them. What they share is the
+/// shape - sixty-four numbers in, sixty-four out - which is what lets the pass be the same
+/// pass with either.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Act {
+    /// `t + t*t >> S` on each number. Squares, so the stream's coefficients stay small.
+    Polynomial,
+    /// The sector of each pair of numbers and the linear size of the point. No square, and
+    /// the size is the point's own - see [`crate::ops::direction_activation`].
+    Direction,
+}
+
+/// The activation the pass runs. **One line, and it is the A/B**: flip it, run the same seed
+/// for the same steps, and the two numbers are the comparison.
+pub const ACT_MODE: Act = Act::Polynomial;
+
+/// The activation stage: the feed-forward's numbers in, the same count out, either way.
+///
+/// `None` when the activation refuses a value, which is the polynomial's overflow and the
+/// direction's magnitude leaving `i64`. The direction reads pairs, so an odd count is `None`
+/// as well: a number with no partner is not a point.
+fn activate(hvec: &[i64], trace: &mut Trace) -> Option<Vec<i64>> {
+    let mut act = Vec::with_capacity(hvec.len());
+    match ACT_MODE {
+        Act::Polynomial => {
+            for &t in hvec {
+                trace.widest_activation = trace.widest_activation.max(t.checked_abs()?);
+                act.push(activation(t)?);
+            }
+        }
+        Act::Direction => {
+            let (pairs, rest) = hvec.as_chunks::<2>();
+            if !rest.is_empty() {
+                return None;
+            }
+            for pair in pairs {
+                let z = Eis::new(pair[0], pair[1]);
+                trace.widest_activation =
+                    trace.widest_activation.max(z.a.checked_abs()?).max(z.b.checked_abs()?);
+                let fired = crate::ops::direction_activation(z)?;
+                act.push(fired.a);
+                act.push(fired.b);
+            }
+        }
+    }
+    Some(act)
+}
+
 impl Model {
     /// A model of the given shape, seeded so a run is reproducible without a checkpoint.
     pub fn seeded(seed: u64, vocab: usize, blocks: usize) -> Model {
@@ -528,11 +580,7 @@ impl Model {
 
                 let hvec = blk.wu.matmul(&xs_p[..])?;
                 // 5. the polynomial activation.
-                let mut act = Vec::with_capacity(hvec.len());
-                for &t in &hvec {
-                    trace.widest_activation = trace.widest_activation.max(t.checked_abs()?);
-                    act.push(activation(t)?);
-                }
+                let act = activate(&hvec, trace)?;
                 let down = blk.wd.matmul(&act)?;
                 for (c, dc) in down.iter().enumerate().take(D) {
                     xs_p[c] = xs_p[c].checked_add(*dc)?;
