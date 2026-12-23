@@ -76,3 +76,23 @@ fn exact_sums_to_one_and_the_float_does_not() {
     }
     assert!(saw_float_drift, "no row showed the float drifting, so the test proves nothing");
 }
+
+#[test]
+fn the_counting_model_generates_without_a_cache() {
+    let mut loaded = Loaded::counting(&table_text_rows()).unwrap();
+    let ids = loaded.generate_ids(&[3], 8).unwrap();
+    assert_eq!(ids.len(), 8);
+    // The same prompt twice gives the same tokens: nothing hidden carries over.
+    let mut again = Loaded::counting(&table_text_rows()).unwrap();
+    assert_eq!(again.generate_ids(&[3], 8).unwrap(), ids);
+    // And each step is the exact argmax of the row it started from.
+    let m = table();
+    let row = m.forward(3).unwrap();
+    assert_eq!(ids[0] as usize, rutrix::exact::argmax(&row).unwrap());
+}
+
+#[test]
+fn a_text_prompt_on_the_counting_model_is_refused_not_guessed() {
+    let mut loaded = Loaded::counting(&table_text_rows()).unwrap();
+    assert!(loaded.generate("hello", 4, &[]).is_err());
+}
