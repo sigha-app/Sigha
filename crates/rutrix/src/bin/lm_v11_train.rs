@@ -1451,6 +1451,35 @@ fn zeros_i(rows: &[Vec<i64>]) -> i64 {
     if t > 0 { 1000 * z / t } else { 0 }
 }
 
+/// THE RELATIVE ERROR, COORDINATE BY COORDINATE, after the two sides are put on one scale by the
+/// norm ratio. A cosine is not neutral for a heavy tail: one large coordinate that is slightly off
+/// moves it, and a small median error beside a low cosine means the gradients agree and the
+/// statistic does not. Returns `(median, p99)`.
+fn rel_err(a: &[f64], b: &[f32], scale: f64) -> (f64, f64) {
+    // THE ERROR IS MEASURED WHERE THE MASS IS. Dividing by `|b|` on every coordinate makes the
+    // number a statement about the smallest ones - the same tail problem the cosine had, wearing
+    // the other hat. So the coordinates are ranked by `|b|` and only the largest are scored.
+    let mut idx: Vec<usize> = (0..a.len().min(b.len())).collect();
+    idx.sort_by(|&i, &j| {
+        b[j].abs().partial_cmp(&b[i].abs()).unwrap_or(std::cmp::Ordering::Equal)
+    });
+    let keep = (idx.len() / 100).max(1);
+    let mut e: Vec<f64> = Vec::new();
+    for &i in idx.iter().take(keep) {
+        let xa = if scale != 0.0 { a[i] / scale } else { a[i] };
+        let d = (xa - b[i] as f64).abs();
+        let m = (b[i] as f64).abs().max(1e-12);
+        e.push(d / m);
+    }
+    if e.is_empty() {
+        return (0.0, 0.0);
+    }
+    e.sort_by(|p, q| p.partial_cmp(q).unwrap_or(std::cmp::Ordering::Equal));
+    let med = e[e.len() / 2];
+    let p99 = e[(e.len() * 99) / 100];
+    (med, p99)
+}
+
 fn cos_i_f(a: &[Vec<i64>], b: &[Vec<f32>]) -> (f64, f64) {
     let (mut na, mut nb, mut dot) = (0f64, 0f64, 0f64);
     for (p, row) in a.iter().enumerate() {
@@ -1515,7 +1544,12 @@ fn ratio_report(m: &Model, g: &Grad, o: &Out, tokens: &[u32], target: usize, ste
         let nb2 = nb2.sqrt();
         let r = if nb2 > 0.0 { na / nb2 } else { 0.0 };
         let cos = if na > 0.0 && nb2 > 0.0 { dot / (na * nb2) } else { 0.0 };
-        line.push_str(&format!(" t{t}={:.2e}/cos{:.3}/z{}‰", r, cos, zeros_i(&[g.all[t].clone()])));
+        let (med, p99) = rel_err(
+            &g.all[t].iter().map(|&v| v as f64).collect::<Vec<f64>>(),
+            &fg[fi],
+            r,
+        );
+        line.push_str(&format!(" t{t}=cos{cos:.3}/z{}‰/m{med:.0e}/p{p99:.0e}", zeros_i(&[g.all[t].clone()])));
     }
     println!("# step {step} int/f32:{line}");
     // THE ACTIVATIONS THE WEIGHT GRADIENTS ARE BUILT FROM. A gradient is a sum of products of
@@ -1610,7 +1644,14 @@ fn ratio_report(m: &Model, g: &Grad, o: &Out, tokens: &[u32], target: usize, ste
         let flat: Vec<f64> = ida.iter().flat_map(|r| r.iter().map(|&v| v as f64)).collect();
         let fflat: Vec<f32> = fda.iter().flat_map(|r| r.iter().copied()).collect();
         let c = cos_flat(&flat, &fflat).0;
-        println!("# step {step} daq: cos{c:.3}");
+        let (med, p99) = rel_err(&flat, &fflat, if c > 0.0 { 1.0 } else { 1.0 });
+        println!("# step {step} daq: cos{c:.3} med{med:.0e} p99{p99:.0e}");
+        if let (Some(idq), Some(fdq)) = (g.dqs.first(), f_dq.first()) {
+            let a1: Vec<f64> = idq.iter().flat_map(|r| r.iter().map(|&v| v as f64)).collect();
+            let b1: Vec<f32> = fdq.iter().flat_map(|r| r.iter().copied()).collect();
+            let (m1, p1) = rel_err(&a1, &b1, 1.0);
+            println!("# step {step} dq rel err, largest 1%: med{m1:.0e} p99{p1:.0e}");
+        }
         if let Some(idq) = g.dqs.first() {
             let mut hist = [0i64; 4];
             for r in idq {
