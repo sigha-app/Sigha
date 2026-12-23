@@ -2063,12 +2063,13 @@ fn conclude(
         .collect::<Result<Vec<_>, _>>()?;
     let concl = env.expand(&concl)?;
     for p in hyps.iter() {
-        check_prop_names(env, p)?;
+        check_hypothesis_names(env, p)?;
     }
-    // An uninterpreted predicate is an atom and the walk accepts it in a conclusion
-    // as it does in a hypothesis: `assume` is the rule that introduces one, and the
-    // rules carry it from there.
-    check_prop_names(env, &concl)?;
+    // An uninterpreted predicate may sit in a hypothesis and may not be a conclusion
+    // the theorem does not already assume: `assume` carries it and does not invent
+    // it, and no rule hands back a proposition it was not given.
+    let mut allowed = hyps.clone();
+    check_names(env, &concl, &mut allowed, false)?;
     let mut rules = BTreeMap::new();
     for t in premises {
         for (k, v) in &t.rules {
@@ -2133,29 +2134,65 @@ fn with_reductions(mut t: Thm, n: usize) -> Thm {
 /// is built from names the environment declares.
 ///
 /// An uninterpreted predicate is not an unexpanded name: it is an atom of the
-/// language, and this walk accepts it wherever it sits, hypothesis or conclusion.
-/// What introduces one is `assume`, whose hypothesis and conclusion are the same
-/// proposition.
+/// language, and a rule may carry it only where something already assumes it - in a
+/// hypothesis, in the antecedent of an implication, or as a conclusion the theorem
+/// already has among its hypotheses. A rule that concluded `R x` from nothing would
+/// be producing a proposition nothing in the tree states, which is the thing the
+/// opaque table exists not to be.
 fn check_prop_names(env: &Env, p: &Prop) -> Result<(), Error> {
+    check_names(env, p, &mut Vec::new(), false)
+}
+
+/// The same walk for a proposition a rule assumes rather than concludes: an
+/// uninterpreted predicate is allowed there, because assuming one invents nothing.
+fn check_hypothesis_names(env: &Env, p: &Prop) -> Result<(), Error> {
+    check_names(env, p, &mut Vec::new(), true)
+}
+
+/// The walk itself.
+///
+/// `in_hypothesis` says this proposition is assumed and not concluded; `allowed` is
+/// what the theorem already assumes, so a conclusion that is one of its own
+/// hypotheses is not a proposition the rule invented.
+fn check_names(
+    env: &Env,
+    p: &Prop,
+    allowed: &mut Vec<Prop>,
+    in_hypothesis: bool,
+) -> Result<(), Error> {
     match p {
         Prop::Eq(a, b) => {
             env.check_term(a)?;
             env.check_term(b)
         }
         Prop::All(_, b) | Prop::Exists(_, b) | Prop::AllTy(_, _, b) => {
-            check_prop_names(env, b)
+            check_names(env, b, allowed, in_hypothesis)
         }
-        Prop::Imp(a, b) | Prop::And(a, b) | Prop::Or(a, b) => {
-            check_prop_names(env, a)?;
-            check_prop_names(env, b)
+        Prop::Imp(a, b) => {
+            // The antecedent is a hypothesis of the consequent: `R x -> R x` is a
+            // statement a proof may make, and its second `R x` is its first.
+            check_names(env, a, allowed, true)?;
+            allowed.push((**a).clone());
+            let inner = check_names(env, b, allowed, in_hypothesis);
+            allowed.pop();
+            inner
+        }
+        Prop::And(a, b) | Prop::Or(a, b) => {
+            check_names(env, a, allowed, in_hypothesis)?;
+            check_names(env, b, allowed, in_hypothesis)
         }
         Prop::False => Ok(()),
         Prop::Call(n, args) => {
-            // An uninterpreted predicate is an atom, not an unexpanded definition:
-            // it may sit anywhere a proposition sits. What stops a rule producing
-            // one is that no rule concludes a `Call` - `assume` is the only way in,
-            // and its hypothesis and conclusion are the same proposition.
+            // An uninterpreted predicate is an atom, not an unexpanded definition.
+            // It may be assumed anywhere; as a conclusion it has to be one the
+            // theorem already assumes, or the rule is inventing it.
             if env.opaque_preds.contains(n) {
+                if !in_hypothesis && !allowed.contains(p) {
+                    return Err(Error::Refused(format!(
+                        "an uninterpreted predicate cannot be the conclusion: `{n}` is an atom \
+                         and no rule produces one"
+                    )));
+                }
                 for a in args {
                     env.check_term(a)?;
                 }
@@ -2566,9 +2603,9 @@ pub fn assume(env: &Env, p: &Prop) -> Result<Thm, Error> {
     let p = env.expand(p)?;
     // The rule that introduces an uninterpreted predicate: its hypothesis and its
     // conclusion are the same proposition, so nothing is invented here. Every other
-    // rule reaches an opaque conclusion only through `conclude`, whose name check
-    // lets an opaque predicate through as an atom.
-    check_prop_names(env, &p)?;
+    // rule reaches an opaque conclusion only through `conclude`, which refuses one
+    // the theorem does not already assume.
+    check_hypothesis_names(env, &p)?;
     let mut rules = BTreeMap::new();
     rules.insert("assume", 1usize);
     Ok(Thm { hyps: vec![p.clone()], concl: p, steps: 1, reductions: 0, aux: 0, rules, id: next_thm_id() })
@@ -10368,6 +10405,21 @@ mod opaque_atom_tests {
         let err = run_script(&env, "script 1\ngoal: R(0)\nsteps:\n  identity\n")
             .expect_err("nothing produces an opaque predicate");
         assert!(err.contains("the goal is not an equation"), "{err}");
+
+        // And the kernel's own door, not the tactic's: `assume` may carry the atom,
+        // and a rule may not conclude one the theorem does not already assume. This
+        // is the assertion that fails if the name check goes back to accepting an
+        // opaque conclusion, which it did for as long as the condition was written
+        // in the comment and not in the walk.
+        let atom = Prop::Call("R".to_string(), vec![Term::lit(0)]);
+        assert!(assume(&env, &atom).is_ok(), "assume carries the atom");
+        match conclude(&env, "identity", &[], &[], atom.clone()) {
+            Err(Error::Refused(message)) => assert!(
+                message.contains("uninterpreted predicate cannot be the conclusion"),
+                "{message}"
+            ),
+            other => panic!("a rule must not conclude an opaque predicate: {other:?}"),
+        }
     }
 
     /// An uninterpreted function is an atom to the term walk: it has the arity the
