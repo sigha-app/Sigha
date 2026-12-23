@@ -247,13 +247,17 @@ impl Counting {
 pub fn count_rows(text: &str, states: usize, alphabet: usize) -> Vec<Vec<u32>> {
     let mut rows = vec![vec![0u32; alphabet]; states];
     for line in text.lines() {
-        let symbols: Vec<usize> = line
-            .split_whitespace()
-            .filter_map(|f| f.parse::<usize>().ok())
-            .collect();
-        for pair in symbols.windows(2) {
-            let (from, to) = (pair[0] % states, pair[1] % alphabet);
-            rows[from][to] = rows[from][to].saturating_add(1);
+        // The line is read once: the symbol before is kept in hand instead of collecting the
+        // line into a vector so a window can walk it. A field that is not a number is skipped
+        // and does not break the chain, which is what the filter did before.
+        let mut prev: Option<usize> = None;
+        for field in line.split_whitespace() {
+            let Ok(sym) = field.parse::<usize>() else { continue };
+            if let Some(from) = prev {
+                let to = sym % alphabet;
+                rows[from][to] = rows[from][to].saturating_add(1);
+            }
+            prev = Some(sym % states);
         }
     }
     rows
