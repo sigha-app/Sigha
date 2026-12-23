@@ -1797,7 +1797,7 @@ impl Model {
 /// How many weight tensors of the model are stored as `kind` (its `QTensor::kind`).
 ///
 /// The load summary prints one number per stored format, because a `Q4_K_M` file is not
-/// one format: the official Qwen2.5-0.5B `Q4_K_M` is 133 `Q5_0`, 12 `Q4_K`, 12 `Q6_K`
+/// one format: a real `Q4_K_M` file is 133 `Q5_0`, 12 `Q4_K`, 12 `Q6_K`
 /// (requantized to `Q8` here) and 13 `Q8_0`, and a single "Q4 blocks" count hid that.
 fn count_kind(m: &Model, kind: &str) -> usize {
     let mut n = 0;
@@ -1862,55 +1862,24 @@ pub fn chatml_prompt(user: &str) -> String {
     format!("<|im_start|>user\n{user}<|im_end|>\n<|im_start|>assistant\n")
 }
 
-/// The file the demo loads. `models.sha256` pins its byte count and sha256, and
-/// `crate::models::fetch` is the only thing that fetches it: a model file that changed upstream, or a
-/// URL that now serves another quantisation, produces different numbers, and a number
-/// measured on an unpinned file cannot be rebuilt from the tree.
-const MODEL_FILE: &str = "models/qwen2.5-0.5b-instruct-q4_0.gguf";
-const MODEL_ID: &str = "qwen2.5-0.5b-instruct-q4_0.gguf";
-
+/// The model the demo reads, named by the caller: there is no checkpoint in this tree and
+/// nothing here fetches one. `MODEL` is the path.
 fn find_model() -> Option<String> {
-    if let Ok(p) = std::env::var("MODEL") {
-        return Some(p);
-    }
-    for cand in [MODEL_FILE, "../models/qwen2.5-0.5b-instruct-q4_0.gguf"] {
-        if std::path::Path::new(cand).exists() {
-            return Some(cand.to_string());
-        }
-    }
-    None
-}
-
-fn download_model() -> Option<String> {
-    if std::env::var("RUTRIX_NO_DOWNLOAD").is_ok() {
-        return None;
-    }
-    println!("  model file not found, fetching it through the pinned table (about 409 MB, once):");
-    println!("    cargo run -p rutrix --bin models {MODEL_ID}");
-    println!("  the fetch refuses a file that does not match models.sha256, so a number measured");
-    println!("  after it is a number on the pinned file.");
-    match crate::models::fetch(MODEL_ID) {
-        Ok(path) => Some(path.display().to_string()),
-        Err(e) => {
-            println!("  {e}");
-            None
-        }
-    }
+    std::env::var("MODEL").ok().filter(|p| !p.is_empty())
 }
 
 /// The model section of `cargo run --release`. Returns false if a check failed.
 pub fn run_demo(threads: usize) -> bool {
     println!();
     println!("==============================================================================");
-    println!("transformer: Qwen2.5-0.5B-Instruct, Q4_0 GGUF, forward pass on the Q4 kernels");
+    println!("transformer: a GGUF model through the Q4 kernels, forward pass on the Q4 dots");
     println!("==============================================================================");
 
-    let path = match find_model().or_else(download_model) {
+    let path = match find_model() {
         Some(p) => p,
         None => {
-            println!("  no model file and no download. Get it with:");
-            println!("    cargo run -p rutrix --bin models {MODEL_ID}");
-            println!("  then run again, or set MODEL=/path/to/model.gguf. Skipping the model section.");
+            println!("  no model file: set MODEL=/path/to/model.gguf and run again.");
+            println!("  Skipping the model section.");
             return true;
         }
     };

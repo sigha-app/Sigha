@@ -425,9 +425,9 @@ fn spec_cuts_a_prompt_longer_than_the_window_like_generate_does() {
 
 /// The KV cache is stored at f16: half the bytes of the f32 it used to be.
 ///
-/// Qwen2.5-0.5B: 2 x 24 layers x 2 kv heads x 64 head_dim x 2 bytes = 12 KiB per token
-/// (24576 bytes for K and V together, against 49152 at f32). The numbers below are the
-/// model's own architecture, so the test runs without the 409 MB file.
+/// The law is `2 * n_layer * n_kv * head_dim * 2` bytes per token, and the config below is a
+/// shape to read it on: 24 layers, 2 kv heads of 64, so 12 KiB per token where f32 would be
+/// 24 KiB. Nothing here reads a file.
 #[test]
 fn kv_cache_is_half_precision_per_token() {
     let cfg = model::Config {
@@ -446,11 +446,7 @@ fn kv_cache_is_half_precision_per_token() {
     };
     assert_eq!(model::kv_bytes_per_token(&cfg), 2 * 24 * 2 * 64 * 2);
     assert_eq!(model::kv_bytes_per_token(&cfg), 12_288, "12 KiB per token, not 24");
-    // The crossover this number buys: the cache passes the Q4_0 weights at
-    // 278 MB / 12 KiB = 22.6k tokens, where f32 put it at 11.3k.
-    let q4_weight_bytes = 494_005_120usize * 9 / 16; // 4.5 bits per weight
-    let crossover = q4_weight_bytes / model::kv_bytes_per_token(&cfg);
-    assert!((22_000..23_500).contains(&crossover), "crossover {crossover} tokens");
+    assert_eq!(model::kv_bytes_per_token(&cfg), 2 * 24 * 2 * 64 * 2, "the law the number is read off");
 }
 
 /// A value stored in the cache and read back is the same f32 up to the f16 grid:

@@ -27,12 +27,6 @@ use std::time::Instant;
 use crate::model::{argmax, chatml_prompt, peak_rss_mb, GenResult, Model};
 use crate::tok_vectors::VECTORS;
 
-const DRAFT_FILE: &str = "models/qwen2.5-0.5b-instruct-q4_0.gguf";
-const DRAFT_URL: &str =
-    "https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/main/qwen2.5-0.5b-instruct-q4_0.gguf";
-const TARGET_FILE: &str = "models/qwen2.5-1.5b-instruct-q4_0.gguf";
-const TARGET_URL: &str =
-    "https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/main/qwen2.5-1.5b-instruct-q4_0.gguf";
 
 pub struct SpecResult {
     pub text: String,
@@ -256,31 +250,10 @@ pub fn spec_generate(
 
 // ---------------------------------------------------------------- the run section
 
-fn model_path(env: &str, file: &str, url: &str) -> Option<String> {
-    if let Ok(p) = std::env::var(env) {
-        return Some(p);
-    }
-    for cand in [file.to_string(), format!("../{file}")] {
-        if std::path::Path::new(&cand).exists() {
-            return Some(cand);
-        }
-    }
-    if std::env::var("RUTRIX_NO_DOWNLOAD").is_ok() {
-        return None;
-    }
-    if let Some(dir) = std::path::Path::new(file).parent() {
-        let _ = std::fs::create_dir_all(dir);
-    }
-    println!("  model file not found, downloading it with curl (once):");
-    println!("    {url}");
-    let st = std::process::Command::new("curl")
-        .args(["-L", "--fail", "--progress-bar", "-o", file, url])
-        .status();
-    match st {
-        Ok(s) if s.success() && std::path::Path::new(file).exists() => Some(file.to_string()),
-        _ => None,
-    }
+fn model_path(env: &str) -> Option<String> {
+    std::env::var(env).ok().filter(|p| !p.is_empty())
 }
+
 
 /// FNV-1a over every vocabulary entry: two GGUFs from the same tokenizer hash the same.
 fn vocab_hash(t: &crate::tok::Tokenizer) -> u64 {
@@ -308,19 +281,13 @@ pub fn run_spec(threads: usize) -> bool {
     }
     println!();
     println!("==============================================================================");
-    println!("speculative decoding: draft Qwen2.5-0.5B + target Qwen2.5-1.5B, both Q4_0 GGUF");
+    println!("speculative decoding: a small draft model and a larger target, both read from disk");
     println!("==============================================================================");
 
-    let (target_path, draft_path) = match (
-        model_path("TARGET", TARGET_FILE, TARGET_URL),
-        model_path("DRAFT", DRAFT_FILE, DRAFT_URL),
-    ) {
+    let (target_path, draft_path) = match (model_path("TARGET"), model_path("DRAFT")) {
         (Some(t), Some(d)) => (t, d),
         _ => {
-            println!("  no model files and no download. Get them with:");
-            println!("    curl -L --fail -o {TARGET_FILE} \\\n      {TARGET_URL}");
-            println!("    curl -L --fail -o {DRAFT_FILE} \\\n      {DRAFT_URL}");
-            println!("  then run again, or set TARGET=/path/to/1.5b.gguf DRAFT=/path/to/0.5b.gguf.");
+            println!("  set TARGET=/path/to/target.gguf and DRAFT=/path/to/draft.gguf and run again.");
             println!("  Skipping the speculative-decoding section.");
             return true;
         }
