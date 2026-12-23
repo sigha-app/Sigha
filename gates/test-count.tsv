@@ -6,7 +6,7 @@
 # raised has stopped describing the tree). A `tests/*.rs` file with no row fails.
 burhan	--bin=index	1
 burhan	--bin=recall	17
-burhan	--lib	271
+burhan	--lib	279
 burhan	--test=calc_check_layer	2
 burhan	--test=chain	3
 burhan	--test=poly_sweep_state	1
