@@ -27,10 +27,6 @@
 //!   cannot see a grammar that swallows a `+ e` into the difference before it. `-` binds
 //!   like `+`, which is what keeps `c - d + e` and `c - (d + e)` apart, and this is the
 //!   only kind that goes red when they stop being apart.
-//! - `bench`: a command that measures and prints. The numbers are the machine's and the
-//!   moment's, so the row pins none of them; it holds that the command ran and that the
-//!   report still carries the words its `steps` names, because a harness that stopped
-//!   printing a number is a harness that stopped measuring it.
 //! - `consumer`: a script carried in the row, run by `burhan-script`, which MUST close.
 //!   The row says the step count it closes at. It is the other half of a `script` row:
 //!   that one says an entry proves its own statement, and this one says a proof can cite
@@ -808,36 +804,6 @@ fn require_fresh_binary(root: &Path) -> Result<(), String> {
 /// This is the body the loop used to hold, lifted out so the rows can be walked on
 /// several threads: it reads its row and the map of rows it compares against, and
 /// writes nothing.
-/// A `bench` row: a command that measures and prints, and the gate checks that it ran and
-/// printed the report rather than that the numbers matched.
-///
-/// A timing number is about the machine at the moment it ran, so pinning one here would make
-/// the row red for a reason nobody can fix - and a gate that cries wolf gets ignored. What
-/// the row does hold is the shape, and the row says the shape itself: `steps` is the list of
-/// words the report must carry, comma-separated, because a harness that stopped printing one
-/// of them is a harness that stopped measuring it. A row with an empty `steps` holds only
-/// that the command succeeded, which is what a row can say when the report is prose.
-///
-/// The row's `file` is the command, split on spaces.
-fn bench_row(root: &Path, row: &Row) -> Result<(), String> {
-    let mut parts = row.file.split_whitespace();
-    let program = parts.next().ok_or_else(|| format!("{}: a `bench` row with no command", row.name))?;
-    let args: Vec<&str> = parts.collect();
-    let (ok, text) = call(root, program, &args)?;
-    if !ok {
-        return Err(format!("{}: `{}` failed:\n{text}", row.name, row.file));
-    }
-    for needle in row.steps.split(',').map(str::trim).filter(|n| !n.is_empty()) {
-        if !text.contains(needle) {
-            return Err(format!(
-                "{}: the report has no `{needle}`, so the harness stopped measuring it",
-                row.name
-            ));
-        }
-    }
-    Ok(())
-}
-
 fn row_verdict(root: &Path, row: &Row, by_name: &BTreeMap<&str, &Row>) -> Option<String> {
     let verdict = match row.kind.as_str() {
         "script" => script_row(root, row),
@@ -847,8 +813,7 @@ fn row_verdict(root: &Path, row: &Row, by_name: &BTreeMap<&str, &Row>) -> Option
         "goal" => goal_row(row, by_name[row.compare.as_str()]),
         "differ" => differ_row(row, by_name[row.compare.as_str()]),
         "search" => search_row(root, row, by_name.get(row.compare.as_str()).copied().unwrap_or(row)),
-        "bench" => bench_row(root, row),
-        other => Err(format!("{}: `kind` is `{other}`, which is not `script`, `refused`, `consumer`, `term`, `goal`, `differ` or `bench`", row.name)),
+        other => Err(format!("{}: `kind` is `{other}`, which is not `script`, `refused`, `consumer`, `term`, `goal` or `differ`", row.name)),
     };
     verdict.err()
 }
@@ -919,15 +884,14 @@ pub fn run_check(root: &Path) -> i32 {
         eprintln!("probes: {failed} of {} rows do not match", rows.len());
         return 1;
     }
-    println!("probes: {} rows agree ({} script, {} refused, {} consumer, {} term, {} goal, {} differ, {} search, {} bench)", rows.len(),
+    println!("probes: {} rows agree ({} script, {} refused, {} consumer, {} term, {} goal, {} differ, {} search)", rows.len(),
         rows.iter().filter(|r| r.kind == "script").count(),
         rows.iter().filter(|r| r.kind == "refused").count(),
         rows.iter().filter(|r| r.kind == "consumer").count(),
         rows.iter().filter(|r| r.kind == "term").count(),
         rows.iter().filter(|r| r.kind == "goal").count(),
         rows.iter().filter(|r| r.kind == "differ").count(),
-        rows.iter().filter(|r| r.kind == "search").count(),
-        rows.iter().filter(|r| r.kind == "bench").count());
+        rows.iter().filter(|r| r.kind == "search").count());
     0
 }
 

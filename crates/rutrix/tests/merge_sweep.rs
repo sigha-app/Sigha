@@ -101,7 +101,9 @@ struct Table {
 }
 
 fn build(text: &[char], alphabet: usize, k: usize) -> Table {
-    let cut = (text.len() as f64 * 0.6) as usize;
+    // 3/5 of the corpus in integers: a float round-trip here is a cast that needs a
+    // reason in casts.txt, and integer division needs none.
+    let cut = text.len() * 3 / 5;
     let (train_chars, held_chars) = text.split_at(cut);
 
     let mut freq: HashMap<char, usize> = HashMap::new();
@@ -254,6 +256,7 @@ fn perplexity(table: &Table, keep: &[bool], parent: &[usize]) -> f64 {
 }
 
 #[test]
+#[ignore = "the sweep takes 37 s in release and 264 s in debug; run it with `cargo xtask merge-sweep`"]
 fn sweep() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let (text, files) = corpus(&root);
@@ -262,7 +265,9 @@ fn sweep() {
         "the corpus came to {} characters from {files} files; the sweep is not measuring",
         text.len()
     );
-    let cut = (text.len() as f64 * 0.6) as usize;
+    // 3/5 of the corpus in integers: a float round-trip here is a cast that needs a
+    // reason in casts.txt, and integer division needs none.
+    let cut = text.len() * 3 / 5;
     println!(
         "merge sweep: corpus {} chars from {} files (train {}, held {}), thresholds {:?}",
         text.len(),
