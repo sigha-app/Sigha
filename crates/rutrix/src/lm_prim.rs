@@ -119,6 +119,13 @@ macro_rules! primitives {
         pub const N: usize = 0 $( + { let _ = stringify!($name); 1 } )*;
 
         /// One primitive's turn, recorded inside the primitive and never at the call site.
+        ///
+        /// THE VARIANTS ARE THE PRIMITIVES' OWN NAMES. `Prim::add` is `add`, and `name()`
+        /// reports it as `add` because that is the word the layer's law slots and the
+        /// library's entries are keyed by; an `Add` here would be a second spelling of one
+        /// name, and the two would drift. Rust's naming lint is answered here, once, with
+        /// that reason rather than at every use.
+        #[allow(non_camel_case_types)]
         #[derive(Clone, Copy, Debug, PartialEq, Eq)]
         pub enum Prim {
             $( $name ),*
