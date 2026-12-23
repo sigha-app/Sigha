@@ -83,7 +83,12 @@ pub fn divmod(a: i64, b: i64) -> Option<(i64, i64)> {
     // past the top of the type, and plain `/` panics in a debug build and wraps in a
     // release one. It is `None` here, the same answer a zero divisor gets, because the
     // relation has no `q` for it either.
-    Some((a.checked_div(b)?, a.checked_rem(b)?))
+    // One division and the relation, not two: the remainder is `a - q*b`, which is exact
+    // because `q` is the truncating quotient, and `|q*b| <= |a|` so neither step leaves the
+    // type. `i64::MIN / -1` is still the pair with no answer, and `checked_div` is what
+    // refuses it before the arithmetic below is reached.
+    let q = a.checked_div(b)?;
+    Some((q, a - q * b))
 }
 
 /// The same division with the remainder in `[0, b)`, which is the one a shift is.
