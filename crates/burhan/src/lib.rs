@@ -23,6 +23,7 @@ pub mod environment;
 pub mod induction;
 pub mod inventory;
 pub mod kernel;
+pub mod mitm;
 pub mod shapes;
 pub mod measure;
 pub mod library;
