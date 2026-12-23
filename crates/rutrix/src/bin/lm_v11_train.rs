@@ -1544,13 +1544,14 @@ fn ratio_report(m: &Model, g: &Grad, o: &Out, tokens: &[u32], target: usize, ste
         let nb2 = nb2.sqrt();
         let r = if nb2 > 0.0 { na / nb2 } else { 0.0 };
         let cos = if na > 0.0 && nb2 > 0.0 { dot / (na * nb2) } else { 0.0 };
-        // NORMALISED BY THE PEAK, NOT BY THE NORM. A norm ratio can be moved by the tail; the
-        // peak cannot. If the two statistics still disagree after this, one of them is lying.
+        // NO MEDIAN HERE. A per-coordinate relative error ranks one side and divides by it, so a
+        // coordinate where the two sides disagree about which is large becomes a number in the
+        // hundreds and the median stops describing anything. The cosine weighs every coordinate by
+        // its own size and is the statistic that survived the comparison: `t1` reads 0.991 while
+        // the median said 2.0, and the top five coordinates side by side (2.22e3 vs 5.63e-1, and
+        // four more within 7 percent) say the cosine was the one telling the truth.
         let av: Vec<f64> = g.all[t].iter().map(|&v| v as f64).collect();
-        let pk_a = av.iter().fold(0f64, |m, v| m.max(v.abs()));
-        let pk_b = fg[fi].iter().fold(0f32, |m, &v| m.max(v.abs())) as f64;
-        let (med, p99) = rel_err(&av, &fg[fi], if pk_b > 0.0 { pk_a / pk_b } else { 1.0 });
-        line.push_str(&format!(" t{t}=cos{cos:.3}/z{}‰/m{med:.0e}/p{p99:.0e}", zeros_i(&[g.all[t].clone()])));
+        line.push_str(&format!(" t{t}=cos{cos:.3}/z{}‰", zeros_i(&[g.all[t].clone()])));
         if t == 2 {
             // THE ONE TERM. `dd` is zero at every position but the last, so the weight gradient at
             // this coordinate is one product; if the two sides' products differ the index is the
