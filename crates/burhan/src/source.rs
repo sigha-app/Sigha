@@ -1362,8 +1362,13 @@ fn parse_eq(c: &mut Cursor<'_>) -> Result<Term, Diagnostic> {
     if c.peek() == Some('-') && !c.text[c.pos..].starts_with("->") {
         let save = (c.pos, c.line, c.column);
         c.advance();
-        if let Some(z) = parse_zeq_rest(c, &left) {
-            return Ok(z);
+        if let Some((second, third, fourth)) = parse_zeq_rest(c) {
+            return Ok(Term::ZEq(
+                Box::new(left),
+                Box::new(second),
+                Box::new(third),
+                Box::new(fourth),
+            ));
         }
         c.pos = save.0;
         c.line = save.1;
@@ -1458,9 +1463,9 @@ fn parse_sum_tail(c: &mut Cursor<'_>, left: Term) -> Result<Term, Diagnostic> {
 /// hole from the other end - `a - b + c = d - e` is `(a - b) + c = d - e` - so it
 /// is read as a product too, and a `+` or `-` left over after the fourth side
 /// means the text is a sum and the caller's subtraction is the reading.
-fn parse_zeq_rest(c: &mut Cursor<'_>, left: &Term) -> Option<Term> {
+fn parse_zeq_rest(c: &mut Cursor<'_>) -> Option<(Term, Term, Term)> {
     let save = (c.pos, c.line, c.column);
-    let attempt = (|| -> Result<Term, Diagnostic> {
+    let attempt = (|| -> Result<(Term, Term, Term), Diagnostic> {
         let second = parse_product(c)?;
         c.skip_space();
         if c.peek() != Some('=') {
@@ -1478,12 +1483,7 @@ fn parse_zeq_rest(c: &mut Cursor<'_>, left: &Term) -> Option<Term> {
         if c.peek() == Some('+') || (c.peek() == Some('-') && !c.text[c.pos..].starts_with("->")) {
             return Err(c.error("one difference is a subtraction, not this equality"));
         }
-        Ok(Term::ZEq(
-            Box::new(left.clone()),
-            Box::new(second),
-            Box::new(third),
-            Box::new(fourth),
-        ))
+        Ok((second, third, fourth))
     })();
     match attempt {
         Ok(z) => Some(z),
@@ -2280,7 +2280,6 @@ mod tests {
             ))
             .expect("the script parses")
             .steps
-            .clone()
         };
         let side = |steps: Vec<Tactic>| match steps.last() {
             Some(Tactic::RewriteOn(a, b)) => Some((None, format!("{:?}{:?}", a, b))),
@@ -2296,8 +2295,8 @@ mod tests {
         assert_eq!(right.as_ref().map(|r| r.0), Some(Some(false)));
         assert_eq!(left.as_ref().map(|l| l.0), Some(Some(true)));
         // The word is a side and not a term: the equation reads the same either way.
-        assert_eq!(named.as_ref().map(|n| n.1.clone()), right.as_ref().map(|r| r.1.clone()));
-        assert_eq!(left.as_ref().map(|l| l.1.clone()), right.as_ref().map(|r| r.1.clone()));
+        assert_eq!(named.as_ref().map(|n| n.1.as_str()), right.as_ref().map(|r| r.1.as_str()));
+        assert_eq!(left.as_ref().map(|l| l.1.as_str()), right.as_ref().map(|r| r.1.as_str()));
     }
 
     /// `(forall m. m = m) -> False` states a universally quantified antecedent.
@@ -2354,8 +2353,7 @@ mod tests {
             ))
             .expect("the script parses")
             .steps
-            .last()
-            .cloned()
+            .pop()
         };
         let named = step("and_left (3 = 3 /\\ 4 = 4)");
         match &named {
@@ -2388,8 +2386,7 @@ mod tests {
             ))
             .expect("the script parses")
             .steps
-            .last()
-            .cloned()
+            .pop()
         };
         match &step("carry (1 + f = 3)") {
             Some(Tactic::Carry(Some(statement))) => {
@@ -2413,8 +2410,7 @@ mod tests {
             ))
             .expect("the script parses")
             .steps
-            .last()
-            .cloned()
+            .pop()
         };
         assert!(matches!(step("reduce (2 + k = 0)"), Some(Tactic::ReduceHyp(Some(_)))));
         assert_eq!(step("reduce"), Some(Tactic::ReduceHyp(None)));
@@ -2563,9 +2559,9 @@ mod tests {
         assert_eq!(first.name, second.name);
         assert_eq!(first.binders, second.binders);
         assert_eq!(first.type_expr, second.type_expr);
-        let names = |d: &Declaration| -> Vec<(String, Term)> {
-            d.ctors.iter().map(|c| (c.name.clone(), c.ty.clone())).collect()
-        };
+        fn names(d: &Declaration) -> Vec<(&str, &Term)> {
+            d.ctors.iter().map(|c| (c.name.as_str(), &c.ty)).collect()
+        }
         assert_eq!(names(first), names(second));
         assert_eq!(first.proof, second.proof);
     }
@@ -2578,12 +2574,12 @@ mod tests {
         let text = "burhan 1\ntheorem t (n : Nat) : (n + 0) = n := by\n  intros\n  identity\n";
         let module = parse(text).expect("source parses");
         let before = module.encode().expect("encodes");
-        let mut changed = module.clone();
+        let mut changed = parse(text).expect("source parses");
         changed.declarations[0].name = Some("u".to_string());
         let after = changed.encode().expect("encodes");
         assert_ne!(before, after, "renaming a declaration changes the bytes");
 
-        let mut changed = module.clone();
+        let mut changed = parse(text).expect("source parses");
         changed.declarations[0].proof = Proof::Tactics(vec![Tactic::Intros]);
         let after = changed.encode().expect("encodes");
         assert_ne!(before, after, "a different proof changes the bytes");
@@ -2608,14 +2604,17 @@ mod tests {
         assert_eq!(flat, bracketed, "the conjunction is inside the binder either way");
         // The shape itself: a reading that agreed with the wrong one twice would
         // pass the comparison above and still let the name out.
-        let x = Term::Ident("x".to_string());
-        let zero = Term::NatLit(0);
-        let eq = Term::Eq(Box::new(x.clone()), Box::new(zero));
+        let eq = || {
+            Term::Eq(
+                Box::new(Term::Ident("x".to_string())),
+                Box::new(Term::NatLit(0)),
+            )
+        };
         assert_eq!(
             flat,
             Term::Exists(
                 "x".to_string(),
-                Box::new(Term::And(Box::new(eq.clone()), Box::new(eq)))
+                Box::new(Term::And(Box::new(eq()), Box::new(eq())))
             )
         );
         // The case the bug was reported on: the `exists` inside a `forall` body.

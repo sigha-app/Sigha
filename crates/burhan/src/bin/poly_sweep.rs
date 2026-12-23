@@ -105,14 +105,14 @@ fn main() {
 /// `subst`, `trans`, `symmetry`, `rewrite_in`, or a `have` whose whole body is those or
 /// `identity`/`assumption`. The definition is the critic's, narrowed: a `have` whose body
 /// proves something is a partial proof and not a rearrangement.
-fn blocks(lines: &[String]) -> Vec<(usize, usize)> {
-    let rearranging = |l: &String| {
+fn blocks(lines: &[&str]) -> Vec<(usize, usize)> {
+    let rearranging = |l: &&str| {
         let t = l.trim();
         let first = t.split_whitespace().next().unwrap_or("");
         matches!(first, "subst" | "trans" | "symmetry" | "rewrite_in")
             || (first == "cite" && t.contains("cancel_common_"))
     };
-    let indent = |l: &String| l.len() - l.trim_start().len();
+    let indent = |l: &&str| l.len() - l.trim_start().len();
     let mut out: Vec<(usize, usize)> = Vec::new();
     let mut i = 0usize;
     while i < lines.len() {
@@ -162,11 +162,11 @@ fn sweep(from: usize, to: usize, path: Option<String>) {
     const LIBRARY: &str = include_str!("../../library.proofs");
     // The library in the tree, unless a path is given: a sweep of the file as it was
     // before a pass is how the blocks a pass left alone get named afterwards.
-    let library = match &path {
-        Some(p) => std::fs::read_to_string(p).expect("the library"),
-        None => LIBRARY.to_string(),
+    let library = path.as_ref().map(|p| std::fs::read_to_string(p).expect("the library"));
+    let lib_text: &str = match &library {
+        Some(text) => text.as_str(),
+        None => LIBRARY,
     };
-    let lib_text: &str = &library;
     let base = burhan::kernel::Env::nat();
     let layered = burhan::kernel::Env::nat_with_layer();
     let run = |text: &str| -> Result<burhan::kernel::Thm, String> {
@@ -206,24 +206,24 @@ fn sweep(from: usize, to: usize, path: Option<String>) {
         let heavy_at: usize = std::env::var("POLY_SWEEP_HEAVY").ok().and_then(|v| v.parse().ok()).unwrap_or(300);
         if original.steps() > heavy_at {
             if std::env::var("POLY_SWEEP_LIST").is_ok() {
-                println!("heavy: {index} {name} steps {} blocks {}", original.steps(), blocks(&text.lines().map(|l| l.to_string()).collect::<Vec<_>>()).len());
+                println!("heavy: {index} {name} steps {} blocks {}", original.steps(), blocks(&text.lines().collect::<Vec<_>>()).len());
             }
-            heavy_blocks += blocks(&text.lines().map(|l| l.to_string()).collect::<Vec<_>>()).len();
+            heavy_blocks += blocks(&text.lines().collect::<Vec<_>>()).len();
             heavy_entries += 1;
             continue;
         }
         if std::env::var("POLY_SWEEP_PROGRESS").is_ok() {
             eprintln!("sweep: at {name} ({total_blocks} blocks so far)");
         }
-        let lines: Vec<String> = text.lines().map(|l| l.to_string()).collect();
+        let lines: Vec<&str> = text.lines().collect();
         for (start, end) in blocks(&lines) {
             total_blocks += 1;
-            let mut cut: Vec<String> = Vec::new();
-            for (i, l) in lines.iter().enumerate() {
-                if i < start || i >= end {
-                    cut.push(l.clone());
-                }
-            }
+            let cut: Vec<&str> = lines
+                .iter()
+                .enumerate()
+                .filter(|(i, _)| *i < start || *i >= end)
+                .map(|(_, l)| *l)
+                .collect();
             let cut_text = cut.join("\n") + "\n";
             match run(&cut_text) {
                 Ok(t) => {
@@ -327,15 +327,15 @@ fn apply(out: &str, from: usize, to: usize) {
         // One block at a time, and a block comes out only when the entry still closes at
         // no more steps than it spends now: the surface's cost is part of the statement.
         loop {
-            let lines: Vec<String> = text.lines().map(|l| l.to_string()).collect();
+            let lines: Vec<&str> = text.lines().collect();
             let mut took = None;
             for (start, end) in blocks(&lines) {
-                let mut cut: Vec<String> = Vec::new();
-                for (i, l) in lines.iter().enumerate() {
-                    if i < start || i >= end {
-                        cut.push(l.clone());
-                    }
-                }
+                let cut: Vec<&str> = lines
+                    .iter()
+                    .enumerate()
+                    .filter(|(i, _)| *i < start || *i >= end)
+                    .map(|(_, l)| *l)
+                    .collect();
                 let cut_text = cut.join("\n") + "\n";
                 if let Ok(t) = run(&cut_text) {
                     if t.concl() == current.concl() && t.hyps() == current.hyps() && t.steps() <= current.steps() {

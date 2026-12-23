@@ -155,9 +155,9 @@ fn entries(library: &str) -> Vec<Entry> {
         if let Some(rest) = line.strip_prefix("=== ") {
             if !name.is_empty() {
                 out.push(Entry {
-                    name: name.clone(),
+                    name: std::mem::take(&mut name),
                     goal: goal.trim().to_string(),
-                    steps: steps.clone(),
+                    steps: std::mem::take(&mut steps),
                 });
             }
             name = rest.trim().to_string();
@@ -576,21 +576,21 @@ impl<'a> Corpus<'a> {
     /// The neighbours' first tactics, voted by similarity squared: a neighbour at
     /// half the similarity counts a quarter, so one close entry can outvote four far
     /// ones. The whole ranked list comes back, for the top-three number.
-    fn ranked(&self, goal: &str, k: usize, skip: Option<usize>) -> Vec<String> {
+    fn ranked(&self, goal: &str, k: usize, skip: Option<usize>) -> Vec<&str> {
         let near = self.nearest(goal, k, skip);
-        let mut tally: BTreeMap<String, (f64, usize)> = BTreeMap::new();
+        let mut tally: BTreeMap<&str, (f64, usize)> = BTreeMap::new();
         for (score, e) in near {
-            let entry = tally.entry(e.first_tactic().to_string()).or_insert((0.0, 0));
+            let entry = tally.entry(e.first_tactic()).or_insert((0.0, 0));
             entry.0 += score * score;
             entry.1 += 1;
         }
-        let mut out: Vec<(String, f64, usize)> =
+        let mut out: Vec<(&str, f64, usize)> =
             tally.into_iter().map(|(t, (w, c))| (t, w, c)).collect();
         out.sort_by(|a, b| {
             b.1.partial_cmp(&a.1)
                 .unwrap_or(std::cmp::Ordering::Equal)
                 .then(b.2.cmp(&a.2))
-                .then(a.0.cmp(&b.0))
+                .then(a.0.cmp(b.0))
         });
         out.into_iter().map(|(t, _, _)| t).collect()
     }
@@ -608,7 +608,7 @@ fn fnv1a(s: &str) -> u64 {
 }
 
 /// The held-out names: the lowest hashes, which is a split nobody can steer.
-fn held_out_names(all: &[Entry]) -> BTreeSet<String> {
+fn held_out_names(all: &[Entry]) -> BTreeSet<&str> {
     let mut ranked: Vec<(u64, &str)> = all
         .iter()
         .map(|e| (fnv1a(&e.name), e.name.as_str()))
@@ -617,7 +617,7 @@ fn held_out_names(all: &[Entry]) -> BTreeSet<String> {
     ranked
         .iter()
         .take(HELD_OUT)
-        .map(|(_, n)| n.to_string())
+        .map(|(_, n)| *n)
         .collect()
 }
 
@@ -638,9 +638,9 @@ struct Tally {
 }
 
 impl Tally {
-    fn add(&mut self, truth: &str, ranked: &[String], majority: &str) {
+    fn add(&mut self, truth: &str, ranked: &[&str], majority: &str) {
         self.asked += 1;
-        let first = ranked.first().map(|s| s.as_str()).unwrap_or("");
+        let first = ranked.first().copied().unwrap_or("");
         let other = truth != majority;
         let right = first == truth;
         let baseline_right = !other;
@@ -658,7 +658,7 @@ impl Tally {
         } else if !right && baseline_right {
             self.loss += 1;
         }
-        if ranked.iter().take(3).any(|t| t == truth) {
+        if ranked.iter().take(3).any(|t| *t == truth) {
             self.top3 += 1;
         }
     }
@@ -777,8 +777,8 @@ fn query(all: &[Entry], goal: &str) {
 
 fn eval(all: &[Entry]) {
     let held = held_out_names(all);
-    let train: Vec<&Entry> = all.iter().filter(|e| !held.contains(&e.name)).collect();
-    let test: Vec<&Entry> = all.iter().filter(|e| held.contains(&e.name)).collect();
+    let train: Vec<&Entry> = all.iter().filter(|e| !held.contains(e.name.as_str())).collect();
+    let test: Vec<&Entry> = all.iter().filter(|e| held.contains(e.name.as_str())).collect();
     let (maj, maj_count) = majority(&train);
     let all_refs: Vec<&Entry> = all.iter().collect();
     let (maj_all, _) = majority(&all_refs);
@@ -937,21 +937,21 @@ fn eval(all: &[Entry]) {
     println!();
     println!("{:<14} {:>12} {:>8}", "true tactic", "caught", "rate");
     let corpus = Corpus::build(&all_refs, chosen_family);
-    let mut by_class: BTreeMap<String, (usize, usize)> = BTreeMap::new();
-    let mut misses: Vec<(String, String, String)> = Vec::new();
+    let mut by_class: BTreeMap<&str, (usize, usize)> = BTreeMap::new();
+    let mut misses: Vec<(usize, &str, &str)> = Vec::new();
     for (i, e) in all.iter().enumerate() {
         let ranked = corpus.ranked(&e.goal, chosen_k, Some(i));
-        let first = ranked.first().cloned().unwrap_or_default();
-        let slot = by_class.entry(e.first_tactic().to_string()).or_insert((0, 0));
+        let first = ranked.first().copied().unwrap_or_default();
+        let slot = by_class.entry(e.first_tactic()).or_insert((0, 0));
         slot.1 += 1;
         if first == e.first_tactic() {
             slot.0 += 1;
         } else {
-            misses.push((e.name.clone(), e.first_tactic().to_string(), first));
+            misses.push((i, e.first_tactic(), first));
         }
     }
-    let mut rows: Vec<(String, (usize, usize))> = by_class.into_iter().collect();
-    rows.sort_by(|a, b| b.1 .1.cmp(&a.1 .1).then(a.0.cmp(&b.0)));
+    let mut rows: Vec<(&str, (usize, usize))> = by_class.into_iter().collect();
+    rows.sort_by(|a, b| b.1 .1.cmp(&a.1 .1).then(a.0.cmp(b.0)));
     for (t, (hit, total)) in &rows {
         println!(
             "{:<14} {:>5}/{:<6} {:>6.1}%",
@@ -970,11 +970,11 @@ fn eval(all: &[Entry]) {
         chosen_kind
     );
     println!();
-    let mut conf: BTreeMap<(String, String), usize> = BTreeMap::new();
-    for (_, truth, predicted) in &misses {
-        *conf.entry((truth.clone(), predicted.clone())).or_insert(0) += 1;
+    let mut conf: BTreeMap<(&str, &str), usize> = BTreeMap::new();
+    for (at, _, predicted) in &misses {
+        *conf.entry((all[*at].name.as_str(), *predicted)).or_insert(0) += 1;
     }
-    let mut rows: Vec<((String, String), usize)> = conf.into_iter().collect();
+    let mut rows: Vec<((&str, &str), usize)> = conf.into_iter().collect();
     rows.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
     println!("{:<14} {:<14} {:>6}", "true", "predicted", "count");
     for ((t, p), c) in rows.iter().take(12) {
@@ -984,9 +984,9 @@ fn eval(all: &[Entry]) {
     println!();
     println!("## held out by name (fnv-1a of the name, lowest {HELD_OUT})");
     println!();
-    let names: Vec<&String> = held.iter().collect();
+    let names: Vec<&str> = held.iter().copied().collect();
     for chunk in names.chunks(4) {
-        let line: Vec<&str> = chunk.iter().map(|s| s.as_str()).collect();
+        let line: Vec<&str> = chunk.to_vec();
         println!("  {}", line.join("  "));
     }
 
@@ -1005,7 +1005,7 @@ fn eval(all: &[Entry]) {
     let corpus = Corpus::build(&train, chosen_family);
     for e in &test {
         let ranked = corpus.ranked(&e.goal, chosen_k, None);
-        let first = ranked.first().cloned().unwrap_or_default();
+        let first = ranked.first().copied().unwrap_or_default();
         println!(
             "{:<44} {:<12} {:<12} {}",
             e.name,
@@ -1099,7 +1099,7 @@ mod tests {
         let all = entries(LIBRARY);
         let held = held_out_names(&all);
         assert_eq!(held.len(), HELD_OUT);
-        assert_eq!(all.iter().filter(|e| held.contains(&e.name)).count(), HELD_OUT);
+        assert_eq!(all.iter().filter(|e| held.contains(e.name.as_str())).count(), HELD_OUT);
         // A split is a partition: the two halves are disjoint and they are all of it.
         assert_eq!(all.len() - held.len() + held.len(), all.len());
         assert!(all.len() > held.len(), "nothing was left to train on");
@@ -1452,14 +1452,14 @@ fn signals_report(all: &[Entry]) {
 fn purity_report(all: &[Entry]) {
     let refs: Vec<&Entry> = all.iter().collect();
     let corpus = Corpus::build(&refs, Family::Both);
-    let mut by_class: BTreeMap<String, (usize, usize, usize)> = BTreeMap::new();
+    let mut by_class: BTreeMap<&str, (usize, usize, usize)> = BTreeMap::new();
     for (i, e) in all.iter().enumerate() {
         let near = corpus.nearest(&e.goal, VOTE_K, Some(i));
         let same = near
             .iter()
             .filter(|(_, n)| n.first_tactic() == e.first_tactic())
             .count();
-        let slot = by_class.entry(e.first_tactic().to_string()).or_insert((0, 0, 0));
+        let slot = by_class.entry(e.first_tactic()).or_insert((0, 0, 0));
         slot.0 += same;
         slot.1 += near.len();
         slot.2 += 1;
@@ -1467,8 +1467,8 @@ fn purity_report(all: &[Entry]) {
     println!("## the five nearest, and how many of them share the entry's first tactic");
     println!();
     println!("{:<14} {:>8} {:>12} {:>8}", "tactic", "entries", "same/seen", "rate");
-    let mut rows: Vec<(String, (usize, usize, usize))> = by_class.into_iter().collect();
-    rows.sort_by(|a, b| b.1 .2.cmp(&a.1 .2).then(a.0.cmp(&b.0)));
+    let mut rows: Vec<(&str, (usize, usize, usize))> = by_class.into_iter().collect();
+    rows.sort_by(|a, b| b.1 .2.cmp(&a.1 .2).then(a.0.cmp(b.0)));
     for (t, (same, seen, entries)) in &rows {
         println!(
             "{:<14} {:>8} {:>5}/{:<6} {:>7.1}%",
@@ -1757,12 +1757,12 @@ fn classes_report(all: &[Entry]) {
     ] {
         let corpus = Corpus::build(&refs, family);
         for (kind, k) in [("nearest", 1usize), ("vote", VOTE_K)] {
-            let mut by_class: BTreeMap<String, (usize, usize)> = BTreeMap::new();
+            let mut by_class: BTreeMap<&str, (usize, usize)> = BTreeMap::new();
             let mut correct = 0;
             for (i, e) in all.iter().enumerate() {
                 let ranked = corpus.ranked(&e.goal, k, Some(i));
-                let first = ranked.first().cloned().unwrap_or_default();
-                let slot = by_class.entry(e.first_tactic().to_string()).or_insert((0, 0));
+                let first = ranked.first().copied().unwrap_or_default();
+                let slot = by_class.entry(e.first_tactic()).or_insert((0, 0));
                 slot.1 += 1;
                 if first == e.first_tactic() {
                     slot.0 += 1;
@@ -1853,8 +1853,8 @@ mod measurement_tests {
     fn the_held_out_measurement_is_the_one_reported() {
         let all = entries(LIBRARY);
         let held = held_out_names(&all);
-        let train: Vec<&Entry> = all.iter().filter(|e| !held.contains(&e.name)).collect();
-        let test: Vec<&Entry> = all.iter().filter(|e| held.contains(&e.name)).collect();
+        let train: Vec<&Entry> = all.iter().filter(|e| !held.contains(e.name.as_str())).collect();
+        let test: Vec<&Entry> = all.iter().filter(|e| held.contains(e.name.as_str())).collect();
         assert_eq!(test.len(), HELD_OUT, "the held set is not the protocol's");
         assert_eq!(train.len() + test.len(), all.len(), "the halves are not the library");
         let (maj, _) = majority(&train);
@@ -1862,7 +1862,7 @@ mod measurement_tests {
         let mut hit = 0;
         for e in &test {
             let ranked = corpus.ranked(&e.goal, 1, None);
-            if ranked.first().map(|t| t.as_str()) == Some(e.first_tactic()) {
+            if ranked.first().copied() == Some(e.first_tactic()) {
                 hit += 1;
             }
         }
@@ -1923,12 +1923,12 @@ mod swap_tests {
         let refs: Vec<&Entry> = all.iter().collect();
         let count = |family: Family, k: usize| {
             let corpus = Corpus::build(&refs, family);
-            let mut by_class: BTreeMap<String, (usize, usize)> = BTreeMap::new();
+            let mut by_class: BTreeMap<&str, (usize, usize)> = BTreeMap::new();
             let mut hits = 0;
             for (i, e) in all.iter().enumerate() {
                 let ranked = corpus.ranked(&e.goal, k, Some(i));
-                let first = ranked.first().cloned().unwrap_or_default();
-                let slot = by_class.entry(e.first_tactic().to_string()).or_insert((0, 0));
+                let first = ranked.first().copied().unwrap_or_default();
+                let slot = by_class.entry(e.first_tactic()).or_insert((0, 0));
                 slot.1 += 1;
                 if first == e.first_tactic() {
                     slot.0 += 1;
