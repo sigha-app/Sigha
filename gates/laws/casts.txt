@@ -122,6 +122,7 @@ out.push(Q8Block { scale: 0x1c00u16.wrapping_add(((r % 8) as u16) * 0x10), qs })
 out.push(best as u32);	limit: `best` is an index into `logits`, a row of `self.vocab` values, so it is below the vocabulary - a corpus token count, thousands at most - and the ceiling is the length of that row, not the width of u32; the cast is here because the output carries ids as u32
 out.push(len as u8);	legacy: not examined
 out.push(next as u32);	limit: `next` is an index into `logits`, a row of `self.vocab` values, so it is below the vocabulary - a corpus token count, thousands at most - and the ceiling is the length of that row, not the width of u32; the cast is here because the window and the output carry ids as u32
+out.write_all(&(v as u32).to_le_bytes()).expect("shape");	limit: `v` is a dimension of a model the test built a few lines above - vocab 256, d 8, ctx 4, one block, two heads - so it is far under `u32::MAX`; the cast is there because the checkpoint stores each dimension as a `u32`
 out.write_all(&(value as u32).to_le_bytes())?;	cannot: both writers of this row refuse a dimension that does not fit a `u32` before it is written - `save` with its own `u32::try_from`, and `save_full` with the one it takes for the same fields - so the cast below either guard cannot truncate; the row covers the two because the expression is the key and the code is the same line in both
 pos_x[i] = px as i32;	legacy: not examined
 pos_y[i] = py as i32;	legacy: not examined
