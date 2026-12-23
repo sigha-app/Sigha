@@ -306,8 +306,10 @@ struct Walk {
     deepest: usize,
     /// How many citations the filter offered, at the widest node it saw.
     widest_cites: usize,
-    /// States the walk had already stood on, and the count it skipped because of it.
-    seen: std::collections::HashSet<String>,
+    /// The states the walk has stood on, with the parent of each: the graph is what makes a
+    /// state's path readable back to the goal, and the bitmap in it is a filter in front of the
+    /// exact table so that a hash collision can never drop a state.
+    dag: burhan::dag::Dag,
     unified: usize,
     /// How many words the shape prune dropped, summed over the nodes it saw.
     dropped: usize,
@@ -327,6 +329,7 @@ fn walk(
     words: &[&'static str],
     library: &[(String, Prop)],
     library_exact: bool,
+    parent: Option<usize>,
     w: &mut Walk,
 ) {
     if depth == max {
@@ -345,12 +348,16 @@ fn walk(
     // silently. The key carries both, and two states that agree on both are one state.
     let state_key = goal_after(goal, steps)
         .map(|(g, hyps)| format!("{g:?}|{hyps:?}"));
-    if let Some(key) = &state_key {
-        if !w.seen.insert(key.clone()) {
-            w.unified += 1;
-            return;
-        }
-    }
+    let node = match &state_key {
+        Some(key) => match w.dag.visit(key, parent) {
+            burhan::dag::Visit::Seen(_) => {
+                w.unified += 1;
+                return;
+            }
+            burhan::dag::Visit::New(at) => Some(at),
+        },
+        None => None,
+    };
     // What can bite here: the citations whose statement unifies with this goal.
     //
     // "Unifies" is a match and not a search: the entry's variables are holes, every
@@ -459,7 +466,7 @@ fn walk(
                 if depth + 1 > w.deepest {
                     w.deepest = depth + 1;
                 }
-                walk(goal, own_name, steps, depth + 1, max, words, library, library_exact, w);
+                walk(goal, own_name, steps, depth + 1, max, words, library, library_exact, node, w);
             }
             Some(_) => {}
         }
@@ -624,20 +631,24 @@ fn main() {
                     closed: vec![(vec![route.script.clone()], route.steps)],
                     deepest: 0,
                     widest_cites: 0,
-                    seen: std::collections::HashSet::new(),
+                    dag: burhan::dag::Dag::with_room_for(budget),
                     unified: 0,
                 };
                 w.nodes = 0;
                 let _ = writeln!(
                     out,
-                    "{name}\tnodes={}\tdeepest_open={}\tclosed={}\twidest_cites={}\tdropped={}\tunified={}\tms={}",
+                    "{name}\tnodes={}\tdeepest_open={}\tclosed={}\twidest_cites={}\tdropped={}\tunified={}\tms={}\tdag_nodes={}\tdag_bits={}\tdag_key_bytes={}\tdag_false_positives={}",
                     w.nodes,
                     w.deepest,
                     w.closed.len(),
                     w.widest_cites,
                     w.dropped,
                     w.unified,
-                    started.elapsed().as_millis()
+                    started.elapsed().as_millis(),
+                    w.dag.stats().nodes,
+                    w.dag.stats().bits,
+                    w.dag.stats().key_bytes,
+                    w.dag.stats().false_positives
                 );
                 for (seq, steps_n) in w.closed.iter().take(6) {
                     let _ = writeln!(out, "\tCLOSED steps {steps_n}: {}", seq.join("; "));
@@ -660,11 +671,11 @@ fn main() {
                 closed: Vec::new(),
                 deepest: 0,
                 widest_cites: 0,
-                seen: std::collections::HashSet::new(),
+                dag: burhan::dag::Dag::with_room_for(budget),
                 unified: 0,
             };
             let mut steps: Vec<&'static str> = Vec::new();
-            walk(goal, name, &mut steps, 0, depth, &words, offered, library_exact, &mut w);
+            walk(goal, name, &mut steps, 0, depth, &words, offered, library_exact, None, &mut w);
             spent += w.nodes;
             if !w.closed.is_empty() || at == ladder.len() {
                 break;
@@ -673,14 +684,18 @@ fn main() {
         w.nodes = spent;
         let _ = writeln!(
             out,
-            "{name}\tnodes={}\tdeepest_open={}\tclosed={}\twidest_cites={}\tdropped={}\tunified={}\tms={}",
+            "{name}\tnodes={}\tdeepest_open={}\tclosed={}\twidest_cites={}\tdropped={}\tunified={}\tms={}\tdag_nodes={}\tdag_bits={}\tdag_key_bytes={}\tdag_false_positives={}",
             w.nodes,
             w.deepest,
             w.closed.len(),
             w.widest_cites,
             w.dropped,
             w.unified,
-            started.elapsed().as_millis()
+            started.elapsed().as_millis(),
+            w.dag.stats().nodes,
+            w.dag.stats().bits,
+            w.dag.stats().key_bytes,
+            w.dag.stats().false_positives
         );
         for (seq, steps_n) in w.closed.iter().take(6) {
             let _ = writeln!(out, "\tCLOSED steps {steps_n}: {}", seq.join("; "));
