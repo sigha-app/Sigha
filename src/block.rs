@@ -3,7 +3,7 @@
 //! The shape is the one a transformer's feed-forward has, written where the arithmetic
 //! is exact: the state is a vector of points of `Z[w]`, `W` is a square matrix of them,
 //! the product is [`matvec_eis`], the size is [`Eis::norm`], and the activation is
-//! [`ops::act`] - `t*t + t` at the caller's shift. The residual is the addition, which
+//! [`ops::quadratic_with_linear`] - `t*t + t` at the caller's shift. The residual is the addition, which
 //! is what keeps the `w` coefficient: a stage that measures size writes its answer on
 //! the real axis, and `+ x` is how the direction the state already had survives it.
 //!
@@ -14,7 +14,7 @@
 //!
 //! # The scale, and the measurement behind it
 //!
-//! The activation's shift is the caller's: `ops::act(t, shift)` is `(t*t >> shift) + t`,
+//! The activation's shift is the caller's: `ops::quadratic_with_linear(t, shift)` is `(t*t >> shift) + t`,
 //! so the shift says what one means in this stream. The default here, [`ACT_SHIFT`], is
 //! 6.
 //!
@@ -29,7 +29,7 @@
 //!
 //! The dimension is preserved: `n` in, `n` out, with `W` an `n x n` matrix. `None` when
 //! `W` is not `n*n`, or when a product, a sum or the residual leaves `i64` - every step
-//! the block takes itself is checked, and [`ops::act`] is checked too - its square, its
+//! the block takes itself is checked, and [`ops::quadratic_with_linear`] is checked too - its square, its
 //! shift and its sum all refuse instead of wrapping, so a stream whose norms are past
 //! `i64` is `None` here and not a wrong number. A block that could not finish is not a
 //! block that returned zeros.
@@ -41,7 +41,7 @@ use crate::ops;
 
 /// The shift the activation runs at by default.
 ///
-/// `ops::act(t, 6)` is `t + t*t/64`: at the coordinates the model's embedding writes
+/// `ops::quadratic_with_linear(t, 6)` is `t + t*t/64`: at the coordinates the model's embedding writes
 /// (tens, not thousands) the linear term leads and the quadratic one bends it, and the
 /// answer stays inside `i64` for every stream this tree runs. A stream with a different
 /// unit passes its own shift to [`block_with_shift`].
@@ -65,7 +65,7 @@ pub fn block_with_shift(x: &[Eis], weights: &[Eis], shift: u32) -> Option<Vec<Ei
     let mut out = Vec::new();
     for (z, carried) in mixed.iter().zip(x.iter()) {
         let size = z.norm()?;
-        let fired = ops::act(size, shift)?;
+        let fired = ops::quadratic_with_linear(size, shift)?;
         out.push(Eis::new(fired, 0).checked_add(*carried)?);
     }
     Some(out)
@@ -129,7 +129,7 @@ mod tests {
             assert!(mixed.is_some());
             for (i, (y, x)) in out.iter().zip(X.iter()).enumerate() {
                 let z = mixed.as_ref().and_then(|m| m.get(i).copied());
-                let fired = z.and_then(Eis::norm).and_then(|n| ops::act(n, ACT_SHIFT));
+                let fired = z.and_then(Eis::norm).and_then(|n| ops::quadratic_with_linear(n, ACT_SHIFT));
                 assert_eq!(
                     y.a,
                     fired.unwrap_or_default() + x.a,
