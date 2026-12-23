@@ -423,6 +423,35 @@ fn spec_cuts_a_prompt_longer_than_the_window_like_generate_does() {
     );
 }
 
+/// The repacked copy is a second copy of the weights, not a view of them.
+///
+/// A 4-row group of one block column is four rows' 18-byte blocks (72 bytes) and the repacked
+/// line plus its scales is 64 + 8 (72 bytes), for both kinds. So the copy costs exactly what the
+/// blocks cost, and a memory total that leaves it out reports half the memory.
+#[test]
+fn the_repacked_copy_costs_what_the_blocks_cost() {
+    for kind in ["q4", "q8"] {
+        let plain = random_qtensor(8, 128, kind, 3);
+        assert_eq!(plain.rep_nbytes(), 0, "{kind}: no repack was asked for");
+        let repacked = match plain {
+            QTensor::Q4 { blocks, cols, .. } => {
+                let rep = rutrix::q4::repack4(&blocks, cols / 32);
+                QTensor::Q4 { blocks, cols, rep: Some(std::sync::Arc::new(rep)) }
+            }
+            QTensor::Q8 { blocks, cols, .. } => {
+                let rep = rutrix::q4::repack4_q8(&blocks, cols / 32);
+                QTensor::Q8 { blocks, cols, rep: Some(std::sync::Arc::new(rep)) }
+            }
+            _ => unreachable!(),
+        };
+        assert_eq!(
+            repacked.rep_nbytes(),
+            repacked.nbytes(),
+            "{kind}: the repacked copy and the blocks are the same number of bytes"
+        );
+    }
+}
+
 /// The KV cache is stored at f16: half the bytes of the f32 it used to be.
 ///
 /// The law is `2 * n_layer * n_kv * head_dim * 2` bytes per token, and the config below is a

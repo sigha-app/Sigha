@@ -128,6 +128,9 @@ pub struct Model {
     pub pos: usize,
     pub max_ctx: usize,
     pub weight_bytes: usize,
+    /// The part of `weight_bytes` that is the four-row interleaved copy: a second copy of the
+    /// Q4/Q8 weights, built when AVX2 is there and `RUTRIX_REPACK` is not 0.
+    pub rep_bytes: usize,
     /// Per-stage decode seconds, summed over the integer-path tokens only (see
     /// `stage_report`): the f32 reference path is a different set of kernels, and mixing
     /// its tokens into these counters made the Q4_K_M file read as if the Q5_0 matvec ran
@@ -933,15 +936,19 @@ impl Model {
         let vocab = tok.vocab_len();
         let q_rows = n_head * head_dim;
         let kv_rows = n_kv * head_dim;
-        let mut weight_bytes = embd.nbytes() + out.as_ref().map(|o| o.nbytes()).unwrap_or(0);
+        // The repacked copy is a second copy of the weights, not a view: leaving it out is a
+        // memory total that is smaller than the memory in use.
+        let mut weight_bytes = embd.nbytes() + embd.rep_nbytes();
+        let mut rep_bytes = embd.rep_nbytes();
+        if let Some(o) = out.as_ref() {
+            weight_bytes += o.nbytes() + o.rep_nbytes();
+            rep_bytes += o.rep_nbytes();
+        }
         for l in &layers {
-            weight_bytes += l.wq.nbytes()
-                + l.wk.nbytes()
-                + l.wv.nbytes()
-                + l.wo.nbytes()
-                + l.wg.nbytes()
-                + l.wu.nbytes()
-                + l.wd.nbytes();
+            for t in [&l.wq, &l.wk, &l.wv, &l.wo, &l.wg, &l.wu, &l.wd] {
+                weight_bytes += t.nbytes() + t.rep_nbytes();
+                rep_bytes += t.rep_nbytes();
+            }
         }
 
         // Never more than the model was trained for, and never 0 (CTX=0 used to
@@ -992,6 +999,7 @@ impl Model {
             pos: 0,
             max_ctx,
             weight_bytes,
+            rep_bytes,
             stages: [0.0; 8],
             stage_tokens: 0,
             inv_freq,
@@ -1013,8 +1021,9 @@ impl Model {
             c.eps, c.rope_base, c.n_ctx_train
         );
         println!(
-            "  weights     : {:.1} MB in memory ({} tensors: {} Q4_0, {} Q5_0, {} Q4_K, {} Q8 (Q8_0 or Q6_K requantized), tied output: {})",
+            "  weights     : {:.1} MB in memory, {:.1} MB of it the repacked copy ({} tensors: {} Q4_0, {} Q5_0, {} Q4_K, {} Q8 (Q8_0 or Q6_K requantized), tied output: {})",
             self.weight_bytes as f64 / 1e6,
+            self.rep_bytes as f64 / 1e6,
             self.layers.len() * 7 + 2,
             count_kind(self, "Q4_0"),
             count_kind(self, "Q5_0"),

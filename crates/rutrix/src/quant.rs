@@ -106,6 +106,17 @@ impl QTensor {
         }
     }
 
+    /// Bytes the four-row interleaved copy costs when one was built (`RUTRIX_REPACK` on and
+    /// AVX2 present). It is a second copy of the weights, so a memory total that leaves it out
+    /// under-reports by exactly this much.
+    pub fn rep_nbytes(&self) -> usize {
+        match self {
+            QTensor::Q4 { rep: Some(r), .. } => r.nbytes(),
+            QTensor::Q8 { rep: Some(r), .. } => r.nbytes(),
+            _ => 0,
+        }
+    }
+
     /// Whether the decode matvec has a four-row interleaved copy to read.
     pub fn has_repack(&self) -> bool {
         matches!(self, QTensor::Q4 { rep: Some(_), .. })
