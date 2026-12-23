@@ -1146,11 +1146,15 @@ const REDUCTION_BUDGET: &str = "identity: the reduction ran past its 200000-step
 ///
 /// Two tables and not one: `whnf` and `nf` answer different questions about the
 /// same term, and a head normal form read as a full normal form would be wrong.
-/// A linear scan and not a hash map: `Term` carries no `Hash`, and adding one to
-/// the trusted type to save a lookup is the wrong trade - a pass sees the subterms
-/// of one goal, which is tens to hundreds, not millions.
+///
+/// Both are hash lookups. The head table was a linear scan, and a scan compares the
+/// whole key once per stored entry: `prodf_permuted_six` normalises a term of 2,419
+/// nodes in 11,641 reductions and spent 84 microseconds on each of them, nearly all
+/// of it in that comparison. `normal_get` below is the same fix, made earlier and
+/// for the same reason. The memo's contents and the answers are unchanged - a key
+/// that is there returns the value it holds, and one that is not is inserted once.
 struct Memo {
-    heads: Vec<(Term, Term)>,
+    heads: std::collections::HashMap<Term, Term>,
     normals: std::collections::HashMap<Term, Term>,
     /// How deep the normaliser is inside the term it is reducing right now.
     ///
@@ -1181,7 +1185,7 @@ const DEPTH_FUEL: usize = 512;
 impl Memo {
     fn new() -> Memo {
         Memo {
-            heads: Vec::new(),
+            heads: std::collections::HashMap::new(),
             normals: std::collections::HashMap::new(),
             depth: 0,
             head_depth: 0,
@@ -1189,13 +1193,11 @@ impl Memo {
     }
 
     fn get(&self, t: &Term) -> Option<Term> {
-        self.heads.iter().find(|(k, _)| k == t).map(|(_, v)| v.clone())
+        self.heads.get(t).cloned()
     }
 
     fn put(&mut self, t: Term, v: Term) {
-        if !self.heads.iter().any(|(k, _)| k == &t) {
-            self.heads.push((t, v));
-        }
+        self.heads.entry(t).or_insert(v);
     }
 
     fn normal_get(&self, t: &Term) -> Option<Term> {
