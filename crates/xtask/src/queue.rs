@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use std::collections::VecDeque;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -6,16 +7,17 @@ use std::time::Instant;
 
 const USAGE: &str = "usage: cargo xtask queue --order FILE [--batch N] [--dry-run] [--remote NAME] [--base SHA] [--run DIR]";
 
-struct Options {
-    order: PathBuf,
+struct Options<'a> {
+    /// Every one of these but `run` is a slice of the arguments, which outlive
+    /// the parse; nothing here needs to own its own copy of a name.
+    order: &'a str,
     batch: usize,
     dry_run: bool,
-    remote: String,
-    base: Option<String>,
+    remote: &'a str,
+    base: Option<&'a str>,
     run: Option<PathBuf>,
 }
 
-#[derive(Clone)]
 struct Outcome {
     name: String,
     ok: bool,
@@ -33,16 +35,17 @@ impl Outcome {
     }
 }
 
-struct BatchReport {
+struct BatchReport<'a> {
     index: usize,
     tested_against: String,
     head: String,
-    branches: Vec<String>,
-    applied: Vec<String>,
-    held: Vec<(String, String)>,
+    /// The batch as it was handed in: names borrowed from the order file.
+    branches: Vec<&'a str>,
+    applied: Vec<&'a str>,
+    held: Vec<(&'a str, String)>,
     outcomes: Vec<Outcome>,
     landed: bool,
-    bisected: Option<String>,
+    bisected: Option<&'a str>,
     
     reused_worktree: bool,
 }
@@ -54,18 +57,21 @@ fn cmd(dir: &Path, program: &str, args: &[&str]) -> Result<String, String> {
         .output()
         .map_err(|e| format!("could not run {program}: {e}"))?;
     if !out.status.success() {
-        let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
-        let what = String::from_utf8_lossy(&out.stdout).trim().to_string();
+        let err = String::from_utf8_lossy(&out.stderr);
+        let what = String::from_utf8_lossy(&out.stdout);
+        let code: Cow<str> = match out.status.code() {
+            Some(c) => Cow::Owned(format!("{c}")),
+            None => Cow::Borrowed("signal"),
+        };
         return Err(format!(
-            "{program} {} failed ({}): {}{}{}",
+            "{program} {} failed ({code}): {}{}{}",
             args.join(" "),
-            out.status.code().map(|c| c.to_string()).unwrap_or_else(|| "signal".into()),
-            what,
-            if what.is_empty() || err.is_empty() { "" } else { " / " },
-            err
+            what.trim(),
+            if what.trim().is_empty() || err.trim().is_empty() { "" } else { " / " },
+            err.trim()
         ));
     }
-    Ok(String::from_utf8_lossy(&out.stdout).trim().to_string())
+    Ok(crate::map::trimmed(String::from_utf8_lossy(&out.stdout).into_owned()))
 }
 
 fn git(dir: &Path, args: &[&str]) -> Result<String, String> { cmd(dir, "git", args) }
@@ -80,18 +86,17 @@ fn is_ancestor(dir: &Path, ancestor: &str, descendant: &str) -> bool {
 }
 
 fn rev(dir: &Path, spec: &str) -> Result<String, String> {
-    git(dir, &["rev-parse", spec]).map(|s| s.trim().to_string())
+    git(dir, &["rev-parse", spec]).map(crate::map::trimmed)
 }
 
-fn parse_order(text: &str) -> Vec<String> {
+fn parse_order(text: &str) -> Vec<&str> {
     text.lines()
         .map(|l| l.trim())
         .filter(|l| !l.is_empty() && !l.starts_with('#'))
-        .map(|l| l.to_string())
         .collect()
 }
 
-fn chunk(order: Vec<String>, size: usize) -> VecDeque<Vec<String>> {
+fn chunk(order: Vec<&str>, size: usize) -> VecDeque<Vec<&str>> {
     let size = size.max(1);
     let mut out = VecDeque::new();
     let mut rest = order;
@@ -104,21 +109,21 @@ fn chunk(order: Vec<String>, size: usize) -> VecDeque<Vec<String>> {
     out
 }
 
-fn run_check(dir: &Path, run_dir: &Path, label: &str, program: &str, args: &[&str], resume: bool) -> Outcome {
+fn run_check(dir: &Path, run_dir: &Path, label: String, program: &str, args: &[&str], resume: bool) -> Outcome {
     let log = run_dir.join(format!("{label}.log"));
     let head_file = run_dir.join(format!("{label}.head"));
     let head = rev(dir, "HEAD").unwrap_or_default();
     let done_file = run_dir.join(format!("{label}.done"));
     
-    let done = fs::read_to_string(&done_file).map(|d| d.trim().to_string()).ok();
+    let done = fs::read_to_string(&done_file).map(crate::map::trimmed).ok();
     let reuse = resume
         && done.is_some()
         && log.exists()
         && fs::read_to_string(&head_file).map(|h| h.trim() == head).unwrap_or(false);
-    if let (true, Some(verdict)) = (reuse, done.clone()) {
+    if let (true, Some(verdict)) = (reuse, done) {
         let ok = verdict == "ok";
         println!("queue: {label}: reused the log from head {head} ({verdict})");
-        return Outcome { name: label.to_string(), ok, log };
+        return Outcome { name: label, ok, log };
     }
     let _ = fs::remove_file(&done_file);
     let _ = fs::write(&head_file, format!("{head}\n"));
@@ -140,9 +145,10 @@ fn run_check(dir: &Path, run_dir: &Path, label: &str, program: &str, args: &[&st
         None => false,
     };
     let _ = fs::write(&done_file, if ok { "ok\n" } else { "failed\n" });
-    let out = Outcome { name: label.to_string(), ok, log };
+    let out = Outcome { name: label, ok, log };
     println!(
-        "queue: {label}: {} in {:.1}s",
+        "queue: {}: {} in {:.1}s",
+        out.name,
         if ok { "ok" } else { "FAILED" },
         started.elapsed().as_secs_f64()
     );
@@ -151,15 +157,15 @@ fn run_check(dir: &Path, run_dir: &Path, label: &str, program: &str, args: &[&st
 
 fn two_checks(dir: &Path, run_dir: &Path, label: &str, resume: bool) -> Vec<Outcome> {
     vec![
-        run_check(dir, run_dir, &format!("{label}-build"), "cargo", &["check", "--offline", "--workspace", "--all-targets", "--features", "harness/checks"], resume),
-        run_check(dir, run_dir, &format!("{label}-ra-real"), "cargo", &["xtask", "ra-real", "--fail-on-errors"], resume),
+        run_check(dir, run_dir, format!("{label}-build"), "cargo", &["check", "--offline", "--workspace", "--all-targets", "--features", "harness/checks"], resume),
+        run_check(dir, run_dir, format!("{label}-ra-real"), "cargo", &["xtask", "ra-real", "--fail-on-errors"], resume),
     ]
 }
 
 fn all_green(outcomes: &[Outcome]) -> bool { outcomes.iter().all(|o| o.ok) }
 
 fn worktree_add(repo: &Path, at: &Path, sha: &str) -> Result<bool, String> {
-    let at_s = at.display().to_string();
+    let at_s = format!("{}", at.display());
     let marker = at.with_extension("head");
     let registered = git(repo, &["worktree", "list", "--porcelain"])
         .map(|l| l.lines().any(|line| line.trim() == format!("worktree {at_s}")))
@@ -217,7 +223,8 @@ fn apply_branch(dir: &Path, base: &str, branch: &str) -> Result<(), String> {
         let mut picks: Vec<String> = Vec::new();
         for line in listed.lines() {
             if let Some(sha) = line.strip_prefix("+ ") {
-                picks.push(sha.split_whitespace().next().unwrap_or("").to_string());
+                // copy at the boundary: the picks outlive the listing they came from
+                picks.push(String::from(sha.split_whitespace().next().unwrap_or("")));
             }
         }
         if picks.is_empty() {
@@ -260,7 +267,7 @@ fn json_escape(s: &str) -> String {
     out
 }
 
-fn write_summary(run_dir: &Path, base: &str, base_outcomes: &[Outcome], batches: &[BatchReport], dry_run: bool) -> PathBuf {
+fn write_summary(run_dir: &Path, base: &str, base_outcomes: &[Outcome], batches: &[BatchReport<'_>], dry_run: bool) -> PathBuf {
     let path = run_dir.join("summary.json");
     let mut s = String::new();
     s.push_str("{\n");
@@ -272,7 +279,7 @@ fn write_summary(run_dir: &Path, base: &str, base_outcomes: &[Outcome], batches:
             "    {{\"name\": \"{}\", \"ok\": {}, \"log\": \"{}\"}}{}\n",
             json_escape(&o.name),
             o.ok,
-            json_escape(&o.log.display().to_string()),
+            json_escape(&format!("{}", o.log.display())),
             if i + 1 == base_outcomes.len() { "" } else { "," }
         ));
     }
@@ -287,7 +294,7 @@ fn write_summary(run_dir: &Path, base: &str, base_outcomes: &[Outcome], batches:
             b.branches.iter().map(|x| format!("\"{}\"", json_escape(x))).collect::<Vec<_>>().join(", "),
             b.applied.iter().map(|x| format!("\"{}\"", json_escape(x))).collect::<Vec<_>>().join(", "),
             b.landed,
-            b.bisected.as_deref().map(|x| format!("\"{}\"", json_escape(x))).unwrap_or_else(|| "null".into()),
+            b.bisected.map(|x| format!("\"{}\"", json_escape(x))).unwrap_or_else(|| "null".into()),
             b.held
                 .iter()
                 .map(|(n, why)| format!("{{\"branch\": \"{}\", \"why\": \"{}\"}}", json_escape(n), json_escape(why)))
@@ -299,7 +306,7 @@ fn write_summary(run_dir: &Path, base: &str, base_outcomes: &[Outcome], batches:
                 "      {{\"name\": \"{}\", \"ok\": {}, \"log\": \"{}\"}}{}\n",
                 json_escape(&o.name),
                 o.ok,
-                json_escape(&o.log.display().to_string()),
+                json_escape(&format!("{}", o.log.display())),
                 if j + 1 == b.outcomes.len() { "" } else { "," }
             ));
         }
@@ -310,7 +317,7 @@ fn write_summary(run_dir: &Path, base: &str, base_outcomes: &[Outcome], batches:
     path
 }
 
-fn print_batch(b: &BatchReport) {
+fn print_batch(b: &BatchReport<'_>) {
     println!(
         "queue: batch {} tested against {}: head {}",
         b.index, b.tested_against, b.head
@@ -343,10 +350,10 @@ fn print_batch(b: &BatchReport) {
 
 pub fn run(args: &[String]) -> i32 {
     let mut opts = Options {
-        order: PathBuf::new(),
+        order: "",
         batch: 5,
         dry_run: false,
-        remote: "origin".to_string(),
+        remote: "origin",
         base: None,
         run: None,
     };
@@ -356,7 +363,7 @@ pub fn run(args: &[String]) -> i32 {
             "--order" => {
                 i += 1;
                 match args.get(i) {
-                    Some(p) => opts.order = PathBuf::from(p),
+                    Some(p) => opts.order = p.as_str(),
                     None => {
                         eprintln!("{USAGE}");
                         return 2;
@@ -371,12 +378,12 @@ pub fn run(args: &[String]) -> i32 {
             "--remote" => {
                 i += 1;
                 if let Some(r) = args.get(i) {
-                    opts.remote = r.clone();
+                    opts.remote = r.as_str();
                 }
             }
             "--base" => {
                 i += 1;
-                opts.base = args.get(i).cloned();
+                opts.base = args.get(i).map(|s| s.as_str());
             }
             "--run" => {
                 i += 1;
@@ -390,7 +397,7 @@ pub fn run(args: &[String]) -> i32 {
         }
         i += 1;
     }
-    if opts.order.as_os_str().is_empty() {
+    if opts.order.is_empty() {
         eprintln!(
             "cargo xtask queue: --order FILE is required. This tool reads no default list;"
         );
@@ -398,16 +405,16 @@ pub fn run(args: &[String]) -> i32 {
         eprintln!("{USAGE}");
         return 2;
     }
-    let text = match fs::read_to_string(&opts.order) {
+    let text = match fs::read_to_string(opts.order) {
         Ok(t) => t,
         Err(e) => {
-            eprintln!("cargo xtask queue: cannot read {}: {e}", opts.order.display());
+            eprintln!("cargo xtask queue: cannot read {}: {e}", opts.order);
             return 2;
         }
     };
     let order = parse_order(&text);
     if order.is_empty() {
-        eprintln!("cargo xtask queue: {} names no branch", opts.order.display());
+        eprintln!("cargo xtask queue: {} names no branch", opts.order);
         return 2;
     }
 
@@ -423,26 +430,26 @@ pub fn run(args: &[String]) -> i32 {
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_secs())
         .unwrap_or(0);
-    let run_dir = match &opts.run {
-        Some(d) => d.clone(),
-        None => repo.join("target").join("queue").join(started.to_string()),
-    };
     let resume = opts.run.is_some();
+    let run_dir = match opts.run.take() {
+        Some(d) => d,
+        None => repo.join("target").join("queue").join(format!("{started}")),
+    };
     if let Err(e) = fs::create_dir_all(&run_dir) {
         eprintln!("cargo xtask queue: cannot make {}: {e}", run_dir.display());
         return 2;
     }
     println!("queue: {} branches, {} per batch, run directory {}", order.len(), opts.batch, run_dir.display());
 
-    let base = match &opts.base {
-        Some(b) => b.clone(),
+    let base: Cow<str> = match opts.base {
+        Some(b) => Cow::Borrowed(b),
         None => {
-            if let Err(e) = git(&repo, &["fetch", &opts.remote, "main"]) {
+            if let Err(e) = git(&repo, &["fetch", opts.remote, "main"]) {
                 eprintln!("cargo xtask queue: fetch failed: {e}");
                 return 1;
             }
             match rev(&repo, "FETCH_HEAD") {
-                Ok(s) => s,
+                Ok(s) => Cow::Owned(s),
                 Err(e) => {
                     eprintln!("cargo xtask queue: cannot resolve FETCH_HEAD: {e}");
                     return 1;
@@ -452,11 +459,11 @@ pub fn run(args: &[String]) -> i32 {
     };
     println!("queue: base main {base}");
 
-    let mut missing: Vec<(String, String)> = Vec::new();
+    let mut missing: Vec<(&str, String)> = Vec::new();
     for branch in &order {
-        if let Err(e) = fetch_branch(&repo, &opts.remote, branch) {
+        if let Err(e) = fetch_branch(&repo, opts.remote, branch) {
             println!("queue: {branch} is not on {remote_label}: {e}", remote_label = opts.remote);
-            missing.push((branch.clone(), e));
+            missing.push((branch, e));
         }
     }
 
@@ -478,7 +485,7 @@ pub fn run(args: &[String]) -> i32 {
         return 1;
     }
 
-    let order: Vec<String> = order
+    let order: Vec<&str> = order
         .into_iter()
         .filter(|b| !missing.iter().any(|(m, _)| m == b))
         .collect();
@@ -488,36 +495,41 @@ pub fn run(args: &[String]) -> i32 {
         return 1;
     }
     let mut batches = chunk(order, opts.batch);
-    let mut cursor = base.clone();
-    let mut reports: Vec<BatchReport> = Vec::new();
+    let mut reports: Vec<BatchReport<'_>> = Vec::new();
     let mut index = 0usize;
 
     while let Some(batch) = batches.pop_front() {
         index += 1;
-        let tested_against = cursor.clone();
-        let reused_worktree = match worktree_add(&repo, &scratch, &tested_against) {
+        // The head to test against is the one the last batch left behind: its
+        // head when it landed, the head it was tested against when it did not.
+        let tested_against: &str = match reports.last() {
+            Some(r) if r.landed => &r.head,
+            Some(r) => &r.tested_against,
+            None => base.as_ref(),
+        };
+        let reused_worktree = match worktree_add(&repo, &scratch, tested_against) {
             Ok(reused) => reused,
             Err(e) => {
                 eprintln!("queue: cannot make a worktree at {tested_against}: {e}");
                 return 1;
             }
         };
-        let mut applied: Vec<String> = Vec::new();
-        let mut held: Vec<(String, String)> = Vec::new();
-        let mut remaining: Vec<String> = Vec::new();
+        let mut applied: Vec<&str> = Vec::new();
+        let mut held: Vec<(&str, String)> = Vec::new();
+        let mut remaining: Vec<&str> = Vec::new();
         let mut conflicted = false;
         for (n, branch) in batch.iter().enumerate() {
             if conflicted {
-                remaining.push(branch.clone());
+                remaining.push(*branch);
                 continue;
             }
-            match apply_branch(&scratch, &tested_against, branch) {
-                Ok(()) => applied.push(branch.clone()),
+            match apply_branch(&scratch, tested_against, branch) {
+                Ok(()) => applied.push(*branch),
                 Err(why) => {
                     println!("queue: {branch} does not apply at {tested_against}: {why}");
                     let log = run_dir.join(format!("batch{index}-{n}-apply.log"));
                     let _ = fs::write(&log, format!("{branch} at {tested_against}\n{why}\n"));
-                    held.push((branch.clone(), format!("{why} (log {})", log.display())));
+                    held.push((branch, format!("{why} (log {})", log.display())));
                     conflicted = true;
                 }
             }
@@ -531,18 +543,19 @@ pub fn run(args: &[String]) -> i32 {
         };
         let mut report = BatchReport {
             index,
-            tested_against: tested_against.clone(),
-            head: head.clone(),
-            branches: batch.clone(),
-            applied: applied.clone(),
-            held: held.clone(),
-            outcomes: outcomes.clone(),
+            // copy at the boundary: the report outlives the batch that made it
+            tested_against: String::from(tested_against),
+            head,
+            branches: batch,
+            applied,
+            held,
+            outcomes,
             landed: false,
             bisected: None,
             reused_worktree,
         };
 
-        if applied.is_empty() {
+        if report.applied.is_empty() {
             print_batch(&report);
             reports.push(report);
             if !remaining.is_empty() {
@@ -551,16 +564,15 @@ pub fn run(args: &[String]) -> i32 {
             continue;
         }
 
-        if all_green(&outcomes) {
-            match land(&repo, &opts.remote, &head, opts.dry_run) {
+        if all_green(&report.outcomes) {
+            match land(&repo, opts.remote, &report.head, opts.dry_run) {
                 Ok(()) => {
                     report.landed = true;
-                    cursor = head.clone();
-                    let _ = git(&repo, &["fetch", &opts.remote, "main"]);
+                    let _ = git(&repo, &["fetch", opts.remote, "main"]);
                 }
                 Err(e) => {
                     println!("queue: batch {index} was green but did not land: {e}");
-                    report.held.push(("(push)".into(), e));
+                    report.held.push(("(push)", e));
                 }
             }
             print_batch(&report);
@@ -571,23 +583,23 @@ pub fn run(args: &[String]) -> i32 {
             continue;
         }
 
-        println!("queue: batch {index} is red; bisecting {} branch(es)", applied.len());
+        println!("queue: batch {index} is red; bisecting {} branch(es)", report.applied.len());
         let mut prefix_green: Option<String> = None;
         let mut culprit: Option<(usize, Vec<Outcome>)> = None;
-        for (n, branch) in applied.iter().enumerate() {
-            if let Err(e) = worktree_add(&repo, &scratch, &tested_against).map(|_| ()) {
-                eprintln!("queue: cannot make a worktree at {tested_against}: {e}");
+        for (n, branch) in report.applied.iter().enumerate() {
+            if let Err(e) = worktree_add(&repo, &scratch, &report.tested_against).map(|_| ()) {
+                eprintln!("queue: cannot make a worktree at {}: {e}", report.tested_against);
                 return 1;
             }
             let mut step_failed = None;
-            for prev in &applied[..=n] {
-                if let Err(why) = apply_branch(&scratch, &tested_against, prev) {
+            for prev in &report.applied[..=n] {
+                if let Err(why) = apply_branch(&scratch, &report.tested_against, prev) {
                     step_failed = Some(why);
                     break;
                 }
             }
             if let Some(why) = step_failed {
-                held.push((branch.clone(), format!("{why} while bisecting")));
+                report.held.push((branch, format!("{why} while bisecting")));
                 break;
             }
             let step_head = rev(&scratch, "HEAD").unwrap_or_default();
@@ -609,32 +621,33 @@ pub fn run(args: &[String]) -> i32 {
         }
 
         if let Some((n, step)) = culprit {
-            let branch = applied[n].clone();
-            let failing: Vec<String> = step.iter().filter(|o| !o.ok).map(|o| o.name.clone()).collect();
-            report.bisected = Some(branch.clone());
+            let branch = report.applied[n];
+            let failing: Vec<&str> = step.iter().filter(|o| !o.ok).map(|o| o.name.as_str()).collect();
+            report.bisected = Some(branch);
+            let named: Cow<str> = if failing.is_empty() {
+                Cow::Borrowed("none named")
+            } else {
+                Cow::Owned(failing.join(", "))
+            };
             report.held.push((
-                branch.clone(),
+                branch,
                 format!(
-                    "first red at this batch's step {}; failing: {}; logs under {}",
+                    "first red at this batch's step {}; failing: {named}; logs under {}",
                     n + 1,
-                    if failing.is_empty() { "none named".to_string() } else { failing.join(", ") },
                     run_dir.display()
                 ),
             ));
-            for o in &step {
-                report.outcomes.push(o.clone());
-            }
+            report.outcomes.extend(step);
             
             if let Some(prefix) = prefix_green {
-                match land(&repo, &opts.remote, &prefix, opts.dry_run) {
+                match land(&repo, opts.remote, &prefix, opts.dry_run) {
                     Ok(()) => {
                         report.landed = true;
-                        cursor = prefix;
                     }
-                    Err(e) => report.held.push(("(push)".into(), e)),
+                    Err(e) => report.held.push(("(push)", e)),
                 }
             }
-            let rest: Vec<String> = applied[n + 1..].to_vec();
+            let rest: Vec<&str> = report.applied.iter().copied().skip(n + 1).collect();
             if !rest.is_empty() {
                 let mut next = rest;
                 next.extend(remaining);
@@ -643,9 +656,6 @@ pub fn run(args: &[String]) -> i32 {
                 batches.push_front(remaining);
             }
         } else {
-            for o in &outcomes {
-                report.outcomes.push(o.clone());
-            }
             if !remaining.is_empty() {
                 batches.push_front(remaining);
             }
@@ -664,7 +674,7 @@ pub fn run(args: &[String]) -> i32 {
         reports.len(),
         landed,
         held,
-        reports.last().map(|r| r.head.clone()).unwrap_or(cursor),
+        reports.last().map(|r| r.head.as_str()).unwrap_or(base.as_ref()),
         summary.display()
     );
     if opts.dry_run || (held == 0 && reports.iter().all(|r| r.landed)) {

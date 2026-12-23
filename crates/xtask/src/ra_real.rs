@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -21,8 +22,10 @@ pub fn run(args: &[String]) -> i32 {
         eprintln!("ra-real: not inside the repository");
         return 2;
     };
-    let version = match Command::new("rust-analyzer").arg("--version").output() {
-        Ok(out) if out.status.success() => String::from_utf8_lossy(&out.stdout).trim().to_string(),
+    let version: Cow<str> = match Command::new("rust-analyzer").arg("--version").output() {
+        Ok(out) if out.status.success() => {
+            Cow::Owned(crate::map::trimmed(String::from_utf8_lossy(&out.stdout).into_owned()))
+        }
         _ => {
             eprintln!("ra-real: rust-analyzer is not installed (rustup component add rust-analyzer)");
             return 2;
@@ -36,7 +39,7 @@ pub fn run(args: &[String]) -> i32 {
         .output()
     {
         Ok(out) => {
-            let mut text = String::from_utf8_lossy(&out.stdout).to_string();
+            let mut text = String::from_utf8_lossy(&out.stdout).into_owned();
             text.push_str(&String::from_utf8_lossy(&out.stderr));
             text
         }
@@ -89,13 +92,14 @@ pub fn run(args: &[String]) -> i32 {
     let mut areas: BTreeMap<String, usize> = BTreeMap::new();
     for row in &real_rows {
         if let Some(at) = row.split('\t').nth(2) {
-            let top = at.split('/').next().unwrap_or(at).to_string();
+            // copy at the boundary: an area outlives the row it was read from
+            let top = String::from(at.split('/').next().unwrap_or(at));
             *areas.entry(top).or_insert(0) += 1;
         }
     }
     for e in &real_errors {
         let rel = e.path.strip_prefix(&format!("{}/", root.display())).unwrap_or(&e.path);
-        let top = rel.split('/').next().unwrap_or(rel).to_string();
+        let top = String::from(rel.split('/').next().unwrap_or(rel));
         *areas.entry(top).or_insert(0) += 1;
     }
     if !areas.is_empty() {
@@ -134,11 +138,11 @@ pub fn run(args: &[String]) -> i32 {
     0
 }
 
-fn split_path_module_errors(
+fn split_path_module_errors<'a>(
     root: &Path,
-    errors: &BTreeSet<ErrorRow>,
-) -> (BTreeSet<ErrorRow>, BTreeSet<ErrorRow>, usize) {
-    let mut path_module_errors: BTreeSet<ErrorRow> = BTreeSet::new();
+    errors: &'a BTreeSet<ErrorRow>,
+) -> (BTreeSet<&'a ErrorRow>, BTreeSet<&'a ErrorRow>, usize) {
+    let mut path_module_errors: BTreeSet<&ErrorRow> = BTreeSet::new();
     let mut affected: BTreeSet<PathBuf> = BTreeSet::new();
     for e in errors {
         if e.code != "E0583" {
@@ -148,32 +152,38 @@ fn split_path_module_errors(
         let Some(dir) = Path::new(&e.path).parent() else { continue };
         if dir.join(named.trim()).is_file() {
             affected.insert(normalize(Path::new(&e.path)));
-            path_module_errors.insert(e.clone());
+            path_module_errors.insert(e);
         }
     }
     if affected.is_empty() {
         return (path_module_errors, BTreeSet::new(), 0);
     }
-    let sources = rust_sources(root);
+    // A file that joins the closure is moved out of the candidate list rather
+    // than copied into it: the list only ever holds files not yet affected.
+    let mut sources = rust_sources(root);
     loop {
         let mut grew = false;
-        for file in &sources {
-            if affected.contains(file) {
+        let mut i = 0;
+        while i < sources.len() {
+            if affected.contains(&sources[i]) {
+                i += 1;
                 continue;
             }
-            if declares_affected_module(file, &affected) {
-                affected.insert(file.clone());
+            if declares_affected_module(&sources[i], &affected) {
+                let file = sources.swap_remove(i);
+                affected.insert(file);
                 grew = true;
+                continue;
             }
+            i += 1;
         }
         if !grew {
             break;
         }
     }
-    let cascade: BTreeSet<ErrorRow> = errors
+    let cascade: BTreeSet<&ErrorRow> = errors
         .iter()
         .filter(|e| !path_module_errors.contains(*e) && affected.contains(&normalize(Path::new(&e.path))))
-        .cloned()
         .collect();
     let mut files: BTreeSet<&str> = BTreeSet::new();
     for e in &cascade {
@@ -190,9 +200,10 @@ fn rust_sources(root: &Path) -> Vec<PathBuf> {
         let Ok(entries) = std::fs::read_dir(&dir) else { continue };
         for entry in entries.flatten() {
             let path = entry.path();
-            let name = entry.file_name().to_string_lossy().to_string();
+            let file_name = entry.file_name();
+            let name = file_name.to_string_lossy();
             if path.is_dir() {
-                if matches!(name.as_str(), "target" | ".git" | "node_modules") {
+                if matches!(name.as_ref(), "target" | ".git" | "node_modules") {
                     continue;
                 }
                 stack.push(path);
@@ -207,13 +218,13 @@ fn rust_sources(root: &Path) -> Vec<PathBuf> {
 fn declares_affected_module(file: &Path, affected: &BTreeSet<PathBuf>) -> bool {
     let Ok(text) = std::fs::read_to_string(file) else { return false };
     let Some(dir) = file.parent() else { return false };
-    let mut attribute: Option<String> = None;
+    let mut attribute: Option<&str> = None;
     for line in text.lines() {
         let line = line.trim();
         if let Some(rest) = line.strip_prefix("#[path") {
             attribute = rest
                 .find('"')
-                .and_then(|a| rest[a + 1..].find('"').map(|b| rest[a + 1..a + 1 + b].to_string()));
+                .and_then(|a| rest[a + 1..].find('"').map(|b| &rest[a + 1..a + 1 + b]));
             continue;
         }
         if let Some(rest) = line.strip_prefix("mod ") {
