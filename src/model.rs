@@ -267,6 +267,13 @@ pub struct Trace {
     pub widest_activation: i64,
     /// How many rotations were applied.
     pub rotations: usize,
+    /// The state's own size, `sum_j N(x_j)` over the last position's points.
+    ///
+    /// The readout is `logit_r = own - D_r`, so the distance to a token - which is the loss
+    /// a trainer measures - is `own - logit[r]`, and the pass says what `own` is instead of
+    /// leaving a caller to subtract two logits and hope. It is also why `logit[0]` is zero:
+    /// token zero's address is the origin, so `D_0` is `own` itself.
+    pub own: i64,
 }
 
 /// The model: a vocabulary size, the input embedding, and the blocks.
@@ -483,6 +490,7 @@ impl Model {
         for j in 0..SLOTS {
             own = own.checked_add(Eis::new(last[2 * j], last[2 * j + 1]).norm()?)?;
         }
+        trace.own = own;
         let mut logits = Vec::with_capacity(self.vocab);
         for r in 0..self.vocab {
             let address = token_address(r)?;
@@ -588,6 +596,30 @@ mod tests {
             total += best;
         }
         assert_eq!(total, 368_640, "eight slots of forty-six thousand and eighty");
+    }
+
+    /// The distance to a token is `own - logit[token]`, it is never negative, and the
+    /// corpus's windows are what a trainer will measure. This is the loss the pass states,
+    /// and it is the number `the_floor_of_a_model_that_learned_nothing` is compared with.
+    #[test]
+    fn the_loss_is_the_distance_to_the_token() {
+        let m = Model::seeded(7, 256, 1);
+        let corpus = b"abcabcabcabcabcabcabcabcabcabc";
+        let mut total = 0i64;
+        let mut windows = 0usize;
+        for start in 0..(corpus.len() - 4) {
+            let tokens: Vec<u32> = corpus[start..start + 4].iter().map(|b| u32::from(*b)).collect();
+            let target = usize::from(corpus[start + 4]);
+            let mut trace = Trace::default();
+            let logits = m.forward(&tokens, &mut trace).expect("the window runs");
+            let distance = trace.own.checked_sub(logits[target]).expect("own is the larger");
+            assert!(distance >= 0, "a distance is not negative at window {start}");
+            total += distance;
+            windows += 1;
+        }
+        assert_eq!(windows, 26, "thirty bytes and a window of four");
+        assert_eq!(total, 317_013_200_394, "the corpus's loss at the seeded model");
+        assert_eq!(total / 26, 12_192_815_399, "the mean window is this far from its token");
     }
 
     /// The run the crate prints, pinned: `logit[0]` and the argmax of the pass.
