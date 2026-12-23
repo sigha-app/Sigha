@@ -1,16 +1,27 @@
-[workspace]
-resolver = "2"
-members = [
-    "crates/rutrix-base",
-    "crates/burhan-parse",
-    "crates/burhan",
-    "crates/rutrix-hash",
-    "crates/rutrix-base64",
-    "crates/rutrix-json",
-    "crates/rutrix-guardmax",
-    "crates/rutrix-model",
-    "crates/rutrix-axml",
-    "crates/rutrix-int",
-    "crates/model",
-    "crates/xtask",
-]
+[package]
+name = "rutrix"
+version = "0.1.0"
+edition = "2024"
+# The compiler this tree is built and tested with. Nothing older has been run,
+# so nothing older is promised: cargo refuses an older one by name instead of
+# failing somewhere inside the build.
+rust-version = "1.100"
+description = "The model, in the integers: the Eisenstein ring, the rotation, the product, one forward pass, and the document types it reads"
+license = "MIT"
+publish = false
+
+[lib]
+name = "rutrix"
+path = "src/lib.rs"
+
+[[bin]]
+name = "logits"
+path = "src/bin/logits.rs"
+
+[[bin]]
+name = "readouts"
+path = "src/bin/readouts.rs"
+
+[[bin]]
+name = "matmul-bench"
+path = "src/bin/matmul-bench.rs"
