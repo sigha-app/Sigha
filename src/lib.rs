@@ -1,6 +1,7 @@
 
 use std::borrow::Cow;
 
+pub mod activation;
 pub mod attention;
 pub mod block;
 pub mod eis;
@@ -8,6 +9,7 @@ pub mod embed;
 pub mod forward;
 pub mod matmul;
 pub mod model;
+pub mod norm;
 /// The three operations that are arithmetic on a whole number.
 pub mod ops;
 pub mod rope;
