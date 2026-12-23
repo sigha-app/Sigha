@@ -400,22 +400,23 @@ pub enum Act {
 /// for the same steps, and the two numbers are the comparison.
 pub const ACT_MODE: Act = Act::Polynomial;
 
-/// The activation stage: the feed-forward's numbers in, the same count out, either way.
+/// The activation stage: the feed-forward's numbers, changed where they lie.
 ///
-/// `None` when the activation refuses a value, which is the polynomial's overflow and the
-/// direction's magnitude leaving `i64`. The direction reads pairs, so an odd count is `None`
-/// as well: a number with no partner is not a point.
-fn activate(hvec: &[i64], trace: &mut Trace) -> Option<Vec<i64>> {
-    let mut act = Vec::with_capacity(hvec.len());
+/// In place, because the stage is element-local in both modes - the polynomial maps each
+/// number to itself and the direction maps each pair to itself - so the buffer is the
+/// destination and not a result to be built. `None` when the activation refuses a value: the
+/// polynomial's overflow, the direction's magnitude leaving `i64`, and an odd count, which
+/// is a number with no partner and not a point.
+fn activate(hvec: &mut [i64], trace: &mut Trace) -> Option<()> {
     match ACT_MODE {
         Act::Polynomial => {
-            for &t in hvec {
+            for t in hvec.iter_mut() {
                 trace.widest_activation = trace.widest_activation.max(t.checked_abs()?);
-                act.push(activation(t)?);
+                *t = activation(*t)?;
             }
         }
         Act::Direction => {
-            let (pairs, rest) = hvec.as_chunks::<2>();
+            let (pairs, rest) = hvec.as_chunks_mut::<2>();
             if !rest.is_empty() {
                 return None;
             }
@@ -424,12 +425,12 @@ fn activate(hvec: &[i64], trace: &mut Trace) -> Option<Vec<i64>> {
                 trace.widest_activation =
                     trace.widest_activation.max(z.a.checked_abs()?).max(z.b.checked_abs()?);
                 let fired = crate::ops::direction_activation(z)?;
-                act.push(fired.a);
-                act.push(fired.b);
+                pair[0] = fired.a;
+                pair[1] = fired.b;
             }
         }
     }
-    Some(act)
+    Some(())
 }
 
 impl Model {
@@ -578,10 +579,10 @@ impl Model {
                     }
                 }
 
-                let hvec = blk.wu.matmul(&xs_p[..])?;
-                // 5. the polynomial activation.
-                let act = activate(&hvec, trace)?;
-                let down = blk.wd.matmul(&act)?;
+                let mut hvec = blk.wu.matmul(&xs_p[..])?;
+                // 5. the activation, in the buffer it is read from.
+                activate(&mut hvec, trace)?;
+                let down = blk.wd.matmul(&hvec)?;
                 for (c, dc) in down.iter().enumerate().take(D) {
                     xs_p[c] = xs_p[c].checked_add(*dc)?;
                 }
