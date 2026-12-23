@@ -22,6 +22,3 @@ path = "src/bin/logits.rs"
 name = "predict"
 path = "src/bin/predict.rs"
 
-[[bin]]
-name = "readouts"
-path = "src/bin/readouts.rs"
