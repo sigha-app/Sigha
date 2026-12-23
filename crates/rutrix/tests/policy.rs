@@ -54,8 +54,8 @@ fn growth_is_refused_past_two_blocks() {
 /// End to end on a seeded model: the same state picks the same action, byte for byte.
 #[test]
 fn the_same_state_picks_the_same_action() {
-    let mut a = seeded();
-    let mut b = seeded();
+    let a = seeded();
+    let b = seeded();
     let state = state_tokens(2.0, -0.01, 4, 0.5, 3e-4);
     let first = choose(&a.logits_at(&state, state.len() - 1));
     let second = choose(&b.logits_at(&state, state.len() - 1));
