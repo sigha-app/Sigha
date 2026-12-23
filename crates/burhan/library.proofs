@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 678 entries.
+# 680 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -17145,6 +17145,29 @@ cost_at_birth: steps=5 aux=4 witness=0
 lib: entries=675 hash=401373a2d4b2
 script 1
 goal: forall a. forall b. forall c. forall d. (a*a + b*b)*(c*c + d*d) = (a*c + b*d)*(a*c + b*d) + (a*d - b*c)*(a*d - b*c)
+steps:
+  intros
+  identity
+
+=== lm_binary_xnor_is_one_where_the_bits_agree
+source: THE FOUR CASES OF XNOR, AS ARITHMETIC. `xnor(b, c) = 1 - b - c + 2*b*c` reads 1 at (0,0) and (1,1) and 0 at (0,1) and (1,0), which is what the four equations below say at the four numerals. There is no bit in this language, so the operation is defined as the polynomial that agrees with it on the only two values a bit has, and this entry is the definition written out instead of assumed. WHAT THIS DOES NOT SAY: nothing about values that are not 0 or 1 - the polynomial is defined on every integer and agrees with the bit operation only on bits, which is exactly why a binary model's quantizer has to produce bits and not small integers.
+state: closed steps=7 aux_vars=0 witness_vars=0
+script 1
+goal: (1 - 0 - 0 + 2*0*0 = 1) /\ (1 - 0 - 1 + 2*0*1 = 0) /\ (1 - 1 - 0 + 2*1*0 = 0) /\ (1 - 1 - 1 + 2*1*1 = 1)
+steps:
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  identity
+
+=== lm_binary_dot_is_twice_the_popcount_minus_n
+source: THE BINARY DOT IS TWICE THE XNOR'S POPCOUNT MINUS THE WIDTH. A weight and an activation are each a sign, `x = 2b - 1` and `y = 2c - 1` with `b` and `c` in {0,1}; the product is `(2b-1)*(2c-1)`; the bit the hardware counts is `xnor(b,c) = 1 - b - c + 2*b*c`; and `(2b-1)*(2c-1) = 2*xnor(b,c) - 1` at every position. Summing over two positions is the instance below: the left side is the dot the model wants, the right side is `2 * popcount(XNOR(x,y)) - n` at n = 2. THIS IS THE LAW A BINARY MODEL RESTS ON, and it is arithmetic and not a bit operation: the kernel closes it as a polynomial identity, which is what makes the model statable at all. It holds for every integer tuple and not only for bits, so it is not a claim that is true because its hypothesis is empty. WHAT THIS DOES NOT SAY: nothing about a popcount INSTRUCTION. That one instruction counts sixty-four positions at once is a fact about the machine and not about this identity, and it is the fact the speed rests on - so it is measured on the run and never claimed here.
+state: closed steps=5 aux_vars=4 witness_vars=0
+script 1
+goal: forall b0. forall c0. forall b1. forall c1. ((2*b0 - 1)*(2*c0 - 1) + (2*b1 - 1)*(2*c1 - 1)) = 2*((1 - b0 - c0 + 2*b0*c0) + (1 - b1 - c1 + 2*b1*c1)) - 2
 steps:
   intros
   identity

@@ -60,6 +60,15 @@ fn the_arithmetic_entries_add_up() {
     lm_laws::arithmetic_holds().expect("an arithmetic entry's witness does not add up to its own goal");
 }
 
+/// The binary laws prove, and they are in the library before any op spends them.
+///
+/// The order is the point: the law a model rests on lands first, and the model that would
+/// spend it is refused until the bounds that go with it are stated too.
+#[test]
+fn the_binary_laws_prove() {
+    lm_laws::prove_binary().expect("a binary law does not prove");
+}
+
 /// Every number the entries state is the number the code uses.
 #[test]
 fn the_entries_state_the_numbers_the_code_uses() {
