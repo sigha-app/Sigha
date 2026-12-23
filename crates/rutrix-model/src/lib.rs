@@ -270,10 +270,19 @@ impl Doc {
 /// A number a person can read. A stored double printed to its last bit is not a
 /// value anybody wrote on purpose: `0.93827160493827155` is 93.8% in the sheet,
 /// and six significant digits is as much of it as a table needs. Anything that
-/// is not a plain decimal number comes back untouched.
+/// is not a plain decimal number comes back untouched, and so does a whole
+/// number: it is a value somebody wrote, not a float printed to its last bit.
 pub fn shown_number(s: &str) -> String {
     let t = s.trim();
     if t.len() < 8 {
+        return s.to_string();
+    }
+    // A whole number is read back as it went in. Rounding it to six significant
+    // digits does not shorten anything - it is already as short as it is - and the trip
+    // through f64 does not always survive: `9007199254740993` came back
+    // `9007199254740992`, a twenty-digit id came back as a different number, and the
+    // leading zeros of `00012345678901` were dropped.
+    if !(t.contains('.') || t.contains('e') || t.contains('E')) {
         return s.to_string();
     }
     let Ok(v) = t.parse::<f64>() else { return s.to_string() };
