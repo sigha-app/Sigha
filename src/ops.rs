@@ -1,14 +1,14 @@
-//! THE THREE OPERATIONS THAT ARE ARITHMETIC ON A WHOLE NUMBER, and the statements they
+//! THE TWO OPERATIONS THAT ARE ARITHMETIC ON A WHOLE NUMBER, and the statements they
 //! rest on.
 //!
-//! `isqrt` is the divisor `rmsnorm` divides by. `quadratic_with_linear` is the polynomial
-//! activation, with the scale as the caller's parameter.
-//! `divmod` is the division, written as a relation and not as a quotient, because the
-//! kernel this tree answers to has no division node: `a = q*b + r` with `r < b` is the
-//! whole of what a division says, and a caller that carries `q` and `r` has the quotient
-//! without a division being a total function.
+//! `isqrt` is the divisor the norm stage divides by. `quadratic_with_linear` is the
+//! polynomial activation, with the scale as the caller's parameter.
 //!
-//! EVERY ONE OF THEM IS INTEGER. There is no float here, and no rounding but the floor a
+//! The division is not here: it is [`crate::eis::Eis::divmod`], written as a relation and
+//! not as a quotient, because the kernel this tree answers to has no division node. A
+//! second copy of it on `i64` was in this file and nothing called it.
+//!
+//! BOTH ARE INTEGER. There is no float here, and no rounding but the floor a
 //! shift already is.
 
 /// The integer square root of `n`: the largest `r` with `r*r <= n`.
@@ -67,44 +67,6 @@ fn exceeds(r: i64, n: i64) -> bool {
 /// `i64` has the wrong shift rather than a wrapped answer.
 pub fn quadratic_with_linear(t: i64, shift: u32) -> Option<i64> {
     t.checked_mul(t)?.checked_shr(shift)?.checked_add(t)
-}
-
-/// The division as a relation: `(q, r)` with `a = q*b + r` and `0 <= r < b`.
-///
-/// `None` when `b` is zero, which is the only input the relation does not cover. The
-/// quotient truncates toward zero, so a negative `a` gives a negative `r`; a caller that
-/// wants the floor adds one to `q` and subtracts `b` from `r`, which is the correction
-/// the shift carries.
-pub fn divmod(a: i64, b: i64) -> Option<(i64, i64)> {
-    if b == 0 {
-        return None;
-    }
-    // `i64::MIN / -1` is the one pair the division has no answer for: the quotient is one
-    // past the top of the type, and plain `/` panics in a debug build and wraps in a
-    // release one. It is `None` here, the same answer a zero divisor gets, because the
-    // relation has no `q` for it either.
-    // One division and the relation, not two: the remainder is `a - q*b`, which is exact
-    // because `q` is the truncating quotient, and `|q*b| <= |a|` so neither step leaves the
-    // type. `i64::MIN / -1` is still the pair with no answer, and `checked_div` is what
-    // refuses it before the arithmetic below is reached.
-    let q = a.checked_div(b)?;
-    Some((q, a - q * b))
-}
-
-/// The same division with the remainder in `[0, b)`, which is the one a shift is.
-pub fn divmod_floor(a: i64, b: i64) -> Option<(i64, i64)> {
-    let (q, r) = divmod(a, b)?;
-    // `b.abs()` at `i64::MIN` is the value with no positive counterpart: it panicked in a
-    // debug build and came back as `i64::MIN` in a release one, which put the remainder
-    // outside `[0, b)` without saying so. The correction's own two steps are checked for
-    // the same reason - `q - 1` at the bottom of the type and `r + b` at the top are both
-    // past it.
-    let b = b.checked_abs()?;
-    if r < 0 {
-        Some((q.checked_sub(1)?, r.checked_add(b)?))
-    } else {
-        Some((q, r))
-    }
 }
 
 #[cfg(test)]
@@ -167,47 +129,6 @@ mod tests {
         assert_eq!(quadratic_with_linear(3, 63), Some(3), "the widest shift that is one");
     }
 
-    /// The relation holds at every pair it covers, and zero is the one it does not.
-    #[test]
-    fn the_division_is_a_relation_and_zero_is_the_gap() {
-        assert_eq!(divmod(7, 2), Some((3, 1)));
-        assert_eq!(divmod(0, 5), Some((0, 0)));
-        assert_eq!(divmod(5, 5), Some((1, 0)));
-        assert_eq!(divmod(1, 0), None, "the relation does not cover a zero divisor");
-        for &(a, b) in &[(7i64, 2i64), (0, 5), (5, 5), (-5, 2), (1234, 37)] {
-            let (q, r) = divmod(a, b).expect("a nonzero divisor");
-            assert_eq!(q * b + r, a, "{a} = {q}*{b} + {r}");
-        }
-    }
 
-    /// The floor form puts the remainder in `[0, b)`, which is the shift's remainder.
-    #[test]
-    fn the_floor_division_is_the_shift() {
-        assert_eq!(divmod_floor(-5, 2), Some((-3, 1)), "-5 >> 1 is -3 with one left");
-        assert_eq!(divmod_floor(-4, 2), Some((-2, 0)), "an exact negative needs no correction");
-        assert_eq!(divmod_floor(5, 2), Some((2, 1)));
-        for &(a, b) in &[(-5i64, 2i64), (-4, 2), (5, 2), (-1, 3), (0, 7)] {
-            let (q, r) = divmod_floor(a, b).expect("a nonzero divisor");
-            assert_eq!(q * b + r, a, "{a} = {q}*{b} + {r}");
-            assert!((0..b).contains(&r), "0 <= {r} < {b}");
-        }
-    }
-    /// The division at the pair the type has no quotient for, and at the divisor whose
-    /// size has no positive counterpart. Every one of these is a result or `None` - the
-    /// four were a panic in a debug build and a wrapped number in a release one.
-    #[test]
-    fn the_division_refuses_the_pairs_it_cannot_state() {
-        assert_eq!(divmod(i64::MIN, -1), None, "the quotient is one past the top");
-        assert_eq!(divmod_floor(i64::MIN, -1), None);
-        assert_eq!(divmod(i64::MIN, 1), Some((i64::MIN, 0)));
-        assert_eq!(divmod(i64::MAX, -1), Some((-i64::MAX, 0)));
-        assert_eq!(divmod(i64::MAX, i64::MAX), Some((1, 0)));
-        assert_eq!(divmod(0, i64::MIN), Some((0, 0)));
-        assert_eq!(divmod_floor(7, i64::MIN), None, "a divisor with no positive size");
-        assert_eq!(divmod_floor(i64::MIN, i64::MIN), None);
-        // A floor correction that stays inside the type, at the bottom of it.
-        assert_eq!(divmod_floor(i64::MIN, 2), Some((-4_611_686_018_427_387_904, 0)));
-        assert_eq!(divmod_floor(i64::MIN + 1, 2), Some((-4_611_686_018_427_387_904, 1)));
-    }
 
 }
