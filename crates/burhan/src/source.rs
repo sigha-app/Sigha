@@ -1025,7 +1025,7 @@ pub fn parse_term_text(text: &str) -> Result<Term, Diagnostic> {
     }
     let depth = term_depth(&term);
     if depth > TERM_DEPTH_LIMIT {
-        return Err(c.error(&format!(
+        return Err(c.error(format!(
             "the term nests {depth} levels deep and the limit is {TERM_DEPTH_LIMIT}"
         )));
     }
@@ -1669,7 +1669,7 @@ fn statement_here(
         return Ok(None);
     }
     let statement =
-        crate::script::parse_goal_in(&text, outer).map_err(|e| c.error(&format!("{e}")))?;
+        crate::script::parse_goal_in(&text, outer).map_err(|e| c.error(format!("{e}")))?;
     while c.pos < line_end {
         c.advance();
     }
@@ -1854,7 +1854,7 @@ fn parse_tactics(c: &mut Cursor<'_>, outer: &[String]) -> Result<Vec<Tactic>, Di
                 // read by the reader a step's statement goes through, in the same
                 // scope: the binders above it, plus its own.
                 let statement = crate::script::parse_goal_in(&statement_text, outer)
-                    .map_err(|e| c.error(&format!("`have {name}`: {e}")))?;
+                    .map_err(|e| c.error(format!("`have {name}`: {e}")))?;
                 while c.pos < line_end {
                     c.advance();
                 }
@@ -1894,7 +1894,7 @@ fn parse_tactics(c: &mut Cursor<'_>, outer: &[String]) -> Result<Vec<Tactic>, Di
                     body.push('\n');
                 }
                 if body.trim().is_empty() {
-                    return Err(c.error(&format!(
+                    return Err(c.error(format!(
                         "`have {name}` needs a script under it, indented past the word"
                     )));
                 }
