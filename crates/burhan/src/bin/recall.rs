@@ -107,6 +107,7 @@
 //! its own vocabulary (`add(p, q)`, not `p + q`), so this family is not a re-spelling
 //! of the text one either.
 
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 
 use burhan::kernel::{run_script_traced, Env, Prop};
@@ -284,7 +285,7 @@ fn tokens(goal: &str) -> Vec<String> {
 }
 
 /// The goal with its leading binders taken off: how many of each, and the rest.
-fn strip_binders(goal: &str) -> (usize, usize, String) {
+fn strip_binders(goal: &str) -> (usize, usize, &str) {
     let mut foralls = 0;
     let mut exists = 0;
     let mut rest = goal.trim();
@@ -309,7 +310,7 @@ fn strip_binders(goal: &str) -> (usize, usize, String) {
         }
         rest = after[dot + 1..].trim();
     }
-    (foralls, exists, rest.to_string())
+    (foralls, exists, rest)
 }
 
 /// The connective that holds the whole of `s` at depth zero, by precedence: an
@@ -346,18 +347,14 @@ fn top_op(s: &str) -> Option<&'static str> {
 }
 
 /// The name a term is an application of, if it starts with one: `Le(` is `Le`.
-fn leading_name(s: &str) -> Option<String> {
+fn leading_name(s: &str) -> Option<&str> {
     let t = s.trim_start_matches('(').trim_start();
-    let c: Vec<char> = t.chars().collect();
-    if c.is_empty() || !(c[0].is_alphabetic() || c[0] == '_') {
-        return None;
-    }
-    let mut i = 0;
-    while i < c.len() && (c[i].is_alphanumeric() || c[i] == '_') {
-        i += 1;
-    }
-    if c.get(i) == Some(&'(') {
-        Some(c[..i].iter().collect())
+    let end = t
+        .char_indices()
+        .find(|(_, ch)| !(ch.is_alphanumeric() || *ch == '_'))
+        .map(|(at, _)| at)?;
+    if t[..end].starts_with(|ch: char| ch.is_alphabetic() || ch == '_') && t[end..].starts_with('(') {
+        Some(&t[..end])
     } else {
         None
     }
@@ -376,7 +373,7 @@ fn bucket(n: usize) -> &'static str {
 fn shape_tokens(goal: &str) -> Vec<String> {
     let (foralls, exists, conclusion) = strip_binders(goal);
     let mut out = Vec::new();
-    match top_op(&conclusion) {
+    match top_op(conclusion) {
         Some("->") => out.push("top:imp".to_string()),
         Some("\\/") => out.push("top:or".to_string()),
         Some("/\\") => out.push("top:and".to_string()),
@@ -385,7 +382,7 @@ fn shape_tokens(goal: &str) -> Vec<String> {
             let t = conclusion.trim_start_matches('(').trim_start();
             if t.starts_with("False") {
                 out.push("top:false".to_string());
-            } else if let Some(name) = leading_name(&conclusion) {
+            } else if let Some(name) = leading_name(conclusion) {
                 out.push(format!("top:pred:{name}"));
             } else {
                 out.push("top:other".to_string());
@@ -1060,11 +1057,11 @@ mod tests {
     fn the_binders_come_off_and_are_counted() {
         assert_eq!(
             strip_binders("forall a. forall b. Le(a, b)"),
-            (2, 0, "Le(a, b)".to_string())
+            (2, 0, "Le(a, b)")
         );
         assert_eq!(
             strip_binders("exists k. exists w. k = w"),
-            (0, 2, "k = w".to_string())
+            (0, 2, "k = w")
         );
         // A binder is only a binder in front: an `exists` in the conclusion stays.
         let (f, e, rest) = strip_binders("forall n. n = 0 \\/ exists j. n = S(j)");
@@ -1340,7 +1337,7 @@ fn signals(goal: &str) -> BTreeSet<Signal> {
         out.insert(Signal::VarInPower);
     }
     let (_, _, conclusion) = strip_binders(goal);
-    if top_op(&conclusion) == Some("\\/") {
+    if top_op(conclusion) == Some("\\/") {
         out.insert(Signal::ConclDisj);
     }
     if let Some((hyp, _)) = split_top_arrow(goal) {
@@ -1682,9 +1679,9 @@ fn state_tokens(goal: &str) -> Vec<String> {
     out.extend(shape_tokens(&state.goal));
     out.push(format!("hyps={}", bucket(state.hyps.len())));
     for h in &state.hyps {
-        let head = match top_op(h) {
-            Some(op) => op.to_string(),
-            None => format!("app:{}", leading_name(h).unwrap_or_else(|| "other".to_string())),
+        let head: Cow<'_, str> = match top_op(h) {
+            Some(op) => Cow::Borrowed(op),
+            None => Cow::Owned(format!("app:{}", leading_name(h).unwrap_or("other"))),
         };
         out.push(format!("h:{head}"));
         out.extend(tokens(h));
