@@ -44,6 +44,7 @@ rutrix-hash	--lib	3
 rutrix-int	--bin=rutrix-int	3
 rutrix-json	--test=nesting	1
 xtask	--bin=xtask	38
+xtask	--test=ignore_table	1
 xtask	--test=ignored_tests_are_run	1
 xtask	--test=readme	1
 xtask	--test=rounds_log	2
