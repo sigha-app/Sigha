@@ -12,7 +12,6 @@
 //! Nothing here copies the table. [`row`] answers a borrow of the table's own slice, and
 //! the only vector a caller gets back is a sum it asked for, which is a new point.
 
-use crate::rope;
 use crate::eis::Eis;
 
 /// How far from the origin a token sits: the size an embedded point carries into a head
@@ -21,6 +20,26 @@ use crate::eis::Eis;
 /// A table of units would average to a fraction of one, and a whole-number quotient of
 /// that is zero; the scale is what makes an average a point the division can state.
 pub const EMBED_SCALE: i64 = 12;
+
+/// The six units of `Z[w]`, in the order the turns reach them.
+///
+/// `(1 + w)^0 = 1`, `(1 + w)^1 = 1 + w`, `(1 + w)^2 = w`, `(1 + w)^3 = -1`,
+/// `(1 + w)^4 = -1 - w`, `(1 + w)^5 = -w`. This is the table a token is read through, and
+/// it is the embedding's own: the turns are `Eis::pow_omega`'s, and the six answers it
+/// gives are written once here instead of rebuilt at every read.
+pub static EMBEDDING: [Eis; 6] = [
+    Eis::new(1, 0),
+    Eis::new(1, 1),
+    Eis::new(0, 1),
+    Eis::new(-1, 0),
+    Eis::new(-1, -1),
+    Eis::new(0, -1),
+];
+
+/// The table a token is read through, borrowed and not copied.
+pub fn embedding() -> &'static [Eis] {
+    &EMBEDDING
+}
 
 /// The point a token embeds to: its entry of the rope's table, at [`EMBED_SCALE`].
 ///
@@ -31,7 +50,7 @@ pub const EMBED_SCALE: i64 = 12;
 ///
 /// `None` when the table is empty, and when the product leaves `i64`.
 pub fn embed(token: u8) -> Option<Eis> {
-    let table = rope::embedding();
+    let table = embedding();
     if table.is_empty() {
         return None;
     }
@@ -127,7 +146,7 @@ mod tests {
 
     #[test]
     fn a_token_past_the_table_reads_it_around() {
-        let width = u8::try_from(rope::embedding().len()).unwrap_or(u8::MAX);
+        let width = u8::try_from(embedding().len()).unwrap_or(u8::MAX);
         assert!(embed(width.saturating_sub(1)).is_some(), "the last entry is inside");
         assert_eq!(embed(width), embed(0), "one past the last entry is the first again");
         assert_eq!(embed(u8::MAX), embed(u8::MAX % width), "the largest token cycles too");
@@ -220,4 +239,22 @@ mod tests {
         assert_eq!(embed_run(&tokens, &positions, 3, &[0, 1], 7), None, "the run leaves the position table");
         assert_eq!(embed_run(&tokens, &positions, 3, &[], 0), Some(Vec::new()), "an empty run embeds to nothing");
     }
+#[test]
+    fn the_units_are_the_embedding_in_order() {
+        let turns: Vec<Eis> = (0..crate::eis::OMEGA_ORDER).map(|p| Eis::pow_omega(p).expect("a turn")).collect();
+        assert_eq!(turns.as_slice(), embedding(), "the table and the turns agree");
+        for (at, unit) in embedding().iter().enumerate() {
+            assert_eq!(unit.norm(), Some(1), "entry {at} is a unit");
+        }
+    }
+
+#[test]
+    fn an_index_past_the_end_is_none() {
+        assert_eq!(EMBEDDING.first(), Some(&Eis::new(1, 0)));
+        assert_eq!(EMBEDDING.get(5), Some(&Eis::new(0, -1)));
+        assert_eq!(EMBEDDING.get(6), None);
+        assert_eq!(EMBEDDING.get(99), None);
+    }
+
+
 }

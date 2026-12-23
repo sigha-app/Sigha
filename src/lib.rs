@@ -24,7 +24,6 @@ pub mod ops;
 pub mod pixel;
 pub mod pixels;
 pub mod refusal;
-pub mod rope;
 pub mod sample;
 
 /// The training step: the weights move, and the loss says which way.

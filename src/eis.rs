@@ -24,6 +24,9 @@ pub struct Eis {
     pub b: i64,
 }
 
+/// How many distinct turns the rotor has: `(1 + w)^6 = 1`.
+pub const OMEGA_ORDER: u32 = 6;
+
 impl Eis {
     pub const ZERO: Eis = Eis { a: 0, b: 0 };
     pub const ONE: Eis = Eis { a: 1, b: 0 };
@@ -185,6 +188,29 @@ impl Eis {
             .checked_sub(a.checked_mul(b)?)?
             .checked_add(b.checked_mul(b)?)
     }
+    /// `(1 + w)^p`: the turn `p` sixtieths of a circle makes, by repeated squaring.
+    ///
+    /// `1 + w` is a sixth root of unity - `(1 + w)^2 = w`, `(1 + w)^3 = -1`, `(1 + w)^6 = 1`
+    /// - so `p` and `p + 6` are one turn and the exponent is taken modulo six first.
+    ///
+    /// The square and multiply below reads the exponent's bits, so a position costs at most
+    /// three multiplications and not `p`.
+    ///
+    /// `None` when a product leaves `i64`, which `checked_mul` reports instead of wrapping.
+    pub fn pow_omega(p: u32) -> Option<Eis> {
+        let mut e = p % OMEGA_ORDER;
+        let mut base = Eis::ROTOR;
+        let mut result = Eis::ONE;
+        while e > 0 {
+            if e & 1 == 1 {
+                result = result.checked_mul(base)?;
+            }
+            base = base.checked_mul(base)?;
+            e >>= 1;
+        }
+        Some(result)
+    }
+
 }
 
 /// `n / d` rounded to the nearest whole number, with `d` positive.
@@ -459,4 +485,80 @@ mod tests {
         assert_eq!(Eis::new(i64::MAX, 0).divmod(Eis::new(2, 0)), None);
         assert_eq!(Eis::new(i64::MIN, 0).checked_neg(), None);
     }
+
+    /// The points the properties are held at: the origin, the units, and points in every
+    /// quadrant with a negative coordinate.
+    const POINTS: [Eis; 7] = [
+        Eis::new(0, 0),
+        Eis::new(1, 0),
+        Eis::new(1, 1),
+        Eis::new(2, -3),
+        Eis::new(-4, 5),
+        Eis::new(-7, -7),
+        Eis::new(13, 2),
+    ];
+
+    /// One turn, or a failure that names the point and the turn it could not take.
+    fn turned(v: Eis, p: u32) -> Eis {
+        match v.checked_mul(Eis::pow_omega(p).expect("a turn")) {
+            Some(t) => t,
+            None => panic!("{v:?} turned {p} sixtieths left i64"),
+        }
+    }
+
+#[test]
+    fn six_turns_give_the_point_back() {
+        for v in POINTS {
+            let mut at = v;
+            for _ in 0..OMEGA_ORDER {
+                at = turned(at, 1);
+            }
+            assert_eq!(at, v, "{v:?} turned six times is itself");
+        }
+    }
+
+#[test]
+    fn a_turn_keeps_the_length() {
+        for v in POINTS {
+            for p in 0..OMEGA_ORDER {
+                assert_eq!(
+                    turned(v, p).norm(),
+                    v.norm(),
+                    "{v:?} turned {p} sixtieths has the length it had"
+                );
+            }
+        }
+    }
+
+#[test]
+    fn turns_add() {
+        for v in POINTS {
+            assert_eq!(turned(turned(v, 2), 3), turned(v, 5), "{v:?}: 2 then 3 is 5");
+            assert_eq!(turned(turned(v, 1), 5), turned(v, 0), "{v:?}: 1 then 5 is none");
+            assert_eq!(turned(turned(v, 4), 4), turned(v, 2), "{v:?}: 4 then 4 is 2");
+        }
+    }
+
+#[test]
+    fn a_position_and_its_sixth_copy_turn_alike() {
+        for v in POINTS {
+            for p in 0..OMEGA_ORDER {
+                assert_eq!(
+                    v.checked_mul(Eis::pow_omega(p).expect("a turn")),
+                    v.checked_mul(Eis::pow_omega(p + OMEGA_ORDER).expect("a turn")),
+                    "{v:?}: {p} and {} are one turn",
+                    p + OMEGA_ORDER
+                );
+            }
+        }
+    }
+
+#[test]
+    fn the_origin_stays_at_the_origin() {
+        for p in 0..OMEGA_ORDER {
+            assert_eq!(turned(Eis::ZERO, p), Eis::ZERO, "no turn moves the origin");
+        }
+    }
+
+
 }
