@@ -146,12 +146,12 @@ fn weight(
     match kind {
         // degree 1: the diagonal only, and the constant coordinate's own `1*1`
         Kind::New | Kind::Cum => {
-            let mut s = ONE;
+            let mut s = 0i64;
             for c in 0..hd {
                 let prod = q[lo + c] as i64 * k[lo + c] as i64;
                 s += if learned { (coef[lo + c] * prod) >> S } else { prod };
             }
-            1 + s
+            s
         }
         // degree 2: every pair, which is the square of the plain dot product
         Kind::Old => {
@@ -603,6 +603,10 @@ struct Grad {
     /// `dn` and `dw` from inside the head loop, flattened: the two stages that sit between `dy`
     /// (which agrees) and `dq` (which does not).
     dns: Vec<Vec<f64>>,
+    /// The divisor itself, from the last block, for the one comparison that is left: if the two
+    /// sides' `den` are not a constant multiple of each other, the divergence starts here and not
+    /// in the division that follows it.
+    dens: Vec<Vec<Vec<f64>>>,
     dws: Vec<Vec<f64>>,
     daqs: Vec<Vec<Vec<i64>>>,
     dxin2s: Vec<Vec<Vec<i64>>>,
@@ -631,6 +635,7 @@ impl Grad {
             dys: Vec::new(),
             dqs: Vec::new(),
             dns: Vec::new(),
+            dens: Vec::new(),
             dws: Vec::new(),
             daqs: Vec::new(),
             dxin2s: Vec::new(),
@@ -657,6 +662,7 @@ fn backward(m: &Model, tokens: &[u32], o: &Out, dl: &[i64], kind: Kind, g: &mut 
     g.dys.clear();
     g.dqs.clear();
     g.dns.clear();
+    g.dens.clear();
     g.dws.clear();
     g.daqs.clear();
     g.dxin2s.clear();
@@ -755,6 +761,9 @@ fn backward(m: &Model, tokens: &[u32], o: &Out, dl: &[i64], kind: Kind, g: &mut 
             g.diag[3] = diag_of(&dy);
         }
         let mut dxin = dxin2.clone();
+        if bi == 0 {
+            g.dens.push(c.den.iter().map(|row| row.iter().map(|&v| v as f64).collect::<Vec<f64>>()).collect::<Vec<Vec<f64>>>());
+        }
         let mut dn_all: Vec<f64> = Vec::new();
         let mut dw_all: Vec<f64> = Vec::new();
         let mut dq = vec![vec![0i64; D]; n];
@@ -1124,7 +1133,11 @@ impl F32 {
                             let prod = q[p][lo + c] * k[j][lo + c];
                             s += if self.learned { self.coef[lo + c] * prod } else { prod };
                         }
-                        let w = 1.0 + s;
+                        // THE TWIN HAS THE SAME CONSTANT THE INTEGER MODEL HAS. The integer
+                        // weight is `sum(q*k)` with no constant at all (the constant was measured
+                        // to be irrelevant beside products of activations at 4434), so the twin
+                        // must not add 2.0 that the integer side does not have.
+                        let w = s - 1.0;
                         dd += w;
                         for c in 0..HD {
                             num[p][lo + c] += w * vv[j][lo + c];
@@ -1187,11 +1200,13 @@ impl F32 {
         Vec<Vec<Vec<f32>>>,
         Vec<Vec<f32>>,
         Vec<Vec<f32>>,
+        Vec<Vec<Vec<f64>>>,
     ) {
         let mut traced: Vec<Vec<Vec<f32>>> = Vec::new();
         let mut traced_dy: Vec<Vec<Vec<f32>>> = Vec::new();
         let mut traced_dq: Vec<Vec<Vec<f32>>> = Vec::new();
         let mut traced_dn: Vec<Vec<f32>> = Vec::new();
+        let mut traced_den: Vec<Vec<Vec<f64>>> = Vec::new();
         let mut traced_dw: Vec<Vec<f32>> = Vec::new();
         let mut traced_daq: Vec<Vec<Vec<f32>>> = Vec::new();
         let mut traced_dhh: Vec<Vec<Vec<f32>>> = Vec::new();
@@ -1292,7 +1307,11 @@ impl F32 {
                         for i in 0..HD {
                             s += c.q[p][lo + i] * c.k[j][lo + i];
                         }
-                        let w = 1.0 + s;
+                        // THE TWIN HAS THE SAME CONSTANT THE INTEGER MODEL HAS. The integer
+                        // weight is `sum(q*k)` with no constant at all (the constant was measured
+                        // to be irrelevant beside products of activations at 4434), so the twin
+                        // must not add 2.0 that the integer side does not have.
+                        let w = s - 1.0;
                         let mut dw = dden;
                         for i in 0..HD {
                             dw += dn[i] * c.v[j][lo + i];
@@ -1318,6 +1337,7 @@ impl F32 {
                 // integer side records
             }
             if bi == nb - 1 {
+                traced_den.push(c.den.iter().map(|row| row.iter().map(|&v| v as f64).collect::<Vec<f64>>()).collect::<Vec<Vec<f64>>>());
                 traced_dn.push(dn_all);
                 traced_dw.push(dw_all);
             }
@@ -1363,7 +1383,7 @@ impl F32 {
         g.push(gtable);
         g.push(gpos);
         g.push(gcoef);
-        (g, traced, traced_dhh, traced_xin2, traced_dy, traced_dq, traced_daq, traced_dn, traced_dw)
+        (g, traced, traced_dhh, traced_xin2, traced_dy, traced_dq, traced_daq, traced_dn, traced_dw, traced_den)
     }
 }
 
@@ -1431,7 +1451,7 @@ fn ratio_report(m: &Model, g: &Grad, tokens: &[u32], target: usize, step: usize)
         .enumerate()
         .map(|(i, v)| (v - mx).exp() / ssum - if i == target { 1.0 } else { 0.0 })
         .collect();
-    let (fg, ftraced, f_dhh, f_xin2, f_dy, f_dq, f_daq, f_dn, f_dw) = f.backward(tokens, &caches, &dl);
+    let (fg, ftraced, f_dhh, f_xin2, f_dy, f_dq, f_daq, f_dn, f_dw, f_den) = f.backward(tokens, &caches, &dl);
     // the integer list is [table, pos, block tensors...]; the f32 one puts the blocks first.
     let map = |t: usize| -> usize {
         if t == 0 {
@@ -1513,6 +1533,21 @@ fn ratio_report(m: &Model, g: &Grad, tokens: &[u32], target: usize, step: usize)
     if let (Some(idn), Some(fdn)) = (g.dns.first(), f_dn.first()) {
         let (c, r) = cos_flat(idn, fdn);
         println!("# step {step} dn: cos{c:.3}/n{r:.1e} ({} vs {})", idn.len(), fdn.len());
+    }
+    if let (Some(id), Some(fd)) = (g.dens.first(), f_den.first()) {
+        let mut lo = f64::INFINITY;
+        let mut hi = 0f64;
+        for (p, row) in id.iter().enumerate() {
+            for (h, &v) in row.iter().enumerate() {
+                let b = fd.get(p).and_then(|r| r.get(h)).copied().unwrap_or(0.0);
+                if b > 0.0 && v > 0.0 {
+                    let r = v / b;
+                    lo = lo.min(r);
+                    hi = hi.max(r);
+                }
+            }
+        }
+        println!("# step {step} den ratio int/f32: min{lo:.3e} max{hi:.3e} spread{:.2}x", hi / lo.max(1e-300));
     }
     if let (Some(idw), Some(fdw)) = (g.dws.first(), f_dw.first()) {
         let (c, r) = cos_flat(idw, fdw);
@@ -1716,7 +1751,7 @@ fn run_f32(vocab: usize, blocks: usize, steps: usize, learned: bool, log_every: 
         for i in 0..logits.len() {
             dl[i] = (logits[i] - mx).exp() / s - if i == target { 1.0 } else { 0.0 };
         }
-        let (g, _, _, _, _, _, _, _, _) = net.backward(&tokens, &caches, &dl);
+        let (g, _, _, _, _, _, _, _, _, _) = net.backward(&tokens, &caches, &dl);
         let n = g.len();
         let gt = g[n - 3].clone();
         let gp = g[n - 2].clone();
