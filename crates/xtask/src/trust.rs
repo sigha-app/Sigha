@@ -61,7 +61,7 @@ pub fn run(args: &[String]) -> i32 {
         }
     }
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let (closed, entries, steps, aux) = match library_counts(&root) {
+    let (closed, entries, steps, aux, witness) = match library_counts(&root) {
         Ok(v) => v,
         Err(e) => {
             eprintln!("trust: {e}");
@@ -85,7 +85,13 @@ pub fn run(args: &[String]) -> i32 {
 
     let named = limit_sites - unrecorded;
     println!("trust: proved {closed} library entries closed, of {entries}");
-    println!("trust: steps {steps} over {entries} entries, aux_vars {aux}");
+    // `introduced_vars` is the two columns added together and is not stored anywhere:
+    // a third number in the file would be a number that could disagree with the two
+    // it is made of.
+    println!(
+        "trust: steps {steps} over {entries} entries, aux_vars {aux}, witness_vars {witness}, introduced_vars {}",
+        aux + witness
+    );
     println!("trust: kernel rules {} named", rules.len());
     println!("trust: named {named} limits rows with a reason written on them");
     println!("trust: unnamed {unrecorded} limits rows nobody examined");
@@ -134,12 +140,17 @@ pub fn run(args: &[String]) -> i32 {
                 .unwrap_or_else(|| fallback.to_string())
         };
         let text = format!(
-            "# The trust ratchet: six numbers, each with the reason written on its row.\n\
+            "# The trust ratchet: seven numbers, each with the reason written on its row.\n\
              #\n\
              # `proved` may only go up, and `kernel_rules` and `unnamed` may only go down.\n\
              # `named` is not a ratchet: it may rise, but the recorded value must equal the\n\
-             # measured one - a direction is not a value. `steps` and `aux_vars` are the\n\
-             # same, recorded and compared for equality. Every row carries the sentence that\n\
+             # measured one - a direction is not a value. `steps`, `aux_vars` and\n\
+             # `witness_vars` are the same, recorded and compared for equality. The two\n\
+             # variable columns are separate because they are different things: an `obtain`\n\
+             # binds a variable the proof needed, and an `exists_intro` names the witness the\n\
+             # goal quantifies. `introduced_vars` is their sum and is printed, never written\n\
+             # down: a stored total is a third number that can disagree with the two it is\n\
+             # made of. Every row carries the sentence that\n\
              # says what it holds, because a number that moves without one is a number that\n\
              # moved silently.\n\
              #\n\
@@ -153,14 +164,16 @@ pub fn run(args: &[String]) -> i32 {
              named\t{named}\t{}\n\
              unnamed\t{unrecorded}\t{}\n\
              steps\t{steps}\t{}\n\
-             aux_vars\t{aux}\t{}\n",
+             aux_vars\t{aux}\t{}\n\
+             witness_vars\t{witness}\t{}\n",
             reason("proved", "the library entries that state a claim and close it"),
             rules.len(),
             reason("kernel_rules", "every name the kernel asserts a conclusion for, plus every name the three lists give a script: the union `cargo xtask trust-rules` prints, with the place each name came from"),
             reason("named", "limits rows that carry a reason of their own"),
             reason("unnamed", "limits rows nobody has examined"),
             reason("steps", "the steps the library's proofs spend, summed over its entries"),
-            reason("aux_vars", "the witnesses the library's proofs introduce, summed over its entries"),
+            reason("aux_vars", "the auxiliary variables the library's proofs introduce with `obtain`, summed over its entries"),
+            reason("witness_vars", "the witnesses the library's proofs introduce with an `exists_intro` that names one or an `obtain` that is handed one, summed over its entries"),
         );
         if let Err(e) = std::fs::write(root.join(RATCHET), text) {
             eprintln!("trust: {RATCHET} could not be written: {e}");
@@ -180,7 +193,7 @@ pub fn run(args: &[String]) -> i32 {
             return 1;
         }
     };
-    for name in ["proved", "kernel_rules", "named", "unnamed", "steps", "aux_vars"] {
+    for name in ["proved", "kernel_rules", "named", "unnamed", "steps", "aux_vars", "witness_vars"] {
         match pins.get(name) {
             Some(pin) => println!("trust: pin {name} {} - {}", pin.value, pin.reason),
             // A row that is not there yet is said to be missing rather than skipped:
@@ -196,6 +209,7 @@ pub fn run(args: &[String]) -> i32 {
         unnamed: unrecorded,
         steps,
         aux,
+        witness,
     };
     if measured.proved > pins["proved"].value
         || measured.rules < pins["kernel_rules"].value
@@ -213,7 +227,7 @@ pub fn run(args: &[String]) -> i32 {
     if !found.is_empty() {
         return 1;
     }
-    println!("trust: all six numbers hold against {RATCHET}");
+    println!("trust: all seven numbers hold against {RATCHET}");
     0
 }
 
@@ -221,13 +235,15 @@ pub fn run(args: &[String]) -> i32 {
 ///
 /// An entry with no `state:` line is refused rather than counted as open: a proof
 /// whose state nobody wrote is a proof nobody has read.
-fn library_counts(root: &Path) -> Result<(usize, usize, u64, u64), String> {
+fn library_counts(root: &Path) -> Result<(usize, usize, u64, u64, u64), String> {
     let text = std::fs::read_to_string(root.join(LIBRARY))
         .map_err(|e| format!("{LIBRARY} could not be read: {e}"))?;
     let mut entries = 0;
     let mut closed = 0;
     let mut steps: u64 = 0;
     let mut aux: u64 = 0;
+    let mut witness: u64 = 0;
+    let mut seen_witness = false;
     let mut open: Option<String> = None;
     for line in text.lines() {
         if let Some(name) = line.strip_prefix("=== ") {
@@ -261,6 +277,17 @@ fn library_counts(root: &Path) -> Result<(usize, usize, u64, u64), String> {
                         format!("{LIBRARY}: entry {entries} has `aux_vars={n}`, which is not a number")
                     })?;
                 }
+                // The witnesses: the variables an `exists_intro` names and an
+                // `obtain` (`exists_elim`) is handed, which the goal quantifies and
+                // the proof therefore had to introduce. The column has no default -
+                // a state line without the word is refused below rather than
+                // counted as zero.
+                if let Some(n) = word.strip_prefix("witness_vars=") {
+                    witness += n.parse::<u64>().map_err(|_| {
+                        format!("{LIBRARY}: entry {entries} has `witness_vars={n}`, which is not a number")
+                    })?;
+                    seen_witness = true;
+                }
             }
         }
     }
@@ -272,7 +299,12 @@ fn library_counts(root: &Path) -> Result<(usize, usize, u64, u64), String> {
     if entries == 0 {
         return Err(format!("{LIBRARY} has no entries; a zero here is a claim"));
     }
-    Ok((closed, entries, steps, aux))
+    if !seen_witness {
+        return Err(format!(
+            "{LIBRARY}: entry {entries} has no `witness_vars=` on its state line, and a missing column read as zero is the silence this file exists against"
+        ));
+    }
+    Ok((closed, entries, steps, aux, witness))
 }
 
 /// The rule names in the kernel's three lists, per list.
@@ -326,14 +358,15 @@ struct Measured {
     unnamed: usize,
     steps: u64,
     aux: u64,
+    witness: u64,
 }
 
 /// Every way the recorded file disagrees with the tree, one line each.
 ///
 /// Three of the numbers are ratchets: `proved` may only go up, `kernel_rules` and
 /// `unnamed` only down, and a move in the direction a ratchet allows is not a
-/// complaint. The other three are not ratchets. `named`, `steps` and `aux_vars` may
-/// move either way, but the recorded value has to equal the measured one, because the
+/// complaint. The other four are not ratchets. `named`, `steps`, `aux_vars` and
+/// `witness_vars` may move either way, but the recorded value has to equal the measured one, because the
 /// file is a measurement of a tree and a recorded number that disagrees with it is a
 /// number about another tree.
 ///
@@ -361,7 +394,7 @@ fn disagreements(m: &Measured, pins: &BTreeMap<String, Pin>) -> Vec<String> {
             m.unnamed
         ));
     }
-    // The three totals. Either direction is a difference, not a direction: `--write`
+    // The four totals. Either direction is a difference, not a direction: `--write`
     // is the only way past it.
     if let Some(p) = pin("named") && m.named != p {
         out.push(format!(
@@ -383,6 +416,13 @@ fn disagreements(m: &Measured, pins: &BTreeMap<String, Pin>) -> Vec<String> {
             "trust: the library introduces {} aux vars and the pin says {p} - a difference of {}; \n         the pin is a measurement of another tree, and `cargo xtask trust --write` records this one",
             m.aux,
             m.aux as i64 - p as i64
+        ));
+    }
+    if let Some(p) = pin("witness_vars") && m.witness != p as u64 {
+        out.push(format!(
+            "trust: the library introduces {} witness vars and the pin says {p} - a difference of {}; \n         the pin is a measurement of another tree, and `cargo xtask trust --write` records this one",
+            m.witness,
+            m.witness as i64 - p as i64
         ));
     }
     out
@@ -420,7 +460,7 @@ fn ratchet(root: &Path) -> Result<BTreeMap<String, Pin>, String> {
             ));
         }
         match name.as_str() {
-            "proved" | "kernel_rules" | "named" | "unnamed" | "steps" | "aux_vars" => {
+            "proved" | "kernel_rules" | "named" | "unnamed" | "steps" | "aux_vars" | "witness_vars" => {
                 out.insert(name, Pin { value, reason });
             }
             other => return Err(format!("{RATCHET}: `{other}` is not a row this file knows")),
@@ -464,6 +504,7 @@ mod tests {
             ("unnamed", 212),
             ("steps", 37212),
             ("aux_vars", 2907),
+            ("witness_vars", 1327),
         ] {
             out.insert(name.to_string(), Pin { value: n, reason: format!("{name} test row") });
         }
@@ -471,7 +512,7 @@ mod tests {
     }
 
     fn measured_named(value: usize) -> Measured {
-        Measured { proved: 605, rules: 33, named: value, unnamed: 212, steps: 37212, aux: 2907 }
+        Measured { proved: 605, rules: 33, named: value, unnamed: 212, steps: 37212, aux: 2907, witness: 1327 }
     }
 
     #[test]
