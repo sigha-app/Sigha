@@ -7488,7 +7488,7 @@ fn after_the_close(
                 let mut names: Vec<crate::sym::Sym> = Vec::new();
                 let mut cursor = &goal;
                 while let Prop::Exists(name, inner) = cursor {
-                    names.push(name.clone());
+                    names.push(*name);
                     cursor = inner.as_ref();
                 }
                 if names.is_empty() {
@@ -7499,7 +7499,7 @@ fn after_the_close(
                 let body = cursor.clone();
                 let mut quantified = body.clone();
                 for name in names.iter().rev() {
-                    quantified = Prop::All(name.clone(), Box::new(quantified));
+                    quantified = Prop::All(*name, Box::new(quantified));
                 }
                 let space = crate::mitm::Domain::Nat {
                     bound: i128::try_from(*domain).unwrap_or(i128::MAX),
@@ -7541,7 +7541,7 @@ fn after_the_close(
                     };
                     let mut inner = crate::mitm::instantiate(&body, &point[..at]);
                     for binder in names[at + 1..].iter().rev() {
-                        inner = Prop::Exists(binder.clone(), Box::new(inner));
+                        inner = Prop::Exists(*binder, Box::new(inner));
                     }
                     proof = match exists_intro(env, &inner, name.as_str(), &witness, &proof) {
                         Ok(t) => t,
