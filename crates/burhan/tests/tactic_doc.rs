@@ -15,14 +15,14 @@ fn every_tactic_carries_a_doc_line() {
          parser that measured nothing",
         table.len()
     );
-    let mut seen = std::collections::BTreeSet::new();
+    let mut seen: std::collections::BTreeSet<&str> = std::collections::BTreeSet::new();
     for (name, doc) in &table {
         assert!(
             !doc.is_empty(),
             "`{name}` is a tactic with no doc line; a word a reader cannot find is a word they \
              guess at"
         );
-        assert!(seen.insert(name.clone()), "`{name}` is listed twice");
+        assert!(seen.insert(name.as_str()), "`{name}` is listed twice");
     }
 }
 

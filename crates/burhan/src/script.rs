@@ -268,10 +268,11 @@ fn read_binders(text: &str) -> Result<(Binders, &str), ScriptError> {
                     "the binder `{name}` has a `:` and no type: write `forall {name} : Nat. <term>`"
                 )));
             }
+            let width = ty.len();
             if ty != "Nat" {
-                named_type = Some(ty.clone());
+                named_type = Some(ty);
             }
-            rest[ty.len()..].trim_start()
+            rest[width..].trim_start()
         } else {
             after
         };
