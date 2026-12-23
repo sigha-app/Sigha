@@ -291,7 +291,7 @@ fn prove_bounded_report(
         match tactic.apply(goal)? {
             None => continue,
             Some(Outcome::Closed(thm)) => {
-                return Ok(closed(goal, *thm, tactic.name(), paths))
+                return Ok(closed(goal, thm.into_owned(), tactic.name(), paths))
             }
             Some(Outcome::Split { goals, build }) => {
                 let mut proofs = Vec::with_capacity(goals.len());

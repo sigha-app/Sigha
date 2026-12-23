@@ -118,7 +118,7 @@ macro_rules! under {
 /// the finisher can be `induction`, a chain, or any rule that wants the hypothesis.
 ///
 /// ```ignore
-/// let step = given!(p.clone(), |ih| {
+/// let step = given!(p, |ih| {
 ///     chain(&[succ_add_ax(&m, &Term::lit(0))?, succ_congr(&ih)?])
 /// })?;
 /// ```
@@ -136,7 +136,7 @@ macro_rules! given {
 /// binder's own name.
 ///
 /// ```ignore
-/// let at = exists_at!(body, "k", k.clone(), refl(&two_k)?)?;
+/// let at = exists_at!(body, "k", k, refl(&two_k)?)?;
 /// ```
 #[macro_export]
 macro_rules! exists_at {
@@ -373,16 +373,21 @@ impl Goal {
 /// closed goal, and a caller reads through it to reach the theorem it just asked
 /// for. That is the trade the lint asks for, and it is the right one here: an
 /// `Outcome` is passed by value at every step of a search.
-pub enum Outcome {
-    /// The goal is closed: this theorem proves it.
-    Closed(Box<Thm>),
+pub enum Outcome<'a> {
+    /// The goal is closed: this theorem proves it. Borrowed when the theorem is
+    /// one the goal already held - a hypothesis - and owned when the step made it.
+    Closed(Cow<'a, Thm>),
     /// The goal is replaced by these subgoals, and `build` puts their proofs
     /// back together into one for this goal.
-    Split { goals: Vec<Goal>, build: Builder },
+    Split { goals: Vec<Goal>, build: Builder<'a> },
 }
 
 /// Composes the proofs of a tactic's subgoals into one for the goal it refined.
-pub type Builder = Box<dyn FnOnce(Vec<Thm>) -> Result<Thm, Error>>;
+///
+/// The lifetime is the goal's: a builder reads the goal it refined - the proposition
+/// a disjunction carried, the hypothesis a rewrite spent - and holds those borrows
+/// instead of copies of them.
+pub type Builder<'a> = Box<dyn FnOnce(Vec<Thm>) -> Result<Thm, Error> + 'a>;
 
 /// A step from a goal to subgoals.
 pub trait Tactic: Sync {
@@ -392,7 +397,7 @@ pub trait Tactic: Sync {
     /// `Ok(None)` when this tactic has nothing to say about this goal, which is
     /// how a script falls through to the next tactic and, at the end, to the
     /// leaf.
-    fn apply(&self, goal: &Goal) -> Result<Option<Outcome>, Error>;
+    fn apply<'a>(&self, goal: &'a Goal) -> Result<Option<Outcome<'a>>, Error>;
 }
 
 /// The binder tactic: one `all_intro`, read off the goal.
@@ -413,7 +418,7 @@ impl Tactic for Refl {
         "refl"
     }
 
-    fn apply(&self, goal: &Goal) -> Result<Option<Outcome>, Error> {
+    fn apply<'a>(&self, goal: &'a Goal) -> Result<Option<Outcome<'a>>, Error> {
         // A goal posed at a position is not the whole target, and closing it with
         // reflexivity would prove the wrong thing: `a = a` at the left of `a = b`
         // says something about the left side, not about the equation.
@@ -426,7 +431,7 @@ impl Tactic for Refl {
         if a != b {
             return Ok(None);
         }
-        Ok(Some(Outcome::Closed(Box::new(crate::recorder::refl(a)?))))
+        Ok(Some(Outcome::Closed(Cow::Owned(crate::recorder::refl(a)?))))
     }
 }
 
@@ -444,7 +449,7 @@ impl Tactic for Split {
         "split"
     }
 
-    fn apply(&self, goal: &Goal) -> Result<Option<Outcome>, Error> {
+    fn apply<'a>(&self, goal: &'a Goal) -> Result<Option<Outcome<'a>>, Error> {
         let Prop::And(left, right) = goal.target() else {
             return Ok(None);
         };
@@ -471,7 +476,7 @@ impl Tactic for Exact {
         "exact"
     }
 
-    fn apply(&self, goal: &Goal) -> Result<Option<Outcome>, Error> {
+    fn apply<'a>(&self, goal: &'a Goal) -> Result<Option<Outcome<'a>>, Error> {
         // The same rule as `refl`: a hypothesis proves the whole target or nothing.
         // A goal posed at a position is asking about one side of it, and handing back
         // the hypothesis would answer the wrong question.
@@ -481,7 +486,7 @@ impl Tactic for Exact {
         for hyp in goal.hyps() {
             if let Hyp::Assumed { prop, by } = hyp {
                 if prop.as_ref() == goal.target() {
-                    return Ok(Some(Outcome::Closed(Box::new(by.clone()))));
+                    return Ok(Some(Outcome::Closed(Cow::Borrowed(by))));
                 }
             }
         }
@@ -510,7 +515,7 @@ impl Tactic for ExistsWitness {
         "exists"
     }
 
-    fn apply(&self, goal: &Goal) -> Result<Option<Outcome>, Error> {
+    fn apply<'a>(&self, goal: &'a Goal) -> Result<Option<Outcome<'a>>, Error> {
         if !goal.position().is_empty() {
             return Ok(None);
         }
@@ -524,7 +529,7 @@ impl Tactic for ExistsWitness {
             for hyp in goal.hyps() {
                 if let Hyp::Assumed { prop, by } = hyp {
                     if prop.as_ref() == &at_witness {
-                        return Ok(Some(Outcome::Closed(Box::new(
+                        return Ok(Some(Outcome::Closed(Cow::Owned(
                             crate::recorder::exists_intro(body, name, &witness, by)?,
                         ))));
                     }
@@ -533,7 +538,7 @@ impl Tactic for ExistsWitness {
             if let Prop::Eq(a, b) = &at_witness {
                 if a == b {
                     let proof = crate::recorder::refl(a)?;
-                    return Ok(Some(Outcome::Closed(Box::new(
+                    return Ok(Some(Outcome::Closed(Cow::Owned(
                         crate::recorder::exists_intro(body, name, &witness, &proof)?,
                     ))));
                 }
@@ -694,7 +699,7 @@ impl Tactic for ExistsNumeral {
         "exists_numeral"
     }
 
-    fn apply(&self, goal: &Goal) -> Result<Option<Outcome>, Error> {
+    fn apply<'a>(&self, goal: &'a Goal) -> Result<Option<Outcome<'a>>, Error> {
         if !goal.position().is_empty() {
             return Ok(None);
         }
@@ -708,9 +713,10 @@ impl Tactic for ExistsNumeral {
                 continue;
             };
             let sub = Goal::new(at_witness);
-            if let Some(Outcome::Closed(by)) = NormClose.apply(&sub)? {
+            let closed = NormClose.apply(&sub)?;
+            if let Some(Outcome::Closed(by)) = closed {
                 let proof = crate::recorder::exists_intro(body, name, &witness, &by)?;
-                return Ok(Some(Outcome::Closed(Box::new(proof))));
+                return Ok(Some(Outcome::Closed(Cow::Owned(proof))));
             }
         }
         Ok(None)
@@ -751,7 +757,7 @@ impl Tactic for ExistsHole {
         "exists_hole"
     }
 
-    fn apply(&self, goal: &Goal) -> Result<Option<Outcome>, Error> {
+    fn apply<'a>(&self, goal: &'a Goal) -> Result<Option<Outcome<'a>>, Error> {
         if !goal.position().is_empty() {
             return Ok(None);
         }
@@ -765,17 +771,10 @@ impl Tactic for ExistsHole {
         let Ok(sub) = crate::kernel::subst_var(body, name, &witness) else {
             return Ok(None);
         };
-        let body = (**body).clone();
-        let name = name.clone();
         Ok(Some(Outcome::Split {
             goals: vec![goal.with_target(sub)],
             build: Box::new(move |subs| match subs.as_slice() {
-                [only] => crate::recorder::exists_intro(
-                    &body,
-                    &name,
-                    &Term::var(&hole),
-                    only,
-                ),
+                [only] => crate::recorder::exists_intro(body, name, &Term::var(&hole), only),
                 _ => Err(Error::Shape("exists_hole: one witness takes one subgoal")),
             }),
         }))
@@ -812,7 +811,7 @@ impl Tactic for OrLeft {
         "or_left"
     }
 
-    fn apply(&self, goal: &Goal) -> Result<Option<Outcome>, Error> {
+    fn apply<'a>(&self, goal: &'a Goal) -> Result<Option<Outcome<'a>>, Error> {
         if !goal.position().is_empty() {
             return Ok(None);
         }
@@ -841,7 +840,7 @@ impl Tactic for OrRight {
         "or_right"
     }
 
-    fn apply(&self, goal: &Goal) -> Result<Option<Outcome>, Error> {
+    fn apply<'a>(&self, goal: &'a Goal) -> Result<Option<Outcome<'a>>, Error> {
         if !goal.position().is_empty() {
             return Ok(None);
         }
@@ -874,37 +873,33 @@ impl Tactic for Rewrite {
     /// `obtain k` on `(a+b)+k = N` gives `(a+b)+k = N`, so forwards replaces the
     /// sum with `N`, and the goal that needs `N` to become the sum on the right has
     /// no step at all without the other three.
-    fn apply(&self, goal: &Goal) -> Result<Option<Outcome>, Error> {
+    fn apply<'a>(&self, goal: &'a Goal) -> Result<Option<Outcome<'a>>, Error> {
         let Prop::Eq(left, right) = goal.target() else {
             return Ok(None);
         };
         // The two sides of the goal, each with the direction that side reads.
-        let sides = [
-            (left.clone(), right.clone(), true),
-            (right.clone(), left.clone(), false),
-        ];
-        for hyp in goal.hyps() {
+        for forward_side in [true, false] {
+            let (from, to) = if forward_side { (left, right) } else { (right, left) };
+            for hyp in goal.hyps() {
             let Hyp::Assumed { prop, by } = hyp else {
                 continue;
             };
             let Prop::Eq(a, b) = prop.as_ref() else {
                 continue;
             };
-            for (from, to, forward_side) in sides.iter() {
                 for (old, new) in [(a, b), (b, a)] {
                     if old != from {
                         continue;
                     }
-                    let target = if *forward_side {
-                        Prop::Eq(new.clone(), to.clone())
+                    let target = if forward_side {
+                        Prop::Eq(new.to_owned(), to.to_owned())
                     } else {
-                        Prop::Eq(to.clone(), new.clone())
+                        Prop::Eq(to.to_owned(), new.to_owned())
                     };
-                    let by = by.clone();
                     return Ok(Some(Outcome::Split {
                         goals: vec![goal.with_target(target)],
                         build: Box::new(move |subs| match subs.as_slice() {
-                            [only] => crate::recorder::trans(&by, only),
+                            [only] => crate::recorder::trans(by, only),
                             _ => Err(Error::Shape("rewrite: one position takes one subgoal")),
                         }),
                     }));
@@ -1171,7 +1166,7 @@ impl Tactic for NormClose {
         "norm_close"
     }
 
-    fn apply(&self, goal: &Goal) -> Result<Option<Outcome>, Error> {
+    fn apply<'a>(&self, goal: &'a Goal) -> Result<Option<Outcome<'a>>, Error> {
         // A goal posed at a position is one side of something, and closing it here
         // would prove a statement about that side rather than the goal.
         if !goal.position().is_empty() {
@@ -1257,7 +1252,7 @@ impl Tactic for NormClose {
                 Hyp::Assumed { prop, .. } => crate::recorder::imp_intro(prop, &thm)?,
             };
         }
-        Ok(Some(Outcome::Closed(Box::new(thm))))
+        Ok(Some(Outcome::Closed(Cow::Owned(thm))))
     }
 }
 
@@ -1282,7 +1277,7 @@ impl Tactic for Intros {
         "intros"
     }
 
-    fn apply(&self, goal: &Goal) -> Result<Option<Outcome>, Error> {
+    fn apply<'a>(&self, goal: &'a Goal) -> Result<Option<Outcome<'a>>, Error> {
         let Prop::All(name, body) = goal.target() else {
             return Ok(None);
         };
@@ -1348,10 +1343,10 @@ mod tests {
             "test-refl"
         }
 
-        fn apply(&self, goal: &Goal) -> Result<Option<Outcome>, Error> {
+        fn apply<'a>(&self, goal: &'a Goal) -> Result<Option<Outcome<'a>>, Error> {
             match goal.target() {
                 Prop::Eq(l, r) if l == r => {
-                    Ok(Some(Outcome::Closed(Box::new(recorder::refl(l)?))))
+                    Ok(Some(Outcome::Closed(Cow::Owned(recorder::refl(l)?))))
                 }
                 _ => Ok(None),
             }
@@ -1366,7 +1361,7 @@ mod tests {
             "builder-that-lies"
         }
 
-        fn apply(&self, _goal: &Goal) -> Result<Option<Outcome>, Error> {
+        fn apply<'a>(&self, _goal: &'a Goal) -> Result<Option<Outcome<'a>>, Error> {
             let x = Term::var("x");
             Ok(Some(Outcome::Split {
                 goals: Vec::new(),
@@ -1514,7 +1509,8 @@ mod tests {
                 ),
             )
         };
-        let Some(Outcome::Closed(thm)) = NormClose.apply(&Goal::new(target())).unwrap() else {
+        let goal = Goal::new(target());
+        let Some(Outcome::Closed(thm)) = NormClose.apply(&goal).unwrap() else {
             panic!("norm_close does not close the binomial identity");
         };
         assert_eq!(thm.concl(), &target(), "the theorem is about the goal it was handed");
@@ -1533,7 +1529,8 @@ mod tests {
                 Box::new(Prop::Eq(p() + q(), q() + p())),
             )
         };
-        let Some(Outcome::Closed(thm)) = NormClose.apply(&Goal::new(target())).unwrap() else {
+        let goal = Goal::new(target());
+        let Some(Outcome::Closed(thm)) = NormClose.apply(&goal).unwrap() else {
             panic!("norm_close does not close `p + q = q + p` under a premise");
         };
         assert_eq!(thm.concl(), &target(), "the arrow is the goal, premise and all");
