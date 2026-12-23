@@ -1052,6 +1052,135 @@ pub fn run_write_state(root: &Path, apply: bool) -> i32 {
     0
 }
 
+/// One entry measured the way `--check` measures it: through `burhan-script`, on the
+/// entry's own text, with the entry's own header deciding the environment. Returns the
+/// step count the run printed and the `goal:` line the entry states.
+fn measure_entry(root: &Path, name: &str) -> Result<(String, String), String> {
+    let text = entry_text(root, name)?;
+    let goal = text
+        .lines()
+        .find_map(|l| l.strip_prefix("goal: "))
+        .map(|g| g.trim().to_string())
+        .ok_or_else(|| format!("{name}: the entry has no `goal:` line"))?;
+    let tmp = std::env::temp_dir().join(format!("probe-write-{name}.script"));
+    std::fs::write(&tmp, &text).map_err(|e| format!("cannot write {tmp:?}: {e}"))?;
+    let path = tmp.to_string_lossy().to_string();
+    let (ok, out) = if burhan::library::layer_on(name) {
+        call(root, "./target/debug/burhan-script", &["--layer", &path])?
+    } else {
+        call(root, "./target/debug/burhan-script", &[&path])?
+    };
+    if !ok {
+        return Err(format!(
+            "{name}: the entry refused, and a writer cannot invent a row for it: {out}"
+        ));
+    }
+    let steps = out
+        .split_whitespace()
+        .find_map(|w| w.strip_prefix("kernel_steps=").or_else(|| w.strip_prefix("steps=")))
+        .ok_or_else(|| format!("{name}: exited 0 and printed no step count"))?;
+    Ok((steps.to_string(), goal))
+}
+
+/// The rows this file is missing, measured and added.
+///
+/// WHAT IT WRITES: one `script` row for every entry of `crates/burhan/library.proofs`
+/// that has none, with the numbers the entry's own run prints - the same run `--check`
+/// makes, through `burhan-script`, so the row that lands is the row the next check
+/// compares against. `gates/writers.tsv` names `cargo xtask probes --write` as the writer
+/// of this file, and until now the tree did not have it: the name was derived from
+/// `--write-state`, whose first seven characters read as `--write`, so the ledger promised
+/// a mode nothing implemented and an entry with no row had to be typed in by hand.
+///
+/// WHAT IT DOES NOT: it never rewrites a row that is already there. A row is either a
+/// person's or a `step!` declaration's, and the declaration's rows belong to
+/// `cargo run -p burhan --bin step -- --write-probes`; a second writer on the same lines
+/// would silently undo the first. It also writes nothing at all when one entry could not be measured, because
+/// a file written from a partial run is a file whose missing row nobody can see.
+///
+/// THE STATEMENT COLUMN IS THE ENTRY'S `goal:` LINE and not a sentence. A generated row
+/// cannot say why it is there, and an invented reason is worse than the statement the row
+/// measures.
+pub fn run_write(root: &Path, apply: bool) -> i32 {
+    if let Err(e) = require_fresh_binary(root) {
+        eprintln!("probes: {e}");
+        return 1;
+    }
+    let existing = match rows(root) {
+        Ok(rows) => rows,
+        Err(e) => {
+            eprintln!("probes: {e}");
+            return 1;
+        }
+    };
+    let mut named: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
+    for row in existing.iter().filter(|r| r.kind == "script") {
+        let base = row.file.rsplit('/').next().unwrap_or(&row.file);
+        named.insert(base.rsplit_once('.').map(|(a, _)| a).unwrap_or(base).to_string());
+    }
+    let library = root.join("crates/burhan/library.proofs");
+    let text = match std::fs::read_to_string(&library) {
+        Ok(text) => text,
+        Err(e) => {
+            eprintln!("probes: cannot read {}: {e}", library.display());
+            return 1;
+        }
+    };
+    let entries: Vec<String> = text
+        .lines()
+        .filter_map(|l| l.strip_prefix("=== ").map(|n| n.trim().to_string()))
+        .collect();
+    let mut added: Vec<String> = Vec::new();
+    let mut failed = 0usize;
+    for name in &entries {
+        if named.contains(name) {
+            continue;
+        }
+        match measure_entry(root, name) {
+            Ok((steps, goal)) => {
+                added.push(format!("{name}\tscript\t{name}\t{steps}\tclosed\t\t{goal}"));
+            }
+            Err(e) => {
+                eprintln!("probes: {e}");
+                failed += 1;
+            }
+        }
+    }
+    if failed > 0 {
+        eprintln!("probes: {failed} entries were not measured, so nothing was written");
+        return 1;
+    }
+    if added.is_empty() {
+        println!("probes: every entry in the library has a row (0 added)");
+        return 0;
+    }
+    for row in &added {
+        println!("{row}");
+    }
+    if !apply {
+        println!(
+            "probes: {} row(s) would be added; nothing written (pass --apply)",
+            added.len()
+        );
+        return 0;
+    }
+    let tsv = root.join(TSV);
+    let mut whole = std::fs::read_to_string(&tsv).unwrap_or_default();
+    if !whole.ends_with('\n') {
+        whole.push('\n');
+    }
+    for row in &added {
+        whole.push_str(row);
+        whole.push('\n');
+    }
+    if let Err(e) = std::fs::write(&tsv, whole) {
+        eprintln!("probes: {e}");
+        return 1;
+    }
+    println!("probes: {} row(s) added to {TSV}", added.len());
+    0
+}
+
 pub fn run(args: &[String]) -> i32 {
     let apply = args.iter().any(|a| a == "--apply");
     match args.first().map(String::as_str) {
@@ -1069,8 +1198,15 @@ pub fn run(args: &[String]) -> i32 {
                 1
             }
         },
+        Some("--write") => match std::env::current_dir() {
+            Ok(root) => run_write(&root, apply),
+            Err(e) => {
+                eprintln!("probes: {e}");
+                1
+            }
+        },
         _ => {
-            eprintln!("usage: cargo xtask probes --check | --write-state [--apply]");
+            eprintln!("usage: cargo xtask probes --check | --write [--apply] | --write-state [--apply]");
             2
         }
     }

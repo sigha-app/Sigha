@@ -24,6 +24,8 @@
 //! [`Trace::small_permille`] is the share of pre-square activations below `DEAD`. It is not the
 //! derivative counter: that one is `2a * dq >> S == 0`, and it is counted where the chain rule is.
 
+use crate::lm_prim::{add, add_t, div_t, mul, mul_t, shl_t, shr, shr_t, sub, Int, Prim};
+
 /// The activation scale: one integer unit is `2^-12`.
 pub const S: u32 = 12;
 /// One at the activation scale.
@@ -195,6 +197,9 @@ pub struct Model {
 pub struct Trace {
     /// One entry per op spend, in order.
     pub ops: Vec<Op>,
+    /// One entry per primitive spend, in order. Recorded inside the primitive's traced form,
+    /// so an arithmetic step cannot happen without a record.
+    pub prims: Vec<Prim>,
     /// The largest score one head reached.
     pub widest_score: i64,
     /// The smallest divisor the normalizer saw.
@@ -214,6 +219,7 @@ impl Trace {
     pub fn new() -> Trace {
         Trace {
             ops: Vec::new(),
+            prims: Vec::new(),
             widest_score: 0,
             tightest_divisor: i64::MAX,
             small: 0,
@@ -237,6 +243,12 @@ impl Trace {
     fn spend(&mut self, op: Op) {
         self.ops.push(op);
     }
+
+    /// Record one primitive spend. Called from `lm_prim`'s traced forms and from nowhere else,
+    /// which is what makes the record complete rather than a list someone maintains.
+    pub(crate) fn spend_prim(&mut self, p: Prim) {
+        self.prims.push(p);
+    }
 }
 
 /// A value narrowed into the activation's own type, refusing rather than wrapping.
@@ -255,7 +267,8 @@ fn narrow(v: i64) -> i16 {
 ///
 /// Returns `None` when the norm leaves `i32`, which is the ceiling the entry states.
 pub fn norm(a: i64, b: i64) -> Option<i32> {
-    let n = a * a - a * b + b * b;
+    let (a, b) = (Int::of(a), Int::of(b));
+    let n = add(sub(mul(a, a), mul(a, b)), mul(b, b)).get();
     i32::try_from(n).ok()
 }
 
@@ -265,18 +278,18 @@ pub fn norm(a: i64, b: i64) -> Option<i32> {
 /// shifted by `S` it is `69,141` - inside `i32` with room, which is why the norm path needs a
 /// wider type than the square path did.
 pub fn norm_shifted(a: i64, b: i64) -> Option<i32> {
-    norm(a, b).map(|n| n >> S)
+    norm(a, b).map(|n| shr(Int::of(n as i64), S).get() as i32)
 }
 
 /// The square of every coordinate, at the activation scale: a natural, never negative.
 fn squared(x: &[i16], out: &mut [i16], trace: &mut Trace) {
     for i in 0..x.len() {
-        let a = x[i] as i64;
-        if a.abs() < DEAD {
+        let a = Int::of(x[i] as i64);
+        if a.get().abs() < DEAD {
             trace.small += 1;
         }
         trace.seen += 1;
-        let q = (a * a) >> S;
+        let q = shr_t(mul_t(a, a, trace), S, trace).get();
         // AN ASSERT, NOT A DEBUG ASSERT. The bound is the library's - `a` is inside the box at
         // XMAX 9_716, so `a * a >> S` is at most QMAX_SHIFTED 23_047, which is inside the i16 -
         // and a build that leaves it must say so rather than wrap into a small negative number.
@@ -288,17 +301,17 @@ fn squared(x: &[i16], out: &mut [i16], trace: &mut Trace) {
 impl Model {
     /// One projection row against the stream, at the row's own scale.
     #[inline]
-    fn row(&self, m: &QMat, r: usize, x: &[i16]) -> i64 {
-        let mut acc = 0i64;
+    fn row(&self, m: &QMat, r: usize, x: &[i16], t: &mut Trace) -> i64 {
+        let mut acc = Int::of(0);
         for c in 0..m.cols {
-            acc += m.at(r, c) as i64 * x[c] as i64;
+            acc = add_t(acc, mul_t(Int::of(m.at(r, c) as i64), Int::of(x[c] as i64), t), t);
         }
-        acc >> m.e[r]
+        shr_t(acc, m.e[r] as u32, t).get()
     }
 
     /// The whole projection: one row per output coordinate.
-    fn linear(&self, m: &QMat, x: &[i16]) -> Vec<i16> {
-        (0..m.rows).map(|r| narrow(self.row(m, r, x))).collect()
+    fn linear(&self, m: &QMat, x: &[i16], t: &mut Trace) -> Vec<i16> {
+        (0..m.rows).map(|r| narrow(self.row(m, r, x, t))).collect()
     }
 
     /// The forward over a run of tokens, returning the logits at the last one.
@@ -312,9 +325,9 @@ impl Model {
             assert!(ti < self.vocab, "token {ti} is outside the vocabulary");
             let mut x = vec![0i16; D];
             for c in 0..D {
-                let a = ((self.table.at(ti, c) as i64) << S) >> self.table.e[ti];
-                let b = ((self.pos.at(p, c) as i64) << S) >> self.pos.e[p];
-                x[c] = narrow(a + b);
+                let a = shr_t(shl_t(Int::of(self.table.at(ti, c) as i64), S, trace), self.table.e[ti] as u32, trace);
+                let b = shr_t(shl_t(Int::of(self.pos.at(p, c) as i64), S, trace), self.pos.e[p] as u32, trace);
+                x[c] = narrow(add_t(a, b, trace).get());
             }
             trace.spend(Op::Embed);
             xs.push(x);
@@ -325,9 +338,9 @@ impl Model {
             let mut ks: Vec<Vec<i16>> = Vec::with_capacity(n);
             let mut vs: Vec<Vec<i16>> = Vec::with_capacity(n);
             for p in 0..n {
-                let aq = self.linear(&blk.wq, &xs[p]);
-                let ak = self.linear(&blk.wk, &xs[p]);
-                let v = self.linear(&blk.wv, &xs[p]);
+                let aq = self.linear(&blk.wq, &xs[p], trace);
+                let ak = self.linear(&blk.wk, &xs[p], trace);
+                let v = self.linear(&blk.wv, &xs[p], trace);
                 trace.spend(Op::Linear);
                 trace.spend(Op::Linear);
                 trace.spend(Op::Linear);
@@ -345,14 +358,18 @@ impl Model {
                 let mut y = vec![0i16; D];
                 for h in 0..HEADS {
                     let base = h * HD;
-                    let mut num = vec![0i64; HD];
-                    let mut den = 0i64;
+                    let mut num = vec![Int::of(0); HD];
+                    let mut den = Int::of(0);
                     for j in 0..=p {
-                        let mut s = 0i64;
+                        let mut s = Int::of(0);
                         for c in 0..HD {
-                            s += qs[p][base + c] as i64 * ks[j][base + c] as i64;
+                            s = add_t(
+                                s,
+                                mul_t(Int::of(qs[p][base + c] as i64), Int::of(ks[j][base + c] as i64), trace),
+                                trace,
+                            );
                         }
-                        trace.widest_score = trace.widest_score.max(s);
+                        trace.widest_score = trace.widest_score.max(s.get());
                         trace.spend(Op::Score);
                         // `s >= 0` by construction, so `w >= 1` and the divisor below is at least
                         // `p+1`. Nothing here checks it: the two entries prove it.
@@ -360,43 +377,43 @@ impl Model {
                         // a `1*1` term of its own and the weight's floor is `1 + ONE` rather than
                         // one - the divisor's floor stops depending on how small a score can get,
                         // and it is a term of the sum, not a check on it.
-                        s += ONE;
-                        let w = 1 + s;
+                        s = add_t(s, Int::of(ONE), trace);
+                        let w = add_t(Int::of(1), s, trace);
                         trace.spend(Op::Weight);
-                        den += w;
+                        den = add_t(den, w, trace);
                         for c in 0..HD {
-                            num[c] += w * vs[j][base + c] as i64;
+                            num[c] = add_t(num[c], mul_t(w, Int::of(vs[j][base + c] as i64), trace), trace);
                         }
                     }
-                    trace.tightest_divisor = trace.tightest_divisor.min(den);
+                    trace.tightest_divisor = trace.tightest_divisor.min(den.get());
                     // the divisor's law as a measurement: `den` is `p+1` plus a natural
-                    trace.tightest_margin = trace.tightest_margin.min(den - (p as i64 + 1));
+                    trace.tightest_margin = trace.tightest_margin.min(den.get() - (p as i64 + 1));
                     trace.spend(Op::WeightedSum);
                     for c in 0..HD {
-                        y[base + c] = narrow(num[c] / den);
+                        y[base + c] = narrow(div_t(num[c], den, trace).get());
                     }
                     trace.spend(Op::Normalize);
                 }
 
-                let o = self.linear(&blk.wo, &y);
+                let o = self.linear(&blk.wo, &y, trace);
                 trace.spend(Op::Linear);
                 for c in 0..D {
-                    xs[p][c] = narrow(xs[p][c] as i64 + o[c] as i64);
+                    xs[p][c] = narrow(add_t(Int::of(xs[p][c] as i64), Int::of(o[c] as i64), trace).get());
                 }
                 trace.spend(Op::Residual);
 
-                let hvec = self.linear(&blk.wu, &xs[p]);
+                let hvec = self.linear(&blk.wu, &xs[p], trace);
                 trace.spend(Op::Linear);
                 let mut act = vec![0i16; hvec.len()];
                 for c in 0..hvec.len() {
-                    let t = hvec[c] as i64;
-                    act[c] = narrow(((t * t) >> S) + t);
+                    let t = Int::of(hvec[c] as i64);
+                    act[c] = narrow(add_t(shr_t(mul_t(t, t, trace), S, trace), t, trace).get());
                 }
                 trace.spend(Op::Activation);
-                let down = self.linear(&blk.wd, &act);
+                let down = self.linear(&blk.wd, &act, trace);
                 trace.spend(Op::Linear);
                 for c in 0..D {
-                    xs[p][c] = narrow(xs[p][c] as i64 + down[c] as i64);
+                    xs[p][c] = narrow(add_t(Int::of(xs[p][c] as i64), Int::of(down[c] as i64), trace).get());
                 }
                 trace.spend(Op::Residual);
             }
@@ -405,7 +422,7 @@ impl Model {
         let last = &xs[n - 1];
         let mut logits = Vec::with_capacity(self.vocab);
         for r in 0..self.vocab {
-            logits.push(self.row(&self.table, r, last));
+            logits.push(self.row(&self.table, r, last, trace));
         }
         trace.spend(Op::Linear);
         logits

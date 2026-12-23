@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 675 entries.
+# 678 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -17049,6 +17049,45 @@ steps:
   identity
   identity
 
+
+=== mul_zero_left
+source: zero times anything is zero, the left form of `18_mul_zero`. The library carried `n * 0 = 0` and not `0 * q = 0`, and the pairing argument needs the left form because the product of a zero divisor is written with the zero first. Two kernel steps: `intros` and one polynomial identity. WHAT THIS DOES NOT SAY: nothing about multiplication by a successor, and nothing about the right form, which is the entry it mirrors.
+state: closed steps=2 aux_vars=1 witness_vars=0
+born: 9b6a61930bb7 2026-12-23
+cost_at_birth: steps=2 aux=1 witness=0
+lib: entries=673 hash=0843ff4458c2
+script 1
+goal: forall q. 0*q = 0
+steps:
+  intros
+  identity
+
+=== pairing_bound_divisor
+source: THE PAIRING INEQUALITY of the Slovenian National Mathematical Olympiad, round 2, at the shape the divisor argument uses: two positive numbers whose product is fixed have a sum at most that product plus one. It is an olympiad exercise and not a finding of this tree - the official solution is the same pairing - and it is recorded here as the first half of that exercise, because the statement it is a half of, `sigma(n)/tau(n) <= (n+1)/2`, has no spelling in this surface: the terms are `0`, `S`, `add`, `mul` and names, and there is no sigma, no tau, no division as a function and no sum over divisors. THE PROOF IS ONE WITNESS: `(d-1)(q-1)`, written as `a*b` because the two numbers are successors and the subtraction never appears. Four kernel steps, two aux vars. WHAT THIS DOES NOT SAY: nothing about a sum over divisors, and therefore nothing about the average of the divisors - the equality case, `n` prime, is not reachable from this entry alone.
+state: closed steps=4 aux_vars=2 witness_vars=1
+born: 9b6a61930bb7 2026-12-23
+cost_at_birth: steps=4 aux=2 witness=1
+lib: entries=673 hash=0843ff4458c2
+script 1
+goal: forall a. forall b. Le(S(a) + S(b), S(a) * S(b) + 1)
+steps:
+  intros
+  exists a*b
+  identity
+
+=== pairing_bound_divisor_form
+source: the pairing inequality in the shape a divisor argument actually uses: if n is the product of two successors then their sum is at most n + 1. `S(d)` and `S(q)` are the positive divisors and the hypothesis is the product, so the zero divisor - which the inequality is false for, at d = 0 and q = 5 the sum 5 exceeds n + 1 = 1 - is excluded by the statement rather than by a case that has to be refuted. Same olympiad exercise as `pairing_bound_divisor`, one substitution further on. Eight kernel steps, three aux vars: `intros`, the substitution of n, the witness `d*q`, and the identity. WHAT THIS DOES NOT SAY: nothing about how many pairs a given n has, so nothing about the sum over them - the average of the divisors is not reachable from this entry, and the surface cannot state it.
+state: closed steps=8 aux_vars=3 witness_vars=1
+born: 9b6a61930bb7 2026-12-23
+cost_at_birth: steps=8 aux=3 witness=1
+lib: entries=673 hash=0843ff4458c2
+script 1
+goal: forall n. forall d. forall q. (n = S(d)*S(q)) -> Le(S(d) + S(q), n + 1)
+steps:
+  intros
+  subst n = S(d)*S(q)
+  exists d*q
+  identity
 === lm_the_weight_is_one_plus_a_natural
 source: THE WEIGHT IS ONE PLUS A NATURAL, SO IT IS AT LEAST ONE. The weight is `w = 1 + q.k`, and `q` and `k` are squares: `q_c = (a_c*a_c) >> 12` and `k_c = (b_c*b_c) >> 12`, so every coordinate is a natural and the score is a sum of products of naturals. The identity below is the whole of the positivity argument - there is no case on a sign in it, no order and no division - and it is why the normalizer's divisor cannot be zero: a sum of terms each at least one is at least the number of terms. WHAT THIS DOES NOT SAY: nothing about how many positions the sum runs over, which is `lm_the_divisor_is_a_position_count_plus_a_natural`; nothing about the weight being small enough for an `i64`, which is the weighted-sum bound; and nothing about a score that a reader could make negative, which this reader cannot, because a square has no sign.
 state: closed steps=4 aux_vars=2 witness_vars=1
