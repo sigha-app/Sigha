@@ -8,21 +8,53 @@
 //!
 //! # Why the accumulator cannot leave `i32`
 //!
-//! A weight is at most [`crate::model::QMAX`] = 127 and the widest activation a pass reaches
-//! is 15844, so a term is at most `2_012_188`. A row is at most `64` wide - the widest a
-//! block has - so a sum is at most `128_780_032`, a factor of sixteen under `i32::MAX`. The
-//! bound is stated here and checked by the caller, which refuses an activation that is not
-//! an `i16` before a lane is built.
+//! The bound rests on the **weight**, not on the activation. A lane of `a` is a weight and
+//! is at most [`crate::model::QMAX`] = 127 in magnitude; a lane of `b` is an activation and
+//! is an `i16`, so at most 32767 whatever the pass reaches. A term is then at most
+//! `127 * 32767 = 4_161_409`, and a row is at most `64` wide - the widest a block has - so
+//! a sum is at most `266_330_176`, a factor of eight under `i32::MAX`.
+//!
+//! Both paths add with `wrapping_add`, so a lane that left `i32` would be a wrong number
+//! that looks right and not a refusal. What keeps it inside is the weight bound, and it is
+//! a precondition of this module: **every lane of `a` is at most `QMAX` in magnitude.**
+//! [`dot_i16`] asserts it in a debug build; the weights themselves are built inside `QMAX`
+//! by construction (`model::Weights`), which is where the promise is kept.
+//!
+//! The widest activation a pass is measured at today, 15844, gives `128_780_032` - a factor
+//! of sixteen under `i32::MAX` - and that is the number the test at the bottom pins. It is
+//! not what makes the arithmetic safe; the `i16` type and `QMAX` are.
+
+/// Whether this processor has AVX2, asked once and kept.
+///
+/// `is_x86_feature_detected!` caches the `cpuid` answer itself, but it still reads that
+/// cache and branches on every call, and this is the innermost function of a row. One
+/// `OnceLock` moves both out of the call.
+#[cfg(target_arch = "x86_64")]
+fn avx2() -> bool {
+    static HAS_AVX2: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *HAS_AVX2.get_or_init(|| std::is_x86_feature_detected!("avx2"))
+}
 
 /// The dot product of two slices of `i16` lanes, accumulated into `i32`.
 ///
 /// The shorter of the two lengths is what is read: a lane with no partner is not a term.
+///
+/// # The precondition
+///
+/// **Every lane of `a` is a weight, at most [`crate::model::QMAX`] in magnitude.** That is
+/// what keeps the `i32` accumulator inside its type when a lane of `b` is any `i16` at all;
+/// a weight past it wraps silently instead of refusing, which is why the bound is stated
+/// here and asserted in a debug build rather than left to the reader.
 #[inline]
 pub fn dot_i16(a: &[i16], b: &[i16]) -> i32 {
+    debug_assert!(
+        a.iter().all(|w| i64::from(*w).abs() <= crate::model::QMAX),
+        "a weight is at most QMAX in magnitude, or the i32 accumulator wraps"
+    );
     #[cfg(target_arch = "x86_64")]
     {
-        if std::is_x86_feature_detected!("avx2") {
-            // SAFETY: the processor reported AVX2 at run time, and the function reads no
+        if avx2() {
+            // SAFETY: `avx2()` reported the feature at run time, and the function reads no
             // lane past `min(a.len(), b.len())`.
             return unsafe { dot_avx2(a, b) };
         }
@@ -98,21 +130,50 @@ unsafe fn dot_avx2(a: &[i16], b: &[i16]) -> i32 {
 mod tests {
     use super::*;
 
-    /// The two paths are one answer: every length from zero to a row, at the magnitudes a
-    /// pass reaches, and the AVX2 path is the one that is wrong if they ever differ.
+    /// A number in `[-range, range]` from a generator written in the test: fixed, so a
+    /// failure is the same failure on the next run.
+    fn spread(s: &mut u64, range: i64) -> i16 {
+        *s = s
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1_442_695_040_888_963_407);
+        let span = 2 * range + 1;
+        i16::try_from(((*s >> 33) % (span as u64)) as i64 - range).unwrap_or(0)
+    }
+
+    /// Weights at their bound and activations across the range a pass reaches: every length
+    /// from zero to a row, and the two paths are one answer at each of them.
     #[test]
     fn the_two_paths_are_one_answer() {
         let mut s = 7u64;
-        let mut next = || {
-            s = s
-                .wrapping_mul(6_364_136_223_846_793_005)
-                .wrapping_add(1_442_695_040_888_963_407);
-            ((s >> 33) % 255) as i16 - 127
-        };
         for len in 0..=64usize {
-            let a: Vec<i16> = (0..len).map(|_| next()).collect();
-            let b: Vec<i16> = (0..len).map(|_| next()).collect();
+            let a: Vec<i16> = (0..len).map(|_| spread(&mut s, crate::model::QMAX)).collect();
+            let b: Vec<i16> = (0..len).map(|_| spread(&mut s, 15_844)).collect();
             assert_eq!(dot_i16(&a, &b), dot_scalar(&a, &b), "length {len}");
+        }
+        // The widest lane the type has, which is past what a pass reaches: the accumulator
+        // still holds, because the weight is what the bound rests on.
+        let a = [crate::model::QMAX as i16; 64];
+        let b = [i16::MAX; 64];
+        assert_eq!(dot_i16(&a, &b), dot_scalar(&a, &b), "the widest lane the type has");
+    }
+
+    /// The AVX2 path called by name, so the comparison is a path against a path on every
+    /// machine that has one: `dot_i16` on a processor without AVX2 compares the scalar path
+    /// with itself and proves nothing about the intrinsics.
+    #[test]
+    #[cfg(target_arch = "x86_64")]
+    fn the_avx2_path_is_the_portable_path() {
+        if !avx2() {
+            return;
+        }
+        let mut s = 11u64;
+        for len in 0..=64usize {
+            let a: Vec<i16> = (0..len).map(|_| spread(&mut s, crate::model::QMAX)).collect();
+            let b: Vec<i16> = (0..len).map(|_| spread(&mut s, 15_844)).collect();
+            // SAFETY: `avx2()` said the processor has the feature, and the function reads no
+            // lane past `min(a.len(), b.len())`.
+            let fast = unsafe { dot_avx2(&a, &b) };
+            assert_eq!(fast, dot_scalar(&a, &b), "length {len}");
         }
     }
 
