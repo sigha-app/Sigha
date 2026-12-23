@@ -8,7 +8,7 @@
 
 use std::time::Instant;
 
-use rutrix::model::{activate, isqrt, Model, Trace, Z, CTX, D, F, HEADS, HD, ONE};
+use rutrix::model::{Model, Trace, Z, CTX, D, F, HEADS, HD, ONE, activation};
 
 #[derive(Default, Clone, Copy)]
 struct Spent {
@@ -104,7 +104,7 @@ fn forward_timed(m: &Model, tokens: &[u32], trace: &mut Trace, spent: &mut Spent
         let t = Instant::now();
         for p in 0..n {
             let mean: i64 = xs[p].iter().map(|&v| v * v).sum::<i64>() >> 4;
-            let rms = isqrt(mean);
+            let rms = rutrix::ops::isqrt(mean);
             if rms > 0 {
                 for v in xs[p].iter_mut() {
                     *v = (*v * ONE) / rms;
@@ -120,7 +120,7 @@ fn forward_timed(m: &Model, tokens: &[u32], trace: &mut Trace, spent: &mut Spent
                 .iter()
                 .map(|&t| {
                     trace.widest_activation = trace.widest_activation.max(t.abs());
-                    activate(t)
+                    activation(t)
                 })
                 .collect();
             let down = blk.wd.matmul(&act);
