@@ -334,7 +334,7 @@ fn inventory() -> i32 {
             }
         }
     }
-    eprintln!("inventory: {PATH} disagrees with the library; run `burhan-index --inventory` and replace the block");
+    eprintln!("inventory: {PATH} disagrees with the library; run `index --inventory` and replace the block");
     1
 }
 

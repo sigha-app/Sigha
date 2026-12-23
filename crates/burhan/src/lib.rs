@@ -11,6 +11,7 @@
 pub mod artifact;
 pub mod attempt;
 pub mod calc;
+pub mod canon;
 pub mod cells;
 pub mod chain;
 pub mod data;
@@ -46,6 +47,7 @@ pub mod sos;
 pub mod simplify;
 pub mod source;
 pub mod spot;
+pub mod tactic_doc;
 pub mod tactics;
 pub mod term_ops;
 pub mod witness;

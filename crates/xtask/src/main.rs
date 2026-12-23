@@ -41,6 +41,7 @@ mod rounds;
 mod search_gaps;
 mod tables;
 mod tautology;
+mod ignored;
 mod test_count;
 mod trust_rules;
 mod unclosed;
@@ -97,6 +98,39 @@ fn newest_source(root: &std::path::Path) -> Option<(std::time::SystemTime, Strin
     newest
 }
 
+/// The commands whose answer is compiled into the binary, and so answers about the tree the
+/// binary was built from rather than the one it is run in.
+///
+/// `tables` reads `crates/burhan/library.proofs` through `include_str!` and `memory-graph` reads
+/// `crates/xtask/data/memory-graph.edges` the same way: a binary older than either file prints
+/// numbers about another tree. Everything else reads the tree when it runs, so an older binary
+/// of it is not answering about another tree - it is the same code reading the same files.
+///
+/// `crates/xtask/tests/guard_per_command.rs` checks this list against the tree in both
+/// directions: every module that compiles a file in must have its command here, and every name
+/// here must be a command that exists.
+pub(crate) const COMPILED_IN: &[&str] = &["tables", "memory-graph"];
+
+/// Whether a stale binary is a refusal for this command.
+///
+/// The guard is per command and not per binary, because the two failures it can produce are not
+/// the same failure. For a command that answers from a compiled copy, an older binary answers
+/// about a tree nobody is looking at, and the refusal is the whole point (11 December: a
+/// negative test passed because `./target/debug/xtask` was older than the edit it was testing).
+/// For a command that reads the tree at run time the refusal is impossible to clear: cargo has
+/// nothing to relink, so `cargo build -p xtask` leaves the binary's mtime alone and the same
+/// refusal comes back - `ignored --write` could not record the `#[ignore]` it was run for, and
+/// the advice it printed was a loop.
+///
+/// An unknown name is guarded: the dispatch below prints usage for one, and a guard that lets an
+/// undeclared command through is the guard this exists to be.
+fn refuses_on_a_stale_binary(cmd: Option<&str>) -> bool {
+    match cmd {
+        Some(cmd) if !COMPILED_IN.contains(&cmd) => false,
+        _ => true,
+    }
+}
+
 /// Prove the binary is the one the tree would build.
 ///
 /// `cargo xtask` builds before it runs, so this is belt and braces there. It is
@@ -105,14 +139,23 @@ fn newest_source(root: &std::path::Path) -> Option<(std::time::SystemTime, Strin
 /// it was testing, and a gate that answers from a stale binary answers about a
 /// tree nobody is looking at. Two things, because they fail differently: a
 /// refusal stops it, and the stamp on every run makes the version visible in
-/// the output somebody quotes.
-fn build_stamp() -> Result<String, String> {
+/// the output somebody quotes. Which commands are refused is
+/// `refuses_on_a_stale_binary`; the stamp is printed for all of them.
+fn build_stamp(cmd: Option<&str>, stamp_root: Option<std::path::PathBuf>) -> Result<String, String> {
     let exe = std::env::current_exe().map_err(|e| format!("no current_exe: {e}"))?;
     let built = exe.metadata().and_then(|m| m.modified()).map_err(|e| format!("no mtime on the binary: {e}"))?;
-    let root = crate::repo_root().ok_or_else(|| "not inside the repository".to_string())?;
+    // `--root DIR` names the tree the command is about, and the guard has to look at that tree:
+    // a command run on another tree is answering about that one, so the newest source it is
+    // compared against is that tree's, not this repository's.
+    let root = match stamp_root {
+        Some(dir) => dir,
+        None => crate::repo_root().ok_or_else(|| "not inside the repository".to_string())?,
+    };
     let newest = newest_source(&root);
-    if let Some((when, path)) = newest
-        && when > built {
+    if refuses_on_a_stale_binary(cmd)
+        && let Some((when, path)) = newest
+        && when > built
+    {
             return Err(format!(
                 "the binary was built before {path} changed, so every answer it gives is about a \
                  tree nobody is looking at; build it (cargo build -p xtask) and run it again"
@@ -159,7 +202,12 @@ fn build_stamp() -> Result<String, String> {
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    match build_stamp() {
+    let stamp_root = args
+        .iter()
+        .position(|a| a == "--root")
+        .and_then(|at| args.get(at + 1))
+        .map(std::path::PathBuf::from);
+    match build_stamp(args.first().map(|s| s.as_str()), stamp_root) {
         Ok(exe) => println!("xtask: {}", exe),
         Err(why) => {
             eprintln!("xtask: {why}");
@@ -233,6 +281,7 @@ fn main() {
         Some("git-identity") => std::process::exit(git_identity::run(&args[1..])),
         Some("mutate") => std::process::exit(mutate::run(&args[1..])),
         Some("test-count") => std::process::exit(test_count::run(&args[1..])),
+        Some("ignored") => std::process::exit(ignored::run(&args[1..])),
         Some("trust-rules") => std::process::exit(trust_rules::run(&args[1..])),
         Some("unclosed") => std::process::exit(unclosed::run(&args[1..])),
         Some("tautology") => std::process::exit(tautology::run(&args[1..])),

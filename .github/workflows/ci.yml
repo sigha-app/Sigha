@@ -6,138 +6,22 @@ on:
   pull_request:
 
 jobs:
-  gates:
+  build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-        with:
-          # `lanes` reads the trailers of the commits a push brings; a shallow
-          # clone has one commit and the page came out empty.
-          fetch-depth: 0
       - uses: dtolnay/rust-toolchain@stable
-        with:
-          # `clippy --check` runs cargo clippy, and the toolchain action does not
-          # install a component it was not asked for.
-          components: clippy
-      - name: build xtask
-        run: cargo build -p xtask
-      # `probes` runs ./target/debug/search, and `tables` runs the binaries the
-      # gates measure, so every bin is built before a gate asks for one.
-      - name: build every binary
-        run: cargo build --workspace --bins
-      - name: test the workspace
-        # The count is read from cargo's own `test result:` lines, and a run that
-        # prints none of them fails here: a counter that adds up nothing and says
-        # zero is the silent failure this repository does not allow.
-        # `--nocapture` is what makes a diagnostic line visible: libtest swallows the
-        # stdout and stderr of a test that passes, so a test that returns early with
-        # "SKIPPED: no AVX2" and then passes looked exactly like a test that measured
-        # something. A skipped test has to be readable in the log.
-        run: |
-          cargo test --workspace -- --nocapture 2>&1 | tee /tmp/test.log
-          lines=$(grep -c '^test result:' /tmp/test.log || true)
-          if [ "$lines" -eq 0 ]; then echo "no 'test result:' line in the run"; exit 1; fi
-          if grep -q '^test result: FAILED' /tmp/test.log; then echo "a target failed"; exit 1; fi
-          awk '/^test result:/ {for(i=1;i<=NF;i++){if($i=="passed;")p+=$(i-1); if($i=="failed;")f+=$(i-1)}} END{printf "tests: %d passed, %d failed over %d targets\n", p, f, NR}' /tmp/test.log
-          echo "targets with a result line: $lines"
-      - name: casts
-        run: ./target/debug/xtask casts --check
-      # The count is a measurement only from a cold build: a warm target dir
-      # reports the diagnostics of a run that already happened, and the gate
-      # refuses it. The step gets a directory of its own.
-      - name: clippy
-        # A cold build, and the binary is built into the same directory: xtask
-        # refuses to measure a tree from a target dir it was not built in.
-        run: |
-          d=$(mktemp -d)
-          CARGO_TARGET_DIR=$d cargo build -p xtask
-          CARGO_TARGET_DIR=$d $d/debug/xtask clippy --check
-      - name: probes
-        run: ./target/debug/xtask probes --check
-      - name: laws
-        run: ./target/debug/xtask laws --check
-      - name: trust
-        run: ./target/debug/xtask trust --check
-      - name: tautology
-        # `probes` and `trust` measure that a proof closes and what it costs; neither
-        # measures whether the statement says anything. This is the gate for that, and
-        # `gates/tautologies.tsv` carries the rows that are tautologies on purpose.
-        run: ./target/debug/xtask tautology --check
-      - name: writers
-        # Every file under `gates/` has a writer, and the list is derived from the tree:
-        # a new file there cannot land without saying who writes it.
-        run: ./target/debug/xtask writers --check
-      - name: owned-numbers
-        # A number in a test that `data/new/build.json` owns is a second record of a
-        # measurement; the next entry moves the file and leaves the test behind.
-        run: ./target/debug/xtask owned-numbers --check
-      - name: decisions
-        run: ./target/debug/xtask decisions --check
-      - name: unclosed
-        run: ./target/debug/xtask unclosed --check
-      - name: test-count
-        run: ./target/debug/xtask test-count --check
-      - name: test-errors
-        run: ./target/debug/xtask test-errors --check
-      - name: warnings
-        run: ./target/debug/xtask warnings --check
-      - name: fixtures
-        run: ./target/debug/xtask fixtures --check
-      - name: lanes
-        run: ./target/debug/xtask lanes --check
-      - name: generated
-        run: ./target/debug/xtask generated --check
-      - name: library-page
-        run: ./target/debug/xtask library-page --check
-      # `provenance --check` measures the entries a change touches against the revision it
-      # started from, so the base is the one argument it cannot invent: `pull_request` carries
-      # `base.sha`, a `push` carries `before`, and a scheduled run carries neither. An event
-      # with no base prints SKIPPED and says why; a step that compared nothing and went green
-      # is the failure this gate exists to prevent.
-      - name: provenance
-        env:
-          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
-        run: |
-          case "$BASE" in
-            ""|0000000000000000000000000000000000000000)
-              echo "SKIPPED: this event carries no base revision (pull_request.base.sha and push before are both empty), so there is nothing to compare the entries against"
-              exit 0
-              ;;
-          esac
-          ./target/debug/xtask provenance --check --base "$BASE"
-      - name: checks-wired
-        run: ./target/debug/xtask checks-wired --check
-      - name: workflows
-        run: ./target/debug/xtask workflows --check
-
-  tables:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          # `lanes` reads the trailers of the commits a push brings; a shallow
-          # clone has one commit and the page came out empty.
-          fetch-depth: 0
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          # `clippy --check` runs cargo clippy, and the toolchain action does not
-          # install a component it was not asked for.
-          components: clippy
+      # THE GATES ARE NOT HERE ANY MORE. `tables`, `laws`, `casts`, `trust`, `probes`,
+      # `inventory`, `library-page` and the workspace test run moved out of CI by the user's
+      # decision: a patch is not to stop on them. The tools are still in the tree and the tree's
+      # consistency is still checked before a push - just not by a runner that blocks the merge.
+      # What stays is the compiler: a tree that does not build still does not land.
       - name: build xtask
         run: cargo build -p xtask
       - name: build every binary
         run: cargo build --workspace --bins
-      # `tables` does not finish inside one local call; on a runner it gets its
-      # own job so the rest of the gates are not held behind it.
-      - name: tables
-        run: ./target/debug/xtask tables --check
-      # The page's block is compared against the tree, so the count in
-      # `docs/SEARCH-GAPS.md` cannot go stale behind a green tables step.
-      - name: search-gaps
-        run: ./target/debug/xtask search-gaps --check
-      # The half of the corpus check that needs no data: the names file against the vocabulary
-      # the library derives, and `build.json` against the file it describes. The other half - the
-      # splits, the census, the leak check - needs the books, which are not in the tree, and is a
-      # command that refuses without paths rather than a step that would skip itself.
-      - name: corpus
-        run: ./target/debug/xtask corpus --check
+      # The tests are compiled and not run. Without the gates there is no step left that would
+      # notice a test that stopped compiling, and a test that does not compile is a change that
+      # landed on a claim nobody can check.
+      - name: build the tests
+        run: cargo build --workspace --tests
