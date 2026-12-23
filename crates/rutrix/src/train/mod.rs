@@ -7,6 +7,7 @@
 //!
 //! Run it through the one binary: `cargo run --release -- train <cmd>`.
 
+pub mod brain;
 pub mod cascade;
 pub mod data;
 pub mod cli;
@@ -16,6 +17,7 @@ pub mod grow;
 pub mod lm;
 pub mod mnist;
 pub mod nn;
+pub mod policy;
 pub mod optim;
 pub mod rng;
 pub mod spawn;

@@ -64,7 +64,7 @@ usage:
                                                 training (default 200, or TOTAL when
                                                 SCHEDULE=cosine names one); prints val loss, tokens/s,
                                                 peak RSS and saves the checkpoint to $SAVE
-                                                (default results/lm.bin). RESUME=<path> continues
+                                                (default results/rutrix.bin). RESUME=<path> continues
                                                 from a saved checkpoint, optimizer state and step
                                                 count included, so a long run is one curve; a
                                                 resumed run must give the step it ends at.
@@ -840,18 +840,19 @@ pub fn lm(args: &[String], threads: usize, out: &str) {
     };
 
     println!(
-        "lm: corpus={corpus_path} bytes={} train={} val={} vocab=256 d={d} heads={heads} ctx={ctx} blocks={blocks} batch={batch} lr={lr} seed={seed} threads={threads} commit={}",
+        "rutrix: corpus={corpus_path} bytes={} train={} val={} vocab={} d={d} heads={heads} ctx={ctx} blocks={blocks} batch={batch} lr={lr} seed={seed} threads={threads} commit={}",
         corpus.train_len() + corpus.val_len(),
         corpus.train_len(),
         corpus.val_len(),
+        corpus.vocab(),
         crate::TRAINER_COMMIT
     );
     println!(
-        "lm: params={} step_tokens={rows} val_windows={val_batches} (the validation set is these {val_batches} windows and no others)",
+        "rutrix: params={} step_tokens={rows} val_windows={val_batches} (the validation set is these {val_batches} windows and no others)",
         model.n_params()
     );
 
-    let save_to = std::env::var("SAVE").unwrap_or_else(|_| format!("{out}/lm.bin"));
+    let save_to = std::env::var("SAVE").unwrap_or_else(|_| format!("{out}/rutrix.bin"));
     if let Some(dir) = std::path::Path::new(&save_to).parent() {
         let _ = std::fs::create_dir_all(dir);
     }
@@ -1253,7 +1254,7 @@ pub fn tokenize(args: &[String]) {
 /// sample `samples` continuations and write one `script 1` file per sample, so a shell
 /// loop can hand each of them to `burhan-script` and count the closes.
 pub fn passk(args: &[String]) {
-    let checkpoint = args.first().cloned().unwrap_or_else(|| "results/lm.bin".to_string());
+    let checkpoint = args.first().cloned().unwrap_or_else(|| "results/rutrix.bin".to_string());
     let goals_path = args.get(1).cloned().unwrap_or_else(|| "/tmp/goals100.tsv".to_string());
     let samples: usize = args.get(2).and_then(|v| v.parse().ok()).unwrap_or(100);
     let tokens: usize = args.get(3).and_then(|v| v.parse().ok()).unwrap_or(40);
@@ -1322,7 +1323,7 @@ pub fn passk(args: &[String]) {
 /// `train lm-gen <checkpoint> <prompt-file> <tokens> [temperature]`: sample from a saved
 /// model and write the bytes to a file.
 pub fn lm_gen(args: &[String]) {
-    let checkpoint = args.first().cloned().unwrap_or_else(|| "results/lm.bin".to_string());
+    let checkpoint = args.first().cloned().unwrap_or_else(|| "results/rutrix.bin".to_string());
     let prompt_path = args.get(1).cloned().unwrap_or_else(|| "data/corpus.txt".to_string());
     let tokens: usize = args.get(2).and_then(|v| v.parse().ok()).unwrap_or(200);
     let temperature: f32 = args.get(3).and_then(|v| v.parse().ok()).unwrap_or(0.0);
