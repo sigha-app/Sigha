@@ -1765,8 +1765,8 @@ mod depth_shape {
 
     fn env_with(f: Fn) -> Result<Env, String> {
         let mut env = Env::new();
-        env.declare(nat()).map_err(|e| format!("{e}"))?;
-        env.define(f).map_err(|e| format!("{e}"))?;
+        env.declare(nat())?;
+        env.define(f)?;
         Ok(env)
     }
 

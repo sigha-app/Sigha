@@ -8,7 +8,7 @@
 use rutrix::train::lm::Lm;
 
 /// Determinant by LU with partial pivoting.
-fn det(a: &mut Vec<Vec<f64>>) -> f64 {
+fn det(a: &mut [Vec<f64>]) -> f64 {
     let n = a.len();
     let mut d = 1.0f64;
     for i in 0..n {

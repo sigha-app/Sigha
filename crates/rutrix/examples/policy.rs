@@ -39,10 +39,7 @@ fn main() {
     let mut lr = 3e-4f32;
     let mut adam = Adam::new(lr);
     adam.set_t(step0 as u64);
-    let mut state: Vec<(Vec<f32>, Vec<f32>)> = adam_state
-        .drain(..)
-        .map(|(a, b)| (a, b))
-        .collect();
+    let mut state: Vec<(Vec<f32>, Vec<f32>)> = adam_state.drain(..).collect();
     let mut start = 0usize;
     let mut grown = 0usize;
     let mut traj: Vec<(Vec<u32>, u32, f64)> = Vec::new();
