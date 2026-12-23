@@ -290,11 +290,11 @@ fn entries(text: &str) -> Vec<Entry> {
                 .and_then(|v| v.parse().ok());
             continue;
         }
-        if line.starts_with("why: ") {
-            continue;
-        }
         if line.trim() == "layer: on" {
             entry.layer = true;
+            continue;
+        }
+        if burhan::library::is_header_line(line) {
             continue;
         }
         entry.body.push_str(line);
