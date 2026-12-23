@@ -1890,6 +1890,21 @@ impl Thm {
     pub fn aux_vars(&self) -> usize {
         self.aux
     }
+    /// The variables a proof introduced by choosing a value: one per
+    /// `exists_intro` and one per `exists_elim`.
+    ///
+    /// `aux_vars` counts the binders a rule makes at a variable nobody chose -
+    /// `all_intro`, `induction_on`, `elim_var`, `elim_closed`, `nat_strong_ind` -
+    /// so a proof's introduced variables are the two numbers added together.
+    /// `witness_intro` delegates to `exists_intro` and returns its theorem, so it
+    /// records `exists_intro` and not itself: no binder is counted twice here.
+    pub fn witness_vars(&self) -> usize {
+        self.rules
+            .iter()
+            .filter(|(rule, _)| **rule == "exists_intro" || **rule == "exists_elim")
+            .map(|(_, n)| *n)
+            .sum()
+    }
     pub fn rule_uses(&self) -> Vec<(&'static str, usize)> {
         self.rules.iter().map(|(k, v)| (*k, *v)).collect()
     }
@@ -1898,12 +1913,13 @@ impl Thm {
     }
     pub fn measure_line(&self) -> String {
         format!(
-            "assumptions={} goal_size={} kernel_steps={} reductions={} aux_vars={}",
+            "assumptions={} goal_size={} kernel_steps={} reductions={} aux_vars={} witness_vars={}",
             self.hyps.len(),
             self.goal_size(),
             self.steps,
             self.reductions,
-            self.aux
+            self.aux,
+            self.witness_vars()
         )
     }
 }
@@ -5255,6 +5271,84 @@ mod tests {
         assert_eq!(t.steps(), 2);
         assert_eq!(t.aux_vars(), 1);
         assert!(!t.rule_uses().iter().any(|(r, _)| *r == "zero_add_ax"));
+    }
+
+    /// A witness is counted apart from a binder: `exists n` names a value the proof
+    /// chose, `intros` names a variable nobody chose, and one column for both would
+    /// hide which of the two a proof is spending.
+    #[test]
+    fn a_witness_is_counted_apart_from_a_binder() {
+        let t = run_script(
+            &env(),
+            "script 1\ngoal: forall n. exists j. n = j\nsteps:\n  intros\n  exists n\n  rfl\n",
+        )
+        .expect("the proof builds");
+        assert_eq!(t.aux_vars(), 1, "the `intros` binder");
+        assert_eq!(t.witness_vars(), 1, "the `exists n`");
+        assert_eq!(t.aux_vars() + t.witness_vars(), 2, "the introduced variables");
+    }
+
+    /// A proof that chooses no value introduces no witness, and the column says zero
+    /// rather than inheriting the binders beside it.
+    #[test]
+    fn an_all_intro_introduces_no_witness() {
+        let t = run_script(&env(), "script 1\ngoal: forall n. n = n\nsteps:\n  intros\n  rfl\n")
+            .expect("the proof builds");
+        assert_eq!(t.aux_vars(), 1, "the `intros` binder");
+        assert_eq!(t.witness_vars(), 0, "nothing was chosen");
+    }
+
+    /// An `obtain` is a value handed to the proof by a hypothesis, and it is a
+    /// witness in the same sense an `exists` names one: the entry that uses both
+    /// counts them in the witness column and its `intros` in `aux_vars`.
+    #[test]
+    fn a_library_entry_that_obtains_counts_the_value_it_is_handed() {
+        let text = crate::library::script("even_or_odd").expect("the entry is in the library");
+        let t = run_script(&env(), &text).expect("the entry closes");
+        assert_eq!(t.aux_vars(), 2, "the two `intros` binders");
+        let handed: usize = t
+            .rule_uses()
+            .iter()
+            .filter(|(rule, _)| *rule == "exists_elim")
+            .map(|(_, n)| *n)
+            .sum();
+        assert_eq!(handed, 2, "the two `obtain k`");
+        assert_eq!(t.witness_vars(), handed + 3, "the three `exists` the proof writes");
+    }
+
+    /// The column is the two existential rules and nothing else: `witness_intro`
+    /// ends by spending `exists_intro`, so a column that summed every rule it saw
+    /// would count one chosen variable twice, and one that summed only the rules a
+    /// proof names would miss the delegation entirely.
+    #[test]
+    fn the_witness_column_sums_the_two_existential_rules() {
+        let t = run_script(
+            &env(),
+            "script 1\ngoal: forall n. exists j. n = j\nsteps:\n  intros\n  exists n\n  rfl\n",
+        )
+        .expect("the proof builds");
+        let counted: usize = t
+            .rule_uses()
+            .iter()
+            .filter(|(rule, _)| *rule == "exists_intro" || *rule == "exists_elim")
+            .map(|(_, n)| *n)
+            .sum();
+        assert_eq!(t.witness_vars(), counted, "the column is the sum over those two rules");
+        assert_eq!(t.witness_vars(), 1, "and this proof chose one value");
+        // The delegation itself, read where it happens: `witness_intro` returns the
+        // theorem `exists_intro` built, so the rule that records the binder is
+        // `exists_intro` and never the name of the rule that called it.
+        let body = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/src/kernel.rs"))
+            .expect("the kernel reads itself");
+        let rule = body
+            .split("pub fn witness_intro")
+            .nth(1)
+            .expect("the rule is in this file")
+            .split("\n}\n")
+            .next()
+            .expect("the rule has a body");
+        assert!(rule.contains("exists_intro(env, goal"), "`witness_intro` spends `exists_intro`");
+        assert!(!rule.contains("conclude(env, \"witness_intro\""), "and records no binder of its own");
     }
 
     /// The same script on a statement that is not true is refused, and the
