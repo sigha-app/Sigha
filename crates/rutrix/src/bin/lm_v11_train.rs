@@ -152,12 +152,18 @@ fn weight(
             // Measured: at `p=0` the twin's divisor is 2.008 on every head (its constant IS the
             // divisor) and the integer's is 3.5e4 to 8.1e4 (its products are). That is not one
             // function seen twice.
-            let mut s = ONE << (2 * S);
+            // THE CONSTANT IN THE PRODUCTS' UNITS. `q` and `k` are stored at `2^-S` each, so a
+            // product is the real product times `2^(2S)`; a real constant of one is therefore
+            // `1 << 2S`, not `ONE << 2S` - `ONE` is already the representation of one, and
+            // shifting it scales the scale twice. The weight is `1 + 1 + sum(q*k)`, so the two
+            // constants together are `2 << 2S`.
+            let one = 1i64 << (2 * S);
+            let mut s = one;
             for c in 0..hd {
                 let prod = q[lo + c] as i64 * k[lo + c] as i64;
                 s += if learned { (coef[lo + c] * prod) >> S } else { prod };
             }
-            (ONE << (2 * S)) + s
+            one + s
         }
         // degree 2: every pair, which is the square of the plain dot product
         Kind::Old => {
@@ -788,22 +794,20 @@ fn backward(m: &Model, tokens: &[u32], o: &Out, dl: &[i64], kind: Kind, g: &mut 
                 // reaches 48 million here - while `(dy << F) / den` is the same one division per
                 // (p, h) with nothing truncated away. i128 so the shifted numerator cannot wrap.
                 let den = den as i128;
+                // `dw_j = sum_i dy_i (v_ji - y_i) / den`, ONE difference and ONE division.
+                // The two terms it replaces were `sum dn*v` and `-sy/den^2`, which is the same
+                // quantity written twice with the second one off by a factor of `den`:
+                // `sy = sum dy_i y_i = (sum dy_i num_i)/den`, so `dL/dden = -sy/den`, not
+                // `-sy/den^2`. Written as one difference there is no `sy` to get wrong.
                 let mut dn = vec![0i128; HD];
-                let mut sy = 0i128;
                 for i in 0..HD {
                     dn[i] = ((dy[p][lo + i] as i128) << rec_shift()) / den;
-                    sy += dy[p][lo + i] as i128 * c.y[p][lo + i] as i128;
                 }
-                // A real division, not a shifted one: `sy / den` is at most 2^34, and the
-                // product `sy * inv` is what the overflow ceiling was measured on.
                 if bi == 0 {
                     let m = dn.iter().fold(0i128, |a, &b| a.max(b.abs()));
                     g.dbg[2] = g.dbg[2].max(m as i64);
                 }
-                // THE DENOMINATOR'S TERM CARRIES THE SAME 2^F AS `dn`. Without it, it is 2^40
-                // smaller than the `dn * v` sum beside it and contributes nothing - `dw` would
-                // be one scale on one line and another on the next.
-                let dden = -((sy << rec_shift()) / (den * den));
+                let dden = 0i128;
                 if bi + 1 == m.blocks.len() {
                     for i in 0..HD {
                         dn_all.push(dn[i] as f64);
@@ -813,7 +817,7 @@ fn backward(m: &Model, tokens: &[u32], o: &Out, dl: &[i64], kind: Kind, g: &mut 
                     let w = weight(kind, &c.q[p], &c.k[j], &c.aq[p], &c.ak[j], lo, HD, coef, learned);
                     let mut dw = dden;
                     for i in 0..HD {
-                        dw += dn[i] * c.v[j][lo + i] as i128;
+                        dw += dn[i] * (c.v[j][lo + i] as i128 - c.y[p][lo + i] as i128);
                     }
                     if bi == 0 {
                         g.dbg[3] = g.dbg[3].max(dw.unsigned_abs().min(i64::MAX as u128) as i64);
@@ -909,8 +913,14 @@ fn backward(m: &Model, tokens: &[u32], o: &Out, dl: &[i64], kind: Kind, g: &mut 
                 if bi == 0 && nm == 0 {
                     fold_diag(&mut g.path[1], &back);
                 }
+                // THE ATTENTION PATH COMES BACK AT THE GRADIENT'S SCALE, `dxin` IS AT THE
+                // ACTIVATION'S. `dq`/`dk`/`dv` are stored at `2^-SG`; `lin_back` returns them at
+                // the gain of one, so the sum that leaves this block is `2^(SG-S)` too large
+                // beside the FFN's, which never left the activation's scale. Without this the
+                // gradient grows by exactly that factor on every block going backwards.
+                let sh = SG - S;
                 for cix in 0..D {
-                    dxin[p][cix] += back[cix];
+                    dxin[p][cix] += back[cix] >> sh;
                 }
             }
         }
@@ -1300,7 +1310,7 @@ impl F32 {
                         dn[i] = dy[p][lo + i] / den;
                         sy += dy[p][lo + i] * c.y[p][lo + i];
                     }
-                    let dden = -sy / (den * den);
+                    let dden = 0f32;
                     if bi == nb - 1 {
                         for i in 0..HD {
                             dn_all.push(dn[i]);
@@ -1314,10 +1324,10 @@ impl F32 {
                         let w = 1.0 + s;
                         let mut dw = dden;
                         for i in 0..HD {
-                            dw += dn[i] * c.v[j][lo + i];
+                            dw += dn[i] * (c.v[j][lo + i] - c.y[p][lo + i]);
                         }
                         if bi == nb - 1 {
-                            dw_all.push(dw.abs());
+                            dw_all.push(dw);
                         }
                         if self.learned {
                             for i in 0..HD {
