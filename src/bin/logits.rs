@@ -3,6 +3,7 @@
 //! and the trace.
 
 use rutrix::model::{Model, Trace, Z};
+use rutrix::sample;
 
 fn main() {
     // The rotation is a sixth root of unity: `(1+w)^2 = w` and `(1+w)^3 = -1`.
@@ -19,16 +20,9 @@ fn main() {
     let mut trace = Trace::default();
     let logits = m.forward(&tokens, &mut trace).expect("this run fits the type");
 
-    let (arg, best) = logits
-        .iter()
-        .enumerate()
-        .fold((0usize, logits[0]), |acc, (i, &v)| {
-            if v > acc.1 {
-                (i, v)
-            } else {
-                acc
-            }
-        });
+    // The same reader `sample` draws from: one argmax in the tree, and not one per binary.
+    let arg = sample::argmax(&logits).expect("a row of logits has a largest");
+    let best = logits[arg];
 
     println!("tokens      {tokens:?}");
     println!("logits      {} values, first {}", logits.len(), logits[0]);

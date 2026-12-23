@@ -27,6 +27,7 @@
 //! two-hundred-and-fifty-six byte table, and it is the argument for moving the head.
 
 use rutrix::model::{Model, Trace, CTX};
+use rutrix::sample;
 use rutrix::tokenizer256;
 
 /// The size of the model's head: how many logits a forward pass produces, and the largest
@@ -102,14 +103,9 @@ pub fn predict(text: &str) -> Option<Prediction> {
             return None;
         }
     };
-    let mut argmax = 0usize;
-    let mut best = logits.first().copied().unwrap_or(0);
-    for (at, &value) in logits.iter().enumerate() {
-        if value > best {
-            argmax = at;
-            best = value;
-        }
-    }
+    // One reader, the one `sample` draws from, and not a second copy of the tie rule here.
+    let argmax = sample::argmax(&logits).expect("a forward pass returns a row of logits");
+    let best = logits[argmax];
     let next = u8::try_from(argmax).unwrap_or(u8::MAX);
     Some(Prediction {
         tokens: ids,
