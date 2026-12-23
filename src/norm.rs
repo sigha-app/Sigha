@@ -24,6 +24,14 @@ use crate::eis::Eis;
 /// `k` below `n` plus one, so `ceil_sqrt(n) = isqrt(n - 1) + 1`. The tree keeps one search,
 /// not two - the doubling and bisection in `ops` - and the ceiling is a line on top of it
 /// rather than a second loop that could disagree with the first one day.
+///
+/// # The bound, with its numbers
+///
+/// `n - 1` cannot underflow: `n < 0` answers `None` and `n == 0` answers `0` before the
+/// subtraction. `isqrt(i64::MAX)` is `3_037_000_499`, so the sum is at most
+/// **`3_037_000_500`** - an `i64` with `5.5 x 10^18` of headroom above it. The root is
+/// never squared here: `ceil_sqrt` only adds one, and the square that would leave the
+/// type is the one `ops::isqrt` compares and never returns.
 pub fn ceil_sqrt(n: i64) -> Option<i64> {
     if n < 0 {
         return None;
@@ -132,4 +140,21 @@ mod tests {
         assert_eq!(norm_div(Eis::ZERO, Eis::ZERO), None);
         assert_eq!(rms_divisor(Eis::ZERO, 128), Some(Eis::ZERO));
     }
+    /// The bound at the top of the type: the root of `i64::MAX` is `3_037_000_499`, so the
+    /// ceiling is one above it and still an `i64` with room to spare. `n - 1` is safe
+    /// because the two ends of the domain are answered before it.
+    #[test]
+    fn the_ceiling_holds_at_the_top_of_the_type() {
+        assert_eq!(ceil_sqrt(i64::MAX), Some(3_037_000_500), "one above the root");
+        assert_eq!(ceil_sqrt(1), Some(1));
+        assert_eq!(ceil_sqrt(0), Some(0), "zero is answered before the subtraction");
+        assert_eq!(ceil_sqrt(-1), None, "a negative has no ceiling");
+        assert_eq!(ceil_sqrt(i64::MIN), None);
+        // `(3_037_000_499)^2 <= i64::MAX < (3_037_000_500)^2`, in `u128` because the
+        // second square is exactly the one that leaves `i64`.
+        let root = ceil_sqrt(i64::MAX).expect("the top of the type has a ceiling") - 1;
+        assert!((root as u128) * (root as u128) <= i64::MAX as u128);
+        assert!(((root + 1) as u128) * ((root + 1) as u128) > i64::MAX as u128);
+    }
+
 }
