@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 685 entries.
+# 686 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -17296,4 +17296,13 @@ steps:
   and_intro
   exists m + 1
   identity
+  identity
+
+=== lm_proportions_over_a_common_divisor_add
+source: THE SOFTMAX IS A PROPORTION, AND PROPORTIONS OVER ONE DIVISOR ADD. `p1*s = x1` and `p2*s = x2` give `(p1 + p2)*s = x1 + x2`: two parts measured against the same `s` are measured against it together, so a mixture's weights are the mixture's total over `s` and nothing has to be divided to say so. THIS IS THE STATEMENT THE DIVISION IS NOT NEEDED FOR. The weight is `p` and the divisor is `s`; the kernel has no division node, and it does not need one here because the relation `p*s = x` carries the same information as `p = x/s` without writing the quotient. THE COST IS THE FRAME AND NOT THE ALGEBRA: both sides are one polynomial once the two hypotheses are spent, and the 22 steps are the kernel substituting each `p*s` for its `x` in the right sum; a caller that already holds the equations as a chain pays less. WHAT THIS DOES NOT SAY: it does not say the `p` exists - that is `division_by_a_successor` at `s` a successor - and it does not say the `p` is unique, which is cancellation and is a separate entry. It says the weights add, which is what makes the mix a mix.
+state: closed steps=22 aux_vars=5 witness_vars=0
+script 1
+goal: forall p1. forall p2. forall s. forall x1. forall x2. (p1*s = x1) -> (p2*s = x2) -> ((p1 + p2)*s = x1 + x2)
+steps:
+  intros
   identity
