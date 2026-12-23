@@ -26,7 +26,7 @@
 /// It is total: every `i64` has a root that fits, `isqrt(i64::MAX)` is `3037000499`, so
 /// there is nothing to refuse. The only square that can leave `i64` is one the search
 /// compares and never returns, and when it leaves, the comparison is already decided -
-/// a square past `i64::MAX` is past `n` too - so [`exceeds`] answers `true` instead of
+/// a square past `i64::MAX` is past `n` too - so the comparison answers `true` instead of
 /// wrapping to a negative that would read as "smaller".
 pub fn isqrt(n: i64) -> i64 {
     if n <= 0 {

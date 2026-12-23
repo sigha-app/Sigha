@@ -59,7 +59,7 @@ use crate::eis::Eis;
 ///
 /// It is a parameter of the bound and not a magic number: the accumulator's headroom is
 /// `MAX_COEFF^2 * 2 * MAX_MATMUL_N` against `i128::MAX`, and
-/// [`tests::the_bound_is_what_the_accumulator_needs`] recomputes that with these two
+/// `tests::the_bound_is_what_the_accumulator_needs` recomputes that with these two
 /// constants, so raising either one without redoing the arithmetic fails there.
 pub const MAX_MATMUL_N: usize = 256;
 
