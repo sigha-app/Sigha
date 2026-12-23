@@ -289,14 +289,20 @@ pub fn solve(a: &[Vec<Q>], b: &[Q]) -> Outcome {
     let mut iterations = 0usize;
     loop {
         // reduced costs of the phase-1 objective (minimise the artificials' sum)
-        let mut enter = None;
-        for j in 0..ncol {
+        // The reduced cost of a column is the sum of the artificial rows in it, and the
+        // first column whose cost is negative enters the basis. It is computed for one
+        // column at a time, so the scan stops where the old one did.
+        let reduced = |j: usize| {
             let mut s = Q::ZERO;
-            for i in 0..m {
-                if basis[i] >= n {
-                    s = s + t[i][j];
+            for (row, b) in t.iter().zip(&basis) {
+                if *b >= n {
+                    s = s + row[j];
                 }
             }
+            s
+        };
+        let mut enter = None;
+        for (j, s) in (0..ncol).map(reduced).enumerate() {
             let cj = if j < n { Q::ZERO } else { Q::ONE };
             if (cj - s).is_negative() {
                 enter = Some(j);

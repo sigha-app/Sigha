@@ -241,7 +241,6 @@ pub fn witnesses(goal: &Prop) -> Vec<Covering> {
 
 /// The same, with the frame's equations taken last first.
 fn witnesses_in(goal: &Prop, reversed: bool) -> Vec<Covering> {
-    type Candidate = (bool, usize, Poly, Vec<(usize, Prop)>, Vec<Step>, Option<(String, String, String)>);
     let mut out: Vec<Candidate> = Vec::new();
     let Some((difference, mut equations, slacks)) = read(goal) else {
         return Vec::new();
@@ -254,11 +253,13 @@ fn witnesses_in(goal: &Prop, reversed: bool) -> Vec<Covering> {
     // witness without a change is given one.
     let mut used = Vec::new();
     let mut steps = Vec::new();
-    search(&difference, &equations, &slacks, &mut used, &mut steps, None, false, &mut out);
+    let mut plain = Search { slacks: &slacks, allow_change: false, out: &mut out };
+    search(&mut plain, &difference, &equations, &mut used, &mut steps, None);
     if out.is_empty() {
         let mut used = Vec::new();
         let mut steps = Vec::new();
-        search(&difference, &equations, &slacks, &mut used, &mut steps, None, true, &mut out);
+        let mut changed = Search { slacks: &slacks, allow_change: true, out: &mut out };
+        search(&mut changed, &difference, &equations, &mut used, &mut steps, None);
     }
     // One witness per polynomial: the orders differ in the `used` list, and the
     // same term twice is not two answers.
@@ -423,20 +424,28 @@ fn read(goal: &Prop) -> Option<(Poly, Vec<Equation>, Vec<String>)> {
     Some((difference, equations, slacks))
 }
 
-/// Try every substitution and every change of coordinates, collecting the results
-/// that are writable.
-#[allow(clippy::type_complexity)]
+/// One writable result: whether it needed a change of coordinates, how big the
+/// difference it ended on is, that difference, the equations it spent, the steps it
+/// took, and the change it made.
+type Candidate = (bool, usize, Poly, Vec<(usize, Prop)>, Vec<Step>, Option<(String, String, String)>);
+
+/// What a search does not change as it descends: the variables it may not solve for,
+/// whether a change of coordinates is allowed, and where the results go.
+struct Search<'a> {
+    slacks: &'a [String],
+    allow_change: bool,
+    out: &'a mut Vec<Candidate>,
+}
+
 /// Try every substitution and every isolation, collecting the results that are
 /// writable.
 fn search(
+    s: &mut Search,
     difference: &Poly,
     equations: &[Equation],
-    slacks: &[String],
     used: &mut Vec<(usize, Prop)>,
     steps: &mut Vec<Step>,
     change: Option<(String, String, String)>,
-    allow_change: bool,
-    out: &mut Vec<(bool, usize, Poly, Vec<(usize, Prop)>, Vec<Step>, Option<(String, String, String)>)>,
 ) {
     if non_negative(difference) {
         let mut equations_used: Vec<(usize, Prop)> = Vec::new();
@@ -446,7 +455,7 @@ fn search(
             }
         }
         equations_used.sort_by_key(|(position, _)| *position);
-        out.push((
+        s.out.push((
             change.is_some(),
             difference.len(),
             difference.clone(),
@@ -459,7 +468,7 @@ fn search(
     let mut progressed = false;
     for (index, equation) in equations.iter().enumerate() {
         for name in variables(&equation.poly) {
-            if slacks.contains(&name) {
+            if s.slacks.contains(&name) {
                 continue;
             }
             // A substitution the frame can spell: the variable alone on one side.
@@ -485,7 +494,7 @@ fn search(
                 used.push((equation.position, equation.statement.clone()));
                 steps.push(Step::Substituted(left, right, equation.statement.clone()));
                 progressed = true;
-                search(&next, &remaining, slacks, used, steps, change.clone(), allow_change, out);
+                search(s, &next, &remaining, used, steps, change.clone());
                 steps.pop();
                 used.pop();
                 continue;
@@ -520,13 +529,13 @@ fn search(
                     statement: equation.statement.clone(),
                 });
                 progressed = true;
-                search(&next, &remaining, slacks, used, steps, change.clone(), allow_change, out);
+                search(s, &next, &remaining, used, steps, change.clone());
                 steps.pop();
                 used.pop();
             }
         }
     }
-    if progressed || change.is_some() || !allow_change {
+    if progressed || change.is_some() || !s.allow_change {
         return;
     }
     // No substitution and no isolation is left and a coefficient is still negative:
@@ -550,7 +559,7 @@ fn search(
             )]);
             let next = substitute(difference, &binding);
             let change = Some((from.clone(), to.clone(), difference_name));
-            search(&next, equations, slacks, used, steps, change, allow_change, out);
+            search(s, &next, equations, used, steps, change);
         }
     }
 }

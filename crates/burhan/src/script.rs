@@ -221,6 +221,9 @@ pub fn goal_binders(text: &str) -> Result<Vec<String>, ScriptError> {
     Ok(read_binders(text)?.0.into_iter().map(|(name, _)| name).collect())
 }
 
+/// A goal line's binders: the name it writes and the type it named, if any.
+type Binders = Vec<(String, Option<String>)>;
+
 /// The binders a goal line writes, each with the type it named, if any.
 ///
 /// `forall x.` names no type and `forall x : Nat.` names the one sort the surface
@@ -228,7 +231,7 @@ pub fn goal_binders(text: &str) -> Result<Vec<String>, ScriptError> {
 /// names a type the surface does not have a sort for, and it is carried rather than
 /// refused: it is a binder over a value of that type, which the kernel's `AllTy`
 /// records, and what it may be used for is the kernel's question, not the reader's.
-fn read_binders(text: &str) -> Result<(Vec<(String, Option<String>)>, &str), ScriptError> {
+fn read_binders(text: &str) -> Result<(Binders, &str), ScriptError> {
     let mut rest = text.trim();
     let mut binders: Vec<(String, Option<String>)> = Vec::new();
     while let Some(after) = rest.strip_prefix("forall") {
