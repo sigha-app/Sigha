@@ -1,4 +1,7 @@
+
 use std::borrow::Cow;
+
+pub mod rope;
 
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Inline {
