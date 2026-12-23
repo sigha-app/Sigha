@@ -26,6 +26,7 @@
 //! lines is still found, because the name is on the first one; an item a macro
 //! generates is not, because it is not in the file.
 
+use std::borrow::Cow;
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::fs;
@@ -63,6 +64,16 @@ pub(crate) use out;
 
 /// Push what has been written so far, so a line printed before a long step is
 /// on screen while that step runs.
+/// The text with the whitespace at both ends taken off, in place: the bytes move
+/// once instead of being copied into a second buffer.
+pub(crate) fn trimmed(mut s: String) -> String {
+    let lead = s.len() - s.trim_start().len();
+    s.drain(..lead);
+    let tail = s.trim_end().len();
+    s.truncate(tail);
+    s
+}
+
 pub(crate) fn flush() {
     let _ = OUT.with(|o| o.borrow_mut().flush());
 }
@@ -79,7 +90,9 @@ pub(crate) struct Package {
 pub(crate) struct Dep {
     pub(crate) alias: String,
     pub(crate) path: Option<String>,
-    pub(crate) section: String,
+    /// The manifest table it was declared in. Only three tables declare a
+    /// dependency, so this is the literal rather than a copy of the header.
+    pub(crate) section: &'static str,
 }
 
 /// One module in the tree the compiler sees.
@@ -137,8 +150,9 @@ impl Sources {
 pub(crate) struct Tree {
     pub(crate) root: PathBuf,
     pub(crate) packages: Vec<Package>,
-    /// (from, to, manifest section, the name it is imported under)
-    pub(crate) edges: Vec<(String, String, String, String)>,
+    /// (from, to, manifest section, the name it is imported under). The section
+    /// is one of three literals, so it is stored as the literal and not copied.
+    pub(crate) edges: Vec<(String, String, &'static str, String)>,
     /// One entry per tree root: (package, lib or binary target).
     pub(crate) modules: Vec<(String, ModNode)>,
     /// Module regions per file, so a line can be named by the module holding it.
@@ -202,7 +216,8 @@ fn walk_manifests(dir: &Path, depth: usize, out: &mut Vec<PathBuf>) {
     let mut dirs = Vec::new();
     for entry in entries.flatten() {
         let p = entry.path();
-        let name = entry.file_name().to_string_lossy().to_string();
+        let file_name = entry.file_name();
+        let name = file_name.to_string_lossy();
         if p.is_dir() {
             if name == ".git" || name == "target" || name == "vendor" || name.starts_with('.') {
                 continue;
@@ -221,17 +236,17 @@ fn walk_manifests(dir: &Path, depth: usize, out: &mut Vec<PathBuf>) {
 fn parse_manifest(path: &Path) -> Option<Package> {
     let text = fs::read_to_string(path).ok()?;
     let dir = path.parent()?.to_path_buf();
-    let mut name = String::new();
-    let mut lib_path: Option<String> = None;
-    let mut bins: Vec<String> = Vec::new();
+    let mut name: &str = "";
+    let mut lib_path: Option<&str> = None;
+    let mut bins: Vec<&str> = Vec::new();
     let mut deps: Vec<Dep> = Vec::new();
-    let mut section = String::new();
+    let mut section: &str = "";
     for line in text.lines() {
         let s = line.trim();
         if s.starts_with('[') {
-            section = s.trim_matches(|c| c == '[' || c == ']').to_string();
+            section = s.trim_matches(|c| c == '[' || c == ']');
             if section == "bin" {
-                bins.push(String::new());
+                bins.push("");
             }
             continue;
         }
@@ -241,7 +256,7 @@ fn parse_manifest(path: &Path) -> Option<Package> {
         let Some((key, value)) = s.split_once('=') else { continue };
         let key = key.trim();
         let value = value.trim();
-        match section.as_str() {
+        match section {
             "package" if key == "name" => name = unquote(value),
             "lib" if key == "path" => lib_path = Some(unquote(value)),
             "bin" if key == "path" => {
@@ -258,7 +273,12 @@ fn parse_manifest(path: &Path) -> Option<Package> {
                         let rest = part.strip_prefix("path")?;
                         Some(unquote(rest.trim_start_matches([' ', '='])))
                     });
-                deps.push(Dep { alias: key.to_string(), path, section: section.clone() });
+                // copy at the boundary: a dep outlives the manifest text
+                deps.push(Dep {
+                    alias: String::from(key),
+                    path: path.map(String::from),
+                    section: dep_section(section),
+                });
             }
             _ => {}
         }
@@ -267,7 +287,8 @@ fn parse_manifest(path: &Path) -> Option<Package> {
         return None;
     }
     Some(Package {
-        name,
+        // copy at the boundary: a package outlives the manifest text
+        name: String::from(name),
         lib: lib_path.map(|p| dir.join(p)),
         bins: bins.into_iter().filter(|b| !b.is_empty()).map(|b| dir.join(b)).collect(),
         dir,
@@ -277,14 +298,14 @@ fn parse_manifest(path: &Path) -> Option<Package> {
 
 /// The first quoted string in a manifest value: `name = "x"`, `path = "y" }`,
 /// `version = "1.0"`.
-fn unquote(v: &str) -> String {
+fn unquote(v: &str) -> &str {
     let v = v.trim();
     if let Some(start) = v.find('"')
         && let Some(len) = v[start + 1..].find('"')
     {
-        return v[start + 1..start + 1 + len].to_string();
+        return &v[start + 1..start + 1 + len];
     }
-    v.trim_matches('\'').to_string()
+    v.trim_matches('\'')
 }
 
 // ---------------------------------------------------------------- masking
@@ -426,18 +447,19 @@ fn parse_mods(src: &Source) -> Vec<Decl> {
     let mlines: Vec<&str> = src.masked.split('\n').collect();
     let rlines: Vec<&str> = src.text.split('\n').collect();
     let mut decls = Vec::new();
-    let mut attrs: Vec<String> = Vec::new();
+    let mut attrs: Vec<&str> = Vec::new();
     let mut i = 0;
     while i < mlines.len() {
         let s = mlines[i].trim();
         if s.starts_with("#[") && s.ends_with(']') {
-            attrs.push(rlines.get(i).unwrap_or(&"").trim().to_string());
+            attrs.push(rlines.get(i).unwrap_or(&"").trim());
             i += 1;
             continue;
         }
         if let Some((name, inline)) = mod_decl(s) {
-            let cfg = attrs.iter().find_map(|a| cfg_of(a));
-            let path_attr = attrs.iter().find_map(|a| path_of(a));
+            // copy at the boundary: a decl outlives the file text
+            let cfg = attrs.iter().find_map(|a| cfg_of(a)).map(String::from);
+            let path_attr = attrs.iter().find_map(|a| path_of(a)).map(String::from);
             if inline {
                 let mut depth = 0i32;
                 let mut started = false;
@@ -456,11 +478,11 @@ fn parse_mods(src: &Source) -> Vec<Decl> {
                         break;
                     }
                 }
-                decls.push(Decl { name, inline, start: i + 1, end, path_attr, cfg });
+                decls.push(Decl { name: String::from(name), inline, start: i + 1, end, path_attr, cfg });
                 i += 1;
                 continue;
             }
-            decls.push(Decl { name, inline, start: i + 1, end: i + 1, path_attr, cfg });
+            decls.push(Decl { name: String::from(name), inline, start: i + 1, end: i + 1, path_attr, cfg });
         }
         if !s.is_empty() {
             attrs.clear();
@@ -472,7 +494,7 @@ fn parse_mods(src: &Source) -> Vec<Decl> {
 
 /// `pub mod foo;`, `mod foo {`, `pub(crate) mod foo;` - the name and whether it
 /// opens a body on this line.
-fn mod_decl(s: &str) -> Option<(String, bool)> {
+fn mod_decl(s: &str) -> Option<(&str, bool)> {
     let mut t = s;
     if let Some(rest) = t.strip_prefix("pub") {
         let rest = rest.trim_start();
@@ -493,25 +515,35 @@ fn mod_decl(s: &str) -> Option<(String, bool)> {
     if name.is_empty() || !name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_') {
         return None;
     }
-    Some((name.to_string(), inline))
+    Some((name, inline))
 }
 
-fn cfg_of(attr: &str) -> Option<String> {
-    Some(attr.strip_prefix("#[cfg(")?.strip_suffix(")]")?.trim().to_string())
+/// The table a dependency was declared in, as the literal it is recorded under.
+/// Only these three tables declare a dependency, so nothing else can reach here.
+fn dep_section(section: &str) -> &'static str {
+    match section {
+        "dev-dependencies" => "dev-dependencies",
+        "build-dependencies" => "build-dependencies",
+        _ => "dependencies",
+    }
 }
 
-fn path_of(attr: &str) -> Option<String> {
+fn cfg_of(attr: &str) -> Option<&str> {
+    Some(attr.strip_prefix("#[cfg(")?.strip_suffix(")]")?.trim())
+}
+
+fn path_of(attr: &str) -> Option<&str> {
     let inner = attr.strip_prefix("#[path")?.trim().strip_prefix('=')?.trim();
     Some(unquote(inner.trim_end_matches(']').trim()))
 }
 
-fn build_file(src: &mut Sources, file: &Path, dir: &Path, name: &str, path: &str, cfg: Option<String>) -> ModNode {
+fn build_file(src: &mut Sources, file: &Path, dir: &Path, name: String, path: String, cfg: Option<String>) -> ModNode {
     let source = src.get(file);
     let nlines = source.lines;
     let decls = parse_mods(source);
     let mut node = ModNode {
-        name: name.to_string(),
-        path: path.to_string(),
+        name,
+        path,
         file: file.to_path_buf(),
         start: 1,
         end: nlines,
@@ -521,7 +553,7 @@ fn build_file(src: &mut Sources, file: &Path, dir: &Path, name: &str, path: &str
         own: 0,
         sub: 0,
     };
-    node.children = build_children(src, file, dir, path, &decls, 1, nlines);
+    node.children = build_children(src, file, dir, &node.path, &decls, 1, nlines);
     let inline_lines: usize = node
         .children
         .iter()
@@ -559,20 +591,20 @@ fn build_children(
         // looks for `a/b.rs`, and so does `mod a { mod b; }`.
         let child_dir = dir.join(&d.name);
         if d.inline {
+            let children =
+                build_children(src, file, &child_dir, &path, decls, d.start + 1, d.end.saturating_sub(1));
             let mut node = ModNode {
-                name: d.name.clone(),
-                path: path.clone(),
+                name: String::from(d.name.as_str()),
+                path,
                 file: file.to_path_buf(),
                 start: d.start,
                 end: d.end,
                 inline: true,
-                cfg: d.cfg.clone(),
-                children: Vec::new(),
+                cfg: d.cfg.as_ref().map(String::from),
+                children,
                 own: 0,
                 sub: 0,
             };
-            node.children =
-                build_children(src, file, &child_dir, &path, decls, d.start + 1, d.end.saturating_sub(1));
             let inline_lines: usize = node
                 .children
                 .iter()
@@ -597,7 +629,7 @@ fn build_children(
             }
         };
         if target.is_file() {
-            out.push(build_file(src, &target, &child_dir, &d.name, &path, d.cfg.clone()));
+            out.push(build_file(src, &target, &child_dir, String::from(d.name.as_str()), path, d.cfg.as_ref().map(String::from)));
         }
     }
     out
@@ -614,14 +646,16 @@ fn flatten<'a>(node: &'a ModNode, depth: usize, out: &mut Vec<(usize, &'a ModNod
 /// that holds it, innermost first.
 fn record_regions(node: &ModNode, test: bool, out: &mut HashMap<PathBuf, Vec<(usize, usize, String, bool)>>) {
     let test = test || node.cfg.as_deref().is_some_and(|c| c.contains("test"));
-    out.entry(node.file.clone()).or_default().push((node.start, node.end, node.path.clone(), test));
+    out.entry(PathBuf::from(&node.file))
+        .or_default()
+        .push((node.start, node.end, String::from(node.path.as_str()), test));
     for c in &node.children {
         record_regions(c, test, out);
     }
 }
 
-pub(crate) fn module_at(tree: &Tree, file: &Path, line: usize) -> (String, bool) {
-    let Some(list) = tree.by_file.get(file) else { return (String::new(), false) };
+pub(crate) fn module_at<'a>(tree: &'a Tree, file: &Path, line: usize) -> (&'a str, bool) {
+    let Some(list) = tree.by_file.get(file) else { return ("", false) };
     let mut best: Option<(usize, &str, bool)> = None;
     for (start, end, path, test) in list {
         if *start <= line && line <= *end {
@@ -632,8 +666,8 @@ pub(crate) fn module_at(tree: &Tree, file: &Path, line: usize) -> (String, bool)
         }
     }
     match best {
-        Some((_, path, test)) => (path.to_string(), test),
-        None => (String::new(), false),
+        Some((_, path, test)) => (path, test),
+        None => ("", false),
     }
 }
 
@@ -672,7 +706,7 @@ fn decl_of(line: &str) -> Option<(&'static str, String, String)> {
 
 /// The type an `impl` header implements: `impl Foo`, `impl<T> Foo<T>`,
 /// `impl fmt::Display for Foo`.
-fn impl_target(header: &str) -> Option<String> {
+fn impl_target(header: &str) -> Option<&str> {
     let rest = header.trim_start().strip_prefix("impl")?.trim_start();
     let mut rest = rest;
     if rest.starts_with('<') {
@@ -698,11 +732,14 @@ fn impl_target(header: &str) -> Option<String> {
         Some(i) => rest[i + 5..].trim_start(),
         None => rest,
     };
-    let name: String = rest.chars().take_while(|c| c.is_alphanumeric() || *c == '_' || *c == ':').collect();
+    let end = rest
+        .find(|c: char| !(c.is_alphanumeric() || c == '_' || c == ':'))
+        .unwrap_or(rest.len());
+    let name = &rest[..end];
     if name.is_empty() {
         return None;
     }
-    Some(name.rsplit("::").next().unwrap_or(&name).to_string())
+    Some(name.rsplit("::").next().unwrap_or(name))
 }
 
 pub(crate) fn symbols_in(tree: &Tree, src: &mut Sources, file: &Path, out: &mut Vec<Sym>) {
@@ -725,7 +762,8 @@ pub(crate) fn symbols_in(tree: &Tree, src: &mut Sources, file: &Path, out: &mut 
             && opens > closes
             && let Some(target) = impl_target(trimmed)
         {
-            impls.push((depth + 1, target));
+            // copy at the boundary: the impl stack outlives the line it was read from
+            impls.push((depth + 1, String::from(target)));
         }
         if let Some((kind, name, vis)) = decl_of(line) {
             let name = match impls.last() {
@@ -733,7 +771,7 @@ pub(crate) fn symbols_in(tree: &Tree, src: &mut Sources, file: &Path, out: &mut 
                 _ => name,
             };
             let (module, test) = module_at(tree, file, i + 1);
-            let module = if module.is_empty() { rel(&tree.root, file) } else { module };
+            let module = if module.is_empty() { rel(&tree.root, file) } else { String::from(module) };
             out.push(Sym { file: file.to_path_buf(), line: i + 1, kind, name, vis, module, test });
         }
         depth += opens - closes;
@@ -755,9 +793,11 @@ pub(crate) fn read_tree(root: &Path) -> (Tree, Sources) {
     }
     packages.sort_by(|a, b| a.name.cmp(&b.name));
 
-    let by_dir: Vec<(PathBuf, String)> = packages
+    // The directory of each package, canonical, with its name borrowed: this is
+    // a lookup table for the edges below, not a second copy of the tree.
+    let by_dir: Vec<(PathBuf, &str)> = packages
         .iter()
-        .map(|p| (p.dir.canonicalize().unwrap_or_else(|_| p.dir.clone()), p.name.clone()))
+        .map(|p| (p.dir.canonicalize().unwrap_or_else(|_| PathBuf::from(p.dir.as_path())), p.name.as_str()))
         .collect();
     let mut edges = Vec::new();
     for p in &packages {
@@ -768,9 +808,15 @@ pub(crate) fn read_tree(root: &Path) -> (Tree, Sources) {
             let to = by_dir
                 .iter()
                 .find(|(dir, _)| *dir == target)
-                .map(|(_, n)| n.clone())
-                .unwrap_or_else(|| path.clone());
-            edges.push((p.name.clone(), to, d.section.clone(), d.alias.clone()));
+                .map(|(_, n)| *n)
+                .unwrap_or(path.as_str());
+            // copy at the boundary: the edge list outlives the manifests
+            edges.push((
+                String::from(p.name.as_str()),
+                String::from(to),
+                d.section,
+                String::from(d.alias.as_str()),
+            ));
         }
     }
     edges.sort();
@@ -778,20 +824,21 @@ pub(crate) fn read_tree(root: &Path) -> (Tree, Sources) {
     let mut modules = Vec::new();
     let mut by_file: HashMap<PathBuf, Vec<(usize, usize, String, bool)>> = HashMap::new();
     for p in &packages {
+        // copy at the boundary: a root label is owned by the module it names
         let mut roots: Vec<(String, PathBuf)> = Vec::new();
         if let Some(lib) = &p.lib {
-            roots.push((p.name.clone(), lib.clone()));
+            roots.push((String::from(p.name.as_str()), PathBuf::from(lib.as_path())));
         } else if p.dir.join("src/lib.rs").is_file() {
-            roots.push((p.name.clone(), p.dir.join("src/lib.rs")));
+            roots.push((String::from(p.name.as_str()), p.dir.join("src/lib.rs")));
         }
         for bin in &p.bins {
-            let stem = bin.file_stem().unwrap_or_default().to_string_lossy().to_string();
-            roots.push((format!("{}::{}", p.name, stem), bin.clone()));
+            let stem = bin.file_stem().unwrap_or_default().to_string_lossy();
+            roots.push((format!("{}::{}", p.name, stem), PathBuf::from(bin.as_path())));
         }
         if roots.is_empty() {
             let main = p.dir.join("src/main.rs");
             if main.is_file() {
-                roots.push((p.name.clone(), main));
+                roots.push((String::from(p.name.as_str()), main));
             }
         }
         // Auto-discovered binaries: `src/bin/*.rs` with no `[[bin]]` table.
@@ -803,7 +850,7 @@ pub(crate) fn read_tree(root: &Path) -> (Tree, Sources) {
                 .collect();
             found.sort();
             for f in found {
-                let stem = f.file_stem().unwrap_or_default().to_string_lossy().to_string();
+                let stem = f.file_stem().unwrap_or_default().to_string_lossy();
                 let label = format!("{}::{}", p.name, stem);
                 if !roots.iter().any(|(l, _)| *l == label) {
                     roots.push((label, f));
@@ -811,10 +858,10 @@ pub(crate) fn read_tree(root: &Path) -> (Tree, Sources) {
             }
         }
         for (label, file) in roots {
-            let dir = file.parent().map(Path::to_path_buf).unwrap_or_else(|| p.dir.clone());
-            let node = build_file(&mut src, &file, &dir, &label, &label, None);
+            let dir = file.parent().map(Path::to_path_buf).unwrap_or_else(|| PathBuf::from(p.dir.as_path()));
+            let node = build_file(&mut src, &file, &dir, String::from(label.as_str()), label, None);
             record_regions(&node, false, &mut by_file);
-            modules.push((p.name.clone(), node));
+            modules.push((String::from(p.name.as_str()), node));
         }
     }
     (Tree { root: root.to_path_buf(), packages, edges, modules, by_file }, src)
@@ -826,7 +873,7 @@ pub(crate) fn tree_files(tree: &Tree, src: &mut Sources) -> Vec<PathBuf> {
     let mut out: Vec<PathBuf> = Vec::new();
     fn collect(node: &ModNode, out: &mut Vec<PathBuf>) {
         if !out.contains(&node.file) {
-            out.push(node.file.clone());
+            out.push(PathBuf::from(&node.file));
         }
         for c in &node.children {
             collect(c, out);
@@ -918,11 +965,11 @@ fn map(args: &[String]) -> i32 {
     for (p, (files, lines, modules)) in tree.packages.iter().zip(per_package.iter()) {
         let has_lib = p.lib.is_some() || p.dir.join("src/lib.rs").is_file();
         let roots = tree.modules.iter().filter(|(name, _)| *name == p.name).count();
-        let target = match (has_lib, roots) {
-            (true, 0) | (true, 1) => "lib".to_string(),
-            (false, 0) | (false, 1) => "bin".to_string(),
-            (false, n) => format!("{n} bins"),
-            (true, n) => format!("lib + {} bins", n - 1),
+        let target: Cow<str> = match (has_lib, roots) {
+            (true, 0) | (true, 1) => Cow::Borrowed("lib"),
+            (false, 0) | (false, 1) => Cow::Borrowed("bin"),
+            (false, n) => Cow::Owned(format!("{n} bins")),
+            (true, n) => Cow::Owned(format!("lib + {} bins", n - 1)),
         };
         out!("{:<14} {:>9} {:>6} {:>8}  {}", p.name, lines, files, modules, target);
     }
@@ -930,8 +977,16 @@ fn map(args: &[String]) -> i32 {
 
     out!("== edges ({}) ========================================================", tree.edges.len());
     for (from, to, section, alias) in &tree.edges {
-        let tag = if section == "dependencies" { String::new() } else { format!("  [{section}]") };
-        let as_name = if alias == to { String::new() } else { format!("  as {alias}") };
+        let tag: Cow<str> = if *section == "dependencies" {
+            Cow::Borrowed("")
+        } else {
+            Cow::Owned(format!("  [{section}]"))
+        };
+        let as_name: Cow<str> = if alias == to {
+            Cow::Borrowed("")
+        } else {
+            Cow::Owned(format!("  as {alias}"))
+        };
         out!("{from:<14} -> {to:<14}{as_name}{tag}");
     }
     out!();
@@ -957,15 +1012,15 @@ fn map(args: &[String]) -> i32 {
     for file in &files {
         symbols_in(&tree, &mut src, file, &mut syms);
     }
-    syms.sort_by_key(|a| (a.file.clone(), a.line));
+    syms.sort_by(|a, b| (a.file.as_path(), a.line).cmp(&(b.file.as_path(), b.line)));
 
     out!("== symbols ({}) =====================================================", syms.len());
-    let mut current = String::new();
+    let mut current: Option<&str> = None;
     for s in &syms {
-        if s.module != current {
-            current = s.module.clone();
+        if current != Some(s.module.as_str()) {
+            current = Some(s.module.as_str());
             out!();
-            out!("{}{}", current, if s.test { "   [cfg(test)]" } else { "" });
+            out!("{}{}", s.module, if s.test { "   [cfg(test)]" } else { "" });
         }
         let vis = if s.vis == "pub" { String::new() } else { format!(" ({})", s.vis) };
         out!("  {:<8} {:<44} {:>6}  {}{}", s.kind, s.name, s.line, rel(&tree.root, &s.file), vis);
@@ -974,7 +1029,7 @@ fn map(args: &[String]) -> i32 {
 }
 
 fn find(args: &[String]) -> i32 {
-    let Some(name) = args.iter().find(|a| !a.starts_with("--")).cloned() else {
+    let Some(name) = args.iter().find(|a| !a.starts_with("--")).map(|a| a.as_str()) else {
         eprintln!("usage: cargo xtask find NAME [--root DIR] [--defs-only]");
         return 2;
     };
@@ -988,7 +1043,7 @@ fn find(args: &[String]) -> i32 {
         let mut syms = Vec::new();
         symbols_in(&tree, &mut src, &file, &mut syms);
         for s in syms {
-            if s.name == name || s.name.rsplit("::").next() == Some(name.as_str()) {
+            if s.name == name || s.name.rsplit("::").next() == Some(name) {
                 defs.push(s);
             }
         }
@@ -998,13 +1053,14 @@ fn find(args: &[String]) -> i32 {
         let source = src.get(&file);
         let mlines: Vec<&str> = source.masked.split('\n').collect();
         for (i, line) in source.text.split('\n').enumerate() {
-            if !line.contains(&name) || !mentions(line, &name) {
+            if !line.contains(name) || !mentions(line, name) {
                 continue;
             }
             // A mention only in a comment or a string is still worth seeing,
             // but it is not a call, so it is marked.
-            let in_code = mlines.get(i).is_some_and(|m| mentions(m, &name));
-            hits.push((rel(&root, &file), i + 1, line.trim().to_string(), !in_code));
+            let in_code = mlines.get(i).is_some_and(|m| mentions(m, name));
+            // copy at the boundary: a hit outlives the file text it was read from
+            hits.push((rel(&root, &file), i + 1, String::from(line.trim()), !in_code));
         }
     }
 
@@ -1022,11 +1078,11 @@ fn find(args: &[String]) -> i32 {
         out!("== mentioned ========================================================");
         for (file, line, text, comment_only) in &hits {
             let tag = if *comment_only { "  (comment or string)" } else { "" };
-            let text = if text.chars().count() > 96 {
+            let text: Cow<str> = if text.chars().count() > 96 {
                 let cut: String = text.chars().take(93).collect();
-                format!("{cut}...")
+                Cow::Owned(format!("{cut}..."))
             } else {
-                text.clone()
+                Cow::Borrowed(text.as_str())
             };
             out!("  {file}:{line}{tag}  {text}");
         }
