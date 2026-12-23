@@ -10,8 +10,10 @@
 //! prose inside a body, padding in the middle, or a length that leaves six bits
 //! over all produce output that nobody encoded. So a character outside the alphabet
 //! is refused rather than skipped, padding is accepted only at the end and at most
-//! twice, and a body whose bits do not fill a whole number of bytes is refused
-//! rather than rounded down. Whitespace is skipped, because PEM wraps at 64 columns
+//! twice, a body whose bits do not fill a whole number of bytes is refused
+//! rather than rounded down, and a body whose unfilled bits are not zero is
+//! refused rather than decoded to the same bytes as a different string.
+//! Whitespace is skipped, because PEM wraps at 64 columns
 //! and a file that came through a mail client has more of it than that.
 //!
 //! The encoder is here too, for the checks: a decoder tested only against published
@@ -35,6 +37,10 @@ pub enum Error {
     /// Bits left over that do not fill a byte, so the body is not a whole number of
     /// quanta.
     Leftover(u32),
+    /// The bits the last quantum did not fill are not zero. The canonical encoding
+    /// writes them as zero, so a body that does not is a second string for the same
+    /// bytes: `QR==` and `QQ==` both decode to `A`.
+    Trailing(u32),
 }
 
 impl core::fmt::Display for Error {
@@ -51,6 +57,11 @@ impl core::fmt::Display for Error {
                 write!(f, "{} padding characters, and the body owed {}", given, owed)
             }
             Error::Leftover(bits) => write!(f, "{} bits left over, which is not a whole number of bytes", bits),
+            Error::Trailing(bits) => write!(
+                f,
+                "the last {} bits are not zero, so this is not the canonical encoding of the bytes it decodes to",
+                bits
+            ),
         }
     }
 }
@@ -149,6 +160,13 @@ pub fn decode(s: &str) -> Result<Vec<u8>, Error> {
     }
     if bits >= 6 {
         return Err(Error::Leftover(bits));
+    }
+    // The bits the last quantum did not fill are still in `acc`, and the canonical
+    // encoding writes them as zero. Ignoring them accepts a second string for the same
+    // bytes - `QR==` and `QQ==` both decode to `A` - so a body can be changed without
+    // changing what it decodes to, which is what a strict decoder is for.
+    if bits > 0 && acc & ((1u32 << bits) - 1) != 0 {
+        return Err(Error::Trailing(bits));
     }
     Ok(out)
 }
