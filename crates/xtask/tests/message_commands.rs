@@ -53,7 +53,7 @@ fn binaries(root: &Path) -> BTreeSet<String> {
             if path.extension().is_some_and(|e| e == "rs")
                 && let Some(stem) = path.file_stem().and_then(|s| s.to_str())
             {
-                out.insert(stem.to_string());
+                out.insert(String::from(stem));
             }
         }
     }
@@ -66,7 +66,7 @@ fn crates(root: &Path) -> BTreeSet<String> {
         .expect("crates/")
         .flatten()
         .filter(|e| e.path().is_dir())
-        .filter_map(|e| e.file_name().to_str().map(|s| s.to_string()))
+        .filter_map(|e| e.file_name().to_str().map(String::from))
         .collect()
 }
 
@@ -79,7 +79,7 @@ fn subcommands(root: &Path) -> BTreeSet<String> {
         while let Some(at) = rest.find("Some(\"") {
             rest = &rest[at + 6..];
             if let Some(end) = rest.find('"') {
-                out.insert(rest[..end].to_string());
+                out.insert(String::from(&rest[..end]));
                 rest = &rest[end..];
             }
         }

@@ -2,8 +2,8 @@ use std::process::Command;
 
 pub fn run(args: &[String]) -> i32 {
     let mut release = false;
-    let mut cpu: Option<String> = None;
-    let mut rest: Vec<String> = Vec::new();
+    let mut cpu: Option<&str> = None;
+    let mut rest: Vec<&str> = Vec::new();
     let mut i = 0;
     while i < args.len() {
         match args[i].as_str() {
@@ -11,7 +11,7 @@ pub fn run(args: &[String]) -> i32 {
             "--cpu" => {
                 i += 1;
                 match args.get(i).map(|s| s.as_str()) {
-                    Some("v2") | Some("v3") => cpu = args.get(i).cloned(),
+                    Some("v2") | Some("v3") => cpu = args.get(i).map(|s| s.as_str()),
                     Some(other) => {
                         eprintln!("xtask build: --cpu takes v2 or v3, not {other}");
                         return 2;
@@ -22,11 +22,11 @@ pub fn run(args: &[String]) -> i32 {
                     }
                 }
             }
-            other => rest.push(other.to_string()),
+            other => rest.push(other),
         }
         i += 1;
     }
-    let level = cpu.unwrap_or_else(|| "v2".to_string());
+    let level = cpu.unwrap_or("v2");
     let flag = format!("-C target-cpu=x86-64-{level}");
     println!("xtask build: RUSTFLAGS={flag}");
     if level == "v3" {

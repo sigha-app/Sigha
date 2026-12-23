@@ -19,6 +19,7 @@
 //! The second is what the gate runs, so the diagram cannot drift from the list
 //! without a red gate.
 
+use std::borrow::Cow;
 use std::path::{Path, PathBuf};
 
 /// The edge list, compiled in so the subcommand works from any directory and
@@ -58,8 +59,8 @@ impl Graph {
 
     /// The mermaid body, without the fence: the lines a reader would type.
     fn lines(&self) -> Vec<String> {
-        let mut out = vec!["graph LR".to_string()];
-        let mut seen: Vec<String> = Vec::new();
+        let mut out = vec![String::from("graph LR")];
+        let mut seen: Vec<&str> = Vec::new();
         for edge in &self.edges {
             let mut line = String::from("  ");
             line.push_str(&self.node_ref(&edge.from, &mut seen));
@@ -75,7 +76,7 @@ impl Graph {
             .nodes
             .iter()
             .map(|n| n.id.as_str())
-            .filter(|id| !seen.iter().any(|s| s == id))
+            .filter(|id| !seen.contains(id))
             .collect();
         if !lonely.is_empty() {
             out.push(format!("  %% declared with no edge: {}", lonely.join(", ")));
@@ -83,18 +84,18 @@ impl Graph {
         out
     }
 
-    fn node_ref(&self, id: &str, seen: &mut Vec<String>) -> String {
+    fn node_ref<'a>(&'a self, id: &'a str, seen: &mut Vec<&'a str>) -> Cow<'a, str> {
         let display = self
             .nodes
             .iter()
             .find(|n| n.id == id)
             .map(|n| n.display.as_str())
             .unwrap_or(id);
-        if seen.iter().any(|s| s == id) {
-            return id.to_string();
+        if seen.contains(&id) {
+            return Cow::Borrowed(id);
         }
-        seen.push(id.to_string());
-        format!("{id}[\"{display}\"]")
+        seen.push(id);
+        Cow::Owned(format!("{id}[\"{display}\"]"))
     }
 
     /// The whole marked block, markers included, as it should appear in the file.
@@ -148,9 +149,10 @@ pub fn parse(text: &str) -> Result<Graph, String> {
             if nodes.iter().any(|n| n.id == id) {
                 return Err(format!("line {number}: node {id} is declared twice"));
             }
+            // copy at the boundary: a node outlives the edge list text
             nodes.push(Node {
-                id: id.to_string(),
-                display: display.to_string(),
+                id: String::from(id),
+                display: String::from(display),
             });
             continue;
         }
@@ -195,14 +197,14 @@ pub fn parse(text: &str) -> Result<Graph, String> {
             ));
         }
         edges.push(Edge {
-            from: from.to_string(),
-            to: to.to_string(),
-            label: label.to_string(),
+            from: String::from(from),
+            to: String::from(to),
+            label: String::from(label),
             guessed,
         });
     }
     if edges.is_empty() {
-        return Err("the edge list has no edges".to_string());
+        return Err(String::from("the edge list has no edges"));
     }
     Ok(Graph { nodes, edges })
 }

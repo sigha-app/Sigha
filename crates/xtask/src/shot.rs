@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -6,8 +7,10 @@ pub fn run(args: &[String]) -> i32 {
         eprintln!("usage: cargo xtask shot OUT.png [--demo NAME] [-- args...]");
         return 2;
     };
-    let bin = std::env::var("RUTRIX_BIN").unwrap_or_else(|_| "/tmp/canon-target/release/rutrix".to_string());
-    let bin = PathBuf::from(bin);
+    let bin: Cow<str> = std::env::var("RUTRIX_BIN")
+        .map(Cow::Owned)
+        .unwrap_or(Cow::Borrowed("/tmp/canon-target/release/rutrix"));
+    let bin = PathBuf::from(bin.as_ref());
     if !bin.is_file() {
         eprintln!("shot: no binary at {}; build it first", bin.display());
         return 2;
@@ -25,16 +28,16 @@ pub fn run(args: &[String]) -> i32 {
         return 2;
     }
 
-    let mut demo: Option<String> = None;
-    let mut passthrough: Vec<String> = Vec::new();
+    let mut demo: Option<&str> = None;
+    let mut passthrough: Vec<&str> = Vec::new();
     let mut i = 1;
     while i < args.len() {
         match args[i].as_str() {
             "--demo" => {
                 i += 1;
-                demo = args.get(i).cloned();
+                demo = args.get(i).map(|s| s.as_str());
             }
-            other => passthrough.push(other.to_string()),
+            other => passthrough.push(other),
         }
         i += 1;
     }
@@ -56,10 +59,13 @@ pub fn run(args: &[String]) -> i32 {
 
     let mut cmd = Command::new(&bin);
     cmd.arg("--shot").arg(out);
-    if let Some(d) = &demo {
+    if let Some(d) = demo {
         cmd.env("RUTRIX_DEMO", d);
     }
-    cmd.env("RUTRIX_BACKEND", std::env::var("RUTRIX_BACKEND").unwrap_or_else(|_| "cpu".to_string()));
+    let backend: Cow<str> = std::env::var("RUTRIX_BACKEND")
+        .map(Cow::Owned)
+        .unwrap_or(Cow::Borrowed("cpu"));
+    cmd.env("RUTRIX_BACKEND", backend.as_ref());
     cmd.args(&passthrough);
     let status = cmd.status();
     if let Some(mut child) = xvfb {

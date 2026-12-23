@@ -14,7 +14,7 @@ use std::fs::{self, OpenOptions};
 use std::io::Write;
 
 fn log_path() -> String {
-    std::env::var("ROUNDS_LOG").unwrap_or_else(|_| "/workspace/ckpt/loop.log".to_string())
+    std::env::var("ROUNDS_LOG").unwrap_or_else(|_| String::from("/workspace/ckpt/loop.log"))
 }
 
 fn field<'a>(args: &'a [String], name: &str) -> Option<&'a str> {
@@ -85,11 +85,12 @@ fn read() -> (Vec<Round>, Vec<Unreadable>) {
         };
         out.push(Round {
             number,
-            name: parts[1].to_string(),
-            metric: parts[2].to_string(),
-            value: parts[3].to_string(),
-            corpus: parts[4].to_string(),
-            verdict: parts[5].to_string(),
+            // copy at the boundary: a round outlives the log line it was read from
+            name: String::from(parts[1]),
+            metric: String::from(parts[2]),
+            value: String::from(parts[3]),
+            corpus: String::from(parts[4]),
+            verdict: String::from(parts[5]),
         });
     }
     (out, bad)
