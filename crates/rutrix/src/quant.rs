@@ -606,6 +606,34 @@ impl QTensor {
             }
             return;
         }
+        // A Q4 tensor that carries the four-row repack must go through the same kernel the
+        // decode matvec uses (`q4::dot_rep4`), not the single-row dot: the two sum in
+        // different orders, and a difference of 1e-7 relative at layer 0 is 4e-4 by layer
+        // 21 and 0.4 in the logits - enough to flip an argmax, which is what a speculative
+        // verification pass reads. Measured on the 0.5B file: `dot_q4xq8` and `dot_rep4`
+        // disagree by up to 1.5e-5 on a dot of 130, and a single token through both paths
+        // ended 0.166 apart in the logits.
+        if let QTensor::Q4 { rep: Some(rep), .. } = self {
+            let groups = rep.groups;
+            let c_addr = c.as_mut_ptr() as usize;
+            let nt = pool.threads().min(m).max(1);
+            pool.run(&|t: usize| {
+                let mut j = t;
+                while j < m {
+                    let xq = q4::quantize_x(&a[j * k..(j + 1) * k]);
+                    // SAFETY: row j of `c` is this participant's alone.
+                    let dst = unsafe { std::slice::from_raw_parts_mut((c_addr as *mut f32).add(j * n), n) };
+                    if groups > 0 {
+                        q4::dot_rep4(rep, 0, groups, &xq, &mut dst[..groups * 4]);
+                    }
+                    for r in groups * 4..n {
+                        dst[r] = self.row_dot_xq8(r, &xq);
+                    }
+                    j += nt;
+                }
+            });
+            return;
+        }
         let xq: Vec<q4::XQ8> = (0..m).map(|r| q4::quantize_x(&a[r * k..(r + 1) * k])).collect();
         let t = pool.threads().min(n);
         let rows_per = n.div_ceil(t);

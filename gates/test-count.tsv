@@ -23,6 +23,7 @@ rutrix	--test=lm_resume	1
 rutrix	--test=lm_resume_stream	1
 rutrix	--test=lm_total	1
 rutrix	--test=lm_window	1
+rutrix	--test=matmul_int_matches_decode	1
 rutrix	--test=model	16
 rutrix	--test=sgemv	2
 rutrix	--test=spec_tally	4
