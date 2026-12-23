@@ -1,20 +1,35 @@
+// The re-exports and the lint policy that came with the base crate.
+pub use refusal::{Error, Level};
+pub use text_face::GlyphOutlines;
+
 
 use std::borrow::Cow;
 
 pub mod activation;
 pub mod attention;
 pub mod block;
+pub mod buf;
 pub mod eis;
 pub mod embed;
+pub mod escape;
 pub mod forward;
 #[cfg(test)]
 pub mod invariants;
+pub mod guardmax;
+pub mod laws;
 pub mod matmul;
 pub mod model;
 pub mod norm;
 /// The three operations that are arithmetic on a whole number.
 pub mod ops;
+pub mod pixel;
+pub mod pixels;
+pub mod refusal;
 pub mod rope;
+pub mod scale;
+pub mod size;
+pub mod stageclock;
+pub mod text_face;
 pub mod tokenizer256;
 
 #[derive(Debug, Clone, PartialEq, Default)]
