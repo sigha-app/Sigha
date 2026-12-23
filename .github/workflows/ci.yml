@@ -89,6 +89,22 @@ jobs:
         run: ./target/debug/xtask generated --check
       - name: library-page
         run: ./target/debug/xtask library-page --check
+      # `provenance --check` measures the entries a change touches against the revision it
+      # started from, so the base is the one argument it cannot invent: `pull_request` carries
+      # `base.sha`, a `push` carries `before`, and a scheduled run carries neither. An event
+      # with no base prints SKIPPED and says why; a step that compared nothing and went green
+      # is the failure this gate exists to prevent.
+      - name: provenance
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          case "$BASE" in
+            ""|0000000000000000000000000000000000000000)
+              echo "SKIPPED: this event carries no base revision (pull_request.base.sha and push before are both empty), so there is nothing to compare the entries against"
+              exit 0
+              ;;
+          esac
+          ./target/debug/xtask provenance --check --base "$BASE"
       - name: checks-wired
         run: ./target/debug/xtask checks-wired --check
       - name: workflows
