@@ -1258,12 +1258,8 @@ pub fn det2(a: &Term, b: &Term, c: &Term, d: &Term, p: &Term, n: &Term) -> Prop 
 /// positives are the even permutations `(1,2,3)`, `(2,3,1)`, `(3,1,2)` and the three
 /// negatives are the odd ones `(3,2,1)`, `(2,1,3)`, `(1,3,2)`, written out rather
 /// than indexed because the surface has no lists and `n` is fixed.
-pub fn det3(
-    a: &Term, b: &Term, c: &Term,
-    d: &Term, e: &Term, f: &Term,
-    g: &Term, h: &Term, i: &Term,
-    p: &Term, n: &Term,
-) -> Prop {
+pub fn det3(m: [&Term; 9], p: &Term, n: &Term) -> Prop {
+    let [a, b, c, d, e, f, g, h, i] = m;
     let positive = (a.clone() * e.clone() * i.clone())
         + (b.clone() * f.clone() * g.clone())
         + (c.clone() * d.clone() * h.clone());
@@ -1360,11 +1356,10 @@ pub fn is_kcz(k: &Term, a: &Term, c: &Term, z: &Term) -> Prop {
 /// by the sum that makes it. The product is a relation and not a term because the
 /// surface has no matrix: a caller that needs the product's entries to be `subst`ed
 /// or `rewrite`d needs them as names, and a sum written inline cannot be either.
-pub fn mul2(
-    a: &Term, b: &Term, c: &Term, d: &Term,
-    e: &Term, f: &Term, g: &Term, h: &Term,
-    r11: &Term, r12: &Term, r21: &Term, r22: &Term,
-) -> Prop {
+pub fn mul2(left: [&Term; 4], right: [&Term; 4], out: [&Term; 4]) -> Prop {
+    let [a, b, c, d] = left;
+    let [e, f, g, h] = right;
+    let [r11, r12, r21, r22] = out;
     conj(vec![
         Prop::Eq(r11.clone(), a.clone() * e.clone() + b.clone() * g.clone()),
         Prop::Eq(r12.clone(), a.clone() * f.clone() + b.clone() * h.clone()),
@@ -1379,18 +1374,10 @@ pub fn mul2(
 /// products, named rather than written, for the reason `Mul2` gives. Nine entries
 /// and nine names, which is why the row has twenty-seven parameters and the
 /// statement that cites it is long even though nothing in it is hard.
-#[allow(clippy::too_many_arguments)]
-pub fn mul3(
-    a: &Term, b: &Term, c: &Term,
-    d: &Term, e: &Term, f: &Term,
-    g: &Term, h: &Term, i: &Term,
-    j: &Term, k: &Term, l: &Term,
-    m: &Term, n: &Term, o: &Term,
-    p: &Term, q: &Term, r: &Term,
-    r11: &Term, r12: &Term, r13: &Term,
-    r21: &Term, r22: &Term, r23: &Term,
-    r31: &Term, r32: &Term, r33: &Term,
-) -> Prop {
+pub fn mul3(left: [&Term; 9], right: [&Term; 9], out: [&Term; 9]) -> Prop {
+    let [a, b, c, d, e, f, g, h, i] = left;
+    let [j, k, l, m, n, o, p, q, r] = right;
+    let [r11, r12, r13, r21, r22, r23, r31, r32, r33] = out;
     conj(vec![
         Prop::Eq(r11.clone(), a.clone() * j.clone() + b.clone() * m.clone() + c.clone() * p.clone()),
         Prop::Eq(r12.clone(), a.clone() * k.clone() + b.clone() * n.clone() + c.clone() * q.clone()),
@@ -1411,11 +1398,9 @@ pub fn mul3(
 /// with its parts exchanged: `-b` is `(0, b)`. The cofactors are written out - the
 /// entry `(i, j)` is the cofactor at `(j, i)`, which is the transpose that makes
 /// `A*adj(A) = det(A)*I` hold rather than `A*C = det*I` at the cofactor matrix.
-#[allow(clippy::too_many_arguments)]
-pub fn adj2(
-    a: &Term, b: &Term, c: &Term, d: &Term,
-    p11: &Term, n12: &Term, n21: &Term, p22: &Term,
-) -> Prop {
+pub fn adj2(left: [&Term; 4], out: [&Term; 4]) -> Prop {
+    let [a, b, c, d] = left;
+    let [p11, n12, n21, p22] = out;
     conj(vec![
         Prop::Eq(p11.clone(), d.clone()),
         Prop::Eq(n12.clone(), b.clone()),
@@ -1431,15 +1416,9 @@ pub fn adj2(
 /// removed, and the sign `(i+j)` even puts the minor's product first and the odd
 /// puts it second. Nothing is subtracted: a negative cofactor is the pair with the
 /// two products exchanged.
-#[allow(clippy::too_many_arguments)]
-pub fn adj3(
-    a: &Term, b: &Term, c: &Term,
-    d: &Term, e: &Term, f: &Term,
-    g: &Term, h: &Term, i: &Term,
-    p11: &Term, n11: &Term, p12: &Term, n12: &Term, p13: &Term, n13: &Term,
-    p21: &Term, n21: &Term, p22: &Term, n22: &Term, p23: &Term, n23: &Term,
-    p31: &Term, n31: &Term, p32: &Term, n32: &Term, p33: &Term, n33: &Term,
-) -> Prop {
+pub fn adj3(m: [&Term; 9], parts: [&Term; 18]) -> Prop {
+    let [a, b, c, d, e, f, g, h, i] = m;
+    let [p11, n11, p12, n12, p13, n13, p21, n21, p22, n22, p23, n23, p31, n31, p32, n32, p33, n33] = parts;
     conj(vec![
         Prop::Eq(p11.clone(), e.clone() * i.clone()),
         Prop::Eq(n11.clone(), f.clone() * h.clone()),
@@ -1771,10 +1750,9 @@ pub fn table() -> Defs {
             "Det3",
             vec!["a", "b", "c", "d", "e", "f", "g", "h", "i", "p", "n"],
             det3(
-                &v("a"), &v("b"), &v("c"),
-                &v("d"), &v("e"), &v("f"),
-                &v("g"), &v("h"), &v("i"),
-                &v("p"), &v("n"),
+                [&v("a"), &v("b"), &v("c"), &v("d"), &v("e"), &v("f"), &v("g"), &v("h"), &v("i")],
+                &v("p"),
+                &v("n"),
             ),
         ),
         (
@@ -1793,9 +1771,9 @@ pub fn table() -> Defs {
                 "a", "b", "c", "d", "e", "f", "g", "h", "r11", "r12", "r21", "r22",
             ],
             mul2(
-                &v("a"), &v("b"), &v("c"), &v("d"),
-                &v("e"), &v("f"), &v("g"), &v("h"),
-                &v("r11"), &v("r12"), &v("r21"), &v("r22"),
+                [&v("a"), &v("b"), &v("c"), &v("d")],
+                [&v("e"), &v("f"), &v("g"), &v("h")],
+                [&v("r11"), &v("r12"), &v("r21"), &v("r22")],
             ),
         ),
         (
@@ -1806,23 +1784,17 @@ pub fn table() -> Defs {
                 "r11", "r12", "r13", "r21", "r22", "r23", "r31", "r32", "r33",
             ],
             mul3(
-                &v("a"), &v("b"), &v("c"),
-                &v("d"), &v("e"), &v("f"),
-                &v("g"), &v("h"), &v("i"),
-                &v("j"), &v("k"), &v("l"),
-                &v("m"), &v("n"), &v("o"),
-                &v("p"), &v("q"), &v("r"),
-                &v("r11"), &v("r12"), &v("r13"),
-                &v("r21"), &v("r22"), &v("r23"),
-                &v("r31"), &v("r32"), &v("r33"),
+                [&v("a"), &v("b"), &v("c"), &v("d"), &v("e"), &v("f"), &v("g"), &v("h"), &v("i")],
+                [&v("j"), &v("k"), &v("l"), &v("m"), &v("n"), &v("o"), &v("p"), &v("q"), &v("r")],
+                [&v("r11"), &v("r12"), &v("r13"), &v("r21"), &v("r22"), &v("r23"), &v("r31"), &v("r32"), &v("r33")],
             ),
         ),
         (
             "Adj2",
             vec!["a", "b", "c", "d", "p11", "n12", "n21", "p22"],
             adj2(
-                &v("a"), &v("b"), &v("c"), &v("d"),
-                &v("p11"), &v("n12"), &v("n21"), &v("p22"),
+                [&v("a"), &v("b"), &v("c"), &v("d")],
+                [&v("p11"), &v("n12"), &v("n21"), &v("p22")],
             ),
         ),
         (
@@ -1834,12 +1806,8 @@ pub fn table() -> Defs {
                 "p31", "n31", "p32", "n32", "p33", "n33",
             ],
             adj3(
-                &v("a"), &v("b"), &v("c"),
-                &v("d"), &v("e"), &v("f"),
-                &v("g"), &v("h"), &v("i"),
-                &v("p11"), &v("n11"), &v("p12"), &v("n12"), &v("p13"), &v("n13"),
-                &v("p21"), &v("n21"), &v("p22"), &v("n22"), &v("p23"), &v("n23"),
-                &v("p31"), &v("n31"), &v("p32"), &v("n32"), &v("p33"), &v("n33"),
+                [&v("a"), &v("b"), &v("c"), &v("d"), &v("e"), &v("f"), &v("g"), &v("h"), &v("i")],
+                [&v("p11"), &v("n11"), &v("p12"), &v("n12"), &v("p13"), &v("n13"), &v("p21"), &v("n21"), &v("p22"), &v("n22"), &v("p23"), &v("n23"), &v("p31"), &v("n31"), &v("p32"), &v("n32"), &v("p33"), &v("n33")],
             ),
         ),
     ];
