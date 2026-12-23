@@ -77,7 +77,9 @@ pub fn dot_i16(a: &[i16], b: &[i16]) -> i32 {
     dot_scalar(a, b)
 }
 
-/// The portable path: sixteen lanes multiplied and added into `i32`, eight at a time.
+/// The portable path: sixteen lanes multiplied and added into `i32`, eight at a time. The
+/// guard for [`dot_i16`] on a processor without AVX2, and the answer the AVX2 path is tested
+/// against - it stays because without it the fast path has nothing to fall back to.
 #[inline]
 pub fn dot_scalar(a: &[i16], b: &[i16]) -> i32 {
     let n = a.len().min(b.len());
@@ -163,7 +165,8 @@ pub fn dot_i32(a: &[i16], b: &[i32]) -> i32 {
     dot_i32_scalar(a, b)
 }
 
-/// The portable path: one lane at a time, widened to `i32`.
+/// The portable path: one lane at a time, widened to `i32`. The guard for [`dot_i32`], for
+/// the same reason.
 #[inline]
 pub fn dot_i32_scalar(a: &[i16], b: &[i32]) -> i32 {
     let mut sum = 0i32;
