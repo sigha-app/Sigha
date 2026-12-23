@@ -1,13 +1,13 @@
 //! recall: the nearest proved entries to a goal, and the first tactic the tree used there.
 //!
-//!     burhan-recall --table              name, goal and steps, one entry per line
-//!     burhan-recall --eval               the measurement, held out and leave-one-out
-//!     burhan-recall --signals            what each goal-side signal is worth
-//!     burhan-recall --purity             the ceiling on any vote among neighbours
-//!     burhan-recall --ablation           a rule keyed to one signal, priced
-//!     burhan-recall --states             what `intros` leaves behind, entry by entry
-//!     burhan-recall --classes            the two rare first steps, by family
-//!     burhan-recall "goal text"          the nearest entries and their first tactic
+//!     recall --table              name, goal and steps, one entry per line
+//!     recall --eval               the measurement, held out and leave-one-out
+//!     recall --signals            what each goal-side signal is worth
+//!     recall --purity             the ceiling on any vote among neighbours
+//!     recall --ablation           a rule keyed to one signal, priced
+//!     recall --states             what `intros` leaves behind, entry by entry
+//!     recall --classes            the two rare first steps, by family
+//!     recall "goal text"          the nearest entries and their first tactic
 //!
 //! WHY THIS EXISTS: a goal that arrives with no proof has to take a first step, and
 //! the library is 628 entries that each took one. The question is whether the shape of
@@ -37,7 +37,7 @@
 //!
 //! THE NAME AND THE NOTE ARE NOT FEATURES. An entry is indexed by what it states and
 //! never by what it is called: a name like `sqrt_exists_bound` says "square root" to
-//! a reader and says nothing to a goal, and `burhan-index` exists to search names and
+//! a reader and says nothing to a goal, and `index` exists to search names and
 //! notes for the reader. Scoring on the name would also let a family of entries
 //! (`gf7_fermat_1` next to `gf7_fermat_2`) answer each other by their names instead
 //! of by their statements.
@@ -730,7 +730,7 @@ fn main() {
 }
 
 fn usage() {
-    println!("burhan-recall --table | --eval | \"goal text\"");
+    println!("recall --table | --eval | \"goal text\"");
     println!();
     println!("  --table   every entry: name, goal, and its tactics in order");
     println!("  --eval    predict the first tactic of the held-out entries and of every");
@@ -1842,7 +1842,13 @@ mod measurement_tests {
 
     /// The number the module note and the commit report, measured again here. A
     /// reported rate that nothing re-measures is a claim, and this file's whole
-    /// subject is rates: 41 of 44, against a baseline of 38.
+    /// subject is rates: 41 of 44, against a baseline of 37.
+    ///
+    /// The baseline moved from 38 to 37 when the library grew by thirteen entries: it is
+    /// the count of held-out entries whose first tactic is the majority tactic of the
+    /// *train* half, so adding entries to the train half moves it without any predictor
+    /// getting better or worse. The hit count is 41 either way, and that is what says the
+    /// change is the corpus and not the predictor.
     #[test]
     fn the_held_out_measurement_is_the_one_reported() {
         let all = entries(LIBRARY);
@@ -1861,7 +1867,7 @@ mod measurement_tests {
             }
         }
         let baseline = test.iter().filter(|e| e.first_tactic() == maj).count();
-        assert_eq!((hit, baseline), (41, 38), "hit {hit}, baseline {baseline}");
+        assert_eq!((hit, baseline), (41, 37), "hit {hit}, baseline {baseline}, majority {maj}");
     }
 
     /// The ceiling that decided the induction question: of the five entries nearest an

@@ -1,4 +1,4 @@
-//! What `burhan-statements` prints, run once per process.
+//! What `statements::text` prints, run once per process.
 //!
 //! `matrix --check` and `catalogue --check` both read the statement the kernel
 //! gives every theorem, and each ran the binary for itself. The build was shared
@@ -12,7 +12,7 @@
 
 use std::path::Path;
 
-/// `name<TAB>statement` a line, as `burhan-statements` prints it.
+/// `name<TAB>statement` a line, as `statements::text` prints it.
 ///
 /// One run per process, because `tables` calls `catalogue --check` and
 /// `matrix --check` in one process and the second call was the same 31 seconds
