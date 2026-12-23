@@ -152,7 +152,7 @@ fn reserved(ctor: &Ctor) -> Option<&'static str> {
         return Some("a proposition of the kernel");
     }
     let table = crate::defs::table();
-    if table.names().iter().any(|n| *n == name) {
+    if table.names().contains(&name) {
         return Some("a definition in the table");
     }
     if table.propositions().iter().any(|p| p.name == name) {
