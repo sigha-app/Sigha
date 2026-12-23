@@ -11,6 +11,7 @@
 pub mod artifact;
 pub mod attempt;
 pub mod calc;
+pub mod canon;
 pub mod cells;
 pub mod chain;
 pub mod data;
