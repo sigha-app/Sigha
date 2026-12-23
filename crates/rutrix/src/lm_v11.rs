@@ -275,7 +275,10 @@ fn squared(x: &[i16], out: &mut [i16], trace: &mut Trace) {
         }
         trace.seen += 1;
         let q = (a * a) >> S;
-        debug_assert!(q <= QMAX_SHIFTED, "a shifted square left the bound the entry states");
+        // AN ASSERT, NOT A DEBUG ASSERT. The bound is the library's - `a` is inside the box at
+        // XMAX 9_716, so `a * a >> S` is at most QMAX_SHIFTED 23_047, which is inside the i16 -
+        // and a build that leaves it must say so rather than wrap into a small negative number.
+        assert!(q <= QMAX_SHIFTED, "a shifted square left the bound the entry states: {q}");
         out[i] = q as i16;
     }
 }

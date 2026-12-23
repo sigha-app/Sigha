@@ -17,7 +17,7 @@
 //! update carries a per-tensor shift and a remainder so a step smaller than one weight unit is
 //! not rounded away.
 
-use rutrix::lm_v11::{Block, Model, QMat, CTX, D, HEADS, HD, ONE, QMAX, S};
+use rutrix::lm_v11::{Block, Model, QMat, CTX, D, HEADS, HD, ONE, QMAX, QMAX_SHIFTED, S, XMAX};
 
 /// The dead band: below this a pre-square coordinate is inside the band the old backward had.
 const DEAD: i64 = 1 << (S - 1);
@@ -83,7 +83,19 @@ fn row(m: &QMat, r: usize, x: &[i16]) -> i64 {
 }
 
 fn lin(m: &QMat, x: &[i16]) -> Vec<i16> {
-    (0..m.rows).map(|r| row(m, r, x) as i16).collect()
+    // THE ONE `narrow()` IN THE LIBRARY THAT THIS FILE DID NOT COPY. `lm_v11::linear` narrows
+    // with `narrow`, which refuses; this copy narrowed with `as`, which wraps. The linear layer
+    // feeds every activation in the block, so the guard belongs here in every build.
+    (0..m.rows)
+        .map(|r| {
+            let v = row(m, r, x);
+            assert!(
+                v >= i16::MIN as i64 && v <= i16::MAX as i64,
+                "lin row {r}: {v} is outside the i16, so the narrowing would wrap"
+            );
+            v as i16
+        })
+        .collect()
 }
 
 /// `dL/dx` through a per-row-scaled quantized projection. The rows have different exponents, so
@@ -805,6 +817,13 @@ fn backward(m: &Model, tokens: &[u32], o: &Out, dl: &[i64], kind: Kind, g: &mut 
                 }
                 if bi == 0 {
                     let m = dn.iter().fold(0i128, |a, &b| a.max(b.abs()));
+                    // `m` is the largest `dn` at this block, and `dn` is `(dy << F) / den` with
+                    // `dy` inside the activation box and `den` at least one, so the bound is
+                    // `XMAX << F`: 9_716 * 2^40 = 1.07e16, which is inside the i64 by a factor of
+                    // 860. The cast is the one place this number leaves i128, so the bound is
+                    // written here rather than assumed.
+                    let dn_bound = (XMAX as i128) << rec_shift();
+                    assert!(m <= dn_bound, "dn left the bound: {m} > {dn_bound}");
                     g.dbg[2] = g.dbg[2].max(m as i64);
                 }
                 let dden = 0i128;
