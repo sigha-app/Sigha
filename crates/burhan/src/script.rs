@@ -189,8 +189,9 @@ pub fn parse_goal_in(text: &str, outer: &[String]) -> Result<Prop, ScriptError> 
     // is one of them is a variable of function type and not an unknown definition.
     // The names above the line are in that scope too: a step writes the statement it
     // means, and the names in it are the ones the statement above bound.
-    let mut in_scope: Vec<String> = outer.to_vec();
-    in_scope.extend(binders.iter().map(|(name, _)| name.clone()));
+    let mut in_scope: Vec<&str> = Vec::with_capacity(outer.len() + binders.len());
+    in_scope.extend(outer.iter().map(|name| name.as_str()));
+    in_scope.extend(binders.iter().map(|(name, _)| name.as_str()));
     let mut prop = crate::elaborate::prop_in_scope(
         &term,
         &crate::data::Env::new(),

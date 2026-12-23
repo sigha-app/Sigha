@@ -7302,7 +7302,8 @@ fn elaborate_in_frame(
     t: &crate::source::Term,
     in_frame: &[String],
 ) -> Result<Term, String> {
-    crate::elaborate::expr_in_scope(t, &crate::data::Env::new(), in_frame)
+    let scope: Vec<&str> = in_frame.iter().map(|name| name.as_str()).collect();
+    crate::elaborate::expr_in_scope(t, &crate::data::Env::new(), &scope)
 }
 
 fn lower_to_frame_variables(env: &Env, p: &Prop, in_frame: &[String]) -> Prop {
