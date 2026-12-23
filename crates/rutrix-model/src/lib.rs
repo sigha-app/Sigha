@@ -5,6 +5,9 @@ pub mod attention;
 pub mod forward;
 pub mod rope;
 
+/// The three operations that are arithmetic on a whole number.
+pub mod ops;
+
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Inline {
     pub text: String,
