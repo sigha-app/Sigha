@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 604 entries.
+# 605 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -14736,4 +14736,42 @@ steps:
   rewrite left S(n)*fb = b^(S(n))
   rewrite left b^(S(n)) + a*q = a^(S(n)) + b*q
   rewrite right S(n)*fa = a^(S(n))
+  identity
+
+=== division_by_a_successor
+source: DIVISION WITH REMAINDER BY ANY DIVISOR THAT IS A SUCCESSOR, with the divisor a variable and its positivity a witness: if `n = S(d)` then every `a` is `k + q*n` with `k <= d`, so the remainder is at most the divisor's predecessor. THE PREMISE IS THE SHAPE A SHIFT HAS: a modulus arrives as a natural and the only thing division needs from it is that it is not zero, so the statement carries the witness `d` and the bound is written against it - `Le(k, d)` is the order the next step of a shift reads, and `Le(S(k), n)` is the same bound one `S` along. THE INDUCTION IS ON THE DIVIDEND, and the hypothesis is spent through a `have`: the branch at `S(a)` hands the hypothesis at `a` as `(n = S(d)) -> P(a)`, and `imp_elim` refuses it against the goal `P(S(a))` - the step closes a goal only when the arrow's consequent IS the goal - so the statement goes into the frame with `have` and `imp_elim` spends it there. THE SPLIT IS ON THE ORDER'S WITNESS AND NOT ON THE REMAINDER: `and_left` opens `Le(k, d)` to `k + m = d` and `cases m` splits the slack. `cases k` was tried and does not converge: it adds a layer of `S` at every visit and leaves the goal open. AT `m = 0` the remainder is the predecessor, so the quotient moves up by one and the remainder is `0`; at `m = S(m')` the remainder moves up by one and the quotient stays. NO SUBTRACTION AND NO DIVISION: the two cases are the two ways the slack can be zero or not, and the quotient is never computed. WHAT THIS DOES NOT SAY: nothing about uniqueness, which the three `divmod_unique_*` rows state, and nothing about the divisor as a numeral - the law is at a variable, which is the shape a shift needs.
+state: closed steps=129 aux_vars=7
+script 1
+goal: forall a. forall n. forall d. (n = S(d)) -> exists q. exists k. Le(k, d) /\ (k + q*n = a)
+steps:
+  intros
+  cases a
+  exists 0
+  exists 0
+  and_intro
+  exists d
+  identity
+  identity
+  intros
+  have ih : exists q. exists k. (exists k1. k + k1 = d) /\ (k + q*n = a)
+    imp_elim
+  obtain q
+  obtain k
+  and_right
+  and_left
+  obtain m
+  cases m
+  exists q + 1
+  exists 0
+  and_intro
+  exists d
+  identity
+  rewrite k + q*n = a
+  identity
+  intros
+  exists q
+  exists k + 1
+  and_intro
+  exists m
+  identity
   identity

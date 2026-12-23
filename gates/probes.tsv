@@ -215,6 +215,7 @@ sub_self	script	sub_self	2	closed		the diagonal is zero: a - a = 0 - 0
 two_squares_product	script	two_squares_product	5	closed		the product of two sums of two squares is a sum of two squares, expanded: the polynomial shadow of a norm's multiplicativity, with no unit and no product of pairs named
 two_is_prime	script	two_is_prime	77	closed		forall d. forall q. (S(1) <= 2 (witness 0)) /\ ((2 = d*q) -> ((d = 1) \/ (d = 2)))
 euclidean_division	script	euclidean_division	111	closed		forall a. forall b. exists q. exists r. ((a = q*S(b) + r) /\ (S(r) <= S(b) (witness 0)))
+division_by_a_successor	script	division_by_a_successor	129	closed		forall a. forall n. forall d. (n = S(d)) -> exists q. exists k. (Le(k, d) /\ (k + q*n = a)): the remainder is at most the divisor's predecessor, the hypothesis spent through a `have` and the split on the order's witness and not on the remainder
 pythagoras_parametrisation	script	pythagoras_parametrisation	3	closed		the parametrization of every Pythagorean triple, with the two squares that can stay factored kept factored
 eisenstein_polarization	script	eisenstein_polarization	5	closed		the polarization identity for N(a,b) = a*a - a*b + b*b, with the three products of sums kept factored, and the note that clifford_polarization is the other convention of the same form
 eisenstein_plus_norm_multiplicative	script	eisenstein_plus_norm_multiplicative	5	closed		N(a,b)*N(c,d) = N of the product in the plus basis, with nine monomials and every coefficient +1, so this basis needs no ZEq where the minus basis does

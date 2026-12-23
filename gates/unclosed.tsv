@@ -328,3 +328,4 @@ dual3_power	not-an-equation	and
 pow_diff_factors	not-an-equation	exists
 pow_diff_sum	not-an-equation	exists
 fundamental_theorem	not-an-identity	imp
+division_by_a_successor	not-an-equation	imp
