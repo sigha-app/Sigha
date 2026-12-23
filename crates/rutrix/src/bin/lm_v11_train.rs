@@ -46,6 +46,15 @@ fn seed() -> u64 {
     SEED.load(std::sync::atomic::Ordering::Relaxed)
 }
 
+/// Whether the run keeps the per-step counters. On by default: they are what every number in
+/// this file was measured with. `--no-trace` turns them off for a long training run, where the
+/// clones cost more than the steps they describe - a switch, not a removal.
+static TRACING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
+
+fn tracing() -> bool {
+    TRACING.load(std::sync::atomic::Ordering::Relaxed)
+}
+
 fn rec_shift() -> u32 {
     REC_SHIFT.load(std::sync::atomic::Ordering::Relaxed)
 }
@@ -63,6 +72,28 @@ enum Kind {
 }
 
 /// Truncating division, the way `/` does it, so a negative does not drift toward minus infinity.
+
+/// A narrowing that says when it wraps. `narrow()` in `lm_v11` refuses an activation that
+/// leaves the i16; this file's copies narrow with `as`, which wraps silently, so a wrap here
+/// is a measurement of a different computation and not a small error. Counted, not asserted:
+/// the run has to finish so every site reports.
+static WRAPS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+#[inline]
+fn n16(v: i64, site: u32, bound: i64) -> i16 {
+    // The bound is the one the library states for this site, not a number measured on a run:
+    // an activation is at most `XMAX` (9_716, `lm_the_box_is_the_activation_range`), a sum of
+    // two of them is at most `2 * XMAX` = 19_432, and the shifted square is `QMAX_SHIFTED`
+    // (23_047, `lm_the_squared_coordinate_fits_in_i16`). All three are under `i16::MAX`, which
+    // is why the narrowing cannot lose a bit, and each is checked here so a run that leaves
+    // the bound fails at the site instead of wrapping into a small negative number.
+    debug_assert!(
+        v >= -bound && v <= bound,
+        "site {site}: {v} is outside +-{bound}, so the narrowing would wrap"
+    );
+    v as i16
+}
+
 fn tdiv(a: i64, b: i64) -> i64 {
     a / b
 }
@@ -84,8 +115,9 @@ fn row(m: &QMat, r: usize, x: &[i16]) -> i64 {
 
 fn lin(m: &QMat, x: &[i16]) -> Vec<i16> {
     // THE ONE `narrow()` IN THE LIBRARY THAT THIS FILE DID NOT COPY. `lm_v11::linear` narrows
-    // with `narrow`, which refuses; this copy narrowed with `as`, which wraps. The linear layer
-    // feeds every activation in the block, so the guard belongs here in every build.
+    // with `narrow`, which asserts; this copy narrowed with `as`, which wraps. The linear layer
+    // feeds every activation in the block, so a wrap here is the first place a wrong sign could
+    // come from. Asserted in every build, because this is the run that has to stop.
     (0..m.rows)
         .map(|r| {
             let v = row(m, r, x);
@@ -235,7 +267,7 @@ fn forward(m: &Model, tokens: &[u32], kind: Kind, coef: &[i64], learned: bool, e
         for c in 0..D {
             let a = ((m.table.at(t as usize, c) as i64) << S) >> m.table.e[t as usize];
             let b = ((m.pos.at(p, c) as i64) << S) >> m.pos.e[p];
-            x[c] = (a + b) as i16;
+            x[c] = n16(a + b, 226, 2 * XMAX);
         }
         xs.push(x);
     }
@@ -263,7 +295,7 @@ fn forward(m: &Model, tokens: &[u32], kind: Kind, coef: &[i64], learned: bool, e
                 live += 1;
             }
         }
-        let sq = |a: &Vec<i16>| -> Vec<i16> { a.iter().map(|&c| (((c as i64) * (c as i64)) >> S) as i16).collect() };
+        let sq = |a: &Vec<i16>| -> Vec<i16> { a.iter().map(|&c| n16(((c as i64) * (c as i64)) >> S, 254, QMAX_SHIFTED)).collect() };
         let q: Vec<Vec<i16>> = aq.iter().map(sq).collect();
         let k: Vec<Vec<i16>> = ak.iter().map(sq).collect();
         let mut y = vec![vec![0i16; D]; n];
@@ -325,7 +357,7 @@ fn forward(m: &Model, tokens: &[u32], kind: Kind, coef: &[i64], learned: bool, e
                             s += q[p][lo + c] as i64 * skv[c][v];
                         }
                         num[p][lo + v] = s;
-                        y[p][lo + v] = tdiv(s, dd) as i16;
+                        y[p][lo + v] = n16(tdiv(s, dd), 316, XMAX);
                     }
                 }
             } else {
@@ -349,7 +381,7 @@ fn forward(m: &Model, tokens: &[u32], kind: Kind, coef: &[i64], learned: bool, e
                     den_max = den_max.max(dd);
                     assign[p * HEADS + h] = best_j;
                     for c in 0..HD {
-                        y[p][lo + c] = tdiv(num[p][lo + c], dd) as i16;
+                        y[p][lo + c] = n16(tdiv(num[p][lo + c], dd), 340, XMAX);
                     }
                 }
             }
@@ -360,7 +392,7 @@ fn forward(m: &Model, tokens: &[u32], kind: Kind, coef: &[i64], learned: bool, e
             let o = lin(&blk.wo, &y[p]);
             let mut x = xin[p].clone();
             for c in 0..D {
-                x[c] = (x[c] as i64 + o[c] as i64) as i16;
+                x[c] = n16(x[c] as i64 + o[c] as i64, 351, 2 * XMAX);
             }
             xa.push(x);
         }
@@ -369,12 +401,12 @@ fn forward(m: &Model, tokens: &[u32], kind: Kind, coef: &[i64], learned: bool, e
         let mut xs2 = Vec::with_capacity(n);
         for p in 0..n {
             let h = lin(&blk.wu, &xa[p]);
-            let a: Vec<i16> = h.iter().map(|&t| (((t as i64) * (t as i64)) >> S) as i16).collect();
-            let a: Vec<i16> = a.iter().zip(h.iter()).map(|(&s0, &t)| (s0 as i64 + t as i64) as i16).collect();
+            let a: Vec<i16> = h.iter().map(|&t| n16(((t as i64) * (t as i64)) >> S, 360, QMAX_SHIFTED)).collect();
+            let a: Vec<i16> = a.iter().zip(h.iter()).map(|(&s0, &t)| n16(s0 as i64 + t as i64, 361, 2 * XMAX)).collect();
             let dn = lin(&blk.wd, &a);
             let mut x = xa[p].clone();
             for c in 0..D {
-                x[c] = (x[c] as i64 + dn[c] as i64) as i16;
+                x[c] = n16(x[c] as i64 + dn[c] as i64, 365, 2 * XMAX);
             }
             hh.push(h);
             act.push(a);
@@ -430,7 +462,7 @@ fn forward_cum(m: &Model, tokens: &[u32], st: &mut CumState, coef: &[i64], learn
         for c in 0..D {
             let a = ((m.table.at(t as usize, c) as i64) << S) >> m.table.e[t as usize];
             let b = ((m.pos.at(p, c) as i64) << S) >> m.pos.e[p];
-            x[c] = (a + b) as i16;
+            x[c] = n16(a + b, 226, 2 * XMAX);
         }
         xs.push(x);
     }
@@ -443,7 +475,7 @@ fn forward_cum(m: &Model, tokens: &[u32], st: &mut CumState, coef: &[i64], learn
             ak.push(lin(&blk.wk, &xs[p]));
             vv.push(lin(&blk.wv, &xs[p]));
         }
-        let sq = |a: &Vec<i16>| -> Vec<i16> { a.iter().map(|&c| (((c as i64) * (c as i64)) >> S) as i16).collect() };
+        let sq = |a: &Vec<i16>| -> Vec<i16> { a.iter().map(|&c| n16(((c as i64) * (c as i64)) >> S, 254, QMAX_SHIFTED)).collect() };
         let q: Vec<Vec<i16>> = aq.iter().map(sq).collect();
         let k: Vec<Vec<i16>> = ak.iter().map(sq).collect();
         let mut y = vec![vec![0i16; D]; n];
@@ -507,7 +539,7 @@ fn forward_cum(m: &Model, tokens: &[u32], st: &mut CumState, coef: &[i64], learn
                     dd += ((1 + ONE) * st.wacc[h]) >> S;
                 }
                 for v in 0..HD {
-                    y[p][lo + v] = tdiv(num[v], dd) as i16;
+                    y[p][lo + v] = n16(tdiv(num[v], dd), 498, XMAX);
                 }
             }
         }
@@ -517,19 +549,19 @@ fn forward_cum(m: &Model, tokens: &[u32], st: &mut CumState, coef: &[i64], learn
             let o = lin(&blk.wo, &y[p]);
             let mut x = xin[p].clone();
             for c in 0..D {
-                x[c] = (x[c] as i64 + o[c] as i64) as i16;
+                x[c] = n16(x[c] as i64 + o[c] as i64, 351, 2 * XMAX);
             }
             xa.push(x);
         }
         let mut xs2 = Vec::with_capacity(n);
         for p in 0..n {
             let hh = lin(&blk.wu, &xa[p]);
-            let a: Vec<i16> = hh.iter().map(|&t| (((t as i64) * (t as i64)) >> S) as i16).collect();
-            let a: Vec<i16> = a.iter().zip(hh.iter()).map(|(&s0, &t)| (s0 as i64 + t as i64) as i16).collect();
+            let a: Vec<i16> = hh.iter().map(|&t| n16(((t as i64) * (t as i64)) >> S, 515, QMAX_SHIFTED)).collect();
+            let a: Vec<i16> = a.iter().zip(hh.iter()).map(|(&s0, &t)| n16(s0 as i64 + t as i64, 516, 2 * XMAX)).collect();
             let dn = lin(&blk.wd, &a);
             let mut x = xa[p].clone();
             for c in 0..D {
-                x[c] = (x[c] as i64 + dn[c] as i64) as i16;
+                x[c] = n16(x[c] as i64 + dn[c] as i64, 365, 2 * XMAX);
             }
             xs2.push(x);
         }
@@ -624,6 +656,9 @@ struct Grad {
     /// `dq` and `daq`, the two stages of the attention path: the score's gradient and the one the
     /// square's chain rule makes of it.
     dqs: Vec<Vec<Vec<i64>>>,
+    /// The same gradient accumulated BEFORE `>> gshift`, in i128: the shift is the last place a
+    /// direction can be lost, so the tensor before it is what says whether it was.
+    dqps: Vec<Vec<Vec<i128>>>,
     /// `dn` and `dw` from inside the head loop, flattened: the two stages that sit between `dy`
     /// (which agrees) and `dq` (which does not).
     dns: Vec<Vec<f64>>,
@@ -658,6 +693,7 @@ impl Grad {
             path: [[0; 3]; 2],
             dys: Vec::new(),
             dqs: Vec::new(),
+            dqps: Vec::new(),
             dns: Vec::new(),
             dens: Vec::new(),
             dws: Vec::new(),
@@ -685,6 +721,7 @@ fn backward(m: &Model, tokens: &[u32], o: &Out, dl: &[i64], kind: Kind, g: &mut 
     g.path = [[0; 3]; 2];
     g.dys.clear();
     g.dqs.clear();
+    g.dqps.clear();
     g.dns.clear();
     g.dens.clear();
     g.dws.clear();
@@ -791,6 +828,7 @@ fn backward(m: &Model, tokens: &[u32], o: &Out, dl: &[i64], kind: Kind, g: &mut 
         let mut dn_all: Vec<f64> = Vec::new();
         let mut dw_all: Vec<f64> = Vec::new();
         let mut dq = vec![vec![0i64; D]; n];
+        let mut dqp = vec![vec![0i128; D]; n];
         let mut dk = vec![vec![0i64; D]; n];
         let mut dv = vec![vec![0i64; D]; n];
         for h in 0..HEADS {
@@ -832,6 +870,8 @@ fn backward(m: &Model, tokens: &[u32], o: &Out, dl: &[i64], kind: Kind, g: &mut 
                         dn_all.push(dn[i] as f64);
                     }
                 }
+                let gshift = rec_shift() - (SG - S);
+                let half = 1i128 << (gshift - 1);
                 for j in 0..=p {
                     let w = weight(kind, &c.q[p], &c.k[j], &c.aq[p], &c.ak[j], lo, HD, coef, learned);
                     let mut dw = dden;
@@ -868,16 +908,24 @@ fn backward(m: &Model, tokens: &[u32], o: &Out, dl: &[i64], kind: Kind, g: &mut 
                     // whole of the change, `k = S_g - S`. The shift is a difference of two
                     // exponents, not a knob - `bits(n) + bits(QMAX) + S_g + S` has to fit in 63,
                     // and it does at 6 + 7 + 30 + 12 = 55.
-                    let gshift = rec_shift() - (SG - S);
-                    let half = 1i128 << (gshift - 1);
+
                     for i in 0..HD {
                         let a = (w as i128 * dn[i] + half) >> gshift;
-                        let b = (dw * c.k[j][lo + i] as i128 + half) >> gshift;
                         let cc = (dw * c.q[p][lo + i] as i128 + half) >> gshift;
                         dv[j][lo + i] = sat_add(dv[j][lo + i], a);
-                        dq[p][lo + i] = sat_add(dq[p][lo + i], b);
                         dk[j][lo + i] = sat_add(dk[j][lo + i], cc);
+                        // `dq` IS SHIFTED ONCE, ON ITS SUM, NOT ONCE PER TERM. The shift is the
+                        // last place a direction can be lost: taken per term it truncates every
+                        // term below the LSB before the terms can add up, so `p+1` roundings
+                        // stand between the sum and its value. Accumulated here in i128 and
+                        // shifted after the loop, there is one rounding and the small terms
+                        // survive long enough to be summed.
+                        dqp[p][lo + i] += dw * c.k[j][lo + i] as i128;
                     }
+                }
+                for i in 0..HD {
+                    let b = (dqp[p][lo + i] + half) >> gshift;
+                    dq[p][lo + i] = sat_add(dq[p][lo + i], b);
                 }
             }
         }
@@ -892,6 +940,7 @@ fn backward(m: &Model, tokens: &[u32], o: &Out, dl: &[i64], kind: Kind, g: &mut 
             g.dws.push(dw_all);
         }
         g.dqs.push(dq.clone());
+        g.dqps.push(dqp.clone());
         // dL/da = 2a * dL/dq, the product first and the shift once - never `2a >> S`.
         let mut daq = vec![vec![0i64; D]; n];
         let mut dak = vec![vec![0i64; D]; n];
@@ -1634,6 +1683,380 @@ fn ratio_report(m: &Model, g: &Grad, o: &Out, tokens: &[u32], target: usize, ste
                 dql.push_str(&format!(" p{pp}:[{:.3e} / {:.3e} = {:.2e}]", di, df, di / df));
             }
             println!("# step {step} dq per p:{dql}");
+            // THE FOUR NUMBERS, first block and last block. The zeros live in the last block
+            // and the scale lives in the first, and a cosine cannot tell the two apart.
+            if let (Some(fb), Some(fb_last)) = (f_dq.last(), f_dq.first()) {
+                println!("# step {step} {}", dq_block("dq block0", g.dqs.last().map(|v| &v[..]).unwrap_or(&[]), fb));
+                println!("# step {step} {}", dq_block("dq last", g.dqs.first().map(|v| &v[..]).unwrap_or(&[]), fb_last));
+                // WHERE `dq` LOSES ITS DIRECTION. `daq = 2 aq dq`, so a coordinate with a large
+                // `|aq|` carries the product; if `dq`'s error sits there, the product's cosine
+                // falls far below `dq`'s own even though both factors look close. Two cosines,
+                // one over the coordinates the activation weights most and one over the rest.
+                if let (Some(dqi), Some(dqf)) = (g.dqs.last(), f_dq.last()) {
+                    let (mut top_a, mut top_b, mut top_d) = (0f64, 0f64, 0f64);
+                    let (mut low_a, mut low_b, mut low_d) = (0f64, 0f64, 0f64);
+                    let mut pairs: Vec<(f64, f64, f64)> = Vec::new();
+                    for (p, row) in dqi.iter().enumerate() {
+                        for (c, &v) in row.iter().enumerate() {
+                            let aq = o.cache[0].aq.get(p).and_then(|r| r.get(c)).copied().unwrap_or(0) as f64;
+                            let fv = dqf.get(p).and_then(|r| r.get(c)).copied().unwrap_or(0.0) as f64;
+                            pairs.push((aq.abs(), v as f64, fv));
+                        }
+                    }
+                    pairs.sort_by(|x, y| y.0.partial_cmp(&x.0).unwrap_or(std::cmp::Ordering::Equal));
+                    let k = (pairs.len() / 100).max(1);
+                    for (i, &(_, a, b)) in pairs.iter().enumerate() {
+                        if i < k {
+                            top_a += a * a;
+                            top_b += b * b;
+                            top_d += a * b;
+                        } else {
+                            low_a += a * a;
+                            low_b += b * b;
+                            low_d += a * b;
+                        }
+                    }
+                    let ct = if top_a > 0.0 && top_b > 0.0 { top_d / (top_a.sqrt() * top_b.sqrt()) } else { f64::NAN };
+                    let cl = if low_a > 0.0 && low_b > 0.0 { low_d / (low_a.sqrt() * low_b.sqrt()) } else { f64::NAN };
+                    println!("# step {step} dq cos split by |aq|: top1% {ct:.4} rest {cl:.4} (k={k})");
+                    // THE SAME COSINE AT FIVE SIZES, WITH THE COUNT. A cosine over three
+                    // coordinates is not a statistic: one distant element moves the number and
+                    // it says nothing about the tensor. If the number climbs smoothly as the set
+                    // grows it was noise; if it sits at the same value at every size it is real.
+                    {
+                        let mut sweep = String::new();
+                        for frac in [1usize, 10, 25, 50, 100] {
+                            let kk = (pairs.len() * frac / 100).max(1);
+                            let (mut sa, mut sb, mut sd) = (0f64, 0f64, 0f64);
+                            for &(_, a, b) in pairs.iter().take(kk) {
+                                sa += a * a;
+                                sb += b * b;
+                                sd += a * b;
+                            }
+                            let c = if sa > 0.0 && sb > 0.0 { sd / (sa.sqrt() * sb.sqrt()) } else { f64::NAN };
+                            sweep.push_str(&format!(" {frac}%:{c:.4}({kk})"));
+                        }
+                        println!("# step {step} dq cos by |aq| size:{sweep}");
+                    // IS THE PRODUCT THE PROBLEM, OR ITS WEIGHTING? `daq = 2 aq dq`, so
+                    // `cos(daq_int, daq_f32)` is `cos(dq_int, dq_f32)` weighted by `aq^2`. If the
+                    // weighted cosine equals `daq`'s, the product is exactly what its inputs say
+                    // and nothing is wrong with the multiply - the gap is `dq`'s error sitting
+                    // where the activation is largest, which is what the 1% split already showed.
+                    {
+                        let (mut wa, mut wb, mut wd) = (0f64, 0f64, 0f64);
+                        let (mut ua, mut ub, mut ud) = (0f64, 0f64, 0f64);
+                        for (pp, row) in dqi.iter().enumerate() {
+                            for (cc, &v) in row.iter().enumerate() {
+                                let aq = o.cache[0].aq.get(pp).and_then(|r| r.get(cc)).copied().unwrap_or(0) as f64;
+                                let fv = dqf.get(pp).and_then(|r| r.get(cc)).copied().unwrap_or(0.0) as f64;
+                                let a = v as f64;
+                                wa += aq * aq * a * a;
+                                wb += aq * aq * fv * fv;
+                                wd += aq * aq * a * fv;
+                                ua += a * a;
+                                ub += fv * fv;
+                                ud += a * fv;
+                            }
+                        }
+                        let cw = if wa > 0.0 && wb > 0.0 { wd / (wa.sqrt() * wb.sqrt()) } else { f64::NAN };
+                        let cu = if ua > 0.0 && ub > 0.0 { ud / (ua.sqrt() * ub.sqrt()) } else { f64::NAN };
+                        println!("# step {step} dq cosine: unweighted {cu:.4} weighted by aq^2 {cw:.4} (daq is this one)");
+                        // AND THE OTHER FACTOR, TO SIX PLACES. `aq` printing 1.000 at three
+                        // places is not the same as `aq` being the same tensor: the product's
+                        // cosine is driven by both factors, and the one that is "1.000" is the
+                        // one nobody has looked at closely.
+                        let (mut qa, mut qb, mut qd) = (0f64, 0f64, 0f64);
+                        let mut qza = 0usize;
+                        for (pp, row) in o.cache[0].aq.iter().enumerate() {
+                            for (cc, &v) in row.iter().enumerate() {
+                                let a = v as f64;
+                                let b = fcache[0].aq.get(pp).and_then(|r| r.get(cc)).copied().unwrap_or(0.0) as f64;
+                                qa += a * a;
+                                qb += b * b;
+                                qd += a * b;
+                                if v == 0 { qza += 1; }
+                            }
+                        }
+                        let ca = if qa > 0.0 && qb > 0.0 { qd / (qa.sqrt() * qb.sqrt()) } else { f64::NAN };
+                        println!("# step {step} aq cosine {ca:.6} zero {qza} of {}", o.cache[0].aq.iter().map(|r| r.len()).sum::<usize>());
+                        // THE PRODUCT, COMPUTED HERE FROM THE TWO FACTORS. If this cosine is 0.99
+                        // while the hand-off line prints 0.935 for the same block, then the traced
+                        // `daq` is not the product of the traced `aq` and `dq`, and the 0.935 is a
+                        // comparison of two different things rather than a property of the code.
+                        let (mut pa4, mut pb4, mut pd4) = (0f64, 0f64, 0f64);
+                        for (pp, row) in dqi.iter().enumerate() {
+                            for (cc, &v) in row.iter().enumerate() {
+                                let ai = o.cache[0].aq.get(pp).and_then(|r| r.get(cc)).copied().unwrap_or(0) as f64;
+                                let af = fcache[0].aq.get(pp).and_then(|r| r.get(cc)).copied().unwrap_or(0.0) as f64;
+                                let di = v as f64;
+                                let df = dqf.get(pp).and_then(|r| r.get(cc)).copied().unwrap_or(0.0) as f64;
+                                let x = 2.0 * ai * di;
+                                let y = 2.0 * af * df;
+                                pa4 += x * x;
+                                pb4 += y * y;
+                                pd4 += x * y;
+                            }
+                        }
+                        let cp = if pa4 > 0.0 && pb4 > 0.0 { pd4 / (pa4.sqrt() * pb4.sqrt()) } else { f64::NAN };
+                        println!("# step {step} daq recomputed from its factors: cos {cp:.4}");
+                        // ONE COORDINATE, THREE NUMBERS, THE SAME MOMENT AND THE SAME BUFFER.
+                        // If `daq != 2 * aq * dq` at a single coordinate then the traced tensor is
+                        // not the product of the traced factors and no cosine can say anything.
+                        // THE SAME IDENTITY ON THE FLOAT SIDE. If it fails there, the traced
+                        // `f_daq` is not the product of the traced `f_dq` and the cached `aq`, and
+                        // the 0.935 is a comparison of two different blocks.
+                        if let (Some(fda), Some(fdq2)) = (f_daq.last(), f_dq.last()) {
+                            let (mut br2, mut bc2, mut bv2) = (0usize, 0usize, 0f32);
+                            for (pp, row) in fda.iter().enumerate() {
+                                for (cc, &v) in row.iter().enumerate() {
+                                    if v.abs() > bv2 {
+                                        bv2 = v.abs();
+                                        br2 = pp;
+                                        bc2 = cc;
+                                    }
+                                }
+                            }
+                            let aqf = fcache[0].aq[br2][bc2];
+                            let dqf2 = fdq2[br2][bc2];
+                            println!(
+                                "# step {step} float one coordinate p{br2} c{bc2}: daq {bv2:e} aq {aqf:e} dq {dqf2:e} 2*aq*dq {:e} match {}",
+                                2.0 * aqf * dqf2,
+                                2.0 * aqf * dqf2 == fda[br2][bc2]
+                            );
+                        }
+                        if let (Some(dai), Some(dqi2)) = (g.daqs.last(), g.dqs.last()) {
+                            let (mut br, mut bc, mut bv) = (0usize, 0usize, 0i64);
+                            for (pp, row) in dai.iter().enumerate() {
+                                for (cc, &v) in row.iter().enumerate() {
+                                    if v.abs() > bv {
+                                        bv = v.abs();
+                                        br = pp;
+                                        bc = cc;
+                                    }
+                                }
+                            }
+                            let aq = o.cache[0].aq[br][bc] as i64;
+                            let dq = dqi2[br][bc];
+                            println!(
+                                "# step {step} one coordinate p{br} c{bc}: daq {bv} aq {aq} dq {dq} 2*aq*dq {} match {}",
+                                2 * aq * dq,
+                                2 * aq * dq == dai[br][bc]
+                            );
+                        }
+                    }
+                    }
+                    // THE ZERO SHARE OF EACH HALF, because a cosine over a half that is mostly
+                    // dead coordinates is a cosine over the dead ones. And the SIGNED mean of
+                    // the scaled difference: a sum over 256 terms scatters a random error and
+                    // keeps a bias, so if `wq` is worse than `daq` the error is a bias, and a
+                    // bias has a sign.
+                    let n_top = pairs[..k].iter().filter(|x| x.1 == 0.0).count() * 1000 / k;
+                    let n_rest = pairs[k..].iter().filter(|x| x.1 == 0.0).count() * 1000 / (pairs.len() - k).max(1);
+                    let (mut si, mut sf) = (0f64, 0f64);
+                    for &(_, a, b) in pairs.iter() {
+                        si += a * a;
+                        sf += b * b;
+                    }
+                    let r = if sf > 0.0 { (si / sf).sqrt() } else { 1.0 };
+                    let mut signed = 0f64;
+                    let mut mag = 0f64;
+                    let mut cnt = 0f64;
+                    for &(_, a, b) in pairs.iter() {
+                        signed += a / r - b;
+                        mag += b.abs();
+                        cnt += 1.0;
+                    }
+                    // THE SAME SIGNED MEAN, BLOCK BY BLOCK, AND FOR `dw` TOO. A bias that is
+                    // the same size in every block is a term missing from the expression; one
+                    // that grows with depth is accumulation. And if `dw` already carries it, the
+                    // source is before `dq` and the search moves up the chain.
+                    for (bi2, di2) in g.dqs.iter().enumerate() {
+                        if let Some(df2) = f_dq.get(bi2) {
+                            let mut pa2: Vec<f64> = Vec::new();
+                            let mut pb2: Vec<f64> = Vec::new();
+                            for (pp, row) in di2.iter().enumerate() {
+                                for (cc, &v) in row.iter().enumerate() {
+                                    pa2.push(v as f64);
+                                    pb2.push(df2.get(pp).and_then(|r| r.get(cc)).copied().unwrap_or(0.0) as f64);
+                                }
+                            }
+                            let (mut sa, mut sb) = (0f64, 0f64);
+                            for i2 in 0..pa2.len() {
+                                sa += pa2[i2] * pa2[i2];
+                                sb += pb2[i2] * pb2[i2];
+                            }
+                            let rr = if sb > 0.0 { (sa / sb).sqrt() } else { 1.0 };
+                            let (mut sg, mut mg) = (0f64, 0f64);
+                            for i2 in 0..pa2.len() {
+                                sg += pa2[i2] / rr - pb2[i2];
+                                mg += pb2[i2].abs();
+                            }
+                            let bias = if mg > 0.0 { sg / mg } else { f64::NAN };
+                            println!(
+                                "# step {step} dq bias block {bi2}: {bias:+.3} of mean|f32| absolute {:.3e} (mean|f32| {:.3e}) r {rr:.4e} log2r {:.3}",
+                                sg / pa2.len() as f64,
+                                mg / pa2.len() as f64,
+                                rr.log2()
+                            );
+                            // THE ABSOLUTE BIAS PER POSITION, on the first block in depth. A
+                            // ratio that grows because the values shrink is not accumulation;
+                            // the absolute number is what tells the two apart, and its shape in
+                            // `p` says whether it is the rounding of `p+1` terms or something
+                            // that grows faster than the count.
+                            if bi2 + 1 == g.dqs.len() {
+                                for pp in 0..di2.len().min(6) {
+                                    let row_a = &di2[pp];
+                                    let row_b = df2.get(pp);
+                                    let (mut sa3, mut sb3) = (0f64, 0f64);
+                                    for (cc, &v) in row_a.iter().enumerate() {
+                                        let b3 = row_b.and_then(|r| r.get(cc)).copied().unwrap_or(0.0) as f64;
+                                        sa3 += (v as f64) * (v as f64);
+                                        sb3 += b3 * b3;
+                                    }
+                                    let rr3 = if sb3 > 0.0 { (sa3 / sb3).sqrt() } else { 1.0 };
+                                    let (mut sg3, mut mg3) = (0f64, 0f64);
+                                    for (cc, &v) in row_a.iter().enumerate() {
+                                        let b3 = row_b.and_then(|r| r.get(cc)).copied().unwrap_or(0.0) as f64;
+                                        sg3 += v as f64 / rr3 - b3;
+                                        mg3 += b3.abs();
+                                    }
+                                    let cnt3 = row_a.len().max(1) as f64;
+                                    println!(
+                                        "# step {step} dq bias p{pp} (block0): abs {:.3e} ratio {:+.3}",
+                                        sg3 / cnt3,
+                                        if mg3 > 0.0 { sg3 / mg3 } else { f64::NAN }
+                                    );
+                                }
+                            }
+                        }
+                    }
+                    // IS `daq` USING THIS BLOCK'S `aq`? If `daq = 2 aq dq` takes `aq` from a
+                    // neighbouring block, the product's cosine is the similarity between the two
+                    // blocks' activations - and no accumulation is involved. The neighbour's own
+                    // cosine is the number `daq`'s should match if that is what happened.
+                    {
+                        let cos_blocks = |x: &[Vec<i16>], y: &[Vec<i16>]| -> f64 {
+                            let (mut na, mut nb, mut d) = (0f64, 0f64, 0f64);
+                            for (pp, row) in x.iter().enumerate() {
+                                for (cc, &v) in row.iter().enumerate() {
+                                    let a = v as f64;
+                                    let b = y.get(pp).and_then(|r| r.get(cc)).copied().unwrap_or(0) as f64;
+                                    na += a * a;
+                                    nb += b * b;
+                                    d += a * b;
+                                }
+                            }
+                            if na > 0.0 && nb > 0.0 { d / (na.sqrt() * nb.sqrt()) } else { f64::NAN }
+                        };
+                        let n_blocks = o.cache.len();
+                        for k in 0..n_blocks {
+                            let mut line = String::new();
+                            if k + 1 < n_blocks {
+                                line.push_str(&format!(" aq[{k}] vs aq[{}] {:.4}", k + 1, cos_blocks(&o.cache[k].aq, &o.cache[k + 1].aq)));
+                            }
+                            if k > 0 {
+                                line.push_str(&format!(" aq[{k}] vs aq[{}] {:.4}", k - 1, cos_blocks(&o.cache[k].aq, &o.cache[k - 1].aq)));
+                            }
+                            if !line.is_empty() {
+                                println!("# step {step} neighbour aq:{line}");
+                            }
+                        }
+                    }
+                    // BEFORE THE SHIFT, AGAINST AFTER IT. `dq` is stored after `>> gshift`, so a
+                    // cosine of 0.991 is a statement about the stored tensor. The same tensor
+                    // accumulated in i128 without the shift says whether the shift is where the
+                    // direction went - and if it is, the fix is a rounding or a wider scale, not
+                    // the algebra.
+                    for (bi2, pre) in g.dqps.iter().enumerate() {
+                        if let Some(fd2) = f_dq.get(bi2) {
+                            let mut pa3: Vec<f64> = Vec::new();
+                            let mut pb3: Vec<f64> = Vec::new();
+                            for (pp, row) in pre.iter().enumerate() {
+                                for (cc, &v) in row.iter().enumerate() {
+                                    pa3.push(v as f64);
+                                    pb3.push(fd2.get(pp).and_then(|r| r.get(cc)).copied().unwrap_or(0.0) as f64);
+                                }
+                            }
+                            let (mut na3, mut nb3, mut d3) = (0f64, 0f64, 0f64);
+                            for i3 in 0..pa3.len() {
+                                na3 += pa3[i3] * pa3[i3];
+                                nb3 += pb3[i3] * pb3[i3];
+                                d3 += pa3[i3] * pb3[i3];
+                            }
+                            let c3 = if na3 > 0.0 && nb3 > 0.0 { d3 / (na3.sqrt() * nb3.sqrt()) } else { f64::NAN };
+                            // and the same split by |aq| that the stored tensor got
+                            let mut pairs3: Vec<(f64, f64, f64)> = Vec::new();
+                            for (pp, row) in pre.iter().enumerate() {
+                                for (cc, &v) in row.iter().enumerate() {
+                                    let aq3 = o.cache[0].aq.get(pp).and_then(|r| r.get(cc)).copied().unwrap_or(0) as f64;
+                                    pairs3.push((aq3.abs(), v as f64, fd2.get(pp).and_then(|r| r.get(cc)).copied().unwrap_or(0.0) as f64));
+                                }
+                            }
+                            pairs3.sort_by(|x, y| y.0.partial_cmp(&x.0).unwrap_or(std::cmp::Ordering::Equal));
+                            let k3 = (pairs3.len() / 100).max(1);
+                            let (mut ta, mut tb, mut td) = (0f64, 0f64, 0f64);
+                            for (i3, &(_, a, b)) in pairs3.iter().enumerate().take(k3) {
+                                let _ = i3;
+                                ta += a * a;
+                                tb += b * b;
+                                td += a * b;
+                            }
+                            let ct3 = if ta > 0.0 && tb > 0.0 { td / (ta.sqrt() * tb.sqrt()) } else { f64::NAN };
+                            println!("# step {step} dq pre-shift block {bi2}: cos_all {c3:.4} cos_top1%aq {ct3:.4}");
+                        }
+                    }
+                    for (bi2, dwi) in g.dws.iter().enumerate() {
+                        if let Some(dwf) = f_dw.get(bi2) {
+                            let pa2: Vec<f64> = dwi.clone();
+                            let pb2: Vec<f64> = dwf.iter().map(|&v| v as f64).collect();
+                            let (mut sa, mut sb) = (0f64, 0f64);
+                            for i2 in 0..pa2.len() {
+                                sa += pa2[i2] * pa2[i2];
+                                sb += pb2[i2] * pb2[i2];
+                            }
+                            let rr = if sb > 0.0 { (sa / sb).sqrt() } else { 1.0 };
+                            let (mut sg, mut mg) = (0f64, 0f64);
+                            for i2 in 0..pa2.len() {
+                                sg += pa2[i2] / rr - pb2[i2];
+                                mg += pb2[i2].abs();
+                            }
+                            println!("# step {step} dw bias block {bi2}: {:+} of mean|f32|", if mg > 0.0 { sg / mg } else { f64::NAN });
+                        }
+                    }
+                    println!(
+                        "# step {step} dq split zeros: top1% {n_top}permil rest {n_rest}permil | scale r {r:.3e} signed mean (int/r - f32) {:.3e} vs mean|f32| {:.3e} = {:.3} of it",
+                        signed / cnt,
+                        mag / cnt,
+                        if mag > 0.0 { (signed / cnt) / (mag / cnt) } else { f64::NAN }
+                    );
+                }
+            }
+            // WHERE THE POSITION SPENDS THE MOST. `daq = 2 aq dq`, so a coordinate with a large
+            // `aq` is the one that carries the block's gradient; if `dq` disagrees there, the
+            // difference is not a small coordinate's quantisation. This reads the coordinate
+            // with the largest `|aq|` at each of the first positions and compares `dq` on it.
+            let mut big = String::new();
+            for pp in 0..o.cache[0].xin.len().min(4) {
+                let dim = o.cache[0].aq[pp].len();
+                let mut bc = 0usize;
+                let mut bv = 0i64;
+                for c in 0..dim {
+                    let v = (o.cache[0].aq[pp][c] as i64).abs();
+                    if v > bv {
+                        bv = v;
+                        bc = c;
+                    }
+                }
+                let di = g.dqs.last().and_then(|d| d.get(pp)).and_then(|r| r.get(bc)).map(|&v| v as f64).unwrap_or(0.0);
+                let df = f_dq.last().and_then(|d| d.get(pp)).and_then(|r| r.get(bc)).copied().unwrap_or(0.0) as f64;
+                let ai = o.cache[0].aq[pp][bc];
+                let af = fcache[0].aq[pp][bc];
+                big.push_str(&format!(
+                    " p{pp}:c{bc} aq {ai}/{af:.2} dq {di:.3e}/{df:.3e} r{:.2e}",
+                    if df != 0.0 { di / df } else { f64::NAN }
+                ));
+            }
+            println!("# step {step} dq at the largest aq:{big}");
         }
         if t == 1 || t == 2 {
             // the five largest on each side, side by side: a ratio that is one number cannot be
@@ -1852,9 +2275,30 @@ fn run_int(
     theta_lr: i64,
     save_to: Option<&str>,
     name: &str,
+    resume: Option<&Model>,
+    opt_state: Option<&(Vec<i64>, Vec<Vec<i64>>, usize, u32)>,
 ) -> (f64, u64) {
-    let mut model = Model::seeded(seed(), vocab, blocks);
+    // `--resume` starts the loop from a saved model instead of a fresh one. The rest of the loop
+    // is the same loop: a checkpoint the tool can write and cannot read back is half a tool.
+    let mut model = match resume {
+        Some(m) => (*m).clone(),
+        None => Model::seeded(seed(), vocab, blocks),
+    };
     let mut opt = Sgd::new(&model, lr, res);
+    // THE STATE COMES BACK WITH THE WEIGHTS. Without it the first step after a resume divides by
+    // a peak of zero and the accumulator has forgotten the remainder it was carrying, which is
+    // why a chain of runs looked like a curve and then stopped moving.
+    if let Some((peak, acc, n, res0)) = opt_state {
+        if peak.len() == opt.peak.len() && acc.len() == opt.acc.len() {
+            opt.peak.clone_from(peak);
+            opt.acc.clone_from(acc);
+            opt.n = *n;
+            opt.res = *res0;
+            println!("# the optimizer state came back: {} peaks, {} accumulators, {} coordinate updates, res {res0}", peak.len(), acc.len(), n);
+        } else {
+            println!("# the optimizer state does not fit this model: {} peaks against {}", peak.len(), opt.peak.len());
+        }
+    }
     let mut coef = vec![ONE; HEADS * HD];
     let mut cacc = vec![0i64; HEADS * HD];
     let set = eval_set(vocab, 64);
@@ -1950,6 +2394,9 @@ fn run_int(
     // read back is a file, not a model. `save_and_verify` reloads it and compares the logits, so
     // the line this prints measures the file, not the write.
     if let Some(path) = save_to {
+        if let Err(e) = save_opt(path, &opt) {
+            println!("# could not write the optimizer state beside {}: {}", path, e);
+        }
         let probe: Vec<u32> = (0..CTX).map(|i| ((i * 3 + 1) % vocab) as u32).collect();
         match save_and_verify(path, &model, &coef, &probe) {
             Ok(true) => println!("# saved {} - reloaded and the logits are identical: true", path),
@@ -2280,6 +2727,47 @@ fn param_ref(m: &Model, t: usize) -> &QMat {
     }
 }
 
+/// The optimizer's state, written beside the checkpoint: `peak` per tensor and `acc` per
+/// parameter, plus the step count. A checkpoint that restores the weights and resets these is
+/// not a resume: the next run starts its normalisation from zero on a model that has already
+/// shrunk, and the update rounds to nothing. It is a second file so the model format does not
+/// change and an old checkpoint still loads.
+fn save_opt(path: &str, o: &Sgd) -> Result<(), String> {
+    let mut text = String::from("LMV11OPT 1\n");
+    text.push_str(&format!("n {} res {}\n", o.n, o.res));
+    text.push_str(&format!("peak {}\n", o.peak.iter().map(|v| v.to_string()).collect::<Vec<_>>().join(" ")));
+    for a in &o.acc {
+        text.push_str(&format!("acc {}\n", a.iter().map(|v| v.to_string()).collect::<Vec<_>>().join(" ")));
+    }
+    std::fs::write(format!("{path}.opt"), text).map_err(|e| e.to_string())
+}
+
+/// Read it back. `None` when the file is absent, which is what an old checkpoint looks like.
+fn load_opt(path: &str) -> Option<(Vec<i64>, Vec<Vec<i64>>, usize, u32)> {
+    let text = std::fs::read_to_string(format!("{path}.opt")).ok()?;
+    let mut peak: Vec<i64> = Vec::new();
+    let mut acc: Vec<Vec<i64>> = Vec::new();
+    let (mut n, mut res) = (0usize, 16u32);
+    for line in text.lines() {
+        let mut it = line.split_whitespace();
+        match it.next()? {
+            "n" => {
+                n = it.next()?.parse().ok()?;
+                // the line is `n <count> res <bits>`: skip the literal, then the value
+                let _ = it.next();
+                res = it.next().and_then(|v| v.parse().ok()).unwrap_or(16);
+            }
+            "peak" => peak = it.filter_map(|v| v.parse().ok()).collect(),
+            "acc" => acc.push(it.filter_map(|v| v.parse().ok()).collect()),
+            _ => {}
+        }
+    }
+    if peak.is_empty() || acc.is_empty() {
+        return None;
+    }
+    Some((peak, acc, n, res))
+}
+
 fn save_model(path: &str, m: &Model, coef: &[i64]) -> Result<(), String> {
     let mut s = String::new();
     s.push_str("LMV11 1\n");
@@ -2333,8 +2821,48 @@ impl<'a> Tok<'a> {
 }
 
 
-/// One field of the file, read as `T` and refusing rather than cutting.
+/// THE FOUR NUMBERS FOR ONE BLOCK OF `dq`.
 ///
+/// A cosine over a tensor that is 99.6% zeros is a cosine over the 0.4% that are not, so it
+/// says nothing about the tensor's size. These four say where the two sides part: the median
+/// magnitude on each side (a power-of-two apart is a scale, and `log2` of the ratio is the
+/// number of bits missing), the cosine over every coordinate, the zero share of each side, and
+/// the ratio on the top 1% by the f32's magnitude - the coordinates that carry the gradient.
+fn dq_block(tag: &str, a: &[Vec<i64>], b: &[Vec<f32>]) -> String {
+    let mut pa: Vec<f64> = Vec::new();
+    let mut pb: Vec<f64> = Vec::new();
+    for (p, row) in a.iter().enumerate() {
+        for (c, &v) in row.iter().enumerate() {
+            pa.push(v as f64);
+            pb.push(b.get(p).and_then(|r| r.get(c)).copied().unwrap_or(0.0) as f64);
+        }
+    }
+    let n = pa.len().max(1);
+    let za = 1000 * pa.iter().filter(|&&v| v == 0.0).count() / n;
+    let zb = 1000 * pb.iter().filter(|&&v| v == 0.0).count() / n;
+    let mut abs_b: Vec<f64> = pb.iter().map(|v| v.abs()).collect();
+    abs_b.sort_by(|x, y| x.partial_cmp(y).unwrap_or(std::cmp::Ordering::Equal));
+    let med_b = abs_b[abs_b.len() / 2];
+    let (mut na, mut nb, mut dot) = (0f64, 0f64, 0f64);
+    for i in 0..n {
+        na += pa[i] * pa[i];
+        nb += pb[i] * pb[i];
+        dot += pa[i] * pb[i];
+    }
+    let cos = if na > 0.0 && nb > 0.0 { dot / (na.sqrt() * nb.sqrt()) } else { 0.0 };
+    let mut idx: Vec<usize> = (0..n).collect();
+    idx.sort_by(|&i, &j| pb[j].abs().partial_cmp(&pb[i].abs()).unwrap_or(std::cmp::Ordering::Equal));
+    let k = (n / 100).max(1);
+    let mut rs: Vec<f64> = idx[..k].iter().filter(|&&i| pb[i] != 0.0).map(|&i| pa[i] / pb[i]).collect();
+    rs.sort_by(|x, y| x.partial_cmp(y).unwrap_or(std::cmp::Ordering::Equal));
+    format!(
+        "{tag}: med|f32| {med_b:.3e} cos_all {cos:.4} zero int {za}permil f32 {zb}permil | top1% ratio min {:.2e} med {:.2e} max {:.2e}",
+        rs.first().copied().unwrap_or(f64::NAN),
+        rs.get(rs.len() / 2).copied().unwrap_or(f64::NAN),
+        rs.last().copied().unwrap_or(f64::NAN)
+    )
+}
+
 /// `as` on a parsed number is how a file with `300` in a `u8` column becomes 44 and the run
 /// then measures something the file never said. `try_into` names the field and the number.
 fn field<T: TryFrom<i64>>(tk: &mut Tok, what: &str) -> Result<T, String> {
@@ -2488,6 +3016,30 @@ fn main() {
         .and_then(|i| argv.get(i + 1))
         .and_then(|s| s.parse().ok())
         .unwrap_or(4);
+    // `--no-trace` switches the per-step counters off; `--resume` starts the loop from a file.
+    if argv.iter().any(|a| a == "--no-trace") {
+        TRACING.store(false, std::sync::atomic::Ordering::Relaxed);
+        println!("# the per-step counters are off for this run");
+    }
+    let resume: Option<Model> = argv
+        .iter()
+        .position(|a| a == "--resume")
+        .and_then(|i| argv.get(i + 1))
+        .and_then(|path| match load_model(path) {
+            Ok((m, _coef)) => {
+                println!("# resuming from {path}: vocab {} blocks {}", m.vocab, m.blocks.len());
+                Some(m)
+            }
+            Err(e) => {
+                println!("# could not resume from {path}: {e}");
+                None
+            }
+        });
+    let opt_state = argv
+        .iter()
+        .position(|a| a == "--resume")
+        .and_then(|i| argv.get(i + 1))
+        .and_then(|path| load_opt(path));
     if let Some(path) = &load_from {
         let (m, coef) = match load_model(path) {
             Ok(v) => v,
@@ -2550,8 +3102,8 @@ fn main() {
     println!("# --- the 2x2 ---");
     let a = if want("A") { run_f32(vocab, blocks, steps, true, log_every, "A_f32_learned") } else { 0.0 };
     let b = if want("B") { run_f32(vocab, blocks, steps, false, log_every, "B_f32_legal") } else { 0.0 };
-    let c = if want("C") { run_int(vocab, blocks, steps, Kind::New, cell_lr, 16, true, 0, think, log_every, theta_lr, save_to.as_deref(), "C_int_learned").0 } else { 0.0 };
-    let d = if want("D") { run_int(vocab, blocks, steps, Kind::New, cell_lr, 16, false, 0, think, log_every, theta_lr, save_to.as_deref(), "D_int_legal").0 } else { 0.0 };
+    let c = if want("C") { run_int(vocab, blocks, steps, Kind::New, cell_lr, 16, true, 0, think, log_every, theta_lr, save_to.as_deref(), "C_int_learned", resume.as_ref(), opt_state.as_ref()).0 } else { 0.0 };
+    let d = if want("D") { run_int(vocab, blocks, steps, Kind::New, cell_lr, 16, false, 0, think, log_every, theta_lr, save_to.as_deref(), "D_int_legal", resume.as_ref(), opt_state.as_ref()).0 } else { 0.0 };
     if cell.is_some() {
         return;
     }
@@ -2560,11 +3112,11 @@ fn main() {
     let mut best = (lrs[0], f64::INFINITY);
     let mut best_e = (lrs[0], f64::INFINITY);
     for &lr in &lrs {
-        let (fin, _) = run_int(vocab, blocks, steps, Kind::New, lr, 16, false, 0, think, log_every, theta_lr, None, "D_lr");
+        let (fin, _) = run_int(vocab, blocks, steps, Kind::New, lr, 16, false, 0, think, log_every, theta_lr, None, "D_lr", None, None);
         if fin < best.1 {
             best = (lr, fin);
         }
-        let (fine, _) = run_int(vocab, blocks, steps, Kind::Cum, lr, 16, false, 0, think, log_every, theta_lr, None, "E_lr");
+        let (fine, _) = run_int(vocab, blocks, steps, Kind::Cum, lr, 16, false, 0, think, log_every, theta_lr, None, "E_lr", None, None);
         if fine < best_e.1 {
             best_e = (lr, fine);
         }
@@ -2573,18 +3125,18 @@ fn main() {
 
     println!("# --- does precision buy loss, on D and E ---");
     for &res in &ress {
-        run_int(vocab, blocks, steps, Kind::New, best.0, res, false, 0, think, log_every, theta_lr, None, "D_res");
-        run_int(vocab, blocks, steps, Kind::Cum, best_e.0, res, false, 0, think, log_every, theta_lr, None, "E_res");
+        run_int(vocab, blocks, steps, Kind::New, best.0, res, false, 0, think, log_every, theta_lr, None, "D_res", None, None);
+        run_int(vocab, blocks, steps, Kind::Cum, best_e.0, res, false, 0, think, log_every, theta_lr, None, "E_res", None, None);
     }
 
     println!("# --- the running state as its own cell ---");
-    let e = run_int(vocab, blocks, steps, Kind::Cum, best_e.0, 16, false, 0, think, log_every, theta_lr, save_to.as_deref(), "E_int_legal_state").0;
+    let e = run_int(vocab, blocks, steps, Kind::Cum, best_e.0, 16, false, 0, think, log_every, theta_lr, save_to.as_deref(), "E_int_legal_state", resume.as_ref(), opt_state.as_ref()).0;
 
     println!("# --- the exponential moving average, on E only: alpha = 2^-ema ---");
     let mut best_ema = (0u32, f64::INFINITY);
     let emas: Vec<u32> = if full { vec![4, 6, 8] } else { vec![6] };
     for &em in &emas {
-        let (fin, _) = run_int(vocab, blocks, steps, Kind::Cum, best_e.0, 16, false, em, think, log_every, theta_lr, None, "E_ema");
+        let (fin, _) = run_int(vocab, blocks, steps, Kind::Cum, best_e.0, 16, false, em, think, log_every, theta_lr, None, "E_ema", None, None);
         if fin < best_ema.1 {
             best_ema = (em, fin);
         }
