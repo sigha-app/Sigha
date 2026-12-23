@@ -1,19 +1,17 @@
 //! Checks for the transformer pieces and the tokenizer.
 //!
-//! The math helpers are checked against f64 references. The tokenizer and the full
-//! forward pass need the 409 MB Q4_0 model file; those tests skip themselves (with a
-//! message) when it is not there, so a fresh checkout can still run the kernel tests.
-//!
-//! RUN THESE WITH `--release`. An unoptimized 0.5B model is the whole cost here:
-//! `prefill_matches_token_by_token` finishes in 25.72 s in release and does not finish
-//! in 300 s in the default debug profile, so a debug run looks like a hang and is not
-//! one. Measured on 23 December 2026; the ignored model tests as a set are 50-58 s in
-//! release on both trees.
+//! The math helpers are checked against f64 references. The forward pass, the prefill path,
+//! the speculative decode and the tokenizer run on a model built from a seed (`tests/common`),
+//! so nothing here downloads, reads or pins a checkpoint file.
 
+mod common;
+
+use common::{seeded_model_with, vocab};
 use rutrix::f16::{f16_from_f32, f16_to_f32};
-use rutrix::model::{self, argmax, logsumexp, rmsnorm_into, rope_inplace, silu, softmax_inplace, Model};
+use rutrix::model::{self, argmax, logsumexp, rmsnorm_into, rope_inplace, silu, softmax_inplace};
 use rutrix::q4;
 use rutrix::quant::{QTensor, Q8Block};
+use rutrix::tok::Tokenizer;
 
 fn fill(v: &mut [f32], seed: u64) {
     let mut s = seed;
@@ -108,23 +106,6 @@ fn matmul_into_matches_matvec_rows() {
             }
         }
     }
-}
-
-fn model_path() -> Option<String> {
-    for c in [
-        "models/qwen2.5-0.5b-instruct-q4_0.gguf",
-        "../models/qwen2.5-0.5b-instruct-q4_0.gguf",
-    ] {
-        if std::path::Path::new(c).exists() {
-            return Some(c.to_string());
-        }
-    }
-    if let Ok(p) = std::env::var("MODEL") {
-        if std::path::Path::new(&p).exists() {
-            return Some(p);
-        }
-    }
-    None
 }
 
 #[test]
@@ -277,38 +258,29 @@ fn f16_scale_widening() {
 }
 
 #[test]
-#[ignore = "needs models/qwen2.5-0.5b-instruct-q4_0.gguf, which `cargo run --release` writes once; without it this test returned early and passed"]
-fn tokenizer_matches_reference() {
-    let p = model_path().expect(
-        "this test needs a model file: run `cargo run --release` once, or set MODEL=<path>",
-    );
-    let m = Model::load(&p, 1, 64).expect("load model");
-    let mut bad = 0;
-    for (text, want) in rutrix::tok_vectors::VECTORS {
-        let got = m.tok.encode(text);
-        if got != *want {
-            eprintln!("MISMATCH {text:?}\n  want {want:?}\n  got  {got:?}");
-            bad += 1;
-        }
-        // round trip: decoding the ids must give the original text back
-        let back = m.tok.decode(&got);
-        assert_eq!(back, *text, "round trip failed for {text:?}");
-    }
-    assert_eq!(bad, 0, "{bad} tokenizer vectors mismatched");
+fn tokenizer_round_trips_the_bytes_it_can_name() {
+    let tok = vocab();
+    let text = "The capital of France is Paris, and the river runs through it.";
+    let ids = tok.encode(text);
+    assert_eq!(ids.len(), text.len(), "a byte vocab names one id per byte");
+    assert_eq!(tok.decode(&ids), text, "round trip failed for {text:?}");
+
+    // A merge naming an id outside the vocab is refused where the tokenizer is built, not
+    // silently dropped: the same rule the GGUF reader relies on.
+    let table = rutrix::tok::byte_to_char_table();
+    let tokens: Vec<String> = (0..256).map(|b| table[b].to_string()).collect();
+    assert!(Tokenizer::from_parts(tokens.clone(), &[(0, 300)], "", None).is_err());
+    assert!(Tokenizer::from_parts(tokens, &[], "", None).is_ok());
 }
 
 /// The batched prefill must reproduce the token-by-token forward pass: same hidden states
 /// up to f32 summation order, same next-token argmax, and a perplexity that agrees with
 /// the decode path's NLL to well under a point.
 #[test]
-#[ignore = "needs models/qwen2.5-0.5b-instruct-q4_0.gguf, which `cargo run --release` writes once; without it this test returned early and passed"]
 fn prefill_matches_token_by_token() {
-    let p = model_path().expect(
-        "this test needs a model file: run `cargo run --release` once, or set MODEL=<path>",
-    );
     let ctx = 64usize;
-    let mut m = Model::load(&p, 2, ctx).expect("load model");
-    let ids = m.tok.encode("The capital of France is Paris. It has been the political and cultural center of the country for centuries, and its museums hold some of the most visited art collections in the world.");
+    let mut m = seeded_model_with(3, 2, ctx);
+    let ids: Vec<u32> = "the quick brown fox jumps over the dog".bytes().map(u32::from).collect();
     assert!(ids.len() >= 24, "test prompt should be at least 24 tokens");
 
     // reference: one token at a time, f32 matvec (the batched path is f32 math too)
@@ -353,9 +325,10 @@ fn prefill_matches_token_by_token() {
     assert!(int_diff < 2.0, "integer path max logit diff {int_diff:.2e} exceeds Q8-activation noise");
 
     // perplexity: batched windows vs the same NLL accumulated token by token
-    let text = &include_str!("../data/ppl.txt")[..1500];
+    let text = "the river runs through the city, under the bridge, and the boats go up and down \
+                all day while the people on the bank watch them pass";
     let tids = m.tok.encode(text);
-    let ctxw = 64usize;
+    let ctxw = 16usize;
     let nw = tids.len() / ctxw;
     assert!(nw >= 1, "need at least one full window");
     let ppl_batched = m.perplexity(text, ctxw);
@@ -381,21 +354,27 @@ fn prefill_matches_token_by_token() {
 }
 
 #[test]
-#[ignore = "needs models/qwen2.5-0.5b-instruct-q4_0.gguf, which `cargo run --release` writes once; without it this test returned early and passed"]
-fn model_generates_paris() {
-    let p = model_path().expect(
-        "this test needs a model file: run `cargo run --release` once, or set MODEL=<path>",
-    );
-    let mut m = Model::load(&p, 1, 128).expect("load model");
-    let stop: Vec<u32> = m.tok.id_of("<|im_end|>").into_iter().collect();
-    let prompt = model::chatml_prompt("What is the capital of France? Answer with one word.");
-    let r = m.generate(&prompt, 24, &stop);
-    assert!(!r.text.trim().is_empty(), "no output");
-    assert!(
-        r.text.to_lowercase().contains("paris"),
-        "expected Paris in the answer, got {:?}",
-        r.text
-    );
+fn the_same_seed_generates_the_same_ids() {
+    let prompt = "the quick brown fox";
+    let mut a = seeded_model_with(7, 1, 32);
+    let mut b = seeded_model_with(7, 1, 32);
+    let first = a.generate(prompt, 16, &[]);
+    let second = b.generate(prompt, 16, &[]);
+    assert_eq!(first.ids, second.ids, "two models from seed 7 produced different ids");
+    assert_eq!(first.text, second.text, "two models from seed 7 produced different text");
+
+    // A seed that does not reach the weights would pass the test above: the scores have to
+    // move when the seed does, or the comparison is between two copies of one thing. The ids
+    // are not the place to look - greedy decode on weights this small collapses to one token
+    // whatever the seed - so the check is on the scores themselves.
+    let mut c = seeded_model_with(8, 1, 32);
+    let mut s7 = vec![0.0f32; a.cfg.vocab];
+    let mut s8 = vec![0.0f32; c.cfg.vocab];
+    a.reset();
+    a.scores_into(1, 0, &mut s7);
+    c.reset();
+    c.scores_into(1, 0, &mut s8);
+    assert_ne!(s7, s8, "seed 8 gave the same scores as seed 7: the seed is not reaching the weights");
 }
 
 /// Speculative decoding's bookkeeping: with the same model as draft and target every
@@ -404,23 +383,18 @@ fn model_generates_paris() {
 /// catch-up step (which only happens when a whole round is accepted) and the stop-token
 /// cut, on the model the other tests already need.
 #[test]
-#[ignore = "needs models/qwen2.5-0.5b-instruct-q4_0.gguf, which `cargo run --release` writes once; without it this test returned early and passed"]
 fn spec_accepts_everything_when_draft_is_the_target() {
-    let path = model_path().expect(
-        "this test needs a model file: run `cargo run --release` once, or set MODEL=<path>",
-    );
-    let mut target = Model::load(&path, 1, 128).expect("load model");
-    let mut draft = Model::load(&path, 1, 128).expect("load model as draft");
-    let stop: Vec<u32> = target.tok.id_of("<|im_end|>").into_iter().collect();
-    let prompt = model::chatml_prompt("Name the capital of Egypt and one famous thing there.");
+    let mut target = seeded_model_with(5, 1, 64);
+    let mut draft = seeded_model_with(5, 1, 64);
+    let prompt = "the quick brown fox jumps";
     let k = 4usize;
 
-    let plain = target.generate(&prompt, 16, &stop);
-    let spec = rutrix::spec::spec_generate(&mut target, &mut draft, &prompt, 16, &stop, k);
+    let plain = target.generate(prompt, 8, &[]);
+    let spec = rutrix::spec::spec_generate(&mut target, &mut draft, prompt, 8, &[], k);
 
     assert_eq!(spec.ids, plain.ids, "speculative output differs from greedy decode");
     assert_eq!(spec.accepted, spec.drafted, "a model must accept all of its own proposals");
-    assert!(spec.rounds <= 16, "rounds {} for {} tokens", spec.rounds, spec.decode_tokens);
+    assert!(spec.rounds <= 8, "rounds {} for {} tokens", spec.rounds, spec.decode_tokens);
     assert!(spec.tokens_per_round() > 1.5, "tokens per round {}", spec.tokens_per_round());
 }
 
@@ -431,23 +405,18 @@ fn spec_accepts_everything_when_draft_is_the_target() {
 /// 281 tokens at position 0 exceed the kv cache (128)" - so a paragraph of text panicked
 /// the speculative run that the plain run answered.
 #[test]
-#[ignore = "needs models/qwen2.5-0.5b-instruct-q4_0.gguf, which `cargo run --release` writes once; without it this test returned early and passed"]
 fn spec_cuts_a_prompt_longer_than_the_window_like_generate_does() {
-    let path = model_path().expect(
-        "this test needs a model file: run `cargo run --release` once, or set MODEL=<path>",
-    );
-    let mut target = Model::load(&path, 1, 128).expect("load model");
-    let mut draft = Model::load(&path, 1, 128).expect("load model as draft");
-    let stop: Vec<u32> = target.tok.id_of("<|im_end|>").into_iter().collect();
-    let prompt = "The capital of France is Paris. ".repeat(40);
+    let mut target = seeded_model_with(6, 1, 64);
+    let mut draft = seeded_model_with(6, 1, 64);
+    let prompt = "the river runs through the city and under the bridge all day long";
     let window = target.max_ctx;
     assert!(
-        target.tok.encode(&prompt).len() > window,
+        target.tok.encode(prompt).len() > window,
         "the prompt has to be longer than the window of {window} tokens"
     );
 
-    let plain = target.generate(&prompt, 4, &stop);
-    let spec = rutrix::spec::spec_generate(&mut target, &mut draft, &prompt, 4, &stop, 4);
+    let plain = target.generate(prompt, 4, &[]);
+    let spec = rutrix::spec::spec_generate(&mut target, &mut draft, prompt, 4, &[], 4);
     assert_eq!(
         spec.ids, plain.ids,
         "speculative output differs from greedy decode on a prompt past the window"
@@ -508,41 +477,18 @@ fn kv_cache_values_round_trip_within_half_ulp() {
 /// mistake there is a data race that corrupts rows silently rather than a build error,
 /// so the rows themselves are compared byte for byte.
 #[test]
-#[ignore = "needs models/qwen2.5-0.5b-instruct-q4_0.gguf, which `cargo run --release` writes once; without it this test returned early and passed, which is a green result for a comparison that never ran"]
 fn prefill_single_and_multi_thread_write_the_same_cache() {
-    let p = model_path().expect(
-        "this test needs a model file: run `cargo run --release` once, or set MODEL=<path>",
-    );
     let ctx = 64usize;
-    let ids = {
-        let m = Model::load(&p, 1, ctx).expect("load model");
-        // The prompt has to be longer than a handful of tokens, or the rows compared
-        // below are one row of the cache: the sentence this test used to carry is 21
-        // tokens, and the bound it asserted was 24, so the assertion fired before any
-        // row was compared - and the test is `#[ignore]`d, so nothing ever ran it.
-        m.tok.encode(
-            "The capital of France is Paris, and its museums hold some of the most visited \
-             collections in the world. A visitor who arrives in the morning can walk from \
-             the Louvre to the river, cross the bridge, and still have the afternoon for \
-             the cathedral on the island, which is where the city began.",
-        )
-    };
-    assert!(
-        ids.len() >= 24,
-        "test prompt is {} tokens, and the comparison needs at least 24",
-        ids.len()
-    );
+    let ids: Vec<u32> = "the quick brown fox jumps over the lazy dog".bytes().map(u32::from).collect();
+    assert!(ids.len() >= 24, "test prompt is {} tokens, and the comparison needs at least 24", ids.len());
     assert!(ids.len() <= ctx, "test prompt is {} tokens and the window is {ctx}", ids.len());
 
     let snapshot = |threads: usize| -> Vec<(Vec<u16>, Vec<u16>)> {
-        let mut m = Model::load(&p, threads, ctx).expect("load model");
+        let mut m = seeded_model_with(9, threads, ctx);
         m.reset();
         let _ = m.prefill_batched(&ids);
         let n = m.cfg.n_layer;
-        (0..n).map(|li| {
-            let (k, v) = m.kv_rows_raw(li);
-            (k.to_vec(), v.to_vec())
-        }).collect()
+        (0..n).map(|li| { let (k, v) = m.kv_rows_raw(li); (k.to_vec(), v.to_vec()) }).collect()
     };
 
     let one = snapshot(1);
@@ -553,3 +499,4 @@ fn prefill_single_and_multi_thread_write_the_same_cache() {
         assert_eq!(a.1, b.1, "layer {li}: V rows differ between 1 thread and 4");
     }
 }
+
