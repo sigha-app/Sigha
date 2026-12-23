@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 670 entries.
+# 675 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -17088,12 +17088,9 @@ steps:
 
 === lm_the_lagrange_identity_is_a_sum_of_squares
 source: THE DIFFERENCE BETWEEN A PRODUCT OF NORMS AND A SQUARED INNER PRODUCT IS A SUM OF SQUARES. In two coordinates, `(a*a + b*b)*(c*c + d*d) - (a*c + b*d)*(a*c + b*d) = (a*d - b*c)*(a*d - b*c)`. The right side is a square, so it is never negative, so the inner product's square is at most the product of the norms, and the whole bound is proved with no division and no case on a sign - which is why it can be stated once here and spent everywhere instead of being checked at each step. The general dimension is the same identity summed over every pair of coordinates, and this entry states the pair. WHAT THIS DOES NOT SAY: nothing about a cosine, which is that bound divided by a norm and is not computed anywhere in the reader; and nothing about the rotor, which needs a normalizer this identity supplies the bound for but not the division.
-state: closed steps=5 aux_vars=0 witness_vars=0
+state: closed steps=5 aux_vars=4 witness_vars=0
 script 1
 goal: forall a. forall b. forall c. forall d. (a*a + b*b)*(c*c + d*d) = (a*c + b*d)*(a*c + b*d) + (a*d - b*c)*(a*d - b*c)
 steps:
-  intros
-  intros
-  intros
   intros
   identity
