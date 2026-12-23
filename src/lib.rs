@@ -12,6 +12,9 @@ pub mod model;
 pub mod ops;
 pub mod rope;
 
+/// The training step: the weights move, and the loss says which way.
+pub mod train;
+
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Inline {
     pub text: String,
