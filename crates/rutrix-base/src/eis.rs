@@ -5,10 +5,11 @@
 //! enters anywhere. `w` is a primitive cube root of unity, `w^3 = 1`, and the two
 //! relations this file uses are `w*w = -1 - w` and `conj(w) = -1 - w`.
 //!
-//! Overflow is decided here and not left to the compiler: every product is computed in
-//! `i128` and converted back with `i64::try_from`, so a product that does not fit is
-//! `None` and never a wrapped number. In release the compiler does not check overflow,
-//! and a wrapped coefficient in this ring is a wrong answer that looks like a right one.
+//! Overflow is decided here and not left to the compiler: every operation answers
+//! `Option`, a product is computed in `i128` and converted back with `i64::try_from`,
+//! and a result that does not fit is `None` and never a wrapped number. In release the
+//! compiler does not check overflow, and a wrapped coefficient in this ring is a wrong
+//! answer that looks like a right one.
 //!
 //! The turn and the division: `1 + w` is a unit of order six - its square is `w` - so
 //! multiplying by `(1 + w)^k` is a rotation by `k*60` degrees that lands on another
@@ -35,12 +36,18 @@ impl Eis {
         Eis { a, b }
     }
 
-    pub const fn add(self, other: Eis) -> Eis {
-        Eis { a: self.a + other.a, b: self.b + other.b }
+    /// `self + other`, or `None` when a coefficient does not fit.
+    ///
+    /// The same rule and the same name as [`Eis::checked_mul`]: plain `+` in a `const
+    /// fn` would panic in a debug build and wrap in a release one, and a wrapped
+    /// coefficient is a wrong element that looks like a right one.
+    pub fn checked_add(self, other: Eis) -> Option<Eis> {
+        Some(Eis { a: self.a.checked_add(other.a)?, b: self.b.checked_add(other.b)? })
     }
 
-    pub const fn sub(self, other: Eis) -> Eis {
-        Eis { a: self.a - other.a, b: self.b - other.b }
+    /// `self - other`, or `None` when a coefficient does not fit.
+    pub fn checked_sub(self, other: Eis) -> Option<Eis> {
+        Some(Eis { a: self.a.checked_sub(other.a)?, b: self.b.checked_sub(other.b)? })
     }
 
     /// `(a1 + a2 w)(b1 + b2 w) = (a1 b1 - a2 b2) + (a1 b2 + a2 b1 - a2 b2) w`.
@@ -55,8 +62,11 @@ impl Eis {
     }
 
     /// The conjugate `a + b w -> a + b w^2`, which is `(a - b) - b w`.
-    pub const fn conj(self) -> Eis {
-        Eis { a: self.a - self.b, b: -self.b }
+    ///
+    /// `None` when a coefficient does not fit: `-i64::MIN` and `a - b` at the ends of
+    /// the type are both past it.
+    pub fn conj(self) -> Option<Eis> {
+        Some(Eis { a: self.a.checked_sub(self.b)?, b: self.b.checked_neg()? })
     }
 
     /// The norm `a^2 - a b + b^2`, the product with the conjugate.
@@ -324,7 +334,7 @@ mod tests {
                         }
                         if let Some((q, r)) = z.divmod(divisor) {
                             assert_eq!(
-                                q.checked_mul(divisor).map(|m| m.add(r)),
+                                q.checked_mul(divisor).and_then(|m| m.checked_add(r)),
                                 Some(z),
                                 "{z:?} = {q:?} * {divisor:?} + {r:?}"
                             );
@@ -373,6 +383,23 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn addition_subtraction_and_conjugation_refuse_what_does_not_fit() {
+        assert_eq!(Eis::new(3, -4).checked_add(Eis::new(-1, 4)), Some(Eis::new(2, 0)));
+        assert_eq!(Eis::new(3, -4).checked_sub(Eis::new(3, -4)), Some(Eis::ZERO));
+        assert_eq!(Eis::new(3, -4).conj(), Some(Eis::new(7, 4)));
+        assert_eq!(
+            Eis::new(3, -4).conj().and_then(|c| c.conj()),
+            Some(Eis::new(3, -4)),
+            "conj twice is the element"
+        );
+        assert_eq!(Eis::new(i64::MAX, 0).checked_add(Eis::ONE), None, "a sum that does not fit");
+        assert_eq!(Eis::new(i64::MIN, 0).checked_sub(Eis::ONE), None, "a difference that does not fit");
+        assert_eq!(Eis::new(0, i64::MIN).conj(), None, "negating i64::MIN does not fit");
+        assert_eq!(Eis::new(i64::MIN, 0).conj(), Some(Eis::new(i64::MIN, 0)), "b = 0 negates to itself");
+        assert_eq!(Eis::new(i64::MAX, i64::MIN).conj(), None, "a - b does not fit");
     }
 
     /// The norm's own overflow: three squares of `i64::MAX` are past `i128`, so the
