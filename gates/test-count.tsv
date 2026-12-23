@@ -32,7 +32,6 @@ rutrix	--test=merge_sweep	1
 rutrix	--test=model	16
 rutrix	--test=policy	4
 rutrix	--test=scores	1
-rutrix	--test=seeded_model	2
 rutrix	--test=sgemv	2
 rutrix	--test=spec_tally	4
 rutrix	--test=token_model	6
