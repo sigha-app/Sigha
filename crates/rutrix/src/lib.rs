@@ -30,6 +30,7 @@ pub mod lm_prim;
 pub mod lm_sample;
 pub mod membw;
 pub mod pool;
+mod simd;
 pub mod train;
 
 /// True when this CPU reports AVX2 and FMA at runtime.
