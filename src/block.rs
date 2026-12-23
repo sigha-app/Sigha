@@ -104,7 +104,11 @@ mod tests {
         // `W * 0` is zero, its norm is zero, `act(0)` is zero, and the residual is the
         // state: the block's fixed point is the origin.
         let zero = [Eis::ZERO; 3];
-        assert_eq!(block(&zero, &W), Some(zero.to_vec()));
+        // The block answers with a `Vec`, and the fixture is the array it started
+        // as: the two are compared directly instead of the state being copied into
+        // a `Vec` to be compared with.
+        let out = block(&zero, &W).expect("the block answers");
+        assert_eq!(out, zero, "the fixed point is the origin");
     }
 
     #[test]
