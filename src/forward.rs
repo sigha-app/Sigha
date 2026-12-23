@@ -15,7 +15,7 @@
 //!   units read at [`crate::embed::EMBED_SCALE`]. The table is one table, and this file
 //!   keeps no second copy of it and no second copy of the scale.
 //! - **rope** - the point at position `i` is turned by `i` sixtieths of a circle,
-//!   [`rope::rotate`], which is a multiplication by `(1 + w)^i`.
+//!   `Eis::pow_omega(i)`, which is a multiplication by `(1 + w)^i`.
 //! - **attention** - [`crate::attention::attend`] on the state as queries, the fixed
 //!   keys, and the state's diagonal as values: the head returns one point, and it is
 //!   added back into the stream.
@@ -39,7 +39,6 @@ use crate::eis::Eis;
 use crate::matmul::matmul_eis;
 
 use crate::attention::{self, Attention};
-use crate::rope;
 
 /// The width of the pass: the token count, and the side of every square matrix here.
 /// The width of the pass: the token count, and the side of every square matrix here.
@@ -130,12 +129,12 @@ fn roped_state(tokens: &[u8]) -> Option<Vec<Eis>> {
     for (position, token) in tokens.iter().enumerate() {
         let point = embed(*token)?;
         let turn = u32::try_from(position).ok()?;
-        let row = rope::rotate(point, turn)?;
+        let row = point.checked_mul(Eis::pow_omega(turn)?)?;
         // A row is the point at each of the width's turns, so the matrix is the one
         // token written across the row rather than a single column.
         for column in 0..WIDTH {
             let across = u32::try_from(column).ok()?;
-            state.push(rope::rotate(row, across)?);
+            state.push(row.checked_mul(Eis::pow_omega(across)?)?);
         }
     }
     Some(state)
@@ -309,6 +308,27 @@ mod tests {
             assert_eq!(fired.clamped, 0, "no cell is held at a cap");
             assert!(fired.distinct > 1, "the activation is not one value repeated: {fired:?}");
             assert!(fired.max > fired.min, "the sizes are not all equal: {fired:?}");
+        }
+    }
+
+    /// The queries do not sum to the origin, and that is why the head can answer at all.
+    ///
+    /// A window of three positions is a complete cycle of the cube root of unity: the three
+    /// points sum to the origin whatever the tokens are, so the head's columns come out
+    /// equal and its average is the plain mean of a set that sums to zero - it answered
+    /// `(0, 0)` for every input the tree had. Four positions repeat one exponent, the sum is
+    /// not zero, and the columns can differ. This test is the one that keeps the window from
+    /// going back to three.
+    #[test]
+    fn the_queries_do_not_sum_to_the_origin() {
+        for tokens in [&A[..], &B[..], &[0u8, 0, 0, 0][..]] {
+            let state = roped_state(tokens).expect("a roped state");
+            let mut sum = Eis::ZERO;
+            for i in 0..WIDTH {
+                let query = state[i * WIDTH + i];
+                sum = sum.checked_add(query).expect("a sum");
+            }
+            assert_ne!(sum, Eis::ZERO, "the queries at {tokens:?} sum to the origin");
         }
     }
 
