@@ -129,6 +129,7 @@ pub const ENTRIES: [&str; 9] = [
     "rutrix_q8_accumulator_bound",
 ];
 
+#[derive(Clone)]
 /// A weight matrix: `rows` rows of `cols` `i8` weights, each row with its own power of two.
 pub struct QMat {
     pub rows: usize,
@@ -168,6 +169,7 @@ impl QMat {
     }
 }
 
+#[derive(Clone)]
 /// One block: the three projections the attention reads, the one it writes, and the two the
 /// feed-forward widens and narrows with.
 pub struct Block {
@@ -179,6 +181,7 @@ pub struct Block {
     pub wd: QMat,
 }
 
+#[derive(Clone)]
 /// The model: a table, a positional table and the blocks.
 pub struct Model {
     pub vocab: usize,
@@ -243,8 +246,6 @@ fn narrow(v: i64) -> i16 {
     v as i16
 }
 
-/// The square of every coordinate, at the activation scale: a natural, never negative.
-#[inline]
 /// The Eisenstein norm of `a + b*w`, `w^2 = w - 1`: `N(a + b w) = a^2 - a b + b^2`.
 ///
 /// This is the term the algebra replaces the square with. It is a natural (never negative),
@@ -267,6 +268,7 @@ pub fn norm_shifted(a: i64, b: i64) -> Option<i32> {
     norm(a, b).map(|n| n >> S)
 }
 
+/// The square of every coordinate, at the activation scale: a natural, never negative.
 fn squared(x: &[i16], out: &mut [i16], trace: &mut Trace) {
     for i in 0..x.len() {
         let a = x[i] as i64;
