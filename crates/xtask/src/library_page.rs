@@ -33,6 +33,43 @@ use std::path::Path;
 /// because a heading that swallows everything is not a classification.
 const AREAS: &[(&str, &[&str])] = &[
     (
+        "The model's arithmetic",
+        &[
+            "lm_",
+            "rope_",
+            "rmsnorm_",
+            "q4_",
+            "rutrix_",
+            "widening_",
+            "signed_coordinate_",
+            "least_of_three_norms_at_one",
+            "sum_bias_add_at_128",
+            "sum_common_denominator_at_32",
+            "sum_composed_summand_step",
+        ],
+    ),
+    (
+        "Sums over a range",
+        &[
+            "sum_",
+            "sumR_",
+            "rsum_",
+            "total_",
+            "iterate_add",
+            "division_by_a_successor",
+            "p_index_comm",
+        ],
+    ),
+    (
+        "Doubling, the butterfly and the tail",
+        &["dbl_", "butterfly_", "tail_", "periodic_point_of_repeat"],
+    ),
+    (
+        "Logic",
+        &["de_morgan_", "logic_gates_", "zhegalkin_", "comp_three_functions"],
+    ),
+    ("Pairing", &["pairing_"]),
+    (
         "Dual numbers and jets",
         &["dual3_"],
     ),
