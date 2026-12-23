@@ -146,12 +146,18 @@ fn weight(
     match kind {
         // degree 1: the diagonal only, and the constant coordinate's own `1*1`
         Kind::New | Kind::Cum => {
-            let mut s = ONE;
+            // THE CONSTANT IS AT THE PRODUCTS' SCALE. `q` and `k` are at `2^-S` each, so a product
+            // is at `2^-2S`; a constant of `ONE` beside them is `2^S` times too small and the
+            // weight becomes `sum(q*k)` with nothing added, while the f32 twin's is `2 + sum`.
+            // Measured: at `p=0` the twin's divisor is 2.008 on every head (its constant IS the
+            // divisor) and the integer's is 3.5e4 to 8.1e4 (its products are). That is not one
+            // function seen twice.
+            let mut s = ONE << (2 * S);
             for c in 0..hd {
                 let prod = q[lo + c] as i64 * k[lo + c] as i64;
                 s += if learned { (coef[lo + c] * prod) >> S } else { prod };
             }
-            1 + s
+            (ONE << (2 * S)) + s
         }
         // degree 2: every pair, which is the square of the plain dot product
         Kind::Old => {
@@ -761,7 +767,7 @@ fn backward(m: &Model, tokens: &[u32], o: &Out, dl: &[i64], kind: Kind, g: &mut 
             g.diag[3] = diag_of(&dy);
         }
         let mut dxin = dxin2.clone();
-        if bi == 0 {
+        if bi + 1 == m.blocks.len() {
             g.dens.push(c.den.iter().map(|row| row.iter().map(|&v| v as f64).collect::<Vec<f64>>()).collect::<Vec<Vec<f64>>>());
         }
         let mut dn_all: Vec<f64> = Vec::new();
@@ -798,7 +804,7 @@ fn backward(m: &Model, tokens: &[u32], o: &Out, dl: &[i64], kind: Kind, g: &mut 
                 // smaller than the `dn * v` sum beside it and contributes nothing - `dw` would
                 // be one scale on one line and another on the next.
                 let dden = -((sy << rec_shift()) / (den * den));
-                if bi == 0 {
+                if bi + 1 == m.blocks.len() {
                     for i in 0..HD {
                         dn_all.push(dn[i] as f64);
                     }
@@ -811,6 +817,8 @@ fn backward(m: &Model, tokens: &[u32], o: &Out, dl: &[i64], kind: Kind, g: &mut 
                     }
                     if bi == 0 {
                         g.dbg[3] = g.dbg[3].max(dw.unsigned_abs().min(i64::MAX as u128) as i64);
+                    }
+                    if bi + 1 == m.blocks.len() {
                         dw_all.push(dw as f64);
                     }
                     if learned {
@@ -856,7 +864,7 @@ fn backward(m: &Model, tokens: &[u32], o: &Out, dl: &[i64], kind: Kind, g: &mut 
             g.diag[1] = diag_of(&dq);
             g.diag[2] = diag_of(&dv);
         }
-        if bi == 0 {
+        if bi + 1 == m.blocks.len() {
             g.dns.push(dn_all);
             g.dws.push(dw_all);
         }
@@ -942,7 +950,7 @@ fn diag_of(rows: &[Vec<i64>]) -> [i64; 2] {
 /// It is not a knob. `g.all` sums `n` products of a weight (7 bits) and a gradient, so it needs
 /// `SG + S + bits(n) + bits(QMAX) <= 63`; at 30 that is 6 + 7 + 30 + 12 = 55, and the run measured
 /// 49 - the bound is what the shape allows, the measurement says how much of it is used.
-pub const SG: u32 = 12;
+pub const SG: u32 = 30;
 
 /// The largest magnitude in a vector, as an `i32` so `i16::MIN` does not trap.
 fn amax(v: &[i16]) -> i32 {
@@ -1540,6 +1548,14 @@ fn ratio_report(m: &Model, g: &Grad, tokens: &[u32], target: usize, step: usize)
             }
         }
         println!("# step {step} den ratio int/f32: min{lo:.3e} max{hi:.3e} spread{:.2}x", hi / lo.max(1e-300));
+        // THE FIRST POSITION ALONE. At `p = 0` the divisor is one weight, so the two sides can be
+        // read off directly: if their ratio is the same as everywhere else the mix is not here.
+        if let (Some(i0), Some(f0)) = (id.first(), fd.first()) {
+            let a: Vec<String> = i0.iter().map(|v| format!("{v:.3e}")).collect();
+            let b: Vec<String> = f0.iter().map(|v| format!("{v:.3e}")).collect();
+            let r: Vec<String> = i0.iter().zip(f0.iter()).map(|(x, y)| format!("{:.3e}", x / y)).collect();
+            println!("# step {step} p=0 den int[{}] f32[{}] ratio[{}]", a.join(","), b.join(","), r.join(","));
+        }
     }
     if let (Some(idw), Some(fdw)) = (g.dws.first(), f_dw.first()) {
         let (c, r) = cos_flat(idw, fdw);
