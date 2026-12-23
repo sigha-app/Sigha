@@ -5,7 +5,6 @@ pub use text_face::GlyphOutlines;
 
 use std::borrow::Cow;
 
-pub mod activation;
 pub mod attention;
 pub mod block;
 pub mod buf;
