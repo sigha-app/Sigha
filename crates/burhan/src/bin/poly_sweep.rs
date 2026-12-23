@@ -63,9 +63,9 @@ fn main() {
     let base = burhan::kernel::Env::nat();
     let layered = burhan::kernel::Env::nat_with_layer();
     let mut ok = 0usize;
-    let mut failed: Vec<(String, String)> = Vec::new();
+    let mut failed: Vec<(&str, String)> = Vec::new();
     for block in LIBRARY.split("=== ").skip(1) {
-        let name = block.lines().next().unwrap_or("").trim().to_string();
+        let name = block.lines().next().unwrap_or("").trim();
         let Some(at) = block.find("script 1") else { continue };
         // The script runs to the first line that is not part of it: a `source:` note or
         // the next entry's header is not a tactic.
@@ -184,7 +184,7 @@ fn sweep(from: usize, to: usize, path: Option<String>) {
         if index < from || index >= to {
             continue;
         }
-        let name = block.lines().next().unwrap_or("").trim().to_string();
+        let name = block.lines().next().unwrap_or("").trim();
         let Some(at) = block.find("script 1") else { continue };
         let mut text = String::new();
         for line in block[at..].lines() {
@@ -291,7 +291,7 @@ fn apply(out: &str, from: usize, to: usize) {
             written.push_str(block);
             continue;
         }
-        let name = block.lines().next().unwrap_or("").trim().to_string();
+        let name = block.lines().next().unwrap_or("").trim();
         let Some(at) = block.find("script 1") else {
             written.push_str("=== ");
             written.push_str(block);
