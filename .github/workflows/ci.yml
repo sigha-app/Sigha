@@ -12,21 +12,17 @@ jobs:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       # THE GATES ARE NOT HERE ANY MORE. `tables`, `laws`, `casts`, `trust`, `probes`,
-      # `inventory`, `library-page` and the workspace test run moved out of CI by the user's
-      # decision: a patch is not to stop on them. The tool that ran them, `crates/xtask`, left
-      # the tree with the conversion to one crate, so what is left is the compiler: a tree that
-      # does not build still does not land.
+      # `inventory` and `library-page` left CI with `crates/xtask` when the tree became one
+      # crate. What is left is the compiler and the tests, and the tests are run: the numbers
+      # the model prints are the claim this tree makes, and a step that only compiles them
+      # lets a wrong one land quietly.
+      - name: the tests
+        run: cargo test --workspace --all-targets
+      # The compiler's own warnings, which the tree keeps at zero: a warning that is allowed
+      # to stand is a warning nobody reads.
+      - name: clippy
+        run: cargo clippy --workspace --all-targets --all-features -- -D warnings
+      # Every binary, because a `[[bin]]` that is not a target does not build and nobody
+      # notices: `predict` was one until it was named.
       - name: build every binary
         run: cargo build --workspace --bins
-      # The tests are compiled and not run. Without the gates there is no step left that would
-      # notice a test that stopped compiling, and a test that does not compile is a change that
-      # landed on a claim nobody can check.
-      - name: build the tests
-        run: cargo build --workspace --tests
-      # The gates are not here any more, so the tests are: the numbers the model prints are the
-      # claim this tree makes, and a step that does not run them lets a wrong one land quietly.
-      - name: the tests
-        run: cargo test --workspace
-      # And the compiler's own warnings, which the tree keeps at zero.
-      - name: clippy
-        run: cargo clippy --workspace --all-targets -- -D warnings
