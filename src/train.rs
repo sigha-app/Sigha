@@ -550,11 +550,10 @@ mod tests {
         let mut carries = 0;
         for (tokens, target) in examples(CORPUS).expect("windows") {
             let pass = pass(&w, tokens).expect("a pass");
-            let sizes: Vec<i64> = pass.mixed.iter().map(|z| z.norm().expect("a norm")).collect();
-            let mut distinct = sizes.clone();
-            distinct.sort_unstable();
-            distinct.dedup();
-            assert!(distinct.len() > 1, "the activation is flat at {tokens:?}: {sizes:?}");
+            let mut sizes: Vec<i64> = pass.mixed.iter().map(|z| z.norm().expect("a norm")).collect();
+            sizes.sort_unstable();
+            sizes.dedup();
+            assert!(sizes.len() > 1, "the activation is flat at {tokens:?}: {sizes:?}");
             let (_, gradient) = loss_and_gradient(&w, tokens, target).expect("a gradient");
             if gradient.layer.iter().any(|cell| *cell != Eis::ZERO) {
                 carries += 1;
