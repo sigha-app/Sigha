@@ -173,6 +173,13 @@ pub fn run(root: &Path, args: &[String]) -> i32 {
         .and_then(|i| args.get(i + 1))
         .cloned()
         .unwrap_or_else(|| "origin/main".to_string());
+    // A base that is empty or all zeros is an event that carries none, and the workflow
+    // prints SKIPPED for it before reaching here. Reaching here with one is a mistake, and a
+    // comparison against nothing is the green line this check exists to stop.
+    if check && (base.is_empty() || base.chars().all(|c| c == '0')) {
+        eprintln!("provenance: --check needs a base revision, and `{base}` is none: pass --base <rev>");
+        return 2;
+    }
     if check && write {
         eprintln!("provenance: --check measures what changed; --write regenerates the file. One or the other");
         return 2;
