@@ -1,6 +1,8 @@
 
 use std::borrow::Cow;
 
+pub mod attention;
+pub mod forward;
 pub mod rope;
 
 #[derive(Debug, Clone, PartialEq, Default)]
