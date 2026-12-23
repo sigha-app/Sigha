@@ -25,7 +25,3 @@ path = "src/bin/predict.rs"
 [[bin]]
 name = "readouts"
 path = "src/bin/readouts.rs"
-
-[[bin]]
-name = "matmul-bench"
-path = "src/bin/matmul-bench.rs"

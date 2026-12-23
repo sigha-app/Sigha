@@ -23,6 +23,25 @@
 //! costs one part in 256 of the work it makes safe. A per-product check inside the loop
 //! would be `n^3` checks for a question the bound answers once.
 //!
+//! # One loop, and the two shapes it was measured against
+//!
+//! Two other versions of this product were written: the split arrays (the `a`s and the
+//! `b`s of every element in their own contiguous arrays, so the inner loop unpacks once
+//! per element of `A`) and the blocks (a row of `C` walked in blocks of 64 columns, to
+//! keep the rows in cache past `n = 512`). Both were measured against the loop below at
+//! `n` = 16, 64 and 256, release, mean of 100 runs, milliseconds per product:
+//!
+//! | n | this loop | split arrays | blocks of 64 |
+//! |---|---|---|---|
+//! | 16 | 0.0093 | 0.0126 | 0.0091 |
+//! | 64 | 0.5120 | 0.6708 | 0.5298 |
+//! | 256 | 32.0571 | 43.3306 | 34.7993 |
+//!
+//! Neither is faster. The split arrays are 31-35% slower at every size, the blocks are
+//! 3.5% and 8.5% slower at 64 and 256, and the 2% the blocks gain at 16 is a tenth of a
+//! millisecond. So neither is here, and the bench that existed to compare them is gone
+//! with them: a second copy of a loop that is not faster is a second copy of the loop.
+//!
 //! # Two limits, for two types
 //!
 //! They are not the same limit and a reader should not read one as the other:
@@ -151,99 +170,6 @@ pub fn det3(m: &[Eis]) -> Option<Eis> {
 }
 
 
-/// The same product with the two coefficients of every element in their own array.
-///
-/// `Eis` is `{ a: i64, b: i64 }`, so the inner loop of `matmul_eis` reads a struct,
-/// unpacks it, and does four `i128` products. Here the `a`s and the `b`s sit in two
-/// contiguous arrays each, so the inner loop walks numbers that are next to each other
-/// and the unpacking happens once per element of `A`, not once per product.
-///
-/// The arithmetic is the same arithmetic and the check is the same check: `i128`
-/// accumulators, `i64::try_from` once per element, `None` when it does not fit.
-pub fn matmul_eis_soa(a: &[Eis], b: &[Eis], n: usize) -> Option<Vec<Eis>> {
-    if n == 0 || a.len() != n * n || b.len() != n * n {
-        return None;
-    }
-    if !within_bound(a, n) || !within_bound(b, n) {
-        return None;
-    }
-    let ar: Vec<i64> = a.iter().map(|e| e.a).collect();
-    let ai: Vec<i64> = a.iter().map(|e| e.b).collect();
-    let br: Vec<i64> = b.iter().map(|e| e.a).collect();
-    let bi: Vec<i64> = b.iter().map(|e| e.b).collect();
-    let mut out = vec![Eis::ZERO; n * n];
-    for ((a_row_re, a_row_im), out_row) in ar
-        .chunks_exact(n)
-        .zip(ai.chunks_exact(n))
-        .zip(out.chunks_exact_mut(n))
-    {
-        let mut acc_re = vec![0i128; n];
-        let mut acc_im = vec![0i128; n];
-        for ((&a1, &a2), (b_re, b_im)) in a_row_re
-            .iter()
-            .zip(a_row_im.iter())
-            .zip(br.chunks_exact(n).zip(bi.chunks_exact(n)))
-        {
-            let (a1, a2) = (i128::from(a1), i128::from(a2));
-            for (((slot_re, slot_im), &b1), &b2) in acc_re
-                .iter_mut()
-                .zip(acc_im.iter_mut())
-                .zip(b_re.iter())
-                .zip(b_im.iter())
-            {
-                let (b1, b2) = (i128::from(b1), i128::from(b2));
-                *slot_re += a1 * b1 - a2 * b2;
-                *slot_im += a1 * b2 + a2 * b1 - a2 * b2;
-            }
-        }
-        for ((cell, &re), &im) in out_row.iter_mut().zip(acc_re.iter()).zip(acc_im.iter()) {
-            *cell = Eis { a: i64::try_from(re).ok()?, b: i64::try_from(im).ok()? };
-        }
-    }
-    Some(out)
-}
-
-
-/// The same product, with the row of `C` walked in blocks of `block` columns.
-///
-/// `matmul_eis` walks `k` in the middle and `j` innermost, so the whole row of `C` and
-/// the whole row of `B` are live for the entire `k` loop. At `n = 512` those rows stop
-/// fitting in cache and the rate falls by half; a block of columns keeps the part of `C`
-/// that is being written, and the part of `B` it is written from, small enough to stay.
-///
-/// Same arithmetic, same `i128` accumulators, same one check per element.
-pub fn matmul_eis_tiled(a: &[Eis], b: &[Eis], n: usize, block: usize) -> Option<Vec<Eis>> {
-    if n == 0 || block == 0 || a.len() != n * n || b.len() != n * n {
-        return None;
-    }
-    if !within_bound(a, n) || !within_bound(b, n) {
-        return None;
-    }
-    let b_rows: Vec<&[Eis]> = b.chunks_exact(n).collect();
-    let mut out = vec![Eis::ZERO; n * n];
-    for (a_row, out_row) in a.chunks_exact(n).zip(out.chunks_exact_mut(n)) {
-        let mut start = 0usize;
-        while start < n {
-            let end = (start + block).min(n);
-            let mut acc = vec![(0i128, 0i128); end - start];
-            for (&aik, b_row) in a_row.iter().zip(b_rows.iter()) {
-                let b_slice = b_row.get(start..end)?;
-                let (a1, a2) = (i128::from(aik.a), i128::from(aik.b));
-                for (slot, &bkj) in acc.iter_mut().zip(b_slice.iter()) {
-                    let (b1, b2) = (i128::from(bkj.a), i128::from(bkj.b));
-                    slot.0 += a1 * b1 - a2 * b2;
-                    slot.1 += a1 * b2 + a2 * b1 - a2 * b2;
-                }
-            }
-            for (cell, (re, im)) in out_row.get_mut(start..end)?.iter_mut().zip(acc.iter()) {
-                *cell = Eis { a: i64::try_from(*re).ok()?, b: i64::try_from(*im).ok()? };
-            }
-            start = end;
-        }
-    }
-    Some(out)
-}
-
 #[cfg(test)]
 #[allow(clippy::expect_used)] // the message on each says which product or determinant failed
 mod tests {
@@ -303,25 +229,6 @@ mod tests {
         let x = Eis::new(-4, 9);
         let y = Eis::new(6, -2);
         assert_eq!(x.checked_mul(y), y.checked_mul(x));
-    }
-
-    #[test]
-    fn the_split_arrays_compute_the_same_product() {
-        let n = 5;
-        let a = sample(n, 2);
-        let b = sample(n, 9);
-        assert_eq!(matmul_eis(&a, &b, n), matmul_eis_soa(&a, &b, n));
-    }
-
-    #[test]
-    fn the_tiled_product_is_the_same_product() {
-        let n = 7;
-        let a = sample(n, 4);
-        let b = sample(n, 11);
-        let plain = matmul_eis(&a, &b, n);
-        for block in [1usize, 2, 3, 4, 7, 8] {
-            assert_eq!(matmul_eis_tiled(&a, &b, n, block), plain, "block {block}");
-        }
     }
 
     #[test]
@@ -482,8 +389,6 @@ mod matvec_tests {
     fn a_product_past_the_bound_is_none() {
         let big = vec![Eis::new(i64::MAX, 0); 4];
         assert_eq!(matmul_eis(&big, &big, 2), None, "a coefficient past the bound");
-        assert_eq!(matmul_eis_soa(&big, &big, 2), None);
-        assert_eq!(matmul_eis_tiled(&big, &big, 2, 1), None);
         let low = vec![Eis::new(i64::MIN, 0); 4];
         assert_eq!(matmul_eis(&low, &low, 2), None, "the bottom of the type too");
         // A side one past the bound, with coefficients that are inside it.
