@@ -38,7 +38,8 @@ const K512: [u64; 80] = [
 ];
 
 fn pad_message(data: &[u8], block: usize, length_bytes: usize) -> Vec<u8> {
-    let mut message = data.to_vec();
+    let mut message = Vec::with_capacity((data.len() + 1 + length_bytes).div_ceil(block) * block);
+    message.extend_from_slice(data);
     message.push(0x80);
     while message.len() % block != block - length_bytes {
         message.push(0);
