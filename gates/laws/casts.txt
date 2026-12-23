@@ -3,11 +3,6 @@
 # A row says `limit:` with the ceiling that makes it safe, `cannot:` with the reason it
 # cannot lose a bit, or `legacy: not examined` for one nobody has looked at. The legacy
 # count may only go down. Rewritten by `cargo xtask casts --write`.
-#
-# A `cannot:` has to name the place the claim can be checked: a `file.rs:123` or an
-# invariant in backticks. A reason without one is refused, because a sentence that names
-# nowhere is a sentence nobody can look at.
-(0..m.rows).map(|r| row(m, r, x) as i16).collect()	cannot: the bound is the one `lin` already states, at `crates/rutrix/src/bin/lm_v11_train.rs:93`: every row is a sum of `D` products, each product at most `QMAX * XMAX`, so the assert refuses a value outside the i16 before the cast rather than letting the narrowing wrap
 (1.0 - (self.b1 as f64).powf(t)) as f32,	legacy: not examined
 (1.0 - (self.b2 as f64).powf(t)) as f32,	legacy: not examined
 (Op::Linear, (D as i64) * (QMAX as i64) * (XMAX as i64)),	limit: the linear layer's own bound, 128 * 127 * 9716 = 157,943,296, widened to `i64` so the product of the three numbers is the number the library states and not a wrapped one
