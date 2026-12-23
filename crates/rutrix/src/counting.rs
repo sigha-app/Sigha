@@ -216,6 +216,28 @@ macro_rules! model {
     };
 }
 
+impl Counting {
+    /// Greedy generation with no cache, because the table has nothing to cache: the state is
+    /// the last token and the row is read straight out of it. The decision is made on the
+    /// exact fractions ([`crate::exact::argmax`]), so the token chosen is the token with the
+    /// largest probability, not the largest float image of one.
+    pub fn generate_ids(&mut self, prompt: &[u32], max_new: usize) -> Result<Vec<u32>, String> {
+        let mut token = *prompt
+            .last()
+            .ok_or_else(|| "counting: empty prompt, there is no state to start from".to_string())?;
+        let mut out = Vec::with_capacity(max_new);
+        for _ in 0..max_new {
+            self.set_state(token as usize % self.states())?;
+            let row = self.forward(self.last_state())?;
+            let best = crate::exact::argmax(&row)
+                .ok_or_else(|| "counting: an empty row has no next token".to_string())?;
+            out.push(best as u32);
+            token = best as u32;
+        }
+        Ok(out)
+    }
+}
+
 /// Count symbol transitions in `text` into `states x alphabet` rows of `u32` weights.
 ///
 /// The state is the symbol just seen (`states` of them, so `states == alphabet` for this

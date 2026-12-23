@@ -151,3 +151,4 @@ vc[i] = (i.wrapping_mul(1543) & 0x7FFF) as u16;	limit: the mask keeps the value 
 window.push(next as u32);	limit: `next` is an index into `logits`, a row of `self.vocab` values, so it is below the vocabulary - and a vocabulary is the number of token ids a corpus can hold, which is bounded by the memory the table of them takes, not by a byte: the ceiling is the length of the row it indexes, and it is far below u32::MAX for any vocabulary that fits in this process
 xmax = in_size as i32;	legacy: not examined
 } else if (f as i64) % 2 == 0 {	legacy: not examined
+token = best as u32;	limit: `best` is the index `exact::argmax` returns over one row of the table, and a row holds one entry per state; the counting table declares 64 states, so the index is under 64 before the cast and `u32` keeps every bit of it. The cast is here because a token id is a `u32` in the `TokenModel` interface and a row index is a `usize` in this table
