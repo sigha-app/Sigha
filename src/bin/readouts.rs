@@ -33,6 +33,16 @@ fn main() -> std::process::ExitCode {
                 return std::process::ExitCode::FAILURE;
             }
         }
+        // The activation's own numbers, printed every run. A stage that clamps writes one
+        // size for every cell and `clamped` counts its whole width; a stage with no cap
+        // writes sizes that differ, and `clamped` is zero.
+        match forward::activation(tokens) {
+            Some(a) => println!(
+                "  activation: cells {}, min {}, max {}, distinct {}, clamped {}",
+                a.cells, a.min, a.max, a.distinct, a.clamped
+            ),
+            None => println!("  the activation refused this input"),
+        }
         println!();
     }
     std::process::ExitCode::SUCCESS
