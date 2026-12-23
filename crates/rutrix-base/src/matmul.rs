@@ -58,10 +58,10 @@ pub fn det3(m: &[Eis]) -> Option<Eis> {
     let fg = mul(at(1, 2)?, at(2, 0)?)?;
     let dh = mul(at(1, 0)?, at(2, 1)?)?;
     let eg = mul(at(1, 1)?, at(2, 0)?)?;
-    let first = mul(at(0, 0)?, ei.sub(fh))?;
-    let second = mul(at(0, 1)?, di.sub(fg))?;
-    let third = mul(at(0, 2)?, dh.sub(eg))?;
-    Some(first.sub(second).add(third))
+    let first = mul(at(0, 0)?, ei.checked_sub(fh)?)?;
+    let second = mul(at(0, 1)?, di.checked_sub(fg)?)?;
+    let third = mul(at(0, 2)?, dh.checked_sub(eg)?)?;
+    first.checked_sub(second)?.checked_add(third)
 }
 
 #[cfg(test)]
