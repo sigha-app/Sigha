@@ -63,12 +63,12 @@ fn the_dead_band_is_measured() {
     let m = small();
     let mut trace = Trace::new();
     let _ = m.forward(&[1, 2, 3, 4], &mut trace);
-    assert!(trace.live > 0, "the square saw coordinates");
-    assert!(trace.dead <= trace.live, "no more dead than live");
+    assert!(trace.seen > 0, "the square saw coordinates");
+    assert!(trace.small <= trace.seen, "no more small than seen");
     println!(
         "the dead band is {} permille of {} pre-square coordinates",
-        trace.dead_permille(),
-        trace.live
+        trace.small_permille(),
+        trace.seen
     );
 }
 
