@@ -26,6 +26,9 @@ pub mod pixel;
 pub mod pixels;
 pub mod refusal;
 pub mod rope;
+
+/// The training step: the weights move, and the loss says which way.
+pub mod train;
 pub mod scale;
 pub mod size;
 pub mod stageclock;
