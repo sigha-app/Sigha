@@ -600,6 +600,10 @@ struct Grad {
     /// `dq` and `daq`, the two stages of the attention path: the score's gradient and the one the
     /// square's chain rule makes of it.
     dqs: Vec<Vec<Vec<i64>>>,
+    /// `dn` and `dw` from inside the head loop, flattened: the two stages that sit between `dy`
+    /// (which agrees) and `dq` (which does not).
+    dns: Vec<Vec<f64>>,
+    dws: Vec<Vec<f64>>,
     daqs: Vec<Vec<Vec<i64>>>,
     dxin2s: Vec<Vec<Vec<i64>>>,
     /// THE GAIN, STEP BY STEP, for the first block only: `dx` in, `dxin2`, `dn`, `dw`, `dv`,
@@ -626,6 +630,8 @@ impl Grad {
             path: [[0; 3]; 2],
             dys: Vec::new(),
             dqs: Vec::new(),
+            dns: Vec::new(),
+            dws: Vec::new(),
             daqs: Vec::new(),
             dxin2s: Vec::new(),
             dbg: [0; 7],
@@ -650,6 +656,8 @@ fn backward(m: &Model, tokens: &[u32], o: &Out, dl: &[i64], kind: Kind, g: &mut 
     g.path = [[0; 3]; 2];
     g.dys.clear();
     g.dqs.clear();
+    g.dns.clear();
+    g.dws.clear();
     g.daqs.clear();
     g.dxin2s.clear();
     // the output projection
@@ -747,6 +755,8 @@ fn backward(m: &Model, tokens: &[u32], o: &Out, dl: &[i64], kind: Kind, g: &mut 
             g.diag[3] = diag_of(&dy);
         }
         let mut dxin = dxin2.clone();
+        let mut dn_all: Vec<f64> = Vec::new();
+        let mut dw_all: Vec<f64> = Vec::new();
         let mut dq = vec![vec![0i64; D]; n];
         let mut dk = vec![vec![0i64; D]; n];
         let mut dv = vec![vec![0i64; D]; n];
@@ -779,6 +789,11 @@ fn backward(m: &Model, tokens: &[u32], o: &Out, dl: &[i64], kind: Kind, g: &mut 
                 // smaller than the `dn * v` sum beside it and contributes nothing - `dw` would
                 // be one scale on one line and another on the next.
                 let dden = -((sy << rec_shift()) / (den * den));
+                if bi == 0 {
+                    for i in 0..HD {
+                        dn_all.push(dn[i] as f64);
+                    }
+                }
                 for j in 0..=p {
                     let w = weight(kind, &c.q[p], &c.k[j], &c.aq[p], &c.ak[j], lo, HD, coef, learned);
                     let mut dw = dden;
@@ -787,6 +802,7 @@ fn backward(m: &Model, tokens: &[u32], o: &Out, dl: &[i64], kind: Kind, g: &mut 
                     }
                     if bi == 0 {
                         g.dbg[3] = g.dbg[3].max(dw.unsigned_abs().min(i64::MAX as u128) as i64);
+                        dw_all.push(dw as f64);
                     }
                     if learned {
                         // d w / d theta_c = q_c * k_c, at the activation scale
@@ -830,6 +846,10 @@ fn backward(m: &Model, tokens: &[u32], o: &Out, dl: &[i64], kind: Kind, g: &mut 
             g.dbg[6] = dq.iter().flat_map(|r| r.iter()).fold(0i64, |a, &b| a.max(b.abs()));
             g.diag[1] = diag_of(&dq);
             g.diag[2] = diag_of(&dv);
+        }
+        if bi == 0 {
+            g.dns.push(dn_all);
+            g.dws.push(dw_all);
         }
         g.dqs.push(dq.clone());
         // dL/da = 2a * dL/dq, the product first and the shift once - never `2a >> S`.
@@ -1165,10 +1185,14 @@ impl F32 {
         Vec<Vec<Vec<f32>>>,
         Vec<Vec<Vec<f32>>>,
         Vec<Vec<Vec<f32>>>,
+        Vec<Vec<f32>>,
+        Vec<Vec<f32>>,
     ) {
         let mut traced: Vec<Vec<Vec<f32>>> = Vec::new();
         let mut traced_dy: Vec<Vec<Vec<f32>>> = Vec::new();
         let mut traced_dq: Vec<Vec<Vec<f32>>> = Vec::new();
+        let mut traced_dn: Vec<Vec<f32>> = Vec::new();
+        let mut traced_dw: Vec<Vec<f32>> = Vec::new();
         let mut traced_daq: Vec<Vec<Vec<f32>>> = Vec::new();
         let mut traced_dhh: Vec<Vec<Vec<f32>>> = Vec::new();
         let mut traced_xin2: Vec<Vec<Vec<f32>>> = Vec::new();
@@ -1242,6 +1266,8 @@ impl F32 {
             }
             traced_dy.push(dy.clone());
             let mut dxin = dxin2.clone();
+            let mut dn_all: Vec<f32> = Vec::new();
+            let mut dw_all: Vec<f32> = Vec::new();
             let mut dq = vec![vec![0f32; D]; n];
             let mut dk = vec![vec![0f32; D]; n];
             let mut dv = vec![vec![0f32; D]; n];
@@ -1256,6 +1282,11 @@ impl F32 {
                         sy += dy[p][lo + i] * c.y[p][lo + i];
                     }
                     let dden = -sy / (den * den);
+                    if bi == nb - 1 {
+                        for i in 0..HD {
+                            dn_all.push(dn[i]);
+                        }
+                    }
                     for j in 0..=p {
                         let mut s = 0f32;
                         for i in 0..HD {
@@ -1265,6 +1296,9 @@ impl F32 {
                         let mut dw = dden;
                         for i in 0..HD {
                             dw += dn[i] * c.v[j][lo + i];
+                        }
+                        if bi == nb - 1 {
+                            dw_all.push(dw.abs());
                         }
                         if self.learned {
                             for i in 0..HD {
@@ -1278,6 +1312,14 @@ impl F32 {
                         }
                     }
                 }
+            }
+            if bi == nb - 1 {
+                // the last block is the first one the backward visits, which is the one the
+                // integer side records
+            }
+            if bi == nb - 1 {
+                traced_dn.push(dn_all);
+                traced_dw.push(dw_all);
             }
             traced_dq.push(dq.clone());
             let mut daq = vec![vec![0f32; D]; n];
@@ -1321,7 +1363,7 @@ impl F32 {
         g.push(gtable);
         g.push(gpos);
         g.push(gcoef);
-        (g, traced, traced_dhh, traced_xin2, traced_dy, traced_dq, traced_daq)
+        (g, traced, traced_dhh, traced_xin2, traced_dy, traced_dq, traced_daq, traced_dn, traced_dw)
     }
 }
 
@@ -1341,6 +1383,22 @@ fn fold_diag(acc: &mut [i64; 3], v: &[i64]) {
         }
         acc[2] += 1;
     }
+}
+
+/// The cosine of two flat vectors, integer against float, with the norm ratio beside it.
+fn cos_flat(a: &[f64], b: &[f32]) -> (f64, f64) {
+    let n = a.len().min(b.len());
+    let (mut na, mut nb, mut dot) = (0f64, 0f64, 0f64);
+    for i in 0..n {
+        let x = a[i];
+        let y = b[i] as f64;
+        na += x * x;
+        nb += y * y;
+        dot += x * y;
+    }
+    let (na, nb) = (na.sqrt(), nb.sqrt());
+    let r = if nb > 0.0 { na / nb } else { 0.0 };
+    if na > 0.0 && nb > 0.0 { (dot / (na * nb), r) } else { (0.0, r) }
 }
 
 fn cos_i_f(a: &[Vec<i64>], b: &[Vec<f32>]) -> (f64, f64) {
@@ -1373,7 +1431,7 @@ fn ratio_report(m: &Model, g: &Grad, tokens: &[u32], target: usize, step: usize)
         .enumerate()
         .map(|(i, v)| (v - mx).exp() / ssum - if i == target { 1.0 } else { 0.0 })
         .collect();
-    let (fg, ftraced, f_dhh, f_xin2, f_dy, f_dq, f_daq) = f.backward(tokens, &caches, &dl);
+    let (fg, ftraced, f_dhh, f_xin2, f_dy, f_dq, f_daq, f_dn, f_dw) = f.backward(tokens, &caches, &dl);
     // the integer list is [table, pos, block tensors...]; the f32 one puts the blocks first.
     let map = |t: usize| -> usize {
         if t == 0 {
@@ -1452,6 +1510,14 @@ fn ratio_report(m: &Model, g: &Grad, tokens: &[u32], target: usize, step: usize)
         format!("bits{b} zeros{}‰", if a[2] > 0 { 1000 * a[1] / a[2] } else { 0 })
     };
     println!("# step {step} paths: wu[{}] wq[{}]", w(&g.path[0]), w(&g.path[1]));
+    if let (Some(idn), Some(fdn)) = (g.dns.first(), f_dn.first()) {
+        let (c, r) = cos_flat(idn, fdn);
+        println!("# step {step} dn: cos{c:.3}/n{r:.1e} ({} vs {})", idn.len(), fdn.len());
+    }
+    if let (Some(idw), Some(fdw)) = (g.dws.first(), f_dw.first()) {
+        let (c, r) = cos_flat(idw, fdw);
+        println!("# step {step} dw: cos{c:.3}/n{r:.1e} ({} vs {})", idw.len(), fdw.len());
+    }
     // WHICH TENSORS ARE ON THE CEILING. A tensor whose gradient is saturated has a cosine that
     // means nothing, so the two numbers have to be read together and never apart.
     let bits_line: Vec<String> = g
@@ -1650,7 +1716,7 @@ fn run_f32(vocab: usize, blocks: usize, steps: usize, learned: bool, log_every: 
         for i in 0..logits.len() {
             dl[i] = (logits[i] - mx).exp() / s - if i == target { 1.0 } else { 0.0 };
         }
-        let (g, _, _, _, _, _, _) = net.backward(&tokens, &caches, &dl);
+        let (g, _, _, _, _, _, _, _, _) = net.backward(&tokens, &caches, &dl);
         let n = g.len();
         let gt = g[n - 3].clone();
         let gp = g[n - 2].clone();
