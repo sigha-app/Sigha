@@ -184,7 +184,7 @@ fn pow_poly(a: &Poly, n: u128) -> Option<Poly> {
 /// a `Sub`, a call the expansion does not know.
 pub fn poly_of(term: &Term) -> Option<Poly> {
     match term {
-        Term::Var(name) => Some(one_var(name)),
+        Term::Var(name) => Some(one_var(name.as_str())),
         Term::Lit(n) => {
             let mut p = Poly::new();
             p.insert(Vec::new(), Q::from_int(i128::try_from(*n).ok()?));

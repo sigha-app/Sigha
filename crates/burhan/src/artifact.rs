@@ -30,6 +30,7 @@
 //!   assumption no step uses. "Valid" and "valid if you accept these" are
 //!   different sentences and only the second one is true.
 
+use crate::sym::intern;
 use crate::kernel::{self, Env, Term, Prop, Thm};
 
 /// One kernel rule as an artifact names it: the name, how many term-or-prop
@@ -312,7 +313,7 @@ fn syms_in_expr(e: Term, out: &mut Vec<String>) {
         // A name is the constant itself, and it is what an artifact's header has
         // to declare: `add` in a term is a name the environment holds, and a term
         // that uses one the artifact did not declare is a term with a hole.
-        Term::Name(name) => out.push(name),
+        Term::Name(name) => out.push(name.to_string()),
         // The head of an application is a term, so a variable of function type
         // contributes whatever names it carries and nothing of its own.
         Term::App(head, args) => {
@@ -349,7 +350,7 @@ fn syms_in_prop(p: Prop, out: &mut Vec<String>) {
         // A proposition name is declared the way a term name is: `le` in a
         // statement is a name in the environment, not a connective.
         Prop::Call(name, args) => {
-            out.push(name);
+            out.push(name.to_string());
             for a in args {
                 syms_in_expr(a, out);
             }
@@ -1058,7 +1059,7 @@ fn as_term(node: Node) -> Result<Term, String> {
     let mut items = rest.into_iter();
     match (head.as_str(), count) {
         ("var", 1) => match one(items.next())? {
-            Node::Atom(name) => Ok(Term::Var(name)),
+            Node::Atom(name) => Ok(Term::Var(intern(&name))),
             _ => Err("artifact: a variable name is an atom".to_string()),
         },
         ("lit", 1) => match one(items.next())? {
@@ -1085,7 +1086,7 @@ fn as_term(node: Node) -> Result<Term, String> {
         // mistaken for a variable: `(name add)` and `(var add)` are different
         // terms and the format says which one it means.
         ("name", 1) => match one(items.next())? {
-            Node::Atom(name) => Ok(Term::Name(name)),
+            Node::Atom(name) => Ok(Term::Name(intern(&name))),
             _ => Err("artifact: a name is written as an atom".to_string()),
         },
         // `(app f a b)`: the head is a term, because in this kernel it is. The old
@@ -1151,7 +1152,7 @@ fn as_prop(node: Node) -> Result<Prop, String> {
             for item in items {
                 args.push(as_term(item)?);
             }
-            Ok(Prop::Call(name, args))
+            Ok(Prop::Call(intern(&name), args))
         }
         ("imp", 2) => {
             let left = as_prop(one(items.next())?)?;
@@ -1178,7 +1179,7 @@ fn as_prop(node: Node) -> Result<Prop, String> {
                 _ => return Err("artifact: a binder's type names an atom".to_string()),
             };
             let body = as_prop(one(items.next())?)?;
-            Ok(Prop::AllTy(name, ty, Box::new(body)))
+            Ok(Prop::AllTy(intern(&name), intern(&ty), Box::new(body)))
         }
         ("all", 2) | ("exists", 2) => {
             let name = match one(items.next())? {
@@ -1187,9 +1188,9 @@ fn as_prop(node: Node) -> Result<Prop, String> {
             };
             let body = Box::new(as_prop(one(items.next())?)?);
             Ok(if head == "all" {
-                Prop::All(name, body)
+                Prop::All(intern(&name), body)
             } else {
-                Prop::Exists(name, body)
+                Prop::Exists(intern(&name), body)
             })
         }
         _ => Err(format!(
@@ -1264,9 +1265,9 @@ mod tests {
     #[test]
     fn a_typed_binder_round_trips_through_the_artifact_text() {
         let prop = Prop::AllTy(
-            "xs".to_string(),
-            "List".to_string(),
-            Box::new(Prop::Call("p".to_string(), vec![Term::var("xs")])),
+            intern("xs"),
+            intern("List"),
+            Box::new(Prop::Call(intern("p"), vec![Term::var("xs")])),
         );
         let text = show_prop(&prop);
         let back = parse_prop(&text).expect("the text reads back");
@@ -1494,7 +1495,7 @@ theorem\ts1\t(= (sym true) (sym true))\n")
             // `App` carries a term in head position now, not a name: the same
             // application, with the head built instead of spelled.
             Term::apply(
-                Term::Name("f".to_string()),
+                Term::Name(intern("f")),
                 vec![Term::var("a"), Term::lit(3)],
             ),
             // A constructor application. It was `Term::Sym` and is now sugar over
@@ -1520,7 +1521,7 @@ theorem\ts1\t(= (sym true) (sym true))\n")
             Prop::Eq(Term::var("a"), Term::var("b")),
             // The order was `Prop::Le(a, b, k)` with a witness and is now a
             // proposition named by the environment: restated as the call it is.
-            Prop::Call("le".to_string(), vec![Term::var("a"), Term::var("b")]),
+            Prop::Call(intern("le"), vec![Term::var("a"), Term::var("b")]),
             crate::defs::divmod(
                 &Term::var("a"),
                 &Term::var("b"),
@@ -1528,13 +1529,11 @@ theorem\ts1\t(= (sym true) (sym true))\n")
                 &Term::var("b"),
                 &Term::lit(1),
             ),
-            Prop::Call(
-                "pow".to_string(),
+            Prop::Call(intern("pow"),
                 vec![Term::lit(2), Term::var("a"), Term::var("b")],
             ),
             Prop::Imp(
-                Box::new(Prop::All(
-                    "x".to_string(),
+                Box::new(Prop::All(intern("x"),
                     Box::new(Prop::Eq(Term::var("x"), Term::var("a"))),
                 )),
                 Box::new(Prop::False),
@@ -1544,8 +1543,7 @@ theorem\ts1\t(= (sym true) (sym true))\n")
                     Box::new(Prop::Eq(Term::var("a"), Term::var("b"))),
                     Box::new(Prop::False),
                 )),
-                Box::new(Prop::Exists(
-                    "y".to_string(),
+                Box::new(Prop::Exists(intern("y"),
                     Box::new(Prop::Eq(Term::var("y"), Term::var("b"))),
                 )),
             ),

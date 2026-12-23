@@ -183,6 +183,7 @@ pub enum Side {
 }
 
 /// The same, with the equation read the other way: `sym` at the leaf.
+use crate::sym::intern;
 use crate::kernel::{Error, Term, Prop, Thm};
 use std::borrow::Cow;
 
@@ -523,14 +524,14 @@ impl Tactic for ExistsWitness {
             return Ok(None);
         };
         for witness in witnesses(goal) {
-            let Ok(at_witness) = crate::kernel::subst_var(body, name, &witness) else {
+            let Ok(at_witness) = crate::kernel::subst_var(body, name.as_str(), &witness) else {
                 continue;
             };
             for hyp in goal.hyps() {
                 if let Hyp::Assumed { prop, by } = hyp {
                     if prop.as_ref() == &at_witness {
                         return Ok(Some(Outcome::Closed(Cow::Owned(
-                            crate::recorder::exists_intro(body, name, &witness, by)?,
+                            crate::recorder::exists_intro(body, name.as_str(), &witness, by)?,
                         ))));
                     }
                 }
@@ -539,7 +540,7 @@ impl Tactic for ExistsWitness {
                 if a == b {
                     let proof = crate::recorder::refl(a)?;
                     return Ok(Some(Outcome::Closed(Cow::Owned(
-                        crate::recorder::exists_intro(body, name, &witness, &proof)?,
+                        crate::recorder::exists_intro(body, name.as_str(), &witness, &proof)?,
                     ))));
                 }
             }
@@ -709,13 +710,13 @@ impl Tactic for ExistsNumeral {
         let range = witness_range(goal.target());
         for n in 0..=range.ceiling {
             let witness = Term::lit(n);
-            let Ok(at_witness) = crate::kernel::subst_var(body, name, &witness) else {
+            let Ok(at_witness) = crate::kernel::subst_var(body, name.as_str(), &witness) else {
                 continue;
             };
             let sub = Goal::new(at_witness);
             let closed = NormClose.apply(&sub)?;
             if let Some(Outcome::Closed(by)) = closed {
-                let proof = crate::recorder::exists_intro(body, name, &witness, &by)?;
+                let proof = crate::recorder::exists_intro(body, name.as_str(), &witness, &by)?;
                 return Ok(Some(Outcome::Closed(Cow::Owned(proof))));
             }
         }
@@ -768,13 +769,13 @@ impl Tactic for ExistsHole {
             return Ok(None);
         };
         let witness = Term::var(&hole);
-        let Ok(sub) = crate::kernel::subst_var(body, name, &witness) else {
+        let Ok(sub) = crate::kernel::subst_var(body, name.as_str(), &witness) else {
             return Ok(None);
         };
         Ok(Some(Outcome::Split {
             goals: vec![goal.with_target(sub)],
             build: Box::new(move |subs| match subs.as_slice() {
-                [only] => crate::recorder::exists_intro(body, name, &Term::var(&hole), only),
+                [only] => crate::recorder::exists_intro(body, name.as_str(), &Term::var(&hole), only),
                 _ => Err(Error::Shape("exists_hole: one witness takes one subgoal")),
             }),
         }))
@@ -1180,7 +1181,7 @@ impl Tactic for NormClose {
         loop {
             match current.target().clone() {
                 Prop::All(name, body) => {
-                    current = current.under(Hyp::Var(name), *body);
+                    current = current.under(Hyp::Var(name.to_string()), *body);
                 }
                 Prop::Imp(premise, body) => {
                     // The premise is a theorem the branch may use, and it is built
@@ -1211,7 +1212,7 @@ impl Tactic for NormClose {
             let Prop::Eq(..) = body.as_ref() else {
                 return Ok(None);
             };
-            let Some((witness, at)) = solve_exists(&current, name, body) else {
+            let Some((witness, at)) = solve_exists(&current, name.as_str(), body) else {
                 return Ok(None);
             };
             // The instantiated body is closed by computation when it is one
@@ -1234,7 +1235,7 @@ impl Tactic for NormClose {
                     }
                 }
             };
-            match crate::recorder::exists_intro(body, name, &witness, &sub) {
+            match crate::recorder::exists_intro(body, name.as_str(), &witness, &sub) {
                 Ok(t) => t,
                 Err(_) => return Ok(None),
             }
@@ -1281,12 +1282,12 @@ impl Tactic for Intros {
         let Prop::All(name, body) = goal.target() else {
             return Ok(None);
         };
-        let name = name.clone();
-        let next = goal.under(Hyp::Var(name.clone()), (**body).clone());
+        let name = *name;
+        let next = goal.under(Hyp::Var(intern(name.as_str()).to_string()), (**body).clone());
         Ok(Some(Outcome::Split {
             goals: vec![next],
             build: Box::new(move |subs| match subs.as_slice() {
-                [only] => crate::recorder::all_intro(&name, only),
+                [only] => crate::recorder::all_intro(name.as_str(), only),
                 _ => Err(Error::Shape("intros: one binder takes one subgoal")),
             }),
         }))
@@ -1329,7 +1330,7 @@ mod tests {
     fn statement(names: &[&str], body: Prop) -> Prop {
         let mut p = body;
         for name in names.iter().rev() {
-            p = Prop::All(String::from(*name), Box::new(p));
+            p = Prop::All(intern(name), Box::new(p));
         }
         p
     }

@@ -29,6 +29,8 @@
 //! left open - with what was in scope there and what it tried - and not a
 //! sentence saying "could not prove".
 
+use crate::sym::intern;
+use crate::sym::Sym;
 use crate::artifact::{self, Report};
 use crate::attempt::{self, Attempt};
 use crate::kernel::Prop;
@@ -141,7 +143,7 @@ pub fn statement(text: &str) -> Result<Prop, String> {
     free_names_in_order(&prop, &mut Vec::new(), &mut names);
     // The binder a `Prop::All` holds is the node's own name: the walk borrows it from
     // the statement, and the node it builds has to own it.
-    let names: Vec<String> = names.into_iter().rev().map(|name| name.to_string()).collect();
+    let names: Vec<Sym> = names.into_iter().rev().map(intern).collect();
     Ok(names
         .into_iter()
         .fold(prop, |acc, name| Prop::All(name, Box::new(acc))))
@@ -186,7 +188,7 @@ fn free_term_names<'a>(t: &'a crate::kernel::Term, bound: &mut Vec<&'a str>, out
         }
         crate::kernel::Term::Lam(n, a) => {
             // The binder is bound in its own body, so it is not free there.
-            bound.push(n);
+            bound.push(n.as_str());
             free_term_names(a, bound, out);
             bound.pop();
         }
