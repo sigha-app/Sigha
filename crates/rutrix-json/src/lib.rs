@@ -166,7 +166,8 @@ impl<'a> P<'a> {
         let Some(four) = self.b.get(self.i..self.i + 4) else {
             return self.err("short \\u escape");
         };
-        let t = std::str::from_utf8(four).map_err(|_| "bad \\u escape".to_string())?;
+        // copy at the boundary: the error is an owned String by contract
+        let t = std::str::from_utf8(four).map_err(|_| String::from("bad \\u escape"))?;
         let n = u32::from_str_radix(t, 16).map_err(|_| format!("bad \\u escape at byte {}", self.i))?;
         self.i += 4;
         Ok(n)
@@ -178,7 +179,9 @@ impl<'a> P<'a> {
             let c = *self.b.get(self.i).ok_or_else(|| format!("unterminated string at byte {}", self.i))?;
             self.i += 1;
             match c {
-                b'"' => return String::from_utf8(out).map_err(|_| "invalid UTF-8 in string".to_string()),
+                b'"' => {
+                    return String::from_utf8(out).map_err(|_| String::from("invalid UTF-8 in string"))
+                }
                 b'\\' => {
                     let e = *self.b.get(self.i).ok_or("unterminated escape")?;
                     self.i += 1;
