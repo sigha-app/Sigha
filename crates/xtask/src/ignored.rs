@@ -84,11 +84,36 @@ fn check_columns(rows: &[String]) -> Result<(), String> {
 }
 
 pub fn run(args: &[String]) -> i32 {
-    if args.iter().any(|a| a != "--write") {
-        eprintln!("usage: cargo xtask ignored --write");
+    // `--root DIR` is for a tree that is not the repository: a test writes one in a temporary
+    // directory, adds an `#[ignore]` to it, and requires the row to appear there. Without it the
+    // only way to test this command is to write into the real tree while other tests read it.
+    let mut root = crate::repo_root().unwrap_or_else(|| PathBuf::from("."));
+    let mut write = false;
+    let mut at = 0;
+    while at < args.len() {
+        match args[at].as_str() {
+            "--write" => write = true,
+            "--root" => match args.get(at + 1) {
+                Some(dir) => {
+                    root = PathBuf::from(dir);
+                    at += 1;
+                }
+                None => {
+                    eprintln!("usage: cargo xtask ignored --write [--root DIR]");
+                    return 2;
+                }
+            },
+            other => {
+                eprintln!("usage: cargo xtask ignored --write [--root DIR]  (not `{other}`)");
+                return 2;
+            }
+        }
+        at += 1;
+    }
+    if !write {
+        eprintln!("usage: cargo xtask ignored --write [--root DIR]");
         return 2;
     }
-    let root = crate::repo_root().unwrap_or_else(|| PathBuf::from("."));
     let rows = rows(&root);
     if let Err(e) = check_columns(&rows) {
         eprintln!("xtask ignored: {e}");
