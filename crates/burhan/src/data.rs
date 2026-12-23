@@ -957,7 +957,6 @@ impl Env {
                     },
                     Cow::Owned(Term::Lit(n)) => Cow::Owned(next_numeral(n)?),
                     Cow::Owned(other) => {
-                        sigha_base::law!(catchall);
                         Cow::Owned(Term::Succ(Box::new(other)))
                     }
                 })
@@ -1004,7 +1003,10 @@ impl Env {
                         let stepped = self.normalize_in(&args[0], fuel)?;
                         let folded = match &*stepped {
                             Term::Lit(n) => Some(*n),
-                            _ => None,
+                            _ => {
+                                sigha_base::law!(catchall);
+                                None
+                            }
                         };
                         return Ok(match folded {
                             Some(n) => Cow::Owned(next_numeral(n)?),

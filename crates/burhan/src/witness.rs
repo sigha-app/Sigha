@@ -701,9 +701,15 @@ fn sides_of(p: &Prop) -> Option<(&Term, &Term)> {
         Prop::Eq(left, right) => Some((left, right)),
         Prop::Exists(_, body) => match body.as_ref() {
             Prop::Eq(left, right) => Some((left, right)),
-            _ => None,
+            _ => {
+                sigha_base::law!(catchall);
+                None
+            }
         },
-        _ => None,
+        _ => {
+            sigha_base::law!(catchall);
+            None
+        }
     }
 }
 
