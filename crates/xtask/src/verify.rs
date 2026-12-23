@@ -23,6 +23,7 @@
 //! It runs `cargo test --offline`, so nothing is fetched and the only thing written
 //! is the build directory cargo writes anyway. It never touches a source file.
 
+use std::borrow::Cow;
 use std::collections::HashMap;
 use std::process::Command;
 use std::time::Instant;
@@ -32,7 +33,7 @@ use crate::map::{self, out};
 pub(crate) fn run(args: &[String]) -> i32 {
     // `-p` repeats, and one `-p` may carry a comma-separated list, so a batch of
     // lanes can name their crates in one call.
-    let mut wanted: Vec<String> = Vec::new();
+    let mut wanted: Vec<&str> = Vec::new();
     let mut dry_run = false;
     let mut list = false;
     let mut i = 0;
@@ -42,8 +43,8 @@ pub(crate) fn run(args: &[String]) -> i32 {
                 if let Some(v) = args.get(i + 1) {
                     for name in v.split(',') {
                         let name = name.trim();
-                        if !name.is_empty() && !wanted.iter().any(|w| w == name) {
-                            wanted.push(name.to_string());
+                        if !name.is_empty() && !wanted.contains(&name) {
+                            wanted.push(name);
                         }
                     }
                 }
@@ -75,7 +76,7 @@ pub(crate) fn run(args: &[String]) -> i32 {
     }
     let unknown: Vec<&str> = wanted
         .iter()
-        .map(|w| w.as_str())
+        .copied()
         .filter(|w| !tree.packages.iter().any(|p| p.name == *w))
         .collect();
     if !unknown.is_empty() {
@@ -88,14 +89,14 @@ pub(crate) fn run(args: &[String]) -> i32 {
 
     // Who depends on whom, from the manifests: a change to `from` can reach
     // every package that names it, and everything that names them.
-    let mut used_by: HashMap<String, Vec<String>> = HashMap::new();
+    let mut used_by: HashMap<&str, Vec<&str>> = HashMap::new();
     for (from, to, _section, _alias) in &tree.edges {
         // `from` names `to` in its manifest, so a change to `to` reaches `from`.
-        used_by.entry(to.clone()).or_default().push(from.clone());
+        used_by.entry(to.as_str()).or_default().push(from.as_str());
     }
     let depth = closure(&wanted, &used_by);
-    let mut plan: Vec<(String, usize)> = depth.iter().map(|(k, v)| (k.clone(), *v)).collect();
-    plan.sort_by(|a, b| a.1.cmp(&b.1).then(a.0.cmp(&b.0)));
+    let mut plan: Vec<(&str, usize)> = depth.iter().map(|(k, v)| (*k, *v)).collect();
+    plan.sort_by(|a, b| a.1.cmp(&b.1).then(a.0.cmp(b.0)));
     let skipped: Vec<&str> = tree
         .packages
         .iter()
@@ -145,12 +146,18 @@ pub(crate) fn run(args: &[String]) -> i32 {
     );
     out!(
         "  will run: {}",
-        plan.iter().map(|(n, _)| n.as_str()).collect::<Vec<_>>().join(", ")
+        plan.iter().map(|(n, _)| *n).collect::<Vec<_>>().join(", ")
     );
-    out!("  skipped:  {}", if skipped.is_empty() { "none".to_string() } else { skipped.join(", ") });
+    let skipped_text: Cow<str> = if skipped.is_empty() {
+        Cow::Borrowed("none")
+    } else {
+        Cow::Owned(skipped.join(", "))
+    };
+    out!("  skipped:  {skipped_text}");
+    let any_of = format!("any of {seeds}");
+    let because = if wanted.len() == 1 { seeds.as_str() } else { any_of.as_str() };
     out!(
-        "  skipped because they do not depend on {}: a change {} cannot reach them. This run says nothing about their tests.",
-        if wanted.len() == 1 { seeds.clone() } else { format!("any of {seeds}") },
+        "  skipped because they do not depend on {because}: a change {} cannot reach them. This run says nothing about their tests.",
         if wanted.len() == 1 { "here" } else { "to any of them" }
     );
     out!();
@@ -163,11 +170,10 @@ pub(crate) fn run(args: &[String]) -> i32 {
 
     // One build for the whole closure. Every test binary the runs below need is
     // compiled here, so a batch that touches several crates pays for it once.
-    let mut build_args: Vec<String> =
-        vec!["test".into(), "--offline".into(), "--no-run".into()];
+    let mut build_args: Vec<&str> = vec!["test", "--offline", "--no-run"];
     for (name, _d) in &plan {
-        build_args.push("-p".into());
-        build_args.push(name.clone());
+        build_args.push("-p");
+        build_args.push(name);
     }
     out!("building the closure once ...");
     map::flush();
@@ -206,9 +212,9 @@ pub(crate) fn run(args: &[String]) -> i32 {
     let mut passed = 0usize;
     let mut failed = 0usize;
     let mut ignored = 0usize;
-    let mut red: Vec<String> = Vec::new();
-    let mut ran: Vec<String> = Vec::new();
-    let mut untested: Vec<String> = Vec::new();
+    let mut red: Vec<&str> = Vec::new();
+    let mut ran: Vec<&str> = Vec::new();
+    let mut untested: Vec<&str> = Vec::new();
     for (name, _d) in &plan {
         map::flush();
         out!("running {name} ...");
@@ -230,16 +236,16 @@ pub(crate) fn run(args: &[String]) -> i32 {
                 passed += p;
                 failed += f;
                 ignored += ig;
-                ran.push(name.clone());
+                ran.push(name);
                 if f > 0 || !o.status.success() {
-                    red.push(name.clone());
+                    red.push(name);
                     out!("  {name}: {p} passed, {f} failed ({secs:.1} s)  FAILED");
                     for line in tail(&text, 24) {
                         out!("    {line}");
                     }
                 } else if p == 0 && f == 0 {
                     // No tests is not green. Say so, and keep the time it cost.
-                    untested.push(name.clone());
+                    untested.push(name);
                     out!("  {name}: no tests in this package ({secs:.1} s)");
                 } else {
                     out!("  {name}: {p} passed, {f} failed ({secs:.1} s)");
@@ -247,7 +253,7 @@ pub(crate) fn run(args: &[String]) -> i32 {
             }
             Err(e) => {
                 out!("  {name}: could not run cargo ({e})");
-                red.push(name.clone());
+                red.push(name);
             }
         }
         map::flush();
@@ -274,12 +280,12 @@ pub(crate) fn run(args: &[String]) -> i32 {
         ran.len(),
         if ran.len() == 1 { "" } else { "s" }
     );
-    out!(
-        "green covers {} of {} packages: {}",
-        ran.len(),
-        tree.packages.len(),
-        if skipped.is_empty() { "the whole workspace".to_string() } else { format!("{} not run", skipped.len()) }
-    );
+    let green: Cow<str> = if skipped.is_empty() {
+        Cow::Borrowed("the whole workspace")
+    } else {
+        Cow::Owned(format!("{} not run", skipped.len()))
+    };
+    out!("green covers {} of {} packages: {green}", ran.len(), tree.packages.len());
     if !red.is_empty() {
         out!("red: {}", red.join(", "));
         return 1;
@@ -293,25 +299,28 @@ pub(crate) fn run(args: &[String]) -> i32 {
 /// Everything that can be affected by a change to any seed: each seed at depth 0,
 /// then everything that names it in its manifest, transitively. Several seeds give
 /// the union, and a package reachable from two seeds keeps the shorter depth.
-fn closure(seeds: &[String], used_by: &HashMap<String, Vec<String>>) -> HashMap<String, usize> {
-    let mut depth: HashMap<String, usize> = HashMap::new();
-    let mut queue: Vec<String> = Vec::new();
+fn closure<'a>(
+    seeds: &'a [&str],
+    used_by: &HashMap<&'a str, Vec<&'a str>>,
+) -> HashMap<&'a str, usize> {
+    let mut depth: HashMap<&str, usize> = HashMap::new();
+    let mut queue: Vec<&str> = Vec::new();
     for seed in seeds {
-        depth.insert(seed.clone(), 0);
-        queue.push(seed.clone());
+        depth.insert(seed, 0);
+        queue.push(seed);
     }
     let mut i = 0;
     while i < queue.len() {
-        let node = queue[i].clone();
+        let node = queue[i];
         i += 1;
-        let d = depth[&node];
-        if let Some(dependents) = used_by.get(&node) {
+        let d = depth[node];
+        if let Some(dependents) = used_by.get(node) {
             for dep in dependents {
                 match depth.get(dep) {
                     Some(existing) if *existing <= d + 1 => {}
                     _ => {
-                        depth.insert(dep.clone(), d + 1);
-                        queue.push(dep.clone());
+                        depth.insert(dep, d + 1);
+                        queue.push(dep);
                     }
                 }
             }
@@ -345,7 +354,8 @@ pub(crate) fn counts(text: &str) -> (usize, usize, usize) {
     (p, f, i)
 }
 
-fn tail(text: &str, n: usize) -> Vec<String> {
+fn tail(text: &str, n: usize) -> Vec<&str> {
     let lines: Vec<&str> = text.lines().filter(|l| !l.trim().is_empty()).collect();
-    lines[lines.len().saturating_sub(n)..].iter().map(|s| s.to_string()).collect()
+    let skip = lines.len().saturating_sub(n);
+    lines.into_iter().skip(skip).collect()
 }

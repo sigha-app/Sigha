@@ -272,7 +272,7 @@ pub fn encode(root: &Node) -> Result<Vec<u8>, Error> {
     for node in &nodes {
         if node.attrs.len() > MAX_ATTRIBUTES {
             return Err(Error::Attributes {
-                element: node.name.clone(),
+                element: node.name.to_owned(),
                 count: node.attrs.len(),
                 limit: MAX_ATTRIBUTES,
             });

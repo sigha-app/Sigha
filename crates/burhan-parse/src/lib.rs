@@ -447,14 +447,14 @@ pub fn env() -> Env {
 pub fn reader_consumes_the_input() -> Result<Thm, Error> {
     let env = env();
     let xs = || var("xs");
-    let p = Prop::Eq(length(rest_of(walk(build(xs(), call("count", vec![xs()]))))), Expr::Lit(0));
-    let at_nil = kernel::subst(&p, "xs", &nil())?;
+    let p = || Prop::Eq(length(rest_of(walk(build(xs(), call("count", vec![xs()]))))), Expr::Lit(0));
+    let at_nil = kernel::subst(&p(), "xs", &nil())?;
     let base = match &at_nil {
         Prop::Eq(a, b) => kernel::convert(&env, a, b)?,
         _ => return Err(Error::Shape("the base is not an equation")),
     };
-    let ih = kernel::assume(p.clone())?;
-    let at_cons = kernel::subst(&p, "xs", &cons(var("h"), xs()))?;
+    let ih = kernel::assume(p())?;
+    let at_cons = kernel::subst(&p(), "xs", &cons(var("h"), xs()))?;
     let step = match &at_cons {
         Prop::Eq(a, b) => {
             let to_ih = kernel::convert(
@@ -467,7 +467,7 @@ pub fn reader_consumes_the_input() -> Result<Thm, Error> {
         }
         _ => return Err(Error::Shape("the step is not an equation")),
     };
-    kernel::induction_on(&env, "Bytes", "xs", &p, &[(&[], &base), (&["h", "xs"], &step)])
+    kernel::induction_on(&env, "Bytes", "xs", &p(), &[(&[], &base), (&["h", "xs"], &step)])
 }
 
 /// The size relation the format states: `size = BASE + STRIDE * count`, proved for the
