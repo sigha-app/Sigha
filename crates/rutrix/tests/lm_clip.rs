@@ -10,7 +10,10 @@ use rutrix::train::lm::Lm;
 use rutrix::train::optim::Adam;
 use rutrix::train::rng::Rng;
 
-fn model() -> (Lm, Vec<(Vec<f32>, Vec<f32>)>) {
+/// Adam's `(m, v)` per parameter: the state `model` hands back beside the model.
+type State = Vec<(Vec<f32>, Vec<f32>)>;
+
+fn model() -> (Lm, State) {
     let mut rng = Rng::new(7);
     let m = Lm::with_position(&mut rng, 8, 4, 2, 8, 1, false);
     let state = m
