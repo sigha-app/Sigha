@@ -552,14 +552,20 @@ impl Model {
                     assert!(den > 0, "the normalizer's divisor is not positive: {den}");
                     trace.accumulator(Op::Normalize, den);
 
-                    let mut ns = Vec::with_capacity(hd);
-                    for c in 0..hd {
-                        let mut acc = 0i64;
-                        for j in 0..=p {
-                            acc += ws[j] * vs[j][base + c] as i64;
+                    // The position walks outside and the head's width inside: `vs[j]` is
+                    // then read as the contiguous run `base..base + hd`, so the inner loop
+                    // streams one row instead of stepping a whole row per coordinate. Each
+                    // coordinate still sums its positions in the same order, which is what
+                    // the frozen digest in the tests holds this to.
+                    let mut ns = vec![0i64; hd];
+                    for (j, &w) in ws.iter().enumerate() {
+                        let row = &vs[j][base..base + hd];
+                        for (slot, &v) in ns.iter_mut().zip(row) {
+                            *slot += w * v as i64;
                         }
+                    }
+                    for &acc in &ns {
                         trace.accumulator(Op::WeightedSum, acc);
-                        ns.push(acc);
                     }
                     trace.spend(Op::WeightedSum, &ns);
 
