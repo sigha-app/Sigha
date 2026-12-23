@@ -1116,6 +1116,60 @@ impl F32 {
     }
 }
 
+/// THE RATIO, TENSOR BY TENSOR. The f32 twin is dequantised from the integer model's own weights,
+/// so both compute the same function and the only difference left is the arithmetic. A ratio that
+/// is the same constant on every coordinate is a scale - it cancels in an optimiser that divides
+/// by the tensor's peak, so it is not a bug. A ratio that spreads is a direction bug, and no
+/// constant fixes it.
+fn ratio_report(m: &Model, g: &Grad, tokens: &[u32], target: usize, step: usize) {
+    let nb = m.blocks.len();
+    let f = F32::from_model(m, nb);
+    let (logits, caches) = f.forward(tokens);
+    let mx = logits.iter().cloned().fold(f32::NEG_INFINITY, f32::max);
+    let ssum: f32 = logits.iter().map(|v| (v - mx).exp()).sum();
+    let dl: Vec<f32> = logits
+        .iter()
+        .enumerate()
+        .map(|(i, v)| (v - mx).exp() / ssum - if i == target { 1.0 } else { 0.0 })
+        .collect();
+    let fg = f.backward(tokens, &caches, &dl);
+    // the integer list is [table, pos, block tensors...]; the f32 one puts the blocks first.
+    let map = |t: usize| -> usize {
+        if t == 0 {
+            nb * 6
+        } else if t == 1 {
+            nb * 6 + 1
+        } else {
+            t - 2
+        }
+    };
+    let mut line = String::new();
+    for t in 0..g.all.len() {
+        let fi = map(t);
+        if fi >= fg.len() {
+            continue;
+        }
+        let n = g.all[t].len().min(fg[fi].len());
+        // THE TWO ROBUST NUMBERS. A per-coordinate ratio is not usable here: the f32 gradient has
+        // coordinates at every magnitude, and dividing by one near zero gives a ratio of nothing
+        // but its own noise. The norm ratio is the scale and the cosine is the direction.
+        let (mut na, mut nb2, mut dot) = (0f64, 0f64, 0f64);
+        for i in 0..n {
+            let a = g.all[t][i] as f64;
+            let b = fg[fi][i] as f64;
+            na += a * a;
+            nb2 += b * b;
+            dot += a * b;
+        }
+        let na = na.sqrt();
+        let nb2 = nb2.sqrt();
+        let r = if nb2 > 0.0 { na / nb2 } else { 0.0 };
+        let cos = if na > 0.0 && nb2 > 0.0 { dot / (na * nb2) } else { 0.0 };
+        line.push_str(&format!(" t{t}={:.2e}/cos{:.3}", r, cos));
+    }
+    println!("# step {step} int/f32:{line}");
+}
+
 fn stream(step: usize, vocab: usize) -> (Vec<u32>, usize) {
     // the same stream for every model: token t, then (t + CTX) mod vocab
     let mut s = (step as u64).wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
@@ -1199,6 +1253,9 @@ fn run_int(
         let max_g = g.all.iter().flat_map(|v| v.iter()).fold(0i64, |a, &b| a.max(b.abs()));
         if g.live > 0 {
             new_pm = 1000 * g.dead as u64 / g.live as u64;
+        }
+        if step % log_every == 0 && name.starts_with('C') {
+            ratio_report(&model, &g, &tokens, target, step);
         }
         if step % log_every == 0 || step == steps {
             final_eval = eval_loss_int(&model, kind, &coef, learned, &set);
