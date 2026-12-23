@@ -36,6 +36,7 @@ pub mod q4;
 pub mod quant;
 pub mod spec;
 pub mod tok;
+pub mod token_model;
 pub mod tok_vectors;
 pub mod train;
 pub mod vit;

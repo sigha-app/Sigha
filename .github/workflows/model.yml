@@ -1,0 +1,30 @@
+name: model
+
+# The ignored model tests need a 428 MB file and more memory than a laptop has: on a 2 GB box
+# the fourth of the six is killed by the OOM killer before it prints an assertion. They run
+# here, on a runner, and only when somebody asks: a step on every push would charge every pull
+# request for a download and 21 seconds of tests it does not need.
+#
+# The run is real evidence - it fetches the file `models.sha256` pins and refuses one that does
+# not match, then runs the six - so a pull request that touches the model quotes this run's
+# output. `-f ref=<branch>` runs it on a branch without merging anything.
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: the branch or sha to run the model tests on
+        required: false
+        default: main
+
+jobs:
+  model:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+      - uses: dtolnay/rust-toolchain@stable
+      - name: fetch the pinned model
+        run: cargo run -p rutrix --bin models qwen2.5-0.5b-instruct-q4_0.gguf
+      - name: the model tests
+        run: cargo test --release -p rutrix --test=model -- --ignored
