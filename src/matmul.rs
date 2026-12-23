@@ -6,11 +6,56 @@
 //! in order and the row of `C` stays in registers for the whole of `k`.
 //!
 //! The accumulator is `i128` and the check is at the end, once per element: a product of
-//! two `i64` coefficients fits in `i128`, and a sum of `n` of them does too for every `n`
-//! this engine runs (`n <= 256` and coefficients below `2^31`), while a per-product check
-//! would be `n^3` checks for a question whose answer is decided once per element.
+//! two `i64` coefficients fits in `i128`, and a sum of `n` of them does too - but only
+//! inside the bound this file states, which is why the bound is checked on the inputs
+//! once instead of trusted.
+//!
+//! # The bound, and why it is enough
+//!
+//! A term of the accumulator is a product of two coefficients, each at most
+//! [`MAX_COEFF`] = `2^31`, so a term is at most `2^62` and a coefficient of the result is
+//! a difference of two terms, at most `2^63`. A side of at most [`MAX_MATMUL_N`] = `256`
+//! = `2^8` sums `2^8` of those: `2^71`. `i128` holds to `2^127 - 1`, so the margin is
+//! more than `2^55` - a factor of about 3.6 x 10^16, which is not a rounding and not an
+//! estimate.
+//!
+//! The check is `O(n^2)` on the inputs and the product is `O(n^3)`, so at `n = 256` it
+//! costs one part in 256 of the work it makes safe. A per-product check inside the loop
+//! would be `n^3` checks for a question the bound answers once.
+//!
+//! # Two limits, for two types
+//!
+//! They are not the same limit and a reader should not read one as the other:
+//!
+//! - [`MAX_MATMUL_N`] and [`MAX_COEFF`] are what the **accumulator** needs. They are
+//!   checked on the inputs, once, and they are about `i128`.
+//! - `i64::try_from` at the end of each element is what the **result** needs. It is about
+//!   `i64`, and it refuses on its own - which is why a product at `MAX_COEFF` and
+//!   `n = 256` is `None` even though the accumulator never left its type: the coefficient
+//!   is `2^71` and no `i64` holds it.
 
 use crate::eis::Eis;
+
+/// The largest side a product in this file accepts.
+///
+/// It is a parameter of the bound and not a magic number: the accumulator's headroom is
+/// `MAX_COEFF^2 * 2 * MAX_MATMUL_N` against `i128::MAX`, and
+/// [`tests::the_bound_is_what_the_accumulator_needs`] recomputes that with these two
+/// constants, so raising either one without redoing the arithmetic fails there.
+pub const MAX_MATMUL_N: usize = 256;
+
+/// The largest magnitude a coefficient may have for the `i128` accumulator to be a bound.
+pub const MAX_COEFF: i64 = 1 << 31;
+
+/// Whether a matrix can be multiplied at side `n` inside [`MAX_MATMUL_N`] and
+/// [`MAX_COEFF`]. `unsigned_abs` and not `abs`: the magnitude of `i64::MIN` is a `u64`,
+/// and taking it in `i64` is the wrap this file exists to refuse.
+fn within_bound(m: &[Eis], n: usize) -> bool {
+    n <= MAX_MATMUL_N
+        && m.iter().all(|e| {
+            e.a.unsigned_abs() <= MAX_COEFF as u64 && e.b.unsigned_abs() <= MAX_COEFF as u64
+        })
+}
 
 /// The rows of a square matrix, `n` elements each, or `None` when the slice is not `n*n`.
 fn rows(m: &[Eis], n: usize) -> Option<impl Iterator<Item = &[Eis]>> {
@@ -28,6 +73,9 @@ fn rows(m: &[Eis], n: usize) -> Option<impl Iterator<Item = &[Eis]>> {
 /// that looks right.
 pub fn matmul_eis(a: &[Eis], b: &[Eis], n: usize) -> Option<Vec<Eis>> {
     let b_rows: Vec<&[Eis]> = rows(b, n)?.collect();
+    if !within_bound(a, n) || !within_bound(b, n) {
+        return None;
+    }
     let mut out = vec![Eis::ZERO; n * n];
     for (a_row, out_row) in rows(a, n)?.zip(out.chunks_exact_mut(n)) {
         // `i` is this row; the accumulator for the row lives here until the row is done.
@@ -116,6 +164,9 @@ pub fn matmul_eis_soa(a: &[Eis], b: &[Eis], n: usize) -> Option<Vec<Eis>> {
     if n == 0 || a.len() != n * n || b.len() != n * n {
         return None;
     }
+    if !within_bound(a, n) || !within_bound(b, n) {
+        return None;
+    }
     let ar: Vec<i64> = a.iter().map(|e| e.a).collect();
     let ai: Vec<i64> = a.iter().map(|e| e.b).collect();
     let br: Vec<i64> = b.iter().map(|e| e.a).collect();
@@ -163,6 +214,9 @@ pub fn matmul_eis_soa(a: &[Eis], b: &[Eis], n: usize) -> Option<Vec<Eis>> {
 /// Same arithmetic, same `i128` accumulators, same one check per element.
 pub fn matmul_eis_tiled(a: &[Eis], b: &[Eis], n: usize, block: usize) -> Option<Vec<Eis>> {
     if n == 0 || block == 0 || a.len() != n * n || b.len() != n * n {
+        return None;
+    }
+    if !within_bound(a, n) || !within_bound(b, n) {
         return None;
     }
     let b_rows: Vec<&[Eis]> = b.chunks_exact(n).collect();
@@ -398,4 +452,53 @@ mod matvec_tests {
             );
         }
     }
+    /// The bound the fast loops rest on, recomputed from the two constants that state it.
+    /// `i128::MAX` is `2^127 - 1`, and the accumulator needs `MAX_COEFF^2 * 2 *
+    /// MAX_MATMUL_N`, so the headroom is a factor of about `2^56`. Raising either
+    /// constant without redoing this fails here rather than in a wrapped coefficient.
+    #[test]
+    fn the_bound_is_what_the_accumulator_needs() {
+        let term = (MAX_COEFF as u128) * (MAX_COEFF as u128);
+        let needed = term * 2 * MAX_MATMUL_N as u128;
+        assert!(
+            needed < i128::MAX as u128,
+            "the accumulator needs {needed}, which is past i128"
+        );
+        // The margin, stated with the constant it is: `2^127 / 2^71` is `2^56`, and the
+        // largest whole factor the type actually holds is `2^55`, so this is what is
+        // asserted rather than a rounded-up claim.
+        assert!(
+            needed * (1u128 << 55) < i128::MAX as u128,
+            "the margin is more than 2^55"
+        );
+        assert_eq!(MAX_MATMUL_N, 256, "the side the bound was computed for");
+        assert_eq!(MAX_COEFF, 1 << 31, "the coefficient the bound was computed for");
+    }
+
+    /// A product whose inputs are outside the bound is `None`, and not a wrapped number.
+    /// `i64::MAX` is the coefficient the accumulator cannot take, and `MAX_MATMUL_N + 1`
+    /// is the side it cannot take.
+    #[test]
+    fn a_product_past_the_bound_is_none() {
+        let big = vec![Eis::new(i64::MAX, 0); 4];
+        assert_eq!(matmul_eis(&big, &big, 2), None, "a coefficient past the bound");
+        assert_eq!(matmul_eis_soa(&big, &big, 2), None);
+        assert_eq!(matmul_eis_tiled(&big, &big, 2, 1), None);
+        let low = vec![Eis::new(i64::MIN, 0); 4];
+        assert_eq!(matmul_eis(&low, &low, 2), None, "the bottom of the type too");
+        // A side one past the bound, with coefficients that are inside it.
+        let n = MAX_MATMUL_N + 1;
+        let small = vec![Eis::ONE; n * n];
+        assert_eq!(matmul_eis(&small, &small, n), None, "a side past the bound");
+        // The bound is what the accumulator needs, and not what the result can hold: at
+        // `MAX_COEFF` and `n = 256` the accumulator is inside `i128` and the coefficient is
+        // past `i64`, so the answer is `None` for the result's reason and not a wrap.
+        let n = MAX_MATMUL_N;
+        let edge = vec![Eis::new(MAX_COEFF, -MAX_COEFF); n * n];
+        assert_eq!(matmul_eis(&edge, &edge, n), None, "the result is past i64 at the bound");
+        // With coefficients that keep the result inside `i64`, the widest side multiplies.
+        let small = vec![Eis::new(1, -1); n * n];
+        assert!(matmul_eis(&small, &small, n).is_some(), "the widest side still multiplies");
+    }
+
 }
