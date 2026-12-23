@@ -6360,6 +6360,78 @@ fn sub_poly(goal: &Poly, part: &Poly) -> Option<Poly> {
 /// that goal into a proof of the goal the step was written against.
 type StepBuild<'e> = Box<dyn FnOnce(Thm) -> Result<Thm, Error> + 'e>;
 
+/// Every hypothesis of the frame with `from` replaced by `to`, one occurrence at a
+/// time, and the build that derives each rewritten hypothesis from the one it came
+/// from.
+///
+/// `subst_in` is `subst` without the restriction to the goal, so the hypothesis half
+/// is `rewrite_in`'s: assume the hypothesis, substitute the equation at a path, and
+/// repeat until no occurrence of `from` is left - `rewrite_in` stops after one
+/// occurrence, which is why the same leaf needed four of them. The rewritten
+/// hypothesis goes into the frame BESIDE the original, exactly as `rewrite_in`
+/// leaves it: the frame is what the steps before this one built, and this step reads
+/// it rather than replacing it.
+///
+/// What it does NOT reach: a hypothesis that is not an equation. `subst_eq_at` is
+/// the rule that rewrites a hypothesis, and it rewrites a side of an equation, so a
+/// disjunction or a quantified statement that mentions `from` is left in the frame
+/// exactly as the step before wrote it. That is the scope of the rule and not a
+/// silent pass: the equations are the ones this step moves, and a script that needs a
+/// statement rewritten says so with the statement's own rules.
+fn subst_in_frame<'e>(
+    env: &'e Env,
+    from: &Term,
+    to: &Term,
+    hyps: &mut Vec<Prop>,
+    builds: &mut Vec<StepBuild<'e>>,
+    number: usize,
+) -> Result<(), String> {
+    let eq_h = Prop::Eq(from.clone(), to.clone());
+    let eq_thm = assume(env, &eq_h).map_err(|e| format!("step {number} (`subst_in`): {e:?}"))?;
+    let mut rewritten: Vec<(Prop, Thm)> = Vec::new();
+    for h in hyps.iter() {
+        if *h == eq_h {
+            continue;
+        }
+        if !matches!(h, Prop::Eq(..)) {
+            continue;
+        }
+        let mut thm =
+            assume(env, h).map_err(|e| format!("step {number} (`subst_in`): {e:?}"))?;
+        let mut moved = false;
+        loop {
+            let next = match thm.concl() {
+                Prop::Eq(l, r) => {
+                    let mut found = None;
+                    for (side, term) in [(Side::Left, l), (Side::Right, r)] {
+                        if let Some(path) = term_path(term, from) {
+                            found = Some((side, path));
+                            break;
+                        }
+                    }
+                    found
+                }
+                _ => None,
+            };
+            let Some((side, path)) = next else { break };
+            thm = subst_eq_at(env, &eq_thm, &thm, side, &path)
+                .map_err(|e| format!("step {number} (`subst_in`): {e:?}"))?;
+            moved = true;
+        }
+        if moved {
+            rewritten.push((thm.concl().clone(), thm));
+        }
+    }
+    for (statement, thm) in rewritten {
+        hyps.push(statement.clone());
+        builds.push(Box::new(move |t| {
+            let arrow = imp_intro(env, &statement, &t)?;
+            imp_elim(env, &arrow, &thm)
+        }));
+    }
+    Ok(())
+}
+
 /// `subst <a> = <b>`: the goal with EVERY occurrence of `a` replaced by `b`.
 ///
 /// This is the step `rewrite` is not. `rewrite` reaches one occurrence per side per
@@ -7620,6 +7692,54 @@ fn after_the_close(
                 let (new_goal, build) = subst_goal(env, &from, &to, &goal, number, flip)?;
                 goal = new_goal;
                 builds.push(build);
+            }
+            T::SubstIn(a, b) => {
+                // The same equation, spent on the frame as well as on the goal: every
+                // hypothesis that carries the left side is rewritten, and the goal goes
+                // through `subst_goal`, which already replaces every occurrence in one
+                // step. The orientation is the frame's: an equation written the other
+                // way round in the hypothesis is used backwards, which is a fact about
+                // how the hypothesis was stated and not a search.
+                let in_frame = frame_variables(&goal, &hyps);
+                let left = elaborate_in_frame(a, &in_frame)
+                    .map_err(|e| format!("step {number} (`subst_in`): {e}"))?;
+                let right = elaborate_in_frame(b, &in_frame)
+                    .map_err(|e| format!("step {number} (`subst_in`): {e}"))?;
+                let (from, to, flip) = if hyps.contains(&Prop::Eq(left.clone(), right.clone())) {
+                    (left, right, false)
+                } else if hyps.contains(&Prop::Eq(right.clone(), left.clone())) {
+                    (right, left, true)
+                } else {
+                    return Err(format!(
+                        "step {number} (`subst_in {} = {}`): no hypothesis states that \
+                         equation; the frame states {} equation(s)",
+                        crate::show::show_term(&left),
+                        crate::show::show_term(&right),
+                        hyps.iter()
+                            .filter(|h| matches!(h, Prop::Eq(..)))
+                            .count()
+                    ));
+                };
+                let before = hyps.len();
+                subst_in_frame(env, &from, &to, &mut hyps, &mut builds, number)?;
+                // The goal is rewritten only when it carries the left side: a leaf
+                // whose goal is `False` has nothing in it for the equation to reach,
+                // and `subst_goal` refuses an equation that does not occur rather
+                // than passing it through.
+                let goal_moves = rewrite_prop(&goal, &from, &to) != goal;
+                if goal_moves {
+                    let (new_goal, build) = subst_goal(env, &from, &to, &goal, number, flip)?;
+                    goal = new_goal;
+                    builds.push(build);
+                }
+                if hyps.len() == before && !goal_moves {
+                    return Err(format!(
+                        "step {number} (`subst_in {} = {}`): the equation occurs in no hypothesis \
+                         and not in the goal",
+                        crate::show::show_term(&from),
+                        crate::show::show_term(&to)
+                    ));
+                }
             }
             T::Trans => {
                 // Two hypotheses joined at a middle term: `c = d` from `2 ^ b = c`
