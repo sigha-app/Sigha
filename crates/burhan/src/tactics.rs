@@ -183,7 +183,6 @@ pub enum Side {
 }
 
 /// The same, with the equation read the other way: `sym` at the leaf.
-
 use crate::kernel::{Error, Term, Prop, Thm};
 
 // --- The goal stack --------------------------------------------------------
@@ -926,7 +925,7 @@ fn spoly(t: &Term) -> Option<SPoly> {
     Some(
         crate::kernel::poly_of("add", "mul", t)?
             .into_iter()
-            .map(|(c, m)| (c as i128, m))
+            .map(|(c, m)| (c, m))
             .collect(),
     )
 }

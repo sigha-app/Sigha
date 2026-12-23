@@ -182,7 +182,7 @@ fn record(args: &[String]) -> i32 {
             return 2;
         }
     };
-    let verdict_word = match verdict_of(&verdict) {
+    let verdict_word = match verdict_of(verdict) {
         Some(v) => v,
         None => {
             eprintln!(
