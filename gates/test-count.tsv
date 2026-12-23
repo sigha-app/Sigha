@@ -11,8 +11,9 @@ burhan	--test=calc_check_layer	2
 burhan	--test=chain	3
 burhan	--test=poly_sweep_state	1
 burhan-parse	--test=generated	4
-rutrix	--lib	52
+rutrix	--lib	55
 rutrix	--test=ab_kernels	2
+rutrix	--test=counting	5
 rutrix	--test=kernels	30
 rutrix	--test=laws	5
 rutrix	--test=lm_cached	1
