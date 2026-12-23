@@ -7501,7 +7501,7 @@ fn after_the_close(
             T::QuotSound(rel) => {
                 // The layer's first rule, and the step refuses by name when the
                 // environment did not switch the layer on.
-                let Some(h) = hyps.last().cloned() else {
+                let Some(h) = hyps.last() else {
                     return Err(format!(
                         "step {number} (`quot_sound`): there is no hypothesis to sound"
                     ));
@@ -7514,7 +7514,7 @@ fn after_the_close(
                 );
             }
             T::QuotLift(rel) => {
-                let Some(h) = hyps.last().cloned() else {
+                let Some(h) = hyps.last() else {
                     return Err(format!(
                         "step {number} (`quot_lift`): there is no respect statement in the frame"
                     ));
@@ -7530,7 +7530,7 @@ fn after_the_close(
                 // The successor of the last equation: `a = b` gives `S a = S b`.
                 // `identity` cannot take this goal, because it is not a polynomial
                 // identity, and no other step puts the successor on both sides.
-                let Some(h) = hyps.last().cloned() else {
+                let Some(h) = hyps.last() else {
                     return Err(format!(
                         "step {number} (`succ_congr`): there is no hypothesis to take the successor of"
                     ));
@@ -7549,7 +7549,7 @@ fn after_the_close(
                 closed = Some(thm);
             }
             T::Rewrite => {
-                let Some(h) = hyps.last().cloned() else {
+                let Some(h) = hyps.last() else {
                     return Err(format!(
                         "step {number} (`rewrite`): there is no hypothesis to rewrite with"
                     ));
