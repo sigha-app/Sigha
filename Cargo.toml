@@ -22,3 +22,14 @@ path = "src/bin/logits.rs"
 name = "predict"
 path = "src/bin/predict.rs"
 
+# The stage table's own binary, and the only target that asks for the clock: a build without
+# the feature has no `stages` module for it to read, so it is not built without it.
+[[example]]
+name = "stages"
+required-features = ["stages"]
+
+
+[features]
+# The stage clock: `examples/stages.rs` prints the pass stage by stage, and a build without
+# this feature has no clock and no branch in it.
+stages = []

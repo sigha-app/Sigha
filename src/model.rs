@@ -37,6 +37,48 @@ pub const HD: usize = D / HEADS;
 pub const CTX: usize = 32;
 /// The feed-forward width.
 pub const F: usize = 4 * D;
+/// The stage clock, compiled only for `--features stages`.
+///
+/// `examples/stages.rs` prints the pass stage by stage, and a clock inside the pass is code
+/// this tree does not keep: it is behind a feature that is off by default, so a build without
+/// it has no clock and no branch, and the example is the only thing that asks for it.
+#[cfg(feature = "stages")]
+pub mod stages {
+    use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+
+    /// Nanoseconds per stage, in the order the pass runs them.
+    pub static NANOS: [AtomicU64; 16] = [const { AtomicU64::new(0) }; 16];
+    /// How many passes were timed.
+    pub static PASSES: AtomicU64 = AtomicU64::new(0);
+    /// Whether the clock reads at all: off, a stage pays a relaxed load and a branch and
+    /// nothing else, so one binary states the pass with the clock in it and the pass without.
+    pub static ON: AtomicBool = AtomicBool::new(false);
+
+    /// Whether the stages are being timed.
+    pub fn on() -> bool {
+        ON.load(Ordering::Relaxed)
+    }
+
+    /// Turn the clock on or off.
+    pub fn set_on(on: bool) {
+        ON.store(on, Ordering::Relaxed);
+    }
+
+    /// Add one stage's time.
+    pub fn add(stage: usize, started: std::time::Instant) {
+        NANOS[stage].fetch_add(started.elapsed().as_nanos() as u64, Ordering::Relaxed);
+    }
+
+    /// Read the counters and zero them.
+    pub fn take() -> ([u64; 16], u64) {
+        let mut out = [0u64; 16];
+        for (slot, counter) in out.iter_mut().zip(NANOS.iter()) {
+            *slot = counter.swap(0, Ordering::Relaxed);
+        }
+        (out, PASSES.swap(0, Ordering::Relaxed))
+    }
+}
+
 /// The largest magnitude a table weight carries.
 pub const QMAX: i64 = 127;
 /// The largest a stream lane may be for an `i32` accumulator over a [`F`] wide row to stay
@@ -648,6 +690,11 @@ impl Model {
         }
         trace.positions = n;
         trace.tightest_divisor = i64::MAX;
+        #[cfg(feature = "stages")]
+        let mut clock = {
+            stages::PASSES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            std::time::Instant::now()
+        };
 
         // 1. embed: the token's fixed address plus the position's learned row.
         let mut xs: Vec<Vec<i64>> = Vec::with_capacity(n);
@@ -663,6 +710,11 @@ impl Model {
                 x.push(address[c].checked_add(position[c])?);
             }
             xs.push(x);
+        }
+        #[cfg(feature = "stages")]
+        if stages::on() {
+            stages::add(0, clock);
+            clock = std::time::Instant::now();
         }
 
         for blk in &self.blocks {
@@ -699,6 +751,11 @@ impl Model {
                 trace.rotations += 2 * D;
             }
 
+            #[cfg(feature = "stages")]
+            if stages::on() {
+                stages::add(1, clock);
+                clock = std::time::Instant::now();
+            }
             // The mixer's product is exact in `i64` when every projection is at most
             // [`Eis::SMALL`]. The numbers a run holds today are around two hundred, but that
             // is one run's measurement and not a bound: a trained model's weights are not
@@ -763,6 +820,11 @@ impl Model {
                     }
                 }
 
+                #[cfg(feature = "stages")]
+                if stages::on() {
+                    stages::add(2, clock);
+                    clock = std::time::Instant::now();
+                }
                 // The mixer's output is a quotient of two sums, which this pass measures
                 // around 10^5: past `i16`, inside `i32`, so the same lanes `wd` uses.
                 let o = match lanes_wide::<D>(&y) {
@@ -774,6 +836,11 @@ impl Model {
                     xs_p[c] = xs_p[c].checked_add(*oc)?;
                 }
 
+                #[cfg(feature = "stages")]
+                if stages::on() {
+                    stages::add(3, clock);
+                    clock = std::time::Instant::now();
+                }
                 // 6. norm: divide by the integer root of the mean square, which is at least
                 // one whenever a coordinate is nonzero, and skip the division when it is not,
                 // so the divisor is never zero.
@@ -789,14 +856,29 @@ impl Model {
                     }
                 }
 
+                #[cfg(feature = "stages")]
+                if stages::on() {
+                    stages::add(4, clock);
+                    clock = std::time::Instant::now();
+                }
                 // `wu` reads the state, which this pass measures at most 8,438: `i16` lanes
                 // and the same conversion check.
                 let mut hvec = match lanes::<F>(&xs_p[..]) {
                     Some(l) => blk.wu.matmul_i16(&l)?,
                     None => blk.wu.matmul(&xs_p[..])?,
                 };
+                #[cfg(feature = "stages")]
+                if stages::on() {
+                    stages::add(5, clock);
+                    clock = std::time::Instant::now();
+                }
                 // 5. the activation, in the buffer it is read from.
                 activate(&mut hvec, trace)?;
+                #[cfg(feature = "stages")]
+                if stages::on() {
+                    stages::add(6, clock);
+                    clock = std::time::Instant::now();
+                }
                 // `wd` reads that buffer, which reaches 43,549: past `i16`, inside `i32`.
                 let down = match lanes_wide::<F>(&hvec) {
                     Some(l) => blk.wd.matmul_i32(&l)?,
@@ -804,6 +886,11 @@ impl Model {
                 };
                 for (c, dc) in down.iter().enumerate().take(D) {
                     xs_p[c] = xs_p[c].checked_add(*dc)?;
+                }
+                #[cfg(feature = "stages")]
+                if stages::on() {
+                    stages::add(7, clock);
+                    clock = std::time::Instant::now();
                 }
             }
         }
@@ -846,6 +933,10 @@ impl Model {
         // norms instead of 2,048 and the same 256 numbers. [`readout_logits`] is the split and
         // the reason it is exact.
         let mut logits = readout_logits(own, last)?;
+        #[cfg(feature = "stages")]
+        if stages::on() {
+            stages::add(8, clock);
+        }
         // A vocabulary narrower than the address space reads its own prefix. The addresses
         // past it are computed and dropped, and the split is still the cheaper path: at a
         // vocabulary of 64 it reads 128 point norms where the loop over `r` read 512.
