@@ -43,6 +43,9 @@ struct Step {
     steps: usize,
     /// The aux vars the kernel will introduce, as declared.
     aux: usize,
+    /// The witness vars the kernel will introduce, as declared. Zero unless the
+    /// step writes `witness:` beside `aux:`.
+    witness: usize,
 }
 
 /// Declare one step. The fields are the ones `Step` carries and nothing else.
@@ -54,7 +57,7 @@ macro_rules! step {
         cases_on: $cases:literal,
         body: [$($line:literal),* $(,)?],
         steps: $steps:literal,
-        aux: $aux:literal $(,)?
+        aux: $aux:literal $(, witness: $wv:literal)? $(,)?
     ) => {
         Step {
             name: $name,
@@ -64,6 +67,7 @@ macro_rules! step {
             body: &[$($line),*],
             steps: $steps,
             aux: $aux,
+            witness: 0 $(+ $wv)?,
         }
     };
 }
@@ -93,10 +97,11 @@ impl Step {
     /// The library entry, without a source note: the note is prose and this is not.
     fn entry(&self) -> String {
         format!(
-            "=== {}\nstate: closed steps={} aux_vars={}\n{}",
+            "=== {}\nstate: closed steps={} aux_vars={} witness_vars={}\n{}",
             self.name,
             self.steps,
             self.aux,
+            self.witness,
             self.script()
         )
     }
@@ -110,10 +115,10 @@ impl Step {
     }
 
     /// What the kernel actually spends on this step.
-    fn measure(&self) -> Result<(usize, usize), String> {
+    fn measure(&self) -> Result<(usize, usize, usize), String> {
         let env = Env::nat();
         let thm = run_script(&env, &self.script())?;
-        Ok((thm.steps(), thm.aux_vars()))
+        Ok((thm.steps(), thm.aux_vars(), thm.witness_vars()))
     }
 }
 
@@ -219,8 +224,10 @@ fn main() {
             let mut failed = 0;
             for step in STEPS {
                 match step.measure() {
-                    Ok((steps, aux)) => {
-                        let ok = steps == step.steps && aux == step.aux;
+                    Ok((steps, aux, witness)) => {
+                        let ok = steps == step.steps
+                            && aux == step.aux
+                            && witness == step.witness;
                         println!(
                             "{}  {}  declared {}/{}, measured {}/{}",
                             if ok { "PASS" } else { "FAIL" },

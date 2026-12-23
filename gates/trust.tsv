@@ -1,9 +1,14 @@
-# The trust ratchet: six numbers, each with the reason written on its row.
+# The trust ratchet: seven numbers, each with the reason written on its row.
 #
 # `proved` may only go up, and `kernel_rules` and `unnamed` may only go down.
 # `named` is not a ratchet: it may rise, but the recorded value must equal the
-# measured one - a direction is not a value. `steps` and `aux_vars` are the
-# same, recorded and compared for equality. Every row carries the sentence that
+# measured one - a direction is not a value. `steps`, `aux_vars` and
+# `witness_vars` are the same, recorded and compared for equality. The two
+# variable columns are separate because they are different things: an `obtain`
+# binds a variable the proof needed, and an `exists_intro` names the witness the
+# goal quantifies. `introduced_vars` is their sum and is printed, never written
+# down: a stored total is a third number that can disagree with the two it is
+# made of. Every row carries the sentence that
 # says what it holds, because a number that moves without one is a number that
 # moved silently.
 #
@@ -17,4 +22,5 @@ kernel_rules	33	the functions that return a theorem with no obligation, counted 
 named	36	limits rows that carry a reason of their own
 unnamed	59	limits rows nobody has examined
 steps	35600	the steps the library's proofs spend, summed over its entries. It fell on 22 December in two moves - `poly_sweep --apply` took out the blocks the kernel re-derives, and `circle_ring_one` was re-measured from 750 to 686 after #85 moved the kernel under a header nothing regenerates: a block comes out only when the entry still closes with the same `concl` and `hyps` and no more steps than it spends, and the tool re-runs the entry after each removal, so the number it lands on is measured on the library it leaves behind - `cargo run -p xtask -- trust` prints it. It rose by 53 on 22 December with `rope_is_a_rotation`: the rope rotation preserves the squared norm at one pair of coordinates, proved against the relation `y*s + u = x*c` in 53 steps.
-aux_vars	3077	the witnesses the library's proofs introduce, summed over its entries It rose by 5 on 22 December with `rope_is_a_rotation`, whose four binders and one witness are the five. It rose by 27 the same day with the six sum entries.
+aux_vars	3077	the binders the library's proofs introduce at a variable nobody chose - `all_intro`, `induction_on`, `elim_var`, `elim_closed` and `nat_strong_ind` - summed over its entries. It rose by 5 on 22 December with `rope_is_a_rotation`, whose four binders are the five. It rose by 27 the same day with the six sum entries. It is not the witness column: an `exists` that names a value and an `obtain` that is handed one are counted in `witness_vars`, not here.
+witness_vars	1327	the witnesses the library's proofs introduce with an `exists_intro` that names one or an `obtain` that is handed one, summed over its entries
