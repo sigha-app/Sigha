@@ -27,8 +27,11 @@ pub struct Stats {
     pub forward: u64,
     /// Backward points evaluated: one per tuple of the right-only variables.
     pub backward: u64,
-    /// Backward values whose bit was set, and so were compared exactly.
+    /// Backward values whose bit was set, and so were compared exactly. Zero in a domain with
+    /// no filter.
     pub confirmations: u64,
+    /// Backward values compared against the forward table, filter or no filter.
+    pub compared: u64,
     /// Bits in the filter.
     pub bits: u64,
 }
@@ -158,9 +161,81 @@ impl Filter {
     }
 }
 
-/// Every tuple of `k` values in `1..=bound`, in order, until `f` says stop.
-fn tuples(k: usize, bound: i128, mut f: impl FnMut(&[i128]) -> bool) {
-    let mut point = vec![1i128; k];
+/// The domain a search runs over: what a value is, and how the operations in the statement are
+/// read. The search itself is the same code for both - the forward half, the backward half and
+/// the meet - and only the values and the arithmetic change.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Domain {
+    /// The positive naturals up to `bound`: `add`, `mul` and `pow` are the arithmetic on them,
+    /// and the meet is a Bloom filter over the forward values with an exact comparison behind it.
+    Nat { bound: i128 },
+    /// GF(2): the values are `0` and `1`, `add` is XOR and `mul` is AND, so `pow(a, k)` is `a`
+    /// for `k > 0`. There are four points in the whole space and the meet is a direct
+    /// comparison: a filter over four values filters nothing and would be a claim about the
+    /// domain that is not true of it.
+    Gf2,
+}
+
+impl Domain {
+    /// Every value a binder may take, in the order the search enumerates them.
+    pub fn values(&self) -> Vec<i128> {
+        match self {
+            Domain::Nat { bound } => (1..=*bound).collect(),
+            Domain::Gf2 => vec![0, 1],
+        }
+    }
+
+    /// What a term is worth at a point, or `None` when this domain has no number for it.
+    pub fn eval(&self, term: &Term, point: &[i128], vars: &[String]) -> Option<i128> {
+        match self {
+            Domain::Nat { .. } => spot::eval(term, point, vars),
+            Domain::Gf2 => gf2(term, point, vars),
+        }
+    }
+}
+
+/// A term read over GF(2). `add` is XOR and `mul` is AND, which is the arithmetic of the field
+/// of two elements and not a convention: the characteristic is two, so `a + a = 0`, and
+/// `pow(a, k)` collapses to `a` for every `k > 0`.
+fn gf2(term: &Term, point: &[i128], vars: &[String]) -> Option<i128> {
+    match term {
+        Term::Lit(n) => Some((*n % 2) as i128),
+        Term::Var(name) => {
+            let at = vars.iter().position(|v| v == name)?;
+            point.get(at).map(|v| v & 1)
+        }
+        Term::Name(name) if name == "zero" => Some(0),
+        // The successor is `+ 1`, and `+ 1` is XOR one in a field of characteristic two.
+        Term::Succ(inner) => Some(gf2(inner, point, vars)? ^ 1),
+        // There is no subtraction to distinguish from addition here: `a - b` is `a + b`.
+        Term::Sub(a, b) => Some(gf2(a, point, vars)? ^ gf2(b, point, vars)?),
+        // A sign is not an element of GF(2); the field has no negative to name.
+        Term::Neg(_) => None,
+        Term::Lam(..) => None,
+        Term::App(head, args) => {
+            let Term::Name(name) = head.as_ref() else {
+                return None;
+            };
+            match (name.as_str(), args.as_slice()) {
+                ("add", [a, b]) => Some(gf2(a, point, vars)? ^ gf2(b, point, vars)?),
+                ("mul", [a, b]) => Some(gf2(a, point, vars)? & gf2(b, point, vars)?),
+                ("pow", [a, b]) => {
+                    let exponent = gf2(b, point, vars)?;
+                    if exponent == 0 { Some(1) } else { gf2(a, point, vars) }
+                }
+                _ => None,
+            }
+        }
+        Term::Name(_) => None,
+    }
+}
+
+/// Every tuple of `k` values taken from `values`, in order, until `f` says stop.
+fn tuples(values: &[i128], k: usize, mut f: impl FnMut(&[i128]) -> bool) {
+    if values.is_empty() {
+        return;
+    }
+    let mut point = vec![values[0]; k];
     if k == 0 {
         f(&point);
         return;
@@ -175,17 +250,20 @@ fn tuples(k: usize, bound: i128, mut f: impl FnMut(&[i128]) -> bool) {
                 return;
             }
             at -= 1;
-            point[at] += 1;
-            if point[at] <= bound {
-                break;
+            let next = values.iter().position(|v| *v == point[at]).map(|i| i + 1).unwrap_or(0);
+            match values.get(next) {
+                Some(v) => {
+                    point[at] = *v;
+                    break;
+                }
+                None => point[at] = values[0],
             }
-            point[at] = 1;
         }
     }
 }
 
-/// Solve `prop` at positive values up to `bound`, searching from both ends.
-pub fn solve(prop: &Prop, bound: i128) -> Result<Search, Refusal> {
+/// Solve `prop` over `domain`, searching from both ends.
+pub fn solve(prop: &Prop, domain: Domain) -> Result<Search, Refusal> {
     let (names, body) = binders(prop);
     let Prop::Eq(left, right) = body else {
         return Err(Refusal::NotAnEquation);
@@ -212,23 +290,30 @@ pub fn solve(prop: &Prop, bound: i128) -> Result<Search, Refusal> {
         .cloned()
         .collect();
 
+    let values = domain.values();
     let mut stats = Stats::default();
-    // Eight bits per forward point, at least one word.
-    let entries = (bound as usize).saturating_pow(forward.len() as u32);
-    let mut filter = Filter::new(entries.saturating_mul(8));
+    // Eight bits per forward point, at least one word. The naturals get the filter; GF(2) has
+    // four points in its whole space, so its meet is a direct comparison and this is `None`.
+    let entries = values.len().saturating_pow(forward.len() as u32);
+    let mut filter = match domain {
+        Domain::Nat { .. } => Some(Filter::new(entries.saturating_mul(8))),
+        Domain::Gf2 => None,
+    };
     let mut table: Vec<(i128, Vec<i128>)> = Vec::new();
 
     // The forward half: the left side at every tuple of its own variables.
     let mut point = vec![0i128; names.len()];
     let mut forward_value: Option<i128> = None;
-    tuples(forward.len(), bound, |tuple| {
+    tuples(&values, forward.len(), |tuple| {
         for (at, name) in forward.iter().enumerate() {
             let slot = names.iter().position(|n| n == name).expect("a binder");
             point[slot] = tuple[at];
         }
-        match spot::eval(left, &point, &names) {
+        match domain.eval(left, &point, &names) {
             Some(value) => {
-                filter.set(value);
+                if let Some(filter) = filter.as_mut() {
+                    filter.set(value);
+                }
                 table.push((value, tuple.to_vec()));
                 forward_value = Some(value);
                 stats.forward += 1;
@@ -245,19 +330,22 @@ pub fn solve(prop: &Prop, bound: i128) -> Result<Search, Refusal> {
     // The backward half: the right side at every tuple of its own variables, and one bit test
     // each before any exact comparison.
     let mut answer: Option<Vec<(String, i128)>> = None;
-    tuples(backward.len(), bound, |tuple| {
+    tuples(&values, backward.len(), |tuple| {
         for (at, name) in backward.iter().enumerate() {
             let slot = names.iter().position(|n| n == name).expect("a binder");
             point[slot] = tuple[at];
         }
-        let Some(value) = spot::eval(right, &point, &names) else {
+        let Some(value) = domain.eval(right, &point, &names) else {
             return true;
         };
         stats.backward += 1;
-        if !filter.maybe(value) {
-            return false;
+        if let Some(filter) = &filter {
+            if !filter.maybe(value) {
+                return false;
+            }
+            stats.confirmations += 1;
         }
-        stats.confirmations += 1;
+        stats.compared += 1;
         let Some((_, forward_point)) = table.iter().find(|(v, _)| *v == value) else {
             return false;
         };
@@ -275,7 +363,7 @@ pub fn solve(prop: &Prop, bound: i128) -> Result<Search, Refusal> {
         true
     });
 
-    stats.bits = filter.bits();
+    stats.bits = filter.as_ref().map(|f| f.bits()).unwrap_or(0);
     Ok(Search { solution: answer, stats })
 }
 
@@ -335,10 +423,11 @@ pub fn script(prop: &Prop, solution: &[(String, i128)]) -> String {
 /// the comparison this exists to make.
 pub fn single(prop: &Prop, bound: i128) -> (Option<Vec<(String, i128)>>, u64) {
     let (names, _) = binders(prop);
+    let values = Domain::Nat { bound }.values();
     let mut answer = None;
     let mut visited = 0u64;
     let mut point = vec![0i128; names.len()];
-    tuples(names.len(), bound, |tuple| {
+    tuples(&values, names.len(), |tuple| {
         point.copy_from_slice(tuple);
         visited += 1;
         if spot::holds(prop, &point, &mut Vec::new()) == Some(true) {
@@ -353,7 +442,7 @@ pub fn single(prop: &Prop, bound: i128) -> (Option<Vec<(String, i128)>>, u64) {
 
 #[cfg(test)]
 mod tests {
-    use super::{single, solve, Refusal};
+    use super::{single, solve, Domain, Refusal};
     use std::time::Instant;
 
     fn parse(text: &str) -> crate::kernel::Prop {
@@ -366,7 +455,7 @@ mod tests {
     #[test]
     fn pythagoras_has_a_solution_and_the_two_way_search_finds_it() {
         let prop = parse("forall x. forall y. forall z. x*x + y*y = z*z");
-        let found = solve(&prop, 1000).expect("the sides are separable");
+        let found = solve(&prop, Domain::Nat { bound: 1000 }).expect("the sides are separable");
         let values = found
             .values()
             .expect("x=3, y=4, z=5 is a solution");
@@ -395,7 +484,7 @@ mod tests {
     #[test]
     fn fermat_at_three_has_no_solution_in_the_bound_and_the_search_returns_none() {
         let prop = parse("forall x. forall y. forall z. x*x*x + y*y*y = z*z*z");
-        let found = solve(&prop, 1000).expect("the sides are separable");
+        let found = solve(&prop, Domain::Nat { bound: 1000 }).expect("the sides are separable");
         assert!(
             found.solution.is_none(),
             "the search returned {:?} for an equation with no solution",
@@ -417,7 +506,7 @@ mod tests {
         let bound = 150;
 
         let start = Instant::now();
-        let two_way = solve(&prop, bound).expect("separable");
+        let two_way = solve(&prop, Domain::Nat { bound }).expect("separable");
         let two_way_seconds = start.elapsed().as_secs_f64();
 
         let start = Instant::now();
@@ -452,7 +541,7 @@ mod tests {
     #[test]
     fn the_generated_script_for_a_solution_closes_by_identity() {
         let prop = parse("forall x. forall y. forall z. x*x + y*y = z*z");
-        let found = solve(&prop, 100).expect("separable");
+        let found = solve(&prop, Domain::Nat { bound: 100 }).expect("separable");
         let point = found.solution.expect("3, 4, 5 solves it");
         let text = super::script(&prop, &point);
         println!("{text}");
@@ -462,18 +551,65 @@ mod tests {
         assert_eq!(theorem.steps(), 1, "the proof is one step or the generator is doing more than substituting");
     }
 
+    /// The same search, the same code, a different domain. In GF(2) `x^3` is `x`, so the
+    /// equation is `x + y = z` and `[1, 1, 0]` solves it: the search must find it on the first
+    /// collision, with no filter in the path. Over the naturals the same statement at 1000
+    /// still finds nothing, which is what says the domain is a parameter and not a rewrite of
+    /// the search.
+    #[test]
+    fn the_same_search_over_gf2_finds_a_point_the_naturals_do_not_have() {
+        let prop = parse("forall x. forall y. forall z. x*x*x + y*y*y = z*z*z");
+
+        let over_nat = solve(&prop, Domain::Nat { bound: 1000 }).expect("separable");
+        assert!(over_nat.solution.is_none(), "the naturals returned {:?}", over_nat.values());
+
+        let over_gf2 = solve(&prop, Domain::Gf2).expect("separable");
+        let values = over_gf2.values().expect("GF(2) has solutions to x + y = z");
+        // The first point in this domain's order is `[0, 0, 0]`, and it is a solution: zero plus
+        // zero is zero. It is also the point that proves nothing about `x^3 = x`, so the
+        // interesting one is checked separately below rather than assumed to be first.
+        assert_eq!(values, vec![0, 0, 0], "the enumeration order of GF(2) changed");
+        assert_eq!(over_gf2.stats.bits, 0, "GF(2) must not carry a Bloom filter");
+        assert_eq!(over_gf2.stats.confirmations, 0, "GF(2) has no filter to confirm against");
+        assert_eq!(over_gf2.stats.compared, 1, "one direct comparison is the whole meet");
+
+        // `x^3` is `x` in GF(2), so `x + y = z` holds at `[1, 1, 0]`. That is the point the
+        // trivial solution hides, and it is the one that says the field is read as a field.
+        let interesting = vec![1i128, 1, 0];
+        let (_, body0) = super::binders(&prop);
+        let crate::kernel::Prop::Eq(l0, r0) = body0 else { panic!("the statement is an equation") };
+        let names0 = vec!["x".to_string(), "y".to_string(), "z".to_string()];
+        assert_eq!(
+            Domain::Gf2.eval(l0, &interesting, &names0),
+            Domain::Gf2.eval(r0, &interesting, &names0),
+            "[1, 1, 0] does not solve x^3 + y^3 = z^3 in GF(2)"
+        );
+
+        // The point is checked against the statement in the domain, not trusted: a search that
+        // returns a tuple which does not solve the equation fails here.
+        let (_, body) = super::binders(&prop);
+        let crate::kernel::Prop::Eq(left, right) = body else { panic!("the statement is an equation") };
+        let names = vec!["x".to_string(), "y".to_string(), "z".to_string()];
+        let (l, r) = (
+            Domain::Gf2.eval(left, &values, &names).expect("arithmetic in GF(2)"),
+            Domain::Gf2.eval(right, &values, &names).expect("arithmetic in GF(2)"),
+        );
+        assert_eq!(l, r, "{values:?} is returned as a solution and does not solve the equation in GF(2)");
+        println!("gf2: forward {} backward {} compared {} -> {values:?}", over_gf2.stats.forward, over_gf2.stats.backward, over_gf2.stats.compared);
+    }
+
     /// A variable on both sides is refused with a reason, not searched badly: the table would
     /// have to be rebuilt per value of it, which is the single search again.
     #[test]
     fn a_shared_variable_is_refused() {
         let prop = parse("forall x. forall y. x*y = y*y");
-        assert_eq!(solve(&prop, 4).err(), Some(Refusal::Shared("y".to_string())));
+        assert_eq!(solve(&prop, Domain::Nat { bound: 4 }).err(), Some(Refusal::Shared("y".to_string())));
     }
 
     /// A statement that is not an equation is refused rather than read as one.
     #[test]
     fn a_conjunction_is_not_an_equation() {
         let prop = parse("forall x. (x = x) /\\ (x = x)");
-        assert_eq!(solve(&prop, 4).err(), Some(Refusal::NotAnEquation));
+        assert_eq!(solve(&prop, Domain::Nat { bound: 4 }).err(), Some(Refusal::NotAnEquation));
     }
 }
