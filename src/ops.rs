@@ -1,7 +1,8 @@
 //! THE THREE OPERATIONS THAT ARE ARITHMETIC ON A WHOLE NUMBER, and the statements they
 //! rest on.
 //!
-//! `isqrt` is the divisor `rmsnorm` divides by. `act` is the polynomial activation.
+//! `isqrt` is the divisor `rmsnorm` divides by. `quadratic_with_linear` is the polynomial
+//! activation, with the scale as the caller's parameter.
 //! `divmod` is the division, written as a relation and not as a quotient, because the
 //! kernel this tree answers to has no division node: `a = q*b + r` with `r < b` is the
 //! whole of what a division says, and a caller that carries `q` and `r` has the quotient
@@ -53,7 +54,7 @@ fn exceeds(r: i64, n: i64) -> bool {
     r.checked_mul(r).is_none_or(|square| square > n)
 }
 
-/// The polynomial activation `s(t) = t*t + t`, at the activation scale `2^-S`.
+/// The polynomial activation `s(t) = t + t*t/2^shift`: a quadratic and its linear term.
 ///
 /// The scale is a parameter and not a constant here: the shift is the caller's, because
 /// the caller is the one that knows what one means in its own stream. At `S = 0` this is
@@ -64,7 +65,7 @@ fn exceeds(r: i64, n: i64) -> bool {
 /// type, or when the sum does. The shift is not the guard for the first: it decides what
 /// one means, not whether the arithmetic is defined, and a stream whose sizes are past
 /// `i64` has the wrong shift rather than a wrapped answer.
-pub fn act(t: i64, shift: u32) -> Option<i64> {
+pub fn quadratic_with_linear(t: i64, shift: u32) -> Option<i64> {
     t.checked_mul(t)?.checked_shr(shift)?.checked_add(t)
 }
 
@@ -133,19 +134,23 @@ mod tests {
     /// The activation is `t*t + t` at the scale, and the scale is the caller's.
     #[test]
     fn the_activation_is_the_quadratic_at_the_callers_scale() {
-        assert_eq!(act(7, 0), Some(56), "7*8 at scale zero");
-        assert_eq!(act(-7, 0), Some(42), "-7 * -6 at scale zero");
-        assert_eq!(act(4096, 12), Some(8192), "one at scale 2^12 is one plus one");
+        assert_eq!(quadratic_with_linear(7, 0), Some(56), "7*8 at scale zero");
+        assert_eq!(quadratic_with_linear(-7, 0), Some(42), "-7 * -6 at scale zero");
+        assert_eq!(quadratic_with_linear(4096, 12), Some(8192), "one at scale 2^12 is one plus one");
     }
 
     /// The square and the sum are checked, and a shift past the type is not a shift.
     #[test]
     fn an_activation_that_leaves_i64_is_none() {
-        assert_eq!(act(i64::MAX, 0), None, "the square leaves i64");
-        assert_eq!(act(i64::MIN, 0), None, "the square of the most negative leaves i64");
-        assert_eq!(act(i64::MAX / 2, 0), None, "the square still leaves it");
-        assert_eq!(act(3, 64), None, "a shift past the width is not a shift");
-        assert_eq!(act(3, 63), Some(3), "the widest shift that is one");
+        assert_eq!(quadratic_with_linear(i64::MAX, 0), None, "the square leaves i64");
+        assert_eq!(
+            quadratic_with_linear(i64::MIN, 0),
+            None,
+            "the square of the most negative leaves i64"
+        );
+        assert_eq!(quadratic_with_linear(i64::MAX / 2, 0), None, "the square still leaves it");
+        assert_eq!(quadratic_with_linear(3, 64), None, "a shift past the width is not a shift");
+        assert_eq!(quadratic_with_linear(3, 63), Some(3), "the widest shift that is one");
     }
 
     /// The relation holds at every pair it covers, and zero is the one it does not.
