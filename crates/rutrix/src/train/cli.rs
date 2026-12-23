@@ -840,10 +840,11 @@ pub fn lm(args: &[String], threads: usize, out: &str) {
     };
 
     println!(
-        "lm: corpus={corpus_path} bytes={} train={} val={} vocab=256 d={d} heads={heads} ctx={ctx} blocks={blocks} batch={batch} lr={lr} seed={seed} threads={threads} commit={}",
+        "lm: corpus={corpus_path} bytes={} train={} val={} vocab={} d={d} heads={heads} ctx={ctx} blocks={blocks} batch={batch} lr={lr} seed={seed} threads={threads} commit={}",
         corpus.train_len() + corpus.val_len(),
         corpus.train_len(),
         corpus.val_len(),
+        corpus.vocab(),
         crate::TRAINER_COMMIT
     );
     println!(
