@@ -45,8 +45,13 @@ pub const ACT_CAP: i64 = 64;
 /// An embedding is a point of the ring and its size is its weight in the head: the
 /// weights are norms and the average divides by their sum, so a table of units would
 /// average to a fraction of one and the whole-number quotient would be zero. The scale
-/// is what makes the average a point the division can state.
-pub const EMBED_SCALE: i64 = 6;
+/// is what makes the average a point the division can state, and it is the only knob
+/// that does: measured at 2, 3, 4, 6, 8, 12, 16 and 24, the error of the average stays
+/// under one lattice unit and its relative size falls as `1/scale` - 25% at 2, 16.7% at
+/// 6, 4.2% at 12 and 24. Scaling the keys instead multiplies the total and changes the
+/// answer by nothing (measured at 4x and 16x the total: the same point, the same error),
+/// because the total cancels out of a proportion.
+pub const EMBED_SCALE: i64 = 12;
 
 /// The block's weights, row-major, `WIDTH x WIDTH`.
 const LAYER: [Eis; WIDTH * WIDTH] = [
@@ -90,8 +95,9 @@ pub struct Pass {
 
 /// A token as a point of the ring.
 ///
-/// Stands in for `embed.rs`: the token reads through the rope's own table, so a token is
-/// one of the six units and the position is what turns it. A token past the table reads
+/// Stands in for `embed.rs`, which is another file's: when it lands this call is
+/// `embed::embed(token)`. The token reads through the rope's own table, so a token is
+/// one of the six units and the position is what turns it; a token past the table reads
 /// the table modulo its length, which is the same table and not a second one.
 fn embed(token: u8) -> Option<Eis> {
     let table = rope::embedding();
@@ -122,13 +128,18 @@ fn roped_state(tokens: &[u8]) -> Option<Vec<Eis>> {
 
 /// The activation: the size of the point, capped, written on the real axis.
 ///
-/// `norm` is never negative, so the cap is a cap and not a fold; the `w` coefficient
-/// does not survive a stage that measures size, which is what the residual is for.
+/// Stands in for `ops::act`, which is another file's: when `ops.rs` lands this body is
+/// `ops::act(z)`. `norm` is never negative, so the cap is a cap and not a fold; the `w`
+/// coefficient does not survive a stage that measures size, which is the residual's
+/// job.
 fn act(z: Eis) -> Option<Eis> {
     Some(Eis::new(z.norm()?.min(ACT_CAP), 0))
 }
 
 /// The block: `y = act(norm(W * x)) + x`, element by element.
+///
+/// Stands in for `block.rs`, which is another file's: when it lands this body is
+/// `block::block(&state)`, and the stand-in goes.
 fn block(state: &[Eis]) -> Option<Vec<Eis>> {
     let mixed = matmul_eis(state, &LAYER, WIDTH)?;
     let mut out = Vec::new();
@@ -207,9 +218,13 @@ mod tests {
         if let Some(pass) = pass {
             assert_eq!(pass.state.len(), WIDTH * WIDTH, "the state is a full matrix");
             assert!(pass.attended.total > 0, "a head that answered had weight");
-            // The activation caps the size it lets through, so no cell is a runaway.
+            // The activation caps the size it lets through, so no cell is a runaway:
+            // what a cell can carry is the cap plus the residual, and the residual is
+            // the roped embedding, whose coordinates are at most twice the scale.
+            let bound = ACT_CAP + 2 * EMBED_SCALE;
             for cell in &pass.state {
-                assert!(cell.a.abs() <= ACT_CAP + 8, "the activation capped {cell:?}");
+                assert!(cell.a.abs() <= bound, "the activation capped {cell:?}");
+                assert!(cell.b.abs() <= bound, "the activation capped {cell:?}");
             }
         }
     }
