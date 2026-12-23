@@ -34,6 +34,13 @@ impl Eis {
     pub const W: Eis = Eis { a: 0, b: 1 };
     /// `1 + w`, the turn: a unit of order six, whose powers are the six rotations.
     pub const ROTOR: Eis = Eis { a: 1, b: 1 };
+    /// The largest magnitude [`Eis::mul_small`] and [`Eis::norm_small`] are exact at, and
+    /// the bound a caller checks before taking that path.
+    ///
+    /// Two coefficients of `SMALL` multiply to at most `2^24`, a product's coefficients are
+    /// at most `3 * 2^24`, four of those add to at most `2^26`, and the norm of that is at
+    /// most `3 * 2^52` - five hundred times under `i64::MAX`.
+    pub const SMALL: i64 = 1 << 12;
 
     pub const fn new(a: i64, b: i64) -> Self {
         Eis { a, b }
@@ -68,6 +75,37 @@ impl Eis {
         let real = p.checked_sub(q)?;
         let imag = a1.checked_mul(b2)?.checked_add(a2.checked_mul(b1)?)?.checked_sub(q)?;
         Some(Eis { a: i64::try_from(real).ok()?, b: i64::try_from(imag).ok()? })
+    }
+
+    /// The product without the widening to `i128`, exact when every coefficient of both
+    /// factors is at most [`Eis::SMALL`] in magnitude.
+    ///
+    /// [`Eis::checked_mul`] is the general answer: it answers for a coefficient at the edge
+    /// of `i64`, and it pays for that answer with four `i128` multiplies and two conversions
+    /// back. A pass's projections are nowhere near that edge - the widest one this tree
+    /// measures is under two hundred - and the mixer runs four of these at every pair of
+    /// every head, so the widening is the whole cost of its inner loop.
+    ///
+    /// The caller checks the bound with [`Eis::SMALL`] over the stream it is about to read,
+    /// and takes this path only when the check passed. It is a check and not a
+    /// `debug_assert`, because a `debug_assert` is gone in the build where a wrap would
+    /// happen.
+    #[inline]
+    pub fn mul_small(self, other: Eis) -> Eis {
+        let (a1, a2) = (self.a, self.b);
+        let (b1, b2) = (other.a, other.b);
+        let q = a2 * b2;
+        Eis { a: a1 * b1 - q, b: a1 * b2 + a2 * b1 - q }
+    }
+
+    /// The norm `a^2 - a b + b^2` in `i64`, exact when every coefficient is at most `2^26`.
+    ///
+    /// That is the size a score reaches when its factors were at most [`Eis::SMALL`]: four
+    /// products of at most `3 * 2^24` are at most `2^26`, and a norm of that is at most
+    /// `3 * 2^52`, five hundred times under `i64::MAX`.
+    #[inline]
+    pub fn norm_small(self) -> i64 {
+        self.a * self.a - self.a * self.b + self.b * self.b
     }
 
     /// The conjugate `a + b w -> a + b w^2`, which is `(a - b) - b w`.

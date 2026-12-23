@@ -369,6 +369,30 @@ pub fn weight(score: Eis) -> Option<i64> {
     Eis::new(score.a.checked_add(1)?, score.b.checked_add(1)?).norm()
 }
 
+/// `N(S + 1)` for a score the small path produced, without the widening to `i128`.
+#[inline]
+fn weight_small(score: Eis) -> Option<i64> {
+    Some(Eis::new(score.a.checked_add(1)?, score.b.checked_add(1)?).norm_small())
+}
+
+/// One head's score against one key: `sum_c q_c * conj(k_c)` over the head's points.
+///
+/// `SMALL` is the caller's checked word that every coefficient of both streams is at most
+/// [`Eis::SMALL`], and it is what lets the product skip the widening: the same number, in
+/// the width the numbers a pass holds actually need.
+#[inline]
+fn score<const SMALL: bool>(query: &[i64], key: &[i64], base: usize) -> Option<Eis> {
+    let mut s = Eis::ZERO;
+    for c in 0..HD / 2 {
+        let at = base.checked_add(2 * c)?;
+        let q = Eis::new(*query.get(at)?, *query.get(at + 1)?);
+        let k = Eis::new(*key.get(at)?, *key.get(at + 1)?);
+        let p = if SMALL { q.mul_small(k.conj()?) } else { q.checked_mul(k.conj()?)? };
+        s = s.checked_add(p)?;
+    }
+    Some(s)
+}
+
 /// The activation at this model's own scale: `s(t) = t + t*t/2^S`.
 ///
 /// It is the same shape as [`crate::ops::quadratic_with_linear`] with the shift fixed at
@@ -506,6 +530,19 @@ impl Model {
                 vs.push(v);
             }
 
+            // The mixer's product is exact in `i64` when every projection is at most
+            // [`Eis::SMALL`]. The numbers a run holds today are around two hundred, but that
+            // is one run's measurement and not a bound: a trained model's weights are not
+            // this run's, so the bound is asked at every pass - one scan of two streams
+            // against 197,000 cycles of mixing - and the checked path takes over the moment
+            // it is not met. No wrap either way, and no `debug_assert`, which is gone in the
+            // build where a wrap would happen.
+            let small = qs
+                .iter()
+                .chain(ks.iter())
+                .flatten()
+                .all(|x| x.unsigned_abs() <= Eis::SMALL.unsigned_abs());
+
             for p in 0..n {
                 let xs_p = xs.get_mut(p)?;
                 let query = qs.get(p)?;
@@ -519,20 +556,18 @@ impl Model {
                         // The score is a point of the ring: the head reads its half of the
                         // stream as `HD / 2` points, and the query meets the conjugate of
                         // the key, which is the product whose norm is the size of the pair.
-                        let mut s = Eis::ZERO;
-                        for c in 0..HD / 2 {
-                            let at = base.checked_add(2 * c)?;
-                            let q = Eis::new(*query.get(at)?, *query.get(at + 1)?);
-                            let k = Eis::new(*key.get(at)?, *key.get(at + 1)?);
-                            s = s.checked_add(q.checked_mul(k.conj()?)?)?;
-                        }
+                        let s = if small {
+                            score::<true>(query, key, base)?
+                        } else {
+                            score::<false>(query, key, base)?
+                        };
                         // 4. the weight is a proportion, and it is `N(S + 1)`: the norm of
                         // the score shifted by one, which is `N(S) + tr(S) + 1`. A norm is
                         // a size, and a size cannot tell `S` from `-S` - that was the old
                         // weight, `1 + |S|`, and it read a query and its negation as the
                         // same query. The shift by one can tell them apart: `S + 1` and
                         // `-S + 1` are the same point only when `S` is zero.
-                        let w = weight(s)?;
+                        let w = if small { weight_small(s)? } else { weight(s)? };
                         trace.widest_score = trace.widest_score.max(w);
                         den = den.checked_add(w)?;
                         for (c, cell) in num.iter_mut().enumerate() {
