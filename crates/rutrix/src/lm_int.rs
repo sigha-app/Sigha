@@ -395,6 +395,49 @@ unsafe fn linear_row_avx2(w: &[i8], x: &[i16]) -> i64 {
     total
 }
 
+/// The integer dot of two activation rows, sixteen lanes at a time on AVX2.
+///
+/// Same products, same sum, widened to 64 bits before any of it is added, so the score a
+/// head reads is the number the scalar loop produced.
+fn dot_i16(a: &[i16], b: &[i16]) -> i64 {
+    debug_assert_eq!(a.len(), b.len());
+    if crate::gemm::avx2_available() && a.len() >= 16 {
+        // SAFETY: the check is the feature test, and the length test keeps every 16-lane
+        // read inside both slices.
+        unsafe { dot_i16_avx2(a, b) }
+    } else {
+        a.iter().zip(b).map(|(&x, &y)| x as i64 * y as i64).sum()
+    }
+}
+
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "avx2")]
+unsafe fn dot_i16_avx2(a: &[i16], b: &[i16]) -> i64 {
+    use std::arch::x86_64::*;
+    let n = a.len();
+    let mut acc = _mm256_setzero_si256();
+    let mut i = 0usize;
+    while i + 16 <= n {
+        // SAFETY: `i + 16 <= n` keeps both reads inside their slices.
+        let x16 = unsafe { _mm256_loadu_si256(a.as_ptr().add(i) as *const __m256i) };
+        let y16 = unsafe { _mm256_loadu_si256(b.as_ptr().add(i) as *const __m256i) };
+        let p32 = _mm256_madd_epi16(x16, y16);
+        let lo = _mm256_cvtepi32_epi64(_mm256_castsi256_si128(p32));
+        let hi = _mm256_cvtepi32_epi64(_mm256_extracti128_si256(p32, 1));
+        acc = _mm256_add_epi64(acc, _mm256_add_epi64(lo, hi));
+        i += 16;
+    }
+    let mut lanes = [0i64; 4];
+    // SAFETY: four i64 lanes fit the array exactly.
+    unsafe { _mm256_storeu_si256(lanes.as_mut_ptr() as *mut __m256i, acc) };
+    let mut total = lanes.iter().sum::<i64>();
+    while i < n {
+        total += a[i] as i64 * b[i] as i64;
+        i += 1;
+    }
+    total
+}
+
 /// One row of a linear layer: the integer dot, then the row's shift.
 fn linear_row(m: &QMat, row: usize, x: &[i16], trace: &mut Trace) -> i64 {
     let w = &m.q[row * m.cols..(row + 1) * m.cols];
@@ -489,12 +532,10 @@ impl Model {
                 let mut y = vec![0i16; d];
                 for h in 0..self.heads {
                     let base = h * hd;
+                    let q = &qs[p][base..base + hd];
                     let mut scores = Vec::with_capacity(p + 1);
                     for kj in ks.iter().take(p + 1) {
-                        let mut acc = 0i64;
-                        for c in 0..hd {
-                            acc += qs[p][base + c] as i64 * kj[base + c] as i64;
-                        }
+                        let acc = dot_i16(q, &kj[base..base + hd]);
                         trace.accumulator(Op::Score, acc);
                         scores.push(acc >> S);
                     }
