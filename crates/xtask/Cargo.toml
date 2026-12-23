@@ -11,4 +11,3 @@ publish = false
 
 [dependencies]
 rutrix-hash = { path = "../rutrix-hash" }
-rutrix-base = { path = "../rutrix-base" }
