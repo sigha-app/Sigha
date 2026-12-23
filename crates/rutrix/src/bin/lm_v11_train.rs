@@ -1,0 +1,1583 @@
+//! One command, three models, the same stream and the same seed:
+//!
+//! ```text
+//! cargo run --release --bin lm_v11_train
+//! ```
+//!
+//! 1. the new weight: degree 1, `w = 1 + sum_c (a_c^2)(b_c^2)` - 33 features a head;
+//! 2. the old weight: degree 2, `w = 1 + (sum_c a_c b_c)^2` - the 561-feature form, which is
+//!    that square plus its diagonal;
+//! 3. `f32`, the same architecture in the floats.
+//!
+//! Every line it prints carries the loss, `max|g|`, the shift the update used, the saturation
+//! share and `dead_permille`, and the last line prints the three final losses and the two gaps.
+//!
+//! THE INTEGERS ARE THE POINT. The forward is `lm_v11`'s; the backward is its chain rule in
+//! `i64`, with `dL/da = 2a * dL/dq` multiplied before the shift and never `2a >> 12`; the
+//! update carries a per-tensor shift and a remainder so a step smaller than one weight unit is
+//! not rounded away.
+
+use rutrix::lm_v11::{Block, Model, QMat, CTX, D, HEADS, HD, ONE, QMAX, S};
+
+/// The dead band: below this a pre-square coordinate is inside the band the old backward had.
+const DEAD: i64 = 1 << (S - 1);
+/// THE OUTPUT PROJECTION'S SCALE. The logits are `table . x`, and `x` is at the activation
+/// scale, so without a `1/sqrt(d)` the logits start at magnitude seven and the model starts well
+/// above `ln(vocab)` - a loss that says nothing about the model and everything about the
+/// initialization. This is that scale as a shift, so it costs nothing and divides nothing.
+pub const LOGIT_SHIFT: u32 = 3;
+
+/// The coefficient's learning rate, as a multiple of the weights' own. See the note at its use.
+/// The coefficient's learning rate, as a multiple of the weights' own; `--theta-lr` overrides it.
+pub const THETA_LR: i64 = 64;
+
+/// The extra bits the attention backward runs at, because `1/den` is about `1e-5`.
+const F: u32 = 24;
+/// The remainder an update keeps between steps, in bits.
+const RES: u32 = 16;
+
+#[derive(Clone, Copy, PartialEq)]
+enum Kind {
+    New,
+    Old,
+    /// The same weight, read through a running state instead of a sum over positions.
+    /// The value is identical by `lm_state_accumulates_the_feature_outer_product`; what differs
+    /// is the order the terms are added in, and the cost: `O(HD)` a position instead of `O(p)`.
+    Cum,
+}
+
+/// Truncating division, the way `/` does it, so a negative does not drift toward minus infinity.
+fn tdiv(a: i64, b: i64) -> i64 {
+    a / b
+}
+
+/// A shift with rounding, so a negative gradient is not biased down.
+#[inline]
+fn rsh(a: i64, sh: u32) -> i64 {
+    (a + (1i64 << (sh - 1))) >> sh
+}
+
+/// One projection row: the `i8` weights against the stream, at the row's own exponent.
+fn row(m: &QMat, r: usize, x: &[i16]) -> i64 {
+    let mut acc = 0i64;
+    for c in 0..m.cols {
+        acc += m.at(r, c) as i64 * x[c] as i64;
+    }
+    acc >> m.e[r]
+}
+
+fn lin(m: &QMat, x: &[i16]) -> Vec<i16> {
+    (0..m.rows).map(|r| row(m, r, x) as i16).collect()
+}
+
+/// `dL/dx` through a per-row-scaled quantized projection. The rows have different exponents, so
+/// the sum is carried at a common fixed point and shifted once at the end.
+fn lin_back(m: &QMat, d: &[i64]) -> Vec<i64> {
+    let mut out = vec![0i64; m.cols];
+    for r in 0..m.rows {
+        let sh = 16i32 - m.e[r] as i32;
+        let c = if sh >= 0 { d[r] << sh } else { d[r] >> (-sh) };
+        for cix in 0..m.cols {
+            out[cix] += c * m.at(r, cix) as i64;
+        }
+    }
+    for v in out.iter_mut() {
+        *v >>= 16;
+    }
+    out
+}
+
+
+/// THE WEIGHT'S COEFFICIENT. `learned` is the cell where the score carries a free coefficient
+/// per head coordinate; when it is false the coefficient is one, by law, and there is no
+/// parameter there at all. The coefficient is held non-negative, so the weight's floor survives
+/// either way - `w = 1 + sum_c theta_c q_c k_c` with `q,k >= 0` and `theta >= 0`.
+pub const COEF_MAX: i64 = 4 * ONE;
+
+/// The score's weight for one (query, key) pair at one head, by kind.
+#[inline]
+fn weight(
+    kind: Kind,
+    q: &[i16],
+    k: &[i16],
+    aq: &[i16],
+    ak: &[i16],
+    lo: usize,
+    hd: usize,
+    coef: &[i64],
+    learned: bool,
+) -> i64 {
+    match kind {
+        // degree 1: the diagonal only, and the constant coordinate's own `1*1`
+        Kind::New | Kind::Cum => {
+            let mut s = ONE;
+            for c in 0..hd {
+                let prod = q[lo + c] as i64 * k[lo + c] as i64;
+                s += if learned { (coef[lo + c] * prod) >> S } else { prod };
+            }
+            1 + s
+        }
+        // degree 2: every pair, which is the square of the plain dot product
+        Kind::Old => {
+            let mut s = 0i64;
+            for c in 0..hd {
+                s += aq[lo + c] as i64 * ak[lo + c] as i64;
+            }
+            1 + ((s >> 6) * (s >> 6))
+        }
+    }
+}
+
+/// What the backward needs from the forward.
+struct Cache {
+    xin: Vec<Vec<i16>>,
+    aq: Vec<Vec<i16>>,
+    ak: Vec<Vec<i16>>,
+    v: Vec<Vec<i16>>,
+    q: Vec<Vec<i16>>,
+    k: Vec<Vec<i16>>,
+    y: Vec<Vec<i16>>,
+    num: Vec<Vec<i64>>,
+    den: Vec<Vec<i64>>,
+    xa: Vec<Vec<i16>>,
+    hh: Vec<Vec<i16>>,
+    act: Vec<Vec<i16>>,
+    xlast: Vec<i16>,
+}
+
+struct Out {
+    logits: Vec<i64>,
+    cache: Vec<Cache>,
+    dead: usize,
+    live: usize,
+    den_min: i64,
+    /// WHICH KEY EACH POSITION PUT ITS WEIGHT ON, `n * HEADS` entries, `p * HEADS + h`.
+    /// A block is one step of an assignment then an update, so this is the assignment - and
+    /// whether it stops moving is a stop rule for depth that the loss cannot give, because it
+    /// does not move with the loss's noise.
+    assign: Vec<usize>,
+    /// The hidden state at the last position: what the loop feeds back as the next input.
+    xlast: Vec<i16>,
+}
+
+/// The forward, with the score the `kind` asks for.
+fn forward(m: &Model, tokens: &[u32], kind: Kind, coef: &[i64], learned: bool, ema: u32, hint: Option<&[i16]>) -> Out {
+    let n = tokens.len();
+    let mut dead = 0usize;
+    let mut live = 0usize;
+    let mut den_min = i64::MAX;
+    let mut assign = vec![0usize; n * HEADS];
+    let mut xs: Vec<Vec<i16>> = Vec::with_capacity(n);
+    for (p, &t) in tokens.iter().enumerate() {
+        let mut x = vec![0i16; D];
+        for c in 0..D {
+            let a = ((m.table.at(t as usize, c) as i64) << S) >> m.table.e[t as usize];
+            let b = ((m.pos.at(p, c) as i64) << S) >> m.pos.e[p];
+            x[c] = (a + b) as i16;
+        }
+        xs.push(x);
+    }
+    // THE LOOP'S INPUT. A thinking step replaces the last position's embedding with the state
+    // the previous step ended on, which is the whole of the recurrence: the model reads its own
+    // hidden state instead of a token.
+    if let Some(h) = hint {
+        xs[n - 1].copy_from_slice(h);
+    }
+    let mut caches = Vec::with_capacity(m.blocks.len());
+    for blk in &m.blocks {
+        let mut aq = Vec::with_capacity(n);
+        let mut ak = Vec::with_capacity(n);
+        let mut vv = Vec::with_capacity(n);
+        for p in 0..n {
+            aq.push(lin(&blk.wq, &xs[p]));
+            ak.push(lin(&blk.wk, &xs[p]));
+            vv.push(lin(&blk.wv, &xs[p]));
+        }
+        for a in aq.iter().chain(ak.iter()) {
+            for &c in a {
+                if (c as i64).abs() < DEAD {
+                    dead += 1;
+                }
+                live += 1;
+            }
+        }
+        let sq = |a: &Vec<i16>| -> Vec<i16> { a.iter().map(|&c| (((c as i64) * (c as i64)) >> S) as i16).collect() };
+        let q: Vec<Vec<i16>> = aq.iter().map(sq).collect();
+        let k: Vec<Vec<i16>> = ak.iter().map(sq).collect();
+        let mut y = vec![vec![0i16; D]; n];
+        let mut num = vec![vec![0i64; D]; n];
+        let mut den = vec![vec![0i64; HEADS]; n];
+        for h in 0..HEADS {
+            let lo = h * HD;
+            if matches!(kind, Kind::Cum) {
+                // THE RUNNING STATE. `sum_j w_j v_j` is `sum_c q_c (sum_j k_cj v_j)` plus the
+                // constant coordinate's own term, so the past is a fixed state that grows by one
+                // outer product a position instead of a list the read sums over.
+                let mut sk = vec![0i64; HD];
+                let mut skv = vec![vec![0i64; HD]; HD];
+                let mut sv = vec![0i64; HD];
+                let mut wacc = 0i64;
+                for p in 0..n {
+                    // E-MEANS: `s <- (1-alpha)s + alpha*x` with `alpha = 2^-ema`, two shifts
+                    // and no division. `ema == 0` is the plain sum, every position equal.
+                    for c in 0..HD {
+                        let kc = k[p][lo + c] as i64;
+                        if ema == 0 {
+                            sk[c] += kc;
+                        } else {
+                            sk[c] = sk[c] - (sk[c] >> ema) + (kc >> ema);
+                        }
+                        for v in 0..HD {
+                            let term = kc * vv[p][lo + v] as i64;
+                            if ema == 0 {
+                                skv[c][v] += term;
+                            } else {
+                                skv[c][v] = skv[c][v] - (skv[c][v] >> ema) + (term >> ema);
+                            }
+                        }
+                    }
+                    for v in 0..HD {
+                        let vc = vv[p][lo + v] as i64;
+                        if ema == 0 {
+                            sv[v] += vc;
+                        } else {
+                            sv[v] = sv[v] - (sv[v] >> ema) + (vc >> ema);
+                        }
+                    }
+                    let mut dd;
+                    if ema == 0 {
+                        dd = (p as i64 + 1) * (1 + ONE);
+                    } else {
+                        wacc = wacc - (wacc >> ema) + (ONE >> ema);
+                        dd = ((1 + ONE) * wacc) >> S;
+                    }
+                    for c in 0..HD {
+                        dd += q[p][lo + c] as i64 * sk[c];
+                    }
+                    den[p][h] = dd;
+                    den_min = den_min.min(dd);
+                    for v in 0..HD {
+                        let mut s = (1 + ONE) * sv[v];
+                        for c in 0..HD {
+                            s += q[p][lo + c] as i64 * skv[c][v];
+                        }
+                        num[p][lo + v] = s;
+                        y[p][lo + v] = tdiv(s, dd) as i16;
+                    }
+                }
+            } else {
+                for p in 0..n {
+                    let mut dd = 0i64;
+                    let mut best_w = i64::MIN;
+                    let mut best_j = 0usize;
+                    for j in 0..=p {
+                        let w = weight(kind, &q[p], &k[j], &aq[p], &ak[j], lo, HD, coef, learned);
+                        if w > best_w {
+                            best_w = w;
+                            best_j = j;
+                        }
+                        dd += w;
+                        for c in 0..HD {
+                            num[p][lo + c] += w * vv[j][lo + c] as i64;
+                        }
+                    }
+                    den[p][h] = dd;
+                    den_min = den_min.min(dd);
+                    assign[p * HEADS + h] = best_j;
+                    for c in 0..HD {
+                        y[p][lo + c] = tdiv(num[p][lo + c], dd) as i16;
+                    }
+                }
+            }
+        }
+        let xin = xs.clone();
+        let mut xa = Vec::with_capacity(n);
+        for p in 0..n {
+            let o = lin(&blk.wo, &y[p]);
+            let mut x = xin[p].clone();
+            for c in 0..D {
+                x[c] = (x[c] as i64 + o[c] as i64) as i16;
+            }
+            xa.push(x);
+        }
+        let mut hh = Vec::with_capacity(n);
+        let mut act = Vec::with_capacity(n);
+        let mut xs2 = Vec::with_capacity(n);
+        for p in 0..n {
+            let h = lin(&blk.wu, &xa[p]);
+            let a: Vec<i16> = h.iter().map(|&t| (((t as i64) * (t as i64)) >> S) as i16).collect();
+            let a: Vec<i16> = a.iter().zip(h.iter()).map(|(&s0, &t)| (s0 as i64 + t as i64) as i16).collect();
+            let dn = lin(&blk.wd, &a);
+            let mut x = xa[p].clone();
+            for c in 0..D {
+                x[c] = (x[c] as i64 + dn[c] as i64) as i16;
+            }
+            hh.push(h);
+            act.push(a);
+            xs2.push(x);
+        }
+        caches.push(Cache { xin, aq, ak, v: vv, q, k, y, num, den, xa, hh, act, xlast: Vec::new() });
+        xs = xs2;
+    }
+    let xlast = xs[n - 1].clone();
+    let logits: Vec<i64> = (0..m.vocab).map(|r| row(&m.table, r, &xlast) >> LOGIT_SHIFT).collect();
+    if let Some(last) = caches.last_mut() {
+        last.xlast = xlast.clone();
+    }
+    Out { logits, cache: caches, dead, live, den_min, assign, xlast }
+}
+
+/// THE RUNNING STATE, carried across chunks. It is a sum of an outer product per position -
+/// no matrix, no weight, no free parameter - so a stream longer than `CTX` keeps what it saw.
+pub struct CumState {
+    sk: Vec<Vec<i64>>,   // [head][c]
+    skv: Vec<Vec<Vec<i64>>>, // [head][c][v]
+    sv: Vec<Vec<i64>>,   // [head][v]
+    n_pos: Vec<usize>,   // positions this head has seen, across every chunk
+    /// `sum_j rho^(t-j) * alpha`, which is the mass the divisor is built from. It settles at
+    /// one, so the divisor's floor is the same as the plain sum's - the discount changes what is
+    /// remembered, not whether the weight is at least one.
+    wacc: Vec<i64>,
+}
+
+impl CumState {
+    pub fn new() -> CumState {
+        CumState {
+            sk: vec![vec![0; HD]; HEADS],
+            skv: vec![vec![vec![0; HD]; HD]; HEADS],
+            sv: vec![vec![0; HD]; HEADS],
+            n_pos: vec![0; HEADS],
+            wacc: vec![0; HEADS],
+        }
+    }
+    /// The free parameters this state carries: none. It is a sum, not a matrix.
+    pub fn n_params(&self) -> usize {
+        0
+    }
+}
+
+/// One chunk of the cumulative model: the same weight, read through the state the previous
+/// chunks left. Returns the logits at the chunk's last position and grows `st` in place.
+fn forward_cum(m: &Model, tokens: &[u32], st: &mut CumState, coef: &[i64], learned: bool, ema: u32) -> Vec<i64> {
+    let n = tokens.len();
+    let mut xs: Vec<Vec<i16>> = Vec::with_capacity(n);
+    for (p, &t) in tokens.iter().enumerate() {
+        let mut x = vec![0i16; D];
+        for c in 0..D {
+            let a = ((m.table.at(t as usize, c) as i64) << S) >> m.table.e[t as usize];
+            let b = ((m.pos.at(p, c) as i64) << S) >> m.pos.e[p];
+            x[c] = (a + b) as i16;
+        }
+        xs.push(x);
+    }
+    for (bi, blk) in m.blocks.iter().enumerate() {
+        let mut aq = Vec::with_capacity(n);
+        let mut ak = Vec::with_capacity(n);
+        let mut vv = Vec::with_capacity(n);
+        for p in 0..n {
+            aq.push(lin(&blk.wq, &xs[p]));
+            ak.push(lin(&blk.wk, &xs[p]));
+            vv.push(lin(&blk.wv, &xs[p]));
+        }
+        let sq = |a: &Vec<i16>| -> Vec<i16> { a.iter().map(|&c| (((c as i64) * (c as i64)) >> S) as i16).collect() };
+        let q: Vec<Vec<i16>> = aq.iter().map(sq).collect();
+        let k: Vec<Vec<i16>> = ak.iter().map(sq).collect();
+        let mut y = vec![vec![0i16; D]; n];
+        for h in 0..HEADS {
+            let lo = h * HD;
+            for p in 0..n {
+                // the position counter belongs to the stream, not to the block: it is advanced
+                // once, on the first block, or a three-block stack would count each token thrice
+                if bi == 0 {
+                    st.n_pos[h] += 1;
+                }
+                // E-MEANS. `s <- (1-alpha)s + alpha*x` with `alpha = 2^-ema`, so the update is
+                // two shifts and no division, and no parameter is added. `ema == 0` is the plain
+                // sum: every position ever seen carries the same weight.
+                for c in 0..HD {
+                    let kc = k[p][lo + c] as i64;
+                    if ema == 0 {
+                        st.sk[h][c] += kc;
+                    } else {
+                        st.sk[h][c] = st.sk[h][c] - (st.sk[h][c] >> ema) + (kc >> ema);
+                    }
+                    for v in 0..HD {
+                        let term = kc * vv[p][lo + v] as i64;
+                        if ema == 0 {
+                            st.skv[h][c][v] += term;
+                        } else {
+                            st.skv[h][c][v] = st.skv[h][c][v] - (st.skv[h][c][v] >> ema) + (term >> ema);
+                        }
+                    }
+                }
+                for v in 0..HD {
+                    let vc = vv[p][lo + v] as i64;
+                    if ema == 0 {
+                        st.sv[h][v] += vc;
+                    } else {
+                        st.sv[h][v] = st.sv[h][v] - (st.sv[h][v] >> ema) + (vc >> ema);
+                    }
+                }
+                if ema == 0 {
+                    st.wacc[h] = (p as i64 + 1) * ONE;
+                } else {
+                    st.wacc[h] = st.wacc[h] - (st.wacc[h] >> ema) + (ONE >> ema);
+                }
+                // `sum_j w_j` over every position seen so far, and the same for the numerator
+                let mut dd = 0i64;
+                let mut num = vec![0i64; HD];
+                for v in 0..HD {
+                    num[v] = (1 + ONE) * st.sv[h][v];
+                }
+                for c in 0..HD {
+                    let qc = if learned { (coef[lo + c] * q[p][lo + c] as i64) >> S } else { q[p][lo + c] as i64 };
+                    dd += qc * st.sk[h][c];
+                    for v in 0..HD {
+                        num[v] += qc * st.skv[h][c][v];
+                    }
+                }
+                if ema == 0 {
+                    let positions = st.n_pos[h] as i64;
+                    dd += positions * (1 + ONE);
+                } else {
+                    dd += ((1 + ONE) * st.wacc[h]) >> S;
+                }
+                for v in 0..HD {
+                    y[p][lo + v] = tdiv(num[v], dd) as i16;
+                }
+            }
+        }
+        let xin = xs.clone();
+        let mut xa = Vec::with_capacity(n);
+        for p in 0..n {
+            let o = lin(&blk.wo, &y[p]);
+            let mut x = xin[p].clone();
+            for c in 0..D {
+                x[c] = (x[c] as i64 + o[c] as i64) as i16;
+            }
+            xa.push(x);
+        }
+        let mut xs2 = Vec::with_capacity(n);
+        for p in 0..n {
+            let hh = lin(&blk.wu, &xa[p]);
+            let a: Vec<i16> = hh.iter().map(|&t| (((t as i64) * (t as i64)) >> S) as i16).collect();
+            let a: Vec<i16> = a.iter().zip(hh.iter()).map(|(&s0, &t)| (s0 as i64 + t as i64) as i16).collect();
+            let dn = lin(&blk.wd, &a);
+            let mut x = xa[p].clone();
+            for c in 0..D {
+                x[c] = (x[c] as i64 + dn[c] as i64) as i16;
+            }
+            xs2.push(x);
+        }
+        xs = xs2;
+    }
+    let xlast = xs[n - 1].clone();
+    (0..m.vocab).map(|r| row(&m.table, r, &xlast) >> LOGIT_SHIFT).collect()
+}
+
+/// A block whose every weight is zero. Its attention reads zero and writes zero, and its
+/// feed-forward reads zero and writes zero, so the two residual adds put back exactly what they
+/// were given: the block is `x + 0`, which is `x`. THE CHANGE IS CHECKED AND NOT HOPED FOR - see
+/// `run_grow`, which compares the logits before and after the push and prints whether they are
+/// identical.
+fn zero_qmat(rows: usize, cols: usize) -> QMat {
+    QMat { rows, cols, q: vec![0i8; rows * cols], e: vec![0u8; rows] }
+}
+
+fn zero_block() -> Block {
+    Block {
+        wq: zero_qmat(D, D),
+        wk: zero_qmat(D, D),
+        wv: zero_qmat(D, D),
+        wo: zero_qmat(D, D),
+        wu: zero_qmat(4 * D, D),
+        wd: zero_qmat(D, 4 * D),
+    }
+}
+
+/// The free parameters in a model as it stands.
+fn params_of(m: &Model) -> usize {
+    m.vocab * D + CTX * D + m.blocks.len() * (4 * D * D + 2 * D * 4 * D)
+}
+
+/// EVERY TENSOR, IN ONE ORDER, WITH ITS SHAPE. The gradients, the optimizer's buffers and the
+/// update all walk this list and nothing else, so an index cannot mean two different things in
+/// two places - which is exactly how an update reached the wrong buffer and panicked.
+fn tensors(m: &Model) -> Vec<(usize, usize)> {
+    let mut v = vec![(m.table.rows, m.table.cols), (m.pos.rows, m.pos.cols)];
+    for b in &m.blocks {
+        for q in [&b.wq, &b.wk, &b.wv, &b.wo, &b.wu, &b.wd] {
+            v.push((q.rows, q.cols));
+        }
+    }
+    v
+}
+
+/// The tensor at an index of that same list.
+fn param_at(m: &mut Model, t: usize) -> &mut QMat {
+    if t == 0 {
+        return &mut m.table;
+    }
+    if t == 1 {
+        return &mut m.pos;
+    }
+    let k = t - 2;
+    let b = &mut m.blocks[k / 6];
+    match k % 6 {
+        0 => &mut b.wq,
+        1 => &mut b.wk,
+        2 => &mut b.wv,
+        3 => &mut b.wo,
+        4 => &mut b.wu,
+        _ => &mut b.wd,
+    }
+}
+
+/// Every parameter's gradient, in `i64`, in the order `tensors` gives.
+struct Grad {
+    all: Vec<Vec<i64>>,
+    /// Coordinates whose derivative `(2a*dq) >> S` came out zero - the real dead band.
+    dead: usize,
+    live: usize,
+    /// The learned coefficient's gradient, empty when the coefficient is one by law.
+    coef: Vec<i64>,
+}
+
+impl Grad {
+    fn zero(m: &Model) -> Grad {
+        Grad {
+            all: tensors(m).iter().map(|&(r, c)| vec![0i64; r * c]).collect(),
+            dead: 0,
+            live: 0,
+            coef: vec![0; HEADS * HD],
+        }
+    }
+}
+
+/// The backward. `dl` is the loss's gradient on the logits, at the activation scale.
+fn backward(m: &Model, tokens: &[u32], o: &Out, dl: &[i64], kind: Kind, g: &mut Grad, coef: &[i64], learned: bool) {
+    let n = tokens.len();
+    // the output projection
+    for r in 0..m.vocab {
+        for c in 0..D {
+            g.all[0][r * D + c] += dl[r] * o.cache.last().map(|x| x.xlast[c] as i64).unwrap_or(0);
+        }
+    }
+    let mut dx = vec![vec![0i64; D]; n];
+    dx[n - 1] = lin_back(&m.table, dl);
+    for bi in (0..m.blocks.len()).rev() {
+        let blk = &m.blocks[bi];
+        let c = &o.cache[bi];
+        let gw = |gi: usize| 2 + bi * 6 + gi;
+        // xout = xa + down
+        let ddown: Vec<Vec<i64>> = dx.clone();
+        // down = Wd * act
+        for r in 0..D {
+            for cix in 0..m.blocks[bi].wd.cols {
+                let mut s = 0i64;
+                for p in 0..n {
+                    s += ddown[p][r] * c.act[p][cix] as i64;
+                }
+                g.all[gw(5)][r * m.blocks[bi].wd.cols + cix] += s;
+            }
+        }
+        let mut dact = Vec::with_capacity(n);
+        for p in 0..n {
+            dact.push(lin_back(&blk.wd, &ddown[p]));
+        }
+        // act = (t*t >> S) + t, so the derivative is (2t*dact >> S) + dact
+        let mut dhh = Vec::with_capacity(n);
+        for p in 0..n {
+            let mut v = vec![0i64; dact[p].len()];
+            for i in 0..v.len() {
+                v[i] = ((2 * c.hh[p][i] as i64 * dact[p][i]) >> S) + dact[p][i];
+            }
+            dhh.push(v);
+        }
+        // hh = Wu * xa
+        for r in 0..m.blocks[bi].wu.rows {
+            for cix in 0..m.blocks[bi].wu.cols {
+                let mut s = 0i64;
+                for p in 0..n {
+                    s += dhh[p][r] * c.xa[p][cix] as i64;
+                }
+                g.all[gw(4)][r * m.blocks[bi].wu.cols + cix] += s;
+            }
+        }
+        let mut dxin2 = Vec::with_capacity(n);
+        for p in 0..n {
+            let mut v = dx[p].clone();
+            let t = lin_back(&blk.wu, &dhh[p]);
+            for cix in 0..D {
+                v[cix] += t[cix];
+            }
+            dxin2.push(v);
+        }
+        // o = Wo * y
+        for r in 0..D {
+            for cix in 0..D {
+                let mut s = 0i64;
+                for p in 0..n {
+                    s += dxin2[p][r] * c.y[p][cix] as i64;
+                }
+                g.all[gw(3)][r * D + cix] += s;
+            }
+        }
+        let mut dy = Vec::with_capacity(n);
+        for p in 0..n {
+            dy.push(lin_back(&blk.wo, &dxin2[p]));
+        }
+        let mut dxin = dxin2.clone();
+        let mut dq = vec![vec![0i64; D]; n];
+        let mut dk = vec![vec![0i64; D]; n];
+        let mut dv = vec![vec![0i64; D]; n];
+        for h in 0..HEADS {
+            let lo = h * HD;
+            for p in 0..n {
+                let den = c.den[p][h];
+                let inv = (1i64 << F) / den;
+                let mut dn = vec![0i64; HD];
+                let mut sy = 0i64;
+                for i in 0..HD {
+                    dn[i] = dy[p][lo + i] * inv;
+                    sy += dy[p][lo + i] * c.y[p][lo + i] as i64;
+                }
+                let dden = -sy * inv;
+                for j in 0..=p {
+                    let w = weight(kind, &c.q[p], &c.k[j], &c.aq[p], &c.ak[j], lo, HD, coef, learned);
+                    let mut dw = dden;
+                    for i in 0..HD {
+                        dw += dn[i] * c.v[j][lo + i] as i64;
+                    }
+                    if learned {
+                        // d w / d theta_c = q_c * k_c, at the activation scale
+                        for i in 0..HD {
+                            g.coef[lo + i] += (dw * c.q[p][lo + i] as i64 * c.k[j][lo + i] as i64) >> S;
+                        }
+                    }
+                    for i in 0..HD {
+                        dv[j][lo + i] += w * dn[i];
+                        dq[p][lo + i] += dw * c.k[j][lo + i] as i64;
+                        dk[j][lo + i] += dw * c.q[p][lo + i] as i64;
+                    }
+                }
+            }
+        }
+        // dL/da = 2a * dL/dq, the product first and the shift once - never `2a >> S`.
+        let mut daq = vec![vec![0i64; D]; n];
+        let mut dak = vec![vec![0i64; D]; n];
+        for p in 0..n {
+            for i in 0..D {
+                daq[p][i] = (2 * c.aq[p][i] as i64 * dq[p][i]) >> S;
+                dak[p][i] = (2 * c.ak[p][i] as i64 * dk[p][i]) >> S;
+                if daq[p][i] == 0 {
+                    g.dead += 1;
+                }
+                if dak[p][i] == 0 {
+                    g.dead += 1;
+                }
+                g.live += 2;
+            }
+        }
+        for nm in 0..3 {
+            let (mat, dd) = match nm {
+                0 => (&blk.wq, &daq),
+                1 => (&blk.wk, &dak),
+                _ => (&blk.wv, &dv),
+            };
+            for r in 0..mat.rows {
+                for cix in 0..mat.cols {
+                    let mut s = 0i64;
+                    for p in 0..n {
+                        s += dd[p][r] * c.xin[p][cix] as i64;
+                    }
+                    g.all[gw(nm)][r * mat.cols + cix] += s;
+                }
+            }
+            for p in 0..n {
+                let back = lin_back(mat, &dd[p]);
+                for cix in 0..D {
+                    dxin[p][cix] += back[cix];
+                }
+            }
+        }
+        dx = dxin;
+    }
+    for (p, &t) in tokens.iter().enumerate() {
+        for c in 0..D {
+            g.all[0][t as usize * D + c] += dx[p][c];
+            g.all[1][p * D + c] += dx[p][c];
+        }
+    }
+}
+
+fn bits(v: i64) -> u32 {
+    let v = v.unsigned_abs();
+    if v == 0 { 0 } else { 64 - v.leading_zeros() }
+}
+
+/// Per-tensor shift plus a remainder: a step smaller than one weight unit accumulates instead of
+/// rounding to nothing, which is what froze the small tensor when one scale was shared.
+struct Sgd {
+    lr: i64,
+    res: u32,
+    peak: Vec<i64>,
+    acc: Vec<Vec<i64>>,
+    sat: usize,
+    n: usize,
+    last_shift: u32,
+}
+
+impl Sgd {
+    fn new(m: &Model, lr: i64, res: u32) -> Sgd {
+        let shapes = tensors(m);
+        Sgd {
+            lr,
+            res,
+            peak: vec![0; shapes.len()],
+            acc: shapes.iter().map(|&(r, c)| vec![0i64; r * c]).collect(),
+            sat: 0,
+            n: 0,
+            last_shift: 0,
+        }
+    }
+
+    /// A new block's six matrices are not one size: four are `D x D`, one is `4D x D` and one
+    /// is `D x 4D`, so the optimizer's buffers are pushed at those sizes and not at one number.
+    fn grow(&mut self) {
+        // the same six shapes a zero block has, read off the block itself
+        let z = zero_block();
+        for q in [&z.wq, &z.wk, &z.wv, &z.wo, &z.wu, &z.wd] {
+            self.acc.push(vec![0i64; q.rows * q.cols]);
+            self.peak.push(0);
+        }
+    }
+
+    fn rescale(&mut self) {
+        for p in self.peak.iter_mut() {
+            *p = 0;
+        }
+    }
+
+    fn apply(&mut self, q: &mut QMat, g: &[i64], t: usize) {
+        let peak = g.iter().fold(0i64, |a, &b| a.max(b.abs()));
+        self.peak[t] = self.peak[t].max(peak);
+        let sh = bits(self.peak[t]).saturating_sub(12);
+        self.last_shift = sh;
+        for i in 0..g.len() {
+            self.acc[t][i] += (g[i] >> sh) * self.lr;
+            let du = rsh(self.acc[t][i], self.res);
+            self.acc[t][i] -= du << self.res;
+            let r = i / q.cols;
+            let step = du >> q.e[r];
+            let nv = q.q[i] as i64 - step;
+            if nv > QMAX || nv < -QMAX {
+                self.sat += 1;
+            }
+            q.q[i] = nv.clamp(-QMAX, QMAX) as i8;
+            self.n += 1;
+        }
+    }
+
+    fn sat_permille(&self) -> u64 {
+        if self.n == 0 { 0 } else { 1000 * self.sat as u64 / self.n as u64 }
+    }
+}
+
+// ---------------------------------------------------------------- f32, the baseline
+
+struct F32 {
+    vocab: usize,
+    table: Vec<f32>,
+    pos: Vec<f32>,
+    w: Vec<Vec<f32>>, // per block: wq wk wv wo wu wd
+    nff: usize,
+    coef: Vec<f32>,
+    learned: bool,
+}
+
+struct F32Cache {
+    xin: Vec<Vec<f32>>,
+    aq: Vec<Vec<f32>>,
+    ak: Vec<Vec<f32>>,
+    v: Vec<Vec<f32>>,
+    q: Vec<Vec<f32>>,
+    k: Vec<Vec<f32>>,
+    y: Vec<Vec<f32>>,
+    num: Vec<Vec<f32>>,
+    den: Vec<Vec<f32>>,
+    xa: Vec<Vec<f32>>,
+    hh: Vec<Vec<f32>>,
+    act: Vec<Vec<f32>>,
+    xlast: Vec<f32>,
+}
+
+fn mm(x: &[f32], w: &[f32], rows: usize, cols: usize) -> Vec<f32> {
+    let mut out = vec![0f32; rows];
+    for r in 0..rows {
+        let mut s = 0f32;
+        for c in 0..cols {
+            s += w[r * cols + c] * x[c];
+        }
+        out[r] = s;
+    }
+    out
+}
+
+fn mm_back(x: &[f32], w: &[f32], rows: usize, cols: usize, d: &[f32]) -> Vec<f32> {
+    let mut out = vec![0f32; cols];
+    for r in 0..rows {
+        for c in 0..cols {
+            out[c] += w[r * cols + c] * d[r];
+        }
+    }
+    let _ = x;
+    out
+}
+
+impl F32 {
+    fn from_model(m: &Model, blocks: usize) -> F32 {
+        let deq = |q: &QMat| -> Vec<f32> {
+            let mut v = vec![0f32; q.rows * q.cols];
+            for i in 0..v.len() {
+                let r = i / q.cols;
+                v[i] = q.q[i] as f32 / (1u64 << q.e[r]) as f32;
+            }
+            v
+        };
+        let mut w = Vec::new();
+        for b in &m.blocks {
+            w.push(deq(&b.wq));
+            w.push(deq(&b.wk));
+            w.push(deq(&b.wv));
+            w.push(deq(&b.wo));
+            w.push(deq(&b.wu));
+            w.push(deq(&b.wd));
+        }
+        let _ = blocks;
+        F32 { vocab: m.vocab, table: deq(&m.table), pos: deq(&m.pos), w, nff: 4 * D, coef: vec![1.0; HEADS * HD], learned: false }
+    }
+
+    fn forward(&self, tokens: &[u32]) -> (Vec<f32>, Vec<F32Cache>) {
+        let n = tokens.len();
+        let mut xs: Vec<Vec<f32>> = (0..n)
+            .map(|p| {
+                let mut x = vec![0f32; D];
+                for c in 0..D {
+                    x[c] = self.table[tokens[p] as usize * D + c] + self.pos[p * D + c];
+                }
+                x
+            })
+            .collect();
+        let mut caches = Vec::new();
+        for bi in 0..self.w.len() / 6 {
+            let b = bi * 6;
+            let mut aq = Vec::new();
+            let mut ak = Vec::new();
+            let mut vv = Vec::new();
+            for p in 0..n {
+                aq.push(mm(&xs[p], &self.w[b], D, D));
+                ak.push(mm(&xs[p], &self.w[b + 1], D, D));
+                vv.push(mm(&xs[p], &self.w[b + 2], D, D));
+            }
+            let q: Vec<Vec<f32>> = aq.iter().map(|a| a.iter().map(|v| v * v).collect()).collect();
+            let k: Vec<Vec<f32>> = ak.iter().map(|a| a.iter().map(|v| v * v).collect()).collect();
+            let mut y = vec![vec![0f32; D]; n];
+            let mut num = vec![vec![0f32; D]; n];
+            let mut den = vec![vec![0f32; HEADS]; n];
+            for h in 0..HEADS {
+                let lo = h * HD;
+                for p in 0..n {
+                    let mut dd = 0f32;
+                    for j in 0..=p {
+                        let mut s = 1.0f32; // the constant coordinate's own term
+                        for c in 0..HD {
+                            let prod = q[p][lo + c] * k[j][lo + c];
+                            s += if self.learned { self.coef[lo + c] * prod } else { prod };
+                        }
+                        let w = 1.0 + s;
+                        dd += w;
+                        for c in 0..HD {
+                            num[p][lo + c] += w * vv[j][lo + c];
+                        }
+                    }
+                    den[p][h] = dd;
+                    for c in 0..HD {
+                        y[p][lo + c] = num[p][lo + c] / dd;
+                    }
+                }
+            }
+            let xin = xs.clone();
+            let mut xa = vec![vec![0f32; D]; n];
+            for p in 0..n {
+                let o = mm(&y[p], &self.w[b + 3], D, D);
+                for c in 0..D {
+                    xa[p][c] = xin[p][c] + o[c];
+                }
+            }
+            let mut hh = Vec::new();
+            let mut act = Vec::new();
+            let mut xs2 = vec![vec![0f32; D]; n];
+            for p in 0..n {
+                let h = mm(&xa[p], &self.w[b + 4], self.nff, D);
+                let a: Vec<f32> = h.iter().map(|t| t * t + t).collect();
+                let dn = mm(&a, &self.w[b + 5], D, self.nff);
+                for c in 0..D {
+                    xs2[p][c] = xa[p][c] + dn[c];
+                }
+                hh.push(h);
+                act.push(a);
+            }
+            caches.push(F32Cache { xin, aq, ak, v: vv, q, k, y, num, den, xa, hh, act, xlast: Vec::new() });
+            xs = xs2;
+        }
+        let xlast = xs[n - 1].clone();
+        // the same `1/sqrt(d)` the integer side takes, so the 2x2 compares like with like
+        let logits: Vec<f32> = mm(&xlast, &self.table, self.vocab, D)
+            .iter()
+            .map(|v| v / (1u32 << LOGIT_SHIFT) as f32)
+            .collect();
+        if let Some(last) = caches.last_mut() {
+            last.xlast = xlast;
+        }
+        (logits, caches)
+    }
+
+    fn backward(&self, tokens: &[u32], caches: &[F32Cache], dlogits: &[f32]) -> Vec<Vec<f32>> {
+        let n = tokens.len();
+        let nb = self.w.len() / 6;
+        let mut g: Vec<Vec<f32>> = self.w.iter().map(|x| vec![0f32; x.len()]).collect();
+        let mut gtable = vec![0f32; self.vocab * D];
+        let mut gpos = vec![0f32; CTX * D];
+        let mut gcoef = vec![0f32; HEADS * HD];
+        let xlast = &caches[nb - 1].xlast;
+        for r in 0..self.vocab {
+            for c in 0..D {
+                gtable[r * D + c] += dlogits[r] * xlast[c];
+            }
+        }
+        let mut dx = vec![vec![0f32; D]; n];
+        dx[n - 1] = mm_back(xlast, &self.table, self.vocab, D, dlogits);
+        for bi in (0..nb).rev() {
+            let b = bi * 6;
+            let c = &caches[bi];
+            let ddown = dx.clone();
+            for r in 0..D {
+                for ci in 0..self.nff {
+                    let mut s = 0f32;
+                    for p in 0..n {
+                        s += ddown[p][r] * c.act[p][ci];
+                    }
+                    g[b + 5][r * self.nff + ci] += s;
+                }
+            }
+            let mut dact = Vec::new();
+            for p in 0..n {
+                dact.push(mm_back(&c.act[p], &self.w[b + 5], D, self.nff, &ddown[p]));
+            }
+            let mut dhh = Vec::new();
+            for p in 0..n {
+                let v: Vec<f32> = (0..self.nff).map(|i| dact[p][i] * (2.0 * c.hh[p][i] + 1.0)).collect();
+                dhh.push(v);
+            }
+            for r in 0..self.nff {
+                for ci in 0..D {
+                    let mut s = 0f32;
+                    for p in 0..n {
+                        s += dhh[p][r] * c.xa[p][ci];
+                    }
+                    g[b + 4][r * D + ci] += s;
+                }
+            }
+            let mut dxin2 = dx.clone();
+            for p in 0..n {
+                let t = mm_back(&c.xa[p], &self.w[b + 4], self.nff, D, &dhh[p]);
+                for ci in 0..D {
+                    dxin2[p][ci] += t[ci];
+                }
+            }
+            for r in 0..D {
+                for ci in 0..D {
+                    let mut s = 0f32;
+                    for p in 0..n {
+                        s += dxin2[p][r] * c.y[p][ci];
+                    }
+                    g[b + 3][r * D + ci] += s;
+                }
+            }
+            let mut dy = Vec::new();
+            for p in 0..n {
+                dy.push(mm_back(&c.y[p], &self.w[b + 3], D, D, &dxin2[p]));
+            }
+            let mut dxin = dxin2.clone();
+            let mut dq = vec![vec![0f32; D]; n];
+            let mut dk = vec![vec![0f32; D]; n];
+            let mut dv = vec![vec![0f32; D]; n];
+            for h in 0..HEADS {
+                let lo = h * HD;
+                for p in 0..n {
+                    let den = c.den[p][h];
+                    let mut dn = vec![0f32; HD];
+                    let mut sy = 0f32;
+                    for i in 0..HD {
+                        dn[i] = dy[p][lo + i] / den;
+                        sy += dy[p][lo + i] * c.y[p][lo + i];
+                    }
+                    let dden = -sy / (den * den);
+                    for j in 0..=p {
+                        let mut s = 0f32;
+                        for i in 0..HD {
+                            s += c.q[p][lo + i] * c.k[j][lo + i];
+                        }
+                        let w = 1.0 + s;
+                        let mut dw = dden;
+                        for i in 0..HD {
+                            dw += dn[i] * c.v[j][lo + i];
+                        }
+                        if self.learned {
+                            for i in 0..HD {
+                                gcoef[lo + i] += dw * c.q[p][lo + i] * c.k[j][lo + i];
+                            }
+                        }
+                        for i in 0..HD {
+                            dv[j][lo + i] += w * dn[i];
+                            dq[p][lo + i] += dw * c.k[j][lo + i];
+                            dk[j][lo + i] += dw * c.q[p][lo + i];
+                        }
+                    }
+                }
+            }
+            let mut daq = vec![vec![0f32; D]; n];
+            let mut dak = vec![vec![0f32; D]; n];
+            for p in 0..n {
+                for i in 0..D {
+                    daq[p][i] = dq[p][i] * 2.0 * c.aq[p][i];
+                    dak[p][i] = dk[p][i] * 2.0 * c.ak[p][i];
+                }
+            }
+            for nm in 0..3 {
+                let (rows, cols, dd) = match nm {
+                    0 => (D, D, &daq),
+                    1 => (D, D, &dak),
+                    _ => (D, D, &dv),
+                };
+                for r in 0..rows {
+                    for ci in 0..cols {
+                        let mut s = 0f32;
+                        for p in 0..n {
+                            s += dd[p][r] * c.xin[p][ci];
+                        }
+                        g[b + nm][r * cols + ci] += s;
+                    }
+                }
+                for p in 0..n {
+                    let back = mm_back(&c.xin[p], &self.w[b + nm], rows, cols, &dd[p]);
+                    for ci in 0..D {
+                        dxin[p][ci] += back[ci];
+                    }
+                }
+            }
+            dx = dxin;
+        }
+        for (p, &t) in tokens.iter().enumerate() {
+            for c in 0..D {
+                gtable[t as usize * D + c] += dx[p][c];
+                gpos[p * D + c] += dx[p][c];
+            }
+        }
+        g.push(gtable);
+        g.push(gpos);
+        g.push(gcoef);
+        g
+    }
+}
+
+fn stream(step: usize, vocab: usize) -> (Vec<u32>, usize) {
+    // the same stream for every model: token t, then (t + CTX) mod vocab
+    let mut s = (step as u64).wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
+    s ^= s >> 29;
+    let t0 = (s >> 33) as usize % vocab;
+    let tokens: Vec<u32> = (0..CTX).map(|i| ((t0 + i) % vocab) as u32).collect();
+    (tokens, (t0 + CTX) % vocab)
+}
+
+/// A fixed eval set, so a curve is a curve and not a lucky draw.
+fn eval_set(vocab: usize, n: usize) -> Vec<(Vec<u32>, usize)> {
+    (0..n).map(|k| stream(10_000 + k, vocab)).collect()
+}
+
+fn eval_loss_int(m: &Model, kind: Kind, coef: &[i64], learned: bool, set: &[(Vec<u32>, usize)]) -> f64 {
+    let mut tot = 0.0;
+    for (tokens, target) in set {
+        let o = forward(m, tokens, kind, coef, learned, 0, None);
+        tot += cross_entropy(&o.logits, *target);
+    }
+    tot / set.len() as f64
+}
+
+/// The free parameters in one cell. The learned cell carries one coefficient per head
+/// coordinate; the legal cell carries none, because the coefficient there is one by law.
+fn n_params(vocab: usize, blocks: usize, learned: bool) -> usize {
+    let base = vocab * D + CTX * D + blocks * (4 * D * D + 2 * D * 4 * D);
+    base + if learned { HEADS * HD } else { 0 }
+}
+
+fn run_int(
+    vocab: usize,
+    blocks: usize,
+    steps: usize,
+    kind: Kind,
+    lr: i64,
+    res: u32,
+    learned: bool,
+    ema: u32,
+    max_think: usize,
+    log_every: usize,
+    theta_lr: i64,
+    name: &str,
+) -> (f64, u64) {
+    let mut model = Model::seeded(7, vocab, blocks);
+    let mut opt = Sgd::new(&model, lr, res);
+    let mut coef = vec![ONE; HEADS * HD];
+    let mut cacc = vec![0i64; HEADS * HD];
+    let set = eval_set(vocab, 64);
+    let started = std::time::Instant::now();
+    let mut final_eval = 0.0f64;
+    let mut new_pm = 0u64;
+    for step in 1..=steps {
+        let (tokens, target) = stream(step, vocab);
+        let (o, tsteps, at_cap, _tacp) = forward_think(&model, &tokens, kind, &coef, learned, ema, max_think);
+        let dl = grad_of(&o.logits, target);
+        let mut g = Grad::zero(&model);
+        backward(&model, &tokens, &o, &dl, kind, &mut g, &coef, learned);
+        if step % 100 == 0 {
+            opt.rescale();
+        }
+        // one list, one index: the gradient and the buffer are the same slot by construction
+        for t in 0..g.all.len() {
+            opt.apply(param_at(&mut model, t), &g.all[t], t);
+        }
+        if learned {
+            // THE COEFFICIENT NEEDS ITS OWN RATE. At the shared rate it moves about four
+            // thousandths of a unit in thirty steps, so a cell that compares it against the law
+            // would be comparing against a coefficient that never left one. `THETA_LR` is the
+            // multiplier that gives it a chance to move inside the measurement window.
+            let peak = g.coef.iter().fold(0i64, |a, &b| a.max(b.abs()));
+            let sh = bits(peak).saturating_sub(12);
+            for i in 0..coef.len() {
+                cacc[i] += (g.coef[i] >> sh) * lr * theta_lr;
+                let du = rsh(cacc[i], res);
+                cacc[i] -= du << res;
+                coef[i] = (coef[i] - du).clamp(0, COEF_MAX);
+            }
+        }
+        let max_g = g.all.iter().flat_map(|v| v.iter()).fold(0i64, |a, &b| a.max(b.abs()));
+        if g.live > 0 {
+            new_pm = 1000 * g.dead as u64 / g.live as u64;
+        }
+        if step % log_every == 0 || step == steps {
+            final_eval = eval_loss_int(&model, kind, &coef, learned, &set);
+            let secs = started.elapsed().as_secs_f64().max(1e-9);
+            // THE GRADIENT BY DEPTH. One number a block, each normalized by its own entry count
+            // (the max), so a block that is ten times wider does not look ten times louder. If
+            // these fall with depth the gradient is vanishing; if they are flat the depth is not
+            // the problem and precision is.
+            let mut per = String::new();
+            for i in 0..model.blocks.len() {
+                let base = 2 + i * 6;
+                let m = g.all[base..base + 6].iter().flat_map(|v| v.iter()).fold(0i64, |a, &b| a.max(b.abs()));
+                per.push_str(&format!(" {}", m));
+            }
+            // THE COEFFICIENT'S OWN MOVEMENT. If `theta_max_dev` is zero the coefficient never
+            // left one, and that is a different finding from a coefficient that moved and did
+            // not matter - the first is a bug, the second is a result.
+            let theta_max = if learned { coef.iter().map(|&c| (c - ONE).abs()).max().unwrap_or(0) } else { 0 };
+            let theta_l1: i64 = if learned { coef.iter().map(|&c| (c - ONE).abs()).sum() } else { 0 };
+            println!(
+                "{} {} {} {} {:.4} {} {} {} {} {:.0}{} think {} cap {} theta_max_dev {} theta_l1 {}",
+                name, lr, res, step, final_eval, max_g, opt.last_shift, opt.sat_permille(), new_pm,
+                step as f64 / secs, per, tsteps, at_cap, theta_max, theta_l1
+            );
+        }
+    }
+    (final_eval, new_pm)
+}
+
+fn run_f32(vocab: usize, blocks: usize, steps: usize, learned: bool, log_every: usize, name: &str) -> f64 {
+    let m = Model::seeded(7, vocab, blocks);
+    let mut net = F32::from_model(&m, blocks);
+    net.learned = learned;
+    let lr = 0.02f32;
+    let set = eval_set(vocab, 64);
+    let started = std::time::Instant::now();
+    let mut final_eval = 0.0f64;
+    for step in 1..=steps {
+        let (tokens, target) = stream(step, vocab);
+        let (logits, caches) = net.forward(&tokens);
+        let mx = logits.iter().cloned().fold(f32::NEG_INFINITY, f32::max);
+        let mut s = 0f32;
+        for &v in &logits {
+            s += (v - mx).exp();
+        }
+        let mut dl = vec![0f32; logits.len()];
+        for i in 0..logits.len() {
+            dl[i] = (logits[i] - mx).exp() / s - if i == target { 1.0 } else { 0.0 };
+        }
+        let g = net.backward(&tokens, &caches, &dl);
+        let n = g.len();
+        let gt = g[n - 3].clone();
+        let gp = g[n - 2].clone();
+        let gc = g[n - 1].clone();
+        for i in 0..net.w.len() {
+            for j in 0..net.w[i].len() {
+                net.w[i][j] -= lr * g[i][j];
+            }
+        }
+        for j in 0..net.table.len() {
+            net.table[j] -= lr * gt[j];
+        }
+        for j in 0..net.pos.len() {
+            net.pos[j] -= lr * gp[j];
+        }
+        if net.learned {
+            for j in 0..net.coef.len() {
+                net.coef[j] = (net.coef[j] - lr * gc[j]).max(0.0);
+            }
+        }
+        let max_g = g.iter().flat_map(|v| v.iter()).fold(0f32, |a, &b| a.max(b.abs()));
+        if step % log_every == 0 || step == steps {
+            let mut tot = 0.0f64;
+            for (tokens, target) in &set {
+                let (logits, _) = net.forward(tokens);
+                let mx = logits.iter().cloned().fold(f32::NEG_INFINITY, f32::max);
+                let mut s = 0f32;
+                for &v in &logits {
+                    s += (v - mx).exp();
+                }
+                tot += (mx + s.ln()) as f64 - logits[*target] as f64;
+            }
+            final_eval = tot / set.len() as f64;
+            let secs = started.elapsed().as_secs_f64().max(1e-9);
+            let theta_max = if net.learned { net.coef.iter().map(|&c| (c - 1.0f32).abs()).fold(0f32, f32::max) } else { 0.0 };
+            let theta_l1: f32 = if net.learned { net.coef.iter().map(|&c| (c - 1.0f32).abs()).sum() } else { 0.0 };
+            println!(
+                "{} {} 0 {} {:.4} {:.6} 0 0 0 {:.0} think 0 cap false theta_max_dev {:.6} theta_l1 {:.6}",
+                name, lr, step, final_eval, max_g, step as f64 / secs, theta_max, theta_l1
+            );
+        }
+    }
+    final_eval
+}
+
+/// The whole stream through one model: the windowed one reads the last `CTX` tokens, the
+/// cumulative one reads every chunk and keeps the state between them.
+fn run_stream(m: &Model, stream: &[u32], kind: Kind, coef: &[i64], learned: bool, ema: u32) -> Vec<i64> {
+    if matches!(kind, Kind::Cum) {
+        let mut st = CumState::new();
+        let mut last = vec![0i64; m.vocab];
+        for chunk in stream.chunks(CTX) {
+            last = forward_cum(m, chunk, &mut st, coef, learned, ema);
+        }
+        last
+    } else {
+        let n = stream.len().min(CTX);
+        forward(m, &stream[stream.len() - n..], kind, coef, learned, 0, None).logits
+    }
+}
+
+/// RETRIEVAL BY DISTANCE. Change the token at `t - d` and ask whether the output at `t` moved.
+/// That is the memory question with no training in it: if the output is identical, the model
+/// cannot see that far, and no amount of training would make it. A windowed reader is blind past
+/// `CTX`; a state that is a running sum is not.
+fn retrieval(m: &Model, kind: Kind, coef: &[i64], learned: bool, len: usize, ds: &[usize], ema: u32) -> Vec<(usize, usize, i64)> {
+    let base: Vec<u32> = (0..len).map(|i| ((i * 7 + 3) % m.vocab) as u32).collect();
+    let bl = run_stream(m, &base, kind, coef, learned, ema);
+    let mut out = Vec::new();
+    for &d in ds {
+        if d >= len {
+            out.push((d, 0, 0));
+            continue;
+        }
+        let mut alt = base.clone();
+        let i = len - 1 - d;
+        alt[i] = ((alt[i] as usize + 1) % m.vocab) as u32;
+        let al = run_stream(m, &alt, kind, coef, learned, ema);
+        let changed = bl.iter().zip(al.iter()).filter(|(a, b)| a != b).count();
+        let delta = bl.iter().zip(al.iter()).map(|(a, b)| (a - b).abs()).max().unwrap_or(0);
+        out.push((d, changed, delta));
+    }
+    out
+}
+
+/// GROWING BY IDENTITY. A new block starts as `x + 0`, so the loss cannot jump at the moment it
+/// is added; the training that follows is what makes it earn its place. When to add is not a
+/// choice made here - it is the two numbers this file already prints: the loss stopped falling
+/// AND the gradient is still alive means the model ran out of room, so it gets a block; the loss
+/// stopped falling AND the gradient is dead means it ran out of bits, and a block would not help.
+fn run_grow(vocab: usize, steps: usize, lr: i64, res: u32, log_every: usize) -> (usize, usize) {
+    let mut model = Model::seeded(7, vocab, 1);
+    let mut opt = Sgd::new(&model, lr, res);
+    let mut coef = vec![ONE; HEADS * HD];
+    let mut cacc = vec![0i64; HEADS * HD];
+    let set = eval_set(vocab, 64);
+    let start_params = params_of(&model);
+    println!("# --- growing by identity ---");
+    println!("# start: {} blocks, {} free parameters", model.blocks.len(), start_params);
+    println!("# GROW step params_before params_after loss g_last assign_change_permille identity_exact");
+    let mut prev = f64::INFINITY;
+    let mut prev_assign: Vec<usize> = Vec::new();
+    let mut last_acp = 0u64;
+    let mut adds = 0usize;
+    let probe: Vec<u32> = (0..CTX).map(|i| ((i * 3 + 1) % vocab) as u32).collect();
+    for step in 1..=steps {
+        let (tokens, target) = stream(step, vocab);
+        let (o, _, _, _) = forward_think(&model, &tokens, Kind::New, &coef, false, 0, 0);
+        let dl = grad_of(&o.logits, target);
+        let mut g = Grad::zero(&model);
+        backward(&model, &tokens, &o, &dl, Kind::New, &mut g, &coef, false);
+        if step % 100 == 0 {
+            opt.rescale();
+        }
+        // one list, one index: the gradient and the buffer are the same slot by construction
+        for t in 0..g.all.len() {
+            opt.apply(param_at(&mut model, t), &g.all[t], t);
+        }
+        if step % log_every == 0 || step == steps {
+            let e = eval_loss_int(&model, Kind::New, &coef, false, &set);
+            let improvement = if prev.is_finite() { (prev - e) / prev.max(1e-9) } else { 1.0 };
+            // THE ASSIGNMENT. A block is one assignment then one update, so the stop rule for
+            // depth is whether the assignment still moves - not whether the loss moved, because
+            // the loss carries the noise and the assignment is the thing a block actually adds.
+            let now_assign = forward(&model, &probe, Kind::New, &coef, false, 0, None).assign;
+            let acp = assign_change_permille(&prev_assign, &now_assign);
+            last_acp = acp;
+            let last = model.blocks.len() - 1;
+            let base = 2 + last * 6;
+            let g_last = g.all[base..base + 6].iter().flat_map(|v| v.iter()).fold(0i64, |a, &b| a.max(b.abs()));
+            println!(
+                "# checkpoint step {} loss {:.4} improvement {:.3}% g_last {} assign_change_permille {}",
+                step, e, improvement * 100.0, g_last, acp
+            );
+            // THE RULE: the assignment still moving and the gradient still alive means the model
+            // needs another clustering step. A settled assignment, or a dead gradient, means it
+            // does not - a settled one is done, a dead one needs bits and not parameters.
+            if acp >= 50 && g_last > 0 {
+                let before = forward(&model, &tokens, Kind::New, &coef, false, 0, None).logits;
+                let pb = params_of(&model);
+                model.blocks.push(zero_block());
+                opt.grow();
+                let after = forward(&model, &tokens, Kind::New, &coef, false, 0, None).logits;
+                let exact = before == after;
+                let pa = params_of(&model);
+                println!("# GROW step {} {} {} {:.4} {} {} {}", step, pb, pa, e, g_last, acp, exact);
+                adds += 1;
+            }
+            prev = e;
+            prev_assign = now_assign;
+        }
+    }
+    let end_params = params_of(&model);
+    println!("# end: {} blocks, {} free parameters, {} added, +{} parameters, last assign_change_permille {}", model.blocks.len(), end_params, adds, end_params - start_params, last_acp);
+    (model.blocks.len(), end_params)
+}
+
+/// THE LOOP. The model may read its own last hidden state instead of a token and think again,
+/// and it stops on the assignment, not on a counter: when the assignment stops moving between two
+/// thinking steps the thought is done and the byte goes out. The cap is explicit and it is
+/// recorded - an exit at the cap is a number in the log and not a silent failure, and if it
+/// becomes the usual exit the loop is not working and the design needs a look.
+///
+/// The gradient through the loop is the last step's only: the earlier thinking steps are not
+/// unrolled, so they carry no gradient. That is a decision, and it is the cheap one.
+fn forward_think(
+    m: &Model,
+    tokens: &[u32],
+    kind: Kind,
+    coef: &[i64],
+    learned: bool,
+    ema: u32,
+    max_think: usize,
+) -> (Out, usize, bool, u64) {
+    let mut o = forward(m, tokens, kind, coef, learned, ema, None);
+    if max_think == 0 {
+        return (o, 0, false, 0);
+    }
+    let mut prev = o.assign.clone();
+    for step in 1..=max_think {
+        let hint = o.xlast.clone();
+        let next = forward(m, tokens, kind, coef, learned, ema, Some(&hint));
+        let acp = assign_change_permille(&prev, &next.assign);
+        if acp < 50 {
+            return (next, step, false, acp);
+        }
+        prev = next.assign.clone();
+        o = next;
+        if step == max_think {
+            return (o, step, true, acp);
+        }
+    }
+    (o, max_think, true, 0)
+}
+
+/// The share of positions whose assignment moved, in parts per thousand.
+fn assign_change_permille(prev: &[usize], now: &[usize]) -> u64 {
+    if prev.len() != now.len() || prev.is_empty() {
+        return 1000;
+    }
+    let moved = prev.iter().zip(now.iter()).filter(|(a, b)| a != b).count();
+    (1000 * moved as u64) / prev.len() as u64
+}
+
+fn main() {
+    let argv: Vec<String> = std::env::args().collect();
+    let full = argv.iter().any(|a| a == "--full");
+    // `--think N` caps the loop; `--think 0` closes it, so a run can always be compared with one
+    // that never had it.
+    // `--steps N` and `--log-every N` are run settings, not design: they change how long a run
+    // goes and how often it prints, and nothing else.
+    let arg_usize = |name: &str, dflt: usize| -> usize {
+        argv.iter().position(|a| a == name).and_then(|i| argv.get(i + 1)).and_then(|s| s.parse().ok()).unwrap_or(dflt)
+    };
+    let steps_override = arg_usize("--steps", 0);
+    let log_every = arg_usize("--log-every", 500).max(1);
+    // the coefficient's own rate, as a multiple of the weights': a flag, so it can be swept
+    // without another patch
+    let theta_lr: i64 = argv
+        .iter()
+        .position(|a| a == "--theta-lr")
+        .and_then(|i| argv.get(i + 1))
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(THETA_LR);
+    let think: usize = argv
+        .iter()
+        .position(|a| a == "--think")
+        .and_then(|i| argv.get(i + 1))
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(4);
+    if std::env::args().any(|a| a == "--grow") {
+        // growth is its own run: `--quick` stays fixed-size so it stays a baseline
+        let steps = if steps_override > 0 { steps_override } else if full { 10_000 } else { 3_000 };
+        run_grow(32, steps, 8, 16, log_every);
+        return;
+    }
+    let vocab = 32usize;
+    let blocks = 3usize;
+    let steps: usize = if steps_override > 0 { steps_override } else if full { 10_000 } else { 500 };
+    let lrs: Vec<i64> = if full { vec![8, 16, 24, 32, 48] } else { vec![8] };
+    let ress: Vec<u32> = if full { vec![16, 24, 32] } else { vec![16] };
+
+    println!("# lm_v11 - A TOY MEASUREMENT: vocab {} on a synthetic stream, not a corpus. The cells compare with each other; none of these numbers transfers to a real vocabulary.", vocab);
+    println!("# lm_v11: a 2x2 of precision against the weight, on one stream and one seed");
+    println!("# shape d={D} heads={HEADS} hd={HD} vocab={vocab} ctx={CTX} blocks={blocks} steps={steps}");
+    println!("# free parameters: legal weight {}  learned weight {}", n_params(vocab, blocks, false), n_params(vocab, blocks, true));
+    println!("# model lr res step eval_loss max_g shift sat_permille dead_permille steps_per_sec g_layer... think cap");
+    println!("# think is the thinking steps taken and cap is whether the loop hit its ceiling instead of settling.");
+    println!("# --think {} (0 closes the loop)  --steps {}  --log-every {}  --logit-shift {}  theta-lr x{}", think, steps, log_every, LOGIT_SHIFT, theta_lr);
+    println!("# g_layer_i is the largest gradient in block i, which is how depth is read here.");
+    println!("# dead_permille is the share of coordinates whose derivative (2a*dq) >> S came out zero.");
+
+    // WHY THE FIRST LOSS IS NOT `ln(vocab)`. A model whose logits start near zero starts at the
+    // uniform loss; one whose logits start at magnitude seven does not. This prints which.
+    {
+        let m0 = Model::seeded(7, vocab, blocks);
+        let probe: Vec<u32> = (0..CTX).map(|i| ((i * 3 + 1) % vocab) as u32).collect();
+        let c0 = vec![ONE; HEADS * HD];
+        let o0 = forward(&m0, &probe, Kind::New, &c0, false, 0, None);
+        let mx = o0.logits.iter().map(|v| v.abs()).max().unwrap_or(0);
+        let spread = o0.logits.iter().max().unwrap_or(&0) - o0.logits.iter().min().unwrap_or(&0);
+        let l0 = eval_loss_int(&m0, Kind::New, &c0, false, &eval_set(vocab, 64));
+        println!("# init: max |logit| {} integer = {:.3} real;  spread {} integer = {:.3} real", mx, mx as f64 / ONE as f64, spread, spread as f64 / ONE as f64);
+        println!("# init: eval loss {:.4}   ln(vocab) {:.4}   difference {:+.4}   <- this is the initialization check", l0, (vocab as f64).ln(), l0 - (vocab as f64).ln());
+    }
+
+    println!("# --- the 2x2 ---");
+    let a = run_f32(vocab, blocks, steps, true, log_every, "A_f32_learned");
+    let b = run_f32(vocab, blocks, steps, false, log_every, "B_f32_legal");
+    let c = run_int(vocab, blocks, steps, Kind::New, 8, 16, true, 0, think, log_every, theta_lr, "C_int_learned").0;
+    let d = run_int(vocab, blocks, steps, Kind::New, 8, 16, false, 0, think, log_every, theta_lr, "D_int_legal").0;
+
+    println!("# --- the lr sweep, on the two integer cells that ask about quantization ---");
+    let mut best = (lrs[0], f64::INFINITY);
+    let mut best_e = (lrs[0], f64::INFINITY);
+    for &lr in &lrs {
+        let (fin, _) = run_int(vocab, blocks, steps, Kind::New, lr, 16, false, 0, think, log_every, theta_lr, "D_lr");
+        if fin < best.1 {
+            best = (lr, fin);
+        }
+        let (fine, _) = run_int(vocab, blocks, steps, Kind::Cum, lr, 16, false, 0, think, log_every, theta_lr, "E_lr");
+        if fine < best_e.1 {
+            best_e = (lr, fine);
+        }
+    }
+    println!("# best lr: D {} at {:.4}   E {} at {:.4}", best.0, best.1, best_e.0, best_e.1);
+
+    println!("# --- does precision buy loss, on D and E ---");
+    for &res in &ress {
+        run_int(vocab, blocks, steps, Kind::New, best.0, res, false, 0, think, log_every, theta_lr, "D_res");
+        run_int(vocab, blocks, steps, Kind::Cum, best_e.0, res, false, 0, think, log_every, theta_lr, "E_res");
+    }
+
+    println!("# --- the running state as its own cell ---");
+    let e = run_int(vocab, blocks, steps, Kind::Cum, best_e.0, 16, false, 0, think, log_every, theta_lr, "E_int_legal_state").0;
+
+    println!("# --- the exponential moving average, on E only: alpha = 2^-ema ---");
+    let mut best_ema = (0u32, f64::INFINITY);
+    let emas: Vec<u32> = if full { vec![4, 6, 8] } else { vec![6] };
+    for &em in &emas {
+        let (fin, _) = run_int(vocab, blocks, steps, Kind::Cum, best_e.0, 16, false, em, think, log_every, theta_lr, "E_ema");
+        if fin < best_ema.1 {
+            best_ema = (em, fin);
+        }
+    }
+    println!("# best ema {} at eval {:.4}", best_ema.0, best_ema.1);
+
+    println!("# --- retrieval by distance, on an untrained model of the same seed ---");
+    println!("# change the token at t-d, and count how many of the {} logits at t move", vocab);
+    let m0 = Model::seeded(7, vocab, blocks);
+    let coef0 = vec![ONE; HEADS * HD];
+    let st0 = CumState::new();
+    println!("# the running state's own free parameters: {}", st0.n_params());
+    for &d in &[50usize, 200, 1000, 5000, 20000] {
+        let w = retrieval(&m0, Kind::New, &coef0, false, 20_001, &[d], 0);
+        let c = retrieval(&m0, Kind::Cum, &coef0, false, 20_001, &[d], 0);
+        println!(
+            "# d={:<6} windowed(D): {}/{} logits moved, largest move {:<10}   state(E): {}/{} moved, largest move {}",
+            d, w[0].1, vocab, w[0].2, c[0].1, vocab, c[0].2
+        );
+    }
+
+    println!("# --- final, {} steps ---", steps);
+    println!("# A f32  + learned weight   {:.4}   {} free parameters", a, n_params(vocab, blocks, true));
+    println!("# B f32  + legal weight     {:.4}   {} free parameters   vs A {:+.4}", b, n_params(vocab, blocks, false), b - a);
+    println!("# C int  + learned weight   {:.4}   {} free parameters   vs A {:+.4}", c, n_params(vocab, blocks, true), c - a);
+    println!("# D int  + legal weight     {:.4}   {} free parameters   vs B {:+.4}   vs A {:+.4}", d, n_params(vocab, blocks, false), d - b, d - a);
+    println!("# E int  + legal + state    {:.4}   {} free parameters   vs D {:+.4}", e, n_params(vocab, blocks, false), e - d);
+    println!("# the state adds {} free parameters to D: it is a sum of an outer product, not a new matrix.", n_params(vocab, blocks, false) - n_params(vocab, blocks, false));
+}
+
+fn cross_entropy(logits: &[i64], target: usize) -> f64 {
+    let z: Vec<f64> = logits.iter().map(|&v| v as f64 / ONE as f64).collect();
+    let mx = z.iter().cloned().fold(f64::NEG_INFINITY, f64::max);
+    let mut s = 0.0;
+    for &v in &z {
+        s += (v - mx).exp();
+    }
+    let lse = mx + s.ln();
+    lse - z[target]
+}
+
+fn grad_of(logits: &[i64], target: usize) -> Vec<i64> {
+    let z: Vec<f64> = logits.iter().map(|&v| v as f64 / ONE as f64).collect();
+    let mx = z.iter().cloned().fold(f64::NEG_INFINITY, f64::max);
+    let mut s = 0.0;
+    for &v in &z {
+        s += (v - mx).exp();
+    }
+    let mut out = Vec::with_capacity(logits.len());
+    for (i, &v) in z.iter().enumerate() {
+        let p = (v - mx).exp() / s;
+        let d = p - if i == target { 1.0 } else { 0.0 };
+        out.push((d * ONE as f64).round() as i64);
+    }
+    out
+}

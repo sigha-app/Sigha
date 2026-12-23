@@ -326,6 +326,11 @@ impl Model {
                         trace.spend(Op::Score);
                         // `s >= 0` by construction, so `w >= 1` and the divisor below is at least
                         // `p+1`. Nothing here checks it: the two entries prove it.
+                        // THE CONSTANT COORDINATE. `q` and `k` each carry a one, so the score has
+                        // a `1*1` term of its own and the weight's floor is `1 + ONE` rather than
+                        // one - the divisor's floor stops depending on how small a score can get,
+                        // and it is a term of the sum, not a check on it.
+                        s += ONE;
                         let w = 1 + s;
                         trace.spend(Op::Weight);
                         den += w;
