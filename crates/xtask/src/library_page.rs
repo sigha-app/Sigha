@@ -273,6 +273,9 @@ fn entries(text: &str) -> Vec<Entry> {
             entry.layer = true;
             continue;
         }
+        if burhan::library::is_header_line(line) {
+            continue;
+        }
         entry.body.push_str(line);
         entry.body.push('\n');
     }
