@@ -85,21 +85,28 @@ fn forward_timed(m: &Model, tokens: &[u32], trace: &mut Trace, spent: &mut Spent
                 let mut num = [0i64; HD];
                 let mut den = 0i64;
                 for j in 0..=p {
-                    let mut s = 0i64;
-                    for c in 0..HD {
-                        s = s.checked_add(qs[p][base + c].checked_mul(ks[j][base + c])?)?;
+                    let mut s = Eis::ZERO;
+                    for c in 0..HD / 2 {
+                        let q = Eis::new(qs[p][base + 2 * c], qs[p][base + 2 * c + 1]);
+                        let k = Eis::new(ks[j][base + 2 * c], ks[j][base + 2 * c + 1]);
+                        s = s.checked_add(q.checked_mul(k.conj()?)?)?;
                     }
-                    let s = s.checked_shr(8)?.checked_abs()?;
-                    trace.widest_score = trace.widest_score.max(s);
-                    let w = s.checked_add(1)?;
+                    let w = rutrix::model::weight(s)?;
+                    trace.widest_score = trace.widest_score.max(w);
                     den = den.checked_add(w)?;
                     for c in 0..HD {
                         num[c] = num[c].checked_add(w.checked_mul(vs[j][base + c])?)?;
                     }
                 }
+                if den == 0 {
+                    return None;
+                }
                 trace.tightest_divisor = trace.tightest_divisor.min(den);
-                for c in 0..HD {
-                    y[base + c] = num[c].checked_div(den)?;
+                for c in 0..HD / 2 {
+                    let n = Eis::new(num[2 * c], num[2 * c + 1]);
+                    let (quotient, _) = n.divmod(Eis::new(den, 0))?;
+                    y[base + 2 * c] = quotient.a;
+                    y[base + 2 * c + 1] = quotient.b;
                 }
             }
             let o = blk.wo.matmul(&y)?;

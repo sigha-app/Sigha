@@ -139,16 +139,18 @@ mod tests {
     #[test]
     fn a_text_inside_the_head_runs_and_predicts() {
         // The bytes of `123` are 0x31, 0x32, 0x33: inside the head, as they always were.
-        // The argmax moved with the head: more rows means more scores to beat.
+        // The three numbers below moved when the weight became `N(S + 1)` and the division
+        // became the ring's `divmod`: they are the run's pin, and they are what a change to
+        // the pass is measured against.
         let prediction = predict("123");
         assert!(prediction.is_some(), "digits are inside the head");
         if let Some(prediction) = prediction {
             assert_eq!(prediction.tokens, vec![0x31, 0x32, 0x33], "the ids are the bytes");
             assert_eq!(prediction.tokens.len(), 3);
-            assert_eq!(prediction.logit0, 208733, "the first logit of this run");
-            assert_eq!(prediction.argmax, 68, "the id it scored highest");
-            assert_eq!(prediction.best, 359060, "and the value it scored");
-            assert_eq!(prediction.decoded.as_deref(), Some("D"), "id 68 read back");
+            assert_eq!(prediction.logit0, 179871, "the first logit of this run");
+            assert_eq!(prediction.argmax, 119, "the id it scored highest");
+            assert_eq!(prediction.best, 336967, "and the value it scored");
+            assert_eq!(prediction.decoded.as_deref(), Some("w"), "id 119 read back");
         }
     }
 
