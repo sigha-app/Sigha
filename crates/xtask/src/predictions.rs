@@ -141,10 +141,11 @@ fn ahead(root: &Path) -> Result<String, String> {
             .output();
         let Ok(out) = out else { continue };
         if out.status.success() {
-            return Ok(candidate.to_string());
+            // copy at the boundary: the branch name is returned
+            return Ok(String::from(candidate));
         }
     }
-    Err("no origin/main or main here to compare against".to_string())
+    Err(String::from("no origin/main or main here to compare against"))
 }
 
 /// Every commit in `range`, oldest first, refused by name when its body reports
@@ -167,7 +168,7 @@ pub fn check_range(root: &Path, range: &str) -> i32 {
     };
     let commits: Vec<String> = String::from_utf8_lossy(&out.stdout)
         .lines()
-        .map(|line| line.trim().to_string())
+        .map(|line| String::from(line.trim()))
         .filter(|line| !line.is_empty())
         .collect();
     if commits.is_empty() {
@@ -221,7 +222,7 @@ fn message(root: &Path, sha: &str) -> Option<String> {
     if !out.status.success() {
         return None;
     }
-    Some(String::from_utf8_lossy(&out.stdout).to_string())
+    Some(String::from_utf8_lossy(&out.stdout).into_owned())
 }
 
 fn short(body: &str, sha: &str) -> String {

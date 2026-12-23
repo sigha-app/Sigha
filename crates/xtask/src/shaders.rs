@@ -1,15 +1,16 @@
+use std::borrow::Cow;
 use std::path::PathBuf;
 
 const SOURCES: [&str; 3] = ["triangle", "quad", "wui"];
 
 pub fn run(args: &[String]) -> i32 {
-    let mut translator: Option<String> = std::env::var("TRANSLATOR").ok();
+    let mut translator: Option<Cow<str>> = std::env::var("TRANSLATOR").ok().map(Cow::Owned);
     let mut i = 0;
     while i < args.len() {
         match args[i].as_str() {
             "--translator" => {
                 i += 1;
-                translator = args.get(i).cloned();
+                translator = args.get(i).map(|s| Cow::Borrowed(s.as_str()));
             }
             other => {
                 eprintln!("xtask regen-shaders: unknown argument {other}");
@@ -28,7 +29,7 @@ pub fn run(args: &[String]) -> i32 {
     };
     // A blob is only reproducible if the tool that made it says which version
     // it is: the tree carries no name of its own, the tool introduces itself.
-    match std::process::Command::new(&translator).arg("--version").output() {
+    match std::process::Command::new(translator.as_ref()).arg("--version").output() {
         Ok(o) => {
             let out = String::from_utf8_lossy(&o.stdout);
             let err = String::from_utf8_lossy(&o.stderr);
@@ -47,7 +48,7 @@ pub fn run(args: &[String]) -> i32 {
     for name in SOURCES {
         let src: PathBuf = shaders.join(format!("{name}.wgsl"));
         let dst: PathBuf = out.join(format!("{name}.spv"));
-        let status = std::process::Command::new(&translator)
+        let status = std::process::Command::new(translator.as_ref())
             .arg(&src)
             .arg(&dst)
             .current_dir(&shaders)
