@@ -1295,6 +1295,7 @@ fn run_int(
     max_think: usize,
     log_every: usize,
     theta_lr: i64,
+    save_to: Option<&str>,
     name: &str,
 ) -> (f64, u64) {
     let mut model = Model::seeded(seed(), vocab, blocks);
@@ -1385,6 +1386,17 @@ fn run_int(
                 g.dbg.iter().map(|v| v.to_string()).collect::<Vec<_>>().join(","),
                 g.diag.iter().map(|d| format!("{}b/{}‰", d[0], d[1])).collect::<Vec<_>>().join(",")
             );
+        }
+    }
+    // THE SAVE IS PART OF THE RUN, not a separate step: a checkpoint that is written and never
+    // read back is a file, not a model. `save_and_verify` reloads it and compares the logits, so
+    // the line this prints measures the file, not the write.
+    if let Some(path) = save_to {
+        let probe: Vec<u32> = (0..CTX).map(|i| ((i * 3 + 1) % vocab) as u32).collect();
+        match save_and_verify(path, &model, &coef, &probe) {
+            Ok(true) => println!("# saved {} - reloaded and the logits are identical: true", path),
+            Ok(false) => println!("# saved {} - RELOADED LOGITS DIFFER: false", path),
+            Err(e) => println!("# save to {} failed: {}", path, e),
         }
     }
     (final_eval, new_pm)
@@ -1626,6 +1638,213 @@ fn assign_change_permille(prev: &[usize], now: &[usize]) -> u64 {
     (1000 * moved as u64) / prev.len() as u64
 }
 
+fn idle_loop(
+    m: &Model,
+    tokens: &[u32],
+    kind: Kind,
+    coef: &[i64],
+    learned: bool,
+    ema: u32,
+    idle_steps: usize,
+) -> Vec<i64> {
+    let mut o = forward(m, tokens, kind, coef, learned, ema, None);
+    let mut out = Vec::with_capacity(idle_steps);
+    for _ in 0..idle_steps {
+        let hint = o.xlast.clone();
+        let next = forward(m, tokens, kind, coef, learned, ema, Some(&hint));
+        let d: i64 = next
+            .xlast
+            .iter()
+            .zip(hint.iter())
+            .map(|(a, b)| (*a as i64 - *b as i64).abs())
+            .sum();
+        out.push(d);
+        o = next;
+    }
+    out
+}
+
+/// The shortest period the deltas repeat with, if they do.
+fn cycle_period(ds: &[i64]) -> Option<usize> {
+    let n = ds.len();
+    for p in 1..=n / 2 {
+        if (p..n).all(|i| ds[i] == ds[i - p]) {
+            return Some(p);
+        }
+    }
+    None
+}
+
+fn classify(ds: &[i64]) -> String {
+    if ds.is_empty() {
+        return "no idle steps".to_string();
+    }
+    let first = ds[0];
+    let last = *ds.last().unwrap();
+    if last == 0 {
+        return format!("SETTLED EXACTLY: the last turn moved the state by 0 (was {first})");
+    }
+    if let Some(p) = cycle_period(ds) {
+        return format!("CYCLE of period {p}: the deltas repeat exactly, so the state returns to where it was every {p} turns");
+    }
+    if last < first {
+        return format!("SHRINKING {first} -> {last}: the state is settling, and did not reach a fixed point in {} turns", ds.len());
+    }
+    if last > first {
+        return format!("GROWING {first} -> {last}: the state is not organising, it is drifting");
+    }
+    format!("FLAT at {first}: same magnitude every turn")
+}
+
+// ---------------------------------------------------------------- the checkpoint file
+//
+// One text file, integers only, no dependency and no byte order to get wrong: a header, the
+// shape, the coefficient, then every tensor of `tensors(m)` in its own order with its exponents.
+// The header carries the constants the arithmetic was built with, so a file written by a build
+// with different ones is refused instead of being read into the wrong model.
+
+fn param_ref(m: &Model, t: usize) -> &QMat {
+    if t == 0 {
+        return &m.table;
+    }
+    if t == 1 {
+        return &m.pos;
+    }
+    let k = t - 2;
+    let b = &m.blocks[k / 6];
+    match k % 6 {
+        0 => &b.wq,
+        1 => &b.wk,
+        2 => &b.wv,
+        3 => &b.wo,
+        4 => &b.wu,
+        _ => &b.wd,
+    }
+}
+
+fn save_model(path: &str, m: &Model, coef: &[i64]) -> Result<(), String> {
+    let mut s = String::new();
+    s.push_str("LMV11 1\n");
+    s.push_str(&format!("shape {} {} {} {} {} {} {}\n", D, CTX, S, ONE, rec_shift(), m.vocab, m.blocks.len()));
+    // the seed is provenance, not state: every weight is in the file, so nothing needs to be
+    // redrawn - but a run that says which seed it came from can be traced back to it.
+    s.push_str(&format!("seed {}\n", seed()));
+    s.push_str(&format!("coef {}\n", coef.len()));
+    for c in coef {
+        s.push_str(&format!("{c} "));
+    }
+    s.push('\n');
+    for t in 0..tensors(m).len() {
+        let q = param_ref(m, t);
+        s.push_str(&format!("tensor {} {}\n", q.rows, q.cols));
+        for v in &q.q {
+            s.push_str(&format!("{v} "));
+        }
+        s.push('\n');
+        for e in &q.e {
+            s.push_str(&format!("{e} "));
+        }
+        s.push('\n');
+    }
+    std::fs::write(path, s).map_err(|e| e.to_string())
+}
+
+struct Tok<'a> {
+    t: Vec<&'a str>,
+    i: usize,
+}
+
+impl<'a> Tok<'a> {
+    fn word(&mut self) -> Result<&'a str, String> {
+        let v = *self.t.get(self.i).ok_or_else(|| "the file ended early".to_string())?;
+        self.i += 1;
+        Ok(v)
+    }
+    fn num(&mut self) -> Result<i64, String> {
+        let w = self.word()?;
+        w.parse().map_err(|_| format!("`{w}` is not a number"))
+    }
+    fn expect(&mut self, want: &str) -> Result<(), String> {
+        let g = self.word()?;
+        if g == want {
+            Ok(())
+        } else {
+            Err(format!("expected `{want}`, found `{g}`"))
+        }
+    }
+}
+
+fn load_model(path: &str) -> Result<(Model, Vec<i64>), String> {
+    let text = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
+    let mut tk = Tok { t: text.split_whitespace().collect(), i: 0 };
+    tk.expect("LMV11")?;
+    let _v = tk.num()?;
+    tk.expect("shape")?;
+    let d = tk.num()?;
+    let ctx = tk.num()?;
+    let sb = tk.num()?;
+    let one = tk.num()?;
+    let f = tk.num()?;
+    let vocab = tk.num()? as usize;
+    let blocks = tk.num()? as usize;
+    if d != D as i64 || ctx != CTX as i64 || sb != S as i64 || one != ONE || f != rec_shift() as i64 {
+        return Err(format!(
+            "this build is d={D} ctx={CTX} S={S} ONE={ONE} F={} ; the file is d={d} ctx={ctx} S={sb} ONE={one} F={f}",
+            rec_shift()
+        ));
+    }
+    tk.expect("seed")?;
+    let file_seed = tk.num()?;
+    if file_seed != seed() as i64 {
+        return Err(format!("this run seeds with {}, the file says {file_seed}", seed()));
+    }
+    tk.expect("coef")?;
+    let nc = tk.num()? as usize;
+    let mut coef = Vec::with_capacity(nc);
+    for _ in 0..nc {
+        coef.push(tk.num()?);
+    }
+    let mut mats: Vec<QMat> = Vec::with_capacity(2 + blocks * 6);
+    for _ in 0..(2 + blocks * 6) {
+        tk.expect("tensor")?;
+        let r = tk.num()? as usize;
+        let c = tk.num()? as usize;
+        let mut q = Vec::with_capacity(r * c);
+        for _ in 0..r * c {
+            q.push(tk.num()? as i8);
+        }
+        let mut e = Vec::with_capacity(r);
+        for _ in 0..r {
+            e.push(tk.num()? as u8);
+        }
+        mats.push(QMat { rows: r, cols: c, q, e });
+    }
+    let mut it = mats.into_iter();
+    let table = it.next().ok_or("the file has no table")?;
+    let pos = it.next().ok_or("the file has no positional table")?;
+    let mut bl = Vec::with_capacity(blocks);
+    for _ in 0..blocks {
+        bl.push(Block {
+            wq: it.next().ok_or("a block is short of wq")?,
+            wk: it.next().ok_or("a block is short of wk")?,
+            wv: it.next().ok_or("a block is short of wv")?,
+            wo: it.next().ok_or("a block is short of wo")?,
+            wu: it.next().ok_or("a block is short of wu")?,
+            wd: it.next().ok_or("a block is short of wd")?,
+        });
+    }
+    Ok((Model { vocab, table, pos, blocks: bl }, coef))
+}
+
+/// Save, read back, and run the same forward: the logits must be equal, not close.
+fn save_and_verify(path: &str, m: &Model, coef: &[i64], probe: &[u32]) -> Result<bool, String> {
+    save_model(path, m, coef)?;
+    let (m2, coef2) = load_model(path)?;
+    let a = forward(m, probe, Kind::New, coef, false, 0, None).logits;
+    let b = forward(&m2, probe, Kind::New, &coef2, false, 0, None).logits;
+    Ok(a == b && coef == coef2.as_slice())
+}
+
 fn main() {
     let argv: Vec<String> = std::env::args().collect();
     let full = argv.iter().any(|a| a == "--full");
@@ -1646,6 +1865,36 @@ fn main() {
         .and_then(|i| argv.get(i + 1))
         .and_then(|s| s.parse().ok())
         .unwrap_or(THETA_LR);
+    // `--save PATH` writes the last cell's model; `--load PATH` measures that file instead of
+    // training, which is what makes the stream measurable on a checkpoint and not on a seed.
+    let save_to: Option<String> = argv
+        .iter()
+        .position(|a| a == "--save")
+        .and_then(|i| argv.get(i + 1))
+        .cloned();
+    let load_from: Option<String> = argv
+        .iter()
+        .position(|a| a == "--load")
+        .and_then(|i| argv.get(i + 1))
+        .cloned();
+    let idle_steps = arg_usize("--idle-steps", 0);
+    // `--lr N`: the weight learning rate the integer cells use. The cells hardcoded 8, which
+    // moves one unit of weight every 32+ steps when e[r] >= 4 - a measurement at the
+    // initialisation, not of training.
+    let lr_flag: Option<i64> = argv
+        .iter()
+        .position(|a| a == "--lr")
+        .and_then(|i| argv.get(i + 1))
+        .and_then(|s| s.parse().ok());
+    let cell_lr = lr_flag.unwrap_or(8);
+    // `--cell X`: one cell, so a sweep costs one cell per run and not four. The cells are the
+    // same four; the flag only says which of them this run is.
+    let cell: Option<String> = argv
+        .iter()
+        .position(|a| a == "--cell")
+        .and_then(|i| argv.get(i + 1))
+        .cloned();
+    let want = |name: &str| cell.as_deref().map(|c| c.eq_ignore_ascii_case(name)).unwrap_or(true);
     // `--rec-shift N`: the attention backward's scale. Higher is safer and costs nothing here -
     // it is an integer shift, not a float - but every product on the path grows with it, which
     // is why the path runs in i128.
@@ -1671,6 +1920,29 @@ fn main() {
         .and_then(|i| argv.get(i + 1))
         .and_then(|s| s.parse().ok())
         .unwrap_or(4);
+    if let Some(path) = &load_from {
+        let (m, coef) = match load_model(path) {
+            Ok(v) => v,
+            Err(e) => {
+                println!("# could not load {}: {}", path, e);
+                return;
+            }
+        };
+        println!("# loaded {}: vocab {} blocks {} coef {} free parameters {}", path, m.vocab, m.blocks.len(), coef.len(), params_of(&m));
+        let probe: Vec<u32> = (0..CTX).map(|i| ((i * 3 + 1) % m.vocab) as u32).collect();
+        let turns = if idle_steps > 0 { idle_steps } else { 16 };
+        for (nm, kd) in [("D_int_legal", Kind::New), ("E_int_legal_state", Kind::Cum)] {
+            let ds = idle_loop(&m, &probe, kd, &coef, false, 0, turns);
+            println!("# {} ||d state|| per turn: {:?}", nm, ds);
+            println!("# {} -> {}", nm, classify(&ds));
+        }
+        for &d in &[50usize, 200, 1000, 5000, 20000] {
+            let w = retrieval(&m, Kind::New, &coef, false, 20_001, &[d], 0);
+            let c = retrieval(&m, Kind::Cum, &coef, false, 20_001, &[d], 0);
+            println!("# d={:<6} windowed {}/{} moved, largest {}   state {}/{} moved, largest {}", d, w[0].1, m.vocab, w[0].2, c[0].1, m.vocab, c[0].2);
+        }
+        return;
+    }
     if std::env::args().any(|a| a == "--grow") {
         // growth is its own run: `--quick` stays fixed-size so it stays a baseline
         let steps = if steps_override > 0 { steps_override } else if full { 10_000 } else { 3_000 };
@@ -1708,20 +1980,23 @@ fn main() {
     }
 
     println!("# --- the 2x2 ---");
-    let a = run_f32(vocab, blocks, steps, true, log_every, "A_f32_learned");
-    let b = run_f32(vocab, blocks, steps, false, log_every, "B_f32_legal");
-    let c = run_int(vocab, blocks, steps, Kind::New, 8, 16, true, 0, think, log_every, theta_lr, "C_int_learned").0;
-    let d = run_int(vocab, blocks, steps, Kind::New, 8, 16, false, 0, think, log_every, theta_lr, "D_int_legal").0;
+    let a = if want("A") { run_f32(vocab, blocks, steps, true, log_every, "A_f32_learned") } else { 0.0 };
+    let b = if want("B") { run_f32(vocab, blocks, steps, false, log_every, "B_f32_legal") } else { 0.0 };
+    let c = if want("C") { run_int(vocab, blocks, steps, Kind::New, cell_lr, 16, true, 0, think, log_every, theta_lr, save_to.as_deref(), "C_int_learned").0 } else { 0.0 };
+    let d = if want("D") { run_int(vocab, blocks, steps, Kind::New, cell_lr, 16, false, 0, think, log_every, theta_lr, save_to.as_deref(), "D_int_legal").0 } else { 0.0 };
+    if cell.is_some() {
+        return;
+    }
 
     println!("# --- the lr sweep, on the two integer cells that ask about quantization ---");
     let mut best = (lrs[0], f64::INFINITY);
     let mut best_e = (lrs[0], f64::INFINITY);
     for &lr in &lrs {
-        let (fin, _) = run_int(vocab, blocks, steps, Kind::New, lr, 16, false, 0, think, log_every, theta_lr, "D_lr");
+        let (fin, _) = run_int(vocab, blocks, steps, Kind::New, lr, 16, false, 0, think, log_every, theta_lr, None, "D_lr");
         if fin < best.1 {
             best = (lr, fin);
         }
-        let (fine, _) = run_int(vocab, blocks, steps, Kind::Cum, lr, 16, false, 0, think, log_every, theta_lr, "E_lr");
+        let (fine, _) = run_int(vocab, blocks, steps, Kind::Cum, lr, 16, false, 0, think, log_every, theta_lr, None, "E_lr");
         if fine < best_e.1 {
             best_e = (lr, fine);
         }
@@ -1730,18 +2005,18 @@ fn main() {
 
     println!("# --- does precision buy loss, on D and E ---");
     for &res in &ress {
-        run_int(vocab, blocks, steps, Kind::New, best.0, res, false, 0, think, log_every, theta_lr, "D_res");
-        run_int(vocab, blocks, steps, Kind::Cum, best_e.0, res, false, 0, think, log_every, theta_lr, "E_res");
+        run_int(vocab, blocks, steps, Kind::New, best.0, res, false, 0, think, log_every, theta_lr, None, "D_res");
+        run_int(vocab, blocks, steps, Kind::Cum, best_e.0, res, false, 0, think, log_every, theta_lr, None, "E_res");
     }
 
     println!("# --- the running state as its own cell ---");
-    let e = run_int(vocab, blocks, steps, Kind::Cum, best_e.0, 16, false, 0, think, log_every, theta_lr, "E_int_legal_state").0;
+    let e = run_int(vocab, blocks, steps, Kind::Cum, best_e.0, 16, false, 0, think, log_every, theta_lr, save_to.as_deref(), "E_int_legal_state").0;
 
     println!("# --- the exponential moving average, on E only: alpha = 2^-ema ---");
     let mut best_ema = (0u32, f64::INFINITY);
     let emas: Vec<u32> = if full { vec![4, 6, 8] } else { vec![6] };
     for &em in &emas {
-        let (fin, _) = run_int(vocab, blocks, steps, Kind::Cum, best_e.0, 16, false, em, think, log_every, theta_lr, "E_ema");
+        let (fin, _) = run_int(vocab, blocks, steps, Kind::Cum, best_e.0, 16, false, em, think, log_every, theta_lr, None, "E_ema");
         if fin < best_ema.1 {
             best_ema = (em, fin);
         }
