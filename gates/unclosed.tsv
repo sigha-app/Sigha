@@ -347,3 +347,8 @@ dbl_seven_every_state_periodic	unrecorded	and
 dbl_nine_every_state_periodic	unrecorded	and
 butterfly_nine	unrecorded	and
 butterfly_seven	unrecorded	and
+p_index_comm	not-an-identity	eq
+le_add_mono	not-an-equation	imp
+sumR_sq_nonneg	unrecorded	eq
+prodf_zero_last	not-an-identity	eq
+periodic_point_of_repeat	not-an-equation	imp
