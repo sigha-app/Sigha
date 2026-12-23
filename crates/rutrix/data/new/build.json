@@ -1,10 +1,10 @@
 {
- "entries": 670,
- "entries_train": 626,
+ "entries": 675,
+ "entries_train": 631,
  "entries_held": 44,
- "names": 755,
+ "names": 760,
  "merges": 1800,
- "vocab": 2780,
- "max_id": 2779,
- "proof_tokens": 195739
+ "vocab": 2785,
+ "max_id": 2784,
+ "proof_tokens": 196016
 }
