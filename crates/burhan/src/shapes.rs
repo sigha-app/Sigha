@@ -423,7 +423,7 @@ fn every_theorem_row_closes_at_the_numbers_its_entry_claims() {
             None => block,
         };
         let script_at = block.find("script 1").expect("an entry carries a script");
-        let text = block[script_at..].to_string();
+        let text = &block[script_at..];
         let claimed: Vec<&str> = block
             .lines()
             .find(|l| l.starts_with("state: "))
@@ -442,7 +442,7 @@ fn every_theorem_row_closes_at_the_numbers_its_entry_claims() {
             .expect("the state line carries aux_vars")
             .parse()
             .expect("aux_vars is a number");
-        let thm = crate::kernel::run_script(&env, &text)
+        let thm = crate::kernel::run_script(&env, text)
             .unwrap_or_else(|e| panic!("the row `{}` does not close: {e}", row.name));
         assert_eq!(thm.steps(), steps, "the row `{}` claims {steps} steps", row.name);
         assert_eq!(thm.aux_vars(), aux, "the row `{}` claims {aux} aux vars", row.name);
