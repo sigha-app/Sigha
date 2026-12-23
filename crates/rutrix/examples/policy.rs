@@ -10,15 +10,11 @@ use rutrix::train::data::Corpus;
 use rutrix::train::lm::{Block, Lm};
 use rutrix::train::nn::{Attention, Mlp};
 use rutrix::train::optim::Adam;
+use rutrix::train::policy::{choose, guard, state_tokens};
 use rutrix::train::rng::Rng;
 
 const ACTIONS: [&str; 7] = ["grow", "stop", "continue", "lr*2", "lr/2", "revert", "slice"];
 const MAX_DECISIONS: usize = 12;
-
-fn bucket(v: f64, lo: f64, hi: f64, n: usize) -> u32 {
-    let t = ((v - lo) / (hi - lo)).clamp(0.0, 0.999_999);
-    (t * n as f64) as u32
-}
 
 fn main() {
     let ckpt = std::env::args().nth(1).expect("usage: policy <checkpoint>");
@@ -37,7 +33,6 @@ fn main() {
     // The action ids are the first seven of the vocabulary; the state ids are the next sixteen,
     // so the policy prompt never collides with the action range.
     let action_ids: Vec<u32> = (0..7u32).collect();
-    let state_base = 7u32;
 
     let mut loss = eval_all(&m);
     let mut prev = loss;
@@ -54,26 +49,20 @@ fn main() {
 
     for decision in 0..MAX_DECISIONS {
         let slope = loss - prev;
-        let prompt: Vec<u32> = vec![
-            state_base + bucket(loss, 0.0, 8.0, 64),
-            state_base + 64 + bucket(slope, -0.2, 0.2, 32),
-            state_base + 96 + bucket(m.blocks.len() as f64, 3.0, 9.0, 8),
-            state_base + 104 + bucket(decision as f64 / MAX_DECISIONS as f64, 0.0, 1.0, 16),
-            state_base + 120 + bucket(lr as f64, 1e-5, 1e-3, 8),
-        ];
+        // The state and the choice are `train::policy`'s, which is where they are tested: an
+        // example that spelled them again would be a second copy of the rule, and the test
+        // would be checking the copy nobody runs.
+        let prompt = state_tokens(
+            loss,
+            slope,
+            m.blocks.len(),
+            decision as f64 / MAX_DECISIONS as f64,
+            lr as f64,
+        );
         let logits = m.logits_at(&prompt, prompt.len() - 1);
-        let mut best = 0usize;
-        for (i, id) in action_ids.iter().enumerate() {
-            if logits[*id as usize] > logits[action_ids[best] as usize] {
-                best = i;
-            }
-        }
-        let mut action = best;
-        // The guard: growth is refused past two blocks, and a repeat of the same action is
-        // refused once, so the trajectory cannot spend itself on one verb.
-        if action == 0 && grown >= 2 {
-            action = 2;
-        }
+        // The guard: growth is refused past two blocks, so the trajectory cannot spend itself
+        // on one verb.
+        let action = guard(choose(&logits), grown);
         prev = loss;
         match action {
             0 => {
@@ -99,7 +88,7 @@ fn main() {
                 grown += 1;
             }
             1 => {
-                traj.push((prompt.clone(), action_ids[action], loss));
+                traj.push((prompt.to_vec(), action_ids[action], loss));
                 println!("decision {decision}: stop at loss {loss:.6}");
                 break;
             }
@@ -143,7 +132,7 @@ fn main() {
             start += batch;
         }
         loss = eval_all(&m);
-        traj.push((prompt, action_ids[action], loss - prev));
+        traj.push((prompt.to_vec(), action_ids[action], loss - prev));
         println!(
             "decision {decision}: {} -> loss {:.6} (delta {:+.6}), blocks {}, lr {:.1e}",
             ACTIONS[action],
