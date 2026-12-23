@@ -2313,6 +2313,16 @@ impl<'a> Tok<'a> {
     }
 }
 
+
+/// One field of the file, read as `T` and refusing rather than cutting.
+///
+/// `as` on a parsed number is how a file with `300` in a `u8` column becomes 44 and the run
+/// then measures something the file never said. `try_into` names the field and the number.
+fn field<T: TryFrom<i64>>(tk: &mut Tok, what: &str) -> Result<T, String> {
+    let v = tk.num()?;
+    T::try_from(v).map_err(|_| format!("the file's `{what}` is {v}, which this build cannot hold"))
+}
+
 fn load_model(path: &str) -> Result<(Model, Vec<i64>), String> {
     let text = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
     let mut tk = Tok { t: text.split_whitespace().collect(), i: 0 };
@@ -2324,8 +2334,8 @@ fn load_model(path: &str) -> Result<(Model, Vec<i64>), String> {
     let sb = tk.num()?;
     let one = tk.num()?;
     let f = tk.num()?;
-    let vocab = tk.num()? as usize;
-    let blocks = tk.num()? as usize;
+    let vocab: usize = field(&mut tk, "vocab")?;
+    let blocks: usize = field(&mut tk, "blocks")?;
     if d != D as i64 || ctx != CTX as i64 || sb != S as i64 || one != ONE || f != rec_shift() as i64 {
         return Err(format!(
             "this build is d={D} ctx={CTX} S={S} ONE={ONE} F={} ; the file is d={d} ctx={ctx} S={sb} ONE={one} F={f}",
@@ -2338,7 +2348,7 @@ fn load_model(path: &str) -> Result<(Model, Vec<i64>), String> {
         return Err(format!("this run seeds with {}, the file says {file_seed}", seed()));
     }
     tk.expect("coef")?;
-    let nc = tk.num()? as usize;
+    let nc: usize = field(&mut tk, "coef count")?;
     let mut coef = Vec::with_capacity(nc);
     for _ in 0..nc {
         coef.push(tk.num()?);
@@ -2346,15 +2356,15 @@ fn load_model(path: &str) -> Result<(Model, Vec<i64>), String> {
     let mut mats: Vec<QMat> = Vec::with_capacity(2 + blocks * 6);
     for _ in 0..(2 + blocks * 6) {
         tk.expect("tensor")?;
-        let r = tk.num()? as usize;
-        let c = tk.num()? as usize;
+        let r: usize = field(&mut tk, "a tensor row count")?;
+        let c: usize = field(&mut tk, "a tensor column count")?;
         let mut q = Vec::with_capacity(r * c);
         for _ in 0..r * c {
-            q.push(tk.num()? as i8);
+            q.push(field::<i8>(&mut tk, "a weight")?);
         }
         let mut e = Vec::with_capacity(r);
         for _ in 0..r {
-            e.push(tk.num()? as u8);
+            e.push(field::<u8>(&mut tk, "a tensor scale")?);
         }
         mats.push(QMat { rows: r, cols: c, q, e });
     }

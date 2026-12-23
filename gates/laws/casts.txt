@@ -56,7 +56,6 @@ buf.extend_from_slice(&(self.layers.len() as u32).to_le_bytes());	legacy: not ex
 c[i * n + j] = s as f32;	legacy: not examined
 depth += l2.matches('{').count() as i32 - l2.matches('}').count() as i32;	legacy: not examined
 depth += lines[j].matches('{').count() as i32 - lines[j].matches('}').count() as i32;	legacy: not examined
-e.push(tk.num()? as u8);	cannot: test scaffolding or a debug counter: the value is built by the test or by the instrument, and nothing downstream narrows it back (`a scaffold value is built by the test that reads it`)
 e[r] = ex as u8;	limit: `ex` counts halvings of the mantissa and the loop above stops it at thirty, so the value written is 0..=30 and the cast to `u8` cannot truncate
 format!("{file}:{}:{}", line as u64, col as u64)	legacy: not examined
 g.dbg[2] = g.dbg[2].max(m as i64);	cannot: test scaffolding or a debug counter: the value is built by the test or by the instrument, and nothing downstream narrows it back (`a scaffold value is built by the test that reads it`)
@@ -78,10 +77,8 @@ let b = self.bytes(n as usize)?;	legacy: not examined
 let base: Vec<u32> = (0..len).map(|i| ((i * 7 + 3) % m.vocab) as u32).collect();	cannot: test scaffolding or a debug counter: the value is built by the test or by the instrument, and nothing downstream narrows it back (`a scaffold value is built by the test that reads it`)
 let best = Model::argmax_scores(&scores) as u32;	limit: `argmax_scores` returns an index into `scores`, which is `vec![0.0f32; m.cfg.vocab]`, so the value is below the vocab size (256 in this test, 151936 in the 0.5B) and far under `u32::MAX`; the cast names the next id in a greedy decode
 let bits = (s >> 16) as u32;	legacy: not examined
-let blocks = tk.num()? as usize;	cannot: test scaffolding or a debug counter: the value is built by the test or by the instrument, and nothing downstream narrows it back (`a scaffold value is built by the test that reads it`)
 let book_held = (held as f64 * book_blocks.len() as f64 / total_blocks as f64).round() as usize;	limit: the product is `held * book_blocks.len() / total_blocks` and `book_blocks.len() <= total_blocks`, so it is at most `held`, which is `total_blocks / 20` of the blocks this file just cut - the `.round()` cannot reach the next integer past that
 let bytes: Vec<u8> = raw.iter().map(|&i| i as u8).collect();	limit: the corpus this path trains is a byte corpus - `Corpus::new` fixes the vocabulary at 256 - so every id the model can emit is below 256 and the cast states that; a wider vocabulary would need a decoder here, and `Lm::generate` now returns ids rather than bytes so the choice is visible
-let c = tk.num()? as usize;	cannot: test scaffolding or a debug counter: the value is built by the test or by the instrument, and nothing downstream narrows it back (`a scaffold value is built by the test that reads it`)
 let ceil_by = |x: f64| (x / align as f64).ceil() as i64 * align;	legacy: not examined
 let fd = ((lp - lm) / (2.0 * eps as f64)) as f32;	legacy: not examined
 let floor_by = |x: f64| (x / align as f64).floor() as i64 * align;	legacy: not examined
@@ -105,7 +102,6 @@ let mut term = 0.5f64.powi(n as i32);	limit: n is wins + losses over one tally o
 let mut xmax = (center + support + 0.5) as i32;	legacy: not examined
 let mut xmin = (center - support + 0.5) as i32; // truncation matches C++ cast	legacy: not examined
 let n = (usize::MAX / PIXELS + 1) as u32; // smallest count whose product wraps	legacy: not examined
-let nc = tk.num()? as usize;	cannot: test scaffolding or a debug counter: the value is built by the test or by the instrument, and nothing downstream narrows it back (`a scaffold value is built by the test that reads it`)
 let norm = grads	limit: the norm is compared with an f32 clip and printed as one, so it comes back to f32 after an f64 sum that keeps the small gradients from vanishing; a norm past f32::MAX is a model whose gradients are already infinite, and what the scale does then is a finite ceiling over an infinite length
 let p = m.token_logprob(&ids, best as u32, ids.len() - 1).exp();	limit: `best` is an index into `row`, which `logits_at` returns with one entry per vocabulary id, so it is below the vocabulary - the ceiling is the length of that row
 let pos_ids: Vec<u32> = (0..rows).map(|i| (i % self.ctx) as u32).collect();	cannot: a position id is the row index modulo the context length, so `i % self.ctx < self.ctx` holds before the cast
@@ -115,7 +111,6 @@ let prompt: Vec<u32> = (0..len).map(|i| ((i * 37 + case * 11) % 2233) as u32).co
 let q = (v / d).round().clamp(-127.0, 127.0) as i8;	legacy: not examined
 let q = if q.is_nan() { 0 } else { q as i8 };	legacy: not examined
 let qi: Vec<i16> = q.iter().map(|&v| (v / qs).round().clamp(-32767.0, 32767.0) as i16).collect();	limit: the clamp holds the value inside [-32767, 32767] before the cast, so no i16 bit is lost - 32768 is excluded on purpose so the negation stays representable
-let r = tk.num()? as usize;	cannot: test scaffolding or a debug counter: the value is built by the test or by the instrument, and nothing downstream narrows it back (`a scaffold value is built by the test that reads it`)
 let right = (norm(a, b).expect("fits") as i64 * norm(c, d).expect("fits") as i64) as i32;	cannot: test scaffolding or a debug counter: the value is built by the test or by the instrument, and nothing downstream narrows it back (`a scaffold value is built by the test that reads it`)
 let scale = (1.0 / (ss / x.len() as f64 + eps as f64).sqrt()) as f32;	legacy: not examined
 let secs = t0.elapsed().as_millis() as u64;	legacy: not examined
@@ -127,7 +122,6 @@ let text: Vec<u8> = raw.iter().map(|&i| i as u8).collect();	limit: `Lm::load_any
 let tokens: Vec<u32> = (0..CTX).map(|i| ((t0 + i) % vocab) as u32).collect();	cannot: test scaffolding or a debug counter: the value is built by the test or by the instrument, and nothing downstream narrows it back (`a scaffold value is built by the test that reads it`)
 let total = out.len() as u32;	legacy: not examined
 let v = ((s >> (j % 8 * 8)) as i32 + j as i32 * 13 + b as i32 * 29) % 255 - 127;	cannot: the value is reduced `% 255` and offset by -127 before it is stored, so whichever 32 bits of `s` survive, the result is a valid 8-bit pattern - the test compares two kernels on the same bytes and does not read the pattern's value
-let vocab = tk.num()? as usize;	cannot: test scaffolding or a debug counter: the value is built by the test or by the instrument, and nothing downstream narrows it back (`a scaffold value is built by the test that reads it`)
 let w = bicubic_filter(((x as i32 + xmin) as f64 - center + 0.5) * ss);	legacy: not examined
 let want = (blk[j] / s).round().clamp(-127.0, 127.0) as i8;	cannot: the clamp is the bound and it is written on the same line: `.round().clamp(-127.0, 127.0)` leaves the value in the range an `i8` holds, so the cast narrows a value that is already inside it - the test is the scalar reference the SIMD quantizer is compared against, and if the clamp moved the cast would stop being safe on that line
 let want = (w[b * Q4_BLOCK + j] / s).round().clamp(-8.0, 7.0) as i32;	cannot: the clamp is the bound and it is written on the same line: `.round().clamp(-8.0, 7.0)` is the Q4 range, so the `i32` cast takes a value the format defines and not an unchecked one - the row is a test recomputing what the quantizer stored
@@ -170,7 +164,6 @@ put_u32(&mut out, self.strings.len() as u32);	legacy: not examined
 put_u32(&mut out, strings_start as u32);	legacy: not examined
 put_u32(&mut out, total as u32);	legacy: not examined
 put_u32(out, size as u32);	legacy: not examined
-q.push(tk.num()? as i8);	cannot: test scaffolding or a debug counter: the value is built by the test or by the instrument, and nothing downstream narrows it back (`a scaffold value is built by the test that reads it`)
 q.q[i] = nv.clamp(-QMAX, QMAX) as i8;	cannot: the clamp is by QMAX itself, which is 127 = `i8::MAX`, so the narrowed value is inside the type by construction (`QMAX = 127` in `lm_v11.rs`)
 q[i] = (v / scale).round().clamp(-8.0, 7.0) as i8;	legacy: not examined
 q[r * cols + i] = (v * scale).round().clamp(-(QMAX as f32), QMAX as f32) as i8;	limit: the clamp to `+-QMAX` (127) runs before the cast, so the value is inside `i8` and the cast truncates nothing
