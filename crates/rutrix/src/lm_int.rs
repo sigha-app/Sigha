@@ -30,38 +30,101 @@
 //! whose scale is wrong: `narrow` truncates past it in a release build, so the model would
 //! go on computing a different function and the loss would go on looking like a loss.
 //!
+//! THE EXPONENTIAL IS NOT HERE. The sampler needs one and the forward does not: the model
+//! generates greedily by default, and the degree-five `e^x` that sampling uses is a measured
+//! approximation and not one of the eight laws, so it lives in `crate::lm_sample` and
+//! nothing in this file calls it. `crates/rutrix/tests/lm_int.rs` reads this file and fails
+//! if the word appears in it, which is what keeps the measured number off the path every
+//! token takes.
+//!
 //! THE TRACE IS THE OTHER HALF OF THE TEST. [`Model::forward`] records every op it spends,
 //! in order, and the range of the numbers it produced. `crates/rutrix/tests/lm_int.rs`
 //! compares that list with `Op::ALL` in both directions - an op the forward never spends,
 //! and an op the list does not carry - and compares each op's measured range with the bound
 //! its law states.
 
-use crate::lm_laws::{Op, CTX, D, HD, QMAX, S, WMAX, XMAX};
+use crate::lm_laws::{Op, CTX, D, HD, S, WMAX};
 
 /// One at the activation scale: `1.0` as an integer.
 pub const ONE: i64 = 1 << S;
 
-/// The exp the sampler uses: `e^x` at scale `2^24` by reduction and a degree-five
-/// polynomial.
+/// The precision the model is built at, as two numbers and not as constants.
 ///
-/// `x = m*ln2 + r` with `m` the nearest integer to `x/ln2`, so `e^x = 2^m * e^r` and `2^m`
-/// is a shift and never a multiplication. The coefficients are the Chebyshev interpolation
-/// of `e^r` on `[-0.347, 0.347]` at scale `2^24`. MEASURED, NOT PROVEN: the largest
-/// `|p(r) - e^r|` this arithmetic produces over `[-18.802, 0]` is 1.61e-07, and
-/// `crates/rutrix/tests/lm_int.rs` re-measures it. `e^-18.802` underflows to zero at `2^24`,
-/// which is a token with a probability below 6e-8 and not an error.
-pub const EXP_COEF_Q24: [i64; 6] = [16_777_217, 16_777_216, 8_388_417, 2_796_175, 703_269, 140_412];
+/// `w_bits` is the width of one weight and `x_bits` the width of one activation. They are a
+/// parameter because the numbers the model is proved against are a function of them: the
+/// weight bound is `2^(w_bits-1) - 1`, and the activation bound is the largest `t` the
+/// activation polynomial carries inside `2^(x_bits-1) - 1`. A model written at one width
+/// with that width spelled out in ten places is a model that has to be rewritten at another.
+///
+/// WHAT THIS IS NOT. It is not a switch that makes a narrower model work. One configuration
+/// is stated by the library today - [`SHIPPED`], eight-bit weights and sixteen-bit
+/// activations - and [`Widths::stated`] says so; [`Model::seeded`] refuses any other,
+/// because a width whose accumulator bound no entry states is a width nobody has checked.
+/// A narrower weight is cheaper only once the weights leave the cache, and the model this
+/// runs is 1.168 million of them, which fits in the L3 the user's machine has; at eight bits
+/// the arithmetic is the same number of operations and the unpacking is extra work.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Widths {
+    /// Bits per weight, sign included.
+    pub w_bits: u32,
+    /// Bits per activation, sign included.
+    pub x_bits: u32,
+}
 
-/// `ln2` at scale `2^24`: the multiplier the reduction subtracts `m` times.
-pub const LN2_Q24: i64 = 11_629_080;
+/// The configuration the library states and the model ships: `i8` weights, `i16`
+/// activations.
+pub const SHIPPED: Widths = Widths { w_bits: 8, x_bits: 16 };
 
-/// `1/ln2` at scale `2^24`: the multiplier that finds `m`. `x * INV_LN2_Q24` is at `2^48`,
-/// which is why the reduction shifts by 48 and not by 24.
-pub const INV_LN2_Q24: i64 = 24_204_406;
+impl Widths {
+    /// The largest magnitude a weight carries.
+    ///
+    /// At two bits and above it is the largest a signed integer of that width holds,
+    /// `2^(w_bits-1) - 1`. AT ONE BIT IT IS NOT, and the formula that is right everywhere
+    /// else answers zero there: a one-bit weight is a sign and not a signed integer, its
+    /// values are `{-1, +1}`, and its magnitude is one. A model that took the formula's
+    /// answer would quantize every weight to zero and compute zeros, which is a wrong answer
+    /// that looks like a quiet model.
+    pub fn qmax(&self) -> i64 {
+        if self.w_bits == 1 {
+            1
+        } else {
+            (1i64 << (self.w_bits - 1)) - 1
+        }
+    }
 
-/// The largest `|m|` the reduction allows, so an argument out of range saturates instead of
-/// shifting an `i64` out of its width.
-pub const EXP_MAX_M: i64 = 30;
+    /// The largest magnitude an activation carries, derived and not chosen.
+    ///
+    /// The activation is `s(t) = (t*t >> S) + t` and its output has to fit the same width its
+    /// input does, so the bound is the largest `t` that stays inside `2^(x_bits-1) - 1`. At
+    /// the shipped width that is 9716 (`s(9716) = 32763`, `s(9717) = 32768`), and it is not
+    /// `i16::MAX`: at 32767 the same polynomial produces 294895, nineteen bits.
+    pub fn xmax(&self) -> i64 {
+        // One bit is the same exception the weight's bound carries: an activation of one bit
+        // is a sign, so the limit it has to stay inside is one and not zero.
+        let limit = if self.x_bits == 1 {
+            1
+        } else {
+            (1i64 << (self.x_bits - 1)) - 1
+        };
+        // The search's ceiling is where `t*t` still fits an i64: 2^24 squared is 2^48. A
+        // wider activation than that is a different type and not a different number.
+        let (mut lo, mut hi) = (0i64, 1i64 << 24);
+        while lo < hi {
+            let mid = (lo + hi + 1) / 2;
+            if ((mid * mid) >> S) + mid <= limit {
+                lo = mid;
+            } else {
+                hi = mid - 1;
+            }
+        }
+        lo
+    }
+
+    /// Whether the library states this configuration's accumulator bounds.
+    pub fn stated(&self) -> bool {
+        *self == SHIPPED
+    }
+}
 
 /// A weight matrix: `rows` rows of `cols` `i8` weights, each row with its own power of two.
 pub struct QMat {
@@ -77,7 +140,7 @@ impl QMat {
     /// The exponent is the largest one that keeps every weight of the row inside `i8`, so
     /// every row uses the resolution the type can carry. That is what makes the row's scale
     /// a shift and the quantization error uniform across the row.
-    pub fn quantize(w: &[f32], rows: usize, cols: usize) -> QMat {
+    pub fn quantize(w: &[f32], rows: usize, cols: usize, qmax: i64) -> QMat {
         assert_eq!(w.len(), rows * cols, "the weights are one row per row and one column per column");
         let mut q = vec![0i8; rows * cols];
         let mut e = vec![0u8; rows];
@@ -86,14 +149,14 @@ impl QMat {
             let m = row.iter().fold(0f32, |a, &b| a.max(b.abs()));
             let mut ex = 0u32;
             if m > 0.0 {
-                while ex < 30 && m * (1u64 << (ex + 1)) as f32 <= QMAX as f32 {
+                while ex < 30 && m * (1u64 << (ex + 1)) as f32 <= qmax as f32 {
                     ex += 1;
                 }
             }
             e[r] = ex as u8;
             let scale = (1u64 << ex) as f32;
             for (i, &v) in row.iter().enumerate() {
-                q[r * cols + i] = (v * scale).round().clamp(-(QMAX as f32), QMAX as f32) as i8;
+                q[r * cols + i] = (v * scale).round().clamp(-(qmax as f32), qmax as f32) as i8;
             }
         }
         QMat { rows, cols, q, e }
@@ -107,7 +170,7 @@ impl QMat {
 
 /// The widest a row of this matrix can reach in a dot against an activation bounded by
 /// `XMAX`, before the shift: the quantity `lm_accumulator_bound` is about.
-pub fn widest_row(m: &QMat) -> i64 {
+pub fn widest_row(m: &QMat, xmax: i64) -> i64 {
     let mut worst = 0i64;
     for r in 0..m.rows {
         let mut acc = 0i64;
@@ -116,7 +179,7 @@ pub fn widest_row(m: &QMat) -> i64 {
         }
         worst = worst.max(acc);
     }
-    worst * XMAX as i64
+    worst * xmax
 }
 
 /// One block: the four attention projections and the two the MLP needs.
@@ -131,6 +194,8 @@ pub struct Block {
 
 /// The model: a table, a position row per position, and the blocks.
 pub struct Model {
+    /// The precision the model is built at, and the bounds that follow from it.
+    pub widths: Widths,
     pub vocab: usize,
     pub d: usize,
     pub heads: usize,
@@ -253,9 +318,9 @@ impl Trace {
     /// 1000 is the bound itself, and it is the line a training step must not reach: past it
     /// the value is truncated in a release build and the model is computing a different
     /// function without saying so.
-    pub fn scale_permille(&self) -> i64 {
+    pub fn scale_permille(&self, xmax: i64) -> i64 {
         let (_, m) = self.widest_activation();
-        m * 1000 / XMAX as i64
+        m * 1000 / xmax
     }
 
     /// The smallest and largest accumulator this op summed into, or `None` if it has none.
@@ -276,11 +341,10 @@ impl Trace {
 /// function. Release builds keep the truncation because a model that fits pays nothing for
 /// the check.
 #[inline]
-fn narrow(y: i64) -> i16 {
+fn narrow(y: i64, xmax: i64) -> i16 {
     debug_assert!(
-        y >= i16::MIN as i64 && y <= XMAX as i64,
-        "an activation left the scale: {y} is outside [{}, {XMAX}]",
-        i16::MIN
+        y >= -(1i64 << 15) && y <= xmax,
+        "an activation left the scale: {y} is outside [-32768, {xmax}]"
     );
     y as i16
 }
@@ -296,14 +360,14 @@ fn linear_row(m: &QMat, row: usize, x: &[i16], trace: &mut Trace) -> i64 {
 }
 
 /// A whole linear layer into `i16`, recording the values it produced.
-fn linear_into(m: &QMat, x: &[i16], out: &mut [i16], trace: &mut Trace) {
+fn linear_into(m: &QMat, x: &[i16], out: &mut [i16], xmax: i64, trace: &mut Trace) {
     assert_eq!(x.len(), m.cols, "the activation has one entry per column");
     assert_eq!(out.len(), m.rows, "the output has one entry per row");
     let mut vals = Vec::with_capacity(m.rows);
     for r in 0..m.rows {
         let v = linear_row(m, r, x, trace);
         vals.push(v);
-        out[r] = narrow(v);
+        out[r] = narrow(v, xmax);
     }
     trace.spend(Op::Linear, &vals);
 }
@@ -313,9 +377,9 @@ fn linear_into(m: &QMat, x: &[i16], out: &mut [i16], trace: &mut Trace) {
 /// `t*t` is at `2^(2S)` and the shift brings it back to `2^S`, so this is the polynomial
 /// `lm_activation_is_the_quadratic` states with `c = 1`, evaluated at the fixed scale.
 #[inline]
-fn activate(t: i16) -> i16 {
+fn activate(t: i16, xmax: i64) -> i16 {
     let t = t as i64;
-    narrow(((t * t) >> S) + t)
+    narrow(((t * t) >> S) + t, xmax)
 }
 
 /// The attention weight `w(s) = s*s + 1` at the activation scale: never below `ONE`, which
@@ -323,22 +387,6 @@ fn activate(t: i16) -> i16 {
 #[inline]
 fn weight(s: i64) -> i64 {
     ((s * s) >> S) + ONE
-}
-
-/// `e^x` at scale `2^24`, by the reduction and the degree-five polynomial.
-pub fn exp_reduced(x_q24: i64) -> i64 {
-    let m = ((x_q24 * INV_LN2_Q24) + (1 << 47)) >> 48;
-    let m = m.clamp(-EXP_MAX_M, EXP_MAX_M);
-    let r = x_q24 - m * LN2_Q24;
-    let mut acc = EXP_COEF_Q24[5];
-    for i in (0..5).rev() {
-        acc = ((acc * r) >> 24) + EXP_COEF_Q24[i];
-    }
-    if m >= 0 {
-        acc << m
-    } else {
-        acc >> (-m)
-    }
 }
 
 impl Model {
@@ -354,6 +402,7 @@ impl Model {
         let ids = &tokens[tokens.len() - n..];
         let d = self.d;
         let hd = d / self.heads;
+        let xmax = self.widths.xmax();
 
         // Embed: the token's row plus the position's row, both at the activation scale.
         let mut xs: Vec<Vec<i16>> = Vec::with_capacity(n);
@@ -364,7 +413,7 @@ impl Model {
             for c in 0..d {
                 let a = ((self.table.at(t, c) as i64) << S) >> self.table.e[t];
                 let b = ((self.pos.at(p, c) as i64) << S) >> self.pos.e[p];
-                x[c] = narrow(a + b);
+                x[c] = narrow(a + b, xmax);
             }
             let vals: Vec<i64> = x.iter().map(|&v| v as i64).collect();
             trace.spend(Op::Embed, &vals);
@@ -378,9 +427,9 @@ impl Model {
             let mut vs: Vec<Vec<i16>> = Vec::with_capacity(n);
             for p in 0..n {
                 let (mut q, mut k, mut v) = (vec![0i16; d], vec![0i16; d], vec![0i16; d]);
-                linear_into(&blk.wq, &xs[p], &mut q, trace);
-                linear_into(&blk.wk, &xs[p], &mut k, trace);
-                linear_into(&blk.wv, &xs[p], &mut v, trace);
+                linear_into(&blk.wq, &xs[p], &mut q, xmax, trace);
+                linear_into(&blk.wk, &xs[p], &mut k, xmax, trace);
+                linear_into(&blk.wv, &xs[p], &mut v, xmax, trace);
                 qs.push(q);
                 ks.push(k);
                 vs.push(v);
@@ -429,33 +478,33 @@ impl Model {
                     }
                     trace.spend(Op::Normalize, &out);
                     for c in 0..hd {
-                        y[base + c] = narrow(out[c]);
+                        y[base + c] = narrow(out[c], xmax);
                     }
                 }
 
                 let mut o = vec![0i16; d];
-                linear_into(&blk.wo, &y, &mut o, trace);
+                linear_into(&blk.wo, &y, &mut o, xmax, trace);
                 for c in 0..d {
                     let s = xs[p][c] as i64 + o[c] as i64;
-                    xs[p][c] = narrow(s);
+                    xs[p][c] = narrow(s, xmax);
                 }
                 let vals: Vec<i64> = xs[p].iter().map(|&v| v as i64).collect();
                 trace.spend(Op::Residual, &vals);
 
                 let mut hvec = vec![0i16; self.n_ff];
-                linear_into(&blk.wu, &xs[p], &mut hvec, trace);
+                linear_into(&blk.wu, &xs[p], &mut hvec, xmax, trace);
                 let mut a = vec![0i16; self.n_ff];
                 for c in 0..self.n_ff {
-                    a[c] = activate(hvec[c]);
+                    a[c] = activate(hvec[c], xmax);
                 }
                 let vals: Vec<i64> = a.iter().map(|&v| v as i64).collect();
                 trace.spend(Op::Activation, &vals);
 
                 let mut down = vec![0i16; d];
-                linear_into(&blk.wd, &a, &mut down, trace);
+                linear_into(&blk.wd, &a, &mut down, xmax, trace);
                 for c in 0..d {
                     let s = xs[p][c] as i64 + down[c] as i64;
-                    xs[p][c] = narrow(s);
+                    xs[p][c] = narrow(s, xmax);
                 }
                 let vals: Vec<i64> = xs[p].iter().map(|&v| v as i64).collect();
                 trace.spend(Op::Residual, &vals);
@@ -479,6 +528,14 @@ impl Model {
     /// trained model of this shape has: the table around +-0.4 and the projections around
     /// +-0.05, which is what keeps the activations inside `+-8` at scale `2^S`.
     pub fn seeded(seed: u64, vocab: usize, d: usize, heads: usize, ctx: usize, n_ff: usize, blocks: usize) -> Model {
+        let widths = SHIPPED;
+        assert!(
+            widths.stated(),
+            "the library states no accumulator bound for {} weight bits and {} activation bits",
+            widths.w_bits,
+            widths.x_bits
+        );
+        let qmax = widths.qmax();
         let mut s = seed.wrapping_mul(2_862_933_555_777_941_757).wrapping_add(3_037_000_493);
         let mut draw = |n: usize, scale: f32| -> Vec<f32> {
             let mut out = Vec::with_capacity(n);
@@ -489,29 +546,31 @@ impl Model {
             }
             out
         };
-        let table = QMat::quantize(&draw(vocab * d, 0.4), vocab, d);
-        let pos = QMat::quantize(&draw(ctx * d, 0.4), ctx, d);
+        let table = QMat::quantize(&draw(vocab * d, 0.4), vocab, d, qmax);
+        let pos = QMat::quantize(&draw(ctx * d, 0.4), ctx, d, qmax);
         let mut layer = Vec::with_capacity(blocks);
         for _ in 0..blocks {
             layer.push(Block {
-                wq: QMat::quantize(&draw(d * d, 0.05), d, d),
-                wk: QMat::quantize(&draw(d * d, 0.05), d, d),
-                wv: QMat::quantize(&draw(d * d, 0.05), d, d),
-                wo: QMat::quantize(&draw(d * d, 0.05), d, d),
-                wu: QMat::quantize(&draw(n_ff * d, 0.05), n_ff, d),
-                wd: QMat::quantize(&draw(d * n_ff, 0.05), d, n_ff),
+                wq: QMat::quantize(&draw(d * d, 0.05), d, d, qmax),
+                wk: QMat::quantize(&draw(d * d, 0.05), d, d, qmax),
+                wv: QMat::quantize(&draw(d * d, 0.05), d, d, qmax),
+                wo: QMat::quantize(&draw(d * d, 0.05), d, d, qmax),
+                wu: QMat::quantize(&draw(n_ff * d, 0.05), n_ff, d, qmax),
+                wd: QMat::quantize(&draw(d * n_ff, 0.05), d, n_ff, qmax),
             });
         }
-        Model { vocab, d, heads, ctx, n_ff, table, pos, blocks: layer }
+        Model { widths, vocab, d, heads, ctx, n_ff, table, pos, blocks: layer }
     }
 }
 
 /// The four numbers the accumulator bounds are stated with, so a test can compare a
 /// measured range with the bound its entry states without restating either.
 pub fn bounds() -> [(Op, i64); 3] {
+    let w = SHIPPED;
+    let x = w.xmax();
     [
-        (Op::Linear, (D as i64) * (QMAX as i64) * (XMAX as i64)),
-        (Op::Score, (HD as i64) * (XMAX as i64) * (XMAX as i64)),
-        (Op::WeightedSum, (CTX as i64) * (WMAX as i64) * (XMAX as i64)),
+        (Op::Linear, (D as i64) * w.qmax() * x),
+        (Op::Score, (HD as i64) * x * x),
+        (Op::WeightedSum, (CTX as i64) * (WMAX as i64) * x),
     ]
 }
