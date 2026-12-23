@@ -361,3 +361,4 @@ lm_the_squared_coordinate_fits_in_i16	not-an-equation	eq
 lm_the_halving_is_a_quotient_and_a_remainder	not-an-equation	and
 division_by_a_successor	not-an-equation	imp
 lm_the_shift_is_a_division_with_a_bounded_remainder	not-an-equation	imp
+pythagoras_triple_witness	not-an-equation	eq

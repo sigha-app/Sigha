@@ -4,7 +4,7 @@
 # target that lists fewer tests than its row (a test lost its `#[test]`, which
 # a green suite cannot see), and a target that lists more (a number nobody
 # raised has stopped describing the tree). A `tests/*.rs` file with no row fails.
-burhan	--lib	278
+burhan	--lib	281
 burhan	--test=calc_check_layer	2
 burhan	--test=chain	3
 burhan	--test=poly_sweep_state	1
