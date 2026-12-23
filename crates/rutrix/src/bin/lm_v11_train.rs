@@ -151,6 +151,7 @@ struct Out {
     dead: usize,
     live: usize,
     den_min: i64,
+    den_max: i64,
     /// WHICH KEY EACH POSITION PUT ITS WEIGHT ON, `n * HEADS` entries, `p * HEADS + h`.
     /// A block is one step of an assignment then an update, so this is the assignment - and
     /// whether it stops moving is a stop rule for depth that the loss cannot give, because it
@@ -166,6 +167,7 @@ fn forward(m: &Model, tokens: &[u32], kind: Kind, coef: &[i64], learned: bool, e
     let mut dead = 0usize;
     let mut live = 0usize;
     let mut den_min = i64::MAX;
+    let mut den_max = 0i64;
     let mut assign = vec![0usize; n * HEADS];
     let mut xs: Vec<Vec<i16>> = Vec::with_capacity(n);
     for (p, &t) in tokens.iter().enumerate() {
@@ -256,6 +258,7 @@ fn forward(m: &Model, tokens: &[u32], kind: Kind, coef: &[i64], learned: bool, e
                     }
                     den[p][h] = dd;
                     den_min = den_min.min(dd);
+                    den_max = den_max.max(dd);
                     for v in 0..HD {
                         let mut s = (1 + ONE) * sv[v];
                         for c in 0..HD {
@@ -283,6 +286,7 @@ fn forward(m: &Model, tokens: &[u32], kind: Kind, coef: &[i64], learned: bool, e
                     }
                     den[p][h] = dd;
                     den_min = den_min.min(dd);
+                    den_max = den_max.max(dd);
                     assign[p * HEADS + h] = best_j;
                     for c in 0..HD {
                         y[p][lo + c] = tdiv(num[p][lo + c], dd) as i16;
@@ -324,7 +328,7 @@ fn forward(m: &Model, tokens: &[u32], kind: Kind, coef: &[i64], learned: bool, e
     if let Some(last) = caches.last_mut() {
         last.xlast = xlast.clone();
     }
-    Out { logits, cache: caches, dead, live, den_min, assign, xlast }
+    Out { logits, cache: caches, dead, live, den_min, den_max, assign, xlast }
 }
 
 /// THE RUNNING STATE, carried across chunks. It is a sum of an outer product per position -
@@ -539,6 +543,8 @@ struct Grad {
     /// Coordinates whose derivative `(2a*dq) >> S` came out zero - the real dead band.
     dead: usize,
     live: usize,
+    /// The largest `|dy|` the backward saw: the gradient the attention output received.
+    dy_max: i64,
     /// The learned coefficient's gradient, empty when the coefficient is one by law.
     coef: Vec<i64>,
 }
@@ -549,6 +555,7 @@ impl Grad {
             all: tensors(m).iter().map(|&(r, c)| vec![0i64; r * c]).collect(),
             dead: 0,
             live: 0,
+            dy_max: 0,
             coef: vec![0; HEADS * HD],
         }
     }
@@ -626,6 +633,11 @@ fn backward(m: &Model, tokens: &[u32], o: &Out, dl: &[i64], kind: Kind, g: &mut 
         let mut dy = Vec::with_capacity(n);
         for p in 0..n {
             dy.push(lin_back(&blk.wo, &dxin2[p]));
+        }
+        for row in &dy {
+            for &v in row {
+                g.dy_max = g.dy_max.max(v.abs());
+            }
         }
         let mut dxin = dxin2.clone();
         let mut dq = vec![vec![0i64; D]; n];
@@ -1194,9 +1206,10 @@ fn run_int(
             let theta_max = if learned { coef.iter().map(|&c| (c - ONE).abs()).max().unwrap_or(0) } else { 0 };
             let theta_l1: i64 = if learned { coef.iter().map(|&c| (c - ONE).abs()).sum() } else { 0 };
             println!(
-                "{} {} {} {} {:.4} {} {} {} {} {:.0}{} think {} cap {} theta_max_dev {} theta_l1 {}",
+                "{} {} {} {} {:.4} {} {} {} {} {:.0}{} think {} cap {} theta_max_dev {} theta_l1 {} den_max {} inv {} dy_max {}",
                 name, lr, res, step, final_eval, max_g, opt.last_shift, opt.sat_permille(), new_pm,
-                step as f64 / secs, per, tsteps, at_cap, theta_max, theta_l1
+                step as f64 / secs, per, tsteps, at_cap, theta_max, theta_l1, o.den_max,
+                if o.den_max > 0 { (1i64 << F) / o.den_max } else { 0 }, g.dy_max
             );
         }
     }

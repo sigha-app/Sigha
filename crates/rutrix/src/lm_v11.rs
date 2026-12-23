@@ -21,7 +21,8 @@
 //! THE DEAD BAND IS MEASURED AND NOT ASSUMED. The derivative of the square is `2a >> S`, which is
 //! zero for `|a| < 2048`; the chain rule still carries the gradient as `2a * dL/dq` in the wide
 //! accumulator, so the band costs resolution near zero and not the gradient itself.
-//! [`Trace::dead_permille`] is the measurement, printed beside the loss at every checkpoint.
+//! [`Trace::small_permille`] is the share of pre-square activations below `DEAD`. It is not the
+//! derivative counter: that one is `2a * dq >> S == 0`, and it is counted where the chain rule is.
 
 /// The activation scale: one integer unit is `2^-12`.
 pub const S: u32 = 12;
@@ -195,10 +196,12 @@ pub struct Trace {
     pub widest_score: i64,
     /// The smallest divisor the normalizer saw.
     pub tightest_divisor: i64,
-    /// Coordinates of a pre-square value inside the dead band.
-    pub dead: usize,
+    /// Pre-square coordinates whose magnitude is below `DEAD`. This is not the derivative
+    /// counter: a small activation can still carry a gradient, and the derivative one lives
+    /// where the chain rule is applied (`2a * dq >> S == 0`, counted by the training run).
+    pub small: usize,
     /// Pre-square coordinates seen.
-    pub live: usize,
+    pub seen: usize,
     /// The smallest `den - (p+1)` any position produced, which the divisor's law says is not
     /// negative.
     pub tightest_margin: i64,
@@ -210,8 +213,8 @@ impl Trace {
             ops: Vec::new(),
             widest_score: 0,
             tightest_divisor: i64::MAX,
-            dead: 0,
-            live: 0,
+            small: 0,
+            seen: 0,
             tightest_margin: i64::MAX,
         }
     }
@@ -221,11 +224,11 @@ impl Trace {
     /// THIS IS THE NUMBER THAT DECIDES THE SQUARE. If it stays high and does not fall as the
     /// loss falls, the square is the wrong reader and the design changes - the number says so,
     /// not an opinion about it.
-    pub fn dead_permille(&self) -> u64 {
-        if self.live == 0 {
+    pub fn small_permille(&self) -> u64 {
+        if self.seen == 0 {
             return 0;
         }
-        (1000 * self.dead as u64) / self.live as u64
+        (1000 * self.small as u64) / self.seen as u64
     }
 
     fn spend(&mut self, op: Op) {
@@ -246,9 +249,9 @@ fn squared(x: &[i16], out: &mut [i16], trace: &mut Trace) {
     for i in 0..x.len() {
         let a = x[i] as i64;
         if a.abs() < DEAD {
-            trace.dead += 1;
+            trace.small += 1;
         }
-        trace.live += 1;
+        trace.seen += 1;
         let q = (a * a) >> S;
         debug_assert!(q <= QMAX_SHIFTED, "a shifted square left the bound the entry states");
         out[i] = q as i16;
