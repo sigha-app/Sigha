@@ -395,6 +395,50 @@ unsafe fn linear_row_avx2(w: &[i8], x: &[i16]) -> i64 {
     total
 }
 
+/// Whether a row's i32 lanes hold the whole sum, stated and not assumed.
+///
+/// The kernel adds `cols / 16` pair sums into each lane, and `madd_epi16` makes one pair at
+/// most `2 * 127 * xmax` (127 is `i8::MAX`, the widest weight the type carries). So the widest
+/// partial sum a lane can carry is `(cols / 16) * 2 * 127 * xmax`, and the sum is exact in the
+/// lane only while that is inside `2^31`. At the shipped widths and the widest row in this
+/// model (64 columns, xmax 32763) it is 33.3 million, eight times inside the limit; a wider
+/// row answers false and the i64 kernel takes it.
+fn i32_lanes_hold(cols: usize, xmax: i64) -> bool {
+    let widest = (cols as i64 / 16) * 2 * i8::MAX as i64 * xmax;
+    widest < (1i64 << 31)
+}
+
+/// The same dot with the pair sums added in the lanes and widened once at the end.
+///
+/// Same products, same order, same total: the additions are integers and the lane's partial
+/// sum is exact while [`i32_lanes_hold`] is true, which the caller checks before it gets here.
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "avx2")]
+unsafe fn linear_row_avx2_i32(w: &[i8], x: &[i16]) -> i64 {
+    use std::arch::x86_64::*;
+    let n = w.len();
+    let mut acc = _mm256_setzero_si256();
+    let mut i = 0usize;
+    while i + 16 <= n {
+        // SAFETY: the loop condition keeps both reads inside their slices, and the caller is
+        // on a CPU that reported avx2.
+        let w8 = unsafe { _mm_loadu_si128(w.as_ptr().add(i) as *const __m128i) };
+        let w16 = _mm256_cvtepi8_epi16(w8);
+        let x16 = unsafe { _mm256_loadu_si256(x.as_ptr().add(i) as *const __m256i) };
+        acc = _mm256_add_epi32(acc, _mm256_madd_epi16(w16, x16));
+        i += 16;
+    }
+    let mut lanes = [0i32; 8];
+    // SAFETY: eight i32 lanes fit the array exactly.
+    unsafe { _mm256_storeu_si256(lanes.as_mut_ptr() as *mut __m256i, acc) };
+    let mut total: i64 = lanes.iter().map(|&v| v as i64).sum();
+    while i < n {
+        total += w[i] as i64 * x[i] as i64;
+        i += 1;
+    }
+    total
+}
+
 /// The integer dot of two activation rows, sixteen lanes at a time on AVX2.
 ///
 /// Same products, same sum, widened to 64 bits before any of it is added, so the score a
@@ -452,15 +496,48 @@ fn linear_row(m: &QMat, row: usize, x: &[i16], trace: &mut Trace) -> i64 {
     acc >> m.e[row]
 }
 
+/// One row's accumulator, before the shift: the widest number the layer makes.
+fn linear_acc(m: &QMat, row: usize, x: &[i16], xmax: i64) -> i64 {
+    let w = &m.q[row * m.cols..(row + 1) * m.cols];
+    let xs = &x[..m.cols];
+    if crate::gemm::avx2_available() {
+        // SAFETY: the check is the runtime feature test both kernels need.
+        unsafe {
+            if i32_lanes_hold(m.cols, xmax) {
+                debug_assert!(
+                    i32_lanes_hold(m.cols, xmax),
+                    "the i32 lane path was entered with a row whose partial sums can leave i32"
+                );
+                linear_row_avx2_i32(w, xs)
+            } else {
+                linear_row_avx2(w, xs)
+            }
+        }
+    } else {
+        w.iter().zip(xs).map(|(&q, &xv)| q as i64 * xv as i64).sum()
+    }
+}
+
 /// A whole linear layer into `i16`, recording the values it produced.
+///
+/// The layer records its accumulators once, as the two numbers a bound is stated over, and
+/// not once per row: a row's call would scan the op list and land in the same two slots.
 fn linear_into(m: &QMat, x: &[i16], out: &mut [i16], xmax: i64, trace: &mut Trace) {
     assert_eq!(x.len(), m.cols, "the activation has one entry per column");
     assert_eq!(out.len(), m.rows, "the output has one entry per row");
     let mut vals = Vec::with_capacity(m.rows);
+    let (mut lo, mut hi) = (i64::MAX, i64::MIN);
     for (r, o) in out.iter_mut().enumerate() {
-        let v = linear_row(m, r, x, trace);
+        let acc = linear_acc(m, r, x, xmax);
+        lo = lo.min(acc);
+        hi = hi.max(acc);
+        let v = acc >> m.e[r];
         vals.push(v);
         *o = narrow(v, xmax);
+    }
+    if m.rows > 0 {
+        trace.accumulator(Op::Linear, lo);
+        trace.accumulator(Op::Linear, hi);
     }
     trace.spend(Op::Linear, &vals);
 }
@@ -670,4 +747,23 @@ pub fn bounds() -> [(Op, i64); 3] {
         (Op::Score, (HD as i64) * x * x),
         (Op::WeightedSum, (CTX as i64) * (WMAX as i64) * x),
     ]
+}
+
+#[cfg(test)]
+mod lane_bound_tests {
+    use super::*;
+
+    /// The i32 lane path is taken where the bound holds and refused where it does not.
+    ///
+    /// The two shapes the forward runs are inside it with room to spare, and a row wide enough
+    /// to leave it answers false, so the fallback is a branch that exists and not a comment.
+    #[test]
+    fn the_i32_lane_bound_is_checked_and_not_assumed() {
+        let xmax = SHIPPED.xmax();
+        assert!(i32_lanes_hold(D as usize, xmax), "the projections' rows hold their sum in i32");
+        assert!(i32_lanes_hold(4 * D as usize, xmax), "and four of them, which the MLP's rows are");
+        assert!(!i32_lanes_hold(1 << 20, xmax), "a million-column row does not");
+        let widest = (D as i64 / 16) * 2 * i8::MAX as i64 * xmax;
+        assert!(widest < (1i64 << 31), "the stated bound is the one the code relies on: {widest}");
+    }
 }
