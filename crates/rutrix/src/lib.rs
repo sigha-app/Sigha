@@ -16,6 +16,10 @@
 #[cfg(not(target_arch = "x86_64"))]
 compile_error!("rutrix currently targets x86_64 only: the fast kernels are AVX2/FMA intrinsics.");
 
+/// The commit this binary was built from, baked in by `build.rs`: a log line can say which
+/// trainer wrote it, which a directory listing cannot.
+pub const TRAINER_COMMIT: &str = env!("RUTRIX_COMMIT");
+
 pub mod f16;
 pub mod gemm;
 pub mod laws;
