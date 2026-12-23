@@ -878,8 +878,8 @@ fn backward(m: &Model, tokens: &[u32], o: &Out, dl: &[i64], kind: Kind, g: &mut 
         let mut dak = vec![vec![0i64; D]; n];
         for p in 0..n {
             for i in 0..D {
-                daq[p][i] = (2 * c.aq[p][i] as i64 * dq[p][i]) >> S;
-                dak[p][i] = (2 * c.ak[p][i] as i64 * dk[p][i]) >> S;
+                daq[p][i] = 2 * c.aq[p][i] as i64 * dq[p][i];
+                dak[p][i] = 2 * c.ak[p][i] as i64 * dk[p][i];
                 if daq[p][i] == 0 {
                     g.dead += 1;
                 }
@@ -1450,7 +1450,7 @@ fn cos_i_f(a: &[Vec<i64>], b: &[Vec<f32>]) -> (f64, f64) {
     if na > 0.0 && nb > 0.0 { (dot / (na * nb), r) } else { (0.0, r) }
 }
 
-fn ratio_report(m: &Model, g: &Grad, tokens: &[u32], target: usize, step: usize) {
+fn ratio_report(m: &Model, g: &Grad, o: &Out, tokens: &[u32], target: usize, step: usize) {
     let nb = m.blocks.len();
     let f = F32::from_model(m, nb);
     let (logits, caches) = f.forward(tokens);
@@ -1462,6 +1462,7 @@ fn ratio_report(m: &Model, g: &Grad, tokens: &[u32], target: usize, step: usize)
         .map(|(i, v)| (v - mx).exp() / ssum - if i == target { 1.0 } else { 0.0 })
         .collect();
     let (fg, ftraced, f_dhh, f_xin2, f_dy, f_dq, f_daq, f_dn, f_dw, f_den) = f.backward(tokens, &caches, &dl);
+    let fcache = caches;
     // the integer list is [table, pos, block tensors...]; the f32 one puts the blocks first.
     let map = |t: usize| -> usize {
         if t == 0 {
@@ -1497,6 +1498,20 @@ fn ratio_report(m: &Model, g: &Grad, tokens: &[u32], target: usize, step: usize)
         line.push_str(&format!(" t{t}={:.2e}/cos{:.3}", r, cos));
     }
     println!("# step {step} int/f32:{line}");
+    // THE ACTIVATIONS THE WEIGHT GRADIENTS ARE BUILT FROM. A gradient is a sum of products of
+    // activations; if the two sides' activations disagree the sum inherits it, and that is a
+    // different finding from a wrong sum.
+    let mut act_line = String::new();
+    for bi in 0..m.blocks.len() {
+        let Some(fc) = fcache.get(bi) else { continue };
+        let i_xin: Vec<Vec<i64>> = o.cache[bi].xin.iter().map(|r| r.iter().map(|&v| v as i64).collect()).collect();
+        let f_xin: Vec<Vec<f32>> = fc.xin.clone();
+        let c1 = cos_i_f(&i_xin, &f_xin).0;
+        let i_y: Vec<Vec<i64>> = o.cache[bi].y.iter().map(|r| r.iter().map(|&v| v as i64).collect()).collect();
+        let c2 = cos_i_f(&i_y, &fc.y).0;
+        act_line.push_str(&format!(" b{bi}:xin{c1:.3}/y{c2:.3}"));
+    }
+    println!("# step {step} activations:{act_line}");
     // THE HAND-OFF, BLOCK BY BLOCK. The tensors said the last block agrees and the earlier ones
     // do not; `dx` is the only thing that crosses a block boundary, so the cosine of `dx` on each
     // side of that boundary says whether the loss happens there or inside the block.
@@ -1691,7 +1706,7 @@ fn run_int(
             new_pm = 1000 * g.dead as u64 / g.live as u64;
         }
         if step % log_every == 0 && name.starts_with('C') {
-            ratio_report(&model, &g, &tokens, target, step);
+            ratio_report(&model, &g, &o, &tokens, target, step);
         }
         if step % log_every == 0 || step == steps {
             final_eval = eval_loss_int(&model, kind, &coef, learned, &set);
