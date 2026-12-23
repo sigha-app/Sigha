@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 650 entries.
+# 654 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -14667,3 +14667,67 @@ steps:
   subst S(i) + d = j
   subst iterate(f, j, x) = iterate(f, i, x)
   identity
+=== tail_sum_eight
+source: THE MEASURE AT 8: the tail lengths of the eight states of the doubling map sum to 17. A tail is the number of steps a state needs before it lands on a cycle, and the map at 8 has one cycle, the fixed point 0, so seven of the eight states have a tail and only 0 does not. `sum` over the table is the whole computation and `identity` closes it, because the table is numerals: this row is the sum and not an argument about sums.
+state: closed steps=1 aux_vars=0
+script 1
+goal: sum(\x. tail8(x), 8) = 17
+steps:
+  identity
+
+
+=== tail_sum_eight_under_the_bound
+source: the measure at 8 is under `n(n-1)/2`, which at eight states is 28: 17 + 11 = 28, and the witness is 11. THE BOUND IS THE CLAIM AND THE INSTANCE IS THE MEASUREMENT: for a map on n states the sum of the tails is at most n(n-1)/2 - the most a functional graph on n points can spend before every path is on a cycle - and at the doubling map on eight states it is 17. What is not here is the general statement over an arbitrary map: the surface has no way to quantify over maps on {0..n-1}, so the bound is spent at the modulus that has tails.
+state: closed steps=2 aux_vars=0
+script 1
+goal: sum(\x. tail8(x), 8) <= 28 (witness k)
+steps:
+  exists 11
+  identity
+
+
+=== tail_sum_nine_is_zero
+source: the measure at 9 is zero: 2 is a unit mod 9, the map is a permutation of the nine states, every state is on a cycle and no state has a tail. WITH `dbl_nine_every_state_periodic` THIS IS THE BICONDITIONAL AT 9: the sum is zero exactly when every state is on a cycle, and at this modulus both halves are true. At 8 the sum is 17 and the same entry's counterpart fails for seven states, so the two moduli are the two directions and not one claim twice.
+state: closed steps=1 aux_vars=0
+script 1
+goal: sum(\x. tail9(x), 9) = 0
+steps:
+  identity
+
+
+=== tail_eight_values_are_the_orbits
+source: the table's own values, as orbits: each state reaches 0 in exactly the number of steps its row records, and the value one step before is 4 and not 0, so the count is the tail and not a number chosen. THIS IS THE ROW THAT KEEPS `tail8` FROM BEING A COLUMN OF CONSTANTS WITH NO SOURCE: the definition of a tail length is a least element, the surface cannot name a least element, so the table is the measurement and this entry is the measurement's evidence - fifteen equations, one per step of the seven paths.
+state: closed steps=29 aux_vars=0
+script 1
+goal: (iterate(\y. dbl8(y), 0, 0) = 0) /\ (iterate(\y. dbl8(y), 2, 1) = 4) /\ (iterate(\y. dbl8(y), 3, 1) = 0) /\ (iterate(\y. dbl8(y), 1, 2) = 4) /\ (iterate(\y. dbl8(y), 2, 2) = 0) /\ (iterate(\y. dbl8(y), 2, 3) = 4) /\ (iterate(\y. dbl8(y), 3, 3) = 0) /\ (iterate(\y. dbl8(y), 0, 4) = 4) /\ (iterate(\y. dbl8(y), 1, 4) = 0) /\ (iterate(\y. dbl8(y), 2, 5) = 4) /\ (iterate(\y. dbl8(y), 3, 5) = 0) /\ (iterate(\y. dbl8(y), 1, 6) = 4) /\ (iterate(\y. dbl8(y), 2, 6) = 0) /\ (iterate(\y. dbl8(y), 2, 7) = 4) /\ (iterate(\y. dbl8(y), 3, 7) = 0)
+steps:
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  identity
+
