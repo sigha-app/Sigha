@@ -24,7 +24,8 @@ pub fn md5(data: &[u8]) -> [u8; 16] {
     let mut h: [u32; 4] = [0x67452301, 0xefcdab89, 0x98badcfe, 0x10325476];
     let bit_len = (data.len() as u64).wrapping_mul(8);
 
-    let mut msg = data.to_vec();
+    let mut msg = Vec::with_capacity((data.len() + 9).div_ceil(64) * 64);
+    msg.extend_from_slice(data);
     msg.push(0x80);
     while msg.len() % 64 != 56 {
         msg.push(0);
