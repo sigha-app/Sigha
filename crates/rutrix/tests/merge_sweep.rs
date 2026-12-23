@@ -256,7 +256,7 @@ fn perplexity(table: &Table, keep: &[bool], parent: &[usize]) -> f64 {
 }
 
 #[test]
-#[ignore = "the sweep takes 37 s in release and 264 s in debug; run it with `cargo xtask merge-sweep`"]
+#[ignore = "the sweep takes 37 s in release and 264 s in debug; run it with cargo test --release -p rutrix --test merge_sweep -- --ignored"]
 fn sweep() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let (text, files) = corpus(&root);
