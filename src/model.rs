@@ -148,11 +148,6 @@ impl Embedding {
         Embedding { position }
     }
 
-    /// How many numbers this embedding carries: two coordinates per point, four per slot.
-    pub fn numbers(&self) -> usize {
-        self.position.len() * 4
-    }
-
     /// The row a position is read at: eight slots of one point each.
     ///
     /// `None` for a position past [`CTX`]: a position with no row is not a position to read
@@ -1048,7 +1043,7 @@ mod tests {
         for (j, slot) in e.position.iter().enumerate() {
             assert_ne!(slot[0], slot[1], "slot {j}");
         }
-        assert_eq!(e.numbers(), 32, "eight slots of four numbers");
+        assert_eq!(e.position.len() * 4, 32, "eight slots of four numbers");
     }
 
     /// The floor a model that learned nothing sits on: one point for every position, the
