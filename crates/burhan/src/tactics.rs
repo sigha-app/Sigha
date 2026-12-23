@@ -183,7 +183,6 @@ pub enum Side {
 }
 
 /// The same, with the equation read the other way: `sym` at the leaf.
-use crate::sym::intern;
 use crate::kernel::{Error, Term, Prop, Thm};
 use std::borrow::Cow;
 
@@ -196,9 +195,9 @@ use std::borrow::Cow;
 /// that is free in a hypothesis, and `imp_intro` discharges a proposition, so a
 /// goal that kept both in one list could not tell which check to make.
 #[derive(Clone, Debug)]
-pub enum Hyp {
+pub enum Hyp<'a> {
     /// A binder name, the thing `all_intro` closes over.
-    Var(String),
+    Var(Cow<'a, str>),
     /// A proposition in scope, with the theorem that put it there.
     ///
     /// The theorem is not decoration. A hypothesis that came from `assume` has a
@@ -206,7 +205,7 @@ pub enum Hyp {
     /// has to be able to say which it is holding. Keeping only the proposition
     /// hides that, and a hidden state is one somebody counts as an assumption when
     /// it is a claim.
-    Assumed { prop: Box<Prop>, by: Thm },
+    Assumed { prop: Cow<'a, Prop>, by: Cow<'a, Thm> },
 }
 
 /// Two hypotheses are the same when they say the same thing.
@@ -215,8 +214,8 @@ pub enum Hyp {
 /// equality reads the proposition and the binder name and nothing else. Comparing
 /// the theorems would compare derivations, and two scopes holding the same premise
 /// reached two ways are the same scope.
-impl PartialEq for Hyp {
-    fn eq(&self, other: &Hyp) -> bool {
+impl PartialEq for Hyp<'_> {
+    fn eq(&self, other: &Hyp<'_>) -> bool {
         match (self, other) {
             (Hyp::Var(a), Hyp::Var(b)) => a == b,
             (
@@ -228,9 +227,9 @@ impl PartialEq for Hyp {
     }
 }
 
-impl Eq for Hyp {}
+impl Eq for Hyp<'_> {}
 
-impl Hyp {
+impl Hyp<'_> {
     /// Where this hypothesis came from: `binder` for a name, and the state of the
     /// theorem that put the proposition in scope otherwise.
     pub fn state(&self) -> &'static str {
@@ -260,7 +259,7 @@ impl Hyp {
     /// The name a report prints for this hypothesis.
     pub fn label(&self) -> Cow<'_, str> {
         match self {
-            Hyp::Var(name) => Cow::Borrowed(name.as_str()),
+            Hyp::Var(name) => Cow::Borrowed(name.as_ref()),
             Hyp::Assumed { prop, .. } => Cow::Owned(crate::artifact::show_prop(prop)),
         }
     }
@@ -268,9 +267,9 @@ impl Hyp {
 
 /// What is left to prove: the hypotheses in scope and the target.
 #[derive(Clone, Debug)]
-pub struct Goal {
-    hyps: Vec<Hyp>,
-    target: Prop,
+pub struct Goal<'a> {
+    hyps: Cow<'a, [Hyp<'a>]>,
+    target: Cow<'a, Prop>,
     /// The position in the target a step is allowed to work at.
     ///
     /// Empty means the whole target, which is what every tactic that closes or
@@ -278,25 +277,36 @@ pub struct Goal {
     /// position, and only a tactic that rewrites there will touch it: the layer does
     /// not search positions, it is told one. The path is a field and not a hidden
     /// detail so that an answer can print it.
-    at: Vec<Side>,
+    at: Cow<'a, [Side]>,
 }
 
-impl Goal {
+impl Goal<'static> {
     /// A goal with nothing in scope, at the whole target.
-    pub fn new(target: Prop) -> Goal {
+    pub fn new(target: Prop) -> Goal<'static> {
         Goal {
-            hyps: Vec::new(),
-            target,
-            at: Vec::new(),
+            hyps: Cow::Owned(Vec::new()),
+            target: Cow::Owned(target),
+            at: Cow::Owned(Vec::new()),
         }
     }
 
     /// The same goal posed at a position in its target.
-    pub fn at(target: Prop, at: Vec<Side>) -> Goal {
+    pub fn at(target: Prop, at: Vec<Side>) -> Goal<'static> {
         Goal {
-            hyps: Vec::new(),
-            target,
-            at,
+            hyps: Cow::Owned(Vec::new()),
+            target: Cow::Owned(target),
+            at: Cow::Owned(at),
+        }
+    }
+}
+
+impl<'a> Goal<'a> {
+    /// The same goal, borrowed: the scope and the target are read, not copied.
+    pub fn restated<'s>(&'s self) -> Goal<'s> {
+        Goal {
+            hyps: Cow::Borrowed(self.hyps.as_ref()),
+            target: Cow::Borrowed(self.target.as_ref()),
+            at: Cow::Borrowed(self.at.as_ref()),
         }
     }
 
@@ -310,16 +320,16 @@ impl Goal {
     /// A caller posing a goal in a context it already holds a theorem for needs
     /// this; the tactics build their own through `under`, and the difference is
     /// only who owns the assumption.
-    pub fn assuming(&self, prop: Prop, by: Thm) -> Goal {
-        let mut hyps = self.hyps.clone();
+    pub fn assuming<'s>(&'s self, prop: Prop, by: Thm) -> Goal<'s> {
+        let mut hyps = Vec::from(self.hyps.as_ref());
         hyps.push(Hyp::Assumed {
-            prop: Box::new(prop),
-            by,
+            prop: Cow::Owned(prop),
+            by: Cow::Owned(by),
         });
         Goal {
-            hyps,
-            target: self.target.clone(),
-            at: self.at.clone(),
+            hyps: Cow::Owned(hyps),
+            target: Cow::Borrowed(self.target.as_ref()),
+            at: Cow::Borrowed(self.at.as_ref()),
         }
     }
 
@@ -329,8 +339,8 @@ impl Goal {
     }
 
     /// Everything in scope, in the order it was introduced.
-    pub fn hyps(&self) -> &[Hyp] {
-        &self.hyps
+    pub fn hyps(&self) -> &[Hyp<'a>] {
+        self.hyps.as_ref()
     }
 
     /// The binder names in scope, in the order they were introduced.
@@ -338,7 +348,7 @@ impl Goal {
         self.hyps
             .iter()
             .filter_map(|h| match h {
-                Hyp::Var(name) => Some(name.as_str()),
+                Hyp::Var(name) => Some(name.as_ref()),
                 Hyp::Assumed { .. } => None,
             })
             .collect()
@@ -346,22 +356,36 @@ impl Goal {
 
     /// The same scope and a new target, for a tactic that splits one goal into
     /// subgoals that are proved under the binders already in scope.
-    fn with_target(&self, target: Prop) -> Goal {
+    fn with_target<'s>(&'s self, target: impl Into<Cow<'s, Prop>>) -> Goal<'s> {
         Goal {
-            hyps: self.hyps.clone(),
+            hyps: Cow::Borrowed(self.hyps.as_ref()),
+            target: target.into(),
+            at: Cow::Owned(Vec::new()),
+        }
+    }
+
+    /// The same goal with a list of things in scope and a new target.
+    fn extended<'s>(&'s self, opened: Vec<Hyp<'s>>, target: Cow<'s, Prop>) -> Goal<'s> {
+        let mut hyps = Vec::from(self.hyps.as_ref());
+        hyps.extend(opened);
+        Goal {
+            hyps: Cow::Owned(hyps),
             target,
-            at: Vec::new(),
+            at: Cow::Owned(Vec::new()),
         }
     }
 
     /// The same goal with one more thing in scope and a new target.
-    fn under(&self, hyp: Hyp, target: Prop) -> Goal {
-        let mut hyps = self.hyps.clone();
+    fn under<'s>(self, hyp: Hyp<'s>, target: impl Into<Cow<'s, Prop>>) -> Goal<'s>
+    where
+        'a: 's,
+    {
+        let mut hyps = self.hyps.into_owned();
         hyps.push(hyp);
         Goal {
-            hyps,
-            target,
-            at: Vec::new(),
+            hyps: Cow::Owned(hyps),
+            target: target.into(),
+            at: Cow::Owned(Vec::new()),
         }
     }
 }
@@ -380,7 +404,7 @@ pub enum Outcome<'a> {
     Closed(Cow<'a, Thm>),
     /// The goal is replaced by these subgoals, and `build` puts their proofs
     /// back together into one for this goal.
-    Split { goals: Vec<Goal>, build: Builder<'a> },
+    Split { goals: Vec<Goal<'a>>, build: Builder<'a> },
 }
 
 /// Composes the proofs of a tactic's subgoals into one for the goal it refined.
@@ -398,7 +422,7 @@ pub trait Tactic: Sync {
     /// `Ok(None)` when this tactic has nothing to say about this goal, which is
     /// how a script falls through to the next tactic and, at the end, to the
     /// leaf.
-    fn apply<'a>(&self, goal: &'a Goal) -> Result<Option<Outcome<'a>>, Error>;
+    fn apply<'a>(&self, goal: &'a Goal<'_>) -> Result<Option<Outcome<'a>>, Error>;
 }
 
 /// The binder tactic: one `all_intro`, read off the goal.
@@ -419,7 +443,7 @@ impl Tactic for Refl {
         "refl"
     }
 
-    fn apply<'a>(&self, goal: &'a Goal) -> Result<Option<Outcome<'a>>, Error> {
+    fn apply<'a>(&self, goal: &'a Goal<'_>) -> Result<Option<Outcome<'a>>, Error> {
         // A goal posed at a position is not the whole target, and closing it with
         // reflexivity would prove the wrong thing: `a = a` at the left of `a = b`
         // says something about the left side, not about the equation.
@@ -450,13 +474,15 @@ impl Tactic for Split {
         "split"
     }
 
-    fn apply<'a>(&self, goal: &'a Goal) -> Result<Option<Outcome<'a>>, Error> {
+    fn apply<'a>(&self, goal: &'a Goal<'_>) -> Result<Option<Outcome<'a>>, Error> {
         let Prop::And(left, right) = goal.target() else {
             return Ok(None);
         };
-        let (left, right) = ((**left).clone(), (**right).clone());
         Ok(Some(Outcome::Split {
-            goals: vec![goal.with_target(left), goal.with_target(right)],
+            goals: vec![
+                goal.with_target(Cow::Borrowed(&**left)),
+                goal.with_target(Cow::Borrowed(&**right)),
+            ],
             build: Box::new(|subs| match subs.as_slice() {
                 [a, b] => crate::recorder::and_intro(a, b),
                 _ => Err(Error::Shape("split: a conjunction takes two subgoals")),
@@ -477,7 +503,7 @@ impl Tactic for Exact {
         "exact"
     }
 
-    fn apply<'a>(&self, goal: &'a Goal) -> Result<Option<Outcome<'a>>, Error> {
+    fn apply<'a>(&self, goal: &'a Goal<'_>) -> Result<Option<Outcome<'a>>, Error> {
         // The same rule as `refl`: a hypothesis proves the whole target or nothing.
         // A goal posed at a position is asking about one side of it, and handing back
         // the hypothesis would answer the wrong question.
@@ -516,7 +542,7 @@ impl Tactic for ExistsWitness {
         "exists"
     }
 
-    fn apply<'a>(&self, goal: &'a Goal) -> Result<Option<Outcome<'a>>, Error> {
+    fn apply<'a>(&self, goal: &'a Goal<'_>) -> Result<Option<Outcome<'a>>, Error> {
         if !goal.position().is_empty() {
             return Ok(None);
         }
@@ -700,7 +726,7 @@ impl Tactic for ExistsNumeral {
         "exists_numeral"
     }
 
-    fn apply<'a>(&self, goal: &'a Goal) -> Result<Option<Outcome<'a>>, Error> {
+    fn apply<'a>(&self, goal: &'a Goal<'_>) -> Result<Option<Outcome<'a>>, Error> {
         if !goal.position().is_empty() {
             return Ok(None);
         }
@@ -730,7 +756,7 @@ fn witnesses(goal: &Goal) -> Vec<Term> {
     let mut out: Vec<Term> = Vec::new();
     for hyp in goal.hyps() {
         if let Hyp::Var(name) = hyp {
-            out.push(Term::var(name.as_str()));
+            out.push(Term::var(name.as_ref()));
         }
     }
     out.push(Term::lit(0));
@@ -758,7 +784,7 @@ impl Tactic for ExistsHole {
         "exists_hole"
     }
 
-    fn apply<'a>(&self, goal: &'a Goal) -> Result<Option<Outcome<'a>>, Error> {
+    fn apply<'a>(&self, goal: &'a Goal<'_>) -> Result<Option<Outcome<'a>>, Error> {
         if !goal.position().is_empty() {
             return Ok(None);
         }
@@ -773,7 +799,7 @@ impl Tactic for ExistsHole {
             return Ok(None);
         };
         Ok(Some(Outcome::Split {
-            goals: vec![goal.with_target(sub)],
+            goals: vec![goal.with_target(Cow::Owned(sub))],
             build: Box::new(move |subs| match subs.as_slice() {
                 [only] => crate::recorder::exists_intro(body, name.as_str(), &Term::var(&hole), only),
                 _ => Err(Error::Shape("exists_hole: one witness takes one subgoal")),
@@ -812,18 +838,17 @@ impl Tactic for OrLeft {
         "or_left"
     }
 
-    fn apply<'a>(&self, goal: &'a Goal) -> Result<Option<Outcome<'a>>, Error> {
+    fn apply<'a>(&self, goal: &'a Goal<'_>) -> Result<Option<Outcome<'a>>, Error> {
         if !goal.position().is_empty() {
             return Ok(None);
         }
         let Prop::Or(p, q) = goal.target() else {
             return Ok(None);
         };
-        let (p, q) = ((**p).clone(), (**q).clone());
         Ok(Some(Outcome::Split {
-            goals: vec![goal.with_target(p)],
+            goals: vec![goal.with_target(Cow::Borrowed(&**p))],
             build: Box::new(move |subs| match subs.as_slice() {
-                [only] => crate::recorder::or_intro_left(only, &q),
+                [only] => crate::recorder::or_intro_left(only, q),
                 _ => Err(Error::Shape("or_left: one side takes one subgoal")),
             }),
         }))
@@ -841,18 +866,17 @@ impl Tactic for OrRight {
         "or_right"
     }
 
-    fn apply<'a>(&self, goal: &'a Goal) -> Result<Option<Outcome<'a>>, Error> {
+    fn apply<'a>(&self, goal: &'a Goal<'_>) -> Result<Option<Outcome<'a>>, Error> {
         if !goal.position().is_empty() {
             return Ok(None);
         }
         let Prop::Or(p, q) = goal.target() else {
             return Ok(None);
         };
-        let (p, q) = ((**p).clone(), (**q).clone());
         Ok(Some(Outcome::Split {
-            goals: vec![goal.with_target(q)],
+            goals: vec![goal.with_target(Cow::Borrowed(&**q))],
             build: Box::new(move |subs| match subs.as_slice() {
-                [only] => crate::recorder::or_intro_right(&p, only),
+                [only] => crate::recorder::or_intro_right(p, only),
                 _ => Err(Error::Shape("or_right: one side takes one subgoal")),
             }),
         }))
@@ -874,7 +898,7 @@ impl Tactic for Rewrite {
     /// `obtain k` on `(a+b)+k = N` gives `(a+b)+k = N`, so forwards replaces the
     /// sum with `N`, and the goal that needs `N` to become the sum on the right has
     /// no step at all without the other three.
-    fn apply<'a>(&self, goal: &'a Goal) -> Result<Option<Outcome<'a>>, Error> {
+    fn apply<'a>(&self, goal: &'a Goal<'_>) -> Result<Option<Outcome<'a>>, Error> {
         let Prop::Eq(left, right) = goal.target() else {
             return Ok(None);
         };
@@ -898,7 +922,7 @@ impl Tactic for Rewrite {
                         Prop::Eq(to.to_owned(), new.to_owned())
                     };
                     return Ok(Some(Outcome::Split {
-                        goals: vec![goal.with_target(target)],
+                        goals: vec![goal.with_target(Cow::Owned(target))],
                         build: Box::new(move |subs| match subs.as_slice() {
                             [only] => crate::recorder::trans(by, only),
                             _ => Err(Error::Shape("rewrite: one position takes one subgoal")),
@@ -1167,39 +1191,42 @@ impl Tactic for NormClose {
         "norm_close"
     }
 
-    fn apply<'a>(&self, goal: &'a Goal) -> Result<Option<Outcome<'a>>, Error> {
+    fn apply<'a>(&self, goal: &'a Goal<'_>) -> Result<Option<Outcome<'a>>, Error> {
         // A goal posed at a position is one side of something, and closing it here
         // would prove a statement about that side rather than the goal.
         if !goal.position().is_empty() {
             return Ok(None);
         }
         let env = crate::recorder::nat_env();
-        let mut current = goal.clone();
-        // The hypotheses the goal arrived with are not this tactic's to discharge: the
-        // rebuild starts at the first one it opened.
-        let opened_from = current.hyps().len();
+        // The binders and the premises are peeled as borrows of the goal's own
+        // target: the goal that carries them is built once, at the end.
+        let mut target = goal.target();
+        let mut opened: Vec<Hyp<'a>> = Vec::new();
         loop {
-            match current.target().clone() {
+            match target {
                 Prop::All(name, body) => {
-                    current = current.under(Hyp::Var(name.to_string()), *body);
+                    opened.push(Hyp::Var(Cow::Borrowed(name.as_str())));
+                    target = body;
                 }
                 Prop::Imp(premise, body) => {
                     // The premise is a theorem the branch may use, and it is built
                     // before the branch is asked: a goal that needs it finds it in
                     // scope, and one that does not leaves it discharged by
                     // `imp_intro`, which records it rather than inventing it.
-                    let by = crate::recorder::assume(&premise)?;
-                    current = current.under(
-                        Hyp::Assumed {
-                            prop: premise,
-                            by,
-                        },
-                        *body,
-                    );
+                    let by = crate::recorder::assume(premise)?;
+                    opened.push(Hyp::Assumed {
+                        prop: Cow::Borrowed(premise),
+                        by: Cow::Owned(by),
+                    });
+                    target = body;
                 }
                 _ => break,
             }
         }
+        let current = goal.extended(opened, Cow::Borrowed(target));
+        // The hypotheses the goal arrived with are not this tactic's to discharge: the
+        // rebuild starts at the first one it opened.
+        let opened_from = goal.hyps().len();
         if let Prop::Eq(a, b) = current.target() {
             if a == b {
                 return Ok(None);
@@ -1220,17 +1247,17 @@ impl Tactic for NormClose {
             // a hypothesis states. A witness solved out of a premise lands on the
             // premise, and refusing that would be refusing the commonest case.
             let sub = match crate::recorder::identity(&at) {
-                Ok(t) => t,
+                Ok(t) => Cow::Owned(t),
                 Err(_) => {
                     let stated = current.hyps().iter().find_map(|h| match h {
-                        Hyp::Assumed { prop, by } if prop.as_ref() == &at => Some(by.clone()),
+                        Hyp::Assumed { prop, by } if prop.as_ref() == &at => Some(by.as_ref()),
                         _ => {
                             sigha_base::law!(catchall);
                             None
                         }
                     });
                     match stated {
-                        Some(t) => t,
+                        Some(t) => Cow::Borrowed(t),
                         None => return Ok(None),
                     }
                 }
@@ -1278,12 +1305,14 @@ impl Tactic for Intros {
         "intros"
     }
 
-    fn apply<'a>(&self, goal: &'a Goal) -> Result<Option<Outcome<'a>>, Error> {
+    fn apply<'a>(&self, goal: &'a Goal<'_>) -> Result<Option<Outcome<'a>>, Error> {
         let Prop::All(name, body) = goal.target() else {
             return Ok(None);
         };
         let name = *name;
-        let next = goal.under(Hyp::Var(intern(name.as_str()).to_string()), (**body).clone());
+        let next = goal
+            .restated()
+            .under(Hyp::Var(Cow::Borrowed(name.as_str())), Cow::Borrowed(&**body));
         Ok(Some(Outcome::Split {
             goals: vec![next],
             build: Box::new(move |subs| match subs.as_slice() {
@@ -1323,6 +1352,7 @@ pub(crate) fn closes(goal: &Goal, thm: &Thm) -> Result<(), Error> {
 mod tests {
     use super::*;
     use crate::attempt::{prove_with, Attempt};
+    use crate::sym::intern;
     use crate::kernel::Term;
     use crate::recorder;
 
@@ -1344,7 +1374,7 @@ mod tests {
             "test-refl"
         }
 
-        fn apply<'a>(&self, goal: &'a Goal) -> Result<Option<Outcome<'a>>, Error> {
+        fn apply<'a>(&self, goal: &'a Goal<'_>) -> Result<Option<Outcome<'a>>, Error> {
             match goal.target() {
                 Prop::Eq(l, r) if l == r => {
                     Ok(Some(Outcome::Closed(Cow::Owned(recorder::refl(l)?))))
@@ -1362,7 +1392,7 @@ mod tests {
             "builder-that-lies"
         }
 
-        fn apply<'a>(&self, _goal: &'a Goal) -> Result<Option<Outcome<'a>>, Error> {
+        fn apply<'a>(&self, _goal: &'a Goal<'_>) -> Result<Option<Outcome<'a>>, Error> {
             let x = Term::var("x");
             Ok(Some(Outcome::Split {
                 goals: Vec::new(),
