@@ -38,26 +38,27 @@ pub struct Def {
 /// true statement - `forall k. Le(k, k)` is the order at itself. Renaming the binder
 /// is what the term level already does for `Lam` (`kernel::subst_under_binder`), so
 /// the two substitutions now agree: neither changes the meaning of what it reads.
-fn avoid_capture_in_prop(p: &Prop, bind: &std::collections::BTreeMap<String, Term>) -> Prop {
-    fn go(p: &Prop, bind: &std::collections::BTreeMap<String, Term>) -> Prop {
+fn avoid_capture_in_prop(p: Prop, bind: &std::collections::BTreeMap<String, Term>) -> Prop {
+    fn go(p: Prop, bind: &std::collections::BTreeMap<String, Term>) -> Prop {
         match p {
-            Prop::All(x, b) => under_binder(x, b, Prop::All, bind),
+            Prop::All(x, b) => under_binder(x, *b, Prop::All, bind),
             Prop::AllTy(x, t, b) => {
-                let (name, body) = if captures(x, bind) {
-                    let fresh = fresh_name(x, b, bind);
-                    (fresh.clone(), rename_bound(b, x, &fresh))
+                let (name, body) = if captures(&x, bind) {
+                    let fresh = fresh_name(&x, &b, bind);
+                    let body = rename_bound(*b, &x, &fresh);
+                    (fresh, body)
                 } else {
-                    (x.to_string(), (**b).clone())
+                    (x, *b)
                 };
-                Prop::AllTy(name, t.clone(), Box::new(go(&body, bind)))
+                Prop::AllTy(name, t, Box::new(go(body, bind)))
             }
-            Prop::Exists(x, b) => under_binder(x, b, Prop::Exists, bind),
-            Prop::Eq(a, b) => Prop::Eq(a.clone(), b.clone()),
-            Prop::Imp(a, b) => Prop::Imp(Box::new(go(a, bind)), Box::new(go(b, bind))),
-            Prop::And(a, b) => Prop::And(Box::new(go(a, bind)), Box::new(go(b, bind))),
-            Prop::Or(a, b) => Prop::Or(Box::new(go(a, bind)), Box::new(go(b, bind))),
+            Prop::Exists(x, b) => under_binder(x, *b, Prop::Exists, bind),
+            Prop::Eq(a, b) => Prop::Eq(a, b),
+            Prop::Imp(a, b) => Prop::Imp(Box::new(go(*a, bind)), Box::new(go(*b, bind))),
+            Prop::And(a, b) => Prop::And(Box::new(go(*a, bind)), Box::new(go(*b, bind))),
+            Prop::Or(a, b) => Prop::Or(Box::new(go(*a, bind)), Box::new(go(*b, bind))),
             Prop::False => Prop::False,
-            Prop::Call(n, args) => Prop::Call(n.clone(), args.clone()),
+            Prop::Call(n, args) => Prop::Call(n, args),
         }
     }
 
@@ -72,18 +73,19 @@ fn avoid_capture_in_prop(p: &Prop, bind: &std::collections::BTreeMap<String, Ter
     /// into, and `forall` turning into `exists` is a theorem about the wrong
     /// statement.
     fn under_binder(
-        x: &str,
-        b: &Prop,
+        x: String,
+        b: Prop,
         rebuild: fn(String, Box<Prop>) -> Prop,
         bind: &std::collections::BTreeMap<String, Term>,
     ) -> Prop {
-        let (name, body) = if captures(x, bind) {
-            let fresh = fresh_name(x, b, bind);
-            (fresh.clone(), rename_bound(b, x, &fresh))
+        let (name, body) = if captures(&x, bind) {
+            let fresh = fresh_name(&x, &b, bind);
+            let body = rename_bound(b, &x, &fresh);
+            (fresh, body)
         } else {
-            (x.to_string(), b.clone())
+            (x, b)
         };
-        rebuild(name, Box::new(go(&body, bind)))
+        rebuild(name, Box::new(go(body, bind)))
     }
 
     go(p, bind)
@@ -111,51 +113,51 @@ fn fresh_name(name: &str, body: &Prop, bind: &std::collections::BTreeMap<String,
 
 /// Every free occurrence of `from` in `p` renamed to `to`, stopping at a binder that
 /// shadows the name.
-fn rename_bound(p: &Prop, from: &str, to: &str) -> Prop {
+fn rename_bound(p: Prop, from: &str, to: &str) -> Prop {
     match p {
-        Prop::All(x, b) if x == from => Prop::All(x.clone(), b.clone()),
-        Prop::AllTy(x, t, b) if x == from => Prop::AllTy(x.clone(), t.clone(), b.clone()),
-        Prop::AllTy(x, t, b) => {
-            Prop::AllTy(x.clone(), t.clone(), Box::new(rename_bound(b, from, to)))
-        }
-        Prop::Exists(x, b) if x == from => Prop::Exists(x.clone(), b.clone()),
-        Prop::All(x, b) => Prop::All(x.clone(), Box::new(rename_bound(b, from, to))),
-        Prop::Exists(x, b) => Prop::Exists(x.clone(), Box::new(rename_bound(b, from, to))),
+        Prop::All(x, b) if x == from => Prop::All(x, b),
+        Prop::AllTy(x, t, b) if x == from => Prop::AllTy(x, t, b),
+        Prop::AllTy(x, t, b) => Prop::AllTy(x, t, Box::new(rename_bound(*b, from, to))),
+        Prop::Exists(x, b) if x == from => Prop::Exists(x, b),
+        Prop::All(x, b) => Prop::All(x, Box::new(rename_bound(*b, from, to))),
+        Prop::Exists(x, b) => Prop::Exists(x, Box::new(rename_bound(*b, from, to))),
         Prop::Eq(a, b) => Prop::Eq(rename_term(a, from, to), rename_term(b, from, to)),
         Prop::Imp(a, b) => Prop::Imp(
-            Box::new(rename_bound(a, from, to)),
-            Box::new(rename_bound(b, from, to)),
+            Box::new(rename_bound(*a, from, to)),
+            Box::new(rename_bound(*b, from, to)),
         ),
         Prop::And(a, b) => Prop::And(
-            Box::new(rename_bound(a, from, to)),
-            Box::new(rename_bound(b, from, to)),
+            Box::new(rename_bound(*a, from, to)),
+            Box::new(rename_bound(*b, from, to)),
         ),
         Prop::Or(a, b) => Prop::Or(
-            Box::new(rename_bound(a, from, to)),
-            Box::new(rename_bound(b, from, to)),
+            Box::new(rename_bound(*a, from, to)),
+            Box::new(rename_bound(*b, from, to)),
         ),
         Prop::False => Prop::False,
         Prop::Call(n, args) => {
-            Prop::Call(n.clone(), args.iter().map(|a| rename_term(a, from, to)).collect())
+            Prop::Call(n, args.into_iter().map(|a| rename_term(a, from, to)).collect())
         }
     }
 }
 
-fn rename_term(t: &Term, from: &str, to: &str) -> Term {
+fn rename_term(t: Term, from: &str, to: &str) -> Term {
     match t {
         Term::Var(n) if n == from => Term::Var(to.to_string()),
-        Term::Var(_) | Term::Lit(_) | Term::Name(_) => t.clone(),
-        Term::Succ(a) => Term::Succ(Box::new(rename_term(a, from, to))),
-        Term::Neg(a) => Term::Neg(Box::new(rename_term(a, from, to))),
+        Term::Var(n) => Term::Var(n),
+        Term::Lit(n) => Term::Lit(n),
+        Term::Name(n) => Term::Name(n),
+        Term::Succ(a) => Term::Succ(Box::new(rename_term(*a, from, to))),
+        Term::Neg(a) => Term::Neg(Box::new(rename_term(*a, from, to))),
         Term::Sub(a, b) => Term::Sub(
-            Box::new(rename_term(a, from, to)),
-            Box::new(rename_term(b, from, to)),
+            Box::new(rename_term(*a, from, to)),
+            Box::new(rename_term(*b, from, to)),
         ),
-        Term::Lam(n, a) if &**n == from => Term::Lam(n.clone(), a.clone()),
-        Term::Lam(n, a) => Term::Lam(n.clone(), Box::new(rename_term(a, from, to))),
+        Term::Lam(n, a) if &*n == from => Term::Lam(n, a),
+        Term::Lam(n, a) => Term::Lam(n, Box::new(rename_term(*a, from, to))),
         Term::App(f, args) => Term::App(
-            Box::new(rename_term(f, from, to)),
-            args.iter().map(|a| rename_term(a, from, to)).collect(),
+            Box::new(rename_term(*f, from, to)),
+            args.into_iter().map(|a| rename_term(a, from, to)).collect(),
         ),
     }
 }
@@ -331,7 +333,7 @@ impl Defs {
                 ));
             }
         }
-        if called_in_prop(&def.body).contains(&def.name) {
+        if called_in_prop(&def.body).iter().any(|c| *c == def.name) {
             return Err(format!(
                 "`{}` mentions itself: `{}` is recursion, which this reader does not unfold",
                 def.name, def.name
@@ -417,11 +419,11 @@ impl Defs {
         // the order is a definition, so the statement is true and the capture is the
         // expansion's problem to avoid. `subst_term` already renames a `Lam` binder
         // for the same reason; this is the proposition-level half of that rule.
-        let body = avoid_capture_in_prop(&def.body, &bind);
+        let body = avoid_capture_in_prop(def.body.clone(), &bind);
         let body = crate::kernel::subst_prop(&body, &bind)
             .map_err(|_| format!("the body of `{}` could not be substituted", name))?;
         path.push(name.to_string());
-        let unfolded = self.expand_prop_calls_in(&body, path);
+        let unfolded = self.expand_prop_calls_in(body, path);
         path.pop();
         unfolded
     }
@@ -433,40 +435,38 @@ impl Defs {
     /// - what a proposition means is the kernel's, and an unexpanded name is refused
     ///   there by name. A call of a name the table does hold is unfolded, with its own
     ///   arguments expanded first, so a nested call is reached through the same door.
-    fn expand_prop_calls_in(&self, p: &Prop, path: &mut Vec<String>) -> Result<Prop, String> {
+    fn expand_prop_calls_in(&self, p: Prop, path: &mut Vec<String>) -> Result<Prop, String> {
         Ok(match p {
             Prop::Call(name, args) => {
                 let args: Vec<Term> = args
-                    .iter()
-                    .map(|a| self.expand(a))
+                    .into_iter()
+                    .map(|a| self.expand(&a))
                     .collect::<Result<_, _>>()?;
-                if self.proposition(name).is_some() {
-                    self.expand_prop_call(name, &args, path)?
+                if self.proposition(&name).is_some() {
+                    self.expand_prop_call(&name, &args, path)?
                 } else {
-                    Prop::Call(name.clone(), args)
+                    Prop::Call(name, args)
                 }
             }
-            Prop::Eq(a, b) => Prop::Eq(self.expand(a)?, self.expand(b)?),
+            Prop::Eq(a, b) => Prop::Eq(self.expand(&a)?, self.expand(&b)?),
             Prop::Imp(a, b) => Prop::Imp(
-                Box::new(self.expand_prop_calls_in(a, path)?),
-                Box::new(self.expand_prop_calls_in(b, path)?),
+                Box::new(self.expand_prop_calls_in(*a, path)?),
+                Box::new(self.expand_prop_calls_in(*b, path)?),
             ),
             Prop::And(a, b) => Prop::And(
-                Box::new(self.expand_prop_calls_in(a, path)?),
-                Box::new(self.expand_prop_calls_in(b, path)?),
+                Box::new(self.expand_prop_calls_in(*a, path)?),
+                Box::new(self.expand_prop_calls_in(*b, path)?),
             ),
             Prop::Or(a, b) => Prop::Or(
-                Box::new(self.expand_prop_calls_in(a, path)?),
-                Box::new(self.expand_prop_calls_in(b, path)?),
+                Box::new(self.expand_prop_calls_in(*a, path)?),
+                Box::new(self.expand_prop_calls_in(*b, path)?),
             ),
-            Prop::All(x, b) => Prop::All(x.clone(), Box::new(self.expand_prop_calls_in(b, path)?)),
-            Prop::AllTy(x, t, b) => Prop::AllTy(
-                x.clone(),
-                t.clone(),
-                Box::new(self.expand_prop_calls_in(b, path)?),
-            ),
+            Prop::All(x, b) => Prop::All(x, Box::new(self.expand_prop_calls_in(*b, path)?)),
+            Prop::AllTy(x, t, b) => {
+                Prop::AllTy(x, t, Box::new(self.expand_prop_calls_in(*b, path)?))
+            }
             Prop::Exists(x, b) => {
-                Prop::Exists(x.clone(), Box::new(self.expand_prop_calls_in(b, path)?))
+                Prop::Exists(x, Box::new(self.expand_prop_calls_in(*b, path)?))
             }
             Prop::False => Prop::False,
         })
@@ -497,11 +497,16 @@ impl Defs {
     fn check_acyclic(&self) -> Result<(), String> {
         // 0 = unvisited, 1 = on the path, 2 = done
         let mut mark: Vec<u8> = vec![0; self.defs.len()];
-        fn visit(t: &Defs, i: usize, mark: &mut Vec<u8>, path: &mut Vec<String>) -> Result<(), String> {
+        fn visit<'a>(
+            t: &'a Defs,
+            i: usize,
+            mark: &mut Vec<u8>,
+            path: &mut Vec<&'a str>,
+        ) -> Result<(), String> {
             match mark[i] {
                 2 => return Ok(()),
                 1 => {
-                    path.push(t.defs[i].name.clone());
+                    path.push(t.defs[i].name.as_str());
                     return Err(format!(
                         "these definitions call each other in a circle: {}",
                         path.join(" -> ")
@@ -510,7 +515,7 @@ impl Defs {
                 _ => {}
             }
             mark[i] = 1;
-            path.push(t.defs[i].name.clone());
+            path.push(t.defs[i].name.as_str());
             for c in called(&t.defs[i].body) {
                 if let Some(j) = t.defs.iter().position(|d| d.name == c) {
                     visit(t, j, mark, path)?;
@@ -560,13 +565,13 @@ impl Defs {
             Term::App(head, args) => {
                 // Only a name can be applied: the head is a declared constructor
                 // or a variable standing for a definition.
-                let f = match head.as_ref() {
-                    Term::Name(n) => n.clone(),
-                    Term::Var(v) => v.clone(),
+                let f: &str = match head.as_ref() {
+                    Term::Name(n) => n,
+                    Term::Var(v) => v,
                     _ => return Err("a term is applied, and only a name can be".to_string()),
                 };
                 let def = self
-                    .get(&f)
+                    .get(f)
                     .ok_or_else(|| format!("`{f}` is not a definition"))?;
                 if def.params.len() != args.len() {
                     return Err(format!(
@@ -598,37 +603,45 @@ impl Defs {
 
     /// `expand` on a proposition, including under a binder.
     pub fn expand_prop(&self, p: &Prop) -> Result<Prop, String> {
+        // The one copy: this reader is handed a borrow and owes back an owned
+        // proposition, and a proposition that names no definition comes back as
+        // itself. Everything below the door moves what it was given.
+        self.expand_prop_owned(p.clone())
+    }
+
+    /// `expand_prop` on a proposition the caller hands over.
+    fn expand_prop_owned(&self, p: Prop) -> Result<Prop, String> {
         Ok(match p {
             // The old shapes - `AllOf`, `Le`, `ZEq`, `Pow` - have no arm: they are not
             // variants of this kernel's `Prop`, so there is nothing to match. A
             // definition is a name bound to what it declares, and expanding one never
             // needed to know which of them it would have been.
-            Prop::Eq(a, c) => Prop::Eq(self.expand(a)?, self.expand(c)?),
+            Prop::Eq(a, c) => Prop::Eq(self.expand(&a)?, self.expand(&c)?),
             Prop::Call(name, args) => {
                 let mut out = Vec::new();
                 for a in args {
-                    out.push(self.expand(a)?);
+                    out.push(self.expand(&a)?);
                 }
-                Prop::Call(name.clone(), out)
+                Prop::Call(name, out)
             }
             Prop::Or(p, q) => Prop::Or(
-                Box::new(self.expand_prop(p)?),
-                Box::new(self.expand_prop(q)?),
+                Box::new(self.expand_prop_owned(*p)?),
+                Box::new(self.expand_prop_owned(*q)?),
             ),
             Prop::And(p, q) => Prop::And(
-                Box::new(self.expand_prop(p)?),
-                Box::new(self.expand_prop(q)?),
+                Box::new(self.expand_prop_owned(*p)?),
+                Box::new(self.expand_prop_owned(*q)?),
             ),
             Prop::False => Prop::False,
             Prop::Imp(p, q) => Prop::Imp(
-                Box::new(self.expand_prop(p)?),
-                Box::new(self.expand_prop(q)?),
+                Box::new(self.expand_prop_owned(*p)?),
+                Box::new(self.expand_prop_owned(*q)?),
             ),
-            Prop::All(x, body) => Prop::All(x.clone(), Box::new(self.expand_prop(body)?)),
+            Prop::All(x, body) => Prop::All(x, Box::new(self.expand_prop_owned(*body)?)),
             Prop::AllTy(x, t, body) => {
-                Prop::AllTy(x.clone(), t.clone(), Box::new(self.expand_prop(body)?))
+                Prop::AllTy(x, t, Box::new(self.expand_prop_owned(*body)?))
             }
-            Prop::Exists(x, body) => Prop::Exists(x.clone(), Box::new(self.expand_prop(body)?)),
+            Prop::Exists(x, body) => Prop::Exists(x, Box::new(self.expand_prop_owned(*body)?)),
         })
     }
 
@@ -641,9 +654,9 @@ impl Defs {
 }
 
 /// Every definition name a proposition mentions.
-fn called_in_prop(p: &Prop) -> Vec<String> {
+fn called_in_prop(p: &Prop) -> Vec<&str> {
     let mut out = Vec::new();
-    fn go(p: &Prop, out: &mut Vec<String>) {
+    fn go<'a>(p: &'a Prop, out: &mut Vec<&'a str>) {
         match p {
             Prop::Eq(a, c) => {
                 out.extend(called(a));
@@ -656,7 +669,7 @@ fn called_in_prop(p: &Prop) -> Vec<String> {
             Prop::All(_, body) | Prop::Exists(_, body) => go(body, out),
             Prop::AllTy(_, _, body) => go(body, out),
             Prop::Call(name, args) => {
-                out.push(name.clone());
+                out.push(name.as_str());
                 for a in args {
                     out.extend(called(a));
                 }
@@ -683,7 +696,7 @@ fn is_name(s: &str) -> bool {
 }
 
 /// The first free variable of the body that is not one of `params`.
-fn free_outside(e: &Term, params: &[String]) -> Option<String> {
+fn free_outside<'a>(e: &'a Term, params: &[String]) -> Option<&'a str> {
     match e {
         // A declared constructor is not a free variable.
         Term::Name(_) => { rutrix_base::law!(catchall); None },
@@ -691,7 +704,7 @@ fn free_outside(e: &Term, params: &[String]) -> Option<String> {
             if params.iter().any(|p| p == v) {
                 None
             } else {
-                Some(v.clone())
+                Some(v.as_str())
             }
         }
         Term::Lit(_) => { rutrix_base::law!(catchall); None },
@@ -713,9 +726,9 @@ fn free_outside(e: &Term, params: &[String]) -> Option<String> {
 }
 
 /// Every definition name the term calls, in the order they appear.
-fn called(e: &Term) -> Vec<String> {
+fn called(e: &Term) -> Vec<&str> {
     let mut out = Vec::new();
-    fn go(e: &Term, out: &mut Vec<String>) {
+    fn go<'a>(e: &'a Term, out: &mut Vec<&'a str>) {
         match e {
             Term::Var(_) | Term::Lit(_) | Term::Name(_) => {}
             Term::Succ(a) => go(a, out),
@@ -733,7 +746,7 @@ fn called(e: &Term) -> Vec<String> {
                     // definitions: they are what `add_parts` reads, and pushing
                     // them would make every sum look like a call to a definition.
                     Term::Name(n) if n == "add" || n == "mul" => {}
-                    Term::Name(n) | Term::Var(n) => out.push(n.clone()),
+                    Term::Name(n) | Term::Var(n) => out.push(n.as_str()),
                     other => go(other, out),
                 }
                 for a in args {
@@ -1913,7 +1926,7 @@ mod tests {
             "k".to_string(),
             Box::new(le(Term::var("a"), Term::var("k"))),
         );
-        let renamed = avoid_capture_in_prop(&at, &bind);
+        let renamed = avoid_capture_in_prop(at, &bind);
         match &renamed {
             Prop::All(name, body) => {
                 assert_eq!(name, "k'", "the binder is renamed, and it stays a `forall`");
@@ -1933,7 +1946,7 @@ mod tests {
             "List".to_string(),
             Box::new(le(Term::var("a"), Term::var("k"))),
         );
-        match &avoid_capture_in_prop(&typed, &bind) {
+        match &avoid_capture_in_prop(typed, &bind) {
             Prop::AllTy(name, ty, body) => {
                 assert_eq!(name, "k'", "the typed binder is renamed, and it stays typed");
                 assert_eq!(ty, "List", "the type is carried through the rename");
@@ -1949,7 +1962,7 @@ mod tests {
             "k".to_string(),
             Box::new(le(Term::var("a"), Term::var("k"))),
         );
-        match &avoid_capture_in_prop(&there, &bind) {
+        match &avoid_capture_in_prop(there, &bind) {
             Prop::Exists(name, _) => assert_eq!(name, "k'"),
             other => panic!("`exists k. a + k = b` came back as {other:?}"),
         }
