@@ -3,6 +3,12 @@
 //! The math helpers are checked against f64 references. The tokenizer and the full
 //! forward pass need the 409 MB Q4_0 model file; those tests skip themselves (with a
 //! message) when it is not there, so a fresh checkout can still run the kernel tests.
+//!
+//! RUN THESE WITH `--release`. An unoptimized 0.5B model is the whole cost here:
+//! `prefill_matches_token_by_token` finishes in 25.72 s in release and does not finish
+//! in 300 s in the default debug profile, so a debug run looks like a hang and is not
+//! one. Measured on 23 December 2026; the ignored model tests as a set are 50-58 s in
+//! release on both trees.
 
 use rutrix::f16::{f16_from_f32, f16_to_f32};
 use rutrix::model::{self, argmax, logsumexp, rmsnorm_into, rope_inplace, silu, softmax_inplace, Model};
