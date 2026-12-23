@@ -137,6 +137,11 @@ fn count_entries(library: &str) -> usize {
     library.lines().filter(|l| l.starts_with("=== ")).count()
 }
 
+/// [`count_entries`] over bytes, so a blob read for its hash is not decoded first.
+fn count_entries_bytes(library: &[u8]) -> usize {
+    library.split(|b| *b == b'\n').filter(|l| l.starts_with(b"=== ")).count()
+}
+
 fn hex12(bytes: &[u8]) -> String {
     rutrix_hash::sha2::sha256(bytes).iter().take(6).map(|b| format!("{b:02x}")).collect()
 }
@@ -343,8 +348,16 @@ fn check_entry(root: &Path, base: &str) -> i32 {
             Err(e) => problems.push(e),
         }
     }
+    // The entries the change touched are measured at their birth. The rest are covered by the
+    // one field that needs no interpreter: the `lib:` line against the library at the birth.
+    // Without this, a proof that moved under a line nobody touched is invisible to every pull
+    // request, because `--check` only ever looked at what changed.
+    let lib_problems = verify_lib_lines(root, &text);
+    let lib_wrong = lib_problems.len();
+    problems.extend(lib_problems);
     println!(
-        "provenance: {} entries, {} changed against {base}, {measured} measured, {} wrong",
+        "provenance: {} entries, {} changed against {base}, {measured} measured, {lib_wrong} lib \
+         line(s) wrong, {} wrong",
         now.len(),
         changed.len(),
         problems.len()
@@ -366,6 +379,57 @@ fn check_entry(root: &Path, base: &str) -> i32 {
 /// The line records the size and the hash of the library at that moment, so checking it needs
 /// one `git show` per distinct birth and no interpreter run. A proof that changed under a line
 /// nobody touched moves the hash of every commit after it, and this is where that shows up.
+/// Every `<rev>:<library>` the entries name, read in one `git cat-file --batch`.
+///
+/// One process and one round trip per object instead of one `git show` per entry: 653 entries
+/// with 653 different birth commits cost 653 `git show` forks the other way, and that is what
+/// made the sweep a minute.
+fn libraries_at(root: &Path, specs: &[String]) -> Result<BTreeMap<String, Vec<u8>>, String> {
+    use std::io::{BufRead, BufReader, Read, Write};
+    use std::process::Stdio;
+    let mut child = Command::new("git")
+        .args(["cat-file", "--batch"])
+        .current_dir(root)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|e| format!("git cat-file: {e}"))?;
+    {
+        let stdin = child.stdin.as_mut().ok_or("git cat-file: no stdin")?;
+        let mut input = String::new();
+        for spec in specs {
+            input.push_str(spec);
+            input.push('\n');
+        }
+        // The requests are smaller than a pipe buffer, so writing them all before reading is
+        // not a deadlock: git cannot fill its own stdout until it has read them.
+        stdin.write_all(input.as_bytes()).map_err(|e| format!("git cat-file: {e}"))?;
+    }
+    let out = child.wait_with_output().map_err(|e| format!("git cat-file: {e}"))?;
+    let mut reader = BufReader::new(&out.stdout[..]);
+    let mut blobs: BTreeMap<String, Vec<u8>> = BTreeMap::new();
+    for spec in specs {
+        let mut header = String::new();
+        reader.read_line(&mut header).map_err(|e| format!("git cat-file: {e}"))?;
+        if header.ends_with(" missing\n") || header.is_empty() {
+            continue;
+        }
+        let size: usize = header
+            .split_whitespace()
+            .nth(2)
+            .and_then(|v| v.parse().ok())
+            .ok_or_else(|| format!("git cat-file: `{}` is not a header", header.trim()))?;
+        let mut buf = vec![0u8; size + 1];
+        reader.read_exact(&mut buf).map_err(|e| format!("git cat-file: {e}"))?;
+        buf.truncate(size);
+        // Bytes, not a String: the two things read out of this blob are a line count and a
+        // hash, and neither needs a copy of the file.
+        blobs.insert(spec.clone(), buf);
+    }
+    Ok(blobs)
+}
+
 fn verify_lib_lines(root: &Path, text: &str) -> Vec<String> {
     let mut declared: Vec<(String, String, String)> = Vec::new();
     let mut current = String::new();
@@ -382,23 +446,26 @@ fn verify_lib_lines(root: &Path, text: &str) -> Vec<String> {
             }
         }
     }
-    let mut cache: BTreeMap<String, String> = BTreeMap::new();
+    let mut specs: Vec<String> = Vec::new();
+    for (_, sha, _) in &declared {
+        let spec = format!("{sha}:{LIBRARY}");
+        if !specs.contains(&spec) {
+            specs.push(spec);
+        }
+    }
+    let blobs = match libraries_at(root, &specs) {
+        Ok(blobs) => blobs,
+        Err(e) => return vec![e],
+    };
     let mut problems = Vec::new();
     for (name, sha, have) in declared {
-        if !cache.contains_key(&sha) {
-            match library_at(root, &sha) {
-                Ok(library) => {
-                    cache.insert(sha.clone(), library);
-                }
-                Err(e) => {
-                    problems.push(format!("{name}: the library at {sha} cannot be read: {e}"));
-                    continue;
-                }
-            }
-        }
-        let library = &cache[&sha];
+        let spec = format!("{sha}:{LIBRARY}");
+        let Some(library) = blobs.get(&spec) else {
+            problems.push(format!("{name}: the library at {sha} is not in this repository"));
+            continue;
+        };
         // `have` is the text after `lib: `, so the comparison is built the same way.
-        let want = format!("entries={} hash={}", count_entries(library), hex12(library.as_bytes()));
+        let want = format!("entries={} hash={}", count_entries_bytes(library), hex12(library));
         if want != have {
             problems.push(format!("{name}: {have} | the library at {sha} says {want}"));
         }
