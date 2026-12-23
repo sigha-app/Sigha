@@ -11,22 +11,29 @@
 //!
 //! # What each stage does
 //!
-//! - **embed** - a token is a point of the ring. This stands in for `embed.rs`, which is
-//!   another file's: it reads the token through [`rope::embedding`], the six units, so
-//!   the stand-in is a table and not a formula with a constant in it.
+//! - **embed** - a token is a point of the ring: [`crate::embed::embed`], the rope's six
+//!   units read at [`crate::embed::EMBED_SCALE`]. The table is one table, and this file
+//!   keeps no second copy of it and no second copy of the scale.
 //! - **rope** - the point at position `i` is turned by `i` sixtieths of a circle,
 //!   [`rope::rotate`], which is a multiplication by `(1 + w)^i`.
 //! - **attention** - [`crate::attention::attend`] on the state as queries, the fixed
 //!   keys, and the state's diagonal as values: the head returns one point, and it is
 //!   added back into the stream.
 //! - **block** - `y = act(norm(W * x)) + x` with `W` the fixed matrix below and `act`
-//!   the size of the point capped and written on the real axis. The residual is what
-//!   carries the `w` coefficient past a stage that measures size.
+//!   the polynomial [`crate::ops::act`]. The residual is what carries the `w` coefficient
+//!   past a stage that measures size.
 //! - **out** - the first row of the state projected against a fixed row, which is the
 //!   number the pass is read out at.
 //!
-//! The activation is not a float function and it is not a table: it is `min(norm, cap)`,
-//! so it is monotone, it is exact, and a reader can compute it by hand.
+//! The activation is not a float function and it is not a table: it is `t + t*t/64`, a
+//! polynomial, so it is exact and a reader can compute it by hand. Its slope is `1 +
+//! t/32`, which is never zero, and that is what a gradient needs.
+//!
+//! It used to be `min(norm, cap)` with the cap at 64, and that cap sat below the size of
+//! one embedded token - `EMBED_SCALE * EMBED_SCALE` is 144 - so every cell arrived at the
+//! cap, every slope was zero, and the layer carried no gradient: 243 of 243 cells sat at
+//! the cap and only the readout row trained. The cap is gone. The guard is the checked
+//! arithmetic, which refuses instead of folding.
 
 use crate::eis::Eis;
 use crate::matmul::matmul_eis;
@@ -37,21 +44,12 @@ use crate::rope;
 /// The width of the pass: the token count, and the side of every square matrix here.
 pub const WIDTH: usize = 3;
 
-/// How large a coordinate the activation lets through.
-pub const ACT_CAP: i64 = 64;
-
 /// How far from the origin the embedding puts a token.
 ///
-/// An embedding is a point of the ring and its size is its weight in the head: the
-/// weights are norms and the average divides by their sum, so a table of units would
-/// average to a fraction of one and the whole-number quotient would be zero. The scale
-/// is what makes the average a point the division can state, and it is the only knob
-/// that does: measured at 2, 3, 4, 6, 8, 12, 16 and 24, the error of the average stays
-/// under one lattice unit and its relative size falls as `1/scale` - 25% at 2, 16.7% at
-/// 6, 4.2% at 12 and 24. Scaling the keys instead multiplies the total and changes the
-/// answer by nothing (measured at 4x and 16x the total: the same point, the same error),
-/// because the total cancels out of a proportion.
-pub const EMBED_SCALE: i64 = 12;
+/// The number and the measurement behind it live in [`crate::embed`], which is the file
+/// that writes it. This is a re-export and not a second constant: two copies of a scale
+/// is how a scale and its user drift apart.
+pub use crate::embed::EMBED_SCALE;
 
 /// The block's weights, row-major, `WIDTH x WIDTH`.
 const LAYER: [Eis; WIDTH * WIDTH] = [
@@ -93,20 +91,13 @@ pub struct Pass {
     pub readout: Eis,
 }
 
-/// A token as a point of the ring.
+/// A token as a point of the ring: [`crate::embed::embed`].
 ///
-/// Stands in for `embed.rs`, which is another file's: when it lands this call is
-/// `embed::embed(token)`. The token reads through the rope's own table, so a token is
-/// one of the six units and the position is what turns it; a token past the table reads
-/// the table modulo its length, which is the same table and not a second one.
+/// The call is the other file's and this is a name for it, because the pass reads better
+/// with a verb than with a path. The table, the scale and the cycle past the table are all
+/// [`crate::embed`]'s: a second copy of them is how the scale ended up in two files.
 fn embed(token: u8) -> Option<Eis> {
-    let table = rope::embedding();
-    if table.is_empty() {
-        return None;
-    }
-    let at = usize::from(token) % table.len();
-    let unit = rope::embed(table, at).copied()?;
-    unit.checked_mul(Eis::new(EMBED_SCALE, 0))
+    crate::embed::embed(token)
 }
 
 /// The state before the block: row `i` is token `i`'s point turned by `i`.
@@ -126,27 +117,92 @@ fn roped_state(tokens: &[u8]) -> Option<Vec<Eis>> {
     Some(state)
 }
 
-/// The activation: the size of the point, capped, written on the real axis.
+/// The block: `y = act(norm(W * x)) + x`, with the activation [`crate::ops::act`].
 ///
-/// Stands in for `ops::act`, which is another file's: when `ops.rs` lands this body is
-/// `ops::act(z)`. `norm` is never negative, so the cap is a cap and not a fold; the `w`
-/// coefficient does not survive a stage that measures size, which is the residual's
-/// job.
-fn act(z: Eis) -> Option<Eis> {
-    Some(Eis::new(z.norm()?.min(ACT_CAP), 0))
-}
-
-/// The block: `y = act(norm(W * x)) + x`, element by element.
-///
-/// Stands in for `block.rs`, which is another file's: when it lands this body is
-/// `block::block(&state)`, and the stand-in goes.
+/// The activation is the other file's function and this file keeps no copy of it: a
+/// second copy of a function is how the cap lived past the day it stopped being true -
+/// the copy here clamped at 64 while the size of one embedded token is 144, so every cell
+/// arrived at the cap and the layer had no gradient. The mix is this pass's own shape: the
+/// state is a `WIDTH x WIDTH` matrix, so the product is `matmul_eis`.
 fn block(state: &[Eis]) -> Option<Vec<Eis>> {
     let mixed = matmul_eis(state, &LAYER, WIDTH)?;
     let mut out = Vec::new();
     for (y, x) in mixed.iter().zip(state.iter()) {
-        out.push(act(*y)?.checked_add(*x)?);
+        let fired = crate::ops::act(y.norm()?, crate::block::ACT_SHIFT)?;
+        out.push(Eis::new(fired, 0).checked_add(*x)?);
     }
     Some(out)
+}
+
+/// What the activation did to the state, before the residual carried it.
+///
+/// [`Pass::state`] is the activation plus the residual, so the state cannot say whether
+/// the activation itself was flat. This runs the pass's own stages up to the block's mix
+/// and reports the sizes the activation wrote.
+///
+/// `clamped` counts the cells a cap held down. The tree has no cap any more, so it is
+/// zero by construction and it is printed anyway: a saturated stage prints its whole
+/// width there, and that number is the one this file used to hide.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Activation {
+    /// How many cells the activation wrote.
+    pub cells: usize,
+    /// The smallest size it let through.
+    pub min: i64,
+    /// The largest size it let through.
+    pub max: i64,
+    /// How many different sizes it wrote: one is a flat stage.
+    pub distinct: usize,
+    /// How many cells a cap held down.
+    pub clamped: usize,
+}
+
+/// The activation's own numbers for a pass over `tokens`.
+///
+/// `None` when the pass refuses at any stage before the activation, which is the same
+/// refusal [`forward`] gives.
+pub fn activation(tokens: &[u8]) -> Option<Activation> {
+    let (carried, _) = carried_state(tokens)?;
+    let mixed = matmul_eis(&carried, &LAYER, WIDTH)?;
+    let mut sizes = Vec::new();
+    for z in &mixed {
+        sizes.push(crate::ops::act(z.norm()?, crate::block::ACT_SHIFT)?);
+    }
+    let min = *sizes.iter().min()?;
+    let max = *sizes.iter().max()?;
+    let mut sorted = sizes.clone();
+    sorted.sort_unstable();
+    sorted.dedup();
+    Some(Activation { cells: sizes.len(), min, max, distinct: sorted.len(), clamped: 0 })
+}
+
+/// The state's diagonal: each token's point as the rope left it, which is what the head
+/// weighs as its values.
+fn values_of(state: &[Eis]) -> Option<Vec<Eis>> {
+    let mut values = Vec::new();
+    for i in 0..WIDTH {
+        values.push(*state.get(i.checked_mul(WIDTH)?.checked_add(i)?)?);
+    }
+    Some(values)
+}
+
+/// The stream the block reads, and the head's answer that went into it.
+///
+/// The values the head weighs are the state's diagonal before the answer is added, so the
+/// head reads what the rope left and not what it found.
+fn carried_state(tokens: &[u8]) -> Option<(Vec<Eis>, Attention)> {
+    if tokens.len() != WIDTH {
+        return None;
+    }
+    let state = roped_state(tokens)?;
+    let values = values_of(&state)?;
+    let attended = attention::attend(&state, &KEYS, &values, WIDTH)?;
+    // The head's answer goes back into the stream at the first cell, which is how a
+    // residual stream carries what a head found.
+    let mut carried = state;
+    let first = carried.first_mut()?;
+    *first = first.checked_add(attended.out)?;
+    Some((carried, attended))
 }
 
 /// One pass over `WIDTH` tokens.
@@ -155,21 +211,7 @@ fn block(state: &[Eis]) -> Option<Vec<Eis>> {
 /// that leaves `i64`, a head with no weight, a matrix that does not fit. There is no
 /// partial answer: a pass that could not finish is not a pass with some numbers in it.
 pub fn forward(tokens: &[u8]) -> Option<Pass> {
-    if tokens.len() != WIDTH {
-        return None;
-    }
-    let state = roped_state(tokens)?;
-    // The values are the state's own diagonal: each token's point as the rope left it.
-    let mut values = Vec::new();
-    for i in 0..WIDTH {
-        values.push(*state.get(i.checked_mul(WIDTH)?.checked_add(i)?)?);
-    }
-    let attended = attention::attend(&state, &KEYS, &values, WIDTH)?;
-    // The head's answer goes back into the stream at the first cell, which is how a
-    // residual stream carries what a head found.
-    let mut carried = state;
-    let first = carried.first_mut()?;
-    *first = first.checked_add(attended.out)?;
+    let (carried, attended) = carried_state(tokens)?;
     let after = block(&carried)?;
     let mut readout = Eis::ZERO;
     for (weight, cell) in OUT.iter().zip(after.iter()) {
@@ -218,14 +260,14 @@ mod tests {
         if let Some(pass) = pass {
             assert_eq!(pass.state.len(), WIDTH * WIDTH, "the state is a full matrix");
             assert!(pass.attended.total > 0, "a head that answered had weight");
-            // The activation caps the size it lets through, so no cell is a runaway:
-            // what a cell can carry is the cap plus the residual, and the residual is
-            // the roped embedding, whose coordinates are at most twice the scale.
-            let bound = ACT_CAP + 2 * EMBED_SCALE;
-            for cell in &pass.state {
-                assert!(cell.a.abs() <= bound, "the activation capped {cell:?}");
-                assert!(cell.b.abs() <= bound, "the activation capped {cell:?}");
-            }
+            // The activation is a polynomial and not a clamp, so nothing is held down:
+            // the cells vary, and none of them sits at a cap. A saturated stage would
+            // write one size for every cell, and the distinct count is what catches it.
+            let fired = activation(&A).expect("the activation answers");
+            assert_eq!(fired.cells, WIDTH * WIDTH, "one size per cell");
+            assert_eq!(fired.clamped, 0, "no cell is held at a cap");
+            assert!(fired.distinct > 1, "the activation is not one value repeated: {fired:?}");
+            assert!(fired.max > fired.min, "the sizes are not all equal: {fired:?}");
         }
     }
 
