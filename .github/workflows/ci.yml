@@ -13,11 +13,9 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       # THE GATES ARE NOT HERE ANY MORE. `tables`, `laws`, `casts`, `trust`, `probes`,
       # `inventory`, `library-page` and the workspace test run moved out of CI by the user's
-      # decision: a patch is not to stop on them. The tools are still in the tree and the tree's
-      # consistency is still checked before a push - just not by a runner that blocks the merge.
-      # What stays is the compiler: a tree that does not build still does not land.
-      - name: build xtask
-        run: cargo build -p xtask
+      # decision: a patch is not to stop on them. The tool that ran them, `crates/xtask`, left
+      # the tree with the conversion to one crate, so what is left is the compiler: a tree that
+      # does not build still does not land.
       - name: build every binary
         run: cargo build --workspace --bins
       # The tests are compiled and not run. Without the gates there is no step left that would
