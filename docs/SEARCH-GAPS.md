@@ -13,8 +13,8 @@ xtask: /tmp/cm-target/debug/xtask md5 f8181846bb234c7838eb8f4a03d3d887 tree f334
 <!-- search-gaps:begin -->
 | what | number |
 | --- | --- |
-| goals read from `crates/burhan/library.proofs` | 666 |
-| closed by the tactic search, from the goal alone | 290 |
+| goals read from `crates/burhan/library.proofs` | 670 |
+| closed by the tactic search, from the goal alone | 294 |
 | left open | 376 |
 | goals that stopped on the depth cap | 0 |
 | goals the parser refused | 0 |

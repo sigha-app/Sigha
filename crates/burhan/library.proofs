@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 666 entries.
+# 670 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -16838,3 +16838,214 @@ goal: exists k. 256*134217728*9716 + k = 9223372036854775808
 steps:
   exists 9223038197636792320
   identity
+
+=== logic_gates_are_their_tables
+source: THE FOUR GATES ON `Z/2`, at each of the four points of `{0,1}^2`: `and2` is the product, `xor2` and `not2` are the sum under two, `or2` is `x + y + x*y` under two. A gate is not a connective here, it is a number: the surface has one carrier, the naturals, so a gate is a term that lands in `{0,1}` when its arguments do, and `mod2` - `mod4`'s table at the divisor two - is what brings the sum back under two. WHAT THE TABLE SHOWS AND THE NAME DOES NOT: `or2` at `(1,1)` is 3 reduced to 1, so the third term is the absorption that makes `or` agree with `and` and `xor` at every point; without it the row at `(1,1)` is 0 and the gate is `xor`.
+state: closed steps=27 aux_vars=0 witness_vars=0
+born: 3f1542c2d3a5 2026-12-23
+cost_at_birth: steps=27 aux=0 witness=0
+lib: entries=670 hash=92b8b5d97fdc
+script 1
+goal: (and2(0, 0) = 0) /\ (and2(0, 1) = 0) /\ (and2(1, 0) = 0) /\ (and2(1, 1) = 1) /\ (xor2(0, 0) = 0) /\ (xor2(0, 1) = 1) /\ (xor2(1, 0) = 1) /\ (xor2(1, 1) = 0) /\ (or2(0, 0) = 0) /\ (or2(0, 1) = 1) /\ (or2(1, 0) = 1) /\ (or2(1, 1) = 1) /\ (not2(0) = 1) /\ (not2(1) = 0)
+steps:
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  identity
+
+
+=== de_morgan_or
+source: DE MORGAN, the `or` half, at the four points: `or2(x,y) = not2(and2(not2(x), not2(y)))`. Both sides are terms that reduce to a numeral at each point, so the law is four equations and no induction - and the four points are the whole carrier, which is why the row is a law about the gate and not a sample of it. The pair with `de_morgan_and` is the two laws; each is stated and measured on its own because each is a different term and a proof that cites one cannot cite the other.
+state: closed steps=7 aux_vars=0 witness_vars=0
+born: 3f1542c2d3a5 2026-12-23
+cost_at_birth: steps=7 aux=0 witness=0
+lib: entries=670 hash=92b8b5d97fdc
+script 1
+goal: (or2(0, 0) = not2(and2(not2(0), not2(0)))) /\ (or2(0, 1) = not2(and2(not2(0), not2(1)))) /\ (or2(1, 0) = not2(and2(not2(1), not2(0)))) /\ (or2(1, 1) = not2(and2(not2(1), not2(1))))
+steps:
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  identity
+
+
+=== de_morgan_and
+source: DE MORGAN, the `and` half, at the four points: `and2(x,y) = not2(or2(not2(x), not2(y)))`. The same four equations with the gates exchanged, and it costs the same seven steps: the symmetry of the statement is not a symmetry of the proof, so the row is measured and not copied.
+state: closed steps=7 aux_vars=0 witness_vars=0
+born: 3f1542c2d3a5 2026-12-23
+cost_at_birth: steps=7 aux=0 witness=0
+lib: entries=670 hash=92b8b5d97fdc
+script 1
+goal: (and2(0, 0) = not2(or2(not2(0), not2(0)))) /\ (and2(0, 1) = not2(or2(not2(0), not2(1)))) /\ (and2(1, 0) = not2(or2(not2(1), not2(0)))) /\ (and2(1, 1) = not2(or2(not2(1), not2(1))))
+steps:
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  identity
+
+=== zhegalkin_two_variables
+source: ZHEGALKIN AT TWO VARIABLES, BY COUNTING: every one of the sixteen polynomials `c0 + c1*x + c2*y + c3*x*y` over `Z/2`, at each of the four points of `{0,1}^2`, written with the gates the library carries. The sixteen rows are sixteen different tables - read them and each of the sixteen four-tuples of values is distinct - so the map from coefficients to tables is injective, and a map from sixteen onto a set of sixteen that misses nothing is bijective: every function on `{0,1}^2` is one of these polynomials and only one. THE UNIQUENESS IS THE COUNTING AND NOT A QUOTIENT: it needs no `x*x = x` and no rule about polynomial equality, only that sixteen tables are sixteen. WHAT THIS DOES NOT SAY: it does not say the sixteen are the whole of what a circuit can compute - that is the same sixteen functions, and the row that would say it is a claim about circuits, which this surface does not have.
+state: closed steps=127 aux_vars=0 witness_vars=0
+born: 3f1542c2d3a5 2026-12-23
+cost_at_birth: steps=127 aux=0 witness=0
+lib: entries=670 hash=92b8b5d97fdc
+script 1
+goal: (xor2(xor2(xor2(0, and2(0, 0)), and2(0, 0)), and2(0, and2(0, 0))) = 0) /\ (xor2(xor2(xor2(0, and2(0, 0)), and2(0, 1)), and2(0, and2(0, 1))) = 0) /\ (xor2(xor2(xor2(0, and2(0, 1)), and2(0, 0)), and2(0, and2(1, 0))) = 0) /\ (xor2(xor2(xor2(0, and2(0, 1)), and2(0, 1)), and2(0, and2(1, 1))) = 0) /\ (xor2(xor2(xor2(0, and2(0, 0)), and2(0, 0)), and2(1, and2(0, 0))) = 0) /\ (xor2(xor2(xor2(0, and2(0, 0)), and2(0, 1)), and2(1, and2(0, 1))) = 0) /\ (xor2(xor2(xor2(0, and2(0, 1)), and2(0, 0)), and2(1, and2(1, 0))) = 0) /\ (xor2(xor2(xor2(0, and2(0, 1)), and2(0, 1)), and2(1, and2(1, 1))) = 1) /\ (xor2(xor2(xor2(0, and2(0, 0)), and2(1, 0)), and2(0, and2(0, 0))) = 0) /\ (xor2(xor2(xor2(0, and2(0, 0)), and2(1, 1)), and2(0, and2(0, 1))) = 1) /\ (xor2(xor2(xor2(0, and2(0, 1)), and2(1, 0)), and2(0, and2(1, 0))) = 0) /\ (xor2(xor2(xor2(0, and2(0, 1)), and2(1, 1)), and2(0, and2(1, 1))) = 1) /\ (xor2(xor2(xor2(0, and2(0, 0)), and2(1, 0)), and2(1, and2(0, 0))) = 0) /\ (xor2(xor2(xor2(0, and2(0, 0)), and2(1, 1)), and2(1, and2(0, 1))) = 1) /\ (xor2(xor2(xor2(0, and2(0, 1)), and2(1, 0)), and2(1, and2(1, 0))) = 0) /\ (xor2(xor2(xor2(0, and2(0, 1)), and2(1, 1)), and2(1, and2(1, 1))) = 0) /\ (xor2(xor2(xor2(0, and2(1, 0)), and2(0, 0)), and2(0, and2(0, 0))) = 0) /\ (xor2(xor2(xor2(0, and2(1, 0)), and2(0, 1)), and2(0, and2(0, 1))) = 0) /\ (xor2(xor2(xor2(0, and2(1, 1)), and2(0, 0)), and2(0, and2(1, 0))) = 1) /\ (xor2(xor2(xor2(0, and2(1, 1)), and2(0, 1)), and2(0, and2(1, 1))) = 1) /\ (xor2(xor2(xor2(0, and2(1, 0)), and2(0, 0)), and2(1, and2(0, 0))) = 0) /\ (xor2(xor2(xor2(0, and2(1, 0)), and2(0, 1)), and2(1, and2(0, 1))) = 0) /\ (xor2(xor2(xor2(0, and2(1, 1)), and2(0, 0)), and2(1, and2(1, 0))) = 1) /\ (xor2(xor2(xor2(0, and2(1, 1)), and2(0, 1)), and2(1, and2(1, 1))) = 0) /\ (xor2(xor2(xor2(0, and2(1, 0)), and2(1, 0)), and2(0, and2(0, 0))) = 0) /\ (xor2(xor2(xor2(0, and2(1, 0)), and2(1, 1)), and2(0, and2(0, 1))) = 1) /\ (xor2(xor2(xor2(0, and2(1, 1)), and2(1, 0)), and2(0, and2(1, 0))) = 1) /\ (xor2(xor2(xor2(0, and2(1, 1)), and2(1, 1)), and2(0, and2(1, 1))) = 0) /\ (xor2(xor2(xor2(0, and2(1, 0)), and2(1, 0)), and2(1, and2(0, 0))) = 0) /\ (xor2(xor2(xor2(0, and2(1, 0)), and2(1, 1)), and2(1, and2(0, 1))) = 1) /\ (xor2(xor2(xor2(0, and2(1, 1)), and2(1, 0)), and2(1, and2(1, 0))) = 1) /\ (xor2(xor2(xor2(0, and2(1, 1)), and2(1, 1)), and2(1, and2(1, 1))) = 1) /\ (xor2(xor2(xor2(1, and2(0, 0)), and2(0, 0)), and2(0, and2(0, 0))) = 1) /\ (xor2(xor2(xor2(1, and2(0, 0)), and2(0, 1)), and2(0, and2(0, 1))) = 1) /\ (xor2(xor2(xor2(1, and2(0, 1)), and2(0, 0)), and2(0, and2(1, 0))) = 1) /\ (xor2(xor2(xor2(1, and2(0, 1)), and2(0, 1)), and2(0, and2(1, 1))) = 1) /\ (xor2(xor2(xor2(1, and2(0, 0)), and2(0, 0)), and2(1, and2(0, 0))) = 1) /\ (xor2(xor2(xor2(1, and2(0, 0)), and2(0, 1)), and2(1, and2(0, 1))) = 1) /\ (xor2(xor2(xor2(1, and2(0, 1)), and2(0, 0)), and2(1, and2(1, 0))) = 1) /\ (xor2(xor2(xor2(1, and2(0, 1)), and2(0, 1)), and2(1, and2(1, 1))) = 0) /\ (xor2(xor2(xor2(1, and2(0, 0)), and2(1, 0)), and2(0, and2(0, 0))) = 1) /\ (xor2(xor2(xor2(1, and2(0, 0)), and2(1, 1)), and2(0, and2(0, 1))) = 0) /\ (xor2(xor2(xor2(1, and2(0, 1)), and2(1, 0)), and2(0, and2(1, 0))) = 1) /\ (xor2(xor2(xor2(1, and2(0, 1)), and2(1, 1)), and2(0, and2(1, 1))) = 0) /\ (xor2(xor2(xor2(1, and2(0, 0)), and2(1, 0)), and2(1, and2(0, 0))) = 1) /\ (xor2(xor2(xor2(1, and2(0, 0)), and2(1, 1)), and2(1, and2(0, 1))) = 0) /\ (xor2(xor2(xor2(1, and2(0, 1)), and2(1, 0)), and2(1, and2(1, 0))) = 1) /\ (xor2(xor2(xor2(1, and2(0, 1)), and2(1, 1)), and2(1, and2(1, 1))) = 1) /\ (xor2(xor2(xor2(1, and2(1, 0)), and2(0, 0)), and2(0, and2(0, 0))) = 1) /\ (xor2(xor2(xor2(1, and2(1, 0)), and2(0, 1)), and2(0, and2(0, 1))) = 1) /\ (xor2(xor2(xor2(1, and2(1, 1)), and2(0, 0)), and2(0, and2(1, 0))) = 0) /\ (xor2(xor2(xor2(1, and2(1, 1)), and2(0, 1)), and2(0, and2(1, 1))) = 0) /\ (xor2(xor2(xor2(1, and2(1, 0)), and2(0, 0)), and2(1, and2(0, 0))) = 1) /\ (xor2(xor2(xor2(1, and2(1, 0)), and2(0, 1)), and2(1, and2(0, 1))) = 1) /\ (xor2(xor2(xor2(1, and2(1, 1)), and2(0, 0)), and2(1, and2(1, 0))) = 0) /\ (xor2(xor2(xor2(1, and2(1, 1)), and2(0, 1)), and2(1, and2(1, 1))) = 1) /\ (xor2(xor2(xor2(1, and2(1, 0)), and2(1, 0)), and2(0, and2(0, 0))) = 1) /\ (xor2(xor2(xor2(1, and2(1, 0)), and2(1, 1)), and2(0, and2(0, 1))) = 0) /\ (xor2(xor2(xor2(1, and2(1, 1)), and2(1, 0)), and2(0, and2(1, 0))) = 0) /\ (xor2(xor2(xor2(1, and2(1, 1)), and2(1, 1)), and2(0, and2(1, 1))) = 1) /\ (xor2(xor2(xor2(1, and2(1, 0)), and2(1, 0)), and2(1, and2(0, 0))) = 1) /\ (xor2(xor2(xor2(1, and2(1, 0)), and2(1, 1)), and2(1, and2(0, 1))) = 0) /\ (xor2(xor2(xor2(1, and2(1, 1)), and2(1, 0)), and2(1, and2(1, 0))) = 0) /\ (xor2(xor2(xor2(1, and2(1, 1)), and2(1, 1)), and2(1, and2(1, 1))) = 0)
+steps:
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  identity
+
