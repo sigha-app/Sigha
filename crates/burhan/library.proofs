@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 680 entries.
+# 681 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -17171,3 +17171,48 @@ goal: forall b0. forall c0. forall b1. forall c1. ((2*b0 - 1)*(2*c0 - 1) + (2*b1
 steps:
   intros
   identity
+
+=== lm_the_halving_is_a_quotient_and_a_remainder
+source: THE SHIFT'S REMAINDER. `k + q*2 = a` with `k <= 1` is the division of `a` by two: `q` is the quotient a shift produces and `k` is what a floor loses. The two halves are the parity split (`cases a`) and the successor branch, which is where `cases k` does NOT work - it re-generalizes and adds an `S` layer every time - so the branch closes by opening `Le(S k, 1)` with `and_left`, taking its witness, splitting on it, turning `S k + 0 = 1` into `S k = 1` with `norm`, and rewriting the other conjunct into `S(q + q) = a` with `rewrite_in` before `succ_congr` spends it. WHAT THE COUNTER IS: `kernel_steps` here is `Thm::steps`, the number `run_script` records, and NOT `distinct_steps` - the recorder that counted distinct records is gone, so this is the weaker of the two and it is the one written down. WHAT THE SURFACE NEEDS: `exists q. exists k.` and not `exists q k.` - a binder is closed with a `.` and the reader refuses the second spelling; and `rewrite_in` takes the equation exactly as it stands in the frame, so `S(k) = 1`, not `s(k)` and not `S k`. WHAT IT DOES NOT SAY: nothing about any accumulation outside its own two numbers, and nothing about a shift by an exponent other than one.
+state: closed steps=116 aux_vars=7 witness_vars=12
+script 1
+goal: forall a. exists q. exists k. Le(k, 1) /\ (k + q*2 = a)
+steps:
+  intro a
+  cases a
+  exists 0
+  exists 0
+  and_intro
+  exists 1
+  identity
+  identity
+  intros
+  obtain q first
+  obtain k first
+  cases k
+  cases
+  exists q
+  exists 1
+  and_intro
+  exists 0
+  identity
+  rewrite 0 + q*2 = a
+  identity
+  intros
+  and_left
+  obtain m
+  cases m
+  norm
+  and_right
+  rewrite_in S(k) = 1
+  norm
+  exists q + 1
+  exists 0
+  and_intro
+  exists 1
+  identity
+  norm
+  succ_congr
+  intros
+  norm
+  no_confusion
