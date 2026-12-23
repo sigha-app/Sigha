@@ -42,8 +42,17 @@ pub const ONE_Q24: i64 = 1 << 24;
 
 /// `e^x` at scale `2^24`, by the reduction and the degree-five polynomial.
 pub fn exp_reduced(x_q24: i64) -> i64 {
+    // The clamp comes before the multiply that finds `m`, not after it. `x * INV_LN2_Q24` is
+    // at scale 2^48, so any `|x|` above about 2^38 leaves the i64 width on the way in: a
+    // saturated `m` read afterwards cannot undo a product that already wrapped. `e^-30` is
+    // zero at this scale and `e^30` is past anything a weight can be, so clipping the
+    // argument loses nothing a caller could have seen.
+    let limit = EXP_MAX_M * LN2_Q24;
+    let x_q24 = x_q24.clamp(-limit, limit);
+    // `m` needs no clamp of its own now: the argument is inside `EXP_MAX_M * ln2`, so the
+    // nearest integer to `x/ln2` is inside `EXP_MAX_M` already. The clamp that used to sit
+    // here was the guard in the wrong place, and moving it up costs nothing.
     let m = ((x_q24 * INV_LN2_Q24) + (1 << 47)) >> 48;
-    let m = m.clamp(-EXP_MAX_M, EXP_MAX_M);
     let r = x_q24 - m * LN2_Q24;
     let mut acc = EXP_COEF_Q24[5];
     for i in (0..5).rev() {
@@ -85,14 +94,19 @@ pub fn sample(logits: &[i64], temperature_q24: i64, draw_q24: i64) -> usize {
         (0..ONE_Q24).contains(&draw_q24),
         "the draw is in [0, 1) at scale 2^24: {draw_q24}"
     );
-    // The logits are at the activation scale, and the sampler works at its own.
-    let scaled: Vec<i64> = logits.iter().map(|&v| v * (ONE_Q24 >> crate::lm_laws::S)).collect();
-    let max = *scaled.iter().max().expect("non-empty");
-    let mut weights = Vec::with_capacity(scaled.len());
+    // The logits are at the activation scale, and the sampler works at its own. The largest
+    // is found once and subtracted inside the loop, so no scaled copy of the logits is made.
+    let scale = ONE_Q24 >> crate::lm_laws::S;
+    let max = *logits.iter().max().expect("non-empty");
+    // The gap is subtracted before the scale is applied, which is the same number and one
+    // multiply fewer, and it is held at -2^38 so the multiply by `ONE_Q24` below cannot
+    // leave the i64 width. `exp_reduced` clips whatever is past the range it carries.
+    const GAP_LIMIT: i64 = 1 << 38;
+    let mut weights = Vec::with_capacity(logits.len());
     let mut total: i64 = 0;
-    for &v in &scaled {
-        let x = ((v - max) * ONE_Q24) / temperature_q24;
-        let w = exp_reduced(x);
+    for &v in logits {
+        let gap = (v - max).saturating_mul(scale).max(-GAP_LIMIT);
+        let w = exp_reduced(gap * ONE_Q24 / temperature_q24);
         total += w;
         weights.push(w);
     }
@@ -106,4 +120,27 @@ pub fn sample(logits: &[i64], temperature_q24: i64, draw_q24: i64) -> usize {
         }
     }
     weights.len() - 1
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_argument_the_reduction_cannot_carry_saturates_instead_of_overflowing() {
+        // 2^40 is far past what `x * INV_LN2_Q24` can hold. The clamp in front of that
+        // multiply is what makes the function total; without it this is a debug panic and a
+        // wrapped, wrong weight in a release build.
+        assert_eq!(exp_reduced(-(1i64 << 40)), 0);
+        assert!(exp_reduced(1i64 << 40) > 0);
+    }
+
+    #[test]
+    fn a_small_temperature_with_a_real_gap_still_samples() {
+        // the gap is 16 at the activation scale and the temperature is one quantum, which is
+        // the smallest one the assert above allows: the widest argument the sampler can make.
+        let logits = [0i64, 16 << 12];
+        assert_eq!(sample(&logits, 1, 0), 1);
+        assert_eq!(sample(&logits, ONE_Q24, ONE_Q24 - 1), 1);
+    }
 }
