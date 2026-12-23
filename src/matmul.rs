@@ -171,9 +171,18 @@ pub fn det3(m: &[Eis]) -> Option<Eis> {
 
 
 #[cfg(test)]
-#[allow(clippy::expect_used)] // the message on each says which product or determinant failed
 mod tests {
     use super::*;
+
+    /// The value inside `x`, or a failure that names what was expected. A `match` and a
+    /// `panic!`, and not `expect`: the failure is written out where it happens, so no lint
+    /// has to be allowed to keep it.
+    fn must<T>(x: Option<T>, what: &str) -> T {
+        match x {
+            Some(v) => v,
+            None => panic!("{what}"),
+        }
+    }
 
     /// A matrix whose diagonal is one and whose off-diagonal entries are zero.
     fn identity(n: usize) -> Vec<Eis> {
@@ -211,16 +220,15 @@ mod tests {
     fn the_norm_of_the_determinant_is_multiplicative() {
         let a = sample(3, 1);
         let b = sample(3, 5);
-        let ab = matmul_eis(&a, &b, 3).expect("3x3 product fits");
-        let det_ab = det3(&ab).expect("determinant fits");
-        let det_a = det3(&a).expect("determinant fits");
-        let det_b = det3(&b).expect("determinant fits");
-        let left = det_ab.norm().expect("norm fits");
-        let right = det_a
-            .norm()
-            .expect("norm fits")
-            .checked_mul(det_b.norm().expect("norm fits"))
-            .expect("product of two small norms fits");
+        let ab = must(matmul_eis(&a, &b, 3), "3x3 product fits");
+        let det_ab = must(det3(&ab), "determinant fits");
+        let det_a = must(det3(&a), "determinant fits");
+        let det_b = must(det3(&b), "determinant fits");
+        let left = must(det_ab.norm(), "norm fits");
+        let right = must(
+            must(det_a.norm(), "norm fits").checked_mul(must(det_b.norm(), "norm fits")),
+            "product of two small norms fits",
+        );
         assert_eq!(left, right);
     }
 
