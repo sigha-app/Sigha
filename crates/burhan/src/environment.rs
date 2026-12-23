@@ -3,6 +3,7 @@
 //! This is name storage only: it does not resolve terms, check types, or prove
 //! declarations. Those remain separate elaboration and kernel responsibilities.
 
+use std::borrow::Cow;
 use crate::source::{Declaration, DeclarationKind, Diagnostic, Module};
 use std::collections::BTreeMap;
 
@@ -36,7 +37,7 @@ impl Environment {
                 if self.declarations.contains_key(name) {
                     return Err(Diagnostic {
                         span: declaration.span,
-                        message: format!("duplicate declaration `{name}`"),
+                        message: Cow::Owned(format!("duplicate declaration `{name}`")),
                     });
                 }
                 self.declarations.insert(name.to_string(), declaration);

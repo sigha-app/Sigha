@@ -32,6 +32,7 @@
 //! `f(a) = body[x := a]` an equation with `f` on the right, which the kernel
 //! cannot unfold and re-check, so `defs::Defs::insert` refuses it.
 
+use std::borrow::Cow;
 use crate::data::{self, Case, Env, Fn};
 use crate::defs::{Def, Defs, PropDef};
 use crate::kernel::{Term, Prop};
@@ -84,9 +85,9 @@ pub fn environment(module: &source::Module) -> Result<Env, Diagnostic> {
             continue;
         }
         let signature = data::Signature::of_source(declaration)
-            .map_err(|message| Diagnostic { span: declaration.span, message })?;
+            .map_err(|message| Diagnostic { span: declaration.span, message: Cow::Owned(message) })?;
         env.declare(signature)
-            .map_err(|message| Diagnostic { span: declaration.span, message })?;
+            .map_err(|message| Diagnostic { span: declaration.span, message: Cow::Owned(message) })?;
     }
     Ok(env)
 }
@@ -233,8 +234,7 @@ pub fn expr_with_scope(
             )),
         },
         STerm::Match(_, _) => Err(
-            "a `match` is a definition body over a declared type, not a natural-number term"
-                .to_string(),
+            "a `match` is a definition body over a declared type, not a natural-number term".into(),
         ),
         other => Err(format!("`{}` is not a natural-number term", show_term(other))),
     }
@@ -547,18 +547,19 @@ pub fn statement_in(
     defs: &Defs,
     env: &Env,
 ) -> Result<Prop, Diagnostic> {
-    let at = |message: String| Diagnostic { span: declaration.span, message };
+    let at = |message: Cow<'static, str>| Diagnostic { span: declaration.span, message };
+    let owned = |message: String| at(Cow::Owned(message));
     let type_expr = declaration
         .type_expr
         .as_ref()
-        .ok_or_else(|| at("a theorem needs a statement after `:`".to_string()))?;
-    let mut statement = prop_in(type_expr, env, defs).map_err(at)?;
+        .ok_or_else(|| at("a theorem needs a statement after `:`".into()))?;
+    let mut statement = prop_in(type_expr, env, defs).map_err(owned)?;
     for binder in declaration.binders.iter().rev() {
         for name in binder.names.iter().rev() {
             statement = Prop::All(name.clone(), Box::new(statement));
         }
     }
-    defs.expand_prop(&statement).map_err(at)
+    defs.expand_prop(&statement).map_err(owned)
 }
 
 /// What a `def` elaborated to: a row that stands for a term, or one that stands
@@ -597,41 +598,42 @@ pub fn definition_in(
     env: &mut Env,
     defs: &Defs,
 ) -> Result<Elaborated, Diagnostic> {
-    let at = |message: String| Diagnostic { span: declaration.span, message };
+    let at = |message: Cow<'static, str>| Diagnostic { span: declaration.span, message };
+    let owned = |message: String| at(Cow::Owned(message));
     if declaration.kind != DeclarationKind::Definition {
-        return Err(at("only a `def` declaration elaborates to a definition".to_string()));
+        return Err(at("only a `def` declaration elaborates to a definition".into()));
     }
     let name = declaration
         .name
         .clone()
-        .ok_or_else(|| at("a definition needs a name".to_string()))?;
+        .ok_or_else(|| at("a definition needs a name".into()))?;
     let mut params = Vec::new();
     for binder in &declaration.binders {
         match binder.type_name.as_deref() {
             None | Some("Nat") => {}
             Some(other) if env.signature(other).is_some() => {}
             Some(other) => {
-                return Err(at(format!(
+                return Err(owned(format!(
                     "`{other}` is not a type this build elaborates: \
                      a definition's parameters are `Nat` or a type the file declares"
                 )))
             }
         }
         if binder.names.is_empty() {
-            return Err(at("a binder with no name".to_string()));
+            return Err(at("a binder with no name".into()));
         }
         params.extend(binder.names.iter().cloned());
     }
     let type_expr = declaration
         .type_expr
         .as_ref()
-        .ok_or_else(|| at("a definition needs a result type after `:`".to_string()))?;
+        .ok_or_else(|| at("a definition needs a result type after `:`".into()))?;
     let declared: Option<&str> = match type_expr {
         STerm::Ident(type_name) if type_name == "Nat" => None,
         STerm::Ident(type_name) if type_name == "Prop" => Some("Prop"),
         STerm::Ident(type_name) if env.signature(type_name).is_some() => Some(type_name.as_str()),
         other => {
-            return Err(at(format!(
+            return Err(owned(format!(
                 "`{}` is not a result type this build elaborates: \
                  a definition's type is `Nat` or a type the file declares",
                 show_term(other)
@@ -641,13 +643,13 @@ pub fn definition_in(
     let body_term = match &declaration.proof {
         Proof::Term(term) => term,
         Proof::Tactics(_) => {
-            return Err(at("a definition's body is a term, not a proof script".to_string()))
+            return Err(at("a definition's body is a term, not a proof script".into()))
         }
-        Proof::None => return Err(at("a definition needs a body after `:=`".to_string())),
+        Proof::None => return Err(at("a definition needs a body after `:=`".into())),
     };
     if declared.is_none() && sort_of(body_term) != Sort::Nat {
         return Err(at(
-            "the body is a proposition and the declared type is `Nat`".to_string(),
+            "the body is a proposition and the declared type is `Nat`".into(),
         ));
     }
     if let STerm::Match(scrutinee, cases) = body_term {
@@ -657,12 +659,11 @@ pub fn definition_in(
         // eliminate and what the definition returns are different questions.
         let STerm::Ident(subject) = scrutinee.as_ref() else {
             return Err(at(
-                "a `match` subject is one of the definition's parameters, written by name"
-                    .to_string(),
+                "a `match` subject is one of the definition's parameters, written by name".into(),
             ));
         };
         if !params.contains(subject) {
-            return Err(at(format!(
+            return Err(owned(format!(
                 "`{subject}` is not a parameter of `{name}`, so the recursion does not descend \
                  into anything it was given"
             )));
@@ -682,14 +683,14 @@ pub fn definition_in(
         let signature = match candidates.as_slice() {
             [signature] => *signature,
             [] => {
-                return Err(at(format!(
+                return Err(owned(format!(
                     "the cases of `{name}` ({}) are not the constructors of any type the file \
                      declares, so there is no `match` to check",
                     named.join(", ")
                 )))
             }
             _ => {
-                return Err(at(format!(
+                return Err(owned(format!(
                     "the cases of `{name}` fit {} declared types, so the type being eliminated \
                      is ambiguous",
                     candidates.len()
@@ -707,14 +708,14 @@ pub fn definition_in(
         match declared_type {
             Some(ty) if ty == signature.name => {}
             Some(ty) => {
-                return Err(at(format!(
+                return Err(owned(format!(
                     "`{subject}` is declared `{ty}` and the cases are the constructors of `{}`, \
                      so the `match` eliminates a value of the wrong type",
                     signature.name
                 )))
             }
             None => {
-                return Err(at(format!(
+                return Err(owned(format!(
                     "`{subject}` has no declared type here, and a `match` eliminates a value of a \
                      named type"
                 )))
@@ -723,7 +724,7 @@ pub fn definition_in(
         let carried: Vec<String> = params.iter().filter(|p| *p != subject).cloned().collect();
         let mut lowered = Vec::new();
         for case in cases {
-            let body = expr_with(&case.body, env, Some(&name)).map_err(at)?;
+            let body = expr_with(&case.body, env, Some(&name)).map_err(owned)?;
             lowered.push(Case {
                 depth: 0,
                 ctor: case.ctor.clone(),
@@ -737,19 +738,19 @@ pub fn definition_in(
             ind: signature.name.clone(),
             cases: lowered,
         };
-        env.define(function).map_err(at)?;
+        env.define(function).map_err(owned)?;
         return Ok(Elaborated::Function(name));
     }
     if declared == Some("Prop") {
         if sort_of(body_term) != Sort::Prop {
             return Err(at(
-                "the declared type is `Prop` and the body is a natural-number term".to_string(),
+                "the declared type is `Prop` and the body is a natural-number term".into(),
             ));
         }
-        let body = prop_in(body_term, env, defs).map_err(at)?;
+        let body = prop_in(body_term, env, defs).map_err(owned)?;
         return Ok(Elaborated::Prop(Box::new(PropDef { name, params, body })));
     }
-    let body = expr_in(body_term, env).map_err(at)?;
+    let body = expr_in(body_term, env).map_err(owned)?;
     match declared {
         None => {}
         Some(type_name) => {
@@ -762,7 +763,7 @@ pub fn definition_in(
                 _ => false,
             };
             if !of_type {
-                return Err(at(format!(
+                return Err(owned(format!(
                     "the body is not a term of `{type_name}`: it is neither one of the \
                      definition's parameters nor a constructor of that type"
                 )));
