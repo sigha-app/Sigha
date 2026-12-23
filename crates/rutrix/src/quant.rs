@@ -1399,3 +1399,46 @@ mod q6k_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod q8_repack_switch {
+    use super::*;
+
+    /// `RUTRIX_REPACK=0` loads the tensor with `rep: None`, and that path has to be the
+    /// same arithmetic as the repacked one - otherwise turning the switch off would be a
+    /// different model, not a slower one.
+    #[test]
+    fn the_repacked_q8_path_and_the_plain_one_agree_bit_for_bit() {
+        if !crate::gemm::avx2_available() {
+            return;
+        }
+        let (rows, bpr) = (12usize, 8usize);
+        let cols = bpr * Q8_BLOCK;
+        let mut state: u32 = 0x9e37_79b9;
+        let mut blocks = Vec::with_capacity(rows * bpr);
+        for r in 0..rows * bpr {
+            let mut qs = [0i8; Q8_BLOCK];
+            for q in qs.iter_mut() {
+                state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+                *q = ((state >> 17) as i32 % 253 - 126) as i8;
+            }
+            blocks.push(Q8Block { scale: 0x1c00u16.wrapping_add((r as u16 % 5) * 0x8), qs });
+        }
+        let rep = q4::repack4_q8(&blocks, bpr);
+        let plain = QTensor::Q8 { blocks: blocks.clone(), cols, rep: None };
+        let repacked = QTensor::Q8 { blocks, cols, rep: Some(std::sync::Arc::new(rep)) };
+        assert!(!plain.has_repack());
+        let x: Vec<f32> = (0..cols).map(|i| ((i * 29 % 97) as f32 - 48.0) / 32.0).collect();
+        let xq = q4::quantize_x(&x);
+        let pool = crate::pool::Pool::new(2);
+        let mut a = vec![0f32; rows];
+        let mut b = vec![0f32; rows];
+        plain.matvec_xq(&pool, &xq, &mut a);
+        repacked.matvec_xq(&pool, &xq, &mut b);
+        let mut worst = 0f32;
+        for r in 0..rows {
+            worst = worst.max((a[r] - b[r]).abs());
+        }
+        assert_eq!(worst, 0.0, "plain {a:?} repacked {b:?}");
+    }
+}
