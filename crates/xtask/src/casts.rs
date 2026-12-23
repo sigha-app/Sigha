@@ -525,6 +525,21 @@ fn check(rows: &BTreeMap<String, String>, sites: &[Site]) -> i32 {
         dead.len(),
         legacy
     );
+    // A run whose lint produced no diagnostics has measured nothing, and every row in the
+    // list then reads as `gone` - a list that looks dead when the ruler was never applied.
+    // The two states are said apart and answered with different exit codes: 3 is "nothing
+    // measured, the list was not verified", 1 is "measured, and something is wrong".
+    if sites.is_empty() {
+        println!(
+            "casts: lint produced no diagnostics - nothing measured, the list was not verified"
+        );
+        eprintln!(
+            "casts: zero sites. The rule did not fire, so nothing was measured - the lint is \
+             probably not enabled in the run that produced this. A gate that counts zero is a \
+             gate that counted nothing"
+        );
+        return 3;
+    }
     for k in &new {
         eprintln!("casts: new    {k}");
     }
@@ -547,14 +562,6 @@ fn check(rows: &BTreeMap<String, String>, sites: &[Site]) -> i32 {
     // command ran clippy without `-W clippy::cast_possible_truncation` and found
     // zero sites, which reads exactly like a tree with no casts: a measurement
     // of nothing, dressed as a measurement. There is no legitimate zero here.
-    if sites.is_empty() {
-        ok = false;
-        eprintln!(
-            "casts: zero sites. The rule did not fire, so nothing was measured - the lint is \
-             probably not enabled in the run that produced this. A gate that counts zero is a \
-             gate that counted nothing"
-        );
-    }
     if !new.is_empty() || !dead.is_empty() || !bad.is_empty() || !vague.is_empty() {
         ok = false;
         eprintln!(
@@ -729,10 +736,11 @@ mod tests {
         )
         .expect("a run that exited zero is a run that finished");
         assert!(text.is_empty(), "the run wrote nothing to stdout");
-        assert_ne!(
+        assert_eq!(
             check_text(&text),
-            0,
-            "a stream with no cast in it is a measurement of nothing, and the check has to be red"
+            3,
+            "a stream with no cast in it is a measurement of nothing: red, and red with its own \
+             code, so a caller can tell it from a list that was measured and came out wrong"
         );
     }
 
