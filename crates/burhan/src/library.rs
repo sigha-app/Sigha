@@ -23,8 +23,28 @@ fn starts_an_entry(rest: &str) -> bool {
     rest.starts_with('\n') || rest.starts_with("\r\n")
 }
 
+/// Whether a line of an entry is a header the interpreter never sees.
+///
+/// The set is one list in one place, because a line that one reader strips and another
+/// passes to the interpreter is a script that builds in one tool and not the other. The
+/// `born:`, `cost_at_birth:` and `lib:` lines are `xtask provenance`'s, and `kind:` says
+/// whether a proof is a target or support, or `unrecorded` when its author never said.
+pub fn is_header_line(line: &str) -> bool {
+    const HEADERS: [&str; 8] = [
+        "source: ",
+        "state: ",
+        "why: ",
+        "layer: ",
+        "born: ",
+        "cost_at_birth: ",
+        "lib: ",
+        "kind: ",
+    ];
+    HEADERS.iter().any(|h| line.starts_with(h))
+}
+
 /// One entry's script, by name: the body the interpreter runs, without the header
-/// lines (`===`, `source:`, `state:`, `why:`) it never sees.
+/// lines (`===`, `source:`, `state:`, `why:`, and the provenance lines) it never sees.
 pub fn script(name: &str) -> Option<String> {
     script_in(include_str!("../library.proofs"), name)
 }
@@ -36,16 +56,7 @@ pub fn script_in(library: &str, name: &str) -> Option<String> {
     let entry = library
         .split("=== ")
         .find(|e| e.starts_with(name) && starts_an_entry(&e[name.len()..]))?;
-    let body: Vec<&str> = entry
-        .lines()
-        .skip(1)
-        .filter(|l| {
-            !l.starts_with("source: ")
-                && !l.starts_with("state: ")
-                && !l.starts_with("why: ")
-                && !l.starts_with("layer: ")
-        })
-        .collect();
+    let body: Vec<&str> = entry.lines().skip(1).filter(|l| !is_header_line(l)).collect();
     Some(body.join("\n") + "\n")
 }
 
@@ -73,6 +84,31 @@ pub fn layer_on_in(library: &str, name: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The header states how many entries the file carries, and nothing generates
+    /// that number.
+    ///
+    /// It is the one number in this tree a command does not write: the generators
+    /// read `library.proofs` and never count its header, so a rebase that keeps
+    /// both sides' entries leaves the header stating the old count and every gate
+    /// still green. It read 650 against a tree of 650 here, and the number had been
+    /// typed by hand to get there.
+    #[test]
+    fn the_header_states_the_number_of_entries_the_file_carries() {
+        let library = include_str!("../library.proofs");
+        let stated: usize = library
+            .lines()
+            .filter_map(|line| line.strip_prefix("# "))
+            .filter_map(|rest| rest.strip_suffix(" entries."))
+            .filter_map(|count| count.parse().ok())
+            .next()
+            .expect("the header states `# N entries.`");
+        let carried = library.lines().filter(|line| line.starts_with("=== ")).count();
+        assert_eq!(
+            stated, carried,
+            "the header states {stated} entries and the file carries {carried}"
+        );
+    }
 
     /// A Windows checkout of this file carries CRLF, `include_str!` bakes in the
     /// checkout, and a reader that insisted on `\n` after the name found no entry

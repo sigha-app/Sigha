@@ -60,6 +60,11 @@ const ENTRIES: &[Entry] = &[
     Entry { name: "or_left", shape: Shape::Goal, apply: Some(&crate::tactics::OrLeft) },
     Entry { name: "or_right", shape: Shape::Goal, apply: Some(&crate::tactics::OrRight) },
     Entry { name: "exists", shape: Shape::Goal, apply: Some(&crate::tactics::ExistsWitness) },
+    Entry {
+        name: "exists_numeral",
+        shape: Shape::Goal,
+        apply: Some(&crate::tactics::ExistsNumeral),
+    },
     Entry { name: "exists_hole", shape: Shape::Goal, apply: Some(&crate::tactics::ExistsHole) },
     Entry { name: "run", shape: Shape::Script, apply: None },
     Entry { name: "close_at", shape: Shape::Theorem, apply: None },
@@ -243,19 +248,40 @@ fn stop(
 }
 
 
-/// One attempt, with the presentations it has left.
-fn prove_bounded(
+/// How deep the search went, and whether it stopped on the depth cap.
+///
+/// The depth cap used to be invisible: `prove_bounded` returned `stop(.., exhausted =
+/// false)` when `depth > DEPTH`, which is the same shape as an ordinary stop, so a
+/// goal that ran out of depth and a goal that ran out of tactics were one row. This
+/// is the counter that separates them, and it changes nothing about the search - it
+/// records the depth it reached and the one place it stopped on the cap.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Depth {
+    /// The deepest `depth` any goal was visited at.
+    pub max: usize,
+    /// Whether any goal in the attempt stopped because `depth > DEPTH`.
+    pub stopped: bool,
+}
+
+/// One attempt, with the presentations it has left, recording the depth it reaches
+/// and whether the cap stopped it.
+fn prove_bounded_report(
     list: &[&dyn Tactic],
     goal: &Goal,
     last: &'static str,
     depth: usize,
     presentations: &mut usize,
+    report: &mut Depth,
 ) -> Result<Attempt, Error> {
     if *presentations == 0 {
         return Ok(stop(goal, last, Vec::new(), true));
     }
     *presentations -= 1;
+    if depth > report.max {
+        report.max = depth;
+    }
     if depth > DEPTH {
+        report.stopped = true;
         return Ok(stop(goal, last, Vec::new(), false));
     }
     let mut stopped: Option<Attempt> = None;
@@ -265,13 +291,21 @@ fn prove_bounded(
         match tactic.apply(goal)? {
             None => continue,
             Some(Outcome::Closed(thm)) => {
-                return Ok(closed(goal, thm, tactic.name(), paths))
+                return Ok(closed(goal, thm.into_owned(), tactic.name(), paths))
             }
             Some(Outcome::Split { goals, build }) => {
                 let mut proofs = Vec::with_capacity(goals.len());
                 let mut blocked = false;
                 for sub in &goals {
-                    match prove_bounded(list, sub, tactic.name(), depth + 1, presentations)? {
+                    let next = prove_bounded_report(
+                        list,
+                        sub,
+                        tactic.name(),
+                        depth + 1,
+                        presentations,
+                        report,
+                    )?;
+                    match next {
                         Attempt::Proved { thm, paths: inner } => {
                             proofs.push(thm);
                             paths.extend(inner);
@@ -319,7 +353,25 @@ pub fn prove_with(
     depth: usize,
 ) -> Result<Attempt, Error> {
     let mut presentations = PRESENTATIONS;
-    prove_bounded(list, goal, last, depth, &mut presentations)
+    let mut report = Depth::default();
+    prove_bounded_report(list, goal, last, depth, &mut presentations, &mut report)
+}
+
+/// The same attempt, with the depth it reached.
+///
+/// The search is unchanged: this is [`prove_with`] with the counter handed back, so a
+/// caller that needs to know how close a goal came to [`DEPTH`] can ask without a
+/// second run and without a second list.
+pub fn prove_with_depth(
+    list: &[&dyn Tactic],
+    goal: &Goal,
+    last: &'static str,
+    depth: usize,
+) -> Result<(Attempt, Depth), Error> {
+    let mut presentations = PRESENTATIONS;
+    let mut report = Depth::default();
+    let out = prove_bounded_report(list, goal, last, depth, &mut presentations, &mut report)?;
+    Ok((out, report))
 }
 
 
@@ -328,7 +380,7 @@ pub fn prove_with(
 fn scope_of(goal: &Goal) -> Vec<(String, &'static str)> {
     goal.hyps()
         .iter()
-        .map(|h| (h.label(), h.state()))
+        .map(|h| (h.label().into_owned(), h.state()))
         .collect()
 }
 

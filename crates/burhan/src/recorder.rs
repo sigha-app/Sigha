@@ -125,8 +125,8 @@ rules! {
 /// `cfg(test)` because a tactic that introduces a premise has to assume it, and an
 /// unrecorded `assume` leaves the derivation unreadable: the kernel accepts the proof and
 /// the recorder cannot show what it was made of.
-pub(crate) fn assume(p: Prop) -> Result<Thm, Error> {
-    let thm = kernel::assume(nat_env(), &p)?;
+pub(crate) fn assume(p: &Prop) -> Result<Thm, Error> {
+    let thm = kernel::assume(nat_env(), p)?;
     record(&thm, "assume", vec![], &[]);
     Ok(thm)
 }
@@ -258,37 +258,6 @@ pub(crate) fn emit(theorem: &Thm) -> Result<String, Error> {
     Ok(out)
 }
 
-#[cfg(test)]
-mod tests {
-
-    /// The three states a derivation can be in, named, and what each one does
-    /// to the two counters.
-    ///
-    /// `steps()` and `occurrences()` answer the same question - how much proof
-    /// there is - from two sides: records in the derivation, and uses in the
-    /// tree. They are equal when nothing is shared, so equality alone is not a
-    /// failure. What is a failure is a theorem that cannot be emitted while
-    /// reporting numbers as if its derivation were whole, and this test pins the
-    /// answer to "which state is this" on all three shapes at once.
-
-    #[test]
-    fn an_unrecorded_premise_cannot_be_silently_omitted() {
-        let raw = super::kernel::refl(super::nat_env(), &super::Term::lit(0)).unwrap();
-        let partly_recorded = super::sym(&raw).unwrap();
-        // The message names the premise, not the artifact: `emit` used to be the
-        // only thing that looked, so the sentence was written from its point of
-        // view. The question is asked by `trace_complete` now, and the answer
-        // says what is missing rather than who noticed.
-        assert_eq!(
-            super::emit(&partly_recorded),
-            Err(super::Error::Shape(
-                "a premise has no record: the derivation contains an unrecorded kernel call"
-            )),
-        );
-    }
-
-}
-
 /// One step of a derivation, as the recorder holds it: the rule, and what it proved.
 pub struct RecordedStep {
     pub id: usize,
@@ -350,4 +319,36 @@ pub fn extract(theorem: &Thm) -> Result<Extracted, Error> {
         census,
         total,
     })
+}
+
+
+#[cfg(test)]
+mod tests {
+
+    /// The three states a derivation can be in, named, and what each one does
+    /// to the two counters.
+    ///
+    /// `steps()` and `occurrences()` answer the same question - how much proof
+    /// there is - from two sides: records in the derivation, and uses in the
+    /// tree. They are equal when nothing is shared, so equality alone is not a
+    /// failure. What is a failure is a theorem that cannot be emitted while
+    /// reporting numbers as if its derivation were whole, and this test pins the
+    /// answer to "which state is this" on all three shapes at once.
+
+    #[test]
+    fn an_unrecorded_premise_cannot_be_silently_omitted() {
+        let raw = super::kernel::refl(super::nat_env(), &super::Term::lit(0)).unwrap();
+        let partly_recorded = super::sym(&raw).unwrap();
+        // The message names the premise, not the artifact: `emit` used to be the
+        // only thing that looked, so the sentence was written from its point of
+        // view. The question is asked by `trace_complete` now, and the answer
+        // says what is missing rather than who noticed.
+        assert_eq!(
+            super::emit(&partly_recorded),
+            Err(super::Error::Shape(
+                "a premise has no record: the derivation contains an unrecorded kernel call"
+            )),
+        );
+    }
+
 }

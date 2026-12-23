@@ -147,8 +147,7 @@ fn one_var(name: &str) -> Poly {
     p
 }
 
-fn add_poly(a: &Poly, b: &Poly) -> Poly {
-    let mut out = a.clone();
+fn add_poly(mut out: Poly, b: &Poly) -> Poly {
     for (m, c) in b {
         let e = out.entry(m.clone()).or_insert(Q::ZERO);
         *e = *e + *c;
@@ -210,7 +209,7 @@ pub fn poly_of(term: &Term) -> Option<Poly> {
                 _ => return None,
             };
             match (name, args.len()) {
-                ("add", 2) => Some(add_poly(&poly_of(&args[0])?, &poly_of(&args[1])?)),
+                ("add", 2) => Some(add_poly(poly_of(&args[0])?, &poly_of(&args[1])?)),
                 ("mul", 2) => Some(mul_poly(&poly_of(&args[0])?, &poly_of(&args[1])?)),
                 ("pow", 2) => match &args[1] {
                     Term::Lit(n) => pow_poly(&poly_of(&args[0])?, *n),
@@ -253,23 +252,21 @@ const CAP: usize = 100_000;
 
 /// Solve `sum_j a[i][j] * x[j] = b[i]`, `x >= 0`, by the two-phase simplex with
 /// Bland's rule. `a` is one row per equation and one entry per column.
-pub fn solve(a: &[Vec<Q>], b: &[Q]) -> Outcome {
+pub fn solve(mut a: Vec<Vec<Q>>, mut b: Vec<Q>) -> Outcome {
     let m = a.len();
     if m == 0 {
         return Outcome::Optimal(Vec::new());
     }
     let n = a[0].len();
     assert_eq!(b.len(), m, "one right-hand side per row");
-    for row in a {
+    for row in &a {
         assert_eq!(row.len(), n, "every row has one entry per column");
     }
-    let mut a: Vec<Vec<Q>> = a.to_vec();
-    let mut b: Vec<Q> = b.to_vec();
     for i in 0..m {
         if b[i].is_negative() {
             b[i] = -b[i];
-            for j in 0..n {
-                a[i][j] = -a[i][j];
+            for x in &mut a[i][..n] {
+                *x = -*x;
             }
         }
     }
@@ -289,14 +286,20 @@ pub fn solve(a: &[Vec<Q>], b: &[Q]) -> Outcome {
     let mut iterations = 0usize;
     loop {
         // reduced costs of the phase-1 objective (minimise the artificials' sum)
-        let mut enter = None;
-        for j in 0..ncol {
+        // The reduced cost of a column is the sum of the artificial rows in it, and the
+        // first column whose cost is negative enters the basis. It is computed for one
+        // column at a time, so the scan stops where the old one did.
+        let reduced = |j: usize| {
             let mut s = Q::ZERO;
-            for i in 0..m {
-                if basis[i] >= n {
-                    s = s + t[i][j];
+            for (row, b) in t.iter().zip(&basis) {
+                if *b >= n {
+                    s = s + row[j];
                 }
             }
+            s
+        };
+        let mut enter = None;
+        for (j, s) in (0..ncol).map(reduced).enumerate() {
             let cj = if j < n { Q::ZERO } else { Q::ONE };
             if (cj - s).is_negative() {
                 enter = Some(j);
@@ -328,8 +331,8 @@ pub fn solve(a: &[Vec<Q>], b: &[Q]) -> Outcome {
             Some((_, i)) => i,
         };
         let pv = t[piv][enter];
-        for j in 0..=ncol {
-            t[piv][j] = t[piv][j] / pv;
+        for x in &mut t[piv][..=ncol] {
+            *x = *x / pv;
         }
         for i in 0..m {
             if i != piv && !t[i][enter].is_zero() {
@@ -374,11 +377,11 @@ pub fn certificate(target: &Term, generators: &[Term]) -> Option<Outcome> {
     }
     let mut rows: Vec<Vec<Q>> = Vec::new();
     let mut rhs: Vec<Q> = Vec::new();
-    let mut monomials: Vec<Vec<String>> = t.keys().cloned().collect();
+    let mut monomials: Vec<&Vec<String>> = t.keys().collect();
     for g in &gens {
         for m in g.keys() {
-            if !monomials.contains(m) {
-                monomials.push(m.clone());
+            if !monomials.contains(&m) {
+                monomials.push(m);
             }
         }
     }
@@ -386,12 +389,12 @@ pub fn certificate(target: &Term, generators: &[Term]) -> Option<Outcome> {
     for m in &monomials {
         let mut row = Vec::with_capacity(gens.len());
         for g in &gens {
-            row.push(g.get(m).copied().unwrap_or(Q::ZERO));
+            row.push(g.get(*m).copied().unwrap_or(Q::ZERO));
         }
         rows.push(row);
-        rhs.push(t.get(m).copied().unwrap_or(Q::ZERO));
+        rhs.push(t.get(*m).copied().unwrap_or(Q::ZERO));
     }
-    Some(solve(&rows, &rhs))
+    Some(solve(rows, rhs))
 }
 
 /// The value of `sum c_i * generator_i` at a monomial map, for a caller that
@@ -403,7 +406,7 @@ pub fn recheck(target: &Poly, generators: &[Poly], coefficients: &[Q]) -> bool {
         for (m, v) in g {
             scaled.insert(m.clone(), *v * *c);
         }
-        acc = add_poly(&acc, &scaled);
+        acc = add_poly(acc, &scaled);
     }
     acc.retain(|_, c| !c.is_zero());
     let mut want = target.clone();

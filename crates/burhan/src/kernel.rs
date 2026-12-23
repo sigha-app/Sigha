@@ -41,9 +41,9 @@ use std::collections::BTreeMap;
 ///
 /// `NUMERAL` holds `eval`, the closed-numeral rule, and it was empty from `333e7b89`
 /// - when the numeral rule left with the library - until that rule was added on
-/// 20 December. The sentence here used to say it was empty, which stopped being true
-/// the day a rule was counted in it; a list described as empty is the one shape of
-/// prose a reader cannot check by reading the list.
+///   20 December. The sentence here used to say it was empty, which stopped being true
+///   the day a rule was counted in it; a list described as empty is the one shape of
+///   prose a reader cannot check by reading the list.
 pub const ARITHMETIC: &[&str] = &["succ_congr", "divmod", "neg"];
 
 pub const LOGIC: &[&str] = &[
@@ -163,10 +163,10 @@ impl Term {
     pub fn call(name: &str, args: Vec<Term>) -> Term {
         Term::App(Box::new(Term::Name(name.to_string())), args)
     }
-    pub fn add(a: Term, b: Term) -> Term {
+    pub(crate) fn add(a: Term, b: Term) -> Term {
         Term::call("add", vec![a, b])
     }
-    pub fn mul(a: Term, b: Term) -> Term {
+    pub(crate) fn mul(a: Term, b: Term) -> Term {
         Term::call("mul", vec![a, b])
     }
     pub fn pow(a: Term, b: Term) -> Term {
@@ -196,6 +196,20 @@ impl Term {
 pub enum Prop {
     Eq(Term, Term),
     All(String, Box<Prop>),
+    /// `forall x : T. p`: a universal whose binder carries a type.
+    ///
+    /// The binder in [`Prop::All`] carries none, which is why every variable in this
+    /// kernel is a natural and why nothing could be said about a value of a declared
+    /// type. This is the same quantifier with the type written down, and `All` stays
+    /// because every entry in the library is written with it: the parser translates a
+    /// script's `forall` into this one when the script names a type, and a proposition
+    /// written before the type existed keeps the spelling it was written with.
+    ///
+    /// The type is a **name** and not a [`crate::data::Ty`]: `forall xs : List. p` and
+    /// not `forall xs : List A. p`. A `Ty` here would put a type that is not `Hash`
+    /// inside a `Prop`, which is a cache key in `Env::expand_cache`, and a parametric
+    /// binder is a second question with its own answer.
+    AllTy(String, String, Box<Prop>),
     Exists(String, Box<Prop>),
     Imp(Box<Prop>, Box<Prop>),
     And(Box<Prop>, Box<Prop>),
@@ -289,6 +303,12 @@ pub struct PropDef {
 pub struct Env {
     pub fns: BTreeMap<String, FnDef>,
     pub props: BTreeMap<String, PropDef>,
+    /// Names the surface may use without a body: an uninterpreted predicate and an
+    /// uninterpreted function. A predicate here may appear in a hypothesis and is
+    /// refused in a conclusion, so no rule can produce one; a function here is an
+    /// atom to the term walk and reduces to nothing.
+    pub opaque_preds: std::collections::BTreeSet<String>,
+    pub opaque_fns: std::collections::BTreeMap<String, usize>,
     /// Whether `Name("zero")` is the numeral zero in this environment.
     ///
     /// The arithmetic tables answered `zero` as a name for the empty sum, and terms
@@ -332,6 +352,8 @@ impl Clone for Env {
         Env {
             fns: self.fns.clone(),
             props: self.props.clone(),
+            opaque_preds: self.opaque_preds.clone(),
+            opaque_fns: self.opaque_fns.clone(),
             zero_is_nat: self.zero_is_nat,
             layer: self.layer,
             conds: self.conds.clone(),
@@ -346,8 +368,19 @@ impl Env {
     /// `zero`, `+`, `*`, `^`, `min` and `<=`, which is every arithmetic name the old
     /// kernel spent eighteen axioms on, plus the tropical sum.
     pub fn nat() -> Env {
-        let mut env = Env::default();
-        env.zero_is_nat = true;
+        let mut env = Env { zero_is_nat: true, ..Default::default() };
+        // The uninterpreted symbols a surface theory is written with: a predicate
+        // for the carrier and one for the completeness schema, and the two
+        // operations a field needs and this term language has no node for. They are
+        // atoms: no rule produces one, and nothing reduces them.
+        env.opaque_preds.insert("R".to_string());
+        env.opaque_preds.insert("P".to_string());
+        env.opaque_preds.insert("LtR".to_string());
+        env.opaque_preds.insert("LeR".to_string());
+        env.opaque_fns.insert("neg".to_string(), 1);
+        env.opaque_fns.insert("inv".to_string(), 1);
+        env.opaque_fns.insert("addR".to_string(), 2);
+        env.opaque_fns.insert("mulR".to_string(), 2);
         env.fns.insert(
             "add".to_string(),
             FnDef {
@@ -485,6 +518,97 @@ impl Env {
                         body: Term::add(
                             Term::call("sum", vec![Term::var("f"), Term::var("k")]),
                             Term::App(Box::new(Term::var("f")), vec![Term::var("k")]),
+                        ),
+                    },
+                ],
+            },
+        );
+        // `sumR`: `sum`'s clauses with the addition replaced by the opaque `addR`.
+        // The real line's addition is a symbol the kernel has no clause for, so a
+        // sum over it unfolds into `addR` calls and stops there - the empty sum is
+        // still zero, and the successor clause still adds the term at `k`.
+        env.fns.insert(
+            "sumR".to_string(),
+            FnDef {
+                params: vec!["f".into(), "n".into()],
+                rec: 1,
+                clauses: vec![
+                    Clause {
+                        pats: vec![Pat::Bind("f".into()), Pat::Zero],
+                        body: Term::zero(),
+                    },
+                    Clause {
+                        pats: vec![Pat::Bind("f".into()), Pat::Succ("k".into())],
+                        body: Term::call(
+                            "addR",
+                            vec![
+                                Term::call("sumR", vec![Term::var("f"), Term::var("k")]),
+                                Term::App(Box::new(Term::var("f")), vec![Term::var("k")]),
+                            ],
+                        ),
+                    },
+                ],
+            },
+        );
+        // `nmul`: the repeated addition `c + c + ... + c`, `k` times, over `addR`.
+        env.fns.insert(
+            "nmul".to_string(),
+            FnDef {
+                params: vec!["k".into(), "c".into()],
+                rec: 0,
+                clauses: vec![
+                    Clause {
+                        pats: vec![Pat::Zero, Pat::Bind("c".into())],
+                        body: Term::zero(),
+                    },
+                    Clause {
+                        pats: vec![Pat::Succ("k".into()), Pat::Bind("c".into())],
+                        body: Term::call(
+                            "addR",
+                            vec![
+                                Term::call("nmul", vec![Term::var("k"), Term::var("c")]),
+                                Term::var("c"),
+                            ],
+                        ),
+                    },
+                ],
+            },
+        );
+        // `iterate`: `f` applied `k` times to `x`. The empty iterate is `x`, and
+        // the successor clause applies `f` once more, so `iterate(f, k, x)` is
+        // `f^k(x)`.
+        //
+        // A DYNAMICAL SYSTEM NEEDS THIS TO STATE ITS OWN LAWS. "The orbit comes
+        // back" is `iterate(f, k, x) = x`, and without this table that sentence
+        // has no spelling: the alternative is a pigeonhole on values, which
+        // proves a step towards the claim rather than the claim. Recursion is on
+        // `k`, and the function rides along untouched.
+        env.fns.insert(
+            "iterate".to_string(),
+            FnDef {
+                params: vec!["f".into(), "k".into(), "x".into()],
+                rec: 1,
+                clauses: vec![
+                    Clause {
+                        pats: vec![
+                            Pat::Bind("f".into()),
+                            Pat::Zero,
+                            Pat::Bind("x".into()),
+                        ],
+                        body: Term::var("x"),
+                    },
+                    Clause {
+                        pats: vec![
+                            Pat::Bind("f".into()),
+                            Pat::Succ("k".into()),
+                            Pat::Bind("x".into()),
+                        ],
+                        body: Term::App(
+                            Box::new(Term::var("f")),
+                            vec![Term::call(
+                                "iterate",
+                                vec![Term::var("f"), Term::var("k"), Term::var("x")],
+                            )],
                         ),
                     },
                 ],
@@ -806,6 +930,147 @@ impl Env {
                 ],
             },
         );
+        // `dbl7`, `dbl8`, `dbl9`: doubling on `Z/m`, one clause table per modulus,
+        // and no rule.
+        //
+        // WHY ONE TABLE PER MODULUS AND NOT ONE `dbl(x, m)`. The wrap is a
+        // comparison, and a clause decides a comparison in exactly one place: its
+        // condition, which is decided on numerals. A conditional remainder is in the
+        // test environment and not in this one for the reason recorded there - at a
+        // free variable the condition is undecided, the unconditional clause answers,
+        // and the recursion has no bottom. A table whose clauses are patterns alone
+        // cannot diverge: on a variable it is stuck, which is what every other table
+        // here does. So the modulus is written into the patterns, as `mod4` writes
+        // its four, and a law about the map is a law at one modulus.
+        //
+        // The first clause is what makes the table total: `SuccN(m, k)` sends a
+        // numeral past the modulus back to `dbl(k)`, so `dbl9(20)` is `dbl9(2)` and
+        // the map is defined on every numeral rather than only on the states. The
+        // clauses after it are one per state, deepest first, for the reason `mod4`
+        // gives: a pattern matches at least as deep as it is written, so a shallow
+        // clause ahead of a deep one would take every successor.
+        for (name, m) in [("dbl7", 7u128), ("dbl8", 8), ("dbl9", 9)] {
+            let mut clauses = vec![Clause {
+                pats: vec![Pat::SuccN(m as usize, "k".into())],
+                body: Term::call(name, vec![Term::var("k")]),
+            }];
+            for i in (1..m).rev() {
+                clauses.push(Clause {
+                    pats: vec![Pat::SuccN(i as usize, "k".into())],
+                    body: Term::lit(2 * i % m),
+                });
+            }
+            clauses.push(Clause { pats: vec![Pat::Zero], body: Term::zero() });
+            env.fns.insert(
+                name.to_string(),
+                FnDef { params: vec!["x".into()], rec: 0, clauses },
+            );
+        }
+        // `tail8` and `tail9`: how many doublings a state needs before it reaches a
+        // cycle, one numeral per state, as a clause table of the same shape.
+        //
+        // A MEASURE IS A FUNCTION OR IT IS NOTHING. "The sum of the tail lengths" has
+        // no spelling unless the tail length is a term, and the tail length is the
+        // least `k` with `iterate(dbl, k, x)` on a cycle - a least element, which this
+        // surface cannot name. So the table is the measurement, one numeral per state,
+        // and the rows that use it say what each value is: the orbit entries below
+        // show every state reaching 0 in exactly the number of steps its row records.
+        // A table of constants is the one place a number is not derived, and the
+        // reason is that the definition of the number is a minimisation.
+        //
+        // At 8 the map is not a permutation and the tails are not all zero - that is
+        // the only modulus here with a tail at all, and it is what the measure is for.
+        // At 9 and at 7 every state is on a cycle and every entry is zero.
+        for (name, m, tails) in [
+            ("tail8", 8u128, vec![0u128, 3, 2, 3, 1, 3, 2, 3]),
+            ("tail9", 9, vec![0, 0, 0, 0, 0, 0, 0, 0, 0]),
+        ] {
+            let mut clauses = vec![Clause {
+                pats: vec![Pat::SuccN(m as usize, "k".into())],
+                body: Term::call(name, vec![Term::var("k")]),
+            }];
+            for i in (1..m).rev() {
+                clauses.push(Clause {
+                    pats: vec![Pat::SuccN(i as usize, "k".into())],
+                    body: Term::lit(tails[i as usize]),
+                });
+            }
+            clauses.push(Clause { pats: vec![Pat::Zero], body: Term::lit(tails[0]) });
+            env.fns.insert(
+                name.to_string(),
+                FnDef { params: vec!["x".into()], rec: 0, clauses },
+            );
+        }
+        // `mod2`, and the four logic gates on it: `and2`, `xor2`, `not2`, `or2`.
+        //
+        // A GATE IS NOT A BOOLEAN CONNECTIVE HERE, IT IS A NUMBER. The surface has one
+        // carrier, the naturals, so a gate on `{0,1}` is a term that happens to land
+        // in `{0,1}` when its arguments do. `and2` is the product, which needs no
+        // reduction: a product of two elements of `{0,1}` is one of them. The other
+        // three need the sum to come back under two, and that is `mod2` - `mod4`'s
+        // table at the divisor two, three clauses and no rule.
+        //
+        // WHY THE REDUCTION IS A TABLE AND NOT A CONDITION: the same reason the
+        // doubling map is, and it is recorded at `divmod_env` - a clause whose
+        // condition is decided on numerals only diverges on an open term. A table of
+        // patterns is stuck on a variable and total on a numeral, which is what a
+        // law stated at the four points of `{0,1}^2` needs.
+        env.fns.insert(
+            "mod2".to_string(),
+            FnDef {
+                params: vec!["n".into()],
+                rec: 0,
+                clauses: vec![
+                    Clause {
+                        pats: vec![Pat::SuccN(2, "k".into())],
+                        body: Term::call("mod2", vec![Term::var("k")]),
+                    },
+                    Clause { pats: vec![Pat::SuccN(1, "k".into())], body: Term::lit(1) },
+                    Clause { pats: vec![Pat::Zero], body: Term::zero() },
+                ],
+            },
+        );
+        // The four gates: one clause each, all binds, no recursion. `xor2` and `not2`
+        // are the sum under two, `or2` is the sum plus the product under two - the
+        // absorption `x + y + x*y` that makes `or` agree with `and` and `xor` at
+        // every point of `{0,1}^2` and not with either alone.
+        for (name, params, body) in [
+            (
+                "and2",
+                vec!["x".to_string(), "y".to_string()],
+                Term::mul(Term::var("x"), Term::var("y")),
+            ),
+            (
+                "xor2",
+                vec!["x".to_string(), "y".to_string()],
+                Term::call("mod2", vec![Term::add(Term::var("x"), Term::var("y"))]),
+            ),
+            (
+                "not2",
+                vec!["x".to_string()],
+                Term::call(
+                    "mod2",
+                    vec![Term::add(Term::lit(1), Term::var("x"))],
+                ),
+            ),
+            (
+                "or2",
+                vec!["x".to_string(), "y".to_string()],
+                Term::call(
+                    "mod2",
+                    vec![Term::add(
+                        Term::add(Term::var("x"), Term::var("y")),
+                        Term::mul(Term::var("x"), Term::var("y")),
+                    )],
+                ),
+            ),
+        ] {
+            let pats = params.iter().map(|p| Pat::Bind(p.clone())).collect();
+            env.fns.insert(
+                name.to_string(),
+                FnDef { params, rec: 0, clauses: vec![Clause { pats, body }] },
+            );
+        }
         env.props.insert(
             "le".to_string(),
             PropDef {
@@ -1034,7 +1299,11 @@ impl Env {
             Term::Name(n) => match self.arity(n) {
                 Some(0) => Ok(()),
                 Some(_) => Err(Error::Shape("a name applied at no arguments")),
-                None => Err(Error::Unknown(n.clone())),
+                None => match self.opaque_fns.get(n) {
+                    Some(0) => Ok(()),
+                    Some(_) => Err(Error::Shape("a name applied at no arguments")),
+                    None => Err(Error::Unknown(n.clone())),
+                },
             },
             Term::Succ(a) => self.check_term(a),
             Term::Neg(a) => self.check_term(a),
@@ -1051,7 +1320,10 @@ impl Env {
                     // number, and a mismatch is one refusal.
                     let expected = match self.arity(n) {
                         Some(k) => k,
-                        None => return Err(Error::Unknown(n.to_string())),
+                        None => match self.opaque_fns.get(n) {
+                            Some(k) => *k,
+                            None => return Err(Error::Unknown(n.to_string())),
+                        },
                     };
                     if expected != args.len() {
                         return Err(Error::Shape("applied at the wrong arity"));
@@ -1520,12 +1792,18 @@ impl Env {
         Ok(match p {
             Prop::Eq(a, b) => Prop::Eq(a.clone(), b.clone()),
             Prop::All(x, b) => Prop::All(x.clone(), Box::new(self.expand(b)?)),
+            Prop::AllTy(x, t, b) => {
+                Prop::AllTy(x.clone(), t.clone(), Box::new(self.expand(b)?))
+            }
             Prop::Exists(x, b) => Prop::Exists(x.clone(), Box::new(self.expand(b)?)),
             Prop::Imp(a, b) => Prop::Imp(Box::new(self.expand(a)?), Box::new(self.expand(b)?)),
             Prop::And(a, b) => Prop::And(Box::new(self.expand(a)?), Box::new(self.expand(b)?)),
             Prop::Or(a, b) => Prop::Or(Box::new(self.expand(a)?), Box::new(self.expand(b)?)),
             Prop::False => Prop::False,
             Prop::Call(name, args) => {
+                if !self.props.contains_key(name) && self.opaque_preds.contains(name) {
+                    return Ok(Prop::Call(name.clone(), args.clone()));
+                }
                 let def = match self.props.get(name) {
                     Some(d) => d.clone(),
                     None => return Err(Error::Unknown(name.clone())),
@@ -1565,6 +1843,15 @@ pub(crate) fn subst_prop(p: &Prop, bind: &BTreeMap<String, Term>) -> Result<Prop
     Ok(match p {
         Prop::Eq(a, b) => Prop::Eq(subst_term(a, bind), subst_term(b, bind)),
         Prop::All(x, b) => under(x, bind, b, Prop::All)?,
+        Prop::AllTy(x, t, b) => {
+            if bind.contains_key(x) || bind.values().any(|w| mentions(w, x)) {
+                return Err(Error::Refused(format!(
+                    "a substitution under the binder `{x}` would capture it: the statement would \
+                     become a different statement"
+                )));
+            }
+            Prop::AllTy(x.clone(), t.clone(), Box::new(subst_prop(b, bind)?))
+        }
         Prop::Exists(x, b) => under(x, bind, b, Prop::Exists)?,
         Prop::Imp(a, b) => Prop::Imp(
             Box::new(subst_prop(a, bind)?),
@@ -1672,6 +1959,21 @@ impl Thm {
     pub fn aux_vars(&self) -> usize {
         self.aux
     }
+    /// The variables a proof introduced by choosing a value: one per
+    /// `exists_intro` and one per `exists_elim`.
+    ///
+    /// `aux_vars` counts the binders a rule makes at a variable nobody chose -
+    /// `all_intro`, `induction_on`, `elim_var`, `elim_closed`, `nat_strong_ind` -
+    /// so a proof's introduced variables are the two numbers added together.
+    /// `witness_intro` delegates to `exists_intro` and returns its theorem, so it
+    /// records `exists_intro` and not itself: no binder is counted twice here.
+    pub fn witness_vars(&self) -> usize {
+        self.rules
+            .iter()
+            .filter(|(rule, _)| **rule == "exists_intro" || **rule == "exists_elim")
+            .map(|(_, n)| *n)
+            .sum()
+    }
     pub fn rule_uses(&self) -> Vec<(&'static str, usize)> {
         self.rules.iter().map(|(k, v)| (*k, *v)).collect()
     }
@@ -1680,12 +1982,13 @@ impl Thm {
     }
     pub fn measure_line(&self) -> String {
         format!(
-            "assumptions={} goal_size={} kernel_steps={} reductions={} aux_vars={}",
+            "assumptions={} goal_size={} kernel_steps={} reductions={} aux_vars={} witness_vars={}",
             self.hyps.len(),
             self.goal_size(),
             self.steps,
             self.reductions,
-            self.aux
+            self.aux,
+            self.witness_vars()
         )
     }
 }
@@ -1694,7 +1997,7 @@ fn prop_size(p: &Prop) -> usize {
     1 + match p {
         Prop::Eq(a, b) => term_size(a) + term_size(b),
         Prop::Imp(a, b) | Prop::And(a, b) | Prop::Or(a, b) => prop_size(a) + prop_size(b),
-        Prop::All(_, a) | Prop::Exists(_, a) => prop_size(a),
+        Prop::All(_, a) | Prop::Exists(_, a) | Prop::AllTy(_, _, a) => prop_size(a),
         Prop::False => 0,
         Prop::Call(_, args) => args.iter().map(term_size).sum(),
     }
@@ -1759,9 +2062,14 @@ fn conclude(
         .map(|h| env.expand(&h))
         .collect::<Result<Vec<_>, _>>()?;
     let concl = env.expand(&concl)?;
-    for p in hyps.iter().chain(std::iter::once(&concl)) {
-        check_prop_names(env, p)?;
+    for p in hyps.iter() {
+        check_hypothesis_names(env, p)?;
     }
+    // An uninterpreted predicate may sit in a hypothesis and may not be a conclusion
+    // the theorem does not already assume: `assume` carries it and does not invent
+    // it, and no rule hands back a proposition it was not given.
+    let mut allowed = hyps.clone();
+    check_names(env, &concl, &mut allowed, false)?;
     let mut rules = BTreeMap::new();
     for t in premises {
         for (k, v) in &t.rules {
@@ -1824,19 +2132,74 @@ fn with_reductions(mut t: Thm, n: usize) -> Thm {
 
 /// A theorem may not carry an unexpanded proposition name, and every term in it
 /// is built from names the environment declares.
+///
+/// An uninterpreted predicate is not an unexpanded name: it is an atom of the
+/// language, and a rule may carry it only where something already assumes it - in a
+/// hypothesis, in the antecedent of an implication, or as a conclusion the theorem
+/// already has among its hypotheses. A rule that concluded `R x` from nothing would
+/// be producing a proposition nothing in the tree states, which is the thing the
+/// opaque table exists not to be.
 fn check_prop_names(env: &Env, p: &Prop) -> Result<(), Error> {
+    check_names(env, p, &mut Vec::new(), false)
+}
+
+/// The same walk for a proposition a rule assumes rather than concludes: an
+/// uninterpreted predicate is allowed there, because assuming one invents nothing.
+fn check_hypothesis_names(env: &Env, p: &Prop) -> Result<(), Error> {
+    check_names(env, p, &mut Vec::new(), true)
+}
+
+/// The walk itself.
+///
+/// `in_hypothesis` says this proposition is assumed and not concluded; `allowed` is
+/// what the theorem already assumes, so a conclusion that is one of its own
+/// hypotheses is not a proposition the rule invented.
+fn check_names(
+    env: &Env,
+    p: &Prop,
+    allowed: &mut Vec<Prop>,
+    in_hypothesis: bool,
+) -> Result<(), Error> {
     match p {
         Prop::Eq(a, b) => {
             env.check_term(a)?;
             env.check_term(b)
         }
-        Prop::All(_, b) | Prop::Exists(_, b) => check_prop_names(env, b),
-        Prop::Imp(a, b) | Prop::And(a, b) | Prop::Or(a, b) => {
-            check_prop_names(env, a)?;
-            check_prop_names(env, b)
+        Prop::All(_, b) | Prop::Exists(_, b) | Prop::AllTy(_, _, b) => {
+            check_names(env, b, allowed, in_hypothesis)
+        }
+        Prop::Imp(a, b) => {
+            // The antecedent is a hypothesis of the consequent: `R x -> R x` is a
+            // statement a proof may make, and its second `R x` is its first.
+            check_names(env, a, allowed, true)?;
+            allowed.push((**a).clone());
+            let inner = check_names(env, b, allowed, in_hypothesis);
+            allowed.pop();
+            inner
+        }
+        Prop::And(a, b) | Prop::Or(a, b) => {
+            check_names(env, a, allowed, in_hypothesis)?;
+            check_names(env, b, allowed, in_hypothesis)
         }
         Prop::False => Ok(()),
-        Prop::Call(n, _) => Err(Error::Unknown(format!("unexpanded proposition `{n}`"))),
+        Prop::Call(n, args) => {
+            // An uninterpreted predicate is an atom, not an unexpanded definition.
+            // It may be assumed anywhere; as a conclusion it has to be one the
+            // theorem already assumes, or the rule is inventing it.
+            if env.opaque_preds.contains(n) {
+                if !in_hypothesis && !allowed.contains(p) {
+                    return Err(Error::Refused(format!(
+                        "an uninterpreted predicate cannot be the conclusion: `{n}` is an atom \
+                         and no rule produces one"
+                    )));
+                }
+                for a in args {
+                    env.check_term(a)?;
+                }
+                return Ok(());
+            }
+            Err(Error::Unknown(format!("unexpanded proposition `{n}`")))
+        }
     }
 }
 
@@ -1873,11 +2236,11 @@ pub enum Side {
 /// not where these tables live: `data::Env` is a different type, there is no
 /// bridge to this one, and it has no consumers.
 ///
-/// THE GATE'S OWN COUNT, because it has been misread twice: `cargo xtask probes
-/// --check` prints `653 rows agree` (604 script, 12 refused, 27 consumer, 2 term,
-/// 6 goal, 2 search) on `d823e74f`. The file is 696 lines: 42 comment and blank
-/// lines and 654 lines that carry a tab, one more than the gate runs. A count
-/// taken with `wc -l` is a count of lines, not of measurements.
+/// THE COUNT, because it has been misread twice: the probes table held `653 rows
+/// agree` (604 script, 12 refused, 27 consumer, 2 term, 6 goal, 2 search) on
+/// `d823e74f`. The file was 696 lines: 42 comment and blank lines and 654 lines
+/// that carry a tab. A count taken with `wc -l` is a count of lines, not of
+/// measurements.
 fn mentions_neg(t: &Term) -> bool {
     match t {
         Term::Neg(a) => matches!(**a, Term::Lit(_)),
@@ -1908,7 +2271,9 @@ pub(crate) fn mentions(t: &Term, name: &str) -> bool {
 pub(crate) fn mentions_prop(p: &Prop, name: &str) -> bool {
     match p {
         Prop::Eq(a, b) => mentions(a, name) || mentions(b, name),
-        Prop::All(x, b) | Prop::Exists(x, b) => x != name && mentions_prop(b, name),
+        Prop::All(x, b) | Prop::Exists(x, b) | Prop::AllTy(x, _, b) => {
+            x != name && mentions_prop(b, name)
+        }
         Prop::Imp(a, b) | Prop::And(a, b) | Prop::Or(a, b) => {
             mentions_prop(a, name) || mentions_prop(b, name)
         }
@@ -1975,6 +2340,17 @@ pub(crate) fn subst_var(p: &Prop, name: &str, with: &Term) -> Result<Prop, Error
                 ));
             }
             Prop::Exists(x.clone(), Box::new(subst_var(b, name, with)?))
+        }
+        Prop::AllTy(x, t, b) => {
+            if x == name {
+                return Ok(p.clone());
+            }
+            if mentions(with, x) && mentions_var(b, name) {
+                return Err(Error::Shape(
+                    "subst: the term would be captured by a binder, and this refuses rather than renames",
+                ));
+            }
+            Prop::AllTy(x.clone(), t.clone(), Box::new(subst_var(b, name, with)?))
         }
         Prop::Imp(a, b) => Prop::Imp(
             Box::new(subst_var(a, name, with)?),
@@ -2044,6 +2420,22 @@ fn subst_var_alpha(p: &Prop, name: &str, with: &Term) -> Result<Prop, Error> {
                 Prop::Exists(fresh, Box::new(subst_var_alpha(&renamed, name, with)?))
             } else {
                 Prop::Exists(x.clone(), Box::new(subst_var_alpha(b, name, with)?))
+            }
+        }
+        Prop::AllTy(x, t, b) => {
+            if x == name {
+                return Ok(p.clone());
+            }
+            if mentions(with, x) {
+                let fresh = fresh_name(x, p, with);
+                let renamed = subst_var_alpha(b, x, &Term::Var(fresh.clone()))?;
+                Prop::AllTy(
+                    fresh,
+                    t.clone(),
+                    Box::new(subst_var_alpha(&renamed, name, with)?),
+                )
+            } else {
+                Prop::AllTy(x.clone(), t.clone(), Box::new(subst_var_alpha(b, name, with)?))
             }
         }
         Prop::Imp(a, b) => Prop::Imp(
@@ -2127,6 +2519,18 @@ fn alpha_eq(a: &Prop, b: &Prop) -> bool {
             (Prop::Eq(x, y), Prop::Eq(u, v)) => {
                 term(x, u, left, right) && term(y, v, left, right)
             }
+            // A typed binder is alpha-equal when both bind a variable and both name
+            // the same type: the type is a name, and nothing here renames it.
+            (Prop::AllTy(x, t, p), Prop::AllTy(y, u, q)) => {
+                if t != u {
+                    return false;
+                }
+                let mut left = left.to_vec();
+                let mut right = right.to_vec();
+                left.push(x.clone());
+                right.push(y.clone());
+                prop(p, q, &left, &right)
+            }
             (Prop::All(x, p), Prop::All(y, q)) | (Prop::Exists(x, p), Prop::Exists(y, q)) => {
                 let mut left = left.to_vec();
                 let mut right = right.to_vec();
@@ -2197,7 +2601,11 @@ fn rewrite(t: &Term, from: &Term, to: &Term) -> Term {
 /// `p |- p`.
 pub fn assume(env: &Env, p: &Prop) -> Result<Thm, Error> {
     let p = env.expand(p)?;
-    check_prop_names(env, &p)?;
+    // The rule that introduces an uninterpreted predicate: its hypothesis and its
+    // conclusion are the same proposition, so nothing is invented here. Every other
+    // rule reaches an opaque conclusion only through `conclude`, which refuses one
+    // the theorem does not already assume.
+    check_hypothesis_names(env, &p)?;
     let mut rules = BTreeMap::new();
     rules.insert("assume", 1usize);
     Ok(Thm { hyps: vec![p.clone()], concl: p, steps: 1, reductions: 0, aux: 0, rules, id: next_thm_id() })
@@ -2316,6 +2724,9 @@ pub fn all_elim(env: &Env, t: &Thm, s: &Term) -> Result<Thm, Error> {
             let concl = subst_var_alpha(p, x, s)?;
             conclude(env, "all_elim", &[t], &[], concl)
         }
+        Prop::AllTy(x, ty, _) => Err(Error::Refused(format!(
+            "all_elim: `forall {x} : {ty}.` is not applied at a term - a typed universal is eliminated by `elim_var` at the binder, and this kernel has no way to check that a term is of `{ty}`"
+        ))),
         _ => Err(Error::Shape("all_elim: not a universal")),
     }
 }
@@ -2503,6 +2914,9 @@ fn rewrite_prop(p: &Prop, from: &Term, to: &Term) -> Prop {
     match p {
         Prop::Eq(a, b) => Prop::Eq(rewrite(a, from, to), rewrite(b, from, to)),
         Prop::All(x, b) => Prop::All(x.clone(), Box::new(rewrite_prop(b, from, to))),
+        Prop::AllTy(x, t, b) => {
+            Prop::AllTy(x.clone(), t.clone(), Box::new(rewrite_prop(b, from, to)))
+        }
         Prop::Exists(x, b) => Prop::Exists(x.clone(), Box::new(rewrite_prop(b, from, to))),
         Prop::Imp(a, b) => Prop::Imp(
             Box::new(rewrite_prop(a, from, to)),
@@ -2579,7 +2993,7 @@ pub(crate) fn poly_of(add: &str, mul: &str, t: &Term) -> Option<Poly> {
                         let c = c1.checked_mul(*c2)?;
                         let mut m = m1.clone();
                         m.extend(m2.iter().cloned());
-                        m.sort_by_key(|x| term_key(x));
+                        m.sort_by_key(term_key);
                         push_mono(&mut out, c, m)?;
                     }
                 }
@@ -2823,7 +3237,7 @@ fn cite_from_library(env: &Env, goal: &Prop, hyps: &[Prop]) -> Option<Thm> {
 /// term the existential is spent on.
 pub fn witness_intro(env: &Env, goal: &Prop) -> Result<Thm, Error> {
     let witness = crate::witness::witness(goal)
-        .ok_or_else(|| Error::Shape("witness_intro: no witness for this goal"))?;
+        .ok_or(Error::Shape("witness_intro: no witness for this goal"))?;
     let (name, body) = match goal {
         Prop::Exists(name, body) => (name.clone(), body.as_ref().clone()),
         _ => {
@@ -3254,6 +3668,325 @@ pub fn induction_on(env: &Env, name: &str, p: &Prop, base: &Thm, step: &Thm) -> 
         &[],
         Prop::All(name.to_string(), Box::new(p)),
     )?;
+    out.aux += 1;
+    Ok(out)
+}
+
+/// A case of [`elim_var`]: one constructor of the type being eliminated, and a closed
+/// theorem that its induction step holds.
+pub struct VarCase<'a> {
+    /// The constructor of the type being eliminated.
+    pub ctor: String,
+    /// One name per argument of that constructor, in the declaration's order.
+    pub binders: Vec<String>,
+    /// A closed theorem: `P(r1) -> ... -> P(rn) -> P(ctor(binders))`, one arrow per
+    /// recursive argument, outermost first, in the declaration's order.
+    pub thm: &'a Thm,
+}
+
+/// `elim_var`: the induction principle of a declared type, at the binder that names a
+/// value of it.
+///
+/// `elim_closed` splits a value the caller can see. This one concludes
+/// `forall xs : T. P(xs)` from one case per constructor of `T`, which is a statement
+/// the kernel could not write until the binder carried a type: `forall xs : List.` is
+/// an `AllTy`, and before it existed the only universal this kernel had quantified over
+/// naturals.
+///
+/// THE INDUCTION HYPOTHESIS IS AN ARROW IN THE CASE'S CONCLUSION, NOT A HYPOTHESIS OF
+/// THE CASE, and the difference is the difference between this rule and a false one. A
+/// case that merely assumed `P(r)` would leave that assumption standing while the
+/// conclusion bound `r` free - which proves `forall xs. P(xs)` from `P(xs)`. So a case
+/// must be closed, and its conclusion must be the arrows themselves: at a constructor
+/// with no recursive argument there are none, and the case is `P(ctor(binders))`.
+///
+/// The order the arrows are read in is the declaration's, which is the order
+/// [`crate::data::Signature::recursive_args`] gives: a case written for a different
+/// order is refused rather than matched loosely.
+pub fn elim_var(
+    env: &Env,
+    data: &crate::data::Env,
+    ty: &str,
+    var: &str,
+    p: &Prop,
+    cases: &[VarCase],
+) -> Result<Thm, Error> {
+    let sig = match data.signature(ty) {
+        Some(sig) => sig.clone(),
+        None => {
+            return Err(Error::Refused(format!(
+                "elim_var: `{ty}` is not a declared type"
+            )))
+        }
+    };
+    let p = env.expand(p)?;
+    check_prop_names(env, &p)?;
+    let mut premises: Vec<&Thm> = Vec::new();
+    for declared in &sig.ctors {
+        let Some(case) = cases.iter().find(|case| case.ctor == declared.name) else {
+            return Err(Error::Refused(format!(
+                "elim_var: no case for the constructor `{}` of `{ty}`, and the principle has one case per constructor",
+                declared.name
+            )));
+        };
+        if case.binders.len() != declared.args.len() {
+            return Err(Error::Refused(format!(
+                "elim_var: the case for `{}` binds {} name(s) and the constructor takes {}",
+                declared.name,
+                case.binders.len(),
+                declared.args.len()
+            )));
+        }
+        if !case.thm.hyps().is_empty() {
+            return Err(Error::Mismatch(
+                "elim_var: the case is not closed - its induction hypotheses are arrows in its conclusion, not hypotheses it carries",
+            ));
+        }
+        let applied = data.normalize(&Term::sym(
+            declared.name.clone(),
+            case.binders.iter().map(|b| Term::var(b)).collect(),
+        ))?;
+        let mut want = subst_var(&p, var, &applied)?;
+        for at in sig.recursive_args(declared).iter().rev() {
+            let ih = subst_var(&p, var, &Term::var(&case.binders[*at]))?;
+            want = Prop::Imp(Box::new(ih), Box::new(want));
+        }
+        if case.thm.concl() != &want {
+            return Err(Error::Mismatch(
+                "elim_var: the case does not conclude the induction step for its constructor: the motive at the constructor, under one arrow per recursive argument in the declaration's order",
+            ));
+        }
+        premises.push(case.thm);
+    }
+    for case in cases {
+        if sig.ctor(&case.ctor).is_none() {
+            return Err(Error::Refused(format!(
+                "elim_var: `{}` is not a constructor of `{ty}`",
+                case.ctor
+            )));
+        }
+    }
+    let concl = Prop::AllTy(var.to_string(), ty.to_string(), Box::new(p));
+    let mut out = conclude(env, "elim_var", &premises, &[], concl)?;
+    out.aux += 1;
+    Ok(out)
+}
+
+
+/// The constructor a term is, written or reduced.
+///
+/// A term of a declared type is written either as the constructor applied to its
+/// arguments - `cons(a, nil)` - or as what that application reduces to. The second
+/// spelling is the one that matters for a type whose constructors are the kernel's own
+/// numerals: `succ(succ(zero))` is `S(S 0)`, and the head of that term is `Succ` and not
+/// a name. The rule reads both by asking the environment what each constructor builds
+/// and matching that shape against the term.
+fn split_ctor(
+    data: &crate::data::Env,
+    sig: &crate::data::Signature,
+    t: &Term,
+) -> Option<(String, Vec<Term>)> {
+    if let Term::Name(name) = t {
+        if sig.ctor(name).is_some() {
+            return Some((name.clone(), Vec::new()));
+        }
+    }
+    if let Term::App(head, args) = t {
+        if let Term::Name(name) = head.as_ref() {
+            if sig.ctor(name).is_some() {
+                return Some((name.clone(), args.clone()));
+            }
+        }
+    }
+    for ctor in &sig.ctors {
+        let placeholders: Vec<Term> = (0..ctor.args.len())
+            .map(|at| Term::var(&format!("_{at}")))
+            .collect();
+        let applied = data
+            .normalize(&Term::sym(ctor.name.clone(), placeholders))
+            .ok()?;
+        if let Some(args) = unify_placeholders(&applied, t) {
+            return Some((ctor.name.clone(), args));
+        }
+    }
+    None
+}
+
+/// The arguments `t` gives the placeholders in `pattern`, when the two are the same
+/// shape.
+fn unify_placeholders(pattern: &Term, t: &Term) -> Option<Vec<Term>> {
+    match pattern {
+        Term::Var(name) if name.starts_with('_') => Some(vec![t.clone()]),
+        Term::Succ(a) => match t {
+            Term::Succ(b) => unify_placeholders(a, b),
+            _ => {
+                sigha_base::law!(catchall);
+                None
+            },
+        },
+        Term::Lit(a) => match t {
+            Term::Lit(b) if a == b => Some(Vec::new()),
+            _ => {
+                sigha_base::law!(catchall);
+                None
+            },
+        },
+        Term::Name(a) => match t {
+            Term::Name(b) if a == b => Some(Vec::new()),
+            _ => {
+                sigha_base::law!(catchall);
+                None
+            },
+        },
+        Term::App(f, args) => match t {
+            Term::App(g, other) if args.len() == other.len() => {
+                let mut out = unify_placeholders(f, g)?;
+                for (a, b) in args.iter().zip(other) {
+                    out.extend(unify_placeholders(a, b)?);
+                }
+                Some(out)
+            }
+            _ => {
+                sigha_base::law!(catchall);
+                None
+            },
+        },
+        _ => {
+            sigha_base::law!(catchall);
+            None
+        },
+    }
+}
+
+/// One case of [`elim_closed`]: the constructor it is about, the names its arguments
+/// are bound to, and the theorem that proves the motive at that constructor.
+pub struct ClosedCase<'a> {
+    /// The constructor of the type being eliminated.
+    pub ctor: String,
+    /// One name per argument of that constructor, in the declaration's order.
+    pub binders: Vec<String>,
+    /// A theorem whose conclusion is the motive at `ctor(binders)` and whose hypotheses
+    /// are the motive at the binders of the recursive arguments.
+    pub thm: &'a Thm,
+}
+
+/// `elim_closed`: the motive at a closed value of a declared inductive type.
+///
+/// A case split on a value and not induction. This kernel registers every variable as
+/// `Nat`, because the `forall` binder carries no type, so a variable of a declared type
+/// cannot be named yet: what a closed value of the type can be is a constructor at
+/// closed arguments, and that is what this rule reads. One case per constructor, the
+/// case's hypotheses at the recursive arguments discharged by this same rule at those
+/// arguments, and the conclusion is the motive at the term.
+///
+/// **One normalization and then a refusal.** The term is normalized once, and a term
+/// whose head is not a constructor of `ty` after that is refused - not normalized again
+/// until a head appears. A loop that searches for a head is a bound nobody recorded, and
+/// `gates/trust.tsv` counts exactly the bounds nobody recorded: the refusal is what keeps
+/// that count at zero, and it is a refusal and not a restriction, because a closed term
+/// of a declared type that does not reduce to a constructor is a term of no value.
+///
+/// The variable case is not here and the refusal says so: when the binder carries a type,
+/// the term to eliminate can be a variable, and that is one more arm in `head` below and
+/// not a second rule.
+pub fn elim_closed(
+    env: &Env,
+    data: &crate::data::Env,
+    ty: &str,
+    var: &str,
+    p: &Prop,
+    cases: &[ClosedCase],
+    t: &Term,
+) -> Result<Thm, Error> {
+    let sig = match data.signature(ty) {
+        Some(sig) => sig.clone(),
+        None => {
+            return Err(Error::Refused(format!(
+                "elim_closed: `{ty}` is not a declared type"
+            )))
+        }
+    };
+    let p = env.expand(p)?;
+    check_prop_names(env, &p)?;
+    let t = data.normalize(t)?;
+    if let Term::Var(name) = &t {
+        return Err(Error::Refused(format!(
+            "elim_closed: `{name}` is a variable, and this rule splits a value it can see - a constructor at a term. A variable of `{ty}` is eliminated by `elim_var`, which concludes `forall {name} : {ty}.` from one case per constructor; this rule is the closed-value arm and stays it"
+        )));
+    }
+    let Some((ctor, args)) = split_ctor(data, &sig, &t) else {
+        return Err(Error::Refused(format!(
+            "elim_closed: `{}` does not normalize to a constructor of `{ty}`, and this rule does not normalize again to look for one",
+            crate::show::show_term(&t)
+        )));
+    };
+    let Some(declared) = sig.ctor(&ctor).cloned() else {
+        return Err(Error::Refused(format!(
+            "elim_closed: `{ctor}` is not a constructor of `{ty}`"
+        )));
+    };
+    if declared.args.len() != args.len() {
+        return Err(Error::Refused(format!(
+            "elim_closed: `{ctor}` takes {} argument(s) and is applied to {}",
+            declared.args.len(),
+            args.len()
+        )));
+    }
+    let Some(case) = cases.iter().find(|case| case.ctor == ctor) else {
+        return Err(Error::Refused(format!(
+            "elim_closed: no case for the constructor `{ctor}`"
+        )));
+    };
+    if case.binders.len() != args.len() {
+        return Err(Error::Refused(format!(
+            "elim_closed: the case for `{ctor}` binds {} name(s) and the constructor takes {}",
+            case.binders.len(),
+            args.len()
+        )));
+    }
+    // The constructor at the case's own binders, in the shape the environment gives it:
+    // a declared type whose constructors are the kernel's numerals is applied and then
+    // read back as a numeral, so a case written at `S n` matches a constructor called
+    // `succ`.
+    let applied = data.normalize(&Term::sym(
+        ctor.clone(),
+        case.binders.iter().map(|b| Term::var(b)).collect(),
+    ))?;
+    let at_binders = subst_var(&p, var, &applied)?;
+    if case.thm.concl() != &at_binders {
+        return Err(Error::Mismatch(
+            "elim_closed: the case does not conclude the motive at its own constructor and binders",
+        ));
+    }
+    let recursive = sig.recursive_args(&declared);
+    let mut demanded = Vec::new();
+    for at in &recursive {
+        demanded.push(subst_var(&p, var, &Term::var(&case.binders[*at]))?);
+    }
+    for want in &demanded {
+        if !case.thm.hyps().contains(want) {
+            return Err(Error::Mismatch(
+                "elim_closed: the case does not carry the motive at a recursive argument as a hypothesis",
+            ));
+        }
+    }
+    let mut smaller: Vec<Thm> = Vec::new();
+    for at in &recursive {
+        let ih = elim_closed(env, data, ty, var, &p, cases, &args[*at])?;
+        let want = subst_var(&p, var, &args[*at])?;
+        if ih.concl() != &want {
+            return Err(Error::Mismatch(
+                "elim_closed: the case at a recursive argument does not conclude the motive there",
+            ));
+        }
+        smaller.push(ih);
+    }
+    let mut premises: Vec<&Thm> = vec![case.thm];
+    for ih in &smaller {
+        premises.push(ih);
+    }
+    let concl = subst_var(&p, var, &t)?;
+    let mut out = conclude(env, "elim_closed", &premises, &demanded, concl)?;
     out.aux += 1;
     Ok(out)
 }
@@ -4638,6 +5371,79 @@ mod tests {
         assert!(!t.rule_uses().iter().any(|(r, _)| *r == "zero_add_ax"));
     }
 
+    /// A witness is counted apart from a binder: `exists n` names a value the proof
+    /// chose, `intros` names a variable nobody chose, and one column for both would
+    /// hide which of the two a proof is spending.
+    #[test]
+    fn a_witness_is_counted_apart_from_a_binder() {
+        let t = run_script(
+            &env(),
+            "script 1\ngoal: forall n. exists j. n = j\nsteps:\n  intros\n  exists n\n  rfl\n",
+        )
+        .expect("the proof builds");
+        assert_eq!(t.aux_vars(), 1, "the `intros` binder");
+        assert_eq!(t.witness_vars(), 1, "the `exists n`");
+        assert_eq!(t.aux_vars() + t.witness_vars(), 2, "the introduced variables");
+    }
+
+    /// A proof that chooses no value introduces no witness, and the column says zero
+    /// rather than inheriting the binders beside it.
+    #[test]
+    fn an_all_intro_introduces_no_witness() {
+        let t = run_script(&env(), "script 1\ngoal: forall n. n = n\nsteps:\n  intros\n  rfl\n")
+            .expect("the proof builds");
+        assert_eq!(t.aux_vars(), 1, "the `intros` binder");
+        assert_eq!(t.witness_vars(), 0, "nothing was chosen");
+    }
+
+    /// An `obtain` is a value handed to the proof by a hypothesis, and it is a
+    /// witness in the same sense an `exists` names one: the entry that uses both
+    /// counts them in the witness column and its `intros` in `aux_vars`.
+    #[test]
+    fn a_library_entry_that_obtains_counts_the_value_it_is_handed() {
+        let text = crate::library::script("even_or_odd").expect("the entry is in the library");
+        let t = run_script(&env(), &text).expect("the entry closes");
+        assert_eq!(t.aux_vars(), 2, "the two `intros` binders");
+        let handed: usize = t
+            .rule_uses()
+            .iter()
+            .filter(|(rule, _)| *rule == "exists_elim")
+            .map(|(_, n)| *n)
+            .sum();
+        assert_eq!(handed, 2, "the two `obtain k`");
+        assert_eq!(t.witness_vars(), handed + 3, "the three `exists` the proof writes");
+    }
+
+    /// `witness_intro` ends by spending `exists_intro`, and the theorem it returns
+    /// records that rule and not its own name - so a column that summed every rule a
+    /// theorem names would count one chosen variable twice.
+    ///
+    /// This is a trade of one check for another: `witness_intro` needs a covering goal
+    /// and the goals this test can build are not in the shape `crate::witness` reads,
+    /// so what is asserted here is the counting contract on a proof built by the same
+    /// rule `witness_intro` delegates to, plus the fact that the delegation names
+    /// `exists_intro` at all. It is not a measurement of a `witness_intro` theorem.
+    #[test]
+    fn the_witness_column_sums_the_two_existential_rules() {
+        let t = run_script(
+            &env(),
+            "script 1\ngoal: forall n. exists j. n = j\nsteps:\n  intros\n  exists n\n  rfl\n",
+        )
+        .expect("the proof builds");
+        let counted: usize = t
+            .rule_uses()
+            .iter()
+            .filter(|(rule, _)| *rule == "exists_intro" || *rule == "exists_elim")
+            .map(|(_, n)| *n)
+            .sum();
+        assert_eq!(t.witness_vars(), counted, "the column is the sum over those two rules");
+        assert_eq!(t.witness_vars(), 1, "and this proof chose one value");
+        assert!(
+            !t.rule_uses().iter().any(|(r, _)| *r == "witness_intro"),
+            "a rule that delegates records the rule it spends, not itself"
+        );
+    }
+
     /// The same script on a statement that is not true is refused, and the
     /// refusal is the kernel's, not the interpreter's.
     ///
@@ -4654,10 +5460,6 @@ mod tests {
         assert!(error.contains("identity"), "{error}");
         assert!(!error.contains("unknown tactic"), "{error}");
     }
-
-    /// What the vocabulary is missing, on a statement the new kernel can state
-    /// and cannot close without induction: `n + 0 = n` is stuck on the variable,
-    /// so `convert` refuses it and the vocabulary has no step that inducts.
 
     /// The user's experiment: no chain of equalities anywhere. The base and the
     /// step are each one decision on the difference.
@@ -5063,7 +5865,7 @@ fn false_by_peeling(env: &Env, start: &Thm) -> Option<Thm> {
     }
 }
 
-pub fn run_script<'e>(env: &'e Env, text: &str) -> Result<Thm, String> {
+pub fn run_script(env: &Env, text: &str) -> Result<Thm, String> {
     run_script_traced(env, text, &mut |_, _, _| {}, &mut |_, _, _, _| {})
 }
 
@@ -5085,7 +5887,7 @@ pub fn run_script<'e>(env: &'e Env, text: &str) -> Result<Thm, String> {
 struct Frame<'e> {
     goal: Prop,
     hyps: Vec<Prop>,
-    builds: Vec<Box<dyn FnOnce(Thm) -> Result<Thm, Error> + 'e>>,
+    builds: Vec<StepBuild<'e>>,
     closed: Option<Thm>,
     /// What this frame waits for once a step has split it, innermost last.
     ///
@@ -5255,7 +6057,7 @@ fn rewrite_goal<'e>(
     goal: &Prop,
     word: &str,
     number: usize,
-) -> Result<(Prop, Box<dyn FnOnce(Thm) -> Result<Thm, Error> + 'e>), String> {
+) -> Result<(Prop, StepBuild<'e>), String> {
     let (from, to) = match h {
         Prop::Eq(a, b) => (a.clone(), b.clone()),
         _ => {
@@ -5306,7 +6108,7 @@ fn rewrite_goal<'e>(
     let paths_l = if exact { Vec::new() } else { term_paths(&l, &from) };
     let paths_r = if exact { Vec::new() } else { term_paths(&r, &from) };
     let h = h.clone();
-    let build: Box<dyn FnOnce(Thm) -> Result<Thm, Error> + 'e> = Box::new(move |t| {
+    let build: StepBuild<'e> = Box::new(move |t| {
         let eq = assume(env, &h)?;
         // Backwards: the proof is of the rewritten statement and the step hands
         // back the statement before it. With `convert` gone there is no
@@ -5558,6 +6360,78 @@ fn sub_poly(goal: &Poly, part: &Poly) -> Option<Poly> {
 /// that goal into a proof of the goal the step was written against.
 type StepBuild<'e> = Box<dyn FnOnce(Thm) -> Result<Thm, Error> + 'e>;
 
+/// Every hypothesis of the frame with `from` replaced by `to`, one occurrence at a
+/// time, and the build that derives each rewritten hypothesis from the one it came
+/// from.
+///
+/// `subst_in` is `subst` without the restriction to the goal, so the hypothesis half
+/// is `rewrite_in`'s: assume the hypothesis, substitute the equation at a path, and
+/// repeat until no occurrence of `from` is left - `rewrite_in` stops after one
+/// occurrence, which is why the same leaf needed four of them. The rewritten
+/// hypothesis goes into the frame BESIDE the original, exactly as `rewrite_in`
+/// leaves it: the frame is what the steps before this one built, and this step reads
+/// it rather than replacing it.
+///
+/// What it does NOT reach: a hypothesis that is not an equation. `subst_eq_at` is
+/// the rule that rewrites a hypothesis, and it rewrites a side of an equation, so a
+/// disjunction or a quantified statement that mentions `from` is left in the frame
+/// exactly as the step before wrote it. That is the scope of the rule and not a
+/// silent pass: the equations are the ones this step moves, and a script that needs a
+/// statement rewritten says so with the statement's own rules.
+fn subst_in_frame<'e>(
+    env: &'e Env,
+    from: &Term,
+    to: &Term,
+    hyps: &mut Vec<Prop>,
+    builds: &mut Vec<StepBuild<'e>>,
+    number: usize,
+) -> Result<(), String> {
+    let eq_h = Prop::Eq(from.clone(), to.clone());
+    let eq_thm = assume(env, &eq_h).map_err(|e| format!("step {number} (`subst_in`): {e:?}"))?;
+    let mut rewritten: Vec<(Prop, Thm)> = Vec::new();
+    for h in hyps.iter() {
+        if *h == eq_h {
+            continue;
+        }
+        if !matches!(h, Prop::Eq(..)) {
+            continue;
+        }
+        let mut thm =
+            assume(env, h).map_err(|e| format!("step {number} (`subst_in`): {e:?}"))?;
+        let mut moved = false;
+        loop {
+            let next = match thm.concl() {
+                Prop::Eq(l, r) => {
+                    let mut found = None;
+                    for (side, term) in [(Side::Left, l), (Side::Right, r)] {
+                        if let Some(path) = term_path(term, from) {
+                            found = Some((side, path));
+                            break;
+                        }
+                    }
+                    found
+                }
+                _ => None,
+            };
+            let Some((side, path)) = next else { break };
+            thm = subst_eq_at(env, &eq_thm, &thm, side, &path)
+                .map_err(|e| format!("step {number} (`subst_in`): {e:?}"))?;
+            moved = true;
+        }
+        if moved {
+            rewritten.push((thm.concl().clone(), thm));
+        }
+    }
+    for (statement, thm) in rewritten {
+        hyps.push(statement.clone());
+        builds.push(Box::new(move |t| {
+            let arrow = imp_intro(env, &statement, &t)?;
+            imp_elim(env, &arrow, &thm)
+        }));
+    }
+    Ok(())
+}
+
 /// `subst <a> = <b>`: the goal with EVERY occurrence of `a` replaced by `b`.
 ///
 /// This is the step `rewrite` is not. `rewrite` reaches one occurrence per side per
@@ -5628,7 +6502,7 @@ fn subst_goal<'e>(
     };
     let goal_is_eq = matches!(goal, Prop::Eq(_, _));
     let to_shown = crate::show::show_term(to);
-    let build: Box<dyn FnOnce(Thm) -> Result<Thm, Error> + 'e> = Box::new(move |t| {
+    let build: StepBuild<'e> = Box::new(move |t| {
         let eq = assume(env, &h)?;
         let eq = if flip { sym(env, &eq)? } else { eq };
         // Backwards: the proof is of the goal after the substitution and the step
@@ -5666,7 +6540,9 @@ fn mentions_var(p: &Prop, name: &str) -> bool {
 fn binder_captures(p: &Prop, to: &Term) -> bool {
     match p {
         Prop::Eq(_, _) | Prop::False => false,
-        Prop::All(x, b) | Prop::Exists(x, b) => mentions(to, x) || binder_captures(b, to),
+        Prop::All(x, b) | Prop::Exists(x, b) | Prop::AllTy(x, _, b) => {
+            mentions(to, x) || binder_captures(b, to)
+        }
         Prop::Imp(a, b) | Prop::And(a, b) | Prop::Or(a, b) => {
             binder_captures(a, to) || binder_captures(b, to)
         }
@@ -5686,6 +6562,10 @@ fn binder_captures(p: &Prop, to: &Term) -> bool {
 /// spelling by `identity`, the hypothesis is lifted to the matched part by `trans`,
 /// and the goal comes back by `subst_eq`. No rule is added and nothing here decides
 /// arithmetic.
+/// Which side of the goal, which orientation of the hypothesis, the part that was
+/// matched, what it becomes, and what is left of the side.
+type RewriteMatch = (bool, bool, Poly, Poly, Option<Poly>, Option<Term>);
+
 fn sub_polynomial_rewrite<'e>(
     env: &'e Env,
     from: &Term,
@@ -5693,7 +6573,7 @@ fn sub_polynomial_rewrite<'e>(
     goal: &Prop,
     number: usize,
     named_side: Option<bool>,
-) -> Result<(Prop, Box<dyn FnOnce(Thm) -> Result<Thm, Error> + 'e>), String> {
+) -> Result<(Prop, StepBuild<'e>), String> {
     let (l, r) = match goal {
         Prop::Eq(l, r) => (l.clone(), r.clone()),
         _ => {
@@ -5727,7 +6607,7 @@ fn sub_polynomial_rewrite<'e>(
     let sides: [(bool, &Poly); 2] = [(true, &p_ln), (false, &p_rn)];
     // The sixth field is the term the part was found in when it was found as an
     // exact subterm: the goal's own spelling, not its normal form.
-    let mut chosen: Option<(bool, bool, Poly, Poly, Option<Poly>, Option<Term>)> = None;
+    let mut chosen: Option<RewriteMatch> = None;
     // A product side matches exactly and only. Its normal form is a sum, so a
     // polynomial match there rewrites a summand the goal does not contain:
     // `S(p)*S(q)` became `S(S(k)) + (q + p*q)` because `1 + p` is a sub-polynomial
@@ -5908,7 +6788,7 @@ fn sub_polynomial_rewrite<'e>(
     let whole = rest_term
         .as_ref()
         .map(|rest| Term::add(m_term.clone(), rest.clone()));
-    let build: Box<dyn FnOnce(Thm) -> Result<Thm, Error> + 'e> = Box::new(move |t: Thm| {
+    let build: StepBuild<'e> = Box::new(move |t: Thm| {
         let side = if left { Side::Left } else { Side::Right };
         // `identity` concludes the goal it was handed, so an equation between two
         // terms of one polynomial is exactly that equation, and `subst_eq` can look
@@ -5997,109 +6877,80 @@ fn sub_polynomial_rewrite<'e>(
 /// refusal that keeps `imp_elim` from concluding anything but an instance of what the
 /// arrow says.
 fn instance_of(body: &Prop, x: &str, goal: &Prop) -> Option<Term> {
+    /// The match's own state: the hole's name, the term it was bound to, and the
+    /// binder names on each side, innermost last.
+    struct Match<'a> {
+        x: &'a str,
+        found: Option<Term>,
+        left: Vec<String>,
+        right: Vec<String>,
+    }
+
     /// The depth of the nearest binder that binds `name`, counted from the innermost.
     fn bound(name: &str, binders: &[String]) -> Option<usize> {
         binders.iter().rev().position(|binder| binder == name)
     }
-    fn term(
-        pattern: &Term,
-        x: &str,
-        actual: &Term,
-        found: &mut Option<Term>,
-        left: &[String],
-        right: &[String],
-    ) -> bool {
+    fn term(pattern: &Term, actual: &Term, m: &mut Match<'_>) -> bool {
         if let Term::Var(name) = pattern {
-            if name == x && bound(name, left).is_none() {
-                return match found {
-                    Some(bound) => bound == actual,
-                    None => {
-                        *found = Some(actual.clone());
-                        true
-                    }
-                };
+            if name == m.x && bound(name, &m.left).is_none() {
+                if m.found.is_none() {
+                    m.found = Some(actual.clone());
+                    return true;
+                }
+                return m.found.as_ref() == Some(actual);
             }
         }
         match (pattern, actual) {
-            (Term::Var(a), Term::Var(b)) => match (bound(a, left), bound(b, right)) {
+            (Term::Var(a), Term::Var(b)) => match (bound(a, &m.left), bound(b, &m.right)) {
                 (Some(i), Some(j)) => i == j,
                 (None, None) => a == b,
                 _ => false,
             },
             (Term::Lit(a), Term::Lit(b)) => a == b,
             (Term::Name(a), Term::Name(b)) => a == b,
-            (Term::Succ(a), Term::Succ(b)) => term(a, x, b, found, left, right),
+            (Term::Succ(a), Term::Succ(b)) => term(a, b, m),
             (Term::App(fa, aa), Term::App(fb, ab)) => {
                 fa == fb
                     && aa.len() == ab.len()
-                    && aa
-                        .iter()
-                        .zip(ab.iter())
-                        .all(|(p, a)| term(p, x, a, found, left, right))
+                    && aa.iter().zip(ab.iter()).all(|(p, a)| term(p, a, m))
             }
             _ => false,
         }
     }
-    fn under(
-        y: &str,
-        z: &str,
-        p: &Prop,
-        x: &str,
-        a: &Prop,
-        found: &mut Option<Term>,
-        left: &[String],
-        right: &[String],
-    ) -> bool {
-        let mut left = left.to_vec();
-        let mut right = right.to_vec();
-        left.push(y.to_string());
-        right.push(z.to_string());
-        prop(p, x, a, found, &left, &right)
+    fn under(y: &str, z: &str, p: &Prop, a: &Prop, m: &mut Match<'_>) -> bool {
+        m.left.push(y.to_string());
+        m.right.push(z.to_string());
+        let same = prop(p, a, m);
+        m.left.pop();
+        m.right.pop();
+        same
     }
-    fn prop(
-        pattern: &Prop,
-        x: &str,
-        actual: &Prop,
-        found: &mut Option<Term>,
-        left: &[String],
-        right: &[String],
-    ) -> bool {
+    fn prop(pattern: &Prop, actual: &Prop, m: &mut Match<'_>) -> bool {
         match (pattern, actual) {
-            (Prop::Eq(a, b), Prop::Eq(c, d)) => {
-                term(a, x, c, found, left, right) && term(b, x, d, found, left, right)
-            }
+            (Prop::Eq(a, b), Prop::Eq(c, d)) => term(a, c, m) && term(b, d, m),
             // A binder is matched by what it binds and not by its name: `forall m. p`
             // and `forall q. p` are one statement, and the body's own variables are
             // compared at the depth of the binder that binds them.
-            (Prop::All(y, p), Prop::All(z, a)) => under(y, z, p, x, a, found, left, right),
-            (Prop::Exists(y, p), Prop::Exists(z, a)) => under(y, z, p, x, a, found, left, right),
-            (Prop::Imp(p, q), Prop::Imp(a, b)) => {
-                prop(p, x, a, found, left, right) && prop(q, x, b, found, left, right)
-            }
-            (Prop::And(p, q), Prop::And(a, b)) => {
-                prop(p, x, a, found, left, right) && prop(q, x, b, found, left, right)
-            }
-            (Prop::Or(p, q), Prop::Or(a, b)) => {
-                prop(p, x, a, found, left, right) && prop(q, x, b, found, left, right)
-            }
+            (Prop::All(y, p), Prop::All(z, a)) => under(y, z, p, a, m),
+            (Prop::Exists(y, p), Prop::Exists(z, a)) => under(y, z, p, a, m),
+            (Prop::Imp(p, q), Prop::Imp(a, b)) => prop(p, a, m) && prop(q, b, m),
+            (Prop::And(p, q), Prop::And(a, b)) => prop(p, a, m) && prop(q, b, m),
+            (Prop::Or(p, q), Prop::Or(a, b)) => prop(p, a, m) && prop(q, b, m),
             (Prop::False, Prop::False) => true,
             (Prop::Call(f, fa), Prop::Call(g, ga)) => {
                 f == g
                     && fa.len() == ga.len()
-                    && fa
-                        .iter()
-                        .zip(ga.iter())
-                        .all(|(p, a)| term(p, x, a, found, left, right))
+                    && fa.iter().zip(ga.iter()).all(|(p, a)| term(p, a, m))
             }
             _ => false,
         }
     }
-    let mut found: Option<Term> = None;
-    if prop(body, x, goal, &mut found, &[], &[]) {
+    let mut m = Match { x, found: None, left: Vec::new(), right: Vec::new() };
+    if prop(body, goal, &mut m) {
         // A body that does not mention the bound variable at all is still an
         // instance of the universal - at every term - so the instantiation is
         // whatever `all_elim` will take, and zero is always a term of this sort.
-        Some(found.unwrap_or_else(|| Term::lit(0)))
+        Some(m.found.unwrap_or_else(|| Term::lit(0)))
     } else {
         None
     }
@@ -6204,6 +7055,19 @@ fn peel_to_goal(
                 body = *conclusion;
             }
             _ => {
+                // An existential is the one shape a script reaches for here and `elim`
+                // cannot open: `obtain <fresh>` is the word that does. A message that says
+                // only what `elim` will not take leaves the reader searching for a word
+                // that already exists - measured: `elim` on `exists k. p + k = f(p)` said
+                // "neither an arrow nor a universal", and the conclusion drawn from it was
+                // that the language had no existential elimination at all.
+                if matches!(&body, Prop::Exists(..)) {
+                    return Err(format!(
+                        "the hypothesis is an existential at `{}`, and `elim` opens arrows and \
+                         universals; for an existential hypothesis use `obtain <fresh>`",
+                        crate::show::show(&body)
+                    ));
+                }
                 return Err(format!(
                     "the hypothesis is neither an arrow nor a universal at `{}`, and it is not \
                      the goal",
@@ -6270,14 +7134,68 @@ impl Handle {
     }
 }
 
+/// The step a script has just finished, as the caller watches it: the step's number,
+/// the goal it proved, the frame it proved it in, and whether that frame closed.
+type AfterStep<'a> = dyn FnMut(usize, &Prop, &[Prop], bool) + 'a;
+
 pub fn run_script_traced<'e>(
     env: &'e Env,
     text: &str,
     on_goal: &mut dyn FnMut(usize, &Prop, &[Prop]),
-    on_after: &mut dyn FnMut(usize, &Prop, &[Prop], bool),
+    on_after: &mut AfterStep<'_>,
 ) -> Result<Thm, String> {
     let parsed = crate::script::parse_text(text).map_err(|e| format!("{e:?}"))?;
-    run_steps(env, &parsed.goal, &parsed.steps, &[], on_goal, on_after)
+    let quoted = quoted_names(text);
+    run_steps(env, &parsed.goal, &parsed.steps, &[], &quoted, on_goal, on_after)
+}
+
+/// Every identifier a script writes, by name.
+///
+/// The interpreter builds one binder of its own - the smaller variable of an
+/// induction - and a fresh name for it has to avoid the names the script already
+/// spells. A script that quotes an induction hypothesis quotes its spelling and not
+/// its meaning: `all_elim (forall m. ((exists k. ...` matches a statement written
+/// with those names, so a name that moves under it is the name that breaks it.
+fn quoted_names(text: &str) -> std::collections::BTreeSet<String> {
+    let mut out = std::collections::BTreeSet::new();
+    let mut word = String::new();
+    for ch in text.chars() {
+        if ch.is_ascii_alphanumeric() || ch == '_' || ch == '\'' {
+            word.push(ch);
+        } else if !word.is_empty() {
+            out.insert(std::mem::take(&mut word));
+        }
+    }
+    if !word.is_empty() {
+        out.insert(word);
+    }
+    out
+}
+
+/// A name for the binder the interpreter writes itself, when the one it would write
+/// is captured.
+///
+/// Absent from the proposition being substituted into, from the frame, and from every
+/// name the script quotes - the three places a collision can come from. Numbered the
+/// way `fresh_name` numbers the definitions' binders, so a reader meets one convention
+/// and not two.
+fn fresh_step_name(
+    base: &str,
+    body: &Prop,
+    hyps: &[Prop],
+    quoted: &std::collections::BTreeSet<String>,
+) -> String {
+    let mut n = 1usize;
+    loop {
+        let candidate = format!("{base}_{n}");
+        if !quoted.contains(&candidate)
+            && !mentions_prop(body, &candidate)
+            && !hyps.iter().any(|h| mentions_prop(h, &candidate))
+        {
+            return candidate;
+        }
+        n += 1;
+    }
 }
 
 /// Run a list of steps against a goal and hand back the theorem they built.
@@ -6317,7 +7235,7 @@ fn frame_variables(goal: &Prop, hyps: &[Prop]) -> Vec<String> {
                 term(a, out);
                 term(b, out);
             }
-            Prop::All(_, b) | Prop::Exists(_, b) => prop(b, out),
+            Prop::All(_, b) | Prop::Exists(_, b) | Prop::AllTy(_, _, b) => prop(b, out),
             Prop::Imp(a, b) | Prop::And(a, b) | Prop::Or(a, b) => {
                 prop(a, out);
                 prop(b, out);
@@ -6392,6 +7310,11 @@ fn lower_to_frame_variables(env: &Env, p: &Prop, in_frame: &[String]) -> Prop {
     match p {
         Prop::Eq(a, b) => Prop::Eq(term(a), term(b)),
         Prop::All(x, b) => Prop::All(x.clone(), Box::new(lower_to_frame_variables(env, b, in_frame))),
+        Prop::AllTy(x, t, b) => Prop::AllTy(
+            x.clone(),
+            t.clone(),
+            Box::new(lower_to_frame_variables(env, b, in_frame)),
+        ),
         Prop::Exists(x, b) => {
             Prop::Exists(x.clone(), Box::new(lower_to_frame_variables(env, b, in_frame)))
         }
@@ -6410,7 +7333,7 @@ fn lower_to_frame_variables(env: &Env, p: &Prop, in_frame: &[String]) -> Prop {
         Prop::False => Prop::False,
         Prop::Call(n, args) => Prop::Call(
             n.clone(),
-            args.iter().map(|a| term(a)).collect(),
+            args.iter().map(term).collect(),
         ),
     }
 }
@@ -6420,8 +7343,9 @@ fn run_steps<'e>(
     goal: &Prop,
     steps: &[crate::source::Tactic],
     assumed: &[Prop],
+    quoted: &std::collections::BTreeSet<String>,
     on_goal: &mut dyn FnMut(usize, &Prop, &[Prop]),
-    on_after: &mut dyn FnMut(usize, &Prop, &[Prop], bool),
+    on_after: &mut AfterStep<'_>,
 ) -> Result<Thm, String> {
     let mut stack: Vec<Frame<'e>> = vec![Frame {
         goal: goal.clone(),
@@ -6512,17 +7436,26 @@ fn after_the_close(
             T::Intros | T::Intro(_) => {
                 let mut applied = 0usize;
                 loop {
-                    match goal.clone() {
+                    // The goal comes out of the frame and goes back when it is not a
+                    // binder: `match goal` would move it and `match goal.clone()` copied
+                    // the whole proposition on every pass of `intros`.
+                    match std::mem::replace(&mut goal, Prop::False) {
                         Prop::All(x, body) => {
                             builds.push(Box::new(move |t| all_intro(env, &x, &t)));
                             goal = *body;
                         }
                         Prop::Imp(p, q) => {
+                            // The premise is the frame's hypothesis AND the builder's
+                            // argument, and the builder outlives the frame: one copy at
+                            // the boundary, and the closure takes the value.
                             hyps.push((*p).clone());
                             builds.push(Box::new(move |t| imp_intro(env, &p, &t)));
                             goal = *q;
                         }
-                        _ => break,
+                        other => {
+                            goal = other;
+                            break;
+                        }
                     }
                     applied += 1;
                     if matches!(step, T::Intro(_)) {
@@ -6577,12 +7510,12 @@ fn after_the_close(
             T::QuotSound(rel) => {
                 // The layer's first rule, and the step refuses by name when the
                 // environment did not switch the layer on.
-                let Some(h) = hyps.last().cloned() else {
+                let Some(h) = hyps.last() else {
                     return Err(format!(
                         "step {number} (`quot_sound`): there is no hypothesis to sound"
                     ));
                 };
-                let hyp = assume(env, &h).map_err(|e| format!("step {number}: {e:?}"))?;
+                let hyp = assume(env, h).map_err(|e| format!("step {number}: {e:?}"))?;
                 let target = env.expand(&goal).map_err(|e| format!("step {number}: {e:?}"))?;
                 closed = Some(
                     quot_sound(env, rel, &hyp, &target)
@@ -6590,12 +7523,12 @@ fn after_the_close(
                 );
             }
             T::QuotLift(rel) => {
-                let Some(h) = hyps.last().cloned() else {
+                let Some(h) = hyps.last() else {
                     return Err(format!(
                         "step {number} (`quot_lift`): there is no respect statement in the frame"
                     ));
                 };
-                let hyp = assume(env, &h).map_err(|e| format!("step {number}: {e:?}"))?;
+                let hyp = assume(env, h).map_err(|e| format!("step {number}: {e:?}"))?;
                 let target = env.expand(&goal).map_err(|e| format!("step {number}: {e:?}"))?;
                 closed = Some(
                     quot_lift(env, rel, &hyp, &target)
@@ -6606,12 +7539,12 @@ fn after_the_close(
                 // The successor of the last equation: `a = b` gives `S a = S b`.
                 // `identity` cannot take this goal, because it is not a polynomial
                 // identity, and no other step puts the successor on both sides.
-                let Some(h) = hyps.last().cloned() else {
+                let Some(h) = hyps.last() else {
                     return Err(format!(
                         "step {number} (`succ_congr`): there is no hypothesis to take the successor of"
                     ));
                 };
-                let hyp = assume(env, &h).map_err(|e| format!("step {number}: {e:?}"))?;
+                let hyp = assume(env, h).map_err(|e| format!("step {number}: {e:?}"))?;
                 let thm = succ_congr(env, &hyp).map_err(|e| format!("step {number}: {e:?}"))?;
                 let target = env
                     .expand(&goal)
@@ -6625,12 +7558,12 @@ fn after_the_close(
                 closed = Some(thm);
             }
             T::Rewrite => {
-                let Some(h) = hyps.last().cloned() else {
+                let Some(h) = hyps.last() else {
                     return Err(format!(
                         "step {number} (`rewrite`): there is no hypothesis to rewrite with"
                     ));
                 };
-                let (new_goal, build) = rewrite_goal(env, &h, &goal, "rewrite", number)?;
+                let (new_goal, build) = rewrite_goal(env, h, &goal, "rewrite", number)?;
                 goal = new_goal;
                 builds.push(build);
             }
@@ -6654,7 +7587,7 @@ fn after_the_close(
                     .map_err(|e| format!("step {number} (`rewrite`): {e}"))?;
                 let right = elaborate_in_frame(b, &in_frame)
                     .map_err(|e| format!("step {number} (`rewrite`): {e}"))?;
-                let want = Prop::Eq(left.clone(), right.clone());
+                let want = Prop::Eq(left, right);
                 let shown = match &want {
                     Prop::Eq(a, b) => format!(
                         "{} = {}",
@@ -6683,18 +7616,21 @@ fn after_the_close(
                          equations in the frame are: {}",
                         shown,
                         if frame.is_empty() {
-                            "none".to_string()
+                            std::borrow::Cow::Borrowed("none")
                         } else {
-                            frame.join("; ")
+                            std::borrow::Cow::Owned(frame.join("; "))
                         }
                     ));
                 };
                 // The equation the frame states, which is the written one when the
                 // spelling matches and the rearranged one when it does not: the goal
                 // carries the frame's form, so that is the side the search can find.
-                let (left, right) = match &stated {
-                    Prop::Eq(l, r) => (l.clone(), r.clone()),
-                    _ => (left.clone(), right.clone()),
+                let (left, right) = match stated {
+                    Prop::Eq(l, r) => (l, r),
+                    _ => match want {
+                        Prop::Eq(l, r) => (l, r),
+                        _ => unreachable!("`want` is the equation that was looked for"),
+                    },
                 };
                 let (new_goal, build) =
                     sub_polynomial_rewrite(env, &left, &right, &goal, number, named_side)?;
@@ -6713,12 +7649,17 @@ fn after_the_close(
                             .map_err(|e| format!("step {number} (`subst`): {e}"))?;
                         let right = elaborate_in_frame(b, &in_frame)
                             .map_err(|e| format!("step {number} (`subst`): {e}"))?;
-                        let want = Prop::Eq(left.clone(), right.clone());
-                        let flip = if hyps.contains(&want) {
+                        // The equation as the frame states it, either way round: a
+                        // predicate over the frame's own propositions answers both
+                        // questions without building the equation twice.
+                        let flip = if hyps
+                            .iter()
+                            .any(|h| matches!(h, Prop::Eq(a, b) if a == &left && b == &right))
+                        {
                             false
                         } else if hyps
                             .iter()
-                            .any(|h| *h == Prop::Eq(right.clone(), left.clone()))
+                            .any(|h| matches!(h, Prop::Eq(a, b) if a == &right && b == &left))
                         {
                             true
                         } else {
@@ -6742,9 +7683,9 @@ fn after_the_close(
                                 crate::show::show_term(&left),
                                 crate::show::show_term(&right),
                                 if frame.is_empty() {
-                                    "none".to_string()
+                                    std::borrow::Cow::Borrowed("none")
                                 } else {
-                                    frame.join("; ")
+                                    std::borrow::Cow::Owned(frame.join("; "))
                                 }
                             ));
                         };
@@ -6768,6 +7709,54 @@ fn after_the_close(
                 let (new_goal, build) = subst_goal(env, &from, &to, &goal, number, flip)?;
                 goal = new_goal;
                 builds.push(build);
+            }
+            T::SubstIn(a, b) => {
+                // The same equation, spent on the frame as well as on the goal: every
+                // hypothesis that carries the left side is rewritten, and the goal goes
+                // through `subst_goal`, which already replaces every occurrence in one
+                // step. The orientation is the frame's: an equation written the other
+                // way round in the hypothesis is used backwards, which is a fact about
+                // how the hypothesis was stated and not a search.
+                let in_frame = frame_variables(&goal, &hyps);
+                let left = elaborate_in_frame(a, &in_frame)
+                    .map_err(|e| format!("step {number} (`subst_in`): {e}"))?;
+                let right = elaborate_in_frame(b, &in_frame)
+                    .map_err(|e| format!("step {number} (`subst_in`): {e}"))?;
+                let (from, to, flip) = if hyps.contains(&Prop::Eq(left.clone(), right.clone())) {
+                    (left, right, false)
+                } else if hyps.contains(&Prop::Eq(right.clone(), left.clone())) {
+                    (right, left, true)
+                } else {
+                    return Err(format!(
+                        "step {number} (`subst_in {} = {}`): no hypothesis states that \
+                         equation; the frame states {} equation(s)",
+                        crate::show::show_term(&left),
+                        crate::show::show_term(&right),
+                        hyps.iter()
+                            .filter(|h| matches!(h, Prop::Eq(..)))
+                            .count()
+                    ));
+                };
+                let before = hyps.len();
+                subst_in_frame(env, &from, &to, &mut hyps, &mut builds, number)?;
+                // The goal is rewritten only when it carries the left side: a leaf
+                // whose goal is `False` has nothing in it for the equation to reach,
+                // and `subst_goal` refuses an equation that does not occur rather
+                // than passing it through.
+                let goal_moves = rewrite_prop(&goal, &from, &to) != goal;
+                if goal_moves {
+                    let (new_goal, build) = subst_goal(env, &from, &to, &goal, number, flip)?;
+                    goal = new_goal;
+                    builds.push(build);
+                }
+                if hyps.len() == before && !goal_moves {
+                    return Err(format!(
+                        "step {number} (`subst_in {} = {}`): the equation occurs in no hypothesis \
+                         and not in the goal",
+                        crate::show::show_term(&from),
+                        crate::show::show_term(&to)
+                    ));
+                }
             }
             T::Trans => {
                 // Two hypotheses joined at a middle term: `c = d` from `2 ^ b = c`
@@ -6867,9 +7856,9 @@ fn after_the_close(
                         ))
                     }
                 }
-                let a = elaborate_in_frame(&a, &frame_variables(&goal, &hyps))
+                let a = elaborate_in_frame(a, &frame_variables(&goal, &hyps))
                     .map_err(|e| format!("step {number} (`divmod`): {e}"))?;
-                let k = elaborate_in_frame(&k, &frame_variables(&goal, &hyps))
+                let k = elaborate_in_frame(k, &frame_variables(&goal, &hyps))
                     .map_err(|e| format!("step {number} (`divmod`): {e}"))?;
                 let made = divmod(env, &a, &k).map_err(|e| format!("step {number} (`divmod`): {e:?}"))?;
                 let target = env
@@ -6982,7 +7971,7 @@ fn after_the_close(
                             continue;
                         }
                         let concl = derived.concl().clone();
-                        if &concl == &goal {
+                        if concl == goal {
                             injected = true;
                             closed = Some(derived);
                             break;
@@ -7062,7 +8051,7 @@ fn after_the_close(
                 builds.push(Box::new(move |t| exists_intro(env, &body, &x, &witness, &t)));
             }
             T::Cite(name) => {
-                let Some(text) = crate::library::script(&name) else {
+                let Some(text) = crate::library::script(name) else {
                     return Err(format!(
                         "step {number} (`exact_law {name}`): the library has no entry `{name}`"
                     ));
@@ -7070,7 +8059,7 @@ fn after_the_close(
                 let cited = run_script(env, &text)
                     .map_err(|e| format!("step {number} (`exact_law {name}`): {e}"))?;
                 closed = Some(
-                    cite(env, &cited, &goal, &hyps, &name)
+                    cite(env, &cited, &goal, &hyps, name)
                         .map_err(|e| format!("step {number} (`exact_law {name}`): {e}"))?,
                 );
             }
@@ -7078,7 +8067,7 @@ fn after_the_close(
                 // The entry is a law: it is run through this same interpreter, which
                 // refuses a script that leaves a hypothesis open, so what goes into
                 // the frame is a statement the kernel proved and nothing assumed.
-                let Some(text) = crate::library::script(&name) else {
+                let Some(text) = crate::library::script(name) else {
                     return Err(format!(
                         "step {number} (`cite {name}`): the library has no entry `{name}`"
                     ));
@@ -7170,7 +8159,7 @@ fn after_the_close(
                     }
                     let shown = hyps
                         .last()
-                        .map(|h| crate::show::show(h))
+                        .map(crate::show::show)
                         .unwrap_or_else(|| "none".to_string());
                     return Err(format!(
                         "step {number} (`{word}`): no hypothesis is a conjunction; the frame's \
@@ -7194,8 +8183,12 @@ fn after_the_close(
                     .map_err(|e| format!("step {number} (`rewrite_in`): {e}"))?;
                 let right = elaborate_in_frame(b, &in_frame)
                     .map_err(|e| format!("step {number} (`rewrite_in`): {e}"))?;
-                let want = Prop::Eq(left.clone(), right.clone());
-                let Some(eq_h) = hyps.iter().rev().find(|h| **h == want).cloned() else {
+                let Some(eq_h) = hyps
+                    .iter()
+                    .rev()
+                    .find(|h| matches!(h, Prop::Eq(a, b) if a == &left && b == &right))
+                    .cloned()
+                else {
                     return Err(format!(
                         "step {number} (`rewrite_in`): no hypothesis states `{} = {}`",
                         crate::show::show_term(&left),
@@ -7359,7 +8352,7 @@ fn after_the_close(
                 // equation. A statement whose reverse is already there is neither - the
                 // frame carries both directions and the step has nothing to add.
                 if let (Some(written), Some(only)) = (&statement, &only) {
-                    let found = hyps.iter().find(|h| only.is(*h)).cloned();
+                    let found = hyps.iter().find(|h| only.is(h)).cloned();
                     if found.is_none() {
                         let shown: Vec<String> = hyps.iter().map(crate::show::show).collect();
                         return Err(format!(
@@ -7389,9 +8382,9 @@ fn after_the_close(
                 // statement is a hypothesis for the steps below, and the discharge
                 // below spends the rule on it. One rule and no binder.
                 let in_frame = frame_variables(&goal, &hyps);
-                let a = elaborate_in_frame(&a, &in_frame)
+                let a = elaborate_in_frame(a, &in_frame)
                     .map_err(|e| format!("step {number} (`lt_dec`): {e}"))?;
-                let b = elaborate_in_frame(&b, &in_frame)
+                let b = elaborate_in_frame(b, &in_frame)
                     .map_err(|e| format!("step {number} (`lt_dec`): {e}"))?;
                 let supplied = nat_lt_dec(env, &a, &b)
                     .map_err(|e| format!("step {number} (`lt_dec`): {e:?}"))?;
@@ -7427,7 +8420,7 @@ fn after_the_close(
                 // theorem the enclosing script builds assumes them exactly as the
                 // steps around the `have` do. `run_steps` is where that is enforced:
                 // it refuses anything assumed that it was not handed.
-                let proved = run_steps(env, statement, steps, &hyps, &mut |_, _, _| {}, &mut |_, _, _, _| {})
+                let proved = run_steps(env, statement, steps, &hyps, quoted, &mut |_, _, _| {}, &mut |_, _, _, _| {})
                     .map_err(|e| format!("step {number} (`have {name}`): {e}"))?;
                 // The conclusion the nested script actually reached, which is the
                 // statement after the definitions are spent; the frame carries what
@@ -7886,11 +8879,11 @@ fn after_the_close(
                 // is the whole of what this word adds over `exists`, which takes a
                 // witness and asks for the equation afterwards.
                 let in_frame = frame_variables(&goal, &hyps);
-                let a = elaborate_in_frame(&a, &in_frame)
+                let a = elaborate_in_frame(a, &in_frame)
                     .map_err(|e| format!("step {number} (`le_intro`): {e}"))?;
-                let b = elaborate_in_frame(&b, &in_frame)
+                let b = elaborate_in_frame(b, &in_frame)
                     .map_err(|e| format!("step {number} (`le_intro`): {e}"))?;
-                let k = elaborate_in_frame(&k, &in_frame)
+                let k = elaborate_in_frame(k, &in_frame)
                     .map_err(|e| format!("step {number} (`le_intro`): {e}"))?;
                 let want = Prop::Eq(Term::add(a.clone(), k.clone()), b.clone());
                 let Some(premise) = hyps.iter().rev().find(|h| **h == want) else {
@@ -7971,7 +8964,7 @@ fn after_the_close(
                 let wanted = Handle::read(env, statement.as_ref(), "carry", number, &frame_variables(&goal, &hyps))?;
                 let h = match &wanted {
                     None => hyps.first().cloned(),
-                    Some(wanted) => hyps.iter().find(|h| wanted.is(*h)).cloned(),
+                    Some(wanted) => hyps.iter().find(|h| wanted.is(h)).cloned(),
                 };
                 let Some(h) = h else {
                     if let Some(wanted) = &wanted {
@@ -8244,36 +9237,91 @@ fn after_the_close(
                 goal = first;
                 hyps = first_hyps;
             }
-            T::Induction => {
-                let (name, body) = match &goal {
-                    Prop::All(x, body) => (x.clone(), (**body).clone()),
-                    _ => {
-                        return Err(format!(
-                            "step {number} (`induction`): the goal is not a universal, so there is \
-                             no variable to induct on: {goal:?}"
-                        ))
-                    }
+            T::Induction | T::InductionOn(_) => {
+                let (name, body) = match step {
+                    // `induction on x`: the variable is in the frame and the body is the
+                    // goal as it stands. The frame's binders carry no type, and the rule
+                    // is the naturals' case principle, so none is needed.
+                    T::InductionOn(x) => (x.clone(), goal.clone()),
+                    _ => match &goal {
+                        Prop::All(x, body) => (x.clone(), (**body).clone()),
+                        _ => {
+                            return Err(format!(
+                                "step {number} (`induction`): the goal is not a universal, so there is \
+                                 no variable to induct on: {goal:?}"
+                            ))
+                        }
+                    },
                 };
                 // The step the rule reads is `all n. (all m. m < n -> p[m]) -> p`, and
                 // the grammar cannot write the inner `forall`: the word builds it.
-                let smaller = Term::var("m");
-                let at_m = subst_var(&body, &name, &smaller)
-                    .map_err(|e| format!("step {number} (`induction`): {e:?}"))?;
+                //
+                // The variable it builds was written `m`, and a property that binds `m`
+                // itself was refused: the substitution would capture that binder, and
+                // `subst_var` refuses rather than renames. A name the word chose is not
+                // the script's to keep, so it is the word's to rename - and only when it
+                // has to be. `m` stays `m` wherever nothing captures it, because a name
+                // that does not move is a name no quoted statement can lose.
+                // `name != "m"` is load-bearing: with the induction variable itself named
+                // `m`, the substitution succeeds trivially and the guard is built as
+                // `m < m`, which is false and makes the hypothesis useless. Measured on
+                // `forall m. Le(0, m)`: the frame came out as
+                // `forall m. ((exists k. add(S(m), k) = m) -> ...)`, and `S m + k = m` has
+                // no solution. The guard has to compare two different names.
+                let (smaller_name, at_m) = match subst_var(&body, &name, &Term::var("m")) {
+                    Ok(at_m) if name != "m" => ("m".to_string(), at_m),
+                    Ok(_) => {
+                        let fresh = fresh_step_name("m", &body, &hyps, quoted);
+                        let at_m = subst_var(&body, &name, &Term::var(&fresh))
+                            .map_err(|e| format!("step {number} (`induction`): {e:?}"))?;
+                        (fresh, at_m)
+                    }
+                    Err(_) => {
+                        let fresh = fresh_step_name("m", &body, &hyps, quoted);
+                        let at_m = subst_var(&body, &name, &Term::var(&fresh))
+                            .map_err(|e| format!("step {number} (`induction`): {e:?}"))?;
+                        (fresh, at_m)
+                    }
+                };
+                let smaller = Term::var(&smaller_name);
+                // The witness of `m < n` was written `k`, and a goal that inducts on a
+                // variable called `k` made the rule refuse: `nat_strong_ind` reads the
+                // existential's binder and will not accept one named like either
+                // variable it compares. The name is the word's, not the script's, so it
+                // moves only when it has to - `k` stays `k` everywhere it does not
+                // collide, because a name that does not move is a name no quoted
+                // hypothesis can lose.
+                let mut witness = "k".to_string();
+                while witness == smaller_name || witness == name {
+                    witness.push('\'');
+                }
                 let below = Prop::Exists(
-                    "k".to_string(),
+                    witness.clone(),
                     Box::new(Prop::Eq(
-                        Term::add(Term::succ(smaller), Term::var("k")),
+                        Term::add(Term::succ(smaller), Term::var(&witness)),
                         Term::var(&name),
                     )),
                 );
                 let ih = Prop::All(
-                    "m".to_string(),
+                    smaller_name,
                     Box::new(Prop::Imp(Box::new(below), Box::new(at_m))),
                 );
                 hyps.push(ih.clone());
                 let step_hyp = ih.clone();
                 let variable = name.clone();
                 let proved = body.clone();
+                // `nat_strong_ind` concludes `all n. p`. For `induction` that is the goal
+                // itself: the binder it wraps is the goal's own, which the word took off.
+                // `induction on x` has already spent that binder - `intro x` put the
+                // variable in the frame and the goal is the body at it - so the rule's
+                // `all x` is a binder nothing asked for. It was reaching the final
+                // statement check and refusing finished proofs: `forall p. Le(0, p)`
+                // with `intro p; induction on p` produced
+                // `forall p. forall p. exists k. add(p, k) = f(p)` and was refused as
+                // "the theorem is not the goal", on a script every step of which was
+                // accepted. Read back at the variable, which is what `split` already does
+                // with the same rule.
+                let read_back = matches!(step, T::InductionOn(_));
                 builds.push(Box::new(move |t| {
                     // The hypothesis is carried, not required to be used: a proof that
                     // never reads it still has to hand it back to `imp_intro`.
@@ -8281,7 +9329,12 @@ fn after_the_close(
                     let body_proof = and_elim_right(env, &carried)?;
                     let arrow = imp_intro(env, &step_hyp, &body_proof)?;
                     let step = all_intro(env, &variable, &arrow)?;
-                    nat_strong_ind(env, &variable, &proved, &step)
+                    let strong = nat_strong_ind(env, &variable, &proved, &step)?;
+                    if read_back {
+                        all_elim(env, &strong, &Term::var(&variable))
+                    } else {
+                        Ok(strong)
+                    }
                 }));
                 goal = body;
             }
@@ -8942,6 +9995,7 @@ steps:\n\
             &goal,
             &steps,
             &[eq, arrow],
+            &std::collections::BTreeSet::new(),
             &mut |_, _, _| {},
             &mut |_, _, _, _| {},
         )
@@ -8979,6 +10033,7 @@ steps:\n\
             &goal,
             &steps,
             &[premise, arrow],
+            &std::collections::BTreeSet::new(),
             &mut |_, _, _| {},
             &mut |_, _, _, _| {},
         )
@@ -9016,6 +10071,7 @@ steps:\n\
             &goal,
             &steps,
             &[premise, arrow],
+            &std::collections::BTreeSet::new(),
             &mut |_, _, _| {},
             &mut |_, _, _, _| {},
         )
@@ -9035,6 +10091,7 @@ steps:\n\
             &goal,
             &steps,
             &[premise, arrow],
+            &std::collections::BTreeSet::new(),
             &mut |_, _, _| {},
             &mut |_, _, _, _| {},
         )
@@ -9157,7 +10214,7 @@ mod cite_into_frame_tests {
         let thm = cite(&env, &cited, &a, std::slice::from_ref(&a), "a_law")
             .expect("the citation spends the hypothesis");
         assert_eq!(thm.concl(), &a, "the citation concludes the goal");
-        assert_eq!(thm.hyps(), &[a.clone()], "the premise it spent is still its hypothesis");
+        assert_eq!(thm.hyps(), std::slice::from_ref(&a), "the premise it spent is still its hypothesis");
         assert_eq!(thm.steps(), 1, "and it still costs the citation's one step");
     }
 
@@ -9185,7 +10242,7 @@ mod citation_tests {
         let cited = "script 1\ngoal: forall p. forall q. forall r. forall s. p = q -> r = s -> p + r = q + s\nsteps:\n  intros\n  exact_law add_congruence\n";
         let thm = run_script(&env, cited).expect("the citation closes the goal");
         assert_eq!(
-            crate::show::show(&thm.concl()),
+            crate::show::show(thm.concl()),
             "forall p. forall q. forall r. forall s. (p = q -> (r = s -> add(p, r) = add(q, s)))"
         );
 
@@ -9399,6 +10456,48 @@ steps:\n\
 mod cases_branch_tests {
     use super::*;
 
+    fn trace_branches(steps: &str) -> Vec<(Prop, Vec<Prop>)> {
+        let text = format!("script 1\ngoal: forall m. (m = m) -> exists k. k = 1\nsteps:\n{steps}");
+        let env = Env::nat();
+        let mut trace = Vec::new();
+        let proved = run_script_traced(
+            &env,
+            &text,
+            &mut |_, goal, hyps| trace.push((goal.clone(), hyps.to_vec())),
+            &mut |_, _, _, _| {},
+        ).expect("the script closes both Nat branches");
+        assert!(proved.hyps().is_empty());
+        trace
+    }
+
+    fn eq_self(term: Term) -> Prop {
+        Prop::Eq(term.clone(), term)
+    }
+
+    fn existential_goal() -> Prop {
+        Prop::Exists("k".into(), Box::new(Prop::Eq(Term::var("k"), Term::Lit(1))))
+    }
+
+    #[test]
+    fn cases_successor_exposes_the_induction_hypothesis() {
+        let trace = trace_branches("  intro m\n  intro h\n  cases m\n  exists 1\n  identity\n  intros\n  exists 1\n  identity\n");
+        let body = existential_goal();
+        let ih = Prop::Imp(Box::new(eq_self(Term::var("m"))), Box::new(body.clone()));
+        let succ_hyp = eq_self(Term::succ(Term::var("m")));
+        let succ = Prop::Imp(Box::new(succ_hyp.clone()), Box::new(body.clone()));
+        assert_eq!(trace[3], (body.clone(), vec![eq_self(Term::Lit(0))]));
+        assert_eq!(trace[5], (Prop::All("m".into(), Box::new(Prop::Imp(Box::new(ih.clone()), Box::new(succ)))), Vec::new()));
+        assert_eq!(trace[6], (body, vec![ih, succ_hyp]));
+    }
+
+    #[test]
+    fn split_has_matching_branch_goals_without_an_induction_hypothesis() {
+        let trace = trace_branches("  intro m\n  intro h\n  split m\n  exists 1\n  identity\n  exists 1\n  identity\n");
+        let body = existential_goal();
+        assert_eq!(trace[3], (body.clone(), vec![eq_self(Term::Lit(0))]));
+        assert_eq!(trace[5], (body, vec![eq_self(Term::succ(Term::var("m")))]));
+    }
+
     /// A script whose every branch closes, and which was rejected before this fix:
     /// the successor branch's frame carried `S(a) + S(k) = 1`, an assumption
     /// mentioning the variable being split on, so neither `induction_on` nor the
@@ -9423,6 +10522,280 @@ steps:\n\
         let proved = run_script(&env, text).expect("both branches close");
         assert_eq!(proved.steps(), 26);
         assert!(proved.hyps().is_empty());
+    }
+}
+
+#[cfg(test)]
+mod opaque_atom_tests {
+    use super::*;
+
+    /// An uninterpreted predicate is an atom: it may be a hypothesis, it may be a
+    /// goal, and no rule closes it from nothing. The first half is what makes a
+    /// surface theory writable; the second is what stops the atom being a rule.
+    #[test]
+    fn an_opaque_predicate_closes_only_when_it_is_a_hypothesis() {
+        let env = Env::nat();
+        let proved = run_script(
+            &env,
+            "script 1\ngoal: forall x. R(x) -> R(x)\nsteps:\n  intros\n  assumption\n",
+        )
+        .expect("an opaque predicate may be a hypothesis and a goal");
+        assert!(proved.hyps().is_empty());
+        assert_eq!(proved.steps(), 3);
+
+        let err = run_script(&env, "script 1\ngoal: R(0)\nsteps:\n  identity\n")
+            .expect_err("nothing produces an opaque predicate");
+        assert!(err.contains("the goal is not an equation"), "{err}");
+
+        // And the kernel's own door, not the tactic's: `assume` may carry the atom,
+        // and a rule may not conclude one the theorem does not already assume. This
+        // is the assertion that fails if the name check goes back to accepting an
+        // opaque conclusion, which it did for as long as the condition was written
+        // in the comment and not in the walk.
+        let atom = Prop::Call("R".to_string(), vec![Term::lit(0)]);
+        assert!(assume(&env, &atom).is_ok(), "assume carries the atom");
+        match conclude(&env, "identity", &[], &[], atom.clone()) {
+            Err(Error::Refused(message)) => assert!(
+                message.contains("uninterpreted predicate cannot be the conclusion"),
+                "{message}"
+            ),
+            other => panic!("a rule must not conclude an opaque predicate: {other:?}"),
+        }
+    }
+
+    /// An uninterpreted function is an atom to the term walk: it has the arity the
+    /// table states and it reduces to nothing.
+    #[test]
+    fn an_opaque_function_is_a_term_and_does_not_reduce() {
+        let env = Env::nat();
+        let proved = run_script(
+            &env,
+            "script 1\ngoal: forall x. neg(x) = neg(x)\nsteps:\n  intros\n  identity\n",
+        )
+        .expect("`neg` is a term");
+        assert_eq!(proved.steps(), 2);
+        let one = Term::App(Box::new(Term::Name("neg".into())), vec![Term::Lit(0)]);
+        assert!(env.check_term(&one).is_ok());
+        let none = Term::App(Box::new(Term::Name("neg".into())), vec![]);
+        assert!(env.check_term(&none).is_err());
+    }
+}
+
+#[cfg(test)]
+mod induction_rename_tests {
+    use super::*;
+
+    /// The binder collision the word renames for. `induction` builds the step's inner
+    /// universal itself and used to write its variable as `m`; a property that binds
+    /// `m` of its own - `forall n. forall m. n + m = m + n`, inducted on `n` - made
+    /// that substitution capture, and the step was refused rather than renamed.
+    ///
+    /// The name that moves is `m`, and it moves to `m_1`: the first name absent from
+    /// the property and from every identifier the script writes. The property's own
+    /// binder does not move, and that is the other half of the claim - a rename that
+    /// reached it would break the scripts that quote it, which is what the seven
+    /// entries quoting an induction hypothesis are exposed to.
+    ///
+    /// The count is not pinned here: the tree this was written in has no compiler, and
+    /// a number nobody measured is the thing this file refuses. The run that closes it
+    /// should pin it.
+    #[test]
+    fn an_induction_whose_property_binds_the_smaller_name_closes() {
+        let env = Env::nat();
+        let text = "script 1\n\
+goal: forall n. forall m. n + m = m + n\n\
+steps:\n\
+  induction\n\
+  intros\n\
+  identity\n";
+        let mut after: Vec<(usize, String, Vec<String>)> = Vec::new();
+        let proved = run_script_traced(
+            &env,
+            text,
+            &mut |_, _, _| {},
+            &mut |number, goal, hyps, _| {
+                after.push((
+                    number,
+                    crate::show::show(goal),
+                    hyps.iter().map(crate::show::show).collect(),
+                ))
+            },
+        )
+        .expect("the property binds `m`, and the word renames its own variable");
+        let (_, goal, hyps) = after.first().expect("the first step is reported");
+        assert!(
+            hyps.iter().any(|h| h.starts_with("forall m_1.")),
+            "the step's hypothesis names its variable `m_1`: {hyps:?}"
+        );
+        assert!(
+            goal.starts_with("forall m. "),
+            "the property's own binder must not move: {goal}"
+        );
+        assert!(proved.hyps().is_empty());
+    }
+
+    /// The other hardcoded name. `induction` also writes the witness of `m < n` as
+    /// `k`, and `nat_strong_ind` refuses an existential whose binder is named like
+    /// either variable it compares - so inducting on a variable called `k` refused on a
+    /// statement that is well formed:
+    ///
+    ///     forall k. k + 0 = k
+    ///     induction
+    ///     identity
+    ///
+    ///     nat_strong_ind: the witness of `m < n` is named like the variable it compares
+    ///
+    /// The witness name now moves when it collides and stays `k` when it does not, which
+    /// is what keeps the entries whose scripts quote `exists k.` in an induction
+    /// hypothesis reading the same as before.
+    #[test]
+    fn an_induction_on_a_variable_named_like_the_witness_closes() {
+        let env = Env::nat();
+        let text = "script 1\n\
+goal: forall k. k + 0 = k\n\
+steps:\n\
+  induction\n\
+  identity\n";
+        let proved = run_script(&env, text)
+            .expect("the witness name moves, and the induction on `k` closes");
+        assert!(proved.hyps().is_empty());
+        assert_eq!(proved.steps(), 7);
+    }
+
+    /// `induction on <name>` inducts on a variable the frame already has, so it must not
+    /// put that variable's binder back: after `intro p` the goal is the body at a free
+    /// `p`, and the rule's conclusion is `all p. body`, so the script came out with two
+    /// binders and was refused at the last line as "the theorem is not the goal" - on a
+    /// script every step of which was accepted. Measured on `forall p. Le(0, p)` with
+    /// `intro p; induction on p`: the steps proved `forall p. forall p. exists k. ...`.
+    #[test]
+    fn an_induction_on_a_variable_the_frame_has_does_not_bind_it_again() {
+        let env = Env::nat();
+        let text = "script 1\n\
+goal: forall p. p = p\n\
+steps:\n\
+  intro p\n\
+  induction on p\n\
+  identity\n";
+        let proved = run_script(&env, text)
+            .expect("the binder `intro p` spent is not put back by `induction on p`");
+        assert!(proved.hyps().is_empty());
+    }
+
+    /// The word still refuses where it has to, and the rename must not change that: a
+    /// goal that is not a universal has no variable to induct on. This is the guard on
+    /// the other side of the one above - that test pins that the rename happens, this
+    /// one pins that `induction` did not become permissive.
+    #[test]
+    fn an_induction_on_a_goal_with_no_universal_is_refused() {
+        let env = Env::nat();
+        let text = "script 1\n\
+goal: forall n. n = n\n\
+steps:\n\
+  intros\n\
+  induction\n";
+        let err = run_script(&env, text).expect_err("there is no variable to induct on");
+        assert!(err.contains("there is no variable to induct on"), "{err}");
+    }
+
+    /// The frame the induction step leaves, read from the interpreter's own report.
+    /// These scripts stop after the step on purpose: the claim is the hypothesis it
+    /// built, and a run that is left open still reports the frame the step left.
+    fn frame_after_the_induction(text: &str) -> Vec<Prop> {
+        let env = Env::nat();
+        let mut after: Vec<Vec<Prop>> = Vec::new();
+        let _ = run_script_traced(
+            &env,
+            text,
+            &mut |_, _, _| {},
+            &mut |_, _, hyps, _| after.push(hyps.to_vec()),
+        );
+        after.pop().expect("the induction step is reported")
+    }
+
+    fn exists_sum_to(lhs: Term, rhs: Term) -> Prop {
+        Prop::Exists(
+            "k".into(),
+            Box::new(Prop::Eq(Term::add(lhs, Term::var("k")), rhs)),
+        )
+    }
+
+    /// The hypothesis `induction` builds: `all smaller. smaller < variable ->
+    /// all variable. property`.
+    fn induction_hypothesis(smaller: &str, variable: &str, property: Prop) -> Prop {
+        Prop::All(
+            smaller.into(),
+            Box::new(Prop::Imp(
+                Box::new(exists_sum_to(
+                    Term::succ(Term::var(smaller)),
+                    Term::var(variable),
+                )),
+                Box::new(Prop::All(variable.into(), Box::new(property))),
+            )),
+        )
+    }
+
+    /// The guard compares two names, and the first was written `m` whatever the
+    /// induction variable was called. A variable that IS `m` made the substitution
+    /// succeed trivially and built `m < m`, which is false, so the hypothesis was in
+    /// the frame and could not be spent. Measured on `forall m. exists k. m + k = m`
+    /// before the fix: the frame after `induction on m` was
+    /// `all m. ((exists k. S(m) + k = m) -> ...)`.
+    #[test]
+    fn an_induction_on_a_variable_named_m_compares_two_different_names() {
+        let text = "script 1\n\
+goal: forall m. exists k. m + k = m\n\
+steps:\n\
+  induction on m\n";
+        assert_eq!(
+            frame_after_the_induction(text),
+            vec![induction_hypothesis(
+                "m_1",
+                "m",
+                exists_sum_to(Term::var("m"), Term::var("m")),
+            )]
+        );
+    }
+
+    /// The name it moves to is the first one the script does not spell. A script that
+    /// already writes `m_1` gets `m_2`, and the guard still compares two names.
+    #[test]
+    fn the_fresh_name_skips_one_the_script_already_uses() {
+        let text = "script 1\n\
+goal: forall m_1. forall m. exists k. m + m_1 + k = m\n\
+steps:\n\
+  intro m_1\n\
+  induction on m\n";
+        assert_eq!(
+            frame_after_the_induction(text),
+            vec![induction_hypothesis(
+                "m_2",
+                "m",
+                exists_sum_to(
+                    Term::add(Term::var("m"), Term::var("m_1")),
+                    Term::var("m"),
+                ),
+            )]
+        );
+    }
+
+    /// A variable called `m_1` does not collide: `m` is free, so the guard stays `m`
+    /// and every script that quotes an induction hypothesis written with `m` keeps
+    /// reading the same statement.
+    #[test]
+    fn an_induction_on_a_variable_named_m_1_keeps_the_name_m() {
+        let text = "script 1\n\
+goal: forall m_1. exists k. m_1 + k = m_1\n\
+steps:\n\
+  induction on m_1\n";
+        assert_eq!(
+            frame_after_the_induction(text),
+            vec![induction_hypothesis(
+                "m",
+                "m_1",
+                exists_sum_to(Term::var("m_1"), Term::var("m_1")),
+            )]
+        );
     }
 }
 

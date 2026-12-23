@@ -29,7 +29,7 @@ fn main() -> ExitCode {
         eprintln!("       witness, and whether the two are the same term");
         return ExitCode::from(2);
     }
-    let mut entry: Option<String> = None;
+    let mut entry: Option<&str> = None;
     let mut json = false;
     let mut index = 0;
     while index < args.len() {
@@ -40,7 +40,7 @@ fn main() -> ExitCode {
                     eprintln!("witness-check: --entry wants a name");
                     return ExitCode::from(2);
                 };
-                entry = Some(name.clone());
+                entry = Some(name.as_str());
             }
             "--emit-json" => json = true,
             other => {
@@ -137,7 +137,7 @@ fn main() -> ExitCode {
         };
         println!(
             "{{\"entry\":{},\"goal\":{},\"frame\":[{}],\"witness\":{},\"library_witness\":{},\"matches\":{}}}",
-            quote(&name),
+            quote(name),
             quote(goal_text),
             list,
             term(&show(&computed)),

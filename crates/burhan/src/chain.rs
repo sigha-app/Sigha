@@ -76,12 +76,11 @@ fn atom(t: &[Tok], i: &mut usize) -> Result<Term, String> {
         // not know what the name means; `defs::Defs::expand` does, and the
         // kernel refuses a term that still carries one.
         Some(Tok::Id(f)) if t.get(*i + 1) == Some(&Tok::Lp) => {
-            let f = f.clone();
             *i += 2;
             let mut args = Vec::new();
             if t.get(*i) == Some(&Tok::Rp) {
                 *i += 1;
-                return Ok(Term::App(Box::new(Term::Name(f)), args));
+                return Ok(Term::call(f, args));
             }
             loop {
                 args.push(sum(t, i)?);
@@ -93,7 +92,7 @@ fn atom(t: &[Tok], i: &mut usize) -> Result<Term, String> {
                     )),
                 }
             }
-            Ok(Term::App(Box::new(Term::Name(f)), args))
+            Ok(Term::call(f, args))
         }
         Some(Tok::Id(v)) => { *i += 1; Ok(Term::var(v)) }
         Some(Tok::Lp) => {
@@ -178,9 +177,7 @@ fn rule_named(rule: &str) -> Option<&'static Rule> {
 /// stated witness of `_` is a wildcard and the checker takes the one the rule
 /// computed. An input's witness is never a wildcard: it is a hypothesis.
 fn same(got: &Prop, stated: &Prop) -> bool {
-    match (got, stated) {
-        _ => got == stated,
-    }
+    got == stated
 }
 
 fn se(e: &Term) -> String { show::show_term(e) }

@@ -27,7 +27,7 @@ fn the_artifacts_are_what_the_generator_emits() {
 /// The chunk the writer writes, as the bytes of one element with two attributes.
 fn written_chunk() -> Vec<u8> {
     let node = Node::new("activity")
-        .attr("name", 0x0101_0003, Value::Text(".Main".to_string()))
+        .attr("name", 0x0101_0003, Value::Text(String::from(".Main")))
         .attr("exported", 0x0101_0010, Value::Bool(true));
     // `encode` refuses a document it cannot write whole, so a node this small is
     // the case it writes: the `expect` is the statement that the fixture is inside
@@ -38,7 +38,7 @@ fn written_chunk() -> Vec<u8> {
         let start = document[at] == 0x02 && document[at + 1] == 0x01;
         if let (true, Some((element, _))) = (start, reader::read(&document[at..])) {
             let end = at + usize::try_from(element.size).expect("a chunk size fits a usize");
-            return document[at..end].to_vec();
+            return Vec::from(&document[at..end]);
         }
     }
     panic!("the writer wrote no element chunk");
