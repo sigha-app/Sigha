@@ -561,8 +561,11 @@ mod tests {
         let (_, gradient) = loss_and_gradient(&w, tokens, target).expect("a gradient");
         for i in 0..WIDTH {
             for second in [false, true] {
-                let mut up = w.clone();
-                let mut down = w.clone();
+                // Two weights, built from the same frozen constants instead of copied: the
+                // perturbation needs two worlds, and a copy of a world is what this tree
+                // does not keep.
+                let mut up = Weights::frozen();
+                let mut down = Weights::frozen();
                 if second {
                     up.out[i].b += 1;
                     down.out[i].b -= 1;

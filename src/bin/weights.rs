@@ -28,13 +28,11 @@ fn main() -> std::process::ExitCode {
         }
         println!();
     }
-    let distinct = {
-        let mut sorted = seen.clone();
-        sorted.sort();
-        sorted.dedup();
-        sorted.len()
-    };
-    println!("distinct weight vectors: {distinct} of {}", seen.len());
+    let total = seen.len();
+    seen.sort();
+    seen.dedup();
+    let distinct = seen.len();
+    println!("distinct weight vectors: {distinct} of {total}");
     if distinct == seen.len() {
         std::process::ExitCode::SUCCESS
     } else {
