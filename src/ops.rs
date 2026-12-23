@@ -79,15 +79,24 @@ pub fn divmod(a: i64, b: i64) -> Option<(i64, i64)> {
     if b == 0 {
         return None;
     }
-    Some((a / b, a % b))
+    // `i64::MIN / -1` is the one pair the division has no answer for: the quotient is one
+    // past the top of the type, and plain `/` panics in a debug build and wraps in a
+    // release one. It is `None` here, the same answer a zero divisor gets, because the
+    // relation has no `q` for it either.
+    Some((a.checked_div(b)?, a.checked_rem(b)?))
 }
 
 /// The same division with the remainder in `[0, b)`, which is the one a shift is.
 pub fn divmod_floor(a: i64, b: i64) -> Option<(i64, i64)> {
     let (q, r) = divmod(a, b)?;
-    let b = b.abs();
+    // `b.abs()` at `i64::MIN` is the value with no positive counterpart: it panicked in a
+    // debug build and came back as `i64::MIN` in a release one, which put the remainder
+    // outside `[0, b)` without saying so. The correction's own two steps are checked for
+    // the same reason - `q - 1` at the bottom of the type and `r + b` at the top are both
+    // past it.
+    let b = b.checked_abs()?;
     if r < 0 {
-        Some((q - 1, r + b))
+        Some((q.checked_sub(1)?, r.checked_add(b)?))
     } else {
         Some((q, r))
     }
@@ -178,4 +187,22 @@ mod tests {
             assert!((0..b).contains(&r), "0 <= {r} < {b}");
         }
     }
+    /// The division at the pair the type has no quotient for, and at the divisor whose
+    /// size has no positive counterpart. Every one of these is a result or `None` - the
+    /// four were a panic in a debug build and a wrapped number in a release one.
+    #[test]
+    fn the_division_refuses_the_pairs_it_cannot_state() {
+        assert_eq!(divmod(i64::MIN, -1), None, "the quotient is one past the top");
+        assert_eq!(divmod_floor(i64::MIN, -1), None);
+        assert_eq!(divmod(i64::MIN, 1), Some((i64::MIN, 0)));
+        assert_eq!(divmod(i64::MAX, -1), Some((-i64::MAX, 0)));
+        assert_eq!(divmod(i64::MAX, i64::MAX), Some((1, 0)));
+        assert_eq!(divmod(0, i64::MIN), Some((0, 0)));
+        assert_eq!(divmod_floor(7, i64::MIN), None, "a divisor with no positive size");
+        assert_eq!(divmod_floor(i64::MIN, i64::MIN), None);
+        // A floor correction that stays inside the type, at the bottom of it.
+        assert_eq!(divmod_floor(i64::MIN, 2), Some((-4_611_686_018_427_387_904, 0)));
+        assert_eq!(divmod_floor(i64::MIN + 1, 2), Some((-4_611_686_018_427_387_904, 1)));
+    }
+
 }
