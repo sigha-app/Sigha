@@ -45,7 +45,7 @@ fn usage() {
 /// closed, indented under it. The last line is `k/m closed`, and the exit code is
 /// 0 when every row closed, 1 when one did not, 2 when the template or the usage
 /// is wrong.
-fn schema(template: &str, numbers: &[String]) -> ExitCode {
+fn schema(template: &str, numbers: &[&str]) -> ExitCode {
     let mut closed = 0usize;
     for raw in numbers {
         let Ok(n) = raw.parse::<u128>() else {
@@ -116,7 +116,7 @@ fn main() -> ExitCode {
     }
     if args[0] == "--check" {
         let mut layer = false;
-        let mut path: Option<String> = None;
+        let mut path: Option<&str> = None;
         for a in &args[1..] {
             match a.as_str() {
                 "--layer" => layer = true,
@@ -124,14 +124,14 @@ fn main() -> ExitCode {
                     eprintln!("check: `{other}` is not an argument this takes");
                     return ExitCode::from(2);
                 }
-                other => path = Some(other.to_string()),
+                other => path = Some(other),
             }
         }
         let Some(path) = path else {
             usage();
             return ExitCode::from(2);
         };
-        return check(&path, layer);
+        return check(path, layer);
     }
     // `--layer` belongs to `--check` and nowhere else. Read as a statement it would be
     // a free name the calculator treats as a variable, so it would answer about a
@@ -150,10 +150,10 @@ fn main() -> ExitCode {
             eprintln!("schema: the template has no `#` hole to fill");
             return ExitCode::from(2);
         }
-        let numbers: Vec<String> = args[2..]
+        let numbers: Vec<&str> = args[2..]
             .iter()
             .filter(|a| !a.starts_with("--"))
-            .cloned()
+            .map(|a| a.as_str())
             .collect();
         if numbers.is_empty() {
             eprintln!("schema: no numbers given");
@@ -182,7 +182,7 @@ fn main() -> ExitCode {
     let statement = args
         .iter()
         .filter(|a| !a.starts_with("--"))
-        .cloned()
+        .map(|a| a.as_str())
         .collect::<Vec<_>>()
         .join(" ");
     if statement.trim().is_empty() {

@@ -290,7 +290,7 @@ fn main() {
             let mut missing: Vec<&str> = Vec::new();
             for step in STEPS {
                 let row = step.probes_row();
-                let name = row.split('\t').next().unwrap_or("").to_string();
+                let name = row.split('\t').next().unwrap_or("");
                 let mut found = false;
                 for line in lines.iter_mut() {
                     if line.starts_with(&format!("{name}\t")) {
@@ -299,13 +299,13 @@ fn main() {
                         // why the row is there, and a generated row has none: taking the
                         // generated row whole would empty that column on every row it
                         // touched.
-                        let mut fields: Vec<String> = row.split('\t').map(|f| f.to_string()).collect();
+                        let mut fields: Vec<&str> = row.split('\t').collect();
                         let old: Vec<&str> = line.split('\t').collect();
                         let keep = fields.len();
-                        fields.extend(old.iter().skip(keep).map(|v| v.to_string()));
+                        fields.extend(old.iter().skip(keep).copied());
                         for at in 6..fields.len().min(old.len()) {
                             if fields[at].is_empty() {
-                                fields[at] = old[at].to_string();
+                                fields[at] = old[at];
                             }
                         }
                         let merged = fields.join("\t");
