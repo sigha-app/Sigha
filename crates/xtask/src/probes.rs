@@ -212,9 +212,6 @@ fn library(root: &Path) -> &'static Library {
                         .split_whitespace()
                         .find_map(|w| w.strip_prefix("aux_vars="))
                         .and_then(|v| v.parse().ok());
-                    // A STATE LINE WITHOUT `witness_vars=` IS REFUSED AND NOT READ AS
-                    // ZERO. A default would let a column look measured when nothing
-                    // measured it, which is the failure this whole file exists against.
                     // A STATE LINE WITHOUT `witness_vars=` STAYS `None` AND IS NEVER
                     // READ AS ZERO. A default would let the column look measured when
                     // nothing measured it, and the refusal belongs where the row is
