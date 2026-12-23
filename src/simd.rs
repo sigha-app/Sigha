@@ -24,6 +24,21 @@
 //! of sixteen under `i32::MAX` - and that is the number the test at the bottom pins. It is
 //! not what makes the arithmetic safe; the `i16` type and `QMAX` are.
 
+//! # The readout is not this product
+//!
+//! A readout against 256 addresses over 512 values is the shape that looks like a fit and is
+//! not one. At that width the bound above reads `127 * 32767 * 512 = 2_130_641_408` against
+//! `i32::MAX = 2_147_483_647`: a margin of **0.8%**, not eight times. And the state a
+//! readout holds reaches `3.6e4`, past `i16::MAX` - the lanes do not fit the type, so no cap
+//! on the activation rescues it, and shrinking `QMAX` to 63 to make them fit was measured to
+//! cost the model its discrimination. The blocker is the state's range, which is a training
+//! question and not a code one.
+//!
+//! Measured, on this tree's own numbers (256 addresses x 512 values, cycles per address):
+//! scalar 354-361, this file's `vpmaddwd` 41-44, and bit-slice 6_657-6_698. The product here
+//! is 8.4x the scalar one and still not the one a readout can use.
+//! `examples/readout_bench.rs` is that measurement.
+
 /// Whether this processor has AVX2, asked once and kept.
 ///
 /// `is_x86_feature_detected!` caches the `cpuid` answer itself, but it still reads that
