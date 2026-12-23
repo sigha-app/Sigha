@@ -5,6 +5,7 @@
 # count may only go down. Rewritten by `cargo xtask casts --write`.
 (1.0 - (self.b1 as f64).powf(t)) as f32,	legacy: not examined
 (1.0 - (self.b2 as f64).powf(t)) as f32,	legacy: not examined
+(max, (sum / n.max(1) as f64) as f32)	limit: `sum` and `n` are a running total and its count over one layer's weights, so the quotient is that layer's mean weight - small in magnitude and inside `f32` by a wide margin; `n.max(1)` keeps the divisor from being zero
 (t * n as f64) as u32	limit: `t` is clamped to `[0.0, 0.999_999)`, so `t * n` is below `n` and truncation gives `0..=n-1`; every caller passes a bucket count of 64, 32, 16 or 8, so the result is under 64 and cannot reach `u32::MAX`
 (t * n as f64) as usize	limit: the same clamp leaves `t * n` in `[0, n)` with `n` at most 128, so the cast truncates a small non-negative float and loses nothing; the type it lands in is the wider one
 (w_bar as usize, h_bar as usize)	legacy: not examined
@@ -66,11 +67,13 @@ let floor_by = |x: f64| (x / align as f64).floor() as i64 * align;	legacy: not e
 let h = h as u16;	legacy: not examined
 let i = ((v.len() as f64 - 1.0) * p).round() as usize;	limit: an index into the same vector: p is a percentile in 0..=1 and the expression is (len - 1) * p, so the result is at most len - 1 - the cast is from the float round returns and the bound is the length it indexes
 let ids: Vec<u32> = (0..16u32).map(|i| (i * 97 + 13) % m.vocab as u32).collect();	limit: the cast is on `m.vocab`, a vocabulary length - 256 in the seeded model and 151936 in the 0.5B - so it is far under `u32::MAX`; the modulus keeps the id inside the vocabulary, and `i * 97 + 13` for `i < 16` is at most 1468, so nothing wraps before it
+let ids: Vec<u32> = (0..24u32).map(|i| (i * 131 + 7) % a.vocab as u32).collect();	limit: the cast is on `a.vocab`, a vocabulary length (256 in the example's model, far under `u32::MAX`); the modulus keeps each id inside it, and `i * 131 + 7` for `i < 24` is at most 3020, so nothing wraps before the modulus
 let j = (next() as usize) % (i + 1);	limit: `next()` is the u64 closure `xorshift` returns, and `usize` is 64 bits on every target this tree builds for, so the cast keeps every bit and the remainder is below `i + 1`
 let j = (self.next_u64() % (i as u64 + 1)) as usize;	legacy: not examined
 let ksize = (support.ceil() as usize) * 2 + 1;	legacy: not examined
 let line_no = span.get("line_start").and_then(Json::as_f64).unwrap_or(0.0) as u64;	legacy: not examined
 let loss = (loss / bsz as f64) as f32;	legacy: not examined
+let mag = q.abs() as u8;	limit: `q` is `(w / scale).round().clamp(-15.0, 15.0)`, so `q.abs()` is in `0..=15` before the cast and `u8` holds it exactly; four planes hold those four bits
 let magnitude = v.abs().log10().floor() as i32;	legacy: not examined
 let max_px = mg.u32_of("clip.vision.image_max_pixels").unwrap_or(MAX_PIXELS as u32) as i64;	legacy: not examined
 let min_px = mg.u32_of("clip.vision.image_min_pixels").unwrap_or(MIN_PIXELS as u32) as i64;	legacy: not examined
