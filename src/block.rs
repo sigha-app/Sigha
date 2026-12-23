@@ -71,12 +71,13 @@ pub fn block(x: &[Eis], weights: &[Eis]) -> Option<Vec<Eis>> {
 /// residual's sum does. There is no partial answer.
 pub fn block_with_shift(x: &[Eis], weights: &[Eis], shift: u32) -> Option<Vec<Eis>> {
     let n = x.len();
-    let mixed = matvec_eis(weights, x, n, n)?;
-    let mut out = Vec::new();
-    for (z, carried) in mixed.iter().zip(x.iter()) {
+    // The product's own vector is the answer's: the activation reads each cell of `W * x`
+    // and writes the residual over it, so the block allocates once instead of twice.
+    let mut out = matvec_eis(weights, x, n, n)?;
+    for (z, carried) in out.iter_mut().zip(x.iter()) {
         let size = z.norm()?;
         let fired = ops::quadratic_with_linear(size, shift)?;
-        out.push(Eis::new(fired, 0).checked_add(*carried)?);
+        *z = Eis::new(fired, 0).checked_add(*carried)?;
     }
     Some(out)
 }
