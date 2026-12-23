@@ -109,64 +109,23 @@ fn the_two_q8_kernels_interleaved() {
     println!("per-pair difference (repack - plain): median {med:+.3} ms, IQR [{q1:+.3}, {q3:+.3}], repack faster in {same} of {pairs} pairs");
 }
 
-/// The whole decode, repack off against repack on, interleaved the same way.
+/// The repacked rows and the plain rows compute the same dot.
 ///
-/// This is a different number from the one above and the two are easy to confuse: the test
-/// above measures the Q8 head kernel alone, this one measures a whole token through two
-/// models - one loaded with `RUTRIX_REPACK=0`, one with it on - so it carries the Q4 repack
-/// and the Q8 repack together. Which of the two a claim is about has to be said.
-///
-/// It needs the model file, so it is `#[ignore]`d and the gate does not run it:
-///
-///   cargo test --release -p rutrix --test ab_kernels -- --ignored --nocapture decode
+/// This is the claim the decode path stands on when it picks the four-row kernel: the repack
+/// is the same numbers in a different order, so a row read through `rep` and the same row read
+/// through the blocks have to agree. It needs no model file - the tensor is synthetic - so the
+/// gate runs it on every push.
 #[test]
-#[ignore = "needs models/qwen2.5-0.5b-instruct-q4_0.gguf; run with the `decode` filter"]
-fn decode_repack_on_against_off() {
-    use rutrix::model::Model;
-    let p = std::env::var("MODEL").unwrap_or_else(|_| "models/qwen2.5-0.5b-instruct-q4_0.gguf".to_string());
-    let pairs = env_usize("AB_PAIRS", 30);
-    std::env::set_var("RUTRIX_REPACK", "0");
-    let mut plain = Model::load(&p, 1, 320).expect("load without the repack");
-    std::env::set_var("RUTRIX_REPACK", "1");
-    let mut rep = Model::load(&p, 1, 320).expect("load with the repack");
-    let text = "The capital of France is Paris and the capital of Egypt is Cairo. ".repeat(40);
-    let ids = plain.tok.encode(&text);
-    let prompt = &ids[..200];
-    plain.reset();
-    rep.reset();
-    plain.prefill(prompt);
-    rep.prefill(prompt);
-    let tok = *prompt.last().unwrap();
-    let (mut plain_ms, mut repack_ms, mut diffs) = (Vec::new(), Vec::new(), Vec::new());
-    for i in 0..pairs {
-        let pos = prompt.len() + i;
-        let (tp, tr) = if i % 2 == 0 {
-            let t0 = Instant::now();
-            let _ = plain.forward(tok, pos);
-            let tp = t0.elapsed().as_secs_f64();
-            let t1 = Instant::now();
-            let _ = rep.forward(tok, pos);
-            (tp, t1.elapsed().as_secs_f64())
-        } else {
-            let t0 = Instant::now();
-            let _ = rep.forward(tok, pos);
-            let tr = t0.elapsed().as_secs_f64();
-            let t1 = Instant::now();
-            let _ = plain.forward(tok, pos);
-            (t1.elapsed().as_secs_f64(), tr)
-        };
-        plain_ms.push(tp * 1e3);
-        repack_ms.push(tr * 1e3);
-        diffs.push((tr - tp) * 1e3);
+fn the_repacked_row_dot_matches_the_plain_one() {
+    let (rows, cols) = (8usize, 128usize);
+    let t = synthetic_q8(rows, cols);
+    let x: Vec<f32> = (0..cols).map(|i| ((i as f32) * 0.11).sin()).collect();
+    for r in 0..rows {
+        let plain = t.row_dot_scalar(r, &x);
+        let repacked = t.row_dot(r, &x);
+        assert!(
+            (repacked - plain).abs() <= 1e-4 * plain.abs().max(1.0),
+            "row {r}: repacked {repacked} vs plain {plain}"
+        );
     }
-    let pm = median(&mut plain_ms);
-    let rm = median(&mut repack_ms);
-    let mut d = diffs.clone();
-    let med = median(&mut d);
-    let (q1, q3) = (quantile(&d, 0.25), quantile(&d, 0.75));
-    let same = diffs.iter().filter(|&&x| x < 0.0).count();
-    println!("decode, {pairs} pairs, context {} tokens", prompt.len());
-    println!("plain  median {pm:.2} ms/token (RUTRIX_REPACK=0)");
-    println!("repack median {rm:.2} ms/token (all Q4 and Q8 repacked)");
-    println!("per-pair difference (repack - plain): median {med:+.3} ms, IQR [{q1:+.3}, {q3:+.3}], repack faster in {same} of {pairs} pairs");
 }

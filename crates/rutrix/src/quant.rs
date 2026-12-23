@@ -106,6 +106,17 @@ impl QTensor {
         }
     }
 
+    /// Bytes the four-row interleaved copy costs when one was built (`RUTRIX_REPACK` on and
+    /// AVX2 present). It is a second copy of the weights, so a memory total that leaves it out
+    /// under-reports by exactly this much.
+    pub fn rep_nbytes(&self) -> usize {
+        match self {
+            QTensor::Q4 { rep: Some(r), .. } => r.nbytes(),
+            QTensor::Q8 { rep: Some(r), .. } => r.nbytes(),
+            _ => 0,
+        }
+    }
+
     /// Whether the decode matvec has a four-row interleaved copy to read.
     pub fn has_repack(&self) -> bool {
         matches!(self, QTensor::Q4 { rep: Some(_), .. })
@@ -243,8 +254,8 @@ impl QTensor {
         }
     }
 
-    /// Build from a GGUF tensor payload. `Q6_K` (the vocabulary projection of the official
-    /// Qwen2.5-1.5B Q4_0 file) is dequantized to f32 a super-block at a time and
+    /// Build from a GGUF tensor payload. `Q6_K` (the vocabulary projection of a real Q4_0
+    /// file) is dequantized to f32 a super-block at a time and
     /// re-quantized to [`Q8Block`]: same memory as the Q8 output of the 0.5B file, and the
     /// extra rounding (6-bit values into 8 bits, about 0.4% of a block scale) is well
     /// inside the activation quantization the decode path already accepts. See
@@ -1354,19 +1365,15 @@ mod q6k_tests {
     /// and a test that says otherwise in its name would be claiming a provenance nobody
     /// checked.
     ///
-    /// **Where these 210 bytes come from, now checked.** They are the first super-block of
-    /// `blk.0.ffn_down.weight` in the official Qwen2.5-0.5B `Q4_K_M`
-    /// (`qwen2.5-0.5b-instruct-q4_k_m.gguf`, 491,400,032 bytes, sha256
-    /// `74a4da8c9fdbcd15bd1f6d01d621410d31c6fc00986f5eb687824e7b93d7a9db`, the row `models.sha256`
-    /// pins): tensor type 14 (`Q6_K`), dims `[4864, 896]`, block at byte 244,186,976 of the
-    /// file, and the 210 bytes themselves hash to
+    /// **Where these 210 bytes come from, now checked.** They are the first super-block of a
+    /// `blk.0.ffn_down.weight` in a real `Q4_K_M` file: tensor type 14 (`Q6_K`), dims
+    /// `[4864, 896]`, block at byte 244,186,976 of that file, and the 210 bytes themselves
+    /// hash to
     /// `f5a6bce9e00c1482abfa3be4af1d7b157b95432e81cd318584051ae434347d22`.
     ///
-    /// The check is the sha256 of the file, not a claim: `cargo run -p rutrix --bin models`
-    /// refuses the download
-    /// unless the whole file matches that sha, and the block was cut from the file that
-    /// passed. `Q4_0` - the file the demo fetches - carries no `Q6_K` tensor at all, which is
-    /// why this pin comes from the `Q4_K_M` file and not from the demo's.
+    /// The block was cut from a file whose sha256 was checked before the cut, so these bytes
+    /// are a real tensor's and not a construction. `Q4_0` carries no `Q6_K` tensor at all,
+    /// which is why this pin comes from a `Q4_K_M` file.
     #[test]
     fn a_standard_q6k_block_dequantises_to_values_computed_from_the_ggml_formula() {
         let b: [u8; 210] = [

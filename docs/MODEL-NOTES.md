@@ -372,8 +372,8 @@ step.
 | `mixed-big.ids` `1e59b323`, 29,799,508 tokens | 22 Dec, review box | `corpus --mix ... 12 2048 ... 20261222` | yes: two runs produced the same sha, byte for byte |
 | hold-out 727 blocks, 5.00% | 22 Dec, review box | a property of the mix, not a measurement | yes |
 | the 504-token gap (27,575,716 against 27,575,212) | 22 Dec, review box | the two names tables: `--render` (701 entries, vocab 2,727) against `data/new/names.txt` (677, vocab 2,703) | yes |
-| `ppl 29.1165`, mean_nll 3.3713, scored 508, windows 4, tokens 1027 (Q4_0 0.5B) | 22 Dec, review box | `cargo run --release --example pplbench -- models/qwen2.5-0.5b-instruct-q4_0.gguf` on the file `models.sha256` pins | yes on the pinned file; the session's rates are not carried |
-| `ppl 27.6871`, mean_nll 3.3210, same scored/windows/tokens (Q4_K_M 0.5B) | 22 Dec, review box | the same command on `qwen2.5-0.5b-instruct-q4_k_m.gguf` (491,400,032 bytes, sha256 `74a4da8c...`) | yes on the pinned file |
+| `ppl 29.1165`, mean_nll 3.3713, scored 508, windows 4, tokens 1027 (Q4_0 0.5B) | 22 Dec, review box | `cargo run --release --example pplbench -- <a 0.5B Q4_0 file>` | yes on the pinned file; the session's rates are not carried |
+| `ppl 27.6871`, mean_nll 3.3210, same scored/windows/tokens (Q4_K_M 0.5B) | 22 Dec, review box | the same command on a 0.5B Q4_K_M file (491,400,032 bytes, sha256 `74a4da8c...`) | yes on the pinned file |
 | Q4_0 decode 1.19x, Q4_K_M decode 1.14x (round 8) | 22 Dec, review box, interleaved A/B/A/B in one session | the pre-round-8 `pplbench` built against two trees, binaries checked different by sha256 before the first run | the **ratio** is rebuildable in one session; the absolute ms/token are not |
 | head 17.9-18.0 GB/s to 25.9-26.6 GB/s (the same change) | same session | `head_bench` inside `pplbench` (144.6 MB of real Q8 weights) | same: the ratio travels, the rate does not |
 | Q4_0 repacked dot 32.15 GB/s, loads only 56.04 | review box, 22 Dec session | `q4bench`, median of 3, one thread | yes as a command; the same command read 10.24 and 15.25 on a loaded box later that day |

@@ -604,6 +604,16 @@ pub struct Q4Rep4 {
 }
 
 /// Repack `blocks` (row-major, `bpr` blocks per row) into 4-row groups.
+impl Q4Rep4 {
+    /// The bytes this copy costs on top of the blocks it was built from: one 64-byte line per
+    /// (group, block column), and the four rows' scales beside it. It is a second copy of the
+    /// weights, not a view of them.
+    pub fn nbytes(&self) -> usize {
+        self.lines.len() * std::mem::size_of::<Q4Line>()
+            + self.scales.len() * std::mem::size_of::<[u16; 4]>()
+    }
+}
+
 pub fn repack4(blocks: &[Q4Block], bpr: usize) -> Q4Rep4 {
     assert!(bpr > 0 && blocks.len() % bpr == 0, "repack4: blocks must be whole rows");
     let rows = blocks.len() / bpr;
@@ -641,6 +651,15 @@ pub struct Q8Rep4 {
     pub scales: Vec<[u16; 4]>,
     pub groups: usize,
     pub bpr: usize,
+}
+
+impl Q8Rep4 {
+    /// The bytes this copy costs on top of the blocks it was built from: one 128-byte line per
+    /// (group, block column) and the four rows' scales beside it.
+    pub fn nbytes(&self) -> usize {
+        self.lines.len() * std::mem::size_of::<[i8; 128]>()
+            + self.scales.len() * std::mem::size_of::<[u16; 4]>()
+    }
 }
 
 /// Repack `blocks` (row-major, `bpr` blocks per row) into groups of four rows.

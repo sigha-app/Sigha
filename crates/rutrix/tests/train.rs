@@ -460,6 +460,42 @@ fn the_batch_is_the_next_byte_at_every_position() {
     let _ = std::fs::remove_file(&path);
 }
 
+/// A checkpoint says in its header whether the model carries a learned positional table or a
+/// rotation, so a reader is not guessing from a flag it was handed.
+///
+/// `RLM1` and `RLM2` do not say, and `load_any` took the answer from `POS=rope` in the
+/// environment: a file that does not say what is inside it makes every reader guess, and a
+/// wrong guess is a model that runs and scores something else. `RLM3` and `RLM4` carry the byte.
+#[test]
+fn the_checkpoint_header_says_whether_the_model_is_a_rope_model() {
+    let mut rng = Rng::new(3);
+    let (vocab, d, ctx, blocks) = (256usize, 8usize, 4usize, 1usize);
+    for rope in [false, true] {
+        let mut model = rutrix::train::lm::Lm::with_position(&mut rng, vocab, d, 2, ctx, blocks, rope);
+        for p in model.params_mut() {
+            for v in p.iter_mut() {
+                *v += 0.05 * rng.normal();
+            }
+        }
+        let path = std::env::temp_dir().join(format!("rutrix-checkpoint-rope-{rope}.bin"));
+        let p = path.to_str().unwrap().to_string();
+        model.save(&p).expect("save");
+        // Hand the loader the opposite of the truth: the header decides, and the model comes
+        // back whole instead of running out of floats or leaving some behind.
+        let loaded = rutrix::train::lm::Lm::load_any(&p, !rope).expect("load with the wrong flag");
+        assert_eq!(loaded.pos.is_empty(), rope, "rope={rope}: the header did not decide");
+        assert_eq!(loaded.n_params(), model.n_params(), "rope={rope}: the shapes differ");
+        let x: Vec<u32> = (0..ctx).map(|i| (i * 7 % 251) as u32).collect();
+        let y: Vec<u32> = (0..ctx).map(|i| ((i * 7 + 1) % 251) as u32).collect();
+        assert_eq!(
+            loaded.eval(&x, &y, 1, 1),
+            model.eval(&x, &y, 1, 1),
+            "rope={rope}: the reloaded model scores something else"
+        );
+        let _ = std::fs::remove_file(&path);
+    }
+}
+
 #[test]
 fn a_checkpoint_reloads_to_the_same_loss_and_the_same_text() {
     // The acceptance test for a checkpoint is not that it loads: it is that the model
@@ -532,9 +568,128 @@ fn each_checkpoint_form_refuses_to_be_read_as_the_other() {
         .to_string();
     assert!(err.contains("RLM2"), "the message does not name the form it found: {err}");
 
+    // The same question for the two newer words, with a genuine `RLM2` file written here: the
+    // form that says whether the model is a rope model (`RLM3`/`RLM4`) and the form that does
+    // not (`RLM1`/`RLM2`) differ by one byte in the header, so reading one as the other has to
+    // be refused by name and not by running out of floats somewhere in the weights.
+    let old_form = std::env::temp_dir().join("rutrix-rlm2-test.bin");
+    let old_form = old_form.to_str().unwrap().to_string();
+    {
+        use std::io::Write;
+        let mut out = std::io::BufWriter::new(std::fs::File::create(&old_form).expect("create"));
+        out.write_all(b"RLM2").expect("magic");
+        for v in [vocab, d, ctx, blocks, 2usize] {
+            out.write_all(&(v as u32).to_le_bytes()).expect("shape");
+        }
+        out.write_all(&7u64.to_le_bytes()).expect("step");
+        out.write_all(&7u64.to_le_bytes()).expect("adam_t");
+        for p in model.params() {
+            for v in p.iter() {
+                out.write_all(&v.to_le_bytes()).expect("weights");
+            }
+        }
+        for (m, v) in &state {
+            for x in m.iter().chain(v.iter()) {
+                out.write_all(&x.to_le_bytes()).expect("moments");
+            }
+        }
+        out.flush().expect("flush");
+    }
+
+    let err = rutrix::train::lm::Lm::load(&old_form)
+        .err()
+        .expect("an RLM2 resume checkpoint was read as a weights-only checkpoint")
+        .to_string();
+    assert!(err.contains("RLM2"), "the message does not name the form it found: {err}");
+
+    let err = rutrix::train::lm::Lm::load_full(&plain, false)
+        .err()
+        .expect("an RLM3 checkpoint was read as an RLM2 one")
+        .to_string();
+    assert!(err.contains("RLM3"), "the message does not name the form it found: {err}");
+
+    // And each one reads as itself: the old form with the flag the caller passes, the new form
+    // from its own header.
+    let from_old = rutrix::train::lm::Lm::load_full(&old_form, false).expect("RLM2 loads as RLM2").0;
+    assert_eq!(from_old.n_params(), model.n_params(), "the old form came back a different shape");
+    let from_new = rutrix::train::lm::Lm::load(&plain).expect("RLM3 loads as RLM3");
+    assert_eq!(from_new.n_params(), model.n_params(), "the new form came back a different shape");
+    let _ = std::fs::remove_file(&old_form);
+
+
     let _ = std::fs::remove_file(&plain);
     let _ = std::fs::remove_file(&full);
 }
+
+/// The reader against a real checkpoint, when one is on this machine.
+///
+/// ```text
+/// RUTRIX_CHECKPOINT=/path/to/lm.bin cargo test -p rutrix --test train -- --ignored a_real_checkpoint
+/// ```
+///
+/// It is `#[ignore]`d because a checkpoint is not in the tree and a test that skips itself when
+/// the file is missing is a green result for a comparison that never ran. What it checks is that
+/// the reader agrees with the file about its own shape, and that the optimizer moments are not
+/// read as weights: a reader that takes 12x the parameters as weights, or that starts at the
+/// wrong offset, returns a model whose shape looks right and whose numbers are the middle of the
+/// file.
+#[test]
+#[ignore = "needs a checkpoint file; set RUTRIX_CHECKPOINT and run with --ignored"]
+fn a_real_checkpoint_reads_and_reports_its_own_shape() {
+    let path = std::env::var("RUTRIX_CHECKPOINT").expect("set RUTRIX_CHECKPOINT to a checkpoint path");
+    let bytes = std::fs::read(&path).expect("read the checkpoint");
+    let (m, state, step, adam_t) =
+        rutrix::train::lm::Lm::load_full(&path, true).expect("the checkpoint loads");
+    let heads = m.blocks.first().map(|b| b.attn.heads).unwrap_or(0);
+    assert_eq!(heads, 4, "four heads, one count for both K and V");
+    assert!(m.pos.is_empty(), "a rope checkpoint has no positional table");
+    assert_eq!(state.len(), m.params().len(), "one moment pair per parameter");
+    assert_eq!(step as u64, adam_t, "a full checkpoint carries both counts");
+    // 40-byte header + 12 copies of the parameters: the weights, then Adam's two moments.
+    assert_eq!(bytes.len(), 40 + 12 * m.n_params(), "the file is the size its header predicts");
+    eprintln!(
+        "checkpoint {}: vocab {} d {} ctx {} blocks {} heads {} params {} step {}",
+        path, m.vocab, m.d, m.ctx, m.blocks.len(), heads, m.n_params(), step
+    );
+}
+
+/// The header of the real checkpoint, and the reader against it.
+///
+/// These are the first 24 bytes of the file the trainer resumes from, read off it: `RLM2`,
+/// vocab 2727, d 128, ctx 256, blocks 4, heads 4. The file is 13,695,016 bytes, and that number
+/// is the size the header predicts with no positional table - 1,141,248 parameters, three copies
+/// of them for the weights and Adam's two moments, plus the 40-byte header - so the checkpoint is
+/// a rope model, which is the one fact the old header does not carry.
+///
+/// The body is zeros: what is under test is that the reader agrees with the file about its own
+/// shape, not the numbers in it.
+#[test]
+fn the_real_checkpoint_header_reads_as_the_model_it_describes() {
+    let header: [u8; 24] = [
+        0x52, 0x4c, 0x4d, 0x32, // RLM2
+        0xa7, 0x0a, 0x00, 0x00, // vocab 2727
+        0x80, 0x00, 0x00, 0x00, // d 128
+        0x00, 0x01, 0x00, 0x00, // ctx 256
+        0x04, 0x00, 0x00, 0x00, // blocks 4
+        0x04, 0x00, 0x00, 0x00, // heads 4
+    ];
+    let params = 2727 * 128 + 4 * (12 * 128 * 128 + 11 * 128) + 128;
+    assert_eq!(params, 1_141_248, "the parameter count the header predicts");
+    let size = 40 + 12 * params;
+    assert_eq!(size, 13_695_016, "the size on disk, which is what rules the positional table out");
+
+    let path = std::env::temp_dir().join("rutrix-real-header.bin");
+    let mut bytes = Vec::with_capacity(size);
+    bytes.extend_from_slice(&header);
+    bytes.resize(size, 0);
+    std::fs::write(&path, &bytes).expect("write the fixture");
+    let (m, _, _, _) = rutrix::train::lm::Lm::load_full(path.to_str().unwrap(), true).expect("the RLM2 form loads");
+    assert_eq!((m.vocab, m.d, m.ctx, m.blocks.len()), (2727, 128, 256, 4));
+    assert!(m.pos.is_empty(), "no positional table: the size the header predicts says so");
+    assert_eq!(m.n_params(), params);
+    let _ = std::fs::remove_file(&path);
+}
+
 
 #[test]
 fn a_checkpoint_with_a_zero_in_its_shape_is_refused_not_scored() {

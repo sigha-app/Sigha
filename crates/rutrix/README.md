@@ -6,7 +6,7 @@ crates.io. One folder, one Cargo workspace, one binary.
 
 | Command (run in this folder) | What it does | Needs |
 |---|---|---|
-| `cargo run --release` | Kernel bench **and** a real model: Qwen2.5-0.5B Q4_0 through a transformer forward pass, greedy answers, tokens/s, perplexity. | Rust stable, x86_64, `curl`, about 700 MB RAM and a 409 MB model download. |
+| `cargo run --release` | Kernel bench **and** a real model through a transformer forward pass - greedy answers, tokens/s, perplexity - when `MODEL` names a GGUF file. | Rust stable, x86_64, about 700 MB RAM, and a Q4_0 GGUF you supply. |
 | `cargo run --release -- ocr --model qari.gguf --mmproj mmproj.gguf --image page.ppm` | **Arabic OCR**: one page image through the Qwen2-VL vision tower + the Qari-OCR LLM, text out. See the OCR section below. | about 4 GB RAM, the two Q8_0 GGUFs (links below), the page as a PPM |
 | `SPEC=1 cargo run --release` | The same, plus the speculative-decoding section (0.5B draft + 1.5B target). Off by default: it measured slower than the target alone on this pair. | about 1.9 GB RAM and 1.4 GB of model downloads in total. |
 | `cargo run --release -- train selfcheck` | Training engine: GEMM vs f64, autograd vs finite differences, function-preserving widening, an MNIST mini-train. | Rust, and MNIST if you want the mini-train (`./fetch_data.sh` once). |
@@ -434,8 +434,8 @@ test numbers); `results/summary.csv` is experiment 2's table.
 
 ## Previous version: speculative decoding (draft 0.5B, target 1.5B)
 
-With `SPEC=1`, `cargo run --release` runs a second model pair: Qwen2.5-0.5B as the
-**draft** and Qwen2.5-1.5B as the **target**, both Q4_0 GGUF from the official Qwen repos.
+With `SPEC=1`, `cargo run --release` runs a second model pair when `DRAFT` and `TARGET`
+name the two files: a small draft and a larger target, both Q4_0 GGUF.
 `src/spec.rs` owns it; `K=n` sets the number of candidates per
 round (default 4), `TARGET=`/`DRAFT=` point at files you already have.
 
@@ -549,7 +549,7 @@ Correctness is checked on every run and in the tests:
 * the integer dot against an exact f64 evaluation of the same quantized operands (rel err
   < 1e-5), and against the true f32 dot (quantization error < 2e-2 per row).
 
-What it buys (Qwen2.5-0.5B, 1-core build sandbox; your machine will scale with cores):
+What it buys (a 0.5B Q4_0 file, 1-core build sandbox; your machine will scale with cores):
 
 * decode: 45-59 ms/token vs 62-77 before on one core (run to run spread on this sandbox),
   now level with llama.cpp's 43.7 ms on the same box (was 1.6x behind);
@@ -573,7 +573,7 @@ The transformer section follows, updated where the numbers changed.
 
 ### The model, and why GGUF Q4_0
 
-`Qwen2.5-0.5B-Instruct`, Q4_0 GGUF, from the official `Qwen/Qwen2.5-0.5B-Instruct-GGUF`
+A Q4_0 GGUF, supplied as `MODEL`. The numbers in this README were measured on a 0.5B
 repo. Two reasons, in order:
 
 1. **A Q4_0 GGUF payload is rutrix's Q4 block layout, byte for byte.** 32 weights, one
@@ -627,7 +627,7 @@ non-overlapping windows, only the second half of each window scored):
 | | PPL | command |
 |---|---|---|
 | rutrix | **25.06** | `cargo run --release` |
-| llama.cpp b12839 | **25.18** | `llama-perplexity -m models/qwen2.5-0.5b-instruct-q4_0.gguf -f data/ppl.txt -c 512 -b 512 -t 1` |
+| llama.cpp b12839 | **25.18** | `llama-perplexity -m model.gguf -f data/ppl.txt -c 512 -b 512 -t 1` |
 
 0.5% apart. The remainder is Q4 rounding order: rutrix accumulates in f32 per row with f32
 block scales, llama.cpp uses integer dot products on quantized activations.
@@ -681,7 +681,7 @@ test.
 
 ## Speed, and what it means for your machine
 
-Sandbox, 1 core, Qwen2.5-0.5B Q4_0. llama.cpp numbers from `llama-bench` on the same file
+Sandbox, 1 core, a 0.5B Q4_0 file. llama.cpp numbers from `llama-bench` on the same file
 and the same box (`-p 0 -n 64 -t 1 -r 3` for decode, `-p 128 -n 0 -t 1 -r 3` for prefill):
 
 | | rutrix | llama.cpp b12839 |
@@ -730,7 +730,7 @@ gone the batched path wins from 13 tokens on the sandbox (re-measured), and
 * Speculative decoding with sampling. Both models are greedy (temperature 0); the check
   that draft tokens are acceptable is argmax equality, not the probabilistic acceptance
   rule a sampler would need.
-* Any model other than Qwen2.5-0.5B-Instruct Q4_0. `llama` and `qwen2` architectures are
+* Any model other than the 0.5B Q4_0 file these numbers were measured on. `llama` and `qwen2` architectures are
   implemented, per-layer `head_count_kv` arrays are read, tied embeddings are handled, but
   only this one file has been run.
 * Quant types other than Q4_0, Q8_0, F32 and F16. A Q4_K_M file will stop with a clear
@@ -938,7 +938,7 @@ tests: truncated header, tensor past EOF, absurd metadata count, well-formed fil
 ### `cargo run --release -- abdot` (decode dot A/B on your machine)
 
 Runs six variants of the Q4xQ8 decode dot (1, 2 or 4 rows at a time, with and without software
-prefetch) on ~58 MB matrices with the Qwen 0.5B shapes (896, 4864 columns) plus 4096, one thread,
+prefetch) on ~58 MB matrices with the 0.5B shapes (896, 4864 columns) plus 4096, one thread,
 7 interleaved rounds, and prints ms and GB/s per variant. The default decode path is
 `ROWS_GROUP` in `src/q4.rs` (currently 1 row + prefetch, the best on the sandbox, which is
 DRAM-bound at ~8 GB/s so it cannot separate the variants well). If another row on your CPU is

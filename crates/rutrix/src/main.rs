@@ -1,7 +1,7 @@
 //! rutrix: one folder, one binary, one command.
 //!
 //! * `cargo run --release` checks every kernel against an f64 reference, times them, then
-//!   runs a real transformer (Qwen2.5-0.5B Q4_0) through them.
+//!   runs a real transformer through them, if `MODEL` names one.
 //! * `cargo run --release -- train ...` runs the training engine and the growing-network
 //!   experiment (`-- train help` for the sub-commands).
 //!
@@ -45,7 +45,7 @@ fn print_usage() {
         "rutrix - CPU LLM inference kernels + a small training engine (no dependencies)
 
 usage:
-  cargo run --release                      kernel bench, then Qwen2.5-0.5B through them
+  cargo run --release                      kernel bench, then a model through them (MODEL=path)
   cargo run --release -- ab                what the review-pass fixes cost, interleaved A/B
   cargo run --release -- train <cmd>       training engine (see `-- train help`)
 

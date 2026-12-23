@@ -1742,7 +1742,7 @@ to the row has to say which part of that body it removes and measure the removal
 ## Where a decode step's time goes, 22 December 2026
 
 Measured on the shipped path, not a replica of it: `RUTRIX_STAGES=1` on `forward_opt`,
-Qwen2.5-0.5B Q4_0, ctx 256, one thread, 84 tokens. Machine: EPYC 9755, 32 MiB of L3,
+a 0.5B Q4_0 file, ctx 256, one thread, 84 tokens. Machine: EPYC 9755, 32 MiB of L3,
 **one visible core** (the box the numbers come from, not the machine the build targets).
 
 | stage | bytes read | ms/token | GB/s | share of time | share of bytes |
