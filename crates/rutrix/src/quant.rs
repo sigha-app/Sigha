@@ -1421,9 +1421,9 @@ mod q8_repack_switch {
             let mut qs = [0i8; Q8_BLOCK];
             for q in qs.iter_mut() {
                 state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
-                *q = ((state >> 17) as i32 % 253 - 126) as i8;
+                *q = (((state >> 17) % 253) as i32 - 126) as i8;
             }
-            blocks.push(Q8Block { scale: 0x1c00u16.wrapping_add((r as u16 % 5) * 0x8), qs });
+            blocks.push(Q8Block { scale: 0x1c00u16.wrapping_add(((r % 5) as u16) * 0x8), qs });
         }
         let rep = q4::repack4_q8(&blocks, bpr);
         let plain = QTensor::Q8 { blocks: blocks.clone(), cols, rep: None };

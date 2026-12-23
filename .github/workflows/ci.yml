@@ -29,8 +29,12 @@ jobs:
         # The count is read from cargo's own `test result:` lines, and a run that
         # prints none of them fails here: a counter that adds up nothing and says
         # zero is the silent failure this repository does not allow.
+        # `--nocapture` is what makes a diagnostic line visible: libtest swallows the
+        # stdout and stderr of a test that passes, so a test that returns early with
+        # "SKIPPED: no AVX2" and then passes looked exactly like a test that measured
+        # something. A skipped test has to be readable in the log.
         run: |
-          cargo test --workspace 2>&1 | tee /tmp/test.log
+          cargo test --workspace -- --nocapture 2>&1 | tee /tmp/test.log
           lines=$(grep -c '^test result:' /tmp/test.log || true)
           if [ "$lines" -eq 0 ]; then echo "no 'test result:' line in the run"; exit 1; fi
           if grep -q '^test result: FAILED' /tmp/test.log; then echo "a target failed"; exit 1; fi
