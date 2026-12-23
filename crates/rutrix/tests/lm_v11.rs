@@ -38,8 +38,12 @@ fn the_weight_is_at_least_one_for_every_pair() {
         worst = worst.min(1 + score);
     }
     assert!(worst >= 1, "the weight never went below one: {worst}");
-    // and the floor is reached: a zero coordinate makes every product zero
-    assert_eq!(1 + 0 * 0, 1, "the weight at an orthogonal pair is one, not zero");
+    // and the floor is reached: a pair with a zero vector has every product zero, so the
+    // score is zero and the weight is one, not zero. The pair is built here rather than
+    // written as `1 + 0 * 0`, which is the constant 1 and asserts nothing.
+    let zero = [0i64; HD];
+    let score: i64 = zero.iter().map(|&q| q * q).sum();
+    assert_eq!(1 + score, 1, "the weight at an orthogonal pair is one, not zero");
 }
 
 /// The divisor is the position count plus a natural: `den - (p+1) >= 0` at every position.
