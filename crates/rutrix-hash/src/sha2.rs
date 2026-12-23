@@ -1,8 +1,3 @@
-// One exception for this file, which is the whole module: every index here is
-// bounded by the algorithm's own sizes (64 rounds, 16 words per block, and the
-// 4 or 8 state words), and no index comes from the input.
-#![allow(clippy::indexing_slicing)]
-
 const K256: [u32; 64] = [
     0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
     0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
@@ -44,7 +39,10 @@ fn pad_message(data: &[u8], block: usize, length_bytes: usize) -> Vec<u8> {
         message.push(0);
     }
     let bits = (data.len() as u128) * 8;
-    message.extend_from_slice(&bits.to_be_bytes()[16 - length_bytes..]);
+    let bytes = bits.to_be_bytes();
+    // `length_bytes` is eight or sixteen, so the length is the tail of the sixteen.
+    let (_, length) = bytes.split_at(16 - length_bytes);
+    message.extend_from_slice(length);
     message
 }
 
@@ -52,44 +50,66 @@ const IV256: [u32; 8] = [
     0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19,
 ];
 
+/// One word of a schedule the loop has already written.
+///
+/// Every read here is behind the write that put the word there - `w[i - 16]` with
+/// `i` from sixteen up, and the round loop reads the schedule once it is complete -
+/// so a `get` and a reason is how this file stays out of the indexing the crate
+/// denies without pretending the word can be missing.
+fn at<T: Copy>(schedule: &[T], k: usize) -> T {
+    match schedule.get(k) {
+        Some(word) => *word,
+        None => unreachable!("the schedule reads a word it has already written"),
+    }
+}
+
 /// One 64-byte block into the state: the compression function, on its own so the streaming
 /// hasher and the one-shot `sha256` are the same code and cannot drift apart.
 fn compress256(state: &mut [u32; 8], block: &[u8]) {
     let mut w = [0u32; 64];
-    for (i, word) in block.chunks(4).enumerate() {
-        w[i] = u32::from_be_bytes([word[0], word[1], word[2], word[3]]);
+    for (slot, word) in w.iter_mut().zip(block.chunks(4)) {
+        *slot = match word {
+            [a, b, c, d] => u32::from_be_bytes([*a, *b, *c, *d]),
+            _ => unreachable!("a block of sixty-four bytes is sixteen words"),
+        };
     }
     for i in 16..64 {
-        let s0 = w[i - 15].rotate_right(7) ^ w[i - 15].rotate_right(18) ^ (w[i - 15] >> 3);
-        let s1 = w[i - 2].rotate_right(17) ^ w[i - 2].rotate_right(19) ^ (w[i - 2] >> 10);
-        w[i] = w[i - 16]
+        let w15 = at(&w, i - 15);
+        let w2 = at(&w, i - 2);
+        let s0 = w15.rotate_right(7) ^ w15.rotate_right(18) ^ (w15 >> 3);
+        let s1 = w2.rotate_right(17) ^ w2.rotate_right(19) ^ (w2 >> 10);
+        let next = at(&w, i - 16)
             .wrapping_add(s0)
-            .wrapping_add(w[i - 7])
+            .wrapping_add(at(&w, i - 7))
             .wrapping_add(s1);
+        match w.get_mut(i) {
+            Some(slot) => *slot = next,
+            None => unreachable!("the schedule has sixty-four words"),
+        }
     }
-    let mut h = *state;
-    for i in 0..64 {
-        let s1 = h[4].rotate_right(6) ^ h[4].rotate_right(11) ^ h[4].rotate_right(25);
-        let ch = (h[4] & h[5]) ^ (!h[4] & h[6]);
-        let t1 = h[7]
+    let [mut a, mut b, mut c, mut d, mut e, mut f, mut g, mut h] = *state;
+    for (i, &k) in K256.iter().enumerate() {
+        let s1 = e.rotate_right(6) ^ e.rotate_right(11) ^ e.rotate_right(25);
+        let ch = (e & f) ^ (!e & g);
+        let t1 = h
             .wrapping_add(s1)
             .wrapping_add(ch)
-            .wrapping_add(K256[i])
-            .wrapping_add(w[i]);
-        let s0 = h[0].rotate_right(2) ^ h[0].rotate_right(13) ^ h[0].rotate_right(22);
-        let maj = (h[0] & h[1]) ^ (h[0] & h[2]) ^ (h[1] & h[2]);
+            .wrapping_add(k)
+            .wrapping_add(at(&w, i));
+        let s0 = a.rotate_right(2) ^ a.rotate_right(13) ^ a.rotate_right(22);
+        let maj = (a & b) ^ (a & c) ^ (b & c);
         let t2 = s0.wrapping_add(maj);
-        h[7] = h[6];
-        h[6] = h[5];
-        h[5] = h[4];
-        h[4] = h[3].wrapping_add(t1);
-        h[3] = h[2];
-        h[2] = h[1];
-        h[1] = h[0];
-        h[0] = t1.wrapping_add(t2);
+        h = g;
+        g = f;
+        f = e;
+        e = d.wrapping_add(t1);
+        d = c;
+        c = b;
+        b = a;
+        a = t1.wrapping_add(t2);
     }
-    for i in 0..8 {
-        state[i] = state[i].wrapping_add(h[i]);
+    for (slot, word) in state.iter_mut().zip([a, b, c, d, e, f, g, h]) {
+        *slot = slot.wrapping_add(word);
     }
 }
 
@@ -128,9 +148,12 @@ impl Sha256 {
     fn feed(&mut self, mut data: &[u8]) {
         if self.buf_len > 0 {
             let take = (64 - self.buf_len).min(data.len());
-            self.buf[self.buf_len..self.buf_len + take].copy_from_slice(&data[..take]);
+            let (taken, rest) = data.split_at(take);
+            for (slot, byte) in self.buf.iter_mut().skip(self.buf_len).zip(taken) {
+                *slot = *byte;
+            }
             self.buf_len += take;
-            data = &data[take..];
+            data = rest;
             if self.buf_len == 64 {
                 let block = self.buf;
                 compress256(&mut self.state, &block);
@@ -146,7 +169,9 @@ impl Sha256 {
         for block in blocks {
             compress256(&mut self.state, block);
         }
-        self.buf[..rest.len()].copy_from_slice(rest);
+        for (slot, byte) in self.buf.iter_mut().zip(rest) {
+            *slot = *byte;
+        }
         self.buf_len = rest.len();
     }
 
@@ -156,12 +181,18 @@ impl Sha256 {
         let bits = self.total.wrapping_mul(8);
         let pad_len = if self.buf_len < 56 { 56 - self.buf_len } else { 120 - self.buf_len };
         let mut tail = [0u8; 128];
-        tail[0] = 0x80;
-        tail[pad_len..pad_len + 8].copy_from_slice(&bits.to_be_bytes());
-        self.feed(&tail[..pad_len + 8]);
+        match tail.first_mut() {
+            Some(first) => *first = 0x80,
+            None => unreachable!("a tail of a hundred and twenty-eight bytes has a first"),
+        }
+        let (_, room) = tail.split_at_mut(pad_len);
+        let (length, _) = room.split_at_mut(8);
+        length.copy_from_slice(&bits.to_be_bytes());
+        let (body, _) = tail.split_at(pad_len + 8);
+        self.feed(body);
         let mut out = [0u8; 32];
-        for (i, word) in self.state.iter().enumerate() {
-            out[i * 4..i * 4 + 4].copy_from_slice(&word.to_be_bytes());
+        for (word, bytes) in self.state.iter().zip(out.chunks_mut(4)) {
+            bytes.copy_from_slice(&word.to_be_bytes());
         }
         out
     }
@@ -173,58 +204,71 @@ pub fn sha256(data: &[u8]) -> [u8; 32] {
     h.finish()
 }
 
+/// One 128-byte block into the state: SHA-512's compression function, shared by the
+/// two digests that use it so they cannot drift apart.
+fn compress512(state: &mut [u64; 8], block: &[u8]) {
+    let mut w = [0u64; 80];
+    for (slot, word) in w.iter_mut().zip(block.chunks(8)) {
+        *slot = match word {
+            [a, b, c, d, e, f, g, h] => u64::from_be_bytes([*a, *b, *c, *d, *e, *f, *g, *h]),
+            _ => unreachable!("a block of a hundred and twenty-eight bytes is sixteen words"),
+        };
+    }
+    for i in 16..80 {
+        let w15 = at(&w, i - 15);
+        let w2 = at(&w, i - 2);
+        let s0 = w15.rotate_right(1) ^ w15.rotate_right(8) ^ (w15 >> 7);
+        let s1 = w2.rotate_right(19) ^ w2.rotate_right(61) ^ (w2 >> 6);
+        let next = at(&w, i - 16)
+            .wrapping_add(s0)
+            .wrapping_add(at(&w, i - 7))
+            .wrapping_add(s1);
+        match w.get_mut(i) {
+            Some(slot) => *slot = next,
+            None => unreachable!("the schedule has eighty words"),
+        }
+    }
+    let [mut a, mut b, mut c, mut d, mut e, mut f, mut g, mut h] = *state;
+    for (i, &k) in K512.iter().enumerate() {
+        let s1 = e.rotate_right(14) ^ e.rotate_right(18) ^ e.rotate_right(41);
+        let ch = (e & f) ^ (!e & g);
+        let t1 = h
+            .wrapping_add(s1)
+            .wrapping_add(ch)
+            .wrapping_add(k)
+            .wrapping_add(at(&w, i));
+        let s0 = a.rotate_right(28) ^ a.rotate_right(34) ^ a.rotate_right(39);
+        let maj = (a & b) ^ (a & c) ^ (b & c);
+        let t2 = s0.wrapping_add(maj);
+        h = g;
+        g = f;
+        f = e;
+        e = d.wrapping_add(t1);
+        d = c;
+        c = b;
+        b = a;
+        a = t1.wrapping_add(t2);
+    }
+    for (slot, word) in state.iter_mut().zip([a, b, c, d, e, f, g, h]) {
+        *slot = slot.wrapping_add(word);
+    }
+}
+
 fn sha512_core(data: &[u8]) -> [u64; 8] {
     let mut state: [u64; 8] = [
         0x6a09e667f3bcc908, 0xbb67ae8584caa73b, 0x3c6ef372fe94f82b, 0xa54ff53a5f1d36f1,
         0x510e527fade682d1, 0x9b05688c2b3e6c1f, 0x1f83d9abfb41bd6b, 0x5be0cd19137e2179,
     ];
     for block in pad_message(data, 128, 16).chunks(128) {
-        let mut w = [0u64; 80];
-        for (i, word) in block.chunks(8).enumerate() {
-            let mut bytes = [0u8; 8];
-            bytes.copy_from_slice(word);
-            w[i] = u64::from_be_bytes(bytes);
-        }
-        for i in 16..80 {
-            let s0 = w[i - 15].rotate_right(1) ^ w[i - 15].rotate_right(8) ^ (w[i - 15] >> 7);
-            let s1 = w[i - 2].rotate_right(19) ^ w[i - 2].rotate_right(61) ^ (w[i - 2] >> 6);
-            w[i] = w[i - 16]
-                .wrapping_add(s0)
-                .wrapping_add(w[i - 7])
-                .wrapping_add(s1);
-        }
-        let mut h = state;
-        for i in 0..80 {
-            let s1 = h[4].rotate_right(14) ^ h[4].rotate_right(18) ^ h[4].rotate_right(41);
-            let ch = (h[4] & h[5]) ^ (!h[4] & h[6]);
-            let t1 = h[7]
-                .wrapping_add(s1)
-                .wrapping_add(ch)
-                .wrapping_add(K512[i])
-                .wrapping_add(w[i]);
-            let s0 = h[0].rotate_right(28) ^ h[0].rotate_right(34) ^ h[0].rotate_right(39);
-            let maj = (h[0] & h[1]) ^ (h[0] & h[2]) ^ (h[1] & h[2]);
-            let t2 = s0.wrapping_add(maj);
-            h[7] = h[6];
-            h[6] = h[5];
-            h[5] = h[4];
-            h[4] = h[3].wrapping_add(t1);
-            h[3] = h[2];
-            h[2] = h[1];
-            h[1] = h[0];
-            h[0] = t1.wrapping_add(t2);
-        }
-        for i in 0..8 {
-            state[i] = state[i].wrapping_add(h[i]);
-        }
+        compress512(&mut state, block);
     }
     state
 }
 
 pub fn sha512(data: &[u8]) -> [u8; 64] {
     let mut out = [0u8; 64];
-    for (i, word) in sha512_core(data).iter().enumerate() {
-        out[i * 8..i * 8 + 8].copy_from_slice(&word.to_be_bytes());
+    for (word, bytes) in sha512_core(data).iter().zip(out.chunks_mut(8)) {
+        bytes.copy_from_slice(&word.to_be_bytes());
     }
     out
 }
@@ -235,48 +279,11 @@ pub fn sha384(data: &[u8]) -> [u8; 48] {
         0x67332667ffc00b31, 0x8eb44a8768581511, 0xdb0c2e0d64f98fa7, 0x47b5481dbefa4fa4,
     ];
     for block in pad_message(data, 128, 16).chunks(128) {
-        let mut w = [0u64; 80];
-        for (i, word) in block.chunks(8).enumerate() {
-            let mut bytes = [0u8; 8];
-            bytes.copy_from_slice(word);
-            w[i] = u64::from_be_bytes(bytes);
-        }
-        for i in 16..80 {
-            let s0 = w[i - 15].rotate_right(1) ^ w[i - 15].rotate_right(8) ^ (w[i - 15] >> 7);
-            let s1 = w[i - 2].rotate_right(19) ^ w[i - 2].rotate_right(61) ^ (w[i - 2] >> 6);
-            w[i] = w[i - 16]
-                .wrapping_add(s0)
-                .wrapping_add(w[i - 7])
-                .wrapping_add(s1);
-        }
-        let mut h = state;
-        for i in 0..80 {
-            let s1 = h[4].rotate_right(14) ^ h[4].rotate_right(18) ^ h[4].rotate_right(41);
-            let ch = (h[4] & h[5]) ^ (!h[4] & h[6]);
-            let t1 = h[7]
-                .wrapping_add(s1)
-                .wrapping_add(ch)
-                .wrapping_add(K512[i])
-                .wrapping_add(w[i]);
-            let s0 = h[0].rotate_right(28) ^ h[0].rotate_right(34) ^ h[0].rotate_right(39);
-            let maj = (h[0] & h[1]) ^ (h[0] & h[2]) ^ (h[1] & h[2]);
-            let t2 = s0.wrapping_add(maj);
-            h[7] = h[6];
-            h[6] = h[5];
-            h[5] = h[4];
-            h[4] = h[3].wrapping_add(t1);
-            h[3] = h[2];
-            h[2] = h[1];
-            h[1] = h[0];
-            h[0] = t1.wrapping_add(t2);
-        }
-        for i in 0..8 {
-            state[i] = state[i].wrapping_add(h[i]);
-        }
+        compress512(&mut state, block);
     }
     let mut out = [0u8; 48];
-    for (i, word) in state.iter().take(6).enumerate() {
-        out[i * 8..i * 8 + 8].copy_from_slice(&word.to_be_bytes());
+    for (word, bytes) in state.iter().take(6).zip(out.chunks_mut(8)) {
+        bytes.copy_from_slice(&word.to_be_bytes());
     }
     out
 }
@@ -346,15 +353,17 @@ mod streaming_tests {
         let want = sha256(&data);
         for split in [0usize, 1, 55, 56, 63, 64, 65, 127, 128, 200, 299, 300] {
             let mut h = Sha256::new();
-            h.update(&data[..split]);
-            h.update(&data[split..]);
+            let (head, tail) = data.split_at(split);
+            h.update(head);
+            h.update(tail);
             assert_eq!(h.finish(), want, "split at {split}");
         }
         // and in one-byte pieces, which is the worst case for the buffer
+        let (head, _) = data.split_at(130);
         let mut h = Sha256::new();
-        for b in &data[..130] {
+        for b in head {
             h.update(std::slice::from_ref(b));
         }
-        assert_eq!(h.finish(), sha256(&data[..130]), "one byte at a time");
+        assert_eq!(h.finish(), sha256(head), "one byte at a time");
     }
 }
