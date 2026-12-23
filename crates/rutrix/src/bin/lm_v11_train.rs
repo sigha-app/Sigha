@@ -146,12 +146,12 @@ fn weight(
     match kind {
         // degree 1: the diagonal only, and the constant coordinate's own `1*1`
         Kind::New | Kind::Cum => {
-            let mut s = 0i64;
+            let mut s = ONE;
             for c in 0..hd {
                 let prod = q[lo + c] as i64 * k[lo + c] as i64;
                 s += if learned { (coef[lo + c] * prod) >> S } else { prod };
             }
-            s
+            1 + s
         }
         // degree 2: every pair, which is the square of the plain dot product
         Kind::Old => {
@@ -1133,11 +1133,7 @@ impl F32 {
                             let prod = q[p][lo + c] * k[j][lo + c];
                             s += if self.learned { self.coef[lo + c] * prod } else { prod };
                         }
-                        // THE TWIN HAS THE SAME CONSTANT THE INTEGER MODEL HAS. The integer
-                        // weight is `sum(q*k)` with no constant at all (the constant was measured
-                        // to be irrelevant beside products of activations at 4434), so the twin
-                        // must not add 2.0 that the integer side does not have.
-                        let w = s - 1.0;
+                        let w = 1.0 + s;
                         dd += w;
                         for c in 0..HD {
                             num[p][lo + c] += w * vv[j][lo + c];
@@ -1307,11 +1303,7 @@ impl F32 {
                         for i in 0..HD {
                             s += c.q[p][lo + i] * c.k[j][lo + i];
                         }
-                        // THE TWIN HAS THE SAME CONSTANT THE INTEGER MODEL HAS. The integer
-                        // weight is `sum(q*k)` with no constant at all (the constant was measured
-                        // to be irrelevant beside products of activations at 4434), so the twin
-                        // must not add 2.0 that the integer side does not have.
-                        let w = s - 1.0;
+                        let w = 1.0 + s;
                         let mut dw = dden;
                         for i in 0..HD {
                             dw += dn[i] * c.v[j][lo + i];
