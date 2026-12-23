@@ -5,6 +5,8 @@
 # count may only go down. Rewritten by `cargo xtask casts --write`.
 (1.0 - (self.b1 as f64).powf(t)) as f32,	legacy: not examined
 (1.0 - (self.b2 as f64).powf(t)) as f32,	legacy: not examined
+(t * n as f64) as u32	limit: `t` is clamped to `[0.0, 0.999_999)`, so `t * n` is below `n` and truncation gives `0..=n-1`; every caller passes a bucket count of 64, 32, 16 or 8, so the result is under 64 and cannot reach `u32::MAX`
+(t * n as f64) as usize	limit: the same clamp leaves `t * n` in `[0, n)` with `n` at most 128, so the cast truncates a small non-negative float and loses nothing; the type it lands in is the wider one
 (w_bar as usize, h_bar as usize)	legacy: not examined
 *b = (i & 0xFF) as u8;	cannot: `i & 0xFF` leaves a value in 0..=255 before the cast, so `as u8` keeps every bit it was handed - the mask is the bound and it is written on the same line; the byte exists only to make a page resident and is never read back
 *q = (((s >> 33) as i64 % 255) - 127) as i8;	limit: `s` is a `u64` xorshift word, so `s >> 33` is below 2^31 and fits `i64`; `% 255` gives 0..=254 and `- 127` gives -127..=127, inside `i8`. The byte is a synthetic weight: the test compares two kernels over the same bytes
@@ -62,6 +64,7 @@ let fd = ((lp - lm) / (2.0 * eps as f64)) as f32;	legacy: not examined
 let floor_by = |x: f64| (x / align as f64).floor() as i64 * align;	legacy: not examined
 let h = h as u16;	legacy: not examined
 let i = ((v.len() as f64 - 1.0) * p).round() as usize;	limit: an index into the same vector: p is a percentile in 0..=1 and the expression is (len - 1) * p, so the result is at most len - 1 - the cast is from the float round returns and the bound is the length it indexes
+let ids: Vec<u32> = (0..16u32).map(|i| (i * 97 + 13) % m.vocab as u32).collect();	limit: the cast is on `m.vocab`, a vocabulary length - 256 in the seeded model and 151936 in the 0.5B - so it is far under `u32::MAX`; the modulus keeps the id inside the vocabulary, and `i * 97 + 13` for `i < 16` is at most 1468, so nothing wraps before it
 let j = (next() as usize) % (i + 1);	limit: `next()` is the u64 closure `xorshift` returns, and `usize` is 64 bits on every target this tree builds for, so the cast keeps every bit and the remainder is below `i + 1`
 let j = (self.next_u64() % (i as u64 + 1)) as usize;	legacy: not examined
 let ksize = (support.ceil() as usize) * 2 + 1;	legacy: not examined
@@ -146,9 +149,9 @@ self.row_forward(&mut cache, best as u32, pos, &mut logits);	limit: `best` is an
 sign | ((e as u16) << 10) | m as u16	legacy: not examined
 sorted[((sorted.len() - 1) as f64 * q).round() as usize]	limit: `q` is a quantile in 0..=1 and `sorted.len() - 1` is the last index, so the product rounds to 0..=len-1; `len` is a test vector of a few thousand elements, far below `usize::MAX`
 specials.push((tokens[i].clone(), i as u32));	legacy: not examined
+token = best as u32;	limit: `best` is the index `exact::argmax` returns over one row of the table, and a row holds one entry per state; the counting table declares 64 states, so the index is under 64 before the cast and `u32` keeps every bit of it. The cast is here because a token id is a `u32` in the `TokenModel` interface and a row index is a `usize` in this table
 vc2[i] = (i.wrapping_mul(1543) & 0x7FFF) as u16;	limit: the mask keeps the value below 32768, which is inside u16 - the multiply is wrapped and the mask is the bound
 vc[i] = (i.wrapping_mul(1543) & 0x7FFF) as u16;	limit: the mask keeps the value below 32768, which is inside u16 - the multiply is wrapped and the mask is the bound
 window.push(next as u32);	limit: `next` is an index into `logits`, a row of `self.vocab` values, so it is below the vocabulary - and a vocabulary is the number of token ids a corpus can hold, which is bounded by the memory the table of them takes, not by a byte: the ceiling is the length of the row it indexes, and it is far below u32::MAX for any vocabulary that fits in this process
 xmax = in_size as i32;	legacy: not examined
 } else if (f as i64) % 2 == 0 {	legacy: not examined
-token = best as u32;	limit: `best` is the index `exact::argmax` returns over one row of the table, and a row holds one entry per state; the counting table declares 64 states, so the index is under 64 before the cast and `u32` keeps every bit of it. The cast is here because a token id is a `u32` in the `TokenModel` interface and a row index is a `usize` in this table
