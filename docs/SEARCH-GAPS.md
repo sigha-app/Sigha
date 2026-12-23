@@ -9,12 +9,13 @@ runs in and compared by `cargo xtask search-gaps --check`. No number on this pag
 hand: a page that carries a total somebody typed goes stale the next time the library grows, and
 this one did.
 
+xtask: /tmp/cm-target/debug/xtask md5 f8181846bb234c7838eb8f4a03d3d887 tree f334253
 <!-- search-gaps:begin -->
 | what | number |
 | --- | --- |
-| goals read from `crates/burhan/library.proofs` | 654 |
+| goals read from `crates/burhan/library.proofs` | 653 |
 | closed by the tactic search, from the goal alone | 280 |
-| left open | 374 |
+| left open | 373 |
 | goals that stopped on the depth cap | 0 |
 | goals the parser refused | 0 |
 <!-- search-gaps:end -->
