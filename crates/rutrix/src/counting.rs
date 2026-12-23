@@ -62,6 +62,7 @@ macro_rules! model {
         $(#[$meta])*
         pub struct $name {
             rows: Vec<Vec<$weights>>,
+            state: usize,
         }
 
         impl $name {
@@ -92,7 +93,7 @@ macro_rules! model {
                         ));
                     }
                 }
-                Ok(Self { rows })
+                Ok(Self { rows, state: 0 })
             }
 
             /// Load from text: one row per line, one integer weight per symbol, fields
@@ -119,6 +120,26 @@ macro_rules! model {
 
             pub fn rows(&self) -> &[Vec<$weights>] {
                 &self.rows
+            }
+
+            /// The state the next `forward` reads: the model is stateless, so the state is
+            /// whatever the last token set it to.
+            pub fn last_state(&self) -> usize {
+                self.state
+            }
+
+            /// Set the state from a token id. A token outside the table is refused rather
+            /// than wrapped: a symbol the alphabet does not have is not a symbol.
+            pub fn set_state(&mut self, state: usize) -> Result<(), String> {
+                if state >= Self::STATES {
+                    return Err(format!(
+                        "{}: state {state} is outside the {} states",
+                        stringify!($name),
+                        Self::STATES
+                    ));
+                }
+                self.state = state;
+                Ok(())
             }
 
             /// The row sum: the denominator every probability in the row shares.

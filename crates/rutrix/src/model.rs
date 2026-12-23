@@ -911,6 +911,11 @@ impl Model {
         self.pos = 0;
     }
 
+    /// The scores the last `forward` left in the buffer, without recomputing them.
+    pub fn logits(&self) -> &[f32] {
+        &self.buf.logits
+    }
+
     forward_family! {
         body: forward_opt,
         logits: {
