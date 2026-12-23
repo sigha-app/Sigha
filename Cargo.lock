@@ -74,6 +74,5 @@ version = "0.1.0"
 name = "xtask"
 version = "0.1.0"
 dependencies = [
- "rutrix-base",
  "rutrix-hash",
 ]
