@@ -27,6 +27,7 @@ pub mod gemm;
 pub mod laws;
 pub mod lm_laws;
 pub mod lm_int;
+pub mod lm_prim;
 pub mod gguf;
 pub mod kquant;
 pub mod membw;
