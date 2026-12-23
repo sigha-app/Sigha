@@ -81,7 +81,7 @@ impl Eis {
     /// The norm `a^2 - a b + b^2`, the product with the conjugate.
     ///
     /// A norm is a whole number and it is multiplicative, which is what the determinant
-    /// test in `matmul` leans on. The arithmetic is [`Eis::norm_wide`]'s: at
+    /// test in `matmul` leans on. The arithmetic is the wide form's: at
     /// `(i64::MAX, i64::MIN)` the three terms are past `i128`, and a norm that does not
     /// fit is `None` rather than a wrapped number - the same rule the product follows.
     pub fn norm(self) -> Option<i64> {
