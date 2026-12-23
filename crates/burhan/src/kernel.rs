@@ -7436,17 +7436,26 @@ fn after_the_close(
             T::Intros | T::Intro(_) => {
                 let mut applied = 0usize;
                 loop {
-                    match goal.clone() {
+                    // The goal comes out of the frame and goes back when it is not a
+                    // binder: `match goal` would move it and `match goal.clone()` copied
+                    // the whole proposition on every pass of `intros`.
+                    match std::mem::replace(&mut goal, Prop::False) {
                         Prop::All(x, body) => {
                             builds.push(Box::new(move |t| all_intro(env, &x, &t)));
                             goal = *body;
                         }
                         Prop::Imp(p, q) => {
+                            // The premise is the frame's hypothesis AND the builder's
+                            // argument, and the builder outlives the frame: one copy at
+                            // the boundary, and the closure takes the value.
                             hyps.push((*p).clone());
                             builds.push(Box::new(move |t| imp_intro(env, &p, &t)));
                             goal = *q;
                         }
-                        _ => break,
+                        other => {
+                            goal = other;
+                            break;
+                        }
                     }
                     applied += 1;
                     if matches!(step, T::Intro(_)) {
@@ -7578,7 +7587,7 @@ fn after_the_close(
                     .map_err(|e| format!("step {number} (`rewrite`): {e}"))?;
                 let right = elaborate_in_frame(b, &in_frame)
                     .map_err(|e| format!("step {number} (`rewrite`): {e}"))?;
-                let want = Prop::Eq(left.clone(), right.clone());
+                let want = Prop::Eq(left, right);
                 let shown = match &want {
                     Prop::Eq(a, b) => format!(
                         "{} = {}",
@@ -7607,18 +7616,21 @@ fn after_the_close(
                          equations in the frame are: {}",
                         shown,
                         if frame.is_empty() {
-                            "none".to_string()
+                            std::borrow::Cow::Borrowed("none")
                         } else {
-                            frame.join("; ")
+                            std::borrow::Cow::Owned(frame.join("; "))
                         }
                     ));
                 };
                 // The equation the frame states, which is the written one when the
                 // spelling matches and the rearranged one when it does not: the goal
                 // carries the frame's form, so that is the side the search can find.
-                let (left, right) = match &stated {
-                    Prop::Eq(l, r) => (l.clone(), r.clone()),
-                    _ => (left.clone(), right.clone()),
+                let (left, right) = match stated {
+                    Prop::Eq(l, r) => (l, r),
+                    _ => match want {
+                        Prop::Eq(l, r) => (l, r),
+                        _ => unreachable!("`want` is the equation that was looked for"),
+                    },
                 };
                 let (new_goal, build) =
                     sub_polynomial_rewrite(env, &left, &right, &goal, number, named_side)?;
@@ -7637,12 +7649,17 @@ fn after_the_close(
                             .map_err(|e| format!("step {number} (`subst`): {e}"))?;
                         let right = elaborate_in_frame(b, &in_frame)
                             .map_err(|e| format!("step {number} (`subst`): {e}"))?;
-                        let want = Prop::Eq(left.clone(), right.clone());
-                        let flip = if hyps.contains(&want) {
+                        // The equation as the frame states it, either way round: a
+                        // predicate over the frame's own propositions answers both
+                        // questions without building the equation twice.
+                        let flip = if hyps
+                            .iter()
+                            .any(|h| matches!(h, Prop::Eq(a, b) if a == &left && b == &right))
+                        {
                             false
                         } else if hyps
                             .iter()
-                            .any(|h| *h == Prop::Eq(right.clone(), left.clone()))
+                            .any(|h| matches!(h, Prop::Eq(a, b) if a == &right && b == &left))
                         {
                             true
                         } else {
@@ -7666,9 +7683,9 @@ fn after_the_close(
                                 crate::show::show_term(&left),
                                 crate::show::show_term(&right),
                                 if frame.is_empty() {
-                                    "none".to_string()
+                                    std::borrow::Cow::Borrowed("none")
                                 } else {
-                                    frame.join("; ")
+                                    std::borrow::Cow::Owned(frame.join("; "))
                                 }
                             ));
                         };
