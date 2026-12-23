@@ -32,9 +32,6 @@ pub mod stageclock;
 pub mod text_face;
 pub mod tokenizer256;
 
-/// The training step: the weights move, and the loss says which way.
-pub mod train;
-
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Inline {
     pub text: String,
