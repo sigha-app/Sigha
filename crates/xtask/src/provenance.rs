@@ -13,7 +13,12 @@
 //! lib: entries=<n> hash=<first 12 hex of the library's sha256 at birth>
 //! ```
 //!
-//! `born` is the commit whose diff first added the entry's `=== name` line, read from git.
+//! `born` is the last commit that changed the entry, read from git: the commit whose diff
+//! first added the `=== name` line when the entry has not changed since, and the fix when it
+//! has. The birth moves with the entry, because the line's claim is that the entry **as it
+//! reads now** builds at that commit. A birth fixed at the first commit that added the name
+//! would make an entry added broken impossible to repair - the check would forbid the repair
+//! instead of the lie.
 //! `cost_at_birth` is the entry measured **as it was in that commit**, by taking the
 //! library file from that commit and running the entry's script. `lib` is the size and the
 //! digest of that same file, so the denominator travels with the cost: the return on a
@@ -82,19 +87,45 @@ fn git(root: &Path, args: &[&str]) -> Result<String, String> {
 /// taken from the end: `-S` reports every commit where the count of the string changed, and
 /// the first of those in `git log` order is the most recent.
 fn birth_commit(root: &Path, name: &str) -> Result<Option<(String, String)>, String> {
-    let needle = format!("=== {name}");
-    let log = git(root, &["log", "--format=%H %ad", "--date=short", "-S", &needle, "--", LIBRARY])?;
-    let line = match log.lines().last() {
-        Some(line) => line.trim().to_string(),
+    let now = std::fs::read_to_string(root.join(LIBRARY))
+        .map_err(|e| format!("{LIBRARY}: {e}"))?;
+    let current = match entry_in(&now, name) {
+        Some(entry) => entry,
         None => return Ok(None),
     };
-    let mut parts = line.split_whitespace();
-    let sha = parts.next().unwrap_or("").to_string();
-    let date = parts.next().unwrap_or("").to_string();
-    if sha.is_empty() {
+    let needle = format!("=== {name}");
+    // The commit that first added the line bounds the walk: nothing older can carry the entry,
+    // so the scan stops there instead of reading every commit the library ever had.
+    let added = git(root, &["log", "--format=%H", "-S", &needle, "--", LIBRARY])?;
+    let oldest = added.lines().last().unwrap_or("").trim().to_string();
+    if oldest.is_empty() {
         return Ok(None);
     }
-    Ok(Some((sha, date)))
+    let log = git(root, &["log", "--format=%H %ad", "--date=short", "--", LIBRARY])?;
+    // Newest first, and the birth is where the text changes: the newer of the first pair of
+    // neighbours that disagree is the commit that produced the text the entry carries now.
+    let mut newer: Option<(String, String, String)> = None;
+    for line in log.lines() {
+        let mut parts = line.split_whitespace();
+        let sha = parts.next().unwrap_or("");
+        let date = parts.next().unwrap_or("");
+        if sha.is_empty() {
+            continue;
+        }
+        let text = entry_in(&library_at(root, sha)?, name).unwrap_or_default();
+        if let Some((nsha, ndate, ntext)) = &newer {
+            if *ntext != text {
+                return Ok(Some((nsha.clone(), ndate.clone())));
+            }
+        }
+        let at_oldest = sha == oldest;
+        newer = Some((sha.to_string(), date.to_string(), text));
+        if at_oldest {
+            break;
+        }
+    }
+    let _ = current;
+    Ok(newer.map(|(sha, date, _)| (sha, date)))
 }
 
 /// The library file as it was in a commit.
