@@ -837,6 +837,10 @@ pub fn run_seed_full(
     Ok(())
 }
 
+/// One row of a seed sweep: threshold, frac_large, acc, acc_small, acc_large, flops,
+/// us_b256, us_b1. A record with eight fields, so it is a tuple behind a name.
+type SeedRow = (f32, f64, f64, f64, f64, f64, f64, f64);
+
 struct FullSeedCsv {
     small_acc: f64,
     small_us: f64,
@@ -845,7 +849,7 @@ struct FullSeedCsv {
     oracle_acc: f64,
     oracle_frac: f64,
     /// threshold, frac_large, acc, acc_small, acc_large, flops, us_b256, us_b1
-    rows: Vec<(f32, f64, f64, f64, f64, f64, f64, f64)>,
+    rows: Vec<SeedRow>,
 }
 
 fn parse_full(path: &str, want_budget_s: u64) -> Option<FullSeedCsv> {

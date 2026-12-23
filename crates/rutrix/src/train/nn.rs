@@ -463,9 +463,9 @@ impl BitLinear {
         let mut planes: [Vec<u8>; 4] = [vec![0; fi * fo], vec![0; fi * fo], vec![0; fi * fo], vec![0; fi * fo]];
         let mut sign = vec![0u8; fi * fo];
         for i in 0..fi {
-            for j in 0..fo {
+            for (j, &sc) in scale.iter().enumerate() {
                 let idx = i * fo + j;
-                let q = (l.w[idx] / scale[j]).round().clamp(-15.0, 15.0);
+                let q = (l.w[idx] / sc).round().clamp(-15.0, 15.0);
                 let mag = q.abs() as u8;
                 sign[idx] = if q < 0.0 { 1 } else { 0 };
                 for (p, pl) in planes.iter_mut().enumerate() {

@@ -337,10 +337,10 @@ impl Model {
             let mut qs: Vec<Vec<i16>> = Vec::with_capacity(n);
             let mut ks: Vec<Vec<i16>> = Vec::with_capacity(n);
             let mut vs: Vec<Vec<i16>> = Vec::with_capacity(n);
-            for p in 0..n {
-                let aq = self.linear(&blk.wq, &xs[p], trace);
-                let ak = self.linear(&blk.wk, &xs[p], trace);
-                let v = self.linear(&blk.wv, &xs[p], trace);
+            for xp in &xs {
+                let aq = self.linear(&blk.wq, xp, trace);
+                let ak = self.linear(&blk.wk, xp, trace);
+                let v = self.linear(&blk.wv, xp, trace);
                 trace.spend(Op::Linear);
                 trace.spend(Op::Linear);
                 trace.spend(Op::Linear);

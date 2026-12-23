@@ -6,7 +6,7 @@
 //! the two properties here are that an unset clip leaves the step exactly as it was, and
 //! that a set clip moves the weights by less than it would have without one.
 
-use rutrix::train::lm::Lm;
+use rutrix::train::lm::{Lm, Step};
 use rutrix::train::optim::Adam;
 use rutrix::train::rng::Rng;
 
@@ -76,7 +76,11 @@ fn an_unset_clip_is_the_step_that_was_there() {
 
     let (mut unset, mut unset_state) = model();
     let mut adam = Adam::new(0.01);
-    unset.step_clipped(&mut adam, &mut unset_state, &x, &y, 1, 1, None);
+    unset.step_clipped(
+        &mut adam,
+        &mut unset_state,
+        Step { x: &x, y: &y, batch: 1, threads: 1, clip: None },
+    );
 
     let (measured, measured_unset) = (digest(&plain), digest(&unset));
     // Two ways this fails, and the message says both: the clip path changed the step it was
@@ -106,7 +110,11 @@ fn a_clip_smaller_than_the_norm_moves_the_weights_less() {
 
     a.step(&mut adam_a, &mut sa, &x, &y, 1, 1);
     // A ceiling far below the norm of a fresh model's gradients: the update has to shrink.
-    let (_, norm) = b.step_clipped(&mut adam_b, &mut sb, &x, &y, 1, 1, Some(1e-6));
+    let (_, norm) = b.step_clipped(
+        &mut adam_b,
+        &mut sb,
+        Step { x: &x, y: &y, batch: 1, threads: 1, clip: Some(1e-6) },
+    );
 
     assert!(norm > 1e-6, "the norm the step reports is the one before clipping, and it read {norm}");
     let unclipped = moved(&before, &a.params());
