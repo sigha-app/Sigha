@@ -24,24 +24,11 @@ pub mod counting;
 pub mod exact;
 pub mod f16;
 pub mod gemm;
-pub mod laws;
 pub mod lm_laws;
 pub mod lm_int;
-pub mod gguf;
-pub mod kquant;
 pub mod membw;
-pub mod model;
-pub mod ocr;
 pub mod pool;
-pub mod q4;
-pub mod quant;
-pub mod spec;
-pub mod tok;
-pub mod token_model;
-pub mod tok_vectors;
 pub mod train;
-pub mod vit;
-pub mod vlimg;
 
 /// True when this CPU reports AVX2 and FMA at runtime.
 pub fn avx2_available() -> bool {
