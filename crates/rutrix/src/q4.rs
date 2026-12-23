@@ -1128,9 +1128,9 @@ mod q8_rep4_tests {
             let mut qs = [0i8; 32];
             for q in qs.iter_mut() {
                 state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
-                *q = ((state >> 16) as i32 % 255 - 127) as i8;
+                *q = (((state >> 16) % 255) as i32 - 127) as i8;
             }
-            out.push(Q8Block { scale: 0x1c00u16.wrapping_add((r as u16 % 8) * 0x10), qs });
+            out.push(Q8Block { scale: 0x1c00u16.wrapping_add(((r % 8) as u16) * 0x10), qs });
         }
         out
     }
