@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 684 entries.
+# 685 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -17271,4 +17271,29 @@ script 1
 goal: forall a. forall b. (a*a + a) - (b*b + b) = (a - b)*(a + b + 1)
 steps:
   intros
+  identity
+
+=== lm_the_shift_is_a_division_with_a_bounded_remainder
+source: SHIFTING BY `e` IS DIVIDING BY `2^e`, AND THE REMAINDER IS UNDER `2^e`. `forall a e d. pow(2,e) = S(d) -> exists q k. Le(k, pow(2,e)) /\ (k + q*pow(2,e) = a)`. This is the bound `shr` needs and not the one division already gives: `division_by_a_successor` hands back `Le(k, d)` with `d` the divisor's predecessor, and the shift's caller wants the bound written against the divisor itself. THE TWO ARE THE SAME NUMBER ONE `S` APART, which is why the weakening is a witness and not a lemma: `Le(k, d)` is witnessed by `m` with `k + m = d`, and `pow(2,e) = S(d)` makes `m + 1` the witness for `Le(k, pow(2,e))`, so `identity` closes the last step with no order theory at all. HOW THE CITATION IS SPENT, BECAUSE `exact_law` CANNOT DO IT: `exact_law division_by_a_successor` unifies `d` with `n` and asks for `pow(2,e) = S(pow(2,e))`, which is false and not what the statement says; the citation is spent as `cite` then `all_elim` at `a`, `pow(2,e)` and `d`, and its consequent goes into the frame with `have` because `imp_elim` closes a goal only when the arrow's consequent is the goal, and here it is `Le(k, d)` against a goal of `Le(k, pow(2,e))`. WHAT THE COUNTER IS: `kernel_steps` is `Thm::steps` and not `distinct_steps`, the weaker of the two. WHAT THIS DOES NOT SAY: nothing about `e = 0` at a numeral - `pow(2, 0)` reduces but this statement carries the predecessor as a variable, so the entry is at every `e` whose power is a successor and says nothing about which those are.
+state: closed steps=66 aux_vars=3 witness_vars=6
+script 1
+goal: forall a. forall e. forall d. (pow(2, e) = S(d)) -> (exists q. exists k. Le(k, pow(2, e)) /\ (k + q*pow(2, e) = a))
+steps:
+  intros
+  cite division_by_a_successor
+  all_elim a
+  all_elim pow(2, e)
+  all_elim d
+  have h : exists q. exists k. (exists k1. k + k1 = d) /\ (k + q*pow(2, e) = a)
+    imp_elim
+  obtain q
+  obtain k
+  and_right
+  and_left
+  obtain m
+  exists q
+  exists k
+  and_intro
+  exists m + 1
+  identity
   identity
