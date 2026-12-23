@@ -282,7 +282,6 @@ prime_dvd_one	not-an-equation	refutation
 prime_divisor	not-an-equation	imp
 pow_dvd_mono	not-an-equation	imp
 determination	not-an-identity	imp
-p1_relation_symmetry	not-an-identity	imp
 p1_relation_transitivity	not-an-identity	imp
 p1_mul_well_defined	not-an-identity	imp
 p1_add_well_defined	not-an-identity	imp
