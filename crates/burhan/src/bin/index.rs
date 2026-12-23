@@ -194,7 +194,7 @@ fn expand(phrase: &str) -> Vec<String> {
     for (words, fragments) in CONCEPTS {
         let fires = words.iter().all(|w| {
             let w = stem(w);
-            toks.iter().any(|t| *t == w)
+            toks.contains(&w)
         });
         if fires {
             for f in *fragments {

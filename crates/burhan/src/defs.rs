@@ -431,8 +431,8 @@ impl Defs {
     /// A call of a name the table does not hold is left alone: it is not a definition,
     /// and refusing it here would be this reader answering a question the kernel asks
     /// - what a proposition means is the kernel's, and an unexpanded name is refused
-    /// there by name. A call of a name the table does hold is unfolded, with its own
-    /// arguments expanded first, so a nested call is reached through the same door.
+    ///   there by name. A call of a name the table does hold is unfolded, with its own
+    ///   arguments expanded first, so a nested call is reached through the same door.
     fn expand_prop_calls_in(&self, p: &Prop, path: &mut Vec<String>) -> Result<Prop, String> {
         Ok(match p {
             Prop::Call(name, args) => {

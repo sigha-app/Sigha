@@ -41,9 +41,9 @@ use std::collections::BTreeMap;
 ///
 /// `NUMERAL` holds `eval`, the closed-numeral rule, and it was empty from `333e7b89`
 /// - when the numeral rule left with the library - until that rule was added on
-/// 20 December. The sentence here used to say it was empty, which stopped being true
-/// the day a rule was counted in it; a list described as empty is the one shape of
-/// prose a reader cannot check by reading the list.
+///   20 December. The sentence here used to say it was empty, which stopped being true
+///   the day a rule was counted in it; a list described as empty is the one shape of
+///   prose a reader cannot check by reading the list.
 pub const ARITHMETIC: &[&str] = &["succ_congr", "divmod", "neg"];
 
 pub const LOGIC: &[&str] = &[

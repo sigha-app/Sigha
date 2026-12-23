@@ -266,7 +266,7 @@ fn witnesses_in(goal: &Prop, reversed: bool) -> Vec<Covering> {
     // collapses to a square by eliminating every coordinate is shorter and says
     // less, and the one that reads the goal's own coordinates is the one the frame
     // states the bound in.
-    out.sort_by(|a, b| (a.3.len(), a.2.len()).cmp(&(b.3.len(), b.2.len())));
+    out.sort_by_key(|a| (a.3.len(), a.2.len()));
     out.dedup_by(|a, b| a.2 == b.2);
     out.sort_by_key(|(changed, _, _, _, _, _)| *changed);
     out.into_iter()
