@@ -188,27 +188,19 @@ impl Eis {
             .checked_sub(a.checked_mul(b)?)?
             .checked_add(b.checked_mul(b)?)
     }
-    /// `(1 + w)^p`: the turn `p` sixtieths of a circle makes, by repeated squaring.
+    /// `(1 + w)^p`: the turn `p` sixtieths of a circle makes.
     ///
-    /// `1 + w` is a sixth root of unity - `(1 + w)^2 = w`, `(1 + w)^3 = -1`, `(1 + w)^6 = 1`
-    /// - so `p` and `p + 6` are one turn and the exponent is taken modulo six first.
+    /// `1 + w` is a sixth root of unity, `(1 + w)^6 = 1`, so `p` and `p + 6` are one turn
+    /// and the answer is [`Eis::unit_pow`]'s table with the exponent taken modulo six.
     ///
-    /// The square and multiply below reads the exponent's bits, so a position costs at most
-    /// three multiplications and not `p`.
+    /// The turn was also written out here a second time, as square and multiply over that
+    /// same six-element group: it read the exponent's bits to arrive at one of six answers
+    /// the table already holds.
     ///
-    /// `None` when a product leaves `i64`, which `checked_mul` reports instead of wrapping.
+    /// It answers `Option` for the callers that read a turn as something that can fail, and
+    /// it never is one: six elements, every one of them inside `i64`.
     pub fn pow_omega(p: u32) -> Option<Eis> {
-        let mut e = p % OMEGA_ORDER;
-        let mut base = Eis::ROTOR;
-        let mut result = Eis::ONE;
-        while e > 0 {
-            if e & 1 == 1 {
-                result = result.checked_mul(base)?;
-            }
-            base = base.checked_mul(base)?;
-            e >>= 1;
-        }
-        Some(result)
+        Some(Eis::unit_pow(p))
     }
 
 }
