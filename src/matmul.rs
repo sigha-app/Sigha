@@ -218,9 +218,12 @@ mod tests {
     #[test]
     fn a_matrix_times_the_identity_is_itself() {
         let n = 4;
-        let a = sample(n, 3);
         let i = identity(n);
-        assert_eq!(matmul_eis(&a, &i, n), Some(a.clone()));
+        let a = sample(n, 3);
+        assert_eq!(matmul_eis(&a, &i, n), Some(a));
+        // A second sample for the other side: the fixture is rebuilt rather than
+        // copied, and the product is still the matrix itself.
+        let a = sample(n, 3);
         assert_eq!(matmul_eis(&i, &a, n), Some(a));
     }
 
