@@ -38,6 +38,14 @@ pub const THETA_LR: i64 = 64;
 const F_DEFAULT: u32 = 40;
 static REC_SHIFT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(F_DEFAULT);
 
+/// The seed every cell starts from. One seed cannot separate a difference from noise, so it
+/// is a flag rather than a number typed in five places.
+static SEED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(7);
+
+fn seed() -> u64 {
+    SEED.load(std::sync::atomic::Ordering::Relaxed)
+}
+
 fn rec_shift() -> u32 {
     REC_SHIFT.load(std::sync::atomic::Ordering::Relaxed)
 }
@@ -581,7 +589,7 @@ fn backward(m: &Model, tokens: &[u32], o: &Out, dl: &[i64], kind: Kind, g: &mut 
     // the output projection
     for r in 0..m.vocab {
         for c in 0..D {
-            g.all[0][r * D + c] += dl[r] * o.cache.last().map(|x| x.xlast[c] as i64).unwrap_or(0);
+            g.all[0][r * D + c] = sat_add(g.all[0][r * D + c], dl[r] as i128 * o.cache.last().map(|x| x.xlast[c] as i64).unwrap_or(0) as i128);
         }
     }
     let mut dx = vec![vec![0i64; D]; n];
@@ -599,7 +607,7 @@ fn backward(m: &Model, tokens: &[u32], o: &Out, dl: &[i64], kind: Kind, g: &mut 
                 for p in 0..n {
                     s += ddown[p][r] * c.act[p][cix] as i64;
                 }
-                g.all[gw(5)][r * m.blocks[bi].wd.cols + cix] += s;
+                g.all[gw(5)][r * m.blocks[bi].wd.cols + cix] = sat_add(g.all[gw(5)][r * m.blocks[bi].wd.cols + cix], s as i128);
             }
         }
         let mut dact = Vec::with_capacity(n);
@@ -622,7 +630,7 @@ fn backward(m: &Model, tokens: &[u32], o: &Out, dl: &[i64], kind: Kind, g: &mut 
                 for p in 0..n {
                     s += dhh[p][r] * c.xa[p][cix] as i64;
                 }
-                g.all[gw(4)][r * m.blocks[bi].wu.cols + cix] += s;
+                g.all[gw(4)][r * m.blocks[bi].wu.cols + cix] = sat_add(g.all[gw(4)][r * m.blocks[bi].wu.cols + cix], s as i128);
             }
         }
         let mut dxin2 = Vec::with_capacity(n);
@@ -641,7 +649,7 @@ fn backward(m: &Model, tokens: &[u32], o: &Out, dl: &[i64], kind: Kind, g: &mut 
                 for p in 0..n {
                     s += dxin2[p][r] * c.y[p][cix] as i64;
                 }
-                g.all[gw(3)][r * D + cix] += s;
+                g.all[gw(3)][r * D + cix] = sat_add(g.all[gw(3)][r * D + cix], s as i128);
             }
         }
         let mut dy = Vec::with_capacity(n);
@@ -728,7 +736,7 @@ fn backward(m: &Model, tokens: &[u32], o: &Out, dl: &[i64], kind: Kind, g: &mut 
                     for p in 0..n {
                         s += dd[p][r] * c.xin[p][cix] as i64;
                     }
-                    g.all[gw(nm)][r * mat.cols + cix] += s;
+                    g.all[gw(nm)][r * mat.cols + cix] = sat_add(g.all[gw(nm)][r * mat.cols + cix], s as i128);
                 }
             }
             for p in 0..n {
@@ -742,8 +750,8 @@ fn backward(m: &Model, tokens: &[u32], o: &Out, dl: &[i64], kind: Kind, g: &mut 
     }
     for (p, &t) in tokens.iter().enumerate() {
         for c in 0..D {
-            g.all[0][t as usize * D + c] += dx[p][c];
-            g.all[1][p * D + c] += dx[p][c];
+            g.all[0][t as usize * D + c] = sat_add(g.all[0][t as usize * D + c], dx[p][c] as i128);
+            g.all[1][p * D + c] = sat_add(g.all[1][p * D + c], dx[p][c] as i128);
         }
     }
 }
@@ -1173,7 +1181,7 @@ fn run_int(
     theta_lr: i64,
     name: &str,
 ) -> (f64, u64) {
-    let mut model = Model::seeded(7, vocab, blocks);
+    let mut model = Model::seeded(seed(), vocab, blocks);
     let mut opt = Sgd::new(&model, lr, res);
     let mut coef = vec![ONE; HEADS * HD];
     let mut cacc = vec![0i64; HEADS * HD];
@@ -1242,7 +1250,7 @@ fn run_int(
 }
 
 fn run_f32(vocab: usize, blocks: usize, steps: usize, learned: bool, log_every: usize, name: &str) -> f64 {
-    let m = Model::seeded(7, vocab, blocks);
+    let m = Model::seeded(seed(), vocab, blocks);
     let mut net = F32::from_model(&m, blocks);
     net.learned = learned;
     let lr = 0.02f32;
@@ -1353,7 +1361,7 @@ fn retrieval(m: &Model, kind: Kind, coef: &[i64], learned: bool, len: usize, ds:
 /// AND the gradient is still alive means the model ran out of room, so it gets a block; the loss
 /// stopped falling AND the gradient is dead means it ran out of bits, and a block would not help.
 fn run_grow(vocab: usize, steps: usize, lr: i64, res: u32, log_every: usize) -> (usize, usize) {
-    let mut model = Model::seeded(7, vocab, 1);
+    let mut model = Model::seeded(seed(), vocab, 1);
     let mut opt = Sgd::new(&model, lr, res);
     let mut coef = vec![ONE; HEADS * HD];
     let mut cacc = vec![0i64; HEADS * HD];
@@ -1491,6 +1499,14 @@ fn main() {
     // is why the path runs in i128.
     if let Some(v) = argv
         .iter()
+        .position(|a| a == "--seed")
+        .and_then(|i| argv.get(i + 1))
+        .and_then(|s| s.parse::<u64>().ok())
+    {
+        SEED.store(v, std::sync::atomic::Ordering::Relaxed);
+    }
+    if let Some(v) = argv
+        .iter()
         .position(|a| a == "--rec-shift")
         .and_then(|i| argv.get(i + 1))
         .and_then(|s| s.parse::<u32>().ok())
@@ -1528,7 +1544,7 @@ fn main() {
     // WHY THE FIRST LOSS IS NOT `ln(vocab)`. A model whose logits start near zero starts at the
     // uniform loss; one whose logits start at magnitude seven does not. This prints which.
     {
-        let m0 = Model::seeded(7, vocab, blocks);
+        let m0 = Model::seeded(seed(), vocab, blocks);
         let probe: Vec<u32> = (0..CTX).map(|i| ((i * 3 + 1) % vocab) as u32).collect();
         let c0 = vec![ONE; HEADS * HD];
         let o0 = forward(&m0, &probe, Kind::New, &c0, false, 0, None);
@@ -1582,7 +1598,7 @@ fn main() {
 
     println!("# --- retrieval by distance, on an untrained model of the same seed ---");
     println!("# change the token at t-d, and count how many of the {} logits at t move", vocab);
-    let m0 = Model::seeded(7, vocab, blocks);
+    let m0 = Model::seeded(seed(), vocab, blocks);
     let coef0 = vec![ONE; HEADS * HD];
     let st0 = CumState::new();
     println!("# the running state's own free parameters: {}", st0.n_params());
