@@ -109,3 +109,15 @@ crates/rutrix/src/lm_int.rs|cmp|while ex < 30 && m * (1u64 << (ex + 1)) as f32 <
 crates/rutrix/src/lm_int.rs|cmp|y >= i16::MIN as i64 && y <= XMAX as i64,	none: the accumulator is narrowed to an `i16` only where the bound the library states says it fits, and the test `the_widths_are_the_ones_the_types_carry` is what holds `XMAX` under `i16::MAX`
 crates/rutrix/src/lm_laws.rs|checked|.checked_add(witness)	none: an overflow refuses instead of wrapping, which is the claim the bound entries make
 crates/rutrix/src/lm_laws.rs|checked|.checked_mul(v)	none: the same refusal as the add, and the product is the one the accumulator bound is stated over
+crates/rutrix/src/bin/lm_v11_train.rs|cmp|[b, if total > 0 { 1000 * zeros / total } else { 0 }]	none: a share printed by a measurement - a zero total means nothing was measured, and a division there would print a share for an empty sample
+crates/rutrix/src/bin/lm_v11_train.rs|cmp|format!( , if a[2] > 0 { 1000 * a[1] / a[2] } else { 0 })	none: the same share on the histogram line, and the zero is `not measured` rather than a share of zero
+crates/rutrix/src/bin/lm_v11_train.rs|cmp|if nv > QMAX || nv < -QMAX {	none: the quantiser refuses a value past the box instead of wrapping it, so the comparison is a refusal and not a bound the numeral has to satisfy
+crates/rutrix/src/bin/lm_v11_train.rs|cmp|if o.den_max > 0 { (1i64 << rec_shift()) / o.den_max } else { 0 }, g.dy_max,	none: the reciprocal of the largest divisor, printed - with no position there is no divisor and the shift has nothing to undo
+crates/rutrix/src/bin/lm_v11_train.rs|cmp|if t > 0 { 1000 * z / t } else { 0 }	none: the zero share of a tensor, and an empty tensor has no share
+crates/rutrix/src/bin/lm_v11_train.rs|cmp|let steps = if steps_override > 0 { steps_override } else if full { 10_000 } else { 3_000 };	none: the run's own length, chosen by the caller - a comparison on an argument, not a bound on a numeral
+crates/rutrix/src/bin/lm_v11_train.rs|cmp|let steps: usize = if steps_override > 0 { steps_override } else if full { 10_000 } else { 500 };	none: the same choice of run length on the second binary path
+crates/rutrix/src/lm_v11.rs|assert|assert!(n > 0 && n <= CTX, );	none: the forward refuses a length the context does not have; a sequence longer than the box is not a smaller problem than one that is empty
+crates/rutrix/src/lm_v11.rs|assert|assert!(ti < self.vocab, );	none: a token id past the table is refused here instead of indexing past it
+crates/rutrix/src/lm_v11.rs|assert|assert!(v <= i16::MAX as i64 && v >= i16::MIN as i64, );	none: the narrow's range, refused at the boundary rather than wrapped silently
+crates/rutrix/src/lm_v11.rs|assert|debug_assert!(q <= QMAX_SHIFTED, );	none: the squared coordinate's ceiling, held in a debug build only because the bound belongs to the entry rather than to a runtime condition
+crates/rutrix/src/lm_v11.rs|cmp|while ex < 30 && m * (1u64 << (ex + 1)) as f32 <= QMAX as f32 {	none: the quantiser's exponent walk stops at 30 because the shifted maximum is 2^30; the comparison is the loop's own bound
