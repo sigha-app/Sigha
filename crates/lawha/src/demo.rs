@@ -481,7 +481,7 @@ impl PreviewStore {
         let (res_tx, res_rx) = std::sync::mpsc::channel::<(PreviewKey, Preview)>();
         
         let _ = std::thread::Builder::new()
-            .name("sigha-preview".to_string())
+            .name(String::from("sigha-preview"))
             .spawn(move || {
                 while let Ok((key, path, kind)) = req_rx.recv() {
                     let t0 = std::time::Instant::now();
@@ -492,9 +492,9 @@ impl PreviewStore {
                             Preview::Text(l) => format!("lines={}", l.len()),
                             Preview::Cad { drawing, .. } => format!("drawing={}", drawing.drawn_count()),
                             Preview::Error(f, _) => format!("error={f:?}"),
-                            Preview::Empty => "empty".to_string(),
+                            Preview::Empty => String::from("empty"),
                             Preview::Unrenderable(k) => format!("no_preview={k}"),
-                            Preview::Loading => "loading".to_string(),
+                            Preview::Loading => String::from("loading"),
                         };
                         eprintln!("wui: preview load path={} {what} ms={}", key.0, t0.elapsed().as_millis());
                     }
@@ -687,11 +687,11 @@ fn probe_video(path: &str) -> Preview {
     }
     let (tx, rx) = std::sync::mpsc::channel();
     let spawned = std::thread::Builder::new()
-        .name("sigha-probe".to_string())
+        .name(String::from("sigha-probe"))
         .spawn(move || {
             let said = match fileconv::codecs::media::video::h264::decode::decode_idr(&head) {
                 Ok(_) => None,
-                Err(e) => Some(e.to_string()),
+                Err(e) => Some(format!("{e}")),
             };
             let _ = tx.send(said);
         });
@@ -794,7 +794,7 @@ fn load_preview_inner(path: &str, kind: &str) -> Preview {
                     total: 1,
                 }
             }
-            Err(e) => Preview::Error(Fail::Unreadable, e.to_string()),
+            Err(e) => Preview::Error(Fail::Unreadable, e),
         },
         "txt" | "md" | "html" => match std::fs::read(path)
             .map_err(|e| format!("{path}: {e}"))
@@ -806,7 +806,7 @@ fn load_preview_inner(path: &str, kind: &str) -> Preview {
             Ok(text) => {
                 let lines: Vec<String> = text
                     .lines()
-                    .map(|l| l.trim_end().to_string())
+                    .map(|l| String::from(l.trim_end()))
                     .filter(|l| !l.is_empty())
                     .collect();
                 if lines.is_empty() {
@@ -815,7 +815,7 @@ fn load_preview_inner(path: &str, kind: &str) -> Preview {
                     Preview::Text(lines)
                 }
             }
-            Err(e) => Preview::Error(Fail::Unreadable, e.to_string()),
+            Err(e) => Preview::Error(Fail::Unreadable, e),
         },
         
         // The office kinds all go through the reader the converter uses, which
@@ -854,18 +854,18 @@ fn load_preview_inner(path: &str, kind: &str) -> Preview {
         // nothing to draw for comes back as the kind's own name, so the card
         // says which kind rather than showing an empty one.
         "video" => match probe_video(path) {
-            Preview::Empty => Preview::Unrenderable(kind.to_string()),
+            Preview::Empty => Preview::Unrenderable(String::from(kind)),
             drawn => drawn,
         },
         // Kinds this program opens and has nothing to draw for. Named, so the card
         // can say which one instead of showing an empty card that reads like a
         // failure: audio has no still to show, mesh needs a 3D view this window
         // does not have, and the legacy office formats have no reader.
-        "audio" | "mesh" | "office" => Preview::Unrenderable(kind.to_string()),
+        "audio" | "mesh" | "office" => Preview::Unrenderable(String::from(kind)),
         // A kind added to matrix.rs without a decision lands here and says its own
         // name, so the next person sees which kind was forgotten rather than an
         // empty card with nothing to explain it.
-        other => Preview::Unrenderable(other.to_string()),
+        other => Preview::Unrenderable(String::from(other)),
     }
 }
 
@@ -892,13 +892,13 @@ fn doc_lines(doc: &fileconv::model::Doc) -> Vec<String> {
                 }
             }
             fileconv::model::Block::Image { alt, .. } if !alt.trim().is_empty() => {
-                out.push(alt.trim().to_string());
+                out.push(String::from(alt.trim()));
             }
             fileconv::model::Block::Rule | fileconv::model::Block::Image { .. } => {}
         }
     }
     out.into_iter()
-        .map(|l| l.trim_end().to_string())
+        .map(|l| String::from(l.trim_end()))
         .filter(|l| !l.trim().is_empty())
         .collect()
 }
@@ -913,16 +913,19 @@ fn preview_of_lines(lines: Vec<String>) -> Preview {
     }
 }
 
-fn pdf_bytes(objects: &[Vec<u8>], encrypt: bool) -> Vec<u8> {
-    
-    let mut all: Vec<Vec<u8>> = objects.to_vec();
-    if encrypt {
+fn pdf_bytes(objects: &[&[u8]], encrypt: bool) -> Vec<u8> {
+    // The encrypt dictionary is the one object that is written rather than
+    // handed in, so it is built here and borrowed like the rest.
+    let encrypt_body = if encrypt {
         let zeros = "00".repeat(32);
-        all.push(format!("<< /Filter /Standard /V 2 /R 3 /Length 128 /P -4 /O <{zeros}> /U <{zeros}> >>").into_bytes());
-    }
-    let encrypt_object = all.len();
-    let objects: &[Vec<u8>] = &all;
-    let mut out = b"%PDF-1.7\n".to_vec();
+        format!("<< /Filter /Standard /V 2 /R 3 /Length 128 /P -4 /O <{zeros}> /U <{zeros}> >>").into_bytes()
+    } else {
+        Vec::new()
+    };
+    let encrypt_object = objects.len() + 1;
+    let count = objects.len() + usize::from(encrypt);
+    let mut out: Vec<u8> = Vec::new();
+    out.extend_from_slice(b"%PDF-1.7\n");
     let mut offsets = Vec::new();
     for (i, body) in objects.iter().enumerate() {
         offsets.push(out.len());
@@ -930,12 +933,18 @@ fn pdf_bytes(objects: &[Vec<u8>], encrypt: bool) -> Vec<u8> {
         out.extend_from_slice(body);
         out.extend_from_slice(b"\nendobj\n");
     }
+    if encrypt {
+        offsets.push(out.len());
+        out.extend_from_slice(format!("{encrypt_object} 0 obj\n").as_bytes());
+        out.extend_from_slice(&encrypt_body);
+        out.extend_from_slice(b"\nendobj\n");
+    }
     let xref = out.len();
-    out.extend_from_slice(format!("xref\n0 {}\n0000000000 65535 f \n", objects.len() + 1).as_bytes());
+    out.extend_from_slice(format!("xref\n0 {}\n0000000000 65535 f \n", count + 1).as_bytes());
     for off in &offsets {
         out.extend_from_slice(format!("{off:010} 00000 n \n").as_bytes());
     }
-    out.extend_from_slice(format!("trailer\n<< /Size {} /Root 1 0 R", objects.len() + 1).as_bytes());
+    out.extend_from_slice(format!("trailer\n<< /Size {} /Root 1 0 R", count + 1).as_bytes());
     if encrypt {
         out.extend_from_slice(format!(" /Encrypt {encrypt_object} 0 R").as_bytes());
     }
@@ -945,8 +954,8 @@ fn pdf_bytes(objects: &[Vec<u8>], encrypt: bool) -> Vec<u8> {
 }
 
 fn pdf_with_one_unread_page() -> Vec<u8> {
-    let box_page = b"0 0 1 rg 40 40 220 120 re f\n".to_vec();
-    let bad: Vec<u8> = vec![0x00, 0x01, 0x02, 0x03];
+    let box_page: &[u8] = b"0 0 1 rg 40 40 220 120 re f\n";
+    let bad: &[u8] = &[0x00, 0x01, 0x02, 0x03];
     let stream = |body: &[u8], flate: bool| {
         let filter = if flate { " /Filter /FlateDecode" } else { "" };
         let mut o = format!("<< /Length {}{} >>\nstream\n", body.len(), filter).into_bytes();
@@ -954,14 +963,18 @@ fn pdf_with_one_unread_page() -> Vec<u8> {
         o.extend_from_slice(b"\nendstream");
         o
     };
+    // The two streams are built here and borrowed for the call; the four
+    // dictionaries are literals the builder reads.
+    let one = stream(box_page, false);
+    let two = stream(bad, true);
     pdf_bytes(
         &[
-            b"<< /Type /Catalog /Pages 2 0 R >>".to_vec(),
-            b"<< /Type /Pages /Kids [3 0 R 5 0 R] /Count 2 >>".to_vec(),
-            b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 300] /Contents 4 0 R >>".to_vec(),
-            stream(&box_page, false),
-            b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 300] /Contents 6 0 R >>".to_vec(),
-            stream(&bad, true),
+            b"<< /Type /Catalog /Pages 2 0 R >>",
+            b"<< /Type /Pages /Kids [3 0 R 5 0 R] /Count 2 >>",
+            b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 300] /Contents 4 0 R >>",
+            &one,
+            b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 300] /Contents 6 0 R >>",
+            &two,
         ],
         false,
     )
@@ -991,8 +1004,9 @@ fn pdf_facts(path: &str) -> Result<PdfFacts, String> {
 
 fn unread_note(t: &crate::strings::S, n: usize, num: impl Fn(usize) -> String) -> String {
     match n {
-        1 => t.unread_page_one.to_string(),
-        2 => t.unread_pages_two.to_string(),
+        // copy at the boundary: the note is built here and handed back owned
+        1 => String::from(t.unread_page_one),
+        2 => String::from(t.unread_pages_two),
         n => t.unread_pages_many.replace("{}", &num(n)),
     }
 }
@@ -1100,7 +1114,8 @@ const OCR_STATES: usize = 2;
 
 fn card_line(line: &str, blocks_fmt: &dyn Fn(usize) -> String) -> String {
     let Some((_, rest)) = line.split_once(" -> ") else {
-        return line.to_string();
+        // copy at the boundary: the card holds the line it was given
+        return String::from(line);
     };
     
     let (out, size) = match rest.split_once(" [") {
@@ -1111,12 +1126,13 @@ fn card_line(line: &str, blocks_fmt: &dyn Fn(usize) -> String) -> String {
     let size = size.split(';').next().unwrap_or("").trim();
     let size = match size.split_once(" blocks") {
         Some((n, "")) if n.parse::<usize>().is_ok() => blocks_fmt(n.parse().unwrap_or(0)),
-        _ => size.to_string(),
+        _ => String::from(size),
     };
     let size = size.as_str();
     let name = out.trim().rsplit(['/', '\\']).next().unwrap_or(out).trim();
     if size.is_empty() {
-        name.to_string()
+        // copy at the boundary: the card holds the name it was given
+        String::from(name)
     } else {
         format!("{name} \u{b7} {size}")
     }
@@ -1155,9 +1171,10 @@ fn content_dir() -> fileconv::text::bidi::Dir {
 // so the marker's own characters cannot answer a question about the words, and
 // the side is the answer to that one question and nothing else.
 fn preview_line_plan(line: &str) -> (Option<String>, bool, String, bool) {
+    // copy at the boundary: the plan outlives the line it was made from
     let (marker, body) = match fileconv::text::list::at_start(line) {
-        Some((m, rest)) => (Some(m.text), rest.to_string()),
-        None => (None, line.to_string()),
+        Some((m, rest)) => (Some(m.text), String::from(rest)),
+        None => (None, String::from(line)),
     };
     // P2 decides the line's direction, not a count of characters: the marker
     // side and the line's own order are one question, and the bidi algorithm is
@@ -1186,7 +1203,8 @@ fn text_h(lh: (f32, f32), text: &str, px: f32) -> f32 {
 // the sentence rather than dropped.
 fn fail_reason_note(preview: &Preview) -> Option<String> {
     match preview {
-        Preview::Error(_, why) => Some(why.clone()),
+        // copy at the boundary: the caller draws the reason after the preview
+        Preview::Error(_, why) => Some(String::from(why.as_str())),
         _ => { sigha_guardmax::law!(catchall); None },
     }
 }

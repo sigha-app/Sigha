@@ -30,7 +30,7 @@ crates/sigha-codecs/src/media/video/mpeg4_decode.rs	gap: no provenance recorded 
 crates/sigha-codecs/src/ocr/tok.rs	gap: no provenance recorded for this format's fixtures	on-path: crates/sigha-codecs/src/ocr/model.rs:6
 crates/sigha-formats/src/html.rs	gap: no provenance recorded for this format's fixtures	on-path: crates/sigha-formats/src/epub.rs:3
 crates/sigha-formats/src/opc.rs	gap: no provenance recorded for this format's fixtures	on-path: crates/sigha-formats/src/docx.rs:1
-crates/sigha-formats/src/pdf.rs	gap: no provenance recorded for this format's fixtures	on-path: crates/lawha/src/demo.rs:978
+crates/sigha-formats/src/pdf.rs	gap: no provenance recorded for this format's fixtures	on-path: crates/lawha/src/demo.rs:991
 crates/sigha-formats/src/xml.rs	gap: no provenance recorded for this format's fixtures	on-path: crates/sigha-formats/src/docx.rs:2
 crates/sigha-formats/src/zip.rs	gap: no provenance recorded for this format's fixtures	on-path: crates/sigha-formats/src/compat.rs:1
 crates/sigha-net/src/crypto/aead.rs	not a format reader: a crypto primitive that takes bytes and a key	on-path: crates/sigha-net/src/crypto/tls.rs:114
