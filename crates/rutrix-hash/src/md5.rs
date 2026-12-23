@@ -1,8 +1,3 @@
-// One exception for this file, which is the whole module: every index here is
-// bounded by the algorithm's own sizes (64 rounds, 16 words per block, and the
-// 4 or 8 state words), and no index comes from the input.
-#![allow(clippy::indexing_slicing)]
-
 const S: [u32; 64] = [
     7, 12, 17, 22, 7, 12, 17, 22, 7, 12, 17, 22, 7, 12, 17, 22, 5, 9, 14, 20, 5, 9, 14, 20, 5, 9,
     14, 20, 5, 9, 14, 20, 4, 11, 16, 23, 4, 11, 16, 23, 4, 11, 16, 23, 4, 11, 16, 23, 6, 10, 15,
@@ -33,40 +28,46 @@ pub fn md5(data: &[u8]) -> [u8; 16] {
 
     for chunk in msg.chunks(64) {
         let mut m = [0u32; 16];
-        for (i, word) in m.iter_mut().enumerate() {
-            *word = u32::from_le_bytes([
-                chunk[i * 4],
-                chunk[i * 4 + 1],
-                chunk[i * 4 + 2],
-                chunk[i * 4 + 3],
-            ]);
+        // A block of sixty-four bytes is sixteen words of four, and a slice pattern
+        // is those four bytes without an index: there is no other shape here.
+        for (word, bytes) in m.iter_mut().zip(chunk.chunks(4)) {
+            match bytes {
+                [a, b, c, d] => *word = u32::from_le_bytes([*a, *b, *c, *d]),
+                _ => unreachable!("a block of sixty-four bytes is sixteen words"),
+            }
         }
-        let (mut a, mut b, mut c, mut d) = (h[0], h[1], h[2], h[3]);
-        for i in 0..64 {
+        let [h0, h1, h2, h3] = h;
+        let (mut a, mut b, mut c, mut d) = (h0, h1, h2, h3);
+        for (i, (&k, &s)) in K.iter().zip(S.iter()).enumerate() {
             let (f, g) = match i / 16 {
                 0 => ((b & c) | (!b & d), i),
                 1 => ((d & b) | (!d & c), (5 * i + 1) % 16),
                 2 => (b ^ c ^ d, (3 * i + 5) % 16),
                 _ => (c ^ (b | !d), (7 * i) % 16),
             };
-            let f2 = f
-                .wrapping_add(a)
-                .wrapping_add(K[i])
-                .wrapping_add(m[g]);
+            // `g` is one of the four round formulas, each taken modulo sixteen, so
+            // the word it names is always in the block.
+            let word = match m.get(g) {
+                Some(word) => *word,
+                None => unreachable!("the message index is taken modulo sixteen"),
+            };
+            let f2 = f.wrapping_add(a).wrapping_add(k).wrapping_add(word);
             a = d;
             d = c;
             c = b;
-            b = b.wrapping_add(f2.rotate_left(S[i]));
+            b = b.wrapping_add(f2.rotate_left(s));
         }
-        h[0] = h[0].wrapping_add(a);
-        h[1] = h[1].wrapping_add(b);
-        h[2] = h[2].wrapping_add(c);
-        h[3] = h[3].wrapping_add(d);
+        h = [
+            h0.wrapping_add(a),
+            h1.wrapping_add(b),
+            h2.wrapping_add(c),
+            h3.wrapping_add(d),
+        ];
     }
 
     let mut out = [0u8; 16];
-    for (i, word) in h.iter().enumerate() {
-        out[i * 4..i * 4 + 4].copy_from_slice(&word.to_le_bytes());
+    for (word, bytes) in h.iter().zip(out.chunks_mut(4)) {
+        bytes.copy_from_slice(&word.to_le_bytes());
     }
     out
 }
