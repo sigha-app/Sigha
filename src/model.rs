@@ -156,6 +156,22 @@ pub struct Model {
     pub blocks: Vec<Block>,
 }
 
+/// The weight a head gives one pair: `N(S + 1)`, the norm of the score shifted by one.
+///
+/// `N(S + 1)` is `N(S) + tr(S) + 1`, and it is a whole number because a norm is one. It is
+/// never negative, and it is zero at exactly one point of the ring, `S = -1 - w`, which is
+/// the point where `S + 1` is the origin. A sum of weights over the positions of a run is
+/// therefore a divisor of zero only when every score of the head sits on that one point.
+///
+/// The weight it replaces was `1 + |S >> 8|`, and that weight is a size and not a signed
+/// number: `S` and `-S` were read as the same score, so a query and its negation attended
+/// the same way. `N(S + 1)` keeps the sign, because `S + 1` and `-S + 1` are two points
+/// unless `S` is zero.
+#[inline]
+pub fn weight(score: Eis) -> Option<i64> {
+    Eis::new(score.a.checked_add(1)?, score.b.checked_add(1)?).norm()
+}
+
 /// The activation at this model's own scale: `s(t) = t + t*t/2^S`.
 ///
 /// It is the same shape as [`crate::ops::quadratic_with_linear`] with the shift fixed at
@@ -243,36 +259,53 @@ impl Model {
 
             for p in 0..n {
                 let xs_p = xs.get_mut(p)?;
+                let query = qs.get(p)?;
                 let mut y = vec![0i64; D];
                 for h in 0..HEADS {
                     let base = h * HD;
                     let mut num = [0i64; HD];
                     let mut den = 0i64;
                     for j in 0..=p {
-                        let mut s = 0i64;
-                        for c in 0..HD {
-                            let a = *qs.get(p).and_then(|row| row.get(base + c))?;
-                            let b = *ks.get(j).and_then(|row| row.get(base + c))?;
-                            s = s.checked_add(a.checked_mul(b)?)?;
+                        let key = ks.get(j)?;
+                        // The score is a point of the ring: the head reads its half of the
+                        // stream as `HD / 2` points, and the query meets the conjugate of
+                        // the key, which is the product whose norm is the size of the pair.
+                        let mut s = Eis::ZERO;
+                        for c in 0..HD / 2 {
+                            let at = base.checked_add(2 * c)?;
+                            let q = Eis::new(*query.get(at)?, *query.get(at + 1)?);
+                            let k = Eis::new(*key.get(at)?, *key.get(at + 1)?);
+                            s = s.checked_add(q.checked_mul(k.conj()?)?)?;
                         }
-                        // the weight is `1 + |s|`, so it is at least one whatever the sign
-                        // of the score, and the divisor below is a sum of such weights.
-                        let s = s.checked_shr(8)?.checked_abs()?;
-                        trace.widest_score = trace.widest_score.max(s);
-                        // 4. the weight is a proportion: the score is a sum of products of
-                        // naturals plus one, so `w >= 1` and the divisor below is at least
-                        // the number of positions, which is at least one.
-                        let w = s.checked_add(1)?;
+                        // 4. the weight is a proportion, and it is `N(S + 1)`: the norm of
+                        // the score shifted by one, which is `N(S) + tr(S) + 1`. A norm is
+                        // a size, and a size cannot tell `S` from `-S` - that was the old
+                        // weight, `1 + |S|`, and it read a query and its negation as the
+                        // same query. The shift by one can tell them apart: `S + 1` and
+                        // `-S + 1` are the same point only when `S` is zero.
+                        let w = weight(s)?;
+                        trace.widest_score = trace.widest_score.max(w);
                         den = den.checked_add(w)?;
                         for (c, cell) in num.iter_mut().enumerate() {
                             let v = *vs.get(j).and_then(|row| row.get(base + c))?;
                             *cell = cell.checked_add(w.checked_mul(v)?)?;
                         }
                     }
+                    if den == 0 {
+                        // Every weight was zero, which happens only when every score is
+                        // `-1 - w`: the head then has no proportion to divide by, and a
+                        // divisor of zero is a `None` and not a panic and not a zero.
+                        return None;
+                    }
                     trace.tightest_divisor = trace.tightest_divisor.min(den);
-                    for c in 0..HD {
-                        // the proportion as a relation: `q * den <= num` with a remainder
-                        y[base + c] = num[c].checked_div(den)?;
+                    for c in 0..HD / 2 {
+                        // the proportion as a relation, over the ring: the quotient is the
+                        // nearest lattice point to `num / den`, and the remainder it leaves
+                        // is smaller than the divisor under the norm - `N(r) < N(d)`.
+                        let n = Eis::new(num[2 * c], num[2 * c + 1]);
+                        let (quotient, _) = n.divmod(Eis::new(den, 0))?;
+                        y[base + 2 * c] = quotient.a;
+                        y[base + 2 * c + 1] = quotient.b;
                     }
                 }
 
@@ -323,6 +356,49 @@ impl Model {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The weight tells a score from its negation, which `1 + |S|` could not.
+    #[test]
+    fn the_weight_tells_a_score_from_its_negation() {
+        for &(a, b) in &[(3i64, 0i64), (0, 3), (-2, 5), (7, -1), (1, 1)] {
+            let up = weight(Eis::new(a, b)).expect("a small score weighs");
+            let down = weight(Eis::new(-a, -b)).expect("a small score weighs");
+            assert_ne!(up, down, "N({a}+{b}w + 1) against N(-{a}-{b}w + 1)");
+            assert!(up >= 0 && down >= 0, "a norm is never negative");
+        }
+        assert_eq!(weight(Eis::new(-1, -1)), Some(0), "the one point of no weight");
+        assert_eq!(weight(Eis::ZERO), Some(1), "a zero score weighs one");
+    }
+
+    /// The weight is not one number: three scores are three weights, so the head reads the
+    /// data it is given and not a constant.
+    #[test]
+    fn the_weight_is_not_one_number() {
+        let mut seen = Vec::new();
+        for &(a, b) in &[(0i64, 0i64), (1, 0), (2, 1)] {
+            seen.push(weight(Eis::new(a, b)).expect("a small score weighs"));
+        }
+        assert_eq!(seen, vec![1, 3, 7], "N(0+1), N(1+w+1), N(2+w+1)");
+        assert_ne!(seen[0], seen[1]);
+        assert_ne!(seen[1], seen[2]);
+        assert_ne!(seen[0], seen[2]);
+    }
+
+    /// The run the crate prints, pinned: `logit[0]` and the argmax of the pass.
+    #[test]
+    fn the_run_is_pinned() {
+        let m = Model::seeded(7, 256, 1);
+        let mut trace = Trace::default();
+        let logits = m.forward(&[12, 5, 33, 5, 12, 60], &mut trace).expect("this run fits");
+        assert_eq!(logits.len(), 256);
+        assert_eq!(logits[0], 45111, "logit[0]");
+        let (arg, best) = logits
+            .iter()
+            .enumerate()
+            .fold((0usize, logits[0]), |acc, (i, &v)| if v > acc.1 { (i, v) } else { acc });
+        assert_eq!((arg, best), (105, 272446), "argmax");
+        assert!(trace.tightest_divisor >= 1, "the divisor's law holds in the run");
+    }
 
     /// The activation is `t*t + t`, which is the product of consecutive integers.
     #[test]
