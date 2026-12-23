@@ -25,16 +25,16 @@
 /// readers that disagree about the same logits are two models. `None` is the empty slice,
 /// because a slice with no logits has no index to answer with.
 pub fn argmax(logits: &[i64]) -> Option<usize> {
-    let mut best: Option<(usize, i64)> = None;
-    for (index, &value) in logits.iter().enumerate() {
-        match best {
-            // Strictly greater: an equal value leaves the earlier index in place, which
-            // is the smallest index among the maxima.
-            Some((_, top)) if value <= top => {}
-            _ => best = Some((index, value)),
+    let (mut at, mut top) = (0usize, *logits.first()?);
+    for (index, &value) in logits.iter().enumerate().skip(1) {
+        // Strictly greater: an equal value leaves the earlier index in place, which is the
+        // smallest index among the maxima.
+        if value > top {
+            at = index;
+            top = value;
         }
     }
-    best.map(|(index, _)| index)
+    Some(at)
 }
 
 /// The `k` largest indices, largest first, ties by index.
