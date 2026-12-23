@@ -42,6 +42,7 @@ const AREAS: &[(&str, &[&str])] = &[
     ),
     ("The rope rotation", &["rope_composition_", "rope_is_a_rotation"]),
     ("The constants rutrix quantizes with", &["rutrix_"]),
+    ("The language model's forward", &["lm_"]),
     (
         "Determinants and the wedge",
         &["det_antisymmetry", "wedge_"],
