@@ -23,3 +23,10 @@ jobs:
       # landed on a claim nobody can check.
       - name: build the tests
         run: cargo build --workspace --tests
+      # The gates are not here any more, so the tests are: the numbers the model prints are the
+      # claim this tree makes, and a step that does not run them lets a wrong one land quietly.
+      - name: the tests
+        run: cargo test --workspace
+      # And the compiler's own warnings, which the tree keeps at zero.
+      - name: clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
