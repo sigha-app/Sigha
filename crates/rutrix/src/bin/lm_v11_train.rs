@@ -97,8 +97,25 @@ fn lin_back(m: &QMat, d: &[i64]) -> Vec<i64> {
             out[cix] += c * m.at(r, cix) as i64;
         }
     }
+    // THE GAIN OF ONE BACKWARD STEP. With the shift at 16 the gain is
+    // `rows * |w| * 2^-e`, which is `D * QMAX / 2^e` and not a small number: 63.5 for the table
+    // (`e` about 8) and 7.9 for a block matrix (`e` about 11). That is where the gradient
+    // multiplied by 64 per layer came from, and it is why `max_g` sat at i64::MAX.
+    //
+    // The shift is set so the gain is 1 for this tensor: `16 + bits(rows * QMAX) - e`. The
+    // rows keep their own `e` inside the sum, so the tensor keeps its relative scale.
+    //
+    // THIS IS PART OF THE OPTIMISER, NOT OF THE DERIVATIVE. `Sgd` divides by each tensor's peak
+    // every step, so a constant per tensor cancels there and the direction is unchanged - the
+    // overflow goes, and that is the point. What changes is that the gradient is no longer the
+    // derivative: it is the derivative times a different constant per tensor, so any optimiser
+    // other than the one that normalises per tensor would train a different model.
+    let e_t = m.e.iter().copied().max().unwrap_or(0) as i32;
+    let rows_max = (m.rows as i64).saturating_mul(QMAX);
+    let bits = 64 - rows_max.leading_zeros() as i32;
+    let shift = 16 + bits - e_t;
     for v in out.iter_mut() {
-        *v >>= 16;
+        *v >>= shift.clamp(0, 40);
     }
     out
 }
@@ -1453,6 +1470,17 @@ fn forward_think(
         let hint = o.xlast.clone();
         let next = forward(m, tokens, kind, coef, learned, ema, Some(&hint));
         let acp = assign_change_permille(&prev, &next.assign);
+        // THE STATE, MEASURED. The loop feeds the last hidden state back as its own input, so
+        // its magnitude and how far one step moves it are what decides whether the loop settles
+        // or runs away - and the norm, being degree two, has no fixed scale without a shift.
+        let mag = hint.iter().map(|v| (*v as i64).abs()).max().unwrap_or(0);
+        let moved = hint
+            .iter()
+            .zip(next.xlast.iter())
+            .map(|(a, b)| (*a as i64 - *b as i64).abs())
+            .max()
+            .unwrap_or(0);
+        println!("# think step {} |state| {} |dstate| {} acp {}", step, mag, moved, acp);
         if acp < 50 {
             return (next, step, false, acp);
         }
