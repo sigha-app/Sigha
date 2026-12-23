@@ -2,367 +2,22 @@
 
 ## Nothing has to pass before a push
 
-There is no gate. Until 11 December 2026 `cargo xtask gates` ran a list of steps
-on the tree that was about to land, printed one line per step, and refused the
-push over the first red one. It is gone. CI's required checks are the only
-automatic barrier, and they run on the pushed commit rather than before it: a
-commit that has not been through any check below still reaches main, and a red
-check does not stop it. `cargo xtask gates` now prints that, and the commands
-below, and exits 2.
+There is no gate. The gate machinery - the `gates/` tables, the `xtask` commands
+that read them, and the CI jobs that ran them - was removed on 23 December 2026
+by the user's decision: a patch is not to stop on a check.
 
-Every check the gate ran is still here, one command each, reporting its own
-verdict and its own exit code. Nothing runs them for you, so a claim about a
-check names the command and the tree it ran on.
+What is left is the compiler and the tests. `cargo build --workspace
+--all-targets` and `cargo test --workspace` are the two things a change has to
+pass, and CI runs the build on every push and pull request. Neither is required:
+a commit that has not been through them still reaches main.
+
+So a claim about the tree names the command and the tree it ran on, because
+nothing runs it for you.
 
 | what it checks | the command |
 | --- | --- |
-| the six checks that read the tree against a committed list: the source-shape laws under `gates/laws/`, the claims matrix and the evidence each cell names, every declared format's fixture, every `--check` and the workflow that runs it, the generated lane page, and the files that are a function of the tree | `cargo xtask tables --check` |
-| the clippy sites, counted and not pinned, the proven narrowing casts in `gates/laws/casts.txt`, and the documents that must not restate the count | `cargo xtask clippy --check` |
-| the mutation run: five deliberate changes, and the mutants the suite missed (nightly on `main`, and on a pull request that carries the `mutate` label) | `cargo xtask mutate --check` |
-| every reader fed files that lie, and every crash ever found replayed | `cargo xtask fuzz` |
-| the harness binaries, which are programs and not `#[test]` cases | `cargo xtask harness-checks` |
-| distinct warnings across every target, against `WARNING_PIN` | `cargo xtask warnings` |
-| the trailers on the commits ahead of main | `cargo xtask git-identity --trailers` |
 | the edge list parses, and `MEMORY.md` matches it | `cargo xtask memory-graph --check` |
-| the numbers `data/new/build.json` states, found as literals or in a name under `crates/rutrix/tests/`, each site with its reason in `gates/laws/owned-numbers.txt` | `cargo xtask owned-numbers --check` |
-| every file under `gates/` has a writer, derived from the tree: the module named after it that writes, or a person's row with the reason, in `gates/writers.tsv` | `cargo xtask writers --check` |
 | the real corpus through the real pipeline | `cargo xtask ra-real --fail-on-errors` |
-
-### What a machine can and cannot run, said once
-
-A gate list with a quiet hole in it is the same failure as a number that measured
-the wrong target, so the holes are written here instead of being discovered in a
-report.
-
-- **clippy runs on this machine, and its count is a floor.** The tool prints its own
-  name and `0.1.100`, and `cargo xtask` runs the check: it exits 1 because the tool
-  itself exited 101 on this tree: the site count it prints under that line is not a
-  burndown. "clippy is not installed" was true when it was written and stopped being
-  true; a report that repeats it is measuring nothing. What 101 means here: the run
-  passes `--cap-lints warn`, so no lint can fail it, and the failure is a target that
-  does not build - `cargo clippy --workspace --all-targets` stops at the first one
-  (`burhan`'s `mul_assoc` test, four errors) and never lints the targets after it. So
-  the number is what the run reached and not what the tree has, and the gate says so
-  itself in its own output: `clippy
-  exited 101 - the count below is from a failed run and is not the burndown`.
-- **`mutate --check` cannot run here.** `rustup toolchain list` carries
-  `1.100-x86_64-unknown-linux-gnu` and no nightly, and the mutation run needs one.
-- **`perf --check`, `pdf-digest --check` and `prepush --check` are declared unwired**
-  by the wiring check inside `cargo xtask tables --check`, each with its reason: the
-  baselines are per-machine, the PDF folder is on the owner's machine, and `prepush`
-  is a step `cargo xtask push` runs rather than a workflow.
-
-### A check that cannot fail is not a check
-
-`search` walks a fixed alphabet of words, so a statement whose proof needs a word
-outside it reports `closed=0` at every depth. A `kind = search` row read that as "no
-short sequence closes this", and the gate accepted it: `forall a. exists q. a + q =
-a + a` closes in three words, `intros; exists a; identity`, and the row recorded a
-zero because `exists a` was not one of the eighteen words. The number was true and
-the claim was false, which is the whole failure mode of this repository in one row.
-
-Two things changed. The witness is an argument (`--witness a` adds `obtain a` and
-`exists a`), and a row that claims a shortest proof is two searches on the same
-statement: at the depth it was measured at it must find the proof, and one step
-shorter it must find none. An alphabet that cannot reach the witness fails the first
-search loudly instead of recording a zero.
-
-`search_self_check` does not catch this and never could: its two inputs are a closing
-statement and an open one, so it proves the instrument can tell those apart, and both
-of its inputs are witness-free - an instrument blind to witnesses answers both
-correctly. The pair inside the row is what closes that hole.
-
-### An ancestry check is not a gate on a shallow clone
-
-`git merge-base --is-ancestor <sha> main` answers "no" both when the commit is not an
-ancestor and when the object is simply not in the clone. A shallow clone makes the
-second answer look like the first, so a commit that has been on main for hours reads
-as unlanded and the report that follows is confidently wrong in the direction of "it
-never landed".
-
-The right way: run the ancestry check on a complete clone or after
-`git fetch --deepen`, and when the claim matters run the thing itself - build the
-binary and run it - which cannot answer a question it did not ask.
-
-### Two commands, six checks
-
-Six of the checks above are the same shape - walk the tree, compare what it
-found with a file in git, refuse a disagreement in either direction - and they
-cost the same order of time. Measured on one core on 12 December 2026 on
-`27bf695`: laws 18.0 s, fixtures 2.3 s, checks-wired 0.9 s, lanes 0.9 s,
-generated 0.8 s; `probes` joined them after that measurement. They are one
-command, `cargo xtask tables --check`, and they were already paying that time one
-after another inside one workflow step.
-
-Three more read clippy. `clippy-sites` counts the sites and pins nothing,
-`casts` checks the proven narrowings against `gates/laws/casts.txt`, and
-`clippy-pin-scan` reads the documents. A row of `gates/laws/casts.txt` is keyed by the
-expression and not by the place: the same code in a new function is the same claim, and it
-carries the reason it already had. A reason names functions and guards and not line numbers: the key is the expression, the
-line moves, and a number in free text is the thing that goes stale. When two functions write
-the same expression, the row says so and names the guard in each - a row that merges two
-reasons into one has to carry both, or the list stops saying one of them is safe.
-The key normalises spacing - runs of whitespace are one
-space - and nothing else, so a renamed variable or a different constant is a new row that
-needs a new reason. That is the failure worth having: the row stops matching and the gate
-asks, instead of an old reason inheriting a different expression. `casts` needs
-`-W clippy::cast_possible_truncation` and a run without it finds none of them, so
-the two compiles were two full passes over the same workspace. They are one pass
-now: `cargo xtask clippy --check` removes that lint's rows before comparing the
-count with the pin, which is the same set the default run produces - measured on
-`27bf695`, the stream with the cast rows removed is the pin, site for site.
-
-What is not merged: nothing that costs minutes. `mutate` (181 s), `fuzz`,
-`harness-checks` and `warnings` stay commands of their own. Each check still prints its own lines under its own name and still
-exits with its own code; both commands write one verdict line per check to
-`$GITHUB_STEP_SUMMARY`, so a red one names itself in the run's summary the way a
-red step used to. `cargo xtask checks-wired --check` reads the calls between
-these commands, so a check that only another command runs still counts as
-reached rather than as a sentence.
-
-### The laws
-
-`castwrite` is a narrowing cast written straight into an output buffer. `catchall`
-is a catch-all match arm that answers `Ok` or `None` for a shape it does not
-handle; `lzw` is a call into the one LZW decoder; `halfmb` is a write to the
-macroblock being parsed that lands after a helper which reads it; `kinds` is a
-defect the kind table is known for. Each law prints the number of sites it
-checked and how the tree disagrees with its record, and both directions fail: a
-site with no declaration is a decision nobody wrote down, and a declaration with
-no site is a record that stopped being true, so deleting the code cannot shrink
-the law.
-
-Four of them are declared where the site is, and their lists are gone with the
-rows they held - `catchall.txt` 120, `lzw.txt` 3, `halfmb.txt` 1, `kinds.txt` 1:
-
-    _ => { rutrix_base::law!(catchall); Ok(None) }            // at the arm
-    rutrix_base::law!(lzw);                                  // in the calling function
-    rutrix_base::law!(halfmb, "the write is loop-carried and comes after the call");
-    rutrix_base::law!(kinds, "kinds: Matroska is named as Matroska audio by its own probe");
-
-`halfmb` and `kinds` carry the sentence the gate computes at the site, so a
-declaration whose sentence no site computes is refused, and a reason cannot drift
-away from the code it is about. `lzw` is declared by position: the functions that
-call the decoder are what that law is.
-
-A `catchall` declaration goes on the arm that answers for shapes it does not name,
-and it has to be that arm's first statement. The check strips the declaration and
-asks whether the rest of the body is the answer, so a declaration written after
-something else is a declaration the gate cannot see. A declaration on a named arm
-is a `stray` even when that arm answers `None`, because a named arm answers for the
-shape it names and not for the shapes it does not know.
-
-The failure text is where this is easy to get wrong. On `burhan/at-close`, 15
-December 2026, `prop` was declared on `Hyp::Var(_) => None` and the gate printed
-
-    catchall: 168 sites checked, 1 with an arm that carries no declaration, 1 declarations where no such arm is
-    no law crates/burhan/src/tactics.rs:486: crates/burhan/src/tactics.rs::prop | match self {
-    stray  crates/burhan/src/tactics.rs: 1 declaration(s) and 0 arm(s) that answer for a shape they do not know
-
-The fix it suggests, moving the declaration onto the `_` arm, was already the fix;
-what it printed was `_ => false` while the arm answers `None`, and taking that
-literally moved the reported site from 483 to 486 and left `stray` at 1. Declaring
-inside the `_` arm that answers `None` cleared both numbers in one edit. So read the
-arm's answer before reading the suggestion.
-
-Why a row could not do this job, measured on 12 December 2026. On the tree at
-`5cfd1a5`, inserting one comment line above a `match` that carries a catch-all
-arm - changing no decision - printed
-
-    xtask laws: catchall: 120 sites checked, 2 not in the list, 2 dead entries
-
-and exited 1, because the two rows were keyed to the lines the comment moved and
-both arms were still there. The same insertion on a tree where the arms carry
-`law!(catchall)` prints
-
-    xtask laws: catchall: 120 sites checked, 0 with an arm that carries no declaration, 0 declarations where no such arm is
-
-and exits 0.
-
-The rest are still lists in `gates/laws/` - `limits`, `readers`, `limits-shared` -
-and `cargo xtask laws --list limits` prints one. `limits.txt` is 606 keys and
-nothing else: the class of a limit is written in `limits-classes.txt` and nowhere
-else, because a site with two columns in two files is a site with two answers. `casts.txt` is a list too, for the
-reason written in it: it is generated, and 1,466 of its 1,561 rows are unexamined.
-
-A row's key comes from the walk, not from a person. `limits.txt` takes its keys
-from `cargo xtask laws --list limits`, and `laws --check` is what makes the file
-and the walk agree: a key edited by hand to make that green is a pin that stops
-being a pin. The other lists are rewritten in place with
-`cargo xtask laws --rewrite-keys --write`, which skips and names a list the tree
-no longer carries and still rewrites the rest.
-
-`limits-classes` is read as well, and it is the one list whose rows are not a
-whitelist: each row names a site the limits walk prints and the class that decides
-what that guard still needs - for all 606 sites the limits list names, not only
-the readers - `certified`, `provable`, `chain`, `witness`,
-`not-a-limit`, `saturation`, and `certificate hypothesis` for a site that is
-provable once the bound it assumes is written down. `provable` is not `proven`, and
-`provable with the bridge` is not either; that difference is why the file exists.
-
-A limit's class is moving to the site, one crate at a time. `law!(limits, witness,
-"the witness must name the input")` above the statement the limit is in is the same
-row the file held, written where the code is; `law!(limits, unclassified)` says the
-site has been found and not yet read. While the move is under way a site has one
-record and not two - a row in the file or a declaration beside the code - and a site
-that has both is refused, because two records of one decision is the thing this is
-removing. `rutrix-formats` is converted: every site it carries has one record and not two.
-
-The counts as they stand on 12 December, for a reader and not for the gate: 111
-rows, 109 of them keyed to a site the walk finds, 20 `untestable`, 23
-`not-a-limit`, and 494 of the 606 sites with no class at all. Only the last is a
-pin. The two class counts are written here rather than pinned because a site moving
-from `untestable` to `witness` is a reclassification and not a regression, and a pin
-per word would demand a rebaseline for the change that is the work.
-
-A row whose guard the walk cannot see says `off-walk` and is counted against a pin
-that only goes down. Two rows are there today: `pdf.rs`'s object map, whose limit
-is compared inside `ObjectMap::write` where the walk sees a call rather than a
-comparison, and `crates/rutrix-formats/src/pdf.rs`'s page count, whose guard is a `let` with a saturating add. The
-walk does not read a `let`-bound guard yet; that is work still to do, not a thing
-this file can fix.
-
-### Real files: recorded, not committed
-
-**The repository is code.** A file a test needs from the outside world is not
-code, so its bytes are not in git - not a sample, not a copy, not a small one.
-What git carries is `gates/fixtures/sources.tsv`: one line per sample with its
-sha256, its length, where it came from and what it is.
-
-`cargo xtask fixtures --fetch` downloads every recorded sample into `fixtures/`
-(git ignores that directory) and deletes anything whose bytes are not the
-recorded bytes. `cargo xtask fixtures` with no argument prints the state: the
-bytes of fixture git carries - the rule is zero, and that line is the
-measurement - how many samples the record holds, how many are on this machine
-with the recorded digest, and which declared formats have no recorded sample at
-all.
-
-Nothing in CI opens a real file. The suite is unit tests over inputs built in
-code, so a green run says something about the code and nothing about a file
-nobody in that run had. Real files are measured by a person on a machine: fetch
-them, run the program on them, and put the numbers where the work is reported.
-A test that needs a sample and skips itself when it is missing is a green light
-wired to nothing. **"0 failed" has to mean "everything that ran actually ran."** A
-test that cannot run declares itself where the runner can see it - `#[ignore = "<what
-it needs and how to get it>"]` - and the guard inside it fails with that sentence
-instead of returning. `cargo test -- --ignored` is then the deliberate run on a
-machine that has the file. Measured on 21 December: five tests in
-`crates/rutrix/tests/model.rs` and one in `crates/rutrix/tests/train.rs` printed
-"skipping" and returned, and the suite reported 0 failed for comparisons that never
-happened.
-
-One exception, and it is a capability and not a file: a test that needs a CPU
-capability reports on stderr and returns, because `#[ignore]` would remove the coverage
-from the machines that have it. Three tests in `crates/rutrix/tests/kernels.rs` are that case -
-`blocked_avx2_matches_f64_reference`, `avx2_matches_blocked_scalar` and
-`q4_dot_avx2_matches_scalar` - because a machine without avx2+fma cannot run the
-comparison and a machine that has it must keep running it. Each one says so on stderr
-before it returns; a capability skip that returns silently is the green light wired to
-nothing that the paragraph above is about. The exception covers a capability and nothing else:
-a test that needs a file, a model, a network or a tool is still `#[ignore = "<what it
-needs and how to get it>"]`, and reaching for this exception to skip a missing file is
-exactly the failure the rule above exists to stop.
-
-The mesh cases are the shape to copy: they were seven `.obj` files in git, and they
-are now generated into a scratch directory at run time and read back from it, so the
-tree carries no foreign bytes.
-
-### Pushing: the gates run in the command, not in a hook
-
-`cargo xtask push [git push arguments]` runs `laws --check`, `probes --check`,
-`test-errors`, `tables --check`, `checks-wired --check`, `warnings` and `casts`,
-refuses on any failure, and pushes only when they pass. On success it prints the
-line a `Gates:` trailer cites:
-
-    Gates: laws,probes,test-errors,tables,checks-wired,warnings,casts
-
-`tables` was added on 13 December after nine commits named it in a `Gates:`
-trailer that the push never ran, and the file it read then went red in CI three
-times on trees whose pushes had run the six gates that were here. `git-identity`
-now reads the trailer in both directions: a gate the push runs and the trailer
-leaves out is refused, and so is a name the push does not run.
-
-**A hook in this repository does not run for an agent.** `.githooks/pre-push`
-holds four of the same gates and is tracked, so every clone has the file; git is
-pointed at it with `core.hooksPath`, which `cargo xtask hooks install` sets (it
-used to copy the hook into `.git/hooks`, which no clone shares). The environment
-the agents run in sets `GIT_CONFIG_PARAMETERS` with `core.hookspath=/dev/null`,
-which overrides anything written into the repository, so git never calls it
-there. Measured on 11 December: a push that should have been gated went through
-in 1.8 seconds with no hook output.
-
-`cargo xtask hooks --check` is the check, and it runs in `verify.yml`. It prints
-the value git will actually use together with its origin - `command line` means
-something outside the repository is overriding it - and it fails only when the
-hook is missing from the tree or is not executable. An override is a warning, not
-a failure: a check that went red on the sandbox's own setting would teach people
-to skip it. The hook is worth installing on a machine that runs it; it is not the
-protection. The protection is the command.
-
-**A direct `git push` with the token skips every gate above.** Nothing refuses it and
-nothing records it, so the gates are only as good as the path taken. It is not
-forbidden - a sandbox that cannot run the gates is a reason to push past them - but
-it is declared: if you pushed without `cargo xtask push`, say so in the pull request
-and say why. Measured on 11 December: a `git push` with the token in the URL landed
-on a lane branch while `cargo xtask push` refused the same tree, and nothing in the
-repository shows which of the two happened.
-
-**The gates and the push go in one line joined by `&&`, or in a script that opens
-with `set -e`.** A `;` between them runs the push whatever the gate said, so a
-refusal prevents nothing and the log reads as though it did. Measured on 11
-December: `cargo xtask push --gates-only; git push` refused at `laws` and pushed
-the same tree a moment later, with `exit 0` from the second command.
-
-**A run that ends `exit 0` without doing the work it was asked to do is a report,
-not a nuisance.** The exit code is the one claim a caller can read without parsing
-output, so a command that returns success from a run that trained nothing, tested
-nothing or measured nothing has told its caller the opposite of what happened.
-Measured on 22 December: `train lm` with `RESUME` set and no step count ended `exit 0`
-after zero steps and printed the default 200 as though it had run them, and the same
-invocation on another checkpoint ran 197 steps nobody asked for. Both now refuse and
-say where the checkpoint stands. A report that a run did this is the finding, and
-closing it as noise is how the second one ships.
-
-Every commit needs a `Gates:` trailer unless it was written before the rule
-landed: the rule starts at the commit that added it (`RULE_LANDED` in
-`crates/xtask/src/git_identity.rs`), and a commit that does not descend from that
-one predates it. A commit rebased onto `main` becomes a descendant, so the rule
-reaches it. The list of commits this used to be - 91 shas of the pull requests that
-were open that night, in `gates/gates-trailer-legacy.txt` - was a copy of what git
-already holds, and it only shrank as those shas stopped matching.
-
-**Every lane commit names the main it was built on.** `Base: <sha>` is the tip of
-main at the moment the commit was written, and `cargo xtask push` refuses a commit
-whose `Base:` is not the tip main has now, before it runs a gate:
-
-    prepush: 9621cba says `Base: cbd5d29...` and main is <sha> now - rebase onto
-    <sha>, write that sha in the trailer, and the run is spent on the tree that lands
-
-The queue only finds a moved base at apply time, which is after the pull request's
-CI run has been paid for: on 12 December that was #271, #274 and #156, at about
-four minutes of a run each. The rule is `crates/xtask/src/prepush.rs`, and
-`cargo xtask prepush --check` is the same check on its own, with nothing compiled.
-
-A commit that carries `Lane:` or `Checked-by:` and no `Gates:` is refused by the
-same command. That is the `git-identity --trailers` rule, moved to the point where
-refusing it saves the run instead of reporting it after the run has been spent.
-
-Both are grandfathered by the tree and not by a sha. `RULE_LANDED` can name the
-commit that added the `Gates:` rule because that commit already existed when it was
-written; the boundary for this one is the commit that adds it, and a commit cannot
-name its own sha. So a commit whose tree does not have
-`crates/xtask/src/prepush.rs` was written before the rule existed and is passed,
-and every run prints how many it passed, so a rule that stopped judging says so
-instead of passing quietly. A commit rebased onto a main that has the file is this
-rule's business: its base really did change.
-
-**A rebase that reports a conflict may have landed anyway.** `git rebase` prints
-`CONFLICT` and "could not apply" for a commit it has already replayed, so that
-line is not the state of `main`. Measured on 11 December: a lane rebased, read
-the conflict line as a refusal, and the change was on `main` under a new sha
-before the second attempt. Check `git log origin/main` for the change before
-redoing it - a second replay of work that already landed is a duplicate the
-reviewer has to catch.
 
 ### The one string that reads like a theorem and is not
 
@@ -379,114 +34,6 @@ statement about a buffer.
 They are left as written: renaming them would hide what the array does to avoid a
 string that matches by accident. This paragraph is here so the next person who runs
 that search finds the answer instead of a violation.
-
-### The mutation run
-
-`cargo xtask mutate --check` makes one deliberate change at a time in five named
-files: a limit constant moves by one, a comparison against a limit moves its
-boundary by one, a guard call standing alone becomes `()`, and one row is deleted
-from each law list. The tests that are supposed to notice are run between the
-change and the restore. A mutant the suite does not notice is a survivor, and
-`gates/mutants.txt` holds the ones this tree has, checked in both directions: a
-new survivor is a limit a test stopped driving, and a row whose mutant now dies
-is a list that stopped being true. It rewrites source files, so it refuses a
-dirty tree.
-
-It is the one check in the list that is not paid per merge: 181 s of the 279 s
-`the checks` step took in run 48925390422, and its verdict cannot differ between
-a pull request and the push that follows it, because the tree is the same tree.
-It runs nightly at 02:17 UTC in `.github/workflows/mutate.yml`, and on a pull
-request that carries the `mutate` label - the decision there is
-`.github/scripts/label-gated.sh`, which runs the check whenever it cannot read
-the event or the label list, so the failure mode is a check that runs when it did
-not have to rather than a check that did not run. A mutant therefore lives at
-most until the next nightly, and a pull request that touches a limit asks for the
-verdict now instead of waiting for it.
-
-### The harness binaries
-
-The harness binaries are programs, not test cases, so `cargo test` never runs
-them. `cargo xtask harness-checks` requires every harness binary to be named in exactly one
-of the two lists in `crates/xtask/src/gates.rs`, the ones to run and the ones that
-cannot be run, each with its reason, and then runs the first list. A harness nobody listed is a harness that quietly stops checking
-anything.
-
-### The clippy sites
-
-`cargo clippy` over the workspace with `--cap-lints warn`, counted by `cargo
-xtask clippy-sites` and printed. There is no pin, and the count is not a gate: it
-is a number a reader sees in the run's summary.
-
-It was a pin of 189 until 14 December, when twelve branches were stopped by it -
-a branch that added one site could not land, however right the rest of it was -
-and the owner removed it. A site that matters is a lint the workspace denies, and
-denying it fails on its own, on the line that carries it.
-
-`cargo xtask clippy-pin-scan` still reads the documents: a document that states a
-count of its own has to state the one this run measured.
-
-### What these checks do not cover
-
-They run on this machine, on Linux. CI runs the suite on Windows and macOS,
-type-checks the Darwin paths, and runs the capture settles; none of that is here,
-and a green `cargo xtask laws --check` is not a claim about it. When a fix is
-platform-specific, the way to check it is to synthesise that platform's input so
-the witness goes red on Linux, not to wait for the other platform's runner.
-
-### A green test on one platform is not a test
-
-A test that touches the filesystem, the clock or the order its cases run in is
-decided by the platform that runs them differently, not by the one that happened
-to pass. Measured on 11 December: two `stream_scan` tests shared one pid-named
-`sample.rs` and ran on threads of one process; on Linux the order came out right
-and the tests were green for dozens of runs while one test read the other's
-source, and the first Windows run named both by name. The Windows failure was
-not flakiness and the CI step says so in its own words - "that is the platform
-break, not a flaky run" - so nobody could file it under "flaky" and move on.
-
-The rule: when a test builds a path, waits, or depends on which case ran first,
-the other platform is the judge, and a green run on one platform is not the
-evidence.
-
-### A redirect is a command
-
-`git rebase origin/main >/tmp/rb/$b.out` fails before `git rebase` runs when the
-directory `/tmp/rb` does not exist. The shell opens the file first, the open
-fails, and the command is never executed. Measured on 12 December in a loop over
-five branches: every branch printed a line, the loop exited 0, and not one branch
-was rebased. The exit code belonged to the last command in the loop, not to the
-rebase, so the loop reported work it had not done.
-
-The rule: a command that redirects into a directory is only as reliable as the
-directory, and `$?` after a loop says nothing about the commands inside it. Make
-the directory, and check each command's exit code where it runs. A branch is
-rebased when `git rev-list --count <branch>..origin/main` says 0, not when the
-loop said it was finished.
-
-### A check that did not run is not a check that passed
-
-A pull request with conflicts has no `refs/pull/N/merge` for GitHub to build, so
-no `pull_request` run is created for it at all. Measured on 12 December: five
-branches were pushed at 21:01Z, `verify` created no run on any of them, and the
-only runs recorded for those shas were the `landing` push runs. The absence read
-exactly like a quiet queue, and a merge would have been decided on it.
-
-The rule: count the runs before reading a result. A workflow that never started
-is not a measurement, and "no failures" is not a result until a run exists for
-that sha. The state of the pull request is the first thing to read, because
-`CONFLICTING` is the whole answer to "why is there no run".
-
-### A marker that lags is not a verdict
-
-`mergeable` and `mergeStateStatus` on a pull request are computed lazily.
-Measured on 12 December: forty seconds after all nine checks on #346 reported
-success, both fields still said `UNKNOWN`, and the merge call succeeded on the
-first attempt. Read as a refusal, `UNKNOWN` holds back a pull request that is
-green; read as approval, it merges one that was never measured.
-
-The rule: a marker says when to ask, not what the answer is. Ask the thing that
-decides - the merge call, the run, the check - and let its response be the
-verdict.
 
 ### A goal's shape decides whether `identity` can use the frame
 
@@ -525,64 +72,29 @@ is not a choice between the two sides:
 * **the `source:` note from the side that wrote it last** - it describes the surface, and
   a note is the newest description of what the kernel does;
 * **the `state:` line measured on the merged tree** - neither side's number, because
-  neither side measured the tree that is about to land. `cargo xtask library-page
-  --check` prints the entry and both numbers, and its number is the one that goes in.
+  neither side measured the tree that is about to land. The number that goes in is the
+  one the merged tree states, measured there and not carried across.
 
 Measured on 22 December: the gate resolved exactly this conflict, took the note from
 main and the count from the branch, and the count was right - 1559 - only because the
 branch's number happened to be the same on the merged tree. The rule is written here so
 the next one is checked instead of assumed.
 
-### Editing the library invalidates seven things, not three
+### Editing the library moves the pages that count it
 
-`crates/burhan/library.proofs` is the input to more than the library. Removing 320 blocks
-from it on 22 December turned five checks red, and three of them were the ones anybody
-would think of:
+`crates/burhan/library.proofs` is the input to more than the library. An entry that
+lands, or one that goes, moves a count on a page somewhere, and those pages are
+written by the binaries that own them rather than by hand:
 
-1. **`probes`** - `gates/probes.tsv` carries a step count per entry, and every entry whose
-   steps moved is a stale row. `cargo run -p burhan --bin step -- --write-probes`
-   rewrites the rows a `step!` declaration states and leaves every other row alone; the
-   ones nothing generates are marked `hand:` in their reason column. For those,
-   `cargo xtask probes --check` prints the new number on the line it fails:
-   `probes: NAME: closes at steps=NEW and the row says OLD`.
-2. **The entry's own header** - the `state:` line inside `library.proofs`. Nothing writes
-   it for an entry that is not a `step!` declaration, so it has to be set from
-   `cargo xtask library-page --check`, which names the entry and both numbers.
-3. **`docs/INVENTORY.md`** - the definition table between its markers is written by
-   `cargo run -p burhan --bin index -- --inventory --write`, and the citation counts in
-   "Entries nobody cites" come from `cargo xtask citations`. The `--write` is what makes
-   this one a step rather than a paste: it says so when the page already states the
-   table, and it refuses a page with no markers instead of writing one.
-4. **The corpus pin** - `crates/rutrix/data/new/build.json` states `proof_tokens`, which
-   is the library's own token count. `cargo xtask corpus --render crates/rutrix/data/new`
-   rewrites it, and the reason row in `gates/corpus.tsv` quotes the number and the sha.
-5. **`docs/DECISIONS.md`** - the row that pins `trust:steps` states the number the library
-   costs, and a library edit moves it.
-6. **`docs/SEARCH-GAPS.md`** - the block counts the goals read from the library and how
-   many the tactic search closes, so one new entry moves both numbers.
-   `cargo xtask search-gaps --print` prints the block the tree produces; the page carries
-   it between its markers and `search-gaps --check` compares.
-7. **`gates/unclosed.tsv`** - the row per goal the calculator leaves open, so a new entry
-   that the calculator cannot start on adds a row. `cargo xtask unclosed --write` writes
-   the file and leaves the reasons it cannot state alone; `cargo xtask unclosed --check`
-   refuses a closed goal that still has a row. Written by hand it would be a row with a
-   reason nobody derived, and the gate checks that a row exists and not that its reason is
-   true, so a wrong one would sit there for good.
+- **`docs/INVENTORY.md`** - the definition table between its markers, written by
+  `cargo run -p burhan --bin index -- --inventory --write`.
+- **`crates/rutrix/data/new/build.json`** - it states `proof_tokens`, the library's
+  own token count, and the corpus builder writes it.
+- **`docs/DECISIONS.md`** and **`docs/SEARCH-GAPS.md`** - the rows and blocks that
+  pin what the library costs and what the tactic search closes.
 
-The sixth one was found the same day as the fifth, by a pull request that added one entry,
-and the seventh was found by the next one - `rope_is_a_rotation` went in, every gate was
-read, and CI was red on `unclosed` because nobody had counted that file:
-an entry moves a count on a page nobody had thought of, and the tests in
-`crates/burhan/src/bin/recall.rs` carried three more of the same shape - 584, 526 and 582
-typed into assertions and into a test's own name. Those are properties now: a split
-partitions, the halves add up to the library, and the ordering the test is about holds.
-A number that has to be typed again on every entry is not a measurement, it is a guess
-with a date.
-
-The rule: after touching `library.proofs`, run `cargo xtask tables --check`, `cargo xtask
-corpus --check`, `cargo xtask decisions --check`, `cargo xtask unclosed --check` and `cargo
-xtask trust`, and read every one of them before the push. A library edit that only ran the library's own tests looks
-green and lands red.
+A library edit that only ran the library's own tests looks green and lands with a
+count that no longer matches. Read the pages that quote the number before the push.
 
 ### A patch lands with a witness
 
@@ -644,7 +156,7 @@ Every patch names a checker that is not its author, and the command that checker
 ran, as a trailer:
 
 ```
-Checked-by: formats lane (cargo xtask laws --check, green on tree 0efbae6)
+Checked-by: formats lane (cargo test --workspace, green on tree 0efbae6)
 ```
 
 Three more trailers are read where the commit is read: `Lane:` names the lane,
@@ -673,10 +185,8 @@ rather than after it:
   adding the path to `Files:`, and the gate refused the pull request because the
   message did not name the path the amend added.
 - `ea281eb` is the same commit after the `Files:` line was corrected, which is
-  what a re-run of `cargo xtask git-identity --trailers --range <base>..HEAD`
-  would have said before the push.
+  what reading the message against the diff would have said before the push.
 
-- Followed: `cargo xtask git-identity --trailers --range origin/main..HEAD` is
   the last command before the push, and the last thing that touched the commit
   was the amend it is checking.
 - Skipped: a check that ran, then the commit was amended, then the push.
@@ -703,21 +213,18 @@ Measured on 11 December: 47 of the 59 open pull requests conflicted on it, and
 every merge made the next conflict worse, so the queue spent its time on an
 administrative file rather than on code.
 
-The page is generated, and it is not in git. `cargo xtask lanes --write` writes
-one row per commit from its `Lane:` trailer and the paths that commit touched, into
-`target/lanes/LANES.md`; the rows written by hand before that command existed are in
-git history. The workflow
-that runs `cargo xtask lanes --check` publishes the page with the run that made it,
-and no pull request touches it, so none can conflict on it. It stayed committed for
+The page is generated, and it is not in git. One row per commit, from its `Lane:`
+trailer and the paths that commit touched; the rows written by hand before the page
+was generated are in git history. No pull request touches it, so none can conflict
+on it. It stayed committed for
 a night after that paragraph was written and the conflicts did not stop: measured on
 12 December, 47 of the 50 open pull requests conflicted on it, and taking it and the
 two generated matrix files out of git took the clean rebases from 1 to 14.
 
 The hand-written rows were kept in a page of their own for a night, and that page
 is gone: a file that copies what git already holds is a file to maintain for
-nothing, and the history it held is in the history. `cargo xtask generated
---check` fails if it comes back, along with the other files that are a function of
-the tree, so the copy cannot quietly return. What those rows carried that the
+nothing, and the history it held is in the history. Nothing regenerates it, so it
+cannot quietly return. What those rows carried that the
 generated page did not is the prose in the parentheses - why the lane exists, what
 it decided - and that has a home in the commit: an optional `Lane-note:` trailer,
 printed in the row it belongs to.
@@ -851,23 +358,10 @@ other one recomputes from the number that landed.
 ## 11. A pin comes down with the rows that lowered it
 
 A pin that is lowered later is a pin that was wrong in the commit that lowered the
-count. On 12 December `cargo xtask casts --write` dropped one dead row - a cast that
-had become a checked conversion - and the legacy count fell from 1467 to 1466, so
-`LEGACY_PIN` went 1467 to 1466 in the same commit. The rule holds in both
-directions: a pin that has to move up is a change somebody decided to make, in a
-commit that says so.
-
-## 12. A gate has no quiet mode
-
-`cargo xtask git-identity --check` reads the configured identity; `--trailers` reads
-the commits. They are two different checks, and the first exits 0 on a commit the
-second refuses - measured on 12 December, where a commit with no `Lane:` passed
-`--check` and failed the trailers check in CI.
-
-The rule: a local check is a gate only when it is the same command with the same
-flags as the one CI runs. Anything else is a reassurance. When one wrapper is wanted
-for a push, it is a new flag that calls both, and the checks that already exist are
-not changed to make the wrapper read better.
+count. On 12 December a writer dropped one dead row - a cast that had become a
+checked conversion - and the legacy count fell from 1467 to 1466, so `LEGACY_PIN`
+went 1467 to 1466 in the same commit. The rule holds in both directions: a pin that
+has to move up is a change somebody decided to make, in a commit that says so.
 
 ## 13. A number from a build has no value unless the unit was built
 
@@ -930,23 +424,6 @@ the new main, and the conflict is resolved in the commit that caused it rather t
 in a merge that belongs to nobody. Measured on 19 December: a branch updated by
 merging went red on `git-identity` with `proved` 256 and every other number correct,
 and the same two commits rebased onto the same main were green.
-
-### The library header states one count, and four numbers check it
-
-Every merge that added entries used to append its own `# N entries.` line instead of
-replacing the last one, so the header of `crates/burhan/library.proofs` carried
-`245`, `218` and `212` at once - three true statements about three different trees,
-and a reader that took the wrong one read a number that file never had.
-
-`cargo xtask tables --check` reads that line now: exactly one is allowed, and its
-number has to be the number of `===` headers, the number of `state:` lines and
-`proved` in `gates/trust.tsv`. Four numbers that are one number, checked in one
-place rather than trusted from four.
-
-The check carries its own control in both directions, which is the only thing that
-makes it a check: with a second count line added it prints
-`2 count lines (lines 4, 5)` and goes red, and with the line taken out it is green
-at `256 entries, one header, one state line and one count line each`.
 
 ## No tests at the root
 

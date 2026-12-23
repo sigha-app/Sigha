@@ -1,31 +1,8 @@
 mod build;
-mod casts;
-mod decisions;
-mod clippy;
-mod clippy_sites;
-mod gates;
-mod fixtures;
-mod generated;
 mod graph;
-mod growth;
-mod guard;
-mod git_identity;
-mod hooks;
-mod prepush;
-mod citations;
-mod probes;
-mod provenance;
-mod push;
 mod json;
-mod lanes;
-mod library_page;
-mod laws;
-mod prove;
 mod map;
-mod wiring;
 mod memory;
-mod mutate;
-mod owned_numbers;
 mod perf;
 mod predictions;
 mod queue;
@@ -35,22 +12,9 @@ mod ra_diagnostics;
 mod ra_real;
 mod shaders;
 mod shot;
-mod statements;
-mod corpus;
 mod rounds;
-mod search_gaps;
-mod tables;
-mod tautology;
-mod ignored;
-mod test_count;
-mod trust_rules;
-mod unclosed;
-mod test_errors;
 mod thread_sweep;
-mod trust;
 mod verify;
-mod workflows;
-mod writers;
 
 pub(crate) fn repo_root() -> Option<std::path::PathBuf> {
     let out = std::process::Command::new("git")
@@ -216,27 +180,6 @@ fn main() {
     }
     match args.first().map(|s| s.as_str()) {
         Some("build") => std::process::exit(build::run(&args[1..])),
-        Some("gate") | Some("gates") => {
-            eprintln!(
-                "xtask: there is no gate any more. Nothing has to pass before a push; CI's \
-                 required checks are the only automatic barrier, and they run after the push \
-                 rather than before it."
-            );
-            eprintln!("xtask: every check it ran is still here, one command each, and this");
-            eprintln!("xtask: list is `push::GATES` rather than a second copy of it:");
-            for gate in push::GATES {
-                eprintln!("  cargo xtask {gate}");
-            }
-            eprintln!("  cargo xtask git-identity --trailers     the trailers on the commits ahead of main");
-            eprintln!("  cargo test --workspace --no-run         every test target compiles");
-            eprintln!("xtask: `cargo xtask push` runs the list above, writes the `Gates:` line");
-            eprintln!("xtask: from the same constant, and pushes only when every one passes.");
-            eprintln!("xtask: a plain `git push` runs none of them and writes no trailer.");
-            std::process::exit(2);
-        }
-        Some("harness-checks") => std::process::exit(gates::harness_checks()),
-        Some("warnings") => std::process::exit(gates::warnings()),
-        Some("fuzz") => std::process::exit(gates::fuzz()),
         Some("sweeps") => {
             eprintln!(
                 "xtask: `sweeps` was retired on 12 December 2026 with the root crate's test \
@@ -245,29 +188,7 @@ fn main() {
             );
             std::process::exit(2);
         }
-        Some("casts") => std::process::exit(casts::run(&args[1..])),
-        Some("decisions") => std::process::exit(decisions::run(&args[1..])),
-        Some("tables") => std::process::exit(tables::run(&args[1..])),
-        Some("search-gaps") => std::process::exit(search_gaps::run(&args[1..])),
-        Some("corpus") => std::process::exit(corpus::run(&args[1..])),
         Some("loop") => std::process::exit(rounds::run(&args[1..])),
-        Some("clippy") => std::process::exit(clippy::run(&args[1..])),
-        Some("probes") => std::process::exit(probes::run(&args[1..])),
-        Some("provenance") => std::process::exit(provenance::run(
-            &std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."),
-            &args[1..],
-        )),
-        Some("citations") => std::process::exit(citations::run(&args[1..])),
-        Some("lanes") => std::process::exit(lanes::run(&args[1..])),
-        Some("library-page") => std::process::exit(library_page::run(&args[1..])),
-        Some("generated") => std::process::exit(generated::run(&args[1..])),
-        Some("clippy-sites") => std::process::exit(clippy_sites::run(&args[1..])),
-        Some("clippy-pin-scan") => std::process::exit(clippy_sites::pin_scan_command()),
-        Some("laws") => std::process::exit(laws::run(&args[1..])),
-        Some("fixtures") => std::process::exit(fixtures::run(&args[1..])),
-        Some("checks-wired") => std::process::exit(wiring::run(&args[1..])),
-        Some("workflows") => std::process::exit(workflows::run(&args[1..])),
-        Some("prove") => std::process::exit(prove::run(&args[1..])),
         Some("ra-diagnostics") => std::process::exit(ra_diagnostics::run(&args[1..])),
         Some("ra-baseline") => std::process::exit(ra_baseline::run(&args[1..])),
         Some("ra-real") => std::process::exit(ra_real::run(&args[1..])),
@@ -275,23 +196,8 @@ fn main() {
         Some("shot") => std::process::exit(shot::run(&args[1..])),
         Some("thread-sweep") => std::process::exit(thread_sweep::run(&args[1..])),
         Some("queue") => std::process::exit(queue::run(&args[1..])),
-        Some("hooks") => std::process::exit(hooks::run(&args[1..])),
-        Some("prepush") => std::process::exit(prepush::run(&args[1..])),
-        Some("push") => std::process::exit(push::run(&args[1..])),
-        Some("git-identity") => std::process::exit(git_identity::run(&args[1..])),
-        Some("mutate") => std::process::exit(mutate::run(&args[1..])),
-        Some("test-count") => std::process::exit(test_count::run(&args[1..])),
-        Some("ignored") => std::process::exit(ignored::run(&args[1..])),
-        Some("trust-rules") => std::process::exit(trust_rules::run(&args[1..])),
-        Some("unclosed") => std::process::exit(unclosed::run(&args[1..])),
-        Some("tautology") => std::process::exit(tautology::run(&args[1..])),
-        Some("owned-numbers") => std::process::exit(owned_numbers::run(&args[1..])),
-        Some("writers") => std::process::exit(writers::run(&args[1..])),
-        Some("trust") => std::process::exit(trust::run(&args[1..])),
-        Some("test-errors") => std::process::exit(test_errors::run(&args[1..])),
         Some("predictions") => std::process::exit(predictions::run()),
         Some("perf") => std::process::exit(perf::run(&args[1..])),
-        Some("growth") => std::process::exit(growth::run(&args[1..])),
         Some("memory-graph") => std::process::exit(memory::run(&args[1..])),
         Some("map") | Some("find") => std::process::exit(map::run(&args)),
         Some("graph") => std::process::exit(graph::graph_run(&args[1..])),
@@ -313,26 +219,18 @@ fn main() {
             eprintln!("       cargo xtask shot OUT.png [--demo NAME] [-- args...]");
             eprintln!("       cargo xtask thread-sweep [MODEL.gguf MMPROJ.gguf] [--threads 1,2,4] [--tokens N]");
             eprintln!("       cargo xtask queue --order FILE [--batch N] [--dry-run] [--remote NAME] [--base SHA]");
-            eprintln!("       cargo xtask prepush [--check] [--range A..B] [--remote NAME]");
-            eprintln!("       cargo xtask git-identity [--check | --trailers [--range A..B]]");
-            eprintln!("       cargo xtask mutate [--list] [--sample N] [--only FILE] [--check [FILE]]");
-            eprintln!("       cargo xtask harness-checks");
-            eprintln!("       cargo xtask warnings");
-            eprintln!("       cargo xtask fuzz");
-        eprintln!("       cargo xtask predictions");
+            eprintln!("       cargo xtask loop [ROUNDS]");
+            eprintln!("       cargo xtask predictions");
             eprintln!("       cargo xtask perf --self-test | --write-baseline | --check [--tolerance 0.35]");
-        eprintln!("       cargo xtask memory-graph [--file PATH] [--check]");
+            eprintln!("       cargo xtask memory-graph [--file PATH] [--check]");
             eprintln!("       cargo xtask map [--no-symbols] [--root DIR]");
             eprintln!("       cargo xtask graph [--dependents NAME] [--via-rust-analyzer]");
             eprintln!("       cargo xtask find NAME [--root DIR] [--defs-only]");
-    eprintln!("       cargo xtask callers NAME [--depth N] [--root DIR]");
-        eprintln!("       cargo xtask verify -p PACKAGE [-p PACKAGE ...] [--list] [--dry-run]");
-            eprintln!("       cargo xtask tables --check");
-            eprintln!("       cargo xtask workflows --check");
-            eprintln!("       cargo xtask clippy --check");
-            eprintln!("       cargo xtask clippy-sites [--by-file] [--exclude PATH]... [--log FILE]");
-            eprintln!("       cargo xtask clippy-pin-scan");
-            eprintln!("       cargo xtask laws [--check] [--list castwrite|catchall] [--root DIR]");
+            eprintln!("       cargo xtask callers NAME [--depth N] [--root DIR]");
+            eprintln!("       cargo xtask verify -p PACKAGE [-p PACKAGE ...] [--list] [--dry-run]");
+            // THE GATES ARE GONE, and so is every command that read `gates/`. The compiler is
+            // the barrier that is left: `cargo build --workspace --all-targets` and
+            // `cargo test --workspace` are the two things a change has to pass.
             std::process::exit(2);
         }
     }

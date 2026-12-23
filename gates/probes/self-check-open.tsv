@@ -1,1 +1,0 @@
-O2	forall a. forall b. forall k. forall j. a + k = b -> b + j = a -> a = b

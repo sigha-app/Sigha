@@ -2208,11 +2208,11 @@ pub enum Side {
 /// not where these tables live: `data::Env` is a different type, there is no
 /// bridge to this one, and it has no consumers.
 ///
-/// THE GATE'S OWN COUNT, because it has been misread twice: `cargo xtask probes
-/// --check` prints `653 rows agree` (604 script, 12 refused, 27 consumer, 2 term,
-/// 6 goal, 2 search) on `d823e74f`. The file is 696 lines: 42 comment and blank
-/// lines and 654 lines that carry a tab, one more than the gate runs. A count
-/// taken with `wc -l` is a count of lines, not of measurements.
+/// THE COUNT, because it has been misread twice: the probes table held `653 rows
+/// agree` (604 script, 12 refused, 27 consumer, 2 term, 6 goal, 2 search) on
+/// `d823e74f`. The file was 696 lines: 42 comment and blank lines and 654 lines
+/// that carry a tab. A count taken with `wc -l` is a count of lines, not of
+/// measurements.
 fn mentions_neg(t: &Term) -> bool {
     match t {
         Term::Neg(a) => matches!(**a, Term::Lit(_)),
