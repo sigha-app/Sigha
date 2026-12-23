@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 643 entries.
+# 650 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -14540,3 +14540,130 @@ steps:
   identity
   identity
 
+
+=== p_index_comm
+source: the index of a function applied to a sum does not see the order of the sum. It is NOT `01_comm_add`, which proves `n + m = m + n` as an equation between numbers; this one carries that equation UNDER the application `p(..)`, which `identity` cannot do because it does not rewrite inside an application. That gap is the whole entry.
+why: the commutativity is built as a `have` with `identity`, then spent as a `rewrite`, and the last step is `identity` on the two sides now written the same. 23 steps and no reductions: nothing here unfolds, the work is the congruence.
+state: closed steps=23 aux_vars=3
+script 1
+goal: forall p. forall n. forall m. p(n + m) = p(m + n)
+steps:
+  intro p
+  intro n
+  intro m
+  have hc : (n + m = m + n)
+    identity
+  rewrite n + m = m + n
+  identity
+
+=== sumR_shift0
+source: the bound of a sum can be written with a trailing zero. It is the cheapest of the shift family and it is separate from `sumR_shift` because that one shifts by a successor and this one does not shift at all - `n + 0` is `n`, so no summand moves.
+why: two intros and `identity`; `add`'s zero clause does the whole thing.
+state: closed steps=3 aux_vars=2
+script 1
+goal: forall f. forall n. sumR(f, n + 0) = sumR(f, n)
+steps:
+  intro f
+  intro n
+  identity
+
+=== le_add_mono
+source: two `<=` facts add. It is not `le_trans` (that composes two bounds on the same number) and not `le_congr_left` (that moves one side inside an equation): this one takes a bound on `a` and a bound on `c` and returns a bound on `a + c`. It is what a sum of two bounded terms needs before anything can be said about the sum, and it is stated on the naturals - `nmul` and `sumR` are ℕ facts until the carrier gets its own order.
+why: both premises are existentials, so both witnesses come out and the witness for the conclusion is their sum. The work is not the algebra but the ORDER OF `obtain`: it reads the newest hypothesis, so the second existential is taken first, and the first one has to be re-assumed with a `have ... assumption` to be newest again before it can be taken. The last step is `identity` with the two equations in the frame.
+state: closed steps=29 aux_vars=4
+script 1
+goal: forall a. forall b. forall c. forall d. ((exists k. a + k = b) -> ((exists k. c + k = d) -> (exists k. a + c + k = b + d)))
+steps:
+  intros
+  obtain k2
+  have h1 : (exists k. a + k = b)
+    assumption
+  obtain k1
+  exists (k1 + k2)
+  identity
+
+=== sumR_sq_nonneg
+source: a sum of squares is not below zero. ON THE NATURALS THIS IS FREE and the entry says so rather than dressing it up: `Le(0, x)` is `exists k. 0 + k = x`, so the witness is `x` itself and nothing about the squares is used. It is in the library because the statement is the one the market-statistics list asks for, and because the moment the carrier gets its own order this entry is the one that stops being free - the proof will then have to spend the square's non-negativity at each summand.
+why: the witness for the existential is the sum itself, and `identity` closes `0 + s = s`.
+state: closed steps=4 aux_vars=2
+script 1
+goal: forall p. forall n. (exists k. 0 + k = sumR(\i. mul(p(i), p(i)), n))
+steps:
+  intro p
+  intro n
+  exists (sumR(\i. mul(p(i), p(i)), n))
+  identity
+
+=== prodf_zero_last
+source: a product whose LAST factor is zero is zero. It is the first step of the trick that writes a case-defined function without if-then-else: `g(i) = i + prodf(\k. sub(i, k), m)` agrees with `i` on `{0..m-1}` because one bracket is zero there, and differs at `m` because no bracket is. This entry is only the last-factor case; the zero-anywhere case needs a split on `j` against `n` and is `prodf_zero_any`.
+why: one unfolding of `prodf` as a `have` (the goal as written is still in `S n`), the hypothesis substituted, and `identity` closes `p * 0 = 0`.
+state: closed steps=13 aux_vars=2
+script 1
+goal: forall f. forall n. (f(n) = 0 -> prodf(f, S(n)) = 0)
+steps:
+  intro f
+  intro n
+  intro h
+  have u : (prodf(f, S(n)) = prodf(f, n) * f(n))
+    identity
+  subst prodf(f, S(n)) = (prodf(f, n) * f(n))
+  subst f(n) = 0
+  identity
+
+=== iterate_add
+source: iterating `a + b` times is iterating `b` times after `a`. It is the composition law the periodic-point argument spends: from `iterate(f,i,x) = iterate(f,j,x)` with `j = S i + d` it gives `iterate(f, S d, iterate(f,i,x)) = iterate(f, j, x)`, which is the periodic point at `iterate(f,i,x)` with period `S d`. NOT the same as the clause table: the table says what one step is, this says what two runs composed are.
+why: induction on `b`. The base is `iterate(f, a + 0, x) = iterate(f, 0, iterate(f, a, x))`, closed by `identity` because both sides reduce to `iterate(f, a, x)`. The step needs both unfoldings as `have`s - `iterate(f, a + S b, x)` becomes `f (iterate(f, a+b, x))` and `iterate(f, S b, iterate(f,a,x))` becomes `f (iterate(f, b, iterate(f,a,x)))` - because the goal as written is still in `S b`; the hypothesis then makes the two arguments equal and `identity` closes.
+state: closed steps=24 aux_vars=6
+script 1
+goal: forall f. forall a. forall b. forall x. iterate(f, a + b, x) = iterate(f, b, iterate(f, a, x))
+steps:
+  intro f
+  intro a
+  intro b
+  intro x
+  cases b
+  identity
+  intro b2
+  intro h
+  have e1 : (iterate(f, a + S(b), x) = f(iterate(f, a + b, x)))
+    identity
+  have e2 : (iterate(f, S(b), iterate(f, a, x)) = f(iterate(f, b, iterate(f, a, x))))
+    identity
+  subst iterate(f, a + S(b), x) = f(iterate(f, a + b, x))
+  subst iterate(f, S(b), iterate(f, a, x)) = f(iterate(f, b, iterate(f, a, x)))
+  subst iterate(f, a + b, x) = iterate(f, b, iterate(f, a, x))
+  identity
+
+=== periodic_point_of_repeat
+source: if a trajectory meets itself at two times, the point it met at is periodic. This is the cheap half of the finite-space pigeonhole and it needs nothing about the space being finite: from `i < j` as a witness and `iterate(f,i,x) = iterate(f,j,x)` it exhibits the period `S d` at `iterate(f,i,x)`. WHAT IT DOES NOT SAY: it does not produce the collision - that is the pigeonhole itself, which needs `f` to map a finite set into itself, and it is not in this entry.
+why: `obtain` the witness, then the period is `S d` and the positivity conjunct is `S d = S d`. The equation is one composition and two rewrites: `iterate_add` reversed turns `iterate(f, S d, iterate(f,i,x))` into `iterate(f, i + S d, x)`, `identity` moves `i + S d` to `S i + d`, the witness equation turns that index into `j`, and the hypothesis `iterate(f,i,x) = iterate(f,j,x)` closes. No induction.
+state: closed steps=65 aux_vars=4
+script 1
+goal: forall f. forall i. forall j. forall x. ((exists d. S(i) + d = j) -> (iterate(f, i, x) = iterate(f, j, x) -> (exists k. ((exists m. k = S(m)) /\ iterate(f, k, iterate(f, i, x)) = iterate(f, i, x)))))
+steps:
+  intro f
+  intro i
+  intro j
+  intro x
+  intro h
+  obtain d
+  intro he
+  exists (S(d))
+  split
+  exists (d)
+  identity
+  have h1 : (iterate(f, S(d), iterate(f, i, x)) = iterate(f, i + S(d), x))
+    cite iterate_add
+    all_elim (forall f. forall a. forall b. forall x. iterate(f, a + b, x) = iterate(f, b, iterate(f, a, x))) f
+    all_elim (forall a. forall b. forall x. iterate(f, a + b, x) = iterate(f, b, iterate(f, a, x))) i
+    all_elim (forall b. forall x. iterate(f, i + b, x) = iterate(f, b, iterate(f, i, x))) S(d)
+    all_elim (forall x. iterate(f, i + S(d), x) = iterate(f, S(d), iterate(f, i, x))) x
+    symmetry
+    assumption
+  subst iterate(f, S(d), iterate(f, i, x)) = iterate(f, i + S(d), x)
+  have h2 : (i + S(d) = S(i) + d)
+    identity
+  subst i + S(d) = (S(i) + d)
+  subst S(i) + d = j
+  subst iterate(f, j, x) = iterate(f, i, x)
+  identity

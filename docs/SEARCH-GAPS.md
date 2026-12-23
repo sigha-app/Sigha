@@ -12,9 +12,9 @@ this one did.
 <!-- search-gaps:begin -->
 | what | number |
 | --- | --- |
-| goals read from `crates/burhan/library.proofs` | 643 |
-| closed by the tactic search, from the goal alone | 274 |
-| left open | 369 |
+| goals read from `crates/burhan/library.proofs` | 650 |
+| closed by the tactic search, from the goal alone | 276 |
+| left open | 374 |
 | goals that stopped on the depth cap | 0 |
 | goals the parser refused | 0 |
 <!-- search-gaps:end -->
