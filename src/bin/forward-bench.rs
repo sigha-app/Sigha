@@ -8,7 +8,8 @@
 
 use std::time::Instant;
 
-use rutrix::model::{Model, Trace, Z, CTX, D, F, HEADS, HD, ONE, activation};
+use rutrix::eis::Eis;
+use rutrix::model::{Model, Trace, CTX, D, F, HEADS, HD, ONE, activation};
 
 #[derive(Default, Clone, Copy)]
 struct Spent {
@@ -70,8 +71,8 @@ fn forward_timed(m: &Model, tokens: &[u32], trace: &mut Trace, spent: &mut Spent
 
         let t = Instant::now();
         for (q, k) in qs.iter_mut().zip(ks.iter_mut()) {
-            Z::rotate_pairs(q)?;
-            Z::rotate_pairs(k)?;
+            Eis::turn_pairs(q)?;
+            Eis::turn_pairs(k)?;
             trace.rotations += 2 * D;
         }
         spent.rope += t.elapsed().as_secs_f64();
