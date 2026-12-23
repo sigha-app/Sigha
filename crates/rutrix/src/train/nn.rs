@@ -399,3 +399,30 @@ impl Mlp {
         h
     }
 }
+
+#[cfg(test)]
+mod seeded_init_tests {
+    use super::*;
+
+    /// The same seed gives the same weights, and the same weights give the same forward pass on
+    /// any number of threads. This is the property that lets a test measure the forward pass
+    /// without a model file: a seed is the whole input, and there is nothing to download, nothing
+    /// to train, and nothing that can drift between two runs of the same tree.
+    #[test]
+    fn the_same_seed_gives_the_same_weights_and_the_same_forward() {
+        let build = || {
+            let mut rng = Rng::new(7);
+            Mlp::new(&mut rng, &[8, 16, 4])
+        };
+        let a = build();
+        let b = build();
+        assert_eq!(a.layers[0].w, b.layers[0].w, "the same seed has to give the same weights");
+        let x: Vec<f32> = (0..8).map(|i| i as f32 * 0.25 - 0.5).collect();
+        let one = a.forward_raw(&x, 1, 1);
+        let four = a.forward_raw(&x, 1, 4);
+        assert_eq!(one, four, "the forward pass has to be the same on 1 and on 4 threads");
+        let again = b.forward_raw(&x, 1, 1);
+        assert_eq!(one, again, "the same weights have to give the same forward pass");
+        println!("determinism: first {one:?}");
+    }
+}
