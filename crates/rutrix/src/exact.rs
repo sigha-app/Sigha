@@ -19,6 +19,22 @@ pub struct Frac {
 /// weights, so they are small; the type is `u128` because a sum of cross-multiplied terms
 /// is not.
 pub fn gcd_u128(mut a: u128, mut b: u128) -> u128 {
+    // The counting model's numerators and denominators are row sums of `u32` weights, so both
+    // fit in a `u64` and the whole loop can run there: a 128-bit remainder is a library call
+    // on this target, a 64-bit one is an instruction.
+    if let (Ok(x), Ok(y)) = (u64::try_from(a), u64::try_from(b)) {
+        return gcd_u64(x, y) as u128;
+    }
+    while b != 0 {
+        let t = a % b;
+        a = b;
+        b = t;
+    }
+    a
+}
+
+/// Euclid on `u64`, for the values that fit.
+fn gcd_u64(mut a: u64, mut b: u64) -> u64 {
     while b != 0 {
         let t = a % b;
         a = b;
