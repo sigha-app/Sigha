@@ -785,3 +785,16 @@ tail_eight_values_are_the_orbits	script	tail_eight_values_are_the_orbits	29	clos
 tail_sum_eight	script	tail_sum_eight	1	closed		the tail sum at eight states is seventeen, counted
 tail_sum_eight_under_the_bound	script	tail_sum_eight_under_the_bound	2	closed		seventeen is under eight times seven over two
 tail_sum_nine_is_zero	script	tail_sum_nine_is_zero	1	closed		the tail sum at nine states is zero, because two is a unit mod nine
+lm_embedding_is_a_one_hot_linear	script	lm_embedding_is_a_one_hot_linear	3	closed		forall a. forall b. (1*a + 0*b) + (0*a + 1*b) = a + b
+lm_linear_is_additive	script	lm_linear_is_additive	7	closed		forall w0. forall w1. forall a0. forall a1. forall b0. forall b1. (w0*(a0 + b0) + w1*(a1 + b1)) = ((w0*a0 + w1*a1) + (w0*b0 + w1*b1))
+lm_linear_is_homogeneous	script	lm_linear_is_homogeneous	6	closed		forall w0. forall w1. forall a0. forall a1. forall c. (w0*(c*a0) + w1*(c*a1)) = c*(w0*a0 + w1*a1)
+lm_two_linears_compose	script	lm_two_linears_compose	13	closed		forall a0. forall a1. forall m00. forall m01. forall m10. forall m11. forall n00. forall n01. forall n10. forall n11. ((n00*(m00*a0 + m01*a1) + n01*(m10*a0 + m11*a1)) = ((n00*m00 + n01*m10)*a0 + (n00*m01 + n01*m11)*a1)) /\ ((n10*(m00*a0 + m01*a1) + n11*(m10*a0 + m11*a1)) = ((n10*m00 + n11*m10)*a0 + (n10*m01 + n11*m11)*a1))
+lm_residual_is_associative	script	lm_residual_is_associative	4	closed		forall x. forall y. forall z. (x + y) + z = x + (y + z)
+lm_activation_is_the_quadratic	script	lm_activation_is_the_quadratic	4	closed		forall a. forall b. forall c. ((a + b)*(a + b) + c*(a + b)) = ((a*a + c*a) + (b*b + c*b)) + 2*(a*b)
+lm_score_is_bilinear	script	lm_score_is_bilinear	6	closed		forall a. forall b. forall q0. forall q1. forall k. ((a*q0 + b*q1)*k) = (a*(q0*k) + b*(q1*k))
+lm_weight_is_a_square_plus_a_constant	script	lm_weight_is_a_square_plus_a_constant	4	closed		forall s0. forall s1. forall c. ((s0 + s1)*(s0 + s1) + c) = ((s0*s0 + s1*s1) + 2*(s0*s1)) + c
+lm_quadratic_weight_makes_attention_a_product	script	lm_quadratic_weight_makes_attention_a_product	6	closed		forall q. forall k0. forall k1. forall v0. forall v1. ((q*k0)*v0 + (q*k1)*v1) = q*(k0*v0 + k1*v1)
+lm_normalizer_scales_out	script	lm_normalizer_scales_out	4	closed		forall y. forall d. forall c. (c*y)*d = c*(y*d)
+lm_accumulator_bound	script	lm_accumulator_bound	2	closed		exists k. 128*127*9716 + k = 2147483648
+lm_score_fits_in_i64	script	lm_score_fits_in_i64	2	closed		exists k. 32*9716*9716 + k = 4294967296
+lm_weighted_sum_fits_in_i64	script	lm_weighted_sum_fits_in_i64	2	closed		exists k. 256*134217728*9716 + k = 9223372036854775808
