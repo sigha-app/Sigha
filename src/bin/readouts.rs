@@ -23,7 +23,7 @@ fn show(pass: &Pass) {
 }
 
 fn main() -> std::process::ExitCode {
-    let inputs: [&[u8]; 2] = [&[1, 3, 5], &[2, 4, 0]];
+    let inputs: [&[u8]; 2] = [&[1, 3, 5, 7], &[2, 4, 0, 6]];
     for tokens in inputs {
         println!("tokens {tokens:?}");
         match forward::forward(tokens) {
