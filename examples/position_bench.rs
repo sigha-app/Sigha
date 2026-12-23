@@ -5,7 +5,7 @@
 //! | one position's part | cycles |
 //! |---|---|
 //! | the six products, 4 x 16x16 + 64x16 + 16x64 | 7,768 |
-//! | eight `divmod`, the two heads' quotients | 404 |
+//! | eight `divmod`, the two heads' quotients | 158 |
 //! | `turn_pairs` over sixteen numbers, four streams | 68 each |
 //! | `isqrt` of the mean square | 52 |
 //! | sixteen checked divisions, the norm | 30 |

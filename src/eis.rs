@@ -197,6 +197,23 @@ impl Eis {
         if d.a == 0 && d.b == 0 {
             return None;
         }
+        // A divisor on the real axis, which is what the mixer always divides by: the sum of
+        // weights is a norm and a norm is real. The general path then does work that
+        // collapses - `self * conj(d)` is `(a c, b c)`, `norm(d)` is `c c`, and the two
+        // quotients `u/n` are `a/c` and `b/c` - so it widens seven products to `i128` and
+        // divides twice in that width for an answer two whole divisions give. The rounding
+        // rule is the general one's and not an approximation of it: `round_div` asks
+        // `2r >= d` of the remainder, and scaling both sides by `c` leaves that unchanged.
+        if d.b == 0 && d.a > 0 {
+            let c = d.a;
+            let q = Eis { a: round_whole(self.a, c)?, b: round_whole(self.b, c)? };
+            let product = Eis { a: q.a.checked_mul(c)?, b: q.b.checked_mul(c)? };
+            let r = Eis {
+                a: self.a.checked_sub(product.a)?,
+                b: self.b.checked_sub(product.b)?,
+            };
+            return Some((q, r));
+        }
         let n = d.norm_wide()?;
         let (a, b) = (i128::from(self.a), i128::from(self.b));
         let (c, e) = (i128::from(d.a), i128::from(d.b));
@@ -269,6 +286,18 @@ impl Eis {
 /// sign of `n`, so the rounding is one comparison and no sign case: half or more rounds
 /// up. The comparison is `r >= d - r` and not `2*r >= d` because `2*r` can leave the
 /// type while `d - r` cannot.
+/// The nearest whole number to `n/d` for a positive `d`, a remainder of exactly half
+/// rounding up: [`round_div`]'s rule, in the width a real divisor needs.
+fn round_whole(n: i64, d: i64) -> Option<i64> {
+    let q = n.div_euclid(d);
+    let r = n.checked_sub(q.checked_mul(d)?)?;
+    if r >= d - r {
+        q.checked_add(1)
+    } else {
+        Some(q)
+    }
+}
+
 fn round_div(n: i128, d: i128) -> Option<i128> {
     let q = n.div_euclid(d);
     let r = n.rem_euclid(d);
