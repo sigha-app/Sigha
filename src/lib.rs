@@ -11,6 +11,7 @@ pub mod model;
 /// The three operations that are arithmetic on a whole number.
 pub mod ops;
 pub mod rope;
+pub mod tokenizer256;
 
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Inline {
