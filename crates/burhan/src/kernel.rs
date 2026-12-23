@@ -967,6 +967,41 @@ impl Env {
                 FnDef { params: vec!["x".into()], rec: 0, clauses },
             );
         }
+        // `tail8` and `tail9`: how many doublings a state needs before it reaches a
+        // cycle, one numeral per state, as a clause table of the same shape.
+        //
+        // A MEASURE IS A FUNCTION OR IT IS NOTHING. "The sum of the tail lengths" has
+        // no spelling unless the tail length is a term, and the tail length is the
+        // least `k` with `iterate(dbl, k, x)` on a cycle - a least element, which this
+        // surface cannot name. So the table is the measurement, one numeral per state,
+        // and the rows that use it say what each value is: the orbit entries below
+        // show every state reaching 0 in exactly the number of steps its row records.
+        // A table of constants is the one place a number is not derived, and the
+        // reason is that the definition of the number is a minimisation.
+        //
+        // At 8 the map is not a permutation and the tails are not all zero - that is
+        // the only modulus here with a tail at all, and it is what the measure is for.
+        // At 9 and at 7 every state is on a cycle and every entry is zero.
+        for (name, m, tails) in [
+            ("tail8", 8u128, vec![0u128, 3, 2, 3, 1, 3, 2, 3]),
+            ("tail9", 9, vec![0, 0, 0, 0, 0, 0, 0, 0, 0]),
+        ] {
+            let mut clauses = vec![Clause {
+                pats: vec![Pat::SuccN(m as usize, "k".into())],
+                body: Term::call(name, vec![Term::var("k")]),
+            }];
+            for i in (1..m).rev() {
+                clauses.push(Clause {
+                    pats: vec![Pat::SuccN(i as usize, "k".into())],
+                    body: Term::lit(tails[i as usize]),
+                });
+            }
+            clauses.push(Clause { pats: vec![Pat::Zero], body: Term::lit(tails[0]) });
+            env.fns.insert(
+                name.to_string(),
+                FnDef { params: vec!["x".into()], rec: 0, clauses },
+            );
+        }
         env.props.insert(
             "le".to_string(),
             PropDef {

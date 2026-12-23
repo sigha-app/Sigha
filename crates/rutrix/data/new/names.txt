@@ -131,6 +131,7 @@ covering_square
 da1
 da2
 dbl7
+dbl8
 dbl9
 dbl_nine_cycle_one
 dbl_nine_every_state_periodic
@@ -698,6 +699,12 @@ sum_two_zero
 sum_zero_left
 sum_zero_right
 symmetry
+tail8
+tail9
+tail_eight_values_are_the_orbits
+tail_sum_eight
+tail_sum_eight_under_the_bound
+tail_sum_nine_is_zero
 tangent_addition_composition
 tdet2_at_3_1_1_3
 tdet2_le_main_diagonal
