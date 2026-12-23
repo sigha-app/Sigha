@@ -7,6 +7,7 @@
 (1.0 - (self.b2 as f64).powf(t)) as f32,	legacy: not examined
 (w_bar as usize, h_bar as usize)	legacy: not examined
 *b = (i & 0xFF) as u8;	cannot: `i & 0xFF` leaves a value in 0..=255 before the cast, so `as u8` keeps every bit it was handed - the mask is the bound and it is written on the same line; the byte exists only to make a page resident and is never read back
+*q = (((s >> 33) as i64 % 255) - 127) as i8;	limit: `s` is a `u64` xorshift word, so `s >> 33` is below 2^31 and fits `i64`; `% 255` gives 0..=254 and `- 127` gives -127..=127, inside `i8`. The byte is a synthetic weight: the test compares two kernels over the same bytes
 *q = (((state >> 16) % 255) as i32 - 127) as i8;	limit: `state` is a `u32`, so `state >> 16` is at most 65535, which fits `i32`; `% 255` gives 0..=254 and `- 127` gives -127..=127, inside `i8`
 *q = (((state >> 17) % 253) as i32 - 126) as i8;	limit: `state` is a `u32`, so `state >> 17` is at most 32767, which fits `i32`; `% 253` gives 0..=252 and `- 126` gives -126..=126, inside `i8`
 *q = ((j as i32 * 37 + b as i32 * 11) % 255 - 127) as i8;	legacy: not examined
@@ -143,6 +144,7 @@ self.nbytes as usize	legacy: not examined
 self.px(points).round() as i32	legacy: not examined
 self.row_forward(&mut cache, best as u32, pos, &mut logits);	limit: `best` is an index into `logits`, which is `vec![0.0f32; self.vocab]`, so it is below the vocabulary - 2233 in the model this path was written against, and the ceiling is the length of the vector it came out of, not the width of u32
 sign | ((e as u16) << 10) | m as u16	legacy: not examined
+sorted[((sorted.len() - 1) as f64 * q).round() as usize]	limit: `q` is a quantile in 0..=1 and `sorted.len() - 1` is the last index, so the product rounds to 0..=len-1; `len` is a test vector of a few thousand elements, far below `usize::MAX`
 specials.push((tokens[i].clone(), i as u32));	legacy: not examined
 vc2[i] = (i.wrapping_mul(1543) & 0x7FFF) as u16;	limit: the mask keeps the value below 32768, which is inside u16 - the multiply is wrapped and the mask is the bound
 vc[i] = (i.wrapping_mul(1543) & 0x7FFF) as u16;	limit: the mask keeps the value below 32768, which is inside u16 - the multiply is wrapped and the mask is the bound
