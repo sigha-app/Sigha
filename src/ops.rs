@@ -32,12 +32,12 @@ pub fn isqrt(n: i64) -> i64 {
     if n <= 0 {
         return 0;
     }
+    // `n` is below `2^bits`, so its root is below `2^ceil(bits/2)`: the search starts at a
+    // bound the number itself gives, instead of doubling its way up from one - which was
+    // half of the steps this took, and the same half at every size.
+    let bits = 64 - n.leading_zeros();
     let mut low = 0i64;
-    let mut high = 1i64;
-    while !exceeds(high, n) {
-        low = high;
-        high = high.saturating_mul(2);
-    }
+    let mut high = 1i64 << bits.div_ceil(2);
     while high - low > 1 {
         let mid = low + (high - low) / 2;
         if exceeds(mid, n) {
