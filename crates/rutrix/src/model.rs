@@ -1033,6 +1033,33 @@ impl Model {
         &buf.logits
     }
 
+    /// The raw score vector for the next token: one f32 per vocabulary entry, exactly what
+    /// the model's last projection produced. No softmax, no temperature, no sampling - the
+    /// numbers a caller needs to measure anything on top of the model, and the ones a
+    /// deterministic argmax is taken over.
+    ///
+    /// `out` must be `cfg.vocab` long, and `pos` must be the position the cache is ready for:
+    /// the tokens before it go through [`Model::prefill`] first, exactly as decoding does.
+    /// Nothing here rounds or normalizes: two calls with the same `token` and `pos` write the
+    /// same bytes.
+    pub fn scores_into(&mut self, token: u32, pos: usize, out: &mut [f32]) {
+        assert_eq!(out.len(), self.cfg.vocab, "scores_into: out must be one entry per vocabulary id");
+        let logits = self.forward(token, pos);
+        out.copy_from_slice(logits);
+    }
+
+    /// The index of the largest score, first one on a tie: the decision the engine takes,
+    /// spelled out so a caller can take the same one over [`Model::scores_into`].
+    pub fn argmax_scores(scores: &[f32]) -> usize {
+        let mut best = 0usize;
+        for i in 1..scores.len() {
+            if scores[i] > scores[best] {
+                best = i;
+            }
+        }
+        best
+    }
+
     /// What the vocabulary projection actually reads: a tied model projects through
     /// `embd`, so this names the tensor the head stage uses, its kind, and whether it has
     /// the four-row repack the other matvecs read.

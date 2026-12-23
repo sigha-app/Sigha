@@ -12,5 +12,6 @@ members = [
     "crates/rutrix-model",
     "crates/rutrix-fuzz",
     "crates/rutrix-axml",
+    "crates/rutrix-int",
     "crates/xtask",
 ]

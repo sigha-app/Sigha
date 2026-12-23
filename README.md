@@ -13,6 +13,9 @@ A CPU inference and training engine in Rust, with the proof library it is checke
 - `crates/rutrix-fuzz` - the harness that feeds every reader files that lie: one child
   process per input, a reproducer named by the sha256 of the bytes that broke it, and a
   canary that plants a break so that a clean sweep means something.
+- `crates/rutrix-int` - a 64x32 finite automaton whose row weights are exact: a row's
+  probability is its weight over the row's sum, reduced by the gcd, so the fractions sum
+  to one. Outside the transformer path.
 - `crates/xtask` and `gates/` - the checks. `docs/` says what they mean.
 
 ## One command
