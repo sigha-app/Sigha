@@ -58,6 +58,10 @@ name = "rutrix-hash"
 version = "0.1.0"
 
 [[package]]
+name = "rutrix-int"
+version = "0.1.0"
+
+[[package]]
 name = "rutrix-json"
 version = "0.1.0"
 dependencies = [
