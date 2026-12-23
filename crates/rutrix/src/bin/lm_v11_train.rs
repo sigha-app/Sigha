@@ -31,23 +31,30 @@ pub const LOGIT_SHIFT: u32 = 3;
 /// The coefficient's learning rate, as a multiple of the weights' own; `--theta-lr` overrides it.
 pub const THETA_LR: i64 = 64;
 
+/// The seed every model in this file is drawn from. Kept in the checkpoint as provenance.
+pub const SEED: u64 = 7;
+
 /// The extra bits the attention backward runs at, because `1/den` is about `1e-5`.
-/// The attention backward's fixed-point scale, in bits. `1 << F` has to be larger than the
-/// largest `den`, or `(1 << F) / den` is zero and every gradient through the attention is
-/// multiplied by it. `den_max` is 48,614,452 at step 20, so 24 is not enough and 30 gives 20.
+/// The attention backward's scale, in bits. The shift belongs on the numerator: `(1 << rec_shift()) / den`
+/// truncates to zero once `den` passes `1 << rec_shift()`, and `den` reaches 48 million here.
 const F_DEFAULT: u32 = 40;
 static REC_SHIFT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(F_DEFAULT);
-
-/// The seed every cell starts from. One seed cannot separate a difference from noise, so it
-/// is a flag rather than a number typed in five places.
-static SEED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(7);
-
-fn seed() -> u64 {
-    SEED.load(std::sync::atomic::Ordering::Relaxed)
-}
+/// The seed every cell starts from: one seed cannot separate a difference from noise.
+static SEED_OVERRIDE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(u64::MAX);
 
 fn rec_shift() -> u32 {
     REC_SHIFT.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+fn seed() -> u64 {
+    let v = SEED_OVERRIDE.load(std::sync::atomic::Ordering::Relaxed);
+    if v == u64::MAX { SEED } else { v }
+}
+
+/// `a + b` in i64, saturated. A gradient that leaves i64 is a number the model cannot use; a
+/// wrapped one looks usable and is not.
+fn sat_add(a: i64, b: i128) -> i64 {
+    (a as i128 + b).clamp(i64::MIN as i128, i64::MAX as i128) as i64
 }
 /// The remainder an update keeps between steps, in bits.
 const RES: u32 = 16;
@@ -97,25 +104,8 @@ fn lin_back(m: &QMat, d: &[i64]) -> Vec<i64> {
             out[cix] += c * m.at(r, cix) as i64;
         }
     }
-    // THE GAIN OF ONE BACKWARD STEP. With the shift at 16 the gain is
-    // `rows * |w| * 2^-e`, which is `D * QMAX / 2^e` and not a small number: 63.5 for the table
-    // (`e` about 8) and 7.9 for a block matrix (`e` about 11). That is where the gradient
-    // multiplied by 64 per layer came from, and it is why `max_g` sat at i64::MAX.
-    //
-    // The shift is set so the gain is 1 for this tensor: `16 + bits(rows * QMAX) - e`. The
-    // rows keep their own `e` inside the sum, so the tensor keeps its relative scale.
-    //
-    // THIS IS PART OF THE OPTIMISER, NOT OF THE DERIVATIVE. `Sgd` divides by each tensor's peak
-    // every step, so a constant per tensor cancels there and the direction is unchanged - the
-    // overflow goes, and that is the point. What changes is that the gradient is no longer the
-    // derivative: it is the derivative times a different constant per tensor, so any optimiser
-    // other than the one that normalises per tensor would train a different model.
-    let e_t = m.e.iter().copied().max().unwrap_or(0) as i32;
-    let rows_max = (m.rows as i64).saturating_mul(QMAX);
-    let bits = 64 - rows_max.leading_zeros() as i32;
-    let shift = 16 + bits - e_t;
     for v in out.iter_mut() {
-        *v >>= shift.clamp(0, 40);
+        *v >>= 16;
     }
     out
 }
@@ -184,7 +174,6 @@ struct Out {
     dead: usize,
     live: usize,
     den_min: i64,
-    den_max: i64,
     /// WHICH KEY EACH POSITION PUT ITS WEIGHT ON, `n * HEADS` entries, `p * HEADS + h`.
     /// A block is one step of an assignment then an update, so this is the assignment - and
     /// whether it stops moving is a stop rule for depth that the loss cannot give, because it
@@ -200,7 +189,6 @@ fn forward(m: &Model, tokens: &[u32], kind: Kind, coef: &[i64], learned: bool, e
     let mut dead = 0usize;
     let mut live = 0usize;
     let mut den_min = i64::MAX;
-    let mut den_max = 0i64;
     let mut assign = vec![0usize; n * HEADS];
     let mut xs: Vec<Vec<i16>> = Vec::with_capacity(n);
     for (p, &t) in tokens.iter().enumerate() {
@@ -291,7 +279,6 @@ fn forward(m: &Model, tokens: &[u32], kind: Kind, coef: &[i64], learned: bool, e
                     }
                     den[p][h] = dd;
                     den_min = den_min.min(dd);
-                    den_max = den_max.max(dd);
                     for v in 0..HD {
                         let mut s = (1 + ONE) * sv[v];
                         for c in 0..HD {
@@ -319,7 +306,6 @@ fn forward(m: &Model, tokens: &[u32], kind: Kind, coef: &[i64], learned: bool, e
                     }
                     den[p][h] = dd;
                     den_min = den_min.min(dd);
-                    den_max = den_max.max(dd);
                     assign[p * HEADS + h] = best_j;
                     for c in 0..HD {
                         y[p][lo + c] = tdiv(num[p][lo + c], dd) as i16;
@@ -361,7 +347,7 @@ fn forward(m: &Model, tokens: &[u32], kind: Kind, coef: &[i64], learned: bool, e
     if let Some(last) = caches.last_mut() {
         last.xlast = xlast.clone();
     }
-    Out { logits, cache: caches, dead, live, den_min, den_max, assign, xlast }
+    Out { logits, cache: caches, dead, live, den_min, assign, xlast }
 }
 
 /// THE RUNNING STATE, carried across chunks. It is a sum of an outer product per position -
@@ -576,19 +562,8 @@ struct Grad {
     /// Coordinates whose derivative `(2a*dq) >> S` came out zero - the real dead band.
     dead: usize,
     live: usize,
-    /// The largest `|dy|` the backward saw: the gradient the attention output received.
-    dy_max: i64,
     /// The learned coefficient's gradient, empty when the coefficient is one by law.
     coef: Vec<i64>,
-    /// THE GAIN, STEP BY STEP, for the first block only: `dx` in, `dxin2`, `dn`, `dw`, `dv`,
-    /// the weight sum, `dq`. A single number for the whole block says the gradient grew by
-    /// 5e7; these say at which of the seven places it grew.
-    dbg: [i64; 7],
-    /// THE TWO DIAGNOSTICS FOR EACH QUANTITY: `(bits(max|stored|), zero share per mille)`,
-    /// for `xin`, `dq`, `dv`, `dy`, `dw`, and the weight sum. A quantity that fills the working
-    /// width has a scale too fine; one whose zero share is large has a scale too coarse. Neither
-    /// is fixed by a shift: the bound and the scale are the things that are wrong.
-    diag: [[i64; 2]; 6],
 }
 
 impl Grad {
@@ -597,29 +572,18 @@ impl Grad {
             all: tensors(m).iter().map(|&(r, c)| vec![0i64; r * c]).collect(),
             dead: 0,
             live: 0,
-            dy_max: 0,
             coef: vec![0; HEADS * HD],
-            dbg: [0; 7],
-            diag: [[0; 2]; 6],
         }
     }
 }
 
 /// The backward. `dl` is the loss's gradient on the logits, at the activation scale.
-/// `a + b` in i64, saturated instead of wrapping. A gradient that leaves i64 is a number the
-/// model cannot use; a wrapped one is a number that looks usable and is not.
-fn sat_add(a: i64, b: i128) -> i64 {
-    (a as i128 + b).clamp(i64::MIN as i128, i64::MAX as i128) as i64
-}
-
 fn backward(m: &Model, tokens: &[u32], o: &Out, dl: &[i64], kind: Kind, g: &mut Grad, coef: &[i64], learned: bool) {
     let n = tokens.len();
-    g.dbg = [0; 7];
-    g.diag = [[0; 2]; 6];
     // the output projection
     for r in 0..m.vocab {
         for c in 0..D {
-            g.all[0][r * D + c] = sat_add(g.all[0][r * D + c], dl[r] as i128 * o.cache.last().map(|x| x.xlast[c] as i64).unwrap_or(0) as i128);
+            g.all[0][r * D + c] += dl[r] * o.cache.last().map(|x| x.xlast[c] as i64).unwrap_or(0);
         }
     }
     let mut dx = vec![vec![0i64; D]; n];
@@ -629,9 +593,6 @@ fn backward(m: &Model, tokens: &[u32], o: &Out, dl: &[i64], kind: Kind, g: &mut 
         let c = &o.cache[bi];
         let gw = |gi: usize| 2 + bi * 6 + gi;
         // xout = xa + down
-        if bi == 0 {
-            g.dbg[0] = dx.iter().flat_map(|r| r.iter()).fold(0i64, |a, &b| a.max(b.abs()));
-        }
         let ddown: Vec<Vec<i64>> = dx.clone();
         // down = Wd * act
         for r in 0..D {
@@ -640,7 +601,7 @@ fn backward(m: &Model, tokens: &[u32], o: &Out, dl: &[i64], kind: Kind, g: &mut 
                 for p in 0..n {
                     s += ddown[p][r] * c.act[p][cix] as i64;
                 }
-                g.all[gw(5)][r * m.blocks[bi].wd.cols + cix] = sat_add(g.all[gw(5)][r * m.blocks[bi].wd.cols + cix], s as i128);
+                g.all[gw(5)][r * m.blocks[bi].wd.cols + cix] += s;
             }
         }
         let mut dact = Vec::with_capacity(n);
@@ -663,7 +624,7 @@ fn backward(m: &Model, tokens: &[u32], o: &Out, dl: &[i64], kind: Kind, g: &mut 
                 for p in 0..n {
                     s += dhh[p][r] * c.xa[p][cix] as i64;
                 }
-                g.all[gw(4)][r * m.blocks[bi].wu.cols + cix] = sat_add(g.all[gw(4)][r * m.blocks[bi].wu.cols + cix], s as i128);
+                g.all[gw(4)][r * m.blocks[bi].wu.cols + cix] += s;
             }
         }
         let mut dxin2 = Vec::with_capacity(n);
@@ -675,12 +636,6 @@ fn backward(m: &Model, tokens: &[u32], o: &Out, dl: &[i64], kind: Kind, g: &mut 
             }
             dxin2.push(v);
         }
-        if bi == 0 {
-            g.dbg[1] = dxin2.iter().flat_map(|r| r.iter()).fold(0i64, |a, &b| a.max(b.abs()));
-            let xin: Vec<Vec<i64>> =
-                c.xin.iter().map(|r| r.iter().map(|&v| v as i64).collect()).collect();
-            g.diag[0] = diag_of(&xin);
-        }
         // o = Wo * y
         for r in 0..D {
             for cix in 0..D {
@@ -688,20 +643,12 @@ fn backward(m: &Model, tokens: &[u32], o: &Out, dl: &[i64], kind: Kind, g: &mut 
                 for p in 0..n {
                     s += dxin2[p][r] * c.y[p][cix] as i64;
                 }
-                g.all[gw(3)][r * D + cix] = sat_add(g.all[gw(3)][r * D + cix], s as i128);
+                g.all[gw(3)][r * D + cix] += s;
             }
         }
         let mut dy = Vec::with_capacity(n);
         for p in 0..n {
             dy.push(lin_back(&blk.wo, &dxin2[p]));
-        }
-        for row in &dy {
-            for &v in row {
-                g.dy_max = g.dy_max.max(v.abs());
-            }
-        }
-        if bi == 0 {
-            g.diag[3] = diag_of(&dy);
         }
         let mut dxin = dxin2.clone();
         let mut dq = vec![vec![0i64; D]; n];
@@ -710,83 +657,35 @@ fn backward(m: &Model, tokens: &[u32], o: &Out, dl: &[i64], kind: Kind, g: &mut 
         for h in 0..HEADS {
             let lo = h * HD;
             for p in 0..n {
-                let den = c.den[p][h];
-                // i128 from here to the store. `dy` reaches 5e7 and `inv` reaches 20, and the
-                // products in `dw` are multiplied by a weight and then summed over `p+1`
-                // positions: i64 is at 99.6% of its ceiling on the i64 version of this path, and
-                // a wider scale only makes every product larger.
-                // The shift belongs on the numerator, not on a reciprocal. `(1 << F) / den` is
-                // a reciprocal that truncates to zero once `den` passes `1 << F` - and `den`
-                // reaches 48 million here - while `(dy << F) / den` is the same one division per
-                // (p, h) with nothing truncated away. i128 so the shifted numerator cannot wrap.
-                let den = den as i128;
+                let den = c.den[p][h] as i128;
+                // The shift goes on the numerator, not on a reciprocal that truncates.
                 let mut dn = vec![0i128; HD];
                 let mut sy = 0i128;
                 for i in 0..HD {
                     dn[i] = ((dy[p][lo + i] as i128) << rec_shift()) / den;
                     sy += dy[p][lo + i] as i128 * c.y[p][lo + i] as i128;
                 }
-                // A real division, not a shifted one: `sy / den` is at most 2^34, and the
-                // product `sy * inv` is what the overflow ceiling was measured on.
-                if bi == 0 {
-                    let m = dn.iter().fold(0i128, |a, &b| a.max(b.abs()));
-                    g.dbg[2] = g.dbg[2].max(m as i64);
-                }
-                // THE DENOMINATOR'S TERM CARRIES THE SAME 2^F AS `dn`. Without it, it is 2^40
-                // smaller than the `dn * v` sum beside it and contributes nothing - `dw` would
-                // be one scale on one line and another on the next.
-                let dden = -((sy << rec_shift()) / den);
+                let dden = -sy / den;
                 for j in 0..=p {
                     let w = weight(kind, &c.q[p], &c.k[j], &c.aq[p], &c.ak[j], lo, HD, coef, learned);
                     let mut dw = dden;
                     for i in 0..HD {
                         dw += dn[i] * c.v[j][lo + i] as i128;
                     }
-                    if bi == 0 {
-                        g.dbg[3] = g.dbg[3].max(dw.unsigned_abs().min(i64::MAX as u128) as i64);
-                    }
                     if learned {
                         // d w / d theta_c = q_c * k_c, at the activation scale
-                        // THE FOURTH CONSUMER OF `dw`. The coefficient's gradient is the same
-                        // `2^F` too, and it is taken out here for the same reason: this is where
-                        // `dw` stops being an intermediate and becomes a stored gradient.
-                        // `dw` is at 2^F and `q*k` at 2^(2S), so the product is at 2^(F+2S);
-                        // the coefficient's gradient is stored at 2^-S_g like every other one.
-                        let cshift = rec_shift() + 2 * S - SG;
-                        let half = 1i128 << (cshift - 1);
                         for i in 0..HD {
-                            let t = (dw * c.q[p][lo + i] as i128 * c.k[j][lo + i] as i128 + half)
-                                >> cshift;
+                            let t = (dw * c.q[p][lo + i] as i128 * c.k[j][lo + i] as i128) >> S;
                             g.coef[lo + i] = sat_add(g.coef[lo + i], t);
                         }
                     }
-                    // WHERE THE 2^F IS TAKEN BACK OUT. `dn` and `dw` are `(x << F)/den`, so
-                    // each is the derivative times `2^F`; the store is where the value is
-                    // consumed, so the shift belongs here and nowhere else. Rounded, so a small
-                    // gradient does not truncate into the dead band.
-                    // `S_g = 30` IS THE GRADIENT'S SCALE, and `S = 12` stays the activation's.
-                    // The 2^F comes off here, and 18 more bits come off with it: that is the
-                    // whole of the change, `k = S_g - S`. The shift is a difference of two
-                    // exponents, not a knob - `bits(n) + bits(QMAX) + S_g + S` has to fit in 63,
-                    // and it does at 6 + 7 + 30 + 12 = 55.
-                    let gshift = rec_shift() - (SG - S);
-                    let half = 1i128 << (gshift - 1);
                     for i in 0..HD {
-                        let a = (w as i128 * dn[i] + half) >> gshift;
-                        let b = (dw * c.k[j][lo + i] as i128 + half) >> gshift;
-                        let cc = (dw * c.q[p][lo + i] as i128 + half) >> gshift;
-                        dv[j][lo + i] = sat_add(dv[j][lo + i], a);
-                        dq[p][lo + i] = sat_add(dq[p][lo + i], b);
-                        dk[j][lo + i] = sat_add(dk[j][lo + i], cc);
+                        dv[j][lo + i] = sat_add(dv[j][lo + i], w as i128 * dn[i]);
+                        dq[p][lo + i] = sat_add(dq[p][lo + i], dw * c.k[j][lo + i] as i128);
+                        dk[j][lo + i] = sat_add(dk[j][lo + i], dw * c.q[p][lo + i] as i128);
                     }
                 }
             }
-        }
-        if bi == 0 {
-            g.dbg[4] = dv.iter().flat_map(|r| r.iter()).fold(0i64, |a, &b| a.max(b.abs()));
-            g.dbg[6] = dq.iter().flat_map(|r| r.iter()).fold(0i64, |a, &b| a.max(b.abs()));
-            g.diag[1] = diag_of(&dq);
-            g.diag[2] = diag_of(&dv);
         }
         // dL/da = 2a * dL/dq, the product first and the shift once - never `2a >> S`.
         let mut daq = vec![vec![0i64; D]; n];
@@ -816,10 +715,7 @@ fn backward(m: &Model, tokens: &[u32], o: &Out, dl: &[i64], kind: Kind, g: &mut 
                     for p in 0..n {
                         s += dd[p][r] * c.xin[p][cix] as i64;
                     }
-                    if bi == 0 && nm == 2 {
-                        g.dbg[5] = g.dbg[5].max(s.abs());
-                    }
-                    g.all[gw(nm)][r * mat.cols + cix] = sat_add(g.all[gw(nm)][r * mat.cols + cix], s as i128);
+                    g.all[gw(nm)][r * mat.cols + cix] += s;
                 }
             }
             for p in 0..n {
@@ -833,43 +729,10 @@ fn backward(m: &Model, tokens: &[u32], o: &Out, dl: &[i64], kind: Kind, g: &mut 
     }
     for (p, &t) in tokens.iter().enumerate() {
         for c in 0..D {
-            g.all[0][t as usize * D + c] = sat_add(g.all[0][t as usize * D + c], dx[p][c] as i128);
-            g.all[1][p * D + c] = sat_add(g.all[1][p * D + c], dx[p][c] as i128);
+            g.all[0][t as usize * D + c] += dx[p][c];
+            g.all[1][p * D + c] += dx[p][c];
         }
     }
-}
-
-/// `(bits(max|v|), zero share per mille)` over a set of rows: the two diagnostics that say
-/// whether a stored quantity fills its width or has lost its resolution.
-fn diag_of(rows: &[Vec<i64>]) -> [i64; 2] {
-    let mut max = 0i64;
-    let mut zeros = 0i64;
-    let mut total = 0i64;
-    for r in rows {
-        for &v in r {
-            max = max.max(v.abs());
-            if v == 0 {
-                zeros += 1;
-            }
-            total += 1;
-        }
-    }
-    let b = if max == 0 { 0 } else { 64 - max.unsigned_abs().leading_zeros() } as i64;
-    [b, if total > 0 { 1000 * zeros / total } else { 0 }]
-}
-
-/// THE GRADIENT'S SCALE, in bits below the unit: a gradient is stored at `2^-SG`, the activation
-/// at `2^-S`. The two are different quantities and the difference is the whole of the floor: at
-/// `2^-S` the useful gradient is smaller than one unit and `(2*a*dq) >> S` truncates it to zero.
-///
-/// It is not a knob. `g.all` sums `n` products of a weight (7 bits) and a gradient, so it needs
-/// `SG + S + bits(n) + bits(QMAX) <= 63`; at 30 that is 6 + 7 + 30 + 12 = 55, and the run measured
-/// 49 - the bound is what the shape allows, the measurement says how much of it is used.
-pub const SG: u32 = 30;
-
-/// The largest magnitude in a vector, as an `i32` so `i16::MIN` does not trap.
-fn amax(v: &[i16]) -> i32 {
-    v.iter().map(|&x| (x as i32).abs()).max().unwrap_or(0)
 }
 
 fn bits(v: i64) -> u32 {
@@ -1298,7 +1161,7 @@ fn run_int(
     save_to: Option<&str>,
     name: &str,
 ) -> (f64, u64) {
-    let mut model = Model::seeded(seed(), vocab, blocks);
+    let mut model = Model::seeded(SEED, vocab, blocks);
     let mut opt = Sgd::new(&model, lr, res);
     let mut coef = vec![ONE; HEADS * HD];
     let mut cacc = vec![0i64; HEADS * HD];
@@ -1334,15 +1197,6 @@ fn run_int(
             }
         }
         let max_g = g.all.iter().flat_map(|v| v.iter()).fold(0i64, |a, &b| a.max(b.abs()));
-        // WHICH TENSOR. A ceiling in one tensor says nothing about the others, and the fix
-        // belongs where the sum is, so the index has to be named rather than inferred.
-        let g_arg = g
-            .all
-            .iter()
-            .enumerate()
-            .map(|(i, v)| (v.iter().fold(0i64, |a, &b| a.max(b.abs())), i))
-            .max()
-            .unwrap_or((0, 0));
         if g.live > 0 {
             new_pm = 1000 * g.dead as u64 / g.live as u64;
         }
@@ -1364,33 +1218,13 @@ fn run_int(
             // not matter - the first is a bug, the second is a result.
             let theta_max = if learned { coef.iter().map(|&c| (c - ONE).abs()).max().unwrap_or(0) } else { 0 };
             let theta_l1: i64 = if learned { coef.iter().map(|&c| (c - ONE).abs()).sum() } else { 0 };
-            // THE ACTIVATION'S OWN WIDTH. Whether a coordinate fits one bit is a question about
-            // this number, not about the weights: an activation that needs fifteen bits cannot be
-            // a single bit, and the decomposition into bit planes is the only route left.
-            let mut act_max = 0i32;
-            for c in &o.cache {
-                for m in [&c.xin, &c.q, &c.k, &c.v, &c.y, &c.act] {
-                    for row in m {
-                        act_max = act_max.max(amax(row));
-                    }
-                }
-            }
-            let act_bits = 32 - (act_max as u32).leading_zeros();
-            let h_max = amax(&o.xlast);
             println!(
-                "{} {} {} {} {:.4} {} {} {} {} {:.0}{} think {} cap {} theta_max_dev {} theta_l1 {} den_max {} inv {} dy_max {} act_max {} act_bits {} h_max {} g_arg {} g_arg_max {} n {} dbg {} diag {}",
+                "{} {} {} {} {:.4} {} {} {} {} {:.0}{} think {} cap {} theta_max_dev {} theta_l1 {}",
                 name, lr, res, step, final_eval, max_g, opt.last_shift, opt.sat_permille(), new_pm,
-                step as f64 / secs, per, tsteps, at_cap, theta_max, theta_l1, o.den_max,
-                if o.den_max > 0 { (1i64 << rec_shift()) / o.den_max } else { 0 }, g.dy_max,
-                act_max, act_bits, h_max, g_arg.1, g_arg.0, CTX,
-                g.dbg.iter().map(|v| v.to_string()).collect::<Vec<_>>().join(","),
-                g.diag.iter().map(|d| format!("{}b/{}‰", d[0], d[1])).collect::<Vec<_>>().join(",")
+                step as f64 / secs, per, tsteps, at_cap, theta_max, theta_l1
             );
         }
     }
-    // THE SAVE IS PART OF THE RUN, not a separate step: a checkpoint that is written and never
-    // read back is a file, not a model. `save_and_verify` reloads it and compares the logits, so
-    // the line this prints measures the file, not the write.
     if let Some(path) = save_to {
         let probe: Vec<u32> = (0..CTX).map(|i| ((i * 3 + 1) % vocab) as u32).collect();
         match save_and_verify(path, &model, &coef, &probe) {
@@ -1403,7 +1237,7 @@ fn run_int(
 }
 
 fn run_f32(vocab: usize, blocks: usize, steps: usize, learned: bool, log_every: usize, name: &str) -> f64 {
-    let m = Model::seeded(seed(), vocab, blocks);
+    let m = Model::seeded(SEED, vocab, blocks);
     let mut net = F32::from_model(&m, blocks);
     net.learned = learned;
     let lr = 0.02f32;
@@ -1514,7 +1348,7 @@ fn retrieval(m: &Model, kind: Kind, coef: &[i64], learned: bool, len: usize, ds:
 /// AND the gradient is still alive means the model ran out of room, so it gets a block; the loss
 /// stopped falling AND the gradient is dead means it ran out of bits, and a block would not help.
 fn run_grow(vocab: usize, steps: usize, lr: i64, res: u32, log_every: usize) -> (usize, usize) {
-    let mut model = Model::seeded(seed(), vocab, 1);
+    let mut model = Model::seeded(SEED, vocab, 1);
     let mut opt = Sgd::new(&model, lr, res);
     let mut coef = vec![ONE; HEADS * HD];
     let mut cacc = vec![0i64; HEADS * HD];
@@ -1606,17 +1440,6 @@ fn forward_think(
         let hint = o.xlast.clone();
         let next = forward(m, tokens, kind, coef, learned, ema, Some(&hint));
         let acp = assign_change_permille(&prev, &next.assign);
-        // THE STATE, MEASURED. The loop feeds the last hidden state back as its own input, so
-        // its magnitude and how far one step moves it are what decides whether the loop settles
-        // or runs away - and the norm, being degree two, has no fixed scale without a shift.
-        let mag = hint.iter().map(|v| (*v as i64).abs()).max().unwrap_or(0);
-        let moved = hint
-            .iter()
-            .zip(next.xlast.iter())
-            .map(|(a, b)| (*a as i64 - *b as i64).abs())
-            .max()
-            .unwrap_or(0);
-        println!("# think step {} |state| {} |dstate| {} acp {}", step, mag, moved, acp);
         if acp < 50 {
             return (next, step, false, acp);
         }
@@ -1638,6 +1461,13 @@ fn assign_change_permille(prev: &[usize], now: &[usize]) -> u64 {
     (1000 * moved as u64) / prev.len() as u64
 }
 
+/// THE IDLE LOOP. In a stream with nothing new arriving, the state keeps reading itself and the
+/// model keeps ordering its thought without a token. Nothing is added to the model for it: the
+/// same forward, the same state, and a count of turns that is a flag and not a constant.
+///
+/// What it is NOT: a stop rule. There is no assignment to settle here because there is no new
+/// input to assign, so the loop runs for the count it is given and the number that says whether
+/// it did anything is `||d state||` at every turn.
 fn idle_loop(
     m: &Model,
     tokens: &[u32],
@@ -1728,7 +1558,7 @@ fn save_model(path: &str, m: &Model, coef: &[i64]) -> Result<(), String> {
     s.push_str(&format!("shape {} {} {} {} {} {} {}\n", D, CTX, S, ONE, rec_shift(), m.vocab, m.blocks.len()));
     // the seed is provenance, not state: every weight is in the file, so nothing needs to be
     // redrawn - but a run that says which seed it came from can be traced back to it.
-    s.push_str(&format!("seed {}\n", seed()));
+    s.push_str(&format!("seed {}\n", SEED));
     s.push_str(&format!("coef {}\n", coef.len()));
     for c in coef {
         s.push_str(&format!("{c} "));
@@ -1794,9 +1624,9 @@ fn load_model(path: &str) -> Result<(Model, Vec<i64>), String> {
         ));
     }
     tk.expect("seed")?;
-    let file_seed = tk.num()?;
-    if file_seed != seed() as i64 {
-        return Err(format!("this run seeds with {}, the file says {file_seed}", seed()));
+    let seed = tk.num()?;
+    if seed != SEED as i64 {
+        return Err(format!("this run seeds with {SEED}, the file says {seed}"));
     }
     tk.expect("coef")?;
     let nc = tk.num()? as usize;
@@ -1859,12 +1689,7 @@ fn main() {
     let log_every = arg_usize("--log-every", 500).max(1);
     // the coefficient's own rate, as a multiple of the weights': a flag, so it can be swept
     // without another patch
-    let theta_lr: i64 = argv
-        .iter()
-        .position(|a| a == "--theta-lr")
-        .and_then(|i| argv.get(i + 1))
-        .and_then(|s| s.parse().ok())
-        .unwrap_or(THETA_LR);
+    let idle_steps = arg_usize("--idle-steps", 0);
     // `--save PATH` writes the last cell's model; `--load PATH` measures that file instead of
     // training, which is what makes the stream measurable on a checkpoint and not on a seed.
     let save_to: Option<String> = argv
@@ -1877,43 +1702,12 @@ fn main() {
         .position(|a| a == "--load")
         .and_then(|i| argv.get(i + 1))
         .cloned();
-    let idle_steps = arg_usize("--idle-steps", 0);
-    // `--lr N`: the weight learning rate the integer cells use. The cells hardcoded 8, which
-    // moves one unit of weight every 32+ steps when e[r] >= 4 - a measurement at the
-    // initialisation, not of training.
-    let lr_flag: Option<i64> = argv
+    let theta_lr: i64 = argv
         .iter()
-        .position(|a| a == "--lr")
+        .position(|a| a == "--theta-lr")
         .and_then(|i| argv.get(i + 1))
-        .and_then(|s| s.parse().ok());
-    let cell_lr = lr_flag.unwrap_or(8);
-    // `--cell X`: one cell, so a sweep costs one cell per run and not four. The cells are the
-    // same four; the flag only says which of them this run is.
-    let cell: Option<String> = argv
-        .iter()
-        .position(|a| a == "--cell")
-        .and_then(|i| argv.get(i + 1))
-        .cloned();
-    let want = |name: &str| cell.as_deref().map(|c| c.eq_ignore_ascii_case(name)).unwrap_or(true);
-    // `--rec-shift N`: the attention backward's scale. Higher is safer and costs nothing here -
-    // it is an integer shift, not a float - but every product on the path grows with it, which
-    // is why the path runs in i128.
-    if let Some(v) = argv
-        .iter()
-        .position(|a| a == "--seed")
-        .and_then(|i| argv.get(i + 1))
-        .and_then(|s| s.parse::<u64>().ok())
-    {
-        SEED.store(v, std::sync::atomic::Ordering::Relaxed);
-    }
-    if let Some(v) = argv
-        .iter()
-        .position(|a| a == "--rec-shift")
-        .and_then(|i| argv.get(i + 1))
-        .and_then(|s| s.parse::<u32>().ok())
-    {
-        REC_SHIFT.store(v, std::sync::atomic::Ordering::Relaxed);
-    }
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(THETA_LR);
     let think: usize = argv
         .iter()
         .position(|a| a == "--think")
@@ -1961,14 +1755,14 @@ fn main() {
     println!("# free parameters: legal weight {}  learned weight {}", n_params(vocab, blocks, false), n_params(vocab, blocks, true));
     println!("# model lr res step eval_loss max_g shift sat_permille dead_permille steps_per_sec g_layer... think cap");
     println!("# think is the thinking steps taken and cap is whether the loop hit its ceiling instead of settling.");
-    println!("# --think {} (0 closes the loop)  --steps {}  --log-every {}  --logit-shift {}  theta-lr x{}  --rec-shift {}", think, steps, log_every, LOGIT_SHIFT, theta_lr, rec_shift());
+    println!("# --think {} (0 closes the loop)  --idle-steps {}  --steps {}  --log-every {}  --logit-shift {}  theta-lr x{}", think, idle_steps, steps, log_every, LOGIT_SHIFT, theta_lr);
     println!("# g_layer_i is the largest gradient in block i, which is how depth is read here.");
     println!("# dead_permille is the share of coordinates whose derivative (2a*dq) >> S came out zero.");
 
     // WHY THE FIRST LOSS IS NOT `ln(vocab)`. A model whose logits start near zero starts at the
     // uniform loss; one whose logits start at magnitude seven does not. This prints which.
     {
-        let m0 = Model::seeded(seed(), vocab, blocks);
+        let m0 = Model::seeded(SEED, vocab, blocks);
         let probe: Vec<u32> = (0..CTX).map(|i| ((i * 3 + 1) % vocab) as u32).collect();
         let c0 = vec![ONE; HEADS * HD];
         let o0 = forward(&m0, &probe, Kind::New, &c0, false, 0, None);
@@ -1979,11 +1773,19 @@ fn main() {
         println!("# init: eval loss {:.4}   ln(vocab) {:.4}   difference {:+.4}   <- this is the initialization check", l0, (vocab as f64).ln(), l0 - (vocab as f64).ln());
     }
 
+    // `--cell X`: one cell, so a sweep costs one cell per run and not four. The cells are the
+    // same four; the flag only says which of them this run is.
+    let cell: Option<String> = argv
+        .iter()
+        .position(|a| a == "--cell")
+        .and_then(|i| argv.get(i + 1))
+        .cloned();
+    let want = |name: &str| cell.as_deref().map(|c| c.eq_ignore_ascii_case(name)).unwrap_or(true);
     println!("# --- the 2x2 ---");
     let a = if want("A") { run_f32(vocab, blocks, steps, true, log_every, "A_f32_learned") } else { 0.0 };
     let b = if want("B") { run_f32(vocab, blocks, steps, false, log_every, "B_f32_legal") } else { 0.0 };
-    let c = if want("C") { run_int(vocab, blocks, steps, Kind::New, cell_lr, 16, true, 0, think, log_every, theta_lr, save_to.as_deref(), "C_int_learned").0 } else { 0.0 };
-    let d = if want("D") { run_int(vocab, blocks, steps, Kind::New, cell_lr, 16, false, 0, think, log_every, theta_lr, save_to.as_deref(), "D_int_legal").0 } else { 0.0 };
+    let c = if want("C") { run_int(vocab, blocks, steps, Kind::New, 8, 16, true, 0, think, log_every, theta_lr, save_to.as_deref(), "C_int_learned").0 } else { 0.0 };
+    let d = if want("D") { run_int(vocab, blocks, steps, Kind::New, 8, 16, false, 0, think, log_every, theta_lr, save_to.as_deref(), "D_int_legal").0 } else { 0.0 };
     if cell.is_some() {
         return;
     }
@@ -2025,7 +1827,7 @@ fn main() {
 
     println!("# --- retrieval by distance, on an untrained model of the same seed ---");
     println!("# change the token at t-d, and count how many of the {} logits at t move", vocab);
-    let m0 = Model::seeded(seed(), vocab, blocks);
+    let m0 = Model::seeded(SEED, vocab, blocks);
     let coef0 = vec![ONE; HEADS * HD];
     let st0 = CumState::new();
     println!("# the running state's own free parameters: {}", st0.n_params());
@@ -2036,6 +1838,16 @@ fn main() {
             "# d={:<6} windowed(D): {}/{} logits moved, largest move {:<10}   state(E): {}/{} moved, largest move {}",
             d, w[0].1, vocab, w[0].2, c[0].1, vocab, c[0].2
         );
+    }
+
+    if idle_steps > 0 {
+        println!("# --- the idle loop: {} turns on the state with no token ---", idle_steps);
+        let probe: Vec<u32> = (0..CTX).map(|i| ((i * 3 + 1) % vocab) as u32).collect();
+        for (nm, kd) in [("D_int_legal", Kind::New), ("E_int_legal_state", Kind::Cum)] {
+            let ds = idle_loop(&m0, &probe, kd, &coef0, false, 0, idle_steps);
+            println!("# {} ||d state|| per turn: {:?}", nm, ds);
+            println!("# {} -> {}", nm, classify(&ds));
+        }
     }
 
     println!("# --- final, {} steps ---", steps);
