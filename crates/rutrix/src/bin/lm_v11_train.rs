@@ -1594,6 +1594,17 @@ fn ratio_report(m: &Model, g: &Grad, o: &Out, tokens: &[u32], target: usize, ste
         let fflat: Vec<f32> = fda.iter().flat_map(|r| r.iter().copied()).collect();
         let c = cos_flat(&flat, &fflat).0;
         println!("# step {step} daq: cos{c:.3}");
+        if let Some(idq) = g.dqs.first() {
+            let mut hist = [0i64; 4];
+            for r in idq {
+                for &v in r {
+                    let a = v.abs();
+                    hist[if a == 0 { 0 } else if a == 1 { 1 } else if a <= 4 { 2 } else { 3 }] += 1;
+                }
+            }
+            let tot: i64 = hist.iter().sum();
+            println!("# step {step} dq |v|: 0={}‰ 1={}‰ 2-4={}‰ >4={}‰", 1000 * hist[0] / tot, 1000 * hist[1] / tot, 1000 * hist[2] / tot, 1000 * hist[3] / tot);
+        }
     }
     if let (Some(idw), Some(fdw)) = (g.dws.first(), f_dw.first()) {
         let (c, r) = cos_flat(idw, fdw);
