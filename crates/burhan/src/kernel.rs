@@ -7386,6 +7386,7 @@ fn step_word(step: &crate::source::Tactic) -> &'static str {
         T::AndIntro => "and_intro",
         T::Trans => "trans",
         T::Exists(_) => "exists",
+        T::Mitm(_) => "mitm",
         T::Left => "left",
         T::Right => "right",
         _ => "a step",
@@ -7478,6 +7479,80 @@ fn after_the_close(
                     ));
                 }
                 closed = Some(refl(env, &a).map_err(|e| format!("step {number}: {e:?}"))?);
+            }
+            T::Mitm(domain) => {
+                // The goal is an `exists` chain over an equation: the search's binders are
+                // the chain's own, and the proof of the instance is `identity`. Nothing is
+                // added - `exists_intro` and `identity` are the rules, and the step is the
+                // search that decides which witness to hand them.
+                let mut names: Vec<String> = Vec::new();
+                let mut cursor = &goal;
+                while let Prop::Exists(name, inner) = cursor {
+                    names.push(name.clone());
+                    cursor = inner.as_ref();
+                }
+                if names.is_empty() {
+                    return Err(format!(
+                        "step {number} (`mitm`): the goal is not an `exists`, and a witness does not prove it: {goal:?}"
+                    ));
+                }
+                let body = cursor.clone();
+                let mut quantified = body.clone();
+                for name in names.iter().rev() {
+                    quantified = Prop::All(name.clone(), Box::new(quantified));
+                }
+                let space = crate::mitm::Domain::Nat {
+                    bound: i128::try_from(*domain).unwrap_or(i128::MAX),
+                };
+                let search = crate::mitm::solve(&quantified, space)
+                    .map_err(|why| format!("step {number} (`mitm`): {}", why.reason()))?;
+                let Some(point) = search.solution else {
+                    return Err(format!(
+                        "step {number} (`mitm`): no witness in the space it searched ({} forward, {} backward points). \
+                         That is not a proof that none exists, so the step cannot close",
+                        search.stats.forward, search.stats.backward
+                    ));
+                };
+                let instance = crate::mitm::instantiate(&quantified, &point);
+                let proof = match identity(env, &instance) {
+                    Ok(t) => t,
+                    Err(e) => {
+                        return Err(format!(
+                            "step {number} (`mitm`): the witness {point:?} leaves an equation `identity` refuses: {e:?}"
+                        ))
+                    }
+                };
+                // The chain is built from the inside out and the OUTER binders are the
+                // ones substituted first: `exists_intro` at level `i` wants a proof of
+                // its body at that witness, and the body still has the outer binders
+                // written as `exists`. A proof of the fully instantiated equation is
+                // exactly what the innermost `exists` wants, so the values go in from the
+                // outside and the theorem comes out in the goal's own order.
+                let mut proof = proof;
+                for (at, name) in names.iter().enumerate().rev() {
+                    let witness = match u128::try_from(point[at].1) {
+                        Ok(value) => Term::Lit(value),
+                        Err(_) => {
+                            return Err(format!(
+                                "step {number} (`mitm`): the witness {} for `{name}` is not a natural",
+                                point[at].1
+                            ))
+                        }
+                    };
+                    let mut inner = crate::mitm::instantiate(&body, &point[..at]);
+                    for binder in names[at + 1..].iter().rev() {
+                        inner = Prop::Exists(binder.clone(), Box::new(inner));
+                    }
+                    proof = match exists_intro(env, &inner, name, &witness, &proof) {
+                        Ok(t) => t,
+                        Err(e) => {
+                            return Err(format!(
+                                "step {number} (`mitm`): `exists_intro` at `{name}` refused: {e:?}"
+                            ))
+                        }
+                    };
+                }
+                closed = Some(proof);
             }
             T::Identity => {
                 // The goal first, and the frame when the goal alone is not one
