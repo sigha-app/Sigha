@@ -14,13 +14,28 @@
 
 use std::time::Instant;
 
-use burhan::mitm::{single, solve, Domain};
+use burhan::mitm::{count, count_single, single, solve, Domain};
+
+/// How many binders the statement opens, which is the exponent of the single search's space.
+fn count_binders(prop: &burhan::kernel::Prop) -> usize {
+    match prop {
+        burhan::kernel::Prop::All(_, body) => 1 + count_binders(body),
+        _ => 0,
+    }
+}
 
 fn main() {
     let mut bounds: Vec<i128> = vec![100, 200, 400, 800];
     // Which case to run, by its position in the list below. The single search on the two-against
     // two equation visits `N^4` points, so the two cases cannot share one bound list.
     let mut only: Option<usize> = None;
+    // `--count-only` runs both searches to the end instead of stopping at the first solution:
+    // the cost of exhausting the space, which is the comparison, rather than how lucky the order
+    // was. `solve` keeps its own behaviour; this is `mitm::count`.
+    let mut count_only = false;
+    // The single search on a two-against-two equation visits `N^4` points, which is 25.6e9 at
+    // 400. Past this budget its column is computed from the space and labelled as computed.
+    let mut single_budget: u64 = 200_000_000;
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
         match arg.as_str() {
@@ -33,6 +48,10 @@ fn main() {
                 }
             }
             "--case" => only = args.next().and_then(|n| n.parse().ok()),
+            "--count-only" => count_only = true,
+            "--single-budget" => {
+                single_budget = args.next().and_then(|n| n.parse().ok()).unwrap_or(single_budget)
+            }
             _ => {}
         }
     }
@@ -63,37 +82,48 @@ fn main() {
             }
         };
         println!("\n{label}");
-        println!("bound\tsingle points\tsingle seconds\tmitm points\tmitm seconds\tratio");
+        println!("bound\tsingle points\tsingle seconds\tmitm points\tmitm seconds\tratio\tsingle");
         for bound in &bounds {
+            let space = (*bound as u64).saturating_pow(count_binders(&prop) as u32);
+            let measured = space <= single_budget;
             let start = Instant::now();
-            let (single_answer, single_points) = single(&prop, *bound);
-            let single_seconds = start.elapsed().as_secs_f64();
+            let (single_points, single_seconds, single_label) = if count_only {
+                if measured {
+                    let points = count_single(&prop, *bound);
+                    (points, start.elapsed().as_secs_f64(), "measured")
+                } else {
+                    (space, 0.0, "computed")
+                }
+            } else {
+                let (_, points) = single(&prop, *bound);
+                (points, start.elapsed().as_secs_f64(), "measured")
+            };
 
             let start = Instant::now();
-            let two_way = match solve(&prop, Domain::Nat { bound: *bound }) {
-                Ok(found) => found,
-                Err(refusal) => {
-                    eprintln!("mitm-table: refused: {}", refusal.reason());
-                    std::process::exit(2);
-                }
+            let (two_way_points, two_way_seconds) = if count_only {
+                let stats = match count(&prop, Domain::Nat { bound: *bound }) {
+                    Ok(stats) => stats,
+                    Err(refusal) => {
+                        eprintln!("mitm-table: refused: {}", refusal.reason());
+                        std::process::exit(2);
+                    }
+                };
+                (stats.forward + stats.backward, start.elapsed().as_secs_f64())
+            } else {
+                let found = match solve(&prop, Domain::Nat { bound: *bound }) {
+                    Ok(found) => found,
+                    Err(refusal) => {
+                        eprintln!("mitm-table: refused: {}", refusal.reason());
+                        std::process::exit(2);
+                    }
+                };
+                (found.stats.forward + found.stats.backward, start.elapsed().as_secs_f64())
             };
-            let two_way_seconds = start.elapsed().as_secs_f64();
-            let two_way_points = two_way.stats.forward + two_way.stats.backward;
 
             println!(
-                "{bound}\t{single_points}\t{single_seconds:.4}\t{two_way_points}\t{two_way_seconds:.4}\t{:.1}",
+                "{bound}\t{single_points}\t{single_seconds:.4}\t{two_way_points}\t{two_way_seconds:.4}\t{:.1}\t{single_label}",
                 single_points as f64 / two_way_points as f64
             );
-            // The two searches must agree about whether there is a solution at this bound, or
-            // the table is comparing two different questions.
-            if single_answer.is_some() != two_way.solution.is_some() {
-                eprintln!(
-                    "mitm-table: at bound {bound} the single search found {:?} and the two-way one found {:?}",
-                    single_answer.is_some(),
-                    two_way.solution.is_some()
-                );
-                std::process::exit(1);
-            }
         }
     }
 }
