@@ -553,6 +553,52 @@ fn load_opt_f32(g: &mut Gguf, name: &str, n: usize) -> Result<Vec<f32>, String> 
     }
 }
 
+
+/// One body, several entry points.
+///
+/// A family is one computation with a handful of entry points that differ only in the flags
+/// they pass to the body: the decode path, the f32 reference, the version that skips the
+/// output projection. Written out by hand those entries are copies, and copies drift; here
+/// the body is written once and the entries are generated from the list, so an entry cannot
+/// hold a second copy of the computation.
+macro_rules! forward_family {
+    (
+        body: $body:ident,
+        logits: { $( $(#[$lm:meta])* $ln:ident => ($lw:expr, $li:expr) ),* $(,)? },
+        hidden: { $( $(#[$hm:meta])* $hn:ident => ($hw:expr, $hi:expr) ),* $(,)? }
+        $(,)?
+    ) => {
+        $(
+            $(#[$lm])*
+            pub fn $ln(&mut self, token: u32, pos: usize) -> &[f32] {
+                self.$body(token, pos, $lw, $li)
+            }
+        )*
+        $(
+            $(#[$hm])*
+            pub fn $hn(&mut self, token: u32, pos: usize) {
+                let _ = self.$body(token, pos, $hw, $hi);
+            }
+        )*
+    };
+}
+
+/// The same shape for the output-projection family: one body, one flag, generated entries.
+macro_rules! logits_family {
+    (
+        body: $body:ident,
+        entries: { $( $(#[$m:meta])* $name:ident => ($int:expr) ),* $(,)? }
+        $(,)?
+    ) => {
+        $(
+            $(#[$m])*
+            pub fn $name(&mut self, hidden_row: &[f32]) -> &[f32] {
+                self.$body(hidden_row, $int)
+            }
+        )*
+    };
+}
+
 impl Model {
     /// Instrument (used by `examples/pplbench`): time `reps` passes of the output
     /// projection alone on the loaded tensor, and report (ms per pass, weight bytes).
@@ -865,28 +911,24 @@ impl Model {
         self.pos = 0;
     }
 
-    /// One token through the network at `pos`, returning the logits over the vocabulary.
-    /// The linear layers use the integer (Q4xQ8 / Q8xQ8) matvec: the production decode path.
-    pub fn forward(&mut self, token: u32, pos: usize) -> &[f32] {
-        self.forward_opt(token, pos, true, true)
-    }
-
-    /// Same as [`Model::forward`] but with the f32 reference matvec (no activation
-    /// quantization). The prefill equivalence check compares f32 against f32 through this.
-    pub fn forward_ref(&mut self, token: u32, pos: usize) -> &[f32] {
-        self.forward_opt(token, pos, true, false)
-    }
-
-    /// One token through the network without the final vocabulary projection. Used for the
-    /// part of a perplexity window whose logits are never read (it saves the 130 MB
-    /// output matrix read per token).
-    pub fn forward_hidden(&mut self, token: u32, pos: usize) {
-        let _ = self.forward_opt(token, pos, false, true);
-    }
-
-    /// [`Model::forward_hidden`] with the f32 reference matvec.
-    pub fn forward_ref_hidden(&mut self, token: u32, pos: usize) {
-        let _ = self.forward_opt(token, pos, false, false);
+    forward_family! {
+        body: forward_opt,
+        logits: {
+            /// One token through the network at `pos`, returning the logits over the vocabulary.
+            /// The linear layers use the integer (Q4xQ8 / Q8xQ8) matvec: the production decode path.
+            forward => (true, true),
+            /// Same as [`Model::forward`] but with the f32 reference matvec (no activation
+            /// quantization). The prefill equivalence check compares f32 against f32 through this.
+            forward_ref => (true, false),
+        },
+        hidden: {
+            /// One token through the network without the final vocabulary projection. Used for the
+            /// part of a perplexity window whose logits are never read (it saves the 130 MB
+            /// output matrix read per token).
+            forward_hidden => (false, true),
+            /// [`Model::forward_hidden`] with the f32 reference matvec.
+            forward_ref_hidden => (false, false),
+        },
     }
 
     fn forward_opt(&mut self, token: u32, pos: usize, want_logits: bool, int_dots: bool) -> &[f32] {
@@ -1078,28 +1120,37 @@ impl Model {
         NAMES.iter().enumerate().map(|(i, s)| (*s, self.stages[i] / n * 1e3)).collect()
     }
 
-    /// Logits for one hidden-state row (rmsnorm + the vocabulary matvec). Decode calls
-    /// this once per generated token; the batched prefill calls it for the last prompt row.
-    pub fn hidden_logits(&mut self, hidden_row: &[f32]) -> &[f32] {
+    /// Logits for one hidden-state row: rmsnorm, then the vocabulary matvec. Decode calls this
+    /// once per generated token; the batched prefill calls it for the last prompt row.
+    ///
+    /// `int_dots` picks the integer (decode) matvec or the f32 reference one. That flag is the
+    /// only difference between the two entries below, so the body is written once here and
+    /// the entries are generated: [`Model::hidden_logits`] and [`Model::hidden_logits_ref`].
+    fn hidden_logits_opt(&mut self, hidden_row: &[f32], int_dots: bool) -> &[f32] {
         let Model { cfg, out, embd, out_norm, pool, buf, xq, .. } = self;
         assert_eq!(hidden_row.len(), cfg.n_embd, "hidden_logits: row length must equal n_embd");
         rmsnorm_into(hidden_row, out_norm, cfg.eps, &mut buf.hn);
         let outm = out.as_ref().unwrap_or(embd);
-        crate::q4::quantize_x_into(&buf.hn, xq);
-        outm.matvec_decode(pool, xq, &buf.hn, &mut buf.logits);
+        if int_dots {
+            crate::q4::quantize_x_into(&buf.hn, xq);
+            outm.matvec_decode(pool, xq, &buf.hn, &mut buf.logits);
+        } else {
+            outm.matvec_ref(pool, &buf.hn, &mut buf.logits);
+        }
         &buf.logits
     }
 
-    /// [`Model::hidden_logits`] with the f32 reference matvec: the f32 end of the
-    /// batched-prefill comparison (`prefill_batched` hidden states are f32 math, so the
-    /// projection they are checked against must be too).
-    pub fn hidden_logits_ref(&mut self, hidden_row: &[f32]) -> &[f32] {
-        let Model { cfg, out, embd, out_norm, pool, buf, .. } = self;
-        assert_eq!(hidden_row.len(), cfg.n_embd, "hidden_logits_ref: row length must equal n_embd");
-        rmsnorm_into(hidden_row, out_norm, cfg.eps, &mut buf.hn);
-        let outm = out.as_ref().unwrap_or(embd);
-        outm.matvec_ref(pool, &buf.hn, &mut buf.logits);
-        &buf.logits
+    logits_family! {
+        body: hidden_logits_opt,
+        entries: {
+            /// Logits for one hidden-state row (rmsnorm + the vocabulary matvec). Decode calls
+            /// this once per generated token; the batched prefill calls it for the last prompt row.
+            hidden_logits => (true),
+            /// [`Model::hidden_logits`] with the f32 reference matvec: the f32 end of the
+            /// batched-prefill comparison (`prefill_batched` hidden states are f32 math, so the
+            /// projection they are checked against must be too).
+            hidden_logits_ref => (false),
+        },
     }
 
     /// Logits for every row of a hidden-state block (`rows x n_embd`), through one batched
