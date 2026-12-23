@@ -42,13 +42,24 @@ struct Round {
     verdict: String,
 }
 
-fn read() -> Vec<Round> {
+/// A line the reader could not turn into a round, named with its line number and why.
+///
+/// It is not skipped quietly. A line that cannot be read used to vanish, so a log with two
+/// attempts and one unreadable line printed `attempts 1 · accepted 1` - a number that is short
+/// and looks right, which is the worst shape a number can have.
+struct Unreadable {
+    line: usize,
+    why: String,
+}
+
+fn read() -> (Vec<Round>, Vec<Unreadable>) {
     let path = log_path();
     let mut out = Vec::new();
+    let mut bad = Vec::new();
     let Ok(text) = fs::read_to_string(&path) else {
-        return out;
+        return (out, bad);
     };
-    for line in text.lines() {
+    for (i, line) in text.lines().enumerate() {
         let line = line.trim();
         if line.is_empty() || line.starts_with('#') {
             continue;
@@ -56,10 +67,24 @@ fn read() -> Vec<Round> {
         // number | name | metric | value | corpus | verdict | can be wrong
         let parts: Vec<&str> = line.split(" | ").collect();
         if parts.len() < 7 {
+            bad.push(Unreadable {
+                line: i + 1,
+                why: format!("{} field(s), a round has 7", parts.len()),
+            });
             continue;
         }
+        let number = match parts[0].trim().parse::<usize>() {
+            Ok(n) => n,
+            Err(_) => {
+                bad.push(Unreadable {
+                    line: i + 1,
+                    why: format!("`{}` is not a round number", parts[0].trim()),
+                });
+                continue;
+            }
+        };
         out.push(Round {
-            number: parts[0].trim().parse().unwrap_or(0),
+            number,
             name: parts[1].to_string(),
             metric: parts[2].to_string(),
             value: parts[3].to_string(),
@@ -67,15 +92,26 @@ fn read() -> Vec<Round> {
             verdict: parts[5].to_string(),
         });
     }
-    out
+    (out, bad)
+}
+
+/// The verdicts a round can carry. The first word is the verdict; anything after it is the
+/// qualifier a rejection needs. Case is not a distinction: `Accepted` is `accepted`.
+const VERDICTS: [&str; 3] = ["accepted", "rejected", "planned"];
+
+/// The verdict's first word, lowercased, or `None` when it is not one of the three.
+fn verdict_of(verdict: &str) -> Option<&'static str> {
+    let word = verdict.split_whitespace().next().unwrap_or("").to_lowercase();
+    VERDICTS.iter().find(|v| **v == word).copied()
 }
 
 fn list() -> i32 {
-    let rounds = read();
+    let (rounds, bad) = read();
     // Verdicts carry a qualifier ("rejected - tautology"), so the counters read the first word.
-    let accepted = rounds.iter().filter(|r| r.verdict.starts_with("accepted")).count();
-    let rejected = rounds.iter().filter(|r| r.verdict.starts_with("rejected")).count();
-    let planned = rounds.iter().filter(|r| r.verdict.starts_with("planned")).count();
+    let accepted = rounds.iter().filter(|r| verdict_of(&r.verdict) == Some("accepted")).count();
+    let rejected = rounds.iter().filter(|r| verdict_of(&r.verdict) == Some("rejected")).count();
+    let planned = rounds.iter().filter(|r| verdict_of(&r.verdict) == Some("planned")).count();
+    let unclassified = rounds.len() - accepted - rejected - planned;
     let mut names: Vec<(&str, &str)> = rounds.iter().map(|r| (r.name.as_str(), r.corpus.as_str())).collect();
     let before = names.len();
     names.sort_unstable();
@@ -83,14 +119,29 @@ fn list() -> i32 {
     let repeats = before - names.len();
     println!("rounds: {} in {}", rounds.len(), log_path());
     println!(
-        "attempts {} · accepted {} · rejected {} · planned {} · repeats {} ({:.0}%)",
+        "attempts {} · accepted {} · rejected {} · planned {} · unreadable {} · repeats {} ({:.0}%)",
         rounds.len(),
         accepted,
         rejected,
         planned,
+        bad.len(),
         repeats,
         if rounds.is_empty() { 0.0 } else { 100.0 * repeats as f64 / rounds.len() as f64 }
     );
+    for b in &bad {
+        eprintln!("rounds: line {} cannot be read as a round: {} - it is not counted as an attempt", b.line, b.why);
+    }
+    // The counters have to account for every attempt. A verdict nobody classified used to be
+    // counted in `attempts` and in no column, so the line read as a total that was the sum of
+    // nothing.
+    if unclassified > 0 {
+        eprintln!(
+            "rounds: {unclassified} attempt(s) carry a verdict that is not one of {}; the counters do not add up to {}",
+            VERDICTS.join(", "),
+            rounds.len()
+        );
+        return 1;
+    }
     for r in rounds.iter().rev().take(5) {
         println!("  #{} {} {} = {} on {} [{}]", r.number, r.name, r.metric, r.value, r.corpus, r.verdict);
     }
@@ -131,7 +182,23 @@ fn record(args: &[String]) -> i32 {
             return 2;
         }
     };
-    let rounds = read();
+    let verdict_word = match verdict_of(&verdict) {
+        Some(v) => v,
+        None => {
+            eprintln!(
+                "xtask loop record: --verdict `{verdict}` is not one of {}; a verdict outside the list is a round the counters cannot count",
+                VERDICTS.join(", ")
+            );
+            return 2;
+        }
+    };
+    let (rounds, bad) = read();
+    if !bad.is_empty() {
+        println!(
+            "xtask loop: the log has {} line(s) this reader cannot parse; they are not attempts and a new round would be numbered past them",
+            bad.len()
+        );
+    }
     if rounds.iter().any(|r| r.name == name && r.corpus == corpus) {
         println!("xtask loop: {name} on {corpus} is already recorded; a repeat is refused, start from its number");
         return 0;
@@ -142,7 +209,7 @@ fn record(args: &[String]) -> i32 {
         let _ = fs::create_dir_all(dir);
     }
     let line = format!(
-        "{number} | {name} | {metric} | {value} | {corpus} | {verdict} | {can_be_wrong}\n"
+        "{number} | {name} | {metric} | {value} | {corpus} | {verdict_word} | {can_be_wrong}\n"
     );
     let mut f = match OpenOptions::new().create(true).append(true).open(&path) {
         Ok(f) => f,
@@ -155,6 +222,6 @@ fn record(args: &[String]) -> i32 {
         eprintln!("xtask loop record: cannot write {path}: {e}");
         return 1;
     }
-    println!("xtask loop: recorded round #{number} {name} {metric}={value} [{verdict}] on {corpus}");
+    println!("xtask loop: recorded round #{number} {name} {metric}={value} [{verdict_word}] on {corpus}");
     0
 }
