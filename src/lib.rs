@@ -25,6 +25,7 @@ pub mod model;
 pub mod ops;
 pub mod pass;
 pub mod sample;
+pub mod scale;
 pub mod simd;
 
 /// The training step: the weights move, and the loss says which way.

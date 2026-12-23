@@ -480,6 +480,35 @@ fn a_corpus_that_is_not_twenty_six_windows() {
     );
 }
 
+/// The loss along one weight, five units each way.
+///
+/// The critic read this on wq, wk, wv and wd: a projection whose loss jumps and comes back
+/// is a pass that rounds inside the attention, and a feed-forward whose loss is an arithmetic
+/// progression is a pass that does not.
+#[test]
+#[ignore]
+fn a_weight_moved_five_ways() {
+    let corpus = crate::train::scattered();
+    let m = Model::seeded(7, 256, 1);
+    for which in [2usize, 5usize] {
+        for idx in [0usize, 7usize] {
+            let mut distance = Vec::new();
+            let mut owed = Vec::new();
+            for by in -5i64..=5 {
+                let mut probe = m.clone_for_fit();
+                let slot = block_weights_mut(probe.blocks.first_mut().expect("a block"), which)
+                    .expect("a table")
+                    .get_mut(idx)
+                    .expect("a weight");
+                *slot = i16::try_from(i64::from(*slot) + by).expect("a weight");
+                distance.push(loss(&probe, &corpus).expect("a loss"));
+                owed.push(hinge(&probe, &corpus, 0).expect("a hinge").0);
+            }
+            println!("table {which} weight {idx} distance {distance:?}");
+            println!("table {which} weight {idx} hinge    {owed:?}");
+        }
+    }
+}
 /// One window moved a unit each way: the cliff, or not.
 #[test]
 #[ignore]
