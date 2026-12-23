@@ -45,7 +45,7 @@ use crate::ops;
 /// (tens, not thousands) the linear term leads and the quadratic one bends it, and the
 /// answer stays inside `i64` for every stream this tree runs. A stream with a different
 /// unit passes its own shift to [`block_with_shift`].
-pub const ACT_SHIFT: u32 = 6;
+pub const ACT_SHIFT: u32 = 8;
 
 /// The block at the default shift: `y = act(norm(W * x)) + x`.
 ///

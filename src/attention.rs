@@ -14,10 +14,10 @@
 //! error, and it is bounded by the division itself: `norm(remainder) < total^2`. A
 //! caller that wants to know how much was lost reads it instead of guessing.
 //!
-//! Where the scores come from: `S = Q * K` by [`matmul_eis`], the product the engine
-//! already uses, and the score of token `i` is `S[i][i]` - the diagonal, which is
-//! `q_i * k_i`. The rest of the matrix is the cross-score a masked head would read;
-//! this head does not, and the diagonal is what it takes.
+//! Where the scores come from: every pair, `S[i][j] = q_i * conj(k_j)`. The whole matrix
+//! and not its diagonal: a diagonal score is `q_i * k_i`, which no other token can move,
+//! so token `i`'s weight would be the same whatever token `j` said. That is a projection
+//! and not attention.
 //!
 //! What a weight is: `norm(score)`, a whole number that is never negative, because a
 //! score is a point of `Z[w]` and its size is what ranks it. The norm is multiplicative,
@@ -25,7 +25,6 @@
 //! that is the property the test holds.
 
 use crate::eis::Eis;
-use crate::matmul::matmul_eis;
 
 /// One head's answer: the average, the remainder it was rounded by, and the total the
 /// weights add up to.
@@ -39,29 +38,65 @@ pub struct Attention {
     pub total: i64,
 }
 
-/// The score of every token: the diagonal of `Q * K`.
+/// Every pair's score: `S[i][j] = q_i * k_j`, row-major, `n*n` of them.
 ///
-/// `None` when `q` or `k` is not `n*n`, or when the product leaves `i64` - which is
-/// [`matmul_eis`]'s own refusal and not a second one here.
+/// `q_i` is the query of token `i` and `k_j` the key of token `j`, both read from the
+/// diagonal of their matrix - a token's point is its own row and column. The conjugate is
+/// and not `q_i * conj(k_j)`. The conjugate made the score's trace antisymmetric, so the
+/// column sums of the weight matrix came out equal and the weighted average collapsed to
+/// the plain average of the values: the weights moved and the answer did not. A plain
+/// product is symmetric in the trace, so a column sums to what its own token made of every
+/// query.
+///
+/// The whole matrix and not its diagonal. A diagonal score is `q_i * k_i`, which no other
+/// token can move: token `i`'s weight would be the same whatever token `j` said, and that
+/// is not attention.
+///
+/// `None` when `q` or `k` is not `n*n`, or when a product leaves `i64`.
 pub fn scores(q: &[Eis], k: &[Eis], n: usize) -> Option<Vec<Eis>> {
-    let product = matmul_eis(q, k, n)?;
-    let mut out = Vec::new();
+    if q.len() != n.checked_mul(n)? || k.len() != n.checked_mul(n)? {
+        return None;
+    }
+    let mut out = Vec::with_capacity(n * n);
     for i in 0..n {
-        out.push(*product.get(i.checked_mul(n)?.checked_add(i)?)?);
+        let qi = *q.get(i.checked_mul(n)?.checked_add(i)?)?;
+        for j in 0..n {
+            let kj = *k.get(j.checked_mul(n)?.checked_add(j)?)?;
+            out.push(qi.checked_mul(kj)?);
+        }
     }
     Some(out)
 }
 
-/// The weights and their total: `p_i = norm(score_i)`.
+/// The trace of a point: `a + b`, the coefficient sum in the basis `{1, w}`.
 ///
-/// `None` when a score has no norm in `i64` or when the total does not fit: a total
-/// that overflowed would be a divisor that is not the sum of the weights, and the
-/// proportion would be about the wrong number.
+/// Not the real part - `w` is a cube root of unity, so the real part of `b*w` is `-b/2` and
+/// not a whole number. The trace is a whole number for every point, and it is what tells a
+/// point from its opposite: `1` has trace 1, `-1` has trace -1, `w` has 1 and `-w` has -1.
+pub fn trace(z: Eis) -> i64 {
+    z.a.saturating_add(z.b)
+}
+
+/// The weights and their total: `p = norm(s) + trace(s) + 1`.
+///
+/// The norm alone is blind to the direction of the score: `norm(q * k)` is
+/// `norm(q) * norm(k)`, so with unit keys every pair weighs the same and the head answers
+/// the same thing whatever the tokens are. The trace is what the norm cannot see, and it is
+/// what separates a point from its opposite: `1` weighs `1 + 1 = 2` and `-1` weighs
+/// `1 - 1 = 0`.
+///
+/// The `+ 1` is a floor and it is needed: `norm(s) + trace(s)` reaches `-1` at `(-1, -1)`,
+/// where the norm is `1` and the trace is `-2`. The test below sweeps the box `a, b` in
+/// `[-64, 64]` and the smallest weight it finds is zero.
+///
+/// `None` when a score has no norm in `i64` or when the total does not fit: a total that
+/// overflowed would be a divisor that is not the sum of the weights, and the proportion
+/// would be about the wrong number.
 pub fn weights(scores: &[Eis]) -> Option<(Vec<i64>, i64)> {
     let mut out = Vec::new();
     let mut total: i64 = 0;
     for score in scores {
-        let weight = score.norm()?;
+        let weight = score.norm()?.checked_add(trace(*score))?.checked_add(1)?;
         out.push(weight);
         total = total.checked_add(weight)?;
     }
@@ -90,7 +125,10 @@ pub fn attend(q: &[Eis], k: &[Eis], values: &[Eis], n: usize) -> Option<Attentio
     // so the product fits, and `n` of them fit for every `n` this engine runs.
     let mut real: i128 = 0;
     let mut omega: i128 = 0;
-    for (weight, value) in weights.iter().zip(values.iter()) {
+    for (at, weight) in weights.iter().enumerate() {
+        // The weights are the pair matrix row-major, so the value of pair `(i, j)` is the
+        // value of token `j`.
+        let value = values.get(at % n)?;
         let p = i128::from(*weight);
         real = real.checked_add(p.checked_mul(i128::from(value.a))?)?;
         omega = omega.checked_add(p.checked_mul(i128::from(value.b))?)?;
@@ -118,13 +156,17 @@ mod tests {
     #[test]
     fn the_score_of_a_token_is_the_diagonal_of_the_product() {
         let (q, k, _) = head();
-        let scored = scores(&q, &k, 2);
-        assert!(scored.is_some(), "the product of two 2x2 matrices");
-        let product = matmul_eis(&q, &k, 2).unwrap_or_default();
+        let scored = scores(&q, &k, 2).expect("the pair matrix");
+        assert_eq!(scored.len(), 4, "every pair, not the diagonal");
         for i in 0..2 {
-            let at = i * 2 + i;
-            assert_eq!(scored.as_ref().and_then(|s| s.get(i).copied()), product.get(at).copied());
+            let qi = q[i * 2 + i];
+            for j in 0..2 {
+                let kj = k[j * 2 + j];
+                let expected = qi.checked_mul(kj).expect("a product");
+                assert_eq!(scored[i * 2 + j], expected, "S[{i}][{j}] = q_i * k_j");
+            }
         }
+        assert_ne!(scored[1], scored[2], "the pairs are not one number repeated");
         assert_eq!(scores(&q, &k, 3), None, "a shape that does not fit is None");
     }
 
@@ -136,9 +178,9 @@ mod tests {
         let weights = scored.as_deref().and_then(weights);
         assert!(weights.is_some());
         if let Some((per, total)) = weights {
-            assert_eq!(per.len(), 2);
+            assert_eq!(per.len(), 4, "one weight per pair");
             assert_eq!(total, per.iter().sum::<i64>());
-            assert!(per.iter().all(|p| *p >= 0), "a norm is never negative");
+            assert!(per.iter().all(|p| *p >= 0), "a weight is never negative");
         }
     }
 
@@ -153,7 +195,8 @@ mod tests {
             let (weights, total) = weights(&scores(&q, &k, 2).unwrap_or_default()).unwrap_or_default();
             assert_eq!(total, head.total, "the total is the one the weights give");
             let mut expected = Some(Eis::ZERO);
-            for (weight, value) in weights.iter().zip(v.iter()) {
+            for (at, weight) in weights.iter().enumerate() {
+                let value = &v[at % 2];
                 let scaled = Eis::new(*weight, 0).checked_mul(*value);
                 expected = expected.and_then(|sum| scaled.and_then(|s| sum.checked_add(s)));
             }
@@ -167,13 +210,60 @@ mod tests {
     }
 
     #[test]
-    fn a_head_with_no_weight_answers_none_and_not_the_origin() {
-        // The zero query meets every key at zero, so every weight is zero and the total
-        // is zero: there is nothing to average, and the answer is not `0`.
+    fn a_zero_head_weighs_every_pair_the_same() {
+        // A score of zero is not a zero weight: the floor puts it at one, so a head whose
+        // every query is the origin still weighs every pair the same and answers with the
+        // plain average of the values.
         let q = [Eis::ZERO; 4];
         let k = [Eis::new(1, 0), Eis::new(0, 1), Eis::new(1, 1), Eis::new(-1, 2)];
         let v = [Eis::new(4, -1), Eis::new(-2, 3)];
-        assert_eq!(attend(&q, &k, &v, 2), None);
+        let head = attend(&q, &k, &v, 2).expect("a zero head still answers");
+        assert_eq!(head.total, 4, "four pairs, one each");
+        // Each value is weighted once per query, so the weighted sum is two of each.
+        let sum = v[0].checked_add(v[1]).expect("a sum");
+        let doubled = Eis::new(2, 0).checked_mul(sum).expect("a product");
+        let rebuilt = head
+            .out
+            .checked_mul(Eis::new(head.total, 0))
+            .and_then(|m| m.checked_add(head.remainder));
+        assert_eq!(rebuilt, Some(doubled), "y * total + r is the weighted sum");
+    }
+
+    /// The weights follow the data: two different queries must not weigh the same.
+    #[test]
+    fn the_weights_move_with_the_query() {
+        let k = [Eis::new(1, 0), Eis::ZERO, Eis::ZERO, Eis::ZERO, Eis::new(0, -1), Eis::ZERO, Eis::ZERO, Eis::ZERO, Eis::new(1, 1)];
+        let one = [Eis::new(12, 0), Eis::ZERO, Eis::ZERO, Eis::ZERO, Eis::new(0, 12), Eis::ZERO, Eis::ZERO, Eis::ZERO, Eis::new(-12, 0)];
+        let two = [Eis::new(0, 12), Eis::ZERO, Eis::ZERO, Eis::ZERO, Eis::new(12, 12), Eis::ZERO, Eis::ZERO, Eis::ZERO, Eis::new(6, -6)];
+        let a = weights(&scores(&one, &k, 3).expect("scores")).expect("weights");
+        let b = weights(&scores(&two, &k, 3).expect("scores")).expect("weights");
+        assert_eq!(a.0.len(), 9);
+        assert_eq!(b.0.len(), 9);
+        assert_ne!(a.0, b.0, "two queries, two weight vectors");
+        assert_ne!(a.1, b.1, "and two totals");
+    }
+
+    /// A point and its opposite do not weigh the same.
+    #[test]
+    fn the_sign_of_the_score_changes_the_weight() {
+        let plus = weights(&[Eis::ONE]).expect("weights");
+        let minus = weights(&[Eis::new(-1, 0)]).expect("weights");
+        assert_ne!(plus.0, minus.0, "1 and -1 weigh differently");
+        assert_eq!(plus.0[0], 3, "1 weighs its norm plus its trace plus the floor");
+        assert_eq!(minus.0[0], 1, "and -1 weighs one less");
+    }
+
+    /// The floor holds over the whole box the pass can reach: `norm + trace + 1` is never
+    /// negative, so a weight is never a negative number in a proportion.
+    #[test]
+    fn the_weight_is_never_negative() {
+        for a in -64..=64 {
+            for b in -64..=64 {
+                let z = Eis::new(a, b);
+                let w = z.norm().expect("a norm").checked_add(trace(z)).expect("a sum").checked_add(1).expect("a sum");
+                assert!(w >= 0, "weight {w} at ({a}, {b})");
+            }
+        }
     }
 
     #[test]
@@ -183,20 +273,25 @@ mod tests {
         assert_eq!(attend(&q, &k, &v, 2), None);
     }
 
-    /// The proportion does not move when the query is scaled: the weights scale with it
-    /// and the total does too, so `y` is the same point.
+    /// Scaling the query does move the average, and that is the floor doing its job.
+    ///
+    /// Under `p = norm(s)` alone the weights scaled with the score and the proportion did
+    /// not move. `norm(s)` scales as the square and `trace(s)` as the first power, so the
+    /// two no longer cancel; the floor is what a weight needs to stay non-negative, and
+    /// this test is here so the change is written down rather than found later.
     #[test]
-    fn scaling_the_query_leaves_the_average_alone() {
+    fn scaling_the_query_moves_the_average_because_the_weight_is_not_homogeneous() {
         let (q, k, v) = head();
         let scaled: Vec<Eis> = q
             .iter()
             .map(|x| x.checked_mul(Eis::new(3, 0)).unwrap_or(*x))
             .collect();
-        let plain = attend(&q, &k, &v, 2);
-        let bigger = attend(&scaled, &k, &v, 2);
-        assert!(plain.is_some() && bigger.is_some());
-        if let (Some(a), Some(b)) = (plain, bigger) {
-            assert_eq!(a.out, b.out, "the same average at three times the query");
-        }
+        let plain = weights(&scores(&q, &k, 2).expect("scores")).expect("weights");
+        let bigger = weights(&scores(&scaled, &k, 2).expect("scores")).expect("weights");
+        assert_ne!(plain.0, bigger.0, "the weight is not homogeneous in the query");
+        // The average itself is the plain mean on both sides, because the values sum to
+        // the origin: the head's answer does not move even though its weights do. That is
+        // written down here rather than asserted away.
+        assert_eq!(attend(&q, &k, &v, 2).map(|a| a.out), attend(&scaled, &k, &v, 2).map(|a| a.out));
     }
 }
