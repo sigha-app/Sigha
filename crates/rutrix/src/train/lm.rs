@@ -53,6 +53,23 @@ pub struct Block {
     pub norm2: Vec<f32>,
 }
 
+/// A resume checkpoint, whole: the model, its Adam state, the step it stopped at, and the
+/// tokens it read. Four fields with no names in the type, so the name is here.
+pub type Loaded = (Lm, Vec<(Vec<f32>, Vec<f32>)>, usize, u64);
+
+/// One training step's inputs: the token windows, their labels, how many of them, and how
+/// the step is run. A record, not a choice, so it is a struct and not an enum.
+pub struct Step<'a> {
+    /// `batch` windows of `ctx` tokens each, laid end to end
+    pub x: &'a [u32],
+    /// the next token after every position of `x`
+    pub y: &'a [u32],
+    pub batch: usize,
+    pub threads: usize,
+    /// `Some(c)` clips the global gradient norm to `c`; `None` is the step as it was
+    pub clip: Option<f32>,
+}
+
 pub struct Lm {
     pub vocab: usize,
     pub d: usize,
@@ -222,7 +239,7 @@ impl Lm {
         batch: usize,
         threads: usize,
     ) -> f64 {
-        self.step_clipped(adam, state, x, y, batch, threads, None).0
+        self.step_clipped(adam, state, Step { x, y, batch, threads, clip: None }).0
     }
 
     /// The same step, with the global gradient norm clipped before the update.
@@ -235,12 +252,9 @@ impl Lm {
         &mut self,
         adam: &mut Adam,
         state: &mut [(Vec<f32>, Vec<f32>)],
-        x: &[u32],
-        y: &[u32],
-        batch: usize,
-        threads: usize,
-        clip: Option<f32>,
+        s: Step<'_>,
     ) -> (f64, f32) {
+        let Step { x, y, batch, threads, clip } = s;
         let mut t = Tape::new(threads);
         let params = self.leaves(&mut t);
         let mut total: Option<V> = None;
@@ -537,10 +551,7 @@ impl Lm {
         out.flush()
     }
 
-    pub fn load_full(
-        path: &str,
-        rope: bool,
-    ) -> std::io::Result<(Lm, Vec<(Vec<f32>, Vec<f32>)>, usize, u64)> {
+    pub fn load_full(path: &str, rope: bool) -> std::io::Result<Loaded> {
         use std::io::Read;
         let mut bytes = Vec::new();
         // Reads the whole checkpoint. The largest this takes is a `d=128, 4 blocks` LM

@@ -893,8 +893,11 @@ pub fn lm(args: &[String], threads: usize, out: &str) {
             std::process::exit(3);
         };
         adam.set_lr(rate(step));
-        let (loss, grad_norm) =
-            model.step_clipped(&mut adam, &mut state, &x, &y, batch, threads, clip);
+        let (loss, grad_norm) = model.step_clipped(
+            &mut adam,
+            &mut state,
+            lm_model::Step { x: &x, y: &y, batch, threads, clip },
+        );
         last = loss;
         tokens += rows;
         step += 1;

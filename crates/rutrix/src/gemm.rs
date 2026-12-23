@@ -240,16 +240,16 @@ unsafe fn micro_avx2(kc: usize, a: *const f32, b: *const f32, c: *mut f32, ldc: 
 
 // ---------------------------------------------------------------- driver
 
-fn gemm_packed(
-    micro: Micro,
-    a: &[f32],
-    b: &[f32],
-    c: &mut [f32],
+/// The three sizes a GEMM is called with: rows of A, the shared dimension, columns of B.
+#[derive(Clone, Copy)]
+struct Dim {
     m: usize,
     k: usize,
     n: usize,
-    threads: usize,
-) {
+}
+
+fn gemm_packed(micro: Micro, a: &[f32], b: &[f32], c: &mut [f32], d: Dim, threads: usize) {
+    let Dim { m, k, n } = d;
     assert_eq!(a.len(), m * k);
     assert_eq!(b.len(), k * n);
     let threads = threads.max(1).min(m.max(1));
@@ -312,7 +312,7 @@ fn gemm_packed(
 
 /// Packed + blocked with the scalar 6x16 microkernel. Runs on any x86_64.
 pub fn sgemm_blocked_scalar(a: &[f32], b: &[f32], c: &mut [f32], m: usize, k: usize, n: usize, threads: usize) {
-    gemm_packed(micro_scalar, a, b, c, m, k, n, threads);
+    gemm_packed(micro_scalar, a, b, c, Dim { m, k, n }, threads);
 }
 
 /// Packed + blocked with the AVX2/FMA 6x16 microkernel.
@@ -320,7 +320,7 @@ pub fn sgemm_blocked_scalar(a: &[f32], b: &[f32], c: &mut [f32], m: usize, k: us
 /// Panics if the CPU does not report avx2+fma: call [`avx2_available`] first.
 pub fn sgemm_blocked_avx2(a: &[f32], b: &[f32], c: &mut [f32], m: usize, k: usize, n: usize, threads: usize) {
     assert!(avx2_available(), "AVX2+FMA not available on this CPU");
-    gemm_packed(micro_avx2, a, b, c, m, k, n, threads);
+    gemm_packed(micro_avx2, a, b, c, Dim { m, k, n }, threads);
 }
 
 /// `out = w^T x` for a weight matrix stored `fan_in x fan_out`, row-major.
