@@ -163,10 +163,10 @@ impl Term {
     pub fn call(name: &str, args: Vec<Term>) -> Term {
         Term::App(Box::new(Term::Name(name.to_string())), args)
     }
-    pub fn add(a: Term, b: Term) -> Term {
+    pub(crate) fn add(a: Term, b: Term) -> Term {
         Term::call("add", vec![a, b])
     }
-    pub fn mul(a: Term, b: Term) -> Term {
+    pub(crate) fn mul(a: Term, b: Term) -> Term {
         Term::call("mul", vec![a, b])
     }
     pub fn pow(a: Term, b: Term) -> Term {
@@ -2063,12 +2063,12 @@ fn conclude(
         .collect::<Result<Vec<_>, _>>()?;
     let concl = env.expand(&concl)?;
     for p in hyps.iter() {
-        check_prop_names_allowing_opaque(env, p, true, &[])?;
+        check_prop_names(env, p)?;
     }
-    // An uninterpreted predicate may be the conclusion only when it is already one
-    // of the hypotheses: `assume` carries it and does not invent it, and no rule can
-    // hand back a proposition it was not given.
-    check_prop_names_allowing_opaque(env, &concl, false, &hyps)?;
+    // An uninterpreted predicate is an atom and the walk accepts it in a conclusion
+    // as it does in a hypothesis: `assume` is the rule that introduces one, and the
+    // rules carry it from there.
+    check_prop_names(env, &concl)?;
     let mut rules = BTreeMap::new();
     for t in premises {
         for (k, v) in &t.rules {
@@ -2131,31 +2131,23 @@ fn with_reductions(mut t: Thm, n: usize) -> Thm {
 
 /// A theorem may not carry an unexpanded proposition name, and every term in it
 /// is built from names the environment declares.
+///
+/// An uninterpreted predicate is not an unexpanded name: it is an atom of the
+/// language, and this walk accepts it wherever it sits, hypothesis or conclusion.
+/// What introduces one is `assume`, whose hypothesis and conclusion are the same
+/// proposition.
 fn check_prop_names(env: &Env, p: &Prop) -> Result<(), Error> {
-    check_prop_names_allowing_opaque(env, p, false, &[])
-}
-
-/// The same walk, with the one question this file has to ask twice: an uninterpreted
-/// predicate may sit in a hypothesis and may never be the conclusion of a rule. A
-/// theorem with one in its conclusion would be a rule producing it, which is the
-/// thing the opaque table exists not to be.
-fn check_prop_names_allowing_opaque(
-    env: &Env,
-    p: &Prop,
-    in_hypothesis: bool,
-    hyps: &[Prop],
-) -> Result<(), Error> {
     match p {
         Prop::Eq(a, b) => {
             env.check_term(a)?;
             env.check_term(b)
         }
         Prop::All(_, b) | Prop::Exists(_, b) | Prop::AllTy(_, _, b) => {
-            check_prop_names_allowing_opaque(env, b, in_hypothesis, hyps)
+            check_prop_names(env, b)
         }
         Prop::Imp(a, b) | Prop::And(a, b) | Prop::Or(a, b) => {
-            check_prop_names_allowing_opaque(env, a, in_hypothesis, hyps)?;
-            check_prop_names_allowing_opaque(env, b, in_hypothesis, hyps)
+            check_prop_names(env, a)?;
+            check_prop_names(env, b)
         }
         Prop::False => Ok(()),
         Prop::Call(n, args) => {
@@ -2572,11 +2564,11 @@ fn rewrite(t: &Term, from: &Term, to: &Term) -> Term {
 /// `p |- p`.
 pub fn assume(env: &Env, p: &Prop) -> Result<Thm, Error> {
     let p = env.expand(p)?;
-    // The one rule that may hold an uninterpreted predicate: its hypothesis and its
+    // The rule that introduces an uninterpreted predicate: its hypothesis and its
     // conclusion are the same proposition, so nothing is invented here. Every other
-    // rule reaches an opaque conclusion only through `conclude`, which refuses one
-    // that is not already a hypothesis.
-    check_prop_names_allowing_opaque(env, &p, true, &[])?;
+    // rule reaches an opaque conclusion only through `conclude`, whose name check
+    // lets an opaque predicate through as an atom.
+    check_prop_names(env, &p)?;
     let mut rules = BTreeMap::new();
     rules.insert("assume", 1usize);
     Ok(Thm { hyps: vec![p.clone()], concl: p, steps: 1, reductions: 0, aux: 0, rules, id: next_thm_id() })
@@ -5858,7 +5850,7 @@ pub fn run_script(env: &Env, text: &str) -> Result<Thm, String> {
 struct Frame<'e> {
     goal: Prop,
     hyps: Vec<Prop>,
-    builds: Vec<Box<dyn FnOnce(Thm) -> Result<Thm, Error> + 'e>>,
+    builds: Vec<StepBuild<'e>>,
     closed: Option<Thm>,
     /// What this frame waits for once a step has split it, innermost last.
     ///
@@ -6028,7 +6020,7 @@ fn rewrite_goal<'e>(
     goal: &Prop,
     word: &str,
     number: usize,
-) -> Result<(Prop, Box<dyn FnOnce(Thm) -> Result<Thm, Error> + 'e>), String> {
+) -> Result<(Prop, StepBuild<'e>), String> {
     let (from, to) = match h {
         Prop::Eq(a, b) => (a.clone(), b.clone()),
         _ => {
@@ -6079,7 +6071,7 @@ fn rewrite_goal<'e>(
     let paths_l = if exact { Vec::new() } else { term_paths(&l, &from) };
     let paths_r = if exact { Vec::new() } else { term_paths(&r, &from) };
     let h = h.clone();
-    let build: Box<dyn FnOnce(Thm) -> Result<Thm, Error> + 'e> = Box::new(move |t| {
+    let build: StepBuild<'e> = Box::new(move |t| {
         let eq = assume(env, &h)?;
         // Backwards: the proof is of the rewritten statement and the step hands
         // back the statement before it. With `convert` gone there is no
@@ -6401,7 +6393,7 @@ fn subst_goal<'e>(
     };
     let goal_is_eq = matches!(goal, Prop::Eq(_, _));
     let to_shown = crate::show::show_term(to);
-    let build: Box<dyn FnOnce(Thm) -> Result<Thm, Error> + 'e> = Box::new(move |t| {
+    let build: StepBuild<'e> = Box::new(move |t| {
         let eq = assume(env, &h)?;
         let eq = if flip { sym(env, &eq)? } else { eq };
         // Backwards: the proof is of the goal after the substitution and the step
@@ -6461,6 +6453,10 @@ fn binder_captures(p: &Prop, to: &Term) -> bool {
 /// spelling by `identity`, the hypothesis is lifted to the matched part by `trans`,
 /// and the goal comes back by `subst_eq`. No rule is added and nothing here decides
 /// arithmetic.
+/// Which side of the goal, which orientation of the hypothesis, the part that was
+/// matched, what it becomes, and what is left of the side.
+type RewriteMatch = (bool, bool, Poly, Poly, Option<Poly>, Option<Term>);
+
 fn sub_polynomial_rewrite<'e>(
     env: &'e Env,
     from: &Term,
@@ -6468,7 +6464,7 @@ fn sub_polynomial_rewrite<'e>(
     goal: &Prop,
     number: usize,
     named_side: Option<bool>,
-) -> Result<(Prop, Box<dyn FnOnce(Thm) -> Result<Thm, Error> + 'e>), String> {
+) -> Result<(Prop, StepBuild<'e>), String> {
     let (l, r) = match goal {
         Prop::Eq(l, r) => (l.clone(), r.clone()),
         _ => {
@@ -6502,7 +6498,7 @@ fn sub_polynomial_rewrite<'e>(
     let sides: [(bool, &Poly); 2] = [(true, &p_ln), (false, &p_rn)];
     // The sixth field is the term the part was found in when it was found as an
     // exact subterm: the goal's own spelling, not its normal form.
-    let mut chosen: Option<(bool, bool, Poly, Poly, Option<Poly>, Option<Term>)> = None;
+    let mut chosen: Option<RewriteMatch> = None;
     // A product side matches exactly and only. Its normal form is a sum, so a
     // polynomial match there rewrites a summand the goal does not contain:
     // `S(p)*S(q)` became `S(S(k)) + (q + p*q)` because `1 + p` is a sub-polynomial
@@ -6683,7 +6679,7 @@ fn sub_polynomial_rewrite<'e>(
     let whole = rest_term
         .as_ref()
         .map(|rest| Term::add(m_term.clone(), rest.clone()));
-    let build: Box<dyn FnOnce(Thm) -> Result<Thm, Error> + 'e> = Box::new(move |t: Thm| {
+    let build: StepBuild<'e> = Box::new(move |t: Thm| {
         let side = if left { Side::Left } else { Side::Right };
         // `identity` concludes the goal it was handed, so an equation between two
         // terms of one polynomial is exactly that equation, and `subst_eq` can look
@@ -6772,109 +6768,80 @@ fn sub_polynomial_rewrite<'e>(
 /// refusal that keeps `imp_elim` from concluding anything but an instance of what the
 /// arrow says.
 fn instance_of(body: &Prop, x: &str, goal: &Prop) -> Option<Term> {
+    /// The match's own state: the hole's name, the term it was bound to, and the
+    /// binder names on each side, innermost last.
+    struct Match<'a> {
+        x: &'a str,
+        found: Option<Term>,
+        left: Vec<String>,
+        right: Vec<String>,
+    }
+
     /// The depth of the nearest binder that binds `name`, counted from the innermost.
     fn bound(name: &str, binders: &[String]) -> Option<usize> {
         binders.iter().rev().position(|binder| binder == name)
     }
-    fn term(
-        pattern: &Term,
-        x: &str,
-        actual: &Term,
-        found: &mut Option<Term>,
-        left: &[String],
-        right: &[String],
-    ) -> bool {
+    fn term(pattern: &Term, actual: &Term, m: &mut Match<'_>) -> bool {
         if let Term::Var(name) = pattern {
-            if name == x && bound(name, left).is_none() {
-                return match found {
-                    Some(bound) => bound == actual,
-                    None => {
-                        *found = Some(actual.clone());
-                        true
-                    }
-                };
+            if name == m.x && bound(name, &m.left).is_none() {
+                if m.found.is_none() {
+                    m.found = Some(actual.clone());
+                    return true;
+                }
+                return m.found.as_ref() == Some(actual);
             }
         }
         match (pattern, actual) {
-            (Term::Var(a), Term::Var(b)) => match (bound(a, left), bound(b, right)) {
+            (Term::Var(a), Term::Var(b)) => match (bound(a, &m.left), bound(b, &m.right)) {
                 (Some(i), Some(j)) => i == j,
                 (None, None) => a == b,
                 _ => false,
             },
             (Term::Lit(a), Term::Lit(b)) => a == b,
             (Term::Name(a), Term::Name(b)) => a == b,
-            (Term::Succ(a), Term::Succ(b)) => term(a, x, b, found, left, right),
+            (Term::Succ(a), Term::Succ(b)) => term(a, b, m),
             (Term::App(fa, aa), Term::App(fb, ab)) => {
                 fa == fb
                     && aa.len() == ab.len()
-                    && aa
-                        .iter()
-                        .zip(ab.iter())
-                        .all(|(p, a)| term(p, x, a, found, left, right))
+                    && aa.iter().zip(ab.iter()).all(|(p, a)| term(p, a, m))
             }
             _ => false,
         }
     }
-    fn under(
-        y: &str,
-        z: &str,
-        p: &Prop,
-        x: &str,
-        a: &Prop,
-        found: &mut Option<Term>,
-        left: &[String],
-        right: &[String],
-    ) -> bool {
-        let mut left = left.to_vec();
-        let mut right = right.to_vec();
-        left.push(y.to_string());
-        right.push(z.to_string());
-        prop(p, x, a, found, &left, &right)
+    fn under(y: &str, z: &str, p: &Prop, a: &Prop, m: &mut Match<'_>) -> bool {
+        m.left.push(y.to_string());
+        m.right.push(z.to_string());
+        let same = prop(p, a, m);
+        m.left.pop();
+        m.right.pop();
+        same
     }
-    fn prop(
-        pattern: &Prop,
-        x: &str,
-        actual: &Prop,
-        found: &mut Option<Term>,
-        left: &[String],
-        right: &[String],
-    ) -> bool {
+    fn prop(pattern: &Prop, actual: &Prop, m: &mut Match<'_>) -> bool {
         match (pattern, actual) {
-            (Prop::Eq(a, b), Prop::Eq(c, d)) => {
-                term(a, x, c, found, left, right) && term(b, x, d, found, left, right)
-            }
+            (Prop::Eq(a, b), Prop::Eq(c, d)) => term(a, c, m) && term(b, d, m),
             // A binder is matched by what it binds and not by its name: `forall m. p`
             // and `forall q. p` are one statement, and the body's own variables are
             // compared at the depth of the binder that binds them.
-            (Prop::All(y, p), Prop::All(z, a)) => under(y, z, p, x, a, found, left, right),
-            (Prop::Exists(y, p), Prop::Exists(z, a)) => under(y, z, p, x, a, found, left, right),
-            (Prop::Imp(p, q), Prop::Imp(a, b)) => {
-                prop(p, x, a, found, left, right) && prop(q, x, b, found, left, right)
-            }
-            (Prop::And(p, q), Prop::And(a, b)) => {
-                prop(p, x, a, found, left, right) && prop(q, x, b, found, left, right)
-            }
-            (Prop::Or(p, q), Prop::Or(a, b)) => {
-                prop(p, x, a, found, left, right) && prop(q, x, b, found, left, right)
-            }
+            (Prop::All(y, p), Prop::All(z, a)) => under(y, z, p, a, m),
+            (Prop::Exists(y, p), Prop::Exists(z, a)) => under(y, z, p, a, m),
+            (Prop::Imp(p, q), Prop::Imp(a, b)) => prop(p, a, m) && prop(q, b, m),
+            (Prop::And(p, q), Prop::And(a, b)) => prop(p, a, m) && prop(q, b, m),
+            (Prop::Or(p, q), Prop::Or(a, b)) => prop(p, a, m) && prop(q, b, m),
             (Prop::False, Prop::False) => true,
             (Prop::Call(f, fa), Prop::Call(g, ga)) => {
                 f == g
                     && fa.len() == ga.len()
-                    && fa
-                        .iter()
-                        .zip(ga.iter())
-                        .all(|(p, a)| term(p, x, a, found, left, right))
+                    && fa.iter().zip(ga.iter()).all(|(p, a)| term(p, a, m))
             }
             _ => false,
         }
     }
-    let mut found: Option<Term> = None;
-    if prop(body, x, goal, &mut found, &[], &[]) {
+    let mut m = Match { x, found: None, left: Vec::new(), right: Vec::new() };
+    if prop(body, goal, &mut m) {
         // A body that does not mention the bound variable at all is still an
         // instance of the universal - at every term - so the instantiation is
         // whatever `all_elim` will take, and zero is always a term of this sort.
-        Some(found.unwrap_or_else(|| Term::lit(0)))
+        Some(m.found.unwrap_or_else(|| Term::lit(0)))
     } else {
         None
     }
@@ -7058,11 +7025,15 @@ impl Handle {
     }
 }
 
+/// The step a script has just finished, as the caller watches it: the step's number,
+/// the goal it proved, the frame it proved it in, and whether that frame closed.
+type AfterStep<'a> = dyn FnMut(usize, &Prop, &[Prop], bool) + 'a;
+
 pub fn run_script_traced<'e>(
     env: &'e Env,
     text: &str,
     on_goal: &mut dyn FnMut(usize, &Prop, &[Prop]),
-    on_after: &mut dyn FnMut(usize, &Prop, &[Prop], bool),
+    on_after: &mut AfterStep<'_>,
 ) -> Result<Thm, String> {
     let parsed = crate::script::parse_text(text).map_err(|e| format!("{e:?}"))?;
     let quoted = quoted_names(text);
@@ -7265,7 +7236,7 @@ fn run_steps<'e>(
     assumed: &[Prop],
     quoted: &std::collections::BTreeSet<String>,
     on_goal: &mut dyn FnMut(usize, &Prop, &[Prop]),
-    on_after: &mut dyn FnMut(usize, &Prop, &[Prop], bool),
+    on_after: &mut AfterStep<'_>,
 ) -> Result<Thm, String> {
     let mut stack: Vec<Frame<'e>> = vec![Frame {
         goal: goal.clone(),
