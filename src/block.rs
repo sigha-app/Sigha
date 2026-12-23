@@ -41,10 +41,20 @@ use crate::ops;
 
 /// The shift the activation runs at by default.
 ///
-/// `ops::quadratic_with_linear(t, 6)` is `t + t*t/64`: at the coordinates the model's embedding writes
-/// (tens, not thousands) the linear term leads and the quadratic one bends it, and the
-/// answer stays inside `i64` for every stream this tree runs. A stream with a different
-/// unit passes its own shift to [`block_with_shift`].
+/// One integer unit of an activation is `2^-shift` of the stream's scale, so the shift is
+/// what says how big a step the quadratic term takes: `quadratic_with_linear(t, 8)` is
+/// `t + t*t/256`, and at `6` it is `t + t*t/64`, four times the curvature.
+///
+/// The shift is not a constant of the ring, it is a fact about the stream it runs in. Six
+/// was the shift of a nine-cell state whose largest activation was `85,248`; the sixteen-cell
+/// state that `forward::WIDTH = 4` writes reaches past what six can carry and the training
+/// refused with `None` on an overflow, so the shift is eight.
+///
+/// A wider window moves it again: a five or six wide state writes larger coordinates than
+/// four does, and the shift has to be recomputed against the sizes that stream actually
+/// reaches - `forward::activation` prints them on every run, and the bound is
+/// `isqrt(i64::MAX)` on the largest one. A stream with a different unit passes its own shift
+/// to [`block_with_shift`].
 pub const ACT_SHIFT: u32 = 8;
 
 /// The block at the default shift: `y = act(norm(W * x)) + x`.
