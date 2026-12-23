@@ -1360,6 +1360,9 @@ impl F32 {
                     dak[p][i] = dk[p][i] * 2.0 * c.ak[p][i];
                 }
             }
+            if bi == nb - 1 {
+                traced_daq.push(daq.clone());
+            }
             for nm in 0..3 {
                 let (rows, cols, dd) = match nm {
                     0 => (D, D, &daq),
@@ -1509,7 +1512,11 @@ fn ratio_report(m: &Model, g: &Grad, o: &Out, tokens: &[u32], target: usize, ste
         let c1 = cos_i_f(&i_xin, &f_xin).0;
         let i_y: Vec<Vec<i64>> = o.cache[bi].y.iter().map(|r| r.iter().map(|&v| v as i64).collect()).collect();
         let c2 = cos_i_f(&i_y, &fc.y).0;
-        act_line.push_str(&format!(" b{bi}:xin{c1:.3}/y{c2:.3}"));
+        let i_aq: Vec<Vec<i64>> = o.cache[bi].aq.iter().map(|r| r.iter().map(|&v| v as i64).collect()).collect();
+        let c3 = cos_i_f(&i_aq, &fc.aq).0;
+        let i_q: Vec<Vec<i64>> = o.cache[bi].q.iter().map(|r| r.iter().map(|&v| v as i64).collect()).collect();
+        let c4 = cos_i_f(&i_q, &fc.q).0;
+        act_line.push_str(&format!(" b{bi}:xin{c1:.3}/y{c2:.3}/aq{c3:.3}/q{c4:.3}"));
     }
     println!("# step {step} activations:{act_line}");
     // THE HAND-OFF, BLOCK BY BLOCK. The tensors said the last block agrees and the earlier ones
@@ -1581,6 +1588,12 @@ fn ratio_report(m: &Model, g: &Grad, o: &Out, tokens: &[u32], target: usize, ste
             let r: Vec<String> = i0.iter().zip(f0.iter()).map(|(x, y)| format!("{:.3e}", x / y)).collect();
             println!("# step {step} p=0 den int[{}] f32[{}] ratio[{}]", a.join(","), b.join(","), r.join(","));
         }
+    }
+    if let (Some(ida), Some(fda)) = (g.daqs.first(), f_daq.first()) {
+        let flat: Vec<f64> = ida.iter().flat_map(|r| r.iter().map(|&v| v as f64)).collect();
+        let fflat: Vec<f32> = fda.iter().flat_map(|r| r.iter().copied()).collect();
+        let c = cos_flat(&flat, &fflat).0;
+        println!("# step {step} daq: cos{c:.3}");
     }
     if let (Some(idw), Some(fdw)) = (g.dws.first(), f_dw.first()) {
         let (c, r) = cos_flat(idw, fdw);
