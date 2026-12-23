@@ -5,26 +5,16 @@
 //! row of logits, and the argmax of that row back through the tokenizer to a byte. Until
 //! now every entry point fed the model numbers typed by hand.
 //!
-//! # The two sizes, and the one function that names the second
+//! # The one size
 //!
-//! The tokenizer has two hundred and fifty-six ids; the model's head has sixty-four
-//! logits, so it has a row for sixty-four tokens and no row for the rest. This binary
-//! does not paper over that: a token outside the head is refused with the token named,
-//! and it is never truncated, folded or wrapped into range. A wrapped token is a token
-//! the model answers about with a row that belongs to a different byte, and the answer
-//! would look like an answer.
+//! The tokenizer has two hundred and fifty-six ids and the model's head has two hundred
+//! and fifty-six logits: every byte has a row, so a text is never refused for being
+//! outside the head, and a token is never truncated, folded or wrapped into range.
 //!
-//! [`head_size`] is the one place the number sixty-four lives. When the head moves to the
-//! tokenizer's two hundred and fifty-six, that function changes and nothing else does.
-//!
-//! # What that means today
-//!
-//! With ids being byte values, the sixty-four the head does have are the bytes `0x00` to
-//! `0x3f`: the digits, the space, the control codes, and the punctuation up to `<`. No
-//! letter of any alphabet is in that range - `a` is `0x61` - so today every word of
-//! English and every letter of Arabic is refused, and the texts that run are runs of
-//! digits and spaces. That is the honest shape of a sixty-four token head over a
-//! two-hundred-and-fifty-six byte table, and it is the argument for moving the head.
+//! [`head_size`] is the one place the number lives. It said sixty-four while the head was
+//! sixty-four, and that sixty-four was the reason no letter of any alphabet could be
+//! predicted - `a` is `0x61`, past the head - so every word of English and every letter
+//! of Arabic was refused. The head is the tokenizer's whole table now.
 
 use rutrix::model::{Model, Trace, CTX};
 use rutrix::sample;
