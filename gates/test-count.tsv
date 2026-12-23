@@ -37,7 +37,7 @@ rutrix	--test=sgemv	2
 rutrix	--test=spec_tally	4
 rutrix	--test=token_model	6
 rutrix	--test=tokenize_vocab	2
-rutrix	--test=train	20
+rutrix	--test=train	21
 rutrix-axml	--lib	2
 rutrix-fuzz	--bin=rutrix-fuzz	1
 rutrix-hash	--lib	3
