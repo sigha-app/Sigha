@@ -18,12 +18,22 @@ jobs:
         run: |
           set -euo pipefail
           repo="${{ github.repository }}"
+          now=$(date -u +%s)
+          min_age=$((60 * 60))
           gh api "repos/$repo/branches?per_page=100" --jq '.[].name' |
           while read -r b; do
             [ "$b" = "main" ] && continue
+            # A branch younger than an hour is still being worked on: its pull
+            # request may be one push away, so it is not this job's to take.
+            touched=$(gh api "repos/$repo/commits/$b" --jq '.commit.committer.date')
+            age=$(( now - $(date -u -d "$touched" +%s) ))
+            if [ "$age" -lt "$min_age" ]; then
+              echo "skip $b — last commit ${age}s old, under the hour"
+              continue
+            fi
             n=$(gh api "repos/$repo/pulls?state=open&head=$repo:$b" --jq 'length')
             if [ "$n" = "0" ]; then
               echo "no open PR for $b — deleting"
-              gh api -X DELETE "repos/$repo/git/refs/heads/$b"
+              gh api -X DELETE "repos/$repo/git/refs/heads/$b" || echo "already gone: $b"
             fi
           done
