@@ -72,8 +72,10 @@ fn read() -> Vec<Round> {
 
 fn list() -> i32 {
     let rounds = read();
-    let accepted = rounds.iter().filter(|r| r.verdict == "accepted").count();
-    let rejected = rounds.iter().filter(|r| r.verdict == "rejected").count();
+    // Verdicts carry a qualifier ("rejected - tautology"), so the counters read the first word.
+    let accepted = rounds.iter().filter(|r| r.verdict.starts_with("accepted")).count();
+    let rejected = rounds.iter().filter(|r| r.verdict.starts_with("rejected")).count();
+    let planned = rounds.iter().filter(|r| r.verdict.starts_with("planned")).count();
     let mut names: Vec<(&str, &str)> = rounds.iter().map(|r| (r.name.as_str(), r.corpus.as_str())).collect();
     let before = names.len();
     names.sort_unstable();
@@ -81,10 +83,11 @@ fn list() -> i32 {
     let repeats = before - names.len();
     println!("rounds: {} in {}", rounds.len(), log_path());
     println!(
-        "attempts {} · accepted {} · rejected {} · repeats {} ({:.0}%)",
+        "attempts {} · accepted {} · rejected {} · planned {} · repeats {} ({:.0}%)",
         rounds.len(),
         accepted,
         rejected,
+        planned,
         repeats,
         if rounds.is_empty() { 0.0 } else { 100.0 * repeats as f64 / rounds.len() as f64 }
     );
@@ -96,7 +99,11 @@ fn list() -> i32 {
     }
     // A changed corpus between rounds makes the numbers incomparable, and that is a line in the
     // log, not a warning in somebody's head.
-    let mut corpora: Vec<&str> = rounds.iter().map(|r| r.corpus.as_str()).collect();
+    let mut corpora: Vec<&str> = rounds
+        .iter()
+        .map(|r| r.corpus.as_str())
+        .filter(|c| !c.starts_with("unrecorded"))
+        .collect();
     corpora.sort_unstable();
     corpora.dedup();
     if corpora.len() > 1 {
