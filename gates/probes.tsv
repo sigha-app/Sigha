@@ -185,6 +185,7 @@ le_total	script	le_total	86	closed		every two naturals are comparable, by a spli
 le_of_mul_le_mul_left	script	le_of_mul_le_mul_left	148	closed		multiplication by a positive factor cancels under <=, through le_total and 171
 eq_of_mul_eq_mul_left	script	eq_of_mul_eq_mul_left	169	closed		multiplication by a positive factor cancels under =, citing le_of_mul_le_mul_left and splitting the witness
 pythagoras	script	pythagoras	32	closed		the right angle as a dot product: the premise spent on both sides, `identity` closes
+pythagoras_triple_witness	script	pythagoras_triple_witness	4	closed		exists x. exists y. exists z. x*x + y*y = z*z, by `mitm 10` alone: the search picks the witness and the step is `exists_intro` and `identity`
 four_norm	script	four_norm	3	closed		4*N(x,y) = (2x-y)^2 + 3*y^2, by `identity`
 sharp_bound_attained	script	sharp_bound_attained	1	closed		the sharp constant attained at the corner point: 3*(1+2) = 3*3
 mixed_form_two_squares	script	mixed_form_two_squares	3	closed		the mixed form as two squares, by `identity`

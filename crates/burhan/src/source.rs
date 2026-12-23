@@ -626,7 +626,29 @@ pub enum Tactic {
     /// that when the body mentions the frame's other variables, because the `have`
     /// re-generalises them and the induction no longer lands on the body.
     InductionOn(String),
+    /// `mitm <bound>` and `mitm gf <p>`: prove an existence by searching for its witness
+    /// from both ends at once.
+    ///
+    /// The goal has to be an `exists` chain over an equation. `mitm::solve` enumerates the
+    /// variables that appear on one side of the equation only, enumerates the other side's
+    /// own variables against a table of the first half's values, and returns a tuple; the
+    /// step puts that tuple into the goal with `exists_intro` and closes the equation it
+    /// leaves with `identity`. The rules are the two the surface already had - this word
+    /// adds none.
+    ///
+    /// The space is written in the step and never defaulted: `mitm 12` is the naturals up
+    /// to twelve. A `mitm` with no bound is refused by the parser, because a search whose
+    /// space is not in the text is a search whose answer is about a space the reader
+    /// cannot see. The engine also searches a field of `p` elements, and no rule here
+    /// decides an equation in one - `identity` reads `add` and `mul` over the naturals -
+    /// so `mitm gf <p>` is refused by name rather than left to fail at the last step.
+    ///
+    /// A search that finds nothing is a refusal with the number of points it visited, and
+    /// not a step that passes: `mitm` proves existence, so "no witness in this space" is
+    /// not "no witness" and cannot close anything.
+    Mitm(u128),
 }
+
 
 /// The deepest a term may nest, measured rather than chosen.
 ///
@@ -967,6 +989,7 @@ fn encode_tactic(tactic: &Tactic) -> String {
         },
         Tactic::Induction => "induction".into(),
         Tactic::InductionOn(name) => format!("induction on {name}"),
+        Tactic::Mitm(bound) => format!("mitm {bound}"),
     }
 }
 
@@ -1757,6 +1780,13 @@ fn parse_tactics(c: &mut Cursor<'_>, outer: &[String]) -> Result<Vec<Tactic>, Di
         }
         let line_start = c.line;
         let (name, _) = c.ident()?;
+        // The algebra's words are the steps this tree already has, under another name.
+        // `lang::WORDS` is the one table both layers read, so a word cannot mean one
+        // thing in a script and another in a Rust proof.
+        let name = match crate::lang::canonical(name.as_str()) {
+            Some(canonical) => canonical.to_string(),
+            None => name,
+        };
         match name.as_str() {
             "intro" => {
                 c.skip_space();
@@ -2081,6 +2111,40 @@ fn parse_tactics(c: &mut Cursor<'_>, outer: &[String]) -> Result<Vec<Tactic>, Di
                     c.skip_space();
                 }
                 tactics.push(Tactic::Elim(terms, statement));
+            }
+            "mitm" => {
+                // `mitm <bound>` searches the naturals up to `bound`. The space is part of
+                // the step and has no default: a search whose space is not written down is
+                // a search whose answer is about a space the reader cannot see.
+                //
+                // The engine also searches a field of `p` elements, and a witness there
+                // cannot be closed: `identity` reads `add` and `mul` over the naturals, so
+                // the equation a field witness leaves is not the equation the kernel
+                // decides. That is a refusal with the reason, and not a word that parses
+                // and fails at the last step.
+                c.skip_space();
+                if c.keyword("gf") {
+                    return Err(c.error(
+                        "`mitm gf <p>`: the field of p is a space the search can run in and no rule in this kernel decides an equation in it - `identity` reads `add` and `mul` over the naturals - so a witness there cannot be closed. Write `mitm <bound>` for the naturals",
+                    ));
+                }
+                let start = c.pos;
+                while let Some(ch) = c.peek() {
+                    if !ch.is_ascii_digit() {
+                        break;
+                    }
+                    c.advance();
+                }
+                if c.pos == start {
+                    return Err(c.error(
+                        "a `mitm` names its space: write `mitm <bound>`, the naturals up to that bound",
+                    ));
+                }
+                let text = &c.text[start..c.pos];
+                let value = text
+                    .parse::<u128>()
+                    .map_err(|_| c.error("numeral is larger than u128"))?;
+                tactics.push(Tactic::Mitm(value));
             }
             "norm" => tactics.push(Tactic::Norm),
             "symmetry" => tactics.push(Tactic::Symmetry(statement_here(c, outer)?)),

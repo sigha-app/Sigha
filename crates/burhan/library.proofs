@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 686 entries.
+# 687 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -17306,3 +17306,11 @@ goal: forall p1. forall p2. forall s. forall x1. forall x2. (p1*s = x1) -> (p2*s
 steps:
   intros
   identity
+=== pythagoras_triple_witness
+source: ONE WITNESS FOR THE PYTHAGOREAN EQUATION, and the point of the entry is the step and not the number: the goal is an existence and the script names no witness - `mitm 10` searches the naturals up to ten from both ends, the forward table holding `x*x + y*y` at every pair and the backward half meeting it at `z*z`, and the tuple it returns is put into the goal by `exists_intro` and closed by `identity`. Four kernel steps and three witness variables, which is the two rules the surface already had and nothing else. WHAT THIS DOES NOT SAY: it is one instance and not the parametrisation - `pythagoras_parametrisation` is the general statement, and this entry is weaker than it - and a search that found nothing would not be a proof that nothing exists: `mitm` proves existence, and a refusal is a refusal. The bound is in the step and not in the engine: `mitm 10` searched ten values of each variable, and `mitm 2` refuses because the first triple needs four.
+state: closed steps=4 aux_vars=0 witness_vars=3
+script 1
+goal: exists x. exists y. exists z. x*x + y*y = z*z
+steps:
+  mitm 10
+
