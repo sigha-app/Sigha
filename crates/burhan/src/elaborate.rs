@@ -381,7 +381,10 @@ fn without_capture(prop: Prop, bound: &[&str]) -> Result<Prop, String> {
             let (fresh, body) = rename_binder(name, body, bound)?;
             Ok(Prop::All(fresh, body))
         }
-        other => Ok(other),
+        other => {
+            sigha_base::law!(catchall);
+            Ok(other)
+        }
     }
 }
 

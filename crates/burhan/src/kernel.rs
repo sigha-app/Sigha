@@ -6415,7 +6415,10 @@ fn subst_in_frame<'e>(
                     }
                     found
                 }
-                _ => None,
+                _ => {
+                    sigha_base::law!(catchall);
+                    None
+                }
             };
             let Some((side, path)) = next else { break };
             thm = subst_eq_at(env, &eq_thm, &thm, side, &path)
