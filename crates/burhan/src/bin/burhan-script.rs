@@ -34,8 +34,9 @@ fn main() -> ExitCode {
     // that carries `layer: on` is run with this flag, and without it the entry's
     // steps refuse by name: the layer is off in `Env::nat()`.
     let mut layer = false;
-    let mut path: Option<String> = None;
-    for arg in std::env::args().skip(1) {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let mut path: Option<&str> = None;
+    for arg in &args {
         match arg.as_str() {
             "--show-goal" => show_goal = true,
             "--show-frame" => show_frame = true,
@@ -45,14 +46,14 @@ fn main() -> ExitCode {
                 eprintln!("usage: burhan-script [--show-goal] [--show-frame] [--census] <file>");
                 return ExitCode::from(2);
             }
-            other => path = Some(other.to_string()),
+            other => path = Some(other),
         }
     }
     let Some(path) = path else {
         eprintln!("usage: burhan-script [--show-goal] <file>");
         return ExitCode::from(2);
     };
-    let text = match std::fs::read_to_string(&path) {
+    let text = match std::fs::read_to_string(path) {
         Ok(text) => text,
         Err(error) => {
             eprintln!("burhan-script: {path}: {error}");

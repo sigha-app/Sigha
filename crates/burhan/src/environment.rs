@@ -47,10 +47,10 @@ impl Environment {
 
     /// Build a name table from a parsed module. Examples are parsed but do not
     /// add names; their proofs are not checked by this operation.
-    pub fn from_module(module: &Module) -> Result<Environment, Diagnostic> {
+    pub fn from_module(module: Module) -> Result<Environment, Diagnostic> {
         let mut env = Environment::new();
-        for declaration in &module.declarations {
-            env.insert(declaration.clone())?;
+        for declaration in module.declarations {
+            env.insert(declaration)?;
         }
         Ok(env)
     }
@@ -84,7 +84,7 @@ mod tests {
              example : 1 = 1 := by\n  rfl",
         )
         .expect("source parses");
-        let env = Environment::from_module(&module).expect("names are unique");
+        let env = Environment::from_module(module).expect("names are unique");
 
         assert_eq!(env.len(), 1);
         assert!(env.get("refl").is_some());
@@ -98,7 +98,7 @@ mod tests {
              theorem same : 2 = 2 := by\n  rfl",
         )
         .expect("source parses");
-        let error = Environment::from_module(&module).expect_err("duplicate name rejected");
+        let error = Environment::from_module(module).expect_err("duplicate name rejected");
 
         assert_eq!(error.message, "duplicate declaration `same`");
         assert_eq!(error.span.line, 4);
@@ -111,7 +111,7 @@ mod tests {
              def alpha : Nat := 1",
         )
         .expect("source parses");
-        let env = Environment::from_module(&module).expect("names are unique");
+        let env = Environment::from_module(module).expect("names are unique");
         let names = env.iter().map(|(name, _)| name).collect::<Vec<_>>();
 
         assert_eq!(names, vec!["alpha", "zed"]);

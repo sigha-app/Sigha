@@ -80,13 +80,13 @@ impl Search {
 }
 
 /// The binders a statement opens, outermost first, and the body inside them.
-fn binders(prop: &Prop) -> (Vec<String>, &Prop) {
+fn binders(prop: &Prop) -> (Vec<&str>, &Prop) {
     let mut names = Vec::new();
     let mut body = prop;
     loop {
         match body {
             Prop::All(name, inner) => {
-                names.push(name.clone());
+                names.push(name.as_str());
                 body = inner;
             }
             other => return (names, other),
@@ -95,11 +95,11 @@ fn binders(prop: &Prop) -> (Vec<String>, &Prop) {
 }
 
 /// Every variable a term mentions, in the order it is first read.
-fn vars_of(term: &Term, out: &mut Vec<String>) {
+fn vars_of<'a>(term: &'a Term, out: &mut Vec<&'a str>) {
     match term {
         Term::Var(name) => {
-            if !out.iter().any(|seen| seen == name) {
-                out.push(name.clone());
+            if !out.contains(&name.as_str()) {
+                out.push(name.as_str());
             }
         }
         Term::Succ(inner) | Term::Neg(inner) => vars_of(inner, out),
@@ -203,7 +203,7 @@ impl Domain {
     }
 
     /// What a term is worth at a point, or `None` when this domain has no number for it.
-    pub fn eval(&self, term: &Term, point: &[i128], vars: &[String]) -> Option<i128> {
+    pub fn eval(&self, term: &Term, point: &[i128], vars: &[&str]) -> Option<i128> {
         match self {
             Domain::Nat { .. } => spot::eval(term, point, vars),
             Domain::Gf { p } => gf(term, point, vars, *p),
@@ -217,13 +217,13 @@ impl Domain {
 /// that the reduction is exact for every `p` a `u64` can hold: `p * p` overflows `i128` above
 /// about `1.3e19`, which is a `u64`, so the wider intermediate is the honest one rather than a
 /// bound nobody wrote down.
-fn gf(term: &Term, point: &[i128], vars: &[String], p: u64) -> Option<i128> {
+fn gf(term: &Term, point: &[i128], vars: &[&str], p: u64) -> Option<i128> {
     let p = p as u128;
     let reduce = |value: u128| Some((value % p) as i128);
     match term {
         Term::Lit(n) => reduce(*n % p),
         Term::Var(name) => {
-            let at = vars.iter().position(|v| v == name)?;
+            let at = vars.iter().position(|v| *v == name.as_str())?;
             let value = point.get(at).copied()?;
             if value < 0 { return None; }
             reduce((value as u128) % p)
@@ -348,20 +348,20 @@ fn search(prop: &Prop, domain: Domain, stop_at_the_first_answer: bool) -> Result
 
     for name in &names {
         if left_vars.contains(name) && right_vars.contains(name) {
-            return Err(Refusal::Shared(name.clone()));
+            return Err(Refusal::Shared(name.to_string()));
         }
     }
     // A variable the equation does not mention is a binder the search would enumerate for
     // nothing: every value of it is a solution, so the first one is the answer.
-    let forward: Vec<String> = names
+    let forward: Vec<&str> = names
         .iter()
         .filter(|name| left_vars.contains(name))
-        .cloned()
+        .copied()
         .collect();
-    let backward: Vec<String> = names
+    let backward: Vec<&str> = names
         .iter()
         .filter(|name| right_vars.contains(name))
-        .cloned()
+        .copied()
         .collect();
 
     let values = domain.values();
@@ -432,7 +432,7 @@ fn search(prop: &Prop, domain: Domain, stop_at_the_first_answer: bool) -> Result
                     let at = backward.iter().position(|n| n == name).expect("a binder");
                     tuple[at]
                 };
-                solution.push((name.clone(), value));
+                solution.push((name.to_string(), value));
             }
             if domain.is_the_zero_vector(&solution) {
                 continue;
@@ -514,7 +514,7 @@ pub fn single(prop: &Prop, bound: i128) -> (Option<Vec<(String, i128)>>, u64) {
         point.copy_from_slice(tuple);
         visited += 1;
         if spot::holds(prop, &point, &mut Vec::new()) == Some(true) {
-            answer = Some(names.iter().cloned().zip(tuple.iter().copied()).collect());
+            answer = Some(names.iter().map(|n| (*n).to_string()).zip(tuple.iter().copied()).collect());
             true
         } else {
             false
@@ -543,7 +543,7 @@ mod tests {
             .values()
             .expect("x=3, y=4, z=5 is a solution");
         assert!(values.iter().all(|v| *v >= 1), "the search leaves the positive values");
-        let names = vec!["x".to_string(), "y".to_string(), "z".to_string()];
+        let names = ["x", "y", "z"];
         let mut point = vec![0i128; 3];
         point.copy_from_slice(&values);
         let (_, body) = super::binders(&prop);
@@ -660,7 +660,7 @@ mod tests {
         // returns a tuple which does not solve the equation fails here.
         let (_, body) = super::binders(&prop);
         let crate::kernel::Prop::Eq(left, right) = body else { panic!("the statement is an equation") };
-        let names = vec!["x".to_string(), "y".to_string(), "z".to_string()];
+        let names = ["x", "y", "z"];
         let (l, r) = (
             Domain::Gf { p: 2 }.eval(left, &values, &names).expect("arithmetic in GF(2)"),
             Domain::Gf { p: 2 }.eval(right, &values, &names).expect("arithmetic in GF(2)"),

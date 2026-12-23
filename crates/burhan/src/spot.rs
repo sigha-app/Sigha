@@ -52,11 +52,11 @@ impl Points {
 /// Only the operations the surface has for numerals are read: `add`, `mul`, `pow`, the
 /// successor, and the two spellings of zero. A term this cannot read is not a term these
 /// checks are about, and the caller is told rather than given a number.
-pub fn eval(term: &Term, point: &[i128], vars: &[String]) -> Option<i128> {
+pub fn eval(term: &Term, point: &[i128], vars: &[&str]) -> Option<i128> {
     match term {
         Term::Lit(n) => Some(*n as i128),
         Term::Var(name) => {
-            let at = vars.iter().position(|v| v == name)?;
+            let at = vars.iter().position(|v| *v == name.as_str())?;
             point.get(at).copied()
         }
         Term::Name(name) if name == "zero" => Some(0),
@@ -103,10 +103,10 @@ pub fn eval(term: &Term, point: &[i128], vars: &[String]) -> Option<i128> {
 /// a disjunction, an existential, a `false` - answers `None`: this check evaluates
 /// equations, and saying "it holds" about a statement it cannot read would be worse
 /// than saying nothing.
-pub fn holds(prop: &Prop, point: &[i128], vars: &mut Vec<String>) -> Option<bool> {
+pub fn holds<'a>(prop: &'a Prop, point: &[i128], vars: &mut Vec<&'a str>) -> Option<bool> {
     match prop {
         Prop::All(name, body) => {
-            vars.push(name.clone());
+            vars.push(name.as_str());
             let answer = holds(body, point, vars);
             vars.pop();
             answer
@@ -115,7 +115,7 @@ pub fn holds(prop: &Prop, point: &[i128], vars: &mut Vec<String>) -> Option<bool
         // does here: this check reads equations over the points it was handed, and
         // which type the binder named does not change the position it takes.
         Prop::AllTy(name, _, body) => {
-            vars.push(name.clone());
+            vars.push(name.as_str());
             let answer = holds(body, point, vars);
             vars.pop();
             answer
@@ -128,15 +128,15 @@ pub fn holds(prop: &Prop, point: &[i128], vars: &mut Vec<String>) -> Option<bool
 }
 
 /// The variables a proposition binds, in order.
-pub fn binders(prop: &Prop) -> Vec<String> {
+pub fn binders(prop: &Prop) -> Vec<&str> {
     match prop {
         Prop::All(name, body) => {
-            let mut out = vec![name.clone()];
+            let mut out = vec![name.as_str()];
             out.extend(binders(body));
             out
         }
         Prop::AllTy(name, _, body) => {
-            let mut out = vec![name.clone()];
+            let mut out = vec![name.as_str()];
             out.extend(binders(body));
             out
         }
@@ -146,7 +146,7 @@ pub fn binders(prop: &Prop) -> Vec<String> {
             out
         }
         Prop::Exists(name, body) => {
-            let mut out = vec![name.clone()];
+            let mut out = vec![name.as_str()];
             out.extend(binders(body));
             out
         }
