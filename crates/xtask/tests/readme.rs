@@ -30,10 +30,10 @@ fn named(readme: &str) -> Vec<String> {
     for token in readme.split('`').skip(1).step_by(2) {
         if let Some(name) = token.strip_prefix("crates/") {
             out.push(name.to_string());
-        } else if let Some(suffix) = token.strip_prefix('-') {
-            if suffix.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-') {
-                out.push(format!("rutrix-{suffix}"));
-            }
+        } else if let Some(suffix) =
+            token.strip_prefix('-').filter(|s| s.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-'))
+        {
+            out.push(format!("rutrix-{suffix}"));
         }
     }
     out

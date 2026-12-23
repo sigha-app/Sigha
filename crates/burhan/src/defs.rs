@@ -2089,7 +2089,7 @@ mod tests {
         let m = Term::var("m");
         assert_eq!(
             table
-                .expand_prop_name("IsZero", &[m.clone()])
+                .expand_prop_name("IsZero", std::slice::from_ref(&m))
                 .expect("the call unfolds"),
             Prop::Eq(m, Term::zero()),
             "`IsZero(m)` is `m = 0`, and no name is left in it"
