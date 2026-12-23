@@ -426,3 +426,215 @@ mod seeded_init_tests {
         println!("determinism: first {one:?}");
     }
 }
+
+/// A linear layer whose weights are stored as bit-planes: four bits of magnitude and a sign,
+/// per weight, with one scale per output column. The product is the same sum as the f32 layer
+/// over the dequantised weights - the planes only change how the weights are held, and the
+/// measurement that decides whether that is worth it is bytes and time, not the arithmetic.
+pub struct BitLinear {
+    pub fan_in: usize,
+    pub fan_out: usize,
+    /// plane p, weight index -> 1 when bit p of the magnitude is set
+    pub planes: [Vec<u8>; 4],
+    /// weight index -> sign, 1 means negative
+    pub sign: Vec<u8>,
+    /// one scale per output column
+    pub scale: Vec<f32>,
+    pub b: Vec<f32>,
+    /// the weights the planes were made from, so a test can compare against them
+    pub w_ref: Vec<f32>,
+}
+
+impl BitLinear {
+    /// Quantise an f32 layer to four magnitude bits plus a sign, scaled per output column.
+    pub fn from_linear(l: &Linear) -> BitLinear {
+        let (fi, fo) = (l.fan_in, l.fan_out);
+        let mut scale = vec![0.0f32; fo];
+        for j in 0..fo {
+            let mut max = 0.0f32;
+            for i in 0..fi {
+                let a = l.w[i * fo + j].abs();
+                if a > max {
+                    max = a;
+                }
+            }
+            scale[j] = if max > 0.0 { max / 15.0 } else { 1.0 };
+        }
+        let mut planes: [Vec<u8>; 4] = [vec![0; fi * fo], vec![0; fi * fo], vec![0; fi * fo], vec![0; fi * fo]];
+        let mut sign = vec![0u8; fi * fo];
+        for i in 0..fi {
+            for j in 0..fo {
+                let idx = i * fo + j;
+                let q = (l.w[idx] / scale[j]).round().clamp(-15.0, 15.0);
+                let mag = q.abs() as u8;
+                sign[idx] = if q < 0.0 { 1 } else { 0 };
+                for p in 0..4 {
+                    planes[p][idx] = (mag >> p) & 1;
+                }
+            }
+        }
+        BitLinear { fan_in: fi, fan_out: fo, planes, sign, scale, b: l.b.clone(), w_ref: l.w.clone() }
+    }
+
+    /// The dequantised weight, for the reference sum.
+    pub fn weight(&self, i: usize, j: usize) -> f32 {
+        let idx = i * self.fan_out + j;
+        let mut mag = 0u8;
+        for p in 0..4 {
+            mag |= self.planes[p][idx] << p;
+        }
+        let v = self.scale[j] * mag as f32;
+        if self.sign[idx] == 1 {
+            -v
+        } else {
+            v
+        }
+    }
+
+    /// The product, accumulated plane by plane: for each plane the inputs whose bit is set are
+    /// summed first and the plane's weight is applied once, which is where a popcount would go.
+    pub fn forward(&self, x: &[f32]) -> Vec<f32> {
+        let mut out = self.b.clone();
+        for p in 0..4 {
+            for j in 0..self.fan_out {
+                let mut s = 0.0f32;
+                for i in 0..self.fan_in {
+                    let idx = i * self.fan_out + j;
+                    if self.planes[p][idx] == 1 {
+                        // the sign belongs to the weight, so it is applied to the input sum
+                        s += if self.sign[idx] == 1 { -x[i] } else { x[i] };
+                    }
+                }
+                out[j] += s * (1u32 << p) as f32 * self.scale[j];
+            }
+        }
+        out
+    }
+
+    /// The same product computed from the dequantised weights, one multiply per weight: the
+    /// reference the plane path has to agree with.
+    pub fn forward_ref(&self, x: &[f32]) -> Vec<f32> {
+        let mut out = self.b.clone();
+        for j in 0..self.fan_out {
+            for i in 0..self.fan_in {
+                out[j] += x[i] * self.weight(i, j);
+            }
+        }
+        out
+    }
+}
+
+#[cfg(test)]
+mod bitlinear_tests {
+    use super::*;
+
+    #[test]
+    fn the_plane_path_computes_the_same_sum_as_the_dequantised_weights() {
+        let mut rng = Rng::new(3);
+        let l = Linear::new(&mut rng, 16, 8);
+        let b = BitLinear::from_linear(&l);
+        let x: Vec<f32> = (0..16).map(|i| (i as f32 - 7.5) * 0.13).collect();
+        let a = b.forward(&x);
+        let c = b.forward_ref(&x);
+        for (p, q) in a.iter().zip(c.iter()) {
+            assert!((p - q).abs() < 1e-3, "plane {} vs reference {}", p, q);
+        }
+    }
+
+    #[test]
+    fn the_quantised_weight_is_within_the_scale_of_the_original() {
+        let mut rng = Rng::new(4);
+        let l = Linear::new(&mut rng, 12, 6);
+        let b = BitLinear::from_linear(&l);
+        for i in 0..12 {
+            for j in 0..6 {
+                let d = (b.weight(i, j) - l.w[i * 6 + j]).abs();
+                assert!(d <= b.scale[j], "weight {} {} off by {}", i, j, d);
+            }
+        }
+    }
+}
+
+/// The same weights, packed: four magnitude bits per weight, two to a byte, and the signs eight
+/// to a byte. This is the representation whose size is worth measuring - five bits per weight
+/// instead of four bytes - and the only thing it changes is how the weights are held.
+pub struct PackedLinear {
+    pub fan_in: usize,
+    pub fan_out: usize,
+    pub mag: Vec<u8>,  // two weights per byte, low nibble first
+    pub sign: Vec<u8>,
+    pub scale: Vec<f32>,
+    pub b: Vec<f32>,
+}
+
+impl PackedLinear {
+    pub fn from_bitlinear(l: &BitLinear) -> PackedLinear {
+        let n = l.fan_in * l.fan_out;
+        let mut mag = vec![0u8; (n + 1) / 2];
+        let mut sign = vec![0u8; (n + 7) / 8];
+        for idx in 0..n {
+            let mut m = 0u8;
+            for p in 0..4 {
+                m |= l.planes[p][idx] << p;
+            }
+            if idx % 2 == 0 {
+                mag[idx / 2] |= m & 0x0F;
+            } else {
+                mag[idx / 2] |= (m & 0x0F) << 4;
+            }
+            if l.sign[idx] == 1 {
+                sign[idx / 8] |= 1 << (idx % 8);
+            }
+        }
+        PackedLinear { fan_in: l.fan_in, fan_out: l.fan_out, mag, sign, scale: l.scale.clone(), b: l.b.clone() }
+    }
+
+    pub fn weight(&self, i: usize, j: usize) -> f32 {
+        let idx = i * self.fan_out + j;
+        let byte = self.mag[idx / 2];
+        let m = if idx % 2 == 0 { byte & 0x0F } else { byte >> 4 };
+        let v = self.scale[j] * m as f32;
+        if (self.sign[idx / 8] >> (idx % 8)) & 1 == 1 {
+            -v
+        } else {
+            v
+        }
+    }
+
+    /// Bytes for the weights alone, which is the number the packing is for.
+    pub fn weight_bytes(&self) -> usize {
+        self.mag.len() + self.sign.len()
+    }
+
+    pub fn f32_weight_bytes(&self) -> usize {
+        self.fan_in * self.fan_out * 4
+    }
+}
+
+#[cfg(test)]
+mod packed_tests {
+    use super::*;
+
+    #[test]
+    fn packing_keeps_every_weight() {
+        let mut rng = Rng::new(5);
+        let l = Linear::new(&mut rng, 24, 12);
+        let b = BitLinear::from_linear(&l);
+        let p = PackedLinear::from_bitlinear(&b);
+        for i in 0..24 {
+            for j in 0..12 {
+                assert_eq!(b.weight(i, j), p.weight(i, j), "weight {} {}", i, j);
+            }
+        }
+    }
+
+    #[test]
+    fn packing_is_five_bits_per_weight() {
+        let mut rng = Rng::new(6);
+        let l = Linear::new(&mut rng, 128, 128);
+        let b = BitLinear::from_linear(&l);
+        let p = PackedLinear::from_bitlinear(&b);
+        let ratio = p.weight_bytes() as f64 / p.f32_weight_bytes() as f64;
+        assert!((ratio - 0.15625).abs() < 1e-9, "ratio {}", ratio);
+    }
+}
