@@ -24,7 +24,7 @@ pub fn graph_run(args: &[String]) -> i32 {
         .iter()
         .position(|a| a == "--dependents")
         .and_then(|i| args.get(i + 1))
-        .cloned();
+        .map(|a| a.as_str());
 
     let graph = match build(&root) {
         Ok(g) => g,
@@ -39,14 +39,14 @@ pub fn graph_run(args: &[String]) -> i32 {
         .iter()
         .position(|a| a == "--symbol")
         .and_then(|i| args.get(i + 1))
-        .cloned();
+        .map(|a| a.as_str());
     if let Some(what) = dependents {
         if ra {
-            let path = root.join(&what);
-            let path = if path.is_file() { path } else { graph.root_path(&what) };
-            return via_rust_analyzer(&root, &path, symbol.as_deref());
+            let joined = root.join(what);
+            let path = if joined.is_file() { joined.as_path() } else { graph.root_path(what) };
+            return via_rust_analyzer(&root, path, symbol);
         }
-        return print_dependents(&graph, &what);
+        return print_dependents(&graph, what);
     }
     println!("{}", summary(&graph));
     // A cycle is the one line in this output that is a defect rather than a
@@ -165,8 +165,9 @@ pub fn build(root: &Path) -> Result<Graph, String> {
     for p in packages {
         let Some(name) = p.get("name").and_then(|n| n.as_str()) else { continue };
         let Some(dir) = p.get("manifest_path").and_then(|m| m.as_str()) else { continue };
-        crates.push(name.to_string());
-        dirs.insert(name.to_string(), PathBuf::from(dir).parent().unwrap_or(Path::new(".")).to_path_buf());
+        // copy at the boundary: the graph owns the crate list and the dir map
+        crates.push(String::from(name));
+        dirs.insert(String::from(name), PathBuf::from(dir).parent().unwrap_or(Path::new(".")).to_path_buf());
     }
     crates.sort();
     crates.dedup();
@@ -184,7 +185,7 @@ pub fn build(root: &Path) -> Result<Graph, String> {
                 Some("dev") => Kind::Dev,
                 _ => Kind::Normal,
             };
-            crate_edges.push((from.to_string(), to.to_string(), kind));
+            crate_edges.push((String::from(from), String::from(to), kind));
         }
     }
     crate_edges.sort();
@@ -222,14 +223,13 @@ pub fn build(root: &Path) -> Result<Graph, String> {
         }
         for (parent, child) in &declared {
             let edge = (format!("{krate}::{parent}"), format!("{krate}::{child}"));
-            confidence.insert(edge.to_owned(), Confidence::Extracted);
             module_edges.insert(edge);
         }
         for (m, f) in &files {
-            file_owner.insert(f.to_owned(), (krate.to_owned(), m.to_owned()));
+            file_owner.insert(PathBuf::from(f), (String::from(krate.as_str()), String::from(m.as_str())));
         }
-        per_crate.push((krate.to_owned(), files));
-        modules.insert(krate.to_owned(), found);
+        per_crate.push((String::from(krate.as_str()), files));
+        modules.insert(String::from(krate.as_str()), found);
     }
 
     // Pass two: the edges, now that every crate's modules are known.
@@ -251,14 +251,18 @@ pub fn build(root: &Path) -> Result<Graph, String> {
                             Resolution::Module(to, c) => {
                                 if &to != module_path {
                                     let key = (q(module_path), to);
-                                    confidence.entry(key.to_owned()).or_insert(c);
-                                    module_edges.insert(key.to_owned());
-                                    path_edges.insert(key);
+                                    module_edges.insert((q(module_path), String::from(key.1.as_str())));
+                                    path_edges.insert((q(module_path), String::from(key.1.as_str())));
+                                    confidence.entry(key).or_insert(c);
                                 }
                             }
                             Resolution::External => {}
                             Resolution::Unresolved => {
-                                unresolved_paths.push((krate.to_owned(), module_path.to_owned(), path))
+                                unresolved_paths.push((
+                                    String::from(krate.as_str()),
+                                    String::from(module_path.as_str()),
+                                    path,
+                                ))
                             }
                         }
                     }
@@ -267,21 +271,25 @@ pub fn build(root: &Path) -> Result<Graph, String> {
                 for path in use_paths(line) {
                     if path.contains('*') {
                         globs += 1;
-                        glob_modules.insert(module_path.to_owned());
+                        glob_modules.insert(String::from(module_path.as_str()));
                         continue;
                     }
                     match resolve_path(module_path, &path, found, &crates, &modules, krate) {
                         Resolution::Module(to, c) => {
                             if &to != module_path {
                                 let key = (q(module_path), to);
-                                confidence.entry(key.to_owned()).or_insert(c);
-                                module_edges.insert(key.to_owned());
-                                use_edges.insert(key);
+                                module_edges.insert((q(module_path), String::from(key.1.as_str())));
+                                use_edges.insert((q(module_path), String::from(key.1.as_str())));
+                                confidence.entry(key).or_insert(c);
                             }
                         }
                         Resolution::External => {}
                         Resolution::Unresolved => {
-                            unresolved.push((krate.to_owned(), module_path.to_owned(), path))
+                            unresolved.push((
+                                String::from(krate.as_str()),
+                                String::from(module_path.as_str()),
+                                path.into_owned(),
+                            ))
                         }
                     }
                 }
@@ -371,16 +379,16 @@ fn collect_modules(
             return;
         }
     };
-    found.insert(prefix.to_string());
+    found.insert(String::from(prefix));
     // By file, not by module path: every bin, test and example of a crate is its
     // own root and they all start at `crate`, so keying on the path kept one of
     // them and dropped the rest from `file_owner`.
     if !files.iter().any(|(_, f)| f == file) {
-        files.push((prefix.to_string(), file.to_path_buf()));
+        files.push((String::from(prefix), file.to_path_buf()));
     }
     let masked = mask(&text);
     let dir = file.parent().unwrap_or(Path::new("."));
-    let mut pending_path: Option<String> = None;
+    let mut pending_path: Option<&str> = None;
     let mut depth_at_inline: Vec<usize> = Vec::new();
     let mut depth = 0usize;
     for raw in masked.lines() {
@@ -388,7 +396,7 @@ fn collect_modules(
         if line.starts_with("#[path")
             && let Some(p) = line.split('"').nth(1)
         {
-            pending_path = Some(p.to_string());
+            pending_path = Some(p);
         }
         let mod_line = {
             let mut l = line;
@@ -398,10 +406,9 @@ fn collect_modules(
                     break;
                 }
             }
-            l.strip_prefix("mod ").map(|rest| rest.to_string())
+            l.strip_prefix("mod ")
         };
         if let Some(rest) = mod_line {
-            let rest = rest.as_str();
             let name: String = rest
                 .chars()
                 .take_while(|c| c.is_alphanumeric() || *c == '_')
@@ -427,15 +434,15 @@ fn collect_modules(
                 };
                 if target.is_file() {
                     collect_modules(&target, &child, found, files, blind, seen, edges);
-                    edges.insert((prefix.to_string(), child));
+                    edges.insert((String::from(prefix), child));
                 } else {
                     *blind.entry("a `mod` with no file behind it").or_default() += 1;
                     found.insert(child);
                 }
             } else {
-                edges.insert((prefix.to_string(), child.to_owned()));
-                found.insert(child);
                 depth_at_inline.push(depth);
+                edges.insert((String::from(prefix), String::from(child.as_str())));
+                found.insert(child);
             }
         }
         depth += raw.bytes().filter(|b| *b == b'{').count();
@@ -452,7 +459,7 @@ fn collect_modules(
 
 
 /// The paths a `use` line names, one per item in a braced list.
-fn use_paths(line: &str) -> Vec<String> {
+fn use_paths(line: &str) -> Vec<Cow<'_, str>> {
     let mut body = line.trim();
     for p in ["pub use ", "use "] {
         if let Some(rest) = body.strip_prefix(p) {
@@ -471,13 +478,13 @@ fn use_paths(line: &str) -> Vec<String> {
                     continue;
                 }
                 if head.is_empty() {
-                    out.push(item.to_string());
+                    out.push(Cow::Borrowed(item));
                 } else {
-                    out.push(format!("{head}::{item}"));
+                    out.push(Cow::Owned(format!("{head}::{item}")));
                 }
             }
         }
-        _ => out.push(body.to_string()),
+        _ => out.push(Cow::Borrowed(body)),
     }
     out.retain(|p| !p.is_empty());
     out
@@ -505,11 +512,11 @@ fn resolve_path(
     if segs.is_empty() {
         return Resolution::External;
     }
-    let mut base: Vec<String> = from.split("::").map(|s| s.to_string()).collect();
+    let mut base: Vec<&str> = from.split("::").collect();
     let mut rest: &[&str] = &segs;
     match segs[0] {
         "crate" => {
-            base = vec!["crate".to_string()];
+            base = vec!["crate"];
             rest = &segs[1..];
         }
         "self" => rest = &segs[1..],
@@ -529,9 +536,9 @@ fn resolve_path(
             // edge that says which module is used, which is the whole question.
             if let Some(other) = crates.iter().find(|c| c.replace('-', "_") == as_crate) {
                 let Some(mods) = all.get(other) else { return Resolution::External };
-                let mut candidate: Vec<String> = vec!["crate".to_string()];
+                let mut candidate: Vec<&str> = vec!["crate"];
                 for seg in &segs[1..] {
-                    candidate.push((*seg).to_string());
+                    candidate.push(*seg);
                 }
                 while !candidate.is_empty() {
                     let joined = candidate.join("::");
@@ -562,7 +569,7 @@ fn resolve_path(
             // rule; more than one is a guess and the edge says so.
             // Counted, not collected: only the widest scope is used, and the
             // count is what tells a rule from a guess.
-            let mut scopes: Vec<String> = from.split("::").map(|s| s.to_string()).collect();
+            let mut scopes: Vec<&str> = from.split("::").collect();
             let mut hits = 0usize;
             let mut widest: Option<usize> = None;
             while !scopes.is_empty() {
@@ -595,7 +602,7 @@ fn resolve_path(
     let base_len = base.len();
     let mut candidate = base;
     for seg in rest {
-        candidate.push((*seg).to_string());
+        candidate.push(*seg);
     }
     // The longest prefix that is a module path wins: an item inside a module
     // resolves to the module that holds it.
@@ -618,24 +625,25 @@ fn resolve_path(
 
 // ------------------------------------------------------------------ reports
 
-fn crate_cycle(g: &Graph) -> Option<Vec<String>> {
-    fn dfs(
-        node: &str,
-        edges: &BTreeMap<&str, Vec<&str>>,
-        state: &mut BTreeMap<String, u8>,
-        stack: &mut Vec<String>,
-    ) -> Option<Vec<String>> {
+fn crate_cycle(g: &Graph) -> Option<Vec<&str>> {
+    fn dfs<'a>(
+        node: &'a str,
+        edges: &BTreeMap<&'a str, Vec<&'a str>>,
+        state: &mut BTreeMap<&'a str, u8>,
+        stack: &mut Vec<&'a str>,
+    ) -> Option<Vec<&'a str>> {
         match state.get(node).copied().unwrap_or(0) {
             1 => {
-                let mut cycle = stack.to_vec();
-                cycle.push(node.to_string());
+                let mut cycle: Vec<&str> = Vec::with_capacity(stack.len() + 1);
+                cycle.extend_from_slice(stack);
+                cycle.push(node);
                 return Some(cycle);
             }
             2 => return None,
             _ => {}
         }
-        state.insert(node.to_string(), 1);
-        stack.push(node.to_string());
+        state.insert(node, 1);
+        stack.push(node);
         if let Some(next) = edges.get(node) {
             for n in next {
                 if let Some(c) = dfs(n, edges, state, stack) {
@@ -644,7 +652,7 @@ fn crate_cycle(g: &Graph) -> Option<Vec<String>> {
             }
         }
         stack.pop();
-        state.insert(node.to_string(), 2);
+        state.insert(node, 2);
         None
     }
     let mut edges: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
@@ -761,12 +769,12 @@ fn dependents_of<'a>(
 /// or a file path that resolves to the module held in that file.
 impl Graph {
     /// The file a `--dependents` argument names, when it names one.
-    fn root_path(&self, target: &str) -> PathBuf {
+    fn root_path<'a>(&'a self, target: &'a str) -> &'a Path {
         self.file_owner
             .keys()
             .find(|f| f.to_string_lossy().ends_with(target))
-            .cloned()
-            .unwrap_or_else(|| PathBuf::from(target))
+            .map(|f| f.as_path())
+            .unwrap_or(Path::new(target))
     }
 }
 
@@ -882,7 +890,14 @@ fn print_dependents(g: &Graph, target: &str) -> i32 {
     println!(
         "direct ({}: {}):",
         direct.len(),
-        if split.is_empty() { "none".to_string() } else { split.join(", ") }
+        {
+            let text: Cow<str> = if split.is_empty() {
+                Cow::Borrowed("none")
+            } else {
+                Cow::Owned(split.join(", "))
+            };
+            text
+        }
     );
     for d in &direct {
         println!("  {d}  [{}]", tag(d));
@@ -939,7 +954,6 @@ fn path_expressions(line: &str) -> Vec<String> {
             i += 1;
             continue;
         }
-        let head = head.to_string();
         let mut path = String::new();
         let mut j = i;
         let mut segment_start = true;
@@ -992,7 +1006,7 @@ fn via_rust_analyzer(root: &Path, file: &Path, symbol: Option<&str>) -> i32 {
                     if let Some(rest) = t.strip_prefix(head) {
                         if rest.starts_with(want) {
                             let col = l.find(want).unwrap_or(0);
-                            found = Some((want.to_string(), i + 1, col));
+                            found = Some((want, i + 1, col));
                         }
                         break;
                     }
@@ -1004,7 +1018,7 @@ fn via_rust_analyzer(root: &Path, file: &Path, symbol: Option<&str>) -> i32 {
             if found.is_none() {
                 for (i, l) in source.lines().enumerate() {
                     if let Some(at) = l.find(want) {
-                        found = Some((want.to_string(), i + 1, at));
+                        found = Some((want, i + 1, at));
                         break;
                     }
                 }
@@ -1023,12 +1037,12 @@ fn via_rust_analyzer(root: &Path, file: &Path, symbol: Option<&str>) -> i32 {
                 let t = l.trim_start();
                 for head in ["pub fn ", "pub struct ", "pub enum "] {
                     if let Some(rest) = t.strip_prefix(head) {
-                        let n: String = rest
-                            .chars()
-                            .take_while(|c| c.is_alphanumeric() || *c == '_')
-                            .collect();
+                        let end = rest
+                            .find(|c: char| !(c.is_alphanumeric() || c == '_'))
+                            .unwrap_or(rest.len());
+                        let n = &rest[..end];
                         if !n.is_empty() {
-                            let col = l.find(n.as_str()).unwrap_or(0);
+                            let col = l.find(n).unwrap_or(0);
                             found = Some((n, i + 1, col));
                         }
                         break;
@@ -1104,7 +1118,7 @@ fn via_rust_analyzer(root: &Path, file: &Path, symbol: Option<&str>) -> i32 {
         next_id += 1;
         send(
             "workspace/symbol",
-            &render(&obj(vec![("query", crate::json::Json::Str("targets".to_string()))])),
+            &render(&obj(vec![("query", crate::json::Json::Str(String::from("targets")))])),
             Some(pid),
         );
         match wait_response(&mut stdout, pid) {
@@ -1177,9 +1191,7 @@ fn via_rust_analyzer(root: &Path, file: &Path, symbol: Option<&str>) -> i32 {
         if let Some(u) = loc.get("uri").and_then(|u| u.as_str()) {
             let path = u.trim_start_matches("file://");
             files.insert(
-                path.strip_prefix(&format!("{}/", root.display()))
-                    .unwrap_or(path)
-                    .to_string(),
+                String::from(path.strip_prefix(&format!("{}/", root.display())).unwrap_or(path)),
             );
         }
     }
@@ -1193,8 +1205,8 @@ fn via_rust_analyzer(root: &Path, file: &Path, symbol: Option<&str>) -> i32 {
 fn render(j: &crate::json::Json) -> String {
     use crate::json::Json;
     match j {
-        Json::Null => "null".to_string(),
-        Json::Bool(b) => b.to_string(),
+        Json::Null => String::from("null"),
+        Json::Bool(b) => format!("{b}"),
         Json::Num(n) => format!("{n}"),
         Json::Str(s) => format!("{s:?}"),
         Json::Arr(a) => format!("[{}]", a.iter().map(render).collect::<Vec<_>>().join(",")),
@@ -1209,7 +1221,7 @@ fn render(j: &crate::json::Json) -> String {
 }
 
 fn obj(pairs: Vec<(&str, crate::json::Json)>) -> crate::json::Json {
-    crate::json::Json::Obj(pairs.into_iter().map(|(k, v)| (k.to_string(), v)).collect())
+    crate::json::Json::Obj(pairs.into_iter().map(|(k, v)| (String::from(k), v)).collect())
 }
 
 fn read_message(stdout: &mut std::process::ChildStdout) -> Option<crate::json::Json> {
@@ -1226,10 +1238,15 @@ fn read_message(stdout: &mut std::process::ChildStdout) -> Option<crate::json::J
         }
     }
     let text = String::from_utf8_lossy(&header);
-    let len: usize = text
-        .lines()
-        .find_map(|l| l.to_ascii_lowercase().strip_prefix("content-length:").map(|v| v.trim().to_string()))
-        .and_then(|v| v.parse().ok())?;
+    let mut len: Option<usize> = None;
+    for l in text.lines() {
+        let lower = l.to_ascii_lowercase();
+        if let Some(v) = lower.strip_prefix("content-length:") {
+            len = v.trim().parse().ok();
+            break;
+        }
+    }
+    let len = len?;
     let mut body = vec![0u8; len];
     stdout.read_exact(&mut body).ok()?;
     crate::json::parse(&String::from_utf8_lossy(&body)).ok()
@@ -1304,7 +1321,7 @@ struct Index {
 }
 
 pub(crate) fn callers(args: &[String]) -> i32 {
-    let Some(name) = args.iter().find(|a| !a.starts_with("--")).cloned() else {
+    let Some(name) = args.iter().find(|a| !a.starts_with("--")).map(|a| a.as_str()) else {
         eprintln!("usage: cargo xtask callers NAME [--depth N] [--root DIR]");
         return 2;
     };
@@ -1347,7 +1364,7 @@ pub(crate) fn callers(args: &[String]) -> i32 {
     out!();
 
     if targets.is_empty() {
-        let mentions = count_mentions(&mut src, &files, &name);
+        let mentions = count_mentions(&mut src, &files, name);
         out!("no definition named {name} in the tree; {mentions} lines mention it");
         out!("`cargo xtask find {name}` lists them");
         return 0;
@@ -1436,12 +1453,12 @@ pub(crate) fn callers(args: &[String]) -> i32 {
     let mut unresolved: Vec<(String, usize, String)> = Vec::new();
     let mut resolved_mentions = 0usize;
     for file in &files {
-        let masked = src.get(file).masked.clone();
+        let masked = &src.get(file).masked;
         let module = file_module(&tree, file);
         let package = package_of(&tree, &module, file);
-        let uses = use_map(&masked, &module, &package, &pkgs);
+        let uses = use_map(masked, &module, &package, &pkgs);
         for (i, line) in masked.split('\n').enumerate() {
-            if !map::mentions(line, &name) {
+            if !map::mentions(line, name) {
                 continue;
             }
             let holder = enclosing(&index, file, i + 1);
@@ -1466,7 +1483,7 @@ pub(crate) fn callers(args: &[String]) -> i32 {
                         map::rel(&root, file),
                         i + 1,
                         "no definition named this is in scope (a local, a field, a macro, or a name this cannot see)"
-                            .to_string(),
+                            .into(),
                     )),
                 }
             }
@@ -1533,20 +1550,20 @@ impl Index {
                 };
                 let idx = defs.len();
                 here.push(idx);
-                by_qualified.entry(qualified.to_owned()).or_default().push(idx);
-                by_bare.entry(it.name.to_owned()).or_default().push(idx);
+                by_qualified.entry(String::from(qualified.as_str())).or_default().push(idx);
+                by_bare.entry(String::from(it.name.as_str())).or_default().push(idx);
                 defs.push(Def {
                     module: it.module,
                     name: it.name,
                     qualified,
                     kind: it.kind,
-                    file: file.to_owned(),
+                    file: PathBuf::from(file),
                     line: it.line,
                     end: it.line,
                     impl_ty: it.impl_ty,
                 });
             }
-            by_file.entry(file.to_owned()).or_default().extend(here);
+            by_file.entry(PathBuf::from(file)).or_default().extend(here);
         }
 
         let mut index = Index {
@@ -1568,14 +1585,14 @@ impl Index {
             let module = file_module(tree, file);
             let package = package_of(tree, &module, file);
             let uses = use_map(masked, &module, &package, pkgs);
-            let mine: Vec<usize> = by_file.get(file).cloned().unwrap_or_default();
+            let mine: &[usize] = by_file.get(file).map(|v| v.as_slice()).unwrap_or(&[]);
 
-            for &i in &mine {
+            for &i in mine {
                 if let Some((_, end)) = body_span(&lines, index.defs[i].line) {
                     index.defs[i].end = end;
                     index
                         .spans
-                        .entry(file.clone())
+                        .entry(PathBuf::from(file))
                         .or_default()
                         .push((index.defs[i].line, end, i));
                 }
@@ -1584,7 +1601,7 @@ impl Index {
                 v.sort();
             }
 
-            for &i in &mine {
+            for &i in mine {
                 let (start, end) = (index.defs[i].line, index.defs[i].end);
                 // Resolved against the index as it stands, then applied: the
                 // counters and the reverse map are written after the reads, so
@@ -1668,7 +1685,7 @@ fn file_module<'a>(tree: &'a Tree, file: &Path) -> Cow<'a, str> {
 
 fn package_of<'a>(tree: &'a Tree, module: &str, file: &Path) -> Cow<'a, str> {
     if let Some((first, _)) = module.split_once("::") {
-        return Cow::Owned(first.to_string());
+        return Cow::Owned(String::from(first));
     }
     for p in &tree.packages {
         if file.starts_with(&p.dir) {
@@ -1708,11 +1725,12 @@ fn items_in(tree: &Tree, file: &Path, lines: &[&str]) -> Vec<Item> {
             && opens > closes
             && let Some(ty) = impl_target(t)
         {
-            impls.push((depth + 1, ty));
+            // copy at the boundary: the impl stack outlives the line it was read from
+            impls.push((depth + 1, String::from(ty)));
         }
         if let Some((kind, name)) = item_decl(t) {
             let impl_ty = match (kind, impls.last()) {
-                ("fn", Some((_, ty))) => Some(ty.to_owned()),
+                ("fn", Some((_, ty))) => Some(String::from(ty.as_str())),
                 _ => None,
             };
             let module = map::module_at(tree, file, i + 1).0;
@@ -1804,7 +1822,7 @@ fn ident_after(s: &str) -> Option<String> {
 
 /// The type an `impl` header implements: `impl Foo`, `impl<T> Foo<T>`,
 /// `impl fmt::Display for Foo`.
-fn impl_target(header: &str) -> Option<String> {
+fn impl_target(header: &str) -> Option<&str> {
     let rest = header.trim_start().strip_prefix("impl")?.trim_start();
     let mut rest = rest;
     if rest.starts_with('<') {
@@ -1830,14 +1848,14 @@ fn impl_target(header: &str) -> Option<String> {
         Some(i) => rest[i + 5..].trim_start(),
         None => rest,
     };
-    let name: String = rest
-        .chars()
-        .take_while(|c| c.is_alphanumeric() || *c == '_' || *c == ':')
-        .collect();
+    let end = rest
+        .find(|c: char| !(c.is_alphanumeric() || c == '_' || c == ':'))
+        .unwrap_or(rest.len());
+    let name = &rest[..end];
     if name.is_empty() {
         return None;
     }
-    Some(name.rsplit("::").next().unwrap_or(&name).to_string())
+    Some(name.rsplit("::").next().unwrap_or(name))
 }
 
 // ------------------------------------------------------------------ bodies
@@ -1889,9 +1907,9 @@ fn use_map(
         if !pending.contains(';') {
             continue;
         }
-        let stmt = pending.trim_end_matches(';').to_string();
+        let stmt = pending.trim_end_matches(';');
+        expand_use(stmt, module, package, pkgs, &mut out);
         pending.clear();
-        expand_use(&stmt, module, package, pkgs, &mut out);
     }
     out
 }
@@ -1911,7 +1929,7 @@ fn expand_use(
         let inside = &stmt[open + 1..close];
         for part in split_top(inside) {
             let joined = if part.trim() == "self" {
-                head.to_string()
+                String::from(head)
             } else {
                 format!("{head}::{}", part.trim())
             };
@@ -1951,14 +1969,13 @@ fn split_top(s: &str) -> Vec<String> {
                 cur.push(ch);
             }
             ',' if depth == 0 => {
-                out.push(cur.trim().to_string());
-                cur.clear();
+                out.push(crate::map::trimmed(std::mem::take(&mut cur)));
             }
             _ => cur.push(ch),
         }
     }
     if !cur.trim().is_empty() {
-        out.push(cur.trim().to_string());
+        out.push(crate::map::trimmed(cur));
     }
     out
 }
@@ -1990,7 +2007,7 @@ fn root_path(path: &str, module: &str, package: &str, pkgs: &HashMap<String, &st
 
 struct Tok<'a> {
     text: &'a str,
-    qual: Option<String>,
+    qual: Option<&'a str>,
     dot: bool,
     /// Followed by `(`, so it is called.
     callish: bool,
@@ -2031,7 +2048,7 @@ fn tokens(line: &str, _ln: usize) -> Vec<Tok<'_>> {
                 }
                 let chain = line[k..end].trim_matches(':');
                 if !chain.is_empty() {
-                    qual = Some(chain.to_string());
+                    qual = Some(chain);
                 }
             } else if j >= 1 && b[j - 1] == b'.' {
                 dot = true;
@@ -2063,7 +2080,7 @@ fn resolve_item(
     pkgs: &HashMap<String, &str>,
 ) -> Res {
     let id = tok.text;
-    if let Some(qual) = &tok.qual {
+    if let Some(qual) = tok.qual {
         let qual = qual.trim();
         if qual == "Self"
             && let Some(ty) = impl_ty

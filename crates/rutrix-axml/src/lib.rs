@@ -138,19 +138,19 @@ pub struct Node {
 }
 
 impl Node {
-    pub fn new(name: &str) -> Node {
-        Node { name: name.to_string(), attrs: Vec::new(), children: Vec::new() }
+    pub fn new(name: impl Into<String>) -> Node {
+        Node { name: name.into(), attrs: Vec::new(), children: Vec::new() }
     }
 
-    pub fn attr(mut self, name: &str, id: u32, value: Value) -> Node {
-        self.attrs.push(Attr { android: true, name: name.to_string(), value, id });
+    pub fn attr(mut self, name: impl Into<String>, id: u32, value: Value) -> Node {
+        self.attrs.push(Attr { android: true, name: name.into(), value, id });
         self
     }
 
     /// An attribute outside the platform's namespace, which the system reads as
     /// text rather than as something it acts on.
-    pub fn plain(mut self, name: &str, value: Value) -> Node {
-        self.attrs.push(Attr { android: false, name: name.to_string(), value, id: 0 });
+    pub fn plain(mut self, name: impl Into<String>, value: Value) -> Node {
+        self.attrs.push(Attr { android: false, name: name.into(), value, id: 0 });
         self
     }
 
@@ -176,8 +176,10 @@ impl Pool {
             return *at;
         }
         let at = self.strings.len() as u32;
-        self.strings.push(text.to_string());
-        self.seen.insert(text.to_string(), at);
+        // copy at the boundary: the pool keeps the text once in order and once
+        // as a key, and a key cannot borrow from the vector it indexes
+        self.strings.push(String::from(text));
+        self.seen.insert(String::from(text), at);
         at
     }
 
@@ -272,7 +274,7 @@ pub fn encode(root: &Node) -> Result<Vec<u8>, Error> {
     for node in &nodes {
         if node.attrs.len() > MAX_ATTRIBUTES {
             return Err(Error::Attributes {
-                element: node.name.to_owned(),
+                element: String::from(node.name.as_str()),
                 count: node.attrs.len(),
                 limit: MAX_ATTRIBUTES,
             });
@@ -452,7 +454,7 @@ pub struct Manifest<'a> {
 /// no compiler to produce one.
 pub fn manifest(m: &Manifest<'_>) -> Result<Vec<u8>, Error> {
     let activity = Node::new("activity")
-        .attr("name", attr::NAME, Value::Text("android.app.NativeActivity".to_string()))
+        .attr("name", attr::NAME, Value::Text(String::from("android.app.NativeActivity")))
         .attr("exported", attr::EXPORTED, Value::Bool(true))
         .attr(
             "configChanges",
@@ -461,33 +463,33 @@ pub fn manifest(m: &Manifest<'_>) -> Result<Vec<u8>, Error> {
         )
         .child(
             Node::new("meta-data")
-                .attr("name", attr::NAME, Value::Text("android.app.lib_name".to_string()))
-                .attr("value", attr::VALUE, Value::Text(m.lib.to_string())),
+                .attr("name", attr::NAME, Value::Text(String::from("android.app.lib_name")))
+                .attr("value", attr::VALUE, Value::Text(String::from(m.lib))),
         )
         .child(
             Node::new("intent-filter")
                 .child(
                     Node::new("action")
-                        .attr("name", attr::NAME, Value::Text("android.intent.action.MAIN".to_string())),
+                        .attr("name", attr::NAME, Value::Text(String::from("android.intent.action.MAIN"))),
                 )
                 .child(
                     Node::new("category").attr(
                         "name",
                         attr::NAME,
-                        Value::Text("android.intent.category.LAUNCHER".to_string()),
+                        Value::Text(String::from("android.intent.category.LAUNCHER")),
                     ),
                 ),
         );
 
     let application = Node::new("application")
-        .attr("label", attr::LABEL, Value::Text(m.label.to_string()))
+        .attr("label", attr::LABEL, Value::Text(String::from(m.label)))
         .attr("hasCode", attr::HAS_CODE, Value::Bool(false))
         .child(activity);
 
     let root = Node::new("manifest")
-        .plain("package", Value::Text(m.package.to_string()))
+        .plain("package", Value::Text(String::from(m.package)))
         .attr("versionCode", attr::VERSION_CODE, Value::Int(m.version_code as i32))
-        .attr("versionName", attr::VERSION_NAME, Value::Text(m.version_name.to_string()))
+        .attr("versionName", attr::VERSION_NAME, Value::Text(String::from(m.version_name)))
         .child(
             Node::new("uses-sdk")
                 .attr("minSdkVersion", attr::MIN_SDK_VERSION, Value::Int(m.min_sdk as i32))
