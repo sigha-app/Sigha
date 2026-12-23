@@ -23,16 +23,20 @@
 //! Two things this tool does not write, because it cannot measure them:
 //!
 //! - `kind: target | support` is the author's intent. Nothing in the tree derives it, so a
-//!   tool that filled it in would be inventing a fact about why a proof exists. The tool
-//!   reports how many entries say `kind: unrecorded` instead, and that count is the work.
+//!   tool that filled it in would be inventing a fact about why a proof exists, and 654 lines
+//!   of `kind: unrecorded` would be padding in a file that is otherwise measured. The tool
+//!   prints the count instead: an entry with no `kind:` is one nobody has classified.
 //! - `search: nodes= attempts= failed=` needs the search that found the proof to count its
 //!   own nodes. No search program writes entries in this tree - they are written by hand -
 //!   so there is no counter to read, and a number here would be a guess with a field name.
 //!
-//! There is no `--check`. Measuring an entry means running its script at its birth commit,
-//! so a check would run every entry twice on every push to report a file that only changes
-//! when an entry moves. `provenance` without `--write` is the same measurement and prints
-//! what it would write.
+//! `--check` measures only the entries whose text changed against a base revision, so its
+//! cost is the size of the change and not the size of the library: a pull request that
+//! touches one proof pays for one proof. It fails when a changed entry's `born:`,
+//! `cost_at_birth:` or `lib:` line is not what the measurement says, and it fails for any
+//! entry whose `born:` names a commit this repository no longer has, because a rewritten
+//! history leaves every one of them pointing at nothing. `provenance` with no argument is
+//! still the full measurement, and `--write` is still how the file is regenerated.
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -155,7 +159,187 @@ fn measure_at_birth(root: &Path, name: &str, sha: &str) -> Result<(usize, usize,
     Ok((steps, aux, witness, count_entries(&library), hex12(library.as_bytes())))
 }
 
-pub fn run(root: &Path, write: bool) -> i32 {
+/// `provenance [--write | --check [--base <rev>]]`.
+///
+/// The argument parsing lives here and not in `main.rs` because the wiring gate reads the
+/// dispatch from the one-line `Some("name") => std::process::exit(module::run(...))` shape,
+/// and an arm spread over a block reads as a subcommand that does not exist.
+pub fn run(root: &Path, args: &[String]) -> i32 {
+    let check = args.iter().any(|a| a == "--check");
+    let write = args.iter().any(|a| a == "--write");
+    let base = args
+        .iter()
+        .position(|a| a == "--base")
+        .and_then(|i| args.get(i + 1))
+        .cloned()
+        .unwrap_or_else(|| "origin/main".to_string());
+    if check && write {
+        eprintln!("provenance: --check measures what changed; --write regenerates the file. One or the other");
+        return 2;
+    }
+    if check { check_entry(root, &base) } else { measure(root, write) }
+}
+
+/// Every entry in a library, by name, as the text between its `=== name` line and the next.
+fn entries(library: &str) -> BTreeMap<String, String> {
+    let mut out: BTreeMap<String, String> = BTreeMap::new();
+    let mut current: Option<(String, String)> = None;
+    for line in library.lines() {
+        if let Some(rest) = line.strip_prefix("=== ") {
+            if let Some((name, body)) = current.take() {
+                out.insert(name, body);
+            }
+            current = Some((rest.trim().to_string(), String::new()));
+        } else if let Some((_, body)) = current.as_mut() {
+            body.push_str(line);
+            body.push('\n');
+        }
+    }
+    if let Some((name, body)) = current.take() {
+        out.insert(name, body);
+    }
+    out
+}
+
+/// The three lines an entry should carry, exactly as `--write` would write them.
+fn expected(b: &Birth) -> [String; 3] {
+    [
+        format!("born: {} {}", &b.sha[..12.min(b.sha.len())], b.date),
+        format!("cost_at_birth: steps={} aux={} witness={}", b.steps, b.aux, b.witness),
+        format!("lib: entries={} hash={}", b.entries, b.hash),
+    ]
+}
+
+/// Measure the entries that changed against `base`, and refuse a line that does not match.
+///
+/// Only a changed entry is measured: the cost of the check is the size of the change, not
+/// the size of the library. Every `born:` in the file is still held to one cheap question -
+/// does this commit exist - because a rebase rewrites the shas under every line at once, and
+/// a `born:` that names nothing is the lie this field exists to prevent.
+fn check_entry(root: &Path, base: &str) -> i32 {
+    let text = match std::fs::read_to_string(root.join(LIBRARY)) {
+        Ok(text) => text,
+        Err(e) => {
+            eprintln!("provenance: {LIBRARY}: {e}");
+            return 1;
+        }
+    };
+    let base_text = match git(root, &["show", &format!("{base}:{LIBRARY}")]) {
+        Ok(text) => text,
+        Err(e) => {
+            eprintln!("provenance: {base}: {e}");
+            return 1;
+        }
+    };
+    let now = entries(&text);
+    let before = entries(&base_text);
+    let mut problems: Vec<String> = Vec::new();
+    // A sha this repository does not have cannot date anything. One `cat-file` for all of
+    // them: 654 lookups in one process, and no measurement.
+    let mut born: BTreeMap<String, String> = BTreeMap::new();
+    for (name, body) in &now {
+        if let Some(line) = body.lines().find(|l| l.starts_with("born: ")) {
+            let sha = line.trim_start_matches("born: ").split_whitespace().next().unwrap_or("");
+            born.insert(name.clone(), sha.to_string());
+        }
+    }
+    let shas: Vec<&str> = born.values().map(|s| s.as_str()).filter(|s| !s.is_empty()).collect();
+    if !shas.is_empty() {
+        let input = format!("{}\n", shas.join("\n"));
+        let mut child = match Command::new("git")
+            .args(["cat-file", "--batch-check=%(objectname)"])
+            .current_dir(root)
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped())
+            .spawn()
+        {
+            Ok(child) => child,
+            Err(e) => {
+                eprintln!("provenance: git cat-file: {e}");
+                return 1;
+            }
+        };
+        use std::io::Write;
+        if let Some(stdin) = child.stdin.as_mut() {
+            if let Err(e) = stdin.write_all(input.as_bytes()) {
+                eprintln!("provenance: git cat-file: {e}");
+                return 1;
+            }
+        }
+        let out = match child.wait_with_output() {
+            Ok(out) => out,
+            Err(e) => {
+                eprintln!("provenance: git cat-file: {e}");
+                return 1;
+            }
+        };
+        // `cat-file --batch-check` answers one line per input, in the order it read them.
+        let answers: Vec<String> =
+            String::from_utf8_lossy(&out.stdout).lines().map(|l| l.trim().to_string()).collect();
+        let present: BTreeMap<&str, bool> = shas
+            .iter()
+            .zip(answers.iter())
+            .map(|(sha, answer)| (*sha, !answer.ends_with(" missing") && !answer.is_empty()))
+            .collect();
+        for (name, sha) in &born {
+            if !present.get(sha.as_str()).copied().unwrap_or(false) {
+                problems.push(format!("{name}: born {sha} is not a commit in this repository"));
+            }
+        }
+    }
+    let changed: Vec<&String> = now
+        .iter()
+        .filter(|(name, body)| before.get(*name) != Some(*body))
+        .map(|(name, _)| name)
+        .collect();
+    let mut measured = 0;
+    for name in &changed {
+        let Ok(Some((sha, date))) = birth_commit(root, name) else {
+            problems.push(format!("{name}: no commit adds this entry, so it has no birth"));
+            continue;
+        };
+        match measure_at_birth(root, name, &sha) {
+            Ok((steps, aux, witness, count, hash)) => {
+                measured += 1;
+                let b = Birth { sha, date, steps, aux, witness, entries: count, hash };
+                let want = expected(&b);
+                let body = now.get(*name).cloned().unwrap_or_default();
+                for line in want.iter() {
+                    let field = line.split(':').next().unwrap_or("");
+                    let have = body
+                        .lines()
+                        .find(|l| l.starts_with(&format!("{field}: ")))
+                        .map(|l| l.trim_end().to_string());
+                    match have {
+                        Some(have) if &have == line => {}
+                        Some(have) => problems.push(format!("{name}: {have} | measured {line}")),
+                        None => problems.push(format!("{name}: {line} is missing")),
+                    }
+                }
+            }
+            Err(e) => problems.push(e),
+        }
+    }
+    println!(
+        "provenance: {} entries, {} changed against {base}, {measured} measured, {} wrong",
+        now.len(),
+        changed.len(),
+        problems.len()
+    );
+    if problems.is_empty() {
+        return 0;
+    }
+    for p in problems.iter().take(20) {
+        eprintln!("provenance: {p}");
+    }
+    if problems.len() > 20 {
+        eprintln!("provenance: and {} more", problems.len() - 20);
+    }
+    1
+}
+
+fn measure(root: &Path, write: bool) -> i32 {
     let text = match std::fs::read_to_string(root.join(LIBRARY)) {
         Ok(text) => text,
         Err(e) => {
@@ -257,9 +441,6 @@ pub fn run(root: &Path, write: bool) -> i32 {
                 b.steps, b.aux, b.witness
             ));
             out.push_str(&format!("lib: entries={} hash={}\n", b.entries, b.hash));
-            if unrecorded(&name) {
-                out.push_str("kind: unrecorded\n");
-            }
         }
     }
     if let Err(e) = std::fs::write(root.join(LIBRARY), out) {
