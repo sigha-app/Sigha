@@ -20,7 +20,7 @@
 //!   keys, and the state's diagonal as values: the head returns one point, and it is
 //!   added back into the stream.
 //! - **block** - `y = act(norm(W * x)) + x` with `W` the fixed matrix below and `act`
-//!   the polynomial [`crate::ops::act`]. The residual is what carries the `w` coefficient
+//!   the polynomial [`crate::ops::quadratic_with_linear`]. The residual is what carries the `w` coefficient
 //!   past a stage that measures size.
 //! - **out** - the first row of the state projected against a fixed row, which is the
 //!   number the pass is read out at.
@@ -117,7 +117,7 @@ fn roped_state(tokens: &[u8]) -> Option<Vec<Eis>> {
     Some(state)
 }
 
-/// The block: `y = act(norm(W * x)) + x`, with the activation [`crate::ops::act`].
+/// The block: `y = act(norm(W * x)) + x`, with the activation [`crate::ops::quadratic_with_linear`].
 ///
 /// The activation is the other file's function and this file keeps no copy of it: a
 /// second copy of a function is how the cap lived past the day it stopped being true -
@@ -128,7 +128,7 @@ fn block(state: &[Eis]) -> Option<Vec<Eis>> {
     let mixed = matmul_eis(state, &LAYER, WIDTH)?;
     let mut out = Vec::new();
     for (y, x) in mixed.iter().zip(state.iter()) {
-        let fired = crate::ops::act(y.norm()?, crate::block::ACT_SHIFT)?;
+        let fired = crate::ops::quadratic_with_linear(y.norm()?, crate::block::ACT_SHIFT)?;
         out.push(Eis::new(fired, 0).checked_add(*x)?);
     }
     Some(out)
@@ -166,7 +166,7 @@ pub fn activation(tokens: &[u8]) -> Option<Activation> {
     let mixed = matmul_eis(&carried, &LAYER, WIDTH)?;
     let mut sizes = Vec::new();
     for z in &mixed {
-        sizes.push(crate::ops::act(z.norm()?, crate::block::ACT_SHIFT)?);
+        sizes.push(crate::ops::quadratic_with_linear(z.norm()?, crate::block::ACT_SHIFT)?);
     }
     let min = *sizes.iter().min()?;
     let max = *sizes.iter().max()?;
