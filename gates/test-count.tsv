@@ -13,7 +13,9 @@ burhan	--test=poly_sweep_state	1
 burhan-parse	--test=generated	4
 rutrix	--lib	56
 rutrix	--test=ab_kernels	2
+rutrix	--test=brain	2
 rutrix	--test=counting	5
+rutrix	--test=growth	1
 rutrix	--test=kernels	30
 rutrix	--test=laws	5
 rutrix	--test=lm_cached	1
@@ -28,6 +30,7 @@ rutrix	--test=lm_window	1
 rutrix	--test=matmul_int_matches_decode	1
 rutrix	--test=merge_sweep	1
 rutrix	--test=model	16
+rutrix	--test=policy	4
 rutrix	--test=scores	1
 rutrix	--test=sgemv	2
 rutrix	--test=spec_tally	4
