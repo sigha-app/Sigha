@@ -59,9 +59,26 @@
 //! reaches `3.6e4`, past `i16::MAX`: the lanes do not fit the type at all, so the fix is the
 //! state's range (a training question), not a cap here.
 
+//! # The readout itself, which is a different shape from the product above
+//!
+//! 256 addresses, eight points each, `rdtsc`, best of 10, five runs:
+//!
+//! | path | point norms | cycles | cycles/address |
+//! |---|---|---|---|
+//! | direct | 2,048 | 12,254 - 12,644 | 47.9 - 49.3 |
+//! | grouped, sixteen by sixteen | 128 | 1,098 - 1,170 | 4.3 - 4.6 |
+//!
+//! **10.7 - 11.5x**, and both paths are asserted to give the pass's own logits before either
+//! is timed. The grouped figure carries the logits vector's allocation and its 256 pushes,
+//! which is why it is 10.7x and not the 16x the point-norm count says. A sixth run on a
+//! loaded machine read 19,016 against 1,598 - the same ratio, and the reason a measurement
+//! here is a ratio and not an absolute cycle count.
+
 use std::hint::black_box;
 use std::time::Instant;
 
+use rutrix::eis::Eis;
+use rutrix::model::{Model, Trace, readout_logits, token_address};
 use rutrix::simd::{dot_i16, dot_scalar};
 
 const ADDRS: usize = 256;
@@ -182,6 +199,36 @@ fn sliced_path(w: &[Planes], vals: &Planes) -> i64 {
 /// One path, taking the values, the addresses and both sets of planes.
 type Path = fn(&[i16], &[i16], &[Planes], &Planes) -> i64;
 
+/// The readout as the pass wrote it before the split: 256 addresses, eight points each,
+/// summed in slot order.
+fn direct_readout(own: i64, last: &[i64]) -> i64 {
+    let mut sum = 0i64;
+    for r in 0..ADDRS {
+        let address = token_address(r).expect("every address is inside the vocabulary");
+        let mut distance = 0i64;
+        for j in 0..8 {
+            let x = Eis::new(last[2 * j], last[2 * j + 1]);
+            let a = Eis::new(address[2 * j], address[2 * j + 1]);
+            distance = distance
+                .checked_add(x.checked_sub(a).and_then(Eis::norm).expect("a distance fits"))
+                .expect("a distance fits");
+        }
+        sum = sum.wrapping_add(own.checked_sub(distance).expect("a logit fits"));
+    }
+    sum
+}
+
+/// One readout: the state's own size, the state, and the sum of the 256 logits.
+type Readout = fn(i64, &[i64]) -> i64;
+
+/// The same 256 logits read as sixteen groups of sixteen: 128 point norms, not 2,048.
+fn grouped_readout(own: i64, last: &[i64]) -> i64 {
+    readout_logits(own, last)
+        .expect("the readout answers")
+        .iter()
+        .fold(0i64, |sum, &logit| sum.wrapping_add(logit))
+}
+
 fn main() {
     let mut s = 7u64;
     let vals: Vec<i16> = (0..VALS).map(|_| spread(&mut s, 15_844)).collect();
@@ -212,6 +259,24 @@ fn main() {
             c / ADDRS as f64,
             c / pairs
         );
+    }
+    println!();
+
+    // The readout itself, at the shape `Model::forward` asks for: the state comes from the
+    // pass and both paths are held to its logits before either is timed.
+    let m = Model::seeded(7, ADDRS, 1);
+    let mut trace = Trace::default();
+    let logits = m.forward(&[12, 5, 33, 5, 12, 60], &mut trace).expect("this run fits");
+    let want = logits.iter().fold(0i64, |sum, &logit| sum.wrapping_add(logit));
+    let (own, last) = (trace.own, &trace.last[..]);
+    assert_eq!(direct_readout(own, last), want, "the direct readout is not the pass's");
+    assert_eq!(grouped_readout(own, last), want, "the grouped readout is not the pass's");
+    println!("the readout: {ADDRS} addresses x 8 points");
+    println!("{:<12} {:>10} {:>13} {:>10}", "readout", "cycles", "cyc/address", "ns");
+    let paths: [(&str, Readout); 2] = [("direct", direct_readout), ("grouped", grouped_readout)];
+    for (name, run) in paths {
+        let (c, ns) = best(10, || run(own, last));
+        println!("{name:<12} {c:>10.0} {:>13.2} {ns:>10.0}", c / ADDRS as f64);
     }
     println!();
     println!("(cycles from rdtsc; the TSC rate is not the core clock, so read the ratios)");
