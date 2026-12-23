@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 654 entries.
+# 653 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -13315,19 +13315,6 @@ steps:
   have hcontra : (False)
     imp_elim (Dvd(p^(k2 + 1), n) -> False)
   false_elim
-
-=== p1_relation_symmetry
-source: the projective relation is symmetric: `a*d = b*c` is the same statement as `c*b = d*a`, the same product pair with the two points exchanged. This is the cross-multiplied form of `(a:b) ~ (c:d)`, with no division and no subtraction anywhere.
-state: closed steps=22 aux_vars=4 witness_vars=0
-born: c8e0fd814d9d 2026-12-21
-cost_at_birth: steps=22 aux=4 witness=0
-lib: entries=604 hash=c9791a9ccac0
-script 1
-goal: forall a. forall b. forall c. forall d. (a*d = b*c) -> (c*b = d*a)
-steps:
-  intros
-  rewrite a*d = b*c
-  identity
 
 === p1_relation_scaling
 source: `(k*a : k*b)` is the point `(a:b)`: the relation holds at the scaled pair with no premise at all, because `(k*a)*b = a*(k*b)` is one polynomial. That is what "the same point" means here - a point is a ratio, and scaling both coordinates by `k` leaves the ratio alone. No non-zero condition is needed and none is stated: at `k = 0` both sides are `(0:0)`, which is not a point, and the identity still holds.
