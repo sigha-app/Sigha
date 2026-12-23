@@ -878,8 +878,7 @@ impl Lm {
         for (pos, token) in ids.iter().enumerate() {
             self.row_forward(&mut cache, *token, pos, &mut logits);
         }
-        let mut pos = ids.len();
-        for _ in 0..n {
+        for pos in ids.len()..ids.len() + n {
             let mut best = 0usize;
             for (i, &v) in logits.iter().enumerate() {
                 if v > logits[best] {
@@ -891,7 +890,6 @@ impl Lm {
             }
             out.push(best as u32);
             self.row_forward(&mut cache, best as u32, pos, &mut logits);
-            pos += 1;
         }
         out
     }

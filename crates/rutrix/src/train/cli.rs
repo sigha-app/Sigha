@@ -1131,8 +1131,7 @@ pub fn bpemerge(args: &[String]) {
         by_freq.iter().map(|(w, f)| (w.iter().map(|b| *b as u32).collect(), **f)).collect();
     let mut symbols: Vec<Vec<u8>> = (0..256u32).map(|b| vec![b as u8]).collect();
     let mut merges: Vec<(u32, u32)> = Vec::new();
-    let mut next_id: u32 = 256;
-    for _ in 0..count {
+    for next_id in 256u32..256 + count as u32 {
         let mut pairs: std::collections::HashMap<(u32, u32), u64> = std::collections::HashMap::new();
         for (w, f) in &words {
             for i in 0..w.len().saturating_sub(1) {
@@ -1149,7 +1148,6 @@ pub fn bpemerge(args: &[String]) {
         merged.extend_from_slice(&symbols[best.1 as usize]);
         symbols.push(merged);
         let new_id = next_id;
-        next_id += 1;
         merges.push(best);
         for (w, _) in words.iter_mut() {
             let mut out: Vec<u32> = Vec::with_capacity(w.len());
