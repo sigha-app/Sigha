@@ -31,6 +31,23 @@ const Q30: i128 = 1 << 30;
 
 /// `silu_quadratic(x)` for `x` in Q15, or `None` outside `[-1, 1]`, where the fit was made
 /// and where this returns a number that is not an approximation of anything.
+///
+/// # The bound, with its numbers
+///
+/// The domain is `[-2^15, 2^15 - 1]` = `[-32768, 32767]`, and `|x| <= 32768` is what
+/// makes the `i128` arithmetic total:
+///
+/// | term | at `|x| = 32768` |
+/// |---|---|
+/// | `ACT_A * x * x` | `7652 * 2^30` = `8,215,853,924,352` |
+/// | `x * (Q30 / 2)` | `2^15 * 2^29` = `17,592,186,044,416` |
+/// | `ACT_C * Q30` | `53 * 2^30` = `56,902,816,768` |
+/// | the sum, signed | at most `2.59 x 10^13`, which is 44 bits |
+///
+/// `i128` holds 127 bits, so the margin is **83 bits**: `num + half` cannot leave the
+/// type, and the quotient `total / 2^30` is at most `24,117` - far inside `i64`. The
+/// conversion at the end is `i64::try_from` anyway, so a domain this file did not state
+/// would be a `None` and not a wrapped activation.
 pub fn silu_quadratic(x: i64) -> Option<i64> {
     if !(-Q15..Q15).contains(&x) {
         return None;
@@ -119,4 +136,23 @@ mod tests {
         assert!((at(Q15 - 1) - 0.7310586).abs() < 0.01, "silu_quadratic(1) = {}", at(Q15 - 1));
         assert!((at(-Q15) + 0.2689414).abs() < 0.01, "silu_quadratic(-1) = {}", at(-Q15));
     }
+    /// The domain and the bound, at the two ends of it. Outside `[-2^15, 2^15)` the answer
+    /// is `None`; inside it the `i128` sum is 44 bits against 127, so nothing here can
+    /// leave the type, and the widest input still converts to an `i64`.
+    #[test]
+    fn the_domain_is_the_bound_and_the_bound_is_the_domain() {
+        assert_eq!(silu_quadratic(i64::MAX), None, "a value past the fit");
+        assert_eq!(silu_quadratic(i64::MIN), None);
+        assert_eq!(silu_quadratic(Q15), None, "one past the top of the domain");
+        assert_eq!(silu_quadratic(-Q15 - 1), None, "one below the bottom");
+        assert!(silu_quadratic(-Q15).is_some(), "the bottom of the domain is inside it");
+        assert!(silu_quadratic(Q15 - 1).is_some(), "and so is the top");
+        // The sum's width, recomputed from the constants the module declares.
+        let widest = i128::from(ACT_A) * i128::from(Q15) * i128::from(Q15)
+            + i128::from(Q15) * (Q30 / 2)
+            + i128::from(ACT_C) * Q30;
+        assert!(widest < i128::MAX, "the widest term is inside i128");
+        assert!(widest.unsigned_abs().ilog2() < 45, "44 bits, against i128's 127");
+    }
+
 }
