@@ -4,7 +4,7 @@ A CPU inference and training engine in Rust, with the proof library it is checke
 
 ## What is in here
 
-- `crates/rutrix` - the engine: f32 GEMM and Q4 kernels, a Qwen2.5-0.5B forward pass, a
+- `crates/rutrix` - the engine: f32 GEMM and Q4 kernels, a transformer forward pass, a
   tokenizer, and a small training engine with a growing network. No dependencies.
 - `crates/burhan` - the proof library and its kernel: definitions, theorems, shapes.
 - `crates/burhan-parse` - the parser the library's scripts are read with.
