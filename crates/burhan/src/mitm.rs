@@ -312,6 +312,32 @@ fn tuples(values: &[i128], k: usize, mut f: impl FnMut(&[i128]) -> bool) {
 
 /// Solve `prop` over `domain`, searching from both ends.
 pub fn solve(prop: &Prop, domain: Domain) -> Result<Search, Refusal> {
+    search(prop, domain, true)
+}
+
+/// The same search run to the end instead of stopping at the first solution: the cost of
+/// exhausting the space, which is what a comparison between two searches is about. `solve` is
+/// unchanged - a search that keeps going after it has an answer is a different search - and
+/// this shares its enumeration so the counts are the same enumeration's.
+pub fn count(prop: &Prop, domain: Domain) -> Result<Stats, Refusal> {
+    search(prop, domain, false).map(|search| search.stats)
+}
+
+/// The single search run to the end, for the other side of the same comparison.
+pub fn count_single(prop: &Prop, bound: i128) -> u64 {
+    let (names, _) = binders(prop);
+    let values = Domain::Nat { bound }.values();
+    let mut visited = 0u64;
+    let mut point = vec![0i128; names.len()];
+    tuples(&values, names.len(), |tuple| {
+        point.copy_from_slice(tuple);
+        visited += 1;
+        false
+    });
+    visited
+}
+
+fn search(prop: &Prop, domain: Domain, stop_at_the_first_answer: bool) -> Result<Search, Refusal> {
     let (names, body) = binders(prop);
     let Prop::Eq(left, right) = body else {
         return Err(Refusal::NotAnEquation);
@@ -410,6 +436,9 @@ pub fn solve(prop: &Prop, domain: Domain) -> Result<Search, Refusal> {
             }
             if domain.is_the_zero_vector(&solution) {
                 continue;
+            }
+            if !stop_at_the_first_answer {
+                return false;
             }
             answer = Some(solution);
             return true;
