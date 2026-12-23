@@ -1,3 +1,5 @@
+use std::borrow::Cow;
+
 mod build;
 mod graph;
 mod json;
@@ -23,7 +25,7 @@ pub(crate) fn repo_root() -> Option<std::path::PathBuf> {
     if !out.status.success() {
         return None;
     }
-    let path = String::from_utf8_lossy(&out.stdout).trim().to_string();
+    let path = crate::map::trimmed(String::from_utf8_lossy(&out.stdout).into_owned());
     if path.is_empty() { None } else { Some(std::path::PathBuf::from(path)) }
 }
 
@@ -34,8 +36,8 @@ pub(crate) fn repo_root() -> Option<std::path::PathBuf> {
 /// copy of `burhan` compiled into this binary, so a binary built before a change
 /// under `crates/burhan/src` passed the guard and then answered about a tree
 /// that was not the one on disk (issue #481).
-fn newest_source(root: &std::path::Path) -> Option<(std::time::SystemTime, String)> {
-    let mut newest: Option<(std::time::SystemTime, String)> = None;
+fn newest_source(root: &std::path::Path) -> Option<(std::time::SystemTime, std::path::PathBuf)> {
+    let mut newest: Option<(std::time::SystemTime, std::path::PathBuf)> = None;
     let mut stack = vec![root.to_path_buf()];
     while let Some(dir) = stack.pop() {
         let Ok(entries) = std::fs::read_dir(&dir) else { continue };
@@ -54,7 +56,7 @@ fn newest_source(root: &std::path::Path) -> Option<(std::time::SystemTime, Strin
             }
             let Ok(modified) = entry.metadata().and_then(|m| m.modified()) else { continue };
             if newest.as_ref().map(|(t, _)| modified > *t).unwrap_or(true) {
-                newest = Some((modified, path.display().to_string()));
+                newest = Some((modified, path));
             }
         }
     }
@@ -109,7 +111,8 @@ fn build_stamp(cmd: Option<&str>, stamp_root: Option<std::path::PathBuf>) -> Res
     // compared against is that tree's, not this repository's.
     let root = match stamp_root {
         Some(dir) => dir,
-        None => crate::repo_root().ok_or_else(|| "not inside the repository".to_string())?,
+        // copy at the boundary: the guard's error is an owned String
+        None => crate::repo_root().ok_or_else(|| String::from("not inside the repository"))?,
     };
     let newest = newest_source(&root);
     if refuses_on_a_stale_binary(cmd)
@@ -117,15 +120,18 @@ fn build_stamp(cmd: Option<&str>, stamp_root: Option<std::path::PathBuf>) -> Res
         && when > built
     {
             return Err(format!(
-                "the binary was built before {path} changed, so every answer it gives is about a \
-                 tree nobody is looking at; build it (cargo build -p xtask) and run it again"
+                "the binary was built before {} changed, so every answer it gives is about a \
+                 tree nobody is looking at; build it (cargo build -p xtask) and run it again",
+                path.display()
             ));
         }
     // The digest is the fingerprint: two runs that print the same one ran the
     // same binary, whatever the path or the clock says.
-    let digest = std::fs::read(&exe)
-        .map(|b| rutrix_hash::md5::md5(&b).iter().map(|x| format!("{x:02x}")).collect::<String>())
-        .unwrap_or_else(|_| "no-digest".to_string());
+    let digest: Cow<str> = std::fs::read(&exe)
+        .map(|b| {
+            Cow::Owned(rutrix_hash::md5::md5(&b).iter().map(|x| format!("{x:02x}")).collect::<String>())
+        })
+        .unwrap_or(Cow::Borrowed("no-digest"));
     // A binary from another target directory is the failure this check exists for: on
     // 14 December a gate measured `laws` with an `xtask` built in a different tree and
     // reported numbers about a tree nobody was looking at.
@@ -155,8 +161,8 @@ fn build_stamp(cmd: Option<&str>, stamp_root: Option<std::path::PathBuf>) -> Res
         .output()
         .ok()
         .filter(|o| o.status.success())
-        .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
-        .unwrap_or_else(|| "no-head".to_string());
+        .map(|o| Cow::Owned(crate::map::trimmed(String::from_utf8_lossy(&o.stdout).into_owned())))
+        .unwrap_or(Cow::Borrowed("no-head"));
     Ok(format!("{} md5 {digest} tree {head}", exe.display()))
 }
 
@@ -249,10 +255,10 @@ mod build_stamp_tests {
         touch(&root.join("crates/xtask/src/main.rs"), base);
         touch(&root.join("crates/burhan/src/lib.rs"), base - Duration::from_secs(10));
         let before = newest_source(&root).unwrap();
-        assert!(std::path::Path::new(&before.1).ends_with("crates/xtask/src/main.rs"), "{}", before.1);
+        assert!(before.1.ends_with("crates/xtask/src/main.rs"), "{}", before.1.display());
         touch(&root.join("crates/burhan/src/kernel.rs"), base + Duration::from_secs(500));
         let after = newest_source(&root).unwrap();
-        assert!(std::path::Path::new(&after.1).ends_with("crates/burhan/src/kernel.rs"), "{}", after.1);
+        assert!(after.1.ends_with("crates/burhan/src/kernel.rs"), "{}", after.1.display());
         assert!(after.0 > before.0);
         let _ = std::fs::remove_dir_all(&root);
     }

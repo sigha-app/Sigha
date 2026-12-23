@@ -76,7 +76,7 @@ impl TryFrom<u64> for Size32 {
 /// the formats crate and a `MediaError` in the codecs crate.
 impl From<Size32Error> for String {
     fn from(e: Size32Error) -> String {
-        e.to_string()
+        format!("{e}")
     }
 }
 

@@ -11,10 +11,12 @@ pub fn run(args: &[String]) -> i32 {
         return 2;
     };
     let version = match Command::new("rust-analyzer").arg("--version").output() {
-        Ok(out) if out.status.success() => String::from_utf8_lossy(&out.stdout)
-            .trim()
-            .trim_start_matches("rust-analyzer ")
-            .to_string(),
+        Ok(out) if out.status.success() => {
+            let mut text = crate::map::trimmed(String::from_utf8_lossy(&out.stdout).into_owned());
+            let cut = text.len() - text.trim_start_matches("rust-analyzer ").len();
+            text.drain(..cut);
+            text
+        }
         _ => {
             eprintln!("ra-baseline: rust-analyzer is not installed (rustup component add rust-analyzer)");
             return 2;
@@ -25,8 +27,8 @@ pub fn run(args: &[String]) -> i32 {
         .output()
         .ok()
         .and_then(|o| String::from_utf8(o.stdout).ok())
-        .and_then(|s| s.split_whitespace().nth(1).map(|v| v.to_string()))
-        .unwrap_or_else(|| "unknown".to_string());
+        .and_then(|s| s.split_whitespace().nth(1).map(String::from))
+        .unwrap_or_else(|| String::from("unknown"));
 
     let capture = match Command::new("rust-analyzer")
         .arg("diagnostics")
@@ -35,7 +37,7 @@ pub fn run(args: &[String]) -> i32 {
         .output()
     {
         Ok(out) => {
-            let mut text = String::from_utf8_lossy(&out.stdout).to_string();
+            let mut text = String::from_utf8_lossy(&out.stdout).into_owned();
             text.push_str(&String::from_utf8_lossy(&out.stderr));
             text
         }
@@ -73,5 +75,5 @@ pub fn run(args: &[String]) -> i32 {
 }
 
 fn relative(root: &Path, path: &Path) -> String {
-    path.strip_prefix(root).unwrap_or(path).display().to_string()
+    format!("{}", path.strip_prefix(root).unwrap_or(path).display())
 }
