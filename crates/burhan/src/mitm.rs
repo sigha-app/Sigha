@@ -279,6 +279,54 @@ pub fn solve(prop: &Prop, bound: i128) -> Result<Search, Refusal> {
     Ok(Search { solution: answer, stats })
 }
 
+/// The equation with every binder replaced by the value the search found: the witness put into
+/// the statement, which is what a proof of an instance is.
+pub fn instantiate(prop: &Prop, point: &[(String, i128)]) -> Prop {
+    fn term(t: &Term, point: &[(String, i128)]) -> Term {
+        match t {
+            Term::Var(name) => match point.iter().find(|(n, _)| n == name) {
+                Some((_, value)) => Term::Lit(*value as u128),
+                None => t.clone(),
+            },
+            Term::Succ(inner) => Term::Succ(Box::new(term(inner, point))),
+            Term::Neg(inner) => Term::Neg(Box::new(term(inner, point))),
+            Term::Sub(a, b) => Term::Sub(Box::new(term(a, point)), Box::new(term(b, point))),
+            Term::App(head, args) => Term::App(
+                Box::new(term(head, point)),
+                args.iter().map(|a| term(a, point)).collect(),
+            ),
+            Term::Lam(name, body) => Term::Lam(name.clone(), Box::new(term(body, point))),
+            Term::Lit(_) | Term::Name(_) => t.clone(),
+        }
+    }
+    fn walk(p: &Prop, point: &[(String, i128)]) -> Prop {
+        match p {
+            Prop::All(_, body) => walk(body, point),
+            Prop::Eq(a, b) => Prop::Eq(term(a, point), term(b, point)),
+            Prop::And(a, b) => Prop::And(Box::new(walk(a, point)), Box::new(walk(b, point))),
+            Prop::Or(a, b) => Prop::Or(Box::new(walk(a, point)), Box::new(walk(b, point))),
+            Prop::Imp(a, b) => Prop::Imp(Box::new(walk(a, point)), Box::new(walk(b, point))),
+            Prop::Exists(name, body) => Prop::Exists(name.clone(), Box::new(walk(body, point))),
+            other => other.clone(),
+        }
+    }
+    walk(prop, point)
+}
+
+/// The script that proves the instance: the equation at the witness, closed by `identity`.
+///
+/// The numbers are the witness the search returned and the statement is the one that was
+/// searched, so the script is derived and never typed. What it proves is that this tuple
+/// solves the equation, and nothing about any other tuple.
+pub fn script(prop: &Prop, solution: &[(String, i128)]) -> String {
+    let instance = instantiate(prop, solution);
+    format!(
+        "{}\ngoal: {}\nsteps:\n  identity\n",
+        crate::script::HEADER,
+        crate::show::show(&instance)
+    )
+}
+
 /// The single search: every tuple of every binder, and the equation asked at each one. This is
 /// what `solve` is measured against, at the same bound, and it is written here so the
 /// comparison is two functions in one tree rather than two runs of two programs.
@@ -395,6 +443,23 @@ mod tests {
         );
         assert_eq!(forward, (bound as u64).pow(2), "the forward half visits every pair");
         assert_eq!(backward, bound as u64, "the backward half visits every value of z");
+    }
+
+    /// The script the search generates for its own solution closes, in the kernel, by
+    /// `identity`: the witness is put into the statement and the arithmetic is decided. The
+    /// step count is printed and asserted to be one, because the whole point of the generator is
+    /// that the proof is a substitution and not a search inside the kernel.
+    #[test]
+    fn the_generated_script_for_a_solution_closes_by_identity() {
+        let prop = parse("forall x. forall y. forall z. x*x + y*y = z*z");
+        let found = solve(&prop, 100).expect("separable");
+        let point = found.solution.expect("3, 4, 5 solves it");
+        let text = super::script(&prop, &point);
+        println!("{text}");
+        let env = crate::kernel::Env::nat();
+        let theorem = crate::kernel::run_script(&env, &text)
+            .unwrap_or_else(|why| panic!("the generated script does not close: {why}\n{text}"));
+        assert_eq!(theorem.steps(), 1, "the proof is one step or the generator is doing more than substituting");
     }
 
     /// A variable on both sides is refused with a reason, not searched badly: the table would
