@@ -10,21 +10,47 @@
 //! EVERY ONE OF THEM IS INTEGER. There is no float here, and no rounding but the floor a
 //! shift already is.
 
-/// The integer square root of `n`: the largest `r` with `r*r <= n`, by search.
+/// The integer square root of `n`: the largest `r` with `r*r <= n`.
 ///
-/// The search is the statement. `rmsnorm` divides by this number, and the law it needs is
-/// that the divisor is not zero - `division_by_a_successor` at the divisor - so this
-/// returns `0` for `0` and for every negative, and the caller skips the division rather
-/// than dividing by it.
+/// The statement is the property, not the loop: the answer is the largest `r` whose
+/// square does not pass `n`. The loop is how it is found - the range is doubled until
+/// `r*r` passes `n` and then halved until one number is left, so `n` costs about twice
+/// as many steps as it has bits, not `sqrt(n)` steps. A linear search said "no" to
+/// `i64::MAX` after three billion turns; this says it in sixty-three.
+///
+/// `rmsnorm` divides by this number, and the law it needs is that the divisor is not
+/// zero - `division_by_a_successor` at the divisor - so this answers `0` for `0` and for
+/// every negative, and the caller skips the division rather than dividing by it.
+///
+/// It is total: every `i64` has a root that fits, `isqrt(i64::MAX)` is `3037000499`, so
+/// there is nothing to refuse. The only square that can leave `i64` is one the search
+/// compares and never returns, and when it leaves, the comparison is already decided -
+/// a square past `i64::MAX` is past `n` too - so [`exceeds`] answers `true` instead of
+/// wrapping to a negative that would read as "smaller".
 pub fn isqrt(n: i64) -> i64 {
     if n <= 0 {
         return 0;
     }
-    let mut r = 0i64;
-    while (r + 1) * (r + 1) <= n {
-        r += 1;
+    let mut low = 0i64;
+    let mut high = 1i64;
+    while !exceeds(high, n) {
+        low = high;
+        high = high.saturating_mul(2);
     }
-    r
+    while high - low > 1 {
+        let mid = low + (high - low) / 2;
+        if exceeds(mid, n) {
+            high = mid;
+        } else {
+            low = mid;
+        }
+    }
+    low
+}
+
+/// Whether `r*r` passes `n`, counting a square that leaves `i64` as past it.
+fn exceeds(r: i64, n: i64) -> bool {
+    r.checked_mul(r).is_none_or(|square| square > n)
 }
 
 /// The polynomial activation `s(t) = t*t + t`, at the activation scale `2^-S`.
@@ -73,12 +99,35 @@ mod tests {
     /// The root is the largest `r` with `r*r <= n`, and zero below zero.
     #[test]
     fn the_root_is_the_largest_square_under_it() {
-        for &(n, want) in &[(0i64, 0i64), (1, 1), (3, 1), (4, 2), (15, 3), (16, 4), (17, 4)] {
+        for &(n, want) in &[
+            (0i64, 0i64),
+            (1, 1),
+            (2, 1),
+            (3, 1),
+            (4, 2),
+            (15, 3),
+            (16, 4),
+            (17, 4),
+            (999_999, 999),
+            (1_000_000, 1000),
+        ] {
             assert_eq!(isqrt(n), want, "isqrt({n})");
-            assert!(isqrt(n) * isqrt(n) <= n, "r*r <= n at {n}");
-            assert!((isqrt(n) + 1) * (isqrt(n) + 1) > n, "(r+1)^2 > n at {n}");
+        }
+        for &n in &[1i64, 2, 15, 16, 17, 999, 1_000_000, 4_611_686_018_427_387_903] {
+            let r = isqrt(n);
+            assert!(r.checked_mul(r).is_some_and(|square| square <= n), "r*r <= n at {n}");
+            assert!(exceeds(r + 1, n), "(r+1)^2 > n at {n}");
         }
         assert_eq!(isqrt(-5), 0, "a negative has no root and does not divide");
+    }
+
+    /// The top of the range answers rather than refusing: its root is `3037000499`, and
+    /// the square of the next one is the square that leaves `i64`.
+    #[test]
+    fn the_top_of_the_range_answers() {
+        assert_eq!(isqrt(i64::MAX), 3_037_000_499, "the root of the largest i64");
+        assert_eq!(isqrt(4_611_686_018_427_387_903), 2_147_483_647, "the root below 2^62");
+        assert!(exceeds(3_037_000_500, i64::MAX), "one past the root leaves i64");
     }
 
     /// The activation is `t*t + t` at the scale, and the scale is the caller's.
