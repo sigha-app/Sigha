@@ -29,19 +29,26 @@ struct Spent {
 /// to time that code and not a rewrite of it: a tidier loop here would be a measurement
 /// of a different program.
 #[allow(clippy::needless_range_loop)]
-fn forward_timed(m: &Model, tokens: &[u32], trace: &mut Trace, spent: &mut Spent) -> Vec<i64> {
+fn forward_timed(m: &Model, tokens: &[u32], trace: &mut Trace, spent: &mut Spent) -> Option<Vec<i64>> {
     let started = Instant::now();
     let n = tokens.len();
-    assert!(n > 0 && n <= CTX, "the run is between one token and the context");
+    if n == 0 || n > CTX {
+        return None;
+    }
     trace.positions = n;
     trace.tightest_divisor = i64::MAX;
 
     let t = Instant::now();
     let mut xs: Vec<Vec<i64>> = Vec::with_capacity(n);
     for (p, &t) in tokens.iter().enumerate() {
-        let ti = t as usize;
-        assert!(ti < m.vocab, "token {ti} is outside the vocabulary");
-        let x: Vec<i64> = (0..D).map(|c| m.table.at(ti, c) + m.pos.at(p, c)).collect();
+        let ti = usize::try_from(t).ok()?;
+        if ti >= m.vocab {
+            return None;
+        }
+        let mut x = Vec::with_capacity(D);
+        for c in 0..D {
+            x.push(m.table.at(ti, c)?.checked_add(m.pos.at(p, c)?)?);
+        }
         xs.push(x);
     }
     spent.embed += t.elapsed().as_secs_f64();
@@ -52,9 +59,9 @@ fn forward_timed(m: &Model, tokens: &[u32], trace: &mut Trace, spent: &mut Spent
         let mut ks: Vec<Vec<i64>> = Vec::with_capacity(n);
         let mut vs: Vec<Vec<i64>> = Vec::with_capacity(n);
         for xp in xs.iter() {
-            let aq = blk.wq.matmul(xp);
-            let ak = blk.wk.matmul(xp);
-            let v = blk.wv.matmul(xp);
+            let aq = blk.wq.matmul(xp)?;
+            let ak = blk.wk.matmul(xp)?;
+            let v = blk.wv.matmul(xp)?;
             qs.push(aq);
             ks.push(ak);
             vs.push(v);
@@ -63,8 +70,8 @@ fn forward_timed(m: &Model, tokens: &[u32], trace: &mut Trace, spent: &mut Spent
 
         let t = Instant::now();
         for (q, k) in qs.iter_mut().zip(ks.iter_mut()) {
-            Z::rotate_pairs(q);
-            Z::rotate_pairs(k);
+            Z::rotate_pairs(q)?;
+            Z::rotate_pairs(k)?;
             trace.rotations += 2 * D;
         }
         spent.rope += t.elapsed().as_secs_f64();
@@ -79,35 +86,39 @@ fn forward_timed(m: &Model, tokens: &[u32], trace: &mut Trace, spent: &mut Spent
                 for j in 0..=p {
                     let mut s = 0i64;
                     for c in 0..HD {
-                        s += qs[p][base + c] * ks[j][base + c];
+                        s = s.checked_add(qs[p][base + c].checked_mul(ks[j][base + c])?)?;
                     }
-                    let s = (s >> 8).abs();
+                    let s = s.checked_shr(8)?.checked_abs()?;
                     trace.widest_score = trace.widest_score.max(s);
-                    let w = 1 + s;
-                    den += w;
+                    let w = s.checked_add(1)?;
+                    den = den.checked_add(w)?;
                     for c in 0..HD {
-                        num[c] += w * vs[j][base + c];
+                        num[c] = num[c].checked_add(w.checked_mul(vs[j][base + c])?)?;
                     }
                 }
                 trace.tightest_divisor = trace.tightest_divisor.min(den);
                 for c in 0..HD {
-                    y[base + c] = num[c] / den;
+                    y[base + c] = num[c].checked_div(den)?;
                 }
             }
-            let o = blk.wo.matmul(&y);
+            let o = blk.wo.matmul(&y)?;
             for (c, oc) in o.iter().enumerate().take(D) {
-                xs[p][c] += oc;
+                xs[p][c] = xs[p][c].checked_add(*oc)?;
             }
         }
         spent.attention += t.elapsed().as_secs_f64();
 
         let t = Instant::now();
         for p in 0..n {
-            let mean: i64 = xs[p].iter().map(|&v| v * v).sum::<i64>() >> 4;
+            let mut mean: i64 = 0;
+            for &v in &xs[p] {
+                mean = mean.checked_add(v.checked_mul(v)?)?;
+            }
+            let mean = mean.checked_shr(4)?;
             let rms = rutrix::ops::isqrt(mean);
             if rms > 0 {
                 for v in xs[p].iter_mut() {
-                    *v = (*v * ONE) / rms;
+                    *v = v.checked_mul(ONE)?.checked_div(rms)?;
                 }
             }
         }
@@ -115,17 +126,15 @@ fn forward_timed(m: &Model, tokens: &[u32], trace: &mut Trace, spent: &mut Spent
 
         let t = Instant::now();
         for p in 0..n {
-            let hvec = blk.wu.matmul(&xs[p]);
-            let act: Vec<i64> = hvec
-                .iter()
-                .map(|&t| {
-                    trace.widest_activation = trace.widest_activation.max(t.abs());
-                    activation(t)
-                })
-                .collect();
-            let down = blk.wd.matmul(&act);
+            let hvec = blk.wu.matmul(&xs[p])?;
+            let mut act = Vec::with_capacity(hvec.len());
+            for &t in &hvec {
+                trace.widest_activation = trace.widest_activation.max(t.checked_abs()?);
+                act.push(activation(t)?);
+            }
+            let down = blk.wd.matmul(&act)?;
             for (c, dc) in down.iter().enumerate().take(D) {
-                xs[p][c] += dc;
+                xs[p][c] = xs[p][c].checked_add(*dc)?;
             }
         }
         spent.ffn += t.elapsed().as_secs_f64();
@@ -134,10 +143,13 @@ fn forward_timed(m: &Model, tokens: &[u32], trace: &mut Trace, spent: &mut Spent
 
     let t = Instant::now();
     let last = &xs[n - 1];
-    let logits: Vec<i64> = (0..m.vocab).map(|r| m.table.row_dot(r, last)).collect();
+    let mut logits = Vec::with_capacity(m.vocab);
+    for r in 0..m.vocab {
+        logits.push(m.table.row_dot(r, last)?);
+    }
     spent.out += t.elapsed().as_secs_f64();
     spent.total += started.elapsed().as_secs_f64();
-    logits
+    Some(logits)
 }
 
 fn main() {
@@ -166,7 +178,7 @@ fn main() {
     let wall = Instant::now();
     for _ in 0..runs {
         let mut s = Spent::default();
-        let logits = forward_timed(&m, &tokens, &mut trace, &mut s);
+        let logits = forward_timed(&m, &tokens, &mut trace, &mut s).expect("the bench run fits");
         sink = sink.wrapping_add(logits[0]);
         sum.embed += s.embed;
         sum.qkv += s.qkv;
