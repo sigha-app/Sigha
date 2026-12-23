@@ -778,7 +778,7 @@ fn backward(m: &Model, tokens: &[u32], o: &Out, dl: &[i64], kind: Kind, g: &mut 
                 // THE DENOMINATOR'S TERM CARRIES THE SAME 2^F AS `dn`. Without it, it is 2^40
                 // smaller than the `dn * v` sum beside it and contributes nothing - `dw` would
                 // be one scale on one line and another on the next.
-                let dden = -((sy << rec_shift()) / den);
+                let dden = -((sy << rec_shift()) / (den * den));
                 for j in 0..=p {
                     let w = weight(kind, &c.q[p], &c.k[j], &c.aq[p], &c.ak[j], lo, HD, coef, learned);
                     let mut dw = dden;
