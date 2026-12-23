@@ -13,7 +13,7 @@ fn main() {
     assert_eq!(u3.plus(Z::ONE), Some(Z::ZERO), "(1+w)^3 + 1 = 0");
     assert_eq!(u.norm(), Some(1), "a rotation cannot change a size");
 
-    let vocab = 64usize;
+    let vocab = 256usize;
     let m = Model::seeded(7, vocab, 1);
     let tokens: Vec<u32> = vec![12, 5, 33, 5, 12, 60];
     let mut trace = Trace::default();
