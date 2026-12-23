@@ -45,9 +45,11 @@ fn forward_timed(m: &Model, tokens: &[u32], trace: &mut Trace, spent: &mut Spent
         if ti >= m.vocab {
             return None;
         }
+        let address = rutrix::model::token_address(ti)?;
+        let position = m.embed.row(p)?;
         let mut x = Vec::with_capacity(D);
         for c in 0..D {
-            x.push(m.table.at(ti, c)?.checked_add(m.pos.at(p, c)?)?);
+            x.push(address[c].checked_add(position[c])?);
         }
         xs.push(x);
     }
@@ -150,9 +152,20 @@ fn forward_timed(m: &Model, tokens: &[u32], trace: &mut Trace, spent: &mut Spent
 
     let t = Instant::now();
     let last = &xs[n - 1];
+    let mut own = 0i64;
+    for j in 0..D / 2 {
+        own = own.checked_add(Eis::new(last[2 * j], last[2 * j + 1]).norm()?)?;
+    }
     let mut logits = Vec::with_capacity(m.vocab);
     for r in 0..m.vocab {
-        logits.push(m.table.row_dot(r, last)?);
+        let address = rutrix::model::token_address(r)?;
+        let mut distance = 0i64;
+        for j in 0..D / 2 {
+            let x = Eis::new(last[2 * j], last[2 * j + 1]);
+            let a = Eis::new(address[2 * j], address[2 * j + 1]);
+            distance = distance.checked_add(x.checked_sub(a)?.norm()?)?;
+        }
+        logits.push(own.checked_sub(distance)?);
     }
     spent.out += t.elapsed().as_secs_f64();
     spent.total += started.elapsed().as_secs_f64();
