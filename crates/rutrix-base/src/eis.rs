@@ -49,8 +49,14 @@ impl Eis {
     pub fn checked_mul(self, other: Eis) -> Option<Eis> {
         let (a1, a2) = (i128::from(self.a), i128::from(self.b));
         let (b1, b2) = (i128::from(other.a), i128::from(other.b));
-        let real = a1 * b1 - a2 * b2;
-        let imag = a1 * b2 + a2 * b1 - a2 * b2;
+        // Every step checked, and not only the conversion: two coefficients at the edge of
+        // `i64` make `a1 b1 - a2 b2` overflow `i128` when the two products have opposite
+        // signs, and a wrapped intermediate is the wrong answer this type exists to
+        // refuse. The edge test below walks `i64::MAX`, `i64::MIN` and their halves.
+        let p = a1.checked_mul(b1)?;
+        let q = a2.checked_mul(b2)?;
+        let real = p.checked_sub(q)?;
+        let imag = a1.checked_mul(b2)?.checked_add(a2.checked_mul(b1)?)?.checked_sub(q)?;
         Some(Eis { a: i64::try_from(real).ok()?, b: i64::try_from(imag).ok()? })
     }
 
@@ -217,6 +223,37 @@ mod tests {
         let (nx, ny) = (x.norm(), y.norm());
         let nxy = x.checked_mul(y).and_then(Eis::norm);
         assert_eq!(nx.zip(ny).map(|(a, b)| a * b), nxy);
+    }
+
+    #[test]
+    fn the_edges_of_i64_are_checked_and_not_wrapped() {
+        // Before the fix this test panicked in debug with "attempt to subtract with
+        // overflow": `a1 b1 - a2 b2` overflowed `i128` when the two products had opposite
+        // signs, and in release it wrapped. What the ring promises is that a product
+        // either fits or is `None`, so the edge pairs must return and must not panic.
+        let edge = [0i64, 1, -1, 7, -13, i64::MAX, i64::MIN, i64::MAX / 2, i64::MIN / 2];
+        let mut refused = 0usize;
+        let mut accepted = 0usize;
+        for &a in &edge {
+            for &b in &edge {
+                for &c in &edge {
+                    for &d in &edge {
+                        let x = Eis::new(a, b);
+                        let y = Eis::new(c, d);
+                        match x.checked_mul(y) {
+                            Some(p) => {
+                                // A product that is accepted is commutative, which is the
+                                // one identity every element of the ring satisfies.
+                                assert_eq!(Some(p), y.checked_mul(x));
+                                accepted += 1;
+                            }
+                            None => refused += 1,
+                        }
+                    }
+                }
+            }
+        }
+        assert!(accepted > 0 && refused > 0, "accepted {accepted}, refused {refused}");
     }
 
     #[test]
