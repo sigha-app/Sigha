@@ -524,7 +524,6 @@ p1_inverse_pair
 p1_mul_well_defined
 p1_origin_shared
 p1_relation_scaling
-p1_relation_symmetry
 p1_relation_transitivity
 p1_signed_relation_symmetry
 p_index_comm
