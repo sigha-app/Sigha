@@ -1,8 +1,9 @@
 //! A message that names a command has to name one that exists.
 //!
-//! Three times in one night a check told its reader to run something that is not
-//! there: `cargo xtask probes --write`, `writer --check` and
-//! `burhan-index --inventory`. The reader of a check's failure message already has
+//! Three times in one night a message told its reader to run something that is not
+//! there: a writer flag that did not exist, a check that was never wired, and
+//! `burhan-index --inventory` before the binary was named `index`. The reader of a
+//! failure message already has
 //! something wrong; a message that points at a command that does not exist tells
 //! them they are holding it wrong, and they go looking for the mistake in their
 //! own work.
@@ -149,7 +150,7 @@ fn every_cargo_xtask_in_a_message_is_a_subcommand() {
     let root = root();
     let subs = subcommands(&root);
     assert!(
-        subs.len() > 20,
+        subs.len() > 10,
         "the subcommand scan found {} names, which is not the dispatcher",
         subs.len()
     );

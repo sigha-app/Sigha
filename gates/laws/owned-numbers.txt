@@ -1,5 +1,0 @@
-# the numbers `data/new/build.json` states, found in a test, with the reason the site
-# may stay. `xtask owned-numbers --check` is the authority in both directions: a site
-# not in this file fails, and a row whose site is gone fails as stale.
-# key: <path>|<the line as it is written>	<reason>
-crates/rutrix/tests/kernels.rs|fill(&mut x, 44 + n as u64);	coincidence: 44 is the seed's offset in a fill of a kernel input, not the corpus's held-out split - the two numbers agree today and nothing connects them, so moving the split must not move this line

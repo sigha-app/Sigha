@@ -31,8 +31,8 @@ fn main() -> ExitCode {
     let mut show_frame = false;
     let mut census = false;
     // `--layer` builds the environment with the quotient's rules in it. An entry
-    // that carries `layer: on` is run with this flag by `cargo xtask probes`, and
-    // without it the entry's steps refuse by name: the layer is off in `Env::nat()`.
+    // that carries `layer: on` is run with this flag, and without it the entry's
+    // steps refuse by name: the layer is off in `Env::nat()`.
     let mut layer = false;
     let mut path: Option<String> = None;
     for arg in std::env::args().skip(1) {

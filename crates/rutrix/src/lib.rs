@@ -39,8 +39,8 @@ pub fn avx2_available() -> bool {
 /// The declaration the laws walker reads, and nothing else: `law!(catchall)` is a
 /// no-op that marks the `_` arm it sits in. The engine carries its own copy
 /// because it has no dependencies, and it is the framework's definition
-/// (`crates/rutrix-guardmax/src/lib.rs`) arm for arm; `cargo xtask laws --check`
-/// fails if the two stop matching, so a copy that drifts is caught, not forgotten.
+/// (`crates/rutrix-guardmax/src/lib.rs`) arm for arm, so a copy that drifts is a
+/// copy someone has to compare by hand.
 #[macro_export]
 macro_rules! law {
     (catchall) => {
