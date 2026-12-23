@@ -2,7 +2,7 @@
 //!
 //! The shape is the one a transformer's feed-forward has, written where the arithmetic
 //! is exact: the state is a vector of points of `Z[w]`, `W` is a square matrix of them,
-//! the product is the row-by-row one below, the size is [`Eis::norm`], and the activation is
+//! the product is [`matvec_eis`], the size is [`Eis::norm`], and the activation is
 //! [`ops::act`] - `t*t + t` at the caller's shift. The residual is the addition, which
 //! is what keeps the `w` coefficient: a stage that measures size writes its answer on
 //! the real axis, and `+ x` is how the direction the state already had survives it.
@@ -29,11 +29,13 @@
 //!
 //! The dimension is preserved: `n` in, `n` out, with `W` an `n x n` matrix. `None` when
 //! `W` is not `n*n`, or when a product, a sum or the residual leaves `i64` - every step
-//! the block takes itself is checked. [`ops::act`] is plain `i64` arithmetic by its own
-//! contract (`(t*t >> shift) + t`), so the shift is the parameter that decides whether a
-//! stream's norms fit it. A block that could not finish is not a block that returned zeros.
+//! the block takes itself is checked, and [`ops::act`] is checked too - its square, its
+//! shift and its sum all refuse instead of wrapping, so a stream whose norms are past
+//! `i64` is `None` here and not a wrong number. A block that could not finish is not a
+//! block that returned zeros.
 
 use rutrix_base::eis::Eis;
+use rutrix_base::matmul::matvec_eis;
 
 use crate::ops;
 
@@ -52,41 +54,18 @@ pub fn block(x: &[Eis], weights: &[Eis]) -> Option<Vec<Eis>> {
     block_with_shift(x, weights, ACT_SHIFT)
 }
 
-/// `W * x`: the matrix times the state.
-///
-/// `matmul_eis` multiplies two square matrices, and a state is a vector, so this is the
-/// row-by-row form of the same product rather than a second product: row `r` of `W`
-/// against the whole state, one ring multiplication and one ring addition at a time.
-///
-/// `None` when `weights` is not `n*n`, and when a product or a sum leaves `i64`.
-fn apply(x: &[Eis], weights: &[Eis]) -> Option<Vec<Eis>> {
-    let n = x.len();
-    if n == 0 || weights.len() != n.checked_mul(n)? {
-        return None;
-    }
-    let mut out = Vec::new();
-    for row in 0..n {
-        let mut acc = Eis::ZERO;
-        for (column, carried) in x.iter().enumerate() {
-            let weight = *weights.get(row.checked_mul(n)?.checked_add(column)?)?;
-            acc = acc.checked_add(carried.checked_mul(weight)?)?;
-        }
-        out.push(acc);
-    }
-    Some(out)
-}
-
 /// The block at a caller's shift.
 ///
-/// `None` when `x` is empty, when `weights` is not `n*n`, and when a stage this
-/// function owns refuses: the product leaves `i64`, or the residual's sum does. There is
-/// no partial answer.
+/// `None` when `x` is empty, when `weights` is not `n*n`, and when any stage refuses: the
+/// product leaves `i64`, the size does, the activation's square or sum does, or the
+/// residual's sum does. There is no partial answer.
 pub fn block_with_shift(x: &[Eis], weights: &[Eis], shift: u32) -> Option<Vec<Eis>> {
-    let mixed = apply(x, weights)?;
+    let n = x.len();
+    let mixed = matvec_eis(weights, x, n, n)?;
     let mut out = Vec::new();
     for (z, carried) in mixed.iter().zip(x.iter()) {
         let size = z.norm()?;
-        let fired = ops::act(size, shift);
+        let fired = ops::act(size, shift)?;
         out.push(Eis::new(fired, 0).checked_add(*carried)?);
     }
     Some(out)
@@ -142,11 +121,11 @@ mod tests {
         let out = block(&X, &W);
         assert!(out.is_some());
         if let Some(out) = out {
-            let mixed = apply(&X, &W);
+            let mixed = matvec_eis(&W, &X, 3, 3);
             assert!(mixed.is_some());
             for (i, (y, x)) in out.iter().zip(X.iter()).enumerate() {
                 let z = mixed.as_ref().and_then(|m| m.get(i).copied());
-                let fired = z.and_then(Eis::norm).map(|n| ops::act(n, ACT_SHIFT));
+                let fired = z.and_then(Eis::norm).and_then(|n| ops::act(n, ACT_SHIFT));
                 assert_eq!(
                     y.a,
                     fired.unwrap_or_default() + x.a,
@@ -172,7 +151,7 @@ mod tests {
         let fine = block_with_shift(&X, &W, ACT_SHIFT);
         assert!(coarse.is_some() && fine.is_some());
         assert_ne!(coarse, fine, "the shift is the scale and the scale is the answer");
-        let mixed = apply(&X, &W);
+        let mixed = matvec_eis(&W, &X, 3, 3);
         if let (Some(z), Some(out)) = (mixed, coarse) {
             for (i, (y, x)) in out.iter().zip(X.iter()).enumerate() {
                 let size = z.get(i).and_then(|p| p.norm()).unwrap_or_default();
