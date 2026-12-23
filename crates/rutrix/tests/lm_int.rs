@@ -205,3 +205,40 @@ fn a_row_below_the_activation_scale_reads_back_exactly() {
         }
     }
 }
+
+/// The forward's numbers, frozen: a digest of the logits at two shapes.
+///
+/// The weighted sum over the positions is an addition in an order, and the trace's bounds are
+/// stated over the numbers that order produces, so a rewrite that is "the same arithmetic in
+/// another order" has one number to answer to. FNV-1a over the logits' bytes, at the shape the
+/// tests use and at the shipped one over a window of a hundred and twenty-eight positions.
+#[test]
+fn the_forward_is_the_number_it_was() {
+    fn fnv(bytes: impl Iterator<Item = u8>) -> u64 {
+        let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+        for b in bytes {
+            h ^= b as u64;
+            h = h.wrapping_mul(0x0000_0100_0000_01b3);
+        }
+        h
+    }
+
+    let small = Model::seeded(7, 24, 16, 2, 6, 16, 2);
+    let mut trace = Trace::new();
+    let a = small.forward(&[1, 4, 7, 2, 9, 3], &mut trace);
+    assert_eq!(
+        fnv(a.iter().flat_map(|v| v.to_le_bytes())),
+        0x464b_c219_d022_01e2,
+        "the small model's logits moved: the forward is not the arithmetic it was"
+    );
+
+    let shipped = Model::seeded(7, 512, 64, 4, 128, 256, 2);
+    let toks: Vec<u32> = (0..128u32).map(|i| (i * 7 + 3) % 512).collect();
+    let mut trace = Trace::new();
+    let b = shipped.forward(&toks, &mut trace);
+    assert_eq!(
+        fnv(b.iter().flat_map(|v| v.to_le_bytes())),
+        0x26c3_55a0_0215_a81a,
+        "the shipped shape's logits moved: the forward is not the arithmetic it was"
+    );
+}
