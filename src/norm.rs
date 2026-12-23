@@ -13,15 +13,17 @@
 //! the ceiling is a proof and not a clamp, and it scales the vector instead of erasing
 //! the elements a clamp would erase.
 //!
-//! **The root is exact.** [`ceil_sqrt`] is a binary search over the integers, so no float
-//! is in the divisor and no rounding of a root can put the bound one off.
+//! **The root is exact.** [`ceil_sqrt`] is [`crate::ops::isqrt`] one step up, so no float is
+//! in the divisor and no rounding of a root can put the bound one off.
 
 use crate::eis::Eis;
 
 /// The least `k >= 0` with `k*k >= n`, or `None` when `n` is negative.
 ///
-/// A binary search and not `sqrt`: `sqrt` in `f64` loses the integers above `2^53` and
-/// rounds the ones below them, and this number is a divisor the bound is a proof about.
+/// This is [`crate::ops::isqrt`] one step up: the least `k` above the root is the greatest
+/// `k` below `n` plus one, so `ceil_sqrt(n) = isqrt(n - 1) + 1`. The tree keeps one search,
+/// not two - the doubling and bisection in `ops` - and the ceiling is a line on top of it
+/// rather than a second loop that could disagree with the first one day.
 pub fn ceil_sqrt(n: i64) -> Option<i64> {
     if n < 0 {
         return None;
@@ -29,19 +31,7 @@ pub fn ceil_sqrt(n: i64) -> Option<i64> {
     if n == 0 {
         return Some(0);
     }
-    let n = i128::from(n);
-    // `sqrt(i64::MAX) < 2^32`, so `hi` is above every answer and `hi*hi` still fits `i128`.
-    let mut lo: i128 = 0;
-    let mut hi: i128 = 1 << 32;
-    while lo + 1 < hi {
-        let mid = (lo + hi) / 2;
-        if mid * mid >= n {
-            hi = mid;
-        } else {
-            lo = mid;
-        }
-    }
-    i64::try_from(hi).ok()
+    Some(crate::ops::isqrt(n - 1) + 1)
 }
 
 /// `s * ceil(sqrt(d))`: the divisor that puts every element of a normalised vector of
