@@ -84,6 +84,26 @@ impl Frac {
     }
 }
 
+/// The index of the largest fraction, compared exactly: `a/b > c/d` is `a*d > c*b` in
+/// `u128`, so the decision is made on the values and not on their float images. Ties go to
+/// the lower index, which is the same rule [`crate::model::argmax`] uses.
+pub fn argmax(row: &[Frac]) -> Option<usize> {
+    let mut best: Option<usize> = None;
+    for (i, f) in row.iter().enumerate() {
+        match best {
+            None => best = Some(i),
+            Some(b) => {
+                let lhs = f.num() * row[b].den();
+                let rhs = row[b].num() * f.den();
+                if lhs > rhs {
+                    best = Some(i);
+                }
+            }
+        }
+    }
+    best
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -101,6 +121,17 @@ mod tests {
     fn equal_fractions_are_equal_after_reducing() {
         assert_eq!(Frac::new(2, 4).unwrap(), Frac::new(1, 2).unwrap());
         assert_eq!(Frac::new(0, 7).unwrap(), Frac::ZERO);
+    }
+
+    #[test]
+    fn argmax_compares_the_values_not_the_floats() {
+        // 1/3 > 33333333/100000000, though the float of the second is the larger of the two
+        let row = vec![Frac::new(333_333_333, 1_000_000_000).unwrap(), Frac::new(1, 3).unwrap()];
+        assert_eq!(argmax(&row), Some(1));
+        assert_eq!(argmax(&[]), None);
+        // ties go to the lower index, as model::argmax does
+        let tie = vec![Frac::new(1, 2).unwrap(), Frac::new(2, 4).unwrap()];
+        assert_eq!(argmax(&tie), Some(0));
     }
 
     #[test]
