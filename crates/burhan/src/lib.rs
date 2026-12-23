@@ -13,6 +13,7 @@ pub mod attempt;
 pub mod calc;
 pub mod cells;
 pub mod chain;
+pub mod dag;
 pub mod data;
 pub mod defs;
 pub mod eisenstein;
