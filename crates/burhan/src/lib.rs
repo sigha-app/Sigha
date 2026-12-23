@@ -46,6 +46,7 @@ pub mod sos;
 pub mod simplify;
 pub mod source;
 pub mod spot;
+pub mod tactic_doc;
 pub mod tactics;
 pub mod term_ops;
 pub mod witness;
