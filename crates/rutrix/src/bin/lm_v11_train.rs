@@ -1434,6 +1434,23 @@ fn cos_flat(a: &[f64], b: &[f32]) -> (f64, f64) {
     if na > 0.0 && nb > 0.0 { (dot / (na * nb), r) } else { (0.0, r) }
 }
 
+/// The share of a vector's coordinates that are exactly zero, per mille. A cosine over a vector
+/// that is almost all zeros is a number about the few that are left, and it must never be read
+/// without this beside it.
+fn zeros_i(rows: &[Vec<i64>]) -> i64 {
+    let mut z = 0i64;
+    let mut t = 0i64;
+    for r in rows {
+        for &v in r {
+            if v == 0 {
+                z += 1;
+            }
+            t += 1;
+        }
+    }
+    if t > 0 { 1000 * z / t } else { 0 }
+}
+
 fn cos_i_f(a: &[Vec<i64>], b: &[Vec<f32>]) -> (f64, f64) {
     let (mut na, mut nb, mut dot) = (0f64, 0f64, 0f64);
     for (p, row) in a.iter().enumerate() {
@@ -1537,14 +1554,14 @@ fn ratio_report(m: &Model, g: &Grad, o: &Out, tokens: &[u32], target: usize, ste
         }
         let (na, nb2) = (na.sqrt(), nb2.sqrt());
         let cos = if na > 0.0 && nb2 > 0.0 { dot / (na * nb2) } else { 0.0 };
-        dl2.push_str(&format!(" dx{i}=cos{cos:.3}"));
+        dl2.push_str(&format!(" dx{i}=cos{cos:.3}/z{}‰", zeros_i(d)));
         if let Some(fy) = f_dy.get(i) {
             let (cy, ry) = cos_i_f(&g.dys[i], fy);
-            dl2.push_str(&format!(" dy{i}=cos{cy:.3}/n{ry:.1e}"));
+            dl2.push_str(&format!(" dy{i}=cos{cy:.3}/z{}‰", zeros_i(&g.dys[i])));
         }
         if let Some(fq) = f_dq.get(i) {
             let (cq, rq) = cos_i_f(&g.dqs[i], fq);
-            dl2.push_str(&format!(" dq{i}=cos{cq:.3}/n{rq:.1e}"));
+            dl2.push_str(&format!(" dq{i}=cos{cq:.3}/z{}‰", zeros_i(&g.dqs[i])));
         }
         if let Some(fa) = f_daq.get(i) {
             let (ca, ra) = cos_i_f(&g.daqs[i], fa);
@@ -1553,7 +1570,7 @@ fn ratio_report(m: &Model, g: &Grad, o: &Out, tokens: &[u32], target: usize, ste
         if let (Some(fh), Some(fx)) = (f_dhh.get(i), f_xin2.get(i)) {
             let (c1, r1) = cos_i_f(&g.dhhs[i], fh);
             let (c2, r2) = cos_i_f(&g.dxin2s[i], fx);
-            dl2.push_str(&format!(" dhh{i}=cos{c1:.3}/n{r1:.1e} dxin2_{i}=cos{c2:.3}/n{r2:.1e}"));
+            dl2.push_str(&format!(" dhh{i}=cos{c1:.3}/z{}‰ dxin2_{i}=cos{c2:.3}/z{}‰", zeros_i(&g.dhhs[i]), zeros_i(&g.dxin2s[i])));
         }
     }
     println!("# step {step} hand-off:{dl2}");
