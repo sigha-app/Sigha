@@ -47,6 +47,44 @@ pub fn matmul_eis(a: &[Eis], b: &[Eis], n: usize) -> Option<Vec<Eis>> {
     Some(out)
 }
 
+/// `y = A * x`: a `rows x cols` matrix times a `cols` vector, row-major, `rows` out.
+///
+/// This is the product a layer actually needs - a matrix against a state - and it is
+/// here once so that every layer uses this one instead of writing its own loop. It is
+/// not `matmul_eis` with one row: `matmul_eis` is square by square, and a vector is not
+/// a matrix, so passing an `n`-long state to it answers `None`.
+///
+/// `None` when `a` is not `rows*cols` elements, when `b` is not `cols`, when either
+/// dimension is zero, or when a coefficient of the result does not fit in `i64`. The
+/// accumulators are `i128` and every addition into them is checked: a product of two
+/// `i64` coefficients always fits in `i128`, so the check that can fail is the sum, and
+/// a coefficient that does not fit is `None` rather than a wrapped answer that looks
+/// right.
+pub fn matvec_eis(a: &[Eis], b: &[Eis], rows: usize, cols: usize) -> Option<Vec<Eis>> {
+    if rows == 0 || cols == 0 || b.len() != cols || a.len() != rows.checked_mul(cols)? {
+        return None;
+    }
+    let mut out = Vec::with_capacity(rows);
+    for a_row in a.chunks_exact(cols) {
+        let mut acc = (0i128, 0i128);
+        for (&aij, &xj) in a_row.iter().zip(b.iter()) {
+            let (a1, a2) = (i128::from(aij.a), i128::from(aij.b));
+            let (x1, x2) = (i128::from(xj.a), i128::from(xj.b));
+            acc.0 = acc.0.checked_add(a1 * x1)?.checked_add(-(a2 * x2))?;
+            acc.1 = acc
+                .1
+                .checked_add(a1 * x2)?
+                .checked_add(a2 * x1)?
+                .checked_add(-(a2 * x2))?;
+        }
+        out.push(Eis {
+            a: i64::try_from(acc.0).ok()?,
+            b: i64::try_from(acc.1).ok()?,
+        });
+    }
+    Some(out)
+}
+
 /// The determinant of a `3 x 3` matrix of Eisenstein integers, row-major, nine elements.
 pub fn det3(m: &[Eis]) -> Option<Eis> {
     let r: Vec<&[Eis]> = rows(m, 3)?.collect();
@@ -233,5 +271,128 @@ mod tests {
     fn a_slice_of_the_wrong_length_is_none() {
         assert_eq!(matmul_eis(&[], &[], 0), None);
         assert_eq!(matmul_eis(&[Eis::ONE], &[Eis::ONE, Eis::ONE], 2), None);
+    }
+}
+
+#[cfg(test)]
+mod matvec_tests {
+    use super::*;
+
+    fn sample(rows: usize, cols: usize, seed: i64) -> Vec<Eis> {
+        (0..rows * cols)
+            .map(|i| {
+                let k = i as i64 + seed;
+                Eis::new(k % 7 - 3, (k * 5) % 11 - 5)
+            })
+            .collect()
+    }
+
+    fn vector(len: usize, seed: i64) -> Vec<Eis> {
+        (0..len)
+            .map(|i| {
+                let k = i as i64 + seed;
+                Eis::new(k % 5 - 2, k % 3 - 1)
+            })
+            .collect()
+    }
+
+    /// One row against the vector is the dot product, and one column is the vector
+    /// scaled by each entry.
+    #[test]
+    fn a_row_and_a_column_are_the_two_ends_of_the_shape() {
+        let row = sample(1, 4, 2);
+        let x = vector(4, 1);
+        let out = matvec_eis(&row, &x, 1, 4);
+        assert_eq!(out.map(|v| v.len()), Some(1), "one row, one answer");
+
+        let column = sample(3, 1, 4);
+        let one = vector(1, 3);
+        let out = matvec_eis(&column, &one, 3, 1);
+        assert_eq!(out.as_ref().map(Vec::len), Some(3), "three rows, three answers");
+        if let (Some(out), Some(scale)) = (out, one.first().copied()) {
+            for (y, a) in out.iter().zip(column.iter()) {
+                assert_eq!(Some(*y), a.checked_mul(scale), "a column scales each entry");
+            }
+        }
+    }
+
+    /// A length that is not the shape is `None`, in every direction.
+    #[test]
+    fn a_length_that_is_not_the_shape_is_none() {
+        let a = sample(2, 3, 0);
+        let x = vector(3, 0);
+        assert!(matvec_eis(&a, &x, 2, 3).is_some(), "the shape it is");
+        assert_eq!(matvec_eis(&a, &x, 3, 2), None, "rows and cols swapped");
+        assert_eq!(matvec_eis(&a, &x, 2, 4), None, "a matrix one short");
+        assert_eq!(matvec_eis(&a, &vector(2, 0), 2, 3), None, "a vector one short");
+        assert_eq!(matvec_eis(&[], &[], 0, 0), None, "no dimension at all");
+        assert_eq!(matvec_eis(&[], &x, 0, 3), None, "no rows");
+        assert_eq!(matvec_eis(&a, &[], 2, 0), None, "no columns");
+    }
+
+    /// A product that leaves `i64` is `None`, and so is a sum that leaves `i128`.
+    #[test]
+    fn an_overflow_is_none_and_not_a_wrapped_answer() {
+        let big = Eis::new(i64::MAX, 0);
+        assert_eq!(matvec_eis(&[big], &[big], 1, 1), None, "the square leaves i64");
+        let huge = [big, big];
+        assert_eq!(
+            matvec_eis(&huge, &huge, 1, 2),
+            None,
+            "two squares of the largest coefficient leave i128"
+        );
+    }
+
+    /// When the matrix is square the vector product is one column of the matrix product:
+    /// the two functions are one product, written for two shapes.
+    #[test]
+    fn the_square_case_is_a_column_of_the_matrix_product() {
+        let n = 4;
+        let a = sample(n, n, 1);
+        let x = vector(n, 5);
+        // Every column of the wide matrix is `x`, so every column of `A * wide` is `A * x`.
+        // Row `k` of it is `x[k]` repeated, which is what makes column `j` be `x`.
+        let columns: Vec<Eis> = x.iter().flat_map(|&v| (0..n).map(move |_| v)).collect();
+        let product = matmul_eis(&a, &columns, n);
+        let vec = matvec_eis(&a, &x, n, n);
+        assert!(product.is_some() && vec.is_some());
+        if let (Some(product), Some(vec)) = (product, vec) {
+            let first_column: Vec<Eis> = product
+                .chunks_exact(n)
+                .filter_map(|row| row.first().copied())
+                .collect();
+            assert_eq!(first_column, vec, "the first column is the vector product");
+        }
+    }
+
+    /// A measurement, not a test: `cargo test -p rutrix-base --release the_cost -- --ignored --nocapture`.
+    ///
+    /// Picoseconds per ring multiplication, integer arithmetic only. `n*n` multiplications
+    /// for the vector product, `n*n*n` for the matrix product.
+    #[test]
+    #[ignore = "a measurement: run with --release --ignored --nocapture"]
+    fn the_cost_of_a_product() {
+        use std::hint::black_box;
+        use std::time::Instant;
+        for n in [64usize, 256, 1024] {
+            let a = black_box(sample(n, n, 3));
+            let x = black_box(vector(n, 7));
+            let vec_reps = (100_000_000 / (n * n)).max(1);
+            let mat_reps = (100_000_000 / (n * n * n)).max(1);
+            let start = Instant::now();
+            for _ in 0..vec_reps {
+                black_box(matvec_eis(black_box(&a), black_box(&x), n, n));
+            }
+            let vec_ps = start.elapsed().as_nanos() * 1000 / (vec_reps as u128 * (n * n) as u128);
+            let start = Instant::now();
+            for _ in 0..mat_reps {
+                black_box(matmul_eis(black_box(&a), black_box(&a), n));
+            }
+            let mat_ps =
+                start.elapsed().as_nanos() * 1000 / (mat_reps as u128 * (n * n * n) as u128);
+            println!(
+                "n={n} matvec {vec_ps} ps/mul ({vec_reps} reps) | matmul {mat_ps} ps/mul ({mat_reps} reps)"
+            );
+        }
     }
 }

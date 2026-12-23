@@ -33,8 +33,13 @@ pub fn isqrt(n: i64) -> i64 {
 /// the caller is the one that knows what one means in its own stream. At `S = 0` this is
 /// the product `t*(t + 1)` of consecutive integers, which is the shape the activation's
 /// difference factors through.
-pub fn act(t: i64, shift: u32) -> i64 {
-    ((t * t) >> shift) + t
+///
+/// `None` when the square leaves `i64`, when the shift is at or past the width of the
+/// type, or when the sum does. The shift is not the guard for the first: it decides what
+/// one means, not whether the arithmetic is defined, and a stream whose sizes are past
+/// `i64` has the wrong shift rather than a wrapped answer.
+pub fn act(t: i64, shift: u32) -> Option<i64> {
+    t.checked_mul(t)?.checked_shr(shift)?.checked_add(t)
 }
 
 /// The division as a relation: `(q, r)` with `a = q*b + r` and `0 <= r < b`.
@@ -79,9 +84,19 @@ mod tests {
     /// The activation is `t*t + t` at the scale, and the scale is the caller's.
     #[test]
     fn the_activation_is_the_quadratic_at_the_callers_scale() {
-        assert_eq!(act(7, 0), 56, "7*8 at scale zero");
-        assert_eq!(act(-7, 0), 42, "-7 * -6 at scale zero");
-        assert_eq!(act(4096, 12), 8192, "one at scale 2^12 is one plus one");
+        assert_eq!(act(7, 0), Some(56), "7*8 at scale zero");
+        assert_eq!(act(-7, 0), Some(42), "-7 * -6 at scale zero");
+        assert_eq!(act(4096, 12), Some(8192), "one at scale 2^12 is one plus one");
+    }
+
+    /// The square and the sum are checked, and a shift past the type is not a shift.
+    #[test]
+    fn an_activation_that_leaves_i64_is_none() {
+        assert_eq!(act(i64::MAX, 0), None, "the square leaves i64");
+        assert_eq!(act(i64::MIN, 0), None, "the square of the most negative leaves i64");
+        assert_eq!(act(i64::MAX / 2, 0), None, "the square still leaves it");
+        assert_eq!(act(3, 64), None, "a shift past the width is not a shift");
+        assert_eq!(act(3, 63), Some(3), "the widest shift that is one");
     }
 
     /// The relation holds at every pair it covers, and zero is the one it does not.
