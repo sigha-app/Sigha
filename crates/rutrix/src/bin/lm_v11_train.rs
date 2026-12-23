@@ -32,7 +32,15 @@ pub const LOGIT_SHIFT: u32 = 3;
 pub const THETA_LR: i64 = 64;
 
 /// The extra bits the attention backward runs at, because `1/den` is about `1e-5`.
-const F: u32 = 24;
+/// The attention backward's fixed-point scale, in bits. `1 << F` has to be larger than the
+/// largest `den`, or `(1 << F) / den` is zero and every gradient through the attention is
+/// multiplied by it. `den_max` is 48,614,452 at step 20, so 24 is not enough and 30 gives 20.
+const F_DEFAULT: u32 = 40;
+static REC_SHIFT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(F_DEFAULT);
+
+fn rec_shift() -> u32 {
+    REC_SHIFT.load(std::sync::atomic::Ordering::Relaxed)
+}
 /// The remainder an update keeps between steps, in bits.
 const RES: u32 = 16;
 
@@ -562,6 +570,12 @@ impl Grad {
 }
 
 /// The backward. `dl` is the loss's gradient on the logits, at the activation scale.
+/// `a + b` in i64, saturated instead of wrapping. A gradient that leaves i64 is a number the
+/// model cannot use; a wrapped one is a number that looks usable and is not.
+fn sat_add(a: i64, b: i128) -> i64 {
+    (a as i128 + b).clamp(i64::MIN as i128, i64::MAX as i128) as i64
+}
+
 fn backward(m: &Model, tokens: &[u32], o: &Out, dl: &[i64], kind: Kind, g: &mut Grad, coef: &[i64], learned: bool) {
     let n = tokens.len();
     // the output projection
@@ -647,30 +661,41 @@ fn backward(m: &Model, tokens: &[u32], o: &Out, dl: &[i64], kind: Kind, g: &mut 
             let lo = h * HD;
             for p in 0..n {
                 let den = c.den[p][h];
-                let inv = (1i64 << F) / den;
-                let mut dn = vec![0i64; HD];
-                let mut sy = 0i64;
+                // i128 from here to the store. `dy` reaches 5e7 and `inv` reaches 20, and the
+                // products in `dw` are multiplied by a weight and then summed over `p+1`
+                // positions: i64 is at 99.6% of its ceiling on the i64 version of this path, and
+                // a wider scale only makes every product larger.
+                // The shift belongs on the numerator, not on a reciprocal. `(1 << F) / den` is
+                // a reciprocal that truncates to zero once `den` passes `1 << F` - and `den`
+                // reaches 48 million here - while `(dy << F) / den` is the same one division per
+                // (p, h) with nothing truncated away. i128 so the shifted numerator cannot wrap.
+                let den = den as i128;
+                let mut dn = vec![0i128; HD];
+                let mut sy = 0i128;
                 for i in 0..HD {
-                    dn[i] = dy[p][lo + i] * inv;
-                    sy += dy[p][lo + i] * c.y[p][lo + i] as i64;
+                    dn[i] = ((dy[p][lo + i] as i128) << rec_shift()) / den;
+                    sy += dy[p][lo + i] as i128 * c.y[p][lo + i] as i128;
                 }
-                let dden = -sy * inv;
+                // A real division, not a shifted one: `sy / den` is at most 2^34, and the
+                // product `sy * inv` is what the overflow ceiling was measured on.
+                let dden = -sy / den;
                 for j in 0..=p {
                     let w = weight(kind, &c.q[p], &c.k[j], &c.aq[p], &c.ak[j], lo, HD, coef, learned);
                     let mut dw = dden;
                     for i in 0..HD {
-                        dw += dn[i] * c.v[j][lo + i] as i64;
+                        dw += dn[i] * c.v[j][lo + i] as i128;
                     }
                     if learned {
                         // d w / d theta_c = q_c * k_c, at the activation scale
                         for i in 0..HD {
-                            g.coef[lo + i] += (dw * c.q[p][lo + i] as i64 * c.k[j][lo + i] as i64) >> S;
+                            let t = (dw * c.q[p][lo + i] as i128 * c.k[j][lo + i] as i128) >> S;
+                            g.coef[lo + i] = sat_add(g.coef[lo + i], t);
                         }
                     }
                     for i in 0..HD {
-                        dv[j][lo + i] += w * dn[i];
-                        dq[p][lo + i] += dw * c.k[j][lo + i] as i64;
-                        dk[j][lo + i] += dw * c.q[p][lo + i] as i64;
+                        dv[j][lo + i] = sat_add(dv[j][lo + i], w as i128 * dn[i]);
+                        dq[p][lo + i] = sat_add(dq[p][lo + i], dw * c.k[j][lo + i] as i128);
+                        dk[j][lo + i] = sat_add(dk[j][lo + i], dw * c.q[p][lo + i] as i128);
                     }
                 }
             }
@@ -1209,7 +1234,7 @@ fn run_int(
                 "{} {} {} {} {:.4} {} {} {} {} {:.0}{} think {} cap {} theta_max_dev {} theta_l1 {} den_max {} inv {} dy_max {}",
                 name, lr, res, step, final_eval, max_g, opt.last_shift, opt.sat_permille(), new_pm,
                 step as f64 / secs, per, tsteps, at_cap, theta_max, theta_l1, o.den_max,
-                if o.den_max > 0 { (1i64 << F) / o.den_max } else { 0 }, g.dy_max
+                if o.den_max > 0 { (1i64 << rec_shift()) / o.den_max } else { 0 }, g.dy_max
             );
         }
     }
@@ -1461,6 +1486,17 @@ fn main() {
         .and_then(|i| argv.get(i + 1))
         .and_then(|s| s.parse().ok())
         .unwrap_or(THETA_LR);
+    // `--rec-shift N`: the attention backward's scale. Higher is safer and costs nothing here -
+    // it is an integer shift, not a float - but every product on the path grows with it, which
+    // is why the path runs in i128.
+    if let Some(v) = argv
+        .iter()
+        .position(|a| a == "--rec-shift")
+        .and_then(|i| argv.get(i + 1))
+        .and_then(|s| s.parse::<u32>().ok())
+    {
+        REC_SHIFT.store(v, std::sync::atomic::Ordering::Relaxed);
+    }
     let think: usize = argv
         .iter()
         .position(|a| a == "--think")
@@ -1485,7 +1521,7 @@ fn main() {
     println!("# free parameters: legal weight {}  learned weight {}", n_params(vocab, blocks, false), n_params(vocab, blocks, true));
     println!("# model lr res step eval_loss max_g shift sat_permille dead_permille steps_per_sec g_layer... think cap");
     println!("# think is the thinking steps taken and cap is whether the loop hit its ceiling instead of settling.");
-    println!("# --think {} (0 closes the loop)  --steps {}  --log-every {}  --logit-shift {}  theta-lr x{}", think, steps, log_every, LOGIT_SHIFT, theta_lr);
+    println!("# --think {} (0 closes the loop)  --steps {}  --log-every {}  --logit-shift {}  theta-lr x{}  --rec-shift {}", think, steps, log_every, LOGIT_SHIFT, theta_lr, rec_shift());
     println!("# g_layer_i is the largest gradient in block i, which is how depth is read here.");
     println!("# dead_permille is the share of coordinates whose derivative (2a*dq) >> S came out zero.");
 
