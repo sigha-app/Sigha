@@ -1604,6 +1604,17 @@ fn ratio_report(m: &Model, g: &Grad, o: &Out, tokens: &[u32], target: usize, ste
             }
             println!("# step {step} wq terms:{terms}");
             println!("# step {step} wq sums: int{sum_i:.3e} f32{sum_f:.3e} stored{best:.3e}");
+            // `dq` ITSELF, PER POSITION. The product `daq * xin` mixes two factors, so a ratio
+            // that moves with `p` cannot say which one moved. This is the factor: if the ratio
+            // here is one number, the difference is in the multiply; if it climbs as `p` falls,
+            // it is in `dq` and the count of its terms is the next thing to read.
+            let mut dql = String::new();
+            for pp in 0..o.cache[0].xin.len().min(6) {
+                let di = g.dqs.last().and_then(|d| d.get(pp)).and_then(|r| r.get(bi_r)).map(|&v| v as f64).unwrap_or(0.0);
+                let df = f_dq.last().and_then(|d| d.get(pp)).and_then(|r| r.get(bi_r)).copied().unwrap_or(0.0) as f64;
+                dql.push_str(&format!(" p{pp}:[{:.3e} / {:.3e} = {:.2e}]", di, df, di / df));
+            }
+            println!("# step {step} dq per p:{dql}");
         }
         if t == 1 || t == 2 {
             // the five largest on each side, side by side: a ratio that is one number cannot be
