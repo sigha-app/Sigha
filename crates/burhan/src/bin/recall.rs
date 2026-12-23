@@ -126,13 +126,13 @@ const VOTE_K: usize = 5;
 // ---------------------------------------------------------------- the library
 
 /// One entry: its name, what it states, and the tactics of its own steps in order.
-struct Entry {
-    name: String,
-    goal: String,
-    steps: Vec<String>,
+struct Entry<'a> {
+    name: &'a str,
+    goal: &'a str,
+    steps: Vec<&'a str>,
 }
 
-impl Entry {
+impl Entry<'_> {
     /// The tactic of the first step: the first word, with any argument dropped.
     /// `exists (k + j)` is the word `exists`; the witness is a second question and
     /// this program does not answer it.
@@ -145,27 +145,27 @@ impl Entry {
 }
 
 /// Every entry of the library, in file order.
-fn entries(library: &str) -> Vec<Entry> {
-    let mut out: Vec<Entry> = Vec::new();
-    let mut name = String::new();
-    let mut goal = String::new();
-    let mut steps: Vec<String> = Vec::new();
+fn entries(library: &str) -> Vec<Entry<'_>> {
+    let mut out: Vec<Entry<'_>> = Vec::new();
+    let mut name = "";
+    let mut goal = "";
+    let mut steps: Vec<&str> = Vec::new();
     let mut in_steps = false;
     for line in library.lines() {
         if let Some(rest) = line.strip_prefix("=== ") {
             if !name.is_empty() {
                 out.push(Entry {
-                    name: std::mem::take(&mut name),
-                    goal: goal.trim().to_string(),
+                    name,
+                    goal: goal.trim(),
                     steps: std::mem::take(&mut steps),
                 });
             }
-            name = rest.trim().to_string();
-            goal.clear();
+            name = rest.trim();
+            goal = "";
             steps.clear();
             in_steps = false;
         } else if let Some(rest) = line.strip_prefix("goal: ") {
-            goal = rest.to_string();
+            goal = rest;
             in_steps = false;
         } else if line.trim_end() == "steps:" {
             in_steps = true;
@@ -173,14 +173,14 @@ fn entries(library: &str) -> Vec<Entry> {
             if line.trim().is_empty() {
                 in_steps = false;
             } else if line.starts_with("  ") {
-                steps.push(line.trim().to_string());
+                steps.push(line.trim());
             }
         }
     }
     if !name.is_empty() {
         out.push(Entry {
             name,
-            goal: goal.trim().to_string(),
+            goal: goal.trim(),
             steps,
         });
     }
@@ -529,19 +529,19 @@ fn idf_of(goals: &[&str], family: Family) -> BTreeMap<String, f64> {
 
 /// The documents of one corpus, scored against by cosine.
 struct Corpus<'a> {
-    entries: &'a [&'a Entry],
+    entries: &'a [&'a Entry<'a>],
     family: Family,
     idf: BTreeMap<String, f64>,
     docs: Vec<Weights>,
 }
 
 impl<'a> Corpus<'a> {
-    fn build(entries: &'a [&'a Entry], family: Family) -> Corpus<'a> {
-        let goals: Vec<&str> = entries.iter().map(|e| e.goal.as_str()).collect();
+    fn build(entries: &'a [&'a Entry<'a>], family: Family) -> Corpus<'a> {
+        let goals: Vec<&str> = entries.iter().map(|e| e.goal).collect();
         let idf = idf_of(&goals, family);
         let docs = entries
             .iter()
-            .map(|e| weights(&e.goal, family, &idf))
+            .map(|e| weights(e.goal, family, &idf))
             .collect();
         Corpus {
             entries,
@@ -555,9 +555,9 @@ impl<'a> Corpus<'a> {
     /// runs of the same tree print the same order. `skip` is the entry whose own text
     /// must not answer it: the leave-one-out run passes its position, the held-out
     /// run passes nothing because that entry is not in the corpus at all.
-    fn nearest(&self, goal: &str, k: usize, skip: Option<usize>) -> Vec<(f64, &'a Entry)> {
+    fn nearest(&self, goal: &str, k: usize, skip: Option<usize>) -> Vec<(f64, &'a Entry<'a>)> {
         let q = weights(goal, self.family, &self.idf);
-        let mut scored: Vec<(f64, &'a Entry)> = Vec::with_capacity(self.docs.len());
+        let mut scored: Vec<(f64, &'a Entry<'a>)> = Vec::with_capacity(self.docs.len());
         for (i, v) in self.docs.iter().enumerate() {
             if skip == Some(i) {
                 continue;
@@ -567,7 +567,7 @@ impl<'a> Corpus<'a> {
         scored.sort_by(|a, b| {
             b.0.partial_cmp(&a.0)
                 .unwrap_or(std::cmp::Ordering::Equal)
-                .then(a.1.name.cmp(&b.1.name))
+                .then(a.1.name.cmp(b.1.name))
         });
         scored.truncate(k);
         scored
@@ -608,10 +608,10 @@ fn fnv1a(s: &str) -> u64 {
 }
 
 /// The held-out names: the lowest hashes, which is a split nobody can steer.
-fn held_out_names(all: &[Entry]) -> BTreeSet<&str> {
+fn held_out_names<'a>(all: &'a [Entry<'a>]) -> BTreeSet<&'a str> {
     let mut ranked: Vec<(u64, &str)> = all
         .iter()
-        .map(|e| (fnv1a(&e.name), e.name.as_str()))
+        .map(|e| (fnv1a(e.name), e.name))
         .collect();
     ranked.sort();
     ranked
@@ -692,7 +692,7 @@ fn mcnemar(wins: usize, losses: usize) -> f64 {
 }
 
 /// The most common first tactic of a set of entries, with its count.
-fn majority(entries: &[&Entry]) -> (String, usize) {
+fn majority(entries: &[&Entry<'_>]) -> (String, usize) {
     let mut count: BTreeMap<&str, usize> = BTreeMap::new();
     for e in entries {
         *count.entry(e.first_tactic()).or_insert(0) += 1;
@@ -739,7 +739,7 @@ fn usage() {
 }
 
 /// The dump: what each entry states and the steps it takes, in order.
-fn table(all: &[Entry]) {
+fn table(all: &[Entry<'_>]) {
     println!("# name\tgoal\tsteps");
     for e in all {
         println!("{}\t{}\t{}", e.name, e.goal, e.steps.join(" ; "));
@@ -755,8 +755,8 @@ fn shorten(s: &str, n: usize) -> String {
     }
 }
 
-fn query(all: &[Entry], goal: &str) {
-    let refs: Vec<&Entry> = all.iter().collect();
+fn query(all: &[Entry<'_>], goal: &str) {
+    let refs: Vec<&Entry<'_>> = all.iter().collect();
     for family in [Family::All, Family::Struct, Family::State, Family::Both, Family::Text, Family::Shape] {
         let corpus = Corpus::build(&refs, family);
         println!("## {} : {}", family.label(), goal);
@@ -766,7 +766,7 @@ fn query(all: &[Entry], goal: &str) {
                 score,
                 e.name,
                 e.first_tactic(),
-                shorten(&e.goal, 110)
+                shorten(e.goal, 110)
             );
         }
         let ranked = corpus.ranked(goal, VOTE_K, None);
@@ -775,12 +775,12 @@ fn query(all: &[Entry], goal: &str) {
     }
 }
 
-fn eval(all: &[Entry]) {
+fn eval(all: &[Entry<'_>]) {
     let held = held_out_names(all);
-    let train: Vec<&Entry> = all.iter().filter(|e| !held.contains(e.name.as_str())).collect();
-    let test: Vec<&Entry> = all.iter().filter(|e| held.contains(e.name.as_str())).collect();
+    let train: Vec<&Entry<'_>> = all.iter().filter(|e| !held.contains(e.name)).collect();
+    let test: Vec<&Entry<'_>> = all.iter().filter(|e| held.contains(e.name)).collect();
     let (maj, maj_count) = majority(&train);
-    let all_refs: Vec<&Entry> = all.iter().collect();
+    let all_refs: Vec<&Entry<'_>> = all.iter().collect();
     let (maj_all, _) = majority(&all_refs);
 
     println!("recall: the first tactic of a goal, from the entries that state a like one");
@@ -826,7 +826,7 @@ fn eval(all: &[Entry]) {
         for (kind, k) in [("nearest", 1usize), ("vote", VOTE_K)] {
             let mut tally = Tally::default();
             for e in &test {
-                let ranked = corpus.ranked(&e.goal, k, None);
+                let ranked = corpus.ranked(e.goal, k, None);
                 tally.add(e.first_tactic(), &ranked, &maj);
             }
             let label = format!("{} {kind}", family.label());
@@ -878,7 +878,7 @@ fn eval(all: &[Entry]) {
         for (kind, k) in [("nearest", 1usize), ("vote", VOTE_K)] {
             let mut tally = Tally::default();
             for (i, e) in all.iter().enumerate() {
-                let ranked = corpus.ranked(&e.goal, k, Some(i));
+                let ranked = corpus.ranked(e.goal, k, Some(i));
                 tally.add(e.first_tactic(), &ranked, &maj_all);
             }
             println!(
@@ -940,7 +940,7 @@ fn eval(all: &[Entry]) {
     let mut by_class: BTreeMap<&str, (usize, usize)> = BTreeMap::new();
     let mut misses: Vec<(usize, &str, &str)> = Vec::new();
     for (i, e) in all.iter().enumerate() {
-        let ranked = corpus.ranked(&e.goal, chosen_k, Some(i));
+        let ranked = corpus.ranked(e.goal, chosen_k, Some(i));
         let first = ranked.first().copied().unwrap_or_default();
         let slot = by_class.entry(e.first_tactic()).or_insert((0, 0));
         slot.1 += 1;
@@ -972,7 +972,7 @@ fn eval(all: &[Entry]) {
     println!();
     let mut conf: BTreeMap<(&str, &str), usize> = BTreeMap::new();
     for (at, _, predicted) in &misses {
-        *conf.entry((all[*at].name.as_str(), *predicted)).or_insert(0) += 1;
+        *conf.entry((all[*at].name, *predicted)).or_insert(0) += 1;
     }
     let mut rows: Vec<((&str, &str), usize)> = conf.into_iter().collect();
     rows.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
@@ -1004,7 +1004,7 @@ fn eval(all: &[Entry]) {
     );
     let corpus = Corpus::build(&train, chosen_family);
     for e in &test {
-        let ranked = corpus.ranked(&e.goal, chosen_k, None);
+        let ranked = corpus.ranked(e.goal, chosen_k, None);
         let first = ranked.first().copied().unwrap_or_default();
         println!(
             "{:<44} {:<12} {:<12} {}",
@@ -1099,7 +1099,7 @@ mod tests {
         let all = entries(LIBRARY);
         let held = held_out_names(&all);
         assert_eq!(held.len(), HELD_OUT);
-        assert_eq!(all.iter().filter(|e| held.contains(e.name.as_str())).count(), HELD_OUT);
+        assert_eq!(all.iter().filter(|e| held.contains(e.name)).count(), HELD_OUT);
         // A split is a partition: the two halves are disjoint and they are all of it.
         assert_eq!(all.len() - held.len() + held.len(), all.len());
         assert!(all.len() > held.len(), "nothing was left to train on");
@@ -1113,11 +1113,11 @@ mod tests {
     #[test]
     fn a_goal_is_its_own_nearest() {
         let all = entries(LIBRARY);
-        let refs: Vec<&Entry> = all.iter().collect();
+        let refs: Vec<&Entry<'_>> = all.iter().collect();
         for family in [Family::Text, Family::Shape, Family::Both] {
             let corpus = Corpus::build(&refs, family);
             for e in all.iter() {
-                let near = corpus.nearest(&e.goal, 1, None);
+                let near = corpus.nearest(e.goal, 1, None);
                 assert_eq!(near.len(), 1);
                 assert!(
                     near[0].0 > 0.999,
@@ -1127,8 +1127,8 @@ mod tests {
                     near[0].0
                 );
                 if family == Family::Text {
-                    let mut mine = tokens(&e.goal);
-                    let mut theirs = tokens(&near[0].1.goal);
+                    let mut mine = tokens(e.goal);
+                    let mut theirs = tokens(near[0].1.goal);
                     mine.sort();
                     theirs.sort();
                     assert_eq!(mine, theirs, "{} vs {}", e.name, near[0].1.name);
@@ -1370,7 +1370,7 @@ fn signals(goal: &str) -> BTreeSet<Signal> {
 /// What each signal is worth: how many goals carry it, what their first tactic is,
 /// and how much more often it is `induction` or `cases` inside the signal than
 /// outside it. A lift of 1.0 is a signal that tells nothing apart.
-fn signals_report(all: &[Entry]) {
+fn signals_report(all: &[Entry<'_>]) {
     println!("recall: what a goal's own text says about its first step");
     println!();
     println!("entries {}", all.len());
@@ -1380,8 +1380,8 @@ fn signals_report(all: &[Entry]) {
         "signal", "goals", "induction", "cases", "intros", "other"
     );
     for s in SIGNALS {
-        let with: Vec<&Entry> = all.iter().filter(|e| signals(&e.goal).contains(&s)).collect();
-        let count = |t: &str, set: &[&Entry]| set.iter().filter(|e| e.first_tactic() == t).count();
+        let with: Vec<&Entry<'_>> = all.iter().filter(|e| signals(e.goal).contains(&s)).collect();
+        let count = |t: &str, set: &[&Entry<'_>]| set.iter().filter(|e| e.first_tactic() == t).count();
         println!(
             "{:<16} {:>7} {:>10} {:>8} {:>8} {:>8}",
             s.name(),
@@ -1399,9 +1399,9 @@ fn signals_report(all: &[Entry]) {
     );
     let total = all.len() as f64;
     for s in SIGNALS {
-        let inside: Vec<&Entry> = all.iter().filter(|e| signals(&e.goal).contains(&s)).collect();
-        let outside: Vec<&Entry> = all.iter().filter(|e| !signals(&e.goal).contains(&s)).collect();
-        let rate = |set: &[&Entry], t: &str| {
+        let inside: Vec<&Entry<'_>> = all.iter().filter(|e| signals(e.goal).contains(&s)).collect();
+        let outside: Vec<&Entry<'_>> = all.iter().filter(|e| !signals(e.goal).contains(&s)).collect();
+        let rate = |set: &[&Entry<'_>], t: &str| {
             if set.is_empty() {
                 0.0
             } else {
@@ -1431,7 +1431,7 @@ fn signals_report(all: &[Entry]) {
         if t != "induction" && t != "cases" {
             continue;
         }
-        let carried: Vec<&str> = signals(&e.goal).iter().map(|s| s.name()).collect();
+        let carried: Vec<&str> = signals(e.goal).iter().map(|s| s.name()).collect();
         println!(
             "{:<12} {:<46} {}",
             t,
@@ -1449,12 +1449,12 @@ fn signals_report(all: &[Entry]) {
 /// `induction` goal start with `intros`, no re-weighting of those five can name the
 /// step. This prints, per class, the share of the five nearest that share the entry's
 /// own first tactic - the number a ranking rule is bounded by before it is written.
-fn purity_report(all: &[Entry]) {
-    let refs: Vec<&Entry> = all.iter().collect();
+fn purity_report(all: &[Entry<'_>]) {
+    let refs: Vec<&Entry<'_>> = all.iter().collect();
     let corpus = Corpus::build(&refs, Family::Both);
     let mut by_class: BTreeMap<&str, (usize, usize, usize)> = BTreeMap::new();
     for (i, e) in all.iter().enumerate() {
-        let near = corpus.nearest(&e.goal, VOTE_K, Some(i));
+        let near = corpus.nearest(e.goal, VOTE_K, Some(i));
         let same = near
             .iter()
             .filter(|(_, n)| n.first_tactic() == e.first_tactic())
@@ -1485,8 +1485,8 @@ fn purity_report(all: &[Entry]) {
 /// answer the tactic, and take the baseline everywhere else. `wrong` is the price -
 /// the entries that carry the signal and take the baseline's tactic instead - so a
 /// rule that fires 103 times to be right 7 times shows its own cost beside its gain.
-fn ablation_report(all: &[Entry]) {
-    let refs: Vec<&Entry> = all.iter().collect();
+fn ablation_report(all: &[Entry<'_>]) {
+    let refs: Vec<&Entry<'_>> = all.iter().collect();
     let (maj, _) = majority(&refs);
     println!("recall: a rule keyed to one signal, priced against the baseline");
     println!();
@@ -1504,7 +1504,7 @@ fn ablation_report(all: &[Entry]) {
             let mut correct = 0;
             for e in all {
                 let truth = e.first_tactic();
-                let fires_here = signals(&e.goal).contains(&s);
+                let fires_here = signals(e.goal).contains(&s);
                 let predicted = if fires_here { answer } else { maj.as_str() };
                 if fires_here {
                     fires += 1;
@@ -1573,11 +1573,11 @@ mod signal_tests {
         let all = entries(LIBRARY);
         let conj = all
             .iter()
-            .filter(|e| signals(&e.goal).contains(&Signal::HypConj))
+            .filter(|e| signals(e.goal).contains(&Signal::HypConj))
             .count();
         let disj = all
             .iter()
-            .filter(|e| signals(&e.goal).contains(&Signal::HypDisj))
+            .filter(|e| signals(e.goal).contains(&Signal::HypDisj))
             .count();
         assert_eq!((conj, disj), (1, 0));
     }
@@ -1594,7 +1594,7 @@ mod signal_tests {
         let price = |s: Signal, answer: &str| {
             let (mut right, mut wrong, mut fires) = (0i64, 0i64, 0i64);
             for e in &all {
-                if !signals(&e.goal).contains(&s) {
+                if !signals(e.goal).contains(&s) {
                     continue;
                 }
                 fires += 1;
@@ -1695,12 +1695,12 @@ fn state_tokens(goal: &str) -> Vec<String> {
 /// Coverage, and the goals the first-tactic measurement could not name. The question
 /// the state answers is whether the kernel's own rendering of `intros` holds anything
 /// the goal's text does not.
-fn states_report(all: &[Entry]) {
+fn states_report(all: &[Entry<'_>]) {
     let mut applied = 0;
     let mut refused = 0;
     let mut with_frame = 0;
     for e in all {
-        let s = state_after_intros(&e.goal);
+        let s = state_after_intros(e.goal);
         if s.applied {
             applied += 1;
             if !s.hyps.is_empty() {
@@ -1724,7 +1724,7 @@ fn states_report(all: &[Entry]) {
         if t != "induction" && t != "cases" {
             continue;
         }
-        let s = state_after_intros(&e.goal);
+        let s = state_after_intros(e.goal);
         println!("{t:<10} {}", e.name);
         println!("   goal   {}", shorten(&s.goal, 150));
         for h in &s.hyps {
@@ -1736,8 +1736,8 @@ fn states_report(all: &[Entry]) {
 /// The per-class table for every family at once, on the leave-one-out run. The total
 /// hides the question a family was added to answer: how many of the entries that start
 /// with `induction` or `cases` it names, out of 13 and 12.
-fn classes_report(all: &[Entry]) {
-    let refs: Vec<&Entry> = all.iter().collect();
+fn classes_report(all: &[Entry<'_>]) {
+    let refs: Vec<&Entry<'_>> = all.iter().collect();
     let (maj, _) = majority(&refs);
     println!("recall: the two rare first steps, by family, leave one out");
     println!();
@@ -1760,7 +1760,7 @@ fn classes_report(all: &[Entry]) {
             let mut by_class: BTreeMap<&str, (usize, usize)> = BTreeMap::new();
             let mut correct = 0;
             for (i, e) in all.iter().enumerate() {
-                let ranked = corpus.ranked(&e.goal, k, Some(i));
+                let ranked = corpus.ranked(e.goal, k, Some(i));
                 let first = ranked.first().copied().unwrap_or_default();
                 let slot = by_class.entry(e.first_tactic()).or_insert((0, 0));
                 slot.1 += 1;
@@ -1820,7 +1820,7 @@ mod state_tests {
         let mut applied = 0;
         let mut with_frame = 0;
         for e in &all {
-            let s = state_after_intros(&e.goal);
+            let s = state_after_intros(e.goal);
             if s.applied {
                 applied += 1;
                 if !s.hyps.is_empty() {
@@ -1853,15 +1853,15 @@ mod measurement_tests {
     fn the_held_out_measurement_is_the_one_reported() {
         let all = entries(LIBRARY);
         let held = held_out_names(&all);
-        let train: Vec<&Entry> = all.iter().filter(|e| !held.contains(e.name.as_str())).collect();
-        let test: Vec<&Entry> = all.iter().filter(|e| held.contains(e.name.as_str())).collect();
+        let train: Vec<&Entry<'_>> = all.iter().filter(|e| !held.contains(e.name)).collect();
+        let test: Vec<&Entry<'_>> = all.iter().filter(|e| held.contains(e.name)).collect();
         assert_eq!(test.len(), HELD_OUT, "the held set is not the protocol's");
         assert_eq!(train.len() + test.len(), all.len(), "the halves are not the library");
         let (maj, _) = majority(&train);
         let corpus = Corpus::build(&train, Family::Both);
         let mut hit = 0;
         for e in &test {
-            let ranked = corpus.ranked(&e.goal, 1, None);
+            let ranked = corpus.ranked(e.goal, 1, None);
             if ranked.first().copied() == Some(e.first_tactic()) {
                 hit += 1;
             }
@@ -1877,11 +1877,11 @@ mod measurement_tests {
     #[test]
     fn the_ceiling_is_what_the_neighbours_carry() {
         let all = entries(LIBRARY);
-        let refs: Vec<&Entry> = all.iter().collect();
+        let refs: Vec<&Entry<'_>> = all.iter().collect();
         let corpus = Corpus::build(&refs, Family::Both);
         let mut same: BTreeMap<&str, (usize, usize)> = BTreeMap::new();
         for (i, e) in all.iter().enumerate() {
-            let near = corpus.nearest(&e.goal, VOTE_K, Some(i));
+            let near = corpus.nearest(e.goal, VOTE_K, Some(i));
             let share = near
                 .iter()
                 .filter(|(_, n)| n.first_tactic() == e.first_tactic())
@@ -1920,13 +1920,13 @@ mod swap_tests {
     #[test]
     fn the_swap_is_the_one_reported() {
         let all = entries(LIBRARY);
-        let refs: Vec<&Entry> = all.iter().collect();
+        let refs: Vec<&Entry<'_>> = all.iter().collect();
         let count = |family: Family, k: usize| {
             let corpus = Corpus::build(&refs, family);
             let mut by_class: BTreeMap<&str, (usize, usize)> = BTreeMap::new();
             let mut hits = 0;
             for (i, e) in all.iter().enumerate() {
-                let ranked = corpus.ranked(&e.goal, k, Some(i));
+                let ranked = corpus.ranked(e.goal, k, Some(i));
                 let first = ranked.first().copied().unwrap_or_default();
                 let slot = by_class.entry(e.first_tactic()).or_insert((0, 0));
                 slot.1 += 1;
