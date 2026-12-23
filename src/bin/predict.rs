@@ -93,7 +93,15 @@ pub fn predict(text: &str) -> Option<Prediction> {
     };
     let mut trace = Trace::default();
     let run: Vec<u32> = ids.iter().map(|&id| u32::from(id)).collect();
-    let logits = model().forward(&run, &mut trace);
+    // A run the model cannot finish has no next token, and this is the place that
+    // says so instead of answering with a zero.
+    let logits = match model().forward(&run, &mut trace) {
+        Some(logits) => logits,
+        None => {
+            eprintln!("refused: the pass left the type");
+            return None;
+        }
+    };
     let mut argmax = 0usize;
     let mut best = logits.first().copied().unwrap_or(0);
     for (at, &value) in logits.iter().enumerate() {
