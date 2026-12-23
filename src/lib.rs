@@ -6,6 +6,8 @@ pub mod block;
 pub mod eis;
 pub mod embed;
 pub mod forward;
+#[cfg(test)]
+pub mod invariants;
 pub mod matmul;
 pub mod model;
 /// The three operations that are arithmetic on a whole number.
