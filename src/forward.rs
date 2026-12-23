@@ -42,7 +42,15 @@ use crate::attention::{self, Attention};
 use crate::rope;
 
 /// The width of the pass: the token count, and the side of every square matrix here.
-pub const WIDTH: usize = 3;
+/// The width of the pass: the token count, and the side of every square matrix here.
+///
+/// Four and not three. `rope` turns a point by a cube root of unity, so three positions
+/// `0, 1, 2` are a complete cycle and the three points sum to the origin whatever the tokens
+/// are: `w^0 + w^1 + w^2 = 0`. Any window of three is balanced by construction, the head's
+/// column sums come out equal, and its average is the plain mean of a set that sums to
+/// zero - the head answered `(0, 0)` for every input. Four positions repeat one exponent
+/// (`0, 1, 2, 3` is `{0, 1, 2, 0}`), the sum is `1` and not zero, and the symmetry is broken.
+pub const WIDTH: usize = 4;
 
 /// How far from the origin the embedding puts a token.
 ///
@@ -56,17 +64,27 @@ const LAYER: [Eis; WIDTH * WIDTH] = [
     Eis::new(1, 1),
     Eis::new(0, 1),
     Eis::new(-1, 0),
+    Eis::new(1, 1),
     Eis::new(2, 0),
     Eis::new(1, -1),
     Eis::new(0, 1),
+    Eis::new(2, 0),
     Eis::new(0, -1),
+    Eis::new(1, 1),
+    Eis::new(1, 0),
+    Eis::new(0, -1),
+    Eis::new(1, 0),
+    Eis::new(0, 1),
     Eis::new(1, 1),
     Eis::new(1, 0),
 ];
 
 /// The keys the head meets, row-major, `WIDTH x WIDTH`.
-const KEYS: [Eis; WIDTH * WIDTH] = [
+/// The head's keys, one per token: units, so a score's size is the query's and the
+/// direction is what the keys turn.
+pub const KEYS: [Eis; WIDTH * WIDTH] = [
     Eis::new(1, 0),
+    Eis::new(0, 0),
     Eis::new(0, 0),
     Eis::new(0, 0),
     Eis::new(0, 0),
@@ -74,11 +92,17 @@ const KEYS: [Eis; WIDTH * WIDTH] = [
     Eis::new(0, 0),
     Eis::new(0, 0),
     Eis::new(0, 0),
-    Eis::new(1, -1),
+    Eis::new(0, 0),
+    Eis::new(0, -1),
+    Eis::new(0, 0),
+    Eis::new(0, 0),
+    Eis::new(0, 0),
+    Eis::new(0, 0),
+    Eis::new(1, 0),
 ];
 
 /// The readout row: the first row of the state projected against it.
-const OUT: [Eis; WIDTH] = [Eis::new(1, 1), Eis::new(0, -1), Eis::new(2, 0)];
+const OUT: [Eis; WIDTH] = [Eis::new(1, 1), Eis::new(0, -1), Eis::new(2, 0), Eis::new(1, 0)];
 
 /// What one pass produced.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -207,6 +231,21 @@ fn carried_state(tokens: &[u8]) -> Option<(Vec<Eis>, Attention)> {
     Some((carried, attended))
 }
 
+/// The head's weights for a pass over `tokens`, row-major over the pairs.
+///
+/// The weights are the head's whole opinion: they are what the average is a proportion of,
+/// so printing them is how a reader sees whether the head reads its input. Three different
+/// inputs with one weight vector is a head that does not.
+pub fn head_weights(tokens: &[u8]) -> Option<Vec<i64>> {
+    if tokens.len() != WIDTH {
+        return None;
+    }
+    let state = roped_state(tokens)?;
+    let scored = attention::scores(&state, &KEYS, WIDTH)?;
+    let (weights, _) = attention::weights(&scored)?;
+    Some(weights)
+}
+
 /// One pass over `WIDTH` tokens.
 ///
 /// `None` when the token count is not [`WIDTH`], and when any stage refuses - a product
@@ -226,8 +265,8 @@ pub fn forward(tokens: &[u8]) -> Option<Pass> {
 mod tests {
     use super::*;
 
-    const A: [u8; WIDTH] = [1, 3, 5];
-    const B: [u8; WIDTH] = [2, 4, 0];
+    const A: [u8; WIDTH] = [1, 3, 5, 7];
+    const B: [u8; WIDTH] = [2, 4, 0, 6];
 
     #[test]
     fn the_same_input_produces_the_same_numbers_every_time() {
@@ -251,7 +290,7 @@ mod tests {
     #[test]
     fn a_token_count_that_is_not_the_width_is_none() {
         assert_eq!(forward(&[1, 2]), None);
-        assert_eq!(forward(&[1, 2, 3, 4]), None);
+        assert_eq!(forward(&[1, 2, 3]), None);
         assert_eq!(forward(&[]), None);
     }
 
@@ -277,8 +316,8 @@ mod tests {
     /// token is a point, and a token that is one unit further along turns it.
     #[test]
     fn the_readout_moves_with_the_token() {
-        let first = forward(&[0, 0, 0]);
-        let second = forward(&[1, 0, 0]);
+        let first = forward(&[0, 0, 0, 0]);
+        let second = forward(&[1, 0, 0, 0]);
         assert!(first.is_some() && second.is_some());
         if let (Some(a), Some(b)) = (first, second) {
             assert_ne!(a.readout, b.readout);
