@@ -1,0 +1,29 @@
+name: prune
+on:
+  schedule:
+    - cron: "*/20 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: read
+
+jobs:
+  prune:
+    runs-on: ubuntu-latest
+    steps:
+      - name: delete branches with no open pull request
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          repo="${{ github.repository }}"
+          gh api "repos/$repo/branches?per_page=100" --jq '.[].name' |
+          while read -r b; do
+            [ "$b" = "main" ] && continue
+            n=$(gh api "repos/$repo/pulls?state=open&head=$repo:$b" --jq 'length')
+            if [ "$n" = "0" ]; then
+              echo "no open PR for $b — deleting"
+              gh api -X DELETE "repos/$repo/git/refs/heads/$b"
+            fi
+          done
