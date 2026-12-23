@@ -59,44 +59,60 @@ impl Z {
     /// The primitive sixth root `1 + w`. Its norm is one.
     pub const UNIT: Z = Z { a: 1, b: 1 };
 
-    /// `self + o`.
-    pub fn plus(self, o: Z) -> Z {
-        Z::new(self.a + o.a, self.b + o.b)
+    /// `self + o`, or `None` when a coordinate leaves `i64`.
+    pub fn plus(self, o: Z) -> Option<Z> {
+        Some(Z::new(self.a.checked_add(o.a)?, self.b.checked_add(o.b)?))
     }
-    /// `-self`.
-    pub fn negate(self) -> Z {
-        Z::new(-self.a, -self.b)
+    /// `-self`, or `None` at the bottom of the type.
+    pub fn negate(self) -> Option<Z> {
+        Some(Z::new(self.a.checked_neg()?, self.b.checked_neg()?))
     }
-    /// `self - o`.
-    pub fn minus(self, o: Z) -> Z {
-        self.plus(o.negate())
+    /// `self - o`, or `None` when a coordinate leaves `i64`.
+    pub fn minus(self, o: Z) -> Option<Z> {
+        self.plus(o.negate()?)
     }
     /// `self * o`, from `w^2 = -1 - w`: `(a+bw)(c+dw) = (ac-bd) + (ad+bc-bd)w`.
-    pub fn times(self, o: Z) -> Z {
-        Z::new(
-            self.a * o.a - self.b * o.b,
-            self.a * o.b + self.b * o.a - self.b * o.b,
-        )
+    ///
+    /// Every step is checked: a product of two coefficients at the ends of `i64` leaves
+    /// the type, and a wrapped coefficient is an element of the ring that is not the
+    /// product - a wrong answer that reads as a right one.
+    pub fn times(self, o: Z) -> Option<Z> {
+        Some(Z::new(
+            self.a.checked_mul(o.a)?.checked_sub(self.b.checked_mul(o.b)?)?,
+            self.a
+                .checked_mul(o.b)?
+                .checked_add(self.b.checked_mul(o.a)?)?
+                .checked_sub(self.b.checked_mul(o.b)?)?,
+        ))
     }
     /// The Eisenstein norm `a^2 - a b + b^2`, which is multiplicative and never negative.
-    pub fn norm(self) -> i64 {
-        self.a * self.a - self.a * self.b + self.b * self.b
+    ///
+    /// `None` when it does not fit: the three terms are computed in `i128` and converted
+    /// once, so the sum is decided before the type is asked to hold it.
+    pub fn norm(self) -> Option<i64> {
+        let (a, b) = (i128::from(self.a), i128::from(self.b));
+        let wide = a
+            .checked_mul(a)?
+            .checked_sub(a.checked_mul(b)?)?
+            .checked_add(b.checked_mul(b)?)?;
+        i64::try_from(wide).ok()
     }
-    /// Multiply by `1 + w`: a rotation by a sixth of a turn.
-    pub fn rotate(self) -> Z {
+    /// Multiply by `1 + w`: a rotation by a sixth of a turn, or `None` when it leaves `i64`.
+    pub fn rotate(self) -> Option<Z> {
         self.times(Z::UNIT)
     }
     /// Rotate a stream in place, one coordinate pair at a time. A rotation keeps the norm,
     /// so this cannot make a stream larger: it is why the map is applied to pairs and not to
     /// each coordinate on its own.
-    pub fn rotate_pairs(v: &mut [i64]) {
+    pub fn rotate_pairs(v: &mut [i64]) -> Option<()> {
         let mut c = 0;
         while c + 1 < v.len() {
-            let z = Z::new(v[c], v[c + 1]).rotate();
+            let z = Z::new(v[c], v[c + 1]).rotate()?;
             v[c] = z.a;
             v[c + 1] = z.b;
             c += 2;
         }
+        Some(())
     }
 }
 
@@ -137,24 +153,38 @@ impl QMat {
     }
 
     /// One weight.
+    ///
+    /// `None` when the row or the column is outside the table, and when the offset leaves
+    /// `usize` - the multiplication that makes it is checked, so a table whose shape is
+    /// past what an index can hold is a `None` and not a wrapped index into another row.
     #[inline]
-    pub fn at(&self, row: usize, col: usize) -> i64 {
-        self.q[row * self.cols + col]
+    pub fn at(&self, row: usize, col: usize) -> Option<i64> {
+        let at = row.checked_mul(self.cols)?.checked_add(col)?;
+        self.q.get(at).copied()
     }
 
     /// One row against a stream, at the row's own scale.
-    pub fn row_dot(&self, row: usize, x: &[i64]) -> i64 {
-        let base = row * self.cols;
+    ///
+    /// `None` when the row is outside the table, when a product or a sum leaves `i64`, and
+    /// when the row's exponent is not a shift an `i64` has.
+    pub fn row_dot(&self, row: usize, x: &[i64]) -> Option<i64> {
+        let base = row.checked_mul(self.cols)?;
         let mut acc = 0i64;
         for (c, &xc) in x.iter().enumerate().take(self.cols) {
-            acc += self.q[base + c] * xc;
+            let weight = *self.q.get(base.checked_add(c)?)?;
+            acc = acc.checked_add(weight.checked_mul(xc)?)?;
         }
-        acc >> self.e[row]
+        let shift = *self.e.get(row)?;
+        acc.checked_shr(shift)
     }
 
-    /// Every row against the stream.
-    pub fn matmul(&self, x: &[i64]) -> Vec<i64> {
-        (0..self.rows).map(|r| self.row_dot(r, x)).collect()
+    /// Every row against the stream, or `None` at the first row that refuses.
+    pub fn matmul(&self, x: &[i64]) -> Option<Vec<i64>> {
+        let mut out = Vec::with_capacity(self.rows);
+        for r in 0..self.rows {
+            out.push(self.row_dot(r, x)?);
+        }
+        Some(out)
     }
 }
 
@@ -209,8 +239,8 @@ pub struct Model {
 /// and not a parameter of the call: a reader who raises [`S`] is changing this function,
 /// and a caller of `ops` who passes a shift is not changing the model.
 #[inline]
-pub fn activation(t: i64) -> i64 {
-    ((t * t) >> S) + t
+pub fn activation(t: i64) -> Option<i64> {
+    crate::ops::quadratic_with_linear(t, S)
 }
 
 impl Model {
@@ -239,18 +269,34 @@ impl Model {
     }
 
     /// The forward over a run of tokens, returning the logits at the last position.
-    pub fn forward(&self, tokens: &[u32], trace: &mut Trace) -> Vec<i64> {
+    ///
+    /// `None` when the run is empty or longer than [`CTX`], when a token is outside the
+    /// vocabulary, and at the first stage whose arithmetic leaves `i64`. There is no
+    /// partial answer: a pass that could not finish is not a pass with some numbers in it.
+    ///
+    /// Every step is checked, and the two that were not only unchecked but unsound are
+    /// the reason: `num[c] / den` divided by a sum of weights with nothing saying it was
+    /// not zero, and `(s >> 8).abs()` took the absolute value of a number that can be
+    /// `i64::MIN`. Both are `None` here rather than a panic or a wrap.
+    pub fn forward(&self, tokens: &[u32], trace: &mut Trace) -> Option<Vec<i64>> {
         let n = tokens.len();
-        assert!(n > 0 && n <= CTX, "the run is between one token and the context");
+        if n == 0 || n > CTX {
+            return None;
+        }
         trace.positions = n;
         trace.tightest_divisor = i64::MAX;
 
         // 1. embed: a row of the token table plus a row of the position table.
         let mut xs: Vec<Vec<i64>> = Vec::with_capacity(n);
         for (p, &t) in tokens.iter().enumerate() {
-            let ti = t as usize;
-            assert!(ti < self.vocab, "token {ti} is outside the vocabulary");
-            let x: Vec<i64> = (0..D).map(|c| self.table.at(ti, c) + self.pos.at(p, c)).collect();
+            let ti = usize::try_from(t).ok()?;
+            if ti >= self.vocab {
+                return None;
+            }
+            let mut x = Vec::with_capacity(D);
+            for c in 0..D {
+                x.push(self.table.at(ti, c)?.checked_add(self.pos.at(p, c)?)?);
+            }
             xs.push(x);
         }
 
@@ -260,13 +306,11 @@ impl Model {
             let mut vs: Vec<Vec<i64>> = Vec::with_capacity(n);
             for xp in xs.iter() {
                 // 3. matmul, and 2. the rotation by `1 + w` on the query and the key.
-                let aq = blk.wq.matmul(xp);
-                let ak = blk.wk.matmul(xp);
-                let v = blk.wv.matmul(xp);
-                let mut q = aq;
-                let mut k = ak;
-                Z::rotate_pairs(&mut q);
-                Z::rotate_pairs(&mut k);
+                let mut q = blk.wq.matmul(xp)?;
+                let mut k = blk.wk.matmul(xp)?;
+                let v = blk.wv.matmul(xp)?;
+                Z::rotate_pairs(&mut q)?;
+                Z::rotate_pairs(&mut k)?;
                 trace.rotations += 2 * D;
                 qs.push(q);
                 ks.push(k);
@@ -274,6 +318,7 @@ impl Model {
             }
 
             for p in 0..n {
+                let xs_p = xs.get_mut(p)?;
                 let mut y = vec![0i64; D];
                 for h in 0..HEADS {
                     let base = h * HD;
@@ -282,63 +327,72 @@ impl Model {
                     for j in 0..=p {
                         let mut s = 0i64;
                         for c in 0..HD {
-                            s += qs[p][base + c] * ks[j][base + c];
+                            let a = *qs.get(p).and_then(|row| row.get(base + c))?;
+                            let b = *ks.get(j).and_then(|row| row.get(base + c))?;
+                            s = s.checked_add(a.checked_mul(b)?)?;
                         }
                         // the weight is `1 + |s|`, so it is at least one whatever the sign
                         // of the score, and the divisor below is a sum of such weights.
-                        let s = (s >> 8).abs();
+                        let s = s.checked_shr(8)?.checked_abs()?;
                         trace.widest_score = trace.widest_score.max(s);
                         // 4. the weight is a proportion: the score is a sum of products of
                         // naturals plus one, so `w >= 1` and the divisor below is at least
                         // the number of positions, which is at least one.
-                        let w = 1 + s;
-                        den += w;
-                        for c in 0..HD {
-                            num[c] += w * vs[j][base + c];
+                        let w = s.checked_add(1)?;
+                        den = den.checked_add(w)?;
+                        for (c, cell) in num.iter_mut().enumerate() {
+                            let v = *vs.get(j).and_then(|row| row.get(base + c))?;
+                            *cell = cell.checked_add(w.checked_mul(v)?)?;
                         }
                     }
                     trace.tightest_divisor = trace.tightest_divisor.min(den);
                     for c in 0..HD {
                         // the proportion as a relation: `q * den <= num` with a remainder
-                        y[base + c] = num[c] / den;
+                        y[base + c] = num[c].checked_div(den)?;
                     }
                 }
 
-                let o = blk.wo.matmul(&y);
+                let o = blk.wo.matmul(&y)?;
                 // 7. residual.
                 for (c, oc) in o.iter().enumerate().take(D) {
-                    xs[p][c] += oc;
+                    xs_p[c] = xs_p[c].checked_add(*oc)?;
                 }
 
                 // 6. norm: divide by the integer root of the mean square, which is at least
                 // one whenever a coordinate is nonzero, and skip the division when it is not,
                 // so the divisor is never zero.
-                let mean: i64 = xs[p].iter().map(|&v| v * v).sum::<i64>() >> 4;
+                let mut mean: i64 = 0;
+                for &v in &xs_p[..] {
+                    mean = mean.checked_add(v.checked_mul(v)?)?;
+                }
+                let mean = mean.checked_shr(4)?;
                 let rms = crate::ops::isqrt(mean);
                 if rms > 0 {
-                    for v in xs[p].iter_mut() {
-                        *v = (*v * ONE) / rms;
+                    for v in xs_p.iter_mut() {
+                        *v = v.checked_mul(ONE)?.checked_div(rms)?;
                     }
                 }
 
-                let hvec = blk.wu.matmul(&xs[p]);
+                let hvec = blk.wu.matmul(&xs_p[..])?;
                 // 5. the polynomial activation.
-                let act: Vec<i64> = hvec
-                    .iter()
-                    .map(|&t| {
-                        trace.widest_activation = trace.widest_activation.max(t.abs());
-                        activation(t)
-                    })
-                    .collect();
-                let down = blk.wd.matmul(&act);
+                let mut act = Vec::with_capacity(hvec.len());
+                for &t in &hvec {
+                    trace.widest_activation = trace.widest_activation.max(t.checked_abs()?);
+                    act.push(activation(t)?);
+                }
+                let down = blk.wd.matmul(&act)?;
                 for (c, dc) in down.iter().enumerate().take(D) {
-                    xs[p][c] += dc;
+                    xs_p[c] = xs_p[c].checked_add(*dc)?;
                 }
             }
         }
 
         let last = &xs[n - 1];
-        (0..self.vocab).map(|r| self.table.row_dot(r, last)).collect()
+        let mut logits = Vec::with_capacity(self.vocab);
+        for r in 0..self.vocab {
+            logits.push(self.table.row_dot(r, last)?);
+        }
+        Some(logits)
     }
 }
 
@@ -350,11 +404,11 @@ mod tests {
     #[test]
     fn the_unit_is_a_sixth_root() {
         let u = Z::UNIT;
-        let u2 = u.times(u);
-        let u3 = u2.times(u);
-        let u6 = u3.times(u3);
+        let u2 = u.times(u).expect("a unit times a unit fits");
+        let u3 = u2.times(u).expect("a unit times a unit fits");
+        let u6 = u3.times(u3).expect("a unit times a unit fits");
         assert_eq!(u2, Z::new(0, 1), "(1+w)^2 = w");
-        assert_eq!(u3.plus(Z::ONE), Z::ZERO, "(1+w)^3 + 1 = 0");
+        assert_eq!(u3.plus(Z::ONE), Some(Z::ZERO), "(1+w)^3 + 1 = 0");
         assert_eq!(u6, Z::ONE, "(1+w)^6 = 1");
     }
 
@@ -363,7 +417,11 @@ mod tests {
     fn a_rotation_keeps_the_norm() {
         for &(a, b) in &[(1i64, 0i64), (3, -2), (-7, 5), (0, 4), (100, 100)] {
             let z = Z::new(a, b);
-            assert_eq!(z.norm(), z.rotate().norm(), "N({a} + {b}w)");
+            assert_eq!(
+                z.norm(),
+                z.rotate().expect("a small point turns").norm(),
+                "N({a} + {b}w)"
+            );
         }
     }
 
@@ -372,8 +430,14 @@ mod tests {
     fn the_norm_is_multiplicative() {
         for &(a, b) in &[(1i64, 0i64), (2, 3), (-4, 5), (7, -2)] {
             for &(c, d) in &[(1i64, 0i64), (3, -1), (-2, 6)] {
-                let left = Z::new(a, b).times(Z::new(c, d)).norm();
-                let right = Z::new(a, b).norm() * Z::new(c, d).norm();
+                let left = Z::new(a, b)
+                    .times(Z::new(c, d))
+                    .expect("a small product fits")
+                    .norm();
+                let right = Z::new(a, b)
+                    .norm()
+                    .expect("a small norm fits")
+                    .checked_mul(Z::new(c, d).norm().expect("a small norm fits"));
                 assert_eq!(left, right, "N(({a}+{b}w)({c}+{d}w))");
             }
         }
@@ -383,7 +447,7 @@ mod tests {
     #[test]
     fn the_activation_is_the_product_of_consecutive_integers() {
         for t in [-9i64, -1, 0, 1, 7, 100] {
-            assert_eq!(activation(t), ((t * t) >> S) + t, "s({t})");
+            assert_eq!(activation(t), Some(((t * t) >> S) + t), "s({t})");
         }
     }
 
@@ -392,10 +456,25 @@ mod tests {
     fn the_forward_produces_a_logit_per_token() {
         let m = Model::seeded(7, 64, 1);
         let mut trace = Trace::default();
-        let logits = m.forward(&[12, 5, 33, 5, 12, 60], &mut trace);
+        let logits = m.forward(&[12, 5, 33, 5, 12, 60], &mut trace).expect("this run fits");
         assert_eq!(logits.len(), 64);
         assert_eq!(trace.positions, 6);
         assert!(trace.tightest_divisor >= 1, "the divisor's law holds in the run");
         assert!(trace.rotations > 0, "the rotation was spent");
     }
+    /// The forward refuses what it cannot state instead of asserting: an empty run, a run
+    /// past the context, a token outside the vocabulary. Each of the three was an `assert!`
+    /// - a panic in a debug build and in a release one - and each is `None` now.
+    #[test]
+    fn the_forward_refuses_the_runs_it_cannot_state() {
+        let m = Model::seeded(7, 64, 1);
+        let mut trace = Trace::default();
+        assert_eq!(m.forward(&[], &mut trace), None, "an empty run has no last position");
+        let long: Vec<u32> = (0..CTX + 1).map(|i| (i % 64) as u32).collect();
+        assert_eq!(m.forward(&long, &mut trace), None, "a run past the context");
+        assert_eq!(m.forward(&[64], &mut trace), None, "a token outside the vocabulary");
+        assert_eq!(m.forward(&[u32::MAX], &mut trace), None, "a token that is not an index");
+        assert!(m.forward(&[1], &mut trace).is_some(), "and a run that does fit");
+    }
+
 }

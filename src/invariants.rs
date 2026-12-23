@@ -37,7 +37,9 @@ fn model() -> Model {
 /// One run: the logits and what the run spent.
 fn run(m: &Model, tokens: &[u32]) -> (Vec<i64>, Trace) {
     let mut trace = Trace::default();
-    let logits = m.forward(tokens, &mut trace);
+    // The runs these invariants make are inside `CTX` and inside the type; a refusal here
+    // would be a finding and not a shape the test can carry on past.
+    let logits = m.forward(tokens, &mut trace).expect("the invariant's run fits the type");
     (logits, trace)
 }
 
