@@ -584,6 +584,11 @@ struct Grad {
     /// the weight sum, `dq`. A single number for the whole block says the gradient grew by
     /// 5e7; these say at which of the seven places it grew.
     dbg: [i64; 7],
+    /// THE TWO DIAGNOSTICS FOR EACH QUANTITY: `(bits(max|stored|), zero share per mille)`,
+    /// for `xin`, `dq`, `dv`, `dy`, `dw`, and the weight sum. A quantity that fills the working
+    /// width has a scale too fine; one whose zero share is large has a scale too coarse. Neither
+    /// is fixed by a shift: the bound and the scale are the things that are wrong.
+    diag: [[i64; 2]; 6],
 }
 
 impl Grad {
@@ -595,6 +600,7 @@ impl Grad {
             dy_max: 0,
             coef: vec![0; HEADS * HD],
             dbg: [0; 7],
+            diag: [[0; 2]; 6],
         }
     }
 }
@@ -609,6 +615,7 @@ fn sat_add(a: i64, b: i128) -> i64 {
 fn backward(m: &Model, tokens: &[u32], o: &Out, dl: &[i64], kind: Kind, g: &mut Grad, coef: &[i64], learned: bool) {
     let n = tokens.len();
     g.dbg = [0; 7];
+    g.diag = [[0; 2]; 6];
     // the output projection
     for r in 0..m.vocab {
         for c in 0..D {
@@ -670,6 +677,9 @@ fn backward(m: &Model, tokens: &[u32], o: &Out, dl: &[i64], kind: Kind, g: &mut 
         }
         if bi == 0 {
             g.dbg[1] = dxin2.iter().flat_map(|r| r.iter()).fold(0i64, |a, &b| a.max(b.abs()));
+            let xin: Vec<Vec<i64>> =
+                c.xin.iter().map(|r| r.iter().map(|&v| v as i64).collect()).collect();
+            g.diag[0] = diag_of(&xin);
         }
         // o = Wo * y
         for r in 0..D {
@@ -689,6 +699,9 @@ fn backward(m: &Model, tokens: &[u32], o: &Out, dl: &[i64], kind: Kind, g: &mut 
             for &v in row {
                 g.dy_max = g.dy_max.max(v.abs());
             }
+        }
+        if bi == 0 {
+            g.diag[3] = diag_of(&dy);
         }
         let mut dxin = dxin2.clone();
         let mut dq = vec![vec![0i64; D]; n];
@@ -737,11 +750,13 @@ fn backward(m: &Model, tokens: &[u32], o: &Out, dl: &[i64], kind: Kind, g: &mut 
                         // THE FOURTH CONSUMER OF `dw`. The coefficient's gradient is the same
                         // `2^F` too, and it is taken out here for the same reason: this is where
                         // `dw` stops being an intermediate and becomes a stored gradient.
-                        let half = 1i128 << (rec_shift() - 1);
+                        // `dw` is at 2^F and `q*k` at 2^(2S), so the product is at 2^(F+2S);
+                        // the coefficient's gradient is stored at 2^-S_g like every other one.
+                        let cshift = rec_shift() + 2 * S - SG;
+                        let half = 1i128 << (cshift - 1);
                         for i in 0..HD {
                             let t = (dw * c.q[p][lo + i] as i128 * c.k[j][lo + i] as i128 + half)
-                                >> rec_shift()
-                                >> S;
+                                >> cshift;
                             g.coef[lo + i] = sat_add(g.coef[lo + i], t);
                         }
                     }
@@ -749,11 +764,17 @@ fn backward(m: &Model, tokens: &[u32], o: &Out, dl: &[i64], kind: Kind, g: &mut 
                     // each is the derivative times `2^F`; the store is where the value is
                     // consumed, so the shift belongs here and nowhere else. Rounded, so a small
                     // gradient does not truncate into the dead band.
-                    let half = 1i128 << (rec_shift() - 1);
+                    // `S_g = 30` IS THE GRADIENT'S SCALE, and `S = 12` stays the activation's.
+                    // The 2^F comes off here, and 18 more bits come off with it: that is the
+                    // whole of the change, `k = S_g - S`. The shift is a difference of two
+                    // exponents, not a knob - `bits(n) + bits(QMAX) + S_g + S` has to fit in 63,
+                    // and it does at 6 + 7 + 30 + 12 = 55.
+                    let gshift = rec_shift() - (SG - S);
+                    let half = 1i128 << (gshift - 1);
                     for i in 0..HD {
-                        let a = (w as i128 * dn[i] + half) >> rec_shift();
-                        let b = (dw * c.k[j][lo + i] as i128 + half) >> rec_shift();
-                        let cc = (dw * c.q[p][lo + i] as i128 + half) >> rec_shift();
+                        let a = (w as i128 * dn[i] + half) >> gshift;
+                        let b = (dw * c.k[j][lo + i] as i128 + half) >> gshift;
+                        let cc = (dw * c.q[p][lo + i] as i128 + half) >> gshift;
                         dv[j][lo + i] = sat_add(dv[j][lo + i], a);
                         dq[p][lo + i] = sat_add(dq[p][lo + i], b);
                         dk[j][lo + i] = sat_add(dk[j][lo + i], cc);
@@ -764,6 +785,8 @@ fn backward(m: &Model, tokens: &[u32], o: &Out, dl: &[i64], kind: Kind, g: &mut 
         if bi == 0 {
             g.dbg[4] = dv.iter().flat_map(|r| r.iter()).fold(0i64, |a, &b| a.max(b.abs()));
             g.dbg[6] = dq.iter().flat_map(|r| r.iter()).fold(0i64, |a, &b| a.max(b.abs()));
+            g.diag[1] = diag_of(&dq);
+            g.diag[2] = diag_of(&dv);
         }
         // dL/da = 2a * dL/dq, the product first and the shift once - never `2a >> S`.
         let mut daq = vec![vec![0i64; D]; n];
@@ -815,6 +838,34 @@ fn backward(m: &Model, tokens: &[u32], o: &Out, dl: &[i64], kind: Kind, g: &mut 
         }
     }
 }
+
+/// `(bits(max|v|), zero share per mille)` over a set of rows: the two diagnostics that say
+/// whether a stored quantity fills its width or has lost its resolution.
+fn diag_of(rows: &[Vec<i64>]) -> [i64; 2] {
+    let mut max = 0i64;
+    let mut zeros = 0i64;
+    let mut total = 0i64;
+    for r in rows {
+        for &v in r {
+            max = max.max(v.abs());
+            if v == 0 {
+                zeros += 1;
+            }
+            total += 1;
+        }
+    }
+    let b = if max == 0 { 0 } else { 64 - max.unsigned_abs().leading_zeros() } as i64;
+    [b, if total > 0 { 1000 * zeros / total } else { 0 }]
+}
+
+/// THE GRADIENT'S SCALE, in bits below the unit: a gradient is stored at `2^-SG`, the activation
+/// at `2^-S`. The two are different quantities and the difference is the whole of the floor: at
+/// `2^-S` the useful gradient is smaller than one unit and `(2*a*dq) >> S` truncates it to zero.
+///
+/// It is not a knob. `g.all` sums `n` products of a weight (7 bits) and a gradient, so it needs
+/// `SG + S + bits(n) + bits(QMAX) <= 63`; at 30 that is 6 + 7 + 30 + 12 = 55, and the run measured
+/// 49 - the bound is what the shape allows, the measurement says how much of it is used.
+pub const SG: u32 = 30;
 
 /// The largest magnitude in a vector, as an `i32` so `i16::MIN` does not trap.
 fn amax(v: &[i16]) -> i32 {
@@ -1326,12 +1377,13 @@ fn run_int(
             let act_bits = 32 - (act_max as u32).leading_zeros();
             let h_max = amax(&o.xlast);
             println!(
-                "{} {} {} {} {:.4} {} {} {} {} {:.0}{} think {} cap {} theta_max_dev {} theta_l1 {} den_max {} inv {} dy_max {} act_max {} act_bits {} h_max {} g_arg {} g_arg_max {} n {} dbg {}",
+                "{} {} {} {} {:.4} {} {} {} {} {:.0}{} think {} cap {} theta_max_dev {} theta_l1 {} den_max {} inv {} dy_max {} act_max {} act_bits {} h_max {} g_arg {} g_arg_max {} n {} dbg {} diag {}",
                 name, lr, res, step, final_eval, max_g, opt.last_shift, opt.sat_permille(), new_pm,
                 step as f64 / secs, per, tsteps, at_cap, theta_max, theta_l1, o.den_max,
                 if o.den_max > 0 { (1i64 << rec_shift()) / o.den_max } else { 0 }, g.dy_max,
                 act_max, act_bits, h_max, g_arg.1, g_arg.0, CTX,
-                g.dbg.iter().map(|v| v.to_string()).collect::<Vec<_>>().join(",")
+                g.dbg.iter().map(|v| v.to_string()).collect::<Vec<_>>().join(","),
+                g.diag.iter().map(|d| format!("{}b/{}‰", d[0], d[1])).collect::<Vec<_>>().join(",")
             );
         }
     }
