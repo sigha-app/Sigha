@@ -14,11 +14,18 @@
 //! So `shr` is `div` plus the correction that puts the floor back: still a definition on `div`,
 //! and the model's numbers stay where they were.
 //!
-//! WHAT IS STILL AWAITING ITS LAW. Four of the six name an entry the library carries today.
+//! WHAT IS STILL AWAITING ITS LAW. Three of the six have no entry this layer may name.
 //! `shl` and `shr` do not: the gate has `shl_step` and the three-case floor law queued and has
-//! not written them, so their slot is `PENDING` and `the_primitives_awaiting_a_law_are_...`
-//! pins exactly which two are waiting. When the gate writes them, that test fails and the
-//! string gets filled in - the gap is recorded, not papered over with an invented name.
+//! not written them. `sub` does not either, and that one is the quiet case: `sub_add_cancels` is
+//! `Sub(x + c, c) = x` about the library's `Sub`, which is truncated subtraction on the naturals
+//! and stops at zero, while this `sub` is `add(a, neg(b))` on i64 and goes negative. `Sub(0, 2)`
+//! is `0`; `add(0, neg(2))` is `-2`. Two different operations, so naming that entry here claimed
+//! a coverage that does not exist. The law that would cover it is `add(a, neg(b)) = Sub(a, b)`
+//! when `a >= b`, and it is not written. So all three slots are `PENDING` and
+//! `the_primitives_awaiting_a_law_are_...` pins exactly which three are waiting. When the gate
+//! writes them, that test fails and the strings get filled in - the gap is recorded, not papered
+//! over with an invented name. The order the gate writes them in is `sub`, then `shl`, then
+//! `shr`: the floor law in `shr` is stated with `shl` and `sub`, so it cannot come first.
 
 use crate::lm_v11::Trace;
 
@@ -135,7 +142,7 @@ primitives! {
     add => "02_assoc_add",
     mul => "07_assoc_mul",
     div => "divmod_identity",
-    sub => "sub_add_cancels",
+    sub => PENDING,
     shl => PENDING,
     shr => PENDING,
 }
@@ -223,15 +230,35 @@ mod prim_tests {
         }
     }
 
-    /// THE GAP, PINNED. Exactly two primitives are waiting on the gate, and they are these two.
-    /// When the gate writes `shl_step` and the floor law, this test fails and the slots get
-    /// filled - which is the point: the gap cannot quietly become permanent.
+    /// THE GAP, PINNED. Exactly three primitives are waiting on the gate, and they are these
+    /// three. `sub` is here because `sub_add_cancels` is about the library's `Sub`, which stops
+    /// at zero, and this layer's `sub` does not. When the gate writes the three laws this test
+    /// fails and the slots get filled - which is the point: the gap cannot quietly become
+    /// permanent.
     #[test]
-    fn the_primitives_awaiting_a_law_are_the_two_the_gate_is_writing() {
+    fn the_primitives_awaiting_a_law_are_the_three_the_gate_is_writing() {
         assert_eq!(
             awaiting_law(),
-            vec!["shl", "shr"],
-            "the primitives with no library entry are `shl` and `shr`, whose laws the gate has queued"
+            vec!["sub", "shl", "shr"],
+            "the primitives with no library entry are `sub`, `shl` and `shr`, whose laws the gate has queued"
+        );
+    }
+
+    /// WHY `sub` IS IN THAT LIST, MEASURED. The library's `Sub` is truncated subtraction on the
+    /// naturals and this layer's `sub` is not, so the two cannot share an entry: at `(0, 2)` one
+    /// answers `0` and the other `-2`. Pinning the difference here keeps the row from being
+    /// swapped back to `sub_add_cancels` by someone reading the name and not the statement.
+    #[test]
+    fn sub_is_not_the_librarys_truncated_subtraction() {
+        assert_eq!(sub(Int::of(0), Int::of(2)).get(), -2, "0 - 2 is -2 on i64");
+        assert_eq!(sub(Int::of(2), Int::of(0)).get(), 2);
+        assert_eq!(sub(Int::of(7), Int::of(7)).get(), 0);
+        // the library's `Sub` answers 0 where this answers -2, so the entry that states
+        // `Sub(x + c, c) = x` is a statement about a different operation and cannot be this
+        // primitive's law.
+        assert!(
+            burhan::library::script("sub_add_cancels").is_some(),
+            "the entry exists; it is the statement that does not match"
         );
     }
 
