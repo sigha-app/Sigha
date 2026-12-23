@@ -358,13 +358,53 @@ fn narrow(y: i64, xmax: i64) -> i16 {
     y as i16
 }
 
+/// Sixteen weight/activation pairs per step, as eight 32-bit pair sums widened into four
+/// 64-bit lanes.
+///
+/// The products are the same integers the scalar loop makes and integer addition is
+/// associative, so this is the same number, not a nearby one: `madd_epi16` sums two products
+/// into an i32 (at most `2 * 128 * 32767`, well inside it) and each of those is widened to
+/// i64 before it is added, so nothing accumulates in 32 bits.
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "avx2")]
+unsafe fn linear_row_avx2(w: &[i8], x: &[i16]) -> i64 {
+    use std::arch::x86_64::*;
+    let n = w.len();
+    let mut acc = _mm256_setzero_si256();
+    let mut i = 0usize;
+    while i + 16 <= n {
+        // SAFETY: the loop condition keeps both reads inside their slices, and the caller is
+        // on a CPU that reported avx2.
+        let w8 = unsafe { _mm_loadu_si128(w.as_ptr().add(i) as *const __m128i) };
+        let w16 = _mm256_cvtepi8_epi16(w8);
+        let x16 = unsafe { _mm256_loadu_si256(x.as_ptr().add(i) as *const __m256i) };
+        let p32 = _mm256_madd_epi16(w16, x16);
+        let lo = _mm256_cvtepi32_epi64(_mm256_castsi256_si128(p32));
+        let hi = _mm256_cvtepi32_epi64(_mm256_extracti128_si256(p32, 1));
+        acc = _mm256_add_epi64(acc, _mm256_add_epi64(lo, hi));
+        i += 16;
+    }
+    let mut lanes = [0i64; 4];
+    // SAFETY: four i64 lanes fit the array exactly.
+    unsafe { _mm256_storeu_si256(lanes.as_mut_ptr() as *mut __m256i, acc) };
+    let mut total = lanes.iter().sum::<i64>();
+    while i < n {
+        total += w[i] as i64 * x[i] as i64;
+        i += 1;
+    }
+    total
+}
+
 /// One row of a linear layer: the integer dot, then the row's shift.
 fn linear_row(m: &QMat, row: usize, x: &[i16], trace: &mut Trace) -> i64 {
     let w = &m.q[row * m.cols..(row + 1) * m.cols];
-    let mut acc = 0i64;
-    for (&q, &xv) in w.iter().zip(&x[..m.cols]) {
-        acc += q as i64 * xv as i64;
-    }
+    let xs = &x[..m.cols];
+    let acc = if crate::gemm::avx2_available() {
+        // SAFETY: the check is the runtime feature test the kernel needs.
+        unsafe { linear_row_avx2(w, xs) }
+    } else {
+        w.iter().zip(xs).map(|(&q, &xv)| q as i64 * xv as i64).sum()
+    };
     trace.accumulator(Op::Linear, acc);
     acc >> m.e[row]
 }
