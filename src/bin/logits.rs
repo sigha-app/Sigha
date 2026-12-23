@@ -2,16 +2,17 @@
 //! it builds a model from a seed, runs the tokens of a short sentence, and prints the logits
 //! and the trace.
 
-use rutrix::model::{Model, Trace, Z};
+use rutrix::eis::Eis;
+use rutrix::model::{Model, Trace};
 use rutrix::sample;
 
 fn main() {
     // The rotation is a sixth root of unity: `(1+w)^2 = w` and `(1+w)^3 = -1`.
-    let u = Z::UNIT;
-    let u2 = u.times(u).expect("a unit times a unit fits");
-    let u3 = u2.times(u).expect("a unit times a unit fits");
-    assert_eq!(u2, Z::new(0, 1), "(1+w)^2 = w");
-    assert_eq!(u3.plus(Z::ONE), Some(Z::ZERO), "(1+w)^3 + 1 = 0");
+    let u = Eis::ROTOR;
+    let u2 = u.checked_mul(u).expect("a unit times a unit fits");
+    let u3 = u2.checked_mul(u).expect("a unit times a unit fits");
+    assert_eq!(u2, Eis::W, "(1+w)^2 = w");
+    assert_eq!(u3.checked_add(Eis::ONE), Some(Eis::ZERO), "(1+w)^3 + 1 = 0");
     assert_eq!(u.norm(), Some(1), "a rotation cannot change a size");
 
     let vocab = 256usize;

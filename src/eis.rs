@@ -124,6 +124,26 @@ impl Eis {
         self.checked_mul(Eis::unit_pow(k))
     }
 
+    /// Turn every point of a stream in place, one coordinate pair at a time.
+    ///
+    /// The stream is read two coordinates to a point and each point is multiplied by
+    /// `1 + w`, so every point keeps its norm: that is why the map is applied to pairs and
+    /// not to each coordinate on its own, because a coordinate turned by itself is not a
+    /// point of the ring and its size can grow without a bound.
+    ///
+    /// `None` at the first point whose product leaves `i64`. A stream of odd length leaves
+    /// its last coordinate alone: a coordinate with no partner is not a point.
+    pub fn turn_pairs(v: &mut [i64]) -> Option<()> {
+        let mut c = 0;
+        while c + 1 < v.len() {
+            let z = Eis::new(v[c], v[c + 1]).mul_by_unit(1)?;
+            v[c] = z.a;
+            v[c + 1] = z.b;
+            c += 2;
+        }
+        Some(())
+    }
+
     /// Division with remainder: `self = q*d + r` with `norm(r) < norm(d)`.
     ///
     /// `None` when `d` is zero - there is no quotient - and when a quotient, a
@@ -292,6 +312,24 @@ mod tests {
 
     /// The rule the rest of the turn and the division rest on: `w^3 = 1` and
     /// `(1 + w)^2 = w`, so `1 + w` has order six.
+    /// A stream turned pair by pair is the stream with every point multiplied by `1 + w`,
+    /// and no point's norm moves.
+    #[test]
+    fn turning_a_stream_turns_every_point() {
+        let mut stream = [3i64, -2, 0, 0, 7, 5, -9, 4];
+        let want: Vec<Eis> = stream
+            .chunks(2)
+            .map(|p| Eis::new(p[0], p[1]).mul_by_unit(1).expect("a small point turns"))
+            .collect();
+        let norms: Vec<Option<i64>> =
+            stream.chunks(2).map(|p| Eis::new(p[0], p[1]).norm()).collect();
+        assert_eq!(Eis::turn_pairs(&mut stream), Some(()));
+        for (k, p) in stream.chunks(2).enumerate() {
+            assert_eq!(Eis::new(p[0], p[1]), want[k], "point {k}");
+            assert_eq!(Eis::new(p[0], p[1]).norm(), norms[k], "the turn keeps the norm");
+        }
+    }
+
     #[test]
     fn the_turn_has_order_six() {
         assert_eq!(

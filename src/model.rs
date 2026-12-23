@@ -21,6 +21,8 @@
 //! Nothing here rounds to a float at any point; the only rounding is the floor of a shift,
 //! which is what the shift is.
 
+use crate::eis::Eis;
+
 /// The activation scale: one integer unit is `2^-S`.
 pub const S: u32 = 12;
 /// One, at the activation scale.
@@ -37,84 +39,6 @@ pub const CTX: usize = 32;
 pub const F: usize = 4 * D;
 /// The largest magnitude a table weight carries.
 pub const QMAX: i64 = 127;
-
-/// `a + b*w` with `w^2 = -1 - w`: the ring the rotation lives in.
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
-pub struct Z {
-    /// The coordinate along one.
-    pub a: i64,
-    /// The coordinate along `w`.
-    pub b: i64,
-}
-
-impl Z {
-    /// The element `a + b*w`.
-    pub const fn new(a: i64, b: i64) -> Z {
-        Z { a, b }
-    }
-    /// Zero.
-    pub const ZERO: Z = Z { a: 0, b: 0 };
-    /// One.
-    pub const ONE: Z = Z { a: 1, b: 0 };
-    /// The primitive sixth root `1 + w`. Its norm is one.
-    pub const UNIT: Z = Z { a: 1, b: 1 };
-
-    /// `self + o`, or `None` when a coordinate leaves `i64`.
-    pub fn plus(self, o: Z) -> Option<Z> {
-        Some(Z::new(self.a.checked_add(o.a)?, self.b.checked_add(o.b)?))
-    }
-    /// `-self`, or `None` at the bottom of the type.
-    pub fn negate(self) -> Option<Z> {
-        Some(Z::new(self.a.checked_neg()?, self.b.checked_neg()?))
-    }
-    /// `self - o`, or `None` when a coordinate leaves `i64`.
-    pub fn minus(self, o: Z) -> Option<Z> {
-        self.plus(o.negate()?)
-    }
-    /// `self * o`, from `w^2 = -1 - w`: `(a+bw)(c+dw) = (ac-bd) + (ad+bc-bd)w`.
-    ///
-    /// Every step is checked: a product of two coefficients at the ends of `i64` leaves
-    /// the type, and a wrapped coefficient is an element of the ring that is not the
-    /// product - a wrong answer that reads as a right one.
-    pub fn times(self, o: Z) -> Option<Z> {
-        Some(Z::new(
-            self.a.checked_mul(o.a)?.checked_sub(self.b.checked_mul(o.b)?)?,
-            self.a
-                .checked_mul(o.b)?
-                .checked_add(self.b.checked_mul(o.a)?)?
-                .checked_sub(self.b.checked_mul(o.b)?)?,
-        ))
-    }
-    /// The Eisenstein norm `a^2 - a b + b^2`, which is multiplicative and never negative.
-    ///
-    /// `None` when it does not fit: the three terms are computed in `i128` and converted
-    /// once, so the sum is decided before the type is asked to hold it.
-    pub fn norm(self) -> Option<i64> {
-        let (a, b) = (i128::from(self.a), i128::from(self.b));
-        let wide = a
-            .checked_mul(a)?
-            .checked_sub(a.checked_mul(b)?)?
-            .checked_add(b.checked_mul(b)?)?;
-        i64::try_from(wide).ok()
-    }
-    /// Multiply by `1 + w`: a rotation by a sixth of a turn, or `None` when it leaves `i64`.
-    pub fn rotate(self) -> Option<Z> {
-        self.times(Z::UNIT)
-    }
-    /// Rotate a stream in place, one coordinate pair at a time. A rotation keeps the norm,
-    /// so this cannot make a stream larger: it is why the map is applied to pairs and not to
-    /// each coordinate on its own.
-    pub fn rotate_pairs(v: &mut [i64]) -> Option<()> {
-        let mut c = 0;
-        while c + 1 < v.len() {
-            let z = Z::new(v[c], v[c + 1]).rotate()?;
-            v[c] = z.a;
-            v[c + 1] = z.b;
-            c += 2;
-        }
-        Some(())
-    }
-}
 
 /// A table of weights: `rows` rows of `cols` integers, each row with its own power of two.
 #[derive(Clone, Debug, Default)]
@@ -309,8 +233,8 @@ impl Model {
                 let mut q = blk.wq.matmul(xp)?;
                 let mut k = blk.wk.matmul(xp)?;
                 let v = blk.wv.matmul(xp)?;
-                Z::rotate_pairs(&mut q)?;
-                Z::rotate_pairs(&mut k)?;
+                Eis::turn_pairs(&mut q)?;
+                Eis::turn_pairs(&mut k)?;
                 trace.rotations += 2 * D;
                 qs.push(q);
                 ks.push(k);
@@ -399,49 +323,6 @@ impl Model {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    /// `1 + w` is a sixth root of unity: `(1+w)^2 = w`, `(1+w)^3 = -1`, `(1+w)^6 = 1`.
-    #[test]
-    fn the_unit_is_a_sixth_root() {
-        let u = Z::UNIT;
-        let u2 = u.times(u).expect("a unit times a unit fits");
-        let u3 = u2.times(u).expect("a unit times a unit fits");
-        let u6 = u3.times(u3).expect("a unit times a unit fits");
-        assert_eq!(u2, Z::new(0, 1), "(1+w)^2 = w");
-        assert_eq!(u3.plus(Z::ONE), Some(Z::ZERO), "(1+w)^3 + 1 = 0");
-        assert_eq!(u6, Z::ONE, "(1+w)^6 = 1");
-    }
-
-    /// A rotation keeps the norm, so it cannot change a size.
-    #[test]
-    fn a_rotation_keeps_the_norm() {
-        for &(a, b) in &[(1i64, 0i64), (3, -2), (-7, 5), (0, 4), (100, 100)] {
-            let z = Z::new(a, b);
-            assert_eq!(
-                z.norm(),
-                z.rotate().expect("a small point turns").norm(),
-                "N({a} + {b}w)"
-            );
-        }
-    }
-
-    /// The norm is multiplicative, which is what makes it a norm and not a size.
-    #[test]
-    fn the_norm_is_multiplicative() {
-        for &(a, b) in &[(1i64, 0i64), (2, 3), (-4, 5), (7, -2)] {
-            for &(c, d) in &[(1i64, 0i64), (3, -1), (-2, 6)] {
-                let left = Z::new(a, b)
-                    .times(Z::new(c, d))
-                    .expect("a small product fits")
-                    .norm();
-                let right = Z::new(a, b)
-                    .norm()
-                    .expect("a small norm fits")
-                    .checked_mul(Z::new(c, d).norm().expect("a small norm fits"));
-                assert_eq!(left, right, "N(({a}+{b}w)({c}+{d}w))");
-            }
-        }
-    }
 
     /// The activation is `t*t + t`, which is the product of consecutive integers.
     #[test]
