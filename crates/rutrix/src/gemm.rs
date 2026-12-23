@@ -43,7 +43,7 @@ where
         return;
     }
     let threads = threads.max(1).min(m);
-    let rows_per = (m + threads - 1) / threads;
+    let rows_per = m.div_ceil(threads);
     if threads == 1 {
         f(0, 0, m, c);
         return;

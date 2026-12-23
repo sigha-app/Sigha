@@ -403,7 +403,7 @@ impl Model {
     /// second implementation of the same laws that has to be kept in step with this one.
     pub fn forward(&self, tokens: &[u32], trace: &mut Trace) -> Vec<i64> {
         assert!(!tokens.is_empty(), "the forward needs at least one token");
-        assert!(self.heads > 0 && self.d % self.heads == 0, "d splits into heads");
+        assert!(self.heads > 0 && self.d.is_multiple_of(self.heads), "d splits into heads");
         let n = tokens.len().min(self.ctx);
         let ids = &tokens[tokens.len() - n..];
         let d = self.d;

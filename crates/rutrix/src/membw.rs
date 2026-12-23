@@ -62,7 +62,7 @@ fn sum_chunk_scalar(c: &[u64]) -> u64 {
 /// Sum of all words using the pool's threads (each reads its own contiguous slice).
 pub fn read_sum(pool: &Pool, buf: &[u64]) -> u64 {
     let n = pool.threads();
-    let per = (buf.len() + n - 1) / n;
+    let per = buf.len().div_ceil(n);
     let total = AtomicU64::new(0);
     pool.run(&|i: usize| {
         let lo = (i * per).min(buf.len());
@@ -76,7 +76,7 @@ pub fn read_sum(pool: &Pool, buf: &[u64]) -> u64 {
 pub fn copy(pool: &Pool, src: &[u64], dst: &mut [u64]) {
     assert_eq!(src.len(), dst.len());
     let n = pool.threads();
-    let per = (src.len() + n - 1) / n;
+    let per = src.len().div_ceil(n);
     let dst_addr = dst.as_mut_ptr() as usize;
     let len = src.len();
     pool.run(&|i: usize| {

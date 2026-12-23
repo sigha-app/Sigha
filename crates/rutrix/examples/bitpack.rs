@@ -26,7 +26,7 @@ fn main() {
             // four magnitude planes and a sign, one byte each as implemented
             plane_bytes += n * 5 + l.b.len() * 4 + l.fan_out * 4;
             // five bits per weight, packed
-            packed_bytes += (n * 5 + 7) / 8 + l.b.len() * 4 + l.fan_out * 4;
+            packed_bytes += (n * 5).div_ceil(8) + l.b.len() * 4 + l.fan_out * 4;
             // the plane path against the dequantised sum on a real layer
             let bl = BitLinear::from_linear(l);
             let x: Vec<f32> = (0..l.fan_in).map(|i| ((i * 37 % 101) as f32 - 50.0) * 0.01).collect();

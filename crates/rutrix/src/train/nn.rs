@@ -215,7 +215,7 @@ pub struct Attention {
 
 impl Attention {
     pub fn new(rng: &mut Rng, d: usize, heads: usize) -> Self {
-        assert!(heads > 0 && d % heads == 0, "d must split into heads");
+        assert!(heads > 0 && d.is_multiple_of(heads), "d must split into heads");
         Attention {
             heads,
             d,
@@ -570,8 +570,8 @@ pub struct PackedLinear {
 impl PackedLinear {
     pub fn from_bitlinear(l: &BitLinear) -> PackedLinear {
         let n = l.fan_in * l.fan_out;
-        let mut mag = vec![0u8; (n + 1) / 2];
-        let mut sign = vec![0u8; (n + 7) / 8];
+        let mut mag = vec![0u8; n.div_ceil(2)];
+        let mut sign = vec![0u8; n.div_ceil(8)];
         for idx in 0..n {
             let mut m = 0u8;
             for p in 0..4 {
@@ -592,7 +592,7 @@ impl PackedLinear {
     pub fn weight(&self, i: usize, j: usize) -> f32 {
         let idx = i * self.fan_out + j;
         let byte = self.mag[idx / 2];
-        let m = if idx % 2 == 0 { byte & 0x0F } else { byte >> 4 };
+        let m = if idx.is_multiple_of(2) { byte & 0x0F } else { byte >> 4 };
         let v = self.scale[j] * m as f32;
         if (self.sign[idx / 8] >> (idx % 8)) & 1 == 1 {
             -v

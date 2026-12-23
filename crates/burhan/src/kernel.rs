@@ -2965,7 +2965,7 @@ pub(crate) fn poly_of(add: &str, mul: &str, t: &Term) -> Option<Poly> {
                         let c = c1.checked_mul(*c2)?;
                         let mut m = m1.clone();
                         m.extend(m2.iter().cloned());
-                        m.sort_by_key(|x| term_key(x));
+                        m.sort_by_key(term_key);
                         push_mono(&mut out, c, m)?;
                     }
                 }
@@ -7254,7 +7254,7 @@ fn lower_to_frame_variables(env: &Env, p: &Prop, in_frame: &[String]) -> Prop {
         Prop::False => Prop::False,
         Prop::Call(n, args) => Prop::Call(
             n.clone(),
-            args.iter().map(|a| term(a)).collect(),
+            args.iter().map(term).collect(),
         ),
     }
 }
@@ -8015,7 +8015,7 @@ fn after_the_close(
                     }
                     let shown = hyps
                         .last()
-                        .map(|h| crate::show::show(h))
+                        .map(crate::show::show)
                         .unwrap_or_else(|| "none".to_string());
                     return Err(format!(
                         "step {number} (`{word}`): no hypothesis is a conjunction; the frame's \

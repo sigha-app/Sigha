@@ -327,7 +327,7 @@ fn expand(name: &str, args: &[Term], defs: &Defs, bound: &[String]) -> Result<Pr
             let body = defs.proposition(name).map(|def| def.body.clone());
             let collides = body
                 .as_ref()
-                .map(|body| binders_of(body))
+                .map(binders_of)
                 .unwrap_or_default()
                 .into_iter()
                 .find(|binder| {

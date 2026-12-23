@@ -62,7 +62,7 @@ fn mul_poly(a: &[(i128, Vec<Term>)], b: &[(i128, Vec<Term>)]) -> Vec<(i128, Vec<
         for (c2, m2) in b {
             let mut m = m1.clone();
             m.extend(m2.iter().cloned());
-            m.sort_by_key(|x| crate::artifact::show_term(x));
+            m.sort_by_key(crate::artifact::show_term);
             let mut found = false;
             for (c, m3) in out.iter_mut() {
                 if *m3 == m {
