@@ -400,8 +400,23 @@ pub fn sgemm_square_avx2(a: &[f32], b: &[f32], c: &mut [f32], n: usize, threads:
 /// then column), zero-filled outside the valid range.
 pub type PackB<'a> = &'a (dyn Fn(usize, usize, usize, usize, &mut [f32]) + Sync);
 
-#[allow(clippy::too_many_arguments)]
-fn gemm_packed_bq(micro: Micro, a: &[f32], c: &mut [f32], m: usize, k: usize, n: usize, threads: usize, pack_b: PackB, pool: Option<&crate::pool::Pool>) {
+/// One packed multiply: which microkernel, the two matrices, the shape, the thread count, how
+/// a block of `b` is produced, and the pool to run it on. Named together so a call says which
+/// number is which instead of counting positions.
+struct Job<'a> {
+    micro: Micro,
+    a: &'a [f32],
+    c: &'a mut [f32],
+    m: usize,
+    k: usize,
+    n: usize,
+    threads: usize,
+    pack_b: PackB<'a>,
+    pool: Option<&'a crate::pool::Pool>,
+}
+
+fn gemm_packed_bq(job: Job<'_>) {
+    let Job { micro, a, c, m, k, n, threads, pack_b, pool } = job;
     assert_eq!(a.len(), m * k);
     assert_eq!(c.len(), m * n);
     if m == 0 || n == 0 {
@@ -561,7 +576,7 @@ fn gemm_packed_bq(micro: Micro, a: &[f32], c: &mut [f32], m: usize, k: usize, n:
 /// `C[m x n] = A[m x k] * B[k x n]`, scalar microkernel, B packed on demand by `pack_b`.
 /// Threads split the columns of C. C is zeroed first.
 pub fn sgemm_packed_bq_scalar(a: &[f32], c: &mut [f32], m: usize, k: usize, n: usize, threads: usize, pack_b: PackB) {
-    gemm_packed_bq(micro_scalar, a, c, m, k, n, threads, pack_b, None);
+    gemm_packed_bq(Job { micro: micro_scalar, a, c, m, k, n, threads, pack_b, pool: None });
 }
 
 /// Same as [`sgemm_packed_bq_scalar`] with the AVX2/FMA microkernel.
@@ -569,7 +584,7 @@ pub fn sgemm_packed_bq_scalar(a: &[f32], c: &mut [f32], m: usize, k: usize, n: u
 /// Panics if the CPU does not report avx2+fma: call [`avx2_available`] first.
 pub fn sgemm_packed_bq_avx2(a: &[f32], c: &mut [f32], m: usize, k: usize, n: usize, threads: usize, pack_b: PackB) {
     assert!(avx2_available(), "AVX2+FMA not available on this CPU");
-    gemm_packed_bq(micro_avx2, a, c, m, k, n, threads, pack_b, None);
+    gemm_packed_bq(Job { micro: micro_avx2, a, c, m, k, n, threads, pack_b, pool: None });
 }
 
 /// Square helper: `C = A * B` with all three n x n, scalar microkernel.
@@ -580,5 +595,5 @@ pub fn sgemm_square_scalar(a: &[f32], b: &[f32], c: &mut [f32], n: usize, thread
 /// [`sgemm_packed_bq_avx2`] on a persistent [`crate::pool::Pool`] (no thread spawn per call).
 pub fn sgemm_packed_bq_avx2_pool(a: &[f32], c: &mut [f32], m: usize, k: usize, n: usize, pool: &crate::pool::Pool, pack_b: PackB) {
     assert!(avx2_available(), "AVX2+FMA not available on this CPU");
-    gemm_packed_bq(micro_avx2, a, c, m, k, n, pool.threads(), pack_b, Some(pool));
+    gemm_packed_bq(Job { micro: micro_avx2, a, c, m, k, n, threads: pool.threads(), pack_b, pool: Some(pool) });
 }

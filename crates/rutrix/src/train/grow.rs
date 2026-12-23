@@ -217,7 +217,6 @@ pub struct RunResult {
 }
 
 /// One growth event: widen, measure how much the function moved, log it.
-#[allow(clippy::too_many_arguments)]
 fn grow_once(
     model: &mut Mlp,
     rng: &mut Rng,
