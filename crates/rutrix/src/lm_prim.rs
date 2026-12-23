@@ -110,48 +110,43 @@ pub fn shr(a: Int, k: u32) -> Int {
 /// so a primitive cannot be added without a law slot, and a law cannot name a primitive that is
 /// not dispatched.
 macro_rules! primitives {
-    ($($name:ident => $law:expr),* $(,)?) => {
+    ($($variant:ident => $name:literal => $law:expr),* $(,)?) => {
         /// Every primitive in the layer, with the library entry it answers to. An empty
         /// string is a slot the gate has not filled yet.
-        pub const PRIMS: &[(&str, &str)] = &[ $( (stringify!($name), $law) ),* ];
+        pub const PRIMS: &[(&str, &str)] = &[ $( ($name, $law) ),* ];
 
         /// The count, read off the same list and not written down again.
-        pub const N: usize = 0 $( + { let _ = stringify!($name); 1 } )*;
+        pub const N: usize = 0 $( + { let _ = $name; 1 } )*;
 
         /// One primitive's turn, recorded inside the primitive and never at the call site.
-        ///
-        /// THE VARIANTS ARE THE PRIMITIVES' OWN NAMES. `Prim::add` is `add`, and `name()`
-        /// reports it as `add` because that is the word the layer's law slots and the
-        /// library's entries are keyed by; an `Add` here would be a second spelling of one
-        /// name, and the two would drift. Rust's naming lint is answered here, once, with
-        /// that reason rather than at every use.
-        #[allow(non_camel_case_types)]
         #[derive(Clone, Copy, Debug, PartialEq, Eq)]
         pub enum Prim {
-            $( $name ),*
+            $( $variant ),*
         }
 
         impl Prim {
+            /// The primitive's name as the library spells it: `add`, not `Add`. The variant is
+            /// a Rust name and the string is the data, so the two are written once each here.
             pub fn name(self) -> &'static str {
-                match self { $( Prim::$name => stringify!($name) ),* }
+                match self { $( Prim::$variant => $name ),* }
             }
             /// The entry that states this primitive's law, or `None` while the gate has not
             /// written it. `None` is a recorded gap and not a passing grade.
             pub fn law(self) -> Option<&'static str> {
-                match self { $( Prim::$name => { let l: &'static str = $law; if l.is_empty() { None } else { Some(l) } } ),* }
+                match self { $( Prim::$variant => { let l: &'static str = $law; if l.is_empty() { None } else { Some(l) } } ),* }
             }
-            pub const ALL: &'static [Prim] = &[ $( Prim::$name ),* ];
+            pub const ALL: &'static [Prim] = &[ $( Prim::$variant ),* ];
         }
     };
 }
 
 primitives! {
-    add => "02_assoc_add",
-    mul => "07_assoc_mul",
-    div => "divmod_identity",
-    sub => PENDING,
-    shl => PENDING,
-    shr => PENDING,
+    Add => "add" => "02_assoc_add",
+    Mul => "mul" => "07_assoc_mul",
+    Div => "div" => "divmod_identity",
+    Sub => "sub" => PENDING,
+    Shl => "shl" => PENDING,
+    Shr => "shr" => PENDING,
 }
 
 /// The primitives whose law slot is still empty.
@@ -163,32 +158,32 @@ pub fn awaiting_law() -> Vec<&'static str> {
 /// and not where someone remembered to write it down.
 #[inline]
 pub fn add_t(a: Int, b: Int, t: &mut Trace) -> Int {
-    t.spend_prim(Prim::add);
+    t.spend_prim(Prim::Add);
     add(a, b)
 }
 #[inline]
 pub fn mul_t(a: Int, b: Int, t: &mut Trace) -> Int {
-    t.spend_prim(Prim::mul);
+    t.spend_prim(Prim::Mul);
     mul(a, b)
 }
 #[inline]
 pub fn div_t(a: Int, b: Int, t: &mut Trace) -> Int {
-    t.spend_prim(Prim::div);
+    t.spend_prim(Prim::Div);
     div(a, b)
 }
 #[inline]
 pub fn shr_t(a: Int, k: u32, t: &mut Trace) -> Int {
-    t.spend_prim(Prim::shr);
+    t.spend_prim(Prim::Shr);
     shr(a, k)
 }
 #[inline]
 pub fn shl_t(a: Int, k: u32, t: &mut Trace) -> Int {
-    t.spend_prim(Prim::shl);
+    t.spend_prim(Prim::Shl);
     shl(a, k)
 }
 #[inline]
 pub fn sub_t(a: Int, b: Int, t: &mut Trace) -> Int {
-    t.spend_prim(Prim::sub);
+    t.spend_prim(Prim::Sub);
     sub(a, b)
 }
 
