@@ -45,7 +45,10 @@ pub fn encode(text: &str) -> Vec<u8> {
 /// A stream that no text produced is not a text, and joining its bytes would be an answer
 /// nobody could see was wrong.
 pub fn decode(ids: &[u8]) -> Option<String> {
-    String::from_utf8(ids.to_vec()).ok()
+    // The bytes are read where they are and copied once, into the `String`: taking the
+    // `Vec` that `String::from_utf8` wants would copy the stream first and then copy it
+    // again into the answer.
+    std::str::from_utf8(ids).ok().map(str::to_owned)
 }
 
 /// How many bytes of `text` the table does not have: always zero, and the zero is the
