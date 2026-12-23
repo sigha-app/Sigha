@@ -38,8 +38,7 @@ fn head(s: &str) -> Option<(&str, &str, &str)> {
     let rest = rest.strip_prefix(' ')?;
     let (wrapper, rest) = WRAPPERS
         .iter()
-        .find_map(|w| rest.strip_prefix(w).map(|r| (*w, r)))
-        .map(|(w, r)| (w, r))?;
+        .find_map(|w| rest.strip_prefix(w).map(|r| (*w, r)))?;
     let rest = rest.strip_prefix("(\"")?;
     let code_end = rest.find('"')?;
     Some((severity, wrapper, &rest[..code_end]))

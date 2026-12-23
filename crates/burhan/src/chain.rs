@@ -178,9 +178,7 @@ fn rule_named(rule: &str) -> Option<&'static Rule> {
 /// stated witness of `_` is a wildcard and the checker takes the one the rule
 /// computed. An input's witness is never a wildcard: it is a hypothesis.
 fn same(got: &Prop, stated: &Prop) -> bool {
-    match (got, stated) {
-        _ => got == stated,
-    }
+    got == stated
 }
 
 fn se(e: &Term) -> String { show::show_term(e) }
