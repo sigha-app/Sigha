@@ -322,7 +322,10 @@ mod streaming_tests {
             (128, "2fb2dfaa7be7a5a948304751f524b776408ade31bd8e5d297e3ec6d9949f5b4c"),
             (1048576, "52628e4e79d5cca7c19cadaccc6a62f0f27730596a2002d2083d09b94e6eef64"),
         ] {
-            let data: Vec<u8> = (0..n).map(|i| u8::try_from(i * 37 % 251).unwrap()).collect();
+            // A remainder of a division by 251 is below 251, so it is a byte and the cast
+            // cannot truncate. This was the crate's one `try_from(..).unwrap()`, and the
+            // crate denies `unwrap_used`: clippy refused to compile the test.
+            let data: Vec<u8> = (0..n).map(|i| (i * 37 % 251) as u8).collect();
             assert_eq!(hex(sha256(&data)), want, "one shot, {n} bytes");
             for width in [1, 63, 64, 65, 4093] {
                 let mut h = Sha256::new();
