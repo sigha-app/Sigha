@@ -450,7 +450,7 @@ impl BitLinear {
     pub fn from_linear(l: &Linear) -> BitLinear {
         let (fi, fo) = (l.fan_in, l.fan_out);
         let mut scale = vec![0.0f32; fo];
-        for j in 0..fo {
+        for (j, s) in scale.iter_mut().enumerate() {
             let mut max = 0.0f32;
             for i in 0..fi {
                 let a = l.w[i * fo + j].abs();
@@ -458,7 +458,7 @@ impl BitLinear {
                     max = a;
                 }
             }
-            scale[j] = if max > 0.0 { max / 15.0 } else { 1.0 };
+            *s = if max > 0.0 { max / 15.0 } else { 1.0 };
         }
         let mut planes: [Vec<u8>; 4] = [vec![0; fi * fo], vec![0; fi * fo], vec![0; fi * fo], vec![0; fi * fo]];
         let mut sign = vec![0u8; fi * fo];
@@ -468,8 +468,8 @@ impl BitLinear {
                 let q = (l.w[idx] / scale[j]).round().clamp(-15.0, 15.0);
                 let mag = q.abs() as u8;
                 sign[idx] = if q < 0.0 { 1 } else { 0 };
-                for p in 0..4 {
-                    planes[p][idx] = (mag >> p) & 1;
+                for (p, pl) in planes.iter_mut().enumerate() {
+                    pl[idx] = (mag >> p) & 1;
                 }
             }
         }
@@ -480,8 +480,8 @@ impl BitLinear {
     pub fn weight(&self, i: usize, j: usize) -> f32 {
         let idx = i * self.fan_out + j;
         let mut mag = 0u8;
-        for p in 0..4 {
-            mag |= self.planes[p][idx] << p;
+        for (p, pl) in self.planes.iter().enumerate() {
+            mag |= pl[idx] << p;
         }
         let v = self.scale[j] * mag as f32;
         if self.sign[idx] == 1 {
@@ -495,17 +495,17 @@ impl BitLinear {
     /// summed first and the plane's weight is applied once, which is where a popcount would go.
     pub fn forward(&self, x: &[f32]) -> Vec<f32> {
         let mut out = self.b.clone();
-        for p in 0..4 {
-            for j in 0..self.fan_out {
+        for (p, pl) in self.planes.iter().enumerate() {
+            for (j, o) in out.iter_mut().enumerate() {
                 let mut s = 0.0f32;
-                for i in 0..self.fan_in {
+                for (i, &xi) in x.iter().enumerate() {
                     let idx = i * self.fan_out + j;
-                    if self.planes[p][idx] == 1 {
+                    if pl[idx] == 1 {
                         // the sign belongs to the weight, so it is applied to the input sum
-                        s += if self.sign[idx] == 1 { -x[i] } else { x[i] };
+                        s += if self.sign[idx] == 1 { -xi } else { xi };
                     }
                 }
-                out[j] += s * (1u32 << p) as f32 * self.scale[j];
+                *o += s * (1u32 << p) as f32 * self.scale[j];
             }
         }
         out
@@ -515,9 +515,9 @@ impl BitLinear {
     /// reference the plane path has to agree with.
     pub fn forward_ref(&self, x: &[f32]) -> Vec<f32> {
         let mut out = self.b.clone();
-        for j in 0..self.fan_out {
-            for i in 0..self.fan_in {
-                out[j] += x[i] * self.weight(i, j);
+        for (j, o) in out.iter_mut().enumerate() {
+            for (i, &xi) in x.iter().enumerate() {
+                *o += xi * self.weight(i, j);
             }
         }
         out
@@ -574,8 +574,8 @@ impl PackedLinear {
         let mut sign = vec![0u8; n.div_ceil(8)];
         for idx in 0..n {
             let mut m = 0u8;
-            for p in 0..4 {
-                m |= l.planes[p][idx] << p;
+            for (p, pl) in l.planes.iter().enumerate() {
+                m |= pl[idx] << p;
             }
             if idx % 2 == 0 {
                 mag[idx / 2] |= m & 0x0F;

@@ -303,8 +303,8 @@ impl Model {
     #[inline]
     fn row(&self, m: &QMat, r: usize, x: &[i16], t: &mut Trace) -> i64 {
         let mut acc = Int::of(0);
-        for c in 0..m.cols {
-            acc = add_t(acc, mul_t(Int::of(m.at(r, c) as i64), Int::of(x[c] as i64), t), t);
+        for (c, &xc) in x.iter().enumerate().take(m.cols) {
+            acc = add_t(acc, mul_t(Int::of(m.at(r, c) as i64), Int::of(xc as i64), t), t);
         }
         shr_t(acc, m.e[r] as u32, t).get()
     }
@@ -324,10 +324,10 @@ impl Model {
             let ti = t as usize;
             assert!(ti < self.vocab, "token {ti} is outside the vocabulary");
             let mut x = vec![0i16; D];
-            for c in 0..D {
+            for (c, xc) in x.iter_mut().enumerate() {
                 let a = shr_t(shl_t(Int::of(self.table.at(ti, c) as i64), S, trace), self.table.e[ti] as u32, trace);
                 let b = shr_t(shl_t(Int::of(self.pos.at(p, c) as i64), S, trace), self.pos.e[p] as u32, trace);
-                x[c] = narrow(add_t(a, b, trace).get());
+                *xc = narrow(add_t(a, b, trace).get());
             }
             trace.spend(Op::Embed);
             xs.push(x);
