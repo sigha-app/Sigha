@@ -298,6 +298,39 @@ impl QMat {
         }
         Some(out)
     }
+
+    /// Every row against a stream already in `i16` lanes: the same numbers as [`matmul`]
+    /// when every lane of the stream fits, through [`crate::simd::dot_i16`].
+    ///
+    /// Sixteen lanes in one instruction and one reduction a row, where [`row_dot`] widens
+    /// every lane to `i32` and checks every product and every sum. The caller converts, so
+    /// the conversion is also the check: a lane that does not fit is a `None` there and the
+    /// caller takes [`matmul`]. The accumulator's bound is `dot_i16`'s - a weight is at most
+    /// [`QMAX`] and a lane is any `i16`, so sixty-four terms are under `i32::MAX` by a
+    /// factor of eight.
+    pub fn matmul_i16(&self, x: &[i16]) -> Option<Vec<i64>> {
+        let mut out = Vec::with_capacity(self.rows);
+        for r in 0..self.rows {
+            let base = r.checked_mul(self.cols)?;
+            let row = self.q.get(base..base.checked_add(self.cols)?)?;
+            let shift = *self.e.get(r)?;
+            out.push(i64::from(crate::simd::dot_i16(row, x).checked_shr(shift)?));
+        }
+        Some(out)
+    }
+}
+
+/// A stream in `i16` lanes, or `None` when a lane does not fit `i16`.
+///
+/// A fixed buffer and not a `Vec`: the widest stream is [`F`] = 64 lanes and this runs at
+/// every position. It is also the bound check - a caller that gets `Some` back has the
+/// guarantee `dot_i16` needs, and a caller that gets `None` takes the checked product.
+fn lanes<const N: usize>(x: &[i64]) -> Option<[i16; N]> {
+    let mut out = [0i16; N];
+    for (slot, &v) in out.iter_mut().zip(x) {
+        *slot = i16::try_from(v).ok()?;
+    }
+    Some(out)
 }
 
 /// One block: the three projections attention reads, the one it writes, and the two the
@@ -519,9 +552,15 @@ impl Model {
             let mut vs: Vec<Vec<i64>> = Vec::with_capacity(n);
             for xp in xs.iter() {
                 // 3. matmul, and 2. the rotation by `1 + w` on the query and the key.
-                let mut q = blk.wq.matmul(xp)?;
-                let mut k = blk.wk.matmul(xp)?;
-                let v = blk.wv.matmul(xp)?;
+                // The four `16x16` products take a stream this pass measures at most 149
+                // in magnitude, so they run on `i16` lanes; the check is the conversion, and
+                // a stream that does not fit takes the checked product instead.
+                let (mut q, mut k, v) = match lanes::<D>(xp) {
+                    Some(l) => {
+                        (blk.wq.matmul_i16(&l)?, blk.wk.matmul_i16(&l)?, blk.wv.matmul_i16(&l)?)
+                    }
+                    None => (blk.wq.matmul(xp)?, blk.wk.matmul(xp)?, blk.wv.matmul(xp)?),
+                };
                 Eis::turn_pairs(&mut q)?;
                 Eis::turn_pairs(&mut k)?;
                 trace.rotations += 2 * D;
@@ -614,7 +653,13 @@ impl Model {
                     }
                 }
 
-                let mut hvec = blk.wu.matmul(&xs_p[..])?;
+                // `wu` reads the state, which this pass measures at most 8,438: `i16` lanes
+                // and the same conversion check. `wd` reads the activation, which reaches
+                // 43,549 and does not fit, so it stays on the checked product.
+                let mut hvec = match lanes::<F>(&xs_p[..]) {
+                    Some(l) => blk.wu.matmul_i16(&l)?,
+                    None => blk.wu.matmul(&xs_p[..])?,
+                };
                 // 5. the activation, in the buffer it is read from.
                 activate(&mut hvec, trace)?;
                 let down = blk.wd.matmul(&hvec)?;
