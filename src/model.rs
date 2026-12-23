@@ -13,8 +13,8 @@
 //!    with `p*s = x`, so the divisor is never written as a quotient of floats.
 //! 5. `activation` - the polynomial `s(t) = t + t*t/2^S`, a product of consecutive
 //!    integers at this model's own scale.
-//! 6. `norm` - the divisor is the integer square root of the mean square, found by doubling
-//!    and bisection in `ops`.
+//! 6. `rms_norm` - the divisor is the integer square root of the mean square, found by
+//!    doubling and bisection in `ops`.
 //! 7. `residual` - addition.
 //!
 //! THE SCALE. One integer unit of an activation is `2^-S`, so `S = 12` means one is `4096`.

@@ -29,9 +29,9 @@ pub const ACT_C: i64 = 53;
 /// The scale of the quadratic term above the output's: `2^30`, so one rounding division.
 const Q30: i128 = 1 << 30;
 
-/// `act(x)` for `x` in Q15, or `None` outside `[-1, 1]`, where the fit was made and where
-/// this returns a number that is not an approximation of anything.
-pub fn act(x: i64) -> Option<i64> {
+/// `silu_quadratic(x)` for `x` in Q15, or `None` outside `[-1, 1]`, where the fit was made
+/// and where this returns a number that is not an approximation of anything.
+pub fn silu_quadratic(x: i64) -> Option<i64> {
     if !(-Q15..Q15).contains(&x) {
         return None;
     }
@@ -72,7 +72,7 @@ mod tests {
         let mut total = 0.0f64;
         let mut count = 0u32;
         for x in -Q15..Q15 {
-            let got = act(x).expect("inside the domain");
+            let got = silu_quadratic(x).expect("inside the domain");
             let got = f64::from(i32::try_from(got).expect("a Q15 value fits i32")) / 32768.0;
             let want = silu(f64::from(i32::try_from(x).expect("Q15 fits i32")) / 32768.0);
             let d = (got - want).abs();
@@ -88,12 +88,12 @@ mod tests {
 
     #[test]
     fn the_domain_is_the_fit_s_domain_and_ends_are_in_it() {
-        assert!(act(-Q15).is_some());
-        assert!(act(Q15 - 1).is_some());
-        assert_eq!(act(Q15), None);
-        assert_eq!(act(-Q15 - 1), None);
-        assert_eq!(act(i64::MIN), None);
-        assert_eq!(act(i64::MAX), None);
+        assert!(silu_quadratic(-Q15).is_some());
+        assert!(silu_quadratic(Q15 - 1).is_some());
+        assert_eq!(silu_quadratic(Q15), None);
+        assert_eq!(silu_quadratic(-Q15 - 1), None);
+        assert_eq!(silu_quadratic(i64::MIN), None);
+        assert_eq!(silu_quadratic(i64::MAX), None);
     }
 
     #[test]
@@ -112,11 +112,11 @@ mod tests {
         // the three values the fit was made to: silu(0) = 0, silu(1) = 0.7310586 and
         // silu(-1) = -0.2689414
         let at = |x: i64| {
-            let got = act(x).expect("inside the domain");
+            let got = silu_quadratic(x).expect("inside the domain");
             f64::from(i32::try_from(got).expect("a Q15 value fits i32")) / 32768.0
         };
-        assert!(at(0).abs() <= 0.002, "act(0) = {}", at(0));
-        assert!((at(Q15 - 1) - 0.7310586).abs() < 0.01, "act(1) = {}", at(Q15 - 1));
-        assert!((at(-Q15) + 0.2689414).abs() < 0.01, "act(-1) = {}", at(-Q15));
+        assert!(at(0).abs() <= 0.002, "silu_quadratic(0) = {}", at(0));
+        assert!((at(Q15 - 1) - 0.7310586).abs() < 0.01, "silu_quadratic(1) = {}", at(Q15 - 1));
+        assert!((at(-Q15) + 0.2689414).abs() < 0.01, "silu_quadratic(-1) = {}", at(-Q15));
     }
 }
