@@ -1702,6 +1702,15 @@ fn main() {
         .position(|a| a == "--load")
         .and_then(|i| argv.get(i + 1))
         .cloned();
+    // `--lr N`: the weight learning rate the integer cells use. The cells hardcoded 8, which
+    // moves one unit of weight every 32+ steps when e[r] >= 4 - a measurement at the
+    // initialisation, not of training.
+    let lr_flag: Option<i64> = argv
+        .iter()
+        .position(|a| a == "--lr")
+        .and_then(|i| argv.get(i + 1))
+        .and_then(|s| s.parse().ok());
+    let cell_lr = lr_flag.unwrap_or(8);
     let theta_lr: i64 = argv
         .iter()
         .position(|a| a == "--theta-lr")
@@ -1784,8 +1793,8 @@ fn main() {
     println!("# --- the 2x2 ---");
     let a = if want("A") { run_f32(vocab, blocks, steps, true, log_every, "A_f32_learned") } else { 0.0 };
     let b = if want("B") { run_f32(vocab, blocks, steps, false, log_every, "B_f32_legal") } else { 0.0 };
-    let c = if want("C") { run_int(vocab, blocks, steps, Kind::New, 8, 16, true, 0, think, log_every, theta_lr, save_to.as_deref(), "C_int_learned").0 } else { 0.0 };
-    let d = if want("D") { run_int(vocab, blocks, steps, Kind::New, 8, 16, false, 0, think, log_every, theta_lr, save_to.as_deref(), "D_int_legal").0 } else { 0.0 };
+    let c = if want("C") { run_int(vocab, blocks, steps, Kind::New, cell_lr, 16, true, 0, think, log_every, theta_lr, save_to.as_deref(), "C_int_learned").0 } else { 0.0 };
+    let d = if want("D") { run_int(vocab, blocks, steps, Kind::New, cell_lr, 16, false, 0, think, log_every, theta_lr, save_to.as_deref(), "D_int_legal").0 } else { 0.0 };
     if cell.is_some() {
         return;
     }
