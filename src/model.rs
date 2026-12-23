@@ -183,6 +183,52 @@ pub struct QMat {
     pub e: Vec<u32>,
 }
 
+// The six matrices, counted, and the one saving that is not available for free.
+//
+// Today: `wq`, `wk`, `wv`, `wo` are 16 x 16 = 256 weights each (1024), `wu` is 64 x 16
+// (1024), `wd` is 16 x 64 (1024) - 3072 `i16` weights and 192 exponents. The state is
+// sixteen numbers, which is eight points of `Z[w]` (`Eis::turn_pairs` turns the pairs).
+//
+// A 120-degree rotation on the state is multiplication by `w` on every point. A matrix over
+// the integers that commutes with it is linear over `Z[w]`, which means every 2x2 block on a
+// point is `[[p, -q], [q, p - q]]` - two free numbers instead of four. Imposing that on all
+// six gives 128 + 128 + 128 + 128 + 512 + 512 = 1536, a half and not a third: a third would
+// need an order-three action on the point indices as well, and eight points do not divide by
+// three (8 = 3 + 3 + 2, so one orbit of two survives and the count is not clean).
+//
+// It is not imposed. The symmetry is a constraint on the task and not a consequence of the
+// identity: the identity `x^3 + y^3 = 0` is a statement the kernel proves, and nothing in
+// this pass makes a state an element that satisfies it - a state is a point, not a witness.
+// The readout is not equivariant under the rotation either (`Tr(x . a)` moves), so the
+// coherence is not bought by the symmetry. The only way to know whether 1536 weights carry
+// the same model as 3072 is to measure both: same seed, same steps, the same tree, and the
+// verified-of-26 measure rather than the hinge. If the smaller one wins or ties it takes the
+// place; if it loses, the symmetry is a constraint the task does not have and it stays out.
+// Every pinned number in the tests moves when it is imposed, so the comparison has to run
+// against one tree.
+
+// The alternative that does not shrink anything: the readout does not need a norm.
+//
+// The angle between the state and an address is `x . conj(a)` over the units, and the units
+// of `Z[w]` are six, sixty degrees apart. So for `z = x . conj(a) = (p, q)` the sector is
+// read from the signs of `p`, `q` and `p - q` - three comparisons, no multiply and no norm.
+// The readout then has two exact halves: the direction, which is a rotation of the six and is
+// classified on the integers, and the magnitude, which is a measure. No division, no `isqrt`,
+// and no squaring anywhere in it.
+//
+// That is the answer to the barrier this pass has: `quadratic_with_linear` squares the norm,
+// so `t*t` leaves `i64` and the state's coefficients have to stay under about 7 at
+// `127`-magnitude weights. Without a square there is no such limit, and the state a readout
+// wants - `3.6e4` - fits without shrinking anything, which is the same thing that keeps
+// `simd::dot_i16` out of the readout today.
+//
+// Estimated cost, from the count and not measured: the dot is unchanged at one per address,
+// so the direction trick adds three comparisons - about two cycles - to the 44 the AVX2 dot
+// costs per address, or to the 354 the scalar one costs. The trick is free in cycles; what it
+// buys is the range and exactness, not speed. That is why it is the first alternative to try
+// once the slope is settled, and why it is not written now: the critical path is the fifty
+// steps, and this changes what the readout means rather than how it is computed.
+
 impl QMat {
     /// A table whose entries come from a seeded integer recurrence, at the magnitudes a
     /// trained one of this shape has. No float is involved in producing them.
