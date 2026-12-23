@@ -19,6 +19,8 @@ pub mod scale;
 pub mod size;
 pub mod refusal;
 pub mod text_face;
+pub mod eis;
+pub mod matmul;
 pub mod laws;
 
 // `law!` is defined in `rutrix-guardmax` and re-exported here, so `rutrix_base::law!`
