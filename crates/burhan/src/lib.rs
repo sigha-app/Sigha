@@ -11,8 +11,10 @@
 pub mod artifact;
 pub mod attempt;
 pub mod calc;
+pub mod canon;
 pub mod cells;
 pub mod chain;
+pub mod dag;
 pub mod data;
 pub mod defs;
 pub mod eisenstein;
@@ -21,6 +23,7 @@ pub mod environment;
 pub mod induction;
 pub mod inventory;
 pub mod kernel;
+pub mod mitm;
 pub mod shapes;
 pub mod measure;
 pub mod library;

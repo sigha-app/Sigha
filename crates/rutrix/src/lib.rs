@@ -26,6 +26,7 @@ pub mod f16;
 pub mod gemm;
 pub mod lm_laws;
 pub mod lm_int;
+pub mod lm_prim;
 pub mod membw;
 pub mod pool;
 pub mod train;
@@ -46,3 +47,4 @@ macro_rules! law {
         const _: () = ();
     };
 }
+pub mod lm_v11;
