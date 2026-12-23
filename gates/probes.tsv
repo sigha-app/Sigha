@@ -798,3 +798,6 @@ lm_normalizer_scales_out	script	lm_normalizer_scales_out	4	closed		forall y. for
 lm_accumulator_bound	script	lm_accumulator_bound	2	closed		exists k. 128*127*9716 + k = 2147483648
 lm_score_fits_in_i64	script	lm_score_fits_in_i64	2	closed		exists k. 32*9716*9716 + k = 4294967296
 lm_weighted_sum_fits_in_i64	script	lm_weighted_sum_fits_in_i64	2	closed		exists k. 256*134217728*9716 + k = 9223372036854775808
+logic_gates_are_their_tables	script	logic_gates_are_their_tables	27	closed		the four gates on Z/2 at the four points of {0,1}^2 - and2 the product, xor2 and not2 the sum under two, or2 x + y + x*y under two, so a gate is a number and the table is the measurement
+de_morgan_or	script	de_morgan_or	7	closed		or2(x,y) = not2(and2(not2(x), not2(y))) at the four points - four equations and no induction, because the four points are the whole carrier
+de_morgan_and	script	de_morgan_and	7	closed		and2(x,y) = not2(or2(not2(x), not2(y))) at the four points - the same seven steps, measured and not copied
