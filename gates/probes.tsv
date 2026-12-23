@@ -801,3 +801,4 @@ lm_weighted_sum_fits_in_i64	script	lm_weighted_sum_fits_in_i64	2	closed		exists 
 logic_gates_are_their_tables	script	logic_gates_are_their_tables	27	closed		the four gates on Z/2 at the four points of {0,1}^2 - and2 the product, xor2 and not2 the sum under two, or2 x + y + x*y under two, so a gate is a number and the table is the measurement
 de_morgan_or	script	de_morgan_or	7	closed		or2(x,y) = not2(and2(not2(x), not2(y))) at the four points - four equations and no induction, because the four points are the whole carrier
 de_morgan_and	script	de_morgan_and	7	closed		and2(x,y) = not2(or2(not2(x), not2(y))) at the four points - the same seven steps, measured and not copied
+zhegalkin_two_variables	script	zhegalkin_two_variables	127	closed		the sixteen polynomials c0 + c1*x + c2*y + c3*x*y over Z/2, at each of the four points of {0,1}^2 - the table is counted and not sampled
