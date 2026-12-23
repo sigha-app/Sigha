@@ -246,13 +246,8 @@ impl Hyp<'_> {
     pub fn prop(&self) -> Option<&Prop> {
         match self {
             Hyp::Assumed { prop, .. } => Some(prop),
-            // A binder states no proposition, and the arm says so where the law can
-            // read it: an arm that answers `None` for a shape it did not name is the
-            // one the `catchall` law is about.
-            _ => {
-                sigha_base::law!(catchall);
-                None
-            }
+            // A binder states no proposition.
+            _ => None,
         }
     }
 
@@ -1251,10 +1246,7 @@ impl Tactic for NormClose {
                 Err(_) => {
                     let stated = current.hyps().iter().find_map(|h| match h {
                         Hyp::Assumed { prop, by } if prop.as_ref() == &at => Some(by.as_ref()),
-                        _ => {
-                            sigha_base::law!(catchall);
-                            None
-                        }
+                        _ => None,
                     });
                     match stated {
                         Some(t) => Cow::Borrowed(t),
