@@ -580,6 +580,10 @@ struct Grad {
     dy_max: i64,
     /// The learned coefficient's gradient, empty when the coefficient is one by law.
     coef: Vec<i64>,
+    /// THE GAIN, STEP BY STEP, for the first block only: `dx` in, `dxin2`, `dn`, `dw`, `dv`,
+    /// the weight sum, `dq`. A single number for the whole block says the gradient grew by
+    /// 5e7; these say at which of the seven places it grew.
+    dbg: [i64; 7],
 }
 
 impl Grad {
@@ -590,6 +594,7 @@ impl Grad {
             live: 0,
             dy_max: 0,
             coef: vec![0; HEADS * HD],
+            dbg: [0; 7],
         }
     }
 }
@@ -603,6 +608,7 @@ fn sat_add(a: i64, b: i128) -> i64 {
 
 fn backward(m: &Model, tokens: &[u32], o: &Out, dl: &[i64], kind: Kind, g: &mut Grad, coef: &[i64], learned: bool) {
     let n = tokens.len();
+    g.dbg = [0; 7];
     // the output projection
     for r in 0..m.vocab {
         for c in 0..D {
@@ -616,6 +622,9 @@ fn backward(m: &Model, tokens: &[u32], o: &Out, dl: &[i64], kind: Kind, g: &mut 
         let c = &o.cache[bi];
         let gw = |gi: usize| 2 + bi * 6 + gi;
         // xout = xa + down
+        if bi == 0 {
+            g.dbg[0] = dx.iter().flat_map(|r| r.iter()).fold(0i64, |a, &b| a.max(b.abs()));
+        }
         let ddown: Vec<Vec<i64>> = dx.clone();
         // down = Wd * act
         for r in 0..D {
@@ -658,6 +667,9 @@ fn backward(m: &Model, tokens: &[u32], o: &Out, dl: &[i64], kind: Kind, g: &mut 
                 v[cix] += t[cix];
             }
             dxin2.push(v);
+        }
+        if bi == 0 {
+            g.dbg[1] = dxin2.iter().flat_map(|r| r.iter()).fold(0i64, |a, &b| a.max(b.abs()));
         }
         // o = Wo * y
         for r in 0..D {
@@ -703,27 +715,55 @@ fn backward(m: &Model, tokens: &[u32], o: &Out, dl: &[i64], kind: Kind, g: &mut 
                 }
                 // A real division, not a shifted one: `sy / den` is at most 2^34, and the
                 // product `sy * inv` is what the overflow ceiling was measured on.
-                let dden = -sy / den;
+                if bi == 0 {
+                    let m = dn.iter().fold(0i128, |a, &b| a.max(b.abs()));
+                    g.dbg[2] = g.dbg[2].max(m as i64);
+                }
+                // THE DENOMINATOR'S TERM CARRIES THE SAME 2^F AS `dn`. Without it, it is 2^40
+                // smaller than the `dn * v` sum beside it and contributes nothing - `dw` would
+                // be one scale on one line and another on the next.
+                let dden = -((sy << rec_shift()) / den);
                 for j in 0..=p {
                     let w = weight(kind, &c.q[p], &c.k[j], &c.aq[p], &c.ak[j], lo, HD, coef, learned);
                     let mut dw = dden;
                     for i in 0..HD {
                         dw += dn[i] * c.v[j][lo + i] as i128;
                     }
+                    if bi == 0 {
+                        g.dbg[3] = g.dbg[3].max(dw.unsigned_abs().min(i64::MAX as u128) as i64);
+                    }
                     if learned {
                         // d w / d theta_c = q_c * k_c, at the activation scale
+                        // THE FOURTH CONSUMER OF `dw`. The coefficient's gradient is the same
+                        // `2^F` too, and it is taken out here for the same reason: this is where
+                        // `dw` stops being an intermediate and becomes a stored gradient.
+                        let half = 1i128 << (rec_shift() - 1);
                         for i in 0..HD {
-                            let t = (dw * c.q[p][lo + i] as i128 * c.k[j][lo + i] as i128) >> S;
+                            let t = (dw * c.q[p][lo + i] as i128 * c.k[j][lo + i] as i128 + half)
+                                >> rec_shift()
+                                >> S;
                             g.coef[lo + i] = sat_add(g.coef[lo + i], t);
                         }
                     }
+                    // WHERE THE 2^F IS TAKEN BACK OUT. `dn` and `dw` are `(x << F)/den`, so
+                    // each is the derivative times `2^F`; the store is where the value is
+                    // consumed, so the shift belongs here and nowhere else. Rounded, so a small
+                    // gradient does not truncate into the dead band.
+                    let half = 1i128 << (rec_shift() - 1);
                     for i in 0..HD {
-                        dv[j][lo + i] = sat_add(dv[j][lo + i], w as i128 * dn[i]);
-                        dq[p][lo + i] = sat_add(dq[p][lo + i], dw * c.k[j][lo + i] as i128);
-                        dk[j][lo + i] = sat_add(dk[j][lo + i], dw * c.q[p][lo + i] as i128);
+                        let a = (w as i128 * dn[i] + half) >> rec_shift();
+                        let b = (dw * c.k[j][lo + i] as i128 + half) >> rec_shift();
+                        let cc = (dw * c.q[p][lo + i] as i128 + half) >> rec_shift();
+                        dv[j][lo + i] = sat_add(dv[j][lo + i], a);
+                        dq[p][lo + i] = sat_add(dq[p][lo + i], b);
+                        dk[j][lo + i] = sat_add(dk[j][lo + i], cc);
                     }
                 }
             }
+        }
+        if bi == 0 {
+            g.dbg[4] = dv.iter().flat_map(|r| r.iter()).fold(0i64, |a, &b| a.max(b.abs()));
+            g.dbg[6] = dq.iter().flat_map(|r| r.iter()).fold(0i64, |a, &b| a.max(b.abs()));
         }
         // dL/da = 2a * dL/dq, the product first and the shift once - never `2a >> S`.
         let mut daq = vec![vec![0i64; D]; n];
@@ -753,6 +793,9 @@ fn backward(m: &Model, tokens: &[u32], o: &Out, dl: &[i64], kind: Kind, g: &mut 
                     for p in 0..n {
                         s += dd[p][r] * c.xin[p][cix] as i64;
                     }
+                    if bi == 0 && nm == 2 {
+                        g.dbg[5] = g.dbg[5].max(s.abs());
+                    }
                     g.all[gw(nm)][r * mat.cols + cix] = sat_add(g.all[gw(nm)][r * mat.cols + cix], s as i128);
                 }
             }
@@ -771,6 +814,11 @@ fn backward(m: &Model, tokens: &[u32], o: &Out, dl: &[i64], kind: Kind, g: &mut 
             g.all[1][p * D + c] = sat_add(g.all[1][p * D + c], dx[p][c] as i128);
         }
     }
+}
+
+/// The largest magnitude in a vector, as an `i32` so `i16::MIN` does not trap.
+fn amax(v: &[i16]) -> i32 {
+    v.iter().map(|&x| (x as i32).abs()).max().unwrap_or(0)
 }
 
 fn bits(v: i64) -> u32 {
@@ -1234,6 +1282,15 @@ fn run_int(
             }
         }
         let max_g = g.all.iter().flat_map(|v| v.iter()).fold(0i64, |a, &b| a.max(b.abs()));
+        // WHICH TENSOR. A ceiling in one tensor says nothing about the others, and the fix
+        // belongs where the sum is, so the index has to be named rather than inferred.
+        let g_arg = g
+            .all
+            .iter()
+            .enumerate()
+            .map(|(i, v)| (v.iter().fold(0i64, |a, &b| a.max(b.abs())), i))
+            .max()
+            .unwrap_or((0, 0));
         if g.live > 0 {
             new_pm = 1000 * g.dead as u64 / g.live as u64;
         }
@@ -1255,11 +1312,26 @@ fn run_int(
             // not matter - the first is a bug, the second is a result.
             let theta_max = if learned { coef.iter().map(|&c| (c - ONE).abs()).max().unwrap_or(0) } else { 0 };
             let theta_l1: i64 = if learned { coef.iter().map(|&c| (c - ONE).abs()).sum() } else { 0 };
+            // THE ACTIVATION'S OWN WIDTH. Whether a coordinate fits one bit is a question about
+            // this number, not about the weights: an activation that needs fifteen bits cannot be
+            // a single bit, and the decomposition into bit planes is the only route left.
+            let mut act_max = 0i32;
+            for c in &o.cache {
+                for m in [&c.xin, &c.q, &c.k, &c.v, &c.y, &c.act] {
+                    for row in m {
+                        act_max = act_max.max(amax(row));
+                    }
+                }
+            }
+            let act_bits = 32 - (act_max as u32).leading_zeros();
+            let h_max = amax(&o.xlast);
             println!(
-                "{} {} {} {} {:.4} {} {} {} {} {:.0}{} think {} cap {} theta_max_dev {} theta_l1 {} den_max {} inv {} dy_max {}",
+                "{} {} {} {} {:.4} {} {} {} {} {:.0}{} think {} cap {} theta_max_dev {} theta_l1 {} den_max {} inv {} dy_max {} act_max {} act_bits {} h_max {} g_arg {} g_arg_max {} n {} dbg {}",
                 name, lr, res, step, final_eval, max_g, opt.last_shift, opt.sat_permille(), new_pm,
                 step as f64 / secs, per, tsteps, at_cap, theta_max, theta_l1, o.den_max,
-                if o.den_max > 0 { (1i64 << rec_shift()) / o.den_max } else { 0 }, g.dy_max
+                if o.den_max > 0 { (1i64 << rec_shift()) / o.den_max } else { 0 }, g.dy_max,
+                act_max, act_bits, h_max, g_arg.1, g_arg.0, CTX,
+                g.dbg.iter().map(|v| v.to_string()).collect::<Vec<_>>().join(",")
             );
         }
     }
