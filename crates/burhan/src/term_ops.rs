@@ -9,6 +9,13 @@
 //!
 //! The kernel does not hold them. A rule reads a term, and the term is an
 //! application either way.
+//!
+//! Only the owned operators are written: `a + b` with both sides already a
+//! `Term`. The three reference-taking forms - `&Term + Term`, `Term + &Term` and
+//! `&Term + &Term` - were here so a caller could keep a borrow and still get a
+//! `Term` back, and each of them copied the side it was handed. Nothing in the
+//! workspace called one: `cargo check --workspace --all-targets` compiles with
+//! them removed. A caller that has a borrow and wants a term builds the term.
 
 use std::ops::{Add, Mul};
 
@@ -29,52 +36,10 @@ impl Add for Term {
     }
 }
 
-impl Add<&Term> for Term {
-    type Output = Term;
-    fn add(self, rhs: &Term) -> Term {
-        add_term(self, rhs.clone())
-    }
-}
-
-impl Add<Term> for &Term {
-    type Output = Term;
-    fn add(self, rhs: Term) -> Term {
-        add_term(self.clone(), rhs)
-    }
-}
-
-impl Add<&Term> for &Term {
-    type Output = Term;
-    fn add(self, rhs: &Term) -> Term {
-        add_term(self.clone(), rhs.clone())
-    }
-}
-
 impl Mul for Term {
     type Output = Term;
     fn mul(self, rhs: Term) -> Term {
         mul_term(self, rhs)
-    }
-}
-
-impl Mul<&Term> for Term {
-    type Output = Term;
-    fn mul(self, rhs: &Term) -> Term {
-        mul_term(self, rhs.clone())
-    }
-}
-
-impl Mul<Term> for &Term {
-    type Output = Term;
-    fn mul(self, rhs: Term) -> Term {
-        mul_term(self.clone(), rhs)
-    }
-}
-
-impl Mul<&Term> for &Term {
-    type Output = Term;
-    fn mul(self, rhs: &Term) -> Term {
-        mul_term(self.clone(), rhs.clone())
     }
 }
 
