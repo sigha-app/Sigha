@@ -8,7 +8,6 @@ publish = false
 
 [dependencies]
 rutrix-hash = { path = "../rutrix-hash" }
-rutrix = { path = "../rutrix" }
 rutrix-json = { path = "../rutrix-json" }
 
 [[bin]]
