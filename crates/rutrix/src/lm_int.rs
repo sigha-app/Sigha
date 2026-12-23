@@ -44,6 +44,7 @@
 //! its law states.
 
 use crate::lm_laws::{Op, CTX, D, HD, S, WMAX};
+use crate::simd;
 
 /// One at the activation scale: `1.0` as an integer.
 pub const ONE: i64 = 1 << S;
@@ -236,59 +237,6 @@ impl Default for Trace {
     }
 }
 
-/// The smallest and largest of `values`, four at a time on AVX2.
-///
-/// AVX2 carries no 64-bit integer min/max, so one step is a compare and a blend: the mask says
-/// which of the two is larger and the blend keeps the other. The numbers are the same two a
-/// scalar loop over the same values leaves, which is the property the trace's bounds are
-/// stated over; only the number of instructions changes.
-fn min_max(values: &[i64]) -> (i64, i64) {
-    if values.is_empty() {
-        return (i64::MAX, i64::MIN);
-    }
-    if crate::gemm::avx2_available() && values.len() >= 4 {
-        // SAFETY: the check is the runtime feature test the kernel needs, and the kernel
-        // keeps every read inside the slice.
-        unsafe { min_max_avx2(values) }
-    } else {
-        values.iter().fold((i64::MAX, i64::MIN), |(lo, hi), &v| (lo.min(v), hi.max(v)))
-    }
-}
-
-#[cfg(target_arch = "x86_64")]
-#[target_feature(enable = "avx2")]
-unsafe fn min_max_avx2(values: &[i64]) -> (i64, i64) {
-    use std::arch::x86_64::*;
-    let n = values.len();
-    let mut lo = _mm256_set1_epi64x(i64::MAX);
-    let mut hi = _mm256_set1_epi64x(i64::MIN);
-    let mut i = 0usize;
-    while i + 4 <= n {
-        // SAFETY: `i + 4 <= n` keeps the load inside the slice.
-        let v = unsafe { _mm256_loadu_si256(values.as_ptr().add(i) as *const __m256i) };
-        let below = _mm256_cmpgt_epi64(lo, v);
-        lo = _mm256_blendv_epi8(lo, v, below);
-        let above = _mm256_cmpgt_epi64(v, hi);
-        hi = _mm256_blendv_epi8(hi, v, above);
-        i += 4;
-    }
-    let mut l = [0i64; 4];
-    let mut h = [0i64; 4];
-    // SAFETY: four i64 lanes fit each array exactly.
-    unsafe {
-        _mm256_storeu_si256(l.as_mut_ptr() as *mut __m256i, lo);
-        _mm256_storeu_si256(h.as_mut_ptr() as *mut __m256i, hi);
-    }
-    let mut rlo = l[0].min(l[1]).min(l[2]).min(l[3]);
-    let mut rhi = h[0].max(h[1]).max(h[2]).max(h[3]);
-    while i < n {
-        rlo = rlo.min(values[i]);
-        rhi = rhi.max(values[i]);
-        i += 1;
-    }
-    (rlo, rhi)
-}
-
 impl Trace {
     pub fn new() -> Trace {
         Trace {
@@ -311,7 +259,7 @@ impl Trace {
         let i = Trace::slot(op);
         self.ops.push(op);
         self.seen[i] = true;
-        let (lo, hi) = min_max(values);
+        let (lo, hi) = simd::min_max_i64(values);
         self.lo[i] = self.lo[i].min(lo);
         self.hi[i] = self.hi[i].max(hi);
     }
@@ -410,43 +358,6 @@ fn narrow(y: i64, xmax: i64) -> i16 {
     y as i16
 }
 
-/// Sixteen weight/activation pairs per step, as eight 32-bit pair sums widened into four
-/// 64-bit lanes.
-///
-/// The products are the same integers the scalar loop makes and integer addition is
-/// associative, so this is the same number, not a nearby one: `madd_epi16` sums two products
-/// into an i32 (at most `2 * 128 * 32767`, well inside it) and each of those is widened to
-/// i64 before it is added, so nothing accumulates in 32 bits.
-#[cfg(target_arch = "x86_64")]
-#[target_feature(enable = "avx2")]
-unsafe fn linear_row_avx2(w: &[i8], x: &[i16]) -> i64 {
-    use std::arch::x86_64::*;
-    let n = w.len();
-    let mut acc = _mm256_setzero_si256();
-    let mut i = 0usize;
-    while i + 16 <= n {
-        // SAFETY: the loop condition keeps both reads inside their slices, and the caller is
-        // on a CPU that reported avx2.
-        let w8 = unsafe { _mm_loadu_si128(w.as_ptr().add(i) as *const __m128i) };
-        let w16 = _mm256_cvtepi8_epi16(w8);
-        let x16 = unsafe { _mm256_loadu_si256(x.as_ptr().add(i) as *const __m256i) };
-        let p32 = _mm256_madd_epi16(w16, x16);
-        let lo = _mm256_cvtepi32_epi64(_mm256_castsi256_si128(p32));
-        let hi = _mm256_cvtepi32_epi64(_mm256_extracti128_si256(p32, 1));
-        acc = _mm256_add_epi64(acc, _mm256_add_epi64(lo, hi));
-        i += 16;
-    }
-    let mut lanes = [0i64; 4];
-    // SAFETY: four i64 lanes fit the array exactly.
-    unsafe { _mm256_storeu_si256(lanes.as_mut_ptr() as *mut __m256i, acc) };
-    let mut total = lanes.iter().sum::<i64>();
-    while i < n {
-        total += w[i] as i64 * x[i] as i64;
-        i += 1;
-    }
-    total
-}
-
 /// Whether a row's i32 lanes hold the whole sum, stated and not assumed.
 ///
 /// The kernel adds `cols / 16` pair sums into each lane, and `madd_epi16` makes one pair at
@@ -460,114 +371,12 @@ fn i32_lanes_hold(cols: usize, xmax: i64) -> bool {
     widest < (1i64 << 31)
 }
 
-/// The same dot with the pair sums added in the lanes and widened once at the end.
-///
-/// Same products, same order, same total: the additions are integers and the lane's partial
-/// sum is exact while [`i32_lanes_hold`] is true, which the caller checks before it gets here.
-#[cfg(target_arch = "x86_64")]
-#[target_feature(enable = "avx2")]
-unsafe fn linear_row_avx2_i32(w: &[i8], x: &[i16]) -> i64 {
-    use std::arch::x86_64::*;
-    let n = w.len();
-    let mut acc = _mm256_setzero_si256();
-    let mut i = 0usize;
-    while i + 16 <= n {
-        // SAFETY: the loop condition keeps both reads inside their slices, and the caller is
-        // on a CPU that reported avx2.
-        let w8 = unsafe { _mm_loadu_si128(w.as_ptr().add(i) as *const __m128i) };
-        let w16 = _mm256_cvtepi8_epi16(w8);
-        let x16 = unsafe { _mm256_loadu_si256(x.as_ptr().add(i) as *const __m256i) };
-        acc = _mm256_add_epi32(acc, _mm256_madd_epi16(w16, x16));
-        i += 16;
-    }
-    let mut lanes = [0i32; 8];
-    // SAFETY: eight i32 lanes fit the array exactly.
-    unsafe { _mm256_storeu_si256(lanes.as_mut_ptr() as *mut __m256i, acc) };
-    let mut total: i64 = lanes.iter().map(|&v| v as i64).sum();
-    while i < n {
-        total += w[i] as i64 * x[i] as i64;
-        i += 1;
-    }
-    total
-}
-
-/// The integer dot of two activation rows, sixteen lanes at a time on AVX2.
-///
-/// Same products, same sum, widened to 64 bits before any of it is added, so the score a
-/// head reads is the number the scalar loop produced.
-fn dot_i16(a: &[i16], b: &[i16]) -> i64 {
-    debug_assert_eq!(a.len(), b.len());
-    if crate::gemm::avx2_available() && a.len() >= 16 {
-        // SAFETY: the check is the feature test, and the length test keeps every 16-lane
-        // read inside both slices.
-        unsafe { dot_i16_avx2(a, b) }
-    } else {
-        a.iter().zip(b).map(|(&x, &y)| x as i64 * y as i64).sum()
-    }
-}
-
-#[cfg(target_arch = "x86_64")]
-#[target_feature(enable = "avx2")]
-unsafe fn dot_i16_avx2(a: &[i16], b: &[i16]) -> i64 {
-    use std::arch::x86_64::*;
-    let n = a.len();
-    let mut acc = _mm256_setzero_si256();
-    let mut i = 0usize;
-    while i + 16 <= n {
-        // SAFETY: `i + 16 <= n` keeps both reads inside their slices.
-        let x16 = unsafe { _mm256_loadu_si256(a.as_ptr().add(i) as *const __m256i) };
-        let y16 = unsafe { _mm256_loadu_si256(b.as_ptr().add(i) as *const __m256i) };
-        let p32 = _mm256_madd_epi16(x16, y16);
-        let lo = _mm256_cvtepi32_epi64(_mm256_castsi256_si128(p32));
-        let hi = _mm256_cvtepi32_epi64(_mm256_extracti128_si256(p32, 1));
-        acc = _mm256_add_epi64(acc, _mm256_add_epi64(lo, hi));
-        i += 16;
-    }
-    let mut lanes = [0i64; 4];
-    // SAFETY: four i64 lanes fit the array exactly.
-    unsafe { _mm256_storeu_si256(lanes.as_mut_ptr() as *mut __m256i, acc) };
-    let mut total = lanes.iter().sum::<i64>();
-    while i < n {
-        total += a[i] as i64 * b[i] as i64;
-        i += 1;
-    }
-    total
-}
-
 /// One row of a linear layer: the integer dot, then the row's shift.
 fn linear_row(m: &QMat, row: usize, x: &[i16], trace: &mut Trace) -> i64 {
     let w = &m.q[row * m.cols..(row + 1) * m.cols];
-    let xs = &x[..m.cols];
-    let acc = if crate::gemm::avx2_available() {
-        // SAFETY: the check is the runtime feature test the kernel needs.
-        unsafe { linear_row_avx2(w, xs) }
-    } else {
-        w.iter().zip(xs).map(|(&q, &xv)| q as i64 * xv as i64).sum()
-    };
+    let acc = simd::dot_i8_i16(w, &x[..m.cols]);
     trace.accumulator(Op::Linear, acc);
     acc >> m.e[row]
-}
-
-/// One row's accumulator, before the shift: the widest number the layer makes.
-fn linear_acc(m: &QMat, row: usize, x: &[i16], xmax: i64) -> i64 {
-    let w = &m.q[row * m.cols..(row + 1) * m.cols];
-    let xs = &x[..m.cols];
-    if crate::gemm::avx2_available() {
-        // SAFETY: the check is the runtime feature test both kernels need.
-        unsafe {
-            if i32_lanes_hold(m.cols, xmax) {
-                debug_assert!(
-                    i32_lanes_hold(m.cols, xmax),
-                    "the i32 lane path was entered with a row whose partial sums can leave i32"
-                );
-                linear_row_avx2_i32(w, xs)
-            } else {
-                linear_row_avx2(w, xs)
-            }
-        }
-    } else {
-        w.iter().zip(xs).map(|(&q, &xv)| q as i64 * xv as i64).sum()
-    }
 }
 
 /// A whole linear layer into `i16`, recording the values it produced.
@@ -577,10 +386,12 @@ fn linear_acc(m: &QMat, row: usize, x: &[i16], xmax: i64) -> i64 {
 fn linear_into(m: &QMat, x: &[i16], out: &mut [i16], xmax: i64, trace: &mut Trace) {
     assert_eq!(x.len(), m.cols, "the activation has one entry per column");
     assert_eq!(out.len(), m.rows, "the output has one entry per row");
+    let mut accs = vec![0i64; m.rows];
+    simd::row_dots(&m.q, m.cols, &x[..m.cols], &mut accs, i32_lanes_hold(m.cols, xmax));
     let mut vals = Vec::with_capacity(m.rows);
     let (mut lo, mut hi) = (i64::MAX, i64::MIN);
     for (r, o) in out.iter_mut().enumerate() {
-        let acc = linear_acc(m, r, x, xmax);
+        let acc = accs[r];
         lo = lo.min(acc);
         hi = hi.max(acc);
         let v = acc >> m.e[r];
@@ -664,7 +475,7 @@ impl Model {
                     let q = &qs[p][base..base + hd];
                     let mut scores = Vec::with_capacity(p + 1);
                     for kj in ks.iter().take(p + 1) {
-                        let acc = dot_i16(q, &kj[base..base + hd]);
+                        let acc = simd::dot_i16(q, &kj[base..base + hd]);
                         trace.accumulator(Op::Score, acc);
                         scores.push(acc >> S);
                     }
