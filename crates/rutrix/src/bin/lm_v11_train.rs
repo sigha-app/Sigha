@@ -1551,6 +1551,34 @@ fn ratio_report(m: &Model, g: &Grad, o: &Out, tokens: &[u32], target: usize, ste
         let pk_b = fg[fi].iter().fold(0f32, |m, &v| m.max(v.abs())) as f64;
         let (med, p99) = rel_err(&av, &fg[fi], if pk_b > 0.0 { pk_a / pk_b } else { 1.0 });
         line.push_str(&format!(" t{t}=cos{cos:.3}/z{}‰/m{med:.0e}/p{p99:.0e}", zeros_i(&[g.all[t].clone()])));
+        if t == 2 {
+            // THE ONE TERM. `dd` is zero at every position but the last, so the weight gradient at
+            // this coordinate is one product; if the two sides' products differ the index is the
+            // first thing to suspect, not the multiply.
+            let (mut bi_r, mut bi_c, mut best) = (0usize, 0usize, 0f64);
+            for r in 0..m.blocks[0].wq.rows {
+                for cix in 0..m.blocks[0].wq.cols {
+                    let v = (g.all[t][r * m.blocks[0].wq.cols + cix] as f64).abs();
+                    if v > best {
+                        best = v;
+                        bi_r = r;
+                        bi_c = cix;
+                    }
+                }
+            }
+            let cols = m.blocks[0].wq.cols;
+            let mut row = String::new();
+            for p in (0..o.cache[0].xin.len()).rev().take(3) {
+                row.push_str(&format!(
+                    " p{p}:[dd {:.2e} xin {} => {:.2e}]",
+                    g.daqs.first().and_then(|d| d.get(p)).and_then(|r| r.get(bi_r)).map(|&v| v as f64).unwrap_or(0.0),
+                    o.cache[0].xin[p][bi_c],
+                    g.daqs.first().and_then(|d| d.get(p)).and_then(|r| r.get(bi_r)).map(|&v| v as f64).unwrap_or(0.0)
+                        * o.cache[0].xin[p][bi_c] as f64
+                ));
+            }
+            println!("# step {step} wq[{}][{}]={:.2e}{row}", bi_r, bi_c, best);
+        }
         if t == 1 || t == 2 {
             // the five largest on each side, side by side: a ratio that is one number cannot be
             // argued with
@@ -1675,7 +1703,10 @@ fn ratio_report(m: &Model, g: &Grad, o: &Out, tokens: &[u32], target: usize, ste
                     nn += 1;
                 }
             }
-            let (m1, p1) = rel_err(&aa, &bb, 1.0);
+            // the scale is the peak ratio, the same normalisation the tensors use
+            let pk_a = aa.iter().fold(0f64, |m, v| m.max(v.abs()));
+            let pk_b = bb.iter().fold(0f32, |m, &v| m.max(v.abs())) as f64;
+            let (m1, p1) = rel_err(&aa, &bb, if pk_b > 0.0 { pk_a / pk_b } else { 1.0 });
             let mean_abs: f64 = if nn > 0 { aa.iter().map(|v| v.abs()).sum::<f64>() / nn as f64 } else { 0.0 };
             println!("# step {step} dq non-zero: n{nn} mean|v|{mean_abs:.1e} rel err med{m1:.0e} p99{p1:.0e}");
         }
