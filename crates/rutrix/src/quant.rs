@@ -47,7 +47,9 @@ pub enum QTensor {
     /// `rep` is the 4-row interleaved copy the decode matvec reads (built at load when the CPU
     /// has AVX2; `None` otherwise or with `RUTRIX_REPACK=0`). `blocks` stays for prefill/embedding.
     Q4 { blocks: Vec<Q4Block>, cols: usize, rep: Option<std::sync::Arc<q4::Q4Rep4>> },
-    Q8 { blocks: Vec<Q8Block>, cols: usize },
+    /// `rep` is the 4-row interleaved copy the decode matvec reads, built the same way
+    /// and under the same condition as the Q4 one.
+    Q8 { blocks: Vec<Q8Block>, cols: usize, rep: Option<std::sync::Arc<q4::Q8Rep4>> },
     /// `Q5_0` and `Q4_K` are kept native: they are 0.6875 and 0.5625 bytes per weight,
     /// and re-quantising either to Q8_0 (1.0625) would read 1.5x to 1.9x the bytes.
     Q5 { blocks: Vec<kquant::Q5Block>, cols: usize },
@@ -166,7 +168,14 @@ impl QTensor {
                     }
                     blocks.push(Q8Block { scale: u16::from_le_bytes([b[0], b[1]]), qs });
                 }
-                QTensor::Q8 { blocks, cols }
+                let rep = if crate::gemm::avx2_available()
+                    && std::env::var("RUTRIX_REPACK").map(|v| v != "0").unwrap_or(true)
+                {
+                    Some(std::sync::Arc::new(q4::repack4_q8(&blocks, cols / Q8_BLOCK)))
+                } else {
+                    None
+                };
+                QTensor::Q8 { blocks, cols, rep }
             }
             // A native `Q6_K` (210 bytes per 256 weights, 0.8203 B/weight against Q8_0's
             // 1.0625) was built and measured and dropped: 13.19 GB/s on a standalone bench
@@ -199,7 +208,14 @@ impl QTensor {
                         blocks.push(Q8Block { scale: scale_h, qs });
                     }
                 }
-                QTensor::Q8 { blocks, cols }
+                let rep = if crate::gemm::avx2_available()
+                    && std::env::var("RUTRIX_REPACK").map(|v| v != "0").unwrap_or(true)
+                {
+                    Some(std::sync::Arc::new(q4::repack4_q8(&blocks, cols / Q8_BLOCK)))
+                } else {
+                    None
+                };
+                QTensor::Q8 { blocks, cols, rep }
             }
             gguf::GGML_TYPE_Q5_0 => {
                 assert_eq!(cols % kquant::Q5_BLOCK, 0, "Q5_0 row length must be a multiple of 32");
@@ -715,7 +731,34 @@ impl QTensor {
                     }
                 });
             }
-            QTensor::Q8 { blocks, cols } => {
+            QTensor::Q8 { rep: Some(rep), blocks, .. } => {
+                // 4-row interleaved kernel: the activation block is loaded once and spent
+                // on four rows. The (rows % 4) leftover rows go through the single-row dot
+                // on thread 0, the same split the Q4 path makes.
+                let groups = rep.groups;
+                let bpr = rep.bpr;
+                let rows = blocks.len() / bpr;
+                let t = pool.threads().min(groups.max(1));
+                let per = groups.div_ceil(t.max(1));
+                let out_addr = out.as_mut_ptr() as usize;
+                let blocks_addr = blocks.as_ptr() as usize;
+                pool.run(&move |i: usize| {
+                    let g0 = (i * per).min(groups);
+                    let g1 = ((i + 1) * per).min(groups);
+                    if g0 < g1 {
+                        // SAFETY: each participant writes a disjoint, in-bounds row range.
+                        let o = unsafe { std::slice::from_raw_parts_mut((out_addr as *mut f32).add(g0 * 4), (g1 - g0) * 4) };
+                        unsafe { q4::dot_rep4_q8(rep, g0, g1, xq, o) };
+                    }
+                    if i == 0 && groups * 4 < rows {
+                        // SAFETY: the tail rows sit outside every group and are written once.
+                        let b = unsafe { std::slice::from_raw_parts(blocks_addr as *const Q8Block, rows * bpr) };
+                        let o = unsafe { std::slice::from_raw_parts_mut((out_addr as *mut f32).add(groups * 4), rows - groups * 4) };
+                        unsafe { q8_matvec_rows(&b[groups * 4 * bpr..], bpr, xq, o) };
+                    }
+                });
+            }
+            QTensor::Q8 { blocks, cols, .. } => {
                 // The row loop has to live inside a `target_feature` function: LLVM will not
                 // inline the AVX2 kernel into a caller without those features, so a per-row
                 // call through the generic path costs 1.45x on the 151936-row head (16.4
@@ -840,7 +883,7 @@ impl QTensor {
                 let bpr = cols / kquant::Q4K_BLOCK;
                 kquant::q4k_dot_xq8(&blocks[row * bpr..(row + 1) * bpr], xq)
             }
-            QTensor::Q8 { blocks, cols } => {
+            QTensor::Q8 { blocks, cols, .. } => {
                 let bpr = cols / Q8_BLOCK;
                 q8_dot_xq8(&blocks[row * bpr..(row + 1) * bpr], xq)
             }
@@ -1354,5 +1397,49 @@ mod q6k_tests {
                 "element {i}: got {got}, reference {w}"
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod q8_repack_switch {
+    use super::*;
+
+    /// `RUTRIX_REPACK=0` loads the tensor with `rep: None`, and that path has to be the
+    /// same arithmetic as the repacked one - otherwise turning the switch off would be a
+    /// different model, not a slower one.
+    #[test]
+    fn the_repacked_q8_path_and_the_plain_one_agree_bit_for_bit() {
+        if !crate::gemm::avx2_available() {
+            eprintln!("SKIPPED: no AVX2, so the repacked and plain Q8 paths were not compared");
+            return;
+        }
+        let (rows, bpr) = (12usize, 8usize);
+        let cols = bpr * Q8_BLOCK;
+        let mut state: u32 = 0x9e37_79b9;
+        let mut blocks = Vec::with_capacity(rows * bpr);
+        for r in 0..rows * bpr {
+            let mut qs = [0i8; Q8_BLOCK];
+            for q in qs.iter_mut() {
+                state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+                *q = (((state >> 17) % 253) as i32 - 126) as i8;
+            }
+            blocks.push(Q8Block { scale: 0x1c00u16.wrapping_add(((r % 5) as u16) * 0x8), qs });
+        }
+        let rep = q4::repack4_q8(&blocks, bpr);
+        let plain = QTensor::Q8 { blocks: blocks.clone(), cols, rep: None };
+        let repacked = QTensor::Q8 { blocks, cols, rep: Some(std::sync::Arc::new(rep)) };
+        assert!(!plain.has_repack());
+        let x: Vec<f32> = (0..cols).map(|i| ((i * 29 % 97) as f32 - 48.0) / 32.0).collect();
+        let xq = q4::quantize_x(&x);
+        let pool = crate::pool::Pool::new(2);
+        let mut a = vec![0f32; rows];
+        let mut b = vec![0f32; rows];
+        plain.matvec_xq(&pool, &xq, &mut a);
+        repacked.matvec_xq(&pool, &xq, &mut b);
+        let mut worst = 0f32;
+        for r in 0..rows {
+            worst = worst.max((a[r] - b[r]).abs());
+        }
+        assert_eq!(worst, 0.0, "plain {a:?} repacked {b:?}");
     }
 }

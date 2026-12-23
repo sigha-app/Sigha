@@ -7,6 +7,8 @@
 (1.0 - (self.b2 as f64).powf(t)) as f32,	legacy: not examined
 (w_bar as usize, h_bar as usize)	legacy: not examined
 *b = (i & 0xFF) as u8;	cannot: `i & 0xFF` leaves a value in 0..=255 before the cast, so `as u8` keeps every bit it was handed - the mask is the bound and it is written on the same line; the byte exists only to make a page resident and is never read back
+*q = (((state >> 16) % 255) as i32 - 127) as i8;	limit: `state` is a `u32`, so `state >> 16` is at most 65535, which fits `i32`; `% 255` gives 0..=254 and `- 127` gives -127..=127, inside `i8`
+*q = (((state >> 17) % 253) as i32 - 126) as i8;	limit: `state` is a `u32`, so `state >> 17` is at most 32767, which fits `i32`; `% 253` gives 0..=252 and `- 126` gives -126..=126, inside `i8`
 *q = ((j as i32 * 37 + b as i32 * 11) % 255 - 127) as i8;	legacy: not examined
 *q = ((j as i32 * 7 + bi as i32 * 3) % 127 - 63) as i8;	legacy: not examined
 *q = ((s >> 24) as i32 - 128) as i8;	cannot: the value the line means is bits 24..32 of `s` re-centred to -128..127; the `as i32` drops bits 56..64 of `s >> 24` and subtracting 128 cannot carry into the low byte, so the `as i8` receives exactly those 8 bits - every 8-bit pattern is a valid synthetic weight
@@ -33,6 +35,7 @@ b[i] = (i as u8).wrapping_mul(31);	limit: the loop is `for i in 16..144` over th
 b[p] = b[p].wrapping_add(1 + rng.below(4) as u8);	limit: `rng.below(4)` is `self.next() % 4`, which is at most 3, and `1 + 3` is 4, inside a `u8`
 best as u32	legacy: not examined
 blk.qs[(r + i) % 16] ^= (r as u8) & 0x33;	legacy: not examined
+blocks.push(Q8Block { scale: 0x1c00u16.wrapping_add(((r % 5) as u16) * 0x8), qs });	limit: `r` is a `for r in 0..rows * bpr` counter and the test builds 12 rows by 8 blocks, so `r <= 95 < u16::MAX`; `% 5 * 8` is 0..=32, and the `wrapping_add` on `u16` is deliberate, not a narrowing
 buf.extend_from_slice(&(l.fan_in as u32).to_le_bytes());	legacy: not examined
 buf.extend_from_slice(&(l.fan_out as u32).to_le_bytes());	legacy: not examined
 buf.extend_from_slice(&(self.layers.len() as u32).to_le_bytes());	legacy: not examined
@@ -109,6 +112,7 @@ offsets.push(data.len() as u32);	legacy: not examined
 out.push((acc >> bits) as u8);	legacy: not examined
 out.push((len & 0xff) as u8);	legacy: not examined
 out.push(0x80 | ((len >> 8) as u8 & 0x7f));	legacy: not examined
+out.push(Q8Block { scale: 0x1c00u16.wrapping_add(((r % 8) as u16) * 0x10), qs });	limit: `r` is a `for r in 0..rows * bpr` counter and the test builds 16 rows by 8 blocks, so `r <= 127 < u16::MAX`; `% 8 * 16` is 0..=112, and the `wrapping_add` on `u16` is deliberate, not a narrowing
 out.push(best as u32);	limit: `best` is an index into `logits`, a row of `self.vocab` values, so it is below the vocabulary - a corpus token count, thousands at most - and the ceiling is the length of that row, not the width of u32; the cast is here because the output carries ids as u32
 out.push(len as u8);	legacy: not examined
 out.push(next as u32);	limit: `next` is an index into `logits`, a row of `self.vocab` values, so it is below the vocabulary - a corpus token count, thousands at most - and the ceiling is the length of that row, not the width of u32; the cast is here because the window and the output carry ids as u32
