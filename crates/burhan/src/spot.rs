@@ -77,7 +77,7 @@ pub fn eval(term: &Term, point: &[i128], vars: &[String]) -> Option<i128> {
                 ("pow", [a, b]) => {
                     let base = eval(a, point, vars)?;
                     let exponent = eval(b, point, vars)?;
-                    if exponent < 0 || exponent > 64 {
+                    if !(0..=64).contains(&exponent) {
                         return None;
                     }
                     let mut out: i128 = 1;
