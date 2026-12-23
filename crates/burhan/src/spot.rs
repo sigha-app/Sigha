@@ -155,14 +155,16 @@ pub fn binders(prop: &Prop) -> Vec<&str> {
 }
 
 /// One entry's `goal:` line, read out of the library text.
-pub fn goal_text(library: &str, name: &str) -> Option<String> {
+pub fn goal_text<'a>(library: &'a str, name: &str) -> Option<&'a str> {
     let entry = library.split("=== ").find(|e| {
         e.starts_with(name) && (e[name.len()..].starts_with('\n') || e[name.len()..].starts_with("\r\n"))
     })?;
+    // The goal is a line of the library the caller handed in, so it is handed back
+    // as that line: the only caller parses it and drops it.
     entry
         .lines()
         .find_map(|l| l.strip_prefix("goal: "))
-        .map(|g| g.trim().to_string())
+        .map(str::trim)
 }
 
 #[cfg(test)]
@@ -180,7 +182,7 @@ mod tests {
     fn checked(name: &str, count: usize) -> (usize, usize, usize) {
         let library = include_str!("../library.proofs");
         let text = goal_text(library, name).expect("the entry states a goal");
-        let goal = parse_goal(&text).expect("the goal parses");
+        let goal = parse_goal(text).expect("the goal parses");
         let vars = binders(&goal);
         let mut points = Points::new(SEED, RANGE);
         let mut checked = 0;

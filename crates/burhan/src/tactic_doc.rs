@@ -52,13 +52,13 @@ fn enum_body(text: &str) -> &str {
 pub fn table() -> Vec<(String, String)> {
     let body = enum_body(SOURCE);
     let mut out: Vec<(String, String)> = Vec::new();
-    let mut doc: Vec<String> = Vec::new();
+    let mut doc: Vec<&str> = Vec::new();
     let mut decl = String::new();
     let mut depth = 0i32;
     for line in body.lines() {
         let trimmed = line.trim();
         if let Some(rest) = trimmed.strip_prefix("///") {
-            doc.push(rest.trim().to_string());
+            doc.push(rest.trim());
             continue;
         }
         if trimmed.is_empty() {
@@ -80,7 +80,14 @@ pub fn table() -> Vec<(String, String)> {
             .chars()
             .take_while(|c| c.is_ascii_alphanumeric() || *c == '_')
             .collect();
-        let first = doc.iter().find(|l| !l.is_empty()).cloned().unwrap_or_default();
+        // Only the line that is kept is built as a `String`: the rest of the block's
+        // doc lines are read and dropped, so they are borrowed from the source.
+        let first = doc
+            .iter()
+            .find(|l| !l.is_empty())
+            .copied()
+            .unwrap_or_default()
+            .to_string();
         if !name.is_empty() {
             out.push((name, first));
         }
