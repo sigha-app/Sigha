@@ -62,9 +62,9 @@ fn a_layer_entry_refuses_without_the_flag_and_replays_with_it() {
     let script = burhan::library::script(NAME).expect("the entry is in the library");
     let path = std::env::temp_dir().join("calc-check-layer.script");
     std::fs::write(&path, &script).expect("write the entry's script");
-    let path = path.to_string_lossy().to_string();
+    let path = path.to_string_lossy();
 
-    let (code, text) = calc(&["--check", &path]);
+    let (code, text) = calc(&["--check", path.as_ref()]);
     assert_eq!(
         code,
         Some(1),
@@ -75,7 +75,7 @@ fn a_layer_entry_refuses_without_the_flag_and_replays_with_it() {
         "the refusal does not say the layer is what is missing: {text}"
     );
 
-    let (code, text) = calc(&["--check", "--layer", &path]);
+    let (code, text) = calc(&["--check", "--layer", path.as_ref()]);
     let (steps, _aux_vars) = entry_state(NAME);
     assert_eq!(code, Some(0), "`--check --layer` did not replay `{NAME}`: {text}");
     assert!(
