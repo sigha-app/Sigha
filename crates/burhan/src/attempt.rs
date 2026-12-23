@@ -380,7 +380,7 @@ pub fn prove_with_depth(
 fn scope_of(goal: &Goal) -> Vec<(String, &'static str)> {
     goal.hyps()
         .iter()
-        .map(|h| (h.label(), h.state()))
+        .map(|h| (h.label().into_owned(), h.state()))
         .collect()
 }
 

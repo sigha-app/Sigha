@@ -125,8 +125,8 @@ rules! {
 /// `cfg(test)` because a tactic that introduces a premise has to assume it, and an
 /// unrecorded `assume` leaves the derivation unreadable: the kernel accepts the proof and
 /// the recorder cannot show what it was made of.
-pub(crate) fn assume(p: Prop) -> Result<Thm, Error> {
-    let thm = kernel::assume(nat_env(), &p)?;
+pub(crate) fn assume(p: &Prop) -> Result<Thm, Error> {
+    let thm = kernel::assume(nat_env(), p)?;
     record(&thm, "assume", vec![], &[]);
     Ok(thm)
 }
