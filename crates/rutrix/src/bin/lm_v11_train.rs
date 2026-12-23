@@ -1544,12 +1544,25 @@ fn ratio_report(m: &Model, g: &Grad, o: &Out, tokens: &[u32], target: usize, ste
         let nb2 = nb2.sqrt();
         let r = if nb2 > 0.0 { na / nb2 } else { 0.0 };
         let cos = if na > 0.0 && nb2 > 0.0 { dot / (na * nb2) } else { 0.0 };
-        let (med, p99) = rel_err(
-            &g.all[t].iter().map(|&v| v as f64).collect::<Vec<f64>>(),
-            &fg[fi],
-            r,
-        );
+        // NORMALISED BY THE PEAK, NOT BY THE NORM. A norm ratio can be moved by the tail; the
+        // peak cannot. If the two statistics still disagree after this, one of them is lying.
+        let av: Vec<f64> = g.all[t].iter().map(|&v| v as f64).collect();
+        let pk_a = av.iter().fold(0f64, |m, v| m.max(v.abs()));
+        let pk_b = fg[fi].iter().fold(0f32, |m, &v| m.max(v.abs())) as f64;
+        let (med, p99) = rel_err(&av, &fg[fi], if pk_b > 0.0 { pk_a / pk_b } else { 1.0 });
         line.push_str(&format!(" t{t}=cos{cos:.3}/z{}‰/m{med:.0e}/p{p99:.0e}", zeros_i(&[g.all[t].clone()])));
+        if t == 1 || t == 2 {
+            // the five largest on each side, side by side: a ratio that is one number cannot be
+            // argued with
+            let mut top: Vec<usize> = (0..av.len().min(fg[fi].len())).collect();
+            top.sort_by(|&i, &j| fg[fi][j].abs().partial_cmp(&fg[fi][i].abs()).unwrap_or(std::cmp::Ordering::Equal));
+            let pairs: Vec<String> = top
+                .iter()
+                .take(5)
+                .map(|&i| format!("({:.2e} vs {:.2e})", av[i], fg[fi][i]))
+                .collect();
+            println!("# step {step} t{t} top5: {}", pairs.join(" "));
+        }
     }
     println!("# step {step} int/f32:{line}");
     // THE ACTIVATIONS THE WEIGHT GRADIENTS ARE BUILT FROM. A gradient is a sum of products of
@@ -1649,8 +1662,22 @@ fn ratio_report(m: &Model, g: &Grad, o: &Out, tokens: &[u32], target: usize, ste
         if let (Some(idq), Some(fdq)) = (g.dqs.first(), f_dq.first()) {
             let a1: Vec<f64> = idq.iter().flat_map(|r| r.iter().map(|&v| v as f64)).collect();
             let b1: Vec<f32> = fdq.iter().flat_map(|r| r.iter().copied()).collect();
-            let (m1, p1) = rel_err(&a1, &b1, 1.0);
-            println!("# step {step} dq rel err, largest 1%: med{m1:.0e} p99{p1:.0e}");
+            // ONLY WHERE THE INTEGER IS NOT ZERO. Ninety-nine percent of `dq` is zero, so any
+            // statistic over all of it is a statistic about zeros; the coordinates that carry the
+            // gradient are the ones the weight gradient is built from.
+            let mut aa: Vec<f64> = Vec::new();
+            let mut bb: Vec<f32> = Vec::new();
+            let mut nn = 0i64;
+            for (x, &y) in a1.iter().zip(b1.iter()) {
+                if *x != 0.0 {
+                    aa.push(*x);
+                    bb.push(y);
+                    nn += 1;
+                }
+            }
+            let (m1, p1) = rel_err(&aa, &bb, 1.0);
+            let mean_abs: f64 = if nn > 0 { aa.iter().map(|v| v.abs()).sum::<f64>() / nn as f64 } else { 0.0 };
+            println!("# step {step} dq non-zero: n{nn} mean|v|{mean_abs:.1e} rel err med{m1:.0e} p99{p1:.0e}");
         }
         if let Some(idq) = g.dqs.first() {
             let mut hist = [0i64; 4];
