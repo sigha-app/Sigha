@@ -35,8 +35,10 @@ fn canon(p: &[(i128, Vec<Term>)]) -> Vec<(i128, Vec<Term>)> {
 }
 
 /// The polynomial sum, written independently of `poly_of`'s own `push_mono`.
-fn add_poly(a: &[(i128, Vec<Term>)], b: &[(i128, Vec<Term>)]) -> Vec<(i128, Vec<Term>)> {
-    let mut out: Vec<(i128, Vec<Term>)> = a.to_vec();
+fn add_poly(
+    mut out: Vec<(i128, Vec<Term>)>,
+    b: &[(i128, Vec<Term>)],
+) -> Vec<(i128, Vec<Term>)> {
     for (c, m) in b {
         let mut found = false;
         for (c2, m2) in out.iter_mut() {
@@ -62,7 +64,7 @@ fn mul_poly(a: &[(i128, Vec<Term>)], b: &[(i128, Vec<Term>)]) -> Vec<(i128, Vec<
         for (c2, m2) in b {
             let mut m = m1.clone();
             m.extend(m2.iter().cloned());
-            m.sort_by_key(|x| crate::artifact::show_term(x));
+            m.sort_by_key(crate::artifact::show_term);
             let mut found = false;
             for (c, m3) in out.iter_mut() {
                 if *m3 == m {
@@ -119,12 +121,13 @@ fn the_polynomial_of_a_sum_is_the_sum_of_the_polynomials() {
     for _ in 0..2000 {
         let t1 = term(&mut rng, &vars, 3);
         let t2 = term(&mut rng, &vars, 3);
-        let left = poly_of("add", "mul", &Term::add(t1.clone(), t2.clone()));
         let right = match (poly_of("add", "mul", &t1), poly_of("add", "mul", &t2)) {
-            (Some(p1), Some(p2)) => Some(add_poly(&p1, &p2)),
+            (Some(p1), Some(p2)) => Some(add_poly(p1, &p2)),
             _ => None,
         };
-        assert_eq!(left.as_deref().map(canon), right.as_deref().map(canon), "sum: {t1:?} + {t2:?}");
+        let what = format!("sum: {t1:?} + {t2:?}");
+        let left = poly_of("add", "mul", &Term::add(t1, t2));
+        assert_eq!(left.as_deref().map(canon), right.as_deref().map(canon), "{what}");
     }
 }
 
@@ -135,12 +138,13 @@ fn the_polynomial_of_a_product_is_the_product_of_the_polynomials() {
     for _ in 0..2000 {
         let t1 = term(&mut rng, &vars, 3);
         let t2 = term(&mut rng, &vars, 3);
-        let left = poly_of("add", "mul", &Term::mul(t1.clone(), t2.clone()));
         let right = match (poly_of("add", "mul", &t1), poly_of("add", "mul", &t2)) {
             (Some(p1), Some(p2)) => Some(mul_poly(&p1, &p2)),
             _ => None,
         };
-        assert_eq!(left.as_deref().map(canon), right.as_deref().map(canon), "product: {t1:?} * {t2:?}");
+        let what = format!("product: {t1:?} * {t2:?}");
+        let left = poly_of("add", "mul", &Term::mul(t1, t2));
+        assert_eq!(left.as_deref().map(canon), right.as_deref().map(canon), "{what}");
     }
 }
 
@@ -150,14 +154,15 @@ fn negation_is_the_negation_of_the_polynomial() {
     let mut rng = Rng(0x0624_2026_1221);
     for _ in 0..1000 {
         let t = term(&mut rng, &vars, 3);
-        let left = poly_of("add", "mul", &Term::Neg(Box::new(t.clone())));
         let right = poly_of("add", "mul", &t).map(|p| {
             let mut p: Vec<(i128, Vec<Term>)> =
                 p.into_iter().map(|(c, m)| (-c, m)).collect();
             p.retain(|(c, _)| *c != 0);
             p
         });
-        assert_eq!(left.as_deref().map(canon), right.as_deref().map(canon), "negation: {t:?}");
+        let what = format!("negation: {t:?}");
+        let left = poly_of("add", "mul", &Term::Neg(Box::new(t)));
+        assert_eq!(left.as_deref().map(canon), right.as_deref().map(canon), "{what}");
     }
 }
 

@@ -230,7 +230,9 @@ mod tests {
     #[test]
     fn the_four_corners_answer_what_the_window_answered() {
         let mut disagree = 0u64;
-        let mut first: Option<((i64, i64), (i64, i64), (i64, i64), (i64, i64))> = None;
+        /// A pair of corners: the alpha, the beta, and the two answers they gave.
+        type Disagreement = ((i64, i64), (i64, i64), (i64, i64), (i64, i64));
+        let mut first: Option<Disagreement> = None;
         let mut pairs = 0u64;
         for pa in -6..=6i64 {
             for pb in -6..=6i64 {

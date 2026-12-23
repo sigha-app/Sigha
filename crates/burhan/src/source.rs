@@ -198,11 +198,18 @@ pub enum Proof {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Tactic {
+    /// `intro` and `intro <name>`: the kernel's `all_intro` at the goal's binder,
+    /// at a name the script chooses or at the one the statement gave.
     Intro(Option<String>),
+    /// `intros`: `intro` until the goal has no binder left to open.
     Intros,
+    /// `rfl`: close a goal whose two sides are the same term, by reflexivity.
     Rfl,
+    /// `left`: prove a disjunction goal by its left side.
     Left,
+    /// `right`: prove a disjunction goal by its right side.
     Right,
+    /// `assumption`: close the goal with a hypothesis that is already it.
     Assumption,
     /// `identity`: close a goal whose two sides are one polynomial in the
     /// environment's `add` and `mul`. The kernel's own computational rule, and
@@ -292,6 +299,17 @@ pub enum Tactic {
     /// `subst <a> = <b>`: the same step with the equation written down, the way
     /// `rewrite <a> = <b>` names its hypothesis.
     SubstOn(Term, Term),
+    /// `subst_in <a> = <b>`: the equation spent on the frame and on the goal at
+    /// once - every occurrence of `a` in every hypothesis and in the goal becomes
+    /// `b`, in one step.
+    ///
+    /// `subst` reaches the goal only, so a script that decides a variable from a
+    /// hypothesis has to spend the value twice: once with `rewrite_in` per
+    /// occurrence, and once on the goal. Measured on `circle_radius_five`, where
+    /// each refuted leaf paid four `rewrite_in` steps: this step is that leaf in
+    /// one line. The direction is the one the frame states; the reverse is checked
+    /// only to say which side is which, and the step never runs backwards.
+    SubstIn(Term, Term),
     /// `exists <witness>`: an `Exists` goal, proved by its body at that term.
     ///
     /// The step is `exists_intro` and nothing more: the witness is written in the
@@ -456,7 +474,9 @@ pub enum Tactic {
     /// and the conjunct goes into the frame beside the conjunction, the way `cite`
     /// puts a law there.
     AndLeft(Option<crate::kernel::Prop>),
-    /// The right half of the same step.
+    /// `and_right`: the right half of the same step - the second conjunct of the
+    /// newest conjunction hypothesis goes into the frame, where `and_left` puts the
+    /// first.
     AndRight(Option<crate::kernel::Prop>),
     /// `rewrite_in <a> = <b>`: rewrite a HYPOTHESIS with an equation from the frame.
     ///
@@ -592,6 +612,17 @@ pub enum Tactic {
     /// gets the wrong body - measured as a `Le` witness `p + j = n` where the base case
     /// was expected, and as "the frame holds no arrow at all" from a later `imp_elim`.
     Induction,
+    /// `induction on <name>`: the same strong induction, on a variable that is already in
+    /// the frame instead of the goal's outermost `forall`.
+    ///
+    /// The kernel's rule takes the variable's name and its body as arguments
+    /// (`kernel::induction_on(env, name, p, base, step)`), so a variable in the frame is
+    /// no harder than a bound one: the body is the goal as it stands. Without this word a
+    /// script has to write a `have` of the general statement, induct inside it, and
+    /// `all_elim` back - five extra steps for a body closed over the frame, and not even
+    /// that when the body mentions the frame's other variables, because the `have`
+    /// re-generalises them and the induction no longer lands on the body.
+    InductionOn(String),
 }
 
 /// The deepest a term may nest, measured rather than chosen.
@@ -857,6 +888,7 @@ fn encode_tactic(tactic: &Tactic) -> String {
         ),
         Tactic::Subst => "subst".into(),
         Tactic::SubstOn(a, b) => format!("subst {} = {}", encode_term(a), encode_term(b)),
+        Tactic::SubstIn(a, b) => format!("subst_in {} = {}", encode_term(a), encode_term(b)),
         Tactic::Exists(witness) => format!("exists {}", encode_term(witness)),
         Tactic::Obtain(fresh) => format!("obtain {fresh}"),
         Tactic::ObtainFirst(fresh) => format!("obtain {fresh} first"),
@@ -932,6 +964,7 @@ fn encode_tactic(tactic: &Tactic) -> String {
             Some(statement) => format!("reduce {}", crate::show::show(statement)),
         },
         Tactic::Induction => "induction".into(),
+        Tactic::InductionOn(name) => format!("induction on {name}"),
     }
 }
 
@@ -1004,7 +1037,7 @@ pub fn parse_term_text(text: &str) -> Result<Term, Diagnostic> {
     }
     let depth = term_depth(&term);
     if depth > TERM_DEPTH_LIMIT {
-        return Err(c.error(&format!(
+        return Err(c.error(format!(
             "the term nests {depth} levels deep and the limit is {TERM_DEPTH_LIMIT}"
         )));
     }
@@ -1329,8 +1362,13 @@ fn parse_eq(c: &mut Cursor<'_>) -> Result<Term, Diagnostic> {
     if c.peek() == Some('-') && !c.text[c.pos..].starts_with("->") {
         let save = (c.pos, c.line, c.column);
         c.advance();
-        if let Some(z) = parse_zeq_rest(c, &left) {
-            return Ok(z);
+        if let Some((second, third, fourth)) = parse_zeq_rest(c) {
+            return Ok(Term::ZEq(
+                Box::new(left),
+                Box::new(second),
+                Box::new(third),
+                Box::new(fourth),
+            ));
         }
         c.pos = save.0;
         c.line = save.1;
@@ -1425,9 +1463,9 @@ fn parse_sum_tail(c: &mut Cursor<'_>, left: Term) -> Result<Term, Diagnostic> {
 /// hole from the other end - `a - b + c = d - e` is `(a - b) + c = d - e` - so it
 /// is read as a product too, and a `+` or `-` left over after the fourth side
 /// means the text is a sum and the caller's subtraction is the reading.
-fn parse_zeq_rest(c: &mut Cursor<'_>, left: &Term) -> Option<Term> {
+fn parse_zeq_rest(c: &mut Cursor<'_>) -> Option<(Term, Term, Term)> {
     let save = (c.pos, c.line, c.column);
-    let attempt = (|| -> Result<Term, Diagnostic> {
+    let attempt = (|| -> Result<(Term, Term, Term), Diagnostic> {
         let second = parse_product(c)?;
         c.skip_space();
         if c.peek() != Some('=') {
@@ -1445,12 +1483,7 @@ fn parse_zeq_rest(c: &mut Cursor<'_>, left: &Term) -> Option<Term> {
         if c.peek() == Some('+') || (c.peek() == Some('-') && !c.text[c.pos..].starts_with("->")) {
             return Err(c.error("one difference is a subtraction, not this equality"));
         }
-        Ok(Term::ZEq(
-            Box::new(left.clone()),
-            Box::new(second),
-            Box::new(third),
-            Box::new(fourth),
-        ))
+        Ok((second, third, fourth))
     })();
     match attempt {
         Ok(z) => Some(z),
@@ -1648,7 +1681,7 @@ fn statement_here(
         return Ok(None);
     }
     let statement =
-        crate::script::parse_goal_in(&text, outer).map_err(|e| c.error(&format!("{e}")))?;
+        crate::script::parse_goal_in(&text, outer).map_err(|e| c.error(format!("{e}")))?;
     while c.pos < line_end {
         c.advance();
     }
@@ -1833,7 +1866,7 @@ fn parse_tactics(c: &mut Cursor<'_>, outer: &[String]) -> Result<Vec<Tactic>, Di
                 // read by the reader a step's statement goes through, in the same
                 // scope: the binders above it, plus its own.
                 let statement = crate::script::parse_goal_in(&statement_text, outer)
-                    .map_err(|e| c.error(&format!("`have {name}`: {e}")))?;
+                    .map_err(|e| c.error(format!("`have {name}`: {e}")))?;
                 while c.pos < line_end {
                     c.advance();
                 }
@@ -1873,7 +1906,7 @@ fn parse_tactics(c: &mut Cursor<'_>, outer: &[String]) -> Result<Vec<Tactic>, Di
                     body.push('\n');
                 }
                 if body.trim().is_empty() {
-                    return Err(c.error(&format!(
+                    return Err(c.error(format!(
                         "`have {name}` needs a script under it, indented past the word"
                     )));
                 }
@@ -1992,6 +2025,20 @@ fn parse_tactics(c: &mut Cursor<'_>, outer: &[String]) -> Result<Vec<Tactic>, Di
                     tactics.push(Tactic::Subst);
                 }
             }
+            "subst_in" => {
+                // `subst_in <a> = <b>`: the equation, spent on every hypothesis of
+                // the frame and on the goal. The equation is written down and not
+                // read off the last hypothesis: a step that rewrites the whole frame
+                // says which equation did it.
+                match parse_term(c)? {
+                    Term::Eq(a, b) => tactics.push(Tactic::SubstIn(*a, *b)),
+                    _ => {
+                        return Err(c.error(
+                            "a `subst_in` names an equation: write `subst_in a = b`",
+                        ))
+                    }
+                }
+            }
             "false_elim" => tactics.push(Tactic::FalseElim),
             "imp_elim" => tactics.push(Tactic::ImpElim(statement_here(c, outer)?)),
             "all_elim" => {
@@ -2059,11 +2106,26 @@ fn parse_tactics(c: &mut Cursor<'_>, outer: &[String]) -> Result<Vec<Tactic>, Di
             "carry" => tactics.push(Tactic::Carry(statement_here(c, outer)?)),
             "reduce" => tactics.push(Tactic::ReduceHyp(statement_here(c, outer)?)),
             "split" => {
-                // `split <var>`: the constructor split at the constructors. The
-                // variable is written down because the word needs one.
+                // `split <var>` splits at the constructors, and the variable is
+                // written down because the word needs one. `split` with nothing
+                // after it splits a conjunction, which needs no variable.
+                //
+                // THE NAME HAS TO BE ON THIS LINE. Without the check the reader
+                // took the next line's first word as the variable - a bare
+                // `split` followed by `exists d` read `exists` as the name and
+                // then refused `d` as an unknown tactic, so the error pointed at
+                // `exists` while the fault was here.
                 c.skip_space();
-                let named = c.ident()?.0;
-                tactics.push(Tactic::SplitOn(named));
+                let named = if c.line == line_start && c.peek().is_some() && c.peek() != Some('\n')
+                {
+                    Some(c.ident()?.0)
+                } else {
+                    None
+                };
+                tactics.push(match named {
+                    Some(name) => Tactic::SplitOn(name),
+                    None => Tactic::AndIntro,
+                });
             }
             "cases" => {
                 // `cases <name>` writes the variable down; a bare `cases` reads the
@@ -2083,7 +2145,27 @@ fn parse_tactics(c: &mut Cursor<'_>, outer: &[String]) -> Result<Vec<Tactic>, Di
                     None => Tactic::Cases,
                 });
             }
-            "induction" => tactics.push(Tactic::Induction),
+            "induction" => {
+                // `induction on <name>` inducts on a variable already in the frame; a bare
+                // `induction` inducts on the goal's outermost `forall`.
+                c.skip_space();
+                let named = if c.line == line_start && c.peek().is_some() && c.peek() != Some('\n')
+                {
+                    let word = c.ident()?.0;
+                    if word != "on" {
+                        return Err(c.error(format!(
+                            "`induction` takes `on <name>` or nothing, and this line has `{word}`"
+                        )));
+                    }
+                    Some(c.ident()?.0)
+                } else {
+                    None
+                };
+                tactics.push(match named {
+                    Some(name) => Tactic::InductionOn(name),
+                    None => Tactic::Induction,
+                });
+            }
             other => return Err(c.error(format!("unknown tactic `{other}`"))),
         }
         c.skip_space();
@@ -2097,6 +2179,33 @@ fn parse_tactics(c: &mut Cursor<'_>, outer: &[String]) -> Result<Vec<Tactic>, Di
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// `split` with nothing after it splits a conjunction, and it does not reach
+    /// into the next line for a name.
+    ///
+    /// The reader used to take the next line's first word as the variable: a bare
+    /// `split` followed by `exists d` read `exists` as the name and then refused
+    /// `d` as an unknown tactic, so the message pointed at `exists` while the
+    /// fault was in `split`. Measured before the fix: `Syntax { line: 13,
+    /// message: "unknown tactic `d`" }`, and with `exists (d)` in that line,
+    /// `expected an identifier`.
+    #[test]
+    fn a_bare_split_does_not_take_the_next_line_as_its_name() {
+        let steps = parse_steps("split\nidentity\n", &[]).expect("the steps parse");
+        assert!(matches!(steps[0], Tactic::AndIntro), "{:?}", steps[0]);
+        assert!(matches!(steps[1], Tactic::Identity), "{:?}", steps[1]);
+    }
+
+    /// `split <var>` still splits at the constructors, with the name on its line.
+    #[test]
+    fn a_named_split_takes_its_name_from_its_own_line() {
+        let steps = parse_steps("split d\nidentity\n", &[]).expect("the steps parse");
+        match &steps[0] {
+            Tactic::SplitOn(name) => assert_eq!(name, "d"),
+            other => panic!("expected a named split, got {other:?}"),
+        }
+        assert!(matches!(steps[1], Tactic::Identity), "{:?}", steps[1]);
+    }
 
     /// The depth bound is what keeps a deep goal from aborting the process: on the
     /// 2 MiB stack a test thread gets, 126 nested terms die and 125 parse, and on
@@ -2171,7 +2280,6 @@ mod tests {
             ))
             .expect("the script parses")
             .steps
-            .clone()
         };
         let side = |steps: Vec<Tactic>| match steps.last() {
             Some(Tactic::RewriteOn(a, b)) => Some((None, format!("{:?}{:?}", a, b))),
@@ -2187,8 +2295,8 @@ mod tests {
         assert_eq!(right.as_ref().map(|r| r.0), Some(Some(false)));
         assert_eq!(left.as_ref().map(|l| l.0), Some(Some(true)));
         // The word is a side and not a term: the equation reads the same either way.
-        assert_eq!(named.as_ref().map(|n| n.1.clone()), right.as_ref().map(|r| r.1.clone()));
-        assert_eq!(left.as_ref().map(|l| l.1.clone()), right.as_ref().map(|r| r.1.clone()));
+        assert_eq!(named.as_ref().map(|n| n.1.as_str()), right.as_ref().map(|r| r.1.as_str()));
+        assert_eq!(left.as_ref().map(|l| l.1.as_str()), right.as_ref().map(|r| r.1.as_str()));
     }
 
     /// `(forall m. m = m) -> False` states a universally quantified antecedent.
@@ -2245,8 +2353,7 @@ mod tests {
             ))
             .expect("the script parses")
             .steps
-            .last()
-            .cloned()
+            .pop()
         };
         let named = step("and_left (3 = 3 /\\ 4 = 4)");
         match &named {
@@ -2279,8 +2386,7 @@ mod tests {
             ))
             .expect("the script parses")
             .steps
-            .last()
-            .cloned()
+            .pop()
         };
         match &step("carry (1 + f = 3)") {
             Some(Tactic::Carry(Some(statement))) => {
@@ -2304,8 +2410,7 @@ mod tests {
             ))
             .expect("the script parses")
             .steps
-            .last()
-            .cloned()
+            .pop()
         };
         assert!(matches!(step("reduce (2 + k = 0)"), Some(Tactic::ReduceHyp(Some(_)))));
         assert_eq!(step("reduce"), Some(Tactic::ReduceHyp(None)));
@@ -2454,9 +2559,9 @@ mod tests {
         assert_eq!(first.name, second.name);
         assert_eq!(first.binders, second.binders);
         assert_eq!(first.type_expr, second.type_expr);
-        let names = |d: &Declaration| -> Vec<(String, Term)> {
-            d.ctors.iter().map(|c| (c.name.clone(), c.ty.clone())).collect()
-        };
+        fn names(d: &Declaration) -> Vec<(&str, &Term)> {
+            d.ctors.iter().map(|c| (c.name.as_str(), &c.ty)).collect()
+        }
         assert_eq!(names(first), names(second));
         assert_eq!(first.proof, second.proof);
     }
@@ -2469,12 +2574,12 @@ mod tests {
         let text = "burhan 1\ntheorem t (n : Nat) : (n + 0) = n := by\n  intros\n  identity\n";
         let module = parse(text).expect("source parses");
         let before = module.encode().expect("encodes");
-        let mut changed = module.clone();
+        let mut changed = parse(text).expect("source parses");
         changed.declarations[0].name = Some("u".to_string());
         let after = changed.encode().expect("encodes");
         assert_ne!(before, after, "renaming a declaration changes the bytes");
 
-        let mut changed = module.clone();
+        let mut changed = parse(text).expect("source parses");
         changed.declarations[0].proof = Proof::Tactics(vec![Tactic::Intros]);
         let after = changed.encode().expect("encodes");
         assert_ne!(before, after, "a different proof changes the bytes");
@@ -2499,14 +2604,17 @@ mod tests {
         assert_eq!(flat, bracketed, "the conjunction is inside the binder either way");
         // The shape itself: a reading that agreed with the wrong one twice would
         // pass the comparison above and still let the name out.
-        let x = Term::Ident("x".to_string());
-        let zero = Term::NatLit(0);
-        let eq = Term::Eq(Box::new(x.clone()), Box::new(zero));
+        let eq = || {
+            Term::Eq(
+                Box::new(Term::Ident("x".to_string())),
+                Box::new(Term::NatLit(0)),
+            )
+        };
         assert_eq!(
             flat,
             Term::Exists(
                 "x".to_string(),
-                Box::new(Term::And(Box::new(eq.clone()), Box::new(eq)))
+                Box::new(Term::And(Box::new(eq()), Box::new(eq())))
             )
         );
         // The case the bug was reported on: the `exists` inside a `forall` body.

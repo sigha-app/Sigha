@@ -230,7 +230,7 @@ fn entry_mode(names: &[String]) -> i32 {
             return 2;
         }
     };
-    let mut measured: Vec<(String, String, String)> = Vec::new();
+    let mut measured: Vec<(&str, String, String)> = Vec::new();
     let mut bad = 0;
     for name in names {
         let text = match burhan::library::script(name) {
@@ -260,7 +260,7 @@ fn entry_mode(names: &[String]) -> i32 {
                 if !agrees {
                     bad += 1;
                 }
-                measured.push((name.clone(), steps, aux));
+                measured.push((name.as_str(), steps, aux));
             }
             Err(e) => {
                 println!("{name}: refused or failed: {e}");

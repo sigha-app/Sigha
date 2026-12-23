@@ -34,17 +34,43 @@
 //! the difference of two of them.
 
 use crate::kernel::{Prop, Term};
+use std::borrow::Cow;
 use std::collections::BTreeMap;
+
+/// A variable's name: borrowed from the goal when the goal spelled it, owned only
+/// when the computation made one up.
+type Name<'a> = Cow<'a, str>;
 
 /// A monomial: the variables it multiplies and their powers, sorted so that two
 /// spellings of one product are one key.
-type Monomial = Vec<(String, u32)>;
+type Monomial<'a> = Vec<(Name<'a>, u32)>;
 
 /// A polynomial: coefficient by monomial. `i128` because a coefficient that stays
 /// negative is a wrong basis, which is a finding and not a value.
-type Poly = BTreeMap<Monomial, i128>;
+type Poly<'a> = BTreeMap<Monomial<'a>, i128>;
 
-fn constant(c: i128) -> Poly {
+/// One name written a second time. A borrowed name is written again for free; the
+/// only name that has to be spelled out is one the computation made, and there is
+/// no way to write an owned string twice without building the second one.
+fn again<'a>(name: &Name<'a>) -> Name<'a> {
+    match name {
+        Cow::Borrowed(borrowed) => Cow::Borrowed(borrowed),
+        Cow::Owned(owned) => Cow::Owned(String::from(owned.as_str())),
+    }
+}
+
+/// One term written a second time, on the same rule as [`again`]: a borrowed term is
+/// written again for free, and a term a reduction built is copied here and nowhere
+/// else, because a step records the frame's side and the record outlives the
+/// equation it was read from.
+fn again_term<'a>(term: &Cow<'a, Term>) -> Cow<'a, Term> {
+    match term {
+        Cow::Borrowed(borrowed) => Cow::Borrowed(borrowed),
+        Cow::Owned(owned) => Cow::Owned(Clone::clone(owned)),
+    }
+}
+
+fn constant<'a>(c: i128) -> Poly<'a> {
     if c == 0 {
         Poly::new()
     } else {
@@ -52,40 +78,82 @@ fn constant(c: i128) -> Poly {
     }
 }
 
-fn variable(name: &str) -> Poly {
-    BTreeMap::from([(vec![(name.to_string(), 1)], 1)])
+fn variable<'a>(name: impl Into<Name<'a>>) -> Poly<'a> {
+    BTreeMap::from([(vec![(name.into(), 1)], 1)])
 }
 
-fn add(a: &Poly, b: &Poly) -> Poly {
-    let mut out = a.clone();
+fn add<'a>(mut a: Poly<'a>, b: Poly<'a>) -> Poly<'a> {
     for (monomial, coefficient) in b {
-        *out.entry(monomial.clone()).or_insert(0) += coefficient;
+        *a.entry(monomial).or_insert(0) += coefficient;
     }
-    out.retain(|_, coefficient| *coefficient != 0);
-    out
+    a.retain(|_, coefficient| *coefficient != 0);
+    a
 }
 
-fn sub(a: &Poly, b: &Poly) -> Poly {
-    let mut out = a.clone();
+fn sub<'a>(mut a: Poly<'a>, b: Poly<'a>) -> Poly<'a> {
     for (monomial, coefficient) in b {
-        *out.entry(monomial.clone()).or_insert(0) -= coefficient;
+        *a.entry(monomial).or_insert(0) -= coefficient;
     }
-    out.retain(|_, coefficient| *coefficient != 0);
-    out
+    a.retain(|_, coefficient| *coefficient != 0);
+    a
 }
 
-fn mul(a: &Poly, b: &Poly) -> Poly {
+/// Whether `a - b` has a negative coefficient anywhere, read without building it.
+///
+/// The sign of a difference is asked before the difference is wanted - a candidate
+/// is writable when `Q0 - Q` is non-negative - and building it to ask would spend a
+/// polynomial to throw it away.
+fn difference_is_non_negative(a: &Poly<'_>, b: &Poly<'_>) -> bool {
+    for (monomial, coefficient) in a {
+        let other = b.get(monomial).copied().unwrap_or(0);
+        if *coefficient < other {
+            return false;
+        }
+    }
+    for (monomial, coefficient) in b {
+        if *coefficient > 0 && !a.contains_key(monomial) {
+            return false;
+        }
+    }
+    true
+}
+
+/// The product of two polynomials: each monomial is the merge of one from each
+/// side, so the two sorted spellings become one sorted spelling in a single pass.
+fn mul<'a>(a: &Poly<'a>, b: &Poly<'a>) -> Poly<'a> {
     let mut out = Poly::new();
     for (left, l) in a {
         for (right, r) in b {
-            let mut monomial = left.clone();
-            for (name, power) in right {
-                match monomial.iter_mut().find(|(n, _)| n == name) {
-                    Some((_, p)) => *p += power,
-                    None => monomial.push((name.clone(), *power)),
+            let mut monomial: Monomial<'a> = Vec::with_capacity(left.len() + right.len());
+            let (mut i, mut j) = (0, 0);
+            loop {
+                match (left.get(i), right.get(j)) {
+                    (Some((ln, lp)), Some((rn, rp))) => match ln.cmp(rn) {
+                        core::cmp::Ordering::Less => {
+                            monomial.push((again(ln), *lp));
+                            i += 1;
+                        }
+                        core::cmp::Ordering::Greater => {
+                            monomial.push((again(rn), *rp));
+                            j += 1;
+                        }
+                        core::cmp::Ordering::Equal => {
+                            monomial.push((again(ln), lp + rp));
+                            i += 1;
+                            j += 1;
+                        }
+                    },
+                    (Some((ln, lp)), None) => {
+                        monomial.push((again(ln), *lp));
+                        i += 1;
+                    }
+                    (None, Some((rn, rp))) => {
+                        monomial.push((again(rn), *rp));
+                        j += 1;
+                    }
+                    (None, None) => break,
                 }
             }
-            monomial.sort();
             *out.entry(monomial).or_insert(0) += l * r;
         }
     }
@@ -93,7 +161,7 @@ fn mul(a: &Poly, b: &Poly) -> Poly {
     out
 }
 
-fn power(p: &Poly, n: u32) -> Poly {
+fn power<'a>(p: &Poly<'a>, n: u32) -> Poly<'a> {
     let mut out = constant(1);
     for _ in 0..n {
         out = mul(&out, p);
@@ -102,38 +170,41 @@ fn power(p: &Poly, n: u32) -> Poly {
 }
 
 /// The same polynomial with every variable replaced by the polynomial bound to it.
-fn substitute(p: &Poly, binding: &BTreeMap<String, Poly>) -> Poly {
+fn substitute<'a>(p: &Poly<'a>, binding: &BTreeMap<Name<'a>, Poly<'a>>) -> Poly<'a> {
     let mut out = Poly::new();
     for (monomial, coefficient) in p {
         let mut term = constant(*coefficient);
         for (name, exponent) in monomial {
-            let base = binding.get(name).cloned().unwrap_or_else(|| variable(name));
-            term = mul(&term, &power(&base, *exponent));
+            let raised = match binding.get(name.as_ref()) {
+                Some(base) => power(base, *exponent),
+                None => power(&variable(again(name)), *exponent),
+            };
+            term = mul(&term, &raised);
         }
-        out = add(&out, &term);
+        out = add(out, term);
     }
     out
 }
 
-fn degree(p: &Poly) -> u32 {
+fn degree(p: &Poly<'_>) -> u32 {
     p.keys().map(|m| m.iter().map(|(_, e)| e).sum::<u32>()).max().unwrap_or(0)
 }
 
-fn is_linear(p: &Poly) -> bool {
+fn is_linear(p: &Poly<'_>) -> bool {
     degree(p) <= 1
 }
 
-fn non_negative(p: &Poly) -> bool {
+fn non_negative(p: &Poly<'_>) -> bool {
     p.values().all(|coefficient| *coefficient >= 0)
 }
 
 /// The variables of a polynomial, in order.
-fn variables(p: &Poly) -> Vec<String> {
-    let mut out: Vec<String> = Vec::new();
+fn variables<'a>(p: &Poly<'a>) -> Vec<Name<'a>> {
+    let mut out: Vec<Name<'a>> = Vec::new();
     for monomial in p.keys() {
         for (name, _) in monomial {
-            if !out.contains(name) {
-                out.push(name.clone());
+            if !out.iter().any(|seen| seen == name) {
+                out.push(again(name));
             }
         }
     }
@@ -145,13 +216,13 @@ fn variables(p: &Poly) -> Vec<String> {
 /// `Neg` and `Sub` are refused: the surface writes a difference as a pair of
 /// naturals, so a term that carries one is not a polynomial this module can hand
 /// back as a witness.
-fn poly_of(t: &Term) -> Option<Poly> {
+fn poly_of<'a>(t: &'a Term) -> Option<Poly<'a>> {
     match t {
-        Term::Var(name) => Some(variable(name)),
+        Term::Var(name) => Some(variable(Cow::Borrowed(name.as_str()))),
         Term::Lit(n) => i128::try_from(*n).ok().map(constant),
-        Term::Succ(inner) => Some(add(&poly_of(inner)?, &constant(1))),
+        Term::Succ(inner) => Some(add(poly_of(inner)?, constant(1))),
         Term::App(head, args) => match (head.as_ref(), args.as_slice()) {
-            (Term::Name(n), [a, b]) if n == "add" => Some(add(&poly_of(a)?, &poly_of(b)?)),
+            (Term::Name(n), [a, b]) if n == "add" => Some(add(poly_of(a)?, poly_of(b)?)),
             (Term::Name(n), [a, b]) if n == "mul" => Some(mul(&poly_of(a)?, &poly_of(b)?)),
             _ => {
                 sigha_base::law!(catchall);
@@ -162,16 +233,47 @@ fn poly_of(t: &Term) -> Option<Poly> {
     }
 }
 
+/// The same for a term the goal does not own - one a substitution built - so every
+/// name it carries is written out rather than borrowed.
+fn poly_owned<'a>(t: &Term) -> Option<Poly<'a>> {
+    match t {
+        Term::Var(name) => Some(variable(Cow::Owned(String::from(name.as_str())))),
+        Term::Lit(n) => i128::try_from(*n).ok().map(constant),
+        Term::Succ(inner) => Some(add(poly_owned(inner)?, constant(1))),
+        Term::App(head, args) => match (head.as_ref(), args.as_slice()) {
+            (Term::Name(n), [a, b]) if n == "add" => Some(add(poly_owned(a)?, poly_owned(b)?)),
+            (Term::Name(n), [a, b]) if n == "mul" => Some(mul(&poly_owned(a)?, &poly_owned(b)?)),
+            _ => {
+                sigha_base::law!(catchall);
+                None
+            }
+        },
+        Term::Name(_) | Term::Neg(_) | Term::Sub(_, _) | Term::Lam(_, _) => None,
+    }
+}
+
+/// The polynomial a side of a frame equation is: borrowed when the equation holds
+/// the goal's own term, written out when a reduction built it.
+fn poly_in<'a>(side: &Cow<'a, Term>) -> Option<Poly<'a>> {
+    match side {
+        Cow::Borrowed(term) => poly_of(term),
+        Cow::Owned(term) => poly_owned(term),
+    }
+}
+
 /// The equation a hypothesis is, with the variable it binds when it is a `Le`.
 ///
 /// `Le(x, y)` is `exists k. x + k = y`, so the hypothesis is an equation and `k`
 /// is one of the frame's own variables - which is exactly what a script's `obtain`
 /// does with it.
-fn equation_of(hypothesis: &Prop) -> Option<(Poly, Option<String>)> {
+fn equation_of<'a>(hypothesis: &'a Prop) -> Option<(Poly<'a>, Option<Name<'a>>)> {
     match hypothesis {
-        Prop::Eq(left, right) => Some((sub(&poly_of(left)?, &poly_of(right)?), None)),
+        Prop::Eq(left, right) => Some((sub(poly_of(left)?, poly_of(right)?), None)),
         Prop::Exists(name, body) => match body.as_ref() {
-            Prop::Eq(left, right) => Some((sub(&poly_of(left)?, &poly_of(right)?), Some(name.clone()))),
+            Prop::Eq(left, right) => Some((
+                sub(poly_of(left)?, poly_of(right)?),
+                Some(Cow::Borrowed(name.as_str())),
+            )),
             _ => {
                 sigha_base::law!(catchall);
                 None
@@ -186,48 +288,48 @@ fn equation_of(hypothesis: &Prop) -> Option<(Poly, Option<String>)> {
 
 /// One step the witness costs, in the order the script writes them.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Step {
+pub enum Step<'a> {
     /// `subst <left> = <right>`: the frame states the variable alone on `left`.
-    Subst(Term, Term),
+    Subst(Cow<'a, Term>, Cow<'a, Term>),
     /// The same, and the frame's own statement of it, for the case where a later
     /// isolation has to replay it with `rewrite_in` and so needs it stated.
-    Substituted(Term, Term, Prop),
+    Substituted(Cow<'a, Term>, Cow<'a, Term>, &'a Prop),
     /// The frame states the variable inside a sum, and the common summand is what
     /// has to go first: the script rewrites the hypothesis into
     /// `left = common + rest`, cites `171_cancel_common_summand` at
     /// `(common, rest, variable)`, and spends `rest = variable`.
     Isolate {
-        left: Term,
+        left: Cow<'a, Term>,
         common: Term,
         rest: Term,
-        variable: String,
+        variable: Name<'a>,
         /// The frame's equation as it was stated, which a script re-states with
         /// `have ... assumption` before the `rewrite_in` that touches it.
-        statement: Prop,
+        statement: &'a Prop,
     },
 }
 
 /// What a covering goal's witness is, and what produced it.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Covering {
+pub struct Covering<'a> {
     /// The term the existential is spent on.
     pub witness: Term,
     /// The frame equations the witness used, each once, in frame order.
-    pub used: Vec<Prop>,
+    pub used: Vec<&'a Prop>,
     /// The frame equations the witness spent, oriented so the side the eliminated
     /// variable is on comes first. A script writes each as `subst <left> = <right>`,
     /// and the sides are the frame's own terms and not a normalized spelling: the
     /// interpreter matches a substitution against a hypothesis by the term, so
     /// `2*d + b + k` and `b + 2*d + k` are not the same equation to it.
-    pub substitutions: Vec<(Term, Term)>,
+    pub substitutions: Vec<(Cow<'a, Term>, Cow<'a, Term>)>,
     /// Every step, in the order a script spends them: a `subst` where the frame
     /// states the variable alone, and an isolation where it does not.
-    pub steps: Vec<Step>,
+    pub steps: Vec<Step<'a>>,
     /// The change of coordinates the witness needed, when it needed one:
     /// `(from, to, difference)` is `from = to + difference`, and a caller that
     /// reads it must produce `difference` - from the frame, or by a case split on
     /// the order of the two coordinates.
-    pub change: Option<(String, String, String)>,
+    pub change: Option<(Name<'a>, Name<'a>, Name<'a>)>,
 }
 
 /// Every witness this goal admits, best first.
@@ -235,14 +337,13 @@ pub struct Covering {
 /// More than one means the difference was not in the frame and the order of two
 /// coordinates decided it: `square_pair_bound` answers with two, one per order, and
 /// each is a branch of a `le_total` split.
-pub fn witnesses(goal: &Prop) -> Vec<Covering> {
+pub fn witnesses<'a>(goal: &'a Prop) -> Vec<Covering<'a>> {
     witnesses_in(goal, false)
 }
 
 /// The same, with the frame's equations taken last first.
-fn witnesses_in(goal: &Prop, reversed: bool) -> Vec<Covering> {
-    type Candidate = (bool, usize, Poly, Vec<(usize, Prop)>, Vec<Step>, Option<(String, String, String)>);
-    let mut out: Vec<Candidate> = Vec::new();
+fn witnesses_in<'a>(goal: &'a Prop, reversed: bool) -> Vec<Covering<'a>> {
+    let mut out: Vec<Candidate<'a>> = Vec::new();
     let Some((difference, mut equations, slacks)) = read(goal) else {
         return Vec::new();
     };
@@ -254,11 +355,17 @@ fn witnesses_in(goal: &Prop, reversed: bool) -> Vec<Covering> {
     // witness without a change is given one.
     let mut used = Vec::new();
     let mut steps = Vec::new();
-    search(&difference, &equations, &slacks, &mut used, &mut steps, None, false, &mut out);
+    let mut plain = Search { slacks: &slacks, allow_change: false, out: &mut out };
+    search(&mut plain, difference, &equations, &mut used, &mut steps, None);
     if out.is_empty() {
         let mut used = Vec::new();
         let mut steps = Vec::new();
-        search(&difference, &equations, &slacks, &mut used, &mut steps, None, true, &mut out);
+        let mut changed = Search { slacks: &slacks, allow_change: true, out: &mut out };
+        // The difference the second search starts from is the goal's own, read
+        // again: the first search spent its copy walking the plain substitutions.
+        if let Some((difference, _, _)) = read(goal) {
+            search(&mut changed, difference, &equations, &mut used, &mut steps, None);
+        }
     }
     // One witness per polynomial: the orders differ in the `used` list, and the
     // same term twice is not two answers.
@@ -266,7 +373,7 @@ fn witnesses_in(goal: &Prop, reversed: bool) -> Vec<Covering> {
     // collapses to a square by eliminating every coordinate is shorter and says
     // less, and the one that reads the goal's own coordinates is the one the frame
     // states the bound in.
-    out.sort_by(|a, b| (a.3.len(), a.2.len()).cmp(&(b.3.len(), b.2.len())));
+    out.sort_by_key(|a| (a.3.len(), a.2.len()));
     out.dedup_by(|a, b| a.2 == b.2);
     out.sort_by_key(|(changed, _, _, _, _, _)| *changed);
     out.into_iter()
@@ -275,7 +382,7 @@ fn witnesses_in(goal: &Prop, reversed: bool) -> Vec<Covering> {
                 .iter()
                 .filter_map(|step| match step {
                     Step::Subst(left, right) | Step::Substituted(left, right, _) => {
-                        Some((left.clone(), right.clone()))
+                        Some((again_term(left), again_term(right)))
                     }
                     Step::Isolate { .. } => None,
                 })
@@ -300,7 +407,7 @@ pub fn witness(goal: &Prop) -> Option<Term> {
 ///
 /// A `Le(Q, Q0)` is `exists t. Q + t = Q0`, so whichever side carries the bare `t`
 /// is the one the witness comes out of; the other is what it has to reach.
-fn equation_pair(left: &Term, right: &Term, name: &str) -> Option<(Poly, Poly)> {
+fn equation_pair<'a>(left: &'a Term, right: &'a Term, name: &'a str) -> Option<(Poly<'a>, Poly<'a>)> {
     let left_poly = poly_of(left)?;
     let right_poly = poly_of(right)?;
     // The witness has to be there exactly once with coefficient one. With a
@@ -310,11 +417,11 @@ fn equation_pair(left: &Term, right: &Term, name: &str) -> Option<(Poly, Poly)> 
     // that still mentions `t`, so the guard is not tidiness: without it the compound
     // conclusion of `covering_norm_witness` produced a witness built out of the
     // variable it was supposed to define.
-    let key: Monomial = vec![(name.to_string(), 1u32)];
+    let key: Monomial<'a> = vec![(Cow::Borrowed(name), 1u32)];
     if left_poly.get(&key) == Some(&1) {
-        Some((sub(&left_poly, &variable(name)), right_poly))
+        Some((sub(left_poly, variable(name)), right_poly))
     } else if right_poly.get(&key) == Some(&1) {
-        Some((sub(&right_poly, &variable(name)), left_poly))
+        Some((sub(right_poly, variable(name)), left_poly))
     } else {
         None
     }
@@ -334,15 +441,17 @@ fn conjuncts(proposition: &Prop) -> Vec<&Prop> {
 
 /// The goal's `Q0 - Q`, the frame's equations, and the variables a `Le` bound.
 #[derive(Clone)]
-struct Equation {
-    poly: Poly,
-    left: Term,
-    right: Term,
+struct Equation<'a> {
+    poly: Poly<'a>,
+    left: Cow<'a, Term>,
+    right: Cow<'a, Term>,
     position: usize,
-    statement: Prop,
+    /// The frame's own statement, borrowed from the goal: a reduction makes a new
+    /// polynomial and never a new proposition.
+    statement: &'a Prop,
 }
 
-fn read(goal: &Prop) -> Option<(Poly, Vec<Equation>, Vec<String>)> {
+fn read<'a>(goal: &'a Prop) -> Option<(Poly<'a>, Vec<Equation<'a>>, Vec<Name<'a>>)> {
     // The binders are peeled and the arrows split: every hypothesis but the last
     // part, and the conclusion is the last.
     let mut body = goal;
@@ -369,7 +478,7 @@ fn read(goal: &Prop) -> Option<(Poly, Vec<Equation>, Vec<String>)> {
                 (q, q0)
             }
             Prop::And(_, _) => {
-                let mut chosen: Option<(Poly, Poly)> = None;
+                let mut chosen: Option<(Poly<'a>, Poly<'a>)> = None;
                 for conjunct in conjuncts(inner) {
                     if let Prop::Eq(left, right) = conjunct {
                         let Some((q, q0)) = equation_pair(left, right, name) else {
@@ -380,7 +489,7 @@ fn read(goal: &Prop) -> Option<(Poly, Vec<Equation>, Vec<String>)> {
                         // states the same equation solved for a different
                         // variable, and reading it would answer with a term the
                         // goal's own bound does not accept.
-                        let positive = non_negative(&sub(&q0, &q));
+                        let positive = difference_is_non_negative(&q0, &q);
                         if chosen.is_none() || positive {
                             chosen = Some((q, q0));
                         }
@@ -396,26 +505,28 @@ fn read(goal: &Prop) -> Option<(Poly, Vec<Equation>, Vec<String>)> {
         },
         _ => return None,
     };
-    let difference = sub(&q0, &q);
+    let difference = sub(q0, q);
 
     // The frame: every hypothesis that is an equation, and the variable a `Le`
     // binds for its own witness. A slack is never substituted: it is one of the
     // answers, not one of the unknowns.
-    let mut equations: Vec<Equation> = Vec::new();
-    let mut slacks: Vec<String> = Vec::new();
+    let mut equations: Vec<Equation<'a>> = Vec::new();
+    let mut slacks: Vec<Name<'a>> = Vec::new();
     for (position, hypothesis) in parts.iter().enumerate() {
         if let Some((equation, bound)) = equation_of(hypothesis) {
             if let Some(name) = bound {
                 slacks.push(name);
             }
             if is_linear(&equation) {
-                let (left, right) = sides_of(hypothesis);
+                let Some((left, right)) = sides_of(hypothesis) else {
+                    continue;
+                };
                 equations.push(Equation {
                     poly: equation,
-                    left,
-                    right,
+                    left: Cow::Borrowed(left),
+                    right: Cow::Borrowed(right),
                     position,
-                    statement: (*hypothesis).clone(),
+                    statement: hypothesis,
                 });
             }
         }
@@ -423,35 +534,50 @@ fn read(goal: &Prop) -> Option<(Poly, Vec<Equation>, Vec<String>)> {
     Some((difference, equations, slacks))
 }
 
-/// Try every substitution and every change of coordinates, collecting the results
-/// that are writable.
-#[allow(clippy::type_complexity)]
+/// One writable result: whether it needed a change of coordinates, how big the
+/// difference it ended on is, that difference, the equations it spent, the steps it
+/// took, and the change it made.
+type Candidate<'a> = (
+    bool,
+    usize,
+    Poly<'a>,
+    Vec<(usize, &'a Prop)>,
+    Vec<Step<'a>>,
+    Option<(Name<'a>, Name<'a>, Name<'a>)>,
+);
+
+/// What a search does not change as it descends: the variables it may not solve for,
+/// whether a change of coordinates is allowed, and where the results go.
+struct Search<'s, 'a> {
+    slacks: &'s [Name<'a>],
+    allow_change: bool,
+    out: &'s mut Vec<Candidate<'a>>,
+}
+
 /// Try every substitution and every isolation, collecting the results that are
 /// writable.
-fn search(
-    difference: &Poly,
-    equations: &[Equation],
-    slacks: &[String],
-    used: &mut Vec<(usize, Prop)>,
-    steps: &mut Vec<Step>,
-    change: Option<(String, String, String)>,
-    allow_change: bool,
-    out: &mut Vec<(bool, usize, Poly, Vec<(usize, Prop)>, Vec<Step>, Option<(String, String, String)>)>,
+fn search<'a>(
+    s: &mut Search<'_, 'a>,
+    difference: Poly<'a>,
+    equations: &[Equation<'a>],
+    used: &mut Vec<(usize, &'a Prop)>,
+    steps: &mut Vec<Step<'a>>,
+    change: Option<(Name<'a>, Name<'a>, Name<'a>)>,
 ) {
-    if non_negative(difference) {
-        let mut equations_used: Vec<(usize, Prop)> = Vec::new();
+    if non_negative(&difference) {
+        let mut equations_used: Vec<(usize, &'a Prop)> = Vec::new();
         for (position, proposition) in used.iter() {
             if !equations_used.iter().any(|(p, _)| p == position) {
-                equations_used.push((*position, proposition.clone()));
+                equations_used.push((*position, *proposition));
             }
         }
         equations_used.sort_by_key(|(position, _)| *position);
-        out.push((
+        s.out.push((
             change.is_some(),
             difference.len(),
-            difference.clone(),
+            difference,
             equations_used,
-            steps.clone(),
+            Vec::from(&steps[..]),
             change,
         ));
         return;
@@ -459,13 +585,13 @@ fn search(
     let mut progressed = false;
     for (index, equation) in equations.iter().enumerate() {
         for name in variables(&equation.poly) {
-            if slacks.contains(&name) {
+            if s.slacks.contains(&name) {
                 continue;
             }
             // A substitution the frame can spell: the variable alone on one side.
             if let Some((left, right, solved)) = solve_alone(equation, &name) {
-                let binding = BTreeMap::from([(name.clone(), solved)]);
-                let next = substitute(difference, &binding);
+                let binding = BTreeMap::from([(again(&name), solved)]);
+                let next = substitute(&difference, &binding);
                 let mut remaining = Vec::new();
                 for (other_index, other) in equations.iter().enumerate() {
                     if other_index == index {
@@ -475,17 +601,24 @@ fn search(
                     if !reduced.is_empty() {
                         remaining.push(Equation {
                             poly: reduced,
-                            left: subst_in_term(&other.left, &name, &right),
-                            right: subst_in_term(&other.right, &name, &right),
+                            left: subst_in_term(other.left.as_ref(), &name, &right),
+                            right: subst_in_term(other.right.as_ref(), &name, &right),
                             position: other.position,
-                            statement: other.statement.clone(),
+                            statement: other.statement,
                         });
                     }
                 }
-                used.push((equation.position, equation.statement.clone()));
-                steps.push(Step::Substituted(left, right, equation.statement.clone()));
+                used.push((equation.position, equation.statement));
+                steps.push(Step::Substituted(left, right, equation.statement));
                 progressed = true;
-                search(&next, &remaining, slacks, used, steps, change.clone(), allow_change, out);
+                search(
+                    s,
+                    next,
+                    &remaining,
+                    used,
+                    steps,
+                    change.as_ref().map(|(f, t, d)| (again(f), again(t), again(d))),
+                );
                 steps.pop();
                 used.pop();
                 continue;
@@ -493,8 +626,8 @@ fn search(
             // The frame states the variable inside a sum: cancel the common summand
             // and spend what is left.
             if let Some((left, common, rest, rest_term)) = isolate(equation, &name) {
-                let binding = BTreeMap::from([(name.clone(), rest)]);
-                let next = substitute(difference, &binding);
+                let binding = BTreeMap::from([(again(&name), rest)]);
+                let next = substitute(&difference, &binding);
                 let mut remaining = Vec::new();
                 for (other_index, other) in equations.iter().enumerate() {
                     if other_index == index {
@@ -504,119 +637,140 @@ fn search(
                     if !reduced.is_empty() {
                         remaining.push(Equation {
                             poly: reduced,
-                            left: subst_in_term(&other.left, &name, &rest_term),
-                            right: subst_in_term(&other.right, &name, &rest_term),
+                            left: subst_in_term(other.left.as_ref(), &name, &rest_term),
+                            right: subst_in_term(other.right.as_ref(), &name, &rest_term),
                             position: other.position,
-                            statement: other.statement.clone(),
+                            statement: other.statement,
                         });
                     }
                 }
-                used.push((equation.position, equation.statement.clone()));
+                used.push((equation.position, equation.statement));
                 steps.push(Step::Isolate {
                     left,
                     common,
-                    rest: rest_term,
-                    variable: name.clone(),
-                    statement: equation.statement.clone(),
+                    rest: rest_term.into_owned(),
+                    variable: again(&name),
+                    statement: equation.statement,
                 });
                 progressed = true;
-                search(&next, &remaining, slacks, used, steps, change.clone(), allow_change, out);
+                search(
+                    s,
+                    next,
+                    &remaining,
+                    used,
+                    steps,
+                    change.as_ref().map(|(f, t, d)| (again(f), again(t), again(d))),
+                );
                 steps.pop();
                 used.pop();
             }
         }
     }
-    if progressed || change.is_some() || !allow_change {
+    if progressed || change.is_some() || !s.allow_change {
         return;
     }
     // No substitution and no isolation is left and a coefficient is still negative:
     // the polynomial is written in the wrong coordinates. `from = to + k` is the
     // change, and the difference it needs is the caller's to produce.
-    let names = variables(difference);
+    let names = variables(&difference);
     for from in &names {
         for to in &names {
             if from == to {
                 continue;
             }
-            let mut difference_name = "k".to_string();
+            let mut difference_name: Name<'a> = Cow::Borrowed("k");
             let mut n = 1;
             while names.contains(&difference_name) {
-                difference_name = format!("k{n}");
+                difference_name = Cow::Owned(format!("k{n}"));
                 n += 1;
             }
             let binding = BTreeMap::from([(
-                from.clone(),
-                add(&variable(to), &variable(&difference_name)),
+                again(from),
+                add(variable(again(to)), variable(again(&difference_name))),
             )]);
-            let next = substitute(difference, &binding);
-            let change = Some((from.clone(), to.clone(), difference_name));
-            search(&next, equations, slacks, used, steps, change, allow_change, out);
+            let next = substitute(&difference, &binding);
+            let change = Some((again(from), again(to), difference_name));
+            search(s, next, equations, used, steps, change);
         }
     }
 }
 
 /// The two sides of an equation, with a `Le`'s existential peeled.
-fn sides_of(p: &Prop) -> (Term, Term) {
+fn sides_of(p: &Prop) -> Option<(&Term, &Term)> {
     match p {
-        Prop::Eq(left, right) => (left.clone(), right.clone()),
+        Prop::Eq(left, right) => Some((left, right)),
         Prop::Exists(_, body) => match body.as_ref() {
-            Prop::Eq(left, right) => (left.clone(), right.clone()),
-            _ => (Term::lit(0), Term::lit(0)),
+            Prop::Eq(left, right) => Some((left, right)),
+            _ => None,
         },
-        _ => (Term::lit(0), Term::lit(0)),
+        _ => None,
     }
 }
 
 /// The frame's own spelling with `name` replaced, so a later `subst` or `rewrite_in`
 /// matches the hypothesis by the term the interpreter holds.
-fn subst_in_term(t: &Term, name: &str, with: &Term) -> Term {
+fn subst_in_term<'a>(t: &Term, name: &str, with: &Cow<'a, Term>) -> Cow<'a, Term> {
     match t {
-        Term::Var(v) if v == name => with.clone(),
-        Term::Var(_) | Term::Lit(_) | Term::Name(_) => t.clone(),
-        Term::Succ(inner) => Term::Succ(Box::new(subst_in_term(inner, name, with))),
-        Term::Neg(inner) => Term::Neg(Box::new(subst_in_term(inner, name, with))),
-        Term::Sub(a, b) => Term::Sub(
-            Box::new(subst_in_term(a, name, with)),
-            Box::new(subst_in_term(b, name, with)),
-        ),
-        Term::Lam(binder, inner) => Term::Lam(
-            binder.clone(),
-            Box::new(subst_in_term(inner, name, with)),
-        ),
-        Term::App(head, args) => Term::App(
-            Box::new(subst_in_term(head, name, with)),
-            args.iter().map(|a| subst_in_term(a, name, with)).collect(),
-        ),
+        Term::Var(v) if v == name => again_term(with),
+        Term::Var(v) => Cow::Owned(Term::Var(String::from(v.as_str()))),
+        Term::Lit(n) => Cow::Owned(Term::Lit(*n)),
+        Term::Name(n) => Cow::Owned(Term::Name(String::from(n.as_str()))),
+        Term::Succ(inner) => Cow::Owned(Term::Succ(Box::new(
+            subst_in_term(inner, name, with).into_owned(),
+        ))),
+        Term::Neg(inner) => Cow::Owned(Term::Neg(Box::new(
+            subst_in_term(inner, name, with).into_owned(),
+        ))),
+        Term::Sub(a, b) => Cow::Owned(Term::Sub(
+            Box::new(subst_in_term(a, name, with).into_owned()),
+            Box::new(subst_in_term(b, name, with).into_owned()),
+        )),
+        Term::Lam(binder, inner) => Cow::Owned(Term::Lam(
+            Box::from(&**binder),
+            Box::new(subst_in_term(inner, name, with).into_owned()),
+        )),
+        Term::App(head, args) => Cow::Owned(Term::App(
+            Box::new(subst_in_term(head, name, with).into_owned()),
+            args.iter()
+                .map(|a| subst_in_term(a, name, with).into_owned())
+                .collect(),
+        )),
     }
 }
 
 /// `x = t` when the frame states `x` alone on one side, as the two terms a script
 /// writes and the polynomial `x` becomes.
-fn solve_alone(equation: &Equation, name: &str) -> Option<(Term, Term, Poly)> {
-    let alone = |side: &Term| matches!(side, Term::Var(v) if v == name);
+fn solve_alone<'a>(
+    equation: &Equation<'a>,
+    name: &Name<'a>,
+) -> Option<(Cow<'a, Term>, Cow<'a, Term>, Poly<'a>)> {
+    let alone = |side: &Term| matches!(side, Term::Var(v) if v.as_str() == name.as_ref());
     let (left, right) = if alone(&equation.left) {
-        (equation.left.clone(), equation.right.clone())
+        (again_term(&equation.left), again_term(&equation.right))
     } else if alone(&equation.right) {
-        (equation.right.clone(), equation.left.clone())
+        (again_term(&equation.right), again_term(&equation.left))
     } else {
         return None;
     };
     // The polynomial the other side is, with the sign of the equation kept.
-    let mut poly = poly_of(&right)?;
+    let mut poly = poly_in(&right)?;
     if !alone(&equation.left) {
         // The equation was `right = left`, so the solved value is the left side.
-        poly = poly_of(&equation.left)?;
+        poly = poly_in(&equation.left)?;
     }
     Some((left, right, poly))
 }
 
 /// The common summand between the two sides, when the variable is an addend of one
 /// of them: `(left, common, rest as a polynomial, rest as a term)`.
-fn isolate(equation: &Equation, name: &str) -> Option<(Term, Term, Poly, Term)> {
+fn isolate<'a>(
+    equation: &Equation<'a>,
+    name: &Name<'a>,
+) -> Option<(Cow<'a, Term>, Term, Poly<'a>, Cow<'a, Term>)> {
     let (target, other) = {
         let mut names = Vec::new();
         collect_vars(&equation.right, &mut names);
-        if names.contains(&name.to_string()) {
+        if names.contains(&name.as_ref()) {
             (&equation.right, &equation.left)
         } else {
             (&equation.left, &equation.right)
@@ -624,29 +778,31 @@ fn isolate(equation: &Equation, name: &str) -> Option<(Term, Term, Poly, Term)> 
     };
     let mut names = Vec::new();
     collect_vars(target, &mut names);
-    if !names.contains(&name.to_string()) {
+    if !names.contains(&name.as_ref()) {
         return None;
     }
-    let target_poly = poly_of(target)?;
-    let other_poly = poly_of(other)?;
-    let common = sub(&target_poly, &variable(name));
+    let target_poly = poly_in(target)?;
+    let other_poly = poly_in(other)?;
+    let common = sub(target_poly, variable(again(name)));
     if common.values().any(|c| *c < 0) {
         return None;
     }
-    let rest = sub(&other_poly, &common);
+    let common_term = term_of(&common)?;
+    let rest = sub(other_poly, common);
     if rest.values().any(|c| *c < 0) || rest.is_empty() {
         return None;
     }
+    let rest_term = term_of(&rest)?;
     Some((
-        other.clone(),
-        term_of(&common)?,
-        rest.clone(),
-        term_of(&rest)?,
+        again_term(other),
+        common_term,
+        rest,
+        Cow::Owned(rest_term),
     ))
 }
-fn collect_vars(t: &Term, out: &mut Vec<String>) {
+fn collect_vars<'a>(t: &'a Term, out: &mut Vec<&'a str>) {
     match t {
-        Term::Var(name) => out.push(name.clone()),
+        Term::Var(name) => out.push(name.as_str()),
         Term::Lit(_) | Term::Name(_) => {}
         Term::Succ(inner) | Term::Neg(inner) | Term::Lam(_, inner) => collect_vars(inner, out),
         Term::Sub(a, b) => {
@@ -663,7 +819,7 @@ fn collect_vars(t: &Term, out: &mut Vec<String>) {
 }
 
 /// The hypotheses a goal's arrows carry, in the order `intros` puts them in.
-fn frame_of(goal: &Prop) -> Vec<Prop> {
+fn frame_of(goal: &Prop) -> Vec<&Prop> {
     let mut body = goal;
     while let Prop::All(_, inner) = body {
         body = inner;
@@ -671,14 +827,14 @@ fn frame_of(goal: &Prop) -> Vec<Prop> {
     let mut out = Vec::new();
     let mut rest = body;
     while let Prop::Imp(head, next) = rest {
-        out.push((**head).clone());
+        out.push(&**head);
         rest = next;
     }
     out
 }
 
 /// The term a polynomial is, written with `+` and `*` only.
-fn term_of(p: &Poly) -> Option<Term> {
+fn term_of(p: &Poly<'_>) -> Option<Term> {
     let mut sum: Option<Term> = None;
     for (monomial, coefficient) in p {
         let mut product: Option<Term> = None;
@@ -754,10 +910,10 @@ pub fn routes(goal: &Prop) -> Vec<String> {
 /// is written in terms of which; this is the translation of it into steps that was
 /// missing, and until now a witness that needed it was computed and then never
 /// written.
-fn split_script(goal: &Prop, pair: &[Covering]) -> Option<String> {
-    let (first, second) = (pair.first()?, pair.get(1)?);
-    let (from, to, difference) = first.change.clone()?;
-    let (from2, to2, difference2) = second.change.clone()?;
+fn split_script(goal: &Prop, pair: &[&Covering<'_>]) -> Option<String> {
+    let (first, second) = (*pair.first()?, *pair.get(1)?);
+    let (from, to, difference) = first.change.as_ref()?;
+    let (from2, to2, difference2) = second.change.as_ref()?;
     if first.change.is_some() && (from == from2 || to != to2) && to != from2 {
         // The two branches have to be the two orders of the same pair, or the split
         // is not the split `le_total` gives.
@@ -801,10 +957,9 @@ fn labelled(goal: &Prop) -> Vec<(&'static str, String)> {
     // produces it, and only when the plain routes have nothing to offer: it costs a
     // `cite` and an `or_elim`, and a goal that closes without them should not pay.
     let plain = witnesses(goal);
-    let changed: Vec<Covering> = plain
+    let changed: Vec<&Covering> = plain
         .iter()
         .filter(|covering| covering.change.is_some())
-        .cloned()
         .collect();
     if changed.len() == 2 {
         if let Some(text) = split_script(goal, &changed) {
@@ -898,7 +1053,7 @@ pub fn script(goal: &Prop) -> Option<String> {
 fn script_for(goal: &Prop, covering: &Covering, rendering: Rendering) -> Option<String> {
     let mut steps = String::from("  intros\n");
     let frame = frame_of(goal);
-    let mut spent: Vec<String> = Vec::new();
+    let mut spent: Vec<&str> = Vec::new();
     for (left, right) in &covering.substitutions {
         collect_vars(left, &mut spent);
         collect_vars(right, &mut spent);
@@ -907,7 +1062,7 @@ fn script_for(goal: &Prop, covering: &Covering, rendering: Rendering) -> Option<
     for name in &spent {
         if let Some(position) = frame
             .iter()
-            .rposition(|h| matches!(h, Prop::Exists(bound, _) if bound == name))
+            .rposition(|h| matches!(h, Prop::Exists(bound, _) if bound.as_str() == *name))
         {
             deepest = Some(deepest.map_or(position, |seen: usize| seen.min(position)));
         }
@@ -971,8 +1126,10 @@ fn script_for(goal: &Prop, covering: &Covering, rendering: Rendering) -> Option<
                 // `assumption` under it before its `rewrite_in`.
                 for step in &covering.steps {
                     if let Step::Substituted(sl, sr, statement) = step {
-                        let (fl, fr) = sides_of(statement);
-                        let flipped = fl == *sr && fr == *sl;
+                        let Some((fl, fr)) = sides_of(statement) else {
+                            continue;
+                        };
+                        let flipped = fl == sr.as_ref() && fr == sl.as_ref();
                         steps.push_str(&format!(
                             "  have hm{named} : ({} = {})\n",
                             crate::show::show_term(sl),

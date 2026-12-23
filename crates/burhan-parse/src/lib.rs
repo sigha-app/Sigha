@@ -239,7 +239,7 @@ impl Grammar {
 use burhan::data::{Case, Ctor, Env, Fn, Signature, Ty};
 use burhan::kernel::{self, Error, Expr, Op, Prop, Thm};
 
-fn sym(name: &str, args: Vec<Expr>) -> Expr { Expr::Sym(name.to_string(), args) }
+fn sym(name: &str, args: Vec<Expr>) -> Expr { Expr::Sym(String::from(name), args) }
 fn var(name: &str) -> Expr { Expr::var(name) }
 fn call(name: &str, args: Vec<Expr>) -> Expr { sym(name, args) }
 fn nil() -> Expr { sym("nil", vec![]) }
@@ -447,14 +447,14 @@ pub fn env() -> Env {
 pub fn reader_consumes_the_input() -> Result<Thm, Error> {
     let env = env();
     let xs = || var("xs");
-    let p = Prop::Eq(length(rest_of(walk(build(xs(), call("count", vec![xs()]))))), Expr::Lit(0));
-    let at_nil = kernel::subst(&p, "xs", &nil())?;
+    let p = || Prop::Eq(length(rest_of(walk(build(xs(), call("count", vec![xs()]))))), Expr::Lit(0));
+    let at_nil = kernel::subst(&p(), "xs", &nil())?;
     let base = match &at_nil {
         Prop::Eq(a, b) => kernel::convert(&env, a, b)?,
         _ => return Err(Error::Shape("the base is not an equation")),
     };
-    let ih = kernel::assume(p.clone())?;
-    let at_cons = kernel::subst(&p, "xs", &cons(var("h"), xs()))?;
+    let ih = kernel::assume(p())?;
+    let at_cons = kernel::subst(&p(), "xs", &cons(var("h"), xs()))?;
     let step = match &at_cons {
         Prop::Eq(a, b) => {
             let to_ih = kernel::convert(
@@ -467,7 +467,7 @@ pub fn reader_consumes_the_input() -> Result<Thm, Error> {
         }
         _ => return Err(Error::Shape("the step is not an equation")),
     };
-    kernel::induction_on(&env, "Bytes", "xs", &p, &[(&[], &base), (&["h", "xs"], &step)])
+    kernel::induction_on(&env, "Bytes", "xs", &p(), &[(&[], &base), (&["h", "xs"], &step)])
 }
 
 /// The size relation the format states: `size = BASE + STRIDE * count`, proved for the
@@ -497,11 +497,11 @@ pub fn size_statement() -> Prop {
 "#;
         template
             .replace("__NAME__", self.name)
-            .replace("__HEADER__", &header.to_string())
-            .replace("__STRIDE__", &stride.to_string())
+            .replace("__HEADER__", &format!("{header}"))
+            .replace("__STRIDE__", &format!("{stride}"))
             .replace("__STRIDE_HEX__", &format!("{stride:X}"))
-            .replace("__BASE__", &base.to_string())
-            .replace("__COUNT__", &count.to_string())
-            .replace("__TOTAL__", &total.to_string())
+            .replace("__BASE__", &format!("{base}"))
+            .replace("__COUNT__", &format!("{count}"))
+            .replace("__TOTAL__", &format!("{total}"))
     }
 }

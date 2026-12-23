@@ -128,6 +128,7 @@ fn goal_shape(p: &Prop) -> &'static str {
         Prop::Or(..) => "Or",
         Prop::Imp(..) => "Imp",
         Prop::All(..) => "All",
+        Prop::AllTy(..) => "AllTy",
         Prop::Exists(..) => "Exists",
         Prop::False => "False",
         Prop::Call(name, _) if name == "DivMod" => "DivMod",
@@ -294,8 +295,8 @@ fn run(goal: &str, steps: &[&str]) -> burhan::measure::Row {
         text.push_str(s);
         text.push('\n');
     }
-    let name: &'static str = Box::leak("search".to_string().into_boxed_str());
-    let src: &'static str = Box::leak(text.clone().into_boxed_str());
+    let name: &'static str = "search";
+    let src: &'static str = Box::leak(text.into_boxed_str());
     burhan::measure::row_of(name, "search", src)
 }
 
@@ -305,8 +306,10 @@ struct Walk {
     deepest: usize,
     /// How many citations the filter offered, at the widest node it saw.
     widest_cites: usize,
-    /// States the walk had already stood on, and the count it skipped because of it.
-    seen: std::collections::HashSet<String>,
+    /// The states the walk has stood on, with the parent of each: the graph is what makes a
+    /// state's path readable back to the goal, and the bitmap in it is a filter in front of the
+    /// exact table so that a hash collision can never drop a state.
+    dag: burhan::dag::Dag,
     unified: usize,
     /// How many words the shape prune dropped, summed over the nodes it saw.
     dropped: usize,
@@ -317,18 +320,21 @@ struct Walk {
     spent_out: bool,
 }
 
-fn walk(
-    goal: &str,
-    own_name: &str,
-    steps: &mut Vec<&'static str>,
-    depth: usize,
+/// What the walk does not change on the way down: the goal, the entry being proved,
+/// the depth it may reach, the alphabet it may say, the library it may cite, and
+/// whether only an exact conclusion counts. Ten parameters is a shape saying that
+/// frame is one value, so it is one, and the recursive call carries it unchanged.
+struct Root<'a> {
+    goal: &'a str,
+    own_name: &'a str,
     max: usize,
-    words: &[&'static str],
-    library: &[(String, Prop)],
+    words: &'a [&'static str],
+    library: &'a [(String, Prop)],
     library_exact: bool,
-    w: &mut Walk,
-) {
-    if depth == max {
+}
+
+fn walk(root: &Root, steps: &mut Vec<&'static str>, depth: usize, parent: Option<usize>, w: &mut Walk) {
+    if depth == root.max {
         return;
     }
     // THE BUDGET IS WHAT A PRUNE IS FOR. A depth cap alone walks every branch it can
@@ -342,22 +348,26 @@ fn walk(
     // the rules move the frame, so two paths that reach the same goal with different
     // hypotheses can be different places, and unifying them would drop a valid proof
     // silently. The key carries both, and two states that agree on both are one state.
-    let state_key = goal_after(goal, steps)
+    let state_key = goal_after(root.goal, steps)
         .map(|(g, hyps)| format!("{g:?}|{hyps:?}"));
-    if let Some(key) = &state_key {
-        if !w.seen.insert(key.clone()) {
-            w.unified += 1;
-            return;
-        }
-    }
+    let node = match &state_key {
+        Some(key) => match w.dag.visit(key, parent) {
+            burhan::dag::Visit::Seen(_) => {
+                w.unified += 1;
+                return;
+            }
+            burhan::dag::Visit::New(at) => Some(at),
+        },
+        None => None,
+    };
     // What can bite here: the citations whose statement unifies with this goal.
     //
     // "Unifies" is a match and not a search: the entry's variables are holes, every
     // other constructor has to agree, and a hole that is bound twice has to agree with
     // itself. The count that survives is reported, because the branching factor is the
     // whole question - 256 entries offered at every node is a walk that never finishes.
-    let mut node_words: Vec<&'static str> = words.to_vec();
-    if let Some((at, frame)) = goal_after(goal, steps) {
+    let mut node_words: Vec<&'static str> = root.words.to_vec();
+    if let Some((at, frame)) = goal_after(root.goal, steps) {
         let target = stripped(&at);
         // THE SHAPE IS THE GOAL'S OWN AND NOT THE STRIPPED ONE. `target` strips the
         // binders for the citation match, and reading the shape off it is what makes a
@@ -409,13 +419,13 @@ fn walk(
             }
         }
         let mut offered: Vec<(bool, &str)> = Vec::new();
-        for (name, statement) in library {
+        for (name, statement) in root.library {
             // An entry cannot prove itself: citing the entry that states the goal is a
             // proof of nothing, and it makes every library goal look reachable in one
             // word. Measured before this guard: `add_congruence_cited` closed in two
             // words by citing `add_congruence_cited`, and its own proof cites
             // `add_congruence`.
-            if name == own_name {
+            if name == root.own_name {
                 continue;
             }
             let conclusion = stripped(statement);
@@ -424,10 +434,10 @@ fn walk(
                 offered.push((exact, name.as_str()));
             }
         }
-        if library_exact {
+        if root.library_exact {
             offered.retain(|(exact, _)| *exact);
         }
-        offered.sort_by_key(|(exact, name)| (!*exact, name.to_string()));
+        offered.sort_by_key(|(exact, name)| (!*exact, *name));
         if offered.len() > w.widest_cites {
             w.widest_cites = offered.len();
         }
@@ -447,7 +457,7 @@ fn walk(
     for word in &node_words {
         steps.push(word);
         w.nodes += 1;
-        let row = run(goal, steps);
+        let row = run(root.goal, steps);
         match &row.refusal {
             None => {
                 w.closed.push((steps.iter().map(|s| s.to_string()).collect(), row.steps));
@@ -458,7 +468,7 @@ fn walk(
                 if depth + 1 > w.deepest {
                     w.deepest = depth + 1;
                 }
-                walk(goal, own_name, steps, depth + 1, max, words, library, library_exact, w);
+                walk(root, steps, depth + 1, node, w);
             }
             Some(_) => {}
         }
@@ -623,20 +633,24 @@ fn main() {
                     closed: vec![(vec![route.script.clone()], route.steps)],
                     deepest: 0,
                     widest_cites: 0,
-                    seen: std::collections::HashSet::new(),
+                    dag: burhan::dag::Dag::with_room_for(budget),
                     unified: 0,
                 };
                 w.nodes = 0;
                 let _ = writeln!(
                     out,
-                    "{name}\tnodes={}\tdeepest_open={}\tclosed={}\twidest_cites={}\tdropped={}\tunified={}\tms={}",
+                    "{name}\tnodes={}\tdeepest_open={}\tclosed={}\twidest_cites={}\tdropped={}\tunified={}\tms={}\tdag_nodes={}\tdag_bits={}\tdag_key_bytes={}\tdag_false_positives={}",
                     w.nodes,
                     w.deepest,
                     w.closed.len(),
                     w.widest_cites,
                     w.dropped,
                     w.unified,
-                    started.elapsed().as_millis()
+                    started.elapsed().as_millis(),
+                    w.dag.stats().nodes,
+                    w.dag.stats().bits,
+                    w.dag.stats().key_bytes,
+                    w.dag.stats().false_positives
                 );
                 for (seq, steps_n) in w.closed.iter().take(6) {
                     let _ = writeln!(out, "\tCLOSED steps {steps_n}: {}", seq.join("; "));
@@ -644,6 +658,14 @@ fn main() {
                 continue 'goals;
             }
         }
+        let root = Root {
+            goal,
+            own_name: name,
+            max: depth,
+            words: &words,
+            library: offered,
+            library_exact,
+        };
         let mut spent = 0usize;
         let mut w;
         let mut at = 0;
@@ -659,11 +681,11 @@ fn main() {
                 closed: Vec::new(),
                 deepest: 0,
                 widest_cites: 0,
-                seen: std::collections::HashSet::new(),
+                dag: burhan::dag::Dag::with_room_for(budget),
                 unified: 0,
             };
             let mut steps: Vec<&'static str> = Vec::new();
-            walk(goal, name, &mut steps, 0, depth, &words, offered, library_exact, &mut w);
+            walk(&root, &mut steps, 0, None, &mut w);
             spent += w.nodes;
             if !w.closed.is_empty() || at == ladder.len() {
                 break;
@@ -672,14 +694,18 @@ fn main() {
         w.nodes = spent;
         let _ = writeln!(
             out,
-            "{name}\tnodes={}\tdeepest_open={}\tclosed={}\twidest_cites={}\tdropped={}\tunified={}\tms={}",
+            "{name}\tnodes={}\tdeepest_open={}\tclosed={}\twidest_cites={}\tdropped={}\tunified={}\tms={}\tdag_nodes={}\tdag_bits={}\tdag_key_bytes={}\tdag_false_positives={}",
             w.nodes,
             w.deepest,
             w.closed.len(),
             w.widest_cites,
             w.dropped,
             w.unified,
-            started.elapsed().as_millis()
+            started.elapsed().as_millis(),
+            w.dag.stats().nodes,
+            w.dag.stats().bits,
+            w.dag.stats().key_bytes,
+            w.dag.stats().false_positives
         );
         for (seq, steps_n) in w.closed.iter().take(6) {
             let _ = writeln!(out, "\tCLOSED steps {steps_n}: {}", seq.join("; "));

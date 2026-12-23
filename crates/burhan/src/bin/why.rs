@@ -33,8 +33,8 @@ fn run(goal: &str, steps: &[&str]) -> burhan::measure::Row {
         text.push_str(s);
         text.push('\n');
     }
-    let name: &'static str = Box::leak("why".to_string().into_boxed_str());
-    let src: &'static str = Box::leak(text.clone().into_boxed_str());
+    let name: &'static str = "why";
+    let src: &'static str = Box::leak(text.into_boxed_str());
     burhan::measure::row_of(name, "why", src)
 }
 
@@ -64,8 +64,7 @@ fn main() {
             }
         }
         for w in WORDS {
-            let mut steps = prefix.clone();
-            steps.push(w);
+            let steps: Vec<&str> = prefix.iter().copied().chain(std::iter::once(*w)).collect();
             let row = run(goal, &steps);
             match &row.refusal {
                 None => {

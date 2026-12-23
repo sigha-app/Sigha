@@ -190,7 +190,7 @@ pub fn parse_goal_in(text: &str, outer: &[String]) -> Result<Prop, ScriptError> 
     // The names above the line are in that scope too: a step writes the statement it
     // means, and the names in it are the ones the statement above bound.
     let mut in_scope: Vec<String> = outer.to_vec();
-    in_scope.extend(binders.iter().cloned());
+    in_scope.extend(binders.iter().map(|(name, _)| name.clone()));
     let mut prop = crate::elaborate::prop_in_scope(
         &term,
         &crate::data::Env::new(),
@@ -198,8 +198,14 @@ pub fn parse_goal_in(text: &str, outer: &[String]) -> Result<Prop, ScriptError> 
         &in_scope,
     )
     .map_err(ScriptError::Goal)?;
-    for name in binders.into_iter().rev() {
-        prop = Prop::All(name, Box::new(prop));
+    for (name, named_type) in binders.into_iter().rev() {
+        prop = match named_type {
+            // A typed binder over a sort the surface does not have is carried as the
+            // kernel's `AllTy`; `Nat` is the one sort it does have, and a binder over
+            // it is the untyped binder it has always been.
+            Some(ty) => Prop::AllTy(name, ty, Box::new(prop)),
+            None => Prop::All(name, Box::new(prop)),
+        };
     }
     Ok(prop)
 }
@@ -212,12 +218,22 @@ pub fn parse_goal_in(text: &str, outer: &[String]) -> Result<Prop, ScriptError> 
 /// definition's, not the line's. A block of steps under a `have` is written in the
 /// scope of the names the `have` line wrote, so this is the list it gets.
 pub fn goal_binders(text: &str) -> Result<Vec<String>, ScriptError> {
-    Ok(read_binders(text)?.0)
+    Ok(read_binders(text)?.0.into_iter().map(|(name, _)| name).collect())
 }
 
-fn read_binders(text: &str) -> Result<(Vec<String>, &str), ScriptError> {
+/// A goal line's binders: the name it writes and the type it named, if any.
+type Binders = Vec<(String, Option<String>)>;
+
+/// The binders a goal line writes, each with the type it named, if any.
+///
+/// `forall x.` names no type and `forall x : Nat.` names the one sort the surface
+/// has; both are the untyped binder the kernel has always had. `forall xs : List.`
+/// names a type the surface does not have a sort for, and it is carried rather than
+/// refused: it is a binder over a value of that type, which the kernel's `AllTy`
+/// records, and what it may be used for is the kernel's question, not the reader's.
+fn read_binders(text: &str) -> Result<(Binders, &str), ScriptError> {
     let mut rest = text.trim();
-    let mut binders: Vec<String> = Vec::new();
+    let mut binders: Vec<(String, Option<String>)> = Vec::new();
     while let Some(after) = rest.strip_prefix("forall") {
         // `forallx` is an identifier, not a binder: the word has to end.
         if !after.starts_with([' ', '\t']) {
@@ -240,6 +256,7 @@ fn read_binders(text: &str) -> Result<(Vec<String>, &str), ScriptError> {
         // about what the binder ranges over and the only true one today is `Nat`. A
         // name the surface does not have is refused here, where the line number is,
         // rather than left to a goal that would elaborate and mean something else.
+        let mut named_type: Option<String> = None;
         let after = if let Some(rest) = after.strip_prefix(':') {
             let rest = rest.trim_start();
             let ty: String = rest
@@ -251,12 +268,11 @@ fn read_binders(text: &str) -> Result<(Vec<String>, &str), ScriptError> {
                     "the binder `{name}` has a `:` and no type: write `forall {name} : Nat. <term>`"
                 )));
             }
+            let width = ty.len();
             if ty != "Nat" {
-                return Err(ScriptError::Goal(format!(
-                    "the binder `{name}` is `{ty}`, and a script's terms have one sort: `Nat` is the type a binder may be written with, and the surface has no type `{ty}`"
-                )));
+                named_type = Some(ty);
             }
-            rest[ty.len()..].trim_start()
+            rest[width..].trim_start()
         } else {
             after
         };
@@ -265,7 +281,7 @@ fn read_binders(text: &str) -> Result<(Vec<String>, &str), ScriptError> {
                 "the binder `{name}` is not closed: write `forall {name}. <term>`"
             )));
         };
-        binders.push(name);
+        binders.push((name, named_type));
         rest = after.trim_start();
     }
     Ok((binders, rest))
@@ -678,4 +694,41 @@ impl Reader<'_> {
     }
 }
 
+#[cfg(test)]
+mod tests {
+    use super::*;
 
+    /// `forall xs : List.` names a type the surface has no sort for, and the binder
+    /// is carried into the goal rather than refused: which type it was is the
+    /// kernel's `AllTy` to record, and what may be done with it is the kernel's
+    /// question, not the reader's.
+    #[test]
+    fn a_typed_binder_is_carried_into_the_goal() {
+        let prop = parse_goal("forall xs : List. xs = xs").expect("the goal reads");
+        match &prop {
+            Prop::AllTy(name, ty, body) => {
+                assert_eq!(name, "xs");
+                assert_eq!(ty, "List", "the type the line named is the type the goal carries");
+                assert!(
+                    matches!(**body, Prop::Eq(..)),
+                    "the equation under it is the body: {body:?}"
+                );
+            }
+            other => panic!("`forall xs : List. xs = xs` came back as {other:?}"),
+        }
+        // `Nat` is the one sort the surface does have, so a binder written over it is
+        // the untyped binder it has always been.
+        match parse_goal("forall n : Nat. n = n").expect("the goal reads") {
+            Prop::All(name, _) => assert_eq!(name, "n"),
+            other => panic!("`forall n : Nat. n = n` came back as {other:?}"),
+        }
+    }
+
+    /// What the reader accepts, the shower writes back: a typed binder reads and
+    /// shows as the same line, so a goal and the goal in a report are one sentence.
+    #[test]
+    fn a_typed_binder_is_shown_the_way_it_is_written() {
+        let prop = parse_goal("forall xs : List. xs = xs").expect("the goal reads");
+        assert_eq!(crate::show::show(&prop), "forall xs : List. xs = xs");
+    }
+}

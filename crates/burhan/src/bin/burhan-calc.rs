@@ -1,6 +1,6 @@
 //! burhan-calc "<statement>": prove a statement and print the numbered steps.
 //!
-//! The exit code is the verdict, and it is the same one `burhan-prove` uses: 0
+//! The exit code is the verdict, and it is the same one `burhan-calc` uses: 0
 //! when the statement is proved and its steps replay against the kernel, 1 when
 //! nothing closed it, 2 when the statement could not be read or a step the
 //! kernel refused stopped the run.
@@ -13,12 +13,18 @@
 //!   `artifact::check`, a `script 1` text through the interpreter that ran it. That is
 //!   the independent half of the measurement: the steps a run printed are
 //!   checked again by a process that never saw the proof.
+//! - `--check --layer <file>` is the same replay in the environment that holds the
+//!   layer, `Env::nat_with_layer()`, the way `burhan-script --layer` runs it. Without
+//!   the flag an entry whose header says `layer: on` cannot be replayed from outside at
+//!   all, and its only reader was the command that ran it.
 use std::process::ExitCode;
 
 fn usage() {
     eprintln!("usage: burhan-calc \"<statement>\"");
     eprintln!("       burhan-calc --artifact \"<statement>\"   print the artifact text only");
     eprintln!("       burhan-calc --check <file>              replay an artifact text");
+    eprintln!("       burhan-calc --check --layer <file>      replay it in the environment that holds the layer");
+    eprintln!("       burhan-calc --tactics                   every tactic word, with its doc line");
     eprintln!("       burhan-calc --simplify \"<term>\"       the canonical form, add and mul only");
     eprintln!("       burhan-calc --schema \"<template>\" n1 n2 ...   the template at each number, one row each");
     eprintln!();
@@ -101,12 +107,39 @@ fn main() -> ExitCode {
         usage();
         return ExitCode::from(2);
     }
+    if args[0] == "--tactics" {
+        // The words a script may write, read out of the enum that defines them.
+        for (name, doc) in burhan::tactic_doc::table() {
+            println!("{name}\t{doc}");
+        }
+        return ExitCode::SUCCESS;
+    }
     if args[0] == "--check" {
-        let Some(path) = args.get(1) else {
+        let mut layer = false;
+        let mut path: Option<String> = None;
+        for a in &args[1..] {
+            match a.as_str() {
+                "--layer" => layer = true,
+                other if other.starts_with("--") => {
+                    eprintln!("check: `{other}` is not an argument this takes");
+                    return ExitCode::from(2);
+                }
+                other => path = Some(other.to_string()),
+            }
+        }
+        let Some(path) = path else {
             usage();
             return ExitCode::from(2);
         };
-        return check(path);
+        return check(&path, layer);
+    }
+    // `--layer` belongs to `--check` and nowhere else. Read as a statement it would be
+    // a free name the calculator treats as a variable, so it would answer about a
+    // sentence nobody wrote instead of saying the flag is in the wrong place.
+    if args.iter().any(|a| a == "--layer") {
+        eprintln!("layer: `--layer` goes with `--check <file>`: replay a `layer: on` entry with");
+        eprintln!("       burhan-calc --check --layer <file>");
+        return ExitCode::from(2);
     }
     if args[0] == "--schema" {
         let Some(template) = args.get(1) else {
@@ -182,7 +215,7 @@ fn main() -> ExitCode {
 }
 
 /// Replay an artifact text the way `artifact::check` does, and print what it says.
-fn check(path: &str) -> ExitCode {
+fn check(path: &str, layer: bool) -> ExitCode {
     let text = match std::fs::read_to_string(path) {
         Ok(text) => text,
         Err(error) => {
@@ -194,7 +227,7 @@ fn check(path: &str) -> ExitCode {
     // kinds of text are told apart by their own first word and neither is read
     // as the other.
     if text.trim_start().starts_with("script ") {
-        let env = burhan::kernel::Env::nat();
+        let env = if layer { burhan::kernel::Env::nat_with_layer() } else { burhan::kernel::Env::nat() };
         return match burhan::kernel::run_script(&env, &text) {
             Ok(thm) => {
                 println!("checked: script, {} steps", thm.steps());
