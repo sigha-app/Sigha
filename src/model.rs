@@ -5,7 +5,7 @@
 //! THE SEVEN OPERATIONS, in the order the forward spends them, and each one is a whole
 //! integer statement rather than an approximation of a real one:
 //!
-//! 1. `embed` - a row of the token table plus a row of the position table.
+//! 1. `embed` - the token's fixed address plus the position's learned row.
 //! 2. `rotate` - multiplication by `1 + w`, which is a sixth root of unity: `(1+w)^2 = w`,
 //!    `(1+w)^3 = -1`, `(1+w)^6 = 1`. Its norm is one, so a rotation cannot change a size.
 //! 3. `matmul` - sums of products, the two axioms and nothing else.
@@ -39,6 +39,131 @@ pub const CTX: usize = 32;
 pub const F: usize = 4 * D;
 /// The largest magnitude a table weight carries.
 pub const QMAX: i64 = 127;
+/// How many tokens have an address: four base-four digits, and no more.
+pub const ADDRESSES: usize = 256;
+/// The scale a digit of an address is written at.
+pub const ADDRESS_SCALE: i64 = 12;
+/// The slots a row has: one point each, and a point is two coordinates.
+pub const SLOTS: usize = D / 2;
+
+/// The fixed address of a token in `Z[w]`: four base-four digits at [`ADDRESS_SCALE`].
+///
+/// `t = d0 + 4*d1 + 16*d2 + 64*d3`, and a digit is read with a mask and a shift - `d = t & 3`,
+/// then `t >>= 2` - so an address costs no division and no remainder. The row is the four
+/// digits on the real axis, `(d0, 0)`, `(d1, 0)`, `(d2, 0)`, `(d3, 0)`, and then the same
+/// four turned once by `1 + w`, which is `(d, d)`: eight points, sixteen coordinates, [`D`].
+///
+/// The address is not learned. A learned address can lower a loss by moving every row
+/// towards the origin without learning anything about a token, and a token's place in the
+/// ring is a property of its number and not a weight. What is learned is the input
+/// embedding, [`Embedding`], which is added to this.
+///
+/// Every token has an address of its own: the digits are the token. The largest norm a
+/// digit can carry is `(3 * 12)^2 = 1296`, at a digit of three.
+///
+/// `None` for a token past [`ADDRESSES`]: there are four digits and no fifth, and a wider
+/// vocabulary would have to fold onto another token's address - two tokens at one address
+/// are two tokens the model cannot tell apart.
+pub fn token_address(token: usize) -> Option<[i64; D]> {
+    if token >= ADDRESSES {
+        return None;
+    }
+    let mut t = token;
+    let mut d = [0i64; 4];
+    for slot in d.iter_mut() {
+        *slot = i64::try_from(t & 3).ok()?.checked_mul(ADDRESS_SCALE)?;
+        t >>= 2;
+    }
+    let mut row = [0i64; D];
+    for (k, &digit) in d.iter().enumerate() {
+        row[2 * k] = digit;
+        row[2 * k + 1] = 0;
+        row[2 * k + 8] = digit;
+        row[2 * k + 9] = digit;
+    }
+    Some(row)
+}
+
+/// The input embedding: one slot per bit of the position, two points a slot.
+///
+/// Slot `j` carries one of two points and bit `j` of the position says which -
+/// `slot[(p >> j) & 1]` - so eight slots carry sixteen points and thirty-two numbers, where
+/// the position table this replaces carried five hundred and twelve. A run is at most
+/// [`CTX`] = 32 positions, which is five bits, so the last three slots read a bit that is
+/// always zero: they are a constant offset, and a constant is a thing a model is allowed to
+/// learn.
+///
+/// The guard is on the pair: the two points of a slot are different, and this file's
+/// constructor makes them so by construction - the second is the first moved by one on an
+/// axis the first does not lie on, and the determinant of that pair is a coordinate of the
+/// first, which is not zero. Two positions that differ in a bit read a different point in
+/// the slot that bit names.
+pub struct Embedding {
+    /// Slot `j` of the position: `position[j][bit_j(position)]`.
+    pub position: [[Eis; 2]; SLOTS],
+}
+
+impl Embedding {
+    /// The points a model starts from, at the magnitudes a trained one of this shape has.
+    ///
+    /// The recurrence is the one [`QMat::seeded`] uses and the magnitude is read with a mask
+    /// and not a remainder: a byte of the state shifted down, less one hundred and
+    /// twenty-eight, is `[-128, 127]`. The second point of a slot is the first moved by one
+    /// on an axis it does not lie on, so the pair is independent - and it is not the first
+    /// turned by a unit, because a turn is the same factor in every slot and then a row
+    /// would be the same row for a token and its complement.
+    pub fn seeded(seed: u64) -> Embedding {
+        let mut state = seed
+            .wrapping_mul(2_862_933_555_777_941_757)
+            .wrapping_add(3_037_000_493);
+        let mut point = || {
+            state = state
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1_442_695_040_888_963_407);
+            let a = i64::from((state >> 33) as u32 & 0xff) - 128;
+            state = state
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1_442_695_040_888_963_407);
+            let b = i64::from((state >> 33) as u32 & 0xff) - 128;
+            if a == 0 && b == 0 { Eis::ONE } else { Eis::new(a, b) }
+        };
+        let slot = |first: Eis| {
+            let second = if first.b != 0 {
+                Eis::new(first.a + 1, first.b)
+            } else {
+                Eis::new(first.a, first.b + 1)
+            };
+            [first, second]
+        };
+        let mut position = [[Eis::ZERO; 2]; SLOTS];
+        for s in position.iter_mut() {
+            *s = slot(point());
+        }
+        Embedding { position }
+    }
+
+    /// How many numbers this embedding carries: two coordinates per point, four per slot.
+    pub fn numbers(&self) -> usize {
+        self.position.len() * 4
+    }
+
+    /// The row a position is read at: eight slots of one point each.
+    ///
+    /// `None` for a position past [`CTX`]: a position with no row is not a position to read
+    /// at another's.
+    pub fn row(&self, at: usize) -> Option<[i64; D]> {
+        if at >= CTX {
+            return None;
+        }
+        let mut row = [0i64; D];
+        for (j, slot) in self.position.iter().enumerate() {
+            let p = slot[(at >> j) & 1];
+            row[2 * j] = p.a;
+            row[2 * j + 1] = p.b;
+        }
+        Some(row)
+    }
+}
 
 /// A table of weights: `rows` rows of `cols` integers, each row with its own power of two.
 #[derive(Clone, Debug, Default)]
@@ -144,14 +269,16 @@ pub struct Trace {
     pub rotations: usize,
 }
 
-/// The model: a token table, a position table and the blocks.
+/// The model: a vocabulary size, the input embedding, and the blocks.
+///
+/// There is no token table and no position table. A token is read at its fixed address,
+/// [`token_address`], which is a function and not four thousand and ninety-six stored
+/// numbers, and a position is read at [`Embedding`], which is thirty-two numbers.
 pub struct Model {
     /// The vocabulary size.
     pub vocab: usize,
-    /// The token table.
-    pub table: QMat,
-    /// The position table.
-    pub pos: QMat,
+    /// The input embedding: the points a position is read at.
+    pub embed: Embedding,
     /// The blocks.
     pub blocks: Vec<Block>,
 }
@@ -186,8 +313,6 @@ pub fn activation(t: i64) -> Option<i64> {
 impl Model {
     /// A model of the given shape, seeded so a run is reproducible without a checkpoint.
     pub fn seeded(seed: u64, vocab: usize, blocks: usize) -> Model {
-        let table = QMat::seeded(seed, vocab, D, 1);
-        let pos = QMat::seeded(seed ^ 0x9e37_79b9_7f4a_7c15, CTX, D, 1);
         let mut layers = Vec::with_capacity(blocks);
         for i in 0..blocks {
             let s = seed.wrapping_add(i as u64);
@@ -202,8 +327,7 @@ impl Model {
         }
         Model {
             vocab,
-            table,
-            pos,
+            embed: Embedding::seeded(seed),
             blocks: layers,
         }
     }
@@ -226,16 +350,18 @@ impl Model {
         trace.positions = n;
         trace.tightest_divisor = i64::MAX;
 
-        // 1. embed: a row of the token table plus a row of the position table.
+        // 1. embed: the token's fixed address plus the position's learned row.
         let mut xs: Vec<Vec<i64>> = Vec::with_capacity(n);
         for (p, &t) in tokens.iter().enumerate() {
             let ti = usize::try_from(t).ok()?;
             if ti >= self.vocab {
                 return None;
             }
+            let address = token_address(ti)?;
+            let position = self.embed.row(p)?;
             let mut x = Vec::with_capacity(D);
             for c in 0..D {
-                x.push(self.table.at(ti, c)?.checked_add(self.pos.at(p, c)?)?);
+                x.push(address[c].checked_add(position[c])?);
             }
             xs.push(x);
         }
@@ -344,10 +470,29 @@ impl Model {
             }
         }
 
+        // The readout is a distance in the ring and not a similarity: `-sum_j N(x_j - a_j)`
+        // over the eight points of the row, so the closest address is the largest logit. A
+        // dot product against rows built from the same points the state is built from is a
+        // large constant plus a small difference - every logit of a run came out with the
+        // same sign and the argmax never moved - and a distance is what the model's own
+        // loss will measure, so the readout and the trainer state the same number.
         let last = &xs[n - 1];
+        // `N(x)` is the same number for every row of one pass, so subtracting the distance
+        // from it changes no argmax and turns the logits from a total into a difference.
+        let mut own = 0i64;
+        for j in 0..SLOTS {
+            own = own.checked_add(Eis::new(last[2 * j], last[2 * j + 1]).norm()?)?;
+        }
         let mut logits = Vec::with_capacity(self.vocab);
         for r in 0..self.vocab {
-            logits.push(self.table.row_dot(r, last)?);
+            let address = token_address(r)?;
+            let mut distance = 0i64;
+            for j in 0..SLOTS {
+                let x = Eis::new(last[2 * j], last[2 * j + 1]);
+                let a = Eis::new(address[2 * j], address[2 * j + 1]);
+                distance = distance.checked_add(x.checked_sub(a)?.norm()?)?;
+            }
+            logits.push(own.checked_sub(distance)?);
         }
         Some(logits)
     }
@@ -384,6 +529,67 @@ mod tests {
         assert_ne!(seen[0], seen[2]);
     }
 
+    /// Two hundred and fifty-six tokens are two hundred and fifty-six addresses, and the
+    /// set is what says so: two tokens at one address are two tokens no pass can tell
+    /// apart, and the loss between them is a floor no training moves.
+    #[test]
+    fn two_tokens_are_two_addresses() {
+        let mut seen: Vec<[i64; D]> = (0..ADDRESSES).filter_map(token_address).collect();
+        assert_eq!(seen.len(), ADDRESSES, "every token inside the addresses has one");
+        seen.sort();
+        seen.dedup();
+        assert_eq!(seen.len(), ADDRESSES, "the addresses are all different");
+    }
+
+    /// The largest norm a point of an address carries is `(3 * 12)^2`, and the digits are
+    /// the token: an address is read from the number and not from a table.
+    #[test]
+    fn an_address_is_its_digits() {
+        let three = token_address(255).expect("255 is inside the addresses");
+        assert_eq!(three[0], 3 * ADDRESS_SCALE, "d0 of 255");
+        assert_eq!(three[8], 3 * ADDRESS_SCALE, "and its turn");
+        assert_eq!(Eis::new(three[0], three[1]).norm(), Some(1296), "the largest norm");
+        assert_eq!(token_address(0), Some([0i64; D]), "zero is the origin");
+        assert_eq!(token_address(ADDRESSES), None, "past the addresses there is no address");
+    }
+
+    /// The guard on the input embedding: the two points of every slot are different, which
+    /// is what a bit needs to name a different point.
+    #[test]
+    fn the_two_points_of_a_slot_are_different() {
+        let e = Embedding::seeded(7);
+        for (j, slot) in e.position.iter().enumerate() {
+            assert_ne!(slot[0], slot[1], "slot {j}");
+        }
+        assert_eq!(e.numbers(), 32, "eight slots of four numbers");
+    }
+
+    /// The floor a model that learned nothing sits on: one point for every position, the
+    /// point closest to all two hundred and fifty-six addresses at once, and the loss there.
+    /// A training run that ends near this number learned nothing and says so.
+    #[test]
+    fn the_floor_of_a_model_that_learned_nothing() {
+        let addresses: Vec<[i64; D]> = (0..ADDRESSES).filter_map(token_address).collect();
+        let mut total = 0i64;
+        for j in 0..SLOTS {
+            let points: Vec<(i64, i64)> =
+                addresses.iter().map(|r| (r[2 * j], r[2 * j + 1])).collect();
+            let mut best = i64::MAX;
+            for a in -60..=60i64 {
+                for b in -60..=60i64 {
+                    let mut sum = 0i64;
+                    for &(pa, pb) in &points {
+                        let (da, db) = (a - pa, b - pb);
+                        sum += da * da - da * db + db * db;
+                    }
+                    best = best.min(sum);
+                }
+            }
+            total += best;
+        }
+        assert_eq!(total, 368_640, "eight slots of forty-six thousand and eighty");
+    }
+
     /// The run the crate prints, pinned: `logit[0]` and the argmax of the pass.
     #[test]
     fn the_run_is_pinned() {
@@ -391,12 +597,12 @@ mod tests {
         let mut trace = Trace::default();
         let logits = m.forward(&[12, 5, 33, 5, 12, 60], &mut trace).expect("this run fits");
         assert_eq!(logits.len(), 256);
-        assert_eq!(logits[0], 45111, "logit[0]");
+        assert_eq!(logits[0], 0, "logit[0]: token zero is the origin, so its logit is zero");
         let (arg, best) = logits
             .iter()
             .enumerate()
             .fold((0usize, logits[0]), |acc, (i, &v)| if v > acc.1 { (i, v) } else { acc });
-        assert_eq!((arg, best), (105, 272446), "argmax");
+        assert_eq!((arg, best), (195, 7054272), "argmax: the nearest address");
         assert!(trace.tightest_divisor >= 1, "the divisor's law holds in the run");
     }
 
