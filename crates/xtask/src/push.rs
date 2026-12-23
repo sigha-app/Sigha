@@ -252,7 +252,7 @@ pub fn run(args: &[String]) -> i32 {
         }
     }
 
-    // `matrix` and `catalogue` both read what `burhan-statements` prints, and as
+    // `matrix` and `catalogue` both read what `statements::text` prints, and as
     // two child processes neither can share the other's run: the same 31 seconds,
     // twice, in every push. One run writes a census both read.
     let census_path = root.join("target").join("push-census.tsv");

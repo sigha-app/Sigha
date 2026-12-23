@@ -1,6 +1,6 @@
 //! burhan-calc "<statement>": prove a statement and print the numbered steps.
 //!
-//! The exit code is the verdict, and it is the same one `burhan-prove` uses: 0
+//! The exit code is the verdict, and it is the same one `burhan-calc` uses: 0
 //! when the statement is proved and its steps replay against the kernel, 1 when
 //! nothing closed it, 2 when the statement could not be read or a step the
 //! kernel refused stopped the run.
