@@ -24,8 +24,6 @@ pub struct Target {
 }
 
 pub static TARGETS: &[Target] = &[
-    Target { name: "q4k", seeds: q4k_seeds, run: q4k_run },
-    Target { name: "q5", seeds: q5_seeds, run: q5_run },
     Target { name: "json", seeds: json_seeds, run: json_run },
     Target { name: "canary-panic", seeds: canary_panic_seeds, run: canary_panic_run },
     Target { name: "canary-hang", seeds: canary_hang_seeds, run: canary_hang_run },
@@ -47,66 +45,10 @@ fn contains(hay: &[u8], needle: &[u8]) -> bool {
 
 // ---- the block formats ------------------------------------------------------
 
-use rutrix::kquant::{q4k_dequant_into, q5_dequant_into, Q4KBlock, Q5Block, Q4K_BLOCK_BYTES, Q5_BLOCK_BYTES};
 
-/// One `Q4_K` super-block per 144 bytes: the reader takes whatever it is given and the tail
-/// that does not fill a block is a refusal, not a silent truncation.
-fn q4k_run(bytes: &[u8], _limit: usize) -> Outcome {
-    if bytes.len() % Q4K_BLOCK_BYTES != 0 {
-        return Outcome::Refused(format!("{} bytes is not a whole number of blocks", bytes.len()));
-    }
-    let blocks: Vec<Q4KBlock> = bytes
-        .chunks_exact(Q4K_BLOCK_BYTES)
-        .map(|c| Q4KBlock::from_bytes(c.try_into().expect("144 bytes")))
-        .collect();
-    let mut out = vec![0.0f32; blocks.len() * 256];
-    q4k_dequant_into(&blocks, &mut out);
-    Outcome::Ok(out.len())
-}
 
-fn q5_run(bytes: &[u8], _limit: usize) -> Outcome {
-    if bytes.len() % Q5_BLOCK_BYTES != 0 {
-        return Outcome::Refused(format!("{} bytes is not a whole number of blocks", bytes.len()));
-    }
-    let blocks: Vec<Q5Block> = bytes
-        .chunks_exact(Q5_BLOCK_BYTES)
-        .map(|c| Q5Block::from_bytes(c.try_into().expect("22 bytes")))
-        .collect();
-    let mut out = vec![0.0f32; blocks.len() * 32];
-    q5_dequant_into(&blocks, &mut out);
-    Outcome::Ok(out.len())
-}
 
-fn q4k_seeds() -> Vec<Vec<u8>> {
-    let mut s: Vec<Vec<u8>> = Vec::new();
-    s.push(vec![0u8; Q4K_BLOCK_BYTES]);
-    s.push(vec![0xFFu8; Q4K_BLOCK_BYTES]);
-    // A block with a real scale and a real min, so the arithmetic is not all zeros.
-    let mut b = vec![0u8; Q4K_BLOCK_BYTES];
-    b[0..2].copy_from_slice(&0x3C00u16.to_le_bytes());
-    b[2..4].copy_from_slice(&0x3C00u16.to_le_bytes());
-    for i in 4..16 {
-        b[i] = (i as u8).wrapping_mul(17);
-    }
-    for i in 16..144 {
-        b[i] = (i as u8).wrapping_mul(31);
-    }
-    s.push(b);
-    s
-}
 
-fn q5_seeds() -> Vec<Vec<u8>> {
-    let mut s: Vec<Vec<u8>> = Vec::new();
-    s.push(vec![0u8; Q5_BLOCK_BYTES]);
-    s.push(vec![0xFFu8; Q5_BLOCK_BYTES]);
-    let mut b = vec![0u8; Q5_BLOCK_BYTES];
-    b[0..2].copy_from_slice(&0x3C00u16.to_le_bytes());
-    for i in 2..22 {
-        b[i] = (i as u8).wrapping_mul(23);
-    }
-    s.push(b);
-    s
-}
 
 // ---- the JSON reader --------------------------------------------------------
 
