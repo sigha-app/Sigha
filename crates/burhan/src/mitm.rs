@@ -240,7 +240,7 @@ fn gf(term: &Term, point: &[i128], vars: &[String], p: u64) -> Option<i128> {
             reduce(a + p - (b % p))
         }
         // A sign is not an element of the field; there is no negative to name.
-        Term::Neg(_) => None,
+        Term::Neg(_) => { rutrix_base::law!(catchall); None }
         Term::Lam(..) => None,
         Term::App(head, args) => {
             let Term::Name(name) = head.as_ref() else {
@@ -274,7 +274,7 @@ fn gf(term: &Term, point: &[i128], vars: &[String], p: u64) -> Option<i128> {
                 _ => None,
             }
         }
-        Term::Name(_) => None,
+        Term::Name(_) => { rutrix_base::law!(catchall); None }
     }
 }
 
