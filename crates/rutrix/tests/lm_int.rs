@@ -13,7 +13,7 @@
 //! A range that leaves its bound is a finding and not a flake: it means the width the entry
 //! proves is not the width the code uses, which is the failure the entries exist to catch.
 
-use rutrix::lm_int::{bounds, exp_reduced, Model, Trace};
+use rutrix::lm_int::{bounds, Model, Trace, Widths, SHIPPED};
 use rutrix::lm_laws::{self, Op, S, XMAX};
 
 /// A model small enough to run in a test and shaped like the real one: one head per two
@@ -109,7 +109,7 @@ fn the_scale_is_measured_against_the_bound_the_activation_type_allows() {
     let mut trace = Trace::new();
     let _ = model.forward(&[1, 2, 3, 4, 5], &mut trace);
     let (op, widest) = trace.widest_activation();
-    let permille = trace.scale_permille();
+    let permille = trace.scale_permille(XMAX as i64);
     assert!(
         widest <= XMAX as i64,
         "op `{}` reached {widest}, past the {XMAX} the activation type allows",
@@ -122,6 +122,41 @@ fn the_scale_is_measured_against_the_bound_the_activation_type_allows() {
     );
 }
 
+/// The width is a parameter and the bound follows from it, so a model at another precision
+/// is a different set of numbers and not a rewritten file.
+///
+/// The shipped configuration is the one the library states, and it is the only one that is:
+/// `stated` is what the model checks before it is built, so a narrower weight cannot be run
+/// with a bound no entry proves. That is the place left for the next precision, not the
+/// precision itself.
+#[test]
+fn the_width_is_a_parameter_and_the_bound_follows_from_it() {
+    assert_eq!(SHIPPED.w_bits, 8);
+    assert_eq!(SHIPPED.x_bits, 16);
+    assert_eq!(SHIPPED.qmax(), 127, "eight-bit weights are +-127");
+    assert_eq!(SHIPPED.xmax(), XMAX as i64, "the shipped bound is the one the entries state");
+    assert!(SHIPPED.stated(), "the shipped configuration is the one the library states");
+    // One bit is a sign and not a signed integer: its magnitude is one, and the formula
+    // that is right for every other width answers zero there.
+    let sign = Widths { w_bits: 1, x_bits: 1 };
+    assert_eq!(sign.qmax(), 1, "a one-bit weight is +-1 and not zero");
+    assert_eq!(sign.xmax(), 1, "a one-bit activation is +-1 and not zero");
+    assert!(!sign.stated(), "no entry states a one-bit configuration's bounds yet");
+    // Two bits is the ternary the user asked the design to leave room for: -1, 0 and +1,
+    // with a bitmap saying which blocks are all zero. It is a place and not an
+    // implementation, and the guard is the same one.
+    let ternary = Widths { w_bits: 2, x_bits: 2 };
+    assert_eq!(ternary.qmax(), 1, "a two-bit weight reaches +-1");
+    assert_eq!(ternary.xmax(), 1, "a two-bit activation reaches +-1");
+    assert!(!ternary.stated(), "no entry states a two-bit configuration's bounds");
+    let wider = Widths { w_bits: 8, x_bits: 32 };
+    assert!(
+        wider.xmax() > SHIPPED.xmax(),
+        "a wider activation carries a larger bound, and it is derived and not typed"
+    );
+    assert!(!wider.stated(), "no entry states a thirty-two bit activation's bound");
+}
+
 #[test]
 fn the_normalizer_divisor_is_positive_at_every_position() {
     let model = small();
@@ -131,41 +166,16 @@ fn the_normalizer_divisor_is_positive_at_every_position() {
     assert!(lo > 0, "the divisor reached {lo}, so the division is not defined");
 }
 
-/// The exp is measured and not proven: this is the measurement.
+/// The sampler is not on the forward's path.
 ///
-/// The bound is the one `lm_laws::EXP` carries, which is wider than the 1.61e-07 the
-/// reduction's own arithmetic produces, so the claim holds with room and a regression that
-/// doubles the error still fails here before it reaches the model.
+/// The model generates greedily by default, and the degree-five `e^x` that sampling uses is a
+/// measurement and not one of the eight laws, so it lives in `lm_sample` and this module must
+/// not reach it. This is a text check and not a type check - the two are modules of one crate
+/// and a call would compile - which is exactly why it is written down: the rule is about what
+/// the forward may contain, and the compiler has no opinion about that.
 #[test]
-fn the_exp_is_inside_the_error_the_laws_state() {
-    let mut worst = 0.0f64;
-    let mut at = 0.0f64;
-    let steps = 20_000;
-    for k in 0..=steps {
-        let x = -18.802 + 18.802 * (k as f64) / (steps as f64);
-        let got = exp_reduced((x * (1u64 << 24) as f64).round() as i64) as f64 / (1u64 << 24) as f64;
-        let want = x.exp();
-        let e = (got - want).abs();
-        if e > worst {
-            worst = e;
-            at = x;
-        }
-    }
-    let bound = lm_laws::EXP.max_error_e9 as f64 / 1e9;
-    assert!(
-        worst <= bound,
-        "the reduction's error is {worst:e} at {at}, and the entry states {bound:e}"
-    );
-}
-
-/// `e^0` is one and `e^-18.802` underflows to zero at `2^24`: both are the arithmetic the
-/// sampler has, stated here so a change that breaks either is named.
-#[test]
-fn the_exp_ends_are_what_the_scale_allows() {
-    let one = exp_reduced(0);
-    assert!(
-        (one - (1i64 << 24)).abs() <= 1,
-        "e^0 is one to within a unit of the scale, and the reduction gave {one}"
-    );
-    assert_eq!(exp_reduced((-18.802 * (1u64 << 24) as f64).round() as i64), 0);
+fn the_forward_does_not_reach_the_sampler() {
+    let forward = include_str!("../src/lm_int.rs");
+    assert!(!forward.contains("lm_sample::"), "lm_int calls into the sampler");
+    assert!(!forward.contains("exp_reduced"), "lm_int calls the sampler's exponential");
 }
