@@ -11,7 +11,7 @@ burhan	--test=calc_check_layer	2
 burhan	--test=chain	3
 burhan	--test=poly_sweep_state	1
 burhan-parse	--test=generated	4
-rutrix	--lib	56
+rutrix	--lib	54
 rutrix	--test=ab_kernels	2
 rutrix	--test=brain	2
 rutrix	--test=counting	5
@@ -29,14 +29,15 @@ rutrix	--test=lm_total	1
 rutrix	--test=lm_window	1
 rutrix	--test=matmul_int_matches_decode	1
 rutrix	--test=merge_sweep	1
-rutrix	--test=model	16
+rutrix	--test=model	17
 rutrix	--test=policy	4
 rutrix	--test=scores	1
+rutrix	--test=seeded_model	2
 rutrix	--test=sgemv	2
 rutrix	--test=spec_tally	4
 rutrix	--test=token_model	6
 rutrix	--test=tokenize_vocab	2
-rutrix	--test=train	18
+rutrix	--test=train	21
 rutrix-axml	--lib	2
 rutrix-fuzz	--bin=rutrix-fuzz	1
 rutrix-hash	--lib	3

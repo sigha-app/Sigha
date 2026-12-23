@@ -1,6 +1,6 @@
 //! Reference tokenizations, generated from HuggingFace `tokenizers` 0.23.3
 //! (`Tokenizer.from_file(tokenizer.json)`, add_special_tokens=false) for
-//! Qwen/Qwen2.5-0.5B-Instruct. Used by `cargo run --release` and by `cargo test`
+//! a released checkpoint's own tokenizer. Used by `cargo run --release` and by `cargo test`
 //! to check `tok::Tokenizer` against the reference implementation. Do not edit by hand.
 
 pub const VECTORS: &[(&str, &[u32])] = &[

@@ -414,6 +414,12 @@ fn refuse_empty_shape(vocab: usize, d: usize, ctx: usize, blocks: usize, heads: 
 const MAGIC: &[u8; 4] = b"RLM1";
 /// The resume form: the same weights, plus Adam's moments and the step counts.
 const MAGIC2: &[u8; 4] = b"RLM2";
+/// The same two forms, with one byte in the header saying whether the model carries a learned
+/// positional table or a RoPE rotation. The old words do not say, so a reader of an `RLM1` or
+/// `RLM2` file still has to be told; a file that does not say what is inside it makes every
+/// reader guess, and a wrong guess is a model that runs and scores something else.
+const MAGIC3: &[u8; 4] = b"RLM3";
+const MAGIC4: &[u8; 4] = b"RLM4";
 
 impl Lm {
     /// The parameters in the order [`Lm::forward`] spends them, read-only.
@@ -449,22 +455,22 @@ impl Lm {
         use std::io::Read;
         let mut magic = [0u8; 4];
         std::fs::File::open(path)?.read_exact(&mut magic)?;
-        if &magic == MAGIC {
+        if &magic == MAGIC || &magic == MAGIC3 {
             return Lm::load_with(path, rope);
         }
-        if &magic == MAGIC2 {
+        if &magic == MAGIC2 || &magic == MAGIC4 {
             return Lm::load_full(path, rope).map(|(model, _, _, _)| model);
         }
         Err(std::io::Error::new(
             std::io::ErrorKind::InvalidData,
-            "not a rutrix checkpoint: the first four bytes are neither RLM1 nor RLM2",
+            "not a rutrix checkpoint: the first four bytes are neither RLM1, RLM2, RLM3 nor RLM4",
         ))
     }
 
     pub fn save(&self, path: &str) -> std::io::Result<()> {
         use std::io::Write;
         let mut out = std::io::BufWriter::new(std::fs::File::create(path)?);
-        out.write_all(MAGIC)?;
+        out.write_all(MAGIC3)?;
         let heads = self.blocks.first().map(|b| b.attn.heads).unwrap_or(0);
         let shape = [self.vocab, self.d, self.ctx, self.blocks.len(), heads];
         // The five words below are `u32`, and the dimensions are `usize` read from the
@@ -479,6 +485,7 @@ impl Lm {
         for value in shape {
             out.write_all(&(value as u32).to_le_bytes())?;
         }
+        out.write_all(&[u8::from(self.pos.is_empty())])?;
         for p in self.params() {
             for value in p.iter() {
                 out.write_all(&value.to_le_bytes())?;
@@ -499,7 +506,7 @@ impl Lm {
     ) -> std::io::Result<()> {
         use std::io::Write;
         let mut out = std::io::BufWriter::new(std::fs::File::create(path)?);
-        out.write_all(MAGIC2)?;
+        out.write_all(MAGIC4)?;
         let heads = self.blocks.first().map(|b| b.attn.heads).unwrap_or(0);
         let shape = [self.vocab, self.d, self.ctx, self.blocks.len(), heads];
         // The same guard `save` carries: a dimension past `u32::MAX` would truncate in the
@@ -516,6 +523,7 @@ impl Lm {
         }
         out.write_all(&(step as u64).to_le_bytes())?;
         out.write_all(&adam_t.to_le_bytes())?;
+        out.write_all(&[u8::from(self.pos.is_empty())])?;
         for p in self.params() {
             for value in p.iter() {
                 out.write_all(&value.to_le_bytes())?;
@@ -542,12 +550,13 @@ impl Lm {
         if bytes.len() < 4 {
             return Err(bad("not a rutrix resume checkpoint"));
         }
-        if &bytes[0..4] == MAGIC {
+        if &bytes[0..4] == MAGIC || &bytes[0..4] == MAGIC3 {
             return Err(bad(
-                "this is a weights-only checkpoint (RLM1), which carries no optimizer state; a resume needs the RLM2 form",
+                "this is a weights-only checkpoint (RLM1 or RLM3), which carries no optimizer state; a resume needs the RLM2 or RLM4 form",
             ));
         }
-        if &bytes[0..4] != MAGIC2 {
+        let header_says_rope = if &bytes[0..4] == MAGIC4 { Some(false) } else { None };
+        if &bytes[0..4] != MAGIC2 && &bytes[0..4] != MAGIC4 {
             return Err(bad("not a rutrix resume checkpoint"));
         }
         let mut at = 4usize;
@@ -570,6 +579,15 @@ impl Lm {
         eight.copy_from_slice(bytes.get(at..at + 8).ok_or_else(|| bad("checkpoint is short"))?);
         let adam_t = u64::from_le_bytes(eight);
         at += 8;
+        let header_says_rope = match header_says_rope {
+            Some(_) => {
+                let flag = bytes.get(at).ok_or_else(|| bad("checkpoint is short"))?;
+                at += 1;
+                Some(*flag != 0)
+            }
+            None => None,
+        };
+        let rope = header_says_rope.unwrap_or(rope);
         let mut rng = Rng::new(0);
         let mut model = Lm::with_position(&mut rng, vocab, d, heads, ctx, blocks, rope);
         let mut cursor = at;
@@ -628,13 +646,14 @@ impl Lm {
             *at += n;
             Ok(slice.to_vec())
         };
-        if bytes.get(0..4) == Some(&MAGIC2[..]) {
+        if bytes.get(0..4) == Some(&MAGIC2[..]) || bytes.get(0..4) == Some(&MAGIC4[..]) {
             return Err(std::io::Error::new(
                 std::io::ErrorKind::InvalidData,
-                "this is a resume checkpoint (RLM2), whose header carries the step counts; read it with `Lm::load_full`",
+                "this is a resume checkpoint (RLM2 or RLM4), whose header carries the step counts; read it with `Lm::load_full`",
             ));
         }
-        if take(4, &mut at)? != MAGIC {
+        let magic = take(4, &mut at)?;
+        if magic != MAGIC && magic != MAGIC3 {
             return Err(std::io::Error::new(
                 std::io::ErrorKind::InvalidData,
                 "not a rutrix checkpoint",
@@ -645,6 +664,10 @@ impl Lm {
             let word = take(4, &mut at)?;
             *slot = u32::from_le_bytes([word[0], word[1], word[2], word[3]]);
         }
+        // `RLM3` says in its header - after the shape, where `save` writes it - whether the
+        // model carries a learned positional table or a rotation, so the caller's flag is only
+        // read for the two forms that do not say.
+        let rope = if magic == MAGIC3 { take(1, &mut at)?[0] != 0 } else { rope };
         let (vocab, d, ctx) = (shape[0] as usize, shape[1] as usize, shape[2] as usize);
         let (blocks, heads) = (shape[3] as usize, shape[4] as usize);
         refuse_empty_shape(vocab, d, ctx, blocks, heads)?;

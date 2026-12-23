@@ -30,7 +30,7 @@ unsafe impl GlobalAlloc for Counting {
 static A: Counting = Counting;
 
 fn main() {
-    let path = std::env::var("MODEL").unwrap_or_else(|_| "models/qwen2.5-0.5b-instruct-q4_0.gguf".into());
+    let path = std::env::var("MODEL").expect("set MODEL=/path/to/model.gguf");
     let threads: usize = std::env::var("THREADS").ok().and_then(|s| s.parse().ok()).unwrap_or(1);
     let mut m = rutrix::model::Model::load(&path, threads, 512).unwrap();
     // warm up: one token so first-use capacities exist
