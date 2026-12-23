@@ -877,13 +877,20 @@ pub fn lm(args: &[String], threads: usize, out: &str) {
         .and_then(|v| v.trim().parse::<f32>().ok())
         .filter(|c| *c > 0.0);
     let started = std::time::Instant::now();
+    eprintln!("debug: step {step}, steps {steps}, order_n {order_n}, batch {batch}, ctx {ctx}, train {}", corpus.train_len());
     let first_step = step;
     let mut tokens = 0usize;
     let mut last = 0.0f64;
     while step < steps {
         let start = order[(step.wrapping_mul(batch)) % order_n];
         let Some((x, y)) = corpus.batch(start, batch, ctx) else {
-            break;
+            // A batch that does not fit is not a quiet end of the run: it says the sampler
+            // asked for a start the split cannot serve, which is a defect, not a finish.
+            eprintln!(
+                "error: step {step} asked for a batch at start {start} with batch {batch} and ctx {ctx}, and the training split has {} tokens; the sampler's range is {order_n}",
+                corpus.train_len()
+            );
+            std::process::exit(3);
         };
         adam.set_lr(rate(step));
         let (loss, grad_norm) =
