@@ -115,7 +115,7 @@ let xh1 = (qh >> (j + 12)) as u8 & 0x10;	cannot: same line shape as `xh0` - `& 0
 let xs: Vec<u8> = (0..16 * 784).map(|_| (rng.f32() * 255.0) as u8).collect();	legacy: not examined
 let xs: Vec<u8> = (0..32 * 784).map(|_| (rng.f32() * 255.0) as u8).collect();	legacy: not examined
 let y: Vec<u32> = (0..BATCH).map(|_| (rng.f32() * 10.0) as u32).collect();	legacy: not examined
-let y: Vec<u32> = (0..ctx).map(|i| ((i * 7 + 1) % 251) as u32).collect();	cannot: the value is `i * 7 % 251` (plus 1 in `y`) with `i < ctx`, and `ctx` is 4 in this test, so it is below 251 before the cast
+let y: Vec<u32> = (0..ctx).map(|i| ((i * 7 + 1) % 251) as u32).collect();	cannot: the value is `(i * 7 + 1) % 251` - the row above, `x`, plus 1 - with `i < ctx`, and `ctx` is 4 in this test, so it is below 251 before the cast
 let ys: Vec<u8> = (0..16).map(|_| (rng.f32() * 10.0) as u8).collect();	legacy: not examined
 let ys: Vec<u8> = (0..32).map(|_| (rng.f32() * 10.0) as u8).collect();	legacy: not examined
 lo >= i16::MIN as i64 && hi <= XMAX as i64,	limit: the bound is `i16::MIN..=XMAX`, and `XMAX` is 9716, so both sides fit an `i16` before the cast that follows this check

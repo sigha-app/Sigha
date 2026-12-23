@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 666 entries.
+# 670 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -15459,7 +15459,7 @@ steps:
   intros
   identity
 === dual3_power
-source: THE BASE IS THREE CHANNELS AND THIS IS THE POWER LAW ON ALL THREE, with each negative power absorbed by multiplying the channel up: `dp0 = x^n`, `dp1*x = binom(n,1)*x^n`, `dp2*x*x = binom(n,2)*x^n`. A reader writes the same three as `x^n`, `n*x^(n-1)` and `C(n,2)*x^(n-2)`; `x^(n-2)` cannot be written in this language at all - there is no truncated subtraction - so the second and third channels carry an extra factor of `x` and `x*x`. THE ABSORBED FORM ALSO REMOVES THE SIDE CONDITION: the shape with a negative power needs `n >= 1`, and this one does not - at `n = 0` the second channel reads `0*x = 0` and the third `0 = 0`, and at `n = 1` the third reads `0 = 0`. THE SECOND CHANNEL IS STATED WITH `binom(n,1)` AND NOT WITH `n`: the goal's normal form keeps `binom(n,1)` unexpanded and cannot unfold it at a variable, so the coefficient comparison in the third channel's step is `binom(n,2) + binom(n,1)` against `binom(S n,2)` - Pascal's rule at `k = 2`, which the table gives for free - instead of a comparison that would need `binom(n,1) = n` rewritten into a term that also contains `n`. `binom_one` is the entry that says `binom(n,1) = n`, and it is what turns this statement into the textbook one. THE TRUNCATION IS A CLAUSE AND NOT A RULE: `dp1` steps to `dm1(dp0, dp1, dp2)` against `(x,1,0)` and `dp2` to `dm2`, and `dm2` has no `b*f` term - the coefficient `eps^3 = 0` deletes is absent from the table, so nothing here states the nilpotence or proves it. NO DIVISION: `C(n,2)` is `binom(n,2)`, Pascal's rule as a clause table, and the only operation on coefficients is addition. THE TWO `distrib_right` CITATIONS ARE NOT DECORATION: the successor of `dp2` is `dm2(dp0, dp1, dp2)`, which is `dp1 + dp2*x` - a SUM - and a sum multiplied by `x` has no `dp1*x` in it for the induction hypothesis to match, so the product is distributed before the hypotheses are spent. `rewrite left` NAMES THE SIDE OF THE GOAL AND NOT THE SIDE OF THE EQUATION: it rewrites the goal's left side, trying the equation forwards and then backwards, so the reversed attempt fires when the forwards one finds nothing there - which is how a bare `rewrite` on `binom(S(S n),1) = S(S n)` once substituted `binom(S(S n),1)` for the `S(S n)` that was another `binom`'s argument. Every rewrite below is on the goal's left side, where the `dp` terms are, so the forwards attempt is the one that applies. THE RULE THIS ENTRY FOLLOWS, stated once and in one sentence: the dual-number work uses addition and multiplication only - no division, no subtraction, no limits - and the power law is multiplied through until every negative power is an extra factor of `x`, so what the step compares is a binomial coefficient against Pascal's rule and what makes `eps^3` vanish is the term the table does not carry.
+source: THE BASE IS THREE CHANNELS AND THIS IS THE POWER LAW ON ALL THREE, with each negative power absorbed by multiplying the channel up: `dp0 = x^n`, `dp1*x = binom(n,1)*x^n`, `dp2*x*x = binom(n,2)*x^n`. A reader writes the same three as `x^n`, `n*x^(n-1)` and `C(n,2)*x^(n-2)`; `x^(n-2)` cannot be written in this language at all - there is no truncated subtraction - so the second and third channels carry an extra factor of `x` and `x*x`. THE ABSORBED FORM ALSO REMOVES THE SIDE CONDITION: the shape with a negative power needs `n >= 1`, and this one does not - at `n = 0` the second channel reads `0*x = 0` and the third `0 = 0`, and at `n = 1` the third reads `0 = 0`. THE SECOND CHANNEL IS STATED WITH `binom(n,1)` AND NOT WITH `n`: the goal's normal form keeps `binom(n,1)` unexpanded and cannot unfold it at a variable, so the coefficient comparison in the third channel's step is `binom(n,2) + binom(n,1)` against `binom(S n,2)` - Pascal's rule at `k = 2`, which the table gives for free - instead of a comparison that would need `binom(n,1) = n` rewritten into a term that also contains `n`. `binom(n,1) = n` is what turns this statement into the textbook one, and no entry states it yet - `binom_one` is the name that entry would take, and it is not in this library. THE TRUNCATION IS A CLAUSE AND NOT A RULE: `dp1` steps to `dm1(dp0, dp1, dp2)` against `(x,1,0)` and `dp2` to `dm2`, and `dm2` has no `b*f` term - the coefficient `eps^3 = 0` deletes is absent from the table, so nothing here states the nilpotence or proves it. NO DIVISION: `C(n,2)` is `binom(n,2)`, Pascal's rule as a clause table, and the only operation on coefficients is addition. THE TWO `distrib_right` CITATIONS ARE NOT DECORATION: the successor of `dp2` is `dm2(dp0, dp1, dp2)`, which is `dp1 + dp2*x` - a SUM - and a sum multiplied by `x` has no `dp1*x` in it for the induction hypothesis to match, so the product is distributed before the hypotheses are spent. `rewrite left` NAMES THE SIDE OF THE GOAL AND NOT THE SIDE OF THE EQUATION: it rewrites the goal's left side, trying the equation forwards and then backwards, so the reversed attempt fires when the forwards one finds nothing there - which is how a bare `rewrite` on `binom(S(S n),1) = S(S n)` once substituted `binom(S(S n),1)` for the `S(S n)` that was another `binom`'s argument. Every rewrite below is on the goal's left side, where the `dp` terms are, so the forwards attempt is the one that applies. THE RULE THIS ENTRY FOLLOWS, stated once and in one sentence: the dual-number work uses addition and multiplication only - no division, no subtraction, no limits - and the power law is multiplied through until every negative power is an extra factor of `x`, so what the step compares is a binomial coefficient against Pascal's rule and what makes `eps^3` vanish is the term the table does not carry.
 state: closed steps=242 aux_vars=6 witness_vars=1
 born: c8e0fd814d9d 2026-12-21
 cost_at_birth: steps=242 aux=6 witness=1
@@ -16838,3 +16838,214 @@ goal: exists k. 256*134217728*9716 + k = 9223372036854775808
 steps:
   exists 9223038197636792320
   identity
+
+=== logic_gates_are_their_tables
+source: THE FOUR GATES ON `Z/2`, at each of the four points of `{0,1}^2`: `and2` is the product, `xor2` and `not2` are the sum under two, `or2` is `x + y + x*y` under two. A gate is not a connective here, it is a number: the surface has one carrier, the naturals, so a gate is a term that lands in `{0,1}` when its arguments do, and `mod2` - `mod4`'s table at the divisor two - is what brings the sum back under two. WHAT THE TABLE SHOWS AND THE NAME DOES NOT: `or2` at `(1,1)` is 3 reduced to 1, so the third term is the absorption that makes `or` agree with `and` and `xor` at every point; without it the row at `(1,1)` is 0 and the gate is `xor`.
+state: closed steps=27 aux_vars=0 witness_vars=0
+born: 3f1542c2d3a5 2026-12-23
+cost_at_birth: steps=27 aux=0 witness=0
+lib: entries=670 hash=92b8b5d97fdc
+script 1
+goal: (and2(0, 0) = 0) /\ (and2(0, 1) = 0) /\ (and2(1, 0) = 0) /\ (and2(1, 1) = 1) /\ (xor2(0, 0) = 0) /\ (xor2(0, 1) = 1) /\ (xor2(1, 0) = 1) /\ (xor2(1, 1) = 0) /\ (or2(0, 0) = 0) /\ (or2(0, 1) = 1) /\ (or2(1, 0) = 1) /\ (or2(1, 1) = 1) /\ (not2(0) = 1) /\ (not2(1) = 0)
+steps:
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  identity
+
+
+=== de_morgan_or
+source: DE MORGAN, the `or` half, at the four points: `or2(x,y) = not2(and2(not2(x), not2(y)))`. Both sides are terms that reduce to a numeral at each point, so the law is four equations and no induction - and the four points are the whole carrier, which is why the row is a law about the gate and not a sample of it. The pair with `de_morgan_and` is the two laws; each is stated and measured on its own because each is a different term and a proof that cites one cannot cite the other.
+state: closed steps=7 aux_vars=0 witness_vars=0
+born: 3f1542c2d3a5 2026-12-23
+cost_at_birth: steps=7 aux=0 witness=0
+lib: entries=670 hash=92b8b5d97fdc
+script 1
+goal: (or2(0, 0) = not2(and2(not2(0), not2(0)))) /\ (or2(0, 1) = not2(and2(not2(0), not2(1)))) /\ (or2(1, 0) = not2(and2(not2(1), not2(0)))) /\ (or2(1, 1) = not2(and2(not2(1), not2(1))))
+steps:
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  identity
+
+
+=== de_morgan_and
+source: DE MORGAN, the `and` half, at the four points: `and2(x,y) = not2(or2(not2(x), not2(y)))`. The same four equations with the gates exchanged, and it costs the same seven steps: the symmetry of the statement is not a symmetry of the proof, so the row is measured and not copied.
+state: closed steps=7 aux_vars=0 witness_vars=0
+born: 3f1542c2d3a5 2026-12-23
+cost_at_birth: steps=7 aux=0 witness=0
+lib: entries=670 hash=92b8b5d97fdc
+script 1
+goal: (and2(0, 0) = not2(or2(not2(0), not2(0)))) /\ (and2(0, 1) = not2(or2(not2(0), not2(1)))) /\ (and2(1, 0) = not2(or2(not2(1), not2(0)))) /\ (and2(1, 1) = not2(or2(not2(1), not2(1))))
+steps:
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  identity
+
+=== zhegalkin_two_variables
+source: ZHEGALKIN AT TWO VARIABLES, BY COUNTING: every one of the sixteen polynomials `c0 + c1*x + c2*y + c3*x*y` over `Z/2`, at each of the four points of `{0,1}^2`, written with the gates the library carries. The sixteen rows are sixteen different tables - read them and each of the sixteen four-tuples of values is distinct - so the map from coefficients to tables is injective, and a map from sixteen onto a set of sixteen that misses nothing is bijective: every function on `{0,1}^2` is one of these polynomials and only one. THE UNIQUENESS IS THE COUNTING AND NOT A QUOTIENT: it needs no `x*x = x` and no rule about polynomial equality, only that sixteen tables are sixteen. WHAT THIS DOES NOT SAY: it does not say the sixteen are the whole of what a circuit can compute - that is the same sixteen functions, and the row that would say it is a claim about circuits, which this surface does not have.
+state: closed steps=127 aux_vars=0 witness_vars=0
+born: 3f1542c2d3a5 2026-12-23
+cost_at_birth: steps=127 aux=0 witness=0
+lib: entries=670 hash=92b8b5d97fdc
+script 1
+goal: (xor2(xor2(xor2(0, and2(0, 0)), and2(0, 0)), and2(0, and2(0, 0))) = 0) /\ (xor2(xor2(xor2(0, and2(0, 0)), and2(0, 1)), and2(0, and2(0, 1))) = 0) /\ (xor2(xor2(xor2(0, and2(0, 1)), and2(0, 0)), and2(0, and2(1, 0))) = 0) /\ (xor2(xor2(xor2(0, and2(0, 1)), and2(0, 1)), and2(0, and2(1, 1))) = 0) /\ (xor2(xor2(xor2(0, and2(0, 0)), and2(0, 0)), and2(1, and2(0, 0))) = 0) /\ (xor2(xor2(xor2(0, and2(0, 0)), and2(0, 1)), and2(1, and2(0, 1))) = 0) /\ (xor2(xor2(xor2(0, and2(0, 1)), and2(0, 0)), and2(1, and2(1, 0))) = 0) /\ (xor2(xor2(xor2(0, and2(0, 1)), and2(0, 1)), and2(1, and2(1, 1))) = 1) /\ (xor2(xor2(xor2(0, and2(0, 0)), and2(1, 0)), and2(0, and2(0, 0))) = 0) /\ (xor2(xor2(xor2(0, and2(0, 0)), and2(1, 1)), and2(0, and2(0, 1))) = 1) /\ (xor2(xor2(xor2(0, and2(0, 1)), and2(1, 0)), and2(0, and2(1, 0))) = 0) /\ (xor2(xor2(xor2(0, and2(0, 1)), and2(1, 1)), and2(0, and2(1, 1))) = 1) /\ (xor2(xor2(xor2(0, and2(0, 0)), and2(1, 0)), and2(1, and2(0, 0))) = 0) /\ (xor2(xor2(xor2(0, and2(0, 0)), and2(1, 1)), and2(1, and2(0, 1))) = 1) /\ (xor2(xor2(xor2(0, and2(0, 1)), and2(1, 0)), and2(1, and2(1, 0))) = 0) /\ (xor2(xor2(xor2(0, and2(0, 1)), and2(1, 1)), and2(1, and2(1, 1))) = 0) /\ (xor2(xor2(xor2(0, and2(1, 0)), and2(0, 0)), and2(0, and2(0, 0))) = 0) /\ (xor2(xor2(xor2(0, and2(1, 0)), and2(0, 1)), and2(0, and2(0, 1))) = 0) /\ (xor2(xor2(xor2(0, and2(1, 1)), and2(0, 0)), and2(0, and2(1, 0))) = 1) /\ (xor2(xor2(xor2(0, and2(1, 1)), and2(0, 1)), and2(0, and2(1, 1))) = 1) /\ (xor2(xor2(xor2(0, and2(1, 0)), and2(0, 0)), and2(1, and2(0, 0))) = 0) /\ (xor2(xor2(xor2(0, and2(1, 0)), and2(0, 1)), and2(1, and2(0, 1))) = 0) /\ (xor2(xor2(xor2(0, and2(1, 1)), and2(0, 0)), and2(1, and2(1, 0))) = 1) /\ (xor2(xor2(xor2(0, and2(1, 1)), and2(0, 1)), and2(1, and2(1, 1))) = 0) /\ (xor2(xor2(xor2(0, and2(1, 0)), and2(1, 0)), and2(0, and2(0, 0))) = 0) /\ (xor2(xor2(xor2(0, and2(1, 0)), and2(1, 1)), and2(0, and2(0, 1))) = 1) /\ (xor2(xor2(xor2(0, and2(1, 1)), and2(1, 0)), and2(0, and2(1, 0))) = 1) /\ (xor2(xor2(xor2(0, and2(1, 1)), and2(1, 1)), and2(0, and2(1, 1))) = 0) /\ (xor2(xor2(xor2(0, and2(1, 0)), and2(1, 0)), and2(1, and2(0, 0))) = 0) /\ (xor2(xor2(xor2(0, and2(1, 0)), and2(1, 1)), and2(1, and2(0, 1))) = 1) /\ (xor2(xor2(xor2(0, and2(1, 1)), and2(1, 0)), and2(1, and2(1, 0))) = 1) /\ (xor2(xor2(xor2(0, and2(1, 1)), and2(1, 1)), and2(1, and2(1, 1))) = 1) /\ (xor2(xor2(xor2(1, and2(0, 0)), and2(0, 0)), and2(0, and2(0, 0))) = 1) /\ (xor2(xor2(xor2(1, and2(0, 0)), and2(0, 1)), and2(0, and2(0, 1))) = 1) /\ (xor2(xor2(xor2(1, and2(0, 1)), and2(0, 0)), and2(0, and2(1, 0))) = 1) /\ (xor2(xor2(xor2(1, and2(0, 1)), and2(0, 1)), and2(0, and2(1, 1))) = 1) /\ (xor2(xor2(xor2(1, and2(0, 0)), and2(0, 0)), and2(1, and2(0, 0))) = 1) /\ (xor2(xor2(xor2(1, and2(0, 0)), and2(0, 1)), and2(1, and2(0, 1))) = 1) /\ (xor2(xor2(xor2(1, and2(0, 1)), and2(0, 0)), and2(1, and2(1, 0))) = 1) /\ (xor2(xor2(xor2(1, and2(0, 1)), and2(0, 1)), and2(1, and2(1, 1))) = 0) /\ (xor2(xor2(xor2(1, and2(0, 0)), and2(1, 0)), and2(0, and2(0, 0))) = 1) /\ (xor2(xor2(xor2(1, and2(0, 0)), and2(1, 1)), and2(0, and2(0, 1))) = 0) /\ (xor2(xor2(xor2(1, and2(0, 1)), and2(1, 0)), and2(0, and2(1, 0))) = 1) /\ (xor2(xor2(xor2(1, and2(0, 1)), and2(1, 1)), and2(0, and2(1, 1))) = 0) /\ (xor2(xor2(xor2(1, and2(0, 0)), and2(1, 0)), and2(1, and2(0, 0))) = 1) /\ (xor2(xor2(xor2(1, and2(0, 0)), and2(1, 1)), and2(1, and2(0, 1))) = 0) /\ (xor2(xor2(xor2(1, and2(0, 1)), and2(1, 0)), and2(1, and2(1, 0))) = 1) /\ (xor2(xor2(xor2(1, and2(0, 1)), and2(1, 1)), and2(1, and2(1, 1))) = 1) /\ (xor2(xor2(xor2(1, and2(1, 0)), and2(0, 0)), and2(0, and2(0, 0))) = 1) /\ (xor2(xor2(xor2(1, and2(1, 0)), and2(0, 1)), and2(0, and2(0, 1))) = 1) /\ (xor2(xor2(xor2(1, and2(1, 1)), and2(0, 0)), and2(0, and2(1, 0))) = 0) /\ (xor2(xor2(xor2(1, and2(1, 1)), and2(0, 1)), and2(0, and2(1, 1))) = 0) /\ (xor2(xor2(xor2(1, and2(1, 0)), and2(0, 0)), and2(1, and2(0, 0))) = 1) /\ (xor2(xor2(xor2(1, and2(1, 0)), and2(0, 1)), and2(1, and2(0, 1))) = 1) /\ (xor2(xor2(xor2(1, and2(1, 1)), and2(0, 0)), and2(1, and2(1, 0))) = 0) /\ (xor2(xor2(xor2(1, and2(1, 1)), and2(0, 1)), and2(1, and2(1, 1))) = 1) /\ (xor2(xor2(xor2(1, and2(1, 0)), and2(1, 0)), and2(0, and2(0, 0))) = 1) /\ (xor2(xor2(xor2(1, and2(1, 0)), and2(1, 1)), and2(0, and2(0, 1))) = 0) /\ (xor2(xor2(xor2(1, and2(1, 1)), and2(1, 0)), and2(0, and2(1, 0))) = 0) /\ (xor2(xor2(xor2(1, and2(1, 1)), and2(1, 1)), and2(0, and2(1, 1))) = 1) /\ (xor2(xor2(xor2(1, and2(1, 0)), and2(1, 0)), and2(1, and2(0, 0))) = 1) /\ (xor2(xor2(xor2(1, and2(1, 0)), and2(1, 1)), and2(1, and2(0, 1))) = 0) /\ (xor2(xor2(xor2(1, and2(1, 1)), and2(1, 0)), and2(1, and2(1, 0))) = 0) /\ (xor2(xor2(xor2(1, and2(1, 1)), and2(1, 1)), and2(1, and2(1, 1))) = 0)
+steps:
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  identity
+

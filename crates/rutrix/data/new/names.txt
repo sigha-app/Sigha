@@ -61,6 +61,7 @@ adj3_pairs
 all_elim
 am_gm_equality
 am_gm_two
+and2
 and_intro
 and_left
 and_right
@@ -139,6 +140,8 @@ dbl_nine_is_doubling
 dbl_seven_cycle_one
 dbl_seven_every_state_periodic
 dbl_seven_is_doubling
+de_morgan_and
+de_morgan_or
 derivation_2gen_power_rule
 derivation_2gen_product_rule
 derivation_2gen_product_rule_degree_five
@@ -489,6 +492,7 @@ lm_score_is_bilinear
 lm_two_linears_compose
 lm_weight_is_a_square_plus_a_constant
 lm_weighted_sum_fits_in_i64
+logic_gates_are_their_tables
 lt_mul_right
 matrix_product_associates_at_11
 max2_attained
@@ -524,8 +528,10 @@ normz_bridge
 normz_expanded
 normz_plus_basis
 normz_zero_eq
+not2
 not_prime_implies_composite_given_decision
 obtain
+or2
 or_elim
 order_preserved_by_addition
 p1_add_well_defined
@@ -741,7 +747,9 @@ wilson_at_eleven
 wilson_at_seven
 wilson_at_thirteen
 witness
+xor2
 z_add_assoc
 z_add_comm
 zero_or_succ
 zero_times
+zhegalkin_two_variables

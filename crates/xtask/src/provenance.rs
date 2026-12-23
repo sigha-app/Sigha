@@ -321,6 +321,7 @@ fn check_entry(root: &Path, base: &str) -> i32 {
         .map(|(name, _)| name)
         .collect();
     let mut measured = 0;
+    let mut births: BTreeMap<String, Birth> = BTreeMap::new();
     for name in &changed {
         let Ok(Some((sha, date))) = birth_commit(root, name) else {
             problems.push(format!("{name}: no commit adds this entry, so it has no birth"));
@@ -330,6 +331,7 @@ fn check_entry(root: &Path, base: &str) -> i32 {
             Ok((steps, aux, witness, count, hash)) => {
                 measured += 1;
                 let b = Birth { sha, date, steps, aux, witness, entries: count, hash };
+                births.insert((*name).clone(), Birth { sha: b.sha.clone(), date: b.date.clone(), steps, aux, witness, entries: count, hash: b.hash.clone() });
                 let want = expected(&b);
                 let body = now.get(*name).cloned().unwrap_or_default();
                 for line in want.iter() {
@@ -352,7 +354,7 @@ fn check_entry(root: &Path, base: &str) -> i32 {
     // one field that needs no interpreter: the `lib:` line against the library at the birth.
     // Without this, a proof that moved under a line nobody touched is invisible to every pull
     // request, because `--check` only ever looked at what changed.
-    let lib_problems = verify_lib_lines(root, &text);
+    let lib_problems = verify_lib_lines(root, &text, &births);
     let lib_wrong = lib_problems.len();
     problems.extend(lib_problems);
     println!(
@@ -430,7 +432,11 @@ fn libraries_at(root: &Path, specs: &[String]) -> Result<BTreeMap<String, Vec<u8
     Ok(blobs)
 }
 
-fn verify_lib_lines(root: &Path, text: &str) -> Vec<String> {
+fn verify_lib_lines(
+    root: &Path,
+    text: &str,
+    measured: &BTreeMap<String, Birth>,
+) -> Vec<String> {
     let mut declared: Vec<(String, String, String)> = Vec::new();
     let mut current = String::new();
     let mut born: Option<String> = None;
@@ -441,6 +447,15 @@ fn verify_lib_lines(root: &Path, text: &str) -> Vec<String> {
         } else if let Some(rest) = line.strip_prefix("born: ") {
             born = rest.split_whitespace().next().map(|s| s.to_string());
         } else if let Some(rest) = line.strip_prefix("lib: ") {
+            // AN ENTRY THIS RUN MEASURED IS NOT CHECKED HERE, because its three lines are about
+            // to be rewritten from that measurement: comparing the line that is about to go with
+            // the library it is about to be replaced by refuses every entry whose `born:` was
+            // wrong, and a wrong `born:` is the one thing this run exists to fix. The sweep's
+            // job is the entries this run did NOT measure, and that is what the comment below
+            // always said it was for.
+            if measured.contains_key(&current) {
+                continue;
+            }
             if let Some(sha) = &born {
                 declared.push((current.clone(), sha.clone(), rest.trim().to_string()));
             }
@@ -571,7 +586,7 @@ fn measure(root: &Path, write: bool, base: Option<&str>) -> i32 {
     // entry's birth commit either hashes to what the line says or it does not. That is what
     // makes a partial write safe - it covers every entry, including the ones this run did not
     // measure.
-    let lib_problems = verify_lib_lines(root, &text);
+    let lib_problems = verify_lib_lines(root, &text, &births);
     println!(
         "provenance: lib lines checked against their birth commits: {} disagree",
         lib_problems.len()
