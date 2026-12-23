@@ -236,19 +236,23 @@ fn apply_updates(model: &mut Net, adam: &Adam, tape: &Tape, ps: &[(usize, usize)
     }
 }
 
+/// One phase's run: the model it trains, the state it trains with, the data, the phase, the
+/// time it may take, and where it logs. Named together so the call says which is which.
+struct PhaseRun<'a> {
+    model: &'a mut Net,
+    adam: &'a mut Adam,
+    data: &'a Mnist,
+    ph: &'a Phase,
+    budget_s: f64,
+    rng: &'a mut Rng,
+    threads: usize,
+    csv: &'a mut std::fs::File,
+}
+
 /// Train `model` on `ph` for `budget_s` seconds of step time. Validation cost is
 /// inside the budget like any other step; evaluating the curve is not.
-#[allow(clippy::too_many_arguments)]
-fn train_phase(
-    model: &mut Net,
-    adam: &mut Adam,
-    data: &Mnist,
-    ph: &Phase,
-    budget_s: f64,
-    rng: &mut Rng,
-    threads: usize,
-    csv: &mut std::fs::File,
-) -> Result<(u64, f64), String> {
+fn train_phase(run: PhaseRun<'_>) -> Result<(u64, f64), String> {
+    let PhaseRun { model, adam, data, ph, budget_s, rng, threads, csv } = run;
     let mut order = ph.idx.clone();
     rng.shuffle(&mut order);
     let mut pos = 0usize;
@@ -370,7 +374,16 @@ pub fn run_arm(
         train: true,
     };
     let budget_a = if multitask { 2.0 * seconds as f64 } else { seconds as f64 };
-    let (steps_a, train_a) = train_phase(&mut model, &mut adam, data, &phase_a, budget_a, &mut rng, threads, &mut csv)?;
+    let (steps_a, train_a) = train_phase(PhaseRun {
+        model: &mut model,
+        adam: &mut adam,
+        data,
+        ph: &phase_a,
+        budget_s: budget_a,
+        rng: &mut rng,
+        threads,
+        csv: &mut csv,
+    })?;
 
     let mid = eval_tasks(&model, data, threads);
     println!(
@@ -400,7 +413,16 @@ pub fn run_arm(
             println!("  phase B: no training (frozen reference)");
         } else {
             println!("  phase B: {} images, training {}", ph.idx.len(), ph.train);
-            let (s, ts) = train_phase(&mut model, &mut adam, data, &ph, seconds as f64, &mut rng, threads, &mut csv)?;
+            let (s, ts) = train_phase(PhaseRun {
+                model: &mut model,
+                adam: &mut adam,
+                data,
+                ph: &ph,
+                budget_s: seconds as f64,
+                rng: &mut rng,
+                threads,
+                csv: &mut csv,
+            })?;
             steps_b = s;
             train_b = ts;
         }
