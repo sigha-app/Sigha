@@ -79,7 +79,8 @@ impl Refusal {
     }
 
     pub fn unreadable(kind: &str, e: String) -> Refusal {
-        Refusal::new(RefusalKind::Unreadable { kind: kind.to_string() }, e)
+        // copy at the boundary: the refusal owns its kind label
+        Refusal::new(RefusalKind::Unreadable { kind: String::from(kind) }, e)
     }
 
     pub fn message(&self) -> &str {
@@ -133,7 +134,7 @@ pub enum Error {
 
 impl Error {
     pub fn io(e: std::io::Error) -> Error {
-        Error::Io(e.to_string())
+        Error::Io(format!("{e}"))
     }
     pub fn unsupported(feature: impl Into<String>, detail: impl Into<String>) -> Error {
         Error::Unsupported { feature: feature.into(), detail: detail.into() }

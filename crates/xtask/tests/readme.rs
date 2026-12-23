@@ -18,7 +18,7 @@ fn members() -> Vec<String> {
     for line in toml.lines() {
         let Some(rest) = line.trim().strip_prefix("\"crates/") else { continue };
         let Some(name) = rest.strip_suffix("\",") else { continue };
-        out.push(name.to_string());
+        out.push(String::from(name));
     }
     assert!(out.len() > 5, "no members read from Cargo.toml: {out:?}");
     out
@@ -29,7 +29,7 @@ fn named(readme: &str) -> Vec<String> {
     let mut out = Vec::new();
     for token in readme.split('`').skip(1).step_by(2) {
         if let Some(name) = token.strip_prefix("crates/") {
-            out.push(name.to_string());
+            out.push(String::from(name));
         } else if let Some(suffix) =
             token.strip_prefix('-').filter(|s| s.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-'))
         {

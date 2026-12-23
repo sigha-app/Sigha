@@ -96,11 +96,12 @@ pub fn parse(root: &str, text: &str) -> (Vec<String>, Summary) {
             None => after.trim(),
         };
         let rel = path_part.strip_prefix(&root).unwrap_or(path_part);
+        // copy at the boundary: a row outlives the text it was read from
         rows.insert((
-            severity.to_string(),
-            code.to_string(),
+            String::from(severity),
+            String::from(code),
             format!("{rel}:{line_no}"),
-            message.to_string(),
+            String::from(message),
         ));
     }
     sum.rows = rows.len();
@@ -136,11 +137,11 @@ pub fn errors(text: &str) -> BTreeSet<ErrorRow> {
             None => after.trim(),
         };
         out.insert(ErrorRow {
-            crate_name: crate_name.to_string(),
-            path: path_part.to_string(),
+            crate_name: String::from(crate_name),
+            path: String::from(path_part),
             line: line_no,
-            code: code.to_string(),
-            message: message.to_string(),
+            code: String::from(code),
+            message: String::from(message),
         });
     }
     out
