@@ -1410,6 +1410,7 @@ mod q8_repack_switch {
     #[test]
     fn the_repacked_q8_path_and_the_plain_one_agree_bit_for_bit() {
         if !crate::gemm::avx2_available() {
+            eprintln!("SKIPPED: no AVX2, so the repacked and plain Q8 paths were not compared");
             return;
         }
         let (rows, bpr) = (12usize, 8usize);

@@ -1141,6 +1141,8 @@ mod q8_rep4_tests {
     #[test]
     fn the_interleaved_q8_kernel_matches_the_single_row_kernel() {
         if !crate::gemm::avx2_available() {
+            // A pass that measured nothing is not a pass. Say so where the log shows it.
+            eprintln!("SKIPPED: no AVX2, so the interleaved Q8 kernel was not compared");
             return;
         }
         let (bpr, rows) = (8usize, 16usize);
