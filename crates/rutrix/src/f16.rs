@@ -32,6 +32,10 @@ pub fn f16_to_f32(h: u16) -> f32 {
 /// Hardware f16 -> f32 (F16C `vcvtph2ps`): exact and bit-identical to [`f16_to_f32`] for
 /// every input. For the AVX2 kernels, where the software shuffle above sat on the hot path
 /// (a branchy integer chain per block, slower than the bytes it saved).
+///
+/// # Safety
+/// The caller must be on a CPU with `avx2`, `fma` and `f16c`: the instruction is undefined
+/// on one without them.
 #[cfg(target_arch = "x86_64")]
 #[inline]
 #[target_feature(enable = "avx2,fma,f16c")]
