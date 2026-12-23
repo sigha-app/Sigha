@@ -2,6 +2,7 @@
 use std::borrow::Cow;
 
 pub mod attention;
+pub mod block;
 pub mod forward;
 pub mod rope;
 
