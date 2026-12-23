@@ -36,6 +36,8 @@
 //! who believed the old sentence would think the eliminator existed, and the design
 //! for the datatype extension was written by someone who did.
 
+use std::borrow::Cow;
+
 use crate::kernel::{self, Error, Term};
 #[cfg(test)]
 use crate::kernel::Prop;
@@ -99,22 +101,48 @@ impl Ty {
     }
 
     /// This type as one line, for a failure message.
+    ///
+    /// The line is written into a buffer instead of being assembled from a list of
+    /// `String`s: a type is a tree and its text is its own, so the walk reads the names
+    /// and writes each one once, at the place it belongs in the line.
     pub fn show(&self) -> String {
+        let mut out = String::new();
+        self.show_into(&mut out);
+        out
+    }
+
+    /// This type, written at the end of `out`.
+    fn show_into(&self, out: &mut String) {
         match self {
-            Ty::Nat => "Nat".to_string(),
-            Ty::Param(p) => p.clone(),
-            Ty::SelfType => "Self".to_string(),
+            Ty::Nat => out.push_str("Nat"),
+            Ty::Param(p) => out.push_str(p),
+            Ty::SelfType => out.push_str("Self"),
             Ty::Named(name, args) => {
-                if args.is_empty() {
-                    name.clone()
-                } else {
-                    let shown: Vec<String> = args.iter().map(Ty::show).collect();
-                    format!("{name} ({})", shown.join(", "))
+                out.push_str(name);
+                if !args.is_empty() {
+                    out.push_str(" (");
+                    for (i, arg) in args.iter().enumerate() {
+                        if i > 0 {
+                            out.push_str(", ");
+                        }
+                        arg.show_into(out);
+                    }
+                    out.push(')');
                 }
             }
-            Ty::Arrow(a, b) => format!("{} -> {}", a.show(), b.show()),
-            Ty::Prop => "Prop".to_string(),
-            Ty::Quot(inner, rel) => format!("Quot({}, {rel})", inner.show()),
+            Ty::Arrow(a, b) => {
+                a.show_into(out);
+                out.push_str(" -> ");
+                b.show_into(out);
+            }
+            Ty::Prop => out.push_str("Prop"),
+            Ty::Quot(inner, rel) => {
+                out.push_str("Quot(");
+                inner.show_into(out);
+                out.push_str(", ");
+                out.push_str(rel);
+                out.push(')');
+            }
         }
     }
 }
@@ -538,19 +566,19 @@ impl Fn {
     /// The body of one case: every name it mentions is bound, and every recursive
     /// call descends into a recursive argument of the constructor being matched.
     fn check_body(&self, body: &Term, binders: &[String], recursive: &[usize]) -> Result<(), String> {
-        let mut seen: Vec<String> = Vec::new();
+        let mut seen: Vec<&str> = Vec::new();
         free_names(body, &mut seen);
         for name in &seen {
-            if !self.params.contains(name) && !binders.contains(name) {
+            if !self.params.iter().any(|p| p == name) && !binders.iter().any(|b| b == name) {
                 return Err(format!(
                     "the body of `{}` mentions `{name}`, which is not a parameter and not bound by the case",
                     self.name
                 ));
             }
         }
-        let mut calls: Vec<(String, Vec<Term>)> = Vec::new();
+        let mut calls: Vec<&[Term]> = Vec::new();
         self_calls(body, &self.name, &mut calls);
-        for (_, args) in calls {
+        for args in calls {
             if args.len() != self.arity() {
                 return Err(format!(
                     "`{}` takes {} argument(s), given {}",
@@ -581,13 +609,13 @@ impl Fn {
 }
 
 /// Every free name in a term, in the order it appears.
-fn free_names(e: &Term, out: &mut Vec<String>) {
+fn free_names<'a>(e: &'a Term, out: &mut Vec<&'a str>) {
     match e {
         // A `Name` is a declared constructor, not a variable: it is never free.
         Term::Name(_) => {}
         Term::Var(v) => {
-            if !out.contains(v) {
-                out.push(v.clone());
+            if !out.contains(&v.as_str()) {
+                out.push(v.as_str());
             }
         }
         Term::Lit(_) => {}
@@ -603,7 +631,7 @@ fn free_names(e: &Term, out: &mut Vec<String>) {
             let mut inner = Vec::new();
             free_names(a, &mut inner);
             for v in inner {
-                if v != **n && !out.contains(&v) {
+                if v != &**n && !out.contains(&v) {
                     out.push(v);
                 }
             }
@@ -626,7 +654,7 @@ fn free_names(e: &Term, out: &mut Vec<String>) {
 }
 
 /// Every call of `name` in a term, as the arguments it carries.
-fn self_calls(e: &Term, name: &str, out: &mut Vec<(String, Vec<Term>)>) {
+fn self_calls<'a>(e: &'a Term, name: &str, out: &mut Vec<&'a [Term]>) {
     match e {
         Term::Var(_) | Term::Lit(_) | Term::Name(_) => {}
         Term::Succ(a) => self_calls(a, name, out),
@@ -647,7 +675,7 @@ fn self_calls(e: &Term, name: &str, out: &mut Vec<(String, Vec<Term>)>) {
         }
         Term::App(..) => { let (f, args) = sym_parts(e).unwrap(); 
             if f == name {
-                out.push((f.to_string(), args.to_vec()));
+                out.push(args);
             }
             for a in args {
                 self_calls(a, name, out);
@@ -676,15 +704,15 @@ pub struct Env {
 impl Default for Env {
     fn default() -> Env {
         let mut opaque_preds = std::collections::BTreeSet::new();
-        opaque_preds.insert("R".to_string());
-        opaque_preds.insert("P".to_string());
-        opaque_preds.insert("LtR".to_string());
-        opaque_preds.insert("LeR".to_string());
+        opaque_preds.insert(String::from("R"));
+        opaque_preds.insert(String::from("P"));
+        opaque_preds.insert(String::from("LtR"));
+        opaque_preds.insert(String::from("LeR"));
         let mut opaque_fns = std::collections::BTreeMap::new();
-        opaque_fns.insert("neg".to_string(), 1);
-        opaque_fns.insert("inv".to_string(), 1);
-        opaque_fns.insert("addR".to_string(), 2);
-        opaque_fns.insert("mulR".to_string(), 2);
+        opaque_fns.insert(String::from("neg"), 1);
+        opaque_fns.insert(String::from("inv"), 1);
+        opaque_fns.insert(String::from("addR"), 2);
+        opaque_fns.insert(String::from("mulR"), 2);
         Env { sigs: Vec::new(), fns: Vec::new(), opaque_preds, opaque_fns }
     }
 }
@@ -706,7 +734,7 @@ impl Env {
     /// Add a function, after checking that it is total by construction and that
     /// the symbols its body names are declared.
     pub fn define(&mut self, f: Fn) -> Result<(), String> {
-        let Some(sig) = self.sigs.iter().find(|s| s.name == f.ind).cloned() else {
+        let Some(sig) = self.sigs.iter().find(|s| s.name == f.ind) else {
             return Err(format!(
                 "`{}` eliminates `{}`, which is not a declared type",
                 f.name, f.ind
@@ -721,7 +749,7 @@ impl Env {
                 f.name
             ));
         }
-        f.check(&sig)?;
+        f.check(sig)?;
         for case in &f.cases {
             self.check_term_allow(&case.body, Some(&f.name))
                 .map_err(|e| format!("the case for `{}` is not a term here: {e:?}", case.ctor))?;
@@ -844,27 +872,37 @@ impl Env {
     /// certifies computation, not reasoning.
     pub fn normalize(&self, e: &Term) -> Result<Term, Error> {
         let mut fuel = NORMALIZE_FUEL;
-        self.normalize_in(e, &mut fuel)
+        Ok(self.normalize_in(e, &mut fuel)?.into_owned())
     }
 
-    fn normalize_in(&self, e: &Term, fuel: &mut u32) -> Result<Term, Error> {
+    /// `e` in normal form, borrowed when the walk changed nothing under it.
+    ///
+    /// A leaf is normal, a binder whose body is normal is normal, and a sum, a
+    /// product or an application is normal when neither its head nor an operand
+    /// moved. Those are handed back as they were given, so a term that needs no
+    /// reduction is walked and not copied; a node that is rebuilt owns its children,
+    /// and the one copy the walk keeps is the owned result `normalize` returns.
+    fn normalize_in<'a>(&self, e: &'a Term, fuel: &mut u32) -> Result<Cow<'a, Term>, Error> {
         match e {
             // A declared constructor normalises to itself: it has no definition to
             // unfold and no arguments to descend into.
             Term::Name(_) | Term::Var(_) | Term::Lit(_) => {
                 rutrix_base::law!(catchall);
-                Ok(e.clone())
+                Ok(Cow::Borrowed(e))
             }
             // A binder normalises under its own name: the body is a term and the
             // binder is a name, so nothing here looks the name up or captures it.
-            Term::Lam(n, a) => Ok(Term::Lam(n.clone(), Box::new(self.normalize_in(a, fuel)?))),
+            Term::Lam(n, a) => Ok(match self.normalize_in(a, fuel)? {
+                Cow::Borrowed(_) => Cow::Borrowed(e),
+                Cow::Owned(body) => Cow::Owned(Term::Lam(Box::from(&**n), Box::new(body))),
+            }),
             // `Sub` reduces by the kernel's three clauses, on both sides already
             // normal: this layer holds no definition of it and must not invent one.
             Term::Sub(a, b) => {
                 let a = self.normalize_in(a, fuel)?;
                 let b = self.normalize_in(b, fuel)?;
                 let mut red = 0usize;
-                Ok(crate::kernel::sub_normal(&a, &b, &mut red))
+                Ok(Cow::Owned(crate::kernel::sub_normal(&a, &b, &mut red)))
             }
             // An application whose head normalises to a binder is beta: the
             // argument takes the binder's place in the body, and the result is
@@ -875,34 +913,54 @@ impl Env {
             _ if apply_parts(e).is_some() => {
                 let (f, args) = apply_parts(e).unwrap();
                 let head = self.normalize_in(f, fuel)?;
-                if let Term::Lam(n, body) = head {
-                    let mut applied = (*body).clone();
+                if let Term::Lam(n, body) = &*head {
+                    let mut applied: Option<Term> = None;
                     for a in args {
                         let value = self.normalize_in(a, fuel)?;
-                        applied = crate::kernel::subst_in_term(&applied, &n, &value);
+                        applied = Some(match applied {
+                            Some(t) => crate::kernel::subst_in_term(&t, n, &value),
+                            None => crate::kernel::subst_in_term(body, n, &value),
+                        });
                     }
-                    return self.normalize_in(&applied, fuel);
+                    let Some(applied) = applied else {
+                        // No arguments: nothing is substituted, and the binder's body
+                        // is what the application is.
+                        return Ok(Cow::Owned(self.normalize_in(body, fuel)?.into_owned()));
+                    };
+                    return Ok(Cow::Owned(self.normalize_in(&applied, fuel)?.into_owned()));
                 }
-                Ok(Term::apply(
-                    head,
-                    args.iter()
-                        .map(|a| self.normalize_in(a, fuel))
-                        .collect::<Result<Vec<Term>, Error>>()?,
-                ))
+                // Not beta: the head stays where it was and every argument is
+                // normalised. An application whose head and arguments all stayed is
+                // already normal.
+                let mut parts: Vec<Cow<'a, Term>> = Vec::with_capacity(args.len());
+                for a in args {
+                    parts.push(self.normalize_in(a, fuel)?);
+                }
+                if matches!(head, Cow::Borrowed(_))
+                    && parts.iter().all(|p| matches!(p, Cow::Borrowed(_)))
+                {
+                    return Ok(Cow::Borrowed(e));
+                }
+                Ok(Cow::Owned(Term::apply(
+                    head.into_owned(),
+                    parts.into_iter().map(Cow::into_owned).collect(),
+                )))
             }
             Term::Succ(a) => {
                 // A numeral is the successor iterated, which is the kernel's own
                 // `succ_lit`: folding it here is what makes `S(S(0))` and `2` one
                 // normal form, so `convert` sees the two spellings as equal.
-                match self.normalize_in(a, fuel)? {
-                    Term::Lit(n) => Ok(Term::Lit(n.checked_add(1).ok_or(Error::Refused(
-                        "normalize: a numeral is past the largest one".to_string(),
-                    ))?)),
-                    other => {
+                Ok(match self.normalize_in(a, fuel)? {
+                    Cow::Borrowed(inner) => match inner {
+                        Term::Lit(n) => Cow::Owned(next_numeral(*n)?),
+                        _ => Cow::Borrowed(e),
+                    },
+                    Cow::Owned(Term::Lit(n)) => Cow::Owned(next_numeral(n)?),
+                    Cow::Owned(other) => {
                         rutrix_base::law!(catchall);
-                        Ok(Term::Succ(Box::new(other)))
+                        Cow::Owned(Term::Succ(Box::new(other)))
                     }
-                }
+                })
             }
             // The sign is not reduced away: `Lit` stays a non-negative numeral, so
             // `-3` is `Neg(3)` and normalising it normalises what it negates.
@@ -910,31 +968,60 @@ impl Env {
             // folded: `-(-a)` is `a`, and two spellings of one term in a normal
             // form is a normal form that says nothing.
             Term::Neg(a) => Ok(match self.normalize_in(a, fuel)? {
-                Term::Neg(inner) => *inner,
-                other => Term::Neg(Box::new(other)),
+                Cow::Borrowed(Term::Neg(inner)) => Cow::Borrowed(&**inner),
+                Cow::Borrowed(_) => Cow::Borrowed(e),
+                Cow::Owned(Term::Neg(inner)) => Cow::Owned(*inner),
+                Cow::Owned(other) => Cow::Owned(Term::Neg(Box::new(other))),
             }),
-            _ if add_parts(e).is_some() => { let (a, b) = add_parts(e).unwrap(); Ok(self.normalize_in(a, fuel)? + self.normalize_in(b, fuel)?) },
-            _ if mul_parts(e).is_some() => { let (a, b) = mul_parts(e).unwrap(); Ok(self.normalize_in(a, fuel)? * self.normalize_in(b, fuel)?) },
-            Term::App(..) => { let (name, args) = sym_parts(e).unwrap(); 
+            // `add` and `mul` are the kernel's calls and not a folding: an operand
+            // that moved is the only reason to build the call again.
+            _ if add_parts(e).is_some() => {
+                let (a, b) = add_parts(e).unwrap();
+                let (a, b) = (self.normalize_in(a, fuel)?, self.normalize_in(b, fuel)?);
+                Ok(match (&a, &b) {
+                    (Cow::Borrowed(_), Cow::Borrowed(_)) => Cow::Borrowed(e),
+                    _ => Cow::Owned(a.into_owned() + b.into_owned()),
+                })
+            }
+            _ if mul_parts(e).is_some() => {
+                let (a, b) = mul_parts(e).unwrap();
+                let (a, b) = (self.normalize_in(a, fuel)?, self.normalize_in(b, fuel)?);
+                Ok(match (&a, &b) {
+                    (Cow::Borrowed(_), Cow::Borrowed(_)) => Cow::Borrowed(e),
+                    _ => Cow::Owned(a.into_owned() * b.into_owned()),
+                })
+            }
+            Term::App(..) => {
+                let (name, args) = sym_parts(e).unwrap();
                 if let Some(nat) = self.naturals() {
                     let _ = nat;
                     if name == "zero" && args.is_empty() {
-                        return Ok(Term::Lit(0));
+                        return Ok(Cow::Owned(Term::Lit(0)));
                     }
                     if name == "succ" && args.len() == 1 {
-                        let stepped = Term::Succ(Box::new(args[0].clone()));
-                        return self.normalize_in(&stepped, fuel);
+                        // `succ` written as a call is the kernel's `Succ`: the two
+                        // spellings are one term, and the numeral folds here.
+                        let stepped = self.normalize_in(&args[0], fuel)?;
+                        let folded = match &*stepped {
+                            Term::Lit(n) => Some(*n),
+                            _ => None,
+                        };
+                        return Ok(match folded {
+                            Some(n) => Cow::Owned(next_numeral(n)?),
+                            None => Cow::Owned(Term::Succ(Box::new(stepped.into_owned()))),
+                        });
                     }
                 }
-                let args: Vec<Term> = args
-                    .iter()
-                    .map(|a| self.normalize_in(a, fuel))
-                    .collect::<Result<_, _>>()?;
+                let mut normalized: Vec<Term> = Vec::with_capacity(args.len());
+                for a in args {
+                    normalized.push(self.normalize_in(a, fuel)?.into_owned());
+                }
+                let mut args = normalized;
                 let Some(function) = self.function(name) else {
-                    return Ok(Term::sym(name, args));
+                    return Ok(Cow::Owned(Term::sym(name, args)));
                 };
-                let Some((value, params)) = args.split_last() else {
-                    return Ok(Term::sym(name, args));
+                let Some(value) = args.pop() else {
+                    return Ok(Cow::Owned(Term::sym(name, args)));
                 };
                 // A case can match at a depth: `succ(succ(n))` is one case,
                 // not a chain of them. Peel the case's depth and match the head
@@ -947,27 +1034,20 @@ impl Env {
                     .find(|c| c.depth > 0)
                     .map(|c| c.ctor.as_str())
                     .unwrap_or("succ");
-                let peel = |value: &Term, depth: usize| -> Option<Term> {
-                    let mut cur = value.clone();
-                    for _ in 0..depth {
-                        cur = match &cur {
-                            _ if sym_parts(&cur).map(|(c, f)| c == succ_ctor && f.len() == 1).unwrap_or(false) => { let (_, f) = sym_parts(&cur).unwrap(); f[0].clone() },
-                            Term::Succ(a) => (**a).clone(),
-                            Term::Lit(n) if *n > 0 => Term::Lit(n - 1),
-                            _ => return None,
-                        };
-                    }
-                    Some(cur)
-                };
                 let mut chosen: Option<(&Case, Vec<Term>)> = None;
                 for case in &function.cases {
-                    let Some(head) = peel(value, case.depth) else { continue };
+                    let Some(head) = peel(&value, case.depth, succ_ctor) else {
+                        continue;
+                    };
                     let nat = self.naturals() == Some(function.ind.as_str());
-                    let (ctor, fields) = match head {
-                        _ if sym_parts(&head).is_some() => { let (c, f) = sym_parts(&head).unwrap(); (c.to_string(), f.to_vec()) },
-                        Term::Lit(0) if nat => ("zero".to_string(), Vec::new()),
-                        Term::Lit(n) if nat => ("succ".to_string(), vec![Term::Lit(n - 1)]),
-                        Term::Succ(a) if nat => ("succ".to_string(), vec![*a]),
+                    let (ctor, fields): (&str, Vec<Term>) = match &*head {
+                        _ if sym_parts(&head).is_some() => {
+                            let (c, f) = sym_parts(&head).unwrap();
+                            (c, Vec::from(f))
+                        }
+                        Term::Lit(0) if nat => ("zero", Vec::new()),
+                        Term::Lit(n) if nat => ("succ", vec![Term::Lit(n - 1)]),
+                        Term::Succ(a) if nat => ("succ", Vec::from(std::slice::from_ref(&**a))),
                         _ => continue,
                     };
                     if ctor != case.ctor {
@@ -982,10 +1062,12 @@ impl Env {
                     }
                 }
                 let Some((case, fields)) = chosen else {
-                    return Ok(Term::sym(name, args));
+                    args.push(value);
+                    return Ok(Cow::Owned(Term::sym(name, args)));
                 };
-                if case.binders.len() != fields.len() || function.params.len() != params.len() {
-                    return Ok(Term::sym(name, args));
+                if case.binders.len() != fields.len() || function.params.len() != args.len() {
+                    args.push(value);
+                    return Ok(Cow::Owned(Term::sym(name, args)));
                 }
                 spend(fuel)?;
                 // One pass, and both lists in it: a binder's field can mention a
@@ -993,17 +1075,62 @@ impl Env {
                 // would rewrite inside the fields the binders just took.
                 let mut bind: std::collections::BTreeMap<String, Term> =
                     std::collections::BTreeMap::new();
-                for (binder, field) in case.binders.iter().zip(fields.iter()) {
-                    bind.insert(binder.clone(), field.clone());
+                for (binder, field) in case.binders.iter().zip(fields) {
+                    bind.insert(String::from(binder.as_str()), field);
                 }
-                for (param, arg) in function.params.iter().zip(params.iter()) {
-                    bind.insert(param.clone(), (*arg).clone());
+                for (param, arg) in function.params.iter().zip(args) {
+                    bind.insert(String::from(param.as_str()), arg);
                 }
                 let body = kernel::subst_term(&case.body, &bind);
-                self.normalize_in(&body, fuel)
+                Ok(Cow::Owned(self.normalize_in(&body, fuel)?.into_owned()))
             }
         }
     }
+}
+
+
+/// `e` with `depth` successors peeled off, or `None` when `e` is not that deep.
+///
+/// A case's depth is how many constructors its pattern names, so the head it matches
+/// is the term under that many successors - the kernel's `Succ` or a call of the
+/// type's own constructor, which is what `succ_ctor` names. Peeling reads the term it
+/// was given, so the head is the term's own until a numeral is peeled, and a numeral
+/// that is peeled is a smaller number and not a copy.
+fn peel<'a>(value: &'a Term, depth: usize, succ_ctor: &str) -> Option<Cow<'a, Term>> {
+    let mut cur = Cow::Borrowed(value);
+    for _ in 0..depth {
+        cur = match cur {
+            Cow::Borrowed(t) => match t {
+                _ if sym_parts(t)
+                    .map(|(c, f)| c == succ_ctor && f.len() == 1)
+                    .unwrap_or(false) =>
+                {
+                    let (_, f) = sym_parts(t).unwrap();
+                    Cow::Borrowed(&f[0])
+                }
+                Term::Succ(a) => Cow::Borrowed(&**a),
+                Term::Lit(n) if *n > 0 => Cow::Owned(Term::Lit(n - 1)),
+                _ => return None,
+            },
+            // A numeral that was peeled once is a numeral and not a successor, so
+            // the loop reads at most one owned term and never borrows from it.
+            Cow::Owned(t) => match t {
+                Term::Lit(n) if n > 0 => Cow::Owned(Term::Lit(n - 1)),
+                _ => return None,
+            },
+        };
+    }
+    Some(cur)
+}
+
+/// `n + 1` as a numeral, or the refusal the reducer gives when the numeral is past
+/// the largest one it can hold.
+fn next_numeral(n: u128) -> Result<Term, Error> {
+    n.checked_add(1)
+        .map(Term::Lit)
+        .ok_or(Error::Refused(String::from(
+            "normalize: a numeral is past the largest one",
+        )))
 }
 
 /// One step of the budget. `checked_sub` and not a comparison followed by a
@@ -1047,9 +1174,9 @@ impl Ty {
         use crate::source::Term as S;
         match term {
             S::Ident(name) if name == own => Ok(Ty::SelfType),
-            S::Ident(name) if params.iter().any(|p| p == name) => Ok(Ty::Param(name.clone())),
+            S::Ident(name) if params.iter().any(|p| p == name) => Ok(Ty::Param(String::from(name.as_str()))),
             S::Ident(name) if name == "Nat" => Ok(Ty::Nat),
-            S::Ident(name) => Ok(Ty::Named(name.clone(), Vec::new())),
+            S::Ident(name) => Ok(Ty::Named(String::from(name.as_str()), Vec::new())),
             S::Arrow(a, b) => Ok(Ty::Arrow(
                 Box::new(Ty::of_source(a, own, params)?),
                 Box::new(Ty::of_source(b, own, params)?),
@@ -1069,10 +1196,10 @@ impl Signature {
     /// decides whether the declaration is allowed at all.
     pub fn of_source(declaration: &crate::source::Declaration) -> Result<Signature, String> {
         if declaration.kind != crate::source::DeclarationKind::Inductive {
-            return Err("only an `inductive` declaration is a signature".to_string());
+            return Err(String::from("only an `inductive` declaration is a signature"));
         }
-        let Some(name) = declaration.name.clone() else {
-            return Err("an inductive declaration needs a name".to_string());
+        let Some(name) = declaration.name.as_deref() else {
+            return Err(String::from("an inductive declaration needs a name"));
         };
         let mut params: Vec<String> = Vec::new();
         for binder in &declaration.binders {
@@ -1085,13 +1212,13 @@ impl Signature {
                 }
             }
             for p in &binder.names {
-                params.push(p.clone());
+                params.push(String::from(p.as_str()));
             }
         }
         let mut ctors = Vec::new();
         for ctor in &declaration.ctors {
             ctors.push(Ctor {
-                name: ctor.name.clone(),
+                name: String::from(ctor.name.as_str()),
                 args: {
                     // `| c : A -> B -> I` is two argument types and a result, and
                     // the result has to be the type itself: a constructor of `I`
@@ -1099,10 +1226,10 @@ impl Signature {
                     let mut args = Vec::new();
                     let mut current = &ctor.ty;
                     while let crate::source::Term::Arrow(a, b) = current {
-                        args.push(Ty::of_source(a, &name, &params)?);
+                        args.push(Ty::of_source(a, name, &params)?);
                         current = b;
                     }
-                    if Ty::of_source(current, &name, &params)? != Ty::SelfType {
+                    if Ty::of_source(current, name, &params)? != Ty::SelfType {
                         return Err(format!(
                             "the type of `{}` does not end in `{name}`, so it is not a constructor of `{name}`",
                             ctor.name
@@ -1112,7 +1239,7 @@ impl Signature {
                 },
             });
         }
-        Ok(Signature { name, params, ctors })
+        Ok(Signature { name: String::from(name), params, ctors })
     }
 }
 
@@ -1129,15 +1256,15 @@ impl Signature {
 pub fn factorial_env() -> Result<Env, String> {
     let mut env = Env::new();
     env.declare(Signature {
-        name: "NatD".to_string(),
+        name: String::from("NatD"),
         params: Vec::new(),
         ctors: vec![
             Ctor {
-                name: "zero".to_string(),
+                name: String::from("zero"),
                 args: Vec::new(),
             },
             Ctor {
-                name: "succ".to_string(),
+                name: String::from("succ"),
                 args: vec![Ty::SelfType],
             },
         ],
@@ -1146,25 +1273,27 @@ pub fn factorial_env() -> Result<Env, String> {
     // is `S`, so the bodies below are written in `Lit` and `Succ` and the
     // arithmetic rules apply to what they produce.
     let one = Term::Succ(Box::new(Term::Lit(0)));
-    let fact = |e: Term| Term::sym("fact".to_string(), vec![e]);
-    let n = Term::var("n");
-    let succ_n = Term::Succ(Box::new(n.clone()));
+    let fact = |e: Term| Term::sym("fact", vec![e]);
+    // The variable is minted where it is used: `n` is a name, and every term that
+    // carries it is its own.
+    let n = || Term::var("n");
+    let succ_n = Term::Succ(Box::new(n()));
     env.define(Fn {
-        name: "fact".to_string(),
+        name: String::from("fact"),
         params: Vec::new(),
-        ind: "NatD".to_string(),
+        ind: String::from("NatD"),
         cases: vec![
             Case {
             depth: 0,
-                ctor: "zero".to_string(),
+                ctor: String::from("zero"),
                 binders: Vec::new(),
                 body: one,
             },
             Case {
             depth: 0,
-                ctor: "succ".to_string(),
-                binders: vec!["n".to_string()],
-                body: succ_n * fact(n.clone()),
+                ctor: String::from("succ"),
+                binders: vec![String::from("n")],
+                body: succ_n * fact(n()),
             },
         ],
     })?;
@@ -1225,7 +1354,7 @@ mod tests {
     }
 
     fn sym(name: &str, args: Vec<Term>) -> Term {
-        Term::sym(name.to_string(), args)
+        Term::sym(name, args)
     }
     fn nil() -> Term {
         sym("nil", vec![])
@@ -1510,7 +1639,7 @@ mod tests {
         let mut env = crate::kernel::Env::nat();
         for (name, arity) in [("nil", 0usize), ("cons", 2)] {
             env.fns.insert(
-                name.to_string(),
+                String::from(name),
                 crate::kernel::FnDef {
                     params: (0..arity).map(|at| format!("_{at}")).collect(),
                     rec: 0,
@@ -1546,9 +1675,10 @@ mod tests {
         ];
         let theorem =
             kernel::elim_var(&env, &data, "List", var, &motive, &cases).expect("the principle");
+        let expected = Prop::AllTy("xs".into(), "List".into(), Box::new(motive));
         assert_eq!(
             theorem.concl(),
-            &Prop::AllTy("xs".into(), "List".into(), Box::new(motive.clone())),
+            &expected,
             "the principle concludes the universal over the typed binder"
         );
         assert!(theorem.hyps().is_empty(), "the cases are closed and so is the result");
@@ -1565,7 +1695,7 @@ mod tests {
         let mut env = crate::kernel::Env::nat();
         for (name, arity) in [("nil", 0usize), ("cons", 2)] {
             env.fns.insert(
-                name.to_string(),
+                String::from(name),
                 crate::kernel::FnDef {
                     params: (0..arity).map(|at| format!("_{at}")).collect(),
                     rec: 0,
@@ -1619,7 +1749,7 @@ mod tests {
         // exactly the names a case split on that type needs.
         for (name, arity) in [("nil", 0usize), ("cons", 2)] {
             env.fns.insert(
-                name.to_string(),
+                String::from(name),
                 crate::kernel::FnDef {
                     params: (0..arity).map(|at| format!("_{at}")).collect(),
                     rec: 0,
@@ -1649,12 +1779,12 @@ mod tests {
                 thm: &cons_case,
             },
         ];
-        let two = cons(Term::lit(0), cons(Term::lit(1), nil()));
-        let theorem = kernel::elim_closed(&env, &data, "List", var, &motive, &cases, &two)
+        let two = || cons(Term::lit(0), cons(Term::lit(1), nil()));
+        let theorem = kernel::elim_closed(&env, &data, "List", var, &motive, &cases, &two())
             .expect("the two cases at a value with two constructors");
         assert_eq!(
             theorem.concl(),
-            &Prop::Eq(two.clone(), two.clone()),
+            &Prop::Eq(two(), two()),
             "the conclusion is the motive at the term"
         );
         assert!(
@@ -1756,11 +1886,11 @@ mod depth_shape {
     }
 
     fn s(t: Term) -> Term {
-        Term::sym("s".to_string(), vec![t])
+        Term::sym("s", vec![t])
     }
 
     fn call(f: &str, args: Vec<Term>) -> Term {
-        Term::sym(f.to_string(), args)
+        Term::sym(f, args)
     }
 
     fn env_with(f: Fn) -> Result<Env, String> {
@@ -1777,8 +1907,8 @@ mod depth_shape {
             params: vec![],
             ind: "N".into(),
             cases: vec![
-                Case { depth: 0, ctor: "z".into(), binders: vec![], body: Term::sym("z".to_string(), vec![]) },
-                Case { depth: 1, ctor: "z".into(), binders: vec![], body: Term::sym("z".to_string(), vec![]) },
+                Case { depth: 0, ctor: "z".into(), binders: vec![], body: Term::sym("z", vec![]) },
+                Case { depth: 1, ctor: "z".into(), binders: vec![], body: Term::sym("z", vec![]) },
                 Case {
                     depth: 1,
                     ctor: "s".into(),
@@ -1800,7 +1930,7 @@ mod depth_shape {
     #[test]
     fn overlapping_cases_are_refused() {
         let mut f = half();
-        f.cases[1] = Case { depth: 0, ctor: "z".into(), binders: vec![], body: Term::sym("z".to_string(), vec![]) };
+        f.cases[1] = Case { depth: 0, ctor: "z".into(), binders: vec![], body: Term::sym("z", vec![]) };
         let err = env_with(f).unwrap_err();
         assert!(err.contains("allowed shape"), "{err}");
     }
@@ -1813,7 +1943,7 @@ mod depth_shape {
                 depth: j,
                 ctor: "z".into(),
                 binders: vec![],
-                body: Term::sym("z".to_string(), vec![]),
+                body: Term::sym("z", vec![]),
             })
             .collect();
         f.cases.push(Case {
