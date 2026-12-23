@@ -786,3 +786,4 @@ tail_eight_values_are_the_orbits	script	tail_eight_values_are_the_orbits	29	clos
 tail_sum_eight	script	tail_sum_eight	1	closed		the tail sum at eight states is seventeen, counted
 tail_sum_eight_under_the_bound	script	tail_sum_eight_under_the_bound	2	closed		seventeen is under eight times seven over two
 tail_sum_nine_is_zero	script	tail_sum_nine_is_zero	1	closed		the tail sum at nine states is zero, because two is a unit mod nine
+merge_sweep	bench	cargo test --release -q -p rutrix --test merge_sweep -- --nocapture	observations per state,median,blocks,held-out ppl	prints		the k-gram state merge sweep under the candidate set a build can afford: states that share a suffix of length k-1 or k-2, at three retention budgets and seven distance thresholds, with the observation count printed before any table and a configuration refused when its median state was seen once
