@@ -31,6 +31,7 @@ rutrix	--test=model	16
 rutrix	--test=scores	1
 rutrix	--test=sgemv	2
 rutrix	--test=spec_tally	4
+rutrix	--test=token_model	4
 rutrix	--test=tokenize_vocab	2
 rutrix	--test=train	18
 rutrix-axml	--lib	2
