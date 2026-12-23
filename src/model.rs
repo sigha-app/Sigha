@@ -11,8 +11,10 @@
 //! 3. `matmul` - sums of products, the two axioms and nothing else.
 //! 4. `mix` - the attention weights as a PROPORTION and not a fraction: the weight is `p`
 //!    with `p*s = x`, so the divisor is never written as a quotient of floats.
-//! 5. `activate` - the polynomial `s(t) = t*t + t`, a product of consecutive integers.
-//! 6. `norm` - the divisor is the integer square root of the mean square, found by search.
+//! 5. `activation` - the polynomial `s(t) = t + t*t/2^S`, a product of consecutive
+//!    integers at this model's own scale.
+//! 6. `norm` - the divisor is the integer square root of the mean square, found by doubling
+//!    and bisection in `ops`.
 //! 7. `residual` - addition.
 //!
 //! THE SCALE. One integer unit of an activation is `2^-S`, so `S = 12` means one is `4096`.
@@ -200,22 +202,15 @@ pub struct Model {
     pub blocks: Vec<Block>,
 }
 
-/// `s(t) = t*t + t`, the polynomial activation, at the activation scale.
+/// The activation at this model's own scale: `s(t) = t + t*t/2^S`.
+///
+/// It is the same shape as [`crate::ops::quadratic_with_linear`] with the shift fixed at
+/// [`S`]. It stays a separate function because the scale here is a constant of the model
+/// and not a parameter of the call: a reader who raises [`S`] is changing this function,
+/// and a caller of `ops` who passes a shift is not changing the model.
 #[inline]
-pub fn activate(t: i64) -> i64 {
+pub fn activation(t: i64) -> i64 {
     ((t * t) >> S) + t
-}
-
-/// The integer square root of `n`, by search: the largest `r` with `r*r <= n`.
-pub fn isqrt(n: i64) -> i64 {
-    if n <= 0 {
-        return 0;
-    }
-    let mut r = 0i64;
-    while (r + 1) * (r + 1) <= n {
-        r += 1;
-    }
-    r
 }
 
 impl Model {
@@ -319,7 +314,7 @@ impl Model {
                 // one whenever a coordinate is nonzero, and skip the division when it is not,
                 // so the divisor is never zero.
                 let mean: i64 = xs[p].iter().map(|&v| v * v).sum::<i64>() >> 4;
-                let rms = isqrt(mean);
+                let rms = crate::ops::isqrt(mean);
                 if rms > 0 {
                     for v in xs[p].iter_mut() {
                         *v = (*v * ONE) / rms;
@@ -332,7 +327,7 @@ impl Model {
                     .iter()
                     .map(|&t| {
                         trace.widest_activation = trace.widest_activation.max(t.abs());
-                        activate(t)
+                        activation(t)
                     })
                     .collect();
                 let down = blk.wd.matmul(&act);
@@ -388,7 +383,7 @@ mod tests {
     #[test]
     fn the_activation_is_the_product_of_consecutive_integers() {
         for t in [-9i64, -1, 0, 1, 7, 100] {
-            assert_eq!(activate(t), ((t * t) >> S) + t, "s({t})");
+            assert_eq!(activation(t), ((t * t) >> S) + t, "s({t})");
         }
     }
 
