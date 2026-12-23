@@ -111,7 +111,7 @@ pub fn expr_in(term: &STerm, env: &Env) -> Result<Term, String> {
 /// The same, with the names a `forall` in the goal bound: an applied name that is
 /// one of them is a variable of function type and lowers to `Term::App(Var, args)`,
 /// and one that is not is still refused by name.
-pub fn expr_in_scope(term: &STerm, env: &Env, scope: &[String]) -> Result<Term, String> {
+pub fn expr_in_scope(term: &STerm, env: &Env, scope: &[&str]) -> Result<Term, String> {
     expr_with_scope(term, env, None, scope)
 }
 
@@ -127,7 +127,7 @@ pub fn expr_with_scope(
     term: &STerm,
     env: &Env,
     self_name: Option<&str>,
-    scope: &[String],
+    scope: &[&str],
 ) -> Result<Term, String> {
     match term {
         STerm::NatLit(value) => Ok(Term::Lit(*value)),
@@ -214,7 +214,7 @@ pub fn expr_with_scope(
             // surface lacked was a scope to tell a bound name from a typo, and that
             // is what `scope` is. A name that is neither a definition nor bound is
             // still refused, with the same message it had.
-            STerm::Ident(name) if scope.iter().any(|b| b == name) => Ok(Term::App(
+            STerm::Ident(name) if scope.contains(&name.as_str()) => Ok(Term::App(
                 Box::new(Term::var(name)),
                 args.iter()
                     .map(|a| expr_with_scope(a, env, self_name, scope))
@@ -251,7 +251,7 @@ pub fn prop_in(term: &STerm, env: &Env, defs: &Defs) -> Result<Prop, String> {
     prop_in_scope(term, env, defs, &[])
 }
 
-pub fn prop_in_scope(term: &STerm, env: &Env, defs: &Defs, scope: &[String]) -> Result<Prop, String> {
+pub fn prop_in_scope(term: &STerm, env: &Env, defs: &Defs, scope: &[&str]) -> Result<Prop, String> {
     // The two places a binder can be introduced by something other than the text the
     // reader wrote - `<=` with a witness, and a definition's expansion - read the names
     // already bound here and pick one that captures nothing. A binder the reader writes
@@ -402,7 +402,7 @@ fn prop_bound<'a>(
     env: &Env,
     defs: &Defs,
     bound: &mut Vec<&'a str>,
-    scope: &[String],
+    scope: &[&str],
 ) -> Result<Prop, String> {
     match term {
         // `a ^ b = c` is `pow(a, b) = c`. The term reader accepts a `Pow` in any
@@ -442,8 +442,9 @@ fn prop_bound<'a>(
             // quantifier that is not the goal line's leading `forall` lowers to
             // `Name`, and `check_term` answers `Unknown`. `bound` alone is read
             // only by the capture check in `expand`, so it cannot carry this.
-            let mut inner_scope = scope.to_vec();
-            inner_scope.push(name.clone());
+            let mut inner_scope: Vec<&str> = Vec::with_capacity(scope.len() + 1);
+            inner_scope.extend_from_slice(scope);
+            inner_scope.push(name);
             let inner = prop_bound(body, env, defs, bound, &inner_scope);
             bound.pop();
             Ok(Prop::Exists(name.clone(), Box::new(inner?)))
@@ -453,8 +454,9 @@ fn prop_bound<'a>(
             bound.push(name.as_str());
             // Same push as the `Exists` arm, and the same reason: an inner
             // `forall` binds a function just as the goal line's prefix does.
-            let mut inner_scope = scope.to_vec();
-            inner_scope.push(name.clone());
+            let mut inner_scope: Vec<&str> = Vec::with_capacity(scope.len() + 1);
+            inner_scope.extend_from_slice(scope);
+            inner_scope.push(name);
             let inner = prop_bound(body, env, defs, bound, &inner_scope);
             bound.pop();
             Ok(Prop::All(name.clone(), Box::new(inner?)))
