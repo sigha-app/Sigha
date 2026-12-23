@@ -64,7 +64,7 @@
 //! of the kernel's polynomial comparison - not from this code running. They are the shape of
 //! the cost, and the first run on the kernel is what confirms them.
 
-use std::collections::BTreeMap;
+use std::borrow::Cow;
 
 use crate::kernel::{self, Env, Prop, Term};
 use crate::show;
@@ -95,7 +95,7 @@ const COEFFICIENTS: usize = 4;
 /// The goal's own first, then the names the frame's hypotheses bind existentially (what
 /// `obtain` opens), then everything else the frame mentions. See the module comment for why
 /// this order and not an alphabetical one.
-pub fn variables(goal: &Prop, frame: &[Prop]) -> Vec<String> {
+pub fn variables<'a>(goal: &'a Prop, frame: &'a [Prop]) -> Vec<Cow<'a, str>> {
     variables_with(goal, frame, &[])
 }
 
@@ -105,11 +105,18 @@ pub fn variables(goal: &Prop, frame: &[Prop]) -> Vec<String> {
 /// order they were introduced. A frame built from propositions alone cannot see those names:
 /// a binder leaves its name in the scope and not in any hypothesis, so a caller that has the
 /// real frame passes it here and the order is the kernel's and not a model of it.
-pub fn variables_with(goal: &Prop, frame: &[Prop], in_scope: &[String]) -> Vec<String> {
-    let mut out: Vec<String> = show::free_vars(goal);
+pub fn variables_with<'a>(
+    goal: &'a Prop,
+    frame: &'a [Prop],
+    in_scope: &'a [String],
+) -> Vec<Cow<'a, str>> {
+    // A name the frame already holds is borrowed, and the names `free_vars` walks out
+    // of a proposition are the only ones this list has to own: it builds them itself
+    // and there is no second owner to borrow them from.
+    let mut out: Vec<Cow<'a, str>> = show::free_vars(goal).into_iter().map(Cow::Owned).collect();
     for name in in_scope {
-        if !out.contains(name) {
-            out.push(name.clone());
+        if !out.iter().any(|n| &**n == name.as_str()) {
+            out.push(Cow::Borrowed(name.as_str()));
         }
     }
     for hyp in frame {
@@ -117,8 +124,8 @@ pub fn variables_with(goal: &Prop, frame: &[Prop], in_scope: &[String]) -> Vec<S
     }
     for hyp in frame {
         for name in show::free_vars(hyp) {
-            if !out.contains(&name) {
-                out.push(name);
+            if !out.iter().any(|n| &**n == name.as_str()) {
+                out.push(Cow::Owned(name));
             }
         }
     }
@@ -126,11 +133,11 @@ pub fn variables_with(goal: &Prop, frame: &[Prop], in_scope: &[String]) -> Vec<S
 }
 
 /// The names a proposition binds with `exists`, outermost first.
-fn opened(p: &Prop, out: &mut Vec<String>) {
+fn opened<'a>(p: &'a Prop, out: &mut Vec<Cow<'a, str>>) {
     match p {
         Prop::Exists(name, body) => {
-            if !out.contains(name) {
-                out.push(name.clone());
+            if !out.iter().any(|n| &**n == name.as_str()) {
+                out.push(Cow::Borrowed(name.as_str()));
             }
             opened(body, out);
         }
@@ -148,19 +155,35 @@ fn opened(p: &Prop, out: &mut Vec<String>) {
     }
 }
 
+/// A monomial, held as the names it is built from: one variable, or a product of two.
+///
+/// The list a goal is offered is a list of shapes, and a shape is its names. Holding the
+/// names and building the term where it is offered means a monomial that is offered at
+/// four coefficients and under `S` is written five times and copied none: the term is the
+/// candidate, and every candidate in the list is its own.
+type Mono<'a> = (&'a str, Option<&'a str>);
+
+/// The term a monomial is.
+fn monomial_term(m: Mono<'_>) -> Term {
+    match m {
+        (a, None) => Term::var(a),
+        (a, Some(b)) => Term::mul(Term::var(a), Term::var(b)),
+    }
+}
+
 /// The monomials the enumeration may use: one variable, or a product of two.
-fn monomials(vars: &[String]) -> Vec<Term> {
-    let mut out: Vec<Term> = vars.iter().map(|name| Term::var(name)).collect();
+fn monomials<'a>(vars: &'a [Cow<'a, str>]) -> Vec<Mono<'a>> {
+    let mut out: Vec<Mono<'a>> = vars.iter().map(|name| (&**name, None)).collect();
     for (i, a) in vars.iter().enumerate() {
         for b in vars[i..].iter() {
-            out.push(Term::mul(Term::var(a), Term::var(b)));
+            out.push((&**a, Some(&**b)));
         }
     }
     out
 }
 
 /// The products of two variables that appear in a term, in the order they appear.
-fn term_products(t: &Term, out: &mut Vec<(String, String)>) {
+fn term_products<'a>(t: &'a Term, out: &mut Vec<(&'a str, &'a str)>) {
     match t {
         Term::Var(_) | Term::Lit(_) | Term::Name(_) => {}
         Term::Succ(a) | Term::Neg(a) | Term::Lam(_, a) => term_products(a, out),
@@ -172,7 +195,7 @@ fn term_products(t: &Term, out: &mut Vec<(String, String)>) {
             if let (Term::Name(name), 2) = (head.as_ref(), args.len()) {
                 if name.as_str() == "mul" {
                     if let (Term::Var(a), Term::Var(b)) = (&args[0], &args[1]) {
-                        out.push((a.clone(), b.clone()));
+                        out.push((a.as_str(), b.as_str()));
                     }
                 }
             }
@@ -185,7 +208,7 @@ fn term_products(t: &Term, out: &mut Vec<(String, String)>) {
 }
 
 /// The products of two variables that appear in a proposition, in the order they appear.
-fn prop_products(p: &Prop, out: &mut Vec<(String, String)>) {
+fn prop_products<'a>(p: &'a Prop, out: &mut Vec<(&'a str, &'a str)>) {
     match p {
         Prop::Eq(a, b) => {
             term_products(a, out);
@@ -211,19 +234,17 @@ fn prop_products(p: &Prop, out: &mut Vec<(String, String)>) {
 /// `u*u + u*v + v*v` and `u*u + v*v` are the two forms the library's statements carry, and
 /// the pair is the goal's own: a goal that states a form over `(m, n)` is about `(m, n)` and
 /// not about whatever pair the enumeration happens to reach first.
-fn norm_shape(prods: &[(String, String)]) -> Option<(String, String)> {
-    for (a, b) in prods {
+fn norm_shape<'a>(prods: &[(&'a str, &'a str)]) -> Option<(&'a str, &'a str)> {
+    for &(a, b) in prods {
         if a == b {
             continue;
         }
-        let square = |x: &str| prods.iter().any(|(p, q)| p.as_str() == x && q.as_str() == x);
+        let square = |x: &str| prods.iter().any(|&(p, q)| p == x && q == x);
         let mixed = |x: &str, y: &str| {
-            prods.iter().any(|(p, q)| {
-                (p.as_str() == x && q.as_str() == y) || (p.as_str() == y && q.as_str() == x)
-            })
+            prods.iter().any(|&(p, q)| (p == x && q == y) || (p == y && q == x))
         };
         if square(a) && square(b) && mixed(a, b) {
-            return Some((a.clone(), b.clone()));
+            return Some((a, b));
         }
     }
     None
@@ -235,34 +256,33 @@ fn norm_shape(prods: &[(String, String)]) -> Option<(String, String)> {
 /// shapes per pair: the plus form, the signed form, and the two-square form. The signed
 /// form is `u*u + Neg(u*v) + v*v`: `Neg` is the sign the kernel's polynomial reads, and
 /// `Sub` is a term it does not unfold.
-fn norm_family(vars: &[String], first: Option<&(String, String)>) -> Vec<Term> {
-    let mut pairs: Vec<(String, String)> = Vec::new();
+fn norm_family(vars: &[Cow<'_, str>], first: Option<(&str, &str)>) -> Vec<Term> {
+    let mut pairs: Vec<(&str, &str)> = Vec::new();
     if let Some((a, b)) = first {
-        pairs.push((a.clone(), b.clone()));
-        pairs.push((b.clone(), a.clone()));
+        pairs.push((a, b));
+        pairs.push((b, a));
     }
     for a in vars {
         for b in vars {
-            if a != b && !pairs.iter().any(|(x, y)| x == a && y == b) {
-                pairs.push((a.clone(), b.clone()));
+            let (a, b) = (&**a, &**b);
+            if a != b && !pairs.iter().any(|&(x, y)| x == a && y == b) {
+                pairs.push((a, b));
             }
         }
     }
     let mut out = Vec::new();
     for (a, b) in pairs {
-        let (aa, bb) = (Term::var(&a), Term::var(&b));
-        let square_a = Term::mul(aa.clone(), aa.clone());
-        let square_b = Term::mul(bb.clone(), bb.clone());
-        let mixed = Term::mul(aa, bb);
+        let square = |x: &str| Term::mul(Term::var(x), Term::var(x));
+        let mixed = Term::mul(Term::var(a), Term::var(b));
         out.push(Term::add(
-            Term::add(square_a.clone(), mixed.clone()),
-            square_b.clone(),
+            Term::add(square(a), Term::mul(Term::var(a), Term::var(b))),
+            square(b),
         ));
         out.push(Term::add(
-            Term::add(square_a.clone(), Term::Neg(Box::new(mixed))),
-            square_b.clone(),
+            Term::add(square(a), Term::Neg(Box::new(mixed))),
+            square(b),
         ));
-        out.push(Term::add(square_a, square_b));
+        out.push(Term::add(square(a), square(b)));
     }
     out
 }
@@ -299,7 +319,7 @@ pub fn candidates_with(goal: &Prop, frame: &[Prop], in_scope: &[String]) -> Vec<
         prop_products(body, &mut prods);
     }
     if let Some(pair) = norm_shape(&prods) {
-        for term in norm_family(&vars, Some(&pair)) {
+        for term in norm_family(&vars, Some(pair)) {
             out.push(term);
             if out.len() >= CAP {
                 out.truncate(CAP);
@@ -316,15 +336,15 @@ pub fn candidates_with(goal: &Prop, frame: &[Prop], in_scope: &[String]) -> Vec<
             singles.push(m);
         }
     }
-    for m in &singles {
+    for &m in &singles {
         for copies in 1..=COEFFICIENTS {
-            let mut term = m.clone();
+            let mut term = monomial_term(m);
             for _ in 1..copies {
-                term = Term::add(term, m.clone());
+                term = Term::add(term, monomial_term(m));
             }
             out.push(term);
         }
-        out.push(Term::succ(m.clone()));
+        out.push(Term::succ(monomial_term(m)));
         if out.len() >= CAP {
             out.truncate(CAP);
             return out;
@@ -346,12 +366,12 @@ pub fn candidates_with(goal: &Prop, frame: &[Prop], in_scope: &[String]) -> Vec<
 /// The user's rule for a witness: its monomials come from the shape of the goal and not
 /// from a blind composition. So the products the goal itself writes are offered first and
 /// the rest of the pairs after them.
-fn own_monomials(goal: &Prop) -> Vec<Term> {
+fn own_monomials(goal: &Prop) -> Vec<Mono<'_>> {
     let mut prods = Vec::new();
     prop_products(goal, &mut prods);
-    let mut out: Vec<Term> = Vec::new();
-    for (a, b) in prods {
-        let m = Term::mul(Term::var(&a), Term::var(&b));
+    let mut out: Vec<Mono<'_>> = Vec::new();
+    for &(a, b) in &prods {
+        let m = (a, Some(b));
         if !out.contains(&m) {
             out.push(m);
         }
@@ -364,16 +384,16 @@ fn own_monomials(goal: &Prop) -> Vec<Term> {
 /// Returns `true` when the cap was reached, which is the only reason to stop early: the
 /// list is a prefix of one order and a prefix is all the caller can afford.
 fn add_combinations(
-    monos: &[Term],
+    monos: &[Mono<'_>],
     k: usize,
     start: usize,
     acc: &mut Vec<usize>,
     out: &mut Vec<Term>,
 ) -> bool {
     if acc.len() == k {
-        let mut term = monos[acc[0]].clone();
+        let mut term = monomial_term(monos[acc[0]]);
         for slot in acc.iter().skip(1) {
-            term = Term::add(term, monos[*slot].clone());
+            term = Term::add(term, monomial_term(monos[*slot]));
         }
         out.push(term);
         return out.len() >= CAP;
@@ -405,19 +425,15 @@ pub fn witness_enum(goal: &Prop, frame: &[Prop]) -> Option<Term> {
 
 /// The same, with the frame's binder names in scope.
 pub fn witness_enum_with(goal: &Prop, frame: &[Prop], in_scope: &[String]) -> Option<Term> {
-    let name = match goal {
-        Prop::Exists(name, _) => name.clone(),
-        _ => return None,
-    };
-    let body = match goal {
-        Prop::Exists(_, body) => (**body).clone(),
-        _ => return None,
+    // One binder and one term: `subst_var` is the kernel's own single-name substitution,
+    // so the body is read in place and the binder's name is borrowed rather than copied
+    // into a map that holds it once.
+    let Prop::Exists(name, body) = goal else {
+        return None;
     };
     let env = Env::nat();
     for candidate in candidates_with(goal, frame, in_scope) {
-        let mut bind = BTreeMap::new();
-        bind.insert(name.clone(), candidate.clone());
-        let Ok(instance) = kernel::subst_prop(&body, &bind) else {
+        let Ok(instance) = kernel::subst_var(body, name, &candidate) else {
             continue;
         };
         if kernel::identity(&env, &instance).is_ok() {
@@ -474,15 +490,14 @@ fn from_source(t: &crate::source::Term) -> Option<Term> {
         S::Mul(a, b) => Some(Term::mul(from_source(a)?, from_source(b)?)),
         S::Succ(a) => Some(Term::succ(from_source(a)?)),
         S::App(head, args) => {
-            let name = match head.as_ref() {
-                S::Ident(name) => name.clone(),
-                _ => return None,
+            let S::Ident(name) = head.as_ref() else {
+                return None;
             };
             let mut out = Vec::with_capacity(args.len());
             for a in args {
                 out.push(from_source(a)?);
             }
-            Some(Term::call(&name, out))
+            Some(Term::call(name, out))
         }
         _ => {
             rutrix_base::law!(catchall);
@@ -505,18 +520,22 @@ mod tests {
         // `a` and `b` are listed before `zz`, which is the ordering the measurements say
         // decides whether the witness is reached at all.
         let goal = Prop::Exists(
-            "w".to_string(),
+            String::from("w"),
             Box::new(Prop::Eq(
                 Term::add(v("a"), v("w")),
                 v("b"),
             )),
         );
         let frame = vec![Prop::Exists(
-            "zz".to_string(),
+            String::from("zz"),
             Box::new(Prop::Eq(v("zz"), v("a"))),
         )];
-        let vars = variables(&goal, &frame);
-        assert_eq!(vars, vec!["a", "b", "zz"], "goal, then the opened name");
+        let vars: Vec<Cow<'_, str>> = variables(&goal, &frame);
+        assert_eq!(
+            vars.iter().map(|n| &**n).collect::<Vec<_>>(),
+            vec!["a", "b", "zz"],
+            "goal, then the opened name"
+        );
     }
 
     #[test]
@@ -524,7 +543,7 @@ mod tests {
         // `exists w. a + w = a + b` with `w = b`: the body is an identity, so the
         // enumerator can say yes without the frame.
         let goal = Prop::Exists(
-            "w".to_string(),
+            String::from("w"),
             Box::new(Prop::Eq(
                 Term::add(v("a"), v("w")),
                 Term::add(v("a"), v("b")),
@@ -543,19 +562,21 @@ mod tests {
     fn a_norm_goal_is_offered_its_own_form_first() {
         // The goal states `a*a + a*b + b*b`, so that form at the goal's own pair is the
         // first candidate after the constants - not a free composition of the variables.
-        let form = Term::add(
-            Term::add(Term::mul(v("a"), v("a")), Term::mul(v("a"), v("b"))),
-            Term::mul(v("b"), v("b")),
-        );
+        let form = || {
+            Term::add(
+                Term::add(Term::mul(v("a"), v("a")), Term::mul(v("a"), v("b"))),
+                Term::mul(v("b"), v("b")),
+            )
+        };
         let goal = Prop::Exists(
-            "w".to_string(),
+            String::from("w"),
             Box::new(Prop::Eq(
-                Term::add(form.clone(), v("w")),
+                Term::add(form(), v("w")),
                 Term::mul(v("n"), v("n")),
             )),
         );
         let list = candidates(&goal, &[]);
-        assert_eq!(list[4], form, "the goal's own norm is the first shape offered");
+        assert_eq!(list[4], form(), "the goal's own norm is the first shape offered");
     }
 
     #[test]
@@ -573,7 +594,7 @@ mod tests {
     #[test]
     fn the_list_stops_at_the_cap() {
         let goal = Prop::Exists(
-            "w".to_string(),
+            String::from("w"),
             Box::new(Prop::Eq(v("w"), v("a"))),
         );
         let frame: Vec<Prop> = ["a", "b", "c", "d", "e", "f", "g"]
