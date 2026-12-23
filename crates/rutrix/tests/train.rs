@@ -352,7 +352,7 @@ fn attention_matches_finite_differences() {
     let grads: Vec<Vec<f32>> = nodes.iter().map(|&(w, _)| t.grad(w).to_vec()).collect();
 
     let mut worst = 0.0f64;
-    for li in 0..4 {
+    for (li, g) in grads.iter().enumerate() {
         let count = attn.wq.w.len();
         for i in 0..count {
             let orig = match li {
@@ -374,7 +374,7 @@ fn attention_matches_finite_differences() {
             let down = loss_of(&attn, &x);
             set(&mut attn, orig);
             let num = (up - down) / (2.0 * step as f64);
-            let an = grads[li][i] as f64;
+            let an = g[i] as f64;
             // A finite difference in f32 has a noise floor near 1e-4, and a gradient
             // that is genuinely zero would score 100% on a pure relative error. The
             // denominator carries that floor so a zero gradient is judged on its

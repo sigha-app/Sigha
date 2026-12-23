@@ -320,19 +320,21 @@ struct Walk {
     spent_out: bool,
 }
 
-fn walk(
-    goal: &str,
-    own_name: &str,
-    steps: &mut Vec<&'static str>,
-    depth: usize,
+/// What the walk does not change on the way down: the goal, the entry being proved,
+/// the depth it may reach, the alphabet it may say, the library it may cite, and
+/// whether only an exact conclusion counts. Ten parameters is a shape saying that
+/// frame is one value, so it is one, and the recursive call carries it unchanged.
+struct Root<'a> {
+    goal: &'a str,
+    own_name: &'a str,
     max: usize,
-    words: &[&'static str],
-    library: &[(String, Prop)],
+    words: &'a [&'static str],
+    library: &'a [(String, Prop)],
     library_exact: bool,
-    parent: Option<usize>,
-    w: &mut Walk,
-) {
-    if depth == max {
+}
+
+fn walk(root: &Root, steps: &mut Vec<&'static str>, depth: usize, parent: Option<usize>, w: &mut Walk) {
+    if depth == root.max {
         return;
     }
     // THE BUDGET IS WHAT A PRUNE IS FOR. A depth cap alone walks every branch it can
@@ -346,7 +348,7 @@ fn walk(
     // the rules move the frame, so two paths that reach the same goal with different
     // hypotheses can be different places, and unifying them would drop a valid proof
     // silently. The key carries both, and two states that agree on both are one state.
-    let state_key = goal_after(goal, steps)
+    let state_key = goal_after(root.goal, steps)
         .map(|(g, hyps)| format!("{g:?}|{hyps:?}"));
     let node = match &state_key {
         Some(key) => match w.dag.visit(key, parent) {
@@ -364,8 +366,8 @@ fn walk(
     // other constructor has to agree, and a hole that is bound twice has to agree with
     // itself. The count that survives is reported, because the branching factor is the
     // whole question - 256 entries offered at every node is a walk that never finishes.
-    let mut node_words: Vec<&'static str> = words.to_vec();
-    if let Some((at, frame)) = goal_after(goal, steps) {
+    let mut node_words: Vec<&'static str> = root.words.to_vec();
+    if let Some((at, frame)) = goal_after(root.goal, steps) {
         let target = stripped(&at);
         // THE SHAPE IS THE GOAL'S OWN AND NOT THE STRIPPED ONE. `target` strips the
         // binders for the citation match, and reading the shape off it is what makes a
@@ -417,13 +419,13 @@ fn walk(
             }
         }
         let mut offered: Vec<(bool, &str)> = Vec::new();
-        for (name, statement) in library {
+        for (name, statement) in root.library {
             // An entry cannot prove itself: citing the entry that states the goal is a
             // proof of nothing, and it makes every library goal look reachable in one
             // word. Measured before this guard: `add_congruence_cited` closed in two
             // words by citing `add_congruence_cited`, and its own proof cites
             // `add_congruence`.
-            if name == own_name {
+            if name == root.own_name {
                 continue;
             }
             let conclusion = stripped(statement);
@@ -432,7 +434,7 @@ fn walk(
                 offered.push((exact, name.as_str()));
             }
         }
-        if library_exact {
+        if root.library_exact {
             offered.retain(|(exact, _)| *exact);
         }
         offered.sort_by_key(|(exact, name)| (!*exact, name.to_string()));
@@ -455,7 +457,7 @@ fn walk(
     for word in &node_words {
         steps.push(word);
         w.nodes += 1;
-        let row = run(goal, steps);
+        let row = run(root.goal, steps);
         match &row.refusal {
             None => {
                 w.closed.push((steps.iter().map(|s| s.to_string()).collect(), row.steps));
@@ -466,7 +468,7 @@ fn walk(
                 if depth + 1 > w.deepest {
                     w.deepest = depth + 1;
                 }
-                walk(goal, own_name, steps, depth + 1, max, words, library, library_exact, node, w);
+                walk(root, steps, depth + 1, node, w);
             }
             Some(_) => {}
         }
@@ -656,6 +658,14 @@ fn main() {
                 continue 'goals;
             }
         }
+        let root = Root {
+            goal,
+            own_name: name,
+            max: depth,
+            words: &words,
+            library: offered,
+            library_exact,
+        };
         let mut spent = 0usize;
         let mut w;
         let mut at = 0;
@@ -675,7 +685,7 @@ fn main() {
                 unified: 0,
             };
             let mut steps: Vec<&'static str> = Vec::new();
-            walk(goal, name, &mut steps, 0, depth, &words, offered, library_exact, None, &mut w);
+            walk(&root, &mut steps, 0, None, &mut w);
             spent += w.nodes;
             if !w.closed.is_empty() || at == ladder.len() {
                 break;
