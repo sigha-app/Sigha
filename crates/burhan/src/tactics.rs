@@ -102,7 +102,7 @@ macro_rules! at {
 macro_rules! under {
     ($hyp:expr, |$h:ident| $body:block) => {{
         let __under_hyp: $crate::kernel::Prop = $hyp;
-        let $h = $crate::recorder::assume(__under_hyp.clone())?;
+        let $h = $crate::recorder::assume(&__under_hyp)?;
         let __under_body = $body;
         $crate::recorder::imp_intro(&__under_hyp, &__under_body?)
     }};
@@ -126,7 +126,7 @@ macro_rules! under {
 macro_rules! given {
     ($hyp:expr, |$h:ident| $body:block) => {{
         let __given_hyp: $crate::kernel::Prop = $hyp;
-        let $h = $crate::recorder::assume(__given_hyp)?;
+        let $h = $crate::recorder::assume(&__given_hyp)?;
         $body
     }};
 }
@@ -184,6 +184,7 @@ pub enum Side {
 
 /// The same, with the equation read the other way: `sym` at the leaf.
 use crate::kernel::{Error, Term, Prop, Thm};
+use std::borrow::Cow;
 
 // --- The goal stack --------------------------------------------------------
 
@@ -256,10 +257,10 @@ impl Hyp {
     }
 
     /// The name a report prints for this hypothesis.
-    pub fn label(&self) -> String {
+    pub fn label(&self) -> Cow<'_, str> {
         match self {
-            Hyp::Var(name) => name.clone(),
-            Hyp::Assumed { prop, .. } => crate::artifact::show_prop(prop),
+            Hyp::Var(name) => Cow::Borrowed(name.as_str()),
+            Hyp::Assumed { prop, .. } => Cow::Owned(crate::artifact::show_prop(prop)),
         }
     }
 }
@@ -943,16 +944,41 @@ fn clean(p: SPoly) -> SPoly {
     p.into_iter().filter(|(c, _)| *c != 0).collect()
 }
 
-fn spoly_add(a: &SPoly, b: &SPoly) -> SPoly {
-    let mut out = a.clone();
-    for (c, m) in b {
-        add_mono(&mut out, *c, m.clone());
-    }
-    clean(out)
+/// One monomial written a second time. A solver that scales an equation builds a new
+/// polynomial out of a premise's monomials, and the new polynomial owns them.
+fn monomial_again(monomial: &[Term]) -> Vec<Term> {
+    Vec::from(monomial)
 }
 
-fn spoly_neg(a: &SPoly) -> SPoly {
-    a.iter().map(|(c, m)| (-c, m.clone())).collect()
+fn spoly_add(mut a: SPoly, b: SPoly) -> SPoly {
+    for (c, m) in b {
+        add_mono(&mut a, c, m);
+    }
+    clean(a)
+}
+
+fn spoly_neg(a: SPoly) -> SPoly {
+    a.into_iter().map(|(c, m)| (-c, m)).collect()
+}
+
+/// Whether `a - b` has no negative coefficient, read without building the difference.
+fn difference_non_negative(a: &SPoly, b: &SPoly) -> bool {
+    let coefficient = |p: &SPoly, monomial: &[Term]| -> i128 {
+        p.iter()
+            .find(|(_, m)| m.as_slice() == monomial)
+            .map_or(0, |(c, _)| *c)
+    };
+    for (c, m) in a {
+        if *c < coefficient(b, m) {
+            return false;
+        }
+    }
+    for (c, m) in b {
+        if *c > coefficient(a, m) {
+            return false;
+        }
+    }
+    true
 }
 
 /// The coefficient of a bare variable and everything else, or `None` when the
@@ -970,24 +996,24 @@ fn spoly_split(p: &SPoly, name: &str) -> Option<(i128, SPoly)> {
         if m.iter().any(|t| matches!(t, Term::Var(v) if v == name)) {
             return None;
         }
-        rest.push((*c, m.clone()));
+        rest.push((*c, monomial_again(m)));
     }
     Some((coefficient, rest))
 }
 
 /// A polynomial as a term, when every coefficient is a natural.
-fn spoly_term(p: &SPoly) -> Option<Term> {
+fn spoly_term(p: SPoly) -> Option<Term> {
     let mut out: Option<Term> = None;
     for (c, m) in p {
-        if *c < 0 {
+        if c < 0 {
             return None;
         }
-        let c = *c as u128;
+        let c = c as u128;
         let mut mono: Option<Term> = None;
         for atom in m {
             mono = Some(match mono {
-                None => atom.clone(),
-                Some(t) => t * atom.clone(),
+                None => atom,
+                Some(t) => t * atom,
             });
         }
         let piece = match mono {
@@ -1004,13 +1030,13 @@ fn spoly_term(p: &SPoly) -> Option<Term> {
 }
 
 /// Every variable a polynomial mentions.
-fn spoly_vars(p: &SPoly) -> Vec<String> {
-    let mut out: Vec<String> = Vec::new();
+fn spoly_vars(p: &SPoly) -> Vec<&str> {
+    let mut out: Vec<&str> = Vec::new();
     for (_, m) in p {
         for atom in m {
             if let Term::Var(v) = atom {
-                if !out.contains(v) {
-                    out.push(v.clone());
+                if !out.contains(&v.as_str()) {
+                    out.push(v.as_str());
                 }
             }
         }
@@ -1039,7 +1065,7 @@ fn solve_exists(goal: &Goal, name: &str, body: &Prop) -> Option<(Term, Prop)> {
         let Prop::Eq(l, r) = prop.as_ref() else { continue };
         let (Ok((l, _)), Ok((r, _))) = (env.normal(l), env.normal(r)) else { continue };
         let (Some(pl), Some(pr)) = (spoly(&l), spoly(&r)) else { continue };
-        premises.push(spoly_add(&pl, &spoly_neg(&pr)));
+        premises.push(spoly_add(pl, spoly_neg(pr)));
     }
 
     // A fixpoint over the premises: a bare-variable side substitutes, and an
@@ -1049,24 +1075,24 @@ fn solve_exists(goal: &Goal, name: &str, body: &Prop) -> Option<(Term, Prop)> {
         let mut changed = false;
         for premise in &premises {
             for v in spoly_vars(premise) {
-                let Some((c, rest)) = spoly_split(premise, &v) else { continue };
+                let Some((c, rest)) = spoly_split(premise, v) else { continue };
                 if c == 0 || rest.iter().any(|(_, m)| m.iter().any(|t| matches!(t, Term::Var(x) if *x == v))) {
                     continue;
                 }
                 // c*v + rest = 0, so v = -rest/c, and only when that divides.
-                let target = spoly_neg(&rest);
+                let target = spoly_neg(rest);
                 let divisor = c.abs();
                 if target.iter().any(|(k, _)| k % divisor != 0) {
                     continue;
                 }
                 let scaled: SPoly = target
-                    .iter()
-                    .map(|(k, m)| (if c > 0 { k / divisor } else { -k / divisor }, m.clone()))
+                    .into_iter()
+                    .map(|(k, m)| (if c > 0 { k / divisor } else { -k / divisor }, m))
                     .collect();
                 if scaled.iter().any(|(k, _)| *k < 0) {
                     continue;
                 }
-                let witness = spoly_term(&scaled)?;
+                let witness = spoly_term(scaled)?;
                 // The binder of the goal is not the premise's variable, even when
                 // the two are spelled the same: substituting a premise whose
                 // witness mentions the binder would capture it, and the equation
@@ -1074,7 +1100,7 @@ fn solve_exists(goal: &Goal, name: &str, body: &Prop) -> Option<(Term, Prop)> {
                 if v == name || crate::kernel::mentions(&witness, name) {
                     continue;
                 }
-                let at = crate::kernel::subst_var(body, &v, &witness).ok()?;
+                let at = crate::kernel::subst_var(body, v, &witness).ok()?;
                 let Prop::Eq(na, nb) = &at else { continue };
                 let (Ok((na, _)), Ok((nb, _))) = (env.normal(na), env.normal(nb)) else { continue };
                 let (Some(sa), Some(sb)) = (spoly(&na), spoly(&nb)) else { continue };
@@ -1086,14 +1112,12 @@ fn solve_exists(goal: &Goal, name: &str, body: &Prop) -> Option<(Term, Prop)> {
         if !changed {
             break;
         }
-        if spoly_add(&left, &spoly_neg(&right)).iter().all(|(c, _)| *c >= 0)
-            || spoly_add(&right, &spoly_neg(&left)).iter().all(|(c, _)| *c >= 0)
-        {
+        if difference_non_negative(&left, &right) || difference_non_negative(&right, &left) {
             break;
         }
     }
 
-    let diff = spoly_add(&left, &spoly_neg(&right));
+    let diff = spoly_add(left, spoly_neg(right));
     let (coefficient, rest) = spoly_split(&diff, name)?;
     let witness = if coefficient == 0 {
         if rest.is_empty() {
@@ -1103,19 +1127,19 @@ fn solve_exists(goal: &Goal, name: &str, body: &Prop) -> Option<(Term, Prop)> {
         }
     } else {
         // coefficient * k + rest = 0, so k = -rest / coefficient.
-        let target = spoly_neg(&rest);
+        let target = spoly_neg(rest);
         let divisor = coefficient.abs();
         if target.iter().any(|(c, _)| c % divisor != 0) {
             return None;
         }
         let scaled: SPoly = target
-            .iter()
-            .map(|(c, m)| (if coefficient > 0 { c / divisor } else { -c / divisor }, m.clone()))
+            .into_iter()
+            .map(|(c, m)| (if coefficient > 0 { c / divisor } else { -c / divisor }, m))
             .collect();
         if scaled.iter().any(|(c, _)| *c < 0) {
             return None;
         }
-        spoly_term(&scaled)?
+        spoly_term(scaled)?
     };
     let at = crate::kernel::subst_var(body, name, &witness).ok()?;
     Some((witness, at))
@@ -1139,12 +1163,9 @@ fn solve_exists(goal: &Goal, name: &str, body: &Prop) -> Option<(Term, Prop)> {
 /// to spend to reach the same theorem.
 pub struct NormClose;
 
-/// One thing `NormClose` opened, kept so the proof can be rebuilt around the body.
-enum Opened {
-    Binder(String),
-    Premise(Prop),
-}
-
+/// The hypothesis list `NormClose` leaves behind is the list of things it opened, in
+/// the order it opened them, so the proof is rebuilt from `current.hyps()` and the
+/// tactic keeps no second copy of what is already in scope.
 impl Tactic for NormClose {
     fn name(&self) -> &'static str {
         "norm_close"
@@ -1157,28 +1178,28 @@ impl Tactic for NormClose {
             return Ok(None);
         }
         let env = crate::recorder::nat_env();
-        let mut opened: Vec<Opened> = Vec::new();
         let mut current = goal.clone();
+        // The hypotheses the goal arrived with are not this tactic's to discharge: the
+        // rebuild starts at the first one it opened.
+        let opened_from = current.hyps().len();
         loop {
             match current.target().clone() {
                 Prop::All(name, body) => {
-                    current = current.under(Hyp::Var(name.clone()), *body);
-                    opened.push(Opened::Binder(name));
+                    current = current.under(Hyp::Var(name), *body);
                 }
                 Prop::Imp(premise, body) => {
                     // The premise is a theorem the branch may use, and it is built
                     // before the branch is asked: a goal that needs it finds it in
                     // scope, and one that does not leaves it discharged by
                     // `imp_intro`, which records it rather than inventing it.
-                    let by = crate::recorder::assume((*premise).clone())?;
+                    let by = crate::recorder::assume(&premise)?;
                     current = current.under(
                         Hyp::Assumed {
-                            prop: premise.clone(),
+                            prop: premise,
                             by,
                         },
                         *body,
                     );
-                    opened.push(Opened::Premise(*premise));
                 }
                 _ => break,
             }
@@ -1230,10 +1251,10 @@ impl Tactic for NormClose {
         };
         // Rebuild in the other direction: the innermost step was opened last, so it
         // is the first to be discharged.
-        for step in opened.iter().rev() {
-            thm = match step {
-                Opened::Binder(name) => crate::kernel::all_intro(env, name, &thm)?,
-                Opened::Premise(p) => crate::recorder::imp_intro(p, &thm)?,
+        for hyp in current.hyps()[opened_from..].iter().rev() {
+            thm = match hyp {
+                Hyp::Var(name) => crate::kernel::all_intro(env, name, &thm)?,
+                Hyp::Assumed { prop, .. } => crate::recorder::imp_intro(prop, &thm)?,
             };
         }
         Ok(Some(Outcome::Closed(Box::new(thm))))
@@ -1313,7 +1334,7 @@ mod tests {
     fn statement(names: &[&str], body: Prop) -> Prop {
         let mut p = body;
         for name in names.iter().rev() {
-            p = Prop::All((*name).to_string(), Box::new(p));
+            p = Prop::All(String::from(*name), Box::new(p));
         }
         p
     }
@@ -1356,22 +1377,20 @@ mod tests {
 
     #[test]
     fn intros_answers_with_a_subgoal_and_not_a_theorem() {
-        let x = Term::var("x");
-        let body = Prop::Eq(x.clone(), x);
-        let goal = Goal::new(statement(&["a", "b"], body.clone()));
+        let body = || Prop::Eq(Term::var("x"), Term::var("x"));
+        let goal = Goal::new(statement(&["a", "b"], body()));
         let Some(Outcome::Split { goals, .. }) = Intros.apply(&goal).unwrap() else {
             panic!("intros closes a quantified goal instead of leaving the body");
         };
         assert_eq!(goals.len(), 1, "one binder is one subgoal");
-        assert_eq!(goals[0].target(), &statement(&["b"], body));
+        assert_eq!(goals[0].target(), &statement(&["b"], body()));
         assert_eq!(goals[0].vars(), vec!["a"]);
         assert_eq!(goal.vars(), Vec::<&str>::new(), "the goal itself is unchanged");
     }
 
     #[test]
     fn intros_does_not_apply_to_a_goal_with_no_binder_left() {
-        let x = Term::var("x");
-        let goal = Goal::new(Prop::Eq(x.clone(), x));
+        let goal = Goal::new(Prop::Eq(Term::var("x"), Term::var("x")));
         assert!(Intros.apply(&goal).unwrap().is_none());
     }
 
@@ -1382,16 +1401,14 @@ mod tests {
         let names = [
             "a1", "a2", "b1", "b2", "c1", "c2", "d1", "d2", "e1", "e2", "f1", "f2",
         ];
-        let v = Term::var("v");
-        let body = recorder::refl(&v).unwrap();
-        let target = statement(&names, body.concl().clone());
-        let goal = Goal::new(target.clone());
+        let target = || statement(&names, Prop::Eq(Term::var("v"), Term::var("v")));
+        let goal = Goal::new(target());
         let Attempt::Proved { thm, .. } =
             prove_with(&[&Intros, &TestRefl], &goal, "test-refl", 0).unwrap()
         else {
             panic!("the chain closes a body about one variable");
         };
-        assert_eq!(thm.concl(), &target);
+        assert_eq!(thm.concl(), &target());
         assert_eq!(thm.steps(), 13, "twelve binders and one refl");
         assert!(thm.hyps().is_empty(), "nothing is left assumed");
     }
@@ -1399,19 +1416,17 @@ mod tests {
     #[test]
     fn every_binder_chain_length_keeps_the_counts() {
         let names = ["n0", "n1", "n2", "n3", "n4", "n5", "n6", "n7", "n8", "n9", "n10", "n11"];
-        let v = Term::var("v");
-        let body = recorder::refl(&v).unwrap();
         for len in 0..=names.len() {
             let used = &names[..len];
-            let target = statement(used, body.concl().clone());
-            let goal = Goal::new(target.clone());
+            let target = || statement(used, Prop::Eq(Term::var("v"), Term::var("v")));
+            let goal = Goal::new(target());
             let Attempt::Proved { thm, .. } =
                 prove_with(&[&Intros, &TestRefl], &goal, "test-refl", 0).unwrap()
             else {
                 panic!("{len} binders: the chain did not close");
             };
             assert_eq!(thm.steps(), len + 1, "{len} binders and one refl");
-            assert_eq!(thm.concl(), &target, "{len} binders");
+            assert_eq!(thm.concl(), &target(), "{len} binders");
         }
     }
 
@@ -1421,7 +1436,7 @@ mod tests {
     #[test]
     fn a_leaf_that_proves_something_else_is_refused() {
         let x = Term::var("x");
-        let goal = Goal::new(statement(&["a"], Prop::Eq(x.clone(), Term::lit(0))));
+        let goal = Goal::new(statement(&["a"], Prop::Eq(Term::var("x"), Term::lit(0))));
         let other = recorder::refl(&x).unwrap();
         assert_eq!(
             closes(&goal, &other).err(),
@@ -1433,11 +1448,10 @@ mod tests {
     fn a_leaf_that_uses_a_hypothesis_out_of_scope_is_refused() {
         // The leaf proves the right proposition, from a hypothesis nobody put in
         // scope: the goal has no hypotheses at all.
-        let x = Term::var("x");
-        let assumed = Prop::Eq(x.clone(), x.clone());
-        let hyp = recorder::assume(assumed.clone()).unwrap();
+        let stated = Prop::Eq(Term::var("x"), Term::var("x"));
+        let hyp = recorder::assume(&stated).unwrap();
         let leaf = recorder::sym(&hyp).unwrap();
-        let goal = Goal::new(leaf.concl().clone());
+        let goal = Goal::new(Prop::Eq(Term::var("x"), Term::var("x")));
         assert_eq!(
             closes(&goal, &leaf).err(),
             Some(Error::Shape(
@@ -1448,8 +1462,7 @@ mod tests {
 
     #[test]
     fn a_builder_that_proves_something_else_is_refused() {
-        let x = Term::var("x");
-        let goal = Goal::new(Prop::Eq(x.clone(), Term::lit(0)));
+        let goal = Goal::new(Prop::Eq(Term::var("x"), Term::lit(0)));
         let attempt = prove_with(&[&BuilderThatLies], &goal, "test-refl", 0).unwrap();
         let Attempt::Refused { why } = attempt else {
             panic!("a builder that proves another proposition was accepted: {attempt:?}");
@@ -1462,10 +1475,9 @@ mod tests {
 
     #[test]
     fn a_tactic_that_closes_the_goal_is_accepted_only_when_it_proves_it() {
-        let x = Term::var("x");
         let Attempt::Proved { thm, .. } = prove_with(
             &[&TestRefl],
-            &Goal::new(Prop::Eq(x.clone(), x.clone())),
+            &Goal::new(Prop::Eq(Term::var("x"), Term::var("x"))),
             "test-refl",
             0,
         )
@@ -1475,7 +1487,7 @@ mod tests {
         assert_eq!(thm.steps(), 1);
         let stopped = prove_with(
             &[&TestRefl],
-            &Goal::new(Prop::Eq(x.clone(), Term::lit(0))),
+            &Goal::new(Prop::Eq(Term::var("x"), Term::lit(0))),
             "test-refl",
             0,
         )
@@ -1491,17 +1503,21 @@ mod tests {
     /// tactic is the same three.
     #[test]
     fn norm_close_costs_what_the_script_it_replaces_costs() {
-        let p = Term::var("p");
-        let q = Term::var("q");
-        let body = Prop::Eq(
-            (p.clone() + q.clone()) * (p.clone() + q.clone()),
-            (p.clone() * p.clone()) + (Term::lit(2) * (p.clone() * q.clone())) + (q.clone() * q.clone()),
-        );
-        let target = statement(&["p", "q"], body);
-        let Some(Outcome::Closed(thm)) = NormClose.apply(&Goal::new(target.clone())).unwrap() else {
+        let p = || Term::var("p");
+        let q = || Term::var("q");
+        let target = || {
+            statement(
+                &["p", "q"],
+                Prop::Eq(
+                    (p() + q()) * (p() + q()),
+                    (p() * p()) + (Term::lit(2) * (p() * q())) + (q() * q()),
+                ),
+            )
+        };
+        let Some(Outcome::Closed(thm)) = NormClose.apply(&Goal::new(target())).unwrap() else {
             panic!("norm_close does not close the binomial identity");
         };
-        assert_eq!(thm.concl(), &target, "the theorem is about the goal it was handed");
+        assert_eq!(thm.concl(), &target(), "the theorem is about the goal it was handed");
         assert_eq!(thm.steps(), 3, "two binders and one identity, the count 09_binomial carries");
     }
 
@@ -1509,17 +1525,18 @@ mod tests {
     /// and the theorem carries nothing it was not handed.
     #[test]
     fn norm_close_discharges_a_premise_it_did_not_need() {
-        let p = Term::var("p");
-        let q = Term::var("q");
-        let premise = Prop::Eq(p.clone(), p.clone());
-        let target = Prop::Imp(
-            Box::new(premise),
-            Box::new(Prop::Eq(p.clone() + q.clone(), q.clone() + p.clone())),
-        );
-        let Some(Outcome::Closed(thm)) = NormClose.apply(&Goal::new(target.clone())).unwrap() else {
+        let p = || Term::var("p");
+        let q = || Term::var("q");
+        let target = || {
+            Prop::Imp(
+                Box::new(Prop::Eq(p(), p())),
+                Box::new(Prop::Eq(p() + q(), q() + p())),
+            )
+        };
+        let Some(Outcome::Closed(thm)) = NormClose.apply(&Goal::new(target())).unwrap() else {
             panic!("norm_close does not close `p + q = q + p` under a premise");
         };
-        assert_eq!(thm.concl(), &target, "the arrow is the goal, premise and all");
+        assert_eq!(thm.concl(), &target(), "the arrow is the goal, premise and all");
         assert!(thm.hyps().is_empty(), "the premise is discharged, not assumed for good");
     }
 
@@ -1583,11 +1600,11 @@ mod extract_tests {
     /// counts, and the last one is the goal.
     #[test]
     fn the_extract_lists_the_steps_the_census_counts() {
-        let goal = crate::script::parse_goal(
-            "forall p. forall q. (p + q) * (p + q) = p*p + 2*(p*q) + q*q",
-        )
-        .unwrap();
-        let crate::attempt::Attempt::Proved { thm, .. } = attempt(Goal::new(goal.clone())).unwrap()
+        let goal = || {
+            crate::script::parse_goal("forall p. forall q. (p + q) * (p + q) = p*p + 2*(p*q) + q*q")
+                .unwrap()
+        };
+        let crate::attempt::Attempt::Proved { thm, .. } = attempt(Goal::new(goal())).unwrap()
         else {
             panic!("the tactic list closes the binomial identity");
         };
@@ -1597,7 +1614,7 @@ mod extract_tests {
         assert_eq!(counted, extracted.total, "the census counts every step");
         assert_eq!(
             extracted.steps.last().unwrap().conclusion,
-            crate::artifact::show_prop(&goal),
+            crate::artifact::show_prop(&goal()),
             "the last step is the goal that was asked"
         );
     }
