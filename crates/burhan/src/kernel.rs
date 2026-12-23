@@ -7506,7 +7506,7 @@ fn after_the_close(
                         "step {number} (`quot_sound`): there is no hypothesis to sound"
                     ));
                 };
-                let hyp = assume(env, &h).map_err(|e| format!("step {number}: {e:?}"))?;
+                let hyp = assume(env, h).map_err(|e| format!("step {number}: {e:?}"))?;
                 let target = env.expand(&goal).map_err(|e| format!("step {number}: {e:?}"))?;
                 closed = Some(
                     quot_sound(env, rel, &hyp, &target)
@@ -7519,7 +7519,7 @@ fn after_the_close(
                         "step {number} (`quot_lift`): there is no respect statement in the frame"
                     ));
                 };
-                let hyp = assume(env, &h).map_err(|e| format!("step {number}: {e:?}"))?;
+                let hyp = assume(env, h).map_err(|e| format!("step {number}: {e:?}"))?;
                 let target = env.expand(&goal).map_err(|e| format!("step {number}: {e:?}"))?;
                 closed = Some(
                     quot_lift(env, rel, &hyp, &target)
@@ -7535,7 +7535,7 @@ fn after_the_close(
                         "step {number} (`succ_congr`): there is no hypothesis to take the successor of"
                     ));
                 };
-                let hyp = assume(env, &h).map_err(|e| format!("step {number}: {e:?}"))?;
+                let hyp = assume(env, h).map_err(|e| format!("step {number}: {e:?}"))?;
                 let thm = succ_congr(env, &hyp).map_err(|e| format!("step {number}: {e:?}"))?;
                 let target = env
                     .expand(&goal)
@@ -7554,7 +7554,7 @@ fn after_the_close(
                         "step {number} (`rewrite`): there is no hypothesis to rewrite with"
                     ));
                 };
-                let (new_goal, build) = rewrite_goal(env, &h, &goal, "rewrite", number)?;
+                let (new_goal, build) = rewrite_goal(env, h, &goal, "rewrite", number)?;
                 goal = new_goal;
                 builds.push(build);
             }
