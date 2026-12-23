@@ -804,6 +804,33 @@ fn require_fresh_binary(root: &Path) -> Result<(), String> {
 /// This is the body the loop used to hold, lifted out so the rows can be walked on
 /// several threads: it reads its row and the map of rows it compares against, and
 /// writes nothing.
+/// A `bench` row: a command that measures and prints, and the gate checks that it ran and
+/// printed the report rather than that the numbers matched.
+///
+/// A timing number is about the machine at the moment it ran, so pinning one here would make
+/// the row red for a reason nobody can fix - and a gate that cries wolf gets ignored. What
+/// the row does hold is the shape: the command exits successfully and its output carries the
+/// median, the interquartile range, the count of pairs that agreed, and the bandwidth
+/// ceiling at both ends. A harness that stopped printing one of those is a harness that
+/// stopped measuring it, which is the failure this kind can see.
+///
+/// The row's `file` is the command, split on spaces.
+fn bench_row(root: &Path, row: &Row) -> Result<(), String> {
+    let mut parts = row.file.split_whitespace();
+    let program = parts.next().ok_or_else(|| format!("{}: a `bench` row with no command", row.name))?;
+    let args: Vec<&str> = parts.collect();
+    let (ok, text) = call(root, program, &args)?;
+    if !ok {
+        return Err(format!("{}: `{}` failed:\n{text}", row.name, row.file));
+    }
+    for needle in ["ceiling start", "ceiling end", "median", "IQR", "pairs"] {
+        if !text.contains(needle) {
+            return Err(format!("{}: the report has no `{needle}`, so the harness stopped measuring it", row.name));
+        }
+    }
+    Ok(())
+}
+
 fn row_verdict(root: &Path, row: &Row, by_name: &BTreeMap<&str, &Row>) -> Option<String> {
     let verdict = match row.kind.as_str() {
         "script" => script_row(root, row),
@@ -813,7 +840,8 @@ fn row_verdict(root: &Path, row: &Row, by_name: &BTreeMap<&str, &Row>) -> Option
         "goal" => goal_row(row, by_name[row.compare.as_str()]),
         "differ" => differ_row(row, by_name[row.compare.as_str()]),
         "search" => search_row(root, row, by_name.get(row.compare.as_str()).copied().unwrap_or(row)),
-        other => Err(format!("{}: `kind` is `{other}`, which is not `script`, `refused`, `consumer`, `term`, `goal` or `differ`", row.name)),
+        "bench" => bench_row(root, row),
+        other => Err(format!("{}: `kind` is `{other}`, which is not `script`, `refused`, `consumer`, `term`, `goal`, `differ` or `bench`", row.name)),
     };
     verdict.err()
 }
