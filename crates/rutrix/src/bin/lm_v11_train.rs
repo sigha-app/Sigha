@@ -1515,7 +1515,7 @@ fn ratio_report(m: &Model, g: &Grad, o: &Out, tokens: &[u32], target: usize, ste
         let nb2 = nb2.sqrt();
         let r = if nb2 > 0.0 { na / nb2 } else { 0.0 };
         let cos = if na > 0.0 && nb2 > 0.0 { dot / (na * nb2) } else { 0.0 };
-        line.push_str(&format!(" t{t}={:.2e}/cos{:.3}", r, cos));
+        line.push_str(&format!(" t{t}={:.2e}/cos{:.3}/z{}‰", r, cos, zeros_i(&[g.all[t].clone()])));
     }
     println!("# step {step} int/f32:{line}");
     // THE ACTIVATIONS THE WEIGHT GRADIENTS ARE BUILT FROM. A gradient is a sum of products of
