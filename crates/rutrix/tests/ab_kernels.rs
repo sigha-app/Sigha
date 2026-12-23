@@ -49,6 +49,7 @@ fn synthetic_q8(rows: usize, cols: usize) -> QTensor {
 }
 
 #[test]
+#[ignore = "compiles and runs in release, which is what a row in probes would pay for on every push; run it with cargo test --release -p rutrix --test ab_kernels -- --ignored --nocapture"]
 fn the_two_q8_kernels_interleaved() {
     let rows = env_usize("AB_ROWS", 151936);
     let cols = env_usize("AB_COLS", 896);
