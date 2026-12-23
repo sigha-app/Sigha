@@ -7485,7 +7485,7 @@ fn after_the_close(
                 // the chain's own, and the proof of the instance is `identity`. Nothing is
                 // added - `exists_intro` and `identity` are the rules, and the step is the
                 // search that decides which witness to hand them.
-                let mut names: Vec<String> = Vec::new();
+                let mut names: Vec<crate::sym::Sym> = Vec::new();
                 let mut cursor = &goal;
                 while let Prop::Exists(name, inner) = cursor {
                     names.push(name.clone());
@@ -7543,7 +7543,7 @@ fn after_the_close(
                     for binder in names[at + 1..].iter().rev() {
                         inner = Prop::Exists(binder.clone(), Box::new(inner));
                     }
-                    proof = match exists_intro(env, &inner, name, &witness, &proof) {
+                    proof = match exists_intro(env, &inner, name.as_str(), &witness, &proof) {
                         Ok(t) => t,
                         Err(e) => {
                             return Err(format!(
