@@ -324,6 +324,33 @@ pub fn entry_exists(name: &str) -> bool {
     burhan::library::script(name).is_some()
 }
 
+/// The binary model's two laws: the arithmetic a one-bit weight model rests on.
+///
+/// `lm_binary_dot_is_twice_the_popcount_minus_n` says a dot of signs is twice the XNOR's
+/// popcount minus the width, and `lm_binary_xnor_is_one_where_the_bits_agree` says what XNOR
+/// is at the four values a bit has. They are not any op's law, because the op does not exist
+/// yet: the law lands first, as the thing the model will be built on.
+///
+/// WHAT THEY DO NOT BUY. `lm_int::Widths::stated` keeps refusing one-bit weights, and that is
+/// on purpose: a law about a dot is not a bound on an accumulator, and a model cannot be
+/// built without the second. The bounds for a one-bit configuration are a different set of
+/// numbers and they are not in this file yet.
+pub const BINARY: [&str; 2] = [
+    "lm_binary_dot_is_twice_the_popcount_minus_n",
+    "lm_binary_xnor_is_one_where_the_bits_agree",
+];
+
+/// Run the binary laws through the kernel.
+pub fn prove_binary() -> Result<(), String> {
+    let env = burhan::kernel::Env::nat();
+    for name in BINARY {
+        let text = burhan::library::script(name)
+            .ok_or_else(|| format!("{name}: no entry of that name in library.proofs"))?;
+        burhan::kernel::run_script(&env, &text).map_err(|e| format!("{name}: {e}"))?;
+    }
+    Ok(())
+}
+
 /// The entries whose goal is arithmetic: `exists k. A + k = B`.
 ///
 /// A hand-typed witness is a claim nothing measures, and a witness computed from a different
@@ -437,7 +464,8 @@ pub fn prove_once() -> Result<(), String> {
         ops_and_laws_agree()?;
         constants_hold()?;
         arithmetic_holds()?;
-        prove()
+        prove()?;
+        prove_binary()
     })
     .clone()
 }
