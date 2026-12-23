@@ -410,6 +410,15 @@ pub struct Trace {
     /// leaving a caller to subtract two logits and hope. It is also why `logit[0]` is zero:
     /// token zero's address is the origin, so `D_0` is `own` itself.
     pub own: i64,
+    /// The last position's state: the vector the readout read.
+    ///
+    /// The readout is the one stage a caller cannot recover from the logits. `logit_r` is
+    /// `own - D_r`, a distance to an address and not the point it was measured from, so a
+    /// test that holds two readouts against each other, or a bench that times them, has
+    /// nothing to feed them. The pass writes the state here and a caller that does not need
+    /// it ignores the field; the run's own `Vec` is reused, so a second call on the same
+    /// `Trace` does not allocate.
+    pub last: Vec<i64>,
 }
 
 /// The model: a vocabulary size, the input embedding, and the blocks.
@@ -726,19 +735,122 @@ impl Model {
             own = own.checked_add(Eis::new(last[2 * j], last[2 * j + 1]).norm()?)?;
         }
         trace.own = own;
-        let mut logits = Vec::with_capacity(self.vocab);
-        for r in 0..self.vocab {
-            let address = token_address(r)?;
-            let mut distance = 0i64;
-            for j in 0..SLOTS {
-                let x = Eis::new(last[2 * j], last[2 * j + 1]);
-                let a = Eis::new(address[2 * j], address[2 * j + 1]);
-                distance = distance.checked_add(x.checked_sub(a)?.norm()?)?;
-            }
-            logits.push(own.checked_sub(distance)?);
+        trace.last.clear();
+        trace.last.extend_from_slice(last);
+        // A vocabulary wider than the address space has tokens with no address: the loop
+        // over `r` refused at `token_address`, and this refuses before it reads anything.
+        if self.vocab > ADDRESSES {
+            return None;
         }
+        // 8. the readout: 256 addresses read as sixteen groups of sixteen, which is 128 point
+        // norms instead of 2,048 and the same 256 numbers. [`readout_logits`] is the split and
+        // the reason it is exact.
+        let mut logits = readout_logits(own, last)?;
+        // A vocabulary narrower than the address space reads its own prefix. The addresses
+        // past it are computed and dropped, and the split is still the cheaper path: at a
+        // vocabulary of 64 it reads 128 point norms where the loop over `r` read 512.
+        logits.truncate(self.vocab);
         Some(logits)
     }
+}
+
+/// The readout's 256 addresses, read as sixteen groups of sixteen.
+///
+/// An address is four base-four digits and eight points: digit `k` is the point `(d_k, 0)`,
+/// at slot `k`, and the same digit turned once, `(d_k, d_k)`, at slot `k + 4`. The first two
+/// digits own four of those points and the last two own the other four, and a distance is a
+/// sum over points, so it separates:
+///
+/// ```text
+/// D_r = A_g + B_h,   g = d0 + 4 d1,   h = d2 + 4 d3,   r = g + 16 h
+/// ```
+///
+/// `A_g` is one number for the sixteen rows of group `g`, and `B_h` one number for the
+/// sixteen groups of row `h`. The 256 distances are then sixteen sums of four point norms,
+/// sixteen more of four, and 256 additions: **128 point norms where the loop over `r` takes
+/// 2,048**, and the same 256 numbers.
+///
+/// # The answer is the loop's, not an approximation of it
+///
+/// Every `logit_r` is `own - (A_g + B_h)`, which is `own - D_r` term for term: the split moves
+/// where a sum is taken and not what is summed. The argmax, its tie rule (the smaller index
+/// wins) and every pinned number are the direct loop's, and the test below states that on all
+/// 26 windows of `train::scattered`, comparing all 256 logits and not only the winner.
+///
+/// # Why the argmax is not pruned
+///
+/// `B_h >= 0`, so `D_r >= A_g`: the smallest `A` bounds every distance from below, and a
+/// search for the argmax alone could open the smallest group and then skip every group whose
+/// `A` has passed the best it found. That prune is not here because it does not beat this
+/// one: it reads 64 point norms for the sixteen `A` and 64 for the group it opens - exactly
+/// the 128 this reads - and it returns one index where this returns all 256 logits; and a run
+/// of groups whose `A` sits under the best reads 64 more each, where this reads none.
+/// Pruning is the floor of this cost with less to show for it.
+///
+/// # What it costs
+///
+/// Measured on this tree with `examples/readout_bench.rs`, `rdtsc`, best of 10, five runs:
+/// the 256 addresses cost **12,254 - 12,644 cycles** in the loop over `r` and **1,098 -
+/// 1,170 cycles** grouped - 47.9-49.3 against 4.3-4.6 cycles an address, **10.7 - 11.5x**.
+/// The grouped figure carries the logits vector's allocation and its 256 pushes; the point
+/// norms alone are 128 against 2,048, which is the 16x. A sixth run on a loaded machine read
+/// 19,016 against 1,598: the ratio is the measurement and the absolute cycles are the
+/// machine's.
+///
+/// The pass at vocabulary 256 and the thirty-two positions the tree's own numbers use,
+/// `cargo run --release --bin forward-bench`, 100 runs, four runs each: **0.0607 - 0.0619 ms
+/// -> 0.0582 - 0.0589 ms**, -4.5%. A clock inside the pass, added for the measurement and
+/// taken out again, puts the readout stage itself at **403 -> 88 cycles a position**.
+///
+/// (Those are `777a896`'s numbers, the tree this sits on. On `8ac5d08`, before `wd` moved to
+/// `i32` lanes, the same change read 0.0845 - 0.0852 -> 0.0810 - 0.0834 ms at thirty-two and
+/// 0.0184 - 0.0186 -> 0.0143 - 0.0153 ms at six, with the readout at 4,779 - 4,788 ns ->
+/// 1,011 - 1,506 ns.)
+///
+/// # The one difference, at the edge of the type
+///
+/// Both paths are checked and they associate the sum differently: the loop adds the eight
+/// norms in slot order, this adds four and four and then the two. A stream whose sum only
+/// just leaves `i64` can refuse in one and not in the other. Nothing else differs.
+pub fn readout_logits(own: i64, last: &[i64]) -> Option<Vec<i64>> {
+    /// The groups of the first two digits.
+    const GROUPS: usize = 16;
+    /// The rows of the last two digits.
+    const ROWS: usize = 16;
+    /// The slots digits 0 and 1 own.
+    const GROUP_SLOTS: [usize; 4] = [0, 1, 4, 5];
+    /// The slots digits 2 and 3 own.
+    const ROW_SLOTS: [usize; 4] = [2, 3, 6, 7];
+    if last.len() != D {
+        return None;
+    }
+    let mut group = [0i64; GROUPS];
+    for (g, sum) in group.iter_mut().enumerate() {
+        let address = token_address(g)?;
+        for &slot in &GROUP_SLOTS {
+            let x = Eis::new(last[2 * slot], last[2 * slot + 1]);
+            let a = Eis::new(address[2 * slot], address[2 * slot + 1]);
+            *sum = sum.checked_add(x.checked_sub(a)?.norm()?)?;
+        }
+    }
+    let mut row = [0i64; ROWS];
+    for (h, sum) in row.iter_mut().enumerate() {
+        // Row `h` of every group is token `16 h`, whose first two digits are zero, so only
+        // the four slots of the last two digits are read.
+        let address = token_address(h * GROUPS)?;
+        for &slot in &ROW_SLOTS {
+            let x = Eis::new(last[2 * slot], last[2 * slot + 1]);
+            let a = Eis::new(address[2 * slot], address[2 * slot + 1]);
+            *sum = sum.checked_add(x.checked_sub(a)?.norm()?)?;
+        }
+    }
+    let mut logits = Vec::with_capacity(ADDRESSES);
+    for &b in row.iter() {
+        for &a in group.iter() {
+            logits.push(own.checked_sub(a.checked_add(b)?)?);
+        }
+    }
+    Some(logits)
 }
 
 #[cfg(test)]
@@ -857,6 +969,59 @@ mod tests {
         assert_eq!(total / 26, 12_192_815_399, "the mean window is this far from its token");
     }
 
+    /// The readout the pass had before the split: 256 addresses, eight points each, summed
+    /// in slot order. It is the reference the grouped readout is held to.
+    fn direct_readout(own: i64, last: &[i64]) -> Vec<i64> {
+        let mut logits = Vec::with_capacity(ADDRESSES);
+        for r in 0..ADDRESSES {
+            let address = token_address(r).expect("every address is inside the vocabulary");
+            let mut distance = 0i64;
+            for j in 0..SLOTS {
+                let x = Eis::new(last[2 * j], last[2 * j + 1]);
+                let a = Eis::new(address[2 * j], address[2 * j + 1]);
+                distance = distance
+                    .checked_add(x.checked_sub(a).and_then(Eis::norm).expect("a distance fits"))
+                    .expect("a distance fits");
+            }
+            logits.push(own.checked_sub(distance).expect("a logit fits"));
+        }
+        logits
+    }
+
+    /// The grouped readout is the direct loop, window by window: all 256 logits and the
+    /// argmax, on the 26 windows of `scattered`.
+    #[test]
+    fn the_grouped_readout_is_the_direct_loop_on_every_window() {
+        let corpus = crate::train::scattered();
+        let m = Model::seeded(7, ADDRESSES, 1);
+        let mut trace = Trace::default();
+        let mut windows = 0usize;
+        for start in 0..(corpus.len() - 4) {
+            let tokens: Vec<u32> = corpus[start..start + 4].iter().map(|b| u32::from(*b)).collect();
+            let logits = m.forward(&tokens, &mut trace).expect("the window runs");
+            let direct = direct_readout(trace.own, &trace.last);
+            assert_eq!(logits, direct, "window {start}: the grouped readout is not the loop");
+            assert_eq!(
+                crate::sample::argmax(&logits),
+                crate::sample::argmax(&direct),
+                "window {start}: the argmax moved"
+            );
+            windows += 1;
+        }
+        assert_eq!(windows, 26, "thirty bytes and a window of four");
+    }
+
+    /// A tie is the smaller index's, and the split changes no tie: at the origin a distance is
+    /// the size of the address, and one digit moved is the same size.
+    #[test]
+    fn the_grouped_readout_keeps_the_ties_the_loop_had() {
+        let origin = [0i64; D];
+        let logits = readout_logits(0, &origin).expect("the origin reads out");
+        assert_eq!(logits, direct_readout(0, &origin), "the origin's logits are the loop's");
+        assert_eq!(logits[1], logits[4], "one digit moved is one distance");
+        assert_eq!(crate::sample::argmax(&logits), Some(0), "the origin itself is nearest");
+    }
+
     /// The run the crate prints, pinned: `logit[0]` and the argmax of the pass.
     #[test]
     fn the_run_is_pinned() {
@@ -905,6 +1070,10 @@ mod tests {
         assert_eq!(m.forward(&[64], &mut trace), None, "a token outside the vocabulary");
         assert_eq!(m.forward(&[u32::MAX], &mut trace), None, "a token that is not an index");
         assert!(m.forward(&[1], &mut trace).is_some(), "and a run that does fit");
+        // A vocabulary wider than the address space has tokens with no address, and the
+        // readout refuses instead of answering for the first 256 of them.
+        let wide = Model::seeded(7, ADDRESSES + 1, 1);
+        assert_eq!(wide.forward(&[1], &mut trace), None, "a vocabulary past the addresses");
     }
 
 }
