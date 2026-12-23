@@ -29,7 +29,6 @@ struct Spent {
 /// The loops are written as the forward writes them, index and all, because the point is
 /// to time that code and not a rewrite of it: a tidier loop here would be a measurement
 /// of a different program.
-#[allow(clippy::needless_range_loop)]
 fn forward_timed(m: &Model, tokens: &[u32], trace: &mut Trace, spent: &mut Spent) -> Option<Vec<i64>> {
     let started = Instant::now();
     let n = tokens.len();
@@ -117,15 +116,15 @@ fn forward_timed(m: &Model, tokens: &[u32], trace: &mut Trace, spent: &mut Spent
         spent.attention += t.elapsed().as_secs_f64();
 
         let t = Instant::now();
-        for p in 0..n {
+        for x in xs.iter_mut() {
             let mut mean: i64 = 0;
-            for &v in &xs[p] {
+            for &v in x.iter() {
                 mean = mean.checked_add(v.checked_mul(v)?)?;
             }
             let mean = mean.checked_shr(4)?;
             let rms = rutrix::ops::isqrt(mean);
             if rms > 0 {
-                for v in xs[p].iter_mut() {
+                for v in x.iter_mut() {
                     *v = v.checked_mul(ONE)?.checked_div(rms)?;
                 }
             }
@@ -133,8 +132,8 @@ fn forward_timed(m: &Model, tokens: &[u32], trace: &mut Trace, spent: &mut Spent
         spent.norm += t.elapsed().as_secs_f64();
 
         let t = Instant::now();
-        for p in 0..n {
-            let hvec = blk.wu.matmul(&xs[p])?;
+        for x in xs.iter_mut() {
+            let hvec = blk.wu.matmul(x)?;
             let mut act = Vec::with_capacity(hvec.len());
             for &t in &hvec {
                 trace.widest_activation = trace.widest_activation.max(t.checked_abs()?);
@@ -142,7 +141,7 @@ fn forward_timed(m: &Model, tokens: &[u32], trace: &mut Trace, spent: &mut Spent
             }
             let down = blk.wd.matmul(&act)?;
             for (c, dc) in down.iter().enumerate().take(D) {
-                xs[p][c] = xs[p][c].checked_add(*dc)?;
+                x[c] = x[c].checked_add(*dc)?;
             }
         }
         spent.ffn += t.elapsed().as_secs_f64();
