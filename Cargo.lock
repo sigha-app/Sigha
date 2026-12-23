@@ -18,13 +18,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "rutrix"
-version = "0.1.0"
-dependencies = [
- "burhan",
-]
-
-[[package]]
 name = "rutrix-axml"
 version = "0.1.0"
 
@@ -38,14 +31,6 @@ dependencies = [
 [[package]]
 name = "rutrix-base64"
 version = "0.1.0"
-
-[[package]]
-name = "rutrix-fuzz"
-version = "0.1.0"
-dependencies = [
- "rutrix-hash",
- "rutrix-json",
-]
 
 [[package]]
 name = "rutrix-guardmax"
