@@ -236,6 +236,59 @@ impl Default for Trace {
     }
 }
 
+/// The smallest and largest of `values`, four at a time on AVX2.
+///
+/// AVX2 carries no 64-bit integer min/max, so one step is a compare and a blend: the mask says
+/// which of the two is larger and the blend keeps the other. The numbers are the same two a
+/// scalar loop over the same values leaves, which is the property the trace's bounds are
+/// stated over; only the number of instructions changes.
+fn min_max(values: &[i64]) -> (i64, i64) {
+    if values.is_empty() {
+        return (i64::MAX, i64::MIN);
+    }
+    if crate::gemm::avx2_available() && values.len() >= 4 {
+        // SAFETY: the check is the runtime feature test the kernel needs, and the kernel
+        // keeps every read inside the slice.
+        unsafe { min_max_avx2(values) }
+    } else {
+        values.iter().fold((i64::MAX, i64::MIN), |(lo, hi), &v| (lo.min(v), hi.max(v)))
+    }
+}
+
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "avx2")]
+unsafe fn min_max_avx2(values: &[i64]) -> (i64, i64) {
+    use std::arch::x86_64::*;
+    let n = values.len();
+    let mut lo = _mm256_set1_epi64x(i64::MAX);
+    let mut hi = _mm256_set1_epi64x(i64::MIN);
+    let mut i = 0usize;
+    while i + 4 <= n {
+        // SAFETY: `i + 4 <= n` keeps the load inside the slice.
+        let v = unsafe { _mm256_loadu_si256(values.as_ptr().add(i) as *const __m256i) };
+        let below = _mm256_cmpgt_epi64(lo, v);
+        lo = _mm256_blendv_epi8(lo, v, below);
+        let above = _mm256_cmpgt_epi64(v, hi);
+        hi = _mm256_blendv_epi8(hi, v, above);
+        i += 4;
+    }
+    let mut l = [0i64; 4];
+    let mut h = [0i64; 4];
+    // SAFETY: four i64 lanes fit each array exactly.
+    unsafe {
+        _mm256_storeu_si256(l.as_mut_ptr() as *mut __m256i, lo);
+        _mm256_storeu_si256(h.as_mut_ptr() as *mut __m256i, hi);
+    }
+    let mut rlo = l[0].min(l[1]).min(l[2]).min(l[3]);
+    let mut rhi = h[0].max(h[1]).max(h[2]).max(h[3]);
+    while i < n {
+        rlo = rlo.min(values[i]);
+        rhi = rhi.max(values[i]);
+        i += 1;
+    }
+    (rlo, rhi)
+}
+
 impl Trace {
     pub fn new() -> Trace {
         Trace {
@@ -258,10 +311,9 @@ impl Trace {
         let i = Trace::slot(op);
         self.ops.push(op);
         self.seen[i] = true;
-        for &v in values {
-            self.lo[i] = self.lo[i].min(v);
-            self.hi[i] = self.hi[i].max(v);
-        }
+        let (lo, hi) = min_max(values);
+        self.lo[i] = self.lo[i].min(lo);
+        self.hi[i] = self.hi[i].max(hi);
     }
 
     /// Record one value of an accumulator, which is what a bound is about and not what the
