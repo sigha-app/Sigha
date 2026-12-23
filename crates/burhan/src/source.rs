@@ -299,6 +299,17 @@ pub enum Tactic {
     /// `subst <a> = <b>`: the same step with the equation written down, the way
     /// `rewrite <a> = <b>` names its hypothesis.
     SubstOn(Term, Term),
+    /// `subst_in <a> = <b>`: the equation spent on the frame and on the goal at
+    /// once - every occurrence of `a` in every hypothesis and in the goal becomes
+    /// `b`, in one step.
+    ///
+    /// `subst` reaches the goal only, so a script that decides a variable from a
+    /// hypothesis has to spend the value twice: once with `rewrite_in` per
+    /// occurrence, and once on the goal. Measured on `circle_radius_five`, where
+    /// each refuted leaf paid four `rewrite_in` steps: this step is that leaf in
+    /// one line. The direction is the one the frame states; the reverse is checked
+    /// only to say which side is which, and the step never runs backwards.
+    SubstIn(Term, Term),
     /// `exists <witness>`: an `Exists` goal, proved by its body at that term.
     ///
     /// The step is `exists_intro` and nothing more: the witness is written in the
@@ -877,6 +888,7 @@ fn encode_tactic(tactic: &Tactic) -> String {
         ),
         Tactic::Subst => "subst".into(),
         Tactic::SubstOn(a, b) => format!("subst {} = {}", encode_term(a), encode_term(b)),
+        Tactic::SubstIn(a, b) => format!("subst_in {} = {}", encode_term(a), encode_term(b)),
         Tactic::Exists(witness) => format!("exists {}", encode_term(witness)),
         Tactic::Obtain(fresh) => format!("obtain {fresh}"),
         Tactic::ObtainFirst(fresh) => format!("obtain {fresh} first"),
@@ -2011,6 +2023,20 @@ fn parse_tactics(c: &mut Cursor<'_>, outer: &[String]) -> Result<Vec<Tactic>, Di
                     }
                 } else {
                     tactics.push(Tactic::Subst);
+                }
+            }
+            "subst_in" => {
+                // `subst_in <a> = <b>`: the equation, spent on every hypothesis of
+                // the frame and on the goal. The equation is written down and not
+                // read off the last hypothesis: a step that rewrites the whole frame
+                // says which equation did it.
+                match parse_term(c)? {
+                    Term::Eq(a, b) => tactics.push(Tactic::SubstIn(*a, *b)),
+                    _ => {
+                        return Err(c.error(
+                            "a `subst_in` names an equation: write `subst_in a = b`",
+                        ))
+                    }
                 }
             }
             "false_elim" => tactics.push(Tactic::FalseElim),
