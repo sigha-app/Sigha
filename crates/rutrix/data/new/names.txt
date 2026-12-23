@@ -518,6 +518,7 @@ mul_congr
 mul_mono
 mul_monotone
 mul_succ_left
+mul_zero_left
 nat_trichotomy
 nine_fourths_bound_instance_3x3
 no_confusion
@@ -551,6 +552,8 @@ p1_relation_scaling
 p1_relation_transitivity
 p1_signed_relation_symmetry
 p_index_comm
+pairing_bound_divisor
+pairing_bound_divisor_form
 parallelogram_bound
 parallelogram_law
 periodic_point_of_repeat
