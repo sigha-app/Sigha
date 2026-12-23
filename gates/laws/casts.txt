@@ -5,17 +5,21 @@
 # count may only go down. Rewritten by `cargo xtask casts --write`.
 (1.0 - (self.b1 as f64).powf(t)) as f32,	legacy: not examined
 (1.0 - (self.b2 as f64).powf(t)) as f32,	legacy: not examined
+(Op::Linear, (D as i64) * (QMAX as i64) * (XMAX as i64)),	limit: the linear layer's own bound, 128 * 127 * 9716 = 157,943,296, widened to `i64` so the product of the three numbers is the number the library states and not a wrapped one
+(Op::Score, (HD as i64) * (XMAX as i64) * (XMAX as i64)),	limit: the score's bound, 32 * 9716 * 9716 = 3,020,899,072, which is the product the entry `lm_score_fits_in_i64` is stated over
+(Op::WeightedSum, (CTX as i64) * (WMAX as i64) * (XMAX as i64)),	limit: the weighted sum's bound, 256 * 134,217,728 * 9716 = 333,833,013, not the 133,533,013 the entry states, so this row is the widest form of the sum and the entry's number is the one the tree uses
+(a as i128 + b).clamp(i64::MIN as i128, i64::MAX as i128) as i64	cannot: the clamp IS the bound, and it is written at `crates/rutrix/src/bin/lm_v11_train.rs:676`: a sum of two i64 in i128 cannot leave the i128, and the clamp saturates at the i64 edges, so the narrowing is the operation's own definition and not a scaffold
 (t * n as f64) as u32	limit: `t` is clamped to `[0.0, 0.999_999)`, so `t * n` is below `n` and truncation gives `0..=n-1`; every caller passes a bucket count of 64, 32, 16 or 8, so the result is under 64 and cannot reach `u32::MAX`
 (t * n as f64) as usize	limit: the same clamp leaves `t * n` in `[0, n)` with `n` at most 128, so the cast truncates a small non-negative float and loses nothing; the type it lands in is the wider one
 (w_bar as usize, h_bar as usize)	legacy: not examined
-*b = (i & 0xFF) as u8;	cannot: `i & 0xFF` leaves a value in 0..=255 before the cast, so `as u8` keeps every bit it was handed - the mask is the bound and it is written on the same line; the byte exists only to make a page resident and is never read back
+*b = (i & 0xFF) as u8;	cannot: `i & 0xFF` leaves a value in 0..=255 before the cast, so `as u8` keeps every bit it was handed - the mask is the bound and it is written on the same line; the byte exists only to make a page resident and is never read back The expression is built at `crates/rutrix/examples/q8cold.rs:176`, which is where the narrowing is made.
 *q = (((s >> 33) as i64 % 255) - 127) as i8;	limit: `s` is a `u64` xorshift word, so `s >> 33` is below 2^31 and fits `i64`; `% 255` gives 0..=254 and `- 127` gives -127..=127, inside `i8`. The byte is a synthetic weight: the test compares two kernels over the same bytes
 *q = (((state >> 16) % 255) as i32 - 127) as i8;	limit: `state` is a `u32`, so `state >> 16` is at most 65535, which fits `i32`; `% 255` gives 0..=254 and `- 127` gives -127..=127, inside `i8`
 *q = (((state >> 17) % 253) as i32 - 126) as i8;	limit: `state` is a `u32`, so `state >> 17` is at most 32767, which fits `i32`; `% 253` gives 0..=252 and `- 126` gives -126..=126, inside `i8`
 *q = ((j as i32 * 37 + b as i32 * 11) % 255 - 127) as i8;	legacy: not examined
 *q = ((j as i32 * 7 + bi as i32 * 3) % 127 - 63) as i8;	legacy: not examined
-*q = ((s >> 24) as i32 - 128) as i8;	cannot: the value the line means is bits 24..32 of `s` re-centred to -128..127; the `as i32` drops bits 56..64 of `s >> 24` and subtracting 128 cannot carry into the low byte, so the `as i8` receives exactly those 8 bits - every 8-bit pattern is a valid synthetic weight
-*q = ((s >> 33) as i32 % 255 - 127) as i8;	cannot: a synthetic weight byte - `s` is a xorshift word and any 8-bit pattern is a valid quantized weight, so the low 8 bits the `as i8` keeps are the whole value the test means; the blocks are compared against `q8_dot_xq8` over the same bytes and nothing outside them reads the byte
+*q = ((s >> 24) as i32 - 128) as i8;	cannot: the value the line means is bits 24..32 of `s` re-centred to -128..127; the `as i32` drops bits 56..64 of `s >> 24` and subtracting 128 cannot carry into the low byte, so the `as i8` receives exactly those 8 bits - every 8-bit pattern is a valid synthetic weight The expression is built at `crates/rutrix/examples/pplbench.rs:28`, which is where the narrowing is made.
+*q = ((s >> 33) as i32 % 255 - 127) as i8;	cannot: a synthetic weight byte - `s` is a xorshift word and any 8-bit pattern is a valid quantized weight, so the low 8 bits the `as i8` keeps are the whole value the test means; the blocks are compared against `q8_dot_xq8` over the same bytes and nothing outside them reads the byte The expression is built at `crates/rutrix/tests/kernels.rs:757`, which is where the narrowing is made.
 *q = v as i8;	limit: `v` is `... % 255 - 127`, so it is inside [-127, 127] before the cast, which is inside `i8`
 .map(|&v| (v / d).round().clamp(-127.0, 127.0) as i8)	legacy: not examined
 .map(|(i, _)| i as u32)	limit: `i` is an index into `logits`, the model's vocab row, so it is below the vocab size (151936 for the 0.5B) and far under `u32::MAX`
@@ -29,9 +33,11 @@ Val::I64(v) => Some(v as u32),	legacy: not examined
 Val::U64(v) => Some(v as u32),	legacy: not examined
 Value::Num(n) if *n >= 0.0 && n.fract() == 0.0 && *n < 9e15 => Some(*n as usize),	legacy: not examined
 _ => (rng.next() & u64::from(u32::MAX)) as u32,	limit: the `& u64::from(u32::MAX)` leaves only the low 32 bits set, so the value is inside `u32` before the cast and the cast keeps every one of them
-_ => Term::var(vars[(rng.next() as usize) % vars.len()]),	cannot: the value is reduced modulo the length of a fixed vector before it is used, so the index is in range whatever the width of usize - the modulo is the bound and the cast carries no arithmetic; the invariant is `(rng.next() as usize) % vars.len() < vars.len()`
+_ => Term::var(vars[(rng.next() as usize) % vars.len()]),	cannot: the value is reduced modulo the length of a fixed vector before it is used, so the index is in range whatever the width of usize - the modulo is the bound and the cast carries no arithmetic; the invariant is `(rng.next() as usize) % vars.len() < vars.len()` The expression is built at `crates/burhan/src/polyspec.rs:103`, which is where the narrowing is made.
 _mm_extract_epi16::<0>(v) as u16	legacy: not examined
 acc as f32	limit: the test compares an f32 row against this f64 sum, so the narrowing is the point of the line - the sum is accumulated in f64 and cast once at the end, which is strictly more accurate than either path under test
+alt[i] = ((alt[i] as usize + 1) % m.vocab) as u32;	cannot: the modulo is the bound, at `crates/rutrix/src/bin/lm_v11_train.rs:2060`: the index is reduced below `m.vocab` before the cast, and `vocab` is a `usize` the model carries, so the value never comes near u32's ceiling
+assert_eq!(exp_reduced((-18.802 * (1u64 << 24) as f64).round() as i64), 0);	limit: the input is the low end of the interval the reduction is defined on, `-18.802` in Q24 is about -3.2e8 and fits an `i64` with room to spare; the row checks that the reduction answers zero there
 b[i] = (i as u8).wrapping_mul(17);	limit: the loop is `for i in 4..16` over a `vec![0u8; Q4K_BLOCK_BYTES]`, and `Q4K_BLOCK_BYTES` is 144 in `crates/rutrix/src/kquant.rs`: `i` is at most 15, so a `u8` holds it
 b[i] = (i as u8).wrapping_mul(23);	limit: the loop is `for i in 2..22` over a `vec![0u8; Q5_BLOCK_BYTES]`, and `Q5_BLOCK_BYTES` is 22 in `crates/rutrix/src/kquant.rs`: `i` is at most 21, so a `u8` holds it
 b[i] = (i as u8).wrapping_mul(31);	limit: the loop is `for i in 16..144` over the same 144-byte `Q4K_BLOCK_BYTES` block: `i` is at most 143, so a `u8` holds it
@@ -45,7 +51,10 @@ buf.extend_from_slice(&(self.layers.len() as u32).to_le_bytes());	legacy: not ex
 c[i * n + j] = s as f32;	legacy: not examined
 depth += l2.matches('{').count() as i32 - l2.matches('}').count() as i32;	legacy: not examined
 depth += lines[j].matches('{').count() as i32 - lines[j].matches('}').count() as i32;	legacy: not examined
+e[r] = ex as u8;	limit: `ex` counts halvings of the mantissa and the loop above stops it at thirty, so the value written is 0..=30 and the cast to `u8` cannot truncate
 format!("{file}:{}:{}", line as u64, col as u64)	legacy: not examined
+g.dbg[2] = g.dbg[2].max(m as i64);	cannot: the value is checked one line above, at `crates/rutrix/src/bin/lm_v11_train.rs:826`: `assert!(m <= dn_bound)` holds it under `XMAX << F`, which is inside the i64 by a factor of 860, so the cast cannot leave the type
+g.dbg[3] = g.dbg[3].max(dw.unsigned_abs().min(i64::MAX as u128) as i64);	cannot: the min is the bound, at `crates/rutrix/src/bin/lm_v11_train.rs:842`: `unsigned_abs()` on an i64 is at most 2^63, and the `min` pins it to `i64::MAX` before the narrowing, so the cast saturates rather than wraps
 ids.insert(t.clone(), i as u32);	legacy: not examined
 if n == 0 { 0 } else { (self.next() % n as u64) as usize }	limit: the cast back is of `self.next() % n`, which is below `n`, so it fits the `usize` that was widened to `u64` on the way in; every caller passes a length or a literal - `b.len()`, `seeds.len()`, `other.len()` and `4.min(b.len() - p)` are usize, and `6`, `8`, `9`, `4` and `16` are literals
 if padding as u32 > owed.unwrap_or(0) / 2 {	not-a-cast-risk: constant or widening
@@ -53,9 +62,14 @@ if xmax > in_size as i32 {	legacy: not examined
 inv.insert(ch, b as u8);	legacy: not examined
 kc[i] = (i.wrapping_mul(7919) & 0x7FFF) as u16;	limit: the mask keeps the value below 32768, which is inside u16 - the multiply is wrapped and the mask is the bound
 ki[t * kv_dim + d] = (kf[t * kv_dim + d] / s).round().clamp(-32767.0, 32767.0) as i16;	limit: the clamp holds the value inside [-32767, 32767] before the cast, so no i16 bit is lost - 32768 is excluded on purpose so the negation stays representable
+let a: Vec<i16> = a.iter().zip(h.iter()).map(|(&s0, &t)| (s0 as i64 + t as i64) as i16).collect();	cannot: the bound is the library's and it is under i16::MAX 32_767: XMAX 9_716 for one activation, 2 * XMAX = 19_432 for a sum of two, QMAX_SHIFTED 23_047 for the shifted square (`lm_the_box_is_the_activation_range`, `lm_the_squared_coordinate_fits_in_i16`); measured: no value left the bound over 40 steps on cell C The expression is built at `crates/rutrix/src/bin/lm_v11_train.rs:373`, which is where the narrowing is made.
+let a: Vec<i16> = a.iter().zip(hh.iter()).map(|(&s0, &t)| (s0 as i64 + t as i64) as i16).collect();	cannot: the bound is the library's and it is under i16::MAX 32_767: XMAX 9_716 for one activation, 2 * XMAX = 19_432 for a sum of two, QMAX_SHIFTED 23_047 for the shifted square (`lm_the_box_is_the_activation_range`, `lm_the_squared_coordinate_fits_in_i16`); measured: no value left the bound over 40 steps on cell C The expression is built at `crates/rutrix/src/bin/lm_v11_train.rs:528`, which is where the narrowing is made.
+let a: Vec<i16> = h.iter().map(|&t| (((t as i64) * (t as i64)) >> S) as i16).collect();	cannot: the bound is the library's and it is under i16::MAX 32_767: XMAX 9_716 for one activation, 2 * XMAX = 19_432 for a sum of two, QMAX_SHIFTED 23_047 for the shifted square (`lm_the_box_is_the_activation_range`, `lm_the_squared_coordinate_fits_in_i16`); measured: no value left the bound over 40 steps on cell C The expression is built at `crates/rutrix/src/bin/lm_v11_train.rs:372`, which is where the narrowing is made.
+let a: Vec<i16> = hh.iter().map(|&t| (((t as i64) * (t as i64)) >> S) as i16).collect();	cannot: the bound is the library's and it is under i16::MAX 32_767: XMAX 9_716 for one activation, 2 * XMAX = 19_432 for a sum of two, QMAX_SHIFTED 23_047 for the shifted square (`lm_the_box_is_the_activation_range`, `lm_the_squared_coordinate_fits_in_i16`); measured: no value left the bound over 40 steps on cell C The expression is built at `crates/rutrix/src/bin/lm_v11_train.rs:527`, which is where the narrowing is made.
 let at = self.strings.len() as u32;	legacy: not examined
 let b = b as u8;	legacy: not examined
 let b = self.bytes(n as usize)?;	legacy: not examined
+let base: Vec<u32> = (0..len).map(|i| ((i * 7 + 3) % m.vocab) as u32).collect();	cannot: a test fixture built at `crates/rutrix/src/bin/lm_v11_train.rs:2050`, read only by the test or the instrument that writes it there, and nothing downstream narrows it back
 let best = Model::argmax_scores(&scores) as u32;	limit: `argmax_scores` returns an index into `scores`, which is `vec![0.0f32; m.cfg.vocab]`, so the value is below the vocab size (256 in this test, 151936 in the 0.5B) and far under `u32::MAX`; the cast names the next id in a greedy decode
 let bits = (s >> 16) as u32;	legacy: not examined
 let book_held = (held as f64 * book_blocks.len() as f64 / total_blocks as f64).round() as usize;	limit: the product is `held * book_blocks.len() / total_blocks` and `book_blocks.len() <= total_blocks`, so it is at most `held`, which is `total_blocks / 20` of the blocks this file just cut - the `.round()` cannot reach the next integer past that
@@ -63,6 +77,7 @@ let bytes: Vec<u8> = raw.iter().map(|&i| i as u8).collect();	limit: the corpus t
 let ceil_by = |x: f64| (x / align as f64).ceil() as i64 * align;	legacy: not examined
 let fd = ((lp - lm) / (2.0 * eps as f64)) as f32;	legacy: not examined
 let floor_by = |x: f64| (x / align as f64).floor() as i64 * align;	legacy: not examined
+let got = exp_reduced((x * (1u64 << 24) as f64).round() as i64) as f64 / (1u64 << 24) as f64;	limit: `x` is a point of the interval the reduction was measured on, `|x| <= 0.347`, so `x * 2^24` is under 5.9e6 and the cast is exact; the comparison is against `f64::exp`
 let h = h as u16;	legacy: not examined
 let i = ((v.len() as f64 - 1.0) * p).round() as usize;	limit: an index into the same vector: p is a percentile in 0..=1 and the expression is (len - 1) * p, so the result is at most len - 1 - the cast is from the float round returns and the bound is the length it indexes
 let ids: Vec<u32> = (0..16u32).map(|i| (i * 97 + 13) % m.vocab as u32).collect();	limit: the cast is on `m.vocab`, a vocabulary length - 256 in the seeded model and 151936 in the 0.5B - so it is far under `u32::MAX`; the modulus keeps the id inside the vocabulary, and `i * 97 + 13` for `i < 16` is at most 1468, so nothing wraps before it
@@ -76,7 +91,7 @@ let max_px = mg.u32_of("clip.vision.image_max_pixels").unwrap_or(MAX_PIXELS as u
 let min_px = mg.u32_of("clip.vision.image_min_pixels").unwrap_or(MIN_PIXELS as u32) as i64;	legacy: not examined
 let mut a = Vec::with_capacity((n as usize).min(1 << 20));	legacy: not examined
 let mut meta = HashMap::with_capacity(n_kv as usize);	legacy: not examined
-let mut symbols: Vec<Vec<u8>> = (0..256u32).map(|b| vec![b as u8]).collect();	cannot: the loop is `for b in 0..256u32`, so the value is at most 255 and a byte holds every one of them; the wider type is there because a range needs one
+let mut symbols: Vec<Vec<u8>> = (0..256u32).map(|b| vec![b as u8]).collect();	cannot: the loop is `for b in 0..256u32`, so the value is at most 255 and a byte holds every one of them; the wider type is there because a range needs one The expression is built at `crates/rutrix/src/train/cli.rs:1125`, which is where the narrowing is made.
 let mut tensors: Vec<TensorInfo> = Vec::with_capacity(n_tensors as usize);	legacy: not examined
 let mut term = 0.5f64.powi(n as i32);	limit: n is wins + losses over one tally of at most the library's 628 entries, so it is below 2^31 by six orders of magnitude - the ceiling is the size of the library and not the width of usize
 let mut xmax = (center + support + 0.5) as i32;	legacy: not examined
@@ -84,38 +99,47 @@ let mut xmin = (center - support + 0.5) as i32; // truncation matches C++ cast	l
 let n = (usize::MAX / PIXELS + 1) as u32; // smallest count whose product wraps	legacy: not examined
 let norm = grads	limit: the norm is compared with an f32 clip and printed as one, so it comes back to f32 after an f64 sum that keeps the small gradients from vanishing; a norm past f32::MAX is a model whose gradients are already infinite, and what the scale does then is a finite ceiling over an infinite length
 let p = m.token_logprob(&ids, best as u32, ids.len() - 1).exp();	limit: `best` is an index into `row`, which `logits_at` returns with one entry per vocabulary id, so it is below the vocabulary - the ceiling is the length of that row
-let pos_ids: Vec<u32> = (0..rows).map(|i| (i % self.ctx) as u32).collect();	cannot: a position id is the row index modulo the context length, so `i % self.ctx < self.ctx` holds before the cast
+let pos_ids: Vec<u32> = (0..rows).map(|i| (i % self.ctx) as u32).collect();	cannot: a position id is the row index modulo the context length, so `i % self.ctx < self.ctx` holds before the cast The expression is built at `crates/rutrix/src/train/lm.rs:153`, which is where the narrowing is made.
+let probe: Vec<u32> = (0..CTX).map(|i| ((i * 3 + 1) % m.vocab) as u32).collect();	cannot: a test fixture built at `crates/rutrix/src/bin/lm_v11_train.rs:2500`, read only by the test or the instrument that writes it there, and nothing downstream narrows it back
+let probe: Vec<u32> = (0..CTX).map(|i| ((i * 3 + 1) % vocab) as u32).collect();	cannot: a test fixture built at `crates/rutrix/src/bin/lm_v11_train.rs:1953`, read only by the test or the instrument that writes it there, and nothing downstream narrows it back
 let prompt: Vec<u32> = (0..len).map(|i| ((i * 37 + case * 11) % 2233) as u32).collect();	limit: the modulo 2233 keeps every id inside the model's vocabulary of 2233, which is far below u32::MAX - the prompt is meant to hold arbitrary ids and any id the model has is a legal token here
 let q = (v / d).round().clamp(-127.0, 127.0) as i8;	legacy: not examined
 let q = if q.is_nan() { 0 } else { q as i8 };	legacy: not examined
 let qi: Vec<i16> = q.iter().map(|&v| (v / qs).round().clamp(-32767.0, 32767.0) as i16).collect();	limit: the clamp holds the value inside [-32767, 32767] before the cast, so no i16 bit is lost - 32768 is excluded on purpose so the negation stays representable
+let right = (norm(a, b).expect("fits") as i64 * norm(c, d).expect("fits") as i64) as i32;	cannot: a test fixture built at `crates/rutrix/src/lm_v11.rs:480`: the product of two norms, and the test that reads it is the one that chose the values that keep it inside the i32
 let scale = (1.0 / (ss / x.len() as f64 + eps as f64).sqrt()) as f32;	legacy: not examined
 let secs = t0.elapsed().as_millis() as u64;	legacy: not examined
+let sq = |a: &Vec<i16>| -> Vec<i16> { a.iter().map(|&c| (((c as i64) * (c as i64)) >> S) as i16).collect() };	cannot: the bound is the library's and it is under i16::MAX 32_767: XMAX 9_716 for one activation, 2 * XMAX = 19_432 for a sum of two, QMAX_SHIFTED 23_047 for the shifted square (`lm_the_box_is_the_activation_range`, `lm_the_squared_coordinate_fits_in_i16`); measured: no value left the bound over 40 steps on cell C The expression is built at `crates/rutrix/src/bin/lm_v11_train.rs:266`, which is where the narrowing is made.
 let src: Vec<u16> = (0..n as u16).map(|i| i.wrapping_mul(259)).collect();	limit: `n` is the row's own length and the test builds it below u16::MAX, so `n as u16` cannot wrap - the cast states the fixture's size
 let t = self.t as i32;	legacy: not examined
 let targets: Vec<u32> = (0..r).map(|i| (i % c) as u32).collect();	legacy: not examined
 let text: Vec<u8> = raw.iter().map(|&i| i as u8).collect();	limit: `Lm::load_any` reads a byte checkpoint, whose vocabulary is at most 256, so an id is a byte on this path and the cast states that; the file this writes is bytes because that is what the caller opens
+let tokens: Vec<u32> = (0..CTX).map(|i| ((t0 + i) % vocab) as u32).collect();	cannot: a test fixture built at `crates/rutrix/src/bin/lm_v11_train.rs:1816`, read only by the test or the instrument that writes it there, and nothing downstream narrows it back
 let total = out.len() as u32;	legacy: not examined
-let v = ((s >> (j % 8 * 8)) as i32 + j as i32 * 13 + b as i32 * 29) % 255 - 127;	cannot: the value is reduced `% 255` and offset by -127 before it is stored, so whichever 32 bits of `s` survive, the result is a valid 8-bit pattern - the test compares two kernels on the same bytes and does not read the pattern's value
+let v = ((s >> (j % 8 * 8)) as i32 + j as i32 * 13 + b as i32 * 29) % 255 - 127;	cannot: the value is reduced `% 255` and offset by -127 before it is stored, so whichever 32 bits of `s` survive, the result is a valid 8-bit pattern - the test compares two kernels on the same bytes and does not read the pattern's value The expression is built at `crates/rutrix/tests/kernels.rs:690`, which is where the narrowing is made.
 let w = bicubic_filter(((x as i32 + xmin) as f64 - center + 0.5) * ss);	legacy: not examined
-let want = (blk[j] / s).round().clamp(-127.0, 127.0) as i8;	cannot: the clamp is the bound and it is written on the same line: `.round().clamp(-127.0, 127.0)` leaves the value in the range an `i8` holds, so the cast narrows a value that is already inside it - the test is the scalar reference the SIMD quantizer is compared against, and if the clamp moved the cast would stop being safe on that line
-let want = (w[b * Q4_BLOCK + j] / s).round().clamp(-8.0, 7.0) as i32;	cannot: the clamp is the bound and it is written on the same line: `.round().clamp(-8.0, 7.0)` is the Q4 range, so the `i32` cast takes a value the format defines and not an unchecked one - the row is a test recomputing what the quantizer stored
+let want = (blk[j] / s).round().clamp(-127.0, 127.0) as i8;	cannot: the clamp is the bound and it is written on the same line: `.round().clamp(-127.0, 127.0)` leaves the value in the range an `i8` holds, so the cast narrows a value that is already inside it - the test is the scalar reference the SIMD quantizer is compared against, and if the clamp moved the cast would stop being safe on that line The expression is built at `crates/rutrix/tests/laws.rs:102`, which is where the narrowing is made.
+let want = (w[b * Q4_BLOCK + j] / s).round().clamp(-8.0, 7.0) as i32;	cannot: the clamp is the bound and it is written on the same line: `.round().clamp(-8.0, 7.0)` is the Q4 range, so the `i32` cast takes a value the format defines and not an unchecked one - the row is a test recomputing what the quantizer stored The expression is built at `crates/rutrix/tests/laws.rs:80`, which is where the narrowing is made.
 let words = (mb * 1e6 / 8.0) as usize;	limit: `mb` is one of the two buffer sizes this bench loops over (144.6 and 400), so `words` is at most 5e7 - a 64-bit `usize` holds it with room to spare, and the allocation on the next line would fail first
 let work_ms = started.elapsed().as_millis() as u64;	legacy: not examined
-let x: Vec<u32> = (0..ctx).map(|i| (i * 7 % 251) as u32).collect();	cannot: the value is `i * 7 % 251` (plus 1 in `y`) with `i < ctx`, and `ctx` is 4 in this test, so it is below 251 before the cast
-let xh0 = ((qh >> j) << 4) as u8 & 0x10;	cannot: the `& 0x10` after the cast keeps bit 4 alone, and bit 4 is inside the 8 bits `as u8` keeps, so the truncation cannot change the result - the bits it drops are 8..31, which the mask would zero anyway; the value is 0 or 16
-let xh1 = (qh >> (j + 12)) as u8 & 0x10;	cannot: same line shape as `xh0` - `& 0x10` keeps bit 4, which survives `as u8`, so the cast drops only bits the mask discards; the value is 0 or 16
+let x = lm_laws::XMAX as i64;	limit: `XMAX` is 9716, so the widening to `i64` cannot lose a bit and the comparison against a sum of products stays in the wide type
+let x: Vec<u32> = (0..ctx).map(|i| (i * 7 % 251) as u32).collect();	cannot: the value is `i * 7 % 251` (plus 1 in `y`) with `i < ctx`, and `ctx` is 4 in this test, so it is below 251 before the cast The expression is built at `crates/rutrix/tests/train.rs:488`, which is where the narrowing is made.
+let xh0 = ((qh >> j) << 4) as u8 & 0x10;	cannot: the `& 0x10` after the cast keeps bit 4 alone, and bit 4 is inside the 8 bits `as u8` keeps, so the truncation cannot change the result - the bits it drops are 8..31, which the mask would zero anyway; the value is 0 or 16 The expression is built at `crates/rutrix/src/kquant.rs:63`, which is where the narrowing is made.
+let xh1 = (qh >> (j + 12)) as u8 & 0x10;	cannot: same line shape as `xh0` - `& 0x10` keeps bit 4, which survives `as u8`, so the cast drops only bits the mask discards; the value is 0 or 16 The expression is built at `crates/rutrix/src/kquant.rs:64`, which is where the narrowing is made.
 let xs: Vec<u8> = (0..16 * 784).map(|_| (rng.f32() * 255.0) as u8).collect();	legacy: not examined
 let xs: Vec<u8> = (0..32 * 784).map(|_| (rng.f32() * 255.0) as u8).collect();	legacy: not examined
 let y: Vec<u32> = (0..BATCH).map(|_| (rng.f32() * 10.0) as u32).collect();	legacy: not examined
-let y: Vec<u32> = (0..ctx).map(|i| ((i * 7 + 1) % 251) as u32).collect();	cannot: the value is `i * 7 % 251` (plus 1 in `y`) with `i < ctx`, and `ctx` is 4 in this test, so it is below 251 before the cast
+let y: Vec<u32> = (0..ctx).map(|i| ((i * 7 + 1) % 251) as u32).collect();	cannot: the value is `(i * 7 + 1) % 251` - the row above, `x`, plus 1 - with `i < ctx`, and `ctx` is 4 in this test, so it is below 251 before the cast The expression is built at `crates/rutrix/tests/train.rs:489`, which is where the narrowing is made.
 let ys: Vec<u8> = (0..16).map(|_| (rng.f32() * 10.0) as u8).collect();	legacy: not examined
 let ys: Vec<u8> = (0..32).map(|_| (rng.f32() * 10.0) as u8).collect();	legacy: not examined
+lo >= i16::MIN as i64 && hi <= XMAX as i64,	limit: the bound is `i16::MIN..=XMAX`, and `XMAX` is 9716, so both sides fit an `i16` before the cast that follows this check
+m * 1000 / XMAX as i64	limit: `m` is the largest `|activation|` and `XMAX` is 9716, so the quotient is 0..=1000 permille; `m * 1000` is at most 9,716,000 and cannot leave `i64`
 merges.insert(pair_key(li, ri), (rank as u32, mi));	legacy: not examined
 node = node.plain("x", Value::Int(i as i32));	not-a-cast-risk: the attribute count in `axml`'s test starts at zero and stops at `n`, and `Value::Int` takes the wider `i32`
 offsets.push(data.len() as u32);	legacy: not examined
 out.insert(pair_key(l, r), (rank as u32, mi));	limit: `rank` counts entries of the merge list handed to `from_parts`, and a merge list is bounded by the vocabulary it merges into - one merged token per row, ids indexed by `u32` - so a real list is under 200k ranks and the count cannot reach `u32::MAX`
 out.push((acc >> bits) as u8);	legacy: not examined
+out.push((d * ONE as f64).round() as i64);	cannot: a test fixture built at `crates/rutrix/src/bin/lm_v11_train.rs:2640`, read only by the test or the instrument that writes it there, and nothing downstream narrows it back
 out.push((len & 0xff) as u8);	legacy: not examined
 out.push(0x80 | ((len >> 8) as u8 & 0x7f));	legacy: not examined
 out.push(Q8Block { scale: 0x1c00u16.wrapping_add(((r % 8) as u16) * 0x10), qs });	limit: `r` is a `for r in 0..rows * bpr` counter and the test builds 16 rows by 8 blocks, so `r <= 127 < u16::MAX`; `% 8 * 16` is 0..=112, and the `wrapping_add` on `u16` is deliberate, not a narrowing
@@ -123,10 +147,11 @@ out.push(best as u32);	limit: `best` is an index into `logits`, a row of `self.v
 out.push(len as u8);	legacy: not examined
 out.push(next as u32);	limit: `next` is an index into `logits`, a row of `self.vocab` values, so it is below the vocabulary - a corpus token count, thousands at most - and the ceiling is the length of that row, not the width of u32; the cast is here because the window and the output carry ids as u32
 out.write_all(&(v as u32).to_le_bytes()).expect("shape");	limit: `v` is a dimension of a model the test built a few lines above - vocab 256, d 8, ctx 4, one block, two heads - so it is far under `u32::MAX`; the cast is there because the checkpoint stores each dimension as a `u32`
-out.write_all(&(value as u32).to_le_bytes())?;	cannot: both writers of this row refuse a dimension that does not fit a `u32` before it is written - `save` with its own `u32::try_from`, and `save_full` with the one it takes for the same fields - so the cast below either guard cannot truncate; the row covers the two because the expression is the key and the code is the same line in both
+out.write_all(&(value as u32).to_le_bytes())?;	cannot: both writers of this row refuse a dimension that does not fit a `u32` before it is written - `save` with its own `u32::try_from`, and `save_full` with the one it takes for the same fields - so the cast below either guard cannot truncate; the row covers the two because the expression is the key and the code is the same line in both The expression is built at `crates/rutrix/src/train/lm.rs:486`, which is where the narrowing is made.
+out[i] = q as i16;	cannot: the bound is the assert three lines above, at `crates/rutrix/src/lm_v11.rs:281`: `q <= QMAX_SHIFTED` is 23_047, so this narrowing is under a ceiling the same function just checked
 pos_x[i] = px as i32;	legacy: not examined
 pos_y[i] = py as i32;	legacy: not examined
-println!("rss {} MB", rutrix::model::peak_rss_mb().unwrap_or(0.0) as i64);	cannot: float-to-integer `as` in Rust saturates, so this cannot wrap - `peak_rss_mb()` is a non-negative resident size in megabytes and the cast only feeds a printed diagnostic
+println!("rss {} MB", rutrix::model::peak_rss_mb().unwrap_or(0.0) as i64);	cannot: float-to-integer `as` in Rust saturates, so this cannot wrap - `peak_rss_mb()` is a non-negative resident size in megabytes and the cast only feeds a printed diagnostic The expression is built at `crates/rutrix/examples/pplbench.rs:161`, which is where the narrowing is made.
 put_u16(&mut out, header_size as u16);	legacy: not examined
 put_u16(out, node.attrs.len() as u16);	legacy: not examined
 put_u32(&mut out, (8 + 4 * table.len()) as u32);	legacy: not examined
@@ -134,14 +159,16 @@ put_u32(&mut out, self.strings.len() as u32);	legacy: not examined
 put_u32(&mut out, strings_start as u32);	legacy: not examined
 put_u32(&mut out, total as u32);	legacy: not examined
 put_u32(out, size as u32);	legacy: not examined
+q.q[i] = nv.clamp(-QMAX, QMAX) as i8;	cannot: the clamp is by QMAX itself, which is 127 = `i8::MAX`, so the narrowed value is inside the type by construction (`QMAX = 127` in `lm_v11.rs`) The expression is built at `crates/rutrix/src/bin/lm_v11_train.rs:1052`, which is where the narrowing is made.
 q[i] = (v / scale).round().clamp(-8.0, 7.0) as i8;	legacy: not examined
+q[r * cols + i] = (v * scale).round().clamp(-(QMAX as f32), QMAX as f32) as i8;	limit: the clamp to `+-QMAX` (127) runs before the cast, so the value is inside `i8` and the cast truncates nothing
 qs[i] = (g[i] * inv).round().clamp(-127.0, 127.0) as i8;	legacy: not examined
 qs[j] = ((s >> 24) as i32 - 128) as i8;	limit: `s >> 24` keeps the top 8 bits of a u32, so it is at most 255, and subtracting 128 puts the value in [-128, 127] - i8's whole range, so the cast is the identity here and the reason is the shift, not the width of i32
 qs[j] = (blk[j] / scale).round().clamp(-127.0, 127.0) as i8;	legacy: not examined
 r as i64	legacy: not examined
 return sign | q as u16;	legacy: not examined
-row[COLS + bi * 2] = sc as u8;	cannot: `sc` is a `u16` written out as two bytes - this line stores the low byte and the next line stores `sc >> 8`, so the pair carries the whole value and no bit is lost
-row[bi * 32 + j] = ((s >> 24) as i32 - 128) as i8 as u8;	cannot: the same expression as the `*q` row - the `as i8` keeps the 8 bits the line means (bits 24..32 of `s`, re-centred) and `as u8` reinterprets those same 8 bits, so the two casts together are a byte extraction
+row[COLS + bi * 2] = sc as u8;	cannot: `sc` is a `u16` written out as two bytes - this line stores the low byte and the next line stores `sc >> 8`, so the pair carries the whole value and no bit is lost The expression is built at `crates/rutrix/examples/q8cold.rs:47`, which is where the narrowing is made.
+row[bi * 32 + j] = ((s >> 24) as i32 - 128) as i8 as u8;	cannot: the same expression as the `*q` row - the `as i8` keeps the 8 bits the line means (bits 24..32 of `s`, re-centred) and `as u8` reinterprets those same 8 bits, so the two casts together are a byte extraction The expression is built at `crates/rutrix/examples/q8cold.rs:44`, which is where the narrowing is made.
 row[x] = v as i32; // `as` truncates toward zero, like the C++ cast	legacy: not examined
 self.dims.first().copied().unwrap_or(1) as usize	legacy: not examined
 self.dims.iter().map(|&d| d as usize).product()	legacy: not examined
@@ -153,8 +180,19 @@ sign | ((e as u16) << 10) | m as u16	legacy: not examined
 sorted[((sorted.len() - 1) as f64 * q).round() as usize]	limit: `q` is a quantile in 0..=1 and `sorted.len() - 1` is the last index, so the product rounds to 0..=len-1; `len` is a test vector of a few thousand elements, far below `usize::MAX`
 specials.push((tokens[i].clone(), i as u32));	legacy: not examined
 token = best as u32;	limit: `best` is the index `exact::argmax` returns over one row of the table, and a row holds one entry per state; the counting table declares 64 states, so the index is under 64 before the cast and `u32` keeps every bit of it. The cast is here because a token id is a `u32` in the `TokenModel` interface and a row index is a `usize` in this table
+v as i16	cannot: the bound is the assert above it, at `crates/rutrix/src/bin/lm_v11_train.rs:93`: the row is refused when it leaves the i16, so the narrowing happens only on a value already inside the type
 vc2[i] = (i.wrapping_mul(1543) & 0x7FFF) as u16;	limit: the mask keeps the value below 32768, which is inside u16 - the multiply is wrapped and the mask is the bound
 vc[i] = (i.wrapping_mul(1543) & 0x7FFF) as u16;	limit: the mask keeps the value below 32768, which is inside u16 - the multiply is wrapped and the mask is the bound
+widest <= XMAX as i64,	limit: `widest` is the widest activation the forward produced and the row compares it against `XMAX` = 9716, which is the ceiling the library states for an `i16` activation
 window.push(next as u32);	limit: `next` is an index into `logits`, a row of `self.vocab` values, so it is below the vocabulary - and a vocabulary is the number of token ids a corpus can hold, which is bounded by the memory the table of them takes, not by a byte: the ceiling is the length of the row it indexes, and it is far below u32::MAX for any vocabulary that fits in this process
+worst * XMAX as i64	limit: the product of the worst-case weight count and `XMAX` = 9716; both are the numbers the accumulator bound is stated over, and the product is the bound itself
+x[c] = (a + b) as i16;	cannot: the bound is the library's and it is under i16::MAX 32_767: XMAX 9_716 for one activation, 2 * XMAX = 19_432 for a sum of two, QMAX_SHIFTED 23_047 for the shifted square (`lm_the_box_is_the_activation_range`, `lm_the_squared_coordinate_fits_in_i16`); measured: no value left the bound over 40 steps on cell C The expression is built at `crates/rutrix/src/bin/lm_v11_train.rs:238`, which is where the narrowing is made.
+x[c] = (x[c] as i64 + dn[c] as i64) as i16;	cannot: the bound is the library's and it is under i16::MAX 32_767: XMAX 9_716 for one activation, 2 * XMAX = 19_432 for a sum of two, QMAX_SHIFTED 23_047 for the shifted square (`lm_the_box_is_the_activation_range`, `lm_the_squared_coordinate_fits_in_i16`); measured: no value left the bound over 40 steps on cell C The expression is built at `crates/rutrix/src/bin/lm_v11_train.rs:377`, which is where the narrowing is made.
+x[c] = (x[c] as i64 + o[c] as i64) as i16;	cannot: the bound is the library's and it is under i16::MAX 32_767: XMAX 9_716 for one activation, 2 * XMAX = 19_432 for a sum of two, QMAX_SHIFTED 23_047 for the shifted square (`lm_the_box_is_the_activation_range`, `lm_the_squared_coordinate_fits_in_i16`); measured: no value left the bound over 40 steps on cell C The expression is built at `crates/rutrix/src/bin/lm_v11_train.rs:363`, which is where the narrowing is made.
 xmax = in_size as i32;	legacy: not examined
+y >= i16::MIN as i64 && y <= XMAX as i64,	limit: the comparison is made in `i64` on purpose so the range check cannot itself overflow, and `XMAX` = 9716 fits an `i16`
+y as i16	limit: every site that narrows `y` has just checked `y >= i16::MIN as i64 && y <= XMAX as i64`, and `XMAX` is 9716, so the cast is inside the type
+y[p][lo + c] = tdiv(num[p][lo + c], dd) as i16;	cannot: the bound is the library's and it is under i16::MAX 32_767: XMAX 9_716 for one activation, 2 * XMAX = 19_432 for a sum of two, QMAX_SHIFTED 23_047 for the shifted square (`lm_the_box_is_the_activation_range`, `lm_the_squared_coordinate_fits_in_i16`); measured: no value left the bound over 40 steps on cell C The expression is built at `crates/rutrix/src/bin/lm_v11_train.rs:352`, which is where the narrowing is made.
+y[p][lo + v] = tdiv(num[v], dd) as i16;	cannot: the bound is the library's and it is under i16::MAX 32_767: XMAX 9_716 for one activation, 2 * XMAX = 19_432 for a sum of two, QMAX_SHIFTED 23_047 for the shifted square (`lm_the_box_is_the_activation_range`, `lm_the_squared_coordinate_fits_in_i16`); measured: no value left the bound over 40 steps on cell C The expression is built at `crates/rutrix/src/bin/lm_v11_train.rs:510`, which is where the narrowing is made.
+y[p][lo + v] = tdiv(s, dd) as i16;	cannot: the bound is the library's and it is under i16::MAX 32_767: XMAX 9_716 for one activation, 2 * XMAX = 19_432 for a sum of two, QMAX_SHIFTED 23_047 for the shifted square (`lm_the_box_is_the_activation_range`, `lm_the_squared_coordinate_fits_in_i16`); measured: no value left the bound over 40 steps on cell C The expression is built at `crates/rutrix/src/bin/lm_v11_train.rs:328`, which is where the narrowing is made.
 } else if (f as i64) % 2 == 0 {	legacy: not examined

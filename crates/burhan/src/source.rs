@@ -198,11 +198,18 @@ pub enum Proof {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Tactic {
+    /// `intro` and `intro <name>`: the kernel's `all_intro` at the goal's binder,
+    /// at a name the script chooses or at the one the statement gave.
     Intro(Option<String>),
+    /// `intros`: `intro` until the goal has no binder left to open.
     Intros,
+    /// `rfl`: close a goal whose two sides are the same term, by reflexivity.
     Rfl,
+    /// `left`: prove a disjunction goal by its left side.
     Left,
+    /// `right`: prove a disjunction goal by its right side.
     Right,
+    /// `assumption`: close the goal with a hypothesis that is already it.
     Assumption,
     /// `identity`: close a goal whose two sides are one polynomial in the
     /// environment's `add` and `mul`. The kernel's own computational rule, and
@@ -456,7 +463,9 @@ pub enum Tactic {
     /// and the conjunct goes into the frame beside the conjunction, the way `cite`
     /// puts a law there.
     AndLeft(Option<crate::kernel::Prop>),
-    /// The right half of the same step.
+    /// `and_right`: the right half of the same step - the second conjunct of the
+    /// newest conjunction hypothesis goes into the frame, where `and_left` puts the
+    /// first.
     AndRight(Option<crate::kernel::Prop>),
     /// `rewrite_in <a> = <b>`: rewrite a HYPOTHESIS with an equation from the frame.
     ///

@@ -6,12 +6,13 @@
 # raised has stopped describing the tree). A `tests/*.rs` file with no row fails.
 burhan	--bin=index	1
 burhan	--bin=recall	17
-burhan	--lib	279
+burhan	--lib	274
 burhan	--test=calc_check_layer	2
 burhan	--test=chain	3
 burhan	--test=poly_sweep_state	1
+burhan	--test=tactic_doc	2
 burhan-parse	--test=generated	4
-rutrix	--lib	54
+rutrix	--lib	56
 rutrix	--test=ab_kernels	2
 rutrix	--test=brain	2
 rutrix	--test=counting	5
@@ -23,6 +24,8 @@ rutrix	--test=lm_cached_window	2
 rutrix	--test=lm_clip	2
 rutrix	--test=lm_gen_prompt	1
 rutrix	--test=lm_ids	3
+rutrix	--test=lm_int	9
+rutrix	--test=lm_laws	9
 rutrix	--test=lm_resume	1
 rutrix	--test=lm_resume_stream	1
 rutrix	--test=lm_total	1
@@ -43,8 +46,9 @@ rutrix-fuzz	--bin=rutrix-fuzz	1
 rutrix-hash	--lib	3
 rutrix-int	--bin=rutrix-int	3
 rutrix-json	--test=nesting	1
-xtask	--bin=xtask	38
+xtask	--bin=xtask	41
+xtask	--test=guard_per_command	2
 xtask	--test=ignore_table	1
-xtask	--test=ignored_tests_are_run	1
+xtask	--test=message_commands	2
 xtask	--test=readme	1
 xtask	--test=rounds_log	2

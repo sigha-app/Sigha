@@ -1,6 +1,6 @@
 //! burhan-calc "<statement>": prove a statement and print the numbered steps.
 //!
-//! The exit code is the verdict, and it is the same one `burhan-prove` uses: 0
+//! The exit code is the verdict, and it is the same one `burhan-calc` uses: 0
 //! when the statement is proved and its steps replay against the kernel, 1 when
 //! nothing closed it, 2 when the statement could not be read or a step the
 //! kernel refused stopped the run.
@@ -24,6 +24,7 @@ fn usage() {
     eprintln!("       burhan-calc --artifact \"<statement>\"   print the artifact text only");
     eprintln!("       burhan-calc --check <file>              replay an artifact text");
     eprintln!("       burhan-calc --check --layer <file>      replay it in the environment that holds the layer");
+    eprintln!("       burhan-calc --tactics                   every tactic word, with its doc line");
     eprintln!("       burhan-calc --simplify \"<term>\"       the canonical form, add and mul only");
     eprintln!("       burhan-calc --schema \"<template>\" n1 n2 ...   the template at each number, one row each");
     eprintln!();
@@ -105,6 +106,13 @@ fn main() -> ExitCode {
     if args.is_empty() || args.iter().any(|a| a == "--help" || a == "-h") {
         usage();
         return ExitCode::from(2);
+    }
+    if args[0] == "--tactics" {
+        // The words a script may write, read out of the enum that defines them.
+        for (name, doc) in burhan::tactic_doc::table() {
+            println!("{name}\t{doc}");
+        }
+        return ExitCode::SUCCESS;
     }
     if args[0] == "--check" {
         let mut layer = false;
