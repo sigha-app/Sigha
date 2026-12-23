@@ -840,10 +840,11 @@ pub fn lm(args: &[String], threads: usize, out: &str) {
     };
 
     println!(
-        "lm: corpus={corpus_path} bytes={} train={} val={} vocab=256 d={d} heads={heads} ctx={ctx} blocks={blocks} batch={batch} lr={lr} seed={seed} threads={threads}",
+        "lm: corpus={corpus_path} bytes={} train={} val={} vocab=256 d={d} heads={heads} ctx={ctx} blocks={blocks} batch={batch} lr={lr} seed={seed} threads={threads} commit={}",
         corpus.train_len() + corpus.val_len(),
         corpus.train_len(),
-        corpus.val_len()
+        corpus.val_len(),
+        crate::TRAINER_COMMIT
     );
     println!(
         "lm: params={} step_tokens={rows} val_windows={val_batches} (the validation set is these {val_batches} windows and no others)",
@@ -891,7 +892,10 @@ pub fn lm(args: &[String], threads: usize, out: &str) {
         step += 1;
         if save_every > 0 && step % save_every == 0 && step < steps {
             match model.save_full(&save_to, &state, step, adam.t()) {
-                Ok(()) => println!("checkpoint {save_to} at step {step}"),
+                Ok(()) => println!(
+                    "checkpoint {save_to} at step {step} commit {}",
+                    crate::TRAINER_COMMIT
+                ),
                 Err(e) => eprintln!("error: cannot save {save_to}: {e}"),
             }
         }
