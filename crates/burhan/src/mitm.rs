@@ -169,11 +169,14 @@ pub enum Domain {
     /// The positive naturals up to `bound`: `add`, `mul` and `pow` are the arithmetic on them,
     /// and the meet is a Bloom filter over the forward values with an exact comparison behind it.
     Nat { bound: i128 },
-    /// GF(2): the values are `0` and `1`, `add` is XOR and `mul` is AND, so `pow(a, k)` is `a`
-    /// for `k > 0`. There are four points in the whole space and the meet is a direct
-    /// comparison: a filter over four values filters nothing and would be a claim about the
-    /// domain that is not true of it.
-    Gf2,
+    /// The field of `p` elements, `p` prime: the values are `0..p`, `add` is `(a + b) % p`,
+    /// `mul` is `(a * b) % p` and `pow(a, k)` is the exponentiation by squaring, all of it in
+    /// the field and not in the naturals. GF(2) is `Gf { p: 2 }` and not a second path.
+    ///
+    /// The meet is a direct comparison and there is no filter: the space of one of these is
+    /// small enough that a filter over it filters nothing, and a filter that never filters is a
+    /// claim about the domain that is not true of it.
+    Gf { p: u64 },
 }
 
 impl Domain {
@@ -181,7 +184,7 @@ impl Domain {
     pub fn values(&self) -> Vec<i128> {
         match self {
             Domain::Nat { bound } => (1..=*bound).collect(),
-            Domain::Gf2 => vec![0, 1],
+            Domain::Gf { p } => (0..*p).map(|v| v as i128).collect(),
         }
     }
 
@@ -195,7 +198,7 @@ impl Domain {
     pub fn is_the_zero_vector(&self, point: &[(String, i128)]) -> bool {
         match self {
             Domain::Nat { .. } => false,
-            Domain::Gf2 => point.iter().all(|(_, value)| *value == 0),
+            Domain::Gf { .. } => point.iter().all(|(_, value)| *value == 0),
         }
     }
 
@@ -203,27 +206,40 @@ impl Domain {
     pub fn eval(&self, term: &Term, point: &[i128], vars: &[String]) -> Option<i128> {
         match self {
             Domain::Nat { .. } => spot::eval(term, point, vars),
-            Domain::Gf2 => gf2(term, point, vars),
+            Domain::Gf { p } => gf(term, point, vars, *p),
         }
     }
 }
 
-/// A term read over GF(2). `add` is XOR and `mul` is AND, which is the arithmetic of the field
-/// of two elements and not a convention: the characteristic is two, so `a + a = 0`, and
-/// `pow(a, k)` collapses to `a` for every `k > 0`.
-fn gf2(term: &Term, point: &[i128], vars: &[String]) -> Option<i128> {
+/// A term read in the field of `p` elements.
+///
+/// `add`, `mul` and `pow` are the field's own operations, and a product is taken in `u128` so
+/// that the reduction is exact for every `p` a `u64` can hold: `p * p` overflows `i128` above
+/// about `1.3e19`, which is a `u64`, so the wider intermediate is the honest one rather than a
+/// bound nobody wrote down.
+fn gf(term: &Term, point: &[i128], vars: &[String], p: u64) -> Option<i128> {
+    let p = p as u128;
+    let reduce = |value: u128| Some((value % p) as i128);
     match term {
-        Term::Lit(n) => Some((*n % 2) as i128),
+        Term::Lit(n) => reduce(*n % p),
         Term::Var(name) => {
             let at = vars.iter().position(|v| v == name)?;
-            point.get(at).map(|v| v & 1)
+            let value = point.get(at).copied()?;
+            if value < 0 { return None; }
+            reduce((value as u128) % p)
         }
         Term::Name(name) if name == "zero" => Some(0),
-        // The successor is `+ 1`, and `+ 1` is XOR one in a field of characteristic two.
-        Term::Succ(inner) => Some(gf2(inner, point, vars)? ^ 1),
-        // There is no subtraction to distinguish from addition here: `a - b` is `a + b`.
-        Term::Sub(a, b) => Some(gf2(a, point, vars)? ^ gf2(b, point, vars)?),
-        // A sign is not an element of GF(2); the field has no negative to name.
+        Term::Succ(inner) => {
+            let inner = gf(inner, point, vars, p as u64)? as u128;
+            reduce(inner + 1)
+        }
+        // In a field of prime order `a - b` is `a + (p - 1) * b`.
+        Term::Sub(a, b) => {
+            let a = gf(a, point, vars, p as u64)? as u128;
+            let b = gf(b, point, vars, p as u64)? as u128;
+            reduce(a + p - (b % p))
+        }
+        // A sign is not an element of the field; there is no negative to name.
         Term::Neg(_) => None,
         Term::Lam(..) => None,
         Term::App(head, args) => {
@@ -231,11 +247,29 @@ fn gf2(term: &Term, point: &[i128], vars: &[String]) -> Option<i128> {
                 return None;
             };
             match (name.as_str(), args.as_slice()) {
-                ("add", [a, b]) => Some(gf2(a, point, vars)? ^ gf2(b, point, vars)?),
-                ("mul", [a, b]) => Some(gf2(a, point, vars)? & gf2(b, point, vars)?),
+                ("add", [a, b]) => {
+                    let a = gf(a, point, vars, p as u64)? as u128;
+                    let b = gf(b, point, vars, p as u64)? as u128;
+                    reduce(a + b)
+                }
+                ("mul", [a, b]) => {
+                    let a = gf(a, point, vars, p as u64)? as u128;
+                    let b = gf(b, point, vars, p as u64)? as u128;
+                    reduce(a * b)
+                }
                 ("pow", [a, b]) => {
-                    let exponent = gf2(b, point, vars)?;
-                    if exponent == 0 { Some(1) } else { gf2(a, point, vars) }
+                    let base = gf(a, point, vars, p as u64)? as u128;
+                    let exponent = gf(b, point, vars, p as u64)?;
+                    if exponent < 0 { return None; }
+                    let mut out: u128 = 1;
+                    let mut square = base % p;
+                    let mut e = exponent as u128;
+                    while e > 0 {
+                        if e & 1 == 1 { out = (out * square) % p; }
+                        square = (square * square) % p;
+                        e >>= 1;
+                    }
+                    Some(out as i128)
                 }
                 _ => None,
             }
@@ -311,7 +345,7 @@ pub fn solve(prop: &Prop, domain: Domain) -> Result<Search, Refusal> {
     let entries = values.len().saturating_pow(forward.len() as u32);
     let mut filter = match domain {
         Domain::Nat { .. } => Some(Filter::new(entries.saturating_mul(8))),
-        Domain::Gf2 => None,
+        Domain::Gf { .. } => None,
     };
     let mut table: Vec<(i128, Vec<i128>)> = Vec::new();
 
@@ -583,7 +617,7 @@ mod tests {
         let over_nat = solve(&prop, Domain::Nat { bound: 1000 }).expect("separable");
         assert!(over_nat.solution.is_none(), "the naturals returned {:?}", over_nat.values());
 
-        let over_gf2 = solve(&prop, Domain::Gf2).expect("separable");
+        let over_gf2 = solve(&prop, Domain::Gf { p: 2 }).expect("separable");
         let values = over_gf2.values().expect("GF(2) has solutions to x + y = z");
         // The solution comes out of the search and is not written here: GF(2) enumerates its
         // space without the zero vector, exactly as the naturals start at one, so the point that
@@ -599,11 +633,42 @@ mod tests {
         let crate::kernel::Prop::Eq(left, right) = body else { panic!("the statement is an equation") };
         let names = vec!["x".to_string(), "y".to_string(), "z".to_string()];
         let (l, r) = (
-            Domain::Gf2.eval(left, &values, &names).expect("arithmetic in GF(2)"),
-            Domain::Gf2.eval(right, &values, &names).expect("arithmetic in GF(2)"),
+            Domain::Gf { p: 2 }.eval(left, &values, &names).expect("arithmetic in GF(2)"),
+            Domain::Gf { p: 2 }.eval(right, &values, &names).expect("arithmetic in GF(2)"),
         );
         assert_eq!(l, r, "{values:?} is returned as a solution and does not solve the equation in GF(2)");
         println!("gf2: forward {} backward {} compared {} -> {values:?}", over_gf2.stats.forward, over_gf2.stats.backward, over_gf2.stats.compared);
+    }
+
+    /// `Gf { p: 7 }` against an enumeration that shares no code with the search.
+    ///
+    /// The enumeration is written here in the naturals with `%`: three loops, the same order the
+    /// search visits its halves in, and the first non-zero point that solves the equation. If the
+    /// two agree, the search's field arithmetic and its order are both what the statement says;
+    /// a search that agreed with itself would prove nothing, which is why this is a second
+    /// implementation and not a second call.
+    #[test]
+    fn the_field_of_seven_agrees_with_an_enumeration_written_here() {
+        let p: i128 = 7;
+        let prop = parse("forall x. forall y. forall z. x*x*x + y*y*y = z*z*z");
+        let found = solve(&prop, Domain::Gf { p: p as u64 })
+            .expect("separable")
+            .values()
+            .expect("x^3 + y^3 = z^3 has a non-zero solution in the field of seven");
+
+        let mut expected: Option<Vec<i128>> = None;
+        'search: for z in 0..p {
+            for x in 0..p {
+                for y in 0..p {
+                    if (x * x * x + y * y * y) % p == (z * z * z) % p && !(x == 0 && y == 0 && z == 0) {
+                        expected = Some(vec![x, y, z]);
+                        break 'search;
+                    }
+                }
+            }
+        }
+        println!("gf(7): the search found {found:?}, the enumeration found {expected:?}");
+        assert_eq!(Some(found), expected, "the search and the enumeration disagree in the field of seven");
     }
 
     /// A variable on both sides is refused with a reason, not searched badly: the table would
