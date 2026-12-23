@@ -188,6 +188,57 @@ pub fn block_gradient(m: &Model, corpus: &[u8], margin: i64) -> Option<Vec<(usiz
     Some(out)
 }
 
+/// The hinge's slope at every weight of the first block, from one pass a window.
+///
+/// The same number [`block_gradient`] measures with two evaluations a weight: a window that is
+/// behind by the margin has `d(owe)/d(logit[target]) = -1` and `d(owe)/d(logit[runner]) = +1`,
+/// every other logit's cotangent is zero, so the window's cotangent is a vector with two
+/// entries and [`crate::pass::backward`] answers all three thousand and seventy-two slopes
+/// from it in one walk of the tape.
+///
+/// `None` when a window does not run, and at the first weight whose slope leaves the type.
+pub fn backward_gradient(m: &Model, corpus: &[u8], margin: i64) -> Option<Vec<crate::pass::Grad>> {
+    let width = crate::model::WIDTH_TOKENS;
+    if corpus.len() <= width {
+        return None;
+    }
+    let mut total: Vec<crate::pass::Grad> = Vec::new();
+    for start in 0..(corpus.len() - width) {
+        let tokens: Vec<u32> = corpus[start..start + width].iter().map(|b| u32::from(*b)).collect();
+        let target = usize::from(corpus[start + width]);
+        let tape = crate::pass::forward(m, &tokens)?;
+        let mut runner = usize::MAX;
+        let mut widest = i64::MIN;
+        for (r, &v) in tape.logits.iter().enumerate() {
+            if r != target && v > widest {
+                widest = v;
+                runner = r;
+            }
+        }
+        if runner == usize::MAX {
+            return None;
+        }
+        let best = *tape.logits.get(target)?;
+        if widest.checked_sub(best)?.checked_add(margin)? <= 0 {
+            continue;
+        }
+        let mut u = vec![0i64; tape.logits.len()];
+        *u.get_mut(target)? = -1;
+        *u.get_mut(runner)? = 1;
+        let one = crate::pass::backward(&tape, &u)?;
+        if total.is_empty() {
+            total = vec![crate::pass::Grad::default(); one.len()];
+        }
+        if total.len() != one.len() {
+            return None;
+        }
+        for (acc, v) in total.iter_mut().zip(one.iter()) {
+            *acc = acc.plus(*v)?;
+        }
+    }
+    Some(total)
+}
+
 /// The candidates of one step are evaluated in parallel lanes, not one after another.
 ///
 /// The accepted step was the fifth attempt, which is five passes end to end. Two to four
@@ -427,6 +478,98 @@ fn a_corpus_that_is_not_twenty_six_windows() {
         "corpus {} bytes · windows {win} · hinge {h} · satisfied {sat}/{win} · accuracy {right}/{total}",
         corpus.len()
     );
+}
+
+/// One window moved a unit each way: the cliff, or not.
+#[test]
+#[ignore]
+fn one_window_moved_each_way() {
+    let corpus = crate::train::scattered();
+    let width = crate::model::WIDTH_TOKENS;
+    let tokens: Vec<u32> = corpus[0..width].iter().map(|b| u32::from(*b)).collect();
+    let target = usize::from(corpus[width]);
+    let mut m = Model::seeded(7, 256, 1);
+    let owe = |m: &Model| -> i64 {
+        let mut trace = Trace::default();
+        let logits = m.forward(&tokens, &mut trace).expect("a pass");
+        let best = logits[target];
+        let mut runner = i64::MIN;
+        for (r, &v) in logits.iter().enumerate() {
+            if r != target {
+                runner = runner.max(v);
+            }
+        }
+        runner - best
+    };
+    let tape = crate::pass::forward(&m, &tokens).expect("a tape");
+    let mut runner = usize::MAX;
+    let mut widest = i64::MIN;
+    for (r, &v) in tape.logits.iter().enumerate() {
+        if r != target && v > widest {
+            widest = v;
+            runner = r;
+        }
+    }
+    let mut u = vec![0i64; tape.logits.len()];
+    u[target] = -1;
+    u[runner] = 1;
+    let one = crate::pass::backward(&tape, &u).expect("a backward");
+    for (p, cell) in one.iter().enumerate().take(6) {
+        let was = *block_weights(m.blocks.first().expect("a block"), 0).expect("a table").get(p).expect("a weight");
+        *block_weights_mut(m.blocks.first_mut().expect("a block"), 0).expect("a table").get_mut(p).expect("a weight") = was + 1;
+        let up = owe(&m);
+        *block_weights_mut(m.blocks.first_mut().expect("a block"), 0).expect("a table").get_mut(p).expect("a weight") = was - 1;
+        let down = owe(&m);
+        *block_weights_mut(m.blocks.first_mut().expect("a block"), 0).expect("a table").get_mut(p).expect("a weight") = was;
+        let e = cell.e;
+        let slope = if e == 0 { cell.n } else { cell.n >> u32::try_from(e).expect("a scale") };
+        println!("w{p}: down {down} up {up} secant {} backward {slope}", (up - down) / 2);
+    }
+}
+/// The backward's slope is the measured slope: the same hinge, two derivations.
+///
+/// `block_gradient` moves one weight a unit each way and reads the difference over two;
+/// `backward_gradient` walks the tape once a window. This reports how many of the three
+/// thousand and seventy-two agree exactly, and how wide the ones that do not are.
+#[test]
+#[ignore]
+fn the_backward_agrees_with_the_measured_gradient() {
+    let corpus = crate::train::scattered();
+    let m = Model::seeded(7, 256, 1);
+    let measured = block_gradient(&m, &corpus, 0).expect("a measured gradient");
+    let back = backward_gradient(&m, &corpus, 0).expect("a backward");
+    assert_eq!(measured.len(), back.len(), "one number a weight");
+    let mut exact = 0usize;
+    let mut widest = 0i128;
+    let mut widest_at = 0usize;
+    for (p, &(_, _, g)) in measured.iter().enumerate() {
+        let e = back[p].e;
+        let left = i128::from(g) << u32::try_from(e).expect("a scale");
+        let right = back[p].n;
+        if left == right {
+            exact += 1;
+        } else {
+            let d = left.checked_sub(right).expect("a difference").abs();
+            if d > widest {
+                widest = d;
+                widest_at = p;
+            }
+        }
+    }
+    println!("exact {exact}/{} widest {widest} at {widest_at}", measured.len());
+    for p in 0..6usize {
+        let e = back[p].e;
+        let left = i128::from(measured[p].2);
+        let right = if e == 0 { back[p].n } else { back[p].n / (1i128 << u32::try_from(e).expect("a scale")) };
+        println!("w{p}: measured {left} backward {right} e {e}");
+    }
+    let mut moved = 0usize;
+    for g in back.iter() {
+        if g.n != 0 {
+            moved += 1;
+        }
+    }
+    println!("the backward reaches {moved} weights");
 }
 
 /// How many windows the model answers correctly: the argmax of the logits is the target.

@@ -486,23 +486,23 @@ pub struct Model {
     pub blocks: Vec<Block>,
 }
 
-/// The weight a head gives one pair: `N(S + 1)`, the norm of the score shifted by one.
+/// The weight a head gives one pair: `N(S + (1, 1))`, the norm of the score shifted by one.
 ///
-/// `N(S + 1)` is `N(S) + tr(S) + 1`, and it is a whole number because a norm is one. It is
+/// `N(S + (1, 1))` is `N(S) + a + b + 1`, and it is a whole number because a norm is one. It is
 /// never negative, and it is zero at exactly one point of the ring, `S = -1 - w`, which is
-/// the point where `S + 1` is the origin. A sum of weights over the positions of a run is
+/// the point where `S + (1, 1)` is the origin. A sum of weights over the positions of a run is
 /// therefore a divisor of zero only when every score of the head sits on that one point.
 ///
 /// The weight it replaces was `1 + |S >> 8|`, and that weight is a size and not a signed
 /// number: `S` and `-S` were read as the same score, so a query and its negation attended
-/// the same way. `N(S + 1)` keeps the sign, because `S + 1` and `-S + 1` are two points
-/// unless `S` is zero.
+/// the same way. `N(S + (1, 1))` keeps the sign, because `S + (1, 1)` and `-S + (1, 1)` are two
+/// points unless `S` is zero.
 #[inline]
 pub fn weight(score: Eis) -> Option<i64> {
     Eis::new(score.a.checked_add(1)?, score.b.checked_add(1)?).norm()
 }
 
-/// `N(S + 1)` for a score the small path produced, without the widening to `i128`.
+/// `N(S + (1, 1))` for a score the small path produced, without the widening to `i128`.
 #[inline]
 fn weight_small(score: Eis) -> Option<i64> {
     Some(Eis::new(score.a.checked_add(1)?, score.b.checked_add(1)?).norm_small())
