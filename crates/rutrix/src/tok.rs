@@ -220,6 +220,56 @@ impl Tokenizer {
         Ok(Tokenizer { tokens, ids, byte_id, merges, specials, pre, eos, bos })
     }
 
+    /// A tokenizer built from parts, for a model that has no file behind it.
+    ///
+    /// `tokens` is the vocabulary in id order and `merges` are `(left, right)` id pairs in rank
+    /// order; the merged token is the concatenation of the two texts, which is the rule the GGUF
+    /// reader applies to `tokenizer.ggml.merges` too. A vocab missing any single byte token is
+    /// refused, because a byte-level BPE that cannot name a byte cannot encode the text it is
+    /// handed, and finding that out at the first `encode` is worse than finding it out here.
+    pub fn from_parts(
+        tokens: Vec<String>,
+        merges: &[(u32, u32)],
+        pre: &str,
+        eos: Option<u32>,
+    ) -> Result<Tokenizer, String> {
+        let mut ids = HashMap::with_capacity(tokens.len());
+        for (i, t) in tokens.iter().enumerate() {
+            ids.insert(t.clone(), i as u32);
+        }
+        let table = byte_to_char_table();
+        let mut byte_id = [u32::MAX; 256];
+        for b in 0..256usize {
+            let s = table[b].to_string();
+            match ids.get(&s) {
+                Some(&id) => byte_id[b] = id,
+                None => return Err(format!("tokenizer: no vocab entry for byte {b} ({s:?})")),
+            }
+        }
+        let mut out = HashMap::with_capacity(merges.len());
+        for (rank, &(l, r)) in merges.iter().enumerate() {
+            let (Some(lt), Some(rt)) = (tokens.get(l as usize), tokens.get(r as usize)) else {
+                return Err(format!("tokenizer: merge {rank} names an id outside the vocab"));
+            };
+            let joined = format!("{lt}{rt}");
+            let mi = match ids.get(&joined) {
+                Some(&i) => i,
+                None => return Err(format!("tokenizer: merged token {joined:?} not in the vocab")),
+            };
+            out.insert(pair_key(l, r), (rank as u32, mi));
+        }
+        Ok(Tokenizer {
+            tokens,
+            ids,
+            byte_id,
+            merges: out,
+            specials: Vec::new(),
+            pre: pre.to_string(),
+            eos,
+            bos: None,
+        })
+    }
+
     pub fn vocab_len(&self) -> usize {
         self.tokens.len()
     }
