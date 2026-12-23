@@ -1360,9 +1360,11 @@ impl F32 {
                     dak[p][i] = dk[p][i] * 2.0 * c.ak[p][i];
                 }
             }
-            if bi == nb - 1 {
-                traced_daq.push(daq.clone());
-            }
+            // EVERY BLOCK, IN VISIT ORDER. Tracing only the first one visited made the list hold
+            // the last block while the integer side's list held all three, so `.first()` on one
+            // and `.last()` on the other compared two different blocks - the same mistake this
+            // measurement has made four times today.
+            traced_daq.push(daq.clone());
             for nm in 0..3 {
                 let (rows, cols, dd) = match nm {
                     0 => (D, D, &daq),
@@ -1579,6 +1581,29 @@ fn ratio_report(m: &Model, g: &Grad, o: &Out, tokens: &[u32], target: usize, ste
                 ));
             }
             println!("# step {step} wq[{}][{}]={:.2e}{row}", bi_r, bi_c, best);
+            // EVERY TERM, BOTH SIDES. A cosine over a sum of four terms is a signal; the terms
+            // themselves are the verdict. If the terms match and the sums differ it is the
+            // accumulation, and if one term differs the difference is inside that term.
+            let mut terms = String::new();
+            let mut sum_i = 0f64;
+            let mut sum_f = 0f64;
+            for pp in 0..o.cache[0].xin.len() {
+                // BLOCK 0, NOT THE FIRST ONE PUSHED. The backward walks the blocks in reverse, so
+                // `g.daqs.first()` is the last block in depth while `g.all[2]` and `o.cache[0]` are
+                // the first. The trace list is in visit order; the tensor list is in depth order.
+                let di = g.daqs.last().and_then(|d| d.get(pp)).and_then(|r| r.get(bi_r)).map(|&v| v as f64).unwrap_or(0.0);
+                let df = f_daq.last().and_then(|d| d.get(pp)).and_then(|r| r.get(bi_r)).copied().unwrap_or(0.0) as f64;
+                if di == 0.0 && df == 0.0 {
+                    continue;
+                }
+                let xi = o.cache[0].xin[pp][bi_c] as f64;
+                let xf = fcache[0].xin[pp][bi_c] as f64;
+                sum_i += di * xi;
+                sum_f += df * xf;
+                terms.push_str(&format!(" p{pp}:[{:.2e}*{:.0} = {:.2e} | f {:.2e}*{:.2} = {:.2e}]", di, xi, di * xi, df, xf, df * xf));
+            }
+            println!("# step {step} wq terms:{terms}");
+            println!("# step {step} wq sums: int{sum_i:.3e} f32{sum_f:.3e} stored{best:.3e}");
         }
         if t == 1 || t == 2 {
             // the five largest on each side, side by side: a ratio that is one number cannot be
