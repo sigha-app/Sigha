@@ -70,7 +70,6 @@ use crate::block::ACT_SHIFT;
 use crate::eis::Eis;
 use crate::forward::WIDTH;
 use crate::ops;
-use crate::rope;
 
 use crate::attention;
 
@@ -141,10 +140,10 @@ fn roped_state(tokens: &[u8]) -> Option<Vec<Eis>> {
     for (position, token) in tokens.iter().enumerate() {
         let point = embed(*token)?;
         let turn = u32::try_from(position).ok()?;
-        let row = rope::rotate(point, turn)?;
+        let row = point.checked_mul(Eis::pow_omega(turn)?)?;
         for column in 0..WIDTH {
             let across = u32::try_from(column).ok()?;
-            state.push(rope::rotate(row, across)?);
+            state.push(row.checked_mul(Eis::pow_omega(across)?)?);
         }
     }
     Some(state)
