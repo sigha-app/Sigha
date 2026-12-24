@@ -39,6 +39,10 @@ pub mod transformer;
 /// The model in bits: a pass that folds a window into a pattern, a table of the bytes that
 /// followed it, and the readout that answers with one.
 pub mod pattern;
+/// The policy-to-reference ratio as a pair, with the band that bounds it.
+pub mod ratio;
+/// The reference ladder: three letters, two, one, then the unigram. Every number is against it.
+pub mod reference;
 /// The same model as a recurrence: a state that folds one byte at a time, and a readout that
 /// tests a byte by computing where it would land.
 pub mod recurrent;

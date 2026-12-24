@@ -531,6 +531,11 @@ pub struct Level {
 /// A long window is a rare key and a sharp answer; a short one is a common key and a blunt
 /// answer. The ladder reads the longest table that has a cell with enough evidence, and falls
 /// through to the next length, and answers with the general majority when every table is empty.
+///
+/// **Not the reference.** [`crate::reference`] is: three letters, two, one, then the unigram,
+/// which is 3.2386 bits a character. This shape with `[32, 16, 8, 4, 2]` over the bytes is
+/// 3.7800 bits a character on the same corpus, so a number taken from it is a number about this
+/// shape and not about the ladder the model is compared to.
 pub struct Ladder {
     pass: Pass,
     lengths: Vec<usize>,
