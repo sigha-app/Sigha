@@ -26,9 +26,14 @@ pub mod lattice;
 #[cfg(feature = "lattice")]
 pub mod lattice_dual;
 pub mod eis;
+/// The arithmetic as a circuit of gates, sixty-four lanes to a wire.
+pub mod gates;
 /// The model in bits: a pass that folds a window into a pattern, a table of the bytes that
 /// followed it, and the readout that answers with one.
 pub mod pattern;
+/// The same model as a recurrence: a state that folds one byte at a time, and a readout that
+/// tests a byte by computing where it would land.
+pub mod recurrent;
 
 /// The training step: the weights move, and the loss says which way.
 pub mod train;

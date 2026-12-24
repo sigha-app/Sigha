@@ -38,12 +38,12 @@ fn bucket_of(key: u64, mix: bool) -> usize {
 /// Sixty-one is prime, so the ring it leaves has no zero divisors and a multiplication cannot
 /// collapse two states onto one the way sixty-three's did. The remainder comes back centred, in
 /// `-30 ..= 30`, which the six-bit box holds without clipping.
-fn settle(p: Eis) -> Eis {
+pub(crate) fn settle(p: Eis) -> Eis {
     p.divmod(Eis::new(61, 0)).map(|(_, r)| r).unwrap_or(p)
 }
 
 /// Six bits a number, two numbers a coordinate: the coordinate's own pattern.
-fn pattern(st: &Eis) -> u64 {
+pub(crate) fn pattern(st: &Eis) -> u64 {
     let bits = |x: i64| ((x + 32).clamp(0, 63) as u64) & 0x3f;
     bits(st.a) | bits(st.b) << 6
 }
@@ -85,6 +85,20 @@ impl Closure {
     }
 }
 
+/// `value` times a signed power of two: a shift, and a sign, and no multiply.
+fn shift(value: i64, weight: i64) -> i64 {
+    let magnitude = value << weight.unsigned_abs().trailing_zeros();
+    if weight < 0 { -magnitude } else { magnitude }
+}
+
+/// `a` times a weight whose two coefficients are signed powers of two: shifts and sums.
+fn mul_shift(a: Eis, weight: Eis) -> Eis {
+    Eis {
+        a: shift(a.a, weight.a).wrapping_sub(shift(a.b, weight.b)),
+        b: shift(a.a, weight.b).wrapping_add(shift(a.b, weight.a)).wrapping_sub(shift(a.b, weight.b)),
+    }
+}
+
 /// One coordinate's fold: the window's addresses times its own positions, summed raw.
 ///
 /// The modulus is a homomorphism of both the sum and the product, so settling after every token
@@ -99,12 +113,16 @@ fn fold(tokens: &[u32], addr: &[Eis], pos: &[Eis]) -> Eis {
     s
 }
 
+/// The tables and the two closure weights of each coordinate, as a measurement takes them.
+pub type Parts = (Vec<Vec<Eis>>, Vec<Vec<Eis>>, Vec<(Eis, Eis)>);
+
 /// The pass: an address table, a position table and a closure a coordinate. The same seed every
 /// time, so two runs of the same text give the same patterns.
 pub struct Pass {
     addr: Vec<Vec<Eis>>,
     pos: Vec<Vec<Eis>>,
     closures: Vec<Closure>,
+    shifts: bool,
     clipped_numbers: Cell<usize>,
     clipped_windows: Cell<usize>,
 }
@@ -138,6 +156,7 @@ impl Pass {
             addr,
             pos,
             closures,
+            shifts: false,
             clipped_numbers: Cell::new(0),
             clipped_windows: Cell::new(0),
         }
@@ -151,36 +170,110 @@ impl Pass {
     /// the arithmetic is exact and the two directions cannot part.
     fn meet(&self, tokens: &[u32], coordinate: usize) -> Eis {
         let mid = tokens.len() / 2;
-        let addr = &self.addr[coordinate];
-        let pos = &self.pos[coordinate];
-        let front = fold(&tokens[..mid], addr, &pos[..mid]);
-        let back = fold(&tokens[mid..], addr, &pos[mid..]);
-        let there = self.closures[coordinate].close(front.checked_add(back).expect("fits"));
-        let and_back = self.closures[coordinate].close(back.checked_add(front).expect("fits"));
+        let front = self.fold(&tokens[..mid], coordinate, 0);
+        let back = self.fold(&tokens[mid..], coordinate, mid);
+        let closure = self.closures[coordinate];
+        let there = self.close(closure, front.checked_add(back).expect("fits"));
+        let and_back = self.close(closure, back.checked_add(front).expect("fits"));
         debug_assert_eq!(there, and_back, "the two directions of a window must meet");
         there
     }
 
-    /// The bytes the identity leaves for a window.
+    /// The pass with every weight a signed power of two, so its arithmetic is shifts and sums.
     ///
-    /// `x³ + y³ = 0` holds exactly when `y = -u·x` for one of the three cube roots of unity, so
-    /// the state names three targets, and each target names the byte whose address times the
-    /// last position settles to it. Three candidates instead of a search.
-    pub fn identity_candidates(&self, tokens: &[u32]) -> [Option<u8>; 3] {
-        let state = self.meet(tokens, 0);
-        let pos = self.pos[0][WIDTH - 1];
-        let mut out = [None; 3];
-        for (slot, unit) in [1u32, 2, 3].into_iter().enumerate() {
-            let turned = state.checked_mul(Eis::unit_pow(unit)).expect("fits");
-            let target = settle(turned.checked_neg().expect("fits"));
-            for (byte, addr) in self.addr[0].iter().enumerate() {
-                if settle(addr.checked_mul(pos).expect("fits")) == target {
-                    out[slot] = Some(u8::try_from(byte).expect("byte"));
-                    break;
-                }
+    /// A weight that is a power of two multiplies by a shift, and a sum of shifted numbers is a
+    /// sum: the pass keeps no product of two arbitrary numbers anywhere. The address grid and the
+    /// closure are drawn the same way, so the whole pass is a shift and an add a token.
+    pub fn binary(coordinates: usize) -> Self {
+        let mut seed = 7u64;
+        let mut next = || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 33) as i64
+        };
+        let mut signed_power = || {
+            let bits = next();
+            let sign = if bits & 1 == 0 { 1 } else { -1 };
+            let exponent = u32::try_from((bits >> 1) % 6).expect("six exponents");
+            sign * (1i64 << exponent)
+        };
+        let mut draw = || Eis::new(signed_power(), signed_power());
+        let grid: Vec<Eis> = (0..256i64)
+            .map(|i| {
+                let a = (1i64 << ((i / 16) % 6)) * if (i / 16) % 2 == 0 { 1 } else { -1 };
+                let b = (1i64 << ((i % 16) % 6)) * if (i % 16) % 2 == 0 { 1 } else { -1 };
+                Eis::new(a, b)
+            })
+            .collect();
+        let mut addr: Vec<Vec<Eis>> = Vec::with_capacity(coordinates);
+        let mut pos: Vec<Vec<Eis>> = Vec::with_capacity(coordinates);
+        let mut closures: Vec<Closure> = Vec::with_capacity(coordinates);
+        for j in 0..coordinates {
+            addr.push(if j == 0 { grid.clone() } else { (0..256).map(|_| draw()).collect() });
+            pos.push((0..WIDTH * 2).map(|_| draw()).collect());
+            let mut closure = Closure { first: draw(), second: draw() };
+            while closure.collapses() {
+                closure = Closure { first: draw(), second: draw() };
             }
+            closures.push(closure);
         }
-        out
+        Self {
+            addr,
+            pos,
+            closures,
+            shifts: true,
+            clipped_numbers: Cell::new(0),
+            clipped_windows: Cell::new(0),
+        }
+    }
+
+    /// The same power-of-two weights, multiplied rather than shifted: the measurement that says
+    /// what the shift is worth.
+    pub fn binary_multiply(coordinates: usize) -> Self {
+        Self { shifts: false, ..Self::binary(coordinates) }
+    }
+
+    /// Whether every weight in the pass is a signed power of two, which is what makes its
+    /// arithmetic shifts and sums instead of products.
+    pub fn weights_are_powers_of_two(&self) -> bool {
+        let power = |value: i64| value != 0 && value.unsigned_abs().is_power_of_two();
+        self.addr.iter().flatten().chain(self.pos.iter().flatten()).all(|e| power(e.a) && power(e.b))
+            && self.closures.iter().all(|c| power(c.first.a) && power(c.first.b) && power(c.second.a) && power(c.second.b))
+    }
+
+    /// The tables and closures, so a measurement can rebuild this pass as a circuit.
+    pub fn parts(&self) -> Parts {
+        (self.addr.clone(), self.pos.clone(), self.closures.iter().map(|c| (c.first, c.second)).collect())
+    }
+
+    /// One token's term: the address times the position, shifted when the weights are powers of
+    /// two and multiplied when they are not.
+    fn term(&self, coordinate: usize, token: usize, i: usize) -> Eis {
+        let address = self.addr[coordinate][token];
+        let position = self.pos[coordinate][i];
+        if self.shifts {
+            mul_shift(address, position)
+        } else {
+            address.checked_mul(position).expect("fits")
+        }
+    }
+
+    /// One coordinate's fold over a run of tokens, starting at `offset`.
+    fn fold(&self, tokens: &[u32], coordinate: usize, offset: usize) -> Eis {
+        let mut sum = Eis::ZERO;
+        for (i, &t) in tokens.iter().enumerate() {
+            let term = self.term(coordinate, usize::try_from(t).expect("byte"), offset + i);
+            sum = sum.checked_add(term).expect("fits");
+        }
+        sum
+    }
+
+    /// The closure, shifted or multiplied.
+    fn close(&self, closure: Closure, state: Eis) -> Eis {
+        if self.shifts {
+            settle(mul_shift(mul_shift(state, closure.first), closure.second))
+        } else {
+            closure.close(state)
+        }
     }
 
     /// Each coordinate's state, settled, for a measurement that wants the numbers themselves.
@@ -236,14 +329,12 @@ impl Pass {
             for i in 0..WIDTH {
                 for (lane, window) in windows.iter().enumerate() {
                     let t = usize::try_from(window[i]).expect("byte");
-                    let term = self.addr[coordinate][t]
-                        .checked_mul(self.pos[coordinate][i])
-                        .expect("fits");
+                    let term = self.term(coordinate, t, i);
                     state[lane] = state[lane].checked_add(term).expect("fits");
                 }
             }
             for (lane, st) in state.iter().enumerate() {
-                out[lane] |= pattern(&self.closures[coordinate].close(*st)) << (12 * coordinate as u32);
+                out[lane] |= pattern(&self.close(self.closures[coordinate], *st)) << (12 * coordinate as u32);
             }
         }
         out
@@ -403,6 +494,34 @@ impl Table {
         self.slots.len()
     }
 
+    /// The observations the table holds: every counter, all added up.
+    pub fn observations(&self) -> usize {
+        let mut total = 0usize;
+        for (at, _) in self.keys.iter().enumerate() {
+            let from = self.offsets[at] as usize;
+            for slot in &self.slots[from..self.offsets[at + 1] as usize] {
+                total += usize::from(*slot >> 8);
+            }
+        }
+        total
+    }
+
+    /// Cells whose counters add up to exactly one: a cell that has been seen once.
+    pub fn singles(&self) -> usize {
+        let mut singles = 0usize;
+        for (at, _) in self.keys.iter().enumerate() {
+            let from = self.offsets[at] as usize;
+            let mut total = 0u16;
+            for slot in &self.slots[from..self.offsets[at + 1] as usize] {
+                total = total.saturating_add(*slot >> 8);
+            }
+            if total == 1 {
+                singles += 1;
+            }
+        }
+        singles
+    }
+
     /// How many increments the 255 ceiling turned away.
     pub fn saturated(&self) -> usize {
         self.saturated
@@ -521,7 +640,7 @@ impl Report {
 /// window of `test` - the pattern's own counters where the pattern is known, and the most
 /// common byte where it is not.
 pub fn measure(train: &[u8], test: &[u8], coordinates: usize) -> Report {
-    let pass = Pass::new(coordinates);
+    let pass = Pass::binary(coordinates);
     let windows = |data: &[u8]| -> Vec<(Vec<u32>, u8)> {
         (0..data.len().saturating_sub(WIDTH))
             .map(|start| {
@@ -614,9 +733,9 @@ mod tests {
     fn the_reading_is_the_number_it_was_measured_to_be() {
         let (train, test) = corpus();
         let r = measure(&train, &test, 1);
-        assert_eq!(r.exact, 93, "windows whose pattern the table knows");
+        assert_eq!(r.exact, 94, "windows whose pattern the table knows");
         assert_eq!(r.exact_right, 92, "of those, the ones answered right");
-        assert_eq!(r.fallback, 23, "windows that fell back");
+        assert_eq!(r.fallback, 22, "windows that fell back");
         assert_eq!(r.fallback_right, 0, "of those, the ones answered right");
         assert_eq!(r.right(), 92, "windows right");
         assert_eq!(r.total(), 116, "windows seen");
@@ -667,8 +786,31 @@ mod tests {
         assert_eq!(t.read(12), None, "a pattern the table never saw reads nothing");
     }
 
-    /// A window shorter than the width reads nothing, and says so with zeroes rather than a
-    /// guess.
+    /// The binary pass is shifts and sums only when every weight it draws is a power of two.
+    #[test]
+    fn the_binary_pass_keeps_every_weight_a_power_of_two() {
+        for coordinates in 1..=3 {
+            assert!(
+                Pass::binary(coordinates).weights_are_powers_of_two(),
+                "a weight that is not a power of two at {coordinates}"
+            );
+        }
+        assert!(!Pass::new(3).weights_are_powers_of_two(), "the pass as it stands draws freely");
+    }
+
+    /// The shift is the multiply: the same weights, the same key, and the arithmetic that
+    /// costs less says the same thing.
+    #[test]
+    fn the_shift_and_the_multiply_name_the_same_key() {
+        let shifted = Pass::binary(3);
+        let multiplied = Pass::binary_multiply(3);
+        let text: Vec<u32> = (0..512u32).map(|i| i.wrapping_mul(37) % 256).collect();
+        for start in 0..text.len() - WIDTH {
+            let window = &text[start..start + WIDTH];
+            assert_eq!(shifted.pattern(window), multiplied.pattern(window), "at {start}");
+        }
+    }
+
     #[test]
     fn a_text_shorter_than_the_width_reads_nothing() {
         let r = measure(b"short", b"short", 1);
