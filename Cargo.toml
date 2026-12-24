@@ -23,7 +23,6 @@ members = [
     "crates/sigha-json",
     "crates/sigha-base64",
     "crates/sigha-audio",
-    "crates/sigha-unit",
     "crates/sigha-hash",
     "crates/sigha-compress",
     "crates/sigha-xorsat",
@@ -57,7 +56,6 @@ default-members = [
     "crates/sigha-json",
     "crates/sigha-base64",
     "crates/sigha-audio",
-    "crates/sigha-unit",
     "crates/sigha-xorsat",
     "crates/rutrix",
 ]
