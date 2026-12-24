@@ -303,9 +303,9 @@ fn main() {
                             for lane in 0..RANK {
                                 let a = model.pair_a[one + lane];
                                 let b = model.pair_b[two + lane];
-                                d_pair_u[lane * V + symbol] += d * a * b;
-                                d_a[lane] += d * model.pair_u[lane * V + symbol] * b;
-                                d_pair_b[two + lane] += d * model.pair_u[lane * V + symbol] * a;
+                                d_pair_u[symbol * RANK + lane] += d * a * b;
+                                d_a[lane] += d * model.pair_u[symbol * RANK + lane] * b;
+                                d_pair_b[two + lane] += d * model.pair_u[symbol * RANK + lane] * a;
                             }
                         }
                         for lane in 0..RANK {
