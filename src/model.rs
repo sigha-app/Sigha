@@ -372,6 +372,14 @@ impl QMat {
         if out.len() < self.rows {
             return None;
         }
+        // A sixteen-wide row is the shape [`crate::simd::matvec16_i16`] reduces four at a
+        // time, and it is the shape of every `i16` product in the pass: `qkv`'s three are
+        // sixteen rows of sixteen, and `wu` is sixty-four of sixteen. The narrower product is
+        // the same numbers - the test in that file compares them row by row - and 185 cycles
+        // a position against 814 on `wu`'s own shape.
+        if self.cols == 16 {
+            return crate::simd::matvec16_i16(&self.q, self.rows, x, &self.e, out);
+        }
         for (r, cell) in out.iter_mut().enumerate().take(self.rows) {
             let base = r.checked_mul(self.cols)?;
             let row = self.q.get(base..base.checked_add(self.cols)?)?;
