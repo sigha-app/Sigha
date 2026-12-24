@@ -500,6 +500,19 @@ fn main() {
             }
         }
     }
+    // how many symbols the text actually uses. The head has V rows whatever the alphabet is, and
+    // a row that never appears in the corpus still takes mass from the softmax, so a figure over
+    // V is not the figure over the alphabet.
+    let real = {
+        let mut seen = vec![false; V];
+        for symbol in &train {
+            if usize::from(*symbol) < V {
+                seen[usize::from(*symbol)] = true;
+            }
+        }
+        seen.iter().filter(|used| **used).count()
+    };
+    println!("VOCAB|{real} symbols in the training text|head {V} rows|measured");
     let mut model = Model::new(424242);
     let mut head_m = vec![0f32; D * V];
     let mut head_v = vec![0f32; D * V];
@@ -848,9 +861,10 @@ fn main() {
                 // question a single held out figure cannot - whether the model is unable to learn
                 // or is learning and forgetting - because a model that cannot learn stands at the
                 // same figure on both, and one that memorises is far lower on its own text.
-                let evaluate = |corpus: &[u8]| -> (f64, f64) {
+                let evaluate = |corpus: &[u8]| -> (f64, f64, f64) {
                     let mut hits = 0usize;
                     let mut nll = 0f64;
+                    let mut nll_real = 0f64;
                     let mut seen = 0usize;
                     for window in 0..if one { 1 } else { 32 } {
                         let at = if one { 0 } else { window * (corpus.len() - T - 2) / 32 };
@@ -877,13 +891,20 @@ fn main() {
                                 hits += 1;
                             }
                             nll -= f64::from(probs[position * V + target].max(1e-12)).log2();
+                            // the same figure with the dead rows dropped and the rest renormalised:
+                            // no training, the same model, only the space the answer lives in
+                            let live: f32 = probs[position * V..position * V + real].iter().sum();
+                            nll_real -= f64::from(
+                                (probs[position * V + target] / live.max(1e-12)).max(1e-12),
+                            )
+                            .log2();
                             seen += 1;
                         }
                     }
-                    (nll / seen as f64, 100.0 * hits as f64 / seen as f64)
+                    (nll / seen as f64, 100.0 * hits as f64 / seen as f64, nll_real / seen as f64)
                 };
-                let (test_bits, test_accuracy) = evaluate(&test);
-                let (train_bits, train_accuracy) = evaluate(&train);
+                let (test_bits, test_accuracy, test_real) = evaluate(&test);
+                let (train_bits, train_accuracy, train_real) = evaluate(&train);
                 save(
                     checkpoint,
                     &model,
@@ -1059,6 +1080,9 @@ fn main() {
                 }
                 println!(
                     "EVAL|round {round}|step {step}|lr {base:e}|train {train_bits:.4} bits|{train_accuracy:.2}%|test {test_bits:.4} bits|{test_accuracy:.2}%|2048 positions each|measured"
+                );
+                println!(
+                    "LIVE|round {round}|step {step}|train {train_real:.4} bits|test {test_real:.4} bits|over the {real} symbols the text uses|measured"
                 );
                 println!(
                     "BLOCK|{round}|step {step}|{:.4} bits a character|{:.2}% accuracy|{} bytes a model|measured",
