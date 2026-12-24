@@ -1018,7 +1018,10 @@ mod tests {
 
     #[test]
     fn the_dump_round_trips_through_restore() {
-        let path = "/tmp/rutrix-model-roundtrip.ckpt";
+        // the temporary directory the platform names: "/tmp" is a directory on one family of
+        // systems, and a test that writes there fails on windows before it tests anything
+        let path = std::env::temp_dir().join("rutrix-model-roundtrip.ckpt");
+        let path = path.to_str().expect("the temporary directory is utf-8");
         let mut model = flat();
         model.add_block(11);
         let carried = Moments {

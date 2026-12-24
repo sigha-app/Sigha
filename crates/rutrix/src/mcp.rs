@@ -702,11 +702,15 @@ mod tests {
 
     #[test]
     fn read_file_returns_the_text_and_its_limit() {
-        let path = "/tmp/rutrix-mcp-read.txt";
+        // the platform's temporary directory, and the backslashes a windows path carries are
+        // escaped before they go into the json: a raw one is not a json string at all
+        let path = std::env::temp_dir().join("rutrix-mcp-read.txt");
+        let path = path.to_str().expect("the temporary directory is utf-8");
+        let quoted = path.replace('\\', "\\\\");
         std::fs::write(path, "the line the tool reads").expect("the fixture");
         let mut server = Server::new();
         let line = format!(
-            r#"{{"jsonrpc":"2.0","id":9,"method":"tools/call","params":{{"name":"read_file","arguments":{{"path":"{path}"}}}}}}"#
+            r#"{{"jsonrpc":"2.0","id":9,"method":"tools/call","params":{{"name":"read_file","arguments":{{"path":"{quoted}"}}}}}}"#
         );
         let answers = script(&mut server, &[line.as_str()]);
         let result = answers[0].get("result").expect("a result");
