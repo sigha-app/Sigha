@@ -1,8 +1,9 @@
 //! The model: a state in the Eisenstein ring, a pattern in bits, and a readout that is a match
 //! or a fallback.
 //!
-//! [`Pass`] folds a window into a pattern, [`Table`] counts the byte that followed it, and
-//! [`measure`] says how often the table is right on a held-out text.
+//! [`crate::pattern::Pass`] folds a window into a pattern, [`crate::pattern::Table`] counts the
+//! byte that followed it, and [`crate::pattern::measure`] says how often the table is right on a
+//! held-out text.
 //!
 //! The state is three Eisenstein coordinates - six numbers - each folded on its own, and the
 //! pattern is all six: twelve bits a coordinate, thirty-six bits.

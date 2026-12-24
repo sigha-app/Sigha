@@ -23,10 +23,10 @@
 //!
 //! # The line is the number
 //!
-//! [`ModelLine::text`] carries the configuration, the split, the positions, the updates and seed
+//! [`crate::model_reference::ModelLine::text`] carries the configuration, the split, the positions, the updates and seed
 //! the model was built with, its parameter count, the bits a character, the accuracy, the two
 //! corpus fingerprints, and the command that reproduces it. A number without that line is not
-//! comparable and should not be quoted; [`ModelLine::same`] is what a guard compares.
+//! comparable and should not be quoted; [`crate::model_reference::ModelLine::same`] is what a guard compares.
 
 use crate::reference::fold;
 use crate::transformer::Transformer;

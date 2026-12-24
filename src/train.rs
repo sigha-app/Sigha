@@ -3,12 +3,12 @@
 //! This file used to hold a second pass - a `Weights` struct, its own `Eis` tables, its own
 //! loss and its own gradient - and nothing outside its own tests called it. A tree with two
 //! passes that answer a number has a number nobody can check, so the pass is gone and the
-//! corpus stays: [`scattered`] is the fixture the fit's tests measure on, and it is the only
+//! corpus stays: [`crate::train::scattered`] is the fixture the fit's tests measure on, and it is the only
 //! thing here that anything still calls.
 
 /// A corpus whose windows are not one statement repeated.
 ///
-/// [`Self`] - the corpus of `abcabc...` - has three distinct four-byte windows, so every
+/// The corpus of `abcabc...` has three distinct four-byte windows, so every
 /// training and every accuracy number measured on it is a statement about three windows.
 /// This one is thirty bytes from a seeded recurrence over eight letters, so its twenty-six
 /// windows are twenty-six different windows and a number measured on it says something about

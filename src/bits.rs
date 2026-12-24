@@ -1,7 +1,7 @@
 //! The model in bits: a weight is one bit, a state lane is one bit, and a product is a
 //! `popcount` of an `xnor`.
 //!
-//! This is a second model and not a faster first one. The pass in [`crate::model`] carries
+//! This is a second model and not a faster first one. The pass in [`crate::pattern::Pass`] carries
 //! `i64` coordinates of `Z[w]`, a rotation by `1 + w`, a norm, a proportion and a distance;
 //! here every one of those is a sign, and the four stages that are not a product had to be
 //! replaced rather than translated:
