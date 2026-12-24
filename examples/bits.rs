@@ -89,6 +89,7 @@ fn main() {
         parameters: WEIGHTS,
         updates: 0,
         seed: 1,
+        learning_rate: 0.0,
         bits: nll / positions.len() as f64,
         accuracy: 100.0 * right as f64 / positions.len() as f64,
     };
