@@ -34,6 +34,7 @@ fn main() {
     let mut agree = 0usize;
     let mut score_hits = 0usize;
     let mut predict_hits = 0usize;
+    let mut cost_sum = 0f64;
     for _ in 0..runs {
         let started = Instant::now();
         let mut cost = 0f64;
@@ -60,6 +61,7 @@ fn main() {
         let target = test[*position];
         let scored = ladder.score(window, target, &unigram).expect("a row");
         let predicted = ladder.predict(window).expect("a row");
+        cost_sum += scored.cost;
         if scored.symbol == predicted.symbol && scored.level == predicted.level {
             agree += 1;
         }
@@ -70,6 +72,8 @@ fn main() {
             predict_hits += 1;
         }
     }
+    // the strict check: the sum of every position's cost, to the last bit it prints
+    println!("COSTS|{} positions|sum {:.17e}|strict: the same integers, added in one pass or two", positions.len(), cost_sum);
     let score = median(score_times);
     let predict = median(predict_times);
     println!(
