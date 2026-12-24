@@ -102,8 +102,9 @@ impl Model {
     }
 
     fn add_block(&mut self, seed: u64) {
-        // the first block carries the whole output, a later one starts as nothing
-        let gain = if self.blocks.is_empty() { 1.0 } else { 0.0 };
+        // a later block starts small but not at nothing: at nothing its queries and keys get no
+        // gradient at all, so it never learns, and the figure that moves is the head's alone
+        let gain = if self.blocks.is_empty() { 1.0 } else { 0.1 };
         self.blocks.push(Block::new(seed, gain));
     }
 
@@ -412,19 +413,25 @@ fn main() {
                 let (h, snapshots, queries, keys, weights) = model.forward(tokens, true);
                 let probs = model.logits(&h, tokens);
                 let mut d_h = vec![0f32; T * D];
+                let inverse = 1.0 / (D as f32).sqrt();
                 for position in 0..T {
                     let target = usize::from(targets[position]);
-                    for symbol in 0..V {
-                        let d = probs[position * V + symbol]
-                            - if symbol == target { 1.0 } else { 0.0 };
-                        if d == 0.0 {
-                            continue;
+                    // the column is the outer loop and the symbol the inner one: a row of the
+                    // head and a row of its gradient are then walked in order, where the other
+                    // way round every step of the inner loop is a stride of V floats - six
+                    // hundred and twelve bytes, a new cache line a read, on two matrices at once
+                    let row = position * V;
+                    for col in 0..D {
+                        let at = col * V;
+                        let hv = h[position * D + col] * inverse;
+                        let mut back = 0.0f32;
+                        for symbol in 0..V {
+                            let d = probs[row + symbol]
+                                - if symbol == target { 1.0 } else { 0.0 };
+                            d_head[at + symbol] += d * hv;
+                            back += d * model.head[at + symbol];
                         }
-                        let inverse = 1.0 / (D as f32).sqrt();
-                        for col in 0..D {
-                            d_head[col * V + symbol] += d * h[position * D + col] * inverse;
-                            d_h[position * D + col] += d * model.head[col * V + symbol] * inverse;
-                        }
+                        d_h[position * D + col] += back * inverse;
                     }
                 }
                 // back through the attention blocks, newest first, and only the newest learns

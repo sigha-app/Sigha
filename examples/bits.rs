@@ -39,60 +39,86 @@ fn main() {
     let test = alphabet.encode(&test_letters);
     let vocab = alphabet.len();
     let model = Bits::seeded(1, vocab);
-    let positions: Vec<usize> = (CTX..test.len()).step_by(4).collect();
-    println!("# {} letters in the alphabet, {} trained on, {} held out, {} positions", vocab, train.len(), test.len(), positions.len());
+    // the reference's ground: thirty two windows of sixty four, and every position in a window is
+    // a prediction now, so the two models can stand on the same two thousand and forty eight
+    let window_count = 32usize;
+    let positions = window_count * CTX;
+    println!("# {} letters in the alphabet, {} trained on, {} held out, {positions} positions", vocab, train.len(), test.len());
 
-    // what a character costs and what the model gets right
     let mut nll = 0f64;
     let mut right = 0usize;
-    for position in &positions {
-        let window: Vec<u32> = test[position - CTX..*position].iter().map(|b| u32::from(*b)).collect();
-        let logits = model.forward(&window).expect("a window");
-        let target = usize::from(test[*position]);
-        let top = *logits.iter().max().expect("a logit");
-        let total: f64 = logits.iter().map(|logit| f64::from(logit - top).exp()).sum();
-        let wanted = f64::from(logits[target] - top).exp();
-        nll -= (wanted.max(1e-12) / total).log2();
-        let best = logits.iter().enumerate().max_by_key(|(_, logit)| **logit).map(|(symbol, _)| symbol).unwrap_or(0);
-        if best == target {
-            right += 1;
+    for window in 0..window_count {
+        let at = window * (test.len() - CTX - 2) / window_count;
+        let tokens: Vec<u32> = test[at..at + CTX].iter().map(|b| u32::from(*b)).collect();
+        let logits = model.forward_all(&tokens).expect("a window");
+        for p in 0..CTX {
+            let target = usize::from(test[at + p + 1]);
+            let row = &logits[p * vocab..(p + 1) * vocab];
+            let top = *row.iter().max().expect("a logit");
+            let total: f64 = row.iter().map(|logit| f64::from(logit - top).exp()).sum();
+            let wanted = f64::from(row[target] - top).exp();
+            nll -= (wanted.max(1e-12) / total).log2();
+            let best = row
+                .iter()
+                .enumerate()
+                .max_by_key(|(_, logit)| **logit)
+                .map(|(symbol, _)| symbol)
+                .unwrap_or(0);
+            if best == target {
+                right += 1;
+            }
         }
     }
 
-    // what a forward costs
+    // the last position of `forward_all` is `forward`, on two hundred windows
+    let mut agree = 0usize;
+    for window in 0..200 {
+        let at = window * (test.len() - CTX - 2) / 200;
+        let tokens: Vec<u32> = test[at..at + CTX].iter().map(|b| u32::from(*b)).collect();
+        let all = model.forward_all(&tokens).expect("a window");
+        let one = model.forward(&tokens).expect("a window");
+        if all[(CTX - 1) * vocab..] == one[..] {
+            agree += 1;
+        }
+    }
+    println!("AGREE|the last position of forward_all equals forward on {agree} of 200 windows|measured");
+
+    // what a window costs, and what a position costs inside it
     let runs = 15;
     let mut times = Vec::with_capacity(runs);
     for _ in 0..runs {
         let started = Instant::now();
         let mut sink = 0i32;
-        for position in &positions {
-            let window: Vec<u32> = test[position - CTX..*position].iter().map(|b| u32::from(*b)).collect();
-            if let Some(logits) = model.forward(&window) {
+        for window in 0..window_count {
+            let at = window * (test.len() - CTX - 2) / window_count;
+            let tokens: Vec<u32> = test[at..at + CTX].iter().map(|b| u32::from(*b)).collect();
+            if let Some(logits) = model.forward_all(&tokens) {
                 sink = sink.wrapping_add(logits[0]);
             }
         }
         black_box(sink);
-        times.push(started.elapsed().as_secs_f64() * 1e9 / positions.len() as f64);
+        times.push(started.elapsed().as_secs_f64() * 1e9 / window_count as f64);
     }
 
     let line = ModelLine {
         configuration: format!("bits, seeded, {WEIGHTS} weights"),
         command: "cargo run --release --features bits --example bits".to_string(),
-        split: format!("every fourth position from {CTX}"),
-        ground: format!("single positions from {CTX} step 4, one forward a position"),
+        split: format!("{window_count} windows of {CTX}, teacher forced"),
+        ground: format!("{positions} positions, thirty two windows of {CTX}"),
         train_bytes: train.len(),
         train_fold: fold(&train),
         test_bytes: test.len(),
         test_fold: fold(&test),
-        positions: positions.len(),
+        positions,
         context: CTX,
         parameters: WEIGHTS,
         updates: 0,
         seed: 1,
         learning_rate: 0.0,
-        bits: nll / positions.len() as f64,
-        accuracy: 100.0 * right as f64 / positions.len() as f64,
+        bits: nll / positions as f64,
+        accuracy: 100.0 * right as f64 / positions as f64,
     };
     println!("{}", line.text());
-    println!("BITS|{:.1} ns a forward|median of {runs} runs|tolerance {TOLERANCE}|measured", median(times));
+    let window_ns = median(times);
+    println!("BITS|{window_ns:.1} ns a window|{:.1} ns a position|median of {runs} runs|tolerance {TOLERANCE}|measured", window_ns / CTX as f64);
 }
