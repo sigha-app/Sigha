@@ -54,6 +54,21 @@ fn score<F: Fn(u128) -> Option<u8>>(
     out
 }
 
+fn per_window<F: Fn(&[u32]) -> u128>(f: F, windows: &[Vec<u32>], reps: usize) -> f64 {
+    let mut best = f64::INFINITY;
+    for _ in 0..reps {
+        let started = std::time::Instant::now();
+        let mut acc = 0u128;
+        for window in windows {
+            acc ^= f(window);
+        }
+        let cycles = started.elapsed().as_secs_f64() * 2.7e9 / windows.len() as f64;
+        std::hint::black_box(acc);
+        best = best.min(cycles);
+    }
+    best
+}
+
 fn per_read<F: Fn(u128) -> Option<u8>>(read: F, keys: &[u128], reps: usize) -> f64 {
     let mut best = f64::INFINITY;
     for _ in 0..reps {
@@ -135,6 +150,7 @@ fn main() {
         mixed_table.add(*key, *byte);
     }
     mixed_table.compact();
+    let clipped_three = three.clipped();
     let mut whole_table = Table::new();
     for (key, byte) in &whole_train {
         whole_table.add(*key, *byte);
@@ -200,10 +216,22 @@ fn main() {
         );
     }
 
-    let (clipped_numbers, clipped_windows) = three.clipped();
-    println!("three lanes: {clipped_numbers} numbers clipped, in {clipped_windows} windows");
+    let (clipped_numbers, clipped_windows) = clipped_three;
+    println!("three coordinates: {clipped_numbers} numbers clipped, in {clipped_windows} windows");
     let (four_numbers, four_windows) = four.clipped();
-    println!("four lanes: {four_numbers} numbers clipped, in {four_windows} windows");
+    println!("four coordinates: {four_numbers} numbers clipped, in {four_windows} windows");
+
+    let mut windows: Vec<Vec<u32>> = Vec::new();
+    for start in 0..test.len().saturating_sub(WIDTH) {
+        windows.push(tokens(&test, start));
+    }
+    let one = Pass::new(1);
+    let folded = per_window(|w| three.pattern(w), &windows, 3);
+    let separate = 3.0 * per_window(|w| one.pattern(w), &windows, 3);
+    println!(
+        "pass: {folded:.0} cycles a window in one fold, {separate:.0} as three separate folds ({:.1}x)",
+        separate / folded
+    );
 
     let report = measure(&train, &test, 3);
     println!(
