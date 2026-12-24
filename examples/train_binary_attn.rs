@@ -731,6 +731,35 @@ fn main() {
                     );
                 }
                 if step == per_block {
+                    // how much of the last state is each position of the window: change one token
+                    // and see how far the last state moves, as a share of its own length. A state
+                    // that is the last symbol and nothing else reads about a hundred percent for
+                    // t-1 and nothing for the rest, and a model whose state is one symbol can
+                    // only be a bigram - which is the cheapest question in this file and the one
+                    // every other measurement stands on.
+                    {
+                        let base = &test[0..T];
+                        let (h0, _, _, _, _) = model.forward(base, false);
+                        let last = (T - 1) * D;
+                        let norm: f32 =
+                            (0..D).map(|col| h0[last + col] * h0[last + col]).sum::<f32>().sqrt();
+                        let mut line = String::new();
+                        for back in 1..=4 {
+                            let mut changed = base.to_vec();
+                            let at = T - 1 - back;
+                            changed[at] = ((usize::from(changed[at]) + 1) % V) as u8;
+                            let (h1, _, _, _, _) = model.forward(&changed, false);
+                            let delta: f32 = (0..D)
+                                .map(|col| {
+                                    let d = h1[last + col] - h0[last + col];
+                                    d * d
+                                })
+                                .sum::<f32>()
+                                .sqrt();
+                            line.push_str(&format!(" t-{back} {:.1}%", 100.0 * delta / norm.max(1e-6)));
+                        }
+                        println!("PERTURB|round {round}|step {step}|{line}|measured");
+                    }
                     // what the attention is doing, as two numbers: how wide a row is against the
                     // uniform row of the same length, and the log weight by the distance between
                     // the two positions. A row as wide as uniform says the block averages its
