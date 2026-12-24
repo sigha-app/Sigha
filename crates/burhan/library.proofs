@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 687 entries.
+# 699 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -9471,28 +9471,24 @@ steps:
   identity
 
 === pow_add
-source: exponents add: `b^(x + y) = b^x * b^y`. Induction on `x`, and the successor step is the defining clause twice - `b^S(x+y) = b^(x+y) * b` on the left and `b^S(x) = b^x * b` on the right - after which the two sides differ only in the order of three factors. The strong hypothesis is used at the predecessor with the witness `0`. WHAT THIS DOES NOT SAY: the exponent has to be a natural written as a sum of two terms; nothing here multiplies two powers of different bases.
-state: closed steps=57 aux_vars=9 witness_vars=1
+source: exponents add: `b^(x + y) = b^x * b^y`. Induction, and the successor step is the defining clause twice - `b^S(x+y) = b^(x+y) * b` on the left and `b^S(x) = b^x * b` on the right - after which the two sides differ only in the order of three factors. The strong hypothesis is used at the predecessor with the witness `0`. THE INDUCTION IS ON `y` AND THE BINDER ORDER IS `y, x, b`, which is nine steps cheaper than the same induction on `x` at the order `x, y, b`: measured 48 kernel steps and 9 aux vars here against 57 and 9 there, with the same 1 witness. The reason is the last step - with `y` the goal after the hypothesis is spent is `b^(x+y) * b` against `b^x * b^y * b`, and one `rewrite left` closes it; the `x` order leaves a rearrangement the same step has to do on a longer chain. The reachability premise the induction hands over, `exists k. S(y) + k = S(y)` at `0`, is written as its own `have` because `elim` will not invent a witness for it. WHAT THIS DOES NOT SAY: the exponent has to be a natural written as a sum of two terms; nothing here multiplies two powers of different bases.
+state: closed steps=48 aux_vars=9 witness_vars=1
 born: c8e0fd814d9d 2026-12-21
 cost_at_birth: steps=57 aux=9 witness=1
 lib: entries=604 hash=c9791a9ccac0
 script 1
-goal: forall x. forall y. forall b. b ^ (x + y) = (b ^ x) * (b ^ y)
+goal: forall y. forall x. forall b. b ^ (x + y) = (b ^ x) * (b ^ y)
 steps:
   induction
-  split x
+  split y
   intros
   identity
   intros
-  have w : exists k. S(x) + k = S(x)
+  have reach : exists k. S(y) + k = S(y)
     exists 0
     identity
-  have ih : forall y. forall b. b ^ (x + y) = (b ^ x) * (b ^ y)
-    elim x
-  have inst : b ^ (x + y) = (b ^ x) * (b ^ y)
-    all_elim y
-    all_elim b
-    assumption
+  have inst : (b ^ (x + y) = (b ^ x) * (b ^ y))
+    elim y x b
   rewrite left b ^ (x + y) = (b ^ x) * (b ^ y)
   identity
 
@@ -17217,100 +17213,436 @@ steps:
   norm
   no_confusion
 
-=== division_by_a_successor
-source: DIVISION WITH REMAINDER BY ANY DIVISOR THAT IS A SUCCESSOR, with the divisor a variable and its positivity a witness: if `n = S(d)` then every `a` is `k + q*n` with `k <= d`, so the remainder is at most the divisor's predecessor. THE PREMISE IS THE SHAPE A SHIFT HAS: a modulus arrives as a natural and the only thing division needs from it is that it is not zero, so the statement carries the witness `d` and the bound is written against it - `Le(k, d)` is the order the next step of a shift reads, and `Le(S(k), n)` is the same bound one `S` along. THE INDUCTION IS ON THE DIVIDEND, and the hypothesis is spent through a `have`: the branch at `S(a)` hands the hypothesis at `a` as `(n = S(d)) -> P(a)`, and `imp_elim` refuses it against the goal `P(S(a))` - the step closes a goal only when the arrow's consequent IS the goal - so the statement goes into the frame with `have` and `imp_elim` spends it there. THE SPLIT IS ON THE ORDER'S WITNESS AND NOT ON THE REMAINDER: `and_left` opens `Le(k, d)` to `k + m = d` and `cases m` splits the slack. `cases k` was tried and does not converge: it adds a layer of `S` at every visit and leaves the goal open. AT `m = 0` the remainder is the predecessor, so the quotient moves up by one and the remainder is `0`; at `m = S(m')` the remainder moves up by one and the quotient stays. NO SUBTRACTION AND NO DIVISION: the two cases are the two ways the slack can be zero or not, and the quotient is never computed. WHAT THIS DOES NOT SAY: nothing about uniqueness, which the three `divmod_unique_*` rows state, and nothing about the divisor as a numeral - the law is at a variable, which is the shape a shift needs.
-state: closed steps=129 aux_vars=7 witness_vars=12
+=== gaussian_distributivity
+source: the multiplication is distributive over addition in Z[i], coordinate by coordinate: (alpha + beta)*gamma = alpha*gamma + beta*gamma, with i*i = -1 and the product (a + b*i)(c + d*i) = (a*c - b*d) + (a*d + b*c)*i. It is the same pair of equations `eisenstein_distributivity` states, and the difference is exactly the term the third root carries: the real parts have the same shape in both rings, and the omega coordinate carries a `- (b+d)*f` that the i coordinate does not have. NOTHING HERE IS A NEW RULE and nothing here is a scan: both coordinates are one polynomial, `identity` normalises each side and the entry closes in nine kernel steps at six aux vars, against the nine and six `eisenstein_distributivity` costs. WHAT THIS DOES NOT SAY: it does not say the product is associative - that law has no entry here for the reason the Eisenstein one has none, both sides expand to one polynomial and the only statement of it is a sum equal to itself - and it says nothing about the norm, about division, or about the order of the factors.
+state: closed steps=9 aux_vars=6 witness_vars=0
 script 1
-goal: forall a. forall n. forall d. (n = S(d)) -> exists q. exists k. Le(k, d) /\ (k + q*n = a)
+goal: forall a. forall b. forall c. forall d. forall e. forall f. ((a+c)*e - (b+d)*f = (a*e - b*f) + (c*e - d*f)) /\ ((a+c)*f + (b+d)*e = (a*f + b*e) + (c*f + d*e))
 steps:
   intros
-  cases a
-  exists 0
-  exists 0
   and_intro
-  exists d
-  identity
-  identity
-  intros
-  have ih : exists q. exists k. (exists k1. k + k1 = d) /\ (k + q*n = a)
-    imp_elim
-  obtain q
-  obtain k
-  and_right
-  and_left
-  obtain m
-  cases m
-  exists q + 1
-  exists 0
-  and_intro
-  exists d
-  identity
-  rewrite k + q*n = a
-  identity
-  intros
-  exists q
-  exists k + 1
-  and_intro
-  exists m
   identity
   identity
 
-=== lm_the_shift_splits_a_power_of_two
-source: THE EXPONENT ADDS AND THE POWERS MULTIPLY, AT BASE TWO. `2^(x+y) = 2^x * 2^y` is `pow_add` at `b = 2` and nothing else: the reduction `x = m*ln2 + r` splits an exponent into an integer part and a remainder, and what makes the integer part an exponent rather than a second multiplication is this identity. THE STEP COUNT IS THREE BECAUSE THE WORK IS NOT HERE: `pow_add` carries the induction at 57 kernel steps and this row spends it in one citation, so the cost of the reduction's arithmetic lives in that entry and not in every use of it. WHAT THIS DOES NOT SAY: nothing about the remainder and nothing about `ln2`, which are not terms this kernel has; it says the exponent splits, which is the whole of what a shift needs from the reduction.
-state: closed steps=3 aux_vars=2 witness_vars=0
+=== max_exists
+source: the maximum of two numbers exists: `z` is at least both, and it is one of them. The upper twin of `min_exists` - same statement with the comparisons turned round, same proof, and the same price measured on this tree: 39 kernel steps, 2 aux vars and 8 witness vars, which is `min_exists`'s own 39, 2 and 8. `cite le_total` is the whole of the cut: the disjunction is the two candidates for `z`, `or_elim` splits it, and in each branch the witnesses are the premise's own `k` and `0`. WHAT THIS DOES NOT SAY: it does not make max an operation - the term language has no branching term, so the maximum is a relation here as `min` is - and it does not say the maximum is unique, and it says nothing about three or more numbers.
+state: closed steps=39 aux_vars=2 witness_vars=8
 script 1
-goal: forall x. forall y. pow(2, x + y) = pow(2, x) * pow(2, y)
+goal: forall a. forall b. exists z. ((exists k. a + k = z) /\ (exists k. b + k = z) /\ ((z = a) \/ (z = b)))
 steps:
   intros
-  exact_law pow_add
-
-=== lm_the_activation_difference_factors
-source: THE QUADRATIC ACTIVATION'S DIFFERENCE IS A PRODUCT, SO IT CANNOT CANCEL. `s(t) = t*t + t` and `s(a) - s(b) = (a - b)*(a + b + 1)`: the difference of two values is the difference of the inputs times something, so two different inputs never share a value and the activation has no flat direction of the kind a saturating non-linearity has. THAT IS THE ARGUMENT FOR THE POLYNOMIAL AND AGAINST A SILU: a saturating gate's difference can be zero at two different inputs, and this one's cannot. The two sides are one polynomial in `a` and `b`, so `identity` closes it; the cost is the two variables and nothing else. WHAT THIS DOES NOT SAY: it does not say the factor `a + b + 1` is never zero on the naturals - it is zero at no natural pair, and that is a separate statement about the order; and it says nothing about the scaled form the forward uses, where the square is shifted.
-state: closed steps=3 aux_vars=2 witness_vars=0
-script 1
-goal: forall a. forall b. (a*a + a) - (b*b + b) = (a - b)*(a + b + 1)
-steps:
-  intros
-  identity
-
-=== lm_the_shift_is_a_division_with_a_bounded_remainder
-source: SHIFTING BY `e` IS DIVIDING BY `2^e`, AND THE REMAINDER IS UNDER `2^e`. `forall a e d. pow(2,e) = S(d) -> exists q k. Le(k, pow(2,e)) /\ (k + q*pow(2,e) = a)`. This is the bound `shr` needs and not the one division already gives: `division_by_a_successor` hands back `Le(k, d)` with `d` the divisor's predecessor, and the shift's caller wants the bound written against the divisor itself. THE TWO ARE THE SAME NUMBER ONE `S` APART, which is why the weakening is a witness and not a lemma: `Le(k, d)` is witnessed by `m` with `k + m = d`, and `pow(2,e) = S(d)` makes `m + 1` the witness for `Le(k, pow(2,e))`, so `identity` closes the last step with no order theory at all. HOW THE CITATION IS SPENT, BECAUSE `exact_law` CANNOT DO IT: `exact_law division_by_a_successor` unifies `d` with `n` and asks for `pow(2,e) = S(pow(2,e))`, which is false and not what the statement says; the citation is spent as `cite` then `all_elim` at `a`, `pow(2,e)` and `d`, and its consequent goes into the frame with `have` because `imp_elim` closes a goal only when the arrow's consequent is the goal, and here it is `Le(k, d)` against a goal of `Le(k, pow(2,e))`. WHAT THE COUNTER IS: `kernel_steps` is `Thm::steps` and not `distinct_steps`, the weaker of the two. WHAT THIS DOES NOT SAY: nothing about `e = 0` at a numeral - `pow(2, 0)` reduces but this statement carries the predecessor as a variable, so the entry is at every `e` whose power is a successor and says nothing about which those are.
-state: closed steps=66 aux_vars=3 witness_vars=6
-script 1
-goal: forall a. forall e. forall d. (pow(2, e) = S(d)) -> (exists q. exists k. Le(k, pow(2, e)) /\ (k + q*pow(2, e) = a))
-steps:
-  intros
-  cite division_by_a_successor
+  cite le_total
   all_elim a
-  all_elim pow(2, e)
-  all_elim d
-  have h : exists q. exists k. (exists k1. k + k1 = d) /\ (k + q*pow(2, e) = a)
-    imp_elim
-  obtain q
+  all_elim b
+  or_elim
   obtain k
-  and_right
-  and_left
-  obtain m
-  exists q
-  exists k
+  exists b
   and_intro
-  exists m + 1
+  exists k
+  assumption
+  and_intro
+  exists 0
   identity
+  right
+  identity
+  obtain k
+  exists a
+  and_intro
+  exists 0
+  identity
+  and_intro
+  exists k
+  assumption
+  left
   identity
 
-=== lm_proportions_over_a_common_divisor_add
-source: THE SOFTMAX IS A PROPORTION, AND PROPORTIONS OVER ONE DIVISOR ADD. `p1*s = x1` and `p2*s = x2` give `(p1 + p2)*s = x1 + x2`: two parts measured against the same `s` are measured against it together, so a mixture's weights are the mixture's total over `s` and nothing has to be divided to say so. THIS IS THE STATEMENT THE DIVISION IS NOT NEEDED FOR. The weight is `p` and the divisor is `s`; the kernel has no division node, and it does not need one here because the relation `p*s = x` carries the same information as `p = x/s` without writing the quotient. THE COST IS THE FRAME AND NOT THE ALGEBRA: both sides are one polynomial once the two hypotheses are spent, and the 22 steps are the kernel substituting each `p*s` for its `x` in the right sum; a caller that already holds the equations as a chain pays less. WHAT THIS DOES NOT SAY: it does not say the `p` exists - that is `division_by_a_successor` at `s` a successor - and it does not say the `p` is unique, which is cancellation and is a separate entry. It says the weights add, which is what makes the mix a mix.
-state: closed steps=22 aux_vars=5 witness_vars=0
+=== tropical_max_is_translation_invariant
+source: the max-plus sum moves under a common term: if `z` is the max of `a` and `b` then `z + c` is the max of `a + c` and `b + c`. It is the law that makes a tropical sum a translation, and it is the first half of the growth law `growth(x + y) = max(growth x, growth y)` once the exponent is the thing being added. THE PROOF IS A REWRITE AND NOT A SEARCH: each lower bound is the premise's own witness (`a + k1 = z` is `a + k1 + c = z + c` once the common `c` is on both sides), and the disjunction is carried through by rewriting the branch's own equation, `z = a` in one branch and `z = b` in the other. 119 kernel steps at 4 aux vars and 8 witness vars. WHAT THE SPELLING COST, measured twice: `subst z = a` rewrites the goal and leaves the frame's `a + k1 = z` standing, so each conjunct is moved by a `rewrite left` and not by a substitution; and the conjunct is written `a + k + c` and not `a + c + k`, because the frame's left side has to be a subterm the rewrite can find - the second spelling was refused with `Left: 1*(var a) + 1*(var c) + 1*(var k1)`. WHAT THIS DOES NOT SAY: nothing about a max over more than two terms, nothing about a maximum that does not exist, and nothing about multiplication by a common factor.
+state: closed steps=119 aux_vars=4 witness_vars=8
 script 1
-goal: forall p1. forall p2. forall s. forall x1. forall x2. (p1*s = x1) -> (p2*s = x2) -> ((p1 + p2)*s = x1 + x2)
+goal: forall a. forall b. forall z. forall c. (exists k. a + k = z) -> ((exists k. b + k = z) -> (((z = a) \/ (z = b)) -> ((exists k. a + k + c = z + c) /\ (exists k. b + k + c = z + c) /\ ((z + c = a + c) \/ (z + c = b + c)))))
+steps:
+  intros
+  or_elim
+  obtain k1 first
+  obtain k2 first
+  and_intro
+  exists k1
+  rewrite left a + k1 = z
+  identity
+  and_intro
+  exists k2
+  rewrite left b + k2 = z
+  identity
+  left
+  rewrite left z = a
+  identity
+  obtain k1 first
+  obtain k2 first
+  and_intro
+  exists k1
+  rewrite left a + k1 = z
+  identity
+  and_intro
+  exists k2
+  rewrite left b + k2 = z
+  identity
+  right
+  rewrite left z = b
+  identity
+
+=== tropical_forgets_the_coefficient
+source: THE LOSS, WRITTEN DOWN RATHER THAN ARGUED. Two pairs with the same tropical sum and different ordinary sums: `z = 1` with `(a, b) = (0, 1)` and `(c, d) = (1, 1)`. Both pairs have max 1, both are lower-bounded by it, `z` is one of each pair - and the second sum strictly exceeds the first, `c + d = a + b + S(t)` at `t = 0`. So the tropical sum does not determine the coefficient the ordinary sum carries: in the growth-exponent reading the exponent of a sum is the max of the exponents, and the leading coefficient is exactly what that forgets. The equality case is where it goes: at unequal exponents the larger one dominates and the smaller term is invisible in the exponent, and at equal exponents the max says nothing at all about how the coefficients add. THIS ENTRY EXISTS SO THAT NO LATER ONE CAN CLAIM THE REPRESENTATION IS FAITHFUL, and it is deliberately cheap: 25 kernel steps, no aux vars, 10 witness vars, every witness written out. WHAT THIS DOES NOT SAY: it does not say this is the only loss, and it does not name a leading coefficient - this surface has no coefficient to name, only the ordinary sum of the two terms, which is why the statement is about the sum and not about a coefficient.
+state: closed steps=25 aux_vars=0 witness_vars=10
+script 1
+goal: exists a. exists b. exists c. exists d. exists z. ((exists k. a + k = z) /\ (exists k. b + k = z) /\ ((z = a) \/ (z = b)) /\ (exists k. c + k = z) /\ (exists k. d + k = z) /\ ((z = c) \/ (z = d)) /\ (exists t. c + d = a + b + S(t)))
+steps:
+  exists 0
+  exists 1
+  exists 1
+  exists 1
+  exists 1
+  and_intro
+  exists 1
+  identity
+  and_intro
+  exists 0
+  identity
+  and_intro
+  right
+  identity
+  and_intro
+  exists 0
+  identity
+  and_intro
+  exists 0
+  identity
+  and_intro
+  left
+  identity
+  exists 0
+  identity
+
+=== seq_constant_tail_pairs_agree
+source: the finite epsilon-N sentence in the only form this surface carries on the naturals: if every term from `N` on equals `s(N)`, then every two terms from `N` on are equal. There is no subtraction and no distance in the statement, so 'the difference is below epsilon' collapses to 'the difference is zero' - which is why this entry says a constant tail and not a Cauchy sequence, and it is the measured reason the exponent route is the one that carries a sum. THE PROOF: the hypothesis is a `forall` with an existential premise, so each half is a `have` whose steps are one `all_elim` and one `imp_elim` that spends the premise the frame already holds; the two equations are then spent by `rewrite left` and `rewrite right`, because `identity` does NOT rewrite inside a function application - `docs/burhan-surface.md` section 4 records that refusal and this entry is a second sighting of it, the printed sides being `1*(app (var s) (var m))` and `1*(app (var s) (var n))`. 56 kernel steps at 4 aux vars and no witness vars. WHAT THIS DOES NOT SAY: it does not say the sequence converges - the tail being constant is the hypothesis and not a conclusion - and it says nothing about a tail that is not constant, which is every sequence that converges without stopping.
+state: closed steps=56 aux_vars=4 witness_vars=0
+script 1
+goal: forall s. forall N. (forall n. (exists k. N + k = n) -> (s(n) = s(N))) -> (forall m. forall n. ((exists k. N + k = m) -> ((exists k. N + k = n) -> (s(m) = s(n)))))
+steps:
+  intros
+  have h1 : (s(m) = s(N))
+    all_elim (forall n. (exists k. N + k = n) -> (s(n) = s(N))) (m)
+    imp_elim ((exists k. N + k = m) -> (s(m) = s(N)))
+  have h2 : (s(n) = s(N))
+    all_elim (forall n. (exists k. N + k = n) -> (s(n) = s(N))) (n)
+    imp_elim ((exists k. N + k = n) -> (s(n) = s(N)))
+  rewrite left (s(m)) = s(N)
+  rewrite right (s(n)) = s(N)
+  identity
+
+=== q_pos_equal_terms_are_closer_than_any_epsilon
+source: THE DISTANCE ON POSITIVE RATIONALS, WRITTEN WITHOUT A SUBTRACTION AND WITHOUT AN ABSOLUTE VALUE. Two positive rationals `a/b` and `c/d` are equal, cross-multiplied as `a*d = c*b`, and the claim is that for every positive `e1/e2` the distance between them is below it: `|a*d - c*b|/(b*d) < e1/e2`, which this surface can only say as the two inequalities `a*d < c*b + (e1/e2)*(b*d)` and `c*b < a*d + (e1/e2)*(b*d)`, each multiplied through by `e2` so that no division appears. Strictness is the `S` the tree already uses for `<` on `q_pos` (`S(a*d) + k = c*b` is `a/b < c/d`), so the two halves are `S(a*d*e2) + k = c*b*e2 + e1*b*d` and its mirror. THE WITNESS IS THE ONE ARITHMETIC FACT THE ENTRY TURNS ON: `e1*b*d - 1` cannot be written, so it is written as `b0*d + d0 + e0*b*d` from `b = S(b0)`, `d = S(d0)`, `e1 = S(e0)` - and that is the whole reason the three successor hypotheses are premises and not decoration. MEASURED: 38 kernel steps, 9 aux vars, 2 witness vars; the two `identity` steps each need the equation `a*d = c*b` substituted first, and the first branch closed without it while the second refused - the printed refusal had `b0*c*e2 + c*e2` on one side and `a*d0*e2 + a*e2` on the other, which is the same product only through `a*d = c*b`. WHAT THIS DOES NOT SAY: it is the epsilon arithmetic for two rationals that are EQUAL, and it is not a metric - no triangle inequality, no symmetry as an entry, and nothing about sequences. It also does not require `e2` to be a successor: multiplying through by `e2` is valid for any `e2`, and reading the result as a distance is the caller's hypothesis that `e2` is not zero.
+state: closed steps=38 aux_vars=9 witness_vars=2
+script 1
+goal: forall a. forall b. forall b0. forall c. forall d. forall d0. forall e0. forall e1. forall e2. ((a*d = c*b) -> ((b = S(b0)) -> ((d = S(d0)) -> ((e1 = S(e0)) -> ((exists k. S(a*d*e2) + k = c*b*e2 + e1*b*d) /\ (exists j. S(c*b*e2) + j = a*d*e2 + e1*b*d))))))
+steps:
+  intros
+  and_intro
+  exists (b0*d + d0 + e0*b*d)
+  subst a*d = c*b
+  subst e1 = S(e0)
+  subst b = S(b0)
+  subst d = S(d0)
+  identity
+  exists (b0*d + d0 + e0*b*d)
+  subst a*d = c*b
+  subst e1 = S(e0)
+  subst b = S(b0)
+  subst d = S(d0)
+  identity
+
+=== q_pos_constant_tail_cross_products_agree
+source: THE CROSS PRODUCT A CONSTANT TAIL GIVES, which is the whole of the work a Cauchy definition needs on Q+ before the epsilon arithmetic starts: if the tail from a fixed `a/b` matches at two points, `pm*b = a*qm` and `pn*b = a*qn` with `b = S(b0)`, then `pm*qn = pn*qm`. NO SUBTRACTION APPEARS: the two equations are multiplied by the other denominator (`(pm*b)*qn = (a*qm)*qn` and `(pn*b)*qm = (a*qn)*qm`), the common right side `a*qm*qn` makes them equal to each other, and the factor `b` is then cancelled by `eq_of_mul_eq_mul_left`, which is `forall D x y. (exists k. D = S(k)) -> (D*x = D*y) -> (x = y)`. WHAT THE PROOF NEEDS THAT IS NOT OBVIOUS, measured: `cite` then `elim b (pm*qn) (pn*qm)` instantiates the entry's three binders and spends its two arrows, but the first arrow's premise is the EXISTENTIAL `exists k. b = S(k)` and the frame holds the equation `b = S(b0)`, which is not that existential - so the premise is opened first as its own `have h5`, and without it the step refuses with 'no hypothesis reaches the goal'. The frame equation `b*(pm*qn) = b*(pn*qm)` is written with the `b` on the LEFT because that is the shape `D*x = D*y` the entry takes; the multiplication step produces `(pm*b)*qn` and the rewrite between the two spellings is one `identity`, so the rearrangement costs a step and not a search. MEASURED: 109 kernel steps, 7 aux vars, 1 witness var. WHAT THIS DOES NOT SAY: nothing about epsilon and nothing about N - it is the equality of two terms from the same constant tail, not the convergence of anything - and it does not say the tail is constant: that is the hypothesis, twice, and the caller supplies both instances.
+state: closed steps=109 aux_vars=7 witness_vars=1
+script 1
+goal: forall a. forall b. forall b0. forall pm. forall qm. forall pn. forall qn. ((b = S(b0)) -> ((pm*b = a*qm) -> ((pn*b = a*qn) -> (pm*qn = pn*qm))))
+steps:
+  intros
+  have h1 : ((pm*b)*qn = (a*qm)*qn)
+    rewrite pm*b = a*qm
+    identity
+  have h2 : ((pn*b)*qm = (a*qn)*qm)
+    rewrite pn*b = a*qn
+    identity
+  have h3 : ((pm*b)*qn = (pn*b)*qm)
+    rewrite (pm*b)*qn = (a*qm)*qn
+    rewrite (pn*b)*qm = (a*qn)*qm
+    identity
+  have h4 : (b*(pm*qn) = b*(pn*qm))
+    rewrite (pm*b)*qn = (pn*b)*qm
+    identity
+  have h5 : (exists k. b = S(k))
+    exists b0
+    assumption
+  cite eq_of_mul_eq_mul_left
+  elim b (pm*qn) (pn*qm)
+
+=== q_pos_cauchy_of_a_constant_tail
+source: THE FINITE epsilon-N SENTENCE ON THE POSITIVE RATIONALS, PROVEN AND NOT WRITTEN: for every positive `e1/e2` there is an `M` such that every two terms of the sequence from `M` on are closer than `e1/e2`, where the sequence is the pair of functions `p` (numerators) and `q` (denominators), the tail from `N` on matches a fixed `a/b` (`p(n)*b = a*q(n)`), every denominator is a successor, and `M` is `N` itself. NO SUBTRACTION AND NO ABSOLUTE VALUE ANYWHERE IN THE STATEMENT: `closer than e1/e2` is the two strict inequalities the entry `q_pos_equal_terms_are_closer_than_any_epsilon` states, `S(p(m)*q(w)*e2) + k = p(w)*q(m)*e2 + e1*q(m)*q(w)` and its mirror, so the sentence the user asked for - 'for every epsilon there is N' - is a finite statement about natural numbers, and this is that statement on Q+. THE PROOF IS A COMPOSITION AND IT IS WRITTEN AS ONE: three `have`s (`p(m)*b = a*q(m)`, `p(w)*b = a*q(w)`, then the cross product `p(m)*q(w) = p(w)*q(m)`), two `obtain`s for the successor denominators the distance entry needs, and then `cite` plus `elim` on each of the two earlier entries with their binders spelled out. `elim` is what makes it cheap: the cross-product entry takes `a b b0 (p(m)) (q(m)) (p(w)) (q(w))` and the distance entry takes `(p(m)) (q(m)) (qm0) (p(w)) (q(w)) (qw0) (e0) (e1) (e2)`, and each spends its own arrows from the frame without a `have` per premise. MEASURED: 88 kernel steps, 11 aux vars, 3 witness vars, and the two entries it cites cost 109 and 38 separately - the 88 is this entry's own count and not a saving on theirs. WHAT THIS DOES NOT SAY, and the distinction is the whole point of the line it belongs to: it does NOT say a Cauchy sequence converges, it does NOT give completeness, it does NOT find the `N` (the `M` is the given `N` and the hypothesis hands it over), and it says nothing about a tail that is not eventually constant. What it does say is that the sentence 'for every epsilon there is N' is finite, carries no subtraction, and closes in the kernel - which is the claim the sequences line was opened on.
+state: closed steps=88 aux_vars=11 witness_vars=3
+script 1
+goal: forall p. forall q. forall N. forall a. forall b. forall b0. forall e1. forall e0. forall e2. (b = S(b0)) -> (forall n. (exists k. N + k = n) -> (p(n)*b = a*q(n))) -> (forall n. exists k. q(n) = S(k)) -> (e1 = S(e0)) -> (exists M. forall m. forall w. ((exists k. N + k = m) -> ((exists k. N + k = w) -> ((exists k. S(p(m)*q(w)*e2) + k = p(w)*q(m)*e2 + e1*q(m)*q(w)) /\ (exists j. S(p(w)*q(m)*e2) + j = p(m)*q(w)*e2 + e1*q(m)*q(w))))))
+steps:
+  intros
+  exists N
+  intros
+  have hm : (p(m)*b = a*q(m))
+    all_elim (forall n. (exists k. N + k = n) -> (p(n)*b = a*q(n))) (m)
+    imp_elim ((exists k. N + k = m) -> (p(m)*b = a*q(m)))
+  have hw : (p(w)*b = a*q(w))
+    all_elim (forall n. (exists k. N + k = n) -> (p(n)*b = a*q(n))) (w)
+    imp_elim ((exists k. N + k = w) -> (p(w)*b = a*q(w)))
+  have hcross : (p(m)*q(w) = p(w)*q(m))
+    cite q_pos_constant_tail_cross_products_agree
+    elim a b b0 (p(m)) (q(m)) (p(w)) (q(w))
+  all_elim (forall n. exists k. q(n) = S(k)) (m)
+  obtain qm0
+  all_elim (forall n. exists k. q(n) = S(k)) (w)
+  obtain qw0
+  cite q_pos_equal_terms_are_closer_than_any_epsilon
+  elim (p(m)) (q(m)) (qm0) (p(w)) (q(w)) (qw0) (e0) (e1) (e2)
+
+=== pow_le_mono_exponent
+source: THE FIRST LAW OF THE GROWTH EXPONENT, AND IT NEEDS NO INDUCTION: a power grows with its exponent, `b^x + j = b^(x + k)` for every `k`, given `1 <= b`. The proof is one multiplication and one unfolding - `b^k = 1 + g` by `pow_ge_one`, then `b^(x+k) = b^x * b^k = b^x * (1 + g) = b^x + b^x * g` - so the witness is `b^x * g` and the whole entry is 55 kernel steps at 3 aux vars and 2 witness vars. THE `have` THAT CARRIES `pow_add` IS `exact_law` AND NOT `elim`: `elim x k b` on the cited entry searches the frame and hits the existential premise `exists f. 1 + f = b` first, refusing with 'the hypothesis is an existential ... use obtain', while `exact_law pow_add` matches the goal's own instance directly. WHAT THIS DOES NOT SAY: nothing when `b = 0` (the premise excludes it), nothing about a base that is not a natural, and nothing about exponents that are not a sum - the `k` is the gap and the caller supplies it.
+state: closed steps=55 aux_vars=3 witness_vars=2
+script 1
+goal: forall b. forall x. forall k. ((exists f. 1 + f = b) -> (exists j. b ^ x + j = b ^ (x + k)))
+steps:
+  intros
+  have hone : exists g. 1 + g = b ^ k
+    cite pow_ge_one
+    elim k b
+  obtain g
+  have hpow : (b ^ (x + k) = (b ^ x) * (b ^ k))
+    exact_law pow_add
+  exists (b ^ x * g)
+  rewrite right b ^ (x + k) = (b ^ x) * (b ^ k)
+  rewrite right 1 + g = b ^ k
+  identity
+
+=== tropical_power_sum_is_twice_the_max
+source: THE TROPICAL SUM AT THE LEVEL OF EXPONENTS, PROVEN: the sum of two powers of the same base is at most twice the larger one, `b^p + b^q + j = 2 * b^m` where `m` is the max of `p` and `q` - and `m` arrives with its two comparisons and the disjunction `m = p \/ m = q`, so the entry carries the whole `max_exists` relation and not just its value. This is `growth(x + y) = max(growth x, growth y)` with the exponent doing the work: the larger exponent dominates, the smaller term is bounded by it, and that is why the constant is 2 and not something that depends on `p` and `q`. THE PROOF: `max_exists` gives `m`, `pow_le_mono_exponent` turns each comparison into an equation with a witness, and the two equations are spent by `rewrite left`. FOUR SPELLING FACTS, all measured on the way and none of them mathematical: the conjunction `max_exists` returns is peeled with `and_left` and `and_right` and not with `obtain`, which refuses a conjunction by name; the disjunct is kept with `carry` so the third conjunct of the goal can spend it; `exact_law pow_le_mono_exponent` is what supplies the instance, because `elim` walks the frame and refuses on the existential premise `exists f. 1 + f = b`; and the step that turns `b^(p + kp)` into `b^m` CANNOT be `rewrite left p + kp = m` - that step rewrote the exponent's two variables into each other and produced `b^(kq + q)` - so it is a `have` whose goal is the equality of the two powers, closed by `rewrite p + kp = m` inside it, and then a `rewrite left` on that equation. MEASURED: 146 kernel steps, 3 aux vars, 9 witness vars. WHAT THIS DOES NOT SAY: nothing about the coefficient - the constant 2 is exactly what the tropical reading throws away, and `tropical_forgets_the_coefficient` is the entry that records that loss - and nothing about a product of powers, which is `pow_add`.
+state: closed steps=146 aux_vars=3 witness_vars=9
+script 1
+goal: forall b. forall p. forall q. ((exists f. 1 + f = b) -> (exists m. ((exists k. p + k = m) /\ (exists k. q + k = m) /\ ((m = p) \/ (m = q)) /\ (exists j. b ^ p + b ^ q + j = 2 * (b ^ m)))))
+steps:
+  intros
+  have hmax : exists m. ((exists k. p + k = m) /\ (exists k. q + k = m) /\ ((m = p) \/ (m = q)))
+    cite max_exists
+    elim p q
+  obtain m
+  and_left
+  obtain kp
+  and_right
+  and_left
+  obtain kq
+  and_right
+  carry (m = p) \/ (m = q)
+  have hp : exists j. b ^ p + j = b ^ (p + kp)
+    exact_law pow_le_mono_exponent
+  obtain j1
+  have hq : exists j. b ^ q + j = b ^ (q + kq)
+    exact_law pow_le_mono_exponent
+  obtain j2
+  exists m
+  and_intro
+  exists kp
+  assumption
+  and_intro
+  exists kq
+  assumption
+  and_intro
+  assumption
+  have heq1 : (b ^ (p + kp) = b ^ m)
+    rewrite p + kp = m
+    identity
+  have heq2 : (b ^ (q + kq) = b ^ m)
+    rewrite q + kq = m
+    identity
+  exists (j1 + j2)
+  rewrite left b ^ p + j1 = b ^ (p + kp)
+  rewrite left b ^ q + j2 = b ^ (q + kq)
+  rewrite left b ^ (p + kp) = b ^ m
+  rewrite left b ^ (q + kq) = b ^ m
+  identity
+
+=== dual_square
+source: THE POWER RULE AT `n = 2`, WRITTEN AS THE DUAL NUMBER'S OWN ALGEBRA AND NOT AS A DERIVATIVE: `(x + e)^2 = x^2 + 2*x*e + e*e`, and the coefficient of `e` is `2*x`, which is `n * x^(n-1)` at `n = 2` because `C(2, 1) = 2`. There is no limit and no division anywhere in the statement: the dual number is a pair with `e*e = 0`, the product is written out, and the term that would carry `e*e` is kept rather than dropped so that the identity is an identity of polynomials. THE COST IS THE POINT OF THE ENTRY: three kernel steps and two aux vars, which is what a binomial expansion of this size costs. WHAT THIS DOES NOT SAY: it does not say `e*e = 0` - this surface has no quotient ring, so the vanishing is the caller's reading and not a hypothesis here - and it says nothing about a power higher than two, which are `dual_cube` and `dual_fourth`.
+state: closed steps=3 aux_vars=2 witness_vars=0
+script 1
+goal: forall x. forall e. (x + e)*(x + e) = x*x + 2*(x*e) + e*e
 steps:
   intros
   identity
-=== pythagoras_triple_witness
-source: ONE WITNESS FOR THE PYTHAGOREAN EQUATION, and the point of the entry is the step and not the number: the goal is an existence and the script names no witness - `mitm 10` searches the naturals up to ten from both ends, the forward table holding `x*x + y*y` at every pair and the backward half meeting it at `z*z`, and the tuple it returns is put into the goal by `exists_intro` and closed by `identity`. Four kernel steps and three witness variables, which is the two rules the surface already had and nothing else. WHAT THIS DOES NOT SAY: it is one instance and not the parametrisation - `pythagoras_parametrisation` is the general statement, and this entry is weaker than it - and a search that found nothing would not be a proof that nothing exists: `mitm` proves existence, and a refusal is a refusal. The bound is in the step and not in the engine: `mitm 10` searched ten values of each variable, and `mitm 2` refuses because the first triple needs four.
-state: closed steps=4 aux_vars=0 witness_vars=3
-script 1
-goal: exists x. exists y. exists z. x*x + y*y = z*z
-steps:
-  mitm 10
 
+=== dual_cube
+source: THE POWER RULE AT `n = 3`: `(x + e)^3 = x^3 + 3*x*x*e + 3*x*e*e + e*e*e`, and the coefficient of `e` is `3*x*x`, which is `n * x^(n-1)` at `n = 3` because `C(3, 1) = 3`. Same construction as `dual_square` and the same price - three kernel steps at two aux vars - because the expansion is what the normaliser does and the binomial coefficients are numerals. WHAT THIS DOES NOT SAY: nothing about `e*e = 0`, which is the caller's reading, and nothing about `n` above four.
+state: closed steps=3 aux_vars=2 witness_vars=0
+script 1
+goal: forall x. forall e. (x + e)*(x + e)*(x + e) = x*x*x + 3*(x*x*e) + 3*(x*e*e) + e*e*e
+steps:
+  intros
+  identity
+
+=== dual_fourth
+source: THE POWER RULE AT `n = 4`: `(x + e)^4 = x^4 + 4*x*x*x*e + 6*x*x*e*e + 4*x*e*e*e + e*e*e*e`, and the coefficient of `e` is `4*x*x*x`, which is `n * x^(n-1)` at `n = 4` because `C(4, 1) = 4`. The binomial coefficients `1 4 6 4 1` are in the statement as numerals, so nothing here computes them: the entry is the expansion and the normaliser is what closes it, in three kernel steps at two aux vars like the two below it. WHAT THIS DOES NOT SAY: nothing about `e*e = 0`, and nothing about `n = 5` and above - the sixteen cases the table `dual-table` walks are instances and not entries, and the general statement is the binomial theorem, which is not written here.
+state: closed steps=3 aux_vars=2 witness_vars=0
+script 1
+goal: forall x. forall e. (x + e)*(x + e)*(x + e)*(x + e) = x*x*x*x + 4*(x*x*x*e) + 6*(x*x*e*e) + 4*(x*e*e*e) + e*e*e*e
+steps:
+  intros
+  identity
+
+=== prime_dvd_square_implies_dvd
+source: THE FIRST RUNG OF FERMAT'S LADDER: a prime that divides a square divides the number. `Dvd(p, a*a) -> `Dvd(p, a)` for `PrimeNat(p)`, and it is `euclid_lemma` at `a` and `a` with the disjunction folded back - the law gives `Dvd(p, a) \/ Dvd(p, a)` and the two branches are the same goal, so `or_elim` spends both with `assumption`. MEASURED: 23 kernel steps at 2 aux vars and no witness, against the 66 `euclid_lemma` itself costs. THE `have` IS NOT DECORATION: `elim p a a` cannot land on the goal directly, because the law's conclusion is a DISJUNCTION and the goal is `Dvd(p, a)`; the statement is opened as a `have` of the disjunction and split from there. WHAT THIS DOES NOT SAY: it does not say `p | a^k -> p | a` for a `k` above two - that is an induction this entry does not carry - and it says nothing about a composite divisor, where the statement is false.
+state: closed steps=23 aux_vars=2 witness_vars=0
+script 1
+goal: forall p. forall a. PrimeNat(p) -> Dvd(p, a*a) -> Dvd(p, a)
+steps:
+  intros
+  have hd : Dvd(p, a) \/ Dvd(p, a)
+    cite euclid_lemma
+    elim p a a
+  or_elim
+  assumption
+  assumption
+
+=== prime_dvd_power_implies_dvd
+source: THE SECOND RUNG OF FERMAT'S LADDER: if a prime divides a positive power of `a` it divides `a`, for every exponent. `Dvd(p, a ^ S(k)) -> Dvd(p, a)`, by induction on `k` with `euclid_lemma` at each step: the successor case unfolds `a ^ S(S(k))` to `a * a ^ S(k)` by the clause the normaliser reads, splits the product with Euclid, and the second branch is the induction hypothesis at `k`. THE TWO PLACES THE SHAPE MATTERS, both measured: the induction is on `k` and the two variables before it are introduced FIRST (`intro p`, `intro a`, `induction`), because `intros` would consume the goal's binders and leave nothing to induct on - the refusal is 'the goal is not a universal, so there is no variable to induct on'; and the premise cannot be rewritten where it stands, because `Dvd(p, a ^ S(S(k)))` carries the power INSIDE the existential's body, so the witness is taken first with `obtain`, the equation is rewritten, and the existential is rebuilt with a `have`. THE BASE CASE IS THE SAME PROBLEM ONE LEVEL DOWN: `a ^ S(0) = a` by `pow_identity`, and the goal's equation is reached by `rewrite right` rather than by rewriting the hypothesis, because a rewrite does not reach inside `mul`. MEASURED: 100 kernel steps, 7 aux vars, 5 witness vars. WHAT THIS DOES NOT SAY: nothing about a composite divisor, where it is false, and nothing about Fermat itself - this is the lemma that rules out `p | a^(p-1)`, not the congruence.
+state: closed steps=100 aux_vars=7 witness_vars=5
+script 1
+goal: forall p. forall a. forall k. PrimeNat(p) -> Dvd(p, a ^ S(k)) -> Dvd(p, a)
+steps:
+  intro p
+  intro a
+  induction
+  split k
+  intros
+  obtain q
+  exists q
+  have h1 : (a ^ S(0) = a)
+    cite pow_identity
+    elim a
+  rewrite right a ^ S(0) = a
+  assumption
+  intros
+  obtain q
+  have h2 : (a ^ S(S(k)) = a * a ^ S(k))
+    identity
+  rewrite_in a ^ S(S(k)) = a * a ^ S(k)
+  have hprem : Dvd(p, a * a ^ S(k))
+    exists q
+    assumption
+  have hd : Dvd(p, a) \/ Dvd(p, a ^ S(k))
+    cite euclid_lemma
+    elim p a (a ^ S(k))
+  or_elim
+  assumption
+  have reach : exists kk. S(k) + kk = S(k)
+    exists 0
+    identity
+  have inst : (Dvd(p, a ^ S(k)) -> Dvd(p, a))
+    elim k
+  imp_elim (Dvd(p, a ^ S(k)) -> Dvd(p, a))
+
+=== dvd_lt_prime_is_zero
+source: THE ROCK THE INJECTIVITY RUNG STANDS ON: a prime that divides a number below it divides only zero. `PrimeNat(p) -> Dvd(p, d) -> d < p -> d = 0`, with `d < p` written as `exists w. S(d) + w = p`. THE PROOF IS A CONTRADICTION WITH `le_of_divides` AND NOT A SEARCH: the successor case has `p | S(d)` so `p <= S(d)`, and the hypothesis says `S(S(d)) <= p`, so `S(S(d)) + u + w = S(d)` - one successor more than itself - which `171_cancel_common_summand` turns into `S(u) + w = 0` and `no_confusion` refuses. THREE SHAPES THAT HAD TO BE WRITTEN, all measured: `obtain u` comes BEFORE the `have` that cites `le_of_divides`, because `obtain` takes the last hypothesis and the equation would take its place; `le_of_divides` is spent by `exact_law` and not by `elim`, which walks the frame and lands on the theorem's own arrow; and the cancellation is its own `have` for the same reason - a bare `elim` at the top level matched the arrow instead of the equation. The chain between the two equations is two `have`s and not one, because the associativity the normaliser needs is `S(d) + (S(u) + w)` on one side and `(S(S(d)) + u) + w` on the other, and a single statement of it does not close. MEASURED: 110 kernel steps, 4 aux vars, 2 witness vars - the estimate given before it was written was 60 to 90, and it came out 110. WHAT THIS DOES NOT SAY: nothing about a composite divisor, and nothing about `d` above `p`.
+state: closed steps=110 aux_vars=4 witness_vars=2
+script 1
+goal: forall p. forall d. PrimeNat(p) -> Dvd(p, d) -> (exists w. S(d) + w = p) -> (d = 0)
+steps:
+  intro p
+  intro d
+  intros
+  cases d
+  identity
+  intros
+  obtain u
+  have hle : exists w. p + w = S(d)
+    exact_law le_of_divides
+  obtain w
+  have h1 : S(d) + (S(u) + w) = S(S(d)) + u + w
+    identity
+  have h2 : S(S(d)) + u + w = S(d)
+    rewrite left S(S(d)) + u = p
+    rewrite right p + w = S(d)
+    identity
+  have h3 : S(d) + (S(u) + w) = S(d) + 0
+    rewrite left S(d) + (S(u) + w) = S(S(d)) + u + w
+    rewrite left S(S(d)) + u + w = S(d)
+    identity
+  have hc : S(u) + w = 0
+    cite 171_cancel_common_summand
+    elim S(d) (S(u) + w) 0
+  no_confusion
+
+=== prime_step_between_quotients_is_zero
+source: THE STEP OF FERMAT'S INJECTIVITY WHERE THE QUOTIENT IS THE LARGER ONE: if `q2*p + a*d = (q2 + e)*p` and `p` is prime and does not divide `a`, then `d = 0`. THE WHOLE PROOF IS THREE READINGS OF ONE EQUATION: `(q2 + e)*p` is `q2*p + e*p` for the normaliser, so the two sides share `q2*p` and `171_cancel_common_summand` leaves `a*d = e*p`; that is `Dvd(p, a*d)` once the factors are commuted, `euclid_lemma` splits it into `p | a` or `p | d`, the first is the hypothesis contradicted and the second is `dvd_lt_prime_is_zero` because `d < p`. THE ONE STEP THAT LOOKS WRONG AND IS NOT: the hypothesis `(exists q. p*q = a) -> False` is spent by `imp_elim` on the whole arrow, which works because the arrow's consequent IS `False` and `False` is what the branch is proving - an arrow into `False` is the one shape `imp_elim` can take directly. MEASURED: 96 kernel steps, 5 aux vars, 1 witness var. WHAT THIS DOES NOT SAY: nothing about the branch where the other quotient is larger, which is `prime_step_above_is_zero`, and nothing about the case split that decides between them, which the caller writes.
+state: closed steps=96 aux_vars=5 witness_vars=1
+script 1
+goal: forall p. forall a. forall q2. forall e. forall d. PrimeNat(p) -> ((exists q. p*q = a) -> False) -> (exists w. S(d) + w = p) -> (q2*p + a*d = (q2 + e)*p) -> (d = 0)
+steps:
+  intro p
+  intro a
+  intro q2
+  intro e
+  intro d
+  intros
+  have h1 : (q2*p + a*d = q2*p + e*p)
+    rewrite left q2*p + a*d = (q2 + e)*p
+    identity
+  have h2 : (a*d = e*p)
+    cite 171_cancel_common_summand
+    elim q2*p (a*d) (e*p)
+  have h3 : (p*e = a*d)
+    rewrite right a*d = e*p
+    identity
+  have hd : Dvd(p, a*d)
+    exists e
+    assumption
+  have hd2 : Dvd(p, a) \/ Dvd(p, d)
+    cite euclid_lemma
+    elim p a d
+  or_elim
+  have hfalse : False
+    imp_elim ((exists q. p*q = a) -> False)
+  false_elim
+  cite dvd_lt_prime_is_zero
+  elim p d
+
+=== prime_step_above_is_zero
+source: THE OTHER BRANCH OF THE SAME STEP: if `e*p + a*d = 0` and `p` does not divide `a` then `d = 0`. `sum_zero_right` takes the second summand to zero, and then the product `a*d = 0` has to be read: at `a = 0` the hypothesis is contradicted, because `p` divides zero (`exists 0` and `p*0 = 0` by `identity`), and at `a = S(a0)` the product `S(a0)*d` is `d + a0*d` for the normaliser, so `sum_zero_left` gives `d = 0`. THE `have` IN THE SUCCESSOR BRANCH IS CLOSED BY `identity` AND NOT BY A REWRITE: the frame already holds `S(a)*d = 0`, and the goal `d + a0*d = 0` is the same polynomial, so the normaliser is the whole step - the rewrite I tried first was refused because it asked for an equation that no hypothesis states. MEASURED: 67 kernel steps, 6 aux vars, 1 witness var. WHAT THIS DOES NOT SAY: nothing about the larger-quotient branch, which is `prime_step_between_quotients_is_zero`, and nothing about which branch applies.
+state: closed steps=67 aux_vars=6 witness_vars=1
+script 1
+goal: forall p. forall a. forall e. forall d. PrimeNat(p) -> ((exists q. p*q = a) -> False) -> (e*p + a*d = 0) -> (d = 0)
+steps:
+  intro p
+  intro a
+  intro e
+  intro d
+  intros
+  have hz : (a*d = 0)
+    cite sum_zero_right
+    elim (e*p) (a*d)
+  cases a
+  have hd0 : Dvd(p, 0)
+    exists 0
+    identity
+  have hfalse : False
+    imp_elim ((exists q. p*q = 0) -> False)
+  false_elim
+  intros
+  have hd : (d + a*d = 0)
+    identity
+  cite sum_zero_left
+  elim d (a*d)

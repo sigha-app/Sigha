@@ -14,30 +14,29 @@
 //!     unscript --artifact "<goal>"   print the derivation the tactic list produced
 //!     unscript "<goal>"              print the script the derivation implies, and check it
 
-use std::borrow::Cow;
 use std::process::ExitCode;
 
 /// One step of an artifact: `step <id> <rule> <args...> <premises...> <conclusion>`.
-struct Step<'a> {
-    id: &'a str,
-    rule: &'a str,
-    args: Vec<&'a str>,
+struct Step {
+    id: String,
+    rule: String,
+    args: Vec<String>,
 }
 
-fn parse(artifact: &str) -> Vec<Step<'_>> {
+fn parse(artifact: &str) -> Vec<Step> {
     let mut out = Vec::new();
     for line in artifact.lines() {
         let mut fields = line.split('\t');
         if fields.next() != Some("step") {
             continue;
         }
-        let id = fields.next().unwrap_or("");
-        let rule = fields.next().unwrap_or("");
+        let id = fields.next().unwrap_or("").to_string();
+        let rule = fields.next().unwrap_or("").to_string();
         // Everything after the rule is arguments and premises mixed with the conclusion;
         // an argument is a `s<n>` premise id or a bare term. The premise ids are what the
         // mapping needs, and a term argument is kept whole.
-        let args: Vec<&str> = fields
-            .map(|f| f.trim())
+        let args: Vec<String> = fields
+            .map(|f| f.trim().to_string())
             .filter(|f| !f.is_empty() && !f.starts_with('(') && !f.starts_with("(all "))
             .collect();
         out.push(Step { id, rule, args });
@@ -46,25 +45,25 @@ fn parse(artifact: &str) -> Vec<Step<'_>> {
 }
 
 /// The script a derivation implies, one line per tactic.
-fn script(goal: &str, steps: &[Step<'_>]) -> (String, Vec<String>) {
-    let mut lines: Vec<Cow<'_, str>> = Vec::new();
+fn script(goal: &str, steps: &[Step]) -> (String, Vec<String>) {
+    let mut lines: Vec<String> = Vec::new();
     let mut notes: Vec<String> = Vec::new();
     // The artifact is printed in dependency order, so a chain of `all_intro` arrives
     // innermost first and a script writes it as one `intros` before everything else.
     let intros = steps.iter().filter(|s| s.rule == "all_intro").count();
     if intros > 0 {
-        lines.push(Cow::Borrowed("intros"));
+        lines.push("intros".to_string());
     }
     for step in steps.iter().filter(|s| s.rule != "all_intro") {
-        match step.rule {
-            "identity" => lines.push(Cow::Borrowed("identity")),
-            "eq_refl" => lines.push(Cow::Borrowed("rfl")),
+        match step.rule.as_str() {
+            "identity" => lines.push("identity".to_string()),
+            "eq_refl" => lines.push("rfl".to_string()),
             "all_elim" => {
                 let term = step
                     .args
                     .iter()
                     .find(|a| !a.starts_with('s') || a.len() != 2)
-                    .copied()
+                    .cloned()
                     .unwrap_or_default();
                 if term.is_empty() {
                     notes.push(format!(
@@ -72,10 +71,7 @@ fn script(goal: &str, steps: &[Step<'_>]) -> (String, Vec<String>) {
                         step.id
                     ));
                 }
-                let mut line = format!("all_elim {term}");
-                let end = line.trim_end().len();
-                line.truncate(end);
-                lines.push(Cow::Owned(line));
+                lines.push(format!("all_elim {term}").trim_end().to_string());
             }
             other => {
                 notes.push(format!(

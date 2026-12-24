@@ -20,7 +20,6 @@
 //! that would be captured, so a lemma applied to a term mentioning `m` cannot
 //! carry a binder called `m`; the lemmas used at arbitrary terms bind `__m`.
 
-use std::fmt::Write as _;
 use crate::kernel::{Term, Prop};
 
 
@@ -94,22 +93,9 @@ pub const LABEL: &str = "derived";
 /// are regenerated in the same commit and not in the one after: on 15 December a
 /// fix that kept the successor on the remainder (`S(r) + w = k` where the line
 /// said `r + w = k`) landed without its table, and eighteen contract rows in
-/// ``crates/sigha-codecs` and `crates/sigha-formats` then named a statement the
+/// `crates/rutrix-codecs` and `crates/rutrix-formats` then named a statement the
 /// function did not prove - red on `main` for the next three hours.
 pub fn show(p: &Prop) -> String {
-    let mut out = String::new();
-    show_into(p, &mut out);
-    out
-}
-
-/// The same text, written into a buffer.
-///
-/// A term is printed at every level of its own tree, and `format!` at every node
-/// allocates a string per node to throw it away one level up. This walks the tree
-/// once and appends, so the only allocation is the buffer the caller keeps. The
-/// text is byte for byte what the `format!` version wrote: the same parentheses,
-/// the same spacing, the same order.
-fn show_into(p: &Prop, out: &mut String) {
     // Printed so that `script::parse_text` reads it back as the same
     // proposition: a conjunction is `/\\` and not `and`, and a side is printed
     // by the same rule at every depth. Anything this cannot print in that
@@ -121,70 +107,21 @@ fn show_into(p: &Prop, out: &mut String) {
         // as a different statement, so the printed text says `(a - b) = (c - d)`,
         // which reads back as the two signed sums it was printed from.
         Prop::Eq(a, c) if is_difference(a) && is_difference(c) => {
-            out.push('(');
-            se_into(a, out);
-            out.push_str(") = (");
-            se_into(c, out);
-            out.push(')');
+            format!("({}) = ({})", se(a), se(c))
         }
-        Prop::Eq(a, c) => {
-            se_into(a, out);
-            out.push_str(" = ");
-            se_into(c, out);
-        }
-        Prop::Imp(p, q) => {
-            out.push('(');
-            operand_into(p, out);
-            out.push_str(" -> ");
-            operand_into(q, out);
-            out.push(')');
-        }
-        Prop::And(p, q) => {
-            out.push('(');
-            operand_into(p, out);
-            out.push_str(" /\\ ");
-            operand_into(q, out);
-            out.push(')');
-        }
-        Prop::Or(p, q) => {
-            out.push('(');
-            operand_into(p, out);
-            out.push_str(" \\/ ");
-            operand_into(q, out);
-            out.push(')');
-        }
-        Prop::False => out.push_str("False"),
-        Prop::All(x, body) => {
-            out.push_str("forall ");
-            out.push_str(x.as_str());
-            out.push_str(". ");
-            show_into(body, out);
-        }
-        Prop::AllTy(x, t, body) => {
-            out.push_str("forall ");
-            out.push_str(x.as_str());
-            out.push_str(" : ");
-            out.push_str(t.as_str());
-            out.push_str(". ");
-            show_into(body, out);
-        }
-        Prop::Exists(x, body) => {
-            out.push_str("exists ");
-            out.push_str(x.as_str());
-            out.push_str(". ");
-            show_into(body, out);
-        }
-        Prop::Call(name, args) => {
-            out.push_str(name.as_str());
-            out.push('(');
-            for (at, arg) in args.iter().enumerate() {
-                if at > 0 {
-                    out.push_str(", ");
-                }
-                se_into(arg, out);
-            }
-            out.push(')');
-        }
+        Prop::Eq(a, c) => format!("{} = {}", se(a), se(c)),
+        Prop::Imp(p, q) => format!("({} -> {})", operand(p), operand(q)),
+        Prop::And(p, q) => format!("({} /\\ {})", operand(p), operand(q)),
+        Prop::Or(p, q) => format!("({} \\/ {})", operand(p), operand(q)),
+        Prop::False => "False".to_string(),
+        Prop::All(x, body) => format!("forall {}. {}", x, show(body)),
+        Prop::AllTy(x, t, body) => format!("forall {x} : {t}. {}", show(body)),
+        Prop::Exists(x, body) => format!("exists {}. {}", x, show(body)),
+        Prop::Call(name, args) => format!(
+            "{}({})",
+            name,
+            args.iter().map(se).collect::<Vec<_>>().join(", ")
+        ),
     }
 }
 /// A proposition as the operand of a binary connective.
@@ -196,14 +133,10 @@ fn show_into(p: &Prop, out: &mut String) {
 /// string that reads back as the second. Every side of `->`, `/\` and `\/` is
 /// printed through this, and nothing else needs it: a binder's own body is a
 /// `/\`, a `\/` or a `->` already carrying its parentheses.
-fn operand_into(p: &Prop, out: &mut String) {
+fn operand(p: &Prop) -> String {
     match p {
-        Prop::All(_, _) | Prop::Exists(_, _) => {
-            out.push('(');
-            show_into(p, out);
-            out.push(')');
-        }
-        _ => show_into(p, out),
+        Prop::All(_, _) | Prop::Exists(_, _) => format!("({})", show(p)),
+        _ => show(p),
     }
 }
 
@@ -217,69 +150,37 @@ fn operand_into(p: &Prop, out: &mut String) {
 /// harness's stack on `exists k. 19683 + k = 279841`; kept out of the recursion it
 /// costs one call per binder, which is what a binder costs anyway.
 #[inline(never)]
-fn show_lam_into(name: &str, body: &Term, out: &mut String) {
-    out.push('\\');
-    out.push_str(name);
-    out.push_str(". ");
-    show_term_into(body, out);
+fn show_lam(name: &str, body: &Term) -> String {
+    format!("\\{name}. {}", show_term(body))
 }
 
 pub fn show_term(e: &Term) -> String {
-    let mut out = String::new();
-    show_term_into(e, &mut out);
-    out
-}
-
-/// The same text, written into a buffer. See `show_into`.
-fn show_term_into(e: &Term, out: &mut String) {
     match e {
-        Term::Var(v) => out.push_str(v.as_str()),
-        Term::Lit(n) => {
-            let _ = write!(out, "{n}");
-        }
-        Term::Name(name) => out.push_str(name.as_str()),
-        Term::Succ(a) => {
-            out.push_str("S(");
-            show_term_into(a, out);
-            out.push(')');
-        }
-        Term::Neg(a) => {
-            out.push('-');
-            show_term_into(a, out);
-        }
-        Term::Sub(a, b) => {
-            out.push_str("Sub(");
-            show_term_into(a, out);
-            out.push_str(", ");
-            show_term_into(b, out);
-            out.push(')');
-        }
-        Term::Lam(name, body) => show_lam_into(name.as_str(), body, out),
+        Term::Var(v) => v.clone(),
+        Term::Lit(n) => n.to_string(),
+        Term::Name(name) => name.clone(),
+        Term::Succ(a) => format!("S({})", show_term(a)),
+        Term::Neg(a) => format!("-{}", show_term(a)),
+        Term::Sub(a, b) => format!("Sub({}, {})", show_term(a), show_term(b)),
+        Term::Lam(name, body) => show_lam(name, body),
         // `add(a, Neg(b))` is `a - b`: the kernel carries the sign and the
         // language carries the subtraction, and this is the spelling that reads
         // back as the same term.
         Term::App(head, args) => match (args.len(), head.as_ref(), args.get(1)) {
             (2, Term::Name(name), Some(Term::Neg(inner))) if name == "add" => {
-                show_term_into(&args[0], out);
-                out.push_str(" - ");
-                show_term_into(inner, out);
+                format!("{} - {}", show_term(&args[0]), show_term(inner))
             }
-            _ => {
-                show_term_into(head, out);
-                out.push('(');
-                for (at, arg) in args.iter().enumerate() {
-                    if at > 0 {
-                        out.push_str(", ");
-                    }
-                    show_term_into(arg, out);
-                }
-                out.push(')');
-            }
+            _ => format!(
+                "{}({})",
+                show_term(head),
+                args.iter().map(show_term).collect::<Vec<_>>().join(", ")
+            ),
         },
     }
 }
 
-fn se_into(e: &Term, out: &mut String) { show_term_into(e, out) }
+
+fn se(e: &Term) -> String { show_term(e) }
 
 /// Whether the term is a sum with a negated second summand, which prints as `a - b`.
 fn is_difference(t: &Term) -> bool {
@@ -592,13 +493,13 @@ mod script_probe {
 }
 
 pub fn free_vars(p: &Prop) -> Vec<String> {
-    fn expr<'a>(e: &'a Term, bound: &mut Vec<&'a str>, out: &mut Vec<&'a str>) {
+    fn expr(e: &Term, bound: &[String], out: &mut Vec<String>) {
         match e {
             // A declared constructor is not a variable.
             Term::Name(_) => {}
             Term::Var(v) => {
-                if !bound.contains(&v.as_str()) {
-                    out.push(v.as_str())
+                if !bound.contains(v) {
+                    out.push(v.clone())
                 }
             }
             Term::Lit(_) => {}
@@ -606,10 +507,9 @@ pub fn free_vars(p: &Prop) -> Vec<String> {
             Term::Neg(a) => expr(a, bound, out),
             Term::Sub(a, b) => { expr(a, bound, out); expr(b, bound, out) }
             Term::Lam(n, a) => {
-                // The binder is bound in its own body, so it is not free there.
-                bound.push(n.as_str());
-                expr(a, bound, out);
-                bound.pop();
+                let mut inner = bound.to_vec();
+                inner.push(n.to_string());
+                expr(a, &inner, out)
             }
             _ if add_parts(e).or_else(|| mul_parts(e)).is_some() => { let (a, c) = add_parts(e).or_else(|| mul_parts(e)).unwrap(); expr(a, bound, out);
                 expr(c, bound, out)
@@ -627,7 +527,7 @@ pub fn free_vars(p: &Prop) -> Vec<String> {
             }
         }
     }
-    fn prop<'a>(p: &'a Prop, bound: &mut Vec<&'a str>, out: &mut Vec<&'a str>) {
+    fn prop(p: &Prop, bound: &mut Vec<String>, out: &mut Vec<String>) {
         match p {
             Prop::Call(_, args) => {
                 for a in args {
@@ -644,19 +544,17 @@ pub fn free_vars(p: &Prop) -> Vec<String> {
             }
             Prop::False => {}
             Prop::All(x, body) | Prop::Exists(x, body) | Prop::AllTy(x, _, body) => {
-                bound.push(x.as_str());
+                bound.push(x.clone());
                 prop(body, bound, out);
                 bound.pop();
             }
         }
     }
-    let mut out: Vec<&str> = Vec::new();
+    let mut out = Vec::new();
     prop(p, &mut Vec::new(), &mut out);
     out.sort();
     out.dedup();
-    // The caller keeps these names after the proposition is gone, so this is the
-    // one place the walk hands them over as owned text.
-    out.into_iter().map(|name| name.to_string()).collect()
+    out
 }
 
 

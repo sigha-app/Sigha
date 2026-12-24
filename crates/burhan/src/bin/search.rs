@@ -194,10 +194,10 @@ const CITE_CAP: usize = 12;
 fn unifies(statement: &Prop, goal: &Prop) -> bool {
     fn term(pattern: &Term, actual: &Term, bound: &mut Vec<(String, Term)>) -> bool {
         if let Term::Var(name) = pattern {
-            return match bound.iter().find(|(n, _)| n == name.as_str()) {
+            return match bound.iter().find(|(n, _)| n == name) {
                 Some((_, t)) => t == actual,
                 None => {
-                    bound.push((name.as_str().to_string(), actual.clone()));
+                    bound.push((name.clone(), actual.clone()));
                     true
                 }
             };

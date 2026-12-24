@@ -474,14 +474,14 @@ fn read<'a>(goal: &'a Prop) -> Option<(Poly<'a>, Vec<Equation<'a>>, Vec<Name<'a>
     let (q, q0) = match rest {
         Prop::Exists(name, inner) => match inner.as_ref() {
             Prop::Eq(left, right) => {
-                let (q, q0) = equation_pair(left, right, name.as_str())?;
+                let (q, q0) = equation_pair(left, right, name)?;
                 (q, q0)
             }
             Prop::And(_, _) => {
                 let mut chosen: Option<(Poly<'a>, Poly<'a>)> = None;
                 for conjunct in conjuncts(inner) {
                     if let Prop::Eq(left, right) = conjunct {
-                        let Some((q, q0)) = equation_pair(left, right, name.as_str()) else {
+                        let Some((q, q0)) = equation_pair(left, right, name) else {
                             continue;
                         };
                         // A conjunct that gives the witness with positive
@@ -701,15 +701,9 @@ fn sides_of(p: &Prop) -> Option<(&Term, &Term)> {
         Prop::Eq(left, right) => Some((left, right)),
         Prop::Exists(_, body) => match body.as_ref() {
             Prop::Eq(left, right) => Some((left, right)),
-            _ => {
-                sigha_base::law!(catchall);
-                None
-            }
+            _ => None,
         },
-        _ => {
-            sigha_base::law!(catchall);
-            None
-        }
+        _ => None,
     }
 }
 
@@ -718,9 +712,9 @@ fn sides_of(p: &Prop) -> Option<(&Term, &Term)> {
 fn subst_in_term<'a>(t: &Term, name: &str, with: &Cow<'a, Term>) -> Cow<'a, Term> {
     match t {
         Term::Var(v) if v == name => again_term(with),
-        Term::Var(v) => Cow::Owned(Term::Var(*v)),
+        Term::Var(v) => Cow::Owned(Term::Var(String::from(v.as_str()))),
         Term::Lit(n) => Cow::Owned(Term::Lit(*n)),
-        Term::Name(n) => Cow::Owned(Term::Name(*n)),
+        Term::Name(n) => Cow::Owned(Term::Name(String::from(n.as_str()))),
         Term::Succ(inner) => Cow::Owned(Term::Succ(Box::new(
             subst_in_term(inner, name, with).into_owned(),
         ))),
@@ -732,7 +726,7 @@ fn subst_in_term<'a>(t: &Term, name: &str, with: &Cow<'a, Term>) -> Cow<'a, Term
             Box::new(subst_in_term(b, name, with).into_owned()),
         )),
         Term::Lam(binder, inner) => Cow::Owned(Term::Lam(
-            *binder,
+            Box::from(&**binder),
             Box::new(subst_in_term(inner, name, with).into_owned()),
         )),
         Term::App(head, args) => Cow::Owned(Term::App(

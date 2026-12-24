@@ -593,7 +593,7 @@ impl Fn {
             let descends = match last {
                 Term::Var(name) => binders
                     .iter()
-                    .position(|b| b.as_str() == name.as_str())
+                    .position(|b| b == name)
                     .is_some_and(|i| recursive.contains(&i)),
                 _ => false,
             };
@@ -631,7 +631,7 @@ fn free_names<'a>(e: &'a Term, out: &mut Vec<&'a str>) {
             let mut inner = Vec::new();
             free_names(a, &mut inner);
             for v in inner {
-                if v != n.as_str() && !out.contains(&v) {
+                if v != &**n && !out.contains(&v) {
                     out.push(v);
                 }
             }
@@ -894,7 +894,7 @@ impl Env {
             // binder is a name, so nothing here looks the name up or captures it.
             Term::Lam(n, a) => Ok(match self.normalize_in(a, fuel)? {
                 Cow::Borrowed(_) => Cow::Borrowed(e),
-                Cow::Owned(body) => Cow::Owned(Term::Lam(*n, Box::new(body))),
+                Cow::Owned(body) => Cow::Owned(Term::Lam(Box::from(&**n), Box::new(body))),
             }),
             // `Sub` reduces by the kernel's three clauses, on both sides already
             // normal: this layer holds no definition of it and must not invent one.
@@ -918,8 +918,8 @@ impl Env {
                     for a in args {
                         let value = self.normalize_in(a, fuel)?;
                         applied = Some(match applied {
-                            Some(t) => crate::kernel::subst_in_term(&t, n.as_str(), &value),
-                            None => crate::kernel::subst_in_term(body, n.as_str(), &value),
+                            Some(t) => crate::kernel::subst_in_term(&t, n, &value),
+                            None => crate::kernel::subst_in_term(body, n, &value),
                         });
                     }
                     let Some(applied) = applied else {
@@ -957,6 +957,7 @@ impl Env {
                     },
                     Cow::Owned(Term::Lit(n)) => Cow::Owned(next_numeral(n)?),
                     Cow::Owned(other) => {
+                        sigha_base::law!(catchall);
                         Cow::Owned(Term::Succ(Box::new(other)))
                     }
                 })
@@ -1003,10 +1004,7 @@ impl Env {
                         let stepped = self.normalize_in(&args[0], fuel)?;
                         let folded = match &*stepped {
                             Term::Lit(n) => Some(*n),
-                            _ => {
-                                sigha_base::law!(catchall);
-                                None
-                            }
+                            _ => None,
                         };
                         return Ok(match folded {
                             Some(n) => Cow::Owned(next_numeral(n)?),
@@ -1307,7 +1305,6 @@ pub const LABEL: &str = "derived by computation";
 
 #[cfg(test)]
 mod tests {
-    use crate::sym::intern;
     use super::*;
     use crate::defs::Defs;
 
@@ -1457,7 +1454,7 @@ mod tests {
         let arrow = kernel::imp_intro(&env, &p, &read_back).expect("discharge");
         let step = kernel::all_intro(&env, "n", &arrow).expect("generalise the step");
         let theorem = kernel::induction_on(&env, "n", &p, &base, &step).expect("the case principle");
-        assert_eq!(theorem.concl(), &Prop::All(intern("n"), Box::new(p)));
+        assert_eq!(theorem.concl(), &Prop::All("n".into(), Box::new(p)));
         assert!(theorem.hyps().is_empty(), "the hypothesis is discharged");
     }
 
@@ -1678,7 +1675,7 @@ mod tests {
         ];
         let theorem =
             kernel::elim_var(&env, &data, "List", var, &motive, &cases).expect("the principle");
-        let expected = Prop::AllTy(intern("xs"), intern("List"), Box::new(motive));
+        let expected = Prop::AllTy("xs".into(), "List".into(), Box::new(motive));
         assert_eq!(
             theorem.concl(),
             &expected,

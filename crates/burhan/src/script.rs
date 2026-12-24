@@ -90,7 +90,6 @@
 //!   kernel built every step, so this cannot catch a wrong rule; it catches a
 //!   script that proved something else.
 
-use crate::sym::intern;
 use std::fmt;
 
 use crate::kernel::Prop;
@@ -185,14 +184,13 @@ pub fn parse_goal_in(text: &str, outer: &[String]) -> Result<Prop, ScriptError> 
         return Err(ScriptError::Goal("the goal has no term".to_string()));
     }
     let term = source::parse_term_text(rest)
-        .map_err(|diagnostic| ScriptError::Goal(diagnostic.message.into_owned()))?;
+        .map_err(|diagnostic| ScriptError::Goal(diagnostic.message))?;
     // The binders are passed to the elaborator as a scope, so an applied name that
     // is one of them is a variable of function type and not an unknown definition.
     // The names above the line are in that scope too: a step writes the statement it
     // means, and the names in it are the ones the statement above bound.
-    let mut in_scope: Vec<&str> = Vec::with_capacity(outer.len() + binders.len());
-    in_scope.extend(outer.iter().map(|name| name.as_str()));
-    in_scope.extend(binders.iter().map(|(name, _)| name.as_str()));
+    let mut in_scope: Vec<String> = outer.to_vec();
+    in_scope.extend(binders.iter().map(|(name, _)| name.clone()));
     let mut prop = crate::elaborate::prop_in_scope(
         &term,
         &crate::data::Env::new(),
@@ -205,8 +203,8 @@ pub fn parse_goal_in(text: &str, outer: &[String]) -> Result<Prop, ScriptError> 
             // A typed binder over a sort the surface does not have is carried as the
             // kernel's `AllTy`; `Nat` is the one sort it does have, and a binder over
             // it is the untyped binder it has always been.
-            Some(ty) => Prop::AllTy(intern(&name), intern(&ty), Box::new(prop)),
-            None => Prop::All(intern(&name), Box::new(prop)),
+            Some(ty) => Prop::AllTy(name, ty, Box::new(prop)),
+            None => Prop::All(name, Box::new(prop)),
         };
     }
     Ok(prop)

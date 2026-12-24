@@ -73,7 +73,8 @@ fn main() {
                 continue;
             }
         }
-        let prop = match burhan::script::parse_goal(goal) {
+        let (label, goal) = (label.to_string(), goal.to_string());
+        let prop = match burhan::script::parse_goal(&goal) {
             Ok(prop) => prop,
             Err(why) => {
                 eprintln!("mitm-table: `{goal}` does not read: {why:?}");

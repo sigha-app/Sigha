@@ -455,7 +455,7 @@ fn search(prop: &Prop, domain: Domain, stop_at_the_first_answer: bool) -> Result
 pub fn instantiate(prop: &Prop, point: &[(String, i128)]) -> Prop {
     fn term(t: &Term, point: &[(String, i128)]) -> Term {
         match t {
-            Term::Var(name) => match point.iter().find(|(n, _)| n.as_str() == name.as_str()) {
+            Term::Var(name) => match point.iter().find(|(n, _)| n == name) {
                 Some((_, value)) => Term::Lit(*value as u128),
                 None => t.clone(),
             },
@@ -466,7 +466,7 @@ pub fn instantiate(prop: &Prop, point: &[(String, i128)]) -> Prop {
                 Box::new(term(head, point)),
                 args.iter().map(|a| term(a, point)).collect(),
             ),
-            Term::Lam(name, body) => Term::Lam(*name, Box::new(term(body, point))),
+            Term::Lam(name, body) => Term::Lam(name.clone(), Box::new(term(body, point))),
             Term::Lit(_) | Term::Name(_) => t.clone(),
         }
     }
@@ -477,7 +477,7 @@ pub fn instantiate(prop: &Prop, point: &[(String, i128)]) -> Prop {
             Prop::And(a, b) => Prop::And(Box::new(walk(a, point)), Box::new(walk(b, point))),
             Prop::Or(a, b) => Prop::Or(Box::new(walk(a, point)), Box::new(walk(b, point))),
             Prop::Imp(a, b) => Prop::Imp(Box::new(walk(a, point)), Box::new(walk(b, point))),
-            Prop::Exists(name, body) => Prop::Exists(*name, Box::new(walk(body, point))),
+            Prop::Exists(name, body) => Prop::Exists(name.clone(), Box::new(walk(body, point))),
             other => other.clone(),
         }
     }

@@ -289,6 +289,9 @@ fn entry_mode(names: &[String]) -> i32 {
 }
 
 fn main() {
+    // Once, before any entry is looked up: a binary built against another library answers
+    // about that library, and "no such entry" is the wrong sentence for it.
+    burhan::library::refuse_if_stale();
     let args: Vec<String> = std::env::args().skip(1).collect();
     if args.is_empty() {
         usage();

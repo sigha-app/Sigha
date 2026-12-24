@@ -29,8 +29,6 @@
 //! left open - with what was in scope there and what it tried - and not a
 //! sentence saying "could not prove".
 
-use crate::sym::intern;
-use crate::sym::Sym;
 use crate::artifact::{self, Report};
 use crate::attempt::{self, Attempt};
 use crate::kernel::Prop;
@@ -143,7 +141,7 @@ pub fn statement(text: &str) -> Result<Prop, String> {
     free_names_in_order(&prop, &mut Vec::new(), &mut names);
     // The binder a `Prop::All` holds is the node's own name: the walk borrows it from
     // the statement, and the node it builds has to own it.
-    let names: Vec<Sym> = names.into_iter().rev().map(intern).collect();
+    let names: Vec<String> = names.into_iter().rev().map(|name| name.to_string()).collect();
     Ok(names
         .into_iter()
         .fold(prop, |acc, name| Prop::All(name, Box::new(acc))))
@@ -188,7 +186,7 @@ fn free_term_names<'a>(t: &'a crate::kernel::Term, bound: &mut Vec<&'a str>, out
         }
         crate::kernel::Term::Lam(n, a) => {
             // The binder is bound in its own body, so it is not free there.
-            bound.push(n.as_str());
+            bound.push(n);
             free_term_names(a, bound, out);
             bound.pop();
         }
@@ -500,6 +498,49 @@ mod tests {
             unclosed.search.contains("complete for a witness at most 170"),
             "the refusal says what the counting was complete for: {}",
             unclosed.search
+        );
+    }
+
+    /// The quotient and the remainder come out of one statement.
+    ///
+    /// `DivMod` writes `exists q. exists r. exists w. (a = q*k + r /\ r + 1 + w = k)`,
+    /// and no single equation in it solves for the quotient while the remainder is
+    /// unknown. The layer asks the kernel's own `divmod` for the number instead of
+    /// counting to it, which is why `3^10` - fifty-nine thousand - answers in
+    /// milliseconds rather than in a walk. The numbers in the derivation are the
+    /// check: 59049 = 5368 * 11 + 1.
+    #[test]
+    fn the_quotient_and_the_remainder_come_out_of_one_statement() {
+        let answer =
+            answer("exists q. exists r. exists w. DivMod(3^10, 11, q, r, w)").expect("it reads");
+        let Answer::Proved(proved) = &answer else {
+            panic!("the division is computed: {answer:?}");
+        };
+        assert_eq!(proved.report.steps, 6, "the three witnesses and the two equations");
+        assert!(
+            proved.artifact.contains("(lit 5368)"),
+            "the quotient is in the derivation: {}",
+            proved.artifact
+        );
+    }
+
+    /// A conjunction under a binder is solved before it is split.
+    ///
+    /// Splitting first left the binder as a hole and the first equation open with the
+    /// hole in it. The binder is filled from the equation that is linear in it, and
+    /// only then is the conjunction read as two equations.
+    #[test]
+    fn a_conjunction_under_a_binder_is_filled_before_it_is_split() {
+        let answer = answer(r"exists q. exists w. (3^6 = q*7 + 1 /\ 1 + 1 + w = 7)")
+            .expect("the statement reads");
+        let Answer::Proved(proved) = &answer else {
+            panic!("the conjunction is closed at one witness: {answer:?}");
+        };
+        assert_eq!(proved.report.steps, 5, "two equations, the conjunction, two binders");
+        assert!(
+            proved.artifact.contains("(lit 104)"),
+            "the quotient is in the derivation: {}",
+            proved.artifact
         );
     }
 

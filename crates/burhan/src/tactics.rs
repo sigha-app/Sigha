@@ -118,7 +118,7 @@ macro_rules! under {
 /// the finisher can be `induction`, a chain, or any rule that wants the hypothesis.
 ///
 /// ```ignore
-/// let step = given!(p, |ih| {
+/// let step = given!(p.clone(), |ih| {
 ///     chain(&[succ_add_ax(&m, &Term::lit(0))?, succ_congr(&ih)?])
 /// })?;
 /// ```
@@ -136,7 +136,7 @@ macro_rules! given {
 /// binder's own name.
 ///
 /// ```ignore
-/// let at = exists_at!(body, "k", k, refl(&two_k)?)?;
+/// let at = exists_at!(body, "k", k.clone(), refl(&two_k)?)?;
 /// ```
 #[macro_export]
 macro_rules! exists_at {
@@ -195,9 +195,9 @@ use std::borrow::Cow;
 /// that is free in a hypothesis, and `imp_intro` discharges a proposition, so a
 /// goal that kept both in one list could not tell which check to make.
 #[derive(Clone, Debug)]
-pub enum Hyp<'a> {
+pub enum Hyp {
     /// A binder name, the thing `all_intro` closes over.
-    Var(Cow<'a, str>),
+    Var(String),
     /// A proposition in scope, with the theorem that put it there.
     ///
     /// The theorem is not decoration. A hypothesis that came from `assume` has a
@@ -205,7 +205,7 @@ pub enum Hyp<'a> {
     /// has to be able to say which it is holding. Keeping only the proposition
     /// hides that, and a hidden state is one somebody counts as an assumption when
     /// it is a claim.
-    Assumed { prop: Cow<'a, Prop>, by: Cow<'a, Thm> },
+    Assumed { prop: Box<Prop>, by: Thm },
 }
 
 /// Two hypotheses are the same when they say the same thing.
@@ -214,8 +214,8 @@ pub enum Hyp<'a> {
 /// equality reads the proposition and the binder name and nothing else. Comparing
 /// the theorems would compare derivations, and two scopes holding the same premise
 /// reached two ways are the same scope.
-impl PartialEq for Hyp<'_> {
-    fn eq(&self, other: &Hyp<'_>) -> bool {
+impl PartialEq for Hyp {
+    fn eq(&self, other: &Hyp) -> bool {
         match (self, other) {
             (Hyp::Var(a), Hyp::Var(b)) => a == b,
             (
@@ -227,9 +227,9 @@ impl PartialEq for Hyp<'_> {
     }
 }
 
-impl Eq for Hyp<'_> {}
+impl Eq for Hyp {}
 
-impl Hyp<'_> {
+impl Hyp {
     /// Where this hypothesis came from: `binder` for a name, and the state of the
     /// theorem that put the proposition in scope otherwise.
     pub fn state(&self) -> &'static str {
@@ -246,15 +246,20 @@ impl Hyp<'_> {
     pub fn prop(&self) -> Option<&Prop> {
         match self {
             Hyp::Assumed { prop, .. } => Some(prop),
-            // A binder states no proposition.
-            _ => None,
+            // A binder states no proposition, and the arm says so where the law can
+            // read it: an arm that answers `None` for a shape it did not name is the
+            // one the `catchall` law is about.
+            _ => {
+                sigha_base::law!(catchall);
+                None
+            }
         }
     }
 
     /// The name a report prints for this hypothesis.
     pub fn label(&self) -> Cow<'_, str> {
         match self {
-            Hyp::Var(name) => Cow::Borrowed(name.as_ref()),
+            Hyp::Var(name) => Cow::Borrowed(name.as_str()),
             Hyp::Assumed { prop, .. } => Cow::Owned(crate::artifact::show_prop(prop)),
         }
     }
@@ -262,9 +267,9 @@ impl Hyp<'_> {
 
 /// What is left to prove: the hypotheses in scope and the target.
 #[derive(Clone, Debug)]
-pub struct Goal<'a> {
-    hyps: Cow<'a, [Hyp<'a>]>,
-    target: Cow<'a, Prop>,
+pub struct Goal {
+    hyps: Vec<Hyp>,
+    target: Prop,
     /// The position in the target a step is allowed to work at.
     ///
     /// Empty means the whole target, which is what every tactic that closes or
@@ -272,36 +277,25 @@ pub struct Goal<'a> {
     /// position, and only a tactic that rewrites there will touch it: the layer does
     /// not search positions, it is told one. The path is a field and not a hidden
     /// detail so that an answer can print it.
-    at: Cow<'a, [Side]>,
+    at: Vec<Side>,
 }
 
-impl Goal<'static> {
+impl Goal {
     /// A goal with nothing in scope, at the whole target.
-    pub fn new(target: Prop) -> Goal<'static> {
+    pub fn new(target: Prop) -> Goal {
         Goal {
-            hyps: Cow::Owned(Vec::new()),
-            target: Cow::Owned(target),
-            at: Cow::Owned(Vec::new()),
+            hyps: Vec::new(),
+            target,
+            at: Vec::new(),
         }
     }
 
     /// The same goal posed at a position in its target.
-    pub fn at(target: Prop, at: Vec<Side>) -> Goal<'static> {
+    pub fn at(target: Prop, at: Vec<Side>) -> Goal {
         Goal {
-            hyps: Cow::Owned(Vec::new()),
-            target: Cow::Owned(target),
-            at: Cow::Owned(at),
-        }
-    }
-}
-
-impl<'a> Goal<'a> {
-    /// The same goal, borrowed: the scope and the target are read, not copied.
-    pub fn restated<'s>(&'s self) -> Goal<'s> {
-        Goal {
-            hyps: Cow::Borrowed(self.hyps.as_ref()),
-            target: Cow::Borrowed(self.target.as_ref()),
-            at: Cow::Borrowed(self.at.as_ref()),
+            hyps: Vec::new(),
+            target,
+            at,
         }
     }
 
@@ -315,16 +309,16 @@ impl<'a> Goal<'a> {
     /// A caller posing a goal in a context it already holds a theorem for needs
     /// this; the tactics build their own through `under`, and the difference is
     /// only who owns the assumption.
-    pub fn assuming<'s>(&'s self, prop: Prop, by: Thm) -> Goal<'s> {
-        let mut hyps = Vec::from(self.hyps.as_ref());
+    pub fn assuming(&self, prop: Prop, by: Thm) -> Goal {
+        let mut hyps = self.hyps.clone();
         hyps.push(Hyp::Assumed {
-            prop: Cow::Owned(prop),
-            by: Cow::Owned(by),
+            prop: Box::new(prop),
+            by,
         });
         Goal {
-            hyps: Cow::Owned(hyps),
-            target: Cow::Borrowed(self.target.as_ref()),
-            at: Cow::Borrowed(self.at.as_ref()),
+            hyps,
+            target: self.target.clone(),
+            at: self.at.clone(),
         }
     }
 
@@ -334,8 +328,8 @@ impl<'a> Goal<'a> {
     }
 
     /// Everything in scope, in the order it was introduced.
-    pub fn hyps(&self) -> &[Hyp<'a>] {
-        self.hyps.as_ref()
+    pub fn hyps(&self) -> &[Hyp] {
+        &self.hyps
     }
 
     /// The binder names in scope, in the order they were introduced.
@@ -343,7 +337,7 @@ impl<'a> Goal<'a> {
         self.hyps
             .iter()
             .filter_map(|h| match h {
-                Hyp::Var(name) => Some(name.as_ref()),
+                Hyp::Var(name) => Some(name.as_str()),
                 Hyp::Assumed { .. } => None,
             })
             .collect()
@@ -351,36 +345,22 @@ impl<'a> Goal<'a> {
 
     /// The same scope and a new target, for a tactic that splits one goal into
     /// subgoals that are proved under the binders already in scope.
-    fn with_target<'s>(&'s self, target: impl Into<Cow<'s, Prop>>) -> Goal<'s> {
+    fn with_target(&self, target: Prop) -> Goal {
         Goal {
-            hyps: Cow::Borrowed(self.hyps.as_ref()),
-            target: target.into(),
-            at: Cow::Owned(Vec::new()),
-        }
-    }
-
-    /// The same goal with a list of things in scope and a new target.
-    fn extended<'s>(&'s self, opened: Vec<Hyp<'s>>, target: Cow<'s, Prop>) -> Goal<'s> {
-        let mut hyps = Vec::from(self.hyps.as_ref());
-        hyps.extend(opened);
-        Goal {
-            hyps: Cow::Owned(hyps),
+            hyps: self.hyps.clone(),
             target,
-            at: Cow::Owned(Vec::new()),
+            at: Vec::new(),
         }
     }
 
     /// The same goal with one more thing in scope and a new target.
-    fn under<'s>(self, hyp: Hyp<'s>, target: impl Into<Cow<'s, Prop>>) -> Goal<'s>
-    where
-        'a: 's,
-    {
-        let mut hyps = self.hyps.into_owned();
+    fn under(&self, hyp: Hyp, target: Prop) -> Goal {
+        let mut hyps = self.hyps.clone();
         hyps.push(hyp);
         Goal {
-            hyps: Cow::Owned(hyps),
-            target: target.into(),
-            at: Cow::Owned(Vec::new()),
+            hyps,
+            target,
+            at: Vec::new(),
         }
     }
 }
@@ -393,21 +373,16 @@ impl<'a> Goal<'a> {
 /// closed goal, and a caller reads through it to reach the theorem it just asked
 /// for. That is the trade the lint asks for, and it is the right one here: an
 /// `Outcome` is passed by value at every step of a search.
-pub enum Outcome<'a> {
-    /// The goal is closed: this theorem proves it. Borrowed when the theorem is
-    /// one the goal already held - a hypothesis - and owned when the step made it.
-    Closed(Cow<'a, Thm>),
+pub enum Outcome {
+    /// The goal is closed: this theorem proves it.
+    Closed(Box<Thm>),
     /// The goal is replaced by these subgoals, and `build` puts their proofs
     /// back together into one for this goal.
-    Split { goals: Vec<Goal<'a>>, build: Builder<'a> },
+    Split { goals: Vec<Goal>, build: Builder },
 }
 
 /// Composes the proofs of a tactic's subgoals into one for the goal it refined.
-///
-/// The lifetime is the goal's: a builder reads the goal it refined - the proposition
-/// a disjunction carried, the hypothesis a rewrite spent - and holds those borrows
-/// instead of copies of them.
-pub type Builder<'a> = Box<dyn FnOnce(Vec<Thm>) -> Result<Thm, Error> + 'a>;
+pub type Builder = Box<dyn FnOnce(Vec<Thm>) -> Result<Thm, Error>>;
 
 /// A step from a goal to subgoals.
 pub trait Tactic: Sync {
@@ -417,7 +392,7 @@ pub trait Tactic: Sync {
     /// `Ok(None)` when this tactic has nothing to say about this goal, which is
     /// how a script falls through to the next tactic and, at the end, to the
     /// leaf.
-    fn apply<'a>(&self, goal: &'a Goal<'_>) -> Result<Option<Outcome<'a>>, Error>;
+    fn apply(&self, goal: &Goal) -> Result<Option<Outcome>, Error>;
 }
 
 /// The binder tactic: one `all_intro`, read off the goal.
@@ -438,7 +413,7 @@ impl Tactic for Refl {
         "refl"
     }
 
-    fn apply<'a>(&self, goal: &'a Goal<'_>) -> Result<Option<Outcome<'a>>, Error> {
+    fn apply(&self, goal: &Goal) -> Result<Option<Outcome>, Error> {
         // A goal posed at a position is not the whole target, and closing it with
         // reflexivity would prove the wrong thing: `a = a` at the left of `a = b`
         // says something about the left side, not about the equation.
@@ -451,7 +426,7 @@ impl Tactic for Refl {
         if a != b {
             return Ok(None);
         }
-        Ok(Some(Outcome::Closed(Cow::Owned(crate::recorder::refl(a)?))))
+        Ok(Some(Outcome::Closed(Box::new(crate::recorder::refl(a)?))))
     }
 }
 
@@ -469,15 +444,13 @@ impl Tactic for Split {
         "split"
     }
 
-    fn apply<'a>(&self, goal: &'a Goal<'_>) -> Result<Option<Outcome<'a>>, Error> {
+    fn apply(&self, goal: &Goal) -> Result<Option<Outcome>, Error> {
         let Prop::And(left, right) = goal.target() else {
             return Ok(None);
         };
+        let (left, right) = ((**left).clone(), (**right).clone());
         Ok(Some(Outcome::Split {
-            goals: vec![
-                goal.with_target(Cow::Borrowed(&**left)),
-                goal.with_target(Cow::Borrowed(&**right)),
-            ],
+            goals: vec![goal.with_target(left), goal.with_target(right)],
             build: Box::new(|subs| match subs.as_slice() {
                 [a, b] => crate::recorder::and_intro(a, b),
                 _ => Err(Error::Shape("split: a conjunction takes two subgoals")),
@@ -498,7 +471,7 @@ impl Tactic for Exact {
         "exact"
     }
 
-    fn apply<'a>(&self, goal: &'a Goal<'_>) -> Result<Option<Outcome<'a>>, Error> {
+    fn apply(&self, goal: &Goal) -> Result<Option<Outcome>, Error> {
         // The same rule as `refl`: a hypothesis proves the whole target or nothing.
         // A goal posed at a position is asking about one side of it, and handing back
         // the hypothesis would answer the wrong question.
@@ -508,7 +481,7 @@ impl Tactic for Exact {
         for hyp in goal.hyps() {
             if let Hyp::Assumed { prop, by } = hyp {
                 if prop.as_ref() == goal.target() {
-                    return Ok(Some(Outcome::Closed(Cow::Borrowed(by))));
+                    return Ok(Some(Outcome::Closed(Box::new(by.clone()))));
                 }
             }
         }
@@ -537,7 +510,7 @@ impl Tactic for ExistsWitness {
         "exists"
     }
 
-    fn apply<'a>(&self, goal: &'a Goal<'_>) -> Result<Option<Outcome<'a>>, Error> {
+    fn apply(&self, goal: &Goal) -> Result<Option<Outcome>, Error> {
         if !goal.position().is_empty() {
             return Ok(None);
         }
@@ -545,14 +518,14 @@ impl Tactic for ExistsWitness {
             return Ok(None);
         };
         for witness in witnesses(goal) {
-            let Ok(at_witness) = crate::kernel::subst_var(body, name.as_str(), &witness) else {
+            let Ok(at_witness) = crate::kernel::subst_var(body, name, &witness) else {
                 continue;
             };
             for hyp in goal.hyps() {
                 if let Hyp::Assumed { prop, by } = hyp {
                     if prop.as_ref() == &at_witness {
-                        return Ok(Some(Outcome::Closed(Cow::Owned(
-                            crate::recorder::exists_intro(body, name.as_str(), &witness, by)?,
+                        return Ok(Some(Outcome::Closed(Box::new(
+                            crate::recorder::exists_intro(body, name, &witness, by)?,
                         ))));
                     }
                 }
@@ -560,8 +533,8 @@ impl Tactic for ExistsWitness {
             if let Prop::Eq(a, b) = &at_witness {
                 if a == b {
                     let proof = crate::recorder::refl(a)?;
-                    return Ok(Some(Outcome::Closed(Cow::Owned(
-                        crate::recorder::exists_intro(body, name.as_str(), &witness, &proof)?,
+                    return Ok(Some(Outcome::Closed(Box::new(
+                        crate::recorder::exists_intro(body, name, &witness, &proof)?,
                     ))));
                 }
             }
@@ -669,6 +642,18 @@ fn numerals_in(prop: &Prop, out: &mut Vec<u128>) {
         Prop::Eq(left, right) => {
             term_numerals(left, out);
             term_numerals(right, out);
+            // The value a side computes to is a numeral the goal carries. `3^6 = q*7 + 1`
+            // names 3 and 6 and 1, and the witness is 104: a search that counted to the
+            // largest numeral written down would stop at 12 and report a hole for a goal
+            // it could have closed. The ceiling is read off the goal's own arithmetic, so
+            // it is the value the side reduces to and not the digits the text spells.
+            let env = crate::recorder::nat_env();
+            for side in [left, right] {
+                let Ok((normal, _)) = env.normal(side) else { continue };
+                if normal != *side {
+                    term_numerals(&normal, out);
+                }
+            }
         }
         Prop::All(_, body) | Prop::Exists(_, body) => numerals_in(body, out),
         Prop::AllTy(_, _, body) => numerals_in(body, out),
@@ -721,7 +706,7 @@ impl Tactic for ExistsNumeral {
         "exists_numeral"
     }
 
-    fn apply<'a>(&self, goal: &'a Goal<'_>) -> Result<Option<Outcome<'a>>, Error> {
+    fn apply(&self, goal: &Goal) -> Result<Option<Outcome>, Error> {
         if !goal.position().is_empty() {
             return Ok(None);
         }
@@ -731,14 +716,13 @@ impl Tactic for ExistsNumeral {
         let range = witness_range(goal.target());
         for n in 0..=range.ceiling {
             let witness = Term::lit(n);
-            let Ok(at_witness) = crate::kernel::subst_var(body, name.as_str(), &witness) else {
+            let Ok(at_witness) = crate::kernel::subst_var(body, name, &witness) else {
                 continue;
             };
             let sub = Goal::new(at_witness);
-            let closed = NormClose.apply(&sub)?;
-            if let Some(Outcome::Closed(by)) = closed {
-                let proof = crate::recorder::exists_intro(body, name.as_str(), &witness, &by)?;
-                return Ok(Some(Outcome::Closed(Cow::Owned(proof))));
+            if let Some(Outcome::Closed(by)) = NormClose.apply(&sub)? {
+                let proof = crate::recorder::exists_intro(body, name, &witness, &by)?;
+                return Ok(Some(Outcome::Closed(Box::new(proof))));
             }
         }
         Ok(None)
@@ -751,7 +735,7 @@ fn witnesses(goal: &Goal) -> Vec<Term> {
     let mut out: Vec<Term> = Vec::new();
     for hyp in goal.hyps() {
         if let Hyp::Var(name) = hyp {
-            out.push(Term::var(name.as_ref()));
+            out.push(Term::var(name.as_str()));
         }
     }
     out.push(Term::lit(0));
@@ -779,7 +763,7 @@ impl Tactic for ExistsHole {
         "exists_hole"
     }
 
-    fn apply<'a>(&self, goal: &'a Goal<'_>) -> Result<Option<Outcome<'a>>, Error> {
+    fn apply(&self, goal: &Goal) -> Result<Option<Outcome>, Error> {
         if !goal.position().is_empty() {
             return Ok(None);
         }
@@ -790,13 +774,20 @@ impl Tactic for ExistsHole {
             return Ok(None);
         };
         let witness = Term::var(&hole);
-        let Ok(sub) = crate::kernel::subst_var(body, name.as_str(), &witness) else {
+        let Ok(sub) = crate::kernel::subst_var(body, name, &witness) else {
             return Ok(None);
         };
+        let body = (**body).clone();
+        let name = name.clone();
         Ok(Some(Outcome::Split {
-            goals: vec![goal.with_target(Cow::Owned(sub))],
+            goals: vec![goal.with_target(sub)],
             build: Box::new(move |subs| match subs.as_slice() {
-                [only] => crate::recorder::exists_intro(body, name.as_str(), &Term::var(&hole), only),
+                [only] => crate::recorder::exists_intro(
+                    &body,
+                    &name,
+                    &Term::var(&hole),
+                    only,
+                ),
                 _ => Err(Error::Shape("exists_hole: one witness takes one subgoal")),
             }),
         }))
@@ -833,17 +824,18 @@ impl Tactic for OrLeft {
         "or_left"
     }
 
-    fn apply<'a>(&self, goal: &'a Goal<'_>) -> Result<Option<Outcome<'a>>, Error> {
+    fn apply(&self, goal: &Goal) -> Result<Option<Outcome>, Error> {
         if !goal.position().is_empty() {
             return Ok(None);
         }
         let Prop::Or(p, q) = goal.target() else {
             return Ok(None);
         };
+        let (p, q) = ((**p).clone(), (**q).clone());
         Ok(Some(Outcome::Split {
-            goals: vec![goal.with_target(Cow::Borrowed(&**p))],
+            goals: vec![goal.with_target(p)],
             build: Box::new(move |subs| match subs.as_slice() {
-                [only] => crate::recorder::or_intro_left(only, q),
+                [only] => crate::recorder::or_intro_left(only, &q),
                 _ => Err(Error::Shape("or_left: one side takes one subgoal")),
             }),
         }))
@@ -861,17 +853,18 @@ impl Tactic for OrRight {
         "or_right"
     }
 
-    fn apply<'a>(&self, goal: &'a Goal<'_>) -> Result<Option<Outcome<'a>>, Error> {
+    fn apply(&self, goal: &Goal) -> Result<Option<Outcome>, Error> {
         if !goal.position().is_empty() {
             return Ok(None);
         }
         let Prop::Or(p, q) = goal.target() else {
             return Ok(None);
         };
+        let (p, q) = ((**p).clone(), (**q).clone());
         Ok(Some(Outcome::Split {
-            goals: vec![goal.with_target(Cow::Borrowed(&**q))],
+            goals: vec![goal.with_target(q)],
             build: Box::new(move |subs| match subs.as_slice() {
-                [only] => crate::recorder::or_intro_right(p, only),
+                [only] => crate::recorder::or_intro_right(&p, only),
                 _ => Err(Error::Shape("or_right: one side takes one subgoal")),
             }),
         }))
@@ -893,33 +886,37 @@ impl Tactic for Rewrite {
     /// `obtain k` on `(a+b)+k = N` gives `(a+b)+k = N`, so forwards replaces the
     /// sum with `N`, and the goal that needs `N` to become the sum on the right has
     /// no step at all without the other three.
-    fn apply<'a>(&self, goal: &'a Goal<'_>) -> Result<Option<Outcome<'a>>, Error> {
+    fn apply(&self, goal: &Goal) -> Result<Option<Outcome>, Error> {
         let Prop::Eq(left, right) = goal.target() else {
             return Ok(None);
         };
         // The two sides of the goal, each with the direction that side reads.
-        for forward_side in [true, false] {
-            let (from, to) = if forward_side { (left, right) } else { (right, left) };
-            for hyp in goal.hyps() {
+        let sides = [
+            (left.clone(), right.clone(), true),
+            (right.clone(), left.clone(), false),
+        ];
+        for hyp in goal.hyps() {
             let Hyp::Assumed { prop, by } = hyp else {
                 continue;
             };
             let Prop::Eq(a, b) = prop.as_ref() else {
                 continue;
             };
+            for (from, to, forward_side) in sides.iter() {
                 for (old, new) in [(a, b), (b, a)] {
                     if old != from {
                         continue;
                     }
-                    let target = if forward_side {
-                        Prop::Eq(new.to_owned(), to.to_owned())
+                    let target = if *forward_side {
+                        Prop::Eq(new.clone(), to.clone())
                     } else {
-                        Prop::Eq(to.to_owned(), new.to_owned())
+                        Prop::Eq(to.clone(), new.clone())
                     };
+                    let by = by.clone();
                     return Ok(Some(Outcome::Split {
-                        goals: vec![goal.with_target(Cow::Owned(target))],
+                        goals: vec![goal.with_target(target)],
                         build: Box::new(move |subs| match subs.as_slice() {
-                            [only] => crate::recorder::trans(by, only),
+                            [only] => crate::recorder::trans(&by, only),
                             _ => Err(Error::Shape("rewrite: one position takes one subgoal")),
                         }),
                     }));
@@ -1065,13 +1062,161 @@ fn spoly_vars(p: &SPoly) -> Vec<&str> {
 /// variable substitutes that variable into both sides, and an equation that is
 /// linear in a variable is solved for it. The loop stops at a fixpoint, and what it
 /// returns is the witness and the substituted equation that is left to close.
+/// A term with every variable-free subterm reduced, so a side carrying a large
+/// product reaches the polynomial as numerals.
+///
+/// `env.normal` on the whole side refuses `add(mul(104, 7), r)`: the head reduction
+/// nests deeper than the kernel's 512 steps, and a variable beside the product does
+/// not let the reducer fold it away. `mul(104, 7)` alone reduces fine, so the
+/// numerals are folded where they stand and the polynomial then reads `add(728, r)`.
+/// A term with no variable is reduced whole, which is the same answer one step sooner.
+fn reduced_sides(env: &crate::kernel::Env, term: &Term) -> Option<Term> {
+    match term {
+        // A name on its own has no normal form - `add` is a function and not a
+        // closed term - so it is handed back as it came.
+        Term::Name(name) => Some(Term::Name(name.to_string())),
+        Term::Var(name) => Some(Term::var(name)),
+        Term::Lit(n) => Some(Term::lit(*n)),
+        _ if !carries_variable(term) => env.normal(term).ok().map(|(normal, _)| normal),
+        Term::App(head, args) => {
+            let head = reduced_sides(env, head)?;
+            let mut out = Vec::with_capacity(args.len());
+            for arg in args {
+                out.push(reduced_sides(env, arg)?);
+            }
+            Some(Term::App(Box::new(head), out))
+        }
+        Term::Succ(inner) => Some(Term::succ(reduced_sides(env, inner)?)),
+        Term::Neg(inner) => Some(Term::Neg(Box::new(reduced_sides(env, inner)?))),
+        Term::Sub(left, right) => Some(Term::Sub(
+            Box::new(reduced_sides(env, left)?),
+            Box::new(reduced_sides(env, right)?),
+        )),
+        Term::Lam(name, body) => Some(Term::lam(name, reduced_sides(env, body)?)),
+    }
+}
+
+/// The quotient the kernel's own `divmod` rule names, when a binder in this body is
+/// the quotient of one numeral by another.
+///
+/// The shape is the one `DivMod` writes: `a = q*k + r` with `a` and `k` numerals. The
+/// equation does not solve for `q` while `r` is unknown, and counting to it walks one
+/// numeral at a time - `3^10 = 59049` is a count of fifty-nine thousand for a number
+/// the division already knows. `kernel::divmod` computes the quotient, the remainder
+/// and the gap and checks its own arithmetic before it returns, so the number is read
+/// off the rule and not computed a second time here.
+fn quotient_named_by_divmod(env: &crate::kernel::Env, body: &Prop, name: &str) -> Option<Term> {
+    let mut atoms: Vec<&Prop> = Vec::new();
+    atoms_of(body, &mut atoms);
+    for atom in atoms {
+        let Prop::Eq(left, right) = atom else { continue };
+        for (side, numeral) in [(left, right), (right, left)] {
+            let Some(k) = divided_by(side, name) else { continue };
+            let flat = reduced_sides(env, numeral)?;
+            let reduced = match env.normal(&flat) {
+                Ok((normal, _)) => normal,
+                Err(_) => flat,
+            };
+            let Term::Lit(a) = reduced else { continue };
+            let thm = crate::kernel::divmod(env, &Term::lit(a), &Term::lit(k)).ok()?;
+            return named_quotient(thm.concl(), k);
+        }
+    }
+    None
+}
+
+/// The divisor, when `side` is `q*k + r` or `r + q*k` and `q` is the binder.
+fn divided_by(side: &Term, name: &str) -> Option<u128> {
+    let Term::App(head, args) = side else { return None };
+    let Term::Name(word) = head.as_ref() else { return None };
+    if word != "add" || args.len() != 2 {
+        return None;
+    }
+    for arg in args {
+        let Term::App(inner_head, inner) = arg else { continue };
+        let Term::Name(word) = inner_head.as_ref() else { continue };
+        if word != "mul" || inner.len() != 2 {
+            continue;
+        }
+        if let (Term::Var(v), Term::Lit(k)) = (&inner[0], &inner[1]) {
+            if v == name {
+                return Some(*k);
+            }
+        }
+    }
+    None
+}
+
+/// The quotient in the conclusion `divmod` returns: `exists q. exists r. exists w.
+/// (a = q*k + r /\ r + 1 + w = k)`, with every number written in.
+fn named_quotient(concl: &Prop, k: u128) -> Option<Term> {
+    // The rule states the conjunction, and a caller that `obtain`s the witnesses
+    // states it under the binders; both are read here so the number is found
+    // wherever the rule put it.
+    let mut body = concl;
+    while let Prop::Exists(_, inner) = body {
+        body = inner.as_ref();
+    }
+    let Prop::And(first, _) = body else { return None };
+    let Prop::Eq(_, right) = first.as_ref() else { return None };
+    let Term::App(head, args) = right else { return None };
+    let Term::Name(word) = head.as_ref() else { return None };
+    if word != "add" || args.len() != 2 {
+        return None;
+    }
+    for arg in args {
+        let Term::App(inner_head, inner) = arg else { continue };
+        let Term::Name(word) = inner_head.as_ref() else { continue };
+        if word != "mul" || inner.len() != 2 {
+            continue;
+        }
+        if let (Term::Lit(q), Term::Lit(divisor)) = (&inner[0], &inner[1]) {
+            if *divisor == k {
+                return Some(Term::lit(*q));
+            }
+        }
+    }
+    None
+}
+
+/// Whether a term carries a variable anywhere, which is what decides between reducing
+/// it whole and reducing the numerals inside it.
+fn carries_variable(term: &Term) -> bool {
+    match term {
+        Term::Var(_) => true,
+        Term::Lit(_) | Term::Name(_) => false,
+        Term::App(head, args) => carries_variable(head) || args.iter().any(carries_variable),
+        Term::Succ(inner) | Term::Neg(inner) => carries_variable(inner),
+        Term::Sub(left, right) => carries_variable(left) || carries_variable(right),
+        Term::Lam(_, body) => carries_variable(body),
+    }
+}
+
 fn solve_exists(goal: &Goal, name: &str, body: &Prop) -> Option<(Term, Prop)> {
     let env = crate::recorder::nat_env();
     let Prop::Eq(a, b) = body else {
         return None;
     };
-    let mut left = spoly(&env.normal(a).ok()?.0)?;
-    let mut right = spoly(&env.normal(b).ok()?.0)?;
+    // The sides are reduced with their variable-free parts folded first. `env.normal`
+    // refuses `add(mul(104, 7), r)` - the head reduction nests deeper than 512 steps,
+    // because the product is walked one successor at a time and the variable beside it
+    // does not let the reducer fold it away - while the product on its own reduces
+    // fine. Folding the numerals first is the same computation, done where it fits.
+    let left_flat = reduced_sides(env, a)?;
+    let right_flat = reduced_sides(env, b)?;
+    // A side that carries a variable and a large numeral is read as it stands: the
+    // reducer would walk `add(728, r)` one successor at a time and refuse at 512,
+    // and the polynomial reads the shape without needing the walk.
+    let left_term = match env.normal(&left_flat) {
+        Ok((normal, _)) => normal,
+        Err(_) => left_flat,
+    };
+    let right_term = match env.normal(&right_flat) {
+        Ok((normal, _)) => normal,
+        Err(_) => right_flat,
+    };
+    let mut left = spoly(&left_term)?;
+    let mut right = spoly(&right_term)?;
 
     // The premises, as polynomials, in the order they were introduced.
     let mut premises: Vec<SPoly> = Vec::new();
@@ -1186,45 +1331,62 @@ impl Tactic for NormClose {
         "norm_close"
     }
 
-    fn apply<'a>(&self, goal: &'a Goal<'_>) -> Result<Option<Outcome<'a>>, Error> {
+    fn apply(&self, goal: &Goal) -> Result<Option<Outcome>, Error> {
         // A goal posed at a position is one side of something, and closing it here
         // would prove a statement about that side rather than the goal.
         if !goal.position().is_empty() {
             return Ok(None);
         }
         let env = crate::recorder::nat_env();
-        // The binders and the premises are peeled as borrows of the goal's own
-        // target: the goal that carries them is built once, at the end.
-        let mut target = goal.target();
-        let mut opened: Vec<Hyp<'a>> = Vec::new();
+        let mut current = goal.clone();
+        // The hypotheses the goal arrived with are not this tactic's to discharge: the
+        // rebuild starts at the first one it opened.
+        let opened_from = current.hyps().len();
         loop {
-            match target {
+            match current.target().clone() {
                 Prop::All(name, body) => {
-                    opened.push(Hyp::Var(Cow::Borrowed(name.as_str())));
-                    target = body;
+                    current = current.under(Hyp::Var(name), *body);
                 }
                 Prop::Imp(premise, body) => {
                     // The premise is a theorem the branch may use, and it is built
                     // before the branch is asked: a goal that needs it finds it in
                     // scope, and one that does not leaves it discharged by
                     // `imp_intro`, which records it rather than inventing it.
-                    let by = crate::recorder::assume(premise)?;
-                    opened.push(Hyp::Assumed {
-                        prop: Cow::Borrowed(premise),
-                        by: Cow::Owned(by),
-                    });
-                    target = body;
+                    let by = crate::recorder::assume(&premise)?;
+                    current = current.under(
+                        Hyp::Assumed {
+                            prop: premise,
+                            by,
+                        },
+                        *body,
+                    );
                 }
                 _ => break,
             }
         }
-        let current = goal.extended(opened, Cow::Borrowed(target));
-        // The hypotheses the goal arrived with are not this tactic's to discharge: the
-        // rebuild starts at the first one it opened.
-        let opened_from = goal.hyps().len();
         if let Prop::Eq(a, b) = current.target() {
             if a == b {
                 return Ok(None);
+            }
+        }
+        // An existential over a conjunction or over another binder is the shape
+        // `DivMod` writes, and it is solved whole: the binders are filled from the
+        // equations that are linear in them and only then are the equations
+        // computed. Splitting the conjunction first is what left the hole open, so
+        // the solving goes through the whole body before any split is reached.
+        if let Prop::Exists(..) = current.target() {
+            if !matches!(current.target(), Prop::Exists(_, body) if matches!(body.as_ref(), Prop::Eq(..))) {
+                let Some(thm) = close_by_solving(&current, current.target()) else {
+                    return Ok(None);
+                };
+                let mut thm = thm;
+                for hyp in current.hyps()[opened_from..].iter().rev() {
+                    thm = match hyp {
+                        Hyp::Var(name) => crate::kernel::all_intro(env, name, &thm)?,
+                        Hyp::Assumed { prop, .. } => crate::recorder::imp_intro(prop, &thm)?,
+                    };
+                }
+                return Ok(Some(Outcome::Closed(Box::new(thm))));
             }
         }
         // An existential is the calculator's other half: the witness is solved for
@@ -1234,7 +1396,7 @@ impl Tactic for NormClose {
             let Prop::Eq(..) = body.as_ref() else {
                 return Ok(None);
             };
-            let Some((witness, at)) = solve_exists(&current, name.as_str(), body) else {
+            let Some((witness, at)) = solve_exists(&current, name, body) else {
                 return Ok(None);
             };
             // The instantiated body is closed by computation when it is one
@@ -1242,19 +1404,22 @@ impl Tactic for NormClose {
             // a hypothesis states. A witness solved out of a premise lands on the
             // premise, and refusing that would be refusing the commonest case.
             let sub = match crate::recorder::identity(&at) {
-                Ok(t) => Cow::Owned(t),
+                Ok(t) => t,
                 Err(_) => {
                     let stated = current.hyps().iter().find_map(|h| match h {
-                        Hyp::Assumed { prop, by } if prop.as_ref() == &at => Some(by.as_ref()),
-                        _ => None,
+                        Hyp::Assumed { prop, by } if prop.as_ref() == &at => Some(by.clone()),
+                        _ => {
+                            sigha_base::law!(catchall);
+                            None
+                        }
                     });
                     match stated {
-                        Some(t) => Cow::Borrowed(t),
+                        Some(t) => t,
                         None => return Ok(None),
                     }
                 }
             };
-            match crate::recorder::exists_intro(body, name.as_str(), &witness, &sub) {
+            match crate::recorder::exists_intro(body, name, &witness, &sub) {
                 Ok(t) => t,
                 Err(_) => return Ok(None),
             }
@@ -1272,7 +1437,82 @@ impl Tactic for NormClose {
                 Hyp::Assumed { prop, .. } => crate::recorder::imp_intro(prop, &thm)?,
             };
         }
-        Ok(Some(Outcome::Closed(Cow::Owned(thm))))
+        Ok(Some(Outcome::Closed(Box::new(thm))))
+    }
+}
+
+/// A body of nested binders and conjunctions, closed by solving one equation at a
+/// time and computing the rest at the witnesses that came out.
+///
+/// The shape this exists for is `DivMod`: `exists q. exists w. (a = q*k + r /\ S r + w =
+/// k)` is two binders and two equations, and neither binder is read off the goal.
+/// A binder is filled from whichever equation under it is linear in that binder - the
+/// same solving `solve_exists` does for a lone equation - and the equations left are
+/// then closed by computation at the witnesses. Nothing is guessed and nothing is
+/// split while a hole is still open: a binder that no equation solves leaves the goal
+/// to the next tactic rather than to a conjunction with an unfilled place in it.
+fn close_by_solving(goal: &Goal, target: &Prop) -> Option<Thm> {
+    match target {
+        Prop::Exists(name, body) => {
+            let (witness, at) = match solve_exists(goal, name, body) {
+                Some(found) => found,
+                None => {
+                    let mut atoms: Vec<&Prop> = Vec::new();
+                    atoms_of(body, &mut atoms);
+                    let mut found = None;
+                    for atom in atoms {
+                        let Prop::Eq(..) = atom else { continue };
+                        if !crate::kernel::mentions_prop(atom, name) {
+                            continue;
+                        }
+                        let Some((witness, _)) = solve_exists(goal, name, atom) else {
+                            continue;
+                        };
+                        let Ok(at) = crate::kernel::subst_var(body, name, &witness) else {
+                            continue;
+                        };
+                        found = Some((witness, at));
+                        break;
+                    }
+                    match found {
+                        Some(found) => found,
+                        None => {
+                            // The binder is the quotient of one numeral by another and
+                            // no single equation solves for it: `a = q*k + r` leaves `r`
+                            // unknown, and counting to the quotient is a walk the
+                            // kernel's own `divmod` already took. Ask it for the number
+                            // instead of counting to it.
+                            let quotient =
+                                quotient_named_by_divmod(crate::recorder::nat_env(), body, name)?;
+                            let at = crate::kernel::subst_var(body, name, &quotient).ok()?;
+                            (quotient, at)
+                        }
+                    }
+                }
+            };
+            let by = close_by_solving(goal, &at)?;
+            crate::recorder::exists_intro(body, name, &witness, &by).ok()
+        }
+        Prop::And(left, right) => {
+            let left = close_by_solving(goal, left)?;
+            let right = close_by_solving(goal, right)?;
+            crate::recorder::and_intro(&left, &right).ok()
+        }
+        other => crate::recorder::identity(other).ok(),
+    }
+}
+
+/// Every equation under a body's conjunctions and binders, in the order they are
+/// written. Only the equations are read: a binder is solved from one, and anything
+/// else is not a shape this closes.
+fn atoms_of<'a>(prop: &'a Prop, out: &mut Vec<&'a Prop>) {
+    match prop {
+        Prop::And(left, right) => {
+            atoms_of(left, out);
+            atoms_of(right, out);
+        }
+        Prop::Exists(_, body) | Prop::All(_, body) => atoms_of(body, out),
+        other => out.push(other),
     }
 }
 
@@ -1297,18 +1537,16 @@ impl Tactic for Intros {
         "intros"
     }
 
-    fn apply<'a>(&self, goal: &'a Goal<'_>) -> Result<Option<Outcome<'a>>, Error> {
+    fn apply(&self, goal: &Goal) -> Result<Option<Outcome>, Error> {
         let Prop::All(name, body) = goal.target() else {
             return Ok(None);
         };
-        let name = *name;
-        let next = goal
-            .restated()
-            .under(Hyp::Var(Cow::Borrowed(name.as_str())), Cow::Borrowed(&**body));
+        let name = name.clone();
+        let next = goal.under(Hyp::Var(name.clone()), (**body).clone());
         Ok(Some(Outcome::Split {
             goals: vec![next],
             build: Box::new(move |subs| match subs.as_slice() {
-                [only] => crate::recorder::all_intro(name.as_str(), only),
+                [only] => crate::recorder::all_intro(&name, only),
                 _ => Err(Error::Shape("intros: one binder takes one subgoal")),
             }),
         }))
@@ -1344,7 +1582,6 @@ pub(crate) fn closes(goal: &Goal, thm: &Thm) -> Result<(), Error> {
 mod tests {
     use super::*;
     use crate::attempt::{prove_with, Attempt};
-    use crate::sym::intern;
     use crate::kernel::Term;
     use crate::recorder;
 
@@ -1352,7 +1589,7 @@ mod tests {
     fn statement(names: &[&str], body: Prop) -> Prop {
         let mut p = body;
         for name in names.iter().rev() {
-            p = Prop::All(intern(name), Box::new(p));
+            p = Prop::All(String::from(*name), Box::new(p));
         }
         p
     }
@@ -1366,10 +1603,10 @@ mod tests {
             "test-refl"
         }
 
-        fn apply<'a>(&self, goal: &'a Goal<'_>) -> Result<Option<Outcome<'a>>, Error> {
+        fn apply(&self, goal: &Goal) -> Result<Option<Outcome>, Error> {
             match goal.target() {
                 Prop::Eq(l, r) if l == r => {
-                    Ok(Some(Outcome::Closed(Cow::Owned(recorder::refl(l)?))))
+                    Ok(Some(Outcome::Closed(Box::new(recorder::refl(l)?))))
                 }
                 _ => Ok(None),
             }
@@ -1384,7 +1621,7 @@ mod tests {
             "builder-that-lies"
         }
 
-        fn apply<'a>(&self, _goal: &'a Goal<'_>) -> Result<Option<Outcome<'a>>, Error> {
+        fn apply(&self, _goal: &Goal) -> Result<Option<Outcome>, Error> {
             let x = Term::var("x");
             Ok(Some(Outcome::Split {
                 goals: Vec::new(),
@@ -1532,8 +1769,7 @@ mod tests {
                 ),
             )
         };
-        let goal = Goal::new(target());
-        let Some(Outcome::Closed(thm)) = NormClose.apply(&goal).unwrap() else {
+        let Some(Outcome::Closed(thm)) = NormClose.apply(&Goal::new(target())).unwrap() else {
             panic!("norm_close does not close the binomial identity");
         };
         assert_eq!(thm.concl(), &target(), "the theorem is about the goal it was handed");
@@ -1552,8 +1788,7 @@ mod tests {
                 Box::new(Prop::Eq(p() + q(), q() + p())),
             )
         };
-        let goal = Goal::new(target());
-        let Some(Outcome::Closed(thm)) = NormClose.apply(&goal).unwrap() else {
+        let Some(Outcome::Closed(thm)) = NormClose.apply(&Goal::new(target())).unwrap() else {
             panic!("norm_close does not close `p + q = q + p` under a premise");
         };
         assert_eq!(thm.concl(), &target(), "the arrow is the goal, premise and all");

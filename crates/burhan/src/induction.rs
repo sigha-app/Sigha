@@ -16,7 +16,6 @@
 //! The case split on the witness is the lemma `induction_on` makes available;
 //! nothing here needs a rule the kernel does not have.
 
-use crate::sym::intern;
 use crate::kernel::{
     all_intro, and_elim_right, and_intro, assume, exists_intro, imp_intro, induction_on,
     or_intro_left, or_intro_right, refl, Env, Error, Prop, Term, Thm,
@@ -26,7 +25,8 @@ use crate::kernel::{
 pub fn zero_or_succ(n: &Term) -> Prop {
     Prop::Or(
         Box::new(Prop::Eq(n.clone(), Term::Lit(0))),
-        Box::new(Prop::Exists(intern("j"),
+        Box::new(Prop::Exists(
+            "j".to_string(),
             Box::new(Prop::Eq(n.clone(), Term::succ(Term::var("j")))),
         )),
     )
@@ -39,7 +39,8 @@ pub fn case_split(env: &Env) -> Result<Thm, Error> {
     let base = or_intro_left(
         env,
         &zero,
-        &Prop::Exists(intern("j"),
+        &Prop::Exists(
+            "j".to_string(),
             Box::new(Prop::Eq(Term::Lit(0), Term::succ(Term::var("j")))),
         ),
     )?;

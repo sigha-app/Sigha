@@ -291,7 +291,7 @@ fn prove_bounded_report(
         match tactic.apply(goal)? {
             None => continue,
             Some(Outcome::Closed(thm)) => {
-                return Ok(closed(goal, thm.into_owned(), tactic.name(), paths))
+                return Ok(closed(goal, *thm, tactic.name(), paths))
             }
             Some(Outcome::Split { goals, build }) => {
                 let mut proofs = Vec::with_capacity(goals.len());
@@ -408,17 +408,36 @@ fn closed(goal: &Goal, thm: Thm, by: &'static str, paths: Vec<Vec<Side>>) -> Att
 mod tests {
     use super::*;
 
-    /// The goal that ended a run rather than answering it.
+    /// The goal that used to end a run rather than answer it.
     ///
     /// `exists k. 19683 + k = 279841` is one polynomial, and the witness is solved
-    /// out of it in a single step - but getting there unfolds `add` on 19683 one
+    /// out of it in a single step - but getting there unfolded `add` on 19683 one
     /// successor at a time, which is 19683 frames, and the process aborted on the
-    /// stack. The layer answers with a goal it did not close now, which is a fact
-    /// about the search, and the caller reads it instead of losing the run.
+    /// stack. The layer answered with a goal it did not close instead of losing the
+    /// run.
+    ///
+    /// It closes now, and the reason is the numeral folding in `solve_exists`: a
+    /// variable-free subterm is reduced where it stands, so the polynomial reads
+    /// `19683 + k` without the walk. The guarantee this test was written for - an
+    /// answer and not an abort - is still what it checks, one rung higher.
     #[test]
-    fn a_goal_whose_unfolding_is_too_deep_stops_instead_of_aborting() {
+    fn a_goal_whose_unfolding_is_too_deep_is_answered_and_not_aborted() {
         let prop =
             crate::script::parse_goal("exists k. 19683 + k = 279841").expect("the goal parses");
+        match attempt(Goal::new(prop)) {
+            Ok(Attempt::Proved { thm, .. }) => {
+                assert_eq!(thm.steps(), 2, "the witness and the equation it lands on");
+            }
+            other => panic!("expected a proved attempt, got {other:?}"),
+        }
+    }
+
+    /// A witness no count reaches still comes back as a goal rather than as a
+    /// verdict: `k*k = 3` has no natural witness, and the layer says it stopped
+    /// counting instead of saying the statement is false.
+    #[test]
+    fn a_goal_with_no_numeral_witness_stops_instead_of_claiming_there_is_none() {
+        let prop = crate::script::parse_goal("exists k. k*k = 3").expect("the goal parses");
         match attempt(Goal::new(prop)) {
             Ok(Attempt::Stopped { .. }) => {}
             other => panic!("expected a stopped attempt, got {other:?}"),

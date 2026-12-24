@@ -20,6 +20,8 @@
 use std::process::ExitCode;
 
 fn main() -> ExitCode {
+    // Once, before anything reads the library: see `library::staleness`.
+    burhan::library::refuse_if_stale();
     // `solve "<goal>"` is the other entry point: a statement instead of a file, the
     // tactic list instead of a script, and the derivation printed when it closes.
     let mut peek = std::env::args().skip(1);

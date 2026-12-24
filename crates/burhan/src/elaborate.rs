@@ -32,8 +32,6 @@
 //! `f(a) = body[x := a]` an equation with `f` on the right, which the kernel
 //! cannot unfold and re-check, so `defs::Defs::insert` refuses it.
 
-use crate::sym::intern;
-use std::borrow::Cow;
 use crate::data::{self, Case, Env, Fn};
 use crate::defs::{Def, Defs, PropDef};
 use crate::kernel::{Term, Prop};
@@ -86,9 +84,9 @@ pub fn environment(module: &source::Module) -> Result<Env, Diagnostic> {
             continue;
         }
         let signature = data::Signature::of_source(declaration)
-            .map_err(|message| Diagnostic { span: declaration.span, message: Cow::Owned(message) })?;
+            .map_err(|message| Diagnostic { span: declaration.span, message })?;
         env.declare(signature)
-            .map_err(|message| Diagnostic { span: declaration.span, message: Cow::Owned(message) })?;
+            .map_err(|message| Diagnostic { span: declaration.span, message })?;
     }
     Ok(env)
 }
@@ -113,7 +111,7 @@ pub fn expr_in(term: &STerm, env: &Env) -> Result<Term, String> {
 /// The same, with the names a `forall` in the goal bound: an applied name that is
 /// one of them is a variable of function type and lowers to `Term::App(Var, args)`,
 /// and one that is not is still refused by name.
-pub fn expr_in_scope(term: &STerm, env: &Env, scope: &[&str]) -> Result<Term, String> {
+pub fn expr_in_scope(term: &STerm, env: &Env, scope: &[String]) -> Result<Term, String> {
     expr_with_scope(term, env, None, scope)
 }
 
@@ -129,14 +127,14 @@ pub fn expr_with_scope(
     term: &STerm,
     env: &Env,
     self_name: Option<&str>,
-    scope: &[&str],
+    scope: &[String],
 ) -> Result<Term, String> {
     match term {
         STerm::NatLit(value) => Ok(Term::Lit(*value)),
         STerm::Ident(name)
             if env.is_ctor(name) || env.function(name).is_some() || Some(name.as_str()) == self_name =>
         {
-            Ok(Term::Name(intern(name)))
+            Ok(Term::Name(name.clone()))
         }
         STerm::Ident(name) => Ok(Term::var(name)),
         STerm::Add(left, right) => Ok(expr_with_scope(left, env, self_name, scope)? + expr_with_scope(right, env, self_name, scope)?),
@@ -157,7 +155,7 @@ pub fn expr_with_scope(
         // A binder is a lowering and not a decision: the kernel has the node, and
         // what it means to a proof is beta's business.
         STerm::Lam(name, body) => Ok(Term::Lam(
-            intern(name),
+            name.as_str().into(),
             Box::new(expr_with_scope(body, env, self_name, scope)?),
         )),
         STerm::Succ(inner) => Ok(Term::succ(expr_with_scope(inner, env, self_name, scope)?)),
@@ -216,7 +214,7 @@ pub fn expr_with_scope(
             // surface lacked was a scope to tell a bound name from a typo, and that
             // is what `scope` is. A name that is neither a definition nor bound is
             // still refused, with the same message it had.
-            STerm::Ident(name) if scope.contains(&name.as_str()) => Ok(Term::App(
+            STerm::Ident(name) if scope.iter().any(|b| b == name) => Ok(Term::App(
                 Box::new(Term::var(name)),
                 args.iter()
                     .map(|a| expr_with_scope(a, env, self_name, scope))
@@ -235,7 +233,8 @@ pub fn expr_with_scope(
             )),
         },
         STerm::Match(_, _) => Err(
-            "a `match` is a definition body over a declared type, not a natural-number term".into(),
+            "a `match` is a definition body over a declared type, not a natural-number term"
+                .to_string(),
         ),
         other => Err(format!("`{}` is not a natural-number term", show_term(other))),
     }
@@ -252,7 +251,7 @@ pub fn prop_in(term: &STerm, env: &Env, defs: &Defs) -> Result<Prop, String> {
     prop_in_scope(term, env, defs, &[])
 }
 
-pub fn prop_in_scope(term: &STerm, env: &Env, defs: &Defs, scope: &[&str]) -> Result<Prop, String> {
+pub fn prop_in_scope(term: &STerm, env: &Env, defs: &Defs, scope: &[String]) -> Result<Prop, String> {
     // The two places a binder can be introduced by something other than the text the
     // reader wrote - `<=` with a witness, and a definition's expansion - read the names
     // already bound here and pick one that captures nothing. A binder the reader writes
@@ -291,7 +290,7 @@ fn variables(e: &Term) -> Vec<&str> {
         match e {
             Term::Var(v) => {
                 if !out.contains(&v.as_str()) {
-                    out.push(v.as_str());
+                    out.push(v);
                 }
             }
             Term::Lit(_) | Term::Name(_) => {}
@@ -355,12 +354,12 @@ fn expand(name: &str, args: &[Term], defs: &Defs, bound: &[&str]) -> Result<Prop
 
 /// The names a proposition binds, outermost first.
 pub(crate) fn binders_of(p: &Prop) -> Vec<String> {
-    let mut out: Vec<String> = Vec::new();
+    let mut out = Vec::new();
     let mut walk = p;
     loop {
         match walk {
             Prop::All(name, body) | Prop::Exists(name, body) => {
-                out.push(name.as_str().to_string());
+                out.push(name.clone());
                 walk = body;
             }
             _ => return out,
@@ -375,17 +374,14 @@ pub(crate) fn binders_of(p: &Prop) -> Vec<String> {
 fn without_capture(prop: Prop, bound: &[&str]) -> Result<Prop, String> {
     match prop {
         Prop::Exists(name, body) if bound.contains(&name.as_str()) => {
-            let (fresh, body) = rename_binder(name.as_str().to_string(), body, bound)?;
-            Ok(Prop::Exists(intern(&fresh), body))
+            let (fresh, body) = rename_binder(name, body, bound)?;
+            Ok(Prop::Exists(fresh, body))
         }
         Prop::All(name, body) if bound.contains(&name.as_str()) => {
-            let (fresh, body) = rename_binder(name.as_str().to_string(), body, bound)?;
-            Ok(Prop::All(intern(&fresh), body))
+            let (fresh, body) = rename_binder(name, body, bound)?;
+            Ok(Prop::All(fresh, body))
         }
-        other => {
-            sigha_base::law!(catchall);
-            Ok(other)
-        }
+        other => Ok(other),
     }
 }
 
@@ -406,7 +402,7 @@ fn prop_bound<'a>(
     env: &Env,
     defs: &Defs,
     bound: &mut Vec<&'a str>,
-    scope: &[&str],
+    scope: &[String],
 ) -> Result<Prop, String> {
     match term {
         // `a ^ b = c` is `pow(a, b) = c`. The term reader accepts a `Pow` in any
@@ -446,24 +442,22 @@ fn prop_bound<'a>(
             // quantifier that is not the goal line's leading `forall` lowers to
             // `Name`, and `check_term` answers `Unknown`. `bound` alone is read
             // only by the capture check in `expand`, so it cannot carry this.
-            let mut inner_scope: Vec<&str> = Vec::with_capacity(scope.len() + 1);
-            inner_scope.extend_from_slice(scope);
-            inner_scope.push(name);
+            let mut inner_scope = scope.to_vec();
+            inner_scope.push(name.clone());
             let inner = prop_bound(body, env, defs, bound, &inner_scope);
             bound.pop();
-            Ok(Prop::Exists(intern(name), Box::new(inner?)))
+            Ok(Prop::Exists(name.clone(), Box::new(inner?)))
         }
         STerm::All(name, body) => {
             // The same push, borrowed the same way.
             bound.push(name.as_str());
             // Same push as the `Exists` arm, and the same reason: an inner
             // `forall` binds a function just as the goal line's prefix does.
-            let mut inner_scope: Vec<&str> = Vec::with_capacity(scope.len() + 1);
-            inner_scope.extend_from_slice(scope);
-            inner_scope.push(name);
+            let mut inner_scope = scope.to_vec();
+            inner_scope.push(name.clone());
             let inner = prop_bound(body, env, defs, bound, &inner_scope);
             bound.pop();
-            Ok(Prop::All(intern(name), Box::new(inner?)))
+            Ok(Prop::All(name.clone(), Box::new(inner?)))
         }
         // `a - b = c - d` is the equation between naturals, `a + d = c + b`.
         STerm::ZEq(a, b, c, d) => Ok(Prop::Eq(
@@ -499,7 +493,7 @@ fn prop_bound<'a>(
                     || right_vars.contains(&candidate)
             });
             let body = Box::new(Prop::Eq(left + Term::var(&name), right));
-            Ok(Prop::Exists(intern(&name), body))
+            Ok(Prop::Exists(name, body))
         }
         // A name that stands for a proposition, written alone or applied.
         STerm::Ident(name) if defs.proposition(name).is_some() => {
@@ -514,7 +508,7 @@ fn prop_bound<'a>(
                     .iter()
                     .map(|a| expr_in_scope(a, env, scope))
                     .collect::<Result<Vec<Term>, String>>()?;
-                Ok(Prop::Call(intern(name), arguments))
+                Ok(Prop::Call(name.clone(), arguments))
             }
             STerm::Ident(name) if defs.proposition(name).is_some() => {
                 let arguments = args
@@ -551,19 +545,18 @@ pub fn statement_in(
     defs: &Defs,
     env: &Env,
 ) -> Result<Prop, Diagnostic> {
-    let at = |message: Cow<'static, str>| Diagnostic { span: declaration.span, message };
-    let owned = |message: String| at(Cow::Owned(message));
+    let at = |message: String| Diagnostic { span: declaration.span, message };
     let type_expr = declaration
         .type_expr
         .as_ref()
-        .ok_or_else(|| at("a theorem needs a statement after `:`".into()))?;
-    let mut statement = prop_in(type_expr, env, defs).map_err(owned)?;
+        .ok_or_else(|| at("a theorem needs a statement after `:`".to_string()))?;
+    let mut statement = prop_in(type_expr, env, defs).map_err(at)?;
     for binder in declaration.binders.iter().rev() {
         for name in binder.names.iter().rev() {
-            statement = Prop::All(intern(name), Box::new(statement));
+            statement = Prop::All(name.clone(), Box::new(statement));
         }
     }
-    defs.expand_prop(&statement).map_err(owned)
+    defs.expand_prop(&statement).map_err(at)
 }
 
 /// What a `def` elaborated to: a row that stands for a term, or one that stands
@@ -602,42 +595,41 @@ pub fn definition_in(
     env: &mut Env,
     defs: &Defs,
 ) -> Result<Elaborated, Diagnostic> {
-    let at = |message: Cow<'static, str>| Diagnostic { span: declaration.span, message };
-    let owned = |message: String| at(Cow::Owned(message));
+    let at = |message: String| Diagnostic { span: declaration.span, message };
     if declaration.kind != DeclarationKind::Definition {
-        return Err(at("only a `def` declaration elaborates to a definition".into()));
+        return Err(at("only a `def` declaration elaborates to a definition".to_string()));
     }
     let name = declaration
         .name
         .clone()
-        .ok_or_else(|| at("a definition needs a name".into()))?;
+        .ok_or_else(|| at("a definition needs a name".to_string()))?;
     let mut params = Vec::new();
     for binder in &declaration.binders {
         match binder.type_name.as_deref() {
             None | Some("Nat") => {}
             Some(other) if env.signature(other).is_some() => {}
             Some(other) => {
-                return Err(owned(format!(
+                return Err(at(format!(
                     "`{other}` is not a type this build elaborates: \
                      a definition's parameters are `Nat` or a type the file declares"
                 )))
             }
         }
         if binder.names.is_empty() {
-            return Err(at("a binder with no name".into()));
+            return Err(at("a binder with no name".to_string()));
         }
         params.extend(binder.names.iter().cloned());
     }
     let type_expr = declaration
         .type_expr
         .as_ref()
-        .ok_or_else(|| at("a definition needs a result type after `:`".into()))?;
+        .ok_or_else(|| at("a definition needs a result type after `:`".to_string()))?;
     let declared: Option<&str> = match type_expr {
         STerm::Ident(type_name) if type_name == "Nat" => None,
         STerm::Ident(type_name) if type_name == "Prop" => Some("Prop"),
         STerm::Ident(type_name) if env.signature(type_name).is_some() => Some(type_name.as_str()),
         other => {
-            return Err(owned(format!(
+            return Err(at(format!(
                 "`{}` is not a result type this build elaborates: \
                  a definition's type is `Nat` or a type the file declares",
                 show_term(other)
@@ -647,13 +639,13 @@ pub fn definition_in(
     let body_term = match &declaration.proof {
         Proof::Term(term) => term,
         Proof::Tactics(_) => {
-            return Err(at("a definition's body is a term, not a proof script".into()))
+            return Err(at("a definition's body is a term, not a proof script".to_string()))
         }
-        Proof::None => return Err(at("a definition needs a body after `:=`".into())),
+        Proof::None => return Err(at("a definition needs a body after `:=`".to_string())),
     };
     if declared.is_none() && sort_of(body_term) != Sort::Nat {
         return Err(at(
-            "the body is a proposition and the declared type is `Nat`".into(),
+            "the body is a proposition and the declared type is `Nat`".to_string(),
         ));
     }
     if let STerm::Match(scrutinee, cases) = body_term {
@@ -663,11 +655,12 @@ pub fn definition_in(
         // eliminate and what the definition returns are different questions.
         let STerm::Ident(subject) = scrutinee.as_ref() else {
             return Err(at(
-                "a `match` subject is one of the definition's parameters, written by name".into(),
+                "a `match` subject is one of the definition's parameters, written by name"
+                    .to_string(),
             ));
         };
         if !params.contains(subject) {
-            return Err(owned(format!(
+            return Err(at(format!(
                 "`{subject}` is not a parameter of `{name}`, so the recursion does not descend \
                  into anything it was given"
             )));
@@ -687,14 +680,14 @@ pub fn definition_in(
         let signature = match candidates.as_slice() {
             [signature] => *signature,
             [] => {
-                return Err(owned(format!(
+                return Err(at(format!(
                     "the cases of `{name}` ({}) are not the constructors of any type the file \
                      declares, so there is no `match` to check",
                     named.join(", ")
                 )))
             }
             _ => {
-                return Err(owned(format!(
+                return Err(at(format!(
                     "the cases of `{name}` fit {} declared types, so the type being eliminated \
                      is ambiguous",
                     candidates.len()
@@ -712,14 +705,14 @@ pub fn definition_in(
         match declared_type {
             Some(ty) if ty == signature.name => {}
             Some(ty) => {
-                return Err(owned(format!(
+                return Err(at(format!(
                     "`{subject}` is declared `{ty}` and the cases are the constructors of `{}`, \
                      so the `match` eliminates a value of the wrong type",
                     signature.name
                 )))
             }
             None => {
-                return Err(owned(format!(
+                return Err(at(format!(
                     "`{subject}` has no declared type here, and a `match` eliminates a value of a \
                      named type"
                 )))
@@ -728,7 +721,7 @@ pub fn definition_in(
         let carried: Vec<String> = params.iter().filter(|p| *p != subject).cloned().collect();
         let mut lowered = Vec::new();
         for case in cases {
-            let body = expr_with(&case.body, env, Some(&name)).map_err(owned)?;
+            let body = expr_with(&case.body, env, Some(&name)).map_err(at)?;
             lowered.push(Case {
                 depth: 0,
                 ctor: case.ctor.clone(),
@@ -742,32 +735,32 @@ pub fn definition_in(
             ind: signature.name.clone(),
             cases: lowered,
         };
-        env.define(function).map_err(owned)?;
+        env.define(function).map_err(at)?;
         return Ok(Elaborated::Function(name));
     }
     if declared == Some("Prop") {
         if sort_of(body_term) != Sort::Prop {
             return Err(at(
-                "the declared type is `Prop` and the body is a natural-number term".into(),
+                "the declared type is `Prop` and the body is a natural-number term".to_string(),
             ));
         }
-        let body = prop_in(body_term, env, defs).map_err(owned)?;
+        let body = prop_in(body_term, env, defs).map_err(at)?;
         return Ok(Elaborated::Prop(Box::new(PropDef { name, params, body })));
     }
-    let body = expr_in(body_term, env).map_err(owned)?;
+    let body = expr_in(body_term, env).map_err(at)?;
     match declared {
         None => {}
         Some(type_name) => {
             let of_type = match &body {
                 // a parameter of the declared type, written by name
-                Term::Var(v) => params.iter().any(|p| p.as_str() == v.as_str()),
+                Term::Var(v) => params.contains(v),
                 Term::Name(ctor) => env
                     .signature(type_name)
-                    .is_some_and(|signature| signature.ctor(ctor.as_str()).is_some()),
+                    .is_some_and(|signature| signature.ctor(ctor).is_some()),
                 _ => false,
             };
             if !of_type {
-                return Err(owned(format!(
+                return Err(at(format!(
                     "the body is not a term of `{type_name}`: it is neither one of the \
                      definition's parameters nor a constructor of that type"
                 )));
@@ -845,7 +838,8 @@ mod tests {
     fn a_witness_names_the_binder_it_introduces() {
         let prop = |text: &str| crate::script::parse_goal(text).expect("the goal parses");
         let exists = |binder: &str| {
-            Prop::Exists(intern(binder),
+            Prop::Exists(
+                binder.to_string(),
                 Box::new(Prop::Eq(
                     Term::add(Term::var("k"), Term::var(binder)),
                     Term::lit(0),
@@ -854,17 +848,18 @@ mod tests {
         };
         assert_eq!(
             prop("forall k. k <= 0 (witness w)"),
-            Prop::All(intern("k"), Box::new(exists("w"))),
+            Prop::All("k".to_string(), Box::new(exists("w"))),
             "the witness `w` is the binder, so the statement's `k` stays free inside it"
         );
         assert_eq!(
             prop("forall k. k <= 0 (witness (k + 1))"),
-            Prop::All(intern("k"), Box::new(exists("k1"))),
+            Prop::All("k".to_string(), Box::new(exists("k1"))),
             "a witness that is a term keeps `k` unless `k` is taken, and here it is"
         );
         assert_eq!(
             prop("forall j. j <= 0 (witness 0)"),
-            Prop::All(intern("j"), Box::new(Prop::Exists(intern("k"),
+            Prop::All("j".to_string(), Box::new(Prop::Exists(
+                "k".to_string(),
                 Box::new(Prop::Eq(
                     Term::add(Term::var("j"), Term::var("k")),
                     Term::lit(0),

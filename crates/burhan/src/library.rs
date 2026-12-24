@@ -43,6 +43,70 @@ pub fn is_header_line(line: &str) -> bool {
     HEADERS.iter().any(|h| line.starts_with(h))
 }
 
+/// The library as this binary was built.
+///
+/// `include_str!` bakes the file into the executable, which is what lets a binary answer
+/// without a checkout beside it and what makes a stale binary answer confidently about a
+/// library that no longer exists. The build that reported `the library has no entry
+/// pow_le_mono_exponent` had the entry on disk and not in itself, and the message sent
+/// three people looking for a kernel defect that was not there.
+pub const EMBEDDED: &str = include_str!("../library.proofs");
+
+/// The library on disk, when this binary can see the source tree.
+pub fn on_disk() -> Option<String> {
+    std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/library.proofs")).ok()
+}
+
+/// Why this binary's library is not the one on disk, or `None` when it is.
+///
+/// A shipped binary has no source tree beside it and is not stale: `None` there is the
+/// honest answer and not a pass. A checkout that does have one, and whose file disagrees
+/// with the embedded text, is a binary older than the library - every lookup it makes is
+/// a lookup in the wrong library, so the tools say that instead of answering.
+pub fn staleness() -> Option<String> {
+    let disk = on_disk()?;
+    if disk == EMBEDDED {
+        return None;
+    }
+    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/library.proofs");
+    let written = std::fs::metadata(path)
+        .and_then(|m| m.modified())
+        .map(describe)
+        .unwrap_or_else(|_| "unknown".to_string());
+    let built = std::env::current_exe()
+        .and_then(std::fs::metadata)
+        .and_then(|m| m.modified())
+        .map(describe)
+        .unwrap_or_else(|_| "unknown".to_string());
+    Some(format!(
+        "this binary is older than the library: it carries {} bytes of `{path}` and the file has {} bytes \
+         (the binary was written {built}, the library {written}). Rebuild with `cargo build -p burhan --bins` \
+         before reading the library, or every entry lookup answers about the library as it was at build time.",
+        EMBEDDED.len(),
+        disk.len()
+    ))
+}
+
+/// A timestamp as a person reads it, without a date library.
+fn describe(at: std::time::SystemTime) -> String {
+    match at.duration_since(std::time::UNIX_EPOCH) {
+        Ok(since) => format!("{}s after the epoch", since.as_secs()),
+        Err(_) => "before the epoch".to_string(),
+    }
+}
+
+/// Refuse to run when the embedded library is not the one on disk.
+///
+/// Called once at start-up and not per lookup: the comparison is a read of one file and a
+/// walk of two byte slices, which is nothing once and waste on every entry.
+pub fn refuse_if_stale() {
+    if let Some(why) = staleness() {
+        let name = std::env::args().next().unwrap_or_else(|| "burhan".to_string());
+        eprintln!("{name}: {why}");
+        std::process::exit(3);
+    }
+}
+
 /// One entry's script, by name: the body the interpreter runs, without the header
 /// lines (`===`, `source:`, `state:`, `why:`, and the provenance lines) it never sees.
 pub fn script(name: &str) -> Option<String> {

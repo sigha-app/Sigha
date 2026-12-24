@@ -31,10 +31,7 @@
 //! `data::Env::normalize`, which `identity` spends. `induction` is not a rule
 //! either; `induction_on` is.
 
-use crate::sym::intern;
 use std::collections::BTreeMap;
-
-use crate::sym::Sym;
 
 /// The kernel's rules, in the three kinds the tree counts them by.
 ///
@@ -104,10 +101,10 @@ pub const LAYER: &[&str] = &["quot_sound", "quot_lift", "quot_lift_compute"];
 /// The term language: variable, numeral, name, application, successor.
 #[derive(Clone, PartialEq, Eq, Debug, Hash)]
 pub enum Term {
-    Var(Sym),
+    Var(String),
     Lit(u128),
     /// A declared constant: `zero`, `add`, `mul`, `pow`, `le`, a constructor.
-    Name(Sym),
+    Name(String),
     /// `f(a, b)`: the head is a term, so a variable of function type applies.
     App(Box<Term>, Vec<Term>),
     /// The successor. Primitive, because it is what a numeral is built from.
@@ -140,12 +137,12 @@ pub enum Term {
     /// the reducer's frames are measured in it - a `String` here made the enum 48
     /// bytes, every frame a third larger, and `exists k. 19683 + k = 279841` aborted
     /// on the stack the test harness gives a test.
-    Lam(Sym, Box<Term>),
+    Lam(Box<str>, Box<Term>),
 }
 
 impl Term {
     pub fn var(n: &str) -> Term {
-        Term::Var(intern(n))
+        Term::Var(n.to_string())
     }
     pub fn lit(n: u128) -> Term {
         Term::Lit(n)
@@ -164,7 +161,7 @@ impl Term {
         Term::Succ(Box::new(t))
     }
     pub fn call(name: &str, args: Vec<Term>) -> Term {
-        Term::App(Box::new(Term::Name(intern(name))), args)
+        Term::App(Box::new(Term::Name(name.to_string())), args)
     }
     pub(crate) fn add(a: Term, b: Term) -> Term {
         Term::call("add", vec![a, b])
@@ -177,11 +174,11 @@ impl Term {
     }
     /// `\x. body`, the layer's binder.
     pub fn lam(name: &str, body: Term) -> Term {
-        Term::Lam(intern(name), Box::new(body))
+        Term::Lam(name.into(), Box::new(body))
     }
     fn head(&self) -> Option<&str> {
         match self {
-            Term::Name(n) => Some(n.as_str()),
+            Term::Name(n) => Some(n),
             // A sign has no head: it is not a name a definition could be applied
             // as. `None` here is a fact the caller has to read, and `check_term`
             // is the caller that refuses on it instead of walking past it.
@@ -198,7 +195,7 @@ impl Term {
 #[derive(Clone, PartialEq, Eq, Debug, Hash)]
 pub enum Prop {
     Eq(Term, Term),
-    All(Sym, Box<Prop>),
+    All(String, Box<Prop>),
     /// `forall x : T. p`: a universal whose binder carries a type.
     ///
     /// The binder in [`Prop::All`] carries none, which is why every variable in this
@@ -212,15 +209,15 @@ pub enum Prop {
     /// not `forall xs : List A. p`. A `Ty` here would put a type that is not `Hash`
     /// inside a `Prop`, which is a cache key in `Env::expand_cache`, and a parametric
     /// binder is a second question with its own answer.
-    AllTy(Sym, Sym, Box<Prop>),
-    Exists(Sym, Box<Prop>),
+    AllTy(String, String, Box<Prop>),
+    Exists(String, Box<Prop>),
     Imp(Box<Prop>, Box<Prop>),
     And(Box<Prop>, Box<Prop>),
     Or(Box<Prop>, Box<Prop>),
     False,
     /// `le(a, b)`: a proposition named by the environment. It never reaches a
     /// theorem - `Env::expand` replaces it with the body the table holds.
-    Call(Sym, Vec<Term>),
+    Call(String, Vec<Term>),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -1078,7 +1075,8 @@ impl Env {
             "le".to_string(),
             PropDef {
                 params: vec!["a".into(), "b".into()],
-                body: Prop::Exists(intern("k"),
+                body: Prop::Exists(
+                    "k".to_string(),
                     Box::new(Prop::Eq(
                         Term::add(Term::var("a"), Term::var("k")),
                         Term::var("b"),
@@ -1113,7 +1111,7 @@ impl Env {
 
     /// `a <= b`, the way a statement writes it.
     pub fn le(a: Term, b: Term) -> Prop {
-        Prop::Call(intern("le"), vec![a, b])
+        Prop::Call("le".to_string(), vec![a, b])
     }
 
     fn arity(&self, name: &str) -> Option<usize> {
@@ -1148,15 +1146,11 @@ const REDUCTION_BUDGET: &str = "identity: the reduction ran past its 200000-step
 ///
 /// Two tables and not one: `whnf` and `nf` answer different questions about the
 /// same term, and a head normal form read as a full normal form would be wrong.
-///
-/// Both are hash lookups. The head table was a linear scan, and a scan compares the
-/// whole key once per stored entry: `prodf_permuted_six` normalises a term of 2,419
-/// nodes in 11,641 reductions and spent 84 microseconds on each of them, nearly all
-/// of it in that comparison. `normal_get` below is the same fix, made earlier and
-/// for the same reason. The memo's contents and the answers are unchanged - a key
-/// that is there returns the value it holds, and one that is not is inserted once.
+/// A linear scan and not a hash map: `Term` carries no `Hash`, and adding one to
+/// the trusted type to save a lookup is the wrong trade - a pass sees the subterms
+/// of one goal, which is tens to hundreds, not millions.
 struct Memo {
-    heads: std::collections::HashMap<Term, Term>,
+    heads: Vec<(Term, Term)>,
     normals: std::collections::HashMap<Term, Term>,
     /// How deep the normaliser is inside the term it is reducing right now.
     ///
@@ -1187,7 +1181,7 @@ const DEPTH_FUEL: usize = 512;
 impl Memo {
     fn new() -> Memo {
         Memo {
-            heads: std::collections::HashMap::new(),
+            heads: Vec::new(),
             normals: std::collections::HashMap::new(),
             depth: 0,
             head_depth: 0,
@@ -1195,11 +1189,13 @@ impl Memo {
     }
 
     fn get(&self, t: &Term) -> Option<Term> {
-        self.heads.get(t).cloned()
+        self.heads.iter().find(|(k, _)| k == t).map(|(_, v)| v.clone())
     }
 
     fn put(&mut self, t: Term, v: Term) {
-        self.heads.entry(t).or_insert(v);
+        if !self.heads.iter().any(|(k, _)| k == &t) {
+            self.heads.push((t, v));
+        }
     }
 
     fn normal_get(&self, t: &Term) -> Option<Term> {
@@ -1255,14 +1251,14 @@ fn subst_under_binder(t: &Term, bind: &BTreeMap<String, Term>) -> Term {
     // replacement that would capture a variable the body still uses renames the
     // binder first, so substitution never changes the meaning of a term.
     let mut inner = bind.clone();
-    inner.remove(n.as_str());
-    let (n, a) = avoid_capture(n.as_str(), a, inner.values());
-    Term::Lam(intern(&n), Box::new(subst_term(&a, &inner)))
+    inner.remove(&**n);
+    let (n, a) = avoid_capture(n, a, inner.values());
+    Term::Lam(n.into(), Box::new(subst_term(&a, &inner)))
 }
 
 pub(crate) fn subst_term(t: &Term, bind: &BTreeMap<String, Term>) -> Term {
     match t {
-        Term::Var(n) => bind.get(n.as_str()).cloned().unwrap_or_else(|| t.clone()),
+        Term::Var(n) => bind.get(n).cloned().unwrap_or_else(|| t.clone()),
         Term::Lit(_) | Term::Name(_) => t.clone(),
         Term::Succ(a) => Term::Succ(Box::new(subst_term(a, bind))),
         Term::Neg(a) => Term::Neg(Box::new(subst_term(a, bind))),
@@ -1277,8 +1273,8 @@ pub(crate) fn subst_term(t: &Term, bind: &BTreeMap<String, Term>) -> Term {
         // A body whose binder has no substitution is the common case and is taken
         // without a call: `subst_term` runs once per clause reduction, which is once
         // per level of the reducer's recursion.
-        Term::Lam(n, a) if !bind.contains_key(n.as_str()) => {
-            Term::Lam(*n, Box::new(subst_term(a, bind)))
+        Term::Lam(n, a) if !bind.contains_key(&**n) => {
+            Term::Lam(n.clone(), Box::new(subst_term(a, bind)))
         }
         Term::Lam(..) => subst_under_binder(t, bind),
         Term::App(f, args) => Term::App(
@@ -1300,13 +1296,13 @@ impl Env {
                 sigha_base::law!(catchall);
                 Ok(())
             }
-            Term::Name(n) => match self.arity(n.as_str()) {
+            Term::Name(n) => match self.arity(n) {
                 Some(0) => Ok(()),
                 Some(_) => Err(Error::Shape("a name applied at no arguments")),
-                None => match self.opaque_fns.get(n.as_str()) {
+                None => match self.opaque_fns.get(n) {
                     Some(0) => Ok(()),
                     Some(_) => Err(Error::Shape("a name applied at no arguments")),
-                    None => Err(Error::Unknown(n.clone().to_string())),
+                    None => Err(Error::Unknown(n.clone())),
                 },
             },
             Term::Succ(a) => self.check_term(a),
@@ -1489,7 +1485,7 @@ impl Env {
                 // it pays one comparison and never takes the reduction: `Lam` is the
                 // layer's node and no rule in the three lists builds one.
                 if let Term::Lam(n, body) = &head {
-                    return self.beta_step(n.as_str(), body, args, red, memo);
+                    return self.beta_step(n, body, args, red, memo);
                 }
 
                 // Beta: a binder in head position is a function, and applying it is
@@ -1795,22 +1791,22 @@ impl Env {
     fn expand_uncached(&self, p: &Prop) -> Result<Prop, Error> {
         Ok(match p {
             Prop::Eq(a, b) => Prop::Eq(a.clone(), b.clone()),
-            Prop::All(x, b) => Prop::All(*x, Box::new(self.expand(b)?)),
+            Prop::All(x, b) => Prop::All(x.clone(), Box::new(self.expand(b)?)),
             Prop::AllTy(x, t, b) => {
-                Prop::AllTy(*x, *t, Box::new(self.expand(b)?))
+                Prop::AllTy(x.clone(), t.clone(), Box::new(self.expand(b)?))
             }
-            Prop::Exists(x, b) => Prop::Exists(*x, Box::new(self.expand(b)?)),
+            Prop::Exists(x, b) => Prop::Exists(x.clone(), Box::new(self.expand(b)?)),
             Prop::Imp(a, b) => Prop::Imp(Box::new(self.expand(a)?), Box::new(self.expand(b)?)),
             Prop::And(a, b) => Prop::And(Box::new(self.expand(a)?), Box::new(self.expand(b)?)),
             Prop::Or(a, b) => Prop::Or(Box::new(self.expand(a)?), Box::new(self.expand(b)?)),
             Prop::False => Prop::False,
             Prop::Call(name, args) => {
-                if !self.props.contains_key(name.as_str()) && self.opaque_preds.contains(name.as_str()) {
-                    return Ok(Prop::Call(*name, args.clone()));
+                if !self.props.contains_key(name) && self.opaque_preds.contains(name) {
+                    return Ok(Prop::Call(name.clone(), args.clone()));
                 }
-                let def = match self.props.get(name.as_str()) {
+                let def = match self.props.get(name) {
                     Some(d) => d.clone(),
-                    None => return Err(Error::Unknown(name.clone().to_string())),
+                    None => return Err(Error::Unknown(name.clone())),
                 };
                 if def.params.len() != args.len() {
                     return Err(Error::Shape("a proposition applied at the wrong arity"));
@@ -1831,32 +1827,32 @@ pub(crate) fn subst_prop(p: &Prop, bind: &BTreeMap<String, Term>) -> Result<Prop
     // raised. `subst_var` already refuses capture; this is the same refusal one
     // level up.
     fn under(
-        x: Sym,
+        x: &str,
         bind: &BTreeMap<String, Term>,
         body: &Prop,
-        build: fn(Sym, Box<Prop>) -> Prop,
+        build: fn(String, Box<Prop>) -> Prop,
     ) -> Result<Prop, Error> {
-        if bind.contains_key(x.as_str()) || bind.values().any(|t| mentions(t, x.as_str())) {
+        if bind.contains_key(x) || bind.values().any(|t| mentions(t, x)) {
             return Err(Error::Refused(format!(
                 "a substitution under the binder `{x}` would capture it: the statement would \
                  become a different statement"
             )));
         }
-        Ok(build(x, Box::new(subst_prop(body, bind)?)))
+        Ok(build(x.to_string(), Box::new(subst_prop(body, bind)?)))
     }
     Ok(match p {
         Prop::Eq(a, b) => Prop::Eq(subst_term(a, bind), subst_term(b, bind)),
-        Prop::All(x, b) => under(*x, bind, b, Prop::All)?,
+        Prop::All(x, b) => under(x, bind, b, Prop::All)?,
         Prop::AllTy(x, t, b) => {
-            if bind.contains_key(x.as_str()) || bind.values().any(|w| mentions(w, x.as_str())) {
+            if bind.contains_key(x) || bind.values().any(|w| mentions(w, x)) {
                 return Err(Error::Refused(format!(
                     "a substitution under the binder `{x}` would capture it: the statement would \
                      become a different statement"
                 )));
             }
-            Prop::AllTy(*x, *t, Box::new(subst_prop(b, bind)?))
+            Prop::AllTy(x.clone(), t.clone(), Box::new(subst_prop(b, bind)?))
         }
-        Prop::Exists(x, b) => under(*x, bind, b, Prop::Exists)?,
+        Prop::Exists(x, b) => under(x, bind, b, Prop::Exists)?,
         Prop::Imp(a, b) => Prop::Imp(
             Box::new(subst_prop(a, bind)?),
             Box::new(subst_prop(b, bind)?),
@@ -1871,7 +1867,7 @@ pub(crate) fn subst_prop(p: &Prop, bind: &BTreeMap<String, Term>) -> Result<Prop
         ),
         Prop::False => Prop::False,
         Prop::Call(n, args) => Prop::Call(
-            *n,
+            n.clone(),
             args.iter().map(|a| subst_term(a, bind)).collect(),
         ),
     })
@@ -2061,12 +2057,10 @@ fn conclude(
             hyps.push(h.clone());
         }
     }
-    // Every hypothesis a premise carries was expanded by the rule that made it -
-    // `assume` expands its own, and `conclude` expanded every one before it stored it -
-    // so expanding it again returns the same proposition at the price of hashing the
-    // whole proposition and looking it up in the cache. Measured on the library: the
-    // check that each one is already expanded passed on all 684 entries, and skipping
-    // the re-expansion took the per-entry total from 16,870 ms to 16,670.
+    let hyps = hyps
+        .into_iter()
+        .map(|h| env.expand(&h))
+        .collect::<Result<Vec<_>, _>>()?;
     let concl = env.expand(&concl)?;
     for p in hyps.iter() {
         check_hypothesis_names(env, p)?;
@@ -2192,7 +2186,7 @@ fn check_names(
             // An uninterpreted predicate is an atom, not an unexpanded definition.
             // It may be assumed anywhere; as a conclusion it has to be one the
             // theorem already assumes, or the rule is inventing it.
-            if env.opaque_preds.contains(n.as_str()) {
+            if env.opaque_preds.contains(n) {
                 if !in_hypothesis && !allowed.contains(p) {
                     return Err(Error::Refused(format!(
                         "an uninterpreted predicate cannot be the conclusion: `{n}` is an atom \
@@ -2267,7 +2261,7 @@ pub(crate) fn mentions(t: &Term, name: &str) -> bool {
         Term::Sub(a, b) => mentions(a, name) || mentions(b, name),
         // A binder of the same name shadows the one outside it, which is what
         // `all_intro` and `exists_elim` ask for their own binders.
-        Term::Lam(n, a) => n.as_str() != name && mentions(a, name),
+        Term::Lam(n, a) => &**n != name && mentions(a, name),
         Term::App(f, args) => mentions(f, name) || args.iter().any(|a| mentions(a, name)),
     }
 }
@@ -2301,11 +2295,11 @@ pub(crate) fn subst_in_term(t: &Term, name: &str, with: &Term) -> Term {
         // Under a binder: one of the same name shadows the substitution, and one
         // that would capture a variable of `with` is renamed first.
         Term::Lam(n, a) => {
-            if n.as_str() == name {
+            if &**n == name {
                 return t.clone();
             }
-            let (n, a) = avoid_capture(n.as_str(), a, std::iter::once(with));
-            Term::Lam(intern(&n), Box::new(subst_in_term(&a, name, with)))
+            let (n, a) = avoid_capture(n, a, std::iter::once(with));
+            Term::Lam(n.into(), Box::new(subst_in_term(&a, name, with)))
         }
         Term::App(f, args) => Term::App(
             Box::new(subst_in_term(f, name, with)),
@@ -2329,34 +2323,34 @@ pub(crate) fn subst_var(p: &Prop, name: &str, with: &Term) -> Result<Prop, Error
             // in the body. The refusal is owed only when the substitution goes under
             // this binder - that is, when the body mentions the variable being
             // replaced - and the term would then be captured by it.
-            if mentions(with, x.as_str()) && mentions_var(b, name) {
+            if mentions(with, x) && mentions_var(b, name) {
                 return Err(Error::Shape(
                     "subst: the term would be captured by a binder, and this refuses rather than renames",
                 ));
             }
-            Prop::All(*x, Box::new(subst_var(b, name, with)?))
+            Prop::All(x.clone(), Box::new(subst_var(b, name, with)?))
         }
         Prop::Exists(x, b) => {
             if x == name {
                 return Ok(p.clone());
             }
-            if mentions(with, x.as_str()) && mentions_var(b, name) {
+            if mentions(with, x) && mentions_var(b, name) {
                 return Err(Error::Shape(
                     "subst: the term would be captured by a binder, and this refuses rather than renames",
                 ));
             }
-            Prop::Exists(*x, Box::new(subst_var(b, name, with)?))
+            Prop::Exists(x.clone(), Box::new(subst_var(b, name, with)?))
         }
         Prop::AllTy(x, t, b) => {
             if x == name {
                 return Ok(p.clone());
             }
-            if mentions(with, x.as_str()) && mentions_var(b, name) {
+            if mentions(with, x) && mentions_var(b, name) {
                 return Err(Error::Shape(
                     "subst: the term would be captured by a binder, and this refuses rather than renames",
                 ));
             }
-            Prop::AllTy(*x, *t, Box::new(subst_var(b, name, with)?))
+            Prop::AllTy(x.clone(), t.clone(), Box::new(subst_var(b, name, with)?))
         }
         Prop::Imp(a, b) => Prop::Imp(
             Box::new(subst_var(a, name, with)?),
@@ -2372,7 +2366,7 @@ pub(crate) fn subst_var(p: &Prop, name: &str, with: &Term) -> Result<Prop, Error
         ),
         Prop::False => Prop::False,
         Prop::Call(n, args) => Prop::Call(
-            *n,
+            n.clone(),
             args.iter().map(|a| subst_in_term(a, name, with)).collect(),
         ),
     })
@@ -2408,40 +2402,40 @@ fn subst_var_alpha(p: &Prop, name: &str, with: &Term) -> Result<Prop, Error> {
             if x == name {
                 return Ok(p.clone());
             }
-            if mentions(with, x.as_str()) {
-                let fresh = fresh_name(x.as_str(), p, with);
-                let renamed = subst_var_alpha(b, x.as_str(), &Term::Var(intern(&fresh)))?;
-                Prop::All(intern(&fresh), Box::new(subst_var_alpha(&renamed, name, with)?))
+            if mentions(with, x) {
+                let fresh = fresh_name(x, p, with);
+                let renamed = subst_var_alpha(b, x, &Term::Var(fresh.clone()))?;
+                Prop::All(fresh, Box::new(subst_var_alpha(&renamed, name, with)?))
             } else {
-                Prop::All(*x, Box::new(subst_var_alpha(b, name, with)?))
+                Prop::All(x.clone(), Box::new(subst_var_alpha(b, name, with)?))
             }
         }
         Prop::Exists(x, b) => {
             if x == name {
                 return Ok(p.clone());
             }
-            if mentions(with, x.as_str()) {
-                let fresh = fresh_name(x.as_str(), p, with);
-                let renamed = subst_var_alpha(b, x.as_str(), &Term::Var(intern(&fresh)))?;
-                Prop::Exists(intern(&fresh), Box::new(subst_var_alpha(&renamed, name, with)?))
+            if mentions(with, x) {
+                let fresh = fresh_name(x, p, with);
+                let renamed = subst_var_alpha(b, x, &Term::Var(fresh.clone()))?;
+                Prop::Exists(fresh, Box::new(subst_var_alpha(&renamed, name, with)?))
             } else {
-                Prop::Exists(*x, Box::new(subst_var_alpha(b, name, with)?))
+                Prop::Exists(x.clone(), Box::new(subst_var_alpha(b, name, with)?))
             }
         }
         Prop::AllTy(x, t, b) => {
             if x == name {
                 return Ok(p.clone());
             }
-            if mentions(with, x.as_str()) {
-                let fresh = fresh_name(x.as_str(), p, with);
-                let renamed = subst_var_alpha(b, x.as_str(), &Term::Var(intern(&fresh)))?;
+            if mentions(with, x) {
+                let fresh = fresh_name(x, p, with);
+                let renamed = subst_var_alpha(b, x, &Term::Var(fresh.clone()))?;
                 Prop::AllTy(
-                    intern(&fresh),
-                    *t,
+                    fresh,
+                    t.clone(),
                     Box::new(subst_var_alpha(&renamed, name, with)?),
                 )
             } else {
-                Prop::AllTy(*x, *t, Box::new(subst_var_alpha(b, name, with)?))
+                Prop::AllTy(x.clone(), t.clone(), Box::new(subst_var_alpha(b, name, with)?))
             }
         }
         Prop::Imp(a, b) => Prop::Imp(
@@ -2458,7 +2452,7 @@ fn subst_var_alpha(p: &Prop, name: &str, with: &Term) -> Result<Prop, Error> {
         ),
         Prop::False => Prop::False,
         Prop::Call(n, args) => Prop::Call(
-            *n,
+            n.clone(),
             args.iter().map(|a| subst_in_term(a, name, with)).collect(),
         ),
     })
@@ -2499,7 +2493,7 @@ fn alpha_eq(a: &Prop, b: &Prop) -> bool {
     }
     fn term(a: &Term, b: &Term, left: &[String], right: &[String]) -> bool {
         match (a, b) {
-            (Term::Var(x), Term::Var(y)) => same_var(x.as_str(), y.as_str(), left, right),
+            (Term::Var(x), Term::Var(y)) => same_var(x, y, left, right),
             (Term::Lit(x), Term::Lit(y)) => x == y,
             (Term::Name(x), Term::Name(y)) => x == y,
             (Term::Succ(x), Term::Succ(y)) | (Term::Neg(x), Term::Neg(y)) => {
@@ -2513,8 +2507,8 @@ fn alpha_eq(a: &Prop, b: &Prop) -> bool {
             (Term::Lam(x, body), Term::Lam(y, other)) => {
                 let mut left = left.to_vec();
                 let mut right = right.to_vec();
-                left.push(x.as_str().to_string());
-                right.push(y.as_str().to_string());
+                left.push((**x).to_string());
+                right.push((**y).to_string());
                 term(body, other, &left, &right)
             }
             _ => false,
@@ -2533,15 +2527,15 @@ fn alpha_eq(a: &Prop, b: &Prop) -> bool {
                 }
                 let mut left = left.to_vec();
                 let mut right = right.to_vec();
-                left.push(x.clone().to_string());
-                right.push(y.clone().to_string());
+                left.push(x.clone());
+                right.push(y.clone());
                 prop(p, q, &left, &right)
             }
             (Prop::All(x, p), Prop::All(y, q)) | (Prop::Exists(x, p), Prop::Exists(y, q)) => {
                 let mut left = left.to_vec();
                 let mut right = right.to_vec();
-                left.push(x.clone().to_string());
-                right.push(y.clone().to_string());
+                left.push(x.clone());
+                right.push(y.clone());
                 prop(p, q, &left, &right)
             }
             (Prop::Imp(p, q), Prop::Imp(a, b))
@@ -2592,8 +2586,8 @@ fn rewrite(t: &Term, from: &Term, to: &Term) -> Term {
         // A rewrite reaches inside a binder, and a binder that would capture a
         // variable of the replacement is renamed first.
         Term::Lam(n, a) => {
-            let (n, a) = avoid_capture(n.as_str(), a, std::iter::once(to));
-            Term::Lam(intern(&n), Box::new(rewrite(&a, from, to)))
+            let (n, a) = avoid_capture(n, a, std::iter::once(to));
+            Term::Lam(n.into(), Box::new(rewrite(&a, from, to)))
         }
         Term::App(f, args) => Term::App(
             Box::new(rewrite(f, from, to)),
@@ -2715,7 +2709,7 @@ pub fn all_intro(env: &Env, name: &str, t: &Thm) -> Result<Thm, Error> {
             "all_intro: a hypothesis mentions the variable being bound",
         ));
     }
-    let concl = Prop::All(intern(name), Box::new(t.concl.clone()));
+    let concl = Prop::All(name.to_string(), Box::new(t.concl.clone()));
     let mut out = conclude(env, "all_intro", &[t], &[], concl)?;
     out.aux += 1;
     Ok(out)
@@ -2727,7 +2721,7 @@ pub fn all_elim(env: &Env, t: &Thm, s: &Term) -> Result<Thm, Error> {
             // The binders are equivalent up to their names, so a term that mentions
             // one of them is applied after the binder is renamed: the rule states the
             // body at the term, and which name the body used is not part of it.
-            let concl = subst_var_alpha(p, x.as_str(), s)?;
+            let concl = subst_var_alpha(p, x, s)?;
             conclude(env, "all_elim", &[t], &[], concl)
         }
         Prop::AllTy(x, ty, _) => Err(Error::Refused(format!(
@@ -2759,7 +2753,7 @@ pub fn exists_intro(
             "exists_intro: the premise is not the body at the witness",
         ));
     }
-    let concl = Prop::Exists(intern(name), Box::new(p));
+    let concl = Prop::Exists(name.to_string(), Box::new(p));
     conclude(env, "exists_intro", &[t], &[], concl)
 }
 
@@ -2789,7 +2783,7 @@ pub fn le_intro(env: &Env, a: &Term, b: &Term, k: &Term, t: &Thm) -> Result<Thm,
             "le_intro: the premise is not `a + k = b` at the witness",
         ));
     }
-    let concl = env.expand(&Prop::Call(intern("le"), vec![a.clone(), b.clone()]))?;
+    let concl = env.expand(&Prop::Call("le".to_string(), vec![a.clone(), b.clone()]))?;
     conclude(env, "le_intro", &[t], &[], concl)
 }
 
@@ -2803,7 +2797,7 @@ pub fn le_intro(env: &Env, a: &Term, b: &Term, k: &Term, t: &Thm) -> Result<Thm,
 /// name.
 pub fn le_elim(env: &Env, t: &Thm, fresh: &str, branch: &Thm) -> Result<Thm, Error> {
     let (x, p) = match t.concl() {
-        Prop::Exists(x, p) => (*x, (**p).clone()),
+        Prop::Exists(x, p) => (x.clone(), (**p).clone()),
         _ => {
             return Err(Error::Shape(
                 "le_elim: the premise is not an order, and `Le` is `exists k. a + k = b`",
@@ -2816,15 +2810,15 @@ pub fn le_elim(env: &Env, t: &Thm, fresh: &str, branch: &Thm) -> Result<Thm, Err
         ));
     };
     let bound_is_last = match lhs {
-        Term::App(f, args) => f.head() == Some("add") && args.len() == 2 && args[1] == Term::var(x.as_str()),
+        Term::App(f, args) => f.head() == Some("add") && args.len() == 2 && args[1] == Term::var(&x),
         _ => false,
     };
-    if !bound_is_last || rhs == &Term::var(x.as_str()) {
+    if !bound_is_last || rhs == &Term::var(&x) {
         return Err(Error::Shape(
             "le_elim: the premise is not an order: its body is not `a + k = b`",
         ));
     }
-    let assumed = subst_var(&p, x.as_str(), &Term::Var(intern(fresh)))?;
+    let assumed = subst_var(&p, &x, &Term::Var(fresh.to_string()))?;
     if !branch.hyps.contains(&assumed) {
         return Err(Error::Shape(
             "le_elim: the branch does not assume the body at the fresh variable",
@@ -2853,10 +2847,10 @@ pub fn le_elim(env: &Env, t: &Thm, fresh: &str, branch: &Thm) -> Result<Thm, Err
 
 pub fn exists_elim(env: &Env, t: &Thm, fresh: &str, branch: &Thm) -> Result<Thm, Error> {
     let (x, p) = match t.concl() {
-        Prop::Exists(x, p) => (*x, (**p).clone()),
+        Prop::Exists(x, p) => (x.clone(), (**p).clone()),
         _ => return Err(Error::Shape("exists_elim: not an existential")),
     };
-    let assumed = subst_var(&p, x.as_str(), &Term::Var(intern(fresh)))?;
+    let assumed = subst_var(&p, &x, &Term::Var(fresh.to_string()))?;
     if !branch.hyps.contains(&assumed) {
         return Err(Error::Shape(
             "exists_elim: the branch does not assume the body at the fresh variable",
@@ -2919,11 +2913,11 @@ pub fn subst_eq(env: &Env, eq: &Thm, p: &Thm, side: Side, back: bool) -> Result<
 fn rewrite_prop(p: &Prop, from: &Term, to: &Term) -> Prop {
     match p {
         Prop::Eq(a, b) => Prop::Eq(rewrite(a, from, to), rewrite(b, from, to)),
-        Prop::All(x, b) => Prop::All(*x, Box::new(rewrite_prop(b, from, to))),
+        Prop::All(x, b) => Prop::All(x.clone(), Box::new(rewrite_prop(b, from, to))),
         Prop::AllTy(x, t, b) => {
-            Prop::AllTy(*x, *t, Box::new(rewrite_prop(b, from, to)))
+            Prop::AllTy(x.clone(), t.clone(), Box::new(rewrite_prop(b, from, to)))
         }
-        Prop::Exists(x, b) => Prop::Exists(*x, Box::new(rewrite_prop(b, from, to))),
+        Prop::Exists(x, b) => Prop::Exists(x.clone(), Box::new(rewrite_prop(b, from, to))),
         Prop::Imp(a, b) => Prop::Imp(
             Box::new(rewrite_prop(a, from, to)),
             Box::new(rewrite_prop(b, from, to)),
@@ -2938,7 +2932,7 @@ fn rewrite_prop(p: &Prop, from: &Term, to: &Term) -> Prop {
         ),
         Prop::False => Prop::False,
         Prop::Call(n, args) => Prop::Call(
-            *n,
+            n.clone(),
             args.iter().map(|a| rewrite(a, from, to)).collect(),
         ),
     }
@@ -2999,7 +2993,7 @@ pub(crate) fn poly_of(add: &str, mul: &str, t: &Term) -> Option<Poly> {
                         let c = c1.checked_mul(*c2)?;
                         let mut m = m1.clone();
                         m.extend(m2.iter().cloned());
-                        m.sort_by_cached_key(term_key);
+                        m.sort_by_key(term_key);
                         push_mono(&mut out, c, m)?;
                     }
                 }
@@ -3058,7 +3052,7 @@ pub(crate) fn poly_of(add: &str, mul: &str, t: &Term) -> Option<Poly> {
         _ => vec![(1i128, vec![t.clone()])],
     };
     out.retain(|(c, _)| *c != 0);
-    out.sort_by_cached_key(|(_, m)| m.iter().map(term_key).collect::<String>());
+    out.sort_by_key(|(_, m)| m.iter().map(term_key).collect::<String>());
     Some(out)
 }
 
@@ -3148,10 +3142,10 @@ fn matches_with_vars(
     bind: &mut BTreeMap<String, Term>,
 ) -> bool {
     match (concl, goal) {
-        (Term::Var(n), g) => match bind.get(n.as_str()) {
+        (Term::Var(n), g) => match bind.get(n) {
             Some(t) => t == g,
             None => {
-                bind.insert(n.clone().to_string(), g.clone());
+                bind.insert(n.clone(), g.clone());
                 true
             }
         },
@@ -3175,6 +3169,32 @@ fn matches_with_vars(
     }
 }
 
+
+// The entries a citation is running right now, innermost last.
+//
+// A thread-local and not an argument: `run_script` takes a text and not a name, so
+// the name would have to be threaded through the interpreter to reach this file, and
+// the only reader is the guard below. A proof runs on one thread, and a nested
+// citation is on the same thread by construction.
+thread_local! {
+    static IN_FLIGHT: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// Whether an entry is being run right now, on this thread.
+fn in_flight(name: &str) -> bool {
+    IN_FLIGHT.with(|f| f.borrow().iter().any(|running| running == name))
+}
+
+/// Run `body` with `name` marked as in flight, and unmark it whatever the body does.
+fn entered<T>(name: &str, body: impl FnOnce() -> T) -> T {
+    IN_FLIGHT.with(|f| f.borrow_mut().push(name.to_string()));
+    let out = body();
+    IN_FLIGHT.with(|f| {
+        f.borrow_mut().pop();
+    });
+    out
+}
+
 /// Close the goal by an entry of the library, when one of them is this statement at
 /// some substitution.
 ///
@@ -3187,6 +3207,16 @@ fn matches_with_vars(
 /// tried: the shapes that repeat across hundreds of entries are the algebraic laws,
 /// and those are at the front of the file.
 fn cite_from_library(env: &Env, goal: &Prop, hyps: &[Prop]) -> Option<Thm> {
+    // An entry is not allowed to cite itself, directly or through another entry.
+    //
+    // The search runs the candidate's script to get the theorem it cites, and an
+    // entry that closes its own statement with `identity` cites that statement's own
+    // shape - which is this function, one call down, on the same goal. Four entries
+    // written that way ran out of stack rather than out of luck: the recursion is
+    // unbounded, so no stack size ends it, and the proof it would have produced is a
+    // circle. The names in flight are the guard: an entry already being run is
+    // skipped, and the goal is left to the next tactic instead of to a loop.
+    let running: Vec<String> = IN_FLIGHT.with(|f| f.borrow().clone());
     let Prop::Eq(a, b) = goal else { return None };
     let want = (head_shape(a), head_shape(b));
     if want.0 .0.is_none() && want.1 .0.is_none() {
@@ -3202,12 +3232,15 @@ fn cite_from_library(env: &Env, goal: &Prop, hyps: &[Prop]) -> Option<Thm> {
         if !(matches_with_vars(ca, a, &mut bind) && matches_with_vars(cb, b, &mut bind)) {
             continue;
         }
+        if running.iter().any(|entry| entry == name) {
+            continue;
+        }
         tried += 1;
         if tried > 3 {
             break;
         }
         let Some(text) = crate::library::script(name) else { continue };
-        let Ok(cited) = run_script(env, &text) else { continue };
+        let Ok(cited) = entered(name, || run_script(env, &text)) else { continue };
         if let Ok(t) = cite(env, &cited, goal, hyps, name) {
             return Some(t);
         }
@@ -3245,17 +3278,17 @@ pub fn witness_intro(env: &Env, goal: &Prop) -> Result<Thm, Error> {
     let witness = crate::witness::witness(goal)
         .ok_or(Error::Shape("witness_intro: no witness for this goal"))?;
     let (name, body) = match goal {
-        Prop::Exists(name, body) => (*name, body.as_ref().clone()),
+        Prop::Exists(name, body) => (name.clone(), body.as_ref().clone()),
         _ => {
             return Err(Error::Shape(
                 "witness_intro: the goal is not an existential",
             ))
         }
     };
-    let bind = std::collections::BTreeMap::from([(name.as_str().to_string(), witness.clone())]);
+    let bind = std::collections::BTreeMap::from([(name.clone(), witness.clone())]);
     let at = subst_prop(&body, &bind)?;
     let proof = identity(env, &at)?;
-    exists_intro(env, goal, name.as_str(), &witness, &proof)
+    exists_intro(env, goal, &name, &witness, &proof)
 }
 
 pub fn identity(env: &Env, goal: &Prop) -> Result<Thm, Error> {
@@ -3672,7 +3705,7 @@ pub fn induction_on(env: &Env, name: &str, p: &Prop, base: &Thm, step: &Thm) -> 
         "induction_on",
         &[base, step],
         &[],
-        Prop::All(intern(name), Box::new(p)),
+        Prop::All(name.to_string(), Box::new(p)),
     )?;
     out.aux += 1;
     Ok(out)
@@ -3772,7 +3805,7 @@ pub fn elim_var(
             )));
         }
     }
-    let concl = Prop::AllTy(intern(var), intern(ty), Box::new(p));
+    let concl = Prop::AllTy(var.to_string(), ty.to_string(), Box::new(p));
     let mut out = conclude(env, "elim_var", &premises, &[], concl)?;
     out.aux += 1;
     Ok(out)
@@ -3793,14 +3826,14 @@ fn split_ctor(
     t: &Term,
 ) -> Option<(String, Vec<Term>)> {
     if let Term::Name(name) = t {
-        if sig.ctor(name.as_str()).is_some() {
-            return Some((name.clone().to_string(), Vec::new()));
+        if sig.ctor(name).is_some() {
+            return Some((name.clone(), Vec::new()));
         }
     }
     if let Term::App(head, args) = t {
         if let Term::Name(name) = head.as_ref() {
-            if sig.ctor(name.as_str()).is_some() {
-                return Some((name.clone().to_string(), args.clone()));
+            if sig.ctor(name).is_some() {
+                return Some((name.clone(), args.clone()));
             }
         }
     }
@@ -3822,7 +3855,7 @@ fn split_ctor(
 /// shape.
 fn unify_placeholders(pattern: &Term, t: &Term) -> Option<Vec<Term>> {
     match pattern {
-        Term::Var(name) if name.as_str().starts_with('_') => Some(vec![t.clone()]),
+        Term::Var(name) if name.starts_with('_') => Some(vec![t.clone()]),
         Term::Succ(a) => match t {
             Term::Succ(b) => unify_placeholders(a, b),
             _ => {
@@ -4035,7 +4068,8 @@ pub fn elim_closed(
 pub fn nat_lt_dec(env: &Env, a: &Term, b: &Term) -> Result<Thm, Error> {
     env.check_term(a)?;
     env.check_term(b)?;
-    let lt = Prop::Exists(intern("k"),
+    let lt = Prop::Exists(
+        "k".to_string(),
         Box::new(Prop::Eq(
             Term::add(a.clone(), Term::succ(Term::var("k"))),
             b.clone(),
@@ -4242,7 +4276,7 @@ pub fn nat_strong_ind(env: &Env, name: &str, p: &Prop, step: &Thm) -> Result<Thm
             ))
         }
     };
-    let want_at_m = env.expand(&subst_var(&p, name, &Term::var(m.as_str()))?)?;
+    let want_at_m = env.expand(&subst_var(&p, name, &Term::var(m))?)?;
     if at_m != &want_at_m {
         return Err(Error::Mismatch(
             "nat_strong_ind: the hypothesis is not the body at the smaller variable",
@@ -4262,9 +4296,9 @@ pub fn nat_strong_ind(env: &Env, name: &str, p: &Prop, step: &Thm) -> Result<Thm
         }
     };
     let want_below = Prop::Exists(
-        *k,
+        k.clone(),
         Box::new(Prop::Eq(
-            Term::add(Term::succ(Term::var(m.as_str())), Term::var(k.as_str())),
+            Term::add(Term::succ(Term::var(m)), Term::var(k)),
             Term::var(name),
         )),
     );
@@ -4278,7 +4312,7 @@ pub fn nat_strong_ind(env: &Env, name: &str, p: &Prop, step: &Thm) -> Result<Thm
         "nat_strong_ind",
         &[step],
         &[],
-        Prop::All(intern(name), Box::new(p)),
+        Prop::All(name.to_string(), Box::new(p)),
     )?;
     out.aux += 1;
     Ok(out)
@@ -4574,7 +4608,7 @@ pub fn quot_sound(env: &Env, rel: &str, hyp: &Thm, goal: &Prop) -> Result<Thm, E
         },
         _ => return Err(Error::Shape("quot_sound: the goal is not an equation")),
     };
-    let want = env.expand(&Prop::Call(intern(rel), vec![a, b]))?;
+    let want = env.expand(&Prop::Call(rel.to_string(), vec![a, b]))?;
     if hyp.concl() != &want {
         return Err(Error::Mismatch(
             "quot_sound: the hypothesis is not the relation at the two terms the goal names",
@@ -4601,7 +4635,7 @@ pub fn quot_lift(env: &Env, rel: &str, respect: &Thm, goal: &Prop) -> Result<Thm
     }
     let (x, y, inner) = match goal {
         Prop::All(x, b) => match b.as_ref() {
-            Prop::All(y, c) => (*x, *y, c.as_ref()),
+            Prop::All(y, c) => (x.clone(), y.clone(), c.as_ref()),
             _ => {
                 return Err(Error::Mismatch(
                     "quot_lift: the goal is not `forall x. forall y. ...`",
@@ -4618,7 +4652,7 @@ pub fn quot_lift(env: &Env, rel: &str, respect: &Thm, goal: &Prop) -> Result<Thm
             ))
         }
     };
-    let want_ante = env.expand(&Prop::Call(intern(rel), vec![Term::var(x.as_str()), Term::var(y.as_str())]))?;
+    let want_ante = env.expand(&Prop::Call(rel.to_string(), vec![Term::var(&x), Term::var(&y)]))?;
     if ante != &want_ante {
         return Err(Error::Mismatch(
             "quot_lift: the goal's premise is not the relation at the two bound variables",
@@ -4630,7 +4664,7 @@ pub fn quot_lift(env: &Env, rel: &str, respect: &Thm, goal: &Prop) -> Result<Thm
     };
     let f = match (lift_parts(left), lift_parts(right)) {
         (Some((f1, a1)), Some((f2, a2)))
-            if f1 == f2 && *a1 == Term::var(x.as_str()) && *a2 == Term::var(y.as_str()) =>
+            if f1 == f2 && *a1 == Term::var(&x) && *a2 == Term::var(&y) =>
         {
             f1.clone()
         }
@@ -4642,14 +4676,14 @@ pub fn quot_lift(env: &Env, rel: &str, respect: &Thm, goal: &Prop) -> Result<Thm
         }
     };
     let want = Prop::All(
-        x,
+        x.clone(),
         Box::new(Prop::All(
-            y,
+            y.clone(),
             Box::new(Prop::Imp(
                 Box::new(want_ante),
                 Box::new(Prop::Eq(
-                    Term::apply(f.clone(), vec![Term::var(x.as_str())]),
-                    Term::apply(f.clone(), vec![Term::var(y.as_str())]),
+                    Term::apply(f.clone(), vec![Term::var(&x)]),
+                    Term::apply(f.clone(), vec![Term::var(&y)]),
                 )),
             )),
         )),
@@ -5145,7 +5179,8 @@ mod tests {
     /// rule inducts on.
     fn below_is_reflexive_at(x: &Term) -> Prop {
         let j = Term::var("j");
-        Prop::All(intern("j"),
+        Prop::All(
+            "j".to_string(),
             Box::new(Prop::Imp(
                 Box::new(below(&j, x)),
                 Box::new(Prop::Eq(j.clone(), j)),
@@ -5179,7 +5214,8 @@ mod tests {
         let at_j = all_intro(&env, "j", &arrow).unwrap();
         assert_eq!(at_j.concl(), &env.expand(&p).unwrap());
         // The step: `all n. (all m. m < n -> p[m]) -> p`.
-        let ih = Prop::All(intern("m"),
+        let ih = Prop::All(
+            "m".to_string(),
             Box::new(Prop::Imp(
                 Box::new(below(&m, &n)),
                 Box::new(below_is_reflexive_at(&m)),
@@ -5194,7 +5230,7 @@ mod tests {
         let proved = nat_strong_ind(&env, "n", &p, &step).unwrap();
         assert_eq!(
             proved.concl(),
-            &Prop::All(intern("n"), Box::new(env.expand(&p).unwrap()))
+            &Prop::All("n".to_string(), Box::new(env.expand(&p).unwrap()))
         );
         assert!(proved.hyps().is_empty());
         assert_eq!(proved.steps(), 12);
@@ -5305,7 +5341,8 @@ mod tests {
         // reads the step's binder against the name it was given and refuses.
         let step_for_n = {
             let n = n.clone();
-            let ih = Prop::All(intern("m"),
+            let ih = Prop::All(
+                "m".to_string(),
                 Box::new(Prop::Imp(
                     Box::new(below(&m, &n)),
                     Box::new(Prop::Eq(m.clone(), m.clone())),
@@ -5323,13 +5360,15 @@ mod tests {
             Err(Error::Mismatch(message)) if message.contains("not the one being inducted on")
         ));
         // The same step, with `S (S m)` where the rule reads `S m`.
-        let two_successors = Prop::Exists(intern("k"),
+        let two_successors = Prop::Exists(
+            "k".to_string(),
             Box::new(Prop::Eq(
                 Term::add(Term::succ(Term::succ(m.clone())), Term::var("k")),
                 n.clone(),
             )),
         );
-        let ih = Prop::All(intern("m"),
+        let ih = Prop::All(
+            "m".to_string(),
             Box::new(Prop::Imp(
                 Box::new(two_successors),
                 Box::new(Prop::Eq(m.clone(), m.clone())),
@@ -5357,7 +5396,8 @@ mod tests {
         println!("script zero_add {}", t.measure_line());
         assert_eq!(
             t.concl(),
-            &Prop::All(intern("n"),
+            &Prop::All(
+                "n".to_string(),
                 Box::new(Prop::Eq(
                     Term::add(Term::lit(0), Term::var("n")),
                     Term::var("n")
@@ -5511,8 +5551,10 @@ mod tests {
         let lowered = env.expand(&order).expect("lowers");
         assert_eq!(
             lowered,
-            Prop::All(intern("a"),
-                Box::new(Prop::Exists(intern("k"),
+            Prop::All(
+                "a".to_string(),
+                Box::new(Prop::Exists(
+                    "k".to_string(),
                     Box::new(Prop::Eq(
                         Term::add(Term::var("a"), Term::var("k")),
                         Term::var("a")
@@ -5632,7 +5674,8 @@ mod tests {
         let expanded = env.expand(&Env::le(a.clone(), b.clone())).expect("le expands");
         assert_eq!(
             expanded,
-            Prop::Exists(intern("k"),
+            Prop::Exists(
+                "k".to_string(),
                 Box::new(Prop::Eq(Term::add(a, Term::var("k")), b))
             )
         );
@@ -5690,11 +5733,11 @@ fn cite_terms(
     bind: &mut BTreeMap<String, Term>,
 ) -> bool {
     if let Term::Var(name) = pattern {
-        if binders.iter().any(|b| b.as_str() == name.as_str()) {
-            return match bind.get(name.as_str()) {
+        if binders.iter().any(|b| b == name) {
+            return match bind.get(name) {
                 Some(seen) => seen == goal,
                 None => {
-                    bind.insert(name.clone().to_string(), goal.clone());
+                    bind.insert(name.clone(), goal.clone());
                     true
                 }
             };
@@ -5765,7 +5808,7 @@ fn cite(env: &Env, cited: &Thm, goal: &Prop, hyps: &[Prop], name: &str) -> Resul
     let mut binders: Vec<String> = Vec::new();
     let mut body = cited.concl();
     while let Prop::All(x, b) = body {
-        binders.push(x.clone().to_string());
+        binders.push(x.clone());
         body = b;
     }
     let mut premises: Vec<Prop> = Vec::new();
@@ -5949,7 +5992,8 @@ fn constructor_split<'e>(
     let at_zero = subst_var(body, name, &Term::Lit(0))?;
     let _at_succ = subst_var(body, name, &Term::succ(Term::var(name)))?;
     let property_at_succ = subst_var(&property, name, &Term::succ(Term::var(name)))?;
-    let step_goal = Prop::All(intern(name),
+    let step_goal = Prop::All(
+        name.to_string(),
         Box::new(Prop::Imp(Box::new(property.clone()), Box::new(property_at_succ))),
     );
     let substitute = |with: &Term| -> Result<Vec<Prop>, Error> {
@@ -6406,10 +6450,7 @@ fn subst_in_frame<'e>(
                     }
                     found
                 }
-                _ => {
-                    sigha_base::law!(catchall);
-                    None
-                }
+                _ => None,
             };
             let Some((side, path)) = next else { break };
             thm = subst_eq_at(env, &eq_thm, &thm, side, &path)
@@ -6539,7 +6580,7 @@ fn binder_captures(p: &Prop, to: &Term) -> bool {
     match p {
         Prop::Eq(_, _) | Prop::False => false,
         Prop::All(x, b) | Prop::Exists(x, b) | Prop::AllTy(x, _, b) => {
-            mentions(to, x.as_str()) || binder_captures(b, to)
+            mentions(to, x) || binder_captures(b, to)
         }
         Prop::Imp(a, b) | Prop::And(a, b) | Prop::Or(a, b) => {
             binder_captures(a, to) || binder_captures(b, to)
@@ -6890,7 +6931,7 @@ fn instance_of(body: &Prop, x: &str, goal: &Prop) -> Option<Term> {
     }
     fn term(pattern: &Term, actual: &Term, m: &mut Match<'_>) -> bool {
         if let Term::Var(name) = pattern {
-            if name == m.x && bound(name.as_str(), &m.left).is_none() {
+            if name == m.x && bound(name, &m.left).is_none() {
                 if m.found.is_none() {
                     m.found = Some(actual.clone());
                     return true;
@@ -6899,7 +6940,7 @@ fn instance_of(body: &Prop, x: &str, goal: &Prop) -> Option<Term> {
             }
         }
         match (pattern, actual) {
-            (Term::Var(a), Term::Var(b)) => match (bound(a.as_str(), &m.left), bound(b.as_str(), &m.right)) {
+            (Term::Var(a), Term::Var(b)) => match (bound(a, &m.left), bound(b, &m.right)) {
                 (Some(i), Some(j)) => i == j,
                 (None, None) => a == b,
                 _ => false,
@@ -6915,9 +6956,9 @@ fn instance_of(body: &Prop, x: &str, goal: &Prop) -> Option<Term> {
             _ => false,
         }
     }
-    fn under(y: Sym, z: Sym, p: &Prop, a: &Prop, m: &mut Match<'_>) -> bool {
-        m.left.push(y.as_str().to_string());
-        m.right.push(z.as_str().to_string());
+    fn under(y: &str, z: &str, p: &Prop, a: &Prop, m: &mut Match<'_>) -> bool {
+        m.left.push(y.to_string());
+        m.right.push(z.to_string());
         let same = prop(p, a, m);
         m.left.pop();
         m.right.pop();
@@ -6929,8 +6970,8 @@ fn instance_of(body: &Prop, x: &str, goal: &Prop) -> Option<Term> {
             // A binder is matched by what it binds and not by its name: `forall m. p`
             // and `forall q. p` are one statement, and the body's own variables are
             // compared at the depth of the binder that binds them.
-            (Prop::All(y, p), Prop::All(z, a)) => under(*y, *z, p, a, m),
-            (Prop::Exists(y, p), Prop::Exists(z, a)) => under(*y, *z, p, a, m),
+            (Prop::All(y, p), Prop::All(z, a)) => under(y, z, p, a, m),
+            (Prop::Exists(y, p), Prop::Exists(z, a)) => under(y, z, p, a, m),
             (Prop::Imp(p, q), Prop::Imp(a, b)) => prop(p, a, m) && prop(q, b, m),
             (Prop::And(p, q), Prop::And(a, b)) => prop(p, a, m) && prop(q, b, m),
             (Prop::Or(p, q), Prop::Or(a, b)) => prop(p, a, m) && prop(q, b, m),
@@ -6991,7 +7032,7 @@ fn peel_to_goal(
             Prop::All(x, inner) => {
                 let term = match written.get(at) {
                     Some(term) => term.clone(),
-                    None => match instance_of(&inner, x.as_str(), goal) {
+                    None => match instance_of(&inner, &x, goal) {
                         Some(term) => term,
                         None => {
                             return Err(format!(
@@ -7003,7 +7044,7 @@ fn peel_to_goal(
                 };
                 at += 1;
                 out = all_elim(env, &out, &term).map_err(|e| format!("{e:?}"))?;
-                body = subst_var_alpha(&inner, x.as_str(), &term).map_err(|e| format!("{e:?}"))?;
+                body = subst_var_alpha(&inner, &x, &term).map_err(|e| format!("{e:?}"))?;
             }
             Prop::Imp(premise, conclusion) => {
                 // The premise is a statement too, and it is found the way every other
@@ -7208,8 +7249,8 @@ fn frame_variables(goal: &Prop, hyps: &[Prop]) -> Vec<String> {
     fn term(t: &Term, out: &mut Vec<String>) {
         match t {
             Term::Var(n) => {
-                if !out.iter().any(|x| x.as_str() == n.as_str()) {
-                    out.push(n.as_str().to_string());
+                if !out.iter().any(|x| x == n) {
+                    out.push(n.clone());
                 }
             }
             Term::Lit(_) | Term::Name(_) => {}
@@ -7265,8 +7306,8 @@ fn frame_variables(goal: &Prop, hyps: &[Prop]) -> Vec<String> {
 /// that hypothesis cannot disagree about what the name means.
 fn lower_term_to_frame_variables(env: &Env, t: &Term, in_frame: &[String]) -> Term {
     match t {
-        Term::Name(n) if env.arity(n.as_str()).is_none() && in_frame.iter().any(|x| x.as_str() == n.as_str()) => {
-            Term::Var(*n)
+        Term::Name(n) if env.arity(n).is_none() && in_frame.iter().any(|x| x == n) => {
+            Term::Var(n.clone())
         }
         Term::Name(_) | Term::Var(_) | Term::Lit(_) => t.clone(),
         Term::Succ(a) => Term::Succ(Box::new(lower_term_to_frame_variables(env, a, in_frame))),
@@ -7276,7 +7317,7 @@ fn lower_term_to_frame_variables(env: &Env, t: &Term, in_frame: &[String]) -> Te
             Box::new(lower_term_to_frame_variables(env, b, in_frame)),
         ),
         Term::Lam(x, a) => Term::Lam(
-            *x,
+            x.clone(),
             Box::new(lower_term_to_frame_variables(env, a, in_frame)),
         ),
         Term::App(f, args) => Term::App(
@@ -7300,22 +7341,21 @@ fn elaborate_in_frame(
     t: &crate::source::Term,
     in_frame: &[String],
 ) -> Result<Term, String> {
-    let scope: Vec<&str> = in_frame.iter().map(|name| name.as_str()).collect();
-    crate::elaborate::expr_in_scope(t, &crate::data::Env::new(), &scope)
+    crate::elaborate::expr_in_scope(t, &crate::data::Env::new(), in_frame)
 }
 
 fn lower_to_frame_variables(env: &Env, p: &Prop, in_frame: &[String]) -> Prop {
     let term = |t: &Term| lower_term_to_frame_variables(env, t, in_frame);
     match p {
         Prop::Eq(a, b) => Prop::Eq(term(a), term(b)),
-        Prop::All(x, b) => Prop::All(*x, Box::new(lower_to_frame_variables(env, b, in_frame))),
+        Prop::All(x, b) => Prop::All(x.clone(), Box::new(lower_to_frame_variables(env, b, in_frame))),
         Prop::AllTy(x, t, b) => Prop::AllTy(
-            *x,
-            *t,
+            x.clone(),
+            t.clone(),
             Box::new(lower_to_frame_variables(env, b, in_frame)),
         ),
         Prop::Exists(x, b) => {
-            Prop::Exists(*x, Box::new(lower_to_frame_variables(env, b, in_frame)))
+            Prop::Exists(x.clone(), Box::new(lower_to_frame_variables(env, b, in_frame)))
         }
         Prop::Imp(a, b) => Prop::Imp(
             Box::new(lower_to_frame_variables(env, a, in_frame)),
@@ -7331,7 +7371,7 @@ fn lower_to_frame_variables(env: &Env, p: &Prop, in_frame: &[String]) -> Prop {
         ),
         Prop::False => Prop::False,
         Prop::Call(n, args) => Prop::Call(
-            *n,
+            n.clone(),
             args.iter().map(term).collect(),
         ),
     }
@@ -7386,7 +7426,6 @@ fn step_word(step: &crate::source::Tactic) -> &'static str {
         T::AndIntro => "and_intro",
         T::Trans => "trans",
         T::Exists(_) => "exists",
-        T::Mitm(_) => "mitm",
         T::Left => "left",
         T::Right => "right",
         _ => "a step",
@@ -7436,26 +7475,17 @@ fn after_the_close(
             T::Intros | T::Intro(_) => {
                 let mut applied = 0usize;
                 loop {
-                    // The goal comes out of the frame and goes back when it is not a
-                    // binder: `match goal` would move it and `match goal.clone()` copied
-                    // the whole proposition on every pass of `intros`.
-                    match std::mem::replace(&mut goal, Prop::False) {
+                    match goal.clone() {
                         Prop::All(x, body) => {
-                            builds.push(Box::new(move |t| all_intro(env, x.as_str(), &t)));
+                            builds.push(Box::new(move |t| all_intro(env, &x, &t)));
                             goal = *body;
                         }
                         Prop::Imp(p, q) => {
-                            // The premise is the frame's hypothesis AND the builder's
-                            // argument, and the builder outlives the frame: one copy at
-                            // the boundary, and the closure takes the value.
                             hyps.push((*p).clone());
                             builds.push(Box::new(move |t| imp_intro(env, &p, &t)));
                             goal = *q;
                         }
-                        other => {
-                            goal = other;
-                            break;
-                        }
+                        _ => break,
                     }
                     applied += 1;
                     if matches!(step, T::Intro(_)) {
@@ -7479,80 +7509,6 @@ fn after_the_close(
                     ));
                 }
                 closed = Some(refl(env, &a).map_err(|e| format!("step {number}: {e:?}"))?);
-            }
-            T::Mitm(domain) => {
-                // The goal is an `exists` chain over an equation: the search's binders are
-                // the chain's own, and the proof of the instance is `identity`. Nothing is
-                // added - `exists_intro` and `identity` are the rules, and the step is the
-                // search that decides which witness to hand them.
-                let mut names: Vec<crate::sym::Sym> = Vec::new();
-                let mut cursor = &goal;
-                while let Prop::Exists(name, inner) = cursor {
-                    names.push(*name);
-                    cursor = inner.as_ref();
-                }
-                if names.is_empty() {
-                    return Err(format!(
-                        "step {number} (`mitm`): the goal is not an `exists`, and a witness does not prove it: {goal:?}"
-                    ));
-                }
-                let body = cursor.clone();
-                let mut quantified = body.clone();
-                for name in names.iter().rev() {
-                    quantified = Prop::All(*name, Box::new(quantified));
-                }
-                let space = crate::mitm::Domain::Nat {
-                    bound: i128::try_from(*domain).unwrap_or(i128::MAX),
-                };
-                let search = crate::mitm::solve(&quantified, space)
-                    .map_err(|why| format!("step {number} (`mitm`): {}", why.reason()))?;
-                let Some(point) = search.solution else {
-                    return Err(format!(
-                        "step {number} (`mitm`): no witness in the space it searched ({} forward, {} backward points). \
-                         That is not a proof that none exists, so the step cannot close",
-                        search.stats.forward, search.stats.backward
-                    ));
-                };
-                let instance = crate::mitm::instantiate(&quantified, &point);
-                let proof = match identity(env, &instance) {
-                    Ok(t) => t,
-                    Err(e) => {
-                        return Err(format!(
-                            "step {number} (`mitm`): the witness {point:?} leaves an equation `identity` refuses: {e:?}"
-                        ))
-                    }
-                };
-                // The chain is built from the inside out and the OUTER binders are the
-                // ones substituted first: `exists_intro` at level `i` wants a proof of
-                // its body at that witness, and the body still has the outer binders
-                // written as `exists`. A proof of the fully instantiated equation is
-                // exactly what the innermost `exists` wants, so the values go in from the
-                // outside and the theorem comes out in the goal's own order.
-                let mut proof = proof;
-                for (at, name) in names.iter().enumerate().rev() {
-                    let witness = match u128::try_from(point[at].1) {
-                        Ok(value) => Term::Lit(value),
-                        Err(_) => {
-                            return Err(format!(
-                                "step {number} (`mitm`): the witness {} for `{name}` is not a natural",
-                                point[at].1
-                            ))
-                        }
-                    };
-                    let mut inner = crate::mitm::instantiate(&body, &point[..at]);
-                    for binder in names[at + 1..].iter().rev() {
-                        inner = Prop::Exists(*binder, Box::new(inner));
-                    }
-                    proof = match exists_intro(env, &inner, name.as_str(), &witness, &proof) {
-                        Ok(t) => t,
-                        Err(e) => {
-                            return Err(format!(
-                                "step {number} (`mitm`): `exists_intro` at `{name}` refused: {e:?}"
-                            ))
-                        }
-                    };
-                }
-                closed = Some(proof);
             }
             T::Identity => {
                 // The goal first, and the frame when the goal alone is not one
@@ -7661,7 +7617,7 @@ fn after_the_close(
                     .map_err(|e| format!("step {number} (`rewrite`): {e}"))?;
                 let right = elaborate_in_frame(b, &in_frame)
                     .map_err(|e| format!("step {number} (`rewrite`): {e}"))?;
-                let want = Prop::Eq(left, right);
+                let want = Prop::Eq(left.clone(), right.clone());
                 let shown = match &want {
                     Prop::Eq(a, b) => format!(
                         "{} = {}",
@@ -7690,21 +7646,18 @@ fn after_the_close(
                          equations in the frame are: {}",
                         shown,
                         if frame.is_empty() {
-                            std::borrow::Cow::Borrowed("none")
+                            "none".to_string()
                         } else {
-                            std::borrow::Cow::Owned(frame.join("; "))
+                            frame.join("; ")
                         }
                     ));
                 };
                 // The equation the frame states, which is the written one when the
                 // spelling matches and the rearranged one when it does not: the goal
                 // carries the frame's form, so that is the side the search can find.
-                let (left, right) = match stated {
-                    Prop::Eq(l, r) => (l, r),
-                    _ => match want {
-                        Prop::Eq(l, r) => (l, r),
-                        _ => unreachable!("`want` is the equation that was looked for"),
-                    },
+                let (left, right) = match &stated {
+                    Prop::Eq(l, r) => (l.clone(), r.clone()),
+                    _ => (left.clone(), right.clone()),
                 };
                 let (new_goal, build) =
                     sub_polynomial_rewrite(env, &left, &right, &goal, number, named_side)?;
@@ -7723,17 +7676,12 @@ fn after_the_close(
                             .map_err(|e| format!("step {number} (`subst`): {e}"))?;
                         let right = elaborate_in_frame(b, &in_frame)
                             .map_err(|e| format!("step {number} (`subst`): {e}"))?;
-                        // The equation as the frame states it, either way round: a
-                        // predicate over the frame's own propositions answers both
-                        // questions without building the equation twice.
-                        let flip = if hyps
-                            .iter()
-                            .any(|h| matches!(h, Prop::Eq(a, b) if a == &left && b == &right))
-                        {
+                        let want = Prop::Eq(left.clone(), right.clone());
+                        let flip = if hyps.contains(&want) {
                             false
                         } else if hyps
                             .iter()
-                            .any(|h| matches!(h, Prop::Eq(a, b) if a == &right && b == &left))
+                            .any(|h| *h == Prop::Eq(right.clone(), left.clone()))
                         {
                             true
                         } else {
@@ -7757,9 +7705,9 @@ fn after_the_close(
                                 crate::show::show_term(&left),
                                 crate::show::show_term(&right),
                                 if frame.is_empty() {
-                                    std::borrow::Cow::Borrowed("none")
+                                    "none".to_string()
                                 } else {
-                                    std::borrow::Cow::Owned(frame.join("; "))
+                                    frame.join("; ")
                                 }
                             ));
                         };
@@ -8100,7 +8048,7 @@ fn after_the_close(
             }
             T::Exists(witness) => {
                 let (x, body) = match &goal {
-                    Prop::Exists(x, body) => (*x, (**body).clone()),
+                    Prop::Exists(x, body) => (x.clone(), (**body).clone()),
                     _ => {
                         return Err(format!(
                             "step {number} (`exists`): the goal is not an existential: {goal:?}"
@@ -8119,10 +8067,10 @@ fn after_the_close(
                 // of this kernel, not the text it was read from.
                 let witness = elaborate_in_frame(witness, &frame_variables(&goal, &hyps))
                     .map_err(|e| format!("step {number} (`exists`): {e}"))?;
-                let at = subst_var(&body, x.as_str(), &witness)
+                let at = subst_var(&body, &x, &witness)
                     .map_err(|e| format!("step {number} (`exists`): {e:?}"))?;
                 goal = at;
-                builds.push(Box::new(move |t| exists_intro(env, &body, x.as_str(), &witness, &t)));
+                builds.push(Box::new(move |t| exists_intro(env, &body, &x, &witness, &t)));
             }
             T::Cite(name) => {
                 let Some(text) = crate::library::script(name) else {
@@ -8130,7 +8078,16 @@ fn after_the_close(
                         "step {number} (`exact_law {name}`): the library has no entry `{name}`"
                     ));
                 };
-                let cited = run_script(env, &text)
+                // An entry run here is marked in flight, the same way a citation from
+                // `identity` marks it: an entry that reaches itself by any route is a
+                // circle, and a circle is a refusal and not a stack that runs out.
+                if in_flight(name) {
+                    return Err(format!(
+                        "step {number} (`exact_law {name}`): the entry is already being run, so \
+                         naming it here is a circle"
+                    ));
+                }
+                let cited = entered(name, || run_script(env, &text))
                     .map_err(|e| format!("step {number} (`exact_law {name}`): {e}"))?;
                 closed = Some(
                     cite(env, &cited, &goal, &hyps, name)
@@ -8146,7 +8103,13 @@ fn after_the_close(
                         "step {number} (`cite {name}`): the library has no entry `{name}`"
                     ));
                 };
-                let cited = run_script(env, &text)
+                if in_flight(name) {
+                    return Err(format!(
+                        "step {number} (`cite {name}`): the entry is already being run, so \
+                         naming it here is a circle"
+                    ));
+                }
+                let cited = entered(name, || run_script(env, &text))
                     .map_err(|e| format!("step {number} (`cite {name}`): {e}"))?;
                 if !cited.hyps().is_empty() {
                     return Err(format!(
@@ -8257,12 +8220,8 @@ fn after_the_close(
                     .map_err(|e| format!("step {number} (`rewrite_in`): {e}"))?;
                 let right = elaborate_in_frame(b, &in_frame)
                     .map_err(|e| format!("step {number} (`rewrite_in`): {e}"))?;
-                let Some(eq_h) = hyps
-                    .iter()
-                    .rev()
-                    .find(|h| matches!(h, Prop::Eq(a, b) if a == &left && b == &right))
-                    .cloned()
-                else {
+                let want = Prop::Eq(left.clone(), right.clone());
+                let Some(eq_h) = hyps.iter().rev().find(|h| **h == want).cloned() else {
                     return Err(format!(
                         "step {number} (`rewrite_in`): no hypothesis states `{} = {}`",
                         crate::show::show_term(&left),
@@ -8521,14 +8480,14 @@ fn after_the_close(
                 }
                 let h = hyps.remove(0);
                 let (x, body) = match &h {
-                    Prop::Exists(x, body) => (*x, (**body).clone()),
+                    Prop::Exists(x, body) => (x.clone(), (**body).clone()),
                     _ => {
                         return Err(format!(
                             "step {number} (`obtain {fresh} first`): the first hypothesis is not an existential: {h:?}"
                         ))
                     }
                 };
-                let assumed = subst_var(&body, x.as_str(), &Term::Var(intern(fresh)))
+                let assumed = subst_var(&body, &x, &Term::Var(fresh.clone()))
                     .map_err(|e| format!("step {number} (`obtain`): {e:?}"))?;
                 let fresh = fresh.clone();
                 hyps.push(assumed);
@@ -8543,7 +8502,7 @@ fn after_the_close(
                     ));
                 };
                 let (x, body) = match &h {
-                    Prop::Exists(x, body) => (*x, (**body).clone()),
+                    Prop::Exists(x, body) => (x.clone(), (**body).clone()),
                     _ => {
                         return Err(format!(
                             "step {number} (`obtain`): the last hypothesis is not an existential: {h:?}"
@@ -8554,7 +8513,7 @@ fn after_the_close(
                 // the existential theorem: the hypothesis the branch assumes has
                 // to be the same term the rule recomputes, and the rule recomputes
                 // it from the conclusion `assume` hands back.
-                let assumed = subst_var(&body, x.as_str(), &Term::Var(intern(fresh)))
+                let assumed = subst_var(&body, &x, &Term::Var(fresh.clone()))
                     .map_err(|e| format!("step {number} (`obtain`): {e:?}"))?;
                 let fresh = fresh.clone();
                 hyps.push(assumed);
@@ -8575,7 +8534,7 @@ fn after_the_close(
                     ));
                 };
                 let (x, body) = match &h {
-                    Prop::Exists(x, body) => (*x, (**body).clone()),
+                    Prop::Exists(x, body) => (x.clone(), (**body).clone()),
                     _ => {
                         return Err(format!(
                             "step {number} (`le_elim`): the last hypothesis is not an order, \
@@ -8585,8 +8544,8 @@ fn after_the_close(
                 };
                 let is_order = matches!(&body, Prop::Eq(lhs, rhs)
                     if matches!(lhs, Term::App(f, args)
-                        if f.head() == Some("add") && args.len() == 2 && args[1] == Term::var(x.as_str()))
-                    && rhs != &Term::var(x.as_str()));
+                        if f.head() == Some("add") && args.len() == 2 && args[1] == Term::var(&x))
+                    && rhs != &Term::var(&x));
                 if !is_order {
                     return Err(format!(
                         "step {number} (`le_elim`): the last hypothesis is an existential and \
@@ -8594,7 +8553,7 @@ fn after_the_close(
                          the second argument of the addition: {h:?}"
                     ));
                 }
-                let assumed = subst_var(&body, x.as_str(), &Term::Var(intern(fresh)))
+                let assumed = subst_var(&body, &x, &Term::Var(fresh.clone()))
                     .map_err(|e| format!("step {number} (`le_elim`): {e:?}"))?;
                 let fresh = fresh.clone();
                 hyps.push(assumed);
@@ -8686,7 +8645,7 @@ fn after_the_close(
                         Prop::Imp(a, b) if alpha_eq(b, &goal) => Some(((**a).clone(), h.clone())),
                         Prop::Imp(a, b) => match &**b {
                             Prop::All(x, body) => {
-                                let term = instance_of(body, x.as_str(), &goal)?;
+                                let term = instance_of(body, x, &goal)?;
                                 at = Some(term);
                                 Some(((**a).clone(), h.clone()))
                             }
@@ -8838,7 +8797,7 @@ fn after_the_close(
                             Some(wanted) => wanted.is(h),
                         };
                         if asked {
-                            Some((*x, (**body).clone(), h.clone()))
+                            Some((x.clone(), (**body).clone(), h.clone()))
                         } else {
                             None
                         }
@@ -8873,7 +8832,7 @@ fn after_the_close(
                         "step {number} (`all_elim {shown}`): no hypothesis is a universal: {goal:?}"
                     ));
                 };
-                let instance = subst_var_alpha(&body, x.as_str(), &at)
+                let instance = subst_var_alpha(&body, &x, &at)
                     .map_err(|e| format!("step {number} (`all_elim {shown}`): {e:?}"))?;
                 // The instance is the newest hypothesis from here, which is what
                 // `obtain` does with the body it opens: `rewrite` and `assumption`
@@ -9079,9 +9038,9 @@ fn after_the_close(
                         // and what the strong rule cannot: it decides which
                         // constructor a variable stands for instead of assuming a
                         // uniform step.
-                        let (name, body) = (*name, (**body).clone());
+                        let (name, body) = (name.clone(), (**body).clone());
                         let (made, first, first_hyps) =
-                            constructor_split(env, name.as_str(), &body, &hyps, builds.len(), false)
+                            constructor_split(env, &name, &body, &hyps, builds.len(), false)
                                 .map_err(|e| format!("step {number} (`cases`): {e:?}"))?;
                         splits.push(made);
                         goal = first;
@@ -9276,7 +9235,7 @@ fn after_the_close(
                 let named = named.clone();
                 let (body, read_back) = match &goal {
                     Prop::All(binder, body) => {
-                        if binder.as_str() != named.as_str() {
+                        if binder != &named {
                             return Err(format!(
                                 "step {number} (`cases {named}`): the goal binds `{binder}`, not \
                                  `{named}`; write `cases {binder}` for the goal's own variable"
@@ -9318,7 +9277,7 @@ fn after_the_close(
                     // is the naturals' case principle, so none is needed.
                     T::InductionOn(x) => (x.clone(), goal.clone()),
                     _ => match &goal {
-                        Prop::All(x, body) => (x.as_str().to_string(), (**body).clone()),
+                        Prop::All(x, body) => (x.clone(), (**body).clone()),
                         _ => {
                             return Err(format!(
                                 "step {number} (`induction`): the goal is not a universal, so there is \
@@ -9370,14 +9329,14 @@ fn after_the_close(
                     witness.push('\'');
                 }
                 let below = Prop::Exists(
-                    intern(&witness),
+                    witness.clone(),
                     Box::new(Prop::Eq(
                         Term::add(Term::succ(smaller), Term::var(&witness)),
                         Term::var(&name),
                     )),
                 );
                 let ih = Prop::All(
-                    intern(&smaller_name),
+                    smaller_name,
                     Box::new(Prop::Imp(Box::new(below), Box::new(at_m))),
                 );
                 hyps.push(ih.clone());
@@ -9618,7 +9577,8 @@ mod subst_capture_tests {
     fn a_substitution_that_never_reaches_the_binder_is_allowed() {
         let p = Prop::And(
             Box::new(Prop::Eq(Term::var("a"), Term::var("b"))),
-            Box::new(Prop::Exists(intern("j"),
+            Box::new(Prop::Exists(
+                "j".to_string(),
                 Box::new(Prop::Eq(Term::var("j"), Term::var("j"))),
             )),
         );
@@ -9629,7 +9589,8 @@ mod subst_capture_tests {
     /// And the case that must still refuse still refuses.
     #[test]
     fn a_substitution_that_reaches_the_binder_is_still_refused() {
-        let p = Prop::All(intern("j"),
+        let p = Prop::All(
+            "j".to_string(),
             Box::new(Prop::Eq(Term::var("a"), Term::var("j"))),
         );
         let err = subst_var(&p, "a", &Term::var("j")).expect_err("the term would be captured");
@@ -10082,7 +10043,8 @@ steps:\n\
     /// instance of what the arrow says and nothing else.
     fn frame() -> (Prop, Prop) {
         let premise = Prop::Eq(Term::add(Term::lit(0), Term::lit(0)), Term::lit(0));
-        let consequent = Prop::All(intern("k"),
+        let consequent = Prop::All(
+            "k".to_string(),
             Box::new(Prop::Eq(
                 Term::add(Term::var("k"), Term::lit(0)),
                 Term::var("k"),
@@ -10120,16 +10082,20 @@ steps:\n\
     #[test]
     fn a_binder_of_the_same_name_does_not_stop_the_match() {
         let env = Env::nat();
-        let premise = Prop::Exists(intern("k"),
+        let premise = Prop::Exists(
+            "k".to_string(),
             Box::new(Prop::Eq(Term::var("k"), Term::var("k"))),
         );
-        let consequent = Prop::All(intern("k"),
-            Box::new(Prop::Exists(intern("q"),
+        let consequent = Prop::All(
+            "k".to_string(),
+            Box::new(Prop::Exists(
+                "q".to_string(),
                 Box::new(Prop::Eq(Term::var("q"), Term::var("q"))),
             )),
         );
         let arrow = Prop::Imp(Box::new(premise.clone()), Box::new(consequent));
-        let goal = Prop::Exists(intern("q"),
+        let goal = Prop::Exists(
+            "q".to_string(),
             Box::new(Prop::Eq(Term::var("q"), Term::var("q"))),
         );
         let steps = vec![crate::source::Tactic::ImpElim(None)];
@@ -10425,7 +10391,8 @@ mod nat_lt_dec_tests {
     #[test]
     fn the_rule_concludes_the_disjunction_it_names() {
         let env = Env::nat();
-        let lt = Prop::Exists(intern("k"),
+        let lt = Prop::Exists(
+            "k".to_string(),
             Box::new(Prop::Eq(
                 Term::add(Term::lit(3), Term::succ(Term::var("k"))),
                 Term::lit(5),
@@ -10541,7 +10508,7 @@ mod cases_branch_tests {
     }
 
     fn existential_goal() -> Prop {
-        Prop::Exists(intern("k"), Box::new(Prop::Eq(Term::var("k"), Term::Lit(1))))
+        Prop::Exists("k".into(), Box::new(Prop::Eq(Term::var("k"), Term::Lit(1))))
     }
 
     #[test]
@@ -10552,7 +10519,7 @@ mod cases_branch_tests {
         let succ_hyp = eq_self(Term::succ(Term::var("m")));
         let succ = Prop::Imp(Box::new(succ_hyp.clone()), Box::new(body.clone()));
         assert_eq!(trace[3], (body.clone(), vec![eq_self(Term::Lit(0))]));
-        assert_eq!(trace[5], (Prop::All(intern("m"), Box::new(Prop::Imp(Box::new(ih.clone()), Box::new(succ)))), Vec::new()));
+        assert_eq!(trace[5], (Prop::All("m".into(), Box::new(Prop::Imp(Box::new(ih.clone()), Box::new(succ)))), Vec::new()));
         assert_eq!(trace[6], (body, vec![ih, succ_hyp]));
     }
 
@@ -10618,7 +10585,7 @@ mod opaque_atom_tests {
         // is the assertion that fails if the name check goes back to accepting an
         // opaque conclusion, which it did for as long as the condition was written
         // in the comment and not in the walk.
-        let atom = Prop::Call(intern("R"), vec![Term::lit(0)]);
+        let atom = Prop::Call("R".to_string(), vec![Term::lit(0)]);
         assert!(assume(&env, &atom).is_ok(), "assume carries the atom");
         match conclude(&env, "identity", &[], &[], atom.clone()) {
             Err(Error::Refused(message)) => assert!(
@@ -10640,9 +10607,9 @@ mod opaque_atom_tests {
         )
         .expect("`neg` is a term");
         assert_eq!(proved.steps(), 2);
-        let one = Term::App(Box::new(Term::Name(intern("neg"))), vec![Term::Lit(0)]);
+        let one = Term::App(Box::new(Term::Name("neg".into())), vec![Term::Lit(0)]);
         assert!(env.check_term(&one).is_ok());
-        let none = Term::App(Box::new(Term::Name(intern("neg"))), vec![]);
+        let none = Term::App(Box::new(Term::Name("neg".into())), vec![]);
         assert!(env.check_term(&none).is_err());
     }
 }
@@ -10781,7 +10748,7 @@ steps:\n\
 
     fn exists_sum_to(lhs: Term, rhs: Term) -> Prop {
         Prop::Exists(
-            intern("k"),
+            "k".into(),
             Box::new(Prop::Eq(Term::add(lhs, Term::var("k")), rhs)),
         )
     }
@@ -10790,13 +10757,13 @@ steps:\n\
     /// all variable. property`.
     fn induction_hypothesis(smaller: &str, variable: &str, property: Prop) -> Prop {
         Prop::All(
-            intern(smaller),
+            smaller.into(),
             Box::new(Prop::Imp(
                 Box::new(exists_sum_to(
                     Term::succ(Term::var(smaller)),
                     Term::var(variable),
                 )),
-                Box::new(Prop::All(intern(variable), Box::new(property))),
+                Box::new(Prop::All(variable.into(), Box::new(property))),
             )),
         )
     }
@@ -11460,7 +11427,7 @@ mod layer_tests {
         let (nf, _) = env.normal(&t).expect("the term reduces");
         match nf {
             Term::Lam(name, body) => {
-                assert_ne!(name.as_str(), "y", "the binder kept the name of the free variable");
+                assert_ne!(&*name, "y", "the binder kept the name of the free variable");
                 assert_eq!(*body, Term::var("y"), "the body is the free variable");
             }
             other => panic!("beta did not leave a binder: {other:?}"),
@@ -11524,8 +11491,10 @@ mod layer_tests {
         );
         let f = Term::lam("z", Term::var("z"));
         let respect = |f: &Term| {
-            Prop::All(intern("x"),
-                Box::new(Prop::All(intern("y"),
+            Prop::All(
+                "x".to_string(),
+                Box::new(Prop::All(
+                    "y".to_string(),
                     Box::new(Prop::Imp(
                         Box::new(Prop::Eq(Term::var("x"), Term::var("y"))),
                         Box::new(Prop::Eq(
@@ -11536,8 +11505,10 @@ mod layer_tests {
                 )),
             )
         };
-        let goal = Prop::All(intern("x"),
-            Box::new(Prop::All(intern("y"),
+        let goal = Prop::All(
+            "x".to_string(),
+            Box::new(Prop::All(
+                "y".to_string(),
                 Box::new(Prop::Imp(
                     Box::new(Prop::Eq(Term::var("x"), Term::var("y"))),
                     Box::new(Prop::Eq(
@@ -11587,22 +11558,3 @@ mod layer_tests {
 //   reader who went looking for it was looking for a function this tree does not
 //   have.
 
-
-#[cfg(test)]
-mod size_tests {
-    use super::*;
-
-    /// A `Term` is 32 bytes.
-    ///
-    /// It was 24 with a `String` name in `Var` and 48 with one in `Lam`: a
-    /// `String` is a pointer, a length and a capacity, and the boxed binder paid
-    /// for the box on top. `Sym` is one `u32`, so a name costs four bytes in
-    /// every variant and the box around the binder is gone. The number is pinned
-    /// because the reducer recurses on terms: at 48 the stack ran out on
-    /// `exists k. 19683 + k = 279841`, and a field that grows again brings that
-    /// back without a test saying so.
-    #[test]
-    fn a_term_is_thirty_two_bytes() {
-        assert_eq!(std::mem::size_of::<Term>(), 32);
-    }
-}

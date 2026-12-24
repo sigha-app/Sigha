@@ -184,7 +184,7 @@ fn pow_poly(a: &Poly, n: u128) -> Option<Poly> {
 /// a `Sub`, a call the expansion does not know.
 pub fn poly_of(term: &Term) -> Option<Poly> {
     match term {
-        Term::Var(name) => Some(one_var(name.as_str())),
+        Term::Var(name) => Some(one_var(name)),
         Term::Lit(n) => {
             let mut p = Poly::new();
             p.insert(Vec::new(), Q::from_int(i128::try_from(*n).ok()?));
@@ -409,9 +409,9 @@ pub fn recheck(target: &Poly, generators: &[Poly], coefficients: &[Q]) -> bool {
         acc = add_poly(acc, &scaled);
     }
     acc.retain(|_, c| !c.is_zero());
-    // The two are equal when the same monomials carry the same coefficients, and
-    // `target` is only read: a copy of it would be a second map to drop.
-    acc.iter().eq(target.iter().filter(|(_, c)| !c.is_zero()))
+    let mut want = target.clone();
+    want.retain(|_, c| !c.is_zero());
+    acc == want
 }
 
 #[cfg(test)]
