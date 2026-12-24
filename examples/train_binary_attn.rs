@@ -101,6 +101,16 @@ struct Model {
     embed: Vec<f32>,
     blocks: Vec<Block>,
     head: Vec<f32>,
+    /// The triple lookup: a learned table on the last three symbols, five hundred and twelve
+    /// contexts by eight symbols, added to the readout of the first eight. It is the control a
+    /// conjunction is measured against - a table on three symbols cannot be a sum of separate
+    /// reads, and if it learns the ground and a factored product does not, the product is what
+    /// is wrong.
+    lookup: Vec<f32>,
+    lookup_on: bool,
+    /// Which window the lookup reads: the last three symbols, or the three the shifted corpus
+    /// puts its function in.
+    shift: bool,
 }
 
 type Forward = (Vec<f32>, Vec<Vec<f32>>, Vec<Vec<u64>>, Vec<Vec<u64>>, Vec<Vec<f32>>);
@@ -110,7 +120,14 @@ impl Model {
         let mut state = seed;
         let embed: Vec<f32> = (0..V * D).map(|_| rand(&mut state) * 1.0).collect();
         let head: Vec<f32> = (0..D * V).map(|_| rand(&mut state) * 1.0).collect();
-        Model { embed, blocks: Vec::new(), head }
+        Model {
+            embed,
+            blocks: Vec::new(),
+            head,
+            lookup: vec![0f32; 512 * 8],
+            lookup_on: std::env::var("LOOKUP").is_ok(),
+            shift: std::env::var("SHIFT").is_ok(),
+        }
     }
 
     fn add_block(&mut self, seed: u64) {
@@ -207,6 +224,16 @@ impl Model {
                     dot += h[at * D + col] * self.head[col * V + symbol];
                 }
                 dot /= (D as f32).sqrt();
+                if self.lookup_on && symbol < 8 {
+                    let (back, middle, front) = if self.shift { (2, 3, 4) } else { (2, 1, 0) };
+                    if at >= back.max(middle).max(front) {
+                        let context = ((usize::from(tokens[at - back]) << 6)
+                            | (usize::from(tokens[at - middle]) << 3)
+                            | usize::from(tokens[at - front]))
+                            & 511;
+                        dot += self.lookup[context * 8 + symbol];
+                    }
+                }
                 out[at * V + symbol] = dot;
                 if dot > best {
                     best = dot;
@@ -230,6 +257,10 @@ impl Model {
 /// The checkpoint: a flat little-endian dump of everything a resumed run needs, so a run split
 /// across two calls is the same run as one that was never interrupted.
 struct Moments<'a> {
+    /// The gain's own two moments. They are not vectors, so they were left out of the dump and
+    /// a resumed run restarted the gain's Adam at its first step.
+    gain_m: f32,
+    gain_v: f32,
     head_m: &'a [f32],
     head_v: &'a [f32],
     embed_m: &'a [f32],
@@ -253,6 +284,8 @@ fn save(
     put_int(round as u64, &mut bytes);
     put_int(step as u64, &mut bytes);
     put_int(model.blocks.len() as u64, &mut bytes);
+    put(moments.gain_m, &mut bytes);
+    put(moments.gain_v, &mut bytes);
     for value in model.embed.iter() {
         put(*value, &mut bytes);
     }
@@ -272,6 +305,11 @@ fn save(
             put(*value, &mut bytes);
         }
     }
+    // the lookup table rides in the dump too: without it a resumed control run restarts the
+    // table at zero and measures a different model, which is the very trap this dump is for
+    for value in model.lookup.iter() {
+        put(*value, &mut bytes);
+    }
     for value in moments.head_m.iter() {
         put(*value, &mut bytes);
     }
@@ -288,6 +326,8 @@ fn save(
 }
 
 struct Saved {
+    gain_m: f32,
+    gain_v: f32,
     moment: usize,
     state: u64,
     round: usize,
@@ -299,6 +339,12 @@ struct Saved {
 fn load(path: &str) -> Option<Saved> {
     let bytes = std::fs::read(path).ok()?;
     let mut at = 0usize;
+    let take_float = |at: &mut usize| -> f32 {
+        let mut window = [0u8; 4];
+        window.copy_from_slice(&bytes[*at..*at + 4]);
+        *at += 4;
+        f32::from_le_bytes(window)
+    };
     let take_int = |at: &mut usize| -> u64 {
         let mut window = [0u8; 8];
         window.copy_from_slice(&bytes[*at..*at + 8]);
@@ -310,12 +356,14 @@ fn load(path: &str) -> Option<Saved> {
     let round = take_int(&mut at) as usize;
     let step = take_int(&mut at) as usize;
     let blocks = take_int(&mut at) as usize;
+    let gain_m = take_float(&mut at);
+    let gain_v = take_float(&mut at);
     let mut values = Vec::new();
     while at + 4 <= bytes.len() {
         values.push(f32::from_le_bytes(bytes[at..at + 4].try_into().ok()?));
         at += 4;
     }
-    Some(Saved { moment, state, round, step, blocks, values })
+    Some(Saved { gain_m, gain_v, moment, state, round, step, blocks, values })
 }
 
 fn main() {
@@ -341,7 +389,7 @@ fn main() {
         }
         table
     }
-    fn synthetic_stream(table: &[u8; 512], len: usize, start: usize) -> Vec<u8> {
+    fn synthetic_stream(table: &[u8; 512], len: usize, start: usize, shift: bool) -> Vec<u8> {
         let mut out = Vec::with_capacity(len);
         let mut context = start & 511;
         let mut noise = 0x9e37_79b9_7f4a_7c15u64 ^ (start as u64);
@@ -351,7 +399,7 @@ fn main() {
             // deterministic map on five hundred and twelve states, so every walk falls into a
             // cycle of about thirty symbols and visits twenty six of the contexts: a bigram
             // memorises that cycle, and the corpus measures nothing it was built to measure.
-            let next = if (noise >> 33).is_multiple_of(16) {
+            let next = if !shift && (noise >> 33).is_multiple_of(16) {
                 ((noise >> 40) % 8) as u8
             } else {
                 table[context]
@@ -363,9 +411,28 @@ fn main() {
     }
     let synth = std::env::var("SYNTH").is_ok();
     let synth_table = synthetic_table(20251224);
+    let shift = std::env::var("SHIFT").is_ok();
+    // The shifted task: the stream is random symbols and the label of position t is
+    // `f(x_{t-2}, x_{t-3}, x_{t-4})`. The symbols at t and t-1 say nothing about it, so a model
+    // that reads one symbol stands at the marginal - three bits - and only a conjunction at
+    // that distance gets under it.
+    let shifted = |tokens: &[u8], position: usize| -> Option<usize> {
+        if position < 4 {
+            return None;
+        }
+        let context = ((usize::from(tokens[position - 2]) << 6)
+            | (usize::from(tokens[position - 3]) << 3)
+            | usize::from(tokens[position - 4]))
+            & 511;
+        Some(usize::from(synth_table[context]))
+    };
     let (train, test) = if synth {
         let table = synth_table;
-        (synthetic_stream(&table, 100_000, 0), synthetic_stream(&table, 20_000, 377))
+        let shift = std::env::var("SHIFT").is_ok();
+        (
+            synthetic_stream(&table, 100_000, 0, shift),
+            synthetic_stream(&table, 20_000, 377, shift),
+        )
     } else {
         let train_raw = std::fs::read_to_string("/downloads/arabic_train.txt").expect("train");
         let test_raw = std::fs::read_to_string("/downloads/arabic_test.txt").expect("test");
@@ -412,13 +479,17 @@ fn main() {
             for _ in 0..saved.blocks {
                 model.add_block(1000 + model.blocks.len() as u64 + 1);
                 let block = model.blocks.last_mut().expect("a block");
+                // the order the dump writes: scale, the sixty four biases, then the gain. Read
+                // in another order the gain takes the first bias and every bias slides by one,
+                // so a resumed run was a different model from the one that was saved.
                 block.scale = saved.values[at];
-                block.gain = saved.values[at + 1];
-                at += 2;
+                at += 1;
                 for slot in block.bias.iter_mut() {
                     *slot = saved.values[at];
                     at += 1;
                 }
+                block.gain = saved.values[at];
+                at += 1;
                 for value in block.latent_q.iter_mut() {
                     *value = saved.values[at];
                     at += 1;
@@ -428,6 +499,10 @@ fn main() {
                     at += 1;
                 }
                 block.repack();
+            }
+            for value in model.lookup.iter_mut() {
+                *value = saved.values[at];
+                at += 1;
             }
             for value in head_m.iter_mut() {
                 *value = saved.values[at];
@@ -445,6 +520,8 @@ fn main() {
                 *value = saved.values[at];
                 at += 1;
             }
+            gain_m = saved.gain_m;
+            gain_v = saved.gain_v;
             moment = saved.moment;
             state = saved.state;
             start_round = saved.round;
@@ -474,6 +551,7 @@ fn main() {
             // hundred and fifty does not depend on how many blocks the caller plans to add later
             let step_lr = lr * (1.0 - global as f32 / 2000.0 * 0.9).max(0.1);
             let mut d_head = vec![0f32; D * V];
+            let mut d_lookup = vec![0f32; 512 * 8];
             let mut d_embed = vec![0f32; V * D];
             for _ in 0..BATCH {
                 state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
@@ -488,7 +566,14 @@ fn main() {
                 let mut d_h = vec![0f32; T * D];
                 let inverse = 1.0 / (D as f32).sqrt();
                 for position in 0..T {
-                    let target = usize::from(targets[position]);
+                    let target = if shift {
+                        match shifted(tokens, position) {
+                            Some(value) => value,
+                            None => continue,
+                        }
+                    } else {
+                        usize::from(targets[position])
+                    };
                     // the column is the outer loop and the symbol the inner one: a row of the
                     // head and a row of its gradient are then walked in order, where the other
                     // way round every step of the inner loop is a stride of V floats - six
@@ -502,6 +587,17 @@ fn main() {
                             let d = probs[row + symbol]
                                 - if symbol == target { 1.0 } else { 0.0 };
                             d_head[at + symbol] += d * hv;
+                            if model.lookup_on && symbol < 8 {
+                                let (back, middle, front) =
+                                    if model.shift { (2, 3, 4) } else { (2, 1, 0) };
+                                if position >= back.max(middle).max(front) {
+                                    let context = ((usize::from(tokens[position - back]) << 6)
+                                        | (usize::from(tokens[position - middle]) << 3)
+                                        | usize::from(tokens[position - front]))
+                                        & 511;
+                                    d_lookup[context * 8 + symbol] += d;
+                                }
+                            }
                             back += d * model.head[at + symbol];
                         }
                         d_h[position * D + col] += back * inverse;
@@ -629,6 +725,12 @@ fn main() {
                 let update = step_lr * (head_m[at] / first) / ((head_v[at] / correction).sqrt() + 1e-8);
                 model.head[at] -= update;
             }
+            if model.lookup_on {
+                for at in 0..d_lookup.len() {
+                    model.lookup[at] -= step_lr * d_lookup[at] / BATCH as f32;
+                    d_lookup[at] = 0.0;
+                }
+            }
             for at in 0..d_embed.len() {
                 let gradient = d_embed[at] / BATCH as f32;
                 embed_m[at] = 0.9 * embed_m[at] + 0.1 * gradient;
@@ -651,7 +753,14 @@ fn main() {
                         let (h, _, _, _, _) = model.forward(&corpus[at..at + T], false);
                         let probs = model.logits(&h, &corpus[at..at + T]);
                         for position in 0..T {
-                            let target = usize::from(corpus[at + position + 1]);
+                            let target = if shift {
+                                match shifted(corpus, at + position) {
+                                    Some(value) => value,
+                                    None => continue,
+                                }
+                            } else {
+                                usize::from(corpus[at + position + 1])
+                            };
                             let mut best = 0usize;
                             let mut best_value = 0f32;
                             for symbol in 0..V {
@@ -674,7 +783,14 @@ fn main() {
                 save(
                     checkpoint,
                     &model,
-                    Moments { head_m: &head_m, head_v: &head_v, embed_m: &embed_m, embed_v: &embed_v },
+                    Moments {
+                        head_m: &head_m,
+                        head_v: &head_v,
+                        embed_m: &embed_m,
+                        embed_v: &embed_v,
+                        gain_m,
+                        gain_v,
+                    },
                     moment,
                     state,
                     round,
@@ -702,9 +818,13 @@ fn main() {
                             state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
                             *slot = ((state >> 33) % 8) as u8;
                         }
-                        let context = ((usize::from(window[T - 3]) << 6)
-                            | (usize::from(window[T - 2]) << 3)
-                            | usize::from(window[T - 1]))
+                        // the label of the window's last position is the function of the
+                        // symbols three, four and five back: the model at that position reads
+                        // its own window, so the evaluation has to read the same one
+                        let (back, middle, front) = if shift { (3, 4, 5) } else { (3, 2, 1) };
+                        let context = ((usize::from(window[T - back]) << 6)
+                            | (usize::from(window[T - middle]) << 3)
+                            | usize::from(window[T - front]))
                             & 511;
                         let target = usize::from(synth_table[context]);
                         let (h, _, _, _, _) = model.forward(&window, false);
