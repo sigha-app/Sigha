@@ -16,9 +16,11 @@ pub const BATCH: usize = 8;
 /// instead of the function.
 pub const RANK: usize = 512;
 pub const WORDS: usize = D / 64;
-/// Which order the pair table is stored in. A dump written under another order is refused
-/// rather than read transposed: the second is a different model that answers plausibly.
-pub const DUMP_ORDER: u64 = 2;
+/// The mark at the head of every dump, and the order it was written in. A count would collide
+/// with a dump that has no mark at all - the first word of the old layout was the moment, and a
+/// run saved at step two would pass a check for order two - so the mark is eight bytes that no
+/// moment can be: the letters, then the order.
+pub const DUMP_MARK: u64 = 0x5255_5452_4958_0003;
 
 pub fn rand(state: &mut u64) -> f32 {
     *state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
@@ -161,7 +163,17 @@ impl Model {
     pub fn new(seed: u64, shape: Shape) -> Self {
         let mut state = seed;
         let embed: Vec<f32> = (0..V * D).map(|_| rand(&mut state) * 1.0).collect();
-        let head: Vec<f32> = (0..D * V).map(|_| rand(&mut state) * 1.0).collect();
+        // the draw that used to land at col * V + symbol lands at symbol * D + col: the same
+        // logical table, laid out so the readout walks a row instead of a column
+        let head: Vec<f32> = {
+            let mut table = vec![0f32; D * V];
+            for index in 0..D * V {
+                let col = index / V;
+                let symbol = index % V;
+                table[symbol * D + col] = rand(&mut state) * 1.0;
+            }
+            table
+        };
         Model {
             embed,
             blocks: Vec::new(),
@@ -279,6 +291,13 @@ impl Model {
     pub fn logits_last(&self, h: &[f32], tokens: &[u8]) -> Vec<f32> {
         let n = tokens.len();
         let at = n - 1;
+        self.logits_position(&h[at * D..(at + 1) * D], tokens)
+    }
+
+    /// The same row, with the hidden state of the last position passed on its own and the window
+    /// passed for the pair and the lookup, which read the last symbols and not the state.
+    pub fn logits_position(&self, h: &[f32], tokens: &[u8]) -> Vec<f32> {
+        let at = tokens.len() - 1;
         let mut out = vec![0f32; V];
         let mut z = vec![0f32; RANK];
         if self.pair_on && at >= 1 {
@@ -292,7 +311,7 @@ impl Model {
         for (symbol, slot) in out.iter_mut().enumerate() {
             let mut dot = 0f32;
             for col in 0..D {
-                dot += h[at * D + col] * self.head[col * V + symbol];
+                dot += h[col] * self.head[symbol * D + col];
             }
             dot /= (D as f32).sqrt();
             if self.lookup_on {
@@ -347,7 +366,7 @@ impl Model {
             for symbol in 0..V {
                 let mut dot = 0f32;
                 for col in 0..D {
-                    dot += h[at * D + col] * self.head[col * V + symbol];
+                    dot += h[at * D + col] * self.head[symbol * D + col];
                 }
                 dot /= (D as f32).sqrt();
                 if self.lookup_on {
@@ -417,7 +436,7 @@ pub fn save(
     let put_int = |value: u64, bytes: &mut Vec<u8>| bytes.extend_from_slice(&value.to_le_bytes());
     // the layout marker: a dump written before the pair table changed order reads back
     // transposed, and a transposed table is a different model with no warning at all
-    put_int(DUMP_ORDER, &mut bytes);
+    put_int(DUMP_MARK, &mut bytes);
     put_int(moment as u64, &mut bytes);
     put_int(state, &mut bytes);
     put_int(round as u64, &mut bytes);
@@ -508,7 +527,7 @@ pub fn load(path: &str) -> Option<Saved> {
         *at += 8;
         u64::from_le_bytes(window)
     };
-    if take_int(&mut at) != DUMP_ORDER {
+    if take_int(&mut at) != DUMP_MARK {
         return None;
     }
     let moment = take_int(&mut at) as usize;
@@ -673,6 +692,118 @@ pub fn generate(model: &Model, prompt: &[u8], length: usize, temperature: f32, s
     out
 }
 
+/// What the block has already seen: the packed key and the value row of every position in the
+/// window, and how many positions have gone by. The window is the last `T`, so the cache drops
+/// the oldest row rather than growing without bound.
+pub struct Cache {
+    keys: Vec<Vec<u64>>,
+    values: Vec<Vec<f32>>,
+    position: usize,
+}
+
+impl Cache {
+    pub fn new(model: &Model) -> Self {
+        Cache {
+            keys: vec![Vec::new(); model.blocks.len()],
+            values: vec![Vec::new(); model.blocks.len()],
+            position: 0,
+        }
+    }
+
+}
+
+impl Model {
+    /// One token through the block with the window it has already seen, instead of the whole
+    /// window again. The arithmetic is the one `forward` does at the last position: the same
+    /// packed comparison, the same bias by distance, the same mix of the values.
+    pub fn forward_step(&self, cache: &mut Cache, token: u8) -> Vec<f32> {
+        let mut h = vec![0f32; D];
+        let base = usize::from(token) * D;
+        h.copy_from_slice(&self.embed[base..base + D]);
+        let mut projection = vec![0f32; D];
+        for (index, block) in self.blocks.iter().enumerate() {
+            let value = h.clone();
+            let mut q = vec![0u64; WORDS];
+            let mut k = vec![0u64; WORDS];
+            for row in 0..D {
+                let mut sum = 0f32;
+                for col in 0..D {
+                    sum += block.latent_q[row * D + col] * value[col];
+                }
+                projection[row] = sum;
+            }
+            pack_sign(&projection, &mut q);
+            for row in 0..D {
+                let mut sum = 0f32;
+                for col in 0..D {
+                    sum += block.latent_k[row * D + col] * value[col];
+                }
+                projection[row] = sum;
+            }
+            pack_sign(&projection, &mut k);
+            cache.keys[index].extend_from_slice(&k);
+            cache.values[index].extend_from_slice(&value);
+            let len = cache.keys[index].len() / WORDS;
+            let mut scores = vec![0f32; len];
+            let mut total = 0f32;
+            for slot in 0..len {
+                let distance = len - 1 - slot;
+                if distance == 0 {
+                    continue;
+                }
+                let mut matches = 0u32;
+                for word in 0..WORDS {
+                    matches += (q[word] ^ cache.keys[index][slot * WORDS + word]).count_zeros();
+                }
+                let score = (2.0 * f32::from(matches as u16) - D as f32) * block.scale
+                    + block.bias[distance];
+                scores[slot] = score;
+                total += score.exp();
+            }
+            let mut mixed = vec![0f32; D];
+            for slot in 0..len {
+                if scores[slot] == 0.0 && total == 0.0 {
+                    continue;
+                }
+                let weight = scores[slot].exp() / total;
+                for col in 0..D {
+                    mixed[col] += weight * cache.values[index][slot * D + col];
+                }
+            }
+            for col in 0..D {
+                h[col] += block.gain * mixed[col];
+            }
+            // T - 1, not T: the full forward's window holds T positions and the bias is indexed
+            // by a distance of at most T - 1, so a cache that keeps T past rows reaches T
+            if cache.keys[index].len() / WORDS > T - 1 {
+                let drop = cache.keys[index].len() / WORDS - (T - 1);
+                cache.keys[index].drain(..drop * WORDS);
+                cache.values[index].drain(..drop * D);
+            }
+        }
+        cache.position += 1;
+        h
+    }
+
+    /// Generation through the cache: each token costs one position, not one window.
+    pub fn generate_cached(&self, prompt: &[u8], length: usize, temperature: f32, seed: u64) -> Vec<u8> {
+        let mut out = prompt.to_vec();
+        let mut state = seed | 1;
+        let mut cache = Cache::new(self);
+        for token in prompt {
+            self.forward_step(&mut cache, *token);
+        }
+        for _ in 0..length {
+            let hidden = self.forward_step(&mut cache, *out.last().expect("a prompt"));
+            let window = &out[out.len().saturating_sub(T)..];
+            let row = self.logits_position(&hidden, window);
+            let symbol = sample(&row, temperature, &mut state);
+            out.push(symbol);
+        }
+        out
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -826,6 +957,35 @@ mod tests {
         let (h, _, _, _, _) = model.forward(&tokens, false);
         let (h2, _, _, _, _) = back.forward(&tokens, false);
         assert_eq!(model.logits(&h, &tokens), back.logits(&h2, &tokens));
+    }
+
+    /// The cache is only worth having if it answers what the full forward answers. Same model,
+    /// same prompt, same seed: the bytes have to be the same bytes, not close ones.
+    #[test]
+    fn the_cache_generates_what_the_window_generates() {
+        let shape = Shape { lookup: true, pair: true, shift: false };
+        let mut model = Model::new(7, shape);
+        model.add_block(11);
+        let prompt: Vec<u8> = (0..20u8).map(|i| i % 30).collect();
+        let plain = generate(&model, &prompt, 24, 0.8, 99);
+        let cached = model.generate_cached(&prompt, 24, 0.8, 99);
+        assert_eq!(plain, cached, "the cache and the window disagree");
+    }
+
+    /// The mark is eight bytes no moment can be. A count would have collided: the first word of
+    /// the old layout was the moment, and a run saved at step two would have passed a check for
+    /// order two and been read transposed.
+    #[test]
+    fn a_dump_saved_at_step_two_is_still_refused() {
+        let path = std::env::temp_dir().join("rutrix-old-order-two.ckpt");
+        let path = path.to_string_lossy().to_string();
+        let mut bytes: Vec<u8> = Vec::new();
+        for value in [2u64, 2, 1, 2, 0] {
+            bytes.extend_from_slice(&value.to_le_bytes());
+        }
+        bytes.extend_from_slice(&0f32.to_le_bytes());
+        std::fs::write(&path, &bytes).expect("write");
+        assert!(load(&path).is_none(), "a dump at step two passed the order check");
     }
     #[test]
     fn the_same_prompt_and_seed_give_the_same_bytes() {

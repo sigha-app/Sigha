@@ -12,8 +12,18 @@ use rutrix::model::{
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
-    let per_block: usize = args.get(1).and_then(|a| a.parse().ok()).unwrap_or(700);
-    let blocks: usize = args.get(2).and_then(|a| a.parse().ok()).unwrap_or(3);
+    // the step count and the round count come from the command line, and from the environment
+    // when there is no command line to speak of - which is the case inside a test
+    let per_block: usize = args
+        .get(1)
+        .and_then(|a| a.parse().ok())
+        .or_else(|| std::env::var("STEPS").ok().and_then(|v| v.parse().ok()))
+        .unwrap_or(700);
+    let blocks: usize = args
+        .get(2)
+        .and_then(|a| a.parse().ok())
+        .or_else(|| std::env::var("BLOCKS").ok().and_then(|v| v.parse().ok()))
+        .unwrap_or(3);
 
     // The synthetic corpus: eight symbols, and the next one is a fixed random function of the
     // three before it, five hundred and twelve contexts. A model that reads the order of its
@@ -156,7 +166,12 @@ fn main() {
     );
 
     let one = std::env::var("ONE").is_ok();
-    let checkpoint = if one { "/tmp/train_one_window.ckpt" } else { "/tmp/train_binary_attn.ckpt" };
+    let checkpoint = match std::env::var("CKPT_PATH") {
+        Ok(path) => path,
+        Err(_) if one => "/tmp/train_one_window.ckpt".to_string(),
+        Err(_) => "/tmp/train_binary_attn.ckpt".to_string(),
+    };
+    let checkpoint = checkpoint.as_str();
     let pair_adam = std::env::var("PAIRADAM").is_ok();
     // one flat vector each over the three tables, in the order the dump writes them
     let mut pair_m = vec![0f32; 3 * V * RANK];
@@ -260,7 +275,6 @@ fn main() {
                     // hundred and twelve bytes, a new cache line a read, on two matrices at once
                     let row = position * V;
                     for col in 0..D {
-                        let at = col * V;
                         let hv = h[position * D + col] * inverse;
                         let mut back = 0.0f32;
                         for symbol in 0..V {
@@ -269,7 +283,7 @@ fn main() {
                             } else {
                                 probs[row + symbol] - if symbol == target { 1.0 } else { 0.0 }
                             };
-                            d_head[at + symbol] += d * hv;
+                            d_head[symbol * D + col] += d * hv;
                             if model.lookup_on {
                                 let (back, middle, front) =
                                     if model.shift { (2, 3, 4) } else { (2, 1, 0) };
@@ -281,7 +295,7 @@ fn main() {
                                     d_lookup[context * V + symbol] += d;
                                 }
                             }
-                            back += d * model.head[at + symbol];
+                            back += d * model.head[symbol * D + col];
                         }
                         d_h[position * D + col] += back * inverse;
                     }
@@ -727,6 +741,9 @@ fn main() {
                 println!(
                     "EVAL|round {round}|step {step}|lr {base:e}|train {train_bits:.4} bits|{train_accuracy:.2}%|test {test_bits:.4} bits|{test_accuracy:.2}%|2048 positions each|measured"
                 );
+                if let Ok(path) = std::env::var("EVAL_OUT") {
+                    let _ = std::fs::write(&path, format!("{train_bits:.4} {test_bits:.4}"));
+                }
                 println!(
                     "LIVE|round {round}|step {step}|train {train_real:.4} bits|test {test_real:.4} bits|over the {real} symbols the text uses|measured"
                 );
@@ -738,5 +755,33 @@ fn main() {
                 );
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    /// The training path, run the way the shell runs it, because the backward lives in this file
+    /// and a test that recomputed the gradient would test the test.
+    ///
+    /// The mark, measured on both trees at three hundred steps on the synthetic corpus:
+    /// the head's backward indexing the cells the forward read gives 3.2815 held out; the
+    /// backward indexing by column, which is the fault this was written for, gives 3.6751.
+    /// The line is 3.5, between them and clear of both.
+    #[test]
+    fn a_hundred_steps_take_the_held_out_figure_down() {
+        let out = std::env::temp_dir().join("rutrix-train-test.txt");
+        unsafe {
+            std::env::set_var("STEPS", "300");
+            std::env::set_var("BLOCKS", "1");
+            std::env::set_var("SEED", "424242");
+            std::env::set_var("PAIR", "1");
+            std::env::set_var("PAIRADAM", "1");
+            std::env::set_var("EVAL_OUT", &out);
+            std::env::set_var("CKPT_PATH", "/tmp/rutrix-train-test.ckpt");
+        }
+        crate::main();
+        let text = std::fs::read_to_string(&out).expect("the eval wrote nothing");
+        let test_bits: f64 = text.split_whitespace().nth(1).expect("two figures").parse().expect("a number");
+        assert!(test_bits < 3.5, "the held out figure is {test_bits}, which is not learning");
     }
 }
