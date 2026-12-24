@@ -30,7 +30,7 @@
 //! loss table [`Report::loss_table`] writes.
 
 use super::model::*;
-use sigha_unit::Unit;
+use crate::unit::Unit;
 use std::collections::HashMap;
 
 /// What the HEADER section said, for the variables this reader uses.
