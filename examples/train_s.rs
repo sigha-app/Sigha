@@ -3,14 +3,18 @@
 //! the embedding read backwards. Cross entropy with the polynomial exponential, a gradient check
 //! against a difference of the loss itself before anything is trained, then warmup and decay.
 //!
-//! Run: `cargo run --release --example train_s -- <steps> <check|train>`
+//! Run: `cargo run --release --example train_s -- <steps> <check|train> [check]`
+//!
+//! The fourth word asks for the pinned number's guard: the run trains, prints its line and then
+//! says whether that line is still the reference. It is in the command the line names, so the
+//! number and the guard are one invocation rather than two that can drift apart.
 
 use rutrix::letters::Alphabet;
 
-const V: usize = 256;
 const D: usize = 32;
 const F: usize = 128;
 const T: usize = 64;
+const DRAW: usize = 256;
 const BATCH: usize = 32;
 const LN2: f32 = std::f32::consts::LN_2;
 
@@ -31,6 +35,7 @@ fn rand(state: &mut u64) -> f32 {
 }
 
 struct Model {
+    v: usize,
     embed: Vec<f32>,
     wq: Vec<f32>,
     wk: Vec<f32>,
@@ -41,13 +46,19 @@ struct Model {
 }
 
 impl Model {
-    fn new(seed: u64) -> Self {
+    fn new(seed: u64, v: usize) -> Self {
         let mut state = seed;
         let mut fill = |n: usize, scale: f32| -> Vec<f32> {
             (0..n).map(|_| rand(&mut state) * scale).collect()
         };
+        // the draw is the whole address space whatever the vocabulary is, and the rows past it
+        // are thrown away: a shorter draw would shift every later weight's starting value, and
+        // then a change of vocabulary would be measured against a different initialisation too
+        let mut embed = fill(DRAW * D, 0.1);
+        embed.truncate(v * D);
         Model {
-            embed: fill(V * D, 0.1),
+            v,
+            embed,
             wq: fill(D * D, 0.15),
             wk: fill(D * D, 0.15),
             wv: fill(D * D, 0.15),
@@ -165,27 +176,28 @@ impl Model {
             }
         }
         // the readout is the embedding read backwards, so the count stays at twenty thousand
-        let mut probs = vec![0f32; n * V];
+        let vocab = self.v;
+        let mut probs = vec![0f32; n * vocab];
         for at in 0..n {
             let mut best = f32::NEG_INFINITY;
-            for symbol in 0..V {
+            for symbol in 0..vocab {
                 let mut dot = 0f32;
                 for col in 0..D {
                     dot += h2[at * D + col] * self.embed[symbol * D + col];
                 }
-                probs[at * V + symbol] = dot;
+                probs[at * vocab + symbol] = dot;
                 if dot > best {
                     best = dot;
                 }
             }
             let mut total = 0f32;
-            for symbol in 0..V {
-                let value = poly_exp(probs[at * V + symbol] - best);
-                probs[at * V + symbol] = value;
+            for symbol in 0..vocab {
+                let value = poly_exp(probs[at * vocab + symbol] - best);
+                probs[at * vocab + symbol] = value;
                 total += value;
             }
-            for symbol in 0..V {
-                probs[at * V + symbol] /= total;
+            for symbol in 0..vocab {
+                probs[at * vocab + symbol] /= total;
             }
         }
         let out = probs.clone();
@@ -196,7 +208,8 @@ impl Model {
     fn backward(&self, cache: &Cache, tokens: &[u8], targets: &[u8]) -> (f32, Model) {
         let n = tokens.len();
         let mut grads = Model {
-            embed: vec![0f32; V * D],
+            v: self.v,
+            embed: vec![0f32; self.v * D],
             wq: vec![0f32; D * D],
             wk: vec![0f32; D * D],
             wv: vec![0f32; D * D],
@@ -209,15 +222,15 @@ impl Model {
         let mut dh2 = vec![0f32; n * D];
         for at in 0..n {
             let target = usize::from(targets[at]);
-            loss -= cache.probs[at * V + target].max(1e-12).ln();
-            let mut dlogits = vec![0f32; V];
-            for symbol in 0..V {
+            loss -= cache.probs[at * self.v + target].max(1e-12).ln();
+            let mut dlogits = vec![0f32; self.v];
+            for symbol in 0..self.v {
                 let indicator = if symbol == target { 1.0 } else { 0.0 };
-                dlogits[symbol] = cache.probs[at * V + symbol] - indicator;
+                dlogits[symbol] = cache.probs[at * self.v + symbol] - indicator;
             }
             for col in 0..D {
                 let mut sum = 0f32;
-                for symbol in 0..V {
+                for symbol in 0..self.v {
                     sum += dlogits[symbol] * self.embed[symbol * D + col];
                     grads.embed[symbol * D + col] += dlogits[symbol] * cache.h2[at * D + col];
                 }
@@ -334,7 +347,7 @@ fn loss_of(model: &Model, tokens: &[u8], targets: &[u8]) -> f32 {
     let (cache, _) = model.forward(tokens);
     let mut loss = 0f32;
     for (at, target) in targets.iter().enumerate() {
-        loss -= cache.probs[at * V + usize::from(*target)].max(1e-12).ln();
+        loss -= cache.probs[at * model.v + usize::from(*target)].max(1e-12).ln();
     }
     loss / targets.len() as f32
 }
@@ -355,7 +368,11 @@ fn main() {
         train.len(), test.len(), alphabet.len()
     );
 
-    let mut model = Model::new(20261224);
+    // the vocabulary is the alphabet's, not a constant: a hundred and three symbols of the two
+    // hundred and fifty six are never in this text, and a probability spent on one is a
+    // probability the readout paid for and cannot use
+    let v = alphabet.len();
+    let mut model = Model::new(20261224, v);
     println!("MODEL|{} parameters|measured", model.parameters());
 
     // the exponential's own error, before it is trusted inside the loss
@@ -399,6 +416,7 @@ fn main() {
                 _ => grads.w2[slot],
             };
             let mut plus = Model {
+                v: model.v,
                 embed: model.embed.clone(),
                 wq: model.wq.clone(),
                 wk: model.wk.clone(),
@@ -408,6 +426,7 @@ fn main() {
                 w2: model.w2.clone(),
             };
             let mut minus = Model {
+                v: model.v,
                 embed: model.embed.clone(),
                 wq: model.wq.clone(),
                 wk: model.wk.clone(),
@@ -496,6 +515,7 @@ fn main() {
     let mut second = vec![0f32; first.len()];
     let mut state = 987654321u64;
     let mut started = std::time::Instant::now();
+    let mut printed = 0usize;
     for step in 1..=steps {
         let mut gradient = vec![0f32; first.len()];
         for _ in 0..BATCH {
@@ -508,7 +528,7 @@ fn main() {
                 shuffled = (0..T)
                     .map(|_| {
                         state = state.wrapping_mul(6364136223846793005).wrapping_add(1);
-                        ((state >> 33) % V as u64) as u8
+                        ((state >> 33) % v as u64) as u8
                     })
                     .collect();
                 &shuffled
@@ -551,7 +571,10 @@ fn main() {
         }
         unflat(&values, &mut model);
         if step % 100 == 0 || step == steps {
-            let rate = started.elapsed().as_secs_f64() / step as f64;
+            // the time since the last line, over the steps since the last line: a rate divided by
+            // the wrong step count is the same fault as a number with no line to say what it is
+            let rate = started.elapsed().as_secs_f64() / (step - printed) as f64;
+            printed = step;
             started = std::time::Instant::now();
             // the held out figure: windows spread across the test text
             let mut hits = 0usize;
@@ -564,16 +587,16 @@ fn main() {
                     let target = usize::from(test[at + position + 1]);
                     let mut best = 0usize;
                     let mut best_value = 0f32;
-                    for symbol in 0..V {
-                        if cache.probs[position * V + symbol] > best_value {
-                            best_value = cache.probs[position * V + symbol];
+                    for symbol in 0..v {
+                        if cache.probs[position * v + symbol] > best_value {
+                            best_value = cache.probs[position * v + symbol];
                             best = symbol;
                         }
                     }
                     if best == target {
                         hits += 1;
                     }
-                    nll -= f64::from(cache.probs[position * V + target].max(1e-12)).log2();
+                    nll -= f64::from(cache.probs[position * v + target].max(1e-12)).log2();
                     seen += 1;
                 }
             }
@@ -581,13 +604,13 @@ fn main() {
                 "STEP|{step}|lr {lr:.6}|{:.2}% accuracy|{:.4} bits a character on {seen} positions|{:.3} s a step|measured",
                 100.0 * hits as f64 / seen as f64,
                 nll / seen as f64,
-                rate * 100.0
+                rate
             );
             if step == steps {
                 // the number, with the line that says which model and which ground it is about
                 let line = rutrix::model_reference::ModelLine {
                     configuration: "train_s, trained".to_string(),
-                    command: format!("cargo run --release --example train_s -- {steps} train"),
+                    command: format!("cargo run --release --example train_s -- {steps} train check"),
                     split: format!("32 windows of {T} spread across the test text"),
                     ground: format!("32 windows of {T}, teacher forced, one forward a window"),
                     train_bytes: train.len(),
