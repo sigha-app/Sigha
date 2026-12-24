@@ -319,6 +319,8 @@ fn main() {
     let mut embed_m = vec![0f32; V * D];
     let mut embed_v = vec![0f32; V * D];
     let mut moment = 0usize;
+    let mut gain_m = 0f32;
+    let mut gain_v = 0f32;
     let mut state = 99u64;
     let bits = |model: &Model| -> usize {
         // the embedding and the head are a byte a weight, a binary layer is a bit a weight
@@ -494,7 +496,17 @@ fn main() {
                             }
                         }
                         let block_mut = &mut model.blocks[index];
-                        block_mut.gain -= 0.01 * d_gain / BATCH as f32;
+                        // the gain's gradient is a sum over every position and lane, so it is divided by the
+                        // number of terms: a scale that takes raw SGD against a sum is the fastest
+                        // parameter in the block by two orders of magnitude
+                        // the gain takes the same normalised step as every other weight
+                        let gradient = d_gain / (BATCH * T * D) as f32;
+                        gain_m = 0.9 * gain_m + 0.1 * gradient;
+                        gain_v = 0.999 * gain_v + 0.001 * gradient * gradient;
+                        let count = (moment + 1) as i32;
+                        let corrected = 1.0 - 0.999f32.powi(count);
+                        block_mut.gain -=
+                            1e-3 * (gain_m / (1.0 - 0.9f32.powi(count))) / ((gain_v / corrected).sqrt() + 1e-8);
                         for at in 0..d_latent_q.len() {
                             block_mut.latent_q[at] -= step_lr * d_latent_q[at] / BATCH as f32;
                             block_mut.latent_k[at] -= step_lr * d_latent_k[at] / BATCH as f32;
@@ -569,6 +581,13 @@ fn main() {
                     round,
                     step,
                 );
+                {
+                    let mut scales = String::new();
+                    for block in &model.blocks {
+                        scales.push_str(&format!("{:.6} ", block.gain));
+                    }
+                    println!("SCALE|round {round}|step {step}|gains {scales}|measured");
+                }
                 println!(
                     "BLOCK|{round}|step {step}|{:.4} bits a character|{:.2}% accuracy|{} bytes a model|measured",
                     nll / seen as f64,
