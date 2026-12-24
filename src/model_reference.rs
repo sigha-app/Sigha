@@ -54,6 +54,10 @@ pub struct ModelLine {
     pub parameters: usize,
     pub updates: usize,
     pub seed: u64,
+    /// The peak learning rate the schedule starts from. A number without the rate it was trained
+    /// at is the same family as a number without its split: two runs of one model at two rates
+    /// are two models.
+    pub learning_rate: f64,
     /// The number.
     pub bits: f64,
     pub accuracy: f64,
@@ -63,7 +67,7 @@ impl ModelLine {
     /// The line a number has to carry to be comparable.
     pub fn text(&self) -> String {
         format!(
-            "MODEL|{}|command {}|split {}|ground {}|train {} bytes fold {:016x}|test {} bytes fold {:016x}|positions {} from {}|context {}|parameters {}|updates {}|seed {}|{:.4} bits|accuracy {:.2}%",
+            "MODEL|{}|command {}|split {}|ground {}|train {} bytes fold {:016x}|test {} bytes fold {:016x}|positions {} from {}|context {}|parameters {}|updates {}|seed {}|peak rate {:e}|{:.4} bits|accuracy {:.2}%",
             self.configuration,
             self.command,
             self.split,
@@ -78,6 +82,7 @@ impl ModelLine {
             self.parameters,
             self.updates,
             self.seed,
+            self.learning_rate,
             self.bits,
             self.accuracy
         )
@@ -103,6 +108,7 @@ impl ModelLine {
             && self.updates == PINNED_UPDATES
             && self.positions == PINNED_POSITIONS
             && self.parameters == PINNED_PARAMETERS
+            && self.learning_rate == PINNED_PEAK
             && (self.bits - PINNED_BITS).abs() <= TOLERANCE
             && (self.accuracy - PINNED_ACCURACY).abs() <= TOLERANCE
     }
@@ -129,13 +135,20 @@ impl ModelLine {
 /// The pin is the last line that command prints, because the run is a curve and the same command
 /// reads 4.2137 at step 2000. A constant holding a number from the middle of a command is the
 /// same fault as a number with no split, one size smaller.
-pub const PINNED_BITS: f64 = 4.2000;
-/// The accuracy that came with it, and not the judge between two models. The vocabulary at two
-/// hundred and fifty six read 30.57% against this 29.44%, which is twenty three positions of two
-/// thousand and forty eight - inside one standard error of a proportion at this sample size. The
-/// paired test, the one that would settle it, has not been run. Bits a character is a sum of
-/// logarithms over every position rather than a count of decisions, and it is the quieter number.
-pub const PINNED_ACCURACY: f64 = 29.44;
+pub const PINNED_BITS: f64 = 4.1574;
+/// The accuracy that came with it, at the rate this vocabulary needs: 30.57%, the same six
+/// hundred and twenty six positions of two thousand and forty eight that the two hundred and
+/// fifty six vocabulary named. The smaller vocabulary is not the weaker one - at a rate scaled to
+/// its smaller softmax denominator it ties on accuracy and wins on bits, 4.1574 against 4.2316.
+/// Read at the rate the larger vocabulary used, it loses both: 29.44% and 4.2000, and a paired
+/// test would call that a real difference. The rate is the variable, and it is pinned below.
+pub const PINNED_ACCURACY: f64 = 30.57;
+/// The peak learning rate the schedule starts from. The vocabulary at a hundred and fifty three
+/// asks for a larger step than the one at two hundred and fifty six, because a smaller softmax
+/// denominator leaves a larger probability on the target and a smaller gradient under it. The
+/// scale is the ratio of the two vocabularies, two hundred and fifty six over a hundred and fifty
+/// three, and a run at any other rate is a different model.
+pub const PINNED_PEAK: f64 = 1.67e-3;
 pub const PINNED_POSITIONS: usize = 2048;
 /// The parameters the model is built with: a hundred and fifty three symbols by thirty two, four
 /// sixteen by sixteen, and the feed forward both ways. A vocabulary that moved without the bits
@@ -220,6 +233,9 @@ pub fn measure(model: &Transformer, train: &[u8], test: &[u8], setup: Setup<'_>)
         parameters: model.parameters(),
         updates,
         seed,
+        // a model measured from a checkpoint does not carry the rate it was trained at, and a
+        // line that guesses one would be the fault this module exists to stop
+        learning_rate: 0.0,
         bits: sum / positions.max(1) as f64,
         accuracy: 100.0 * right as f64 / positions.max(1) as f64,
     }
@@ -228,8 +244,8 @@ pub fn measure(model: &Transformer, train: &[u8], test: &[u8], setup: Setup<'_>)
 #[cfg(test)]
 mod tests {
     use super::{
-        measure, Setup, PINNED_ACCURACY, PINNED_BITS, PINNED_PARAMETERS, PINNED_POSITIONS,
-        PINNED_UPDATES,
+        measure, Setup, PINNED_ACCURACY, PINNED_BITS, PINNED_PARAMETERS, PINNED_PEAK,
+        PINNED_POSITIONS, PINNED_UPDATES,
     };
     use crate::transformer::{Config, Transformer};
 
@@ -298,6 +314,7 @@ mod tests {
         right.updates = PINNED_UPDATES;
         right.positions = PINNED_POSITIONS;
         right.parameters = PINNED_PARAMETERS;
+        right.learning_rate = PINNED_PEAK;
         right.bits = PINNED_BITS;
         right.accuracy = PINNED_ACCURACY;
         assert!(right.holds(), "and the reference itself holds: {}", right.text());

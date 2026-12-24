@@ -501,7 +501,10 @@ fn main() {
     };
     let total = steps;
     let warmup = (total as f32 * 0.05).max(1.0);
-    let peak = 1e-3f32;
+    // the rate this vocabulary needs: the softmax denominator is smaller, so the step the
+    // gradient asks for is smaller, and a rate scaled to the denominator is what makes the two
+    // vocabularies comparable at all
+    let peak = rutrix::model_reference::PINNED_PEAK as f32;
     let schedule = |step: usize| -> f32 {
         let step = step as f32;
         if step < warmup {
@@ -622,6 +625,7 @@ fn main() {
                     parameters: model.parameters(),
                     updates: steps,
                     seed: 20261224,
+                    learning_rate: rutrix::model_reference::PINNED_PEAK,
                     bits: nll / seen as f64,
                     accuracy: 100.0 * hits as f64 / seen as f64,
                 };
