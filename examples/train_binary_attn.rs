@@ -341,6 +341,18 @@ fn save(
     for value in model.lookup.iter() {
         put(*value, &mut bytes);
     }
+    // the pair's three tables, in the same dump and the same order as everything else a model
+    // carries: a parameter that is not here is a parameter that comes back at its seed, and a
+    // resumed run is then a different model from the one that was saved
+    for value in model.pair_a.iter() {
+        put(*value, &mut bytes);
+    }
+    for value in model.pair_b.iter() {
+        put(*value, &mut bytes);
+    }
+    for value in model.pair_u.iter() {
+        put(*value, &mut bytes);
+    }
     for value in moments.head_m.iter() {
         put(*value, &mut bytes);
     }
@@ -573,6 +585,18 @@ fn main() {
                 block.repack();
             }
             for value in model.lookup.iter_mut() {
+                *value = saved.values[at];
+                at += 1;
+            }
+            for value in model.pair_a.iter_mut() {
+                *value = saved.values[at];
+                at += 1;
+            }
+            for value in model.pair_b.iter_mut() {
+                *value = saved.values[at];
+                at += 1;
+            }
+            for value in model.pair_u.iter_mut() {
                 *value = saved.values[at];
                 at += 1;
             }
