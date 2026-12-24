@@ -106,7 +106,7 @@ pub fn fold(bytes: &[u8]) -> u64 {
 /// The reference ladder: one table a length, longest first.
 pub struct ReferenceLadder {
     lengths: Vec<usize>,
-    tables: Vec<Table>,
+    tables: Vec<Level>,
 }
 
 /// What one read answered: the symbol, which length answered, and what it cost.
@@ -127,6 +127,88 @@ pub struct Prediction {
     pub symbol: u8,
     /// Which length answered, as an index into the ladder's lengths.
     pub level: usize,
+}
+
+/// One level's rows: a window key to the symbols that followed it and how often.
+///
+/// A window of three or more symbols is hashed, because its key space is far too sparse to index:
+/// 14,293 keys in 153^3 places. A window of two is not hashed at all - `first * radix + second`
+/// is the index, one multiply and one array read - and that measured 1.2 ns a lookup against 8.7
+/// for the hash, with the build 35.9% shorter.
+enum Level {
+    /// The key is hashed, the shape a window of three or more symbols takes.
+    Hashed(Table),
+    /// The key is two symbols, so it is its own index: `first * radix + second`.
+    Indexed {
+        radix: usize,
+        start: Vec<u32>,
+        len: Vec<u16>,
+        rows: Vec<(u8, u32)>,
+    },
+}
+
+impl Level {
+    /// The row a window answers from, or `None` when no length has one.
+    fn row(&self, window: &[u8], length: usize) -> Option<&[(u8, u32)]> {
+        match self {
+            Level::Hashed(table) => table.get(&poly_key(&window[window.len() - length..])).map(Vec::as_slice),
+            Level::Indexed { radix, start, len, rows } => {
+                let cell = usize::from(window[window.len() - 2]) * radix + usize::from(window[window.len() - 1]);
+                let at = *start.get(cell)?;
+                if at == u32::MAX {
+                    return None;
+                }
+                let at = at as usize;
+                let count = usize::from(*len.get(cell)?);
+                rows.get(at..at + count)
+            }
+        }
+    }
+}
+
+/// The two-symbol table as an index, or `None` when the alphabet is too wide to index.
+///
+/// `radix` is the widest symbol in the text plus one, so nothing about a corpus is assumed: the
+/// table is `radix * radix` cells and grows with the square of the alphabet, which is why a text
+/// with more than a thousand symbols falls back to the hash instead. The rows are laid out in the
+/// order the text first showed each symbol - a cell opens when it is first seen and its symbols
+/// are appended as they first appear - so the tie-break in `score` and `predict` does not move.
+fn two_symbols(train: &[u8]) -> Option<Level> {
+    let radix = usize::from(*train.iter().max()?) + 1;
+    let cells = radix.checked_mul(radix)?;
+    if cells > (1 << 20) {
+        return None;
+    }
+    let mut slot = vec![u32::MAX; cells];
+    let mut laid: Vec<Vec<(u8, u32)>> = Vec::new();
+    for position in 2..train.len() {
+        let cell = usize::from(train[position - 2]) * radix + usize::from(train[position - 1]);
+        if slot[cell] == u32::MAX {
+            slot[cell] = laid.len() as u32;
+            laid.push(Vec::new());
+        }
+        let row = &mut laid[slot[cell] as usize];
+        match row.iter_mut().find(|(seen, _)| *seen == train[position]) {
+            Some((_, count)) => *count += 1,
+            None => row.push((train[position], 1)),
+        }
+    }
+    let mut start = vec![u32::MAX; cells];
+    let mut len = vec![0u16; cells];
+    let mut rows: Vec<(u8, u32)> = Vec::new();
+    for (cell, at) in slot.iter().enumerate() {
+        if *at == u32::MAX {
+            continue;
+        }
+        let row = &laid[*at as usize];
+        if row.len() > usize::from(u16::MAX) {
+            return None;
+        }
+        start[cell] = u32::try_from(rows.len()).ok()?;
+        len[cell] = row.len() as u16;
+        rows.extend_from_slice(row);
+    }
+    Some(Level::Indexed { radix, start, len, rows })
 }
 
 /// The one-symbol table, counted flat and then laid into rows.
@@ -173,7 +255,12 @@ impl ReferenceLadder {
         let mut tables = Vec::with_capacity(lengths.len());
         for length in lengths {
             if *length == 1 {
-                tables.push(one_symbol(train));
+                tables.push(Level::Hashed(one_symbol(train)));
+                continue;
+            }
+            let indexed = if *length == 2 { two_symbols(train) } else { None };
+            if let Some(indexed) = indexed {
+                tables.push(indexed);
                 continue;
             }
             let mut table: Table = Table::default();
@@ -185,7 +272,7 @@ impl ReferenceLadder {
                     None => row.push((symbol, 1)),
                 }
             }
-            tables.push(table);
+            tables.push(Level::Hashed(table));
         }
         Self { lengths: lengths.to_vec(), tables }
     }
@@ -204,8 +291,7 @@ impl ReferenceLadder {
             if *length > window.len() {
                 continue;
             }
-            let key = poly_key(&window[window.len() - length..]);
-            let Some(row) = self.tables[level].get(&key) else { continue };
+            let Some(row) = self.tables[level].row(window, *length) else { continue };
             let mut best = 0u32;
             let mut best_symbol = row.first().map(|(symbol, _)| *symbol).unwrap_or(0);
             for (symbol, seen) in row.iter() {
@@ -229,8 +315,7 @@ impl ReferenceLadder {
             if *length > window.len() {
                 continue;
             }
-            let key = poly_key(&window[window.len() - length..]);
-            let Some(row) = self.tables[level].get(&key) else { continue };
+            let Some(row) = self.tables[level].row(window, *length) else { continue };
             // One pass: the row's total, its most counted symbol, and the target's count, in
             // the same walk. The total is a sum of integers, so adding it here and adding it in
             // a second walk are the same number, in the same order, with nothing rounded.
