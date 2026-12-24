@@ -265,7 +265,7 @@ fn main() {
                 let mut written: Vec<u8> = Vec::new();
                 for _ in 0..600 {
                     let mut best = (f64::NEG_INFINITY, 0u8);
-                    for symbol in 0..vocab {
+                    for (symbol, _prior) in unigram.iter().enumerate().take(vocab) {
                         let floor = floor_of(&window[window.len() - 2..], symbol as u8);
                         let cost = match by_class.get(&class_of(&last_word)) {
                             None => floor,
