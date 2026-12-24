@@ -188,3 +188,67 @@ pub fn measure(train: &[u8], test: &[u8], lanes: usize) -> Report {
         fallback_right: near_hits,
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A text the test builds itself: no fixture, no file, and the same bytes every run.
+    fn corpus() -> (Vec<u8>, Vec<u8>) {
+        let mut train = Vec::new();
+        for _ in 0..40 {
+            train.extend_from_slice(b"the pattern is the same every time. ");
+        }
+        let mut test = Vec::new();
+        for _ in 0..3 {
+            test.extend_from_slice(b"the pattern is the same every time. ");
+        }
+        // bytes the training text never carries, so the fallback is exercised and not only
+        // the exact path
+        test.extend_from_slice(&[
+            0xF0, 0xE1, 0xD2, 0xC3, 0xB4, 0xA5, 0x96, 0x87, 0x78, 0x69, 0x5A, 0x4B, 0x3C, 0x2D,
+            0x1E, 0x0F, 0xF0, 0xE1, 0xD2, 0xC3, 0xB4, 0xA5, 0x96, 0x87,
+        ]);
+        (train, test)
+    }
+
+    /// The reading is the answer: the counts, both paths, and how many the model gets right.
+    ///
+    /// The numbers are exact on purpose. A change to the pattern's bits, the table's keys, the
+    /// settle, or the fallback moves one of them, and this is the test that says so.
+    #[test]
+    fn the_reading_is_the_number_it_was_measured_to_be() {
+        let (train, test) = corpus();
+        let r = measure(&train, &test, 1);
+        assert_eq!(r.exact, 93, "windows whose pattern the table knows");
+        assert_eq!(r.exact_right, 92, "of those, the ones answered right");
+        assert_eq!(r.fallback, 23, "windows that fell back");
+        assert_eq!(r.fallback_right, 0, "of those, the ones answered right");
+        assert_eq!(r.right(), 92, "windows right");
+        assert_eq!(r.total(), 116, "windows seen");
+    }
+
+    /// The same text twice is the same answer twice: the pass carries no clock and no state
+    /// between runs.
+    #[test]
+    fn the_same_text_is_the_same_answer() {
+        let (train, test) = corpus();
+        let first = measure(&train, &test, 1);
+        let second = measure(&train, &test, 1);
+        assert_eq!(first.exact, second.exact);
+        assert_eq!(first.exact_right, second.exact_right);
+        assert_eq!(first.fallback, second.fallback);
+        assert_eq!(first.fallback_right, second.fallback_right);
+        assert_eq!(first.right(), second.right());
+        assert_eq!(first.total(), second.total());
+    }
+
+    /// A window shorter than the width reads nothing, and says so with zeroes rather than a
+    /// guess.
+    #[test]
+    fn a_text_shorter_than_the_width_reads_nothing() {
+        let r = measure(b"short", b"short", 1);
+        assert_eq!(r.total(), 0, "no window fits");
+        assert_eq!(r.right(), 0);
+    }
+}
