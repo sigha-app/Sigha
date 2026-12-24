@@ -2,14 +2,16 @@
 //!
 //! Nothing here is a document, a page or a table of cells. This crate is one model and
 //! the arithmetic under it: `eis` is the ring, `ops` and `sample` the stages, `model` the
-//! pass, `fit` the step, `tokenizer256` the bytes, and `dual`/`dyad`/`back`/`attn`/`grad`
+//! pass, `fit` the step, `tokenizer256` the bytes, and `dual`/`dyad`/`back`/`attn`
 //! the slopes that pass carries and their transposes. The old tree - `embed`, `attention`,
-//! `block` and `matmul`, and the `forward` pass over them - is gone: `model::Model::forward`
-//! is the one pass and there is no second one to disagree with it.
+//! `block` and `matmul`, and the `forward` pass over them - is gone.
 //!
-//! There is one pass that produces logits: [`crate::model::Model::forward`]. It used to be
-//! two - a `forward` module with its own pass and a `train` module with a third - and two
-//! passes that answer a number make the number unverifiable, which is why they are gone.
+//! Two passes produce logits today. [`crate::model::Model::forward`] is the one the binaries
+//! run and the one every number in this tree is measured through. [`crate::pass::forward`]
+//! is a second, scalar pass that keeps its intermediates in a [`crate::pass::Tape`]; it is
+//! what the backward walks, and it has no caller outside the training step. A third,
+//! `grad::forward`, was deleted: it answered the same numbers as the model's pass, nothing
+//! called it, and a pass with no caller cannot be checked against anything.
 
 pub mod attn;
 pub mod back;
@@ -17,7 +19,6 @@ pub mod dual;
 pub mod dyad;
 pub mod eis;
 pub mod fit;
-pub mod grad;
 #[cfg(test)]
 pub mod invariants;
 pub mod model;

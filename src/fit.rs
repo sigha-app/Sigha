@@ -462,7 +462,6 @@ fn a_corpus_that_is_not_twenty_six_windows() {
         "src/model.rs",
         "src/fit.rs",
         "src/attn.rs",
-        "src/grad.rs",
         "src/matmul.rs",
         "src/ops.rs",
         "src/train.rs",
