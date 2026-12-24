@@ -11,7 +11,6 @@ license = "MIT"
 publish = false
 
 [dependencies]
-sigha-base64 = { path = "../sigha-base64" }
 sigha-hash = { path = "../sigha-hash" }
 sigha-base = { path = "../sigha-base" }
 
