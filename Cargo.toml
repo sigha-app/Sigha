@@ -6,7 +6,7 @@ edition = "2024"
 # so nothing older is promised: cargo refuses an older one by name instead of
 # failing somewhere inside the build.
 rust-version = "1.100"
-description = "The model, in the integers: the Eisenstein ring, the rotation, the product, one forward pass, and the document types it reads"
+description = "A model in the integers: the Eisenstein ring, the state a byte is folded into, the lattice and the gate circuit, and the corpus the measurements run on"
 license = "MIT"
 publish = false
 
