@@ -101,11 +101,53 @@ pub struct Prediction {
     pub level: usize,
 }
 
+/// The one-symbol table, counted flat and then laid into rows.
+///
+/// A single symbol's row is a distribution over the whole alphabet - 14.5 distinct symbols on
+/// average here - so the incremental build's linear search through the row is the work this
+/// removes: the count goes to `counts[b * 256 + t]` and nothing is searched. The rows are then
+/// laid out in the order the text first showed each symbol, which is the order the incremental
+/// build would have produced, so the tie-break in `score` and `predict` does not move.
+fn one_symbol(train: &[u8]) -> HashMap<u64, Vec<(u8, u32)>> {
+    const CELLS: usize = 256 * 256;
+    let mut counts = vec![0u32; CELLS];
+    let mut first = vec![u32::MAX; CELLS];
+    for position in 1..train.len() {
+        let cell = usize::from(train[position - 1]) * 256 + usize::from(train[position]);
+        counts[cell] += 1;
+        if first[cell] == u32::MAX {
+            first[cell] = position as u32;
+        }
+    }
+    let mut table = HashMap::with_capacity(256);
+    let mut row: Vec<(u8, u32, u32)> = Vec::new();
+    for symbol in 0..256usize {
+        row.clear();
+        for next in 0..256usize {
+            let cell = symbol * 256 + next;
+            if counts[cell] > 0 {
+                row.push((next as u8, counts[cell], first[cell]));
+            }
+        }
+        if row.is_empty() {
+            continue;
+        }
+        row.sort_by_key(|(_, _, at)| *at);
+        let laid: Vec<(u8, u32)> = row.iter().map(|(next, count, _)| (*next, *count)).collect();
+        table.insert(poly_key(&[symbol as u8]), laid);
+    }
+    table
+}
+
 impl ReferenceLadder {
     /// Count a row a length, from a text already encoded as symbols.
     pub fn build(train: &[u8], lengths: &[usize]) -> Self {
         let mut tables = Vec::with_capacity(lengths.len());
         for length in lengths {
+            if *length == 1 {
+                tables.push(one_symbol(train));
+                continue;
+            }
             let mut table: HashMap<u64, Vec<(u8, u32)>> = HashMap::new();
             for position in *length..train.len() {
                 let row = table.entry(poly_key(&train[position - length..position])).or_default();
