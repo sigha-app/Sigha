@@ -161,6 +161,28 @@ impl Pass {
         there
     }
 
+    /// The bytes the identity leaves for a window.
+    ///
+    /// `x³ + y³ = 0` holds exactly when `y = -u·x` for one of the three cube roots of unity, so
+    /// the state names three targets, and each target names the byte whose address times the
+    /// last position settles to it. Three candidates instead of a search.
+    pub fn identity_candidates(&self, tokens: &[u32]) -> [Option<u8>; 3] {
+        let state = self.meet(tokens, 0);
+        let pos = self.pos[0][WIDTH - 1];
+        let mut out = [None; 3];
+        for (slot, unit) in [1u32, 2, 3].into_iter().enumerate() {
+            let turned = state.checked_mul(Eis::unit_pow(unit)).expect("fits");
+            let target = settle(turned.checked_neg().expect("fits"));
+            for (byte, addr) in self.addr[0].iter().enumerate() {
+                if settle(addr.checked_mul(pos).expect("fits")) == target {
+                    out[slot] = Some(u8::try_from(byte).expect("byte"));
+                    break;
+                }
+            }
+        }
+        out
+    }
+
     /// Each coordinate's state, settled, for a measurement that wants the numbers themselves.
     pub fn states(&self, tokens: &[u32]) -> Vec<(i64, i64)> {
         (0..self.closures.len().min(COORDINATES))

@@ -207,6 +207,23 @@ fn main() {
 
     let read = per_read(|k| table.read(k), &keys, 5);
     let windows: Vec<Vec<u32>> = (0..test.len().saturating_sub(WIDTH)).map(|s| tokens(&test, s)).collect();
+    let mut candidate_hit = 0usize;
+    let mut candidate_some = 0usize;
+    for (index, window) in windows.iter().enumerate() {
+        let truth = test[index + WIDTH];
+        let candidates = pass.identity_candidates(window);
+        if candidates.contains(&Some(truth)) {
+            candidate_hit += 1;
+        }
+        if candidates.iter().any(Option::is_some) {
+            candidate_some += 1;
+        }
+    }
+    println!(
+        "identity candidates: the true byte is among the three on {candidate_hit}/{}, a candidate exists on {candidate_some}",
+        windows.len()
+    );
+
     let scalar = per_window(|w| pass.pattern(w), &windows, 3);
     let mut batches: Vec<[[u32; WIDTH]; LANES]> = Vec::new();
     for group in windows.as_chunks::<LANES>().0 {
