@@ -130,6 +130,11 @@ impl ModelLine {
 /// reads 4.2137 at step 2000. A constant holding a number from the middle of a command is the
 /// same fault as a number with no split, one size smaller.
 pub const PINNED_BITS: f64 = 4.2000;
+/// The accuracy that came with it, and not the judge between two models. The vocabulary at two
+/// hundred and fifty six read 30.57% against this 29.44%, which is twenty three positions of two
+/// thousand and forty eight - inside one standard error of a proportion at this sample size. The
+/// paired test, the one that would settle it, has not been run. Bits a character is a sum of
+/// logarithms over every position rather than a count of decisions, and it is the quieter number.
 pub const PINNED_ACCURACY: f64 = 29.44;
 pub const PINNED_POSITIONS: usize = 2048;
 /// The parameters the model is built with: a hundred and fifty three symbols by thirty two, four
