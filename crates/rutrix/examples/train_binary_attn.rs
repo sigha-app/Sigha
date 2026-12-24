@@ -534,7 +534,16 @@ fn main() {
                 for col in 0..D {
                     model.state_decay[col] -= step_lr * d_state_decay[col] / BATCH as f32;
                 }
-                model.state_gain -= step_lr * d_state_gain / BATCH as f32;
+                // The gain's own step, thirty times the rest of the run. The state starts at
+                // zero and has to earn its place, and at the shared rate it barely moves: the
+                // sweep at seven hundred steps on 2,048 held out positions reads 3.2409 at one,
+                // 3.2269 at ten, 3.2240 at thirty and 3.2360 at a hundred. Ten and thirty are
+                // inside the noise of each other on the second seed, so thirty is the safe end.
+                let state_rate: f32 = std::env::var("STATE_RATE")
+                    .ok()
+                    .and_then(|v| v.parse().ok())
+                    .unwrap_or(30.0);
+                model.state_gain -= state_rate * step_lr * d_state_gain / BATCH as f32;
             }
             if step % 175 == 0 || step == per_block {
                 // the same measure on both halves: the training text and the held out text, same
