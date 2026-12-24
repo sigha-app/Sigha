@@ -130,18 +130,17 @@ pub fn twice_inner(a: Eis, b: Eis) -> Option<i64> {
     sum.checked_sub(a.norm()?)?.checked_sub(b.norm()?)
 }
 
-/// How many points of the lattice a box holds, and which box is the caller's choice.
+/// How many points of the lattice the box holds.
 ///
-/// The ring is a ring: `Z[w]` is the same algebra in any dimension, and the hexagonal shape is
-/// a picture of the plane and not a constraint on the coordinates. So the storage box is the
-/// square `|a|, |b| <= qmax` - 3969 points at six bits, `(2 qmax + 1)^2` - and the hexagonal
-/// region `|a|, |b|, |a + b| <= qmax`, 2977 at six bits, `3 qmax (qmax + 1) + 1`, belongs to
-/// the covering argument: it is the cell whose `rho^2` is `1/3` and whose ratio is 3.
-pub fn capacity(qmax: i64, hexagon: bool) -> usize {
+/// The box is the hexagonal region `|a|, |b|, |a + b| <= qmax`, which is the cell the lattice
+/// is covered by: every state that can be stored has a covering, and no corner is outside the
+/// shape. At six bits it is 2977 points, `3 qmax (qmax + 1) + 1`. A coordinate outside it is
+/// not a state and is not stored.
+pub fn capacity(qmax: i64) -> usize {
     let mut n = 0usize;
     for a in -qmax..=qmax {
         for b in -qmax..=qmax {
-            if !hexagon || (a + b).abs() <= qmax {
+            if (a + b).abs() <= qmax {
                 n += 1;
             }
         }
@@ -279,15 +278,11 @@ mod tests {
         assert_eq!(2 * rho, lambda, "square: lambda1^2 {lambda}, rho^2 {rho}");
     }
 
-    /// Both boxes: the square the model stores in, 3969, and the hexagon of the covering
-    /// argument, 2977, each agreeing with its closed form.
+    /// The box is the hexagon: 2977 points, and the closed form agrees with the count.
     #[test]
     fn capacity_is_the_hexagon() {
         let qmax = super::QMAX;
-        assert_eq!(super::capacity(qmax, false), 3969);
-        assert_eq!(2 * qmax + 1, 63);
-        assert_eq!((2 * qmax + 1) * (2 * qmax + 1), 3969);
-        assert_eq!(super::capacity(qmax, true), 2977);
+        assert_eq!(super::capacity(qmax), 2977);
         assert_eq!(3 * qmax * (qmax + 1) + 1, 2977);
     }
 }
