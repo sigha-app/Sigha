@@ -9,7 +9,7 @@
 //!
 //! `num/den` is not put in lowest terms. Reducing needs a remainder, a remainder is a division,
 //! and the forward path's rule is that every operation is one the algebra has. Two pairs that are
-//! equal as numbers are not equal as pairs, so [`Share::same`] compares by product and never by
+//! equal as numbers are not equal as pairs, so [`crate::ratio::Share::same`] compares by product and never by
 //! field.
 //!
 //! # The band is the leash, and it is rational because a bit is too coarse

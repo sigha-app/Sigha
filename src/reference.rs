@@ -24,14 +24,14 @@
 //! # Two entry points: predicting and scoring
 //!
 //! The number is a cost, and a cost needs a logarithm. Predicting does not: the answer is the
-//! row's most counted symbol and that is a comparison. [`ReferenceLadder::predict`] therefore
+//! row's most counted symbol and that is a comparison. [`crate::reference::ReferenceLadder::predict`] therefore
 //! takes no target and no unigram - it cannot pay for what it does not read - and
-//! [`ReferenceLadder::score`] is the one the bits come from. The two must agree on the symbol at
+//! [`crate::reference::ReferenceLadder::score`] is the one the bits come from. The two must agree on the symbol at
 //! every position, which `the_two_entry_points_agree` checks.
 //!
 //! # Every number prints its own line
 //!
-//! [`Line::text`] carries the corpus fingerprint, the split, the positions, the lengths, the
+//! `Line` carries the corpus fingerprint, the split, the positions, the lengths, the
 //! smoothing, the bits and the accuracy. A number without that line is not comparable and should
 //! not be quoted.
 //!

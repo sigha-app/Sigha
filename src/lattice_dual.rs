@@ -1,7 +1,7 @@
 //! The lattice model with three dual coordinates a lane: a value and its epsilon, each full
 //! width, and nothing split.
 //!
-//! A coordinate is a [`Dual`]: `v + e * eps`. The ring's product and the ring's norm are
+//! A coordinate is a [`crate::algebra::Dual`]: `v + e * eps`. The ring's product and the ring's norm are
 //! defined on the pair by the ordinary rules of differentiation, and the readout compares the
 //! value first and the epsilon where the value ties. The point is not extra precision carved
 //! out of the value: `v` keeps its whole width and `e` is the increment beside it, so no

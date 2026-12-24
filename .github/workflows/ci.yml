@@ -36,6 +36,11 @@ jobs:
       # to stand is a warning nobody reads.
       - name: clippy
         run: cargo clippy --workspace --all-targets --all-features -- -D warnings
+      # The doc's own warnings, at zero like the compiler's. `--all-features` because `bits` and
+      # `lattice` are not documented in a default build, and a link that only breaks there is a
+      # link nobody sees until someone builds the docs that matter.
+      - name: doc
+        run: RUSTDOCFLAGS='-D warnings' cargo doc --no-deps --workspace --all-features
       # Every binary, because a `[[bin]]` that is not a target does not build and nobody
       # notices: `predict` was one until it was named.
       - name: build every binary

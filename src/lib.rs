@@ -1,17 +1,20 @@
 //! The crate root: the modules the engine is made of.
 //!
-//! Nothing here is a document, a page or a table of cells. This crate is one model and
-//! the arithmetic under it: `eis` is the ring, `ops` and `sample` the stages, `model` the
-//! pass, `fit` the step, `tokenizer256` the bytes, and `dual`/`dyad`/`back`/`attn`
-//! the slopes that pass carries and their transposes. The old tree - `embed`, `attention`,
-//! `block` and `matmul`, and the `forward` pass over them - is gone.
+//! Nothing here is a document, a page or a table of cells. This crate is one model and the
+//! arithmetic under it: `eis` is the ring and `algebra` the ring with an increment beside the
+//! value, `gates` the same arithmetic as a circuit, `pattern` the state and the table,
+//! `reference` the ladder every comparison is against, `inverse` the table asked the other
+//! way, and `model_reference` the line that says which model a number is a number about.
 //!
-//! Two passes produce logits today. [`crate::model::Model::forward`] is the one the binaries
-//! run and the one every number in this tree is measured through. [`crate::pass::forward`]
-//! is a second, scalar pass that keeps its intermediates in a [`crate::pass::Tape`]; it is
-//! what the backward walks, and it has no caller outside the training step. A third,
-//! `grad::forward`, was deleted: it answered the same numbers as the model's pass, nothing
-//! called it, and a pass with no caller cannot be checked against anything.
+//! A context is carried four ways: `recurrent` as a product of matrices, `stream` as a reader
+//! that learns as it reads, `attention` as one head over the same context, and `transformer`
+//! as a byte-level decoder with a key-value cache. `cells`, `cell` and `cell_contract` are the
+//! cell as a unit of computation, and `ratio` is the policy ratio kept as a pair because the
+//! engine has no division.
+//!
+//! `bits`, `lattice` and `lattice_dual` are two further models behind features, and
+//! `tokenizer256` and `letters` are the bytes and the letters. `train` is the corpus the
+//! measurements run on and nothing else.
 
 pub mod algebra;
 /// The model in bits: a second model, behind a feature, that the pass above never reads.
@@ -49,6 +52,6 @@ pub mod reference;
 /// tests a byte by computing where it would land.
 pub mod recurrent;
 
-/// The training step: the weights move, and the loss says which way.
+/// The corpus the measurements run on, and nothing else.
 pub mod train;
 pub mod tokenizer256;
