@@ -3,7 +3,31 @@
 
 use std::collections::HashSet;
 
+use rutrix::algebra::det;
+use rutrix::eis::Eis;
 use rutrix::pattern::{measure, Pass, Table};
+
+/// The Gram determinant over the Eisenstein ring: `G_ij = s_i · conj(s_j)`, three by three.
+///
+/// The state is three elements of `Z[w]`, so the module they live in has rank three over the
+/// ring, and three of them can be independent. The determinant is real because the matrix is
+/// hermitian, and it is zero exactly when the three are dependent over the ring.
+fn gram_det(states: &[(i64, i64)]) -> Option<Eis> {
+    let points: Vec<Eis> = states.iter().map(|(a, b)| Eis::new(*a, *b)).collect();
+    let mut g = [[Eis::ZERO; 3]; 3];
+    for i in 0..3 {
+        for j in 0..3 {
+            g[i][j] = points[i].checked_mul(points[j].conj()?)?;
+        }
+    }
+    let c00 = g[1][1].checked_mul(g[2][2])?.checked_sub(g[1][2].checked_mul(g[2][1])?)?;
+    let c01 = g[1][0].checked_mul(g[2][2])?.checked_sub(g[1][2].checked_mul(g[2][0])?)?;
+    let c02 = g[1][0].checked_mul(g[2][1])?.checked_sub(g[1][1].checked_mul(g[2][0])?)?;
+    g[0][0]
+        .checked_mul(c00)?
+        .checked_sub(g[0][1].checked_mul(c01)?)?
+        .checked_add(g[0][2].checked_mul(c02)?)
+}
 
 const WIDTH: usize = 16;
 const LANES: usize = 4;
@@ -168,6 +192,95 @@ fn main() {
         std::hint::black_box(acc);
         lanes_best = lanes_best.min(cycles);
     }
+    let parallel = |states: &[(i64, i64)]| -> bool {
+        let points: Vec<Eis> = states.iter().map(|(a, b)| Eis::new(*a, *b)).collect();
+        det(points[0], points[1]) == Some(0)
+            || det(points[1], points[2]) == Some(0)
+            || det(points[0], points[2]) == Some(0)
+    };
+    let mut flat = 0usize;
+    let mut real_det = 0usize;
+    let mut pair_flat = 0usize;
+    let mut checked = 0usize;
+    let mut zero_answered = 0usize;
+    let mut zero_right = 0usize;
+    let mut live_answered = 0usize;
+    let mut live_right = 0usize;
+    let mut par_answered = 0usize;
+    let mut par_right = 0usize;
+    let mut full_answered = 0usize;
+    let mut full_right = 0usize;
+    for (index, window) in windows.iter().enumerate() {
+        let states = pass.states(window);
+        let determinant = gram_det(&states);
+        let is_zero = determinant == Some(Eis::ZERO);
+        if is_zero {
+            flat += 1;
+        }
+        if determinant.is_some_and(|d| d.b == 0) {
+            real_det += 1;
+        }
+        let parallel_here = parallel(&states);
+        if parallel_here {
+            pair_flat += 1;
+        }
+        checked += 1;
+        let (key, truth) = test_pairs[index];
+        let answered =
+            table.read(key) == Some(truth) || (table.read(key).is_none() && truth == common);
+        if parallel_here {
+            par_answered += 1;
+            if answered {
+                par_right += 1;
+            }
+        } else {
+            full_answered += 1;
+            if answered {
+                full_right += 1;
+            }
+        }
+        if is_zero {
+            zero_answered += 1;
+            if answered {
+                zero_right += 1;
+            }
+        } else {
+            live_answered += 1;
+            if answered {
+                live_right += 1;
+            }
+        }
+    }
+    let mut train_parallel = 0usize;
+    for start in 0..train.len().saturating_sub(WIDTH) {
+        if parallel(&pass.states(&tokens(&train, start))) {
+            train_parallel += 1;
+        }
+    }
+    println!(
+        "parallel pair: {pair_flat}/{checked} test windows ({:.2}%), {train_parallel} of {} train windows ({:.2}%); accuracy {:.2}% on the parallel ones and {:.2}% on the rest",
+        100.0 * pair_flat as f64 / checked as f64,
+        train.len().saturating_sub(WIDTH),
+        100.0 * train_parallel as f64 / train.len().saturating_sub(WIDTH) as f64,
+        100.0 * par_right as f64 / par_answered.max(1) as f64,
+        100.0 * full_right as f64 / full_answered.max(1) as f64
+    );
+    let started = std::time::Instant::now();
+    let mut acc = 0i64;
+    for window in &windows {
+        acc = acc.wrapping_add(gram_det(&pass.states(window)).map_or(0, |d| d.a));
+    }
+    let gram_cycles = started.elapsed().as_secs_f64() * 2.7e9 / windows.len() as f64;
+    std::hint::black_box(acc);
+    println!(
+        "gram over Z[w]: {flat}/{checked} windows with det = 0, {real_det}/{checked} with a real determinant, {gram_cycles:.0} cycles a window"
+    );
+    println!(
+        "accuracy: {:.2}% on the det = 0 windows ({zero_answered}), {:.2}% on the rest ({live_answered})",
+        100.0 * zero_right as f64 / zero_answered.max(1) as f64,
+        100.0 * live_right as f64 / live_answered.max(1) as f64
+    );
+
     println!(
         "read {read:.0} cycles; pass {scalar:.0} cycles a window scalar, {lanes_best:.0} in lanes of {LANES} ({:.1}x)",
         scalar / lanes_best
