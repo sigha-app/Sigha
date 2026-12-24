@@ -353,6 +353,104 @@ impl Pass {
     }
 }
 
+/// Where an answer came from: the window length that gave it, or zero for the general majority.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Level {
+    /// The window length whose table answered, and zero when none did.
+    pub length: usize,
+    /// The key that answered, and zero for the majority.
+    pub key: u64,
+    /// The cell's observations, and zero for the majority.
+    pub cell: u16,
+    /// The count behind the byte.
+    pub top: u16,
+}
+
+/// Tables of several window lengths, longest first.
+///
+/// A long window is a rare key and a sharp answer; a short one is a common key and a blunt
+/// answer. The ladder reads the longest table that has a cell with enough evidence, and falls
+/// through to the next length, and answers with the general majority when every table is empty.
+pub struct Ladder {
+    pass: Pass,
+    lengths: Vec<usize>,
+    tables: Vec<Table>,
+    common: u8,
+    ratio: f64,
+    min_top: u16,
+}
+
+impl Ladder {
+    /// Build one table a length, from a training text, and find the byte it carries most.
+    pub fn build(train: &[u8], pass: Pass, lengths: &[usize]) -> Self {
+        let mut tables = Vec::with_capacity(lengths.len());
+        for &length in lengths {
+            let mut pairs: Vec<(u64, u8)> = Vec::new();
+            for start in 0..train.len().saturating_sub(length) {
+                let tokens: Vec<u32> = train[start..start + length].iter().map(|b| u32::from(*b)).collect();
+                pairs.push((pass.pattern(&tokens), train[start + length]));
+            }
+            tables.push(Table::build(pairs));
+        }
+        let mut tally = [0usize; 256];
+        for byte in train {
+            tally[usize::from(*byte)] += 1;
+        }
+        let common = tally
+            .iter()
+            .enumerate()
+            .fold((0usize, 0usize), |acc, (i, &n)| if n > acc.1 { (i, n) } else { acc })
+            .0 as u8;
+        Self { pass, lengths: lengths.to_vec(), tables, common, ratio: 0.75, min_top: 1 }
+    }
+
+    /// The answer, and the level it came from.
+    pub fn read(&self, tokens: &[u32]) -> (u8, Level) {
+        for (length, table) in self.lengths.iter().zip(self.tables.iter()) {
+            if tokens.len() < *length {
+                continue;
+            }
+            // the window of this length ends where the byte to answer begins, so it is the
+            // tail of the tokens and not their head
+            let key = self.pass.pattern(&tokens[tokens.len() - *length..]);
+            if let Some((byte, top, cell)) = table.read_evidence(key)
+                && top >= self.min_top
+                && f64::from(top) / f64::from(cell.max(1)) >= self.ratio
+            {
+                return (byte, Level { length: *length, key, cell, top });
+            }
+        }
+        (self.common, Level { length: 0, key: 0, cell: 0, top: 0 })
+    }
+
+    /// The share of a cell the top byte must carry before the level answers.
+    pub fn with_ratio(mut self, ratio: f64) -> Self {
+        self.ratio = ratio;
+        self
+    }
+
+    /// The fewest observations a cell must carry before the level answers.
+    pub fn with_min_top(mut self, min_top: u16) -> Self {
+        self.min_top = min_top;
+        self
+    }
+
+    /// The tables, longest first, for a measurement that wants their sizes.
+    pub fn tables(&self) -> &[Table] {
+        &self.tables
+    }
+
+    /// The lengths, longest first.
+    pub fn lengths(&self) -> &[usize] {
+        &self.lengths
+    }
+
+    /// The byte the training text carries most.
+    pub fn common(&self) -> u8 {
+        self.common
+    }
+}
+
 /// The table: the keys sorted, the counters flat, and a bucket a twelfth of the key.
 ///
 /// A counter is one `u16`: the byte in the low eight bits, the count in the high eight. A cell
@@ -729,6 +827,24 @@ mod tests {
     ///
     /// The numbers are exact on purpose. A change to the pattern's bits, the table's keys, the
     /// settle, or the fallback moves one of them, and this is the test that says so.
+    /// The ladder reads the longest table that has evidence, and the majority when none has.
+    #[test]
+    fn the_ladder_answers_from_the_longest_level_with_evidence() {
+        let mut train = Vec::new();
+        for _ in 0..64 {
+            train.extend_from_slice(b"the ladder reads the longest window it has seen. ");
+        }
+        let ladder = Ladder::build(&train, Pass::binary(3), &[16, 8, 4]);
+        let mut tail: Vec<u32> = b"the longest window".iter().map(|b| u32::from(*b)).collect();
+        let (_, level) = ladder.read(&tail);
+        assert_eq!(level.length, 16, "a window the text carries answers from the longest level");
+        assert_eq!(level.cell, 64, "the text carries that window sixty-four times");
+        assert_ne!(level.key, 0, "and the level carries the key it answered from");
+        tail = vec![0xF0u32; 16];
+        let (byte, level) = ladder.read(&tail);
+        assert_eq!(level.length, 0, "a window the text never carried falls to the majority");
+        assert_eq!(byte, ladder.common(), "and the majority is the answer");
+    }
     #[test]
     fn the_reading_is_the_number_it_was_measured_to_be() {
         let (train, test) = corpus();
