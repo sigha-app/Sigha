@@ -583,6 +583,44 @@ fn main() {
                 nll / seen as f64,
                 rate * 100.0
             );
+            if step == steps {
+                // the number, with the line that says which model and which ground it is about
+                let line = rutrix::model_reference::ModelLine {
+                    configuration: "train_s, trained".to_string(),
+                    command: format!("cargo run --release --example train_s -- {steps} train"),
+                    split: format!("32 windows of {T} spread across the test text"),
+                    ground: format!("32 windows of {T}, teacher forced, one forward a window"),
+                    train_bytes: train.len(),
+                    train_fold: rutrix::reference::fold(&train),
+                    test_bytes: test.len(),
+                    test_fold: rutrix::reference::fold(&test),
+                    positions: seen,
+                    context: T,
+                    parameters: model.parameters(),
+                    updates: steps,
+                    seed: 20261224,
+                    bits: nll / seen as f64,
+                    accuracy: 100.0 * hits as f64 / seen as f64,
+                };
+                println!("{}", line.text());
+                if args.get(3).map(String::as_str) == Some("check") {
+                    if line.holds() {
+                        println!("CHECK|the pinned number holds|{:.4} bits|{:.2}%|{} positions", line.bits, line.accuracy, line.positions);
+                    } else {
+                        println!(
+                            "CHECK|the pinned number moved|{:.4} bits against {}|{:.2}% against {}|{} positions against {}|tolerance {}",
+                            line.bits,
+                            rutrix::model_reference::PINNED_BITS,
+                            line.accuracy,
+                            rutrix::model_reference::PINNED_ACCURACY,
+                            line.positions,
+                            rutrix::model_reference::PINNED_POSITIONS,
+                            rutrix::model_reference::TOLERANCE
+                        );
+                        std::process::exit(1);
+                    }
+                }
+            }
         }
     }
 }
