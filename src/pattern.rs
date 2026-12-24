@@ -322,6 +322,26 @@ impl Table {
         self.read_evidence(key).map(|(byte, _, _)| byte)
     }
 
+    /// The byte and the witness it rests on, built on request and never on the read path.
+    pub fn read_with_witness(&self, key: u64) -> Option<(u8, Witness)> {
+        let bucket = bucket_of(key, self.mix);
+        let start = self.buckets[bucket] as usize;
+        let end = self.buckets[bucket + 1] as usize;
+        let at = self.keys[start..end].binary_search(&key).ok()? + start;
+        let from = self.offsets[at] as usize;
+        let mut counters: Vec<(u8, u16)> = Vec::new();
+        let mut total = 0u16;
+        for slot in &self.slots[from..self.offsets[at + 1] as usize] {
+            let count = *slot >> 8;
+            counters.push(((*slot & 0xff) as u8, count));
+            total = total.saturating_add(count);
+        }
+        let mut order: Vec<u16> = (0..counters.len() as u16).collect();
+        order.sort_by_key(|i| std::cmp::Reverse(counters[usize::from(*i)].1));
+        let value = counters[usize::from(order[0])].0;
+        Some((value, Witness { key, counters, order, total }))
+    }
+
     /// The byte, the count that won, and the count the cell holds: what the answer rests on.
     pub fn read_evidence(&self, key: u64) -> Option<(u8, u16, u16)> {
         let bucket = bucket_of(key, self.mix);
@@ -373,6 +393,68 @@ impl Table {
             + self.offsets.capacity() * 4
             + self.slots.capacity() * 2
     }
+}
+
+/// What a read rested on: the key, the cell's counters, and the order they were read in.
+///
+/// The order is the triangulation: every counter once, and never an increase, so its head is
+/// the largest and the walk over it says the maximum was found rather than guessed. The total
+/// is the cell's own sum, so a witness carries its own check.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Witness {
+    /// The key the cell belongs to.
+    pub key: u64,
+    /// The byte and the count, one pair a counter.
+    pub counters: Vec<(u8, u16)>,
+    /// The counters by count, largest first: the order the answer was taken from.
+    pub order: Vec<u16>,
+    /// The sum of the counters.
+    pub total: u16,
+}
+
+impl Witness {
+    /// The bytes this witness occupies: the key, the pairs, the order, and the total.
+    pub fn bytes(&self) -> usize {
+        8 + self.counters.len() * 3 + self.order.len() * 2 + 2
+    }
+}
+
+/// Whether a value is the one its witness says it is.
+///
+/// The check never looks at the table: it is the witness against itself, and it costs the
+/// witness's length and nothing else.
+pub fn verify(value: u8, witness: &Witness) -> bool {
+    let len = witness.counters.len();
+    if len == 0 || witness.order.len() != len {
+        return false;
+    }
+    let mut seen = [false; 256];
+    let mut total = 0u16;
+    for (byte, count) in &witness.counters {
+        if *count == 0 || seen[usize::from(*byte)] {
+            return false;
+        }
+        seen[usize::from(*byte)] = true;
+        total = total.saturating_add(*count);
+    }
+    if total != witness.total {
+        return false;
+    }
+    let mut covered = [false; 256];
+    let mut previous = u16::MAX;
+    for index in &witness.order {
+        let at = usize::from(*index);
+        if at >= len || covered[at] {
+            return false;
+        }
+        covered[at] = true;
+        let count = witness.counters[at].1;
+        if count > previous {
+            return false;
+        }
+        previous = count;
+    }
+    value == witness.counters[usize::from(witness.order[0])].0
 }
 
 /// What a measurement on a held-out text says.
