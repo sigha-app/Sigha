@@ -323,12 +323,56 @@ fn main() {
     let per_block: usize = args.get(1).and_then(|a| a.parse().ok()).unwrap_or(700);
     let blocks: usize = args.get(2).and_then(|a| a.parse().ok()).unwrap_or(3);
 
-    let train_raw = std::fs::read_to_string("/downloads/arabic_train.txt").expect("train");
-    let test_raw = std::fs::read_to_string("/downloads/arabic_test.txt").expect("test");
-    let letters = |text: &str| -> Vec<u32> { text.chars().map(|c| c as u32).collect() };
-    let alphabet = Alphabet::from(&letters(&train_raw));
-    let train = alphabet.encode(&letters(&train_raw));
-    let test = alphabet.encode(&letters(&test_raw));
+    // The synthetic corpus: eight symbols, and the next one is a fixed random function of the
+    // three before it, five hundred and twelve contexts. A model that reads the order of its
+    // window can drive this to zero bits; a model that reads its window as a bag of symbols
+    // stops at the entropy of the next symbol, about three. Three bits is not a small
+    // difference to argue about, which is what a language corpus cannot give: there, a shape
+    // that cannot represent order and a shape that has not learned it print the same figure.
+    // The table is the function and the stream is a walk through it: one table, two starting
+    // points, so the held out half is the same function and not a second draw of it. A test
+    // stream from a second seed would be a different f and would read as a failure of the model.
+    fn synthetic_table(seed: u64) -> [u8; 512] {
+        let mut state = seed;
+        let mut table = [0u8; 512];
+        for slot in table.iter_mut() {
+            state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            *slot = ((state >> 33) % 8) as u8;
+        }
+        table
+    }
+    fn synthetic_stream(table: &[u8; 512], len: usize, start: usize) -> Vec<u8> {
+        let mut out = Vec::with_capacity(len);
+        let mut context = start & 511;
+        let mut noise = 0x9e37_79b9_7f4a_7c15u64 ^ (start as u64);
+        for _ in 0..len {
+            noise = noise.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            // one step in sixteen is a coin and not the function. Without it the walk is a
+            // deterministic map on five hundred and twelve states, so every walk falls into a
+            // cycle of about thirty symbols and visits twenty six of the contexts: a bigram
+            // memorises that cycle, and the corpus measures nothing it was built to measure.
+            let next = if (noise >> 33).is_multiple_of(16) {
+                ((noise >> 40) % 8) as u8
+            } else {
+                table[context]
+            };
+            out.push(next);
+            context = ((context << 3) | usize::from(next)) & 511;
+        }
+        out
+    }
+    let synth = std::env::var("SYNTH").is_ok();
+    let synth_table = synthetic_table(20251224);
+    let (train, test) = if synth {
+        let table = synth_table;
+        (synthetic_stream(&table, 100_000, 0), synthetic_stream(&table, 20_000, 377))
+    } else {
+        let train_raw = std::fs::read_to_string("/downloads/arabic_train.txt").expect("train");
+        let test_raw = std::fs::read_to_string("/downloads/arabic_test.txt").expect("test");
+        let letters = |text: &str| -> Vec<u32> { text.chars().map(|c| c as u32).collect() };
+        let alphabet = Alphabet::from(&letters(&train_raw));
+        (alphabet.encode(&letters(&train_raw)), alphabet.encode(&letters(&test_raw)))
+    };
 
     let mut model = Model::new(424242);
     let mut head_m = vec![0f32; D * V];
@@ -344,7 +388,8 @@ fn main() {
         V * D + D * V + model.blocks.len() * D * D / 8
     };
     println!(
-        "MODEL|V {V}|d {D}|window {T}|batch {BATCH}|blocks {blocks} of {per_block} steps|measured"
+        "MODEL|V {V}|d {D}|window {T}|batch {BATCH}|blocks {blocks} of {per_block} steps|corpus {}|measured",
+        if synth { "synthetic, 8 symbols, next = f(prev 3), 512 contexts" } else { "arabic" }
     );
 
     let one = std::env::var("ONE").is_ok();
@@ -641,6 +686,49 @@ fn main() {
                         scales.push_str(&format!("{:.6} ", block.gain));
                     }
                     println!("SCALE|round {round}|step {step}|gains {scales}|measured");
+                }
+                if synth && std::env::var("RANDOMCTX").is_ok() {
+                    // the evaluation the stream cannot give: independent random contexts, the
+                    // target read straight out of the table. A memorised stream cannot help
+                    // here, because no window came from the stream - what a context gets right
+                    // is the function, and nothing else.
+                    let mut state = 987654321u64;
+                    let mut hits = 0usize;
+                    let mut nll = 0f64;
+                    let mut seen = 0usize;
+                    let mut window = vec![0u8; T];
+                    for _ in 0..512 {
+                        for slot in window.iter_mut() {
+                            state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+                            *slot = ((state >> 33) % 8) as u8;
+                        }
+                        let context = ((usize::from(window[T - 3]) << 6)
+                            | (usize::from(window[T - 2]) << 3)
+                            | usize::from(window[T - 1]))
+                            & 511;
+                        let target = usize::from(synth_table[context]);
+                        let (h, _, _, _, _) = model.forward(&window, false);
+                        let probs = model.logits(&h, &window);
+                        let row = (T - 1) * V;
+                        let mut best = 0usize;
+                        let mut best_value = f32::NEG_INFINITY;
+                        for symbol in 0..V {
+                            if probs[row + symbol] > best_value {
+                                best_value = probs[row + symbol];
+                                best = symbol;
+                            }
+                        }
+                        if best == target {
+                            hits += 1;
+                        }
+                        nll -= f64::from(probs[row + target].max(1e-12)).log2();
+                        seen += 1;
+                    }
+                    println!(
+                        "RANDOM|round {round}|step {step}|{:.4} bits|{:.2}% on {seen} random contexts|measured",
+                        nll / seen as f64,
+                        100.0 * hits as f64 / seen as f64
+                    );
                 }
                 if step == per_block {
                     // what the attention is doing, as two numbers: how wide a row is against the
