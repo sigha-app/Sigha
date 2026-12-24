@@ -161,6 +161,16 @@ impl Pass {
         there
     }
 
+    /// Each coordinate's state, settled, for a measurement that wants the numbers themselves.
+    pub fn states(&self, tokens: &[u32]) -> Vec<(i64, i64)> {
+        (0..self.closures.len().min(COORDINATES))
+            .map(|coordinate| {
+                let st = self.meet(tokens, coordinate);
+                (st.a, st.b)
+            })
+            .collect()
+    }
+
     /// The raw state a coordinate carries before the modulus, for a measurement of the bound.
     pub fn raw(&self, tokens: &[u32], coordinate: usize) -> (i64, i64) {
         let mid = tokens.len() / 2;
