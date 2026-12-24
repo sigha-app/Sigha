@@ -27,6 +27,11 @@ struct Block {
     packed_k: Vec<u64>,
     scale: f32,
     gain: f32,
+    /// One real number a distance: what the score adds for a key that far behind the query. The
+    /// popcount score is a function of the two tokens alone, so without this the window is a bag
+    /// and the model can only be a bigram with a long window; with it the score can prefer a
+    /// neighbour to a distant twin, which is the one thing a trigram has and a bigram has not.
+    bias: [f32; 64],
 }
 
 impl Block {
@@ -40,7 +45,14 @@ impl Block {
             latent_k,
             packed_q: vec![0u64; D * WORDS],
             packed_k: vec![0u64; D * WORDS],
-            scale: 1.0 / D as f32,
+            // the scale on the popcount score. A match count is binomial, so its spread grows
+            // with the square root of the width: the deviation of `2 * matches - D` is `sqrt(D)`,
+            // and dividing by `D` leaves a spread of `1 / sqrt(D)` - a sixteenth of a softmax's
+            // unit at this width, which is a uniform distribution to six percent either way. The
+            // measured attention entropy was 4.697 bits against the uniform 4.70, and a model
+            // that averages its window is a bigram with a long window.
+            scale: 1.0 / (D as f32).sqrt(),
+            bias: [0f32; 64],
             gain,
         };
         block.repack();
@@ -152,7 +164,8 @@ impl Model {
                     for word in 0..WORDS {
                         matches += (q[at * WORDS + word] ^ k[from * WORDS + word]).count_zeros();
                     }
-                    let score = (2.0 * f32::from(matches as u16) - D as f32) * block.scale;
+                    let score = (2.0 * f32::from(matches as u16) - D as f32) * block.scale
+                        + block.bias[at - from];
                     att[at * n + from] = score;
                     total += score.exp();
                 }
@@ -248,6 +261,9 @@ fn save(
     }
     for block in &model.blocks {
         put(block.scale, &mut bytes);
+        for value in block.bias {
+            put(value, &mut bytes);
+        }
         put(block.gain, &mut bytes);
         for value in block.latent_q.iter() {
             put(*value, &mut bytes);
@@ -354,6 +370,10 @@ fn main() {
                 block.scale = saved.values[at];
                 block.gain = saved.values[at + 1];
                 at += 2;
+                for slot in block.bias.iter_mut() {
+                    *slot = saved.values[at];
+                    at += 1;
+                }
                 for value in block.latent_q.iter_mut() {
                     *value = saved.values[at];
                     at += 1;
@@ -454,6 +474,7 @@ fn main() {
                     let mut d_latent_q = vec![0f32; D * D];
                     let mut d_latent_k = vec![0f32; D * D];
                     let mut d_gain = 0f32;
+                    let mut d_bias = [0f32; 64];
                     // the score gradient, the softmax behind it, then the two projections
                     let mut d_score = vec![0f32; T * T];
                     let mut d_q = vec![0f32; T * D];
@@ -478,8 +499,9 @@ fn main() {
                         }
                         d_gain += mixed / block.gain.max(1e-6);
                         for from in 0..=position {
-                            d_score[position * T + from] =
-                                att[position * T + from] * (d_att[from] - mixed) * block.scale;
+                            let through = att[position * T + from] * (d_att[from] - mixed);
+                            d_score[position * T + from] = through * block.scale;
+                            d_bias[position - from] += through;
                         }
                     }
                     for position in 0..T {
@@ -511,6 +533,9 @@ fn main() {
                             }
                         }
                         let block_mut = &mut model.blocks[index];
+                        for (distance, gradient) in d_bias.iter().enumerate() {
+                            block_mut.bias[distance] -= step_lr * gradient / BATCH as f32;
+                        }
                         // the gain's gradient is a sum over every position and lane, so it is divided by the
                         // number of terms: a scale that takes raw SGD against a sum is the fastest
                         // parameter in the block by two orders of magnitude
@@ -618,6 +643,52 @@ fn main() {
                     println!("SCALE|round {round}|step {step}|gains {scales}|measured");
                 }
                 if step == per_block {
+                    // what the attention is doing, as two numbers: how wide a row is against the
+                    // uniform row of the same length, and the log weight by the distance between
+                    // the two positions. A row as wide as uniform says the block averages its
+                    // window; a flat distance profile says the order of the window is not read.
+                    {
+                        let (_, _, _, _, weights) = model.forward(&test[0..T], true);
+                        let att = &weights[0];
+                        let mut entropy = 0f64;
+                        let mut uniform = 0f64;
+                        let mut rows = 0usize;
+                        let mut profile = [0f64; 8];
+                        let mut counts = [0usize; 8];
+                        for row in 0..T {
+                            for from in 0..=row {
+                                let p = f64::from(att[row * T + from]).max(1e-12);
+                                entropy -= p * p.log2();
+                                let distance = row - from;
+                                if (1..=8).contains(&distance) {
+                                    profile[distance - 1] += p.ln();
+                                    counts[distance - 1] += 1;
+                                }
+                            }
+                            uniform += ((row + 1) as f64).log2();
+                            rows += 1;
+                        }
+                        let mut line = String::new();
+                        for distance in 0..8 {
+                            let mean = if counts[distance] == 0 {
+                                0.0
+                            } else {
+                                profile[distance] / counts[distance] as f64
+                            };
+                            line.push_str(&format!(" d{} {mean:.3}", distance + 1));
+                        }
+                        println!(
+                            "ATTN|round {round}|step {step}|entropy {:.4} bits|uniform {:.4} bits{line}|measured",
+                            entropy / rows as f64,
+                            uniform / rows as f64
+                        );
+                        let block = model.blocks.last().expect("a block");
+                        let mut line = String::new();
+                        for (distance, value) in block.bias.iter().enumerate() {
+                            line.push_str(&format!(" {distance}:{value:.3}"));
+                        }
+                        println!("BIAS|round {round}|step {step}|{line}|measured");
+                    }
                     // the alignment, measured instead of assumed: the prediction at position p owes
                     // the token at p + 1. Off by one either way the figure stands at the random one,
                     // log2 of the alphabet, so all three are printed with it.
