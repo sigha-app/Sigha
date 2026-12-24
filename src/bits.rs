@@ -31,7 +31,7 @@ pub const D: usize = 16;
 /// Lanes in the feed-forward's wide side.
 pub const F: usize = 4 * D;
 /// Positions a pass takes.
-pub const CTX: usize = 32;
+pub const CTX: usize = 64;
 /// Tokens that have an address.
 pub const ADDRESSES: usize = 256;
 /// Heads the mixer reads with.
@@ -127,8 +127,10 @@ impl Bits {
         u64::from(v >= 0)
     }
 
-    /// One pass: the logits of the last position, one per address.
-    pub fn forward(&self, tokens: &[u32]) -> Option<Vec<i32>> {
+    /// One pass, and the logits of every position: position `p` owns `p * vocab .. (p + 1) * vocab`.
+    /// The readout is read inside the loop, so a window of sixty four tokens makes sixty four
+    /// predictions instead of one and nothing is computed and then dropped.
+    pub fn forward_all(&self, tokens: &[u32]) -> Option<Vec<i32>> {
         let n = tokens.len();
         if n == 0 || n > CTX {
             return None;
@@ -162,7 +164,7 @@ impl Bits {
         // logit is a count in `-64 ..= 64` and 256 addresses have 65 values to share instead
         // of the 17 a sixteen-lane count gives - which is the tie, measured at thirteen of
         // twenty-six windows, that a wider readout is the answer to.
-        let mut wide = 0u64;
+        let mut logits: Vec<i32> = Vec::with_capacity(n * self.vocab);
 
         // 4. the mixer: the score is a count, its sign is the weight, and the output is the
         //    majority of the values it weights. The proportion is the sign and nothing else.
@@ -197,8 +199,8 @@ impl Bits {
             for row in 0..F {
                 h |= Self::sign(self.wu.dot(row, xs[p])) << row;
             }
-            if p + 1 == n {
-                wide = h;
+            for address in self.addr.iter().take(self.vocab) {
+                logits.push(F as i32 - 2 * (h ^ *address).count_ones() as i32);
             }
             let mut down = 0u64;
             for row in 0..D {
@@ -207,14 +209,16 @@ impl Bits {
             xs[p] = residual(xs[p], down);
         }
 
-        // 10. the readout: a product against every address, over the sixty-four lanes of the
-        //     wide side, and the logit is that count.
-        let mut logits = Vec::with_capacity(ADDRESSES);
-        for a in &self.addr {
-            logits.push(F as i32 - 2 * (wide ^ *a).count_ones() as i32);
-        }
-        logits.truncate(self.vocab);
         Some(logits)
+    }
+
+    /// The logits of the last position, which is what a caller that only wants the next token
+    /// needs. It is the last slice of `forward_all`, so the two cannot disagree.
+    pub fn forward(&self, tokens: &[u32]) -> Option<Vec<i32>> {
+        let all = self.forward_all(tokens)?;
+        let vocab = self.vocab.max(1);
+        let last = all.len() / vocab;
+        Some(all[(last - 1) * vocab..].to_vec())
     }
 }
 
@@ -276,7 +280,15 @@ pub fn score(m: &Bits, corpus: &[u8], margin: i32) -> Option<Score> {
     let mut hinge = 0i64;
     let mut hits = 0usize;
     let mut windows_seen = 0usize;
-    for (tokens, target) in windows(corpus) {
+    // the window sits on the stack: `windows` hands every window its own vector, which on a
+    // corpus of two hundred thousand windows is two hundred thousand allocations a pass, and
+    // nothing of it is needed - four tokens are read, used and dropped inside one iteration
+    let mut tokens = [0u32; 4];
+    for start in 0..corpus.len().saturating_sub(4) {
+        for (slot, byte) in tokens.iter_mut().zip(&corpus[start..start + 4]) {
+            *slot = u32::from(*byte);
+        }
+        let target = usize::from(corpus[start + 4]);
         let logits = m.forward(&tokens)?;
         let mut best = i32::MIN;
         for (r, &v) in logits.iter().enumerate() {
