@@ -15,7 +15,7 @@ name = "rutrix"
 path = "src/lib.rs"
 
 [[example]]
-name = "packed"
+name = "key72"
 
 [[example]]
 name = "readout_bench"
