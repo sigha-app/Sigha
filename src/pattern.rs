@@ -14,6 +14,9 @@ use crate::algebra::Dual;
 use crate::eis::Eis;
 
 const WIDTH: usize = 16;
+/// The most coordinates the state can hold: five twenty-four-bit patterns is a hundred and
+/// twenty bits, which is the most a `u128` key takes.
+const COORDINATES: usize = 5;
 
 fn settle(p: Dual) -> Dual {
     let d = Eis::new(63, 0);
@@ -28,25 +31,37 @@ fn pattern(st: &Dual) -> u64 {
     bits(st.v.a) | bits(st.v.b) << 6 | bits(st.e.a) << 12 | bits(st.e.b) << 18
 }
 
-fn run(tokens: &[u32], pos: &[Dual], addr: &[Dual], w: &[Dual; 6], one: Dual) -> Dual {
-    let mut s = Dual::ZERO;
+/// The state: one `Dual` a coordinate, every coordinate folded in the same pass over the tokens.
+///
+/// The tokens' contribution is the same for every coordinate - `addr` and `pos` never look at
+/// the weights - so the pass folds it once and every coordinate carries it, and the six ops
+/// then split the coordinates apart with their own weights.
+fn run(tokens: &[u32], pos: &[Dual], addr: &[Dual], weights: &[[Dual; 6]], one: Dual, state: &mut [Dual]) {
+    for s in state.iter_mut() {
+        *s = Dual::ZERO;
+    }
     for (i, &t) in tokens.iter().enumerate() {
         let term = addr[usize::try_from(t).expect("byte")].times(pos[i]).expect("fits");
-        s = settle(s.plus(term).expect("fits"));
+        for s in state.iter_mut() {
+            *s = settle(s.plus(term).expect("fits"));
+        }
     }
-    let q = settle(s.times(w[0]).expect("fits"));
-    let k = settle(s.times(w[1]).expect("fits"));
-    let v = settle(s.times(w[2]).expect("fits"));
-    let _weight = q.times(k).expect("fits").plus(one).expect("fits").norm().expect("fits");
-    let o = settle(v.times(w[3]).expect("fits"));
-    s = settle(s.plus(o).expect("fits"));
-    let h = settle(s.times(w[4]).expect("fits"));
-    let d = settle(h.times(w[5]).expect("fits"));
-    settle(s.plus(d).expect("fits"))
+    for (s, w) in state.iter_mut().zip(weights) {
+        let q = settle(s.times(w[0]).expect("fits"));
+        let k = settle(s.times(w[1]).expect("fits"));
+        let v = settle(s.times(w[2]).expect("fits"));
+        let _weight = q.times(k).expect("fits").plus(one).expect("fits").norm().expect("fits");
+        let o = settle(v.times(w[3]).expect("fits"));
+        *s = settle(s.plus(o).expect("fits"));
+        let h = settle(s.times(w[4]).expect("fits"));
+        let d = settle(h.times(w[5]).expect("fits"));
+        *s = settle(s.plus(d).expect("fits"));
+    }
 }
 
-/// The pass: the address table a byte reads, the position table a slot reads, and the lanes'
-/// weights. The same seed every time, so two runs of the same text give the same patterns.
+/// The pass: the address table a byte reads, the position table a slot reads, and one weight a
+/// coordinate an op. The same seed every time, so two runs of the same text give the same
+/// patterns.
 pub struct Pass {
     pos: Vec<Dual>,
     addr: Vec<Dual>,
@@ -57,8 +72,8 @@ pub struct Pass {
 }
 
 impl Pass {
-    /// The pass with `lanes` lanes.
-    pub fn new(lanes: usize) -> Self {
+    /// The pass with `coordinates` coordinates in its state.
+    pub fn new(coordinates: usize) -> Self {
         let mut seed = 7u64;
         let mut next = || {
             seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
@@ -74,7 +89,7 @@ impl Pass {
             .collect();
         let pos: Vec<Dual> = (0..WIDTH * 2).map(|_| draw()).collect();
         let weights: Vec<[Dual; 6]> =
-            (0..lanes).map(|_| [draw(), draw(), draw(), draw(), draw(), draw()]).collect();
+            (0..coordinates).map(|_| [draw(), draw(), draw(), draw(), draw(), draw()]).collect();
         Self {
             pos,
             addr,
@@ -85,19 +100,21 @@ impl Pass {
         }
     }
 
-    /// The pattern a window folds to: every lane's twenty-four bits, side by side.
+    /// The pattern a window folds to: every coordinate's twenty-four bits, side by side.
     pub fn pattern(&self, tokens: &[u32]) -> u128 {
+        let mut state = [Dual::ZERO; COORDINATES];
+        let n = self.weights.len().min(COORDINATES);
+        run(tokens, &self.pos, &self.addr, &self.weights[..n], self.one, &mut state[..n]);
         let mut out = 0u128;
         let mut clipped = false;
-        for (i, w) in self.weights.iter().enumerate() {
-            let st = run(tokens, &self.pos, &self.addr, w, self.one);
+        for (i, st) in state[..n].iter().enumerate() {
             for x in [st.v.a, st.v.b, st.e.a, st.e.b] {
                 if !(-31..=31).contains(&x) {
                     self.clipped_numbers.set(self.clipped_numbers.get() + 1);
                     clipped = true;
                 }
             }
-            out |= u128::from(pattern(&st)) << (24 * i as u32);
+            out |= u128::from(pattern(st)) << (24 * i as u32);
         }
         if clipped {
             self.clipped_windows.set(self.clipped_windows.get() + 1);
@@ -105,12 +122,12 @@ impl Pass {
         out
     }
 
-    /// Each lane's twenty-four bits on its own, for a measurement that mixes them itself.
+    /// Each coordinate's twenty-four bits on its own, for a measurement that mixes them itself.
     pub fn lanes(&self, tokens: &[u32]) -> Vec<u64> {
-        self.weights
-            .iter()
-            .map(|w| pattern(&run(tokens, &self.pos, &self.addr, w, self.one)))
-            .collect()
+        let mut state = [Dual::ZERO; COORDINATES];
+        let n = self.weights.len().min(COORDINATES);
+        run(tokens, &self.pos, &self.addr, &self.weights[..n], self.one, &mut state[..n]);
+        state[..n].iter().map(pattern).collect()
     }
 
     /// Numbers the six-bit box clipped, and how many windows had at least one.
