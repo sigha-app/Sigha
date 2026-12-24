@@ -47,6 +47,8 @@ pub struct ModelLine {
     /// How many positions were read, and from where.
     pub positions: usize,
     pub context: usize,
+    /// What the positions are: which windows, how spread, and whether the pass is teacher forced.
+    pub ground: String,
     /// What the model was built with: its parameters, the updates it saw, and the seed.
     pub parameters: usize,
     pub updates: usize,
@@ -60,10 +62,11 @@ impl ModelLine {
     /// The line a number has to carry to be comparable.
     pub fn text(&self) -> String {
         format!(
-            "MODEL|{}|command {}|split {}|train {} bytes fold {:016x}|test {} bytes fold {:016x}|positions {} from {}|context {}|parameters {}|updates {}|seed {}|{:.4} bits|accuracy {:.2}%",
+            "MODEL|{}|command {}|split {}|ground {}|train {} bytes fold {:016x}|test {} bytes fold {:016x}|positions {} from {}|context {}|parameters {}|updates {}|seed {}|{:.4} bits|accuracy {:.2}%",
             self.configuration,
             self.command,
             self.split,
+            self.ground,
             self.train_bytes,
             self.train_fold,
             self.test_bytes,
@@ -77,6 +80,29 @@ impl ModelLine {
             self.bits,
             self.accuracy
         )
+    }
+
+    /// Whether this measurement is the same number as another, within a tolerance: the same
+    /// configuration, the same split, the same positions, and the bits and accuracy no further
+    /// apart than `tolerance`. A line whose number moved is a line that broke.
+    pub fn matches(&self, other: &Self, tolerance: f64) -> bool {
+        self.configuration == other.configuration
+            && self.split == other.split
+            && self.positions == other.positions
+            && self.ground == other.ground
+            && self.test_fold == other.test_fold
+            && (self.bits - other.bits).abs() <= tolerance
+            && (self.accuracy - other.accuracy).abs() <= tolerance
+    }
+
+    /// Whether the pinned number still holds: the same configuration and split, and the bits and
+    /// accuracy within [`TOLERANCE`].
+    pub fn holds(&self) -> bool {
+        self.configuration.starts_with("train_s")
+            && self.updates == PINNED_UPDATES
+            && self.positions == PINNED_POSITIONS
+            && (self.bits - PINNED_BITS).abs() <= TOLERANCE
+            && (self.accuracy - PINNED_ACCURACY).abs() <= TOLERANCE
     }
 
     /// Whether this measurement is the same number as another: the same model, the same split,
@@ -93,6 +119,21 @@ impl ModelLine {
     }
 }
 
+/// The number the model is pinned to: `cargo run --release --example train_tf` with its own
+/// defaults - d 64, two layers, four heads, context 32, 600 steps of batch 16, seed 12345, no
+/// checkpoint. A reference that needs a checkpoint is a reference that cannot be reproduced from
+/// the tree, so this one is trained from the seed on every run and its line is what a guard
+/// compares.
+pub const PINNED_BITS: f64 = 4.2316;
+pub const PINNED_ACCURACY: f64 = 30.57;
+pub const PINNED_POSITIONS: usize = 2048;
+/// The steps the reference was trained for. A line from a shorter run is a plumbing check and
+/// not a measurement: at a hundred steps `train_s` reads 0.00% and 39.86 bits, and a number like
+/// that in the tree would be read as a result.
+pub const PINNED_UPDATES: usize = 2120;
+/// How far a number may drift and still be the same number, in bits a character and in percent.
+pub const TOLERANCE: f64 = 0.01;
+
 /// What a measurement needs to know about the model besides the model itself.
 #[derive(Clone, Copy, Debug)]
 pub struct Setup<'a> {
@@ -100,8 +141,9 @@ pub struct Setup<'a> {
     pub configuration: &'a str,
     /// The command that reproduces the line.
     pub command: &'a str,
-    /// How many positions of context the model reads.
+    /// How many positions of context the model reads, and how many symbols it scores.
     pub context: usize,
+    pub vocab: usize,
     /// How many updates the model saw, and the seed it was built with.
     pub updates: usize,
     pub seed: u64,
@@ -114,13 +156,17 @@ pub struct Setup<'a> {
 /// measurement for any configuration: the difference between two lines is the difference between
 /// two models, not between two ways of measuring.
 pub fn measure(model: &Transformer, train: &[u8], test: &[u8], setup: Setup<'_>) -> ModelLine {
-    let Setup { configuration, command, context, updates, seed } = setup;
+    let Setup { configuration, command, context, vocab, updates, seed } = setup;
     let mut sum = 0f64;
     let mut right = 0usize;
     let mut positions = 0usize;
     let mut position = context;
     while position < test.len() {
-        let logits = model.logits(&test[position - context..position]);
+        // the model's own logits carry more than the symbols: the last `vocab` of them are the
+        // distribution over the next symbol, and reading the whole vector is reading the wrong
+        // range - it scored 0.86% where the model reads 19%.
+        let all = model.logits(&test[position - context..position]);
+        let logits = &all[all.len() - vocab..];
         let target = usize::from(test[position]);
         let top = logits.iter().copied().fold(f32::NEG_INFINITY, f32::max);
         let mut total = 0f64;
@@ -155,6 +201,7 @@ pub fn measure(model: &Transformer, train: &[u8], test: &[u8], setup: Setup<'_>)
         test_fold: fold(test),
         positions,
         context,
+        ground: format!("every position from {context}, one forward a position"),
         parameters: model.parameters(),
         updates,
         seed,
@@ -165,7 +212,7 @@ pub fn measure(model: &Transformer, train: &[u8], test: &[u8], setup: Setup<'_>)
 
 #[cfg(test)]
 mod tests {
-    use super::{measure, Setup};
+    use super::{measure, Setup, PINNED_ACCURACY, PINNED_BITS, PINNED_POSITIONS, PINNED_UPDATES};
     use crate::transformer::{Config, Transformer};
 
     fn a_small_model() -> Transformer {
@@ -179,7 +226,7 @@ mod tests {
         let model = a_small_model();
         let train: Vec<u8> = b"the same text twice over, and twice over again".to_vec();
         let test: Vec<u8> = b"twice over".to_vec();
-        let setup = Setup { configuration: "a small model", command: "a test", context: 4, updates: 0, seed: 7 };
+        let setup = Setup { configuration: "a small model", command: "a test", context: 4, vocab: 256, updates: 0, seed: 7 };
         let first = measure(&model, &train, &test, setup);
         let second = measure(&model, &train, &test, setup);
         assert!(first.same(&second), "{} against {}", first.text(), second.text());
@@ -193,12 +240,48 @@ mod tests {
         let model = a_small_model();
         let train: Vec<u8> = b"the same text twice over".to_vec();
         let test: Vec<u8> = b"twice".to_vec();
-        let line = measure(&model, &train, &test, Setup { configuration: "train_tf, trained", command: "cargo run --example train_tf", context: 4, updates: 40, seed: 12345 });
+        let line = measure(&model, &train, &test, Setup { configuration: "train_tf, trained", command: "cargo run --example train_tf", context: 4, vocab: 256, updates: 40, seed: 12345 });
         let text = line.text();
         assert!(text.starts_with("MODEL|train_tf, trained|command cargo run --example train_tf|"), "{text}");
         assert!(text.contains("context 4|parameters "), "{text}");
         assert!(text.contains("updates 40|seed 12345|"), "{text}");
         assert!(text.contains("accuracy "), "{text}");
+    }
+
+    /// A number that moved past the tolerance is not the same number, and a line that names the
+    /// wrong configuration is not the same line - the two ways a measurement can go wrong.
+    #[test]
+    fn a_moved_number_breaks_and_a_moved_name_breaks() {
+        let model = a_small_model();
+        let train: Vec<u8> = b"the same text twice over".to_vec();
+        let test: Vec<u8> = b"twice".to_vec();
+        let setup = Setup { configuration: "a small model", command: "a test", context: 4, vocab: 256, updates: 0, seed: 7 };
+        let line = measure(&model, &train, &test, setup);
+        assert!(line.matches(&line, 0.0), "a line matches itself exactly");
+        let mut moved = line.clone();
+        moved.bits += 0.5;
+        assert!(!moved.matches(&line, 0.01), "half a bit is a moved number");
+        assert!(moved.matches(&line, 1.0), "and a loose tolerance would hide it");
+        let mut renamed = line.clone();
+        renamed.configuration = "gate_transformer".to_string();
+        assert!(!renamed.matches(&line, 100.0), "a different name is never the same line");
+    }
+
+    /// A line from a shorter run is not the reference, however close its number happens to be:
+    /// the ground and the steps are part of what the number is.
+    #[test]
+    fn a_short_run_does_not_hold() {
+        let model = a_small_model();
+        let train: Vec<u8> = b"the same text twice over".to_vec();
+        let test: Vec<u8> = b"twice".to_vec();
+        let short = measure(&model, &train, &test, Setup { configuration: "train_s, trained", command: "a short run", context: 4, vocab: 256, updates: 100, seed: 20261224 });
+        assert!(!short.holds(), "a hundred steps is not the reference: {}", short.text());
+        let mut right = short.clone();
+        right.updates = PINNED_UPDATES;
+        right.positions = PINNED_POSITIONS;
+        right.bits = PINNED_BITS;
+        right.accuracy = PINNED_ACCURACY;
+        assert!(right.holds(), "and the reference itself holds: {}", right.text());
     }
 
     /// Two different models do not compare as the same, which is the fault this module exists to
@@ -208,8 +291,8 @@ mod tests {
         let model = a_small_model();
         let train: Vec<u8> = b"the same text twice over".to_vec();
         let test: Vec<u8> = b"twice".to_vec();
-        let here = measure(&model, &train, &test, Setup { configuration: "gate_transformer", command: "one", context: 4, updates: 0, seed: 12345 });
-        let elsewhere = measure(&model, &train, &test, Setup { configuration: "train_tf", command: "one", context: 4, updates: 0, seed: 12345 });
+        let here = measure(&model, &train, &test, Setup { configuration: "gate_transformer", command: "one", context: 4, vocab: 256, updates: 0, seed: 12345 });
+        let elsewhere = measure(&model, &train, &test, Setup { configuration: "train_tf", command: "one", context: 4, vocab: 256, updates: 0, seed: 12345 });
         assert!(!here.same(&elsewhere), "a different configuration is a different number");
     }
 }
