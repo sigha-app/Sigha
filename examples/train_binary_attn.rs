@@ -331,7 +331,8 @@ fn main() {
         "MODEL|V {V}|d {D}|window {T}|batch {BATCH}|blocks {blocks} of {per_block} steps|measured"
     );
 
-    let checkpoint = "/tmp/train_binary_attn.ckpt";
+    let one = std::env::var("ONE").is_ok();
+    let checkpoint = if one { "/tmp/train_one_window.ckpt" } else { "/tmp/train_binary_attn.ckpt" };
     let mut start_round = 1usize;
     let mut start_step = 1usize;
     if std::env::var("RESUME").is_ok()
@@ -399,7 +400,11 @@ fn main() {
             // the schedule runs on the global step, so a run split across two calls and a run
             // that was never interrupted see the same learning rate at the same step
             let global = (round - 1) * per_block + step;
-            let lr = 1e-3f32 * 0.9995f32.powi(global as i32);
+            // the base rate is the one number a sweep needs to move, so it comes from outside:
+            // the packed weights step by a sign flip, and whether a step flips a weight at all is
+            // the rate's business - too high and every weight turns every step, too low and none do
+            let base: f32 = std::env::var("LR").ok().and_then(|v| v.parse().ok()).unwrap_or(1e-2);
+            let lr = base * 0.9995f32.powi(global as i32);
             // the decay runs on a fixed horizon of two thousand steps, so the figure at step three
             // hundred and fifty does not depend on how many blocks the caller plans to add later
             let step_lr = lr * (1.0 - global as f32 / 2000.0 * 0.9).max(0.1);
@@ -407,7 +412,10 @@ fn main() {
             let mut d_embed = vec![0f32; V * D];
             for _ in 0..BATCH {
                 state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
-                let at = (state >> 33) as usize % (train.len() - T - 2);
+                // `ONE` trains on one fixed window: a model that cannot memorise sixty four
+                // tokens it sees every step has a broken backward or a broken shape, and no
+                // amount of learning rate, blocks or recurrence will show it
+                let at = if one { 0 } else { (state >> 33) as usize % (train.len() - T - 2) };
                 let tokens = &train[at..at + T];
                 let targets = &train[at + 1..at + T + 1];
                 let (h, snapshots, queries, keys, weights) = model.forward(tokens, true);
@@ -533,7 +541,11 @@ fn main() {
             // the schedule runs on the global step, so a run split across two calls and a run
             // that was never interrupted see the same learning rate at the same step
             let global = (round - 1) * per_block + step;
-            let lr = 1e-3f32 * 0.9995f32.powi(global as i32);
+            // the base rate is the one number a sweep needs to move, so it comes from outside:
+            // the packed weights step by a sign flip, and whether a step flips a weight at all is
+            // the rate's business - too high and every weight turns every step, too low and none do
+            let base: f32 = std::env::var("LR").ok().and_then(|v| v.parse().ok()).unwrap_or(1e-2);
+            let lr = base * 0.9995f32.powi(global as i32);
             // the decay runs on a fixed horizon of two thousand steps, so the figure at step three
             // hundred and fifty does not depend on how many blocks the caller plans to add later
             let step_lr = lr * (1.0 - global as f32 / 2000.0 * 0.9).max(0.1);
@@ -564,8 +576,8 @@ fn main() {
                     let mut hits = 0usize;
                     let mut nll = 0f64;
                     let mut seen = 0usize;
-                    for window in 0..32 {
-                        let at = window * (corpus.len() - T - 2) / 32;
+                    for window in 0..if one { 1 } else { 32 } {
+                        let at = if one { 0 } else { window * (corpus.len() - T - 2) / 32 };
                         let (h, _, _, _, _) = model.forward(&corpus[at..at + T], false);
                         let probs = model.logits(&h, &corpus[at..at + T]);
                         for position in 0..T {
@@ -634,7 +646,7 @@ fn main() {
                     );
                 }
                 println!(
-                    "EVAL|round {round}|step {step}|train {train_bits:.4} bits|{train_accuracy:.2}%|test {test_bits:.4} bits|{test_accuracy:.2}%|2048 positions each|measured"
+                    "EVAL|round {round}|step {step}|lr {base:e}|train {train_bits:.4} bits|{train_accuracy:.2}%|test {test_bits:.4} bits|{test_accuracy:.2}%|2048 positions each|measured"
                 );
                 println!(
                     "BLOCK|{round}|step {step}|{:.4} bits a character|{:.2}% accuracy|{} bytes a model|measured",
