@@ -157,6 +157,16 @@ fn main() {
 
     let one = std::env::var("ONE").is_ok();
     let checkpoint = if one { "/tmp/train_one_window.ckpt" } else { "/tmp/train_binary_attn.ckpt" };
+    let pair_adam = std::env::var("PAIRADAM").is_ok();
+    // one flat vector each over the three tables, in the order the dump writes them
+    let mut pair_m = vec![0f32; 3 * V * RANK];
+    let mut pair_v = vec![0f32; 3 * V * RANK];
+    let mut pair_ma = vec![0f32; V * RANK];
+    let mut pair_va = vec![0f32; V * RANK];
+    let mut pair_mb = vec![0f32; V * RANK];
+    let mut pair_vb = vec![0f32; V * RANK];
+    let mut pair_mu = vec![0f32; RANK * V];
+    let mut pair_vu = vec![0f32; RANK * V];
     let mut start_round = 1usize;
     let mut start_step = 1usize;
     if std::env::var("RESUME").is_ok()
@@ -164,6 +174,23 @@ fn main() {
     {
         // the weights, then the moments the same dump carries after them
         model = Model::restore(&saved, shape);
+        // the pair's moments come back with the weights, or a resumed run restarts Adam on the
+        // three widest tables in the model
+        {
+            let span = V * RANK;
+            let tail = saved.values.len();
+            let start = tail.saturating_sub(2 * 3 * span);
+            if tail >= 2 * 3 * span {
+                pair_m.copy_from_slice(&saved.values[start..start + 3 * span]);
+                pair_v.copy_from_slice(&saved.values[start + 3 * span..tail]);
+                pair_ma.copy_from_slice(&pair_m[0..span]);
+                pair_mb.copy_from_slice(&pair_m[span..2 * span]);
+                pair_mu.copy_from_slice(&pair_m[2 * span..3 * span]);
+                pair_va.copy_from_slice(&pair_v[0..span]);
+                pair_vb.copy_from_slice(&pair_v[span..2 * span]);
+                pair_vu.copy_from_slice(&pair_v[2 * span..3 * span]);
+            }
+        }
         let (saved_gain_m, saved_gain_v, saved_head_m, saved_head_v, saved_embed_m, saved_embed_v) =
             moments(&saved);
         head_m = saved_head_m;
@@ -409,15 +436,45 @@ fn main() {
                 model.head[at] -= update;
             }
             if model.pair_on {
-                for at in 0..d_pair_a.len() {
-                    model.pair_a[at] -= step_lr * d_pair_a[at] / BATCH as f32;
-                    model.pair_b[at] -= step_lr * d_pair_b[at] / BATCH as f32;
-                    d_pair_a[at] = 0.0;
-                    d_pair_b[at] = 0.0;
-                }
-                for at in 0..d_pair_u.len() {
-                    model.pair_u[at] -= step_lr * d_pair_u[at] / BATCH as f32;
-                    d_pair_u[at] = 0.0;
+                // the pair's rows carry between one and twenty five thousand counts, and a plain
+                // step moves every one of them by the same rate: the row that appears once is
+                // dragged as hard as the row that appears twenty five thousand times. Adam scales
+                // the step by the row's own history, which is what the head and the embedding
+                // already do. PAIRADAM turns it on for the measurement.
+                if pair_adam {
+                    for at in 0..d_pair_a.len() {
+                        let ga = d_pair_a[at] / BATCH as f32;
+                        let gb = d_pair_b[at] / BATCH as f32;
+                        pair_ma[at] = 0.9 * pair_ma[at] + 0.1 * ga;
+                        pair_va[at] = 0.999 * pair_va[at] + 0.001 * ga * ga;
+                        pair_mb[at] = 0.9 * pair_mb[at] + 0.1 * gb;
+                        pair_vb[at] = 0.999 * pair_vb[at] + 0.001 * gb * gb;
+                        model.pair_a[at] -= step_lr * (pair_ma[at] / first)
+                            / ((pair_va[at] / correction).sqrt() + 1e-8);
+                        model.pair_b[at] -= step_lr * (pair_mb[at] / first)
+                            / ((pair_vb[at] / correction).sqrt() + 1e-8);
+                        d_pair_a[at] = 0.0;
+                        d_pair_b[at] = 0.0;
+                    }
+                    for at in 0..d_pair_u.len() {
+                        let gu = d_pair_u[at] / BATCH as f32;
+                        pair_mu[at] = 0.9 * pair_mu[at] + 0.1 * gu;
+                        pair_vu[at] = 0.999 * pair_vu[at] + 0.001 * gu * gu;
+                        model.pair_u[at] -= step_lr * (pair_mu[at] / first)
+                            / ((pair_vu[at] / correction).sqrt() + 1e-8);
+                        d_pair_u[at] = 0.0;
+                    }
+                } else {
+                    for at in 0..d_pair_a.len() {
+                        model.pair_a[at] -= step_lr * d_pair_a[at] / BATCH as f32;
+                        model.pair_b[at] -= step_lr * d_pair_b[at] / BATCH as f32;
+                        d_pair_a[at] = 0.0;
+                        d_pair_b[at] = 0.0;
+                    }
+                    for at in 0..d_pair_u.len() {
+                        model.pair_u[at] -= step_lr * d_pair_u[at] / BATCH as f32;
+                        d_pair_u[at] = 0.0;
+                    }
                 }
             }
             if model.lookup_on {
@@ -483,6 +540,15 @@ fn main() {
                 };
                 let (test_bits, test_accuracy, test_real) = evaluate(&test);
                 let (train_bits, train_accuracy, train_real) = evaluate(&train);
+                {
+                    let span = V * RANK;
+                    pair_m[0..span].copy_from_slice(&pair_ma);
+                    pair_m[span..2 * span].copy_from_slice(&pair_mb);
+                    pair_m[2 * span..3 * span].copy_from_slice(&pair_mu);
+                    pair_v[0..span].copy_from_slice(&pair_va);
+                    pair_v[span..2 * span].copy_from_slice(&pair_vb);
+                    pair_v[2 * span..3 * span].copy_from_slice(&pair_vu);
+                }
                 save(
                     checkpoint,
                     &model,
@@ -491,6 +557,8 @@ fn main() {
                         head_v: &head_v,
                         embed_m: &embed_m,
                         embed_v: &embed_v,
+                        pair_m: &pair_m,
+                        pair_v: &pair_v,
                         gain_m,
                         gain_v,
                     },
