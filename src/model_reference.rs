@@ -4,9 +4,10 @@
 //! circulation and they are not three measurements of one thing:
 //!
 //! ```text
-//! 4.2426   examples/train_tf.rs      crate::transformer::Transformer, trained, from a checkpoint
+//! 4.2426   examples/train_s          step 2000 of the 2120-step run - the middle of a command
 //! 5.5793   examples/gate_transformer  that example's own `Model`, 20,000 updates from seed 12345
 //! 6.4882   the same example, an older tree (it reads 8.9058 at e1b9cf6 and 5.5793 at 51224bc1)
+//! 4.2316   examples/train_s          the 2120-step run with a vocabulary of two hundred and fifty six
 //! ```
 //!
 //! Two of those are different models that share a name, and the third is a state of one of them.
@@ -101,6 +102,7 @@ impl ModelLine {
         self.configuration.starts_with("train_s")
             && self.updates == PINNED_UPDATES
             && self.positions == PINNED_POSITIONS
+            && self.parameters == PINNED_PARAMETERS
             && (self.bits - PINNED_BITS).abs() <= TOLERANCE
             && (self.accuracy - PINNED_ACCURACY).abs() <= TOLERANCE
     }
@@ -119,17 +121,25 @@ impl ModelLine {
     }
 }
 
-/// The number the model is pinned to: `cargo run --release --example train_tf` with its own
-/// defaults - d 64, two layers, four heads, context 32, 600 steps of batch 16, seed 12345, no
-/// checkpoint. A reference that needs a checkpoint is a reference that cannot be reproduced from
-/// the tree, so this one is trained from the seed on every run and its line is what a guard
-/// compares.
-pub const PINNED_BITS: f64 = 4.2316;
-pub const PINNED_ACCURACY: f64 = 30.57;
+/// The number the model is pinned to: `cargo run --release --example train_s -- 2120 train` -
+/// one layer, d thirty two, context sixty four, batch thirty two, the readout tied to the
+/// embedding, seed 20261224, and the vocabulary at the alphabet's hundred and fifty three rather
+/// than the two hundred and fifty six the text never fills.
+///
+/// The pin is the last line that command prints, because the run is a curve and the same command
+/// reads 4.2137 at step 2000. A constant holding a number from the middle of a command is the
+/// same fault as a number with no split, one size smaller.
+pub const PINNED_BITS: f64 = 4.2000;
+pub const PINNED_ACCURACY: f64 = 29.44;
 pub const PINNED_POSITIONS: usize = 2048;
-/// The steps the reference was trained for. A line from a shorter run is a plumbing check and
-/// not a measurement: at a hundred steps `train_s` reads 0.00% and 39.86 bits, and a number like
-/// that in the tree would be read as a result.
+/// The parameters the model is built with: a hundred and fifty three symbols by thirty two, four
+/// sixteen by sixteen, and the feed forward both ways. A vocabulary that moved without the bits
+/// moving is still a different model.
+pub const PINNED_PARAMETERS: usize = 17184;
+/// The steps the reference was trained for. A line from a shorter run is a plumbing check and not
+/// a measurement: with a hundred steps the schedule ramps to its peak in five of them and the
+/// model falls to the floor of the clamp, where every target costs thirty nine bits and no
+/// position is named. A number like that in the tree would be read as a result.
 pub const PINNED_UPDATES: usize = 2120;
 /// How far a number may drift and still be the same number, in bits a character and in percent.
 pub const TOLERANCE: f64 = 0.01;
@@ -212,7 +222,10 @@ pub fn measure(model: &Transformer, train: &[u8], test: &[u8], setup: Setup<'_>)
 
 #[cfg(test)]
 mod tests {
-    use super::{measure, Setup, PINNED_ACCURACY, PINNED_BITS, PINNED_POSITIONS, PINNED_UPDATES};
+    use super::{
+        measure, Setup, PINNED_ACCURACY, PINNED_BITS, PINNED_PARAMETERS, PINNED_POSITIONS,
+        PINNED_UPDATES,
+    };
     use crate::transformer::{Config, Transformer};
 
     fn a_small_model() -> Transformer {
@@ -279,9 +292,15 @@ mod tests {
         let mut right = short.clone();
         right.updates = PINNED_UPDATES;
         right.positions = PINNED_POSITIONS;
+        right.parameters = PINNED_PARAMETERS;
         right.bits = PINNED_BITS;
         right.accuracy = PINNED_ACCURACY;
         assert!(right.holds(), "and the reference itself holds: {}", right.text());
+        // the same number from a different model is a coincidence, not the reference: the
+        // vocabulary moving without the bits moving is still a different model
+        let mut thinner = right.clone();
+        thinner.parameters = PINNED_PARAMETERS - 32;
+        assert!(!thinner.holds(), "a different model is not the reference: {}", thinner.text());
     }
 
     /// Two different models do not compare as the same, which is the fault this module exists to
