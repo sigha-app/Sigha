@@ -1020,7 +1020,8 @@ mod tests {
     fn the_dump_round_trips_through_restore() {
         // the temporary directory the platform names: "/tmp" is a directory on one family of
         // systems, and a test that writes there fails on windows before it tests anything
-        let path = std::env::temp_dir().join("rutrix-model-roundtrip.ckpt");
+        let path = std::env::temp_dir()
+            .join(format!("rutrix-model-roundtrip-{}.ckpt", std::process::id()));
         let path = path.to_str().expect("the temporary directory is utf-8");
         let mut model = flat();
         model.add_block(11);
@@ -1050,5 +1051,8 @@ mod tests {
         assert_eq!(gain_m, 0.5);
         assert_eq!(head_m[0], 0.1);
         assert_eq!(embed_m[0], 0.3);
+        // a runner that keeps every temporary file the suite ever wrote grows a directory nobody
+        // reads; the file this test made is its own to remove
+        let _ = std::fs::remove_file(path);
     }
 }
