@@ -53,6 +53,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "rutrix"
+version = "0.1.0"
+
+[[package]]
 name = "sigha"
 version = "0.1.0"
 dependencies = [

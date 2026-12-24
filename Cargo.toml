@@ -30,6 +30,7 @@ members = [
     "crates/sigha-compress",
     "crates/sigha-xorsat",
     "crates/qwen-abl",
+    "crates/rutrix",
 ]
 # Every member, so a plain `cargo test` or `cargo build` at the root runs the
 # whole suite. Naming a single default member here made `cargo test` run zero
@@ -61,6 +62,7 @@ default-members = [
     "crates/sigha-audio",
     "crates/sigha-unit",
     "crates/sigha-xorsat",
+    "crates/rutrix",
 ]
 
 [package]
