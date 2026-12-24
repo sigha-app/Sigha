@@ -40,3 +40,6 @@ stages = []
 # The model in bits: `examples/bits.rs` measures it, and a build without the feature has
 # neither the module nor the example.
 bits = []
+# The model on the lattice and the probability its readout implies. Off by default: a build
+# without the feature has neither the module nor the branch.
+lattice = []
