@@ -148,9 +148,23 @@ pub fn forward(m: &Model, tokens: &[u32]) -> Option<Tape> {
             tape.k.push(k);
             tape.v.push(v);
         }
+        // The position loop reads the tape's query, key and value and writes the state; the
+        // tape itself is written after it. One borrow at a time, and the query is a slice of
+        // the tape and not a copy of it.
+        let mut ys: Vec<Vec<i64>> = Vec::with_capacity(n);
+        let mut weights_of: Vec<Vec<Vec<i64>>> = Vec::with_capacity(n);
+        let mut scores_of: Vec<Vec<Vec<Eis>>> = Vec::with_capacity(n);
+        let mut divisors_of: Vec<Vec<i64>> = Vec::with_capacity(n);
+        let mut inverses_of: Vec<Vec<(i64, u32)>> = Vec::with_capacity(n);
+        let mut attn_of: Vec<Vec<i64>> = Vec::with_capacity(n);
+        let mut rms_of: Vec<i64> = Vec::with_capacity(n);
+        let mut root_inv_of: Vec<(i64, u32)> = Vec::with_capacity(n);
+        let mut normed_of: Vec<Vec<i64>> = Vec::with_capacity(n);
+        let mut hvec_of: Vec<Vec<i64>> = Vec::with_capacity(n);
+        let mut act_of: Vec<Vec<i64>> = Vec::with_capacity(n);
         for p in 0..n {
             let xs_p = xs.get_mut(p)?;
-            let query = tape.q.get(p)?.clone();
+            let query = tape.q.get(p)?;
             let mut y = vec![0i64; D];
             let mut weights = Vec::with_capacity(HEADS);
             let mut scores_all: Vec<Vec<Eis>> = Vec::with_capacity(HEADS);
@@ -193,21 +207,21 @@ pub fn forward(m: &Model, tokens: &[u32]) -> Option<Tape> {
                 scores_all.push(scores);
                 divisors.push(den);
             }
-            tape.y.push(y.clone());
-            tape.w.push(weights);
-            tape.s.push(scores_all);
+            weights_of.push(weights);
+            scores_of.push(scores_all);
             let mut inverses = Vec::with_capacity(HEADS);
             for &den in divisors.iter() {
                 inverses.push(reciprocal(den, DEN_SCALE)?);
             }
-            tape.den_inv.push(inverses);
-            tape.den.push(divisors);
+            inverses_of.push(inverses);
+            divisors_of.push(divisors);
 
             let o = blk.wo.matmul(&y)?;
+            ys.push(y);
             for (c, oc) in o.iter().enumerate().take(D) {
                 xs_p[c] = xs_p[c].checked_add(*oc)?;
             }
-            tape.attn.push(xs_p.clone());
+            attn_of.push(xs_p.to_vec());
 
             let mut mean: i64 = 0;
             for &v in &xs_p[..] {
@@ -215,15 +229,15 @@ pub fn forward(m: &Model, tokens: &[u32]) -> Option<Tape> {
             }
             let mean = mean.checked_shr(4)?;
             let rms = crate::ops::isqrt(mean);
-            tape.rms.push(rms);
-            tape.inv.push(reciprocal(rms, RMS_SCALE)?);
+            rms_of.push(rms);
+            root_inv_of.push(reciprocal(rms, RMS_SCALE)?);
             if rms > 0 {
                 for v in xs_p.iter_mut() {
                     *v = v.checked_mul(crate::model::ONE)?.checked_div(rms)?;
                 }
             }
 
-            tape.normed.push(xs_p.to_vec());
+            normed_of.push(xs_p.to_vec());
             let hvec = blk.wu.matmul(&xs_p[..])?;
             let act = hvec
                 .iter()
@@ -233,9 +247,20 @@ pub fn forward(m: &Model, tokens: &[u32]) -> Option<Tape> {
             for (c, dc) in down.iter().enumerate().take(D) {
                 xs_p[c] = xs_p[c].checked_add(*dc)?;
             }
-            tape.hvec.push(hvec);
-            tape.act.push(act);
+            hvec_of.push(hvec);
+            act_of.push(act);
         }
+        tape.y = ys;
+        tape.w = weights_of;
+        tape.s = scores_of;
+        tape.den_inv = inverses_of;
+        tape.den = divisors_of;
+        tape.attn = attn_of;
+        tape.rms = rms_of;
+        tape.inv = root_inv_of;
+        tape.normed = normed_of;
+        tape.hvec = hvec_of;
+        tape.act = act_of;
         blocks.push(tape);
     }
 
