@@ -212,19 +212,43 @@ mod tests {
         }
     }
 
-    /// `x^3 + y^3 = 0` exactly when `y = -x`, or when both have no value at all.
+    /// `x^3 + y^3 = 0` exactly when `y = -u x` for a cube root of unity `u`, or when both
+    /// have no value at all.
+    ///
+    /// `x^3 + y^3 = (x + y)(x + w y)(x + w^2 y)`: three factors, so three branches and not
+    /// one. The ring has three cube roots of unity - `1`, `w` and `w^2 = -1 - w` - which is
+    /// why the cube is three to one, and `y = -x` alone misses two thirds of the pairs whose
+    /// cubes cancel. `(-31,-31)` against `(-31,0)` is one of them.
     ///
     /// `x^3 = v^3 + 3 v^2 e eps`, and `v^3 = 0` in `Z[w]` only at `v = 0`, so a nilpotent's
-    /// cube is zero whatever its epsilon is: two nilpotents cancel without being each other's
-    /// negation. Every other pair cancels only on the sign flip.
+    /// cube is zero whatever its epsilon is: two nilpotents cancel without being related by
+    /// any root of unity at all.
     #[test]
-    fn cubes_cancel_on_a_sign_flip_or_between_two_nilpotents() {
+    fn cubes_cancel_on_a_cube_root_of_unity_or_between_two_nilpotents() {
         let cube = |x: Dual| x.times(x).expect("fits").times(x).expect("fits");
+        const UNITS: [Eis; 3] = [Eis::ONE, Eis::W, Eis::new(-1, -1)];
         let law = |x: Dual, y: Dual| {
-            y == x.negated().expect("fits") || (x.v == Eis::ZERO && y.v == Eis::ZERO)
+            if x.v == Eis::ZERO && y.v == Eis::ZERO {
+                return true;
+            }
+            UNITS.iter().any(|u| {
+                let (uv, ue) = (u.checked_mul(x.v), u.checked_mul(x.e));
+                matches!((uv, ue), (Some(uv), Some(ue))
+                    if uv.checked_neg() == Some(y.v) && ue.checked_neg() == Some(y.e))
+            })
         };
 
-        // The case the old sample reached one time in 3969, stated instead of hoped for.
+        // The pair a sign flip misses: `y = -w x`, and the cubes cancel exactly. Both values
+        // are non-zero, so this is not the nilpotent case either.
+        let x = Dual::new(Eis::new(-QMAX, -QMAX), Eis::new(-QMAX, -QMAX));
+        let y = Dual::new(Eis::new(-QMAX, 0), Eis::new(-QMAX, 0));
+        assert_ne!(y, x.negated().expect("fits"), "not the sign flip");
+        assert_eq!(cube(x), Dual::new(Eis::new(29791, 0), Eis::new(89373, 0)), "x^3");
+        assert_eq!(cube(y), Dual::new(Eis::new(-29791, 0), Eis::new(-89373, 0)), "y^3");
+        assert_eq!(cube(x).plus(cube(y)).expect("fits"), Dual::ZERO, "and they cancel");
+        assert!(law(x, y), "which the law allows");
+
+        // The nilpotent case, stated instead of hoped for.
         let nilpotent = Dual::new(Eis::ZERO, Eis::new(QMAX, QMAX));
         assert_eq!(cube(nilpotent), Dual::ZERO, "a nilpotent's cube is zero");
         assert_ne!(nilpotent, nilpotent.negated().expect("fits"), "and it is not its own negation");
@@ -236,13 +260,33 @@ mod tests {
             assert_eq!(cube(x).plus(cube(negated)).expect("fits"), Dual::ZERO, "{x:?}");
             assert!(law(x, negated), "{x:?}: a negation is a cancellation");
         }
-        let ys = sample(3);
-        for x in sample(120) {
-            for &y in &ys {
-                let sum = cube(x).plus(cube(y)).expect("fits");
-                assert_eq!(sum.is_zero(), law(x, y), "{x:?} {y:?}");
+
+        // The whole boundary grid: every value coordinate on an edge, the epsilon on `QMAX`,
+        // `-QMAX` and zero. A law that holds on every edge of the box is a law about the box.
+        const EDGES: [i64; 7] = [-QMAX, -QMAX + 1, -1, 0, 1, QMAX - 1, QMAX];
+        let mut pairs = 0usize;
+        for &a in &EDGES {
+            for &b in &EDGES {
+                for &ea in &EDGES {
+                    for &eb in &EDGES {
+                        let x = Dual::new(Eis::new(a, b), Eis::new(ea, eb));
+                        for &c in &EDGES {
+                            for &e in &EDGES {
+                                for &ec in &[QMAX, -QMAX, 0] {
+                                    for &ee in &[QMAX, -QMAX, 0] {
+                                        let y = Dual::new(Eis::new(c, e), Eis::new(ec, ee));
+                                        let sum = cube(x).plus(cube(y)).expect("fits");
+                                        assert_eq!(sum.is_zero(), law(x, y), "{x:?} {y:?}");
+                                        pairs += 1;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
+        assert_eq!(pairs, 1_058_841, "seven edges, four value coordinates, three epsilon");
     }
 
     /// `a (b + c) = a b + a c`.
