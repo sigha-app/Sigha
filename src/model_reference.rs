@@ -142,6 +142,10 @@ pub const PINNED_BITS: f64 = 4.1574;
 /// its smaller softmax denominator it ties on accuracy and wins on bits, 4.1574 against 4.2316.
 /// Read at the rate the larger vocabulary used, it loses both: 29.44% and 4.2000, and a paired
 /// test would call that a real difference. The rate is the variable, and it is pinned below.
+///
+/// A second seed at that rate reads 29.93% and 4.1853 bits - thirteen positions and 0.028 bits
+/// apart, both inside the error this ground carries - so the six hundred and twenty six is not the
+/// model naming the positions it already knew.
 pub const PINNED_ACCURACY: f64 = 30.57;
 /// The peak learning rate the schedule starts from. The vocabulary at a hundred and fifty three
 /// asks for a larger step than the one at two hundred and fifty six, because a smaller softmax
@@ -149,6 +153,14 @@ pub const PINNED_ACCURACY: f64 = 30.57;
 /// scale is the ratio of the two vocabularies, two hundred and fifty six over a hundred and fifty
 /// three, and a run at any other rate is a different model.
 pub const PINNED_PEAK: f64 = 1.67e-3;
+/// What a number on this ground is worth. Two thousand and forty eight positions carry a standard
+/// error of 0.048 bits a character and about one point of accuracy: one position's cost varies by
+/// 2.171 bits, and the mean of two thousand and forty eight of them is that over the square root
+/// of the count. A difference under two points of accuracy on this ground is not a difference, the
+/// paired test is the only one that sees under that, and half a bit is inside the error of the
+/// bits as well. Judge on bits over the largest ground there is, report the accuracy, and never
+/// compare a number from one ground to a number from another - a difference read across two
+/// grounds is the fault that cost the most today.
 pub const PINNED_POSITIONS: usize = 2048;
 /// The parameters the model is built with: a hundred and fifty three symbols by thirty two, four
 /// sixteen by sixteen, and the feed forward both ways. A vocabulary that moved without the bits
