@@ -1,14 +1,15 @@
 //! The model: a state in the dual Eisenstein ring, a pattern in bits, and a readout that is a
 //! match or a fallback.
 //!
-//! The pass is [`pass`], the table is [`Table`], and the measurement is [`measure`].
+//! [`Pass`] folds a window into a pattern, [`Table`] counts the byte that followed it, and
+//! [`measure`] says how often the table is right on a held-out text.
 
+use std::collections::HashMap;
 
 use crate::algebra::Dual;
 use crate::eis::Eis;
 
 const WIDTH: usize = 16;
-const FALLBACK: bool = true;
 
 fn settle(p: Dual) -> Dual {
     let d = Eis::new(63, 0);
@@ -50,6 +51,189 @@ fn multi(tokens: &[u32], pos: &[Dual], addr: &[Dual], weights: &[[Dual; 6]], one
     out
 }
 
+/// The pass: the address table a byte reads, the position table a slot reads, and the lanes'
+/// weights. The same seed every time, so two runs of the same text give the same patterns.
+pub struct Pass {
+    pos: Vec<Dual>,
+    addr: Vec<Dual>,
+    weights: Vec<[Dual; 6]>,
+    one: Dual,
+}
+
+impl Pass {
+    /// The pass with `lanes` lanes.
+    pub fn new(lanes: usize) -> Self {
+        let mut seed = 7u64;
+        let mut next = || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            ((seed >> 33) % 63) as i64 - 31
+        };
+        let mut draw = || Dual::new(Eis::new(next(), next()), Eis::new(next(), next()));
+        let addr: Vec<Dual> = (0..256i64)
+            .map(|i| {
+                let a = (i / 16 - 8) * 4;
+                let b = (i % 16 - 8) * 4;
+                Dual::value(Eis::new(a, b))
+            })
+            .collect();
+        let pos: Vec<Dual> = (0..WIDTH * 2).map(|_| draw()).collect();
+        let weights: Vec<[Dual; 6]> =
+            (0..lanes).map(|_| [draw(), draw(), draw(), draw(), draw(), draw()]).collect();
+        Self { pos, addr, weights, one: Dual::ONE }
+    }
+
+    /// The pattern a window folds to.
+    pub fn pattern(&self, tokens: &[u32]) -> u64 {
+        multi(tokens, &self.pos, &self.addr, &self.weights, self.one)
+    }
+}
+
+/// A cell in the index: where its counters start in the flat array, and how many there are.
+#[derive(Clone, Copy, Debug)]
+struct Cell {
+    at: u32,
+    len: u16,
+}
+
+/// The table: one flat array of packed counters, and an index from a pattern to its cell.
+///
+/// A counter is one `u16`: the byte in the low eight bits, the count in the high eight. Zero is
+/// an empty slot, so a cell is a run of live counters and nothing else. A count stops at 255,
+/// and every increment it turned away is counted in [`Table::saturated`].
+///
+/// A cell that grows moves its run to the end of the array, because the array has to stay
+/// contiguous and other cells may sit behind it. The slots it leaves behind are zeroed, counted
+/// in [`Table::dead`], and dropped by [`Table::compact`].
+#[derive(Default)]
+pub struct Table {
+    index: HashMap<u64, Cell>,
+    slots: Vec<u16>,
+    dead: usize,
+    saturated: usize,
+}
+
+impl Table {
+    /// An empty table.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Count one more `byte` under `pattern`.
+    pub fn add(&mut self, pattern: u64, byte: u8) {
+        let packed = u16::from(byte);
+        let mut capped = false;
+        match self.index.get(&pattern).copied() {
+            Some(cell) => {
+                let start = cell.at as usize;
+                let len = usize::from(cell.len);
+                match self.slots[start..start + len].iter().position(|slot| *slot & 0xff == packed) {
+                    Some(at) => {
+                        let slot = &mut self.slots[start + at];
+                        if *slot >> 8 == 255 {
+                            capped = true;
+                        } else {
+                            *slot += 256;
+                        }
+                    }
+                    None => {
+                        let to = self.slots.len();
+                        for i in 0..len {
+                            let slot = self.slots[start + i];
+                            self.slots.push(slot);
+                        }
+                        self.slots.push(256 | packed);
+                        for i in 0..len {
+                            self.slots[start + i] = 0;
+                        }
+                        self.dead += len;
+                        self.index.insert(pattern, Cell { at: to as u32, len: cell.len + 1 });
+                    }
+                }
+            }
+            None => {
+                self.index.insert(pattern, Cell { at: self.slots.len() as u32, len: 1 });
+                self.slots.push(256 | packed);
+            }
+        }
+        if capped {
+            self.saturated += 1;
+        }
+    }
+
+    /// The byte the cell's counters favour, or `None` for a pattern the table never saw.
+    #[inline]
+    pub fn read(&self, pattern: u64) -> Option<u8> {
+        let cell = self.index.get(&pattern)?;
+        let start = cell.at as usize;
+        let mut best = (0u16, 0u8);
+        for slot in &self.slots[start..start + usize::from(cell.len)] {
+            if *slot >> 8 > best.0 {
+                best = (*slot >> 8, (*slot & 0xff) as u8);
+            }
+        }
+        Some(best.1)
+    }
+
+    /// Drop the slots a growing cell left behind, so every slot is a live counter.
+    pub fn compact(&mut self) {
+        if self.dead == 0 {
+            return;
+        }
+        let mut slots: Vec<u16> = Vec::with_capacity(self.slots.len() - self.dead);
+        let mut index: HashMap<u64, Cell> = HashMap::with_capacity(self.index.len());
+        for (pattern, cell) in &self.index {
+            let start = cell.at as usize;
+            let at = slots.len() as u32;
+            slots.extend_from_slice(&self.slots[start..start + usize::from(cell.len)]);
+            index.insert(*pattern, Cell { at, len: cell.len });
+        }
+        self.index = index;
+        self.slots = slots;
+        self.dead = 0;
+    }
+
+    /// Whether the table has a cell for `pattern`.
+    #[inline]
+    pub fn known(&self, pattern: u64) -> bool {
+        self.index.contains_key(&pattern)
+    }
+
+    /// How many cells the table holds.
+    pub fn len(&self) -> usize {
+        self.index.len()
+    }
+
+    /// Whether the table holds nothing.
+    pub fn is_empty(&self) -> bool {
+        self.index.is_empty()
+    }
+
+    /// How many (cell, byte) counters the table holds.
+    pub fn entries(&self) -> usize {
+        self.slots.len()
+    }
+
+    /// How many slots a growing cell left behind.
+    pub fn dead(&self) -> usize {
+        self.dead
+    }
+
+    /// How many increments the 255 ceiling turned away.
+    pub fn saturated(&self) -> usize {
+        self.saturated
+    }
+
+    /// The bytes the table occupies: the flat array, the index, and its control bytes.
+    pub fn bytes(&self) -> usize {
+        self.slots.capacity() * 2 + self.index.capacity() * 16 + self.index.capacity() / 8
+    }
+
+    /// Every pattern the table has a cell for.
+    pub fn patterns(&self) -> impl Iterator<Item = u64> + '_ {
+        self.index.keys().copied()
+    }
+}
+
 /// What a measurement on a held-out text says.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Report {
@@ -61,6 +245,10 @@ pub struct Report {
     pub fallback: usize,
     /// Of those, the ones the fallback answered right.
     pub fallback_right: usize,
+    /// Increments the 255 ceiling turned away while the table was built.
+    pub saturated: usize,
+    /// The bytes the table occupies.
+    pub bytes: usize,
 }
 
 impl Report {
@@ -76,51 +264,26 @@ impl Report {
 
 /// Measure the model on a held-out text: build the table from `train`, then answer every
 /// window of `test` - the pattern's own counters where the pattern is known, and the most
-/// common byte of the training text where it is not.
+/// common byte where it is not.
 pub fn measure(train: &[u8], test: &[u8], lanes: usize) -> Report {
-    let corpus = train.to_vec();
-    let mut windows = Vec::new();
-    for start in 0..corpus.len().saturating_sub(WIDTH) {
-        let tokens: Vec<u32> = corpus[start..start + WIDTH].iter().map(|b| u32::from(*b)).collect();
-        windows.push((tokens, usize::from(corpus[start + WIDTH])));
-    }
-    let mut held: Vec<(Vec<u32>, usize)> = Vec::new();
-    for start in 0..test.len().saturating_sub(WIDTH) {
-        let tokens: Vec<u32> = test[start..start + WIDTH].iter().map(|b| u32::from(*b)).collect();
-        held.push((tokens, usize::from(test[start + WIDTH])));
-    }
-
-    let mut seed = 7u64;
-    let mut next = || {
-        seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
-        ((seed >> 33) % 63) as i64 - 31
+    let pass = Pass::new(lanes);
+    let windows = |data: &[u8]| -> Vec<(Vec<u32>, u8)> {
+        (0..data.len().saturating_sub(WIDTH))
+            .map(|start| {
+                let tokens = data[start..start + WIDTH].iter().map(|b| u32::from(*b)).collect();
+                (tokens, data[start + WIDTH])
+            })
+            .collect()
     };
-    let mut draw = || Dual::new(Eis::new(next(), next()), Eis::new(next(), next()));
-    let addr: Vec<Dual> = (0..256)
-        .map(|i| {
-            let a = (i / 16 - 8) * 4;
-            let b = (i % 16 - 8) * 4;
-            Dual::value(Eis::new(a, b))
-        })
-        .collect();
-    let pos: Vec<Dual> = (0..32).map(|_| draw()).collect();
-    let weights: Vec<[Dual; 6]> = (0..lanes).map(|_| [draw(), draw(), draw(), draw(), draw(), draw()]).collect();
-    let one = Dual::ONE;
 
-    // the counters: one per (pattern, the token that followed it), from the training windows
-    let mut counts: std::collections::HashMap<(u64, u8), u32> = std::collections::HashMap::new();
-    let mut order: Vec<u64> = Vec::new();
-    for (tokens, target) in windows.iter().take(20000) {
-        let p = multi(tokens, &pos, &addr, &weights, one);
-        if !counts.contains_key(&(p, *target as u8)) && !order.contains(&p) {
-            order.push(p);
-        }
-        *counts.entry((p, *target as u8)).or_insert(0) += 1;
+    let seen = windows(train);
+    let mut table = Table::new();
+    for (tokens, target) in &seen {
+        table.add(pass.pattern(tokens), *target);
     }
-    println!("{} patterns in the table, 24 bits each", order.len());
 
     let mut tally = [0usize; 256];
-    for (tokens, _) in &windows {
+    for (tokens, _) in &seen {
         tally[*tokens.last().expect("tokens") as usize] += 1;
     }
     let common = tally
@@ -128,65 +291,35 @@ pub fn measure(train: &[u8], test: &[u8], lanes: usize) -> Report {
         .enumerate()
         .fold((0usize, 0usize), |acc, (i, &n)| if n > acc.1 { (i, n) } else { acc })
         .0;
-    let mut exact = 0usize;
-    let mut exact_hits = 0usize;
-    let mut near = 0usize;
-    let mut near_hits = 0usize;
-    let test: Vec<&(Vec<u32>, usize)> = held.iter().collect();
-    for (tokens, target) in &test {
-        let p = multi(tokens, &pos, &addr, &weights, one);
-        let mut pool: Vec<u64> = Vec::new();
-        let known = counts.keys().any(|(q, _)| *q == p);
-        if known {
-            pool.push(p);
-            exact += 1;
-        } else if !FALLBACK {
-            let mut best = (0u64, 0u32);
-            for q in &order {
-                let shared = (!(p ^ q)).count_ones();
-                if shared > best.1 {
-                    best = (*q, shared);
+
+    table.compact();
+    let mut report = Report { saturated: table.saturated(), bytes: table.bytes(), ..Report::default() };
+    for (tokens, target) in &windows(test) {
+        match table.read(pass.pattern(tokens)) {
+            Some(byte) => {
+                report.exact += 1;
+                if usize::from(byte) == usize::from(*target) {
+                    report.exact_right += 1;
                 }
             }
-            if best.1 > 0 {
-                pool.push(best.0);
-            }
-            near += 1;
-        } else {
-            near += 1;
-            if *target == common {
-                near_hits += 1;
-            }
-            continue;
-        }
-        let mut winner = (0u8, 0u32);
-        for q in &pool {
-            for ((pat, tok), n) in counts.iter() {
-                if pat == q && *n > winner.1 {
-                    winner = (*tok, *n);
+            None => {
+                report.fallback += 1;
+                if usize::from(*target) == common {
+                    report.fallback_right += 1;
                 }
-            }
-        }
-        if winner.0 as usize == *target && !pool.is_empty() {
-            if known {
-                exact_hits += 1;
-            } else {
-                near_hits += 1;
             }
         }
     }
     println!(
-        "test on {} unseen windows: exact {exact}, {exact_hits} right; nearest {near}, {near_hits} right; total {}",
-        test.len(),
-        exact_hits + near_hits
+        "{} cells, {} counters, {} bytes, {} saturated; {} windows, {} right",
+        table.len(),
+        table.entries(),
+        table.bytes(),
+        table.saturated(),
+        report.total(),
+        report.right()
     );
-
-    Report {
-        exact,
-        exact_right: exact_hits,
-        fallback: near,
-        fallback_right: near_hits,
-    }
+    report
 }
 
 #[cfg(test)]
@@ -241,6 +374,43 @@ mod tests {
         assert_eq!(first.fallback_right, second.fallback_right);
         assert_eq!(first.right(), second.right());
         assert_eq!(first.total(), second.total());
+    }
+
+    /// Every byte packs into a counter and comes back: the low eight bits carry the byte and
+    /// nothing else does.
+    #[test]
+    fn every_byte_packs_and_unpacks() {
+        for byte in 0u16..=255 {
+            let mut t = Table::new();
+            t.add(42, byte as u8);
+            assert_eq!(t.read(42), Some(byte as u8), "byte {byte} round trips");
+            assert_eq!(t.saturated(), 0, "one count is under the ceiling");
+        }
+    }
+
+    /// A count stops at 255 and the increments it turned away are counted, not lost.
+    #[test]
+    fn the_ceiling_is_255_and_the_rest_is_counted() {
+        let mut t = Table::new();
+        for _ in 0..300 {
+            t.add(7, 9);
+        }
+        assert_eq!(t.read(7), Some(9), "the byte survives the ceiling");
+        assert_eq!(t.saturated(), 45, "300 increments, 255 kept, 45 turned away");
+    }
+
+    /// Two bytes under one pattern are two counters, and the table reads the one that leads.
+    #[test]
+    fn the_counter_that_leads_is_the_byte_the_cell_reads() {
+        let mut t = Table::new();
+        for _ in 0..3 {
+            t.add(11, 200);
+        }
+        for _ in 0..5 {
+            t.add(11, 100);
+        }
+        assert_eq!(t.read(11), Some(100), "five beats three");
+        assert_eq!(t.read(12), None, "a pattern the table never saw reads nothing");
     }
 
     /// A window shorter than the width reads nothing, and says so with zeroes rather than a

@@ -26,8 +26,8 @@ pub mod lattice;
 #[cfg(feature = "lattice")]
 pub mod lattice_dual;
 pub mod eis;
-#[cfg(test)]
-/// The three operations that are arithmetic on a whole number.
+/// The model in bits: a pass that folds a window into a pattern, a table of the bytes that
+/// followed it, and the readout that answers with one.
 pub mod pattern;
 
 /// The training step: the weights move, and the loss says which way.
