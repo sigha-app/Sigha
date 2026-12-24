@@ -248,6 +248,8 @@ fn main() {
             let mut d_pair_b = vec![0f32; V * RANK];
             let mut d_pair_u = vec![0f32; RANK * V];
             let mut d_embed = vec![0f32; V * D];
+            let mut d_state_decay = vec![0f32; D];
+            let mut d_state_gain = 0f32;
             for _ in 0..BATCH {
                 state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
                 // `ONE` trains on one fixed window: a model that cannot memorise sixty four
@@ -420,6 +422,30 @@ fn main() {
                     }
                     d_h = d_input;
                 }
+                if model.state_on {
+                    let runs = model.state_run(tokens);
+                    let mut d_run = vec![0f32; D];
+                    for position in (0..T).rev() {
+                        let token = usize::from(tokens[position]);
+                        for col in 0..D {
+                            d_state_gain += d_h[position * D + col] * runs[position * D + col];
+                            d_run[col] += model.state_gain * d_h[position * D + col];
+                            if model.state_ema {
+                                let weight = 1.0 - model.state_decay[col];
+                                d_embed[token * D + col] += d_run[col] * weight;
+                                let previous = if position > 0 { runs[(position - 1) * D + col] } else { 0.0 };
+                                d_state_decay[col] +=
+                                    d_run[col] * (previous - model.embed[token * D + col]);
+                            } else {
+                                d_embed[token * D + col] += d_run[col];
+                                if position > 0 {
+                                    d_state_decay[col] += d_run[col] * runs[(position - 1) * D + col];
+                                }
+                            }
+                            d_run[col] *= model.state_decay[col];
+                        }
+                    }
+                }
                 for col in 0..D {
                     for position in 0..T {
                         let token = usize::from(tokens[position]);
@@ -503,6 +529,12 @@ fn main() {
                 embed_v[at] = 0.999 * embed_v[at] + 0.001 * gradient * gradient;
                 let update = step_lr * (embed_m[at] / first) / ((embed_v[at] / correction).sqrt() + 1e-8);
                 model.embed[at] -= update;
+            }
+            if model.state_on {
+                for col in 0..D {
+                    model.state_decay[col] -= step_lr * d_state_decay[col] / BATCH as f32;
+                }
+                model.state_gain -= step_lr * d_state_gain / BATCH as f32;
             }
             if step % 175 == 0 || step == per_block {
                 // the same measure on both halves: the training text and the held out text, same
@@ -649,7 +681,7 @@ fn main() {
                         let norm: f32 =
                             (0..D).map(|col| h0[last + col] * h0[last + col]).sum::<f32>().sqrt();
                         let mut line = String::new();
-                        for back in 1..=4 {
+                        for back in [1usize, 2, 3, 4, 8, 16, 32] {
                             let mut changed = base.to_vec();
                             let at = T - 1 - back;
                             changed[at] = ((usize::from(changed[at]) + 1) % V) as u8;
