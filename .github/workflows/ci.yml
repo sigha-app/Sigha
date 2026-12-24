@@ -26,8 +26,12 @@ jobs:
       # crate. What is left is the compiler and the tests, and the tests are run: the numbers
       # the model prints are the claim this tree makes, and a step that only compiles them
       # lets a wrong one land quietly.
+      # Release, because the tests are arithmetic and unoptimized arithmetic is a hundred
+      # times slower on the one test that walks a box: 1303 ms in debug against 8.9 ms in
+      # release, 1.71 s against 0.041 s for the whole run. The numbers asserted are the same
+      # numbers either way, so the build the tests run against is the fast one.
       - name: the tests
-        run: cargo test --workspace --all-targets
+        run: cargo test --release --workspace --all-targets
       # The compiler's own warnings, which the tree keeps at zero: a warning that is allowed
       # to stand is a warning nobody reads.
       - name: clippy
