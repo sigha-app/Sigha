@@ -21,6 +21,7 @@
 //! average - and at the readout, where the norm is taken. Rounding the state at every stage is
 //! how a lattice model loses the thing this file exists to keep.
 
+use crate::train::scattered;
 
 /// Lanes in a position.
 pub const D: usize = 16;
@@ -254,7 +255,18 @@ impl Lattice {
     }
 }
 
-/// The corpus's windows: four tokens and the one that follows.
+/// What a corpus says about a model.
+#[derive(Clone, Copy)]
+pub struct Score {
+    /// The hinge over every window, at margin one.
+    pub hinge: i64,
+    /// Windows whose target leads.
+    pub hits: usize,
+    /// Windows there were.
+    pub windows: usize,
+}
+
+/// The corpus's windows.
 pub fn windows(corpus: &[u8]) -> Vec<(Vec<u32>, usize)> {
     let mut out = Vec::new();
     for start in 0..corpus.len().saturating_sub(4) {
@@ -264,13 +276,115 @@ pub fn windows(corpus: &[u8]) -> Vec<(Vec<u32>, usize)> {
     out
 }
 
+/// The hinge and the accuracy.
+pub fn score(m: &Lattice, corpus: &[u8]) -> Option<Score> {
+    let mut hinge = 0i64;
+    let mut hits = 0usize;
+    let mut seen = 0usize;
+    for (tokens, target) in windows(corpus) {
+        let logits = m.forward(&tokens)?;
+        let mut best = i64::MIN;
+        for (r, &v) in logits.iter().enumerate() {
+            if r != target && v > best {
+                best = v;
+            }
+        }
+        let owed = best - *logits.get(target)? + 1;
+        if owed > 0 {
+            hinge += owed;
+        } else {
+            hits += 1;
+        }
+        seen += 1;
+    }
+    Some(Score { hinge, hits, windows: seen })
+}
+
+/// Every weight coordinate, as (matrix, row, column, coordinate).
+pub fn weights(m: &Lattice) -> usize {
+    let mut n = 0;
+    for mat in &m.qkv {
+        n += mat.q.len();
+    }
+    n += m.wo.q.len() + m.wu.q.len() + m.wd.q.len();
+    n * 2
+}
+
+/// The point a flat coordinate index names.
+fn point_of(m: &Lattice, index: usize) -> Option<(usize, usize, usize)> {
+    let mut at = index / 2;
+    let coordinate = index % 2;
+    let sizes = [m.qkv[0].q.len(), m.qkv[1].q.len(), m.qkv[2].q.len(), m.wo.q.len(), m.wu.q.len(), m.wd.q.len()];
+    for (which, size) in sizes.iter().enumerate() {
+        if at < *size {
+            return Some((which, at, coordinate));
+        }
+        at -= *size;
+    }
+    None
+}
+
+fn mat_mut(m: &mut Lattice, which: usize) -> &mut LMat {
+    match which {
+        0..=2 => &mut m.qkv[which],
+        3 => &mut m.wo,
+        4 => &mut m.wu,
+        _ => &mut m.wd,
+    }
+}
+
+/// One greedy step: the single coordinate move that lowers the hinge most, applied.
+///
+/// The candidates are a sample of the coordinates, because a full walk is ten thousand
+/// evaluations of a pass and a step is a step; the sample is every `stride`-th coordinate and
+/// the stride is what trades a step's reach for its cost.
+pub fn greedy_step(
+    m: &mut Lattice,
+    corpus: &[u8],
+    stride: usize,
+    step: i64,
+) -> Option<(i64, i64, usize)> {
+    let before = score(m, corpus)?.hinge;
+    let total = weights(m);
+    let mut best: Option<(i64, usize, i64)> = None;
+    let mut index = 0usize;
+    while index < total {
+        let Some((which, at, coordinate)) = point_of(m, index) else { break };
+        for delta in [step, -step] {
+            {
+                let slot = &mut mat_mut(m, which).q[at][coordinate];
+                *slot += delta;
+            }
+            let after = score(m, corpus)?.hinge;
+            {
+                let slot = &mut mat_mut(m, which).q[at][coordinate];
+                *slot -= delta;
+            }
+            if best.map(|(h, _, _)| after < h).unwrap_or(true) {
+                best = Some((after, index, delta));
+            }
+        }
+        index += stride;
+    }
+    let (after, index, delta) = best?;
+    if after >= before {
+        return Some((before, before, 0));
+    }
+    let (which, at, coordinate) = point_of(m, index)?;
+    {
+        let slot = &mut mat_mut(m, which).q[at][coordinate];
+        *slot += delta;
+    }
+    Some((before, after, 1))
+}
+
 /// The distribution the readout implies: `softmax` over the logits, at the temperature the
-/// caller sets.
+/// logits' own spread sets.
 ///
 /// A logit here is a norm and its range is thousands, so an unnormalised `exp` is one-hot for
-/// every window and `sharp` is what puts the ranking in it: at the logits' own spread the
-/// distribution is a flat line, at sixty-four times it two or three addresses hold it, and the
-/// entropy says which.
+/// every window. The temperature is the window's own spread, which puts every address in
+/// `[e^-1, 1]` before the sum: the distribution is the ranking, and its entropy says how much
+/// of a ranking it is.
 pub fn softmax(logits: &[i64], sharp: f64) -> Vec<f64> {
     let max = logits.iter().copied().max().unwrap_or(0);
     let min = logits.iter().copied().min().unwrap_or(0);
@@ -288,25 +402,99 @@ pub fn softmax(logits: &[i64], sharp: f64) -> Vec<f64> {
     p
 }
 
-/// The readout as a probability per address: the interface a step is read from.
+/// The readout as a probability per address: the interface a flip's choice is read from.
+///
+/// `sharp` is the temperature: `1` is the logits' own spread and a nearly flat line, `64` is a
+/// ranking of two or three addresses, `512` is one address. The probabilities are the model's
+/// answer and the number a step should follow, whatever a step turns out to be.
 pub fn readout_prob(m: &Lattice, tokens: &[u32], sharp: f64) -> Option<Vec<f64>> {
     let logits = m.forward(tokens)?;
     Some(softmax(&logits, sharp))
 }
 
-/// Where the target sits among the addresses, counting from one.
+/// The coordinate move that serves one window best, and what it costs the others.
+///
+/// The walk has stopped and the ranks say why: a corpus's `-ln p` is a sum over twenty-six
+/// windows and one coordinate move cannot serve them all. This measures that directly - for
+/// each window, the single move that improves it most, and how many of the others it makes
+/// worse - so the answer is a count and not an opinion.
+pub fn conflict(m: &mut Lattice, corpus: &[u8], stride: usize, step: i64) -> Option<(f64, usize, usize)> {
+    let windows = windows(corpus);
+    let before: Vec<usize> = windows
+        .iter()
+        .map(|(tokens, target)| rank_of(m, tokens, *target))
+        .collect::<Option<Vec<_>>>()?;
+    let total = weights(m);
+    let mut broken = Vec::new();
+    for (w, (tokens, target)) in windows.iter().enumerate() {
+        let mut best: Option<(usize, usize, i64)> = None;
+        let mut index = 0usize;
+        while index < total {
+            let (which, at, coordinate) = point_of(m, index)?;
+            for delta in [step, -step] {
+                {
+                    let slot = &mut mat_mut(m, which).q[at][coordinate];
+                    *slot += delta;
+                }
+                let rank = rank_of(m, tokens, *target)?;
+                {
+                    let slot = &mut mat_mut(m, which).q[at][coordinate];
+                    *slot -= delta;
+                }
+                if best.map(|(r, _, _)| rank < r).unwrap_or(true) {
+                    best = Some((rank, index, delta));
+                }
+            }
+            index += stride;
+        }
+        let (rank, index, delta) = best?;
+        let (which, at, coordinate) = point_of(m, index)?;
+        {
+            let slot = &mut mat_mut(m, which).q[at][coordinate];
+            *slot += delta;
+        }
+        let after: Vec<usize> = windows
+            .iter()
+            .map(|(tokens, target)| rank_of(m, tokens, *target))
+            .collect::<Option<Vec<_>>>()?;
+        {
+            let slot = &mut mat_mut(m, which).q[at][coordinate];
+            *slot -= delta;
+        }
+        let hurt = after
+            .iter()
+            .enumerate()
+            .filter(|(i, r)| *i != w && **r > before[*i])
+            .count();
+        broken.push((rank, hurt));
+        let _ = w;
+    }
+    let mean = broken.iter().map(|(_, h)| *h as f64).sum::<f64>() / broken.len() as f64;
+    let best = *broken.iter().map(|(_, h)| h).min().unwrap_or(&0);
+    let worst = *broken.iter().map(|(_, h)| h).max().unwrap_or(&0);
+    Some((mean, best, worst))
+}
+
+/// How far a window's target is from the top, in whole logits: `s_max - s_target`.
+pub fn gap_of(m: &Lattice, tokens: &[u32], target: usize) -> Option<i64> {
+    let logits = m.forward(tokens)?;
+    let best = logits.iter().copied().max()?;
+    Some(best - *logits.get(target)?)
+}
+
+/// Where the target sits among the 256 addresses, counting from one.
 pub fn rank_of(m: &Lattice, tokens: &[u32], target: usize) -> Option<usize> {
     let logits = m.forward(tokens)?;
     let mine = *logits.get(target)?;
     Some(1 + logits.iter().filter(|&&v| v > mine).count())
 }
 
-/// The probability the model gives a corpus's targets, and the distribution's entropy.
+/// The probability the model gives a window's target, and the distribution's entropy.
 #[derive(Clone, Copy)]
 pub struct Prob {
     /// The mean of `-ln p(target)` over the windows.
     pub ce: f64,
-    /// The mean entropy of the addresses, in nats.
+    /// The mean entropy of the 256 addresses, in nats.
     pub entropy: f64,
     /// Windows whose target is the most likely address.
     pub hits: usize,
@@ -314,7 +502,7 @@ pub struct Prob {
     pub windows: usize,
 }
 
-/// The probability's own numbers: what a step follows, and what a person reads.
+/// The probability's own numbers, which the step follows instead of the hinge.
 pub fn prob(m: &Lattice, corpus: &[u8], sharp: f64) -> Option<Prob> {
     let mut ce = 0.0;
     let mut entropy = 0.0;
@@ -337,4 +525,120 @@ pub fn prob(m: &Lattice, corpus: &[u8], sharp: f64) -> Option<Prob> {
         seen += 1;
     }
     Some(Prob { ce: ce / seen as f64, entropy: entropy / seen as f64, hits, windows: seen })
+}
+
+/// One greedy move on the probability: the coordinate move that lowers the target's
+/// `-ln p` most, applied.
+pub fn greedy_prob(
+    m: &mut Lattice,
+    corpus: &[u8],
+    stride: usize,
+    step: i64,
+    sharp: f64,
+) -> Option<(f64, f64, usize)> {
+    let before = prob(m, corpus, sharp)?.ce;
+    let total = weights(m);
+    let mut best: Option<(f64, usize, i64)> = None;
+    let mut index = 0usize;
+    while index < total {
+        let (which, at, coordinate) = point_of(m, index)?;
+        for delta in [step, -step] {
+            {
+                let slot = &mut mat_mut(m, which).q[at][coordinate];
+                *slot += delta;
+            }
+            let after = prob(m, corpus, sharp)?.ce;
+            {
+                let slot = &mut mat_mut(m, which).q[at][coordinate];
+                *slot -= delta;
+            }
+            if best.map(|(c, _, _)| after < c).unwrap_or(true) {
+                best = Some((after, index, delta));
+            }
+        }
+        index += stride;
+    }
+    let (after, index, delta) = best?;
+    if after >= before {
+        return Some((before, before, 0));
+    }
+    let (which, at, coordinate) = point_of(m, index)?;
+    {
+        let slot = &mut mat_mut(m, which).q[at][coordinate];
+        *slot += delta;
+    }
+    Some((before, after, 1))
+}
+
+/// How many weight coordinates move the hinge when one of them is moved by one.
+///
+/// This is the first number to read: a representation whose hinge does not answer a single
+/// coordinate move has no signal for a step to follow, whatever the step is.
+pub fn nonzero_moves(m: &mut Lattice, corpus: &[u8]) -> Option<usize> {
+    let before = score(m, corpus)?.hinge;
+    let total = weights(m);
+    let mut moved = 0usize;
+    for index in 0..total {
+        let (which, at, coordinate) = point_of(m, index)?;
+        let mut hit = false;
+        for delta in [1i64, -1] {
+            {
+                let slot = &mut mat_mut(m, which).q[at][coordinate];
+                *slot += delta;
+            }
+            let after = score(m, corpus)?.hinge;
+            {
+                let slot = &mut mat_mut(m, which).q[at][coordinate];
+                *slot -= delta;
+            }
+            if after != before {
+                hit = true;
+            }
+        }
+        if hit {
+            moved += 1;
+        }
+    }
+    Some(moved)
+}
+
+/// The same walk, but a move is the whole coordinate through the origin - `x` to `-x`, the
+/// largest move the representation has, and the one a bit flip is the analogue of.
+pub fn greedy_flip(m: &mut Lattice, corpus: &[u8], stride: usize) -> Option<(i64, i64, usize)> {
+    let before = score(m, corpus)?.hinge;
+    let total = weights(m);
+    let mut best: Option<(i64, usize)> = None;
+    let mut index = 0usize;
+    while index < total {
+        let (which, at, coordinate) = point_of(m, index)?;
+        let old = mat_mut(m, which).q[at][coordinate];
+        {
+            let slot = &mut mat_mut(m, which).q[at][coordinate];
+            *slot = -old;
+        }
+        let after = score(m, corpus)?.hinge;
+        {
+            let slot = &mut mat_mut(m, which).q[at][coordinate];
+            *slot = old;
+        }
+        if best.map(|(h, _)| after < h).unwrap_or(true) {
+            best = Some((after, index));
+        }
+        index += stride;
+    }
+    let (after, index) = best?;
+    if after >= before {
+        return Some((before, before, 0));
+    }
+    let (which, at, coordinate) = point_of(m, index)?;
+    {
+        let slot = &mut mat_mut(m, which).q[at][coordinate];
+        *slot = -(*slot);
+    }
+    Some((before, after, 1))
+}
+
+/// The corpus every number is stated on.
+pub fn corpus() -> Vec<u8> {
+    scattered()
 }

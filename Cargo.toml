@@ -32,6 +32,14 @@ required-features = ["stages"]
 name = "bits"
 required-features = ["bits"]
 
+[[example]]
+name = "lattice"
+required-features = ["lattice"]
+
+[[example]]
+name = "lattice_check"
+required-features = ["lattice"]
+
 
 [features]
 # The stage clock: `examples/stages.rs` prints the pass stage by stage, and a build without
