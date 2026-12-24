@@ -78,19 +78,23 @@ impl Closure {
         self.first == Eis::ZERO || self.second == Eis::ZERO
     }
 
-    /// The state the closure leaves.
+    /// The state the closure leaves: one product, and one fold back into the box at the end.
     fn close(&self, s: Eis) -> Eis {
-        let first = settle(s.checked_mul(self.first).expect("fits"));
+        let first = s.checked_mul(self.first).expect("fits");
         settle(first.checked_mul(self.second).expect("fits"))
     }
 }
 
-/// One coordinate's fold: the window's addresses times its own positions, summed and settled.
+/// One coordinate's fold: the window's addresses times its own positions, summed raw.
+///
+/// The modulus is a homomorphism of both the sum and the product, so settling after every token
+/// and settling once at the end answer the same number. The raw sum is kept here and settled
+/// once by the closure.
 fn fold(tokens: &[u32], addr: &[Eis], pos: &[Eis]) -> Eis {
     let mut s = Eis::ZERO;
     for (i, &t) in tokens.iter().enumerate() {
         let term = addr[usize::try_from(t).expect("byte")].checked_mul(pos[i]).expect("fits");
-        s = settle(s.checked_add(term).expect("fits"));
+        s = s.checked_add(term).expect("fits");
     }
     s
 }
@@ -103,7 +107,6 @@ pub struct Pass {
     closures: Vec<Closure>,
     clipped_numbers: Cell<usize>,
     clipped_windows: Cell<usize>,
-    anomalies: Cell<usize>,
 }
 
 impl Pass {
@@ -137,41 +140,48 @@ impl Pass {
             closures,
             clipped_numbers: Cell::new(0),
             clipped_windows: Cell::new(0),
-            anomalies: Cell::new(0),
         }
     }
 
     /// One coordinate's state, computed from both ends of the window and met in the middle.
     ///
     /// The fold is a sum, so it splits: the first half and the second half are folded on their
-    /// own and then added, front to back and back to front. The two answers are the same state
-    /// or the window is an anomaly, and an anomaly is answered with nothing rather than a guess.
-    fn meet(&self, tokens: &[u32], coordinate: usize) -> Option<Eis> {
+    /// own and added front to back and back to front. The two answers must be the same state -
+    /// a debug assert says so, and it is a check on this file rather than on the text, because
+    /// the arithmetic is exact and the two directions cannot part.
+    fn meet(&self, tokens: &[u32], coordinate: usize) -> Eis {
         let mid = tokens.len() / 2;
         let addr = &self.addr[coordinate];
         let pos = &self.pos[coordinate];
         let front = fold(&tokens[..mid], addr, &pos[..mid]);
         let back = fold(&tokens[mid..], addr, &pos[mid..]);
-        let there = self.closures[coordinate].close(settle(front.checked_add(back).expect("fits")));
-        let and_back =
-            self.closures[coordinate].close(settle(back.checked_add(front).expect("fits")));
-        if there == and_back {
-            Some(there)
-        } else {
-            self.anomalies.set(self.anomalies.get() + 1);
-            None
-        }
+        let there = self.closures[coordinate].close(front.checked_add(back).expect("fits"));
+        let and_back = self.closures[coordinate].close(back.checked_add(front).expect("fits"));
+        debug_assert_eq!(there, and_back, "the two directions of a window must meet");
+        there
+    }
+
+    /// The raw state a coordinate carries before the modulus, for a measurement of the bound.
+    pub fn raw(&self, tokens: &[u32], coordinate: usize) -> (i64, i64) {
+        let mid = tokens.len() / 2;
+        let addr = &self.addr[coordinate];
+        let pos = &self.pos[coordinate];
+        let front = fold(&tokens[..mid], addr, &pos[..mid]);
+        let back = fold(&tokens[mid..], addr, &pos[mid..]);
+        let sum = front.checked_add(back).expect("fits");
+        let first = sum.checked_mul(self.closures[coordinate].first).expect("fits");
+        let raw = first.checked_mul(self.closures[coordinate].second).expect("fits");
+        (raw.a, raw.b)
     }
 
     /// The pattern a window folds to: every coordinate's twelve bits, side by side.
     ///
-    /// A window whose coordinates do not meet in the middle has no pattern at all: it answers
-    /// `None`, and the readout falls back instead of guessing.
-    pub fn pattern(&self, tokens: &[u32]) -> Option<u64> {
+    /// The pattern a window folds to: every coordinate's twelve bits, side by side.
+    pub fn pattern(&self, tokens: &[u32]) -> u64 {
         let mut out = 0u64;
         let mut clipped = false;
         for coordinate in 0..self.closures.len().min(COORDINATES) {
-            let st = self.meet(tokens, coordinate)?;
+            let st = self.meet(tokens, coordinate);
             for x in [st.a, st.b] {
                 if !(-31..=31).contains(&x) {
                     self.clipped_numbers.set(self.clipped_numbers.get() + 1);
@@ -183,7 +193,7 @@ impl Pass {
         if clipped {
             self.clipped_windows.set(self.clipped_windows.get() + 1);
         }
-        Some(out)
+        out
     }
 
     /// Four windows at once: the lanes sit side by side, so one instruction can take four.
@@ -197,7 +207,7 @@ impl Pass {
                     let term = self.addr[coordinate][t]
                         .checked_mul(self.pos[coordinate][i])
                         .expect("fits");
-                    state[lane] = settle(state[lane].checked_add(term).expect("fits"));
+                    state[lane] = state[lane].checked_add(term).expect("fits");
                 }
             }
             for (lane, st) in state.iter().enumerate() {
@@ -210,13 +220,13 @@ impl Pass {
     /// Each coordinate's twelve bits on its own, for a measurement that mixes them itself.
     pub fn lanes(&self, tokens: &[u32]) -> Vec<u64> {
         (0..self.closures.len().min(COORDINATES))
-            .filter_map(|coordinate| self.meet(tokens, coordinate).map(|st| pattern(&st)))
+            .map(|coordinate| pattern(&self.meet(tokens, coordinate)))
             .collect()
     }
 
-    /// Windows whose two directions did not meet, and the numbers the six-bit box clipped.
-    pub fn counts(&self) -> (usize, usize, usize) {
-        (self.anomalies.get(), self.clipped_numbers.get(), self.clipped_windows.get())
+    /// The numbers the six-bit box clipped.
+    pub fn counts(&self) -> (usize, usize) {
+        (self.clipped_numbers.get(), self.clipped_windows.get())
     }
 }
 
@@ -299,18 +309,26 @@ impl Table {
 
     /// The byte the cell's counters favour, or `None` for a key the table never saw.
     pub fn read(&self, key: u64) -> Option<u8> {
+        self.read_evidence(key).map(|(byte, _, _)| byte)
+    }
+
+    /// The byte, the count that won, and the count the cell holds: what the answer rests on.
+    pub fn read_evidence(&self, key: u64) -> Option<(u8, u16, u16)> {
         let bucket = bucket_of(key, self.mix);
         let start = self.buckets[bucket] as usize;
         let end = self.buckets[bucket + 1] as usize;
         let at = self.keys[start..end].binary_search(&key).ok()? + start;
         let from = self.offsets[at] as usize;
         let mut best = (0u16, 0u8);
+        let mut total = 0u16;
         for slot in &self.slots[from..self.offsets[at + 1] as usize] {
-            if *slot >> 8 > best.0 {
-                best = (*slot >> 8, (*slot & 0xff) as u8);
+            let count = *slot >> 8;
+            total = total.saturating_add(count);
+            if count > best.0 {
+                best = (count, (*slot & 0xff) as u8);
             }
         }
-        Some(best.1)
+        Some((best.1, best.0, total))
     }
 
     /// The bucket starts: `BUCKETS + 1` of them, so a bucket is a slice of the keys.
@@ -356,8 +374,8 @@ pub struct Report {
     pub exact_right: usize,
     /// Windows that fell back to the most common byte.
     pub fallback: usize,
-    /// Windows whose two directions did not meet, so the model answered nothing.
-    pub anomalies: usize,
+    /// Windows the evidence was too weak to answer, so the model said so.
+    pub unknown: usize,
     /// Of those, the ones the fallback answered right.
     pub fallback_right: usize,
     /// Increments the 255 ceiling turned away while the table was built.
@@ -377,10 +395,10 @@ impl Report {
     }
     /// Windows seen.
     pub fn total(&self) -> usize {
-        self.exact + self.fallback + self.anomalies
+        self.exact + self.fallback + self.unknown
     }
     /// Windows the model answered at all.
-    pub fn confirmed(&self) -> usize {
+    pub fn answered(&self) -> usize {
         self.exact + self.fallback
     }
 }
@@ -402,9 +420,7 @@ pub fn measure(train: &[u8], test: &[u8], coordinates: usize) -> Report {
     let seen = windows(train);
     let mut pairs: Vec<(u64, u8)> = Vec::with_capacity(seen.len());
     for (tokens, target) in &seen {
-        if let Some(key) = pass.pattern(tokens) {
-            pairs.push((key, *target));
-        }
+        pairs.push((pass.pattern(tokens), *target));
     }
     let table = Table::build(pairs);
 
@@ -420,10 +436,7 @@ pub fn measure(train: &[u8], test: &[u8], coordinates: usize) -> Report {
 
     let mut report = Report { saturated: table.saturated(), bytes: table.bytes(), ..Report::default() };
     for (tokens, target) in &windows(test) {
-        let Some(key) = pass.pattern(tokens) else {
-            report.anomalies += 1;
-            continue;
-        };
+        let key = pass.pattern(tokens);
         match table.read(key) {
             Some(byte) => {
                 report.exact += 1;
@@ -439,17 +452,15 @@ pub fn measure(train: &[u8], test: &[u8], coordinates: usize) -> Report {
             }
         }
     }
-    let (anomalies, clipped_numbers, clipped_windows) = pass.counts();
-    report.anomalies = anomalies;
+    let (clipped_numbers, clipped_windows) = pass.counts();
     report.clipped_numbers = clipped_numbers;
     report.clipped_windows = clipped_windows;
     println!(
-        "{} cells, {} counters, {} bytes, {} saturated, {} anomalies, {} clipped numbers in {} windows; {} windows, {} right",
+        "{} cells, {} counters, {} bytes, {} saturated, {} clipped numbers in {} windows; {} windows, {} right",
         table.len(),
         table.entries(),
         table.bytes(),
         table.saturated(),
-        report.anomalies,
         report.clipped_numbers,
         report.clipped_windows,
         report.total(),
