@@ -115,9 +115,13 @@ pub struct Shape {
 
 impl Shape {
     /// The shape the environment asks for: `LOOKUP`, `PAIR` and `SHIFT`, each on when it is set.
+    /// The lookup is on unless `NOLOOKUP` is set: it reads every symbol now, and on two seeds at
+    /// seven hundred steps it was 0.065 and 0.070 lower on the held-out row than the table on the
+    /// first eight, with a wider gap - a stronger model that memorises more, which is recorded
+    /// rather than hidden. The switch stays so the eight-symbol table can still be measured.
     pub fn from_env() -> Shape {
         Shape {
-            lookup: std::env::var("LOOKUP").is_ok(),
+            lookup: std::env::var("NOLOOKUP").is_err(),
             pair: std::env::var("PAIR").is_ok(),
             shift: std::env::var("SHIFT").is_ok(),
         }
@@ -129,7 +133,7 @@ pub struct Model {
     pub blocks: Vec<Block>,
     pub head: Vec<f32>,
     /// The triple lookup: a learned table on the last three symbols, five hundred and twelve
-    /// contexts by eight symbols, added to the readout of the first eight. It is the control a
+    /// contexts by every symbol, added to the readout. It is the control a
     /// conjunction is measured against - a table on three symbols cannot be a sum of separate
     /// reads, and if it learns the ground and a factored product does not, the product is what
     /// is wrong.
@@ -159,7 +163,7 @@ impl Model {
             embed,
             blocks: Vec::new(),
             head,
-            lookup: vec![0f32; 512 * 8],
+            lookup: vec![0f32; 512 * V],
             lookup_on: shape.lookup,
             pair_a: (0..V * RANK).map(|_| rand(&mut state) * 1.0).collect(),
             pair_b: (0..V * RANK).map(|_| rand(&mut state) * 1.0).collect(),
@@ -259,31 +263,39 @@ impl Model {
     pub fn logits(&self, h: &[f32], tokens: &[u8]) -> Vec<f32> {
         let n = tokens.len();
         let mut out = vec![0f32; n * V];
+        // the pair's product does not depend on the symbol: `pair_a[one + lane] * pair_b[two + lane]`
+        // is the same 512 numbers for every one of the 256 symbols, so it is computed once a
+        // position and the symbol loop reads it. Two hundred and sixty two thousand multiplies a
+        // position become a hundred and thirty one thousand, and the figure is the same.
+        let mut z = vec![0f32; RANK];
         for at in 0..n {
             let mut best = f32::NEG_INFINITY;
+            if self.pair_on && at >= 1 {
+                let one = usize::from(tokens[at]) * RANK;
+                let two = usize::from(tokens[at - 1]) * RANK;
+                for lane in 0..RANK {
+                    z[lane] = self.pair_a[one + lane] * self.pair_b[two + lane];
+                }
+            }
             for symbol in 0..V {
                 let mut dot = 0f32;
                 for col in 0..D {
                     dot += h[at * D + col] * self.head[col * V + symbol];
                 }
                 dot /= (D as f32).sqrt();
-                if self.lookup_on && symbol < 8 {
+                if self.lookup_on {
                     let (back, middle, front) = if self.shift { (2, 3, 4) } else { (2, 1, 0) };
                     if at >= back.max(middle).max(front) {
                         let context = ((usize::from(tokens[at - back]) << 6)
                             | (usize::from(tokens[at - middle]) << 3)
                             | usize::from(tokens[at - front]))
                             & 511;
-                        dot += self.lookup[context * 8 + symbol];
+                        dot += self.lookup[context * V + symbol];
                     }
                 }
                 if self.pair_on && at >= 1 {
-                    let one = usize::from(tokens[at]) * RANK;
-                    let two = usize::from(tokens[at - 1]) * RANK;
                     for lane in 0..RANK {
-                        dot += self.pair_u[lane * V + symbol]
-                            * self.pair_a[one + lane]
-                            * self.pair_b[two + lane];
+                        dot += self.pair_u[lane * V + symbol] * z[lane];
                     }
                 }
                 out[at * V + symbol] = dot;
@@ -447,7 +459,7 @@ impl Model {
             embed,
             blocks: Vec::new(),
             head,
-            lookup: vec![0f32; 512 * 8],
+            lookup: vec![0f32; 512 * V],
             lookup_on: shape.lookup,
             pair_a: Vec::new(),
             pair_b: Vec::new(),
@@ -477,8 +489,8 @@ impl Model {
             }
             block.repack();
         }
-        model.lookup = saved.values[at..at + 512 * 8].to_vec();
-        at += 512 * 8;
+        model.lookup = saved.values[at..at + 512 * V].to_vec();
+        at += 512 * V;
         model.pair_a = saved.values[at..at + V * RANK].to_vec();
         at += V * RANK;
         model.pair_b = saved.values[at..at + V * RANK].to_vec();
@@ -490,7 +502,7 @@ impl Model {
 
 /// Where the model's own weights end in a dump and the training moments begin.
 fn weights_end(saved: &Saved) -> usize {
-    V * D + D * V + saved.blocks * (1 + 64 + 1 + 2 * D * D) + 512 * 8 + 3 * V * RANK
+    V * D + D * V + saved.blocks * (1 + 64 + 1 + 2 * D * D) + 512 * V + 3 * V * RANK
 }
 
 /// The training moments a dump carries after the weights: the gain's two, then the head's and the
@@ -588,6 +600,48 @@ mod tests {
         Model::new(7, Shape::default())
     }
 
+
+    /// The lookup read the first eight symbols and the backward filled only those, so a run with
+    /// the table open to every symbol trained eight rows and measured a shape it never trained.
+    /// This is the forward half: a row past the eighth has to move the logit of its own symbol.
+    #[test]
+    fn the_lookup_reads_a_row_past_the_eighth() {
+        let mut model = Model::new(7, Shape { lookup: true, pair: false, shift: false });
+        let tokens = [1u8, 2, 3, 4];
+        let (h, _, _, _, _) = model.forward(&tokens, false);
+        let before = model.logits(&h, &tokens);
+        let context = ((2usize << 6) | (3usize << 3) | 4usize) & 511;
+        model.lookup[context * V + 24] = 6.0;
+        let after = model.logits(&h, &tokens);
+        let at = 3;
+        assert!(
+            after[at * V + 24] > before[at * V + 24] + 1e-3,
+            "row 24 of the lookup did not reach its own symbol: {} against {}",
+            after[at * V + 24],
+            before[at * V + 24]
+        );
+    }
+
+    /// The other half of the same bug: the dump and the restore have to carry the table at the
+    /// width the model has, or a resumed run starts every row past the eighth at its seed.
+    #[test]
+    fn the_checkpoint_carries_a_row_past_the_eighth() {
+        let mut model = Model::new(7, Shape { lookup: true, pair: false, shift: false });
+        let last = model.lookup.len() - 1;
+        model.lookup[last] = 3.5;
+        let path = std::env::temp_dir().join("rutrix-lookup-width.ckpt");
+        let path = path.to_string_lossy().to_string();
+        let head_m = vec![0f32; D * V];
+        let head_v = vec![0f32; D * V];
+        let embed_m = vec![0f32; V * D];
+        let embed_v = vec![0f32; V * D];
+        let moments = Moments { gain_m: 0.0, gain_v: 0.0, head_m: &head_m, head_v: &head_v, embed_m: &embed_m, embed_v: &embed_v };
+        save(&path, &model, moments, 1, 7, 1, 1);
+        let saved = load(&path).expect("the dump it just wrote");
+        let back = Model::restore(&saved, Shape { lookup: true, pair: false, shift: false });
+        assert_eq!(back.lookup.len(), model.lookup.len());
+        assert!((back.lookup[last] - 3.5).abs() < 1e-6, "the last row came back as {}", back.lookup[last]);
+    }
     #[test]
     fn the_same_prompt_and_seed_give_the_same_bytes() {
         let model = flat();
