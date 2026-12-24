@@ -169,35 +169,6 @@ jobs:
           cargo --version
           cargo clippy --version
 
-      - name: nextest
-        uses: taiki-e/install-action@nextest
-
-      # The step that stood here printed the hash and the listing of
-      # `crates/sigha-matrix-check/fixtures/audio` for the audio matrix test. The
-      # directory and the test both went with the tests no slice names, and under
-      # `set -euo pipefail` the `sha256sum` of a file that is not there fails the
-      # job before any check runs - the same class as a `--test` naming a target
-      # the tree does not have, which `checks-wired` now refuses.
-
-      - name: build (host)
-        run: cargo build -p sigha-cli
-
-      # The tree compiles: every target, every feature the harness asks for. This was the
-      # first half of the two-item bar a landing was measured by; the second half was
-      # `cargo xtask ra-real --fail-on-errors`, a gate.
-      - name: the tree compiles, every target
-        run: |
-          rustup component add rust-analyzer
-          cargo check --offline --workspace --all-targets --features harness/checks
-
-      # The suite is not in this job any more: it runs in the `suite` job below,
-      # five shards across five runners. On 11 December this job's suite step was
-      # 123 s, of which 40.6 s was compiling and linking 192 test binaries before
-      # nextest ran its first test, and sharding is the only lever that divides the
-      # rest. What stays here is everything else the gate used to aggregate, each as
-      # its own command with its own verdict, so a red one fails this job the way it
-      # failed the gate.
-
       - name: workflows
         run: cargo xtask workflows --check
 
@@ -206,11 +177,9 @@ jobs:
         run: |
           {
             echo "### linux-gnu"
-            echo "- ran: the host build (cargo build -p sigha-cli), then the compile check that every target and every feature the harness asks for still builds (cargo check --workspace --all-targets --features harness/checks)"
-            echo "- ran: the workflow check (cargo xtask workflows --check), which reads this file and the rest of .github/workflows"
-            echo "- the gates are off by the owner's decision on 24 December: tables, laws, probes, casts, trust, inventory, library-page, graph, the pre-push hook, the clippy checks, the doctests and the capture settles no longer run here. Each command still works by hand."
-            echo "- the workspace suite is not here: it runs in the suite job, five shards, and this job does not run it a second time"
-            echo "- not covered: anything about Windows or macOS"
+            echo "- ran: the workflow check (cargo xtask workflows --check), the one gate the owner kept"
+            echo "- nothing else runs here: the host build and the compile check left on 24 December, because the suite builds the tree anyway and a tree that does not compile fails there"
+            echo "- the workspace suite, five shards, is in the suite job; windows and macos are their own jobs"
           } >> "$GITHUB_STEP_SUMMARY"
 
   # The suite, five ways. `--partition hash:m/5` is deterministic per test name, so
