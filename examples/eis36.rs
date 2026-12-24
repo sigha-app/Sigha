@@ -5,7 +5,7 @@ use std::collections::HashSet;
 
 use rutrix::algebra::det;
 use rutrix::eis::Eis;
-use rutrix::pattern::{measure, Pass, Table};
+use rutrix::pattern::{measure, verify, Pass, Table};
 
 /// The Gram determinant over the Eisenstein ring: `G_ij = s_i · conj(s_j)`, three by three.
 ///
@@ -166,6 +166,45 @@ fn main() {
     }
 
     let keys: Vec<u64> = test_pairs.iter().map(|p| p.0).collect();
+    let mut witnesses: Vec<(u8, rutrix::pattern::Witness)> = Vec::new();
+    let mut verified = 0usize;
+    let mut failed = 0usize;
+    let mut bytes_sum = 0usize;
+    let mut bytes_max = 0usize;
+    for key in &keys {
+        if let Some((value, witness)) = table.read_with_witness(*key) {
+            bytes_sum += witness.bytes();
+            bytes_max = bytes_max.max(witness.bytes());
+            if verify(value, &witness) {
+                verified += 1;
+            } else {
+                failed += 1;
+            }
+            witnesses.push((value, witness));
+        }
+    }
+    let started = std::time::Instant::now();
+    let mut made = 0usize;
+    for key in &keys {
+        if table.read_with_witness(*key).is_some() {
+            made += 1;
+        }
+    }
+    let witness_cycles = started.elapsed().as_secs_f64() * 2.7e9 / keys.len() as f64;
+    let started = std::time::Instant::now();
+    let mut good = 0usize;
+    for (value, witness) in &witnesses {
+        if verify(*value, witness) {
+            good += 1;
+        }
+    }
+    let verify_cycles = started.elapsed().as_secs_f64() * 2.7e9 / witnesses.len() as f64;
+    std::hint::black_box((made, good));
+    println!(
+        "witness: {verified} verified, {failed} failed; {witness_cycles:.0} cycles to build, {verify_cycles:.0} to verify; {} bytes mean, {bytes_max} max",
+        bytes_sum / witnesses.len().max(1)
+    );
+
     let read = per_read(|k| table.read(k), &keys, 5);
     let windows: Vec<Vec<u32>> = (0..test.len().saturating_sub(WIDTH)).map(|s| tokens(&test, s)).collect();
     let scalar = per_window(|w| pass.pattern(w), &windows, 3);
