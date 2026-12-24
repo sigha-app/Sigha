@@ -124,7 +124,7 @@ fn workflows(root: &Path) -> Result<String, String> {
 ///
 /// The two that made this exist were both green in `verify.yml` and red on the
 /// landing: `-p sigha-codecs --test scalar_path` in `macos.yml` (the file was
-/// removed with the tests no slice names) and `-p sigha-matrix-check --test
+/// removed with the tests no slice names) and `-p xtask --test
 /// audio_rows` in `verify.yml`, where `|| true` meant the step ran nothing and
 /// said nothing. A step that names a target the tree does not have is a step
 /// that measured nothing, and the wiring gate is where that is a failure.
