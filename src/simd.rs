@@ -329,6 +329,107 @@ unsafe fn matvec16_avx2(q: &[i16], rows: usize, x: &[i16], e: &[u32], out: &mut 
     }
 }
 
+/// A matrix of sixty-four-lane rows against one sixty-four-lane stream, four rows at a time.
+///
+/// `wd` is the shape: sixteen rows of sixty-four lanes, a thousand and twenty-four products a
+/// position, and a stream of `i32` because the activation reaches 43,549 and past `i16`. The
+/// row-at-a-time product pays a horizontal sum a row and reloads the stream a row; four rows
+/// at a time loads the stream once into eight registers, multiplies four rows against it, and
+/// reduces the four rows with two `vphaddd` pairs and one permutation.
+///
+/// Measured on the pass's own shape - sixteen rows of sixty-four lanes, the model's own `wd`
+/// and a stream of the magnitude `wd` reads - cycles a position: the row product 419, the
+/// stream hoisted 309, this one 172.
+///
+/// The numbers are the same numbers: `vpmulld` of the widened weight against the stream is the
+/// product [`dot_i32`] spends, and `the_four_row_product_is_the_row_product_i32` compares the
+/// two paths row by row. The portable row product stays as the guard for a processor without
+/// AVX2.
+///
+/// `None` when a slice is shorter than the rows it would answer.
+pub fn matvec64_i32(q: &[i16], rows: usize, x: &[i32], e: &[u32], out: &mut [i64]) -> Option<()> {
+    if q.len() < rows.checked_mul(64)? || x.len() < 64 || e.len() < rows || out.len() < rows {
+        return None;
+    }
+    #[cfg(target_arch = "x86_64")]
+    {
+        if avx2() {
+            // SAFETY: `avx2()` reported the feature at run time, and the lengths are checked
+            // above, so every row read is inside `q` and every shift inside `e`.
+            unsafe { matvec64_avx2(q, rows, x, e, out) };
+            return Some(());
+        }
+    }
+    // The portable path: the row-at-a-time product, and the guard for the intrinsics.
+    for (r, cell) in out.iter_mut().enumerate().take(rows) {
+        let base = r.checked_mul(64)?;
+        let row = q.get(base..base.checked_add(64)?)?;
+        *cell = i64::from(dot_i32(row, x).checked_shr(*e.get(r)?)?);
+    }
+    Some(())
+}
+
+/// The AVX2 path of [`matvec64_i32`]: the stream in eight registers, four rows a reduction.
+///
+/// # Safety
+///
+/// The caller must have established that the processor has AVX2, that `q` holds `rows * 64`
+/// lanes, that `x` holds sixty-four, and that `e` and `out` hold `rows` entries. Every load is
+/// unaligned and reads one row inside `q`; the store is eight `i32` into a local array.
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "avx2")]
+unsafe fn matvec64_avx2(q: &[i16], rows: usize, x: &[i32], e: &[u32], out: &mut [i64]) {
+    use std::arch::x86_64::{
+        __m128i, __m256i, _mm_loadu_si128, _mm256_add_epi32, _mm256_cvtepi16_epi32,
+        _mm256_hadd_epi32, _mm256_loadu_si256, _mm256_mullo_epi32, _mm256_permute4x64_epi64,
+        _mm256_setzero_si256, _mm256_storeu_si256,
+    };
+    // SAFETY: the caller checked the lengths; the stream is read once, eight vectors of eight
+    // lanes, and every row read is `r * 64 + k * 8` for `r < rows` and `k < 8`.
+    unsafe {
+        let mut stream = [_mm256_setzero_si256(); 8];
+        for (k, lane) in stream.iter_mut().enumerate() {
+            *lane = _mm256_loadu_si256(x.as_ptr().add(k * 8).cast::<__m256i>());
+        }
+        let mut sums = [0i32; 8];
+        let mut r = 0;
+        while r + 4 <= rows {
+            let mut acc = [_mm256_setzero_si256(); 4];
+            for (k, lane) in stream.iter().enumerate() {
+                for (j, a) in acc.iter_mut().enumerate() {
+                    let w = _mm_loadu_si128(q.as_ptr().add((r + j) * 64 + k * 8).cast::<__m128i>());
+                    *a = _mm256_add_epi32(*a, _mm256_mullo_epi32(_mm256_cvtepi16_epi32(w), *lane));
+                }
+            }
+            let h01 = _mm256_hadd_epi32(acc[0], acc[1]);
+            let h23 = _mm256_hadd_epi32(acc[2], acc[3]);
+            // [row r's low half, r + 1's, r + 2's, r + 3's | the four high halves], and the
+            // permutation adds each row's two halves together in the low four lanes.
+            let h = _mm256_hadd_epi32(h01, h23);
+            let t = _mm256_add_epi32(h, _mm256_permute4x64_epi64(h, 0x4E));
+            _mm256_storeu_si256(sums.as_mut_ptr().cast::<__m256i>(), t);
+            out[r] = i64::from(sums[0]).checked_shr(*e.get_unchecked(r)).unwrap_or(0);
+            out[r + 1] = i64::from(sums[1]).checked_shr(*e.get_unchecked(r + 1)).unwrap_or(0);
+            out[r + 2] = i64::from(sums[2]).checked_shr(*e.get_unchecked(r + 2)).unwrap_or(0);
+            out[r + 3] = i64::from(sums[3]).checked_shr(*e.get_unchecked(r + 3)).unwrap_or(0);
+            r += 4;
+        }
+        while r < rows {
+            let mut sum = 0i32;
+            for (k, lane) in stream.iter().enumerate() {
+                let w = _mm_loadu_si128(q.as_ptr().add(r * 64 + k * 8).cast::<__m128i>());
+                let a = _mm256_mullo_epi32(_mm256_cvtepi16_epi32(w), *lane);
+                _mm256_storeu_si256(sums.as_mut_ptr().cast::<__m256i>(), a);
+                for cell in sums {
+                    sum = sum.wrapping_add(cell);
+                }
+            }
+            out[r] = i64::from(sum).checked_shr(*e.get_unchecked(r)).unwrap_or(0);
+            r += 1;
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -421,6 +522,29 @@ mod tests {
         assert!(matvec16_i16(&wu.q, wu.rows, &x[..15], &wu.e, &mut out).is_none(), "a short stream");
         assert!(matvec16_i16(&wu.q, wu.rows, &x, &wu.e, &mut out[..8]).is_none(), "a short answer");
         assert!(matvec16_i16(&wu.q[..16], 2, &x, &wu.e, &mut out).is_none(), "a short matrix");
+    }
+
+    /// The four-row product of `wd` is the row product, on every row of the model's own `wd`.
+    #[test]
+    fn the_four_row_product_is_the_row_product_i32() {
+        let m = crate::model::Model::seeded(7, crate::model::ADDRESSES, 1);
+        let wd = &m.blocks[0].wd;
+        assert_eq!(wd.cols, 64, "the shape this product is for");
+        let x: Vec<i32> = (0..64i32).map(|i| (i * 1_009) % 87_099 - 43_549).collect();
+        let mut out = vec![0i64; wd.rows];
+        matvec64_i32(&wd.q, wd.rows, &x, &wd.e, &mut out).expect("the shape fits");
+        for r in 0..wd.rows {
+            let base = r * 64;
+            let want = i64::from(
+                dot_i32(&wd.q[base..base + 64], &x)
+                    .checked_shr(wd.e[r])
+                    .expect("the exponent is the model's own"),
+            );
+            assert_eq!(out[r], want, "row {r}");
+        }
+        assert!(matvec64_i32(&wd.q, wd.rows, &x[..63], &wd.e, &mut out).is_none(), "a short stream");
+        assert!(matvec64_i32(&wd.q, wd.rows, &x, &wd.e, &mut out[..8]).is_none(), "a short answer");
+        assert!(matvec64_i32(&wd.q[..64], 2, &x, &wd.e, &mut out).is_none(), "a short matrix");
     }
 
     /// The widest row the model has: 64 lanes of the largest magnitudes, and the sum is

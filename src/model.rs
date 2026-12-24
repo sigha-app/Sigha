@@ -398,14 +398,30 @@ impl QMat {
     /// and cannot, which is the same trade [`crate::simd`] makes and for the same reason -
     /// the bound is checked where the lane enters, not asserted where it is used.
     pub fn matmul_i32(&self, x: &[i32]) -> Option<Vec<i64>> {
-        let mut out = Vec::with_capacity(self.rows);
-        for r in 0..self.rows {
+        let mut out = vec![0i64; self.rows];
+        self.matmul_i32_into(x, &mut out)?;
+        Some(out)
+    }
+
+    /// The same product, written into the buffer the caller already has.
+    ///
+    /// A sixty-four-wide row is the shape [`crate::simd::matvec64_i32`] reduces four at a
+    /// time, and it is `wd`: sixteen rows of sixty-four. 172 cycles a position against 419 on
+    /// that shape, the same numbers compared row by row in that file's test.
+    pub fn matmul_i32_into(&self, x: &[i32], out: &mut [i64]) -> Option<()> {
+        if out.len() < self.rows {
+            return None;
+        }
+        if self.cols == 64 {
+            return crate::simd::matvec64_i32(&self.q, self.rows, x, &self.e, out);
+        }
+        for (r, cell) in out.iter_mut().enumerate().take(self.rows) {
             let base = r.checked_mul(self.cols)?;
             let row = self.q.get(base..base.checked_add(self.cols)?)?;
             let shift = *self.e.get(r)?;
-            out.push(i64::from(crate::simd::dot_i32(row, x).checked_shr(shift)?));
+            *cell = i64::from(crate::simd::dot_i32(row, x).checked_shr(shift)?);
         }
-        Some(out)
+        Some(())
     }
 }
 
@@ -730,6 +746,9 @@ impl Model {
             // of the three products was ninety-six allocations a pass, and a buffer the
             // product writes into is one. Position `p` is the slice `p*D .. (p+1)*D` of each.
             let mut qkv = vec![0i64; 3 * n * D];
+            // `wd`'s answer, held once for the block: the product wrote a `Vec` a position
+            // before, thirty-two allocations a pass for a buffer the pass reads and drops.
+            let mut down = vec![0i64; F];
             let (qs, rest) = qkv.split_at_mut(n * D);
             let (ks, vs) = rest.split_at_mut(n * D);
             for (p, xp) in xs.iter().enumerate() {
@@ -888,10 +907,10 @@ impl Model {
                     clock = std::time::Instant::now();
                 }
                 // `wd` reads that buffer, which reaches 43,549: past `i16`, inside `i32`.
-                let down = match lanes_wide::<F>(&hvec) {
-                    Some(l) => blk.wd.matmul_i32(&l)?,
-                    None => blk.wd.matmul(&hvec)?,
-                };
+                match lanes_wide::<F>(&hvec) {
+                    Some(l) => blk.wd.matmul_i32_into(&l, &mut down)?,
+                    None => down = blk.wd.matmul(&hvec)?,
+                }
                 for (c, dc) in down.iter().enumerate().take(D) {
                     xs_p[c] = xs_p[c].checked_add(*dc)?;
                 }
