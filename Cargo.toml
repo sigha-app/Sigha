@@ -15,6 +15,9 @@ name = "rutrix"
 path = "src/lib.rs"
 
 [[example]]
+name = "recurrent"
+
+[[example]]
 name = "eis36"
 
 [[example]]
