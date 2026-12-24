@@ -1,6 +1,6 @@
 //! What the pair table costs in bits when its rows are quantised, measured on the same positions.
 use rutrix::letters::Alphabet;
-use rutrix::model::{load, Model, Shape, RANK, T, V};
+use rutrix::model::{load, Model, Shape, D, RANK, T, V};
 
 fn bits(model: &Model, test: &[u8]) -> f64 {
     let mut nll = 0f64;
@@ -34,18 +34,44 @@ fn quantise(values: &mut [f32], row: usize, levels: f32) {
     }
 }
 
+fn binarise(values: &mut [f32], row: usize) {
+    for chunk in values.chunks_mut(row) {
+        let mut total = 0f32;
+        for value in chunk.iter() {
+            total += value.abs();
+        }
+        let scale = total / chunk.len() as f32;
+        for value in chunk.iter_mut() {
+            *value = if *value >= 0.0 { scale } else { -scale };
+        }
+    }
+}
+
 fn main() {
-    let train_raw = std::fs::read_to_string("/downloads/arabic_train.txt").expect("train");
-    let test_raw = std::fs::read_to_string("/downloads/arabic_test.txt").expect("test");
+    let train_raw = std::fs::read_to_string(std::env::var("TRAIN").expect("TRAIN: the training text")).expect("train");
+    let test_raw = std::fs::read_to_string(std::env::var("TEST").expect("TEST: the held-out text")).expect("test");
     let letters = |text: &str| -> Vec<u32> { text.chars().map(|c| c as u32).collect() };
     let alphabet = Alphabet::from(&letters(&train_raw));
     let test = alphabet.encode(&letters(&test_raw));
     let shape = Shape { lookup: true, pair: true, shift: false };
-    let path = std::env::var("CKPT").unwrap_or_else(|_| "/tmp/train_binary_attn.ckpt".to_string());
+    let path = std::env::var("CKPT").expect("CKPT: the checkpoint the quantisation measures");
     let saved = load(&path).expect("a checkpoint");
     let float = Model::restore(&saved, shape);
     let base = bits(&float, &test);
     println!("QUANT|float|{base:.4} bits|measured");
+    // one bit a weight, one scale a row: the multiply becomes a signed sum, which is what the
+    // proposal asks for, and the figure says what the signs alone carry
+    for (name, head, pair) in [("binary head only", true, false), ("binary pair only", false, true), ("binary both", true, true)] {
+        let mut model = Model::restore(&saved, shape);
+        if head {
+            binarise(&mut model.head, D);
+        }
+        if pair {
+            binarise(&mut model.pair_u, RANK);
+        }
+        let figure = bits(&model, &test);
+        println!("QUANT|{name}|{figure:.4} bits|{:.4} worse|measured", figure - base);
+    }
     for (name, levels) in [("8 bit", 255.0f32), ("6 bit", 63.0), ("4 bit", 15.0)] {
         let mut model = Model::restore(&saved, shape);
         quantise(&mut model.pair_u, RANK, levels);
