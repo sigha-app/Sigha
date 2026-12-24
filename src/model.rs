@@ -16,6 +16,9 @@ pub const BATCH: usize = 8;
 /// instead of the function.
 pub const RANK: usize = 512;
 pub const WORDS: usize = D / 64;
+/// Which order the pair table is stored in. A dump written under another order is refused
+/// rather than read transposed: the second is a different model that answers plausibly.
+pub const DUMP_ORDER: u64 = 2;
 
 pub fn rand(state: &mut u64) -> f32 {
     *state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
@@ -167,7 +170,17 @@ impl Model {
             lookup_on: shape.lookup,
             pair_a: (0..V * RANK).map(|_| rand(&mut state) * 1.0).collect(),
             pair_b: (0..V * RANK).map(|_| rand(&mut state) * 1.0).collect(),
-            pair_u: (0..RANK * V).map(|_| rand(&mut state) * 1.0).collect(),
+            // the draw that used to land at lane * V + symbol now lands at symbol * RANK + lane,
+            // so the logical table is the one the old order built and the numbers do not move
+            pair_u: {
+                let mut table = vec![0f32; RANK * V];
+                for index in 0..RANK * V {
+                    let lane = index / V;
+                    let symbol = index % V;
+                    table[symbol * RANK + lane] = rand(&mut state) * 1.0;
+                }
+                table
+            },
             pair_on: shape.pair,
             shift: shape.shift,
         }
@@ -260,6 +273,60 @@ impl Model {
         (h, inputs, queries, keys, weights)
     }
 
+    /// The readout at the last position only. The generation loop asks for one row and the
+    /// whole window's rows cost sixty four times as much: the pair and the head are read per
+    /// position, and no earlier row can answer for the last one.
+    pub fn logits_last(&self, h: &[f32], tokens: &[u8]) -> Vec<f32> {
+        let n = tokens.len();
+        let at = n - 1;
+        let mut out = vec![0f32; V];
+        let mut z = vec![0f32; RANK];
+        if self.pair_on && at >= 1 {
+            let one = usize::from(tokens[at]) * RANK;
+            let two = usize::from(tokens[at - 1]) * RANK;
+            for lane in 0..RANK {
+                z[lane] = self.pair_a[one + lane] * self.pair_b[two + lane];
+            }
+        }
+        let mut best = f32::NEG_INFINITY;
+        for (symbol, slot) in out.iter_mut().enumerate() {
+            let mut dot = 0f32;
+            for col in 0..D {
+                dot += h[at * D + col] * self.head[col * V + symbol];
+            }
+            dot /= (D as f32).sqrt();
+            if self.lookup_on {
+                let (back, middle, front) = if self.shift { (2, 3, 4) } else { (2, 1, 0) };
+                if at >= back.max(middle).max(front) {
+                    let context = ((usize::from(tokens[at - back]) << 6)
+                        | (usize::from(tokens[at - middle]) << 3)
+                        | usize::from(tokens[at - front]))
+                        & 511;
+                    dot += self.lookup[context * V + symbol];
+                }
+            }
+            if self.pair_on && at >= 1 {
+                for lane in 0..RANK {
+                    dot += self.pair_u[symbol * RANK + lane] * z[lane];
+                }
+            }
+            *slot = dot;
+            if dot > best {
+                best = dot;
+            }
+        }
+        let mut total = 0f32;
+        for slot in out.iter_mut() {
+            let value = (*slot - best).exp();
+            *slot = value;
+            total += value;
+        }
+        for slot in out.iter_mut() {
+            *slot /= total;
+        }
+        out
+    }
+
     pub fn logits(&self, h: &[f32], tokens: &[u8]) -> Vec<f32> {
         let n = tokens.len();
         let mut out = vec![0f32; n * V];
@@ -295,7 +362,7 @@ impl Model {
                 }
                 if self.pair_on && at >= 1 {
                     for lane in 0..RANK {
-                        dot += self.pair_u[lane * V + symbol] * z[lane];
+                        dot += self.pair_u[symbol * RANK + lane] * z[lane];
                     }
                 }
                 out[at * V + symbol] = dot;
@@ -348,6 +415,9 @@ pub fn save(
     let mut bytes: Vec<u8> = Vec::new();
     let put = |value: f32, bytes: &mut Vec<u8>| bytes.extend_from_slice(&value.to_le_bytes());
     let put_int = |value: u64, bytes: &mut Vec<u8>| bytes.extend_from_slice(&value.to_le_bytes());
+    // the layout marker: a dump written before the pair table changed order reads back
+    // transposed, and a transposed table is a different model with no warning at all
+    put_int(DUMP_ORDER, &mut bytes);
     put_int(moment as u64, &mut bytes);
     put_int(state, &mut bytes);
     put_int(round as u64, &mut bytes);
@@ -438,6 +508,9 @@ pub fn load(path: &str) -> Option<Saved> {
         *at += 8;
         u64::from_le_bytes(window)
     };
+    if take_int(&mut at) != DUMP_ORDER {
+        return None;
+    }
     let moment = take_int(&mut at) as usize;
     let state = take_int(&mut at);
     let round = take_int(&mut at) as usize;
@@ -592,9 +665,8 @@ pub fn generate(model: &Model, prompt: &[u8], length: usize, temperature: f32, s
         let start = out.len().saturating_sub(T);
         let window = &out[start..];
         let (hidden, _, _, _, _) = model.forward(window, false);
-        let probabilities = model.logits(&hidden, window);
-        let last = window.len() - 1;
-        let row = &probabilities[last * V..(last + 1) * V];
+        let probabilities = model.logits_last(&hidden, window);
+        let row = &probabilities[..V];
         let symbol = sample(row, temperature, &mut state);
         out.push(symbol);
     }
@@ -689,6 +761,68 @@ mod tests {
         assert_eq!(&saved.values[tail - span..], &pair_v[..]);
         let back = Model::restore(&saved, shape);
         let tokens = [1u8, 2, 3, 4];
+        let (h, _, _, _, _) = model.forward(&tokens, false);
+        let (h2, _, _, _, _) = back.forward(&tokens, false);
+        assert_eq!(model.logits(&h, &tokens), back.logits(&h2, &tokens));
+    }
+
+    /// The generation loop reads one row, so it reads it with `logits_last`. That row has to be
+    /// the row the whole-window readout would have produced, to the bit.
+    #[test]
+    fn the_last_row_is_the_row_the_whole_window_gives() {
+        let shape = Shape { lookup: true, pair: true, shift: false };
+        let mut model = Model::new(7, shape);
+        model.add_block(11);
+        let tokens: Vec<u8> = (0..T as u8).map(|i| i % 40).collect();
+        let (h, _, _, _, _) = model.forward(&tokens, false);
+        let whole = model.logits(&h, &tokens);
+        let last = model.logits_last(&h, &tokens);
+        assert_eq!(&whole[(T - 1) * V..T * V], &last[..], "the last row moved");
+    }
+
+    /// A dump written before the pair table changed order has no marker, and reading it as if it
+    /// did gives a transposed table: a different model that answers plausibly and never says so.
+    /// It is refused instead.
+    #[test]
+    fn a_dump_without_the_order_marker_is_refused() {
+        let path = std::env::temp_dir().join("rutrix-old-order.ckpt");
+        let path = path.to_string_lossy().to_string();
+        let mut bytes: Vec<u8> = Vec::new();
+        for value in [1u64, 7, 1, 1, 0] {
+            bytes.extend_from_slice(&value.to_le_bytes());
+        }
+        bytes.extend_from_slice(&0f32.to_le_bytes());
+        bytes.extend_from_slice(&0f32.to_le_bytes());
+        std::fs::write(&path, &bytes).expect("write");
+        assert!(load(&path).is_none(), "a dump from the old order was read");
+    }
+
+    /// And the dump written now carries the order and comes back answering the same.
+    #[test]
+    fn a_dump_written_now_answers_the_same() {
+        let shape = Shape { lookup: true, pair: true, shift: false };
+        let mut model = Model::new(7, shape);
+        model.add_block(11);
+        let path = std::env::temp_dir().join("rutrix-order-now.ckpt");
+        let path = path.to_string_lossy().to_string();
+        let head_m = vec![0f32; D * V];
+        let head_v = vec![0f32; D * V];
+        let embed_m = vec![0f32; V * D];
+        let embed_v = vec![0f32; V * D];
+        let moments = Moments {
+            gain_m: 0.0,
+            gain_v: 0.0,
+            head_m: &head_m,
+            head_v: &head_v,
+            embed_m: &embed_m,
+            embed_v: &embed_v,
+            pair_m: &[],
+            pair_v: &[],
+        };
+        save(&path, &model, moments, 1, 7, 1, 1);
+        let saved = load(&path).expect("the dump it just wrote");
+        let back = Model::restore(&saved, shape);
+        let tokens: Vec<u8> = (0..T as u8).map(|i| i % 40).collect();
         let (h, _, _, _, _) = model.forward(&tokens, false);
         let (h2, _, _, _, _) = back.forward(&tokens, false);
         assert_eq!(model.logits(&h, &tokens), back.logits(&h2, &tokens));
