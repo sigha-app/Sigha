@@ -555,30 +555,40 @@ fn main() {
                 model.embed[at] -= update;
             }
             if step % 175 == 0 || step == per_block {
-                let mut hits = 0usize;
-                let mut nll = 0f64;
-                let mut seen = 0usize;
-                for window in 0..32 {
-                    let at = window * (test.len() - T - 2) / 32;
-                    let (h, _, _, _, _) = model.forward(&test[at..at + T], false);
-                    let probs = model.logits(&h, &test[at..at + T]);
-                    for position in 0..T {
-                        let target = usize::from(test[at + position + 1]);
-                        let mut best = 0usize;
-                        let mut best_value = 0f32;
-                        for symbol in 0..V {
-                            if probs[position * V + symbol] > best_value {
-                                best_value = probs[position * V + symbol];
-                                best = symbol;
+                // the same measure on both halves: the training text and the held out text, same
+                // thirty two windows of sixty four, same checkpoint. The two numbers answer the
+                // question a single held out figure cannot - whether the model is unable to learn
+                // or is learning and forgetting - because a model that cannot learn stands at the
+                // same figure on both, and one that memorises is far lower on its own text.
+                let evaluate = |corpus: &[u8]| -> (f64, f64) {
+                    let mut hits = 0usize;
+                    let mut nll = 0f64;
+                    let mut seen = 0usize;
+                    for window in 0..32 {
+                        let at = window * (corpus.len() - T - 2) / 32;
+                        let (h, _, _, _, _) = model.forward(&corpus[at..at + T], false);
+                        let probs = model.logits(&h, &corpus[at..at + T]);
+                        for position in 0..T {
+                            let target = usize::from(corpus[at + position + 1]);
+                            let mut best = 0usize;
+                            let mut best_value = 0f32;
+                            for symbol in 0..V {
+                                if probs[position * V + symbol] > best_value {
+                                    best_value = probs[position * V + symbol];
+                                    best = symbol;
+                                }
                             }
+                            if best == target {
+                                hits += 1;
+                            }
+                            nll -= f64::from(probs[position * V + target].max(1e-12)).log2();
+                            seen += 1;
                         }
-                        if best == target {
-                            hits += 1;
-                        }
-                        nll -= f64::from(probs[position * V + target].max(1e-12)).log2();
-                        seen += 1;
                     }
-                }
+                    (nll / seen as f64, 100.0 * hits as f64 / seen as f64)
+                };
+                let (test_bits, test_accuracy) = evaluate(&test);
+                let (train_bits, train_accuracy) = evaluate(&train);
                 save(
                     checkpoint,
                     &model,
@@ -595,10 +605,41 @@ fn main() {
                     }
                     println!("SCALE|round {round}|step {step}|gains {scales}|measured");
                 }
+                if step == per_block {
+                    // the alignment, measured instead of assumed: the prediction at position p owes
+                    // the token at p + 1. Off by one either way the figure stands at the random one,
+                    // log2 of the alphabet, so all three are printed with it.
+                    let mut at_bits = [0f64; 3];
+                    for (offset, slot) in at_bits.iter_mut().enumerate() {
+                        let mut nll = 0f64;
+                        let mut seen = 0usize;
+                        for window in 0..8 {
+                            let at = window * (test.len() - T - 4) / 8;
+                            let (h, _, _, _, _) = model.forward(&test[at..at + T], false);
+                            let probs = model.logits(&h, &test[at..at + T]);
+                            for position in 0..T {
+                                let target = usize::from(test[at + position + offset]);
+                                nll -= f64::from(probs[position * V + target].max(1e-12)).log2();
+                                seen += 1;
+                            }
+                        }
+                        *slot = nll / seen as f64;
+                    }
+                    println!(
+                        "ALIGN|round {round}|step {step}|offset 0 {:.4} bits|offset 1 {:.4} bits|offset 2 {:.4} bits|random {:.4}|measured",
+                        at_bits[0],
+                        at_bits[1],
+                        at_bits[2],
+                        (V as f64).log2()
+                    );
+                }
+                println!(
+                    "EVAL|round {round}|step {step}|train {train_bits:.4} bits|{train_accuracy:.2}%|test {test_bits:.4} bits|{test_accuracy:.2}%|2048 positions each|measured"
+                );
                 println!(
                     "BLOCK|{round}|step {step}|{:.4} bits a character|{:.2}% accuracy|{} bytes a model|measured",
-                    nll / seen as f64,
-                    100.0 * hits as f64 / seen as f64,
+                    test_bits,
+                    test_accuracy,
                     bits(&model)
                 );
             }
