@@ -614,6 +614,11 @@ fn main() {
                 nll / seen as f64,
                 rate
             );
+            // the loss before it is divided by the positions, at the seventeen digits a float
+            // has: a change that only moves the rounding of a sum is invisible in four decimals,
+            // and this is the line that makes it visible from the tree rather than from a
+            // scratch build
+            println!("LOSS|step {step}|{nll:.17e}|{seen}|{hits}");
             if step == steps {
                 // the number, with the line that says which model and which ground it is about
                 let line = rutrix::model_reference::ModelLine {
