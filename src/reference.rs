@@ -161,10 +161,15 @@ impl ReferenceLadder {
             }
             let key = poly_key(&window[window.len() - length..]);
             let Some(row) = self.tables[level].get(&key) else { continue };
+            // One pass: the row's total, its most counted symbol, and the target's count, in
+            // the same walk. The total is a sum of integers, so adding it here and adding it in
+            // a second walk are the same number, in the same order, with nothing rounded.
             let mut best = 0u32;
             let mut best_symbol = row.first().map(|(symbol, _)| *symbol).unwrap_or(0);
             let mut count = 0u32;
+            let mut sum = 0u32;
             for (symbol, seen) in row.iter() {
+                sum += *seen;
                 if *seen > best {
                     best = *seen;
                     best_symbol = *symbol;
@@ -173,7 +178,6 @@ impl ReferenceLadder {
                     count = *seen;
                 }
             }
-            let sum: u32 = row.iter().map(|(_, seen)| *seen).sum();
             let wanted = (f64::from(count) + SMOOTHING * unigram[usize::from(target)])
                 / (f64::from(sum) + SMOOTHING);
             return Some(Read { symbol: best_symbol, level, cost: -wanted.max(1e-12).log2() });
