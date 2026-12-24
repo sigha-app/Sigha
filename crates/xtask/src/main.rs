@@ -19,6 +19,7 @@ mod library_page;
 mod laws;
 mod prove;
 mod map;
+mod matrix_check;
 mod wiring;
 mod memory;
 mod mutate;
@@ -201,6 +202,7 @@ fn main() {
         Some("fixtures") => std::process::exit(fixtures::run(&args[1..])),
         Some("checks-wired") => std::process::exit(wiring::run(&args[1..])),
         Some("workflows") => std::process::exit(workflows::run(&args[1..])),
+        Some("matrix-check") => std::process::exit(matrix_check::run()),
         Some("prove") => std::process::exit(prove::run(&args[1..])),
         Some("ra-diagnostics") => std::process::exit(ra_diagnostics::run(&args[1..])),
         Some("ra-baseline") => std::process::exit(ra_baseline::run(&args[1..])),

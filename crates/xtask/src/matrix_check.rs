@@ -376,3 +376,22 @@ pub fn temp_dir(tag: &str) -> PathBuf {
     let _ = std::fs::create_dir_all(&dir);
     dir
 }
+
+/// The report, as the command line printed it before this was a subcommand.
+///
+/// It prints every row, counts the ones where the table and the route disagree, and exits zero:
+/// a report, not a check. The binary that held this is gone and `cargo xtask matrix-check` is the
+/// same run.
+pub fn run() -> i32 {
+    let rows = walk_audio_rows();
+    print!("{}", table(&rows));
+    let hard = disagreements(&rows);
+    let soft = notes(&rows);
+    println!(
+        "\n{} rows, {} disagree, {} note a decoder tried where the table says none",
+        rows.len(),
+        hard.len(),
+        soft.len()
+    );
+    0
+}
