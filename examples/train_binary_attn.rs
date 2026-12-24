@@ -441,6 +441,34 @@ fn main() {
         (alphabet.encode(&letters(&train_raw)), alphabet.encode(&letters(&test_raw)))
     };
 
+    // The soft target: instead of the one symbol that came next, the distribution of what came
+    // next after this symbol in the training text, smoothed by one count a row. A one-hot target
+    // tells the model that every other symbol is equally wrong, including the ones that are
+    // nearly as common; the row tells it how wrong each one is, and the gradient is the same
+    // shape as the loss it is trying to lower.
+    let soft_on = std::env::var("SOFT").is_ok();
+    // How long the row holds. The row is ahead early and behind late - it starts the model
+    // closer to the shape of the data and then caps how confident it can get - so the schedule
+    // takes the head start and then drops the cap.
+    let soft_until: usize = std::env::var("SOFT_UNTIL")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(usize::MAX);
+    let mut soft = vec![0f32; V * V];
+    if soft_on {
+        for pair in train.windows(2) {
+            let row = usize::from(pair[0]) * V + usize::from(pair[1]);
+            if row < soft.len() {
+                soft[row] += 1.0;
+            }
+        }
+        for row in 0..V {
+            let total: f32 = soft[row * V..row * V + V].iter().sum();
+            for symbol in 0..V {
+                soft[row * V + symbol] = (soft[row * V + symbol] + 1.0) / (total + V as f32);
+            }
+        }
+    }
     let mut model = Model::new(424242);
     let mut head_m = vec![0f32; D * V];
     let mut head_v = vec![0f32; D * V];
@@ -584,8 +612,11 @@ fn main() {
                         let hv = h[position * D + col] * inverse;
                         let mut back = 0.0f32;
                         for symbol in 0..V {
-                            let d = probs[row + symbol]
-                                - if symbol == target { 1.0 } else { 0.0 };
+                            let d = if soft_on && global <= soft_until {
+                                probs[row + symbol] - soft[usize::from(tokens[position]) * V + symbol]
+                            } else {
+                                probs[row + symbol] - if symbol == target { 1.0 } else { 0.0 }
+                            };
                             d_head[at + symbol] += d * hv;
                             if model.lookup_on && symbol < 8 {
                                 let (back, middle, front) =
