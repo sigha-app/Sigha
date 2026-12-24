@@ -41,6 +41,10 @@ name = "lattice_check"
 required-features = ["lattice"]
 
 [[example]]
+name = "lattice_dual"
+required-features = ["lattice"]
+
+[[example]]
 name = "lattice_table"
 required-features = ["lattice"]
 

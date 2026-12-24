@@ -13,6 +13,7 @@
 //! `grad::forward`, was deleted: it answered the same numbers as the model's pass, nothing
 //! called it, and a pass with no caller cannot be checked against anything.
 
+pub mod algebra;
 pub mod attn;
 /// The model in bits: a second model, behind a feature, that the pass above never reads.
 #[cfg(feature = "bits")]
@@ -22,6 +23,9 @@ pub mod bits;
 /// neither the module nor the branch.
 #[cfg(feature = "lattice")]
 pub mod lattice;
+/// The same model with a value and an epsilon in every coordinate, behind the same feature.
+#[cfg(feature = "lattice")]
+pub mod lattice_dual;
 pub mod back;
 pub mod dual;
 pub mod dyad;
