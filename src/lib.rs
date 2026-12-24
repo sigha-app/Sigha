@@ -14,6 +14,9 @@
 //! called it, and a pass with no caller cannot be checked against anything.
 
 pub mod attn;
+/// The model in bits: a second model, behind a feature, that the pass above never reads.
+#[cfg(feature = "bits")]
+pub mod bits;
 pub mod back;
 pub mod dual;
 pub mod dyad;
