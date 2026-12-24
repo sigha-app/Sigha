@@ -58,6 +58,10 @@ pub struct ModelLine {
     /// at is the same family as a number without its split: two runs of one model at two rates
     /// are two models.
     pub learning_rate: f64,
+    /// The loss the model came to, summed over the positions rather than divided by them. It is
+    /// the number a change to the order of a sum moves first, and four decimals of bits cannot
+    /// see it: a hundredth of a bit is twenty and a half of loss over two thousand positions.
+    pub loss: f64,
     /// The number.
     pub bits: f64,
     pub accuracy: f64,
@@ -67,7 +71,7 @@ impl ModelLine {
     /// The line a number has to carry to be comparable.
     pub fn text(&self) -> String {
         format!(
-            "MODEL|{}|command {}|split {}|ground {}|train {} bytes fold {:016x}|test {} bytes fold {:016x}|positions {} from {}|context {}|parameters {}|updates {}|seed {}|peak rate {:e}|{:.4} bits|accuracy {:.2}%",
+            "MODEL|{}|command {}|split {}|ground {}|train {} bytes fold {:016x}|test {} bytes fold {:016x}|positions {} from {}|context {}|parameters {}|updates {}|seed {}|peak rate {:e}|{:.4} bits|accuracy {:.2}%|loss {:.17e}",
             self.configuration,
             self.command,
             self.split,
@@ -84,7 +88,8 @@ impl ModelLine {
             self.seed,
             self.learning_rate,
             self.bits,
-            self.accuracy
+            self.accuracy,
+            self.loss
         )
     }
 
@@ -109,6 +114,7 @@ impl ModelLine {
             && self.positions == PINNED_POSITIONS
             && self.parameters == PINNED_PARAMETERS
             && self.learning_rate == PINNED_PEAK
+            && (self.loss - PINNED_LOSS).abs() <= LOSS_TOLERANCE
             && (self.bits - PINNED_BITS).abs() <= TOLERANCE
             && (self.accuracy - PINNED_ACCURACY).abs() <= TOLERANCE
     }
@@ -171,6 +177,28 @@ pub const PINNED_PARAMETERS: usize = 17184;
 /// model falls to the floor of the clamp, where every target costs thirty nine bits and no
 /// position is named. A number like that in the tree would be read as a result.
 pub const PINNED_UPDATES: usize = 2120;
+/// The loss the model came to, summed over the two thousand and forty eight positions and not
+/// divided by them, at two thousand one hundred and twenty updates, seed two million twenty six
+/// thousand one hundred and twenty four, a vocabulary of a hundred and fifty three, seventeen
+/// thousand one hundred and eighty four parameters and a peak rate of one point six seven times
+/// ten to the minus three. A number without those settings is the number of some other run.
+pub const PINNED_LOSS: f64 = 8.514260211986695e3;
+/// How far the loss may drift and still be the same run. A hundredth of a bit a character is
+/// twenty and a half of loss over two thousand and forty eight positions, a quarter of a percent,
+/// so the bit's tolerance cannot see a change to the order of a sum. A millionth of the loss can
+/// see it, and it does not break on the last bit a compiler version moves.
+pub const LOSS_TOLERANCE: f64 = 1e-6;
+/// The tables' ceiling on the ground the model is pinned on, and the number the model has to
+/// beat. A counting ladder built from the training text and read over the same thirty two windows
+/// of sixty four reads 3.1024 bits and 46.56%; the tables peak at a context of three, and four is
+/// worse on bits though better on accuracy, so this is the count's best rather than one lucky
+/// level. The model's 4.1574 is 1.055 bits behind it, twenty two standard errors of this ground:
+/// a model that does not beat the count has not learned more than the count.
+///
+/// `cargo run --release --example table_ceiling` prints it. The tool builds the tables from the
+/// training text and nothing else, which is what makes the number a ceiling rather than a
+/// memorised answer - a ladder that had seen the held-out text would read better and mean less.
+pub const TABLE_CEILING_BITS: f64 = 3.1024;
 /// How far a number may drift and still be the same number, in bits a character and in percent.
 pub const TOLERANCE: f64 = 0.01;
 
@@ -248,6 +276,7 @@ pub fn measure(model: &Transformer, train: &[u8], test: &[u8], setup: Setup<'_>)
         // a model measured from a checkpoint does not carry the rate it was trained at, and a
         // line that guesses one would be the fault this module exists to stop
         learning_rate: 0.0,
+        loss: sum,
         bits: sum / positions.max(1) as f64,
         accuracy: 100.0 * right as f64 / positions.max(1) as f64,
     }
@@ -256,8 +285,8 @@ pub fn measure(model: &Transformer, train: &[u8], test: &[u8], setup: Setup<'_>)
 #[cfg(test)]
 mod tests {
     use super::{
-        measure, Setup, PINNED_ACCURACY, PINNED_BITS, PINNED_PARAMETERS, PINNED_PEAK,
-        PINNED_POSITIONS, PINNED_UPDATES,
+        measure, Setup, LOSS_TOLERANCE, PINNED_ACCURACY, PINNED_BITS, PINNED_LOSS,
+        PINNED_PARAMETERS, PINNED_PEAK, PINNED_POSITIONS, PINNED_UPDATES,
     };
     use crate::transformer::{Config, Transformer};
 
@@ -327,6 +356,7 @@ mod tests {
         right.positions = PINNED_POSITIONS;
         right.parameters = PINNED_PARAMETERS;
         right.learning_rate = PINNED_PEAK;
+        right.loss = PINNED_LOSS;
         right.bits = PINNED_BITS;
         right.accuracy = PINNED_ACCURACY;
         assert!(right.holds(), "and the reference itself holds: {}", right.text());
@@ -335,6 +365,15 @@ mod tests {
         let mut thinner = right.clone();
         thinner.parameters = PINNED_PARAMETERS - 32;
         assert!(!thinner.holds(), "a different model is not the reference: {}", thinner.text());
+        // the loss is the third guard, and the one the bits cannot be: a hundredth of a bit is
+        // twenty of loss over these positions, so a sum that moved by two leaves bits and
+        // accuracy untouched and still is not the run
+        let mut drifted = right.clone();
+        drifted.loss = PINNED_LOSS + 2.0 * LOSS_TOLERANCE;
+        assert!(!drifted.holds(), "a loss that moved is a run that moved: {}", drifted.text());
+        let mut close = right.clone();
+        close.loss = PINNED_LOSS + LOSS_TOLERANCE / 2.0;
+        assert!(close.holds(), "and a loss inside the millionth still holds: {}", close.text());
     }
 
     /// Two different models do not compare as the same, which is the fault this module exists to

@@ -399,6 +399,7 @@ fn main() {
     let epsilon: f32 = args.get(3).and_then(|a| a.parse().ok()).unwrap_or(5e-2);
     let mut worst_relative = 0f32;
     let mut relatives: Vec<f32> = Vec::new();
+    let mut pairs: Vec<(f64, f64)> = Vec::new();
     let mut checked = 0usize;
     let mut report = String::new();
     for (name, slots) in [
@@ -461,6 +462,7 @@ fn main() {
             let relative = ((numeric - analytic) / analytic).abs();
             if analytic.abs() >= 1e-5 {
                 relatives.push(relative);
+                pairs.push((f64::from(analytic), f64::from(numeric)));
                 worst_relative = worst_relative.max(relative);
                 checked += 1;
                 report.push_str(&format!("{name}[{slot}] {analytic:.6}/{numeric:.6} |"));
@@ -469,8 +471,23 @@ fn main() {
     }
     relatives.sort_by(|left, right| left.partial_cmp(right).unwrap_or(std::cmp::Ordering::Equal));
     let median = relatives.get(relatives.len() / 2).copied().unwrap_or(0.0);
-    let within_five = relatives.iter().filter(|value| **value <= 0.05).count();
-    println!("GRADCHECK|{checked} gradients above the noise floor|median relative error {median:.3e}|worst {worst_relative:.3e}|within five percent {within_five} of {checked}|{report}measured");
+    // The per entry figures cannot be the verdict. Each is a difference of two losses near the
+    // sum below over twice an epsilon of five hundredths, and an f32 near two hundred and fifty
+    // six has a step of about one and a half times ten to the minus five, so the noise on one
+    // entry is a ten thousandth of a gradient of one in a thousand - fifteen percent of it. The
+    // direction of the whole vector is what survives that: a cosine near one is the backward
+    // being right, whatever the entries do.
+    let loss_scale = f64::from(loss_of(&model, &tokens, &targets) * tokens.len() as f32);
+    let mut dot = 0f64;
+    let mut left = 0f64;
+    let mut right = 0f64;
+    for (analytic, numeric) in &pairs {
+        dot += analytic * numeric;
+        left += analytic * analytic;
+        right += numeric * numeric;
+    }
+    let cosine = if left > 0.0 && right > 0.0 { dot / (left.sqrt() * right.sqrt()) } else { 0.0 };
+    println!("GRADCHECK|{checked} gradients above the noise floor|cosine {cosine:.6} between the by-hand gradient and the differenced loss|median per entry {median:.3e}|worst {worst_relative:.3e}|the per entry figures are a difference of two losses near {loss_scale:.0} over twice an epsilon of {epsilon:.0e}, which is noise as much as error|{report}measured");
 
     if mode != "train" {
         return;
@@ -608,6 +625,38 @@ fn main() {
                     seen += 1;
                 }
             }
+            // the text the model learned from, read over the same thirty two windows of sixty
+            // four: the number that says whether it can fit at all, which the held-out number
+            // cannot say on its own - four bits on the training text is a model that has learned
+            // the letters and not the transitions, whatever it reads on the held-out text
+            let mut train_hits = 0usize;
+            let mut train_nll = 0f64;
+            let mut train_seen = 0usize;
+            for window in 0..32 {
+                let start = window * (train.len() - T - 2) / 32;
+                let (cache, _) = model.forward(&train[start..start + T]);
+                for position in 0..T {
+                    let target = usize::from(train[start + position + 1]);
+                    let mut best = 0usize;
+                    let mut best_value = 0f32;
+                    for symbol in 0..v {
+                        if cache.probs[position * v + symbol] > best_value {
+                            best_value = cache.probs[position * v + symbol];
+                            best = symbol;
+                        }
+                    }
+                    if best == target {
+                        train_hits += 1;
+                    }
+                    train_nll -= f64::from(cache.probs[position * v + target].max(1e-12)).log2();
+                    train_seen += 1;
+                }
+            }
+            println!(
+                "EVAL|train|step {step}|{:.4} bits|{:.2}%|{train_seen} positions|the same checkpoint on the text it learned from|measured",
+                train_nll / train_seen as f64,
+                100.0 * train_hits as f64 / train_seen as f64
+            );
             println!(
                 "STEP|{step}|lr {lr:.6}|{:.2}% accuracy|{:.4} bits a character on {seen} positions|{:.3} s a step|measured",
                 100.0 * hits as f64 / seen as f64,
@@ -636,6 +685,7 @@ fn main() {
                     updates: steps,
                     seed: 20261224,
                     learning_rate: rutrix::model_reference::PINNED_PEAK,
+                    loss: nll,
                     bits: nll / seen as f64,
                     accuracy: 100.0 * hits as f64 / seen as f64,
                 };
