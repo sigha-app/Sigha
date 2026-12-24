@@ -45,6 +45,8 @@ pub mod pattern;
 /// The policy-to-reference ratio as a pair, with the band that bounds it.
 pub mod ratio;
 /// The model's number and the line that says which model it is a number about.
+pub mod model;
+/// The model's number and the line that says which model it is a number about.
 pub mod model_reference;
 /// The reference ladder: three letters, two, one, then the unigram. Every number is against it.
 pub mod reference;
