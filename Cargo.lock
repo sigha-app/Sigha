@@ -77,14 +77,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "sigha-appimage"
-version = "0.1.0"
-dependencies = [
- "sigha-hash",
- "sigha-squashfs",
-]
-
-[[package]]
 name = "sigha-audio"
 version = "0.1.0"
 dependencies = [
@@ -225,6 +217,7 @@ version = "0.1.0"
 dependencies = [
  "sigha-compress",
  "sigha-guardmax",
+ "sigha-hash",
 ]
 
 [[package]]

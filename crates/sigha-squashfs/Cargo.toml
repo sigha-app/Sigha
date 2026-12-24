@@ -6,7 +6,7 @@ edition = "2024"
 # so nothing older is promised: cargo refuses an older one by name instead of
 # failing somewhere inside the build.
 rust-version = "1.100"
-description = "squashfs version 4: the format an AppImage's payload is in"
+description = "The packaging crate: squashfs version 4, the format an AppImage's payload is in, and the AppImage runtime and packer that build one"
 license = "MIT"
 publish = false
 
@@ -14,6 +14,15 @@ publish = false
 name = "sigha_squashfs"
 path = "src/lib.rs"
 
+[[bin]]
+name = "sigha-appimage-launcher"
+path = "src/launcher.rs"
+
+[[bin]]
+name = "sigha-appimage-pack"
+path = "src/pack.rs"
+
 [dependencies]
+sigha-hash = { path = "../sigha-hash" }
 sigha-guardmax = { path = "../sigha-guardmax" }
 sigha-compress = { path = "../sigha-compress" }

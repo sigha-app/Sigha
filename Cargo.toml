@@ -18,7 +18,6 @@ members = [
     "crates/sigha-matrix-check",
     "crates/lawha",
     "crates/sigha-raster",
-    "crates/sigha-appimage",
     "crates/sigha-squashfs",
     "crates/sigha-guardmax",
     "crates/sigha-model",
