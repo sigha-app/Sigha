@@ -175,10 +175,9 @@ impl Level {
 /// are appended as they first appear - so the tie-break in `score` and `predict` does not move.
 fn two_symbols(train: &[u8]) -> Option<Level> {
     let radix = usize::from(*train.iter().max()?) + 1;
-    let cells = radix.checked_mul(radix)?;
-    if cells > (1 << 20) {
-        return None;
-    }
+    // A symbol is a byte, so the radix is at most 256 and the table at most 65,536 cells: there is
+    // no width to guard against here, and the fallback that used to stand below could not be reached.
+    let cells = radix * radix;
     let mut slot = vec![u32::MAX; cells];
     let mut laid: Vec<Vec<(u8, u32)>> = Vec::new();
     for position in 2..train.len() {
