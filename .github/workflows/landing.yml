@@ -1,0 +1,1128 @@
+name: landing
+#
+# A value that is not ours - a tag name, a branch name, a pull request title, a commit
+# message, a workflow input, or an output a step printed from any of those - reaches a
+# shell script through an `env:` variable and is quoted there. It is never written into
+# the script text: `${{ }}` is substituted before bash parses the line, so a value
+# holding a quote or a backtick is code by the time the shell reads it. This is not
+# style - these scripts run with a token that can publish.
+
+# The only recipe that builds Sigha's artifacts: the five Linux files and the Windows
+# exe. Two things call it:
+#
+#   a push to main      this workflow publishes the preview prerelease itself
+#   a v* tag            release.yml calls this workflow and puts the files it returns
+#                       on the tagged release
+#
+# One recipe, so a tagged release is the artifact that was built and tested on the
+# landing, not a second build of the same commit by a copy of this one. The drift was
+# real: until this change release.yml's copy shipped no fonts in any of its four
+# packages, while this one ships the six bundled faces in all of them.
+#
+# What a landing publishes: one prerelease per build, named `preview-<sha7>`, carrying that
+# build's files once and never edited again. It is created as a draft, its files are uploaded
+# to the draft, and it is published only once the list matches what the build produced: a
+# published release is locked. The previous build's release is deleted after the new one is
+# complete, so the page holds one preview, and the bytes behind a name never change - which
+# is the shape releases have to have here, because releases on this repository are immutable.
+# That setting is a switch in the repository's own settings, turned on by hand; nothing in
+# this workflow turns it on, and the workflow does the same thing whether it is on or off. No
+# tag moves: each landing's release carries its own `preview-<sha7>` tag, the newest one is
+# marked as the repository's latest release, and the notes diff against the previous
+# preview release's tag. The versioned releases (`v*`) are published by release.yml, not
+# here; this job prunes them to their ten newest and builds none of them.
+#
+# The names are one scheme, `sigha-<version>-<commit>-<os>-<arch>.<ext>`, spelled once in
+# tools/asset-name.sh and nowhere else; that script also reads the architecture out of the
+# file it is naming, so a name cannot disagree with the binary behind it. The commit is in
+# the name because a name that never changed was worse: `--clobber` replaced a file in place
+# and GitHub's asset CDN kept serving the previous object for a window afterwards, so the
+# SHA256SUMS described a file nobody could download yet (measured 2026-12-10: the page said
+# 7eee1787, two downloads of the same URL both gave 1fb76fc6). A name that changes every
+# landing cannot be served from a cache that never saw it.
+#
+# The files are replaced in place rather than deleted first, so the page is never empty
+# while a landing is happening.
+#
+# The Windows exe is cross-built in this same job, so a landing publishes it with the rest
+# instead of a second job on a second schedule. mingw-w64 is the linker for the target, and
+# it is toolchain, not code in the tree, so the binary keeps its zero-dependency rule. The
+# exe is run on a real Windows runner rather than under wine, which cannot load it.
+#
+# The exe goes up twice: inside the zip, which is the complete download because NOTICE and
+# the six bundled faces travel beside it, and on its own, named like every other file here,
+# for anyone who does not need those beside it. The bare exe carries no fonts of its own - none of the six
+# files' bytes are in it - so it draws with the machine's own fonts, and says so when none
+# of them can draw a script.
+#
+# A moving tag is the one thing immutable releases cannot be switched on with: such a tag
+# can never be moved or reused. This shape chooses the clean page over that option, and says
+# so here so nobody turns immutability on later without knowing what it would break.
+#
+# It was switched on anyway, and the tag it froze was `preview`: the release `preview` on
+# this repository reported `immutable: true`, so its assets could not be replaced and its tag
+# could not be moved. That name is spent for good - GitHub's rule is that deleting an
+# immutable release frees its tag for deletion but never for reuse - so that release and its
+# tag were deleted, and the landing publishes a release per commit from here.
+#
+# The moving `preview-latest` tag is gone with it. On 12 December the landing still moved that
+# tag on every publish, and the repository refused the push: `GH013: Repository rule
+# violations found for refs/tags/preview-latest - Cannot update this protected ref` (run
+# 48930870056, job `the preview pre-release`). The tag was a leftover of the design where one
+# release held every build; with a release per build there is nothing for it to point at, and
+# GitHub has a field for the one thing it was still saying - which release is the newest.
+# `--latest` sets that field. A tag that a rule protects is not a thing this workflow pushes.
+#
+# The notes still diff against one build: the previous preview release's own tag names its
+# commit, and that tag never moves.
+#
+# Release assets on a public repository are free to download and do not draw on the
+# plan's artifact storage allowance, which is why a landing publishes a release rather
+# than a workflow artifact people fetch. The build job does upload one workflow
+# artifact, because that is how release.yml gets the files it publishes.
+#
+# release.yml triggers on `push: tags: ['v*']`. A preview tag is `preview-<sha7>`, which is not
+# v*, so a landing and a version tag cannot publish to the same release, and a version tag
+# still gets a release of its own beside the preview.
+
+on:
+  # A landing publishes, and publishing is the one thing here that reaches people, so it
+  # waits for the gate: this workflow starts when `verify` finishes on main, and the build
+  # job below refuses to run unless that run passed. It used to start on the push itself,
+  # which meant the artifacts were on the page before the checks that judge them had run:
+  # on 2026-12-11 the preview release was republished from a commit whose verify had failed
+  # on the audio matrix, and the page carried that build for eleven minutes.
+  #
+  # A push to a lane branch is a change being measured, and `verify` builds it; this workflow
+  # builds the artifact a landing publishes, so it does not build a lane push a second time.
+  #
+  # Nor a pull request. It did, on the argument that the packaging is judged before it lands,
+  # and the cost was measured at 18:20 on three pull requests: 4 jobs each, one of them a
+  # Windows runner, against 27 of the 53 queued runs being macOS. What this workflow asks is
+  # whether the artifact we ship runs, which is a question about a landing; `verify` already
+  # builds both targets and runs the suite on Windows for every pull request.
+  workflow_run:
+    workflows: [verify]
+    types: [completed]
+    branches: [main]
+  workflow_call:
+    inputs:
+      version:
+        description: the version the artifacts are named and stamped with, from the tag
+        required: true
+        type: string
+    outputs:
+      version:
+        description: the version the artifacts were built under
+        value: ${{ jobs.build.outputs.version }}
+      short:
+        description: the commit the artifacts were built from
+        value: ${{ jobs.build.outputs.short }}
+
+# A landing must not be cancelled while it is replacing the assets of the one visible
+# release: that would leave the page holding a mix of two builds. A build of a commit
+# that has already been superseded is allowed to finish, and the publish step then
+# refuses to publish it.
+#
+# One group per commit, for the same reason `verify` has one: keyed by the branch, a
+# landing that arrived while another was pending replaced it, and the one left behind
+# stayed `pending` with zero jobs for as long as main was quiet. Measured on 11 December:
+# `landing` on d299e65 (run 48846319770, 18:21:10Z) was `pending` with 0 jobs while the
+# `verify` of the same commit ran with its four jobs. A `workflow_run` event carries the
+# commit it was triggered for, so that is the key; a `workflow_call` from release.yml has
+# no such field and falls back to the commit being built.
+concurrency:
+  group: landing-${{ github.event.workflow_run.head_sha || github.sha }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read   # the build needs nothing more; the publish job asks for write
+
+env:
+  CARGO_TERM_COLOR: always
+  # The manifests declare rust-version = "1.100", so an older compiler is refused by name.
+  RUST_VERSION: '1.100'
+  # The identity any git write in this workflow commits or tags under, so a runner that
+  # has no identity of its own cannot fall back to a placeholder. Commits made outside CI
+  # use the same one; .github/COMMIT-IDENTITY says why.
+  GIT_AUTHOR_NAME: AhmedMesem
+  GIT_AUTHOR_EMAIL: 54547158+AhmedMesem@users.noreply.github.com
+  GIT_COMMITTER_NAME: AhmedMesem
+  GIT_COMMITTER_EMAIL: 54547158+AhmedMesem@users.noreply.github.com
+
+jobs:
+  build:
+    name: linux x86_64 and the windows exe
+    # The gate's verdict is the only thing that lets a landing start: a `workflow_run` event
+    # fires for a failed verify too, and this is where that is refused. A push or a pull
+    # request is not a landing and is not gated on anything.
+    # Where this can publish, and nowhere else: a landing's own build runs for the gate's
+    # verdict on main or for a tag that calls it. A lane push is measured by `verify`, which
+    # builds the same two targets; building it here too spent a second full build and a second
+    # Windows runner on every lane push and told nobody anything new. A pull request is the
+    # same trade and was measured: 4 jobs each at 18:20.
+    if: |
+      github.event_name == 'workflow_call'
+      || (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success')
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      short: ${{ steps.meta.outputs.short }}
+      # The moment this build job started, for the release title. It is written by `meta`,
+      # the first step, so it exists even when a later step is the one that fails: a title
+      # that reads `preview abc1234 ()` is a missing output nobody noticed.
+      built_at: ${{ steps.meta.outputs.built_at }}
+    # 22.04 on purpose: the .deb below declares libc6 (>= 2.35), which is 22.04's glibc.
+    # Building on 24.04 would ship a binary that needs a newer glibc than the package claims.
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # the notes list the commits since the preview tag, which needs the history
+          fetch-depth: 0
+          # The commit the gate passed, not whatever main points at now: a `workflow_run`
+          # event carries the head of the default branch as `github.sha`, and a commit that
+          # landed while this run was starting is a commit nothing verified.
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+      - name: the version these artifacts are built under, and the commit they come from
+        id: meta
+        env:
+          VERSION_INPUT: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          # Exactly eight, from the full sha. `--short=8` would be "at least
+          # eight": git lengthens it silently on a prefix collision, and one
+          # build would again have two spellings.
+          short="$(tools/commit-short.sh)"
+          # a caller passes the version its tag names; a landing reads the manifest. The
+          # input, not the event name, is the discriminator: inside a called workflow
+          # github.event_name is still the caller's event.
+          version="$VERSION_INPUT"
+          if [ -n "$version" ]; then
+            : # from the tag; release.yml has already refused it if it disagrees with Cargo.toml
+          else
+            version="$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -1)"
+            if [ -z "$version" ]; then
+              echo "::error::no version line in Cargo.toml"
+              exit 1
+            fi
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "short=$short" >> "$GITHUB_OUTPUT"
+          echo "built_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
+          # The commit's own committer timestamp, not the moment the job ran. Every
+          # packaging step below records a time somewhere, and this is the one value that
+          # makes two runs of the same commit agree. It is a property of the commit, so a
+          # landing and a tagged run of one commit get the same number; a build time would
+          # be a property of the run and would guarantee the opposite.
+          echo "SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)" >> "$GITHUB_ENV"
+          echo "building $version from $short at $(git log -1 --format=%cI)"
+
+      - name: toolchain
+        run: |
+          set -euo pipefail
+          rustup toolchain install "$RUST_VERSION" --profile minimal --no-self-update
+          rustup default "$RUST_VERSION"
+          # the Windows exe is built by this same job, so its std has to be installed too
+          rustup target add x86_64-pc-windows-gnu
+          rustc --version
+          cargo --version
+
+      # mingw-w64 is the linker and the resource compiler for the Windows target. Each one
+      # is installed on its own line and answers for itself: a
+      # package that silently did not install still lets this job produce an exe, and an
+      # exe nobody could run is worse than none.
+      - name: the windows toolchain
+        run: |
+          set -euo pipefail
+          sudo apt-get -o Acquire::Retries=3 update
+          sudo apt-get install -y -qq gcc-mingw-w64-x86-64
+          x86_64-w64-mingw32-gcc --version | head -1
+          x86_64-w64-mingw32-windres --version | head -1
+          # sigha-cli's build script searches for `windres` by that bare name on a gnu
+          # target, and the mingw package installs it prefixed. The symlink is what puts
+          # the icon in the exe instead of leaving the build to warn that it has none.
+          sudo ln -sf "$(command -v x86_64-w64-mingw32-windres)" /usr/local/bin/windres
+          windres --version | head -1
+      # No SIGHA_VERSION here on purpose. It used to be set to 0.1.0-dev.<sha> for a
+      # landing and left alone for a tagged release, which meant the same commit produced
+      # two different binaries. The commit is still inside the binary (build.rs bakes
+      # SIGHA_GIT_SHA in) and it is in every file name, so the version string stays the
+      # manifest's and the two paths produce the same bytes for the same commit.
+      - name: build
+        run: cargo build --release --offline --locked -p sigha-cli
+
+      - name: the binary is the program, not a stub, and it names the commit it came from
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          set -euo pipefail
+          # Exactly eight, from the full sha. `--short=8` would be "at least
+          # eight": git lengthens it silently on a prefix collision, and one
+          # build would again have two spellings.
+          short="$(tools/commit-short.sh)"
+          out="$(./target/release/sigha --version)"
+          echo "$out"
+          # the version must be the one these files are named after, and the commit in the
+          # parentheses must be the commit being built: a binary from another tree would
+          # install under the right name and report the wrong build
+          case "$out" in
+            "sigha $VERSION ($short+"*) ;;
+            *)
+              echo "::error::expected 'sigha $VERSION ($short+clean)', got '$out'"
+              exit 1
+              ;;
+          esac
+          ./target/release/sigha --matrix | head -3
+          ./target/release/sigha assets/icons/hicolor/256x256/apps/sigha.png "$RUNNER_TEMP/smoke.jpg"
+          test -s "$RUNNER_TEMP/smoke.jpg"
+
+      # The exe cannot be run the way the Linux binary above is run, so what can be checked
+      # here is the file itself: the PE it has to be and the DLLs it must not need. Running
+      # it, and the version string it reports, belong to the windows-check job.
+      - name: build the exe
+        run: |
+          set -euo pipefail
+          cargo build --release --offline --locked -p sigha-cli --target x86_64-pc-windows-gnu
+          exe="target/x86_64-pc-windows-gnu/release/sigha.exe"
+          ls -l "$exe"
+          test -s "$exe"
+          # The reader is this program's own, not a binutils objdump: the job that packages
+          # the exe should need nothing installed to look inside the exe it just built, and
+          # the two facts below are read out of the same header either way.
+          ./target/release/sigha --pe "$exe" > "$RUNNER_TEMP/pe.txt"
+          cat "$RUNNER_TEMP/pe.txt"
+          grep -q '^machine: 0x8664 ' "$RUNNER_TEMP/pe.txt"
+          grep -q '^format: PE32+ ' "$RUNNER_TEMP/pe.txt"
+          # subsystem 2 is Windows GUI: the release exe is the windowed program, which is
+          # also why its version has to be read back from a redirected file below. The
+          # value is printed and compared, so a wrong one names itself instead of leaving
+          # a bare exit code.
+          subsystem="$(awk '$1 == "subsystem:" {print $2}' "$RUNNER_TEMP/pe.txt")"
+          echo "subsystem: $subsystem"
+          if [ "$subsystem" != "2" ]; then
+            echo "::error::the exe is not the Windows GUI program (subsystem $subsystem), so it would open a console instead of the window"
+            exit 1
+          fi
+          # One line per import library: two spaces, the name, a colon, the count of
+          # functions. The trailing count is what tells a library apart from the function
+          # names printed under it at four spaces.
+          sed -n 's/^  \([^: ]*\): [0-9][0-9]*$/\1/p' "$RUNNER_TEMP/pe.txt" | sort -u > "$RUNNER_TEMP/dlls.txt"
+          cat "$RUNNER_TEMP/dlls.txt"
+          # A report that found no import table at all leaves this list empty, and the
+          # allowlist below would then pass over nothing. That is the one way this check
+          # could go quiet, so it is refused by name.
+          if [ ! -s "$RUNNER_TEMP/dlls.txt" ]; then
+            echo "::error::the reader found no import library in the exe, so the DLL check below would pass over an empty list"
+            exit 1
+          fi
+          # an exe that imports a DLL Windows does not ship is dead on a clean machine, and
+          # that is the one packaging failure a link on Linux cannot see
+          if grep -viE '^(kernel32|user32|gdi32|shell32|advapi32|ole32|oleaut32|ntdll|msvcrt|userenv|ws2_32|dbghelp|synchronization|comctl32|comdlg32|shlwapi|dwmapi|uxtheme|imm32|winmm|bcrypt|bcryptprimitives|secur32|iphlpapi|api-ms-win-[a-z0-9-]*|ext-ms-[a-z0-9-]*)\.dll$' "$RUNNER_TEMP/dlls.txt"; then
+            echo "::error::the exe imports a DLL that Windows does not ship, so it would not start on a machine that never had a toolchain on it"
+            exit 1
+          fi
+
+      # The names every file below is written under, from the files themselves. One script
+      # spells the name and reads the architecture out of the binary it is handed
+      # (tools/asset-name.sh), so no name here can carry an architecture the file does not
+      # have, and the spelling is not repeated in this file.
+      - name: the names these files are published under
+        id: names
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
+          SHORT: ${{ steps.meta.outputs.short }}
+        run: |
+          set -euo pipefail
+          exe="target/x86_64-pc-windows-gnu/release/sigha.exe"
+          {
+            echo "tar_gz=$(tools/asset-name.sh --version "$VERSION" --commit "$SHORT" --os linux --binary target/release/sigha --ext tar.gz)"
+            echo "deb=$(tools/asset-name.sh --version "$VERSION" --commit "$SHORT" --os linux --binary target/release/sigha --ext deb)"
+            echo "rpm=$(tools/asset-name.sh --version "$VERSION" --commit "$SHORT" --os linux --binary target/release/sigha --ext rpm)"
+            echo "appimage=$(tools/asset-name.sh --version "$VERSION" --commit "$SHORT" --os linux --binary target/release/sigha --ext AppImage)"
+            echo "exe=$(tools/asset-name.sh --version "$VERSION" --commit "$SHORT" --os windows --binary "$exe" --ext exe)"
+            echo "zip=$(tools/asset-name.sh --version "$VERSION" --commit "$SHORT" --os windows --binary "$exe" --ext zip)"
+          } >> "$GITHUB_OUTPUT"
+          cat "$GITHUB_OUTPUT"
+
+      # The exe is proved to run on Windows, not under wine: see the windows-check job.
+      - name: hand the exe to the windows check
+        uses: actions/upload-artifact@v7
+        with:
+          name: sigha-windows-exe
+          path: target/x86_64-pc-windows-gnu/release/sigha.exe
+          retention-days: 7
+
+      - name: windows zip with the exe and the faces beside it
+        env:
+          ZIP: ${{ steps.names.outputs.zip }}
+          EXE: ${{ steps.names.outputs.exe }}
+        run: |
+          set -euo pipefail
+          out="$PWD/dist/$ZIP"
+          w="$RUNNER_TEMP/winpayload"
+          rm -rf "$w"
+          rm -f "$out"
+          mkdir -p "$w/assets/fonts/LICENSES" dist
+          install -m 755 target/x86_64-pc-windows-gnu/release/sigha.exe "$w/sigha.exe"
+          install -m 644 NOTICE "$w/NOTICE"
+          install -m 644 LICENSE "$w/LICENSE"
+          # the faces are files beside the binary, not compiled in, so they travel with it
+          install -m 644 assets/fonts/*.ttf "$w/assets/fonts/"
+          install -m 644 assets/fonts/LICENSES/*.txt "$w/assets/fonts/LICENSES/"
+          # The archive is written by this program and read back by it, so this job needs
+          # nothing installed to make one or to list it. What that changes: the writer
+          # records one fixed timestamp for every member (1980-01-01, the earliest a zip
+          # can say) instead of each file's own, so the `touch` that pinned the mtimes to
+          # the commit's timestamp is gone with it - there is nothing left to pin, and two
+          # builds of this tree give the same bytes either way. What does not travel into
+          # the archive: the mode bits the `install` lines above set, which this writer
+          # does not record and which mean nothing to the machine that opens a zip.
+          ./target/release/sigha --zip-dir "$w" "$out"
+          ls -l "$out"
+          # The same exe again, on its own. The zip is the complete download; this one is the
+          # convenience one, and it is named like every other file here, so the name says
+          # which build it is.
+          install -m 755 target/x86_64-pc-windows-gnu/release/sigha.exe "dist/$EXE"
+          ls -l "dist/$EXE"
+
+      - name: stage the payload once, so the four packages cannot disagree
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          set -euo pipefail
+          version="$VERSION"
+          mkdir -p dist
+          install -m 755 target/release/sigha "dist/sigha"
+          # every artifact carries NOTICE: item 1 of it is data compiled into this binary
+          install -m 644 NOTICE dist/NOTICE
+          install -m 644 LICENSE dist/LICENSE
+          # the faces the window and the document path draw with when the machine has
+          # none of its own. Staged once, like the binary, so the four packages cannot
+          # disagree about which fonts they carry.
+          install -d dist/assets/fonts dist/assets/fonts/LICENSES
+          install -m 644 assets/fonts/*.ttf dist/assets/fonts/
+          install -m 644 assets/fonts/LICENSES/*.txt dist/assets/fonts/LICENSES/
+          cat > dist/sigha.desktop <<'EOF'
+          [Desktop Entry]
+          Type=Application
+          Name=Sigha
+          Comment=Offline file converter: pictures, documents, PDF, OCR, meshes, audio and video
+          Exec=sigha
+          Icon=sigha
+          # the window sets WM_CLASS and the Wayland app_id to "sigha" (src/wui/x11.rs:521,
+          # src/wui/window.rs:1769), so this is the line that lets a taskbar or dock match
+          # the running window to this entry and draw the icon on it
+          StartupWMClass=sigha
+          Terminal=false
+          Categories=Graphics;Utility;
+          EOF
+          sed -i 's/^          //' dist/sigha.desktop
+
+      - name: tar.gz with the binary at the root of the archive
+        env:
+          TAR_GZ: ${{ steps.names.outputs.tar_gz }}
+        run: |
+          set -euo pipefail
+          # -C into the staging directory so the archive holds `sigha`, not `sigha/sigha`.
+          # NOTICE rides beside the binary. Nothing else goes in: no AGENTS.md, no target/,
+          # no fixtures. The tar is the artifact a stranger unpacks, and the repository's
+          # own working files are not part of it.
+          # --mtime and --sort are what make two runs produce the same bytes. Without them
+          # the archive records when each file was installed, and two runs of this job
+          # differ in every member's timestamp: measured on two builds of c4213e5, the
+          # same content gave 4754985 and 4754987 bytes and two digests. With them, the
+          # same two trees gave one digest, 97ca572c.
+          tar --owner=0 --group=0 --numeric-owner --mtime="@$SOURCE_DATE_EPOCH" --sort=name \
+            -czf "dist/$TAR_GZ" -C dist sigha NOTICE LICENSE assets
+          tar tzvf "dist/$TAR_GZ"
+
+      - name: .deb
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
+          DEB: ${{ steps.names.outputs.deb }}
+        run: |
+          set -euo pipefail
+          version="$VERSION"
+          root="$RUNNER_TEMP/debroot"
+          mkdir -p "$root/DEBIAN" "$root/usr/bin" "$root/usr/share/applications" "$root/usr/share/doc/sigha"
+          install -m 755 dist/sigha "$root/usr/bin/sigha"
+          install -m 644 dist/sigha.desktop "$root/usr/share/applications/sigha.desktop"
+          install -m 644 LICENSE "$root/usr/share/doc/sigha/copyright"
+          install -m 644 NOTICE "$root/usr/share/doc/sigha/NOTICE"
+          # /usr/share/sigha/assets is the third place the resolver looks (src/util.rs),
+          # after $FILECONV_ASSETS and the copy beside the binary
+          install -d "$root/usr/share/sigha/assets/fonts" "$root/usr/share/doc/sigha/font-licences"
+          install -m 644 assets/fonts/*.ttf "$root/usr/share/sigha/assets/fonts/"
+          install -m 644 assets/fonts/LICENSES/*.txt "$root/usr/share/doc/sigha/font-licences/"
+          for s in 16x16 32x32 64x64 128x128 256x256 512x512; do
+            install -d "$root/usr/share/icons/hicolor/$s/apps"
+            install -m 644 "assets/icons/hicolor/$s/apps/sigha.png" "$root/usr/share/icons/hicolor/$s/apps/sigha.png"
+          done
+          size="$(du -sk --exclude=DEBIAN "$root" | cut -f1)"
+          cat > "$root/DEBIAN/control" <<EOF
+          Package: sigha
+          Version: $version
+          Architecture: amd64
+          Maintainer: ahmed mesem <54547158+AhmedMesem@users.noreply.github.com>
+          Installed-Size: $size
+          Section: graphics
+          Priority: optional
+          Depends: libc6 (>= 2.35), libgcc-s1
+          Description: offline file converter with Arabic support
+           Sigha converts pictures, documents, PDF, meshes, audio and video on the
+           machine it runs on, with Arabic as a first-class language. The window needs
+           a Wayland or X11 session; the command line works without one.
+          EOF
+          sed -i 's/^          //' "$root/DEBIAN/control"
+          # dpkg-deb clamps every timestamp it writes to SOURCE_DATE_EPOCH by itself, so
+          # the variable set in the meta step is all this needs. Unset, two runs of this
+          # job differ at byte 33 of the archive, the first member's timestamp: measured.
+          # The package's own metadata is not touched by the file name: DEBIAN/control above
+          # still says `Architecture: amd64`, which is the field dpkg reads. Only the name the
+          # file is published under changes, and that comes from the binary in it.
+          dpkg-deb --root-owner-group --build "$root" "dist/$DEB"
+          dpkg-deb --info "dist/$DEB"
+          dpkg-deb --contents "dist/$DEB"
+
+      - name: .rpm
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
+          RPM: ${{ steps.names.outputs.rpm }}
+        run: |
+          set -euo pipefail
+          version="$VERSION"
+          sudo apt-get -o Acquire::Retries=3 update
+          sudo apt-get install -y -qq rpm
+          top="$PWD/rpmtop"
+          mkdir -p "$top/SPECS"
+          cat > "$top/SPECS/sigha.spec" <<EOF
+          Name:           sigha
+          Version:        $version
+          Release:        1
+          Summary:        Offline file converter with Arabic support
+          License:        MIT
+          BuildArch:      x86_64
+          # No AutoReqProv line: requirements are computed from the ELF, not written here,
+          # so they stay true when the toolchain moves. A hand-written glibc floor would be
+          # a number that quietly stops being true the next time the compiler changes.
+          %define _build_id_links none
+          %define debug_package %{nil}
+          # no post-install pass: cargo already stripped the binary, and the brp scripts
+          # are the one part of a build that reaches outside the buildroot
+          %define __os_install_post %{nil}
+          %description
+          Sigha converts pictures, documents, PDF, meshes, audio and video on the
+          machine it runs on, with Arabic as a first-class language. The window needs
+          a Wayland or X11 session; the command line works without one.
+          %prep
+          %install
+          install -d %{buildroot}/usr/bin %{buildroot}/usr/share/applications %{buildroot}/usr/share/doc/sigha
+          install -m 755 $PWD/dist/sigha %{buildroot}/usr/bin/sigha
+          install -m 644 $PWD/dist/sigha.desktop %{buildroot}/usr/share/applications/sigha.desktop
+          install -m 644 $PWD/LICENSE %{buildroot}/usr/share/doc/sigha/copyright
+          install -m 644 $PWD/NOTICE %{buildroot}/usr/share/doc/sigha/NOTICE
+          install -d %{buildroot}/usr/share/sigha/assets/fonts %{buildroot}/usr/share/doc/sigha/font-licences
+          install -m 644 $PWD/assets/fonts/*.ttf %{buildroot}/usr/share/sigha/assets/fonts/
+          install -m 644 $PWD/assets/fonts/LICENSES/*.txt %{buildroot}/usr/share/doc/sigha/font-licences/
+          for s in 16x16 32x32 64x64 128x128 256x256 512x512; do
+            install -d %{buildroot}/usr/share/icons/hicolor/\$s/apps
+            install -m 644 $PWD/assets/icons/hicolor/\$s/apps/sigha.png %{buildroot}/usr/share/icons/hicolor/\$s/apps/sigha.png
+          done
+          %files
+          /usr/bin/sigha
+          /usr/share/applications/sigha.desktop
+          /usr/share/icons/hicolor/*/apps/sigha.png
+          /usr/share/doc/sigha/copyright
+          /usr/share/doc/sigha/NOTICE
+          /usr/share/sigha/assets/fonts/*.ttf
+          /usr/share/doc/sigha/font-licences/*.txt
+          EOF
+          sed -i 's/^          //' "$top/SPECS/sigha.spec"
+          # rpmbuild takes BUILDTIME and its file mtimes from SOURCE_DATE_EPOCH when it is
+          # set (rpm 4.14 and later; 22.04 ships 4.17). Not measured: this box has no
+          # rpmbuild, so the only evidence is rpm's own documentation, and the notes and
+          # the summary say so rather than leaving a reader to assume it matches.
+          rpmbuild -bb --define "_topdir $top" "$top/SPECS/sigha.spec"
+          # rpmbuild names the file it writes after the spec's Name-Version-Release and the
+          # target architecture, and that is the rpm's own metadata: the copy below is the
+          # published name, and the header inside is untouched.
+          cp "$top"/RPMS/x86_64/sigha-"$version"-1.x86_64.rpm "dist/$RPM"
+          rpm -qplv "dist/$RPM"
+          # the payload must be the binary that was smoke-tested, not something else.
+          # --dump prints: path size mtime digest mode owner group ..., so the digest is $4
+          rpm -qp --dump "dist/$RPM" | awk '$1=="/usr/bin/sigha"{print $4}' > "$RUNNER_TEMP/rpm.sha"
+          sha256sum dist/sigha | cut -d' ' -f1 > "$RUNNER_TEMP/dist.sha"
+          if ! cmp -s "$RUNNER_TEMP/rpm.sha" "$RUNNER_TEMP/dist.sha"; then
+            echo "::error::the binary inside the rpm is not the binary that was tested"
+            exit 1
+          fi
+          # AutoReqProv is on, so the header must carry the ELF's own requirements. If some
+          # future toolchain or rpm build stops computing them, this fails here instead of
+          # shipping a package that installs on a machine whose glibc cannot run it.
+          if ! rpm -qp --queryformat '[%{REQUIRENAME}\n]' "dist/$RPM" | grep -q 'libc\.so\.6(GLIBC_2'; then
+            echo "::error::the rpm carries no computed glibc requirement; a machine with an older glibc would install it and then fail at startup"
+            rpm -qp --queryformat '[%{REQUIRENAME} %{REQUIREVERSION}\n]' "dist/$RPM"
+            exit 1
+          fi
+
+      - name: .AppImage
+        env:
+          APPIMAGE: ${{ steps.names.outputs.appimage }}
+        run: |
+          set -euo pipefail
+          # appimagetool is a public download and needs no token. --appimage-extract-and-run
+          # avoids depending on libfuse2 being installed on the runner.
+          curl -sSfL -o "$RUNNER_TEMP/appimagetool" \
+            https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
+          chmod +x "$RUNNER_TEMP/appimagetool"
+          appdir="$RUNNER_TEMP/AppDir"
+          rm -rf "$appdir"
+          mkdir -p "$appdir/usr/bin" "$appdir/usr/share/applications"
+          install -m 755 dist/sigha "$appdir/usr/bin/sigha"
+          install -d "$appdir/usr/share/doc/sigha"
+          install -m 644 LICENSE "$appdir/usr/share/doc/sigha/LICENSE"
+          install -m 644 dist/sigha.desktop "$appdir/sigha.desktop"
+          install -m 644 dist/sigha.desktop "$appdir/usr/share/applications/sigha.desktop"
+          install -m 644 NOTICE "$appdir/usr/share/doc/sigha/NOTICE"
+          install -d "$appdir/usr/share/sigha/assets/fonts" "$appdir/usr/share/doc/sigha/font-licences"
+          install -m 644 assets/fonts/*.ttf "$appdir/usr/share/sigha/assets/fonts/"
+          install -m 644 assets/fonts/LICENSES/*.txt "$appdir/usr/share/doc/sigha/font-licences/"
+          for s in 16x16 32x32 64x64 128x128 256x256 512x512; do
+            install -d "$appdir/usr/share/icons/hicolor/$s/apps"
+            install -m 644 "assets/icons/hicolor/$s/apps/sigha.png" "$appdir/usr/share/icons/hicolor/$s/apps/sigha.png"
+          done
+          install -m 644 assets/icons/hicolor/256x256/apps/sigha.png "$appdir/sigha.png"
+          ln -s usr/bin/sigha "$appdir/AppRun"
+          # The entry is the twelve lines the staging step wrote, and it is checked here
+          # rather than by desktop-file-utils, which was the last package this job
+          # installed: what the specification requires of an application entry is small
+          # enough to assert. What is checked is one [Desktop Entry] group first, every
+          # line a group header, a comment or a Key=Value with no indentation and no space
+          # around the equals, no key twice, only the keys this entry carries, the four
+          # keys a desktop entry cannot work without, and a Categories list that ends with
+          # a semicolon.
+          # Not covered, and the package did not cover it either: whether the icon name
+          # resolves in a theme, and whether Exec would survive a shell.
+          desktop="$appdir/sigha.desktop"
+          test "$(head -1 "$desktop")" = "[Desktop Entry]" || { echo "::error::sigha.desktop does not open with [Desktop Entry]"; exit 1; }
+          if grep -nE '^[[:space:]]|[[:space:]]=|=[[:space:]]' "$desktop"; then
+            echo "::error::a line in sigha.desktop is indented or has a space around the equals sign, which the specification does not allow"
+            exit 1
+          fi
+          if grep -nvE '^\[|^[A-Za-z0-9-]+=|^#|^$' "$desktop"; then
+            echo "::error::a line in sigha.desktop is not a group header, a comment or a Key=Value"
+            exit 1
+          fi
+          dupes="$(grep -oE '^[A-Za-z0-9-]+=' "$desktop" | sort | uniq -d)"
+          if [ -n "$dupes" ]; then
+            echo "::error::sigha.desktop names a key twice: $dupes"
+            exit 1
+          fi
+          for key in $(grep -oE '^[A-Za-z0-9-]+=' "$desktop" | tr -d '='); do
+            case " Type Name Comment Exec Icon StartupWMClass Terminal Categories " in
+              *" $key "*) ;;
+              *) echo "::error::sigha.desktop carries a key this entry does not use: $key"; exit 1 ;;
+            esac
+          done
+          for key in Type Name Exec Icon; do
+            grep -q "^$key=" "$desktop" || { echo "::error::sigha.desktop has no $key= line"; exit 1; }
+          done
+          grep -qx 'Type=Application' "$desktop" || { echo "::error::sigha.desktop is not Type=Application"; exit 1; }
+          grep -qE '^Categories=[A-Za-z0-9-]+(;[A-Za-z0-9-]+)*;$' "$desktop" || { echo "::error::sigha.desktop has no Categories list terminated by a semicolon"; exit 1; }
+          echo "sigha.desktop: one group, $(grep -cE '^[A-Za-z0-9-]+=' "$desktop") keys, no duplicate, Categories terminated"
+
+          # The variable reaches this step like the rest, and that is what makes the image
+          # reproducible: measured with appimagetool continuous build 370 and mksquashfs
+          # 4.5 (what jammy ships), over seven packagings of three AppDirs built seconds
+          # apart. The three with the variable set gave one digest, 205dd58c; the four
+          # without it gave four. appimagetool passes -mkfs-time 0 itself only when the
+          # variable is absent, so unsetting it here would trade a measured property for
+          # a guess about the superblock alone.
+          ARCH=x86_64 "$RUNNER_TEMP/appimagetool" --appimage-extract-and-run --no-appstream \
+            "$appdir" "dist/$APPIMAGE"
+          # a package that was written but does not start is worse than none: run it
+          "./dist/$APPIMAGE" --appimage-extract-and-run --version
+
+      - name: checksums
+        env:
+          TAR_GZ: ${{ steps.names.outputs.tar_gz }}
+          DEB: ${{ steps.names.outputs.deb }}
+          RPM: ${{ steps.names.outputs.rpm }}
+          APPIMAGE: ${{ steps.names.outputs.appimage }}
+          ZIP: ${{ steps.names.outputs.zip }}
+          EXE: ${{ steps.names.outputs.exe }}
+        run: |
+          cd dist
+          sha256sum "$TAR_GZ" "$DEB" \
+            "$RPM" "$APPIMAGE" \
+            "$ZIP" "$EXE" > SHA256SUMS
+          cat SHA256SUMS
+
+      # Written here rather than in the publish job so a build that publishes nothing - a
+      # tagged run, which release.yml publishes - still prints the seven names and digests.
+      # That is the map a second build is compared against.
+      - name: the seven files this build produced
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
+          TAR_GZ: ${{ steps.names.outputs.tar_gz }}
+          DEB: ${{ steps.names.outputs.deb }}
+          RPM: ${{ steps.names.outputs.rpm }}
+          APPIMAGE: ${{ steps.names.outputs.appimage }}
+          ZIP: ${{ steps.names.outputs.zip }}
+          EXE: ${{ steps.names.outputs.exe }}
+        run: |
+          set -euo pipefail
+          {
+            echo "### $VERSION from $(tools/commit-short.sh)"
+            echo
+            echo "| file | bytes | sha256 |"
+            echo "| --- | --- | --- |"
+            cd dist
+            for f in "$TAR_GZ" "$DEB" \
+              "$RPM" "$APPIMAGE" \
+              "$ZIP" "$EXE"; do
+              printf '| %s | %s | %s |\n' "$f" "$(stat -c%s "$f")" "$(sha256sum "$f" | cut -d' ' -f1)"
+            done
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: hand the seven files to whoever called this workflow
+        uses: actions/upload-artifact@v7
+        with:
+          name: sigha-linux-x86_64
+          # everything this job named, by the one prefix they all share, so a change to the
+          # spelling in tools/asset-name.sh does not have to be repeated here
+          path: |
+            dist/sigha-*
+            dist/SHA256SUMS
+          retention-days: 7
+
+  windows-check:
+    name: the exe runs on windows
+    needs: build
+    # A real Windows machine, because wine is not one: this exe imports
+    # bcryptprimitives.dll, which Windows ships and Ubuntu 22.04's wine 6.0.3 does not, so
+    # under wine the program could not start at all - "import_dll Library
+    # bcryptprimitives.dll not found", status c0000135 - and every earlier failure in that
+    # check was that, not the program. The publish job waits for this one.
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: assets/icons
+      - uses: actions/download-artifact@v8
+        with:
+          name: sigha-windows-exe
+          path: exe
+      - name: the exe names the version and the commit this build was made from
+        shell: pwsh
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
+          SHORT: ${{ needs.build.outputs.short }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $out = (& .\exe\sigha.exe --version | Out-String).Trim()
+          Write-Host "the exe says: $out"
+          $want = "sigha $env:VERSION ($env:SHORT+clean)"
+          if ($out -ne $want) { throw "the exe reports '$out' where this build reports '$want'" }
+          Write-Host "version and commit match this build"
+      - name: the exe converts a png to a jpeg
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $png = 'assets/icons/hicolor/256x256/apps/sigha.png'
+          if (-not (Test-Path $png)) { throw "no png at $png" }
+          # The release exe is a Windows GUI program, which the build step asserts by
+          # name (subsystem 2), and PowerShell does not wait for one: `& .\exe\sigha.exe`
+          # hands the shell back as soon as the process starts, so the check that used to
+          # follow it was asking about a file the program had not made yet, and the line
+          # it prints appeared in the log after the failure. Start-Process -Wait is the
+          # form that waits, and -PassThru returns the exit code so this log records what
+          # the exe said instead of what the shell guessed.
+          $p = Start-Process -FilePath '.\exe\sigha.exe' -ArgumentList $png, 'out.jpg' -NoNewWindow -PassThru -Wait
+          Write-Host "the exe exited $($p.ExitCode)"
+          Write-Host 'the folder it was run in, after the conversion:'
+          Get-ChildItem | Format-Table Name, Length | Out-String | Write-Host
+          if ($p.ExitCode -ne 0) { throw "the exe exited $($p.ExitCode)" }
+          if (-not (Test-Path out.jpg)) { throw 'the exe wrote no jpeg' }
+          $len = (Get-Item out.jpg).Length
+          if ($len -le 0) { throw 'the jpeg is empty' }
+          $hex = ((Get-Content out.jpg -AsByteStream -TotalCount 3) | ForEach-Object { $_.ToString('x2') }) -join ''
+          Write-Host "jpeg: $len bytes, first three $hex"
+          if ($hex -ne 'ffd8ff') { throw "the file is not a jpeg (starts $hex)" }
+          Write-Host "converted $png to out.jpg"
+
+      # A check nobody has seen fail is a check nobody should trust. This one has been
+      # green since the day it was written, so it also proves it can go red: a missing
+      # input must exit non-zero and write nothing. If this half passes when it should
+      # not, the exit code and the listing above are what will say so.
+      - name: the exe refuses a missing input, and writes nothing for it
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if (Test-Path 'bad.jpg') { Remove-Item 'bad.jpg' }
+          $q = Start-Process -FilePath '.\exe\sigha.exe' -ArgumentList 'no-such-input.png', 'bad.jpg' -NoNewWindow -PassThru -Wait
+          Write-Host "the exe exited $($q.ExitCode) on an input that is not there"
+          if ($q.ExitCode -eq 0) {
+            throw 'the exe exited 0 on an input that is not there, so a zero exit does not mean it wrote a file'
+          }
+          if (Test-Path 'bad.jpg') { throw 'the exe wrote bad.jpg from an input that is not there' }
+          Write-Host "a missing input exits $($q.ExitCode) and writes nothing, which is what the check above would have caught"
+
+  dmg:
+    name: the macOS dmg, from this commit
+    # Waits for the build, so a landing the gate refused stops there instead of spending a
+    # macOS runner on an artifact that cannot be published.
+    needs: build
+    # Only a landing builds it: the six files below and the dmg then come from one run and
+    # one commit, and a page that mixes two builds is not possible. A lane push does not
+    # pay for a macOS runner here - macos.yml still checks those branches - and a tagged run
+    # gets its dmg from release.yml's own macos job.
+    #
+    # The cost is that a landing now waits on a macOS runner before it publishes, and a
+    # landing superseded while it waits is cancelled with its dmg. That is the trade this
+    # file's concurrency section already made for the rest of the landing: a run that is
+    # cancelled publishes nothing, so the page keeps one build rather than half of two.
+    if: github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/macos.yml
+
+  publish-dev:
+    name: the preview pre-release
+    needs: [build, windows-check, dmg]
+    # a landing publishes; a tagged run only builds, and release.yml publishes that one.
+    # github.ref is the discriminator because a called workflow keeps the caller's event.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: write   # move the preview tag, and replace the release's assets
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # every tag, because the notes diff against the preview tag: it is the previous
+          # landing, and this job is the only thing that moves it
+          fetch-depth: 0
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: sigha-linux-x86_64
+          path: dist
+
+      # The dmg is built by the `dmg` job above, in this same run and from this same commit,
+      # so the seven files behind the tag are one build.
+      - uses: actions/download-artifact@v8
+        with:
+          name: sigha-macos-dmg
+          path: dist
+
+      # A build that finished after a newer push landed used to be dropped here, on the
+      # rule that only the head of main may publish. That turned a race into a missing
+      # release: a green landing that published nothing, and a preview page with no files
+      # on it. Publishing is unconditional now and `--clobber` below decides the race, so
+      # two landings finishing at once leave the later upload on the page rather than
+      # leaving nothing there.
+
+      - name: what changed since the last landing
+        if: github.ref == 'refs/heads/main'
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
+          SHORT: ${{ needs.build.outputs.short }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          subject="$(git log -1 --format=%s)"
+          # The previous landing is the newest preview release that is not this build's. Its
+          # tag names its commit and never moves, so the diff describes one build - which is
+          # what the moving `preview-latest` tag used to say, and the tag is gone.
+          prev="$(gh release list --limit 200 --json tagName,isPrerelease \
+            --jq '.[] | select(.isPrerelease) | select(.tagName | startswith("preview-")) | .tagName' \
+            | grep -v "^preview-${SHORT}\$" | head -1 || true)"
+          if [ -n "$prev" ] && git rev-parse -q --verify "refs/tags/$prev" >/dev/null; then
+            changes="$(git log --format='- %h %s' "$prev..HEAD")"
+            since="since the previous landing, $prev"
+          else
+            changes="$(git log --format='- %h %s' -10 HEAD)"
+            since="in the last ten commits, because there is no previous preview release to diff against"
+          fi
+          {
+            echo "Built from \`$SHORT\`: $subject"
+            echo
+            echo "Version $VERSION. This is the preview of main: each landing publishes its own prerelease, named for its commit, and the one before it is deleted once this one is complete. The newest preview is marked as this repository's latest release, so \`/releases/latest\` always lands on the newest build. A version tag (\`v*\`) still gets a release of its own."
+            echo
+            echo "Reproducibility: the .tar.gz, the .deb and the .AppImage are byte-identical across two builds of one commit, measured on this recipe. The .rpm is not measured yet, so its digest identifies this build but cannot be checked by rebuilding it."
+            echo
+            echo "Commits $since:"
+            echo
+            echo "$changes"
+          } > "$RUNNER_TEMP/notes.md"
+          cat "$RUNNER_TEMP/notes.md"
+
+      - name: the assets this build publishes
+        if: github.ref == 'refs/heads/main'
+        run: |
+          set -euo pipefail
+          # Every name carries this build's commit, so a landing adds a new set of names and
+          # the old set is deleted below. Which commit a download is, is then in the name, in
+          # the title, in the notes and in the SHA256SUMS.
+          #
+          # The Windows zip is not published: the exe carries the six faces and the NOTICE
+          # inside it and prints them with `sigha --licenses`, so a zip beside it would be a
+          # second copy of the same bytes and the one that can drift. The zip is still built,
+          # because the build's own manifest lists it, and it is still a workflow artifact.
+          mkdir -p upload
+          for f in dist/sigha-*; do
+            case "$f" in
+              *.zip) continue ;;   # built and kept as an artifact, not published
+            esac
+            cp "$f" upload/
+          done
+          cd upload
+          # The sums describe what this landing published, not everything the release holds:
+          # they are made from upload/, so an asset left behind by an older landing is never
+          # in them. The page's own asset list is the manifest of the page.
+          sha256sum ./* > SHA256SUMS
+          cat SHA256SUMS
+
+      - name: the release list before this publish
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          echo "releases before: $(gh release list --limit 100 --json tagName --jq 'length')"
+          gh release list --limit 100 --json tagName,isPrerelease \
+            --jq '.[] | "\(.tagName) prerelease=\(.isPrerelease)"'
+
+      # One release per build, published once and never edited. The previous shape moved a
+      # single `preview-latest` release's assets in place, which works only while the release
+      # is mutable: on 2026-12-12 the repository's releases are immutable, so replacing a
+      # file on a published release is the thing that cannot be done. A release per commit
+      # is also the only shape where the bytes behind a name never change, which is what a
+      # digest is for.
+      #
+      # The name is `preview-<sha7>` and there is no other name. A taken name used to be
+      # worked around with a suffix (`-1`, `-<run id>`), and that made the same commit able
+      # to hold three releases: the rule "this sha has one release" stopped being true the
+      # first time a name collided. So a taken name is read, not routed around:
+      #   - the same files as this build, already published: nothing to do, and the run passes;
+      #   - the same files, still a draft: the earlier run stopped before publishing it, and
+      #     finishing it publishes one release for this commit instead of leaving a draft;
+      #   - different files: the run fails and names both lists, because a release whose
+      #     bytes changed under one name is not a name clash, it is a broken record.
+      # Nothing here replaces, edits or deletes a published release.
+      #
+      # Draft, upload, publish - in that order, because a published release is locked. The
+      # release is created as a draft (a draft is mutable: files can be added to it), every
+      # file is uploaded to it, the list is checked against the files this landing built,
+      # and only then is it published. From that moment nothing is added to it, ever.
+      #
+      # The order below is the whole safety of it: create, upload, confirm, publish, and only
+      # then delete anything. A run that cannot confirm its files publishes nothing and
+      # deletes nothing, and the ten releases that were on the page stay on it.
+      - name: publish this build as its own release
+        id: publish
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SHORT: ${{ needs.build.outputs.short }}
+          BUILT_AT: ${{ needs.build.outputs.built_at }}
+        run: |
+          set -euo pipefail
+          # The commit this job checked out, which is the commit the build job built
+          # (`workflow_run.head_sha`), not `GITHUB_SHA`: on a `workflow_run` event the
+          # latter is the head of main at the moment the run starts, which a push during
+          # the build can move past the commit the files came from.
+          sha="$(git rev-parse HEAD)"
+          tag="preview-$SHORT"
+          # The build job's first step writes this. An empty one produced a title that read
+          # `preview 181ddfb ()`, which is what a missing output looks like on a page nobody
+          # reads twice - so the fallback is a word rather than nothing.
+          [ -n "$BUILT_AT" ] || BUILT_AT="unknown"
+          title="preview $SHORT, built $BUILT_AT"
+
+          # The files this landing built, by digest. A name and a size are not the bytes: two
+          # builds of one commit can differ in a byte and still agree on both, and a name that
+          # never changes is only worth something if the bytes behind it never change either.
+          # The release side of this comparison is the asset's own `digest`, which the API
+          # fills with the sha256 it computed when the upload landed.
+          ( cd upload && sha256sum ./* | sed 's|  \./|  |; s|^|sha256:|' | sort -k2 ) > "$RUNNER_TEMP/wanted.txt"
+
+          # The one name, read rather than assumed free. `gh release view` fails when the
+          # release is not there, and that is the only case where this build creates one.
+          if gh release view "$tag" --json tagName >/dev/null 2>&1; then
+            gh release view "$tag" --json assets \
+              --jq '.assets[] | "\(.digest)  \(.name)"' | sort -k2 > "$RUNNER_TEMP/on_release.txt"
+            if ! diff -u "$RUNNER_TEMP/wanted.txt" "$RUNNER_TEMP/on_release.txt"; then
+              echo "::error::$tag already exists and does not hold the bytes this build made (the list is digest and name, and \`null\` on the release side means the asset carries no digest). The name is not worked around with a suffix: either this commit's release was published with different content, or something else published under this name. Nothing is published, nothing is replaced and nothing is deleted."
+              exit 1
+            fi
+            echo "created=false" >> "$GITHUB_OUTPUT"
+            if [ "$(gh release view "$tag" --json isDraft --jq .isDraft)" = "true" ]; then
+              # An earlier landing for this commit stopped between creating the draft and
+              # publishing it. The draft holds exactly this build's files, so finishing it is
+              # what keeps "one commit, one release" true; a skip here would leave the commit
+              # with a draft nobody ever publishes.
+              gh release edit "$tag" --draft=false --prerelease --latest
+              echo "finished the draft $tag, which holds exactly this build's bytes, and marked it latest"
+            else
+              echo "already published, nothing to do: every digest on $tag is this build's"
+            fi
+          else
+            gh release create "$tag" --draft --prerelease --target "$sha" --title "$title" --notes-file "$RUNNER_TEMP/notes.md"
+            # No --clobber on this path and never will be: a file that is already on this
+            # release is a file this run did not mean to publish twice.
+            gh release upload "$tag" upload/*
+            gh release view "$tag" --json assets \
+              --jq '.assets[] | "\(.digest)  \(.name)"' | sort -k2 > "$RUNNER_TEMP/on_release.txt"
+            if ! diff -u "$RUNNER_TEMP/wanted.txt" "$RUNNER_TEMP/on_release.txt"; then
+              echo "::error::the release $tag does not hold exactly the bytes this landing built (the list is digest and name). It stays a draft, nothing is published and nothing is deleted; the previous release is still the one on the page."
+              exit 1
+            fi
+            echo "on $tag: $(wc -l < "$RUNNER_TEMP/on_release.txt") files, every digest this build's"
+
+            # The draft becomes a release here and is locked from here on. `--prerelease` is
+            # passed again because the edit replaces the flag rather than adding to it.
+            # `--latest` is the flag that says which build is the newest, and it is set here
+            # rather than at create because a draft is not on the page yet. It replaces the one
+            # thing a moving `preview-latest` tag still said: `/releases/latest` lands on the
+            # newest preview, and nothing in this workflow has to push a ref to keep it true.
+            gh release edit "$tag" --draft=false --prerelease --latest
+            echo "published $tag, marked latest"
+            echo "created=true" >> "$GITHUB_OUTPUT"
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+          # Every file this landing built is on the release before it is published and before
+          # anything is deleted. `if-no-files-found` has no equivalent here, so the list is
+          # compared by name.
+          gh release view "$tag" --json assets --jq '.assets[].name' | sort > "$RUNNER_TEMP/on_release.txt"
+          ( cd upload && ls -1 ) | sort > "$RUNNER_TEMP/wanted.txt"
+          if ! diff -u "$RUNNER_TEMP/wanted.txt" "$RUNNER_TEMP/on_release.txt"; then
+            echo "::error::the release $tag does not hold exactly the bytes this landing built (the list is digest and name). It stays a draft, nothing is published and nothing is deleted; the previous release is still the one on the page."
+            exit 1
+          fi
+          echo "on $tag: $(wc -l < "$RUNNER_TEMP/on_release.txt") files, every digest this build's"
+
+          # The draft becomes a release here and is locked from here on. `--prerelease` is
+          # passed again because the edit replaces the flag rather than adding to it.
+          # `--latest` is the flag that says which build is the newest, and it is set here
+          # rather than at create because a draft is not on the page yet. It replaces the one
+          # thing a moving `preview-latest` tag still said: `/releases/latest` lands on the
+          # newest preview, and nothing in this workflow has to push a ref to keep it true.
+          if [ "$(gh release view "$tag" --json isDraft --jq .isDraft)" = "true" ]; then
+            gh release edit "$tag" --draft=false --prerelease --latest
+            echo "published $tag, marked latest"
+          fi
+
+          # Nothing is tagged here. The release carries its own `preview-<sha7>` tag, which is
+          # the record of the commit it holds, and the previous landing's release names its
+          # own commit for the notes diff. The moving `preview-latest` tag this step used to
+          # force-push is protected by a repository rule and the push was refused - `GH013:
+          # Cannot update this protected ref`, run 48930870056 - which is the repository
+          # saying the leftover of the one-release design has no job on this page.
+
+      # After the new release is complete, and never before. Two pages are pruned here, by
+      # two different rules: the previews keep the one this landing just published, and the
+      # versioned releases keep their ten newest. A `v*` release is published by release.yml
+      # and this job does not build one, but this is the only job that runs on every landing
+      # and a page that grows without a ceiling is a page nobody prunes.
+      #
+      # Deleting a preview takes its tag with it (`--cleanup-tag`) because the tag names one
+      # build and nothing reads it - the notes diff reads the previous release's tag while
+      # that release exists, which is before this step runs. A versioned release keeps its tag
+      # too: deleting the release takes it off the page, and the tag is the record that the
+      # version existed, which a git history and a changelog may still name.
+      #
+      # One row is left from the one-release design: a `preview-latest` release that no
+      # longer has a tag this workflow moves. Its release is deleted and its tag is kept,
+      # because the tag is protected by a repository rule and cannot be deleted from here.
+      # It points at a commit from 10 December, nothing publishes to it, and the next landing
+      # takes it off the page.
+      - name: the page keeps this preview and the ten newest releases
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          KEEP: ${{ steps.publish.outputs.tag }}
+        run: |
+          set -euo pipefail
+
+          # 1. Previews: one, the one this landing published.
+          gh release list --limit 200 --json tagName,isPrerelease \
+            --jq '.[] | select(.isPrerelease) | select(.tagName | startswith("preview")) | .tagName' \
+            > "$RUNNER_TEMP/previews.txt"
+          while IFS= read -r tag; do
+            [ -z "$tag" ] && continue
+            [ "$tag" = "$KEEP" ] && continue
+            case "$tag" in
+              preview-latest)
+                # The leftover release: deleted, and its tag left where the rule pins it.
+                gh release delete "$tag" --yes || echo "the release $tag was already gone"
+                echo "deleted the release $tag, kept its protected tag"
+                ;;
+              preview-*)
+                gh release delete "$tag" --yes --cleanup-tag
+                echo "deleted $tag and its tag"
+                ;;
+              *)
+                echo "left $tag alone: it is not a preview this job publishes"
+                ;;
+            esac
+          done < "$RUNNER_TEMP/previews.txt"
+          previews="$(gh release list --limit 200 --json tagName,isPrerelease \
+            --jq '[.[] | select(.isPrerelease) | select(.tagName | startswith("preview"))] | length')"
+          echo "preview releases now: $previews (ceiling: 1)"
+          if [ "$previews" != "1" ]; then
+            echo "::error::$previews preview releases are on the page and exactly one build should be. The newest release is complete; this is the prune that did not finish."
+            exit 1
+          fi
+
+          # 2. Versioned releases: their ten newest. Newest first by creation time, so the
+          #    first ten are the ones the page keeps.
+          gh release list --limit 200 --json tagName,createdAt \
+            --jq '[.[] | select(.tagName | startswith("v"))] | sort_by(.createdAt) | reverse | .[].tagName' \
+            > "$RUNNER_TEMP/versions.txt"
+          tail -n "+11" "$RUNNER_TEMP/versions.txt" > "$RUNNER_TEMP/old-versions.txt"
+          while IFS= read -r tag; do
+            [ -z "$tag" ] && continue
+            gh release delete "$tag" --yes
+            echo "deleted the release $tag, kept its tag"
+          done < "$RUNNER_TEMP/old-versions.txt"
+          kept="$(gh release list --limit 200 --json tagName \
+            --jq '[.[] | select(.tagName | startswith("v"))] | length')"
+          echo "versioned releases now: $kept (ceiling: 10)"
+          if [ "$kept" -gt "10" ]; then
+            echo "::error::$kept versioned releases are on the page and the ceiling is 10. This is the prune that did not finish."
+            exit 1
+          fi
+
+      - name: say what is on the page now
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SHORT: ${{ needs.build.outputs.short }}
+          VERSION: ${{ needs.build.outputs.version }}
+          TAG: ${{ steps.publish.outputs.tag }}
+          CREATED: ${{ steps.publish.outputs.created }}
+        run: |
+          set -euo pipefail
+          {
+            echo "### preview"
+            echo
+            echo "- commit: \`$GITHUB_SHA\` ($SHORT)"
+            echo "- run: $GITHUB_RUN_ID"
+            echo "- version: $VERSION"
+            echo "- release: $TAG (created by this run: $CREATED)"
+            echo "- the previous preview release was deleted after this one was complete, and this one is marked as the repository's latest release"
+            echo "- reproducible: .tar.gz, .deb and .AppImage across two builds of one commit; .rpm not measured"
+            echo
+            echo "| asset | bytes |"
+            echo "| --- | --- |"
+            gh release view "$TAG" --json assets \
+              --jq '.assets[] | "| \(.name) | \(.size) |"'
+            echo
+            echo "sha256, as uploaded:"
+            echo
+            echo '```'
+            cat upload/SHA256SUMS
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

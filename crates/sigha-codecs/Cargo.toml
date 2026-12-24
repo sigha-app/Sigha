@@ -1,0 +1,33 @@
+[package]
+name = "sigha-codecs"
+version = "0.1.0"
+edition = "2024"
+# The compiler this tree is built and tested with. Nothing older has been run,
+# so nothing older is promised: cargo refuses an older one by name instead of
+# failing somewhere inside the build.
+rust-version = "1.100"
+description = "Pure-Rust codec stack: the media codecs and the OCR engine"
+license = "MIT"
+publish = false
+autobins = false
+
+[features]
+devtools = []
+# Build the scalar path and no vector kernel on a machine that has both, so the
+# fallback can be run and compared against the kernels it stands in for. That is
+# how the numbers an Apple Silicon build runs are proved on an x86_64 machine.
+scalar-simd = []
+
+[dependencies]
+sigha-audio = { path = "../sigha-audio" }
+sigha-base = { path = "../sigha-base" }
+sigha-guardmax = { path = "../sigha-guardmax" }
+
+[lib]
+# Zero doc tests, measured with `cargo test --doc -- --list` on 2026-12-11: the
+# 80 seconds this crate spent in the gate was rustdoc running and finding
+# nothing. A separate weekly step runs `cargo test --doc` on every crate, so a
+# ```-block written tomorrow is not left unrun by this line.
+doctest = false
+
+[dev-dependencies]

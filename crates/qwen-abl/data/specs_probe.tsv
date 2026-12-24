@@ -1,0 +1,2 @@
+neg20	prune	/workspace/exp/mask_neg20.txt	0
+pos10	prune	/workspace/exp/mask_pos10.txt	0

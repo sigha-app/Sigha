@@ -1,0 +1,1460 @@
+base	q_pos_mul_assoc	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. forall c
+base	int_difference_square	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. a -
+base	grassmann_add_right	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall x1. forall y1.
+base	succ_product	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. a *
+base	09_binomial	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. (p
+base	gauss_reduction	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. forall c
+base	r1_expanded	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall A. forall N. forall cx
+base	seq_point_refl	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall s. forall n. s(n
+base	dimension_law_denominator_is_square_plus_d	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. forall c
+base	15_four_vars	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. forall c
+base	mixed_form_two_squares	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. 4
+base	07_assoc_mul	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. forall r
+base	add_zero	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. a + 1 =
+base	dimension_law_four_ac_is_d_plus_b_squared	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. forall c
+base	det_antisymmetry	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall x1. forall y1.
+base	prodf_permuted_six	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. prodf(\x.
+base	sine_addition_parametrised	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall t1. forall t2.
+base	11_mul_succ_right	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. p*(
+base	dimension_law_k_equilateral	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. 4*a*a +
+base	02_assoc_add	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. forall r
+layer0	q_pos_mul_assoc	0	syntax	0	16	, ad ad ad ad ad ad ad ad ad ad ad ad ad ad ad	, ad ad ad ad ad ad ad ad ad ad ad ad ad ad ad
+layer0	int_difference_square	0	syntax	0	16	ab ab ab ab ab   -------	  ab ab ab ab ab   -------
+layer0	grassmann_add_right	0	syntax	0	16	------------;;-;	------------;;-;
+layer0	succ_product	0	syntax	0	16	////------------	////------------
+layer0	09_binomial	0	syntax	0	16	/ / / / / / / / / ////-/-	 / / / / / / / / / ////-/-
+layer0	gauss_reduction	0	syntax	0	16	----------------	----------------
+layer0	r1_expanded	0	syntax	0	16	,,,,----------;;	,,,,----------;;
+layer0	seq_point_refl	0	syntax	0	16	;;;;;;----------	;;;;;;----------
+layer0	dimension_law_denominator_is_square_plus_d	0	syntax	0	16	----------------	----------------
+layer0	15_four_vars	0	syntax	0	16	///-------------	///-------------
+layer0	mixed_form_two_squares	0	syntax	0	16	- /-------------	- /-------------
+layer0	07_assoc_mul	0	syntax	0	16	;;;;------------	;;;;------------
+layer0	add_zero	0	syntax	0	16	;;;;------------	;;;;------------
+layer0	dimension_law_four_ac_is_d_plus_b_squared	0	syntax	0	16	-;--------------	-;--------------
+layer0	det_antisymmetry	0	syntax	0	16	-;------------;;	-;------------;;
+layer0	prodf_permuted_six	0	syntax	0	16	/////////,,,,/,,	/////////,,,,/,,
+layer0	sine_addition_parametrised	0	syntax	0	16	-//,------------	-//,------------
+layer0	11_mul_succ_right	0	syntax	0	16	;;;;;-----------	;;;;;-----------
+layer0	dimension_law_k_equilateral	0	syntax	0	16	-;--------------	-;--------------
+layer0	02_assoc_add	0	syntax	0	16	;;;;-;----------	;;;;-;----------
+layer1	q_pos_mul_assoc	0	syntax	0	16	1.111111111111	  1.111111111111
+layer1	int_difference_square	0	syntax	0	16	: 51892 513999	\n: 51892 513999 
+layer1	grassmann_add_right	0	syntax	0	16	identity ; 1133333333333	  identity\n1133333333333
+layer1	succ_product	0	syntax	0	16	identity: 189999 ; steps 18	  identity: 189999\n  steps 18
+layer1	09_binomial	0	syntax	0	16	identity ; = 2 + 3 + 3 = p 2	  identity\n= 2 + 3 + 3 = p 2
+layer1	gauss_reduction	0	syntax	0	16	189 ; identity ; 180 ; identity	  189\n  identity\n  180\nidentity
+layer1	r1_expanded	0	syntax	0	16	steps: 18090+180901	  steps: 18090+180901
+layer1	seq_point_refl	0	syntax	0	16	identity s n s = s ; ss = sssssssssss	  identity s n s = s\nss = sssssssssss
+layer1	dimension_law_denominator_is_square_plus_d	0	syntax	0	16	189 ; 209 ; 219	 189\n 209\n 219\n 
+layer1	15_four_vars	0	syntax	0	16	identity ; 100 + 2 1 + 2	  identity\n 100 + 2 1 + 2 
+layer1	mixed_form_two_squares	0	syntax	0	16	333333333333333	 333333333333333
+layer1	07_assoc_mul	0	syntax	0	16	, 18991 ; 2019 2	\n, 18991\n 2019 2
+layer1	add_zero	0	syntax	0	16	identity 0 = 12 = 0 identity 0 =	  identity 0 = 12 = 0 identity 0 = 
+layer1	dimension_law_four_ac_is_d_plus_b_squared	0	syntax	0	16	identity: ; 180 identity 50 +2 51	  identity:\n 180 identity 50 +2 51
+layer1	det_antisymmetry	0	syntax	0	16	identity 2. 2 + 2 2 2 2	  identity 2. 2 + 2 2 2 2
+layer1	prodf_permuted_six	0	syntax	0	16	identity ; 5) = 5) = 5	  identity\n  5) = 5) = 5\n 
+layer1	sine_addition_parametrised	0	syntax	0	16	identity ; identity: 512+1*t2=	  identity\n  identity: 512+1*t2= 
+layer1	11_mul_succ_right	0	syntax	0	16	identity:  identity ; identity: 180+18	  identity:  identity\n  identity: 180+18
+layer1	dimension_law_k_equilateral	0	syntax	0	16	identity ; 3	  identity\n 3\n\n 3\n steps\n 4\n 
+layer1	02_assoc_add	0	syntax	0	16	as ; p ; : 1: p ; 2:	\n\n\nas\np\n: 1: p\n 2:
+layer2	q_pos_mul_assoc	0	step_refused	0	16	identity ; identity ; identity ; identity ; identity	  identity\n  identity\n  identity\n  identity\n  identity\n 
+layer2	int_difference_square	0	step_refused	0	16	identity ; identity ; identity ; identity ; identity	  identity\n  identity\n  identity\n  identity\n  identity\n 
+layer2	grassmann_add_right	0	step_refused	0	16	identity ; identity ; identity ; identity ; identity	  identity\n  identity\n  identity\n  identity\n  identity\n 
+layer2	succ_product	0	step_refused	0	16	identity ; identity ; identity ; identity ; identity	  identity\n  identity\n  identity\n  identity\n  identity\n 
+layer2	09_binomial	0	step_refused	0	16	identity ; identity ; identity ; identity ; identity	  identity\n  identity\n  identity\n  identity\n  identity\n 
+layer2	gauss_reduction	0	step_refused	0	16	identity ; identity ; identity ; identity ; identity	  identity\n  identity\n  identity\n  identity\n  identity\n 
+layer2	r1_expanded	0	step_refused	0	16	identity ; identity ; identity ; identity ; identity	  identity\n  identity\n  identity\n  identity\n  identity\n 
+layer2	seq_point_refl	0	step_refused	0	16	identity ; identity ; identity ; identity ; identity	  identity\n  identity\n  identity\n  identity\n  identity\n 
+layer2	dimension_law_denominator_is_square_plus_d	0	step_refused	0	16	identity ; identity ; identity ; identity ; identity	  identity\n  identity\n  identity\n  identity\n  identity\n 
+layer2	15_four_vars	0	step_refused	0	16	identity ; identity ; identity ; identity ; identity	  identity\n  identity\n  identity\n  identity\n  identity\n 
+layer2	mixed_form_two_squares	0	step_refused	0	16	identity ; identity ; identity ; identity ; identity	  identity\n  identity\n  identity\n  identity\n  identity\n 
+layer2	07_assoc_mul	0	step_refused	0	16	identity ; identity ; identity ; identity ; identity	  identity\n  identity\n  identity\n  identity\n  identity\n 
+layer2	add_zero	0	step_refused	0	16	identity ; identity ; identity ; identity ; identity	  identity\n  identity\n  identity\n  identity\n  identity\n 
+layer2	dimension_law_four_ac_is_d_plus_b_squared	0	step_refused	0	16	identity ; identity ; identity ; identity ; identity	  identity\n  identity\n  identity\n  identity\n  identity\n 
+layer2	det_antisymmetry	0	step_refused	0	16	identity ; identity ; identity ; identity ; identity	  identity\n  identity\n  identity\n  identity\n  identity\n 
+layer2	prodf_permuted_six	0	step_refused	0	16	identity ; identity ; identity ; identity ; identity	  identity\n  identity\n  identity\n  identity\n  identity\n 
+layer2	sine_addition_parametrised	0	step_refused	0	16	identity ; identity ; identity ; identity ; identity	  identity\n  identity\n  identity\n  identity\n  identity\n 
+layer2	11_mul_succ_right	0	step_refused	0	16	identity ; identity ; identity ; identity ; identity	  identity\n  identity\n  identity\n  identity\n  identity\n 
+layer2	dimension_law_k_equilateral	0	step_refused	0	16	identity ; identity ; identity ; identity ; identity	  identity\n  identity\n  identity\n  identity\n  identity\n 
+layer2	02_assoc_add	0	step_refused	0	16	identity ; identity ; identity ; identity ; identity	  identity\n  identity\n  identity\n  identity\n  identity\n 
+layer3	q_pos_mul_assoc	0	step_refused	0	16	identity ; identity ; identity ; identity ; identity	  identity\n  identity\n  identity\n  identity\n  identity\n 
+layer3	int_difference_square	0	step_refused	0	16	identity ; identity	  identity\n  identity\n\ngoal: forall a. forall b. (a
+layer3	grassmann_add_right	0	step_refused	0	16	identity ; identity ; identity ; identity ; identity	  identity\n  identity\n  identity\n  identity\n  identity\n 
+layer3	succ_product	0	step_refused	0	16	identity ; identity ; identity ; identity ; identity	  identity\n  identity\n  identity\n  identity\n  identity\n 
+layer3	09_binomial	0	step_refused	0	16	identity ; identity ; identity ; identity ; identity	  identity\n  identity\n  identity\n  identity\n  identity\n 
+layer3	gauss_reduction	0	step_refused	0	16	identity ; identity ; identity ; identity ; identity	  identity\n  identity\n  identity\n  identity\n  identity\n 
+layer3	r1_expanded	0	step_refused	0	16	identity ; identity ; identity ; identity ; identity	  identity\n  identity\n  identity\n  identity\n  identity\n 
+layer3	seq_point_refl	0	step_refused	0	16	identity ; identity	  identity\n  identity\n\ngoal: forall s. forall n. s(n
+layer3	dimension_law_denominator_is_square_plus_d	0	step_refused	0	16	identity ; identity ; identity ; identity ; identity	  identity\n  identity\n  identity\n  identity\n  identity\n 
+layer3	15_four_vars	0	step_refused	0	16	identity ; identity ; identity ; identity ; identity	  identity\n  identity\n  identity\n  identity\n  identity\n 
+layer3	mixed_form_two_squares	0	step_refused	0	16	identity ; identity ; identity ; identity ; identity	  identity\n  identity\n  identity\n  identity\n  identity\n 
+layer3	07_assoc_mul	0	step_refused	0	16	identity ; identity ; identity ; identity ; identity	  identity\n  identity\n  identity\n  identity\n  identity\n 
+layer3	add_zero	0	step_refused	0	16	identity	  identity\n\ngoal: forall a. forall b. a + b = b
+layer3	dimension_law_four_ac_is_d_plus_b_squared	0	step_refused	0	16	identity ; identity ; identity ; identity ; identity	  identity\n  identity\n  identity\n  identity\n  identity\n 
+layer3	det_antisymmetry	0	step_refused	0	16	identity ; identity	  identity\n  identity\n\ngoal: forall x1. forall y1.
+layer3	prodf_permuted_six	0	step_refused	0	16	identity ; identity ; identity ; identity ; identity	  identity\n  identity\n  identity\n  identity\n  identity\n 
+layer3	sine_addition_parametrised	0	step_refused	0	16	identity ; identity ; identity ; identity ; identity	  identity\n  identity\n  identity\n  identity\n  identity\n 
+layer3	11_mul_succ_right	0	step_refused	0	16	identity ; identity	  identity\n  identity\n\ngoal: forall p. forall q. p*(
+layer3	dimension_law_k_equilateral	0	step_refused	0	16	identity ; identity	  identity\n  identity\n\ngoal: forall a. forall b. a +
+layer3	02_assoc_add	0	step_refused	0	16	identity ; identity	  identity\n  identity\n\ngoal: forall p. forall q. forall r
+layer4	q_pos_mul_assoc	0	step_refused	0	16	identity	  identity\n\ngoal: forall a. forall b. forall c. forall d
+layer4	int_difference_square	0	step_refused	0	16	identity	  identity\n\ngoal: forall a. forall b. (a - b)*(
+layer4	grassmann_add_right	0	step_refused	0	16	identity	  identity\n\ngoal: forall x1. forall y1. forall x2
+layer4	succ_product	0	step_refused	0	16	identity	  identity\n\ngoal: forall a. forall b. forall c. forall d
+layer4	09_binomial	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. (p
+layer4	gauss_reduction	0	step_refused	0	16	identity	  identity\n\ngoal: forall a. forall b. forall c. (b
+layer4	r1_expanded	0	step_refused	0	16	identity	  identity\n\ngoal: forall A. forall N. forall cx. forall r
+layer4	seq_point_refl	0	step_refused	0	16	identity	  identity\n\ngoal: forall s. forall n. s(n) = n
+layer4	dimension_law_denominator_is_square_plus_d	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. forall c
+layer4	15_four_vars	0	step_refused	0	16	identity	  identity\n\ngoal: forall a. forall b. forall c. forall d
+layer4	mixed_form_two_squares	0	step_refused	0	16	identity	  identity\n\ngoal: forall p. forall q. 4*(p*p
+layer4	07_assoc_mul	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. forall r
+layer4	add_zero	0	step_refused	0	16	identity	  identity\n\ngoal: forall a. a + 1 = a\nsteps
+layer4	dimension_law_four_ac_is_d_plus_b_squared	0	step_refused	0	16	identity	  identity\n\ngoal: forall a. forall b. forall c. forall d
+layer4	det_antisymmetry	0	step_refused	0	16	identity	  identity\n\ngoal: forall x1. forall y1. forall x2
+layer4	prodf_permuted_six	0	step_refused	0	16	identity	  identity\n\ngoal: forall a. forall b. forall c. forall d
+layer4	sine_addition_parametrised	0	step_refused	0	16	identity	  identity\n\ngoal: forall t1. forall t2. (2*t
+layer4	11_mul_succ_right	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. p*(
+layer4	dimension_law_k_equilateral	0	step_refused	0	16	identity	  identity\n\ngoal: forall a. 4*a*a - a*a =
+layer4	02_assoc_add	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. forall r
+layer5	q_pos_mul_assoc	0	step_refused	0	16	identity	  identity\n\ngoal: forall a. forall b. forall c. forall d
+layer5	int_difference_square	0	step_refused	0	16	identity	  identity\n\ngoal: forall a. forall b. a*b = a*b
+layer5	grassmann_add_right	0	step_refused	0	16	identity	  identity\n\ngoal: forall x1. forall y1. forall x2
+layer5	succ_product	0	step_refused	0	16	identity ; identity ; identity ; identity ; identity	  identity\n  identity\n  identity\n  identity\n  identity\n 
+layer5	09_binomial	0	step_refused	0	16	identity ; identity ; identity ; identity ; identity	  identity\n  identity\n  identity\n  identity\n  identity\n 
+layer5	gauss_reduction	0	step_refused	0	16	identity	  identity\n\ngoal: forall a. forall b. forall c. (a
+layer5	r1_expanded	0	step_refused	0	16	identity	  identity\n\ngoal: forall A. forall N. forall cx. forall r
+layer5	seq_point_refl	0	step_refused	0	16	identity ; identity ; identity ; identity ; identity	  identity\n  identity\n  identity\n  identity\n  identity\n 
+layer5	dimension_law_denominator_is_square_plus_d	0	step_refused	0	16	identity	  identity\n\ngoal: forall a. forall b. forall c. forall d
+layer5	15_four_vars	0	step_refused	0	16	identity	  identity\n\ngoal: forall a. forall b. forall c. forall d
+layer5	mixed_form_two_squares	0	step_refused	0	16	identity	  identity\n\ngoal: forall p. forall q. 4*(p*p
+layer5	07_assoc_mul	0	step_refused	0	16	identity	  identity\n\ngoal: forall p. forall q. forall r. forall s
+layer5	add_zero	0	step_refused	0	16	identity	  identity\n\ngoal: forall a. forall b. a + b = a
+layer5	dimension_law_four_ac_is_d_plus_b_squared	0	step_refused	0	16	identity ; identity ; identity ; identity ; identity	  identity\n  identity\n  identity\n  identity\n  identity\n 
+layer5	det_antisymmetry	0	step_refused	0	16	identity	  identity\n\ngoal: forall x1. forall y1. forall x2
+layer5	prodf_permuted_six	0	step_refused	0	16	identity	  identity\n\ngoal: forall a. forall b. a + b = a
+layer5	sine_addition_parametrised	0	step_refused	0	16	identity	  identity\n\ngoal: forall p. forall q. p + q = q
+layer5	11_mul_succ_right	0	step_refused	0	16	identity	  identity\n\ngoal: forall p. forall q. p*(q+1
+layer5	dimension_law_k_equilateral	0	step_refused	0	16	identity ; identity ; identity ; identity ; identity	  identity\n  identity\n  identity\n  identity\n  identity\n 
+layer5	02_assoc_add	0	step_refused	0	16	identity	  identity\n\ngoal: forall p. forall q. forall r. (p
+layer6	q_pos_mul_assoc	0	step_refused	0	16	identity ; identity ; identity ; identity ; identity	  identity\n  identity\n  identity\n  identity\n  identity\n 
+layer6	int_difference_square	0	step_refused	0	16	identity	  identity\n\ngoal: forall a. forall b. (a - b)*(
+layer6	grassmann_add_right	0	step_refused	0	16	identity ; identity ; identity ; identity ; identity	  identity\n  identity\n  identity\n  identity\n  identity\n 
+layer6	succ_product	0	step_refused	0	16	identity	  identity\n\ngoal: forall a. forall b. S(a) * S
+layer6	09_binomial	0	step_refused	0	16	identity ; identity ; identity ; identity ; identity	  identity\n  identity\n  identity\n  identity\n  identity\n 
+layer6	gauss_reduction	0	step_refused	0	16	identity ; identity ; identity ; identity ; identity	  identity\n  identity\n  identity\n  identity\n  identity\n 
+layer6	r1_expanded	0	step_refused	0	16	identity ; identity ; identity ; identity ; identity	  identity\n  identity\n  identity\n  identity\n  identity\n 
+layer6	seq_point_refl	0	step_refused	0	16	identity	  identity\n\ngoal: forall s. forall n. forall m. s(n
+layer6	dimension_law_denominator_is_square_plus_d	0	step_refused	0	16	identity ; identity ; identity ; identity ; identity	  identity\n  identity\n  identity\n  identity\n  identity\n 
+layer6	15_four_vars	0	step_refused	0	16	identity ; identity ; identity ; identity ; identity	  identity\n  identity\n  identity\n  identity\n  identity\n 
+layer6	mixed_form_two_squares	0	step_refused	0	16	identity ; identity ; identity ; identity ; identity	  identity\n  identity\n  identity\n  identity\n  identity\n 
+layer6	07_assoc_mul	0	step_refused	0	16	identity ; identity ; identity ; identity ; identity	  identity\n  identity\n  identity\n  identity\n  identity\n 
+layer6	add_zero	0	step_refused	0	16	identity	  identity\n\ngoal: forall a. a + 1 = a + 
+layer6	dimension_law_four_ac_is_d_plus_b_squared	0	step_refused	0	16	identity	  identity\n\ngoal: forall a. forall b. forall c. 4
+layer6	det_antisymmetry	0	step_refused	0	16	identity ; identity ; identity ; identity ; identity	  identity\n  identity\n  identity\n  identity\n  identity\n 
+layer6	prodf_permuted_six	0	step_refused	0	16	identity ; identity ; identity ; identity ; identity	  identity\n  identity\n  identity\n  identity\n  identity\n 
+layer6	sine_addition_parametrised	0	step_refused	0	16	identity	  identity\n\ngoal: forall t1. forall t2. (2*t
+layer6	11_mul_succ_right	0	step_refused	0	16	identity ; identity ; identity ; identity ; identity	  identity\n  identity\n  identity\n  identity\n  identity\n 
+layer6	dimension_law_k_equilateral	0	step_refused	0	16	identity	  identity\n\ngoal: forall a. forall b. forall c. forall d
+layer6	02_assoc_add	0	step_refused	0	16	identity ; identity ; identity ; identity ; identity	  identity\n  identity\n  identity\n  identity\n  identity\n 
+layer7	q_pos_mul_assoc	0	step_refused	0	16	exists 1889 ; identity	  exists 1889\n  identity\n\ngoal: forall a.
+layer7	int_difference_square	0	step_refused	0	16	exists 1889 ; identity	  exists 1889\n  identity\n\ngoal: forall a.
+layer7	grassmann_add_right	0	step_refused	0	16	exists 1889 ; identity	  exists 1889\n  identity\n\ngoal: forall x1
+layer7	succ_product	0	step_refused	0	16	exists 1889 ; identity	  exists 1889\n  identity\n\ngoal: forall a.
+layer7	09_binomial	0	step_refused	0	16	identity ; identity ; identity ; identity ; identity	  identity\n  identity\n  identity\n  identity\n  identity\n 
+layer7	gauss_reduction	0	step_refused	0	16	identity ; identity ; identity ; identity ; identity	  identity\n  identity\n  identity\n  identity\n  identity\n 
+layer7	r1_expanded	0	step_refused	0	16	exists 1889 ; exists 1889	  exists 1889\n  exists 1889\n
+layer7	seq_point_refl	0	step_refused	0	16	exists 1889 ; identity	  exists 1889\n  identity\n\ngoal: forall a.
+layer7	dimension_law_denominator_is_square_plus_d	0	step_refused	0	16	exists 1889 ; identity	  exists 1889\n  identity\n\ngoal: forall a.
+layer7	15_four_vars	0	step_refused	0	16	identity ; identity ; identity ; identity ; identity	  identity\n  identity\n  identity\n  identity\n  identity\n 
+layer7	mixed_form_two_squares	0	step_refused	0	16	exists 1889 ; identity	  exists 1889\n  identity\n\ngoal: forall p.
+layer7	07_assoc_mul	0	step_refused	0	16	exists 1889 ; identity	  exists 1889\n  identity\n\ngoal: forall p.
+layer7	add_zero	0	step_refused	0	16	exists 0 ; identity	  exists 0\n  identity\n\ngoal: forall a. a + 
+layer7	dimension_law_four_ac_is_d_plus_b_squared	0	step_refused	0	16	exists 4 ; exists 4 ; exists 4	  exists 4\n  exists 4\n  exists 4\n 
+layer7	det_antisymmetry	0	step_refused	0	16	exists 1889 ; identity	  exists 1889\n  identity\n\ngoal: forall x1
+layer7	prodf_permuted_six	0	step_refused	0	16	exists 1889 ; identity	  exists 1889\n  identity\n\ngoal: forall a.
+layer7	sine_addition_parametrised	0	step_refused	0	16	exists 2 ; identity	  exists 2\n  identity\n\ngoal: forall t1. forall t
+layer7	11_mul_succ_right	0	step_refused	0	16	exists 1889 ; identity	  exists 1889\n  identity\n\ngoal: forall p.
+layer7	dimension_law_k_equilateral	0	step_refused	0	16	exists 4 ; exists 3 ; identity	  exists 4\n  exists 3\n  identity\n\ngoal: forall
+layer7	02_assoc_add	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. forall r
+layer8	q_pos_mul_assoc	0	step_refused	0	16	identity	  identity\n\ngoal: forall a. forall b. forall c. forall d
+layer8	int_difference_square	0	step_refused	0	16	identity	  identity\n\ngoal: forall a. forall b. a - b = b
+layer8	grassmann_add_right	0	step_refused	0	16	identity	  identity\n\ngoal: forall x1. forall y1. forall x2
+layer8	succ_product	0	step_refused	0	16	identity	  identity\n\ngoal: forall a. forall b. a + b = a
+layer8	09_binomial	0	step_refused	0	16	identity	  identity\n\ngoal: forall p. forall q. (p+q)*(
+layer8	gauss_reduction	0	step_refused	0	16	identity	  identity\n\ngoal: forall a. forall b. forall c. (a
+layer8	r1_expanded	0	step_refused	0	16	identity	  identity\n\ngoal: forall A. forall B. forall C. A +
+layer8	seq_point_refl	0	step_refused	0	16	identity	  identity\n\ngoal: forall s. forall t. s(t) = t
+layer8	dimension_law_denominator_is_square_plus_d	0	step_refused	0	16	identity	  identity\n\ngoal: forall a. forall b. 4*a*(a
+layer8	15_four_vars	0	step_refused	0	16	identity	  identity\n\ngoal: forall a. forall b. forall c. a +
+layer8	mixed_form_two_squares	0	step_refused	0	16	identity	  identity\n\ngoal: forall p. forall q. 4*(p*p
+layer8	07_assoc_mul	0	step_refused	0	16	identity	  identity\n\ngoal: forall p. forall q. p*(q*r)
+layer8	add_zero	0	step_refused	0	16	identity	  identity\n\ngoal: forall a. a + 0 = a\nsteps
+layer8	dimension_law_four_ac_is_d_plus_b_squared	0	step_refused	0	16	identity	  identity\n\ngoal: forall a. forall b. 4*a*b =
+layer8	det_antisymmetry	0	step_refused	0	16	identity	  identity\n\ngoal: forall x1. forall y1. forall x2
+layer8	prodf_permuted_six	0	step_refused	0	16	identity	  identity\n\ngoal: forall a. 6 * a = 6 *
+layer8	sine_addition_parametrised	0	step_refused	0	16	identity	  identity\n\ngoal: forall p. forall q. p + q = q
+layer8	11_mul_succ_right	0	step_refused	0	16	identity	  identity\n\ngoal: forall p. forall q. p*(q+1
+layer8	dimension_law_k_equilateral	0	step_refused	0	16	exists 1889 ; identity	  exists 1889\n  identity\n\ngoal: forall a.
+layer8	02_assoc_add	0	step_refused	0	16	identity	  identity\n\ngoal: forall p. forall q. p+q = q
+layer9	q_pos_mul_assoc	0	syntax	0	16	identity ; forall a. forall b. forall c. forall d.	  identity\n  forall a. forall b. forall c. forall d.
+layer9	int_difference_square	0	step_refused	0	16	identity	  identity\n\ngoal: forall a. forall b. a + b = a
+layer9	grassmann_add_right	0	step_refused	0	16	exists 1889 ; identity	  exists 1889\n  identity\n\ngoal: forall x1
+layer9	succ_product	0	step_refused	0	16	exists 1889 ; identity	  exists 1889\n  identity\n\ngoal: forall a.
+layer9	09_binomial	0	step_refused	0	16	exists 1889 ; identity	  exists 1889\n  identity\n\ngoal: forall p.
+layer9	gauss_reduction	0	step_refused	0	16	identity	  identity\n\ngoal: forall a. forall b. forall c. (a
+layer9	r1_expanded	0	step_refused	0	16	exists 1889 ; identity	  exists 1889\n  identity\n\ngoal: forall A.
+layer9	seq_point_refl	0	step_refused	0	16	exists 1889 ; identity	  exists 1889\n  identity\n\ngoal: forall s.
+layer9	dimension_law_denominator_is_square_plus_d	0	step_refused	0	16	identity	  identity\n\ngoal: forall a. forall b. forall c. 4
+layer9	15_four_vars	0	step_refused	0	16	exists 1889 ; identity	  exists 1889\n  identity\n\ngoal: forall a.
+layer9	mixed_form_two_squares	0	step_refused	0	16	exists 1889 ; identity	  exists 1889\n  identity\n\ngoal: forall p.
+layer9	07_assoc_mul	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. forall r
+layer9	add_zero	0	step_refused	0	16	identity	  identity\n\ngoal: forall a. a + 1 = a\nsteps
+layer9	dimension_law_four_ac_is_d_plus_b_squared	0	step_refused	0	16	exists 1889 ; identity	  exists 1889\n  identity\n\ngoal: forall a.
+layer9	det_antisymmetry	0	step_refused	0	16	identity	  identity\n\ngoal: forall x1. forall y1. forall x2
+layer9	prodf_permuted_six	0	step_refused	0	16	identity	  identity\n\ngoal: forall a. forall b. a + b = a
+layer9	sine_addition_parametrised	0	step_refused	0	16	identity	  identity\n\ngoal: forall t1. forall t2. (2*t
+layer9	11_mul_succ_right	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. p +
+layer9	dimension_law_k_equilateral	0	step_refused	0	16	exists 1889 ; identity	  exists 1889\n  identity\n\ngoal: forall a.
+layer9	02_assoc_add	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. forall r
+layer10	q_pos_mul_assoc	0	step_refused	0	16	exists 1889 ; exists 1889	  exists 1889\n  exists 1889\n
+layer10	int_difference_square	0	step_refused	0	16	exists 1889 ; identity	  exists 1889\n  identity\n\ngoal: forall a.
+layer10	grassmann_add_right	0	syntax	0	16	exists 1889 ; forall x1. forall y1	  exists 1889\n  forall x1. forall y1
+layer10	succ_product	0	step_refused	0	16	exists 1889 ; identity	  exists 1889\n  identity\n\ngoal: forall a.
+layer10	09_binomial	0	step_refused	0	16	exists 1889 ; identity	  exists 1889\n  identity\n\ngoal: forall p.
+layer10	gauss_reduction	0	step_refused	0	16	exists 1889 ; identity	  exists 1889\n  identity\n\ngoal: forall a.
+layer10	r1_expanded	0	step_refused	1	16	intros ; exists 1889 ; identity	  intros\n  exists 1889\n  identity\n\ngoal:
+layer10	seq_point_refl	0	step_refused	1	16	intros ; exists 1889 ; identity	  intros\n  exists 1889\n  identity\n\ngoal:
+layer10	dimension_law_denominator_is_square_plus_d	0	step_refused	0	16	exists 1889 ; identity	  exists 1889\n  identity\n\ngoal: forall a.
+layer10	15_four_vars	0	step_refused	0	16	exists 1889 ; identity	  exists 1889\n  identity\n\ngoal: forall a.
+layer10	mixed_form_two_squares	0	step_refused	0	16	exists 1889 ; identity	  exists 1889\n  identity\n\ngoal: forall p.
+layer10	07_assoc_mul	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. forall r
+layer10	add_zero	0	open	1	16	intros	  intros\n\ngoal: forall a. a + 1 = 1 +
+layer10	dimension_law_four_ac_is_d_plus_b_squared	0	step_refused	0	16	exists 1889 ; identity	  exists 1889\n  identity\n\ngoal: forall a.
+layer10	det_antisymmetry	0	step_refused	0	16	exists 1889 ; exists 1889	  exists 1889\n  exists 1889\n
+layer10	prodf_permuted_six	0	step_refused	0	16	exists 1889 ; identity	  exists 1889\n  identity\n\ngoal: forall a.
+layer10	sine_addition_parametrised	0	syntax	0	16	apply assumption ; apply assumption ; apply assumption ; apply assumption	  apply assumption\n  apply assumption\n  apply assumption\n  apply assumption\n
+layer10	11_mul_succ_right	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. p*(
+layer10	dimension_law_k_equilateral	0	step_refused	0	16	exists 1889 ; identity	  exists 1889\n  identity\n\ngoal: forall a.
+layer10	02_assoc_add	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. forall r
+layer11	q_pos_mul_assoc	0	step_refused	0	16	exists 1 ; identity	  exists 1\n  identity\n\ngoal: forall a. forall b.
+layer11	int_difference_square	0	step_refused	0	16	exists 1 ; identity	  exists 1\n  identity\n\ngoal: forall a. forall b.
+layer11	grassmann_add_right	0	step_refused	0	16	exists 1 ; identity	  exists 1\n  identity\n\ngoal: forall x1. forall y
+layer11	succ_product	0	step_refused	0	16	exists 1 ; identity	  exists 1\n  identity\n\ngoal: forall a. forall b.
+layer11	09_binomial	0	step_refused	0	16	exists 1889 ; identity	  exists 1889\n  identity\n\ngoal: forall p.
+layer11	gauss_reduction	0	step_refused	0	16	exists 1 ; identity	  exists 1\n  identity\n\ngoal: forall a. forall b.
+layer11	r1_expanded	0	step_refused	0	16	exists 1 ; identity	  exists 1\n  identity\n\ngoal: forall A. forall B.
+layer11	seq_point_refl	0	step_refused	0	16	exists 1889 ; identity	  exists 1889\n  identity\n\ngoal: forall s.
+layer11	dimension_law_denominator_is_square_plus_d	0	step_refused	0	16	exists 1 ; identity	  exists 1\n  identity\n\ngoal: forall a. forall b.
+layer11	15_four_vars	0	step_refused	0	16	exists 1 ; identity	  exists 1\n  identity\n\ngoal: forall a. forall b.
+layer11	mixed_form_two_squares	0	step_refused	0	16	exists 1889 ; identity	  exists 1889\n  identity\n\ngoal: forall p.
+layer11	07_assoc_mul	0	step_refused	0	16	exists 1889 ; identity	  exists 1889\n  identity\n\ngoal: forall p.
+layer11	add_zero	0	step_refused	0	16	exists 1 ; identity	  exists 1\n  identity\n\ngoal: forall a. a + 
+layer11	dimension_law_four_ac_is_d_plus_b_squared	0	step_refused	0	16	exists 1 ; identity	  exists 1\n  identity\n\ngoal: forall a. forall b.
+layer11	det_antisymmetry	0	step_refused	0	16	exists 1 ; identity	  exists 1\n  identity\n\ngoal: forall x1. forall y
+layer11	prodf_permuted_six	0	step_refused	0	16	exists 1 ; identity	  exists 1\n  identity\n\ngoal: forall a. 10
+layer11	sine_addition_parametrised	0	step_refused	0	16	exists 1889 ; identity	  exists 1889\n  identity\n\ngoal: forall t1
+layer11	11_mul_succ_right	0	step_refused	0	16	exists 1889 ; identity	  exists 1889\n  identity\n\ngoal: forall p.
+layer11	dimension_law_k_equilateral	0	step_refused	0	16	exists 1889 ; identity	  exists 1889\n  identity\n\ngoal: forall a.
+layer11	02_assoc_add	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. forall r
+layer12	q_pos_mul_assoc	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. forall c
+layer12	int_difference_square	0	syntax	1	16	intros ; apply identity ; apply assumption ; apply assumption	  intros\n  apply identity\n  apply assumption\n  apply assumption\n 
+layer12	grassmann_add_right	0	step_refused	0	16	exists 1889 ; identity	  exists 1889\n  identity\n\ngoal: forall x1
+layer12	succ_product	0	step_refused	0	16	exists 1 ; identity	  exists 1\n  identity\n\ngoal: forall a. forall b.
+layer12	09_binomial	0	syntax	1	16	intros ; apply identity ; apply assumption ; apply assumption	  intros\n  apply identity\n  apply assumption\n  apply assumption\n 
+layer12	gauss_reduction	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. forall c
+layer12	r1_expanded	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall A. forall B. forall C
+layer12	seq_point_refl	0	syntax	1	16	intros ; apply identity ; apply assumption ; apply assumption	  intros\n  apply identity\n  apply assumption\n  apply assumption\n 
+layer12	dimension_law_denominator_is_square_plus_d	0	syntax	1	16	intros ; apply assumption ; apply assumption ; apply assumption	  intros\n  apply assumption\n  apply assumption\n  apply assumption\n 
+layer12	15_four_vars	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. forall c
+layer12	mixed_form_two_squares	0	syntax	1	16	intros ; apply identity ; apply assumption ; apply assumption	  intros\n  apply identity\n  apply assumption\n  apply assumption\n 
+layer12	07_assoc_mul	0	syntax	1	16	intros ; apply identity ; apply exists ; apply exists	  intros\n  apply identity\n  apply exists\n  apply exists\n 
+layer12	add_zero	0	step_refused	0	16	exists 1 ; identity	  exists 1\n  identity\n\ngoal: forall a. forall b.
+layer12	dimension_law_four_ac_is_d_plus_b_squared	0	syntax	1	16	intros ; apply identity ; apply assumption ; apply assumption	  intros\n  apply identity\n  apply assumption\n  apply assumption\n 
+layer12	det_antisymmetry	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall x1. forall y1.
+layer12	prodf_permuted_six	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. forall c
+layer12	sine_addition_parametrised	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. forall r
+layer12	11_mul_succ_right	0	syntax	1	16	intros ; apply identity ; apply assumption ; apply assumption	  intros\n  apply identity\n  apply assumption\n  apply assumption\n 
+layer12	dimension_law_k_equilateral	0	syntax	1	16	intros ; apply identity ; apply assumption ; apply assumption	  intros\n  apply identity\n  apply assumption\n  apply assumption\n 
+layer12	02_assoc_add	0	syntax	1	16	intros ; apply identity ; apply exists ; apply exists	  intros\n  apply identity\n  apply exists\n  apply exists\n 
+layer13	q_pos_mul_assoc	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. forall c
+layer13	int_difference_square	0	syntax	1	16	intros ; by ; apply (intro, apply, apply, apply	  intros\n  by\n    apply (intro, apply, apply, apply
+layer13	grassmann_add_right	0	syntax	1	16	intros ; apply (intro, apply, apply, apply, apply,	  intros\n  apply (intro, apply, apply, apply, apply,
+layer13	succ_product	0	syntax	1	16	intros ; apply (intro, apply, apply, apply, apply,	  intros\n  apply (intro, apply, apply, apply, apply,
+layer13	09_binomial	0	syntax	1	16	intros ; apply (intro, apply, apply, apply) ; apply	  intros\n  apply (intro, apply, apply, apply)\n  apply
+layer13	gauss_reduction	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. forall c
+layer13	r1_expanded	0	syntax	1	16	intros ; apply (intro, apply, apply, apply, apply,	  intros\n  apply (intro, apply, apply, apply, apply,
+layer13	seq_point_refl	0	syntax	1	16	intros ; apply ; apply ; apply ; apply	  intros\n  apply\n  apply\n  apply\n  apply\n 
+layer13	dimension_law_denominator_is_square_plus_d	0	syntax	1	16	intros ; apply (intro, apply, apply, apply, apply,	  intros\n  apply (intro, apply, apply, apply, apply,
+layer13	15_four_vars	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. forall c
+layer13	mixed_form_two_squares	0	step_refused	0	16	exists 1889 ; identity	  exists 1889\n  identity\n\ngoal: forall p.
+layer13	07_assoc_mul	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. forall r
+layer13	add_zero	0	syntax	1	16	intros ; apply id	  intros\n  apply id\n\ngoal: forall a. a + 1
+layer13	dimension_law_four_ac_is_d_plus_b_squared	0	syntax	0	16	exists 4*a*c ; exists 4*a*c ; exists	  exists 4*a*c\n  exists 4*a*c\n  exists
+layer13	det_antisymmetry	0	syntax	1	16	intros ; by ; apply (intro, apply, apply)	  intros\n  by\n    apply (intro, apply, apply)\n   
+layer13	prodf_permuted_six	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. b =
+layer13	sine_addition_parametrised	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall t1. forall t2.
+layer13	11_mul_succ_right	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. p*q
+layer13	dimension_law_k_equilateral	0	step_refused	0	16	exists 4*a*a ; exists 3*a*a ; identity	  exists 4*a*a\n  exists 3*a*a\n  identity
+layer13	02_assoc_add	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. forall r
+layer14	q_pos_mul_assoc	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. forall c
+layer14	int_difference_square	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. (a
+layer14	grassmann_add_right	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall x1. forall y1.
+layer14	succ_product	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. S(a
+layer14	09_binomial	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. (p
+layer14	gauss_reduction	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. forall c
+layer14	r1_expanded	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall A. forall N. forall cx
+layer14	seq_point_refl	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall s. forall n. s(n
+layer14	dimension_law_denominator_is_square_plus_d	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. forall c
+layer14	15_four_vars	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. forall c
+layer14	mixed_form_two_squares	0	step_refused	0	16	exists 2 ; identity	  exists 2\n  identity\n\ngoal: forall p. forall q.
+layer14	07_assoc_mul	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. forall r
+layer14	add_zero	0	step_refused	0	16	exists 0 ; identity	  exists 0\n  identity\n\ngoal: forall a. a + 
+layer14	dimension_law_four_ac_is_d_plus_b_squared	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. forall c
+layer14	det_antisymmetry	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall x1. forall y1.
+layer14	prodf_permuted_six	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. 1000
+layer14	sine_addition_parametrised	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall t1. forall t2.
+layer14	11_mul_succ_right	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. p*q
+layer14	dimension_law_k_equilateral	0	step_refused	0	16	exists 1 ; identity	  exists 1\n  identity\n\ngoal: forall a. 4*a
+layer14	02_assoc_add	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. forall r
+layer15	q_pos_mul_assoc	0	syntax	1	16	intros ; exists (a + b) ; exists (c + d	  intros\n  exists (a + b)\n  exists (c + d
+layer15	int_difference_square	0	syntax	1	16	intros ; exists (a - b) ; exists (a + b	  intros\n  exists (a - b)\n  exists (a + b
+layer15	grassmann_add_right	0	syntax	1	16	intros ; apply ; apply ; apply ; apply	  intros\n  apply\n  apply\n  apply\n  apply\n 
+layer15	succ_product	0	step_refused	1	16	intros ; exists a ; exists b ; exists S	  intros\n  exists a\n  exists b\n  exists S\n 
+layer15	09_binomial	0	syntax	1	16	intros ; identity ; apply ; apply ; apply	  intros\n  identity\n  apply\n  apply\n  apply\n 
+layer15	gauss_reduction	0	syntax	1	16	intros ; identity ; apply ; apply ; apply	  intros\n  identity\n  apply\n  apply\n  apply\n 
+layer15	r1_expanded	0	step_refused	1	16	intros ; exists (cx + N) ; exists r1	  intros\n  exists (cx + N)\n  exists r1\n 
+layer15	seq_point_refl	0	step_refused	1	16	intros ; exists n ; exists s ; exists n	  intros\n  exists n\n  exists s\n  exists n\n 
+layer15	dimension_law_denominator_is_square_plus_d	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. forall c
+layer15	15_four_vars	0	step_refused	1	16	intros ; exists a ; exists b ; exists c	  intros\n  exists a\n  exists b\n  exists c\n 
+layer15	mixed_form_two_squares	0	syntax	0	16	apply identity ; apply identity ; apply identity ; apply identity	  apply identity\n  apply identity\n  apply identity\n  apply identity\n
+layer15	07_assoc_mul	0	syntax	1	16	intros ; exists 1 ; exists 1 ; exists	  intros\n  exists 1\n  exists 1\n  exists 
+layer15	add_zero	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a b. a + b =
+layer15	dimension_law_four_ac_is_d_plus_b_squared	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. forall c
+layer15	det_antisymmetry	0	syntax	1	16	intros ; exists (x1 - x2) ; exists (y	  intros\n  exists (x1 - x2)\n  exists (y
+layer15	prodf_permuted_six	0	syntax	0	16	apply ; apply ; apply ; apply ; apply	  apply\n  apply\n  apply\n  apply\n  apply\n 
+layer15	sine_addition_parametrised	0	syntax	0	16	apply identity ; apply identity ; apply identity ; apply identity	  apply identity\n  apply identity\n  apply identity\n  apply identity\n
+layer15	11_mul_succ_right	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. p +
+layer15	dimension_law_k_equilateral	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. 4*a + 
+layer15	02_assoc_add	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. (p
+layer16	q_pos_mul_assoc	0	syntax	0	16	apply [sym, distrib, distrib, distrib, distrib, distrib, distrib	  apply [sym, distrib, distrib, distrib, distrib, distrib, distrib
+layer16	int_difference_square	0	syntax	1	16	intro a ; apply 2 ; apply 2 ; apply	  intro a\n  apply 2\n  apply 2\n  apply
+layer16	grassmann_add_right	0	open	1	16	intro x1 ; intro x1 ; intro x1	  intro x1\n  intro x1\n  intro x1\n 
+layer16	succ_product	0	syntax	0	16	apply [S, S, S, S, S, S, S	  apply [S, S, S, S, S, S, S
+layer16	09_binomial	0	syntax	0	16	apply [1, 1, 1, 1, 1	  apply [1, 1, 1, 1, 1
+layer16	gauss_reduction	0	syntax	0	16	apply [1, 1, 1, 1, 1	  apply [1, 1, 1, 1, 1
+layer16	r1_expanded	0	open	1	16	intro A ; intro cx ; intro N ; intro r1	  intro A\n  intro cx\n  intro N\n  intro r1
+layer16	seq_point_refl	0	step_refused	1	16	intros ; exists n ; exists n	  intros\n  exists n\n  exists n\n\ngoal: forall a.
+layer16	dimension_law_denominator_is_square_plus_d	0	syntax	0	16	apply [1, 1, 1, 1, 1	  apply [1, 1, 1, 1, 1
+layer16	15_four_vars	0	syntax	0	16	apply [1, 1, 1, 1, 1	  apply [1, 1, 1, 1, 1
+layer16	mixed_form_two_squares	0	syntax	0	16	apply [1, 1, 1, 1, 1	  apply [1, 1, 1, 1, 1
+layer16	07_assoc_mul	0	syntax	1	16	intros ; exists 1 ; exists 1 ; exists	  intros\n  exists 1\n  exists 1\n  exists 
+layer16	add_zero	0	syntax	0	16	apply 0	  apply 0\n\ngoal: forall a. a + 0 = 
+layer16	dimension_law_four_ac_is_d_plus_b_squared	0	syntax	0	16	apply [1, 1, 1, 1, 1	  apply [1, 1, 1, 1, 1
+layer16	det_antisymmetry	0	syntax	1	16	intro ; apply (elim x y) ; apply (elim x y	  intro\n  apply (elim x y)\n  apply (elim x y
+layer16	prodf_permuted_six	0	syntax	0	16	apply [1, 1, 1, 1, 1	  apply [1, 1, 1, 1, 1
+layer16	sine_addition_parametrised	0	syntax	0	16	apply [1, 1, 1, 1, 1	  apply [1, 1, 1, 1, 1
+layer16	11_mul_succ_right	0	syntax	1	16	intros ; apply ; [1] (exists p) ; [	  intros\n  apply\n    [1] (exists p)\n    [
+layer16	dimension_law_k_equilateral	0	syntax	0	16	apply [1, 1, 1, 1, 1	  apply [1, 1, 1, 1, 1
+layer16	02_assoc_add	0	syntax	1	16	intros ; apply ; [1] (intro x y)	  intros\n  apply\n    [1] (intro x y)\n   
+layer17	q_pos_mul_assoc	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. forall c
+layer17	int_difference_square	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a, forall b, a -
+layer17	grassmann_add_right	0	syntax	0	16	intro x1, y1, x2, y2, x3	  intro x1, y1, x2, y2, x3
+layer17	succ_product	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a, forall b, S(a
+layer17	09_binomial	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. (p
+layer17	gauss_reduction	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. forall c
+layer17	r1_expanded	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall A. forall N. forall cx
+layer17	seq_point_refl	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall s. forall n. s(n
+layer17	dimension_law_denominator_is_square_plus_d	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a, forall b, forall c
+layer17	15_four_vars	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. forall c
+layer17	mixed_form_two_squares	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. 4
+layer17	07_assoc_mul	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. forall r
+layer17	add_zero	0	step_refused	0	16	identity	  identity\n\ngoal: forall a, a + 1 = a\nsteps
+layer17	dimension_law_four_ac_is_d_plus_b_squared	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a, forall b, forall c
+layer17	det_antisymmetry	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall x1, forall y1,
+layer17	prodf_permuted_six	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a, a + 10
+layer17	sine_addition_parametrised	0	syntax	0	16	intro t1, t2 ; identity	  intro t1, t2\n  identity\n\ngoal: forall t1
+layer17	11_mul_succ_right	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. (p
+layer17	dimension_law_k_equilateral	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a, a > 0,
+layer17	02_assoc_add	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. (p
+layer18	q_pos_mul_assoc	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. forall c
+layer18	int_difference_square	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. ((a
+layer18	grassmann_add_right	0	syntax	0	16	apply identity ; apply identity ; apply identity ; apply identity	  apply identity\n  apply identity\n  apply identity\n  apply identity\n
+layer18	succ_product	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. a +
+layer18	09_binomial	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. (p
+layer18	gauss_reduction	0	syntax	0	16	apply identity ; apply identity ; apply identity ; apply identity	  apply identity\n  apply identity\n  apply identity\n  apply identity\n
+layer18	r1_expanded	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall A. forall B. forall C
+layer18	seq_point_refl	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall s. forall n. s(n
+layer18	dimension_law_denominator_is_square_plus_d	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. forall c
+layer18	15_four_vars	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. forall c
+layer18	mixed_form_two_squares	0	syntax	0	16	apply identity ; apply identity ; apply identity ; apply identity	  apply identity\n  apply identity\n  apply identity\n  apply identity\n
+layer18	07_assoc_mul	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. forall r
+layer18	add_zero	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. a + 1 =
+layer18	dimension_law_four_ac_is_d_plus_b_squared	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. forall c
+layer18	det_antisymmetry	0	syntax	0	16	apply eq ; apply eq ; apply eq ; apply eq	  apply eq\n  apply eq\n  apply eq\n  apply eq\n
+layer18	prodf_permuted_six	0	syntax	0	16	apply prodf ; apply prodf ; apply prodf	  apply prodf\n  apply prodf\n  apply prodf\n 
+layer18	sine_addition_parametrised	0	syntax	0	16	apply eq ; apply eq ; apply eq ; apply eq	  apply eq\n  apply eq\n  apply eq\n  apply eq\n
+layer18	11_mul_succ_right	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. p +
+layer18	dimension_law_k_equilateral	0	syntax	0	16	apply identity ; apply identity ; apply identity ; apply identity	  apply identity\n  apply identity\n  apply identity\n  apply identity\n
+layer18	02_assoc_add	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. forall r
+layer19	q_pos_mul_assoc	0	syntax	1	16	intros ; exists 1 ; exists 2 ; exists	  intros\n  exists 1\n  exists 2\n  exists 
+layer19	int_difference_square	0	syntax	1	16	intros ; exists 1 ; exists 1 ; exists	  intros\n  exists 1\n  exists 1\n  exists 
+layer19	grassmann_add_right	0	syntax	1	16	intros ; exists 1 ; exists 2 ; exists	  intros\n  exists 1\n  exists 2\n  exists 
+layer19	succ_product	0	syntax	1	16	intros ; exists 1 ; exists 1 ; exists	  intros\n  exists 1\n  exists 1\n  exists 
+layer19	09_binomial	0	step_refused	1	16	intros ; exists 1889 ; exists 18	  intros\n  exists 1889\n  exists 18
+layer19	gauss_reduction	0	syntax	1	16	intros ; exists 1 ; exists 2 ; exists	  intros\n  exists 1\n  exists 2\n  exists 
+layer19	r1_expanded	0	syntax	1	16	intros ; exists 1 ; exists 1 ; exists	  intros\n  exists 1\n  exists 1\n  exists 
+layer19	seq_point_refl	0	syntax	1	16	intros ; exists 1 ; exists 2 ; exists	  intros\n  exists 1\n  exists 2\n  exists 
+layer19	dimension_law_denominator_is_square_plus_d	0	syntax	1	16	intros ; exists 1 ; exists 2 ; exists	  intros\n  exists 1\n  exists 2\n  exists 
+layer19	15_four_vars	0	syntax	1	16	intros ; exists 1 ; exists 2 ; exists	  intros\n  exists 1\n  exists 2\n  exists 
+layer19	mixed_form_two_squares	0	step_refused	1	16	intros ; exists 1889 ; exists 18	  intros\n  exists 1889\n  exists 18
+layer19	07_assoc_mul	0	syntax	1	16	intros ; exists 1 ; exists 2 ; exists	  intros\n  exists 1\n  exists 2\n  exists 
+layer19	add_zero	0	step_refused	1	16	intros ; exists 0 ; exists 1 ; identity	  intros\n  exists 0\n  exists 1\n  identity\n\n
+layer19	dimension_law_four_ac_is_d_plus_b_squared	0	syntax	1	16	intros ; exists 1 ; exists 2 ; exists	  intros\n  exists 1\n  exists 2\n  exists 
+layer19	det_antisymmetry	0	syntax	1	16	intros ; exists 1 ; exists 2 ; exists	  intros\n  exists 1\n  exists 2\n  exists 
+layer19	prodf_permuted_six	0	syntax	1	16	intros ; exists 1 ; exists 2 ; exists	  intros\n  exists 1\n  exists 2\n  exists 
+layer19	sine_addition_parametrised	0	syntax	1	16	intros ; exists 1 ; exists 2 ; exists	  intros\n  exists 1\n  exists 2\n  exists 
+layer19	11_mul_succ_right	0	syntax	1	16	intros ; exists 1 ; exists 1 ; exists	  intros\n  exists 1\n  exists 1\n  exists 
+layer19	dimension_law_k_equilateral	0	syntax	1	16	intros ; exists 1 ; exists 2 ; exists	  intros\n  exists 1\n  exists 2\n  exists 
+layer19	02_assoc_add	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. p >
+layer20	q_pos_mul_assoc	0	step_refused	0	16	exists 1 ; exists 1 ; exists 1	  exists 1\n  exists 1\n  exists 1\n 
+layer20	int_difference_square	0	step_refused	0	16	exists 1 ; exists 2 ; exists 3	  exists 1\n  exists 2\n  exists 3\n 
+layer20	grassmann_add_right	0	step_refused	0	16	exists 1 ; exists 1 ; exists 1	  exists 1\n  exists 1\n  exists 1\n 
+layer20	succ_product	0	step_refused	0	16	exists 1 ; exists 1 ; exists 1	  exists 1\n  exists 1\n  exists 1\n 
+layer20	09_binomial	0	step_refused	0	16	exists 1889 ; exists 1889	  exists 1889\n  exists 1889\n
+layer20	gauss_reduction	0	step_refused	0	16	exists 1 ; exists 1 ; exists 1	  exists 1\n  exists 1\n  exists 1\n 
+layer20	r1_expanded	0	syntax	1	16	intros ; exists 1 ; exists 1 ; exists	  intros\n  exists 1\n  exists 1\n  exists 
+layer20	seq_point_refl	0	syntax	1	16	intros ; exists 1 ; exists 2 ; exists	  intros\n  exists 1\n  exists 2\n  exists 
+layer20	dimension_law_denominator_is_square_plus_d	0	step_refused	0	16	exists 1000 ; exists 1000	  exists 1000\n  exists 1000\n
+layer20	15_four_vars	0	syntax	1	16	intros ; exists 1 ; exists 2 ; exists	  intros\n  exists 1\n  exists 2\n  exists 
+layer20	mixed_form_two_squares	0	step_refused	0	16	exists 1889 ; exists 1889	  exists 1889\n  exists 1889\n
+layer20	07_assoc_mul	0	syntax	1	16	intros ; exists 1 ; exists 2 ; exists	  intros\n  exists 1\n  exists 2\n  exists 
+layer20	add_zero	0	syntax	1	16	intros ; exists 0 ; exists 1 ; exists	  intros\n  exists 0\n  exists 1\n  exists 
+layer20	dimension_law_four_ac_is_d_plus_b_squared	0	step_refused	0	16	exists 4 ; exists 4 ; exists 4	  exists 4\n  exists 4\n  exists 4\n 
+layer20	det_antisymmetry	0	step_refused	0	16	exists 0 ; exists 1 ; exists 2	  exists 0\n  exists 1\n  exists 2\n 
+layer20	prodf_permuted_six	0	step_refused	0	16	exists 1 ; exists 2 ; exists 3	  exists 1\n  exists 2\n  exists 3\n 
+layer20	sine_addition_parametrised	0	step_refused	0	16	exists 1 ; exists 1 ; exists 1	  exists 1\n  exists 1\n  exists 1\n 
+layer20	11_mul_succ_right	0	step_refused	0	16	exists 1 ; exists 1 ; exists 1	  exists 1\n  exists 1\n  exists 1\n 
+layer20	dimension_law_k_equilateral	0	syntax	0	16	exists 100 ; exists 100 ; exists	  exists 100\n  exists 100\n  exists
+layer20	02_assoc_add	0	step_refused	1	16	intros ; exists 1889 ; exists 18	  intros\n  exists 1889\n  exists 18
+layer21	q_pos_mul_assoc	0	syntax	1	16	intros ; identity ; apply h1 ; apply h2	  intros\n  identity\n  apply h1\n  apply h2\n
+layer21	int_difference_square	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall x. 2000
+layer21	grassmann_add_right	0	syntax	1	16	intros ; identity ; apply h1 ; apply h2	  intros\n  identity\n  apply h1\n  apply h2\n
+layer21	succ_product	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. a + 10
+layer21	09_binomial	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. 2
+layer21	gauss_reduction	0	syntax	1	16	intros ; identity ; apply h1 ; apply h2	  intros\n  identity\n  apply h1\n  apply h2\n
+layer21	r1_expanded	0	syntax	1	16	intros ; identity ; apply h1 ; apply h2	  intros\n  identity\n  apply h1\n  apply h2\n
+layer21	seq_point_refl	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall n. 1000
+layer21	dimension_law_denominator_is_square_plus_d	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. 2*a - 
+layer21	15_four_vars	0	syntax	1	16	intros ; identity ; apply h1 ; apply h2	  intros\n  identity\n  apply h1\n  apply h2\n
+layer21	mixed_form_two_squares	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall x. 2000
+layer21	07_assoc_mul	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. forall r
+layer21	add_zero	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. a + 10
+layer21	dimension_law_four_ac_is_d_plus_b_squared	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. 2*a + 
+layer21	det_antisymmetry	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall x1. forall x2.
+layer21	prodf_permuted_six	0	syntax	1	16	intros ; identity ; apply h6 ; apply h1	  intros\n  identity\n  apply h6\n  apply h1\n
+layer21	sine_addition_parametrised	0	syntax	1	16	intros ; identity ; apply h1 ; apply h2	  intros\n  identity\n  apply h1\n  apply h2\n
+layer21	11_mul_succ_right	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. p +
+layer21	dimension_law_k_equilateral	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. 2*a*a +
+layer21	02_assoc_add	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. forall r
+layer22	q_pos_mul_assoc	0	syntax	0	16	apply (simpl) ; apply (simpl) ; apply (s	  apply (simpl)\n  apply (simpl)\n  apply (s
+layer22	int_difference_square	0	syntax	0	16	apply eq ; apply eq ; apply eq ; apply eq	  apply eq\n  apply eq\n  apply eq\n  apply eq\n
+layer22	grassmann_add_right	0	syntax	0	16	apply eq ; apply eq ; apply eq ; apply eq	  apply eq\n  apply eq\n  apply eq\n  apply eq\n
+layer22	succ_product	0	syntax	0	16	apply eq ; apply eq ; apply eq ; apply eq	  apply eq\n  apply eq\n  apply eq\n  apply eq\n
+layer22	09_binomial	0	syntax	0	16	apply eq ; apply eq ; apply eq ; apply eq	  apply eq\n  apply eq\n  apply eq\n  apply eq\n
+layer22	gauss_reduction	0	syntax	0	16	apply eq ; apply eq ; apply eq ; apply eq	  apply eq\n  apply eq\n  apply eq\n  apply eq\n
+layer22	r1_expanded	0	syntax	0	16	apply 1 ; apply 1 ; apply 1	  apply 1\n  apply 1\n  apply 1\n 
+layer22	seq_point_refl	0	step_refused	0	16	exists 1000000000000	  exists 1000000000000
+layer22	dimension_law_denominator_is_square_plus_d	0	syntax	0	16	apply 10 ; apply 10 ; apply 1	  apply 10\n  apply 10\n  apply 1
+layer22	15_four_vars	0	syntax	0	16	apply 1 ; apply 2 ; apply 3	  apply 1\n  apply 2\n  apply 3\n 
+layer22	mixed_form_two_squares	0	syntax	0	16	apply eq ; apply eq ; apply eq ; apply eq	  apply eq\n  apply eq\n  apply eq\n  apply eq\n
+layer22	07_assoc_mul	0	step_refused	0	16	exists 1000000000000	  exists 1000000000000
+layer22	add_zero	0	syntax	0	16	apply 0	  apply 0\n\ngoal: forall a. 0 + a = a
+layer22	dimension_law_four_ac_is_d_plus_b_squared	0	syntax	0	16	apply 1 ; apply 2 ; apply 3	  apply 1\n  apply 2\n  apply 3\n 
+layer22	det_antisymmetry	0	step_refused	0	16	assumption ; assumption ; assumption ; assumption ; assumption	  assumption\n  assumption\n  assumption\n  assumption\n  assumption\n 
+layer22	prodf_permuted_six	0	syntax	0	16	apply eq ; apply eq ; apply eq ; apply eq	  apply eq\n  apply eq\n  apply eq\n  apply eq\n
+layer22	sine_addition_parametrised	0	syntax	0	16	apply eq ; apply eq ; apply eq ; apply eq	  apply eq\n  apply eq\n  apply eq\n  apply eq\n
+layer22	11_mul_succ_right	0	step_refused	0	16	exists 1000000000000	  exists 1000000000000
+layer22	dimension_law_k_equilateral	0	step_refused	0	16	exists 1000000000000	  exists 1000000000000
+layer22	02_assoc_add	0	syntax	0	16	apply 1 ; apply 2 ; apply 3	  apply 1\n  apply 2\n  apply 3\n 
+layer23	q_pos_mul_assoc	0	syntax	1	16	intros ; exists forall forall forall forall forall forall forall forall forall forall forall	  intros\n  exists forall forall forall forall forall forall forall forall forall forall forall
+layer23	int_difference_square	0	step_refused	1	16	intros ; exists sqrt	  intros\n  exists sqrt\n\ngoal: exists p. exists q. exists
+layer23	grassmann_add_right	0	syntax	1	16	intros ; exists forall forall exists exists exists exists exists exists exists exists exists	  intros\n  exists forall forall exists exists exists exists exists exists exists exists exists
+layer23	succ_product	0	syntax	1	16	intros ; exists Functor Functor Functor Functor Functor Functor Functor Functor Functor Functor Functor	  intros\n  exists Functor Functor Functor Functor Functor Functor Functor Functor Functor Functor Functor
+layer23	09_binomial	0	syntax	1	16	intros ; exists forall forall exists exists exists exists exists exists exists exists exists	  intros\n  exists forall forall exists exists exists exists exists exists exists exists exists
+layer23	gauss_reduction	0	syntax	1	16	intros ; exists Functor Functor Functor Functor Functor Functor Functor Functor Functor Functor Functor	  intros\n  exists Functor Functor Functor Functor Functor Functor Functor Functor Functor Functor Functor
+layer23	r1_expanded	0	syntax	0	16	intros cx ; exists cx ; exists cx ; exists cx	  intros cx\n  exists cx\n  exists cx\n  exists cx\n
+layer23	seq_point_refl	0	syntax	1	16	intros ; exists forall exists exists exists exists exists exists exists exists exists exists	  intros\n  exists forall exists exists exists exists exists exists exists exists exists exists
+layer23	dimension_law_denominator_is_square_plus_d	0	syntax	1	16	intros ; exists forall forall exists exists exists exists exists exists exists exists exists	  intros\n  exists forall forall exists exists exists exists exists exists exists exists exists
+layer23	15_four_vars	0	syntax	1	16	intros ; exists forall forall exists exists exists exists exists exists exists exists exists	  intros\n  exists forall forall exists exists exists exists exists exists exists exists exists
+layer23	mixed_form_two_squares	0	syntax	1	16	intros ; exists Functor Functor Functor Functor Functor Functor Functor Functor Functor Functor Functor	  intros\n  exists Functor Functor Functor Functor Functor Functor Functor Functor Functor Functor Functor
+layer23	07_assoc_mul	0	syntax	1	16	intros ; exists Functor Functor Functor Functor Functor Functor Functor Functor Functor Functor Functor	  intros\n  exists Functor Functor Functor Functor Functor Functor Functor Functor Functor Functor Functor
+layer23	add_zero	0	step_refused	1	16	intros ; exists 0	  intros\n  exists 0\n\ngoal: exists a. exists b.
+layer23	dimension_law_four_ac_is_d_plus_b_squared	0	syntax	1	16	intros ; exists Functor Functor Functor Functor Functor Functor Functor Functor Functor Functor Functor	  intros\n  exists Functor Functor Functor Functor Functor Functor Functor Functor Functor Functor Functor
+layer23	det_antisymmetry	0	syntax	1	16	intros ; exists forall forall exists exists exists exists exists exists exists exists exists	  intros\n  exists forall forall exists exists exists exists exists exists exists exists exists
+layer23	prodf_permuted_six	0	syntax	1	16	intros ; exists forall forall exists exists exists exists exists exists exists exists exists	  intros\n  exists forall forall exists exists exists exists exists exists exists exists exists
+layer23	sine_addition_parametrised	0	syntax	1	16	intros ; exists forall forall exists exists exists exists exists exists exists exists exists	  intros\n  exists forall forall exists exists exists exists exists exists exists exists exists
+layer23	11_mul_succ_right	0	syntax	1	16	intros ; exists Functor Functor Functor Functor Functor Functor Functor Functor Functor Functor Functor	  intros\n  exists Functor Functor Functor Functor Functor Functor Functor Functor Functor Functor Functor
+layer23	dimension_law_k_equilateral	0	step_refused	1	16	intros ; exists sqrt	  intros\n  exists sqrt\n\ngoal: exists a. exists b. a
+layer23	02_assoc_add	0	syntax	1	16	intros ; exists forall forall exists exists exists exists exists exists exists exists exists	  intros\n  exists forall forall exists exists exists exists exists exists exists exists exists
+attn0	q_pos_mul_assoc	0	step_refused	0	16	identity	  identity\n\n  identity\n\n  identity\n\n  identity\n\n  identity\n\n 
+attn0	int_difference_square	0	step_refused	0	16	identity	  identity\n\n             
+attn0	grassmann_add_right	0	step_refused	0	16	identity	  identity\n\ngoal: p. 52 + 2401
+attn0	succ_product	0	step_refused	0	16	identity	  identity\n\n  identity\n\n  identity\n\n  identity\n\n  identity\n\n 
+attn0	09_binomial	0	step_refused	0	16	identity	  identity\n\n   identity\n\n         
+attn0	gauss_reduction	0	step_refused	0	16	identity	  identity\n\n             
+attn0	r1_expanded	0	step_refused	0	16	identity	  identity\n\n             
+attn0	seq_point_refl	0	step_refused	0	16	identity	  identity\n\n  identity\n\n  identity\n\n  identity\n\n  identity\n\n 
+attn0	dimension_law_denominator_is_square_plus_d	0	syntax	0	16	4 2 4 2 4 2 4	  4 2 4 2 4 2 4 
+attn0	15_four_vars	0	step_refused	0	16	identity	  identity\n\n             
+attn0	mixed_form_two_squares	0	step_refused	0	16	identity	  identity\n\n             
+attn0	07_assoc_mul	0	step_refused	0	16	identity	  identity\n\n   identity\n\n         
+attn0	add_zero	0	step_refused	0	16	identity	  identity\n\n  identity\n\n  identity\n\n  identity\n\n  identity\n\n 
+attn0	dimension_law_four_ac_is_d_plus_b_squared	0	step_refused	0	16	identity	  identity\n\n             
+attn0	det_antisymmetry	0	step_refused	0	16	identity	  identity\n\n             
+attn0	prodf_permuted_six	0	step_refused	0	16	identity	  identity\n\n             
+attn0	sine_addition_parametrised	0	step_refused	0	16	identity	  identity\n\ngoal: 3. 5.12 + 2
+attn0	11_mul_succ_right	0	step_refused	0	16	identity	  identity\n\n  identity\n\n  identity\n\n  identity\n\n  identity\n\n 
+attn0	dimension_law_k_equilateral	0	step_refused	0	16	identity	  identity\n\n             
+attn0	02_assoc_add	0	step_refused	0	16	identity	  identity\n\n             
+attn1	q_pos_mul_assoc	0	syntax	0	16	4:::::::::::::::	4:::::::::::::::
+attn1	int_difference_square	0	empty	0	16		                
+attn1	grassmann_add_right	0	syntax	0	16	2222222222222222	2222222222222222
+attn1	succ_product	0	empty	0	16		                
+attn1	09_binomial	0	empty	0	16		                
+attn1	gauss_reduction	0	syntax	0	16	4*a, 5*a, 5*a, 5, 2	4*a, 5*a, 5*a, 5, 2
+attn1	r1_expanded	0	empty	0	16		                
+attn1	seq_point_refl	0	empty	0	16		                
+attn1	dimension_law_denominator_is_square_plus_d	0	empty	0	16		                
+attn1	15_four_vars	0	syntax	0	16	+   +	             +   +
+attn1	mixed_form_two_squares	0	empty	0	16		                
+attn1	07_assoc_mul	0	syntax	0	16	,  ,  *  *  *   for:,	  ,  ,  *  *  *   for:, 
+attn1	add_zero	0	empty	0	16		                
+attn1	dimension_law_four_ac_is_d_plus_b_squared	0	empty	0	16		                
+attn1	det_antisymmetry	0	empty	0	16		                
+attn1	prodf_permuted_six	0	empty	0	16		                
+attn1	sine_addition_parametrised	0	syntax	0	16	2(2) 3:22 3:2	   2(2) 3:22 3:2
+attn1	11_mul_succ_right	0	empty	0	16		                
+attn1	dimension_law_k_equilateral	0	empty	0	16		                
+attn1	02_assoc_add	0	empty	0	16		                
+attn2	q_pos_mul_assoc	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. forall c
+attn2	int_difference_square	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. a -
+attn2	grassmann_add_right	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall x1. forall y1.
+attn2	succ_product	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. S(a
+attn2	09_binomial	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. (p
+attn2	gauss_reduction	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. forall c
+attn2	r1_expanded	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall A. forall N. forall cx
+attn2	seq_point_refl	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall s. forall n. s(n
+attn2	dimension_law_denominator_is_square_plus_d	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. forall c
+attn2	15_four_vars	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. forall c
+attn2	mixed_form_two_squares	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. 4
+attn2	07_assoc_mul	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. forall r
+attn2	add_zero	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. a + 1 =
+attn2	dimension_law_four_ac_is_d_plus_b_squared	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. forall c
+attn2	det_antisymmetry	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall x1. forall y1.
+attn2	prodf_permuted_six	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. forall c
+attn2	sine_addition_parametrised	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall t1. forall t2.
+attn2	11_mul_succ_right	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. p*(
+attn2	dimension_law_k_equilateral	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. 4*a*a -
+attn2	02_assoc_add	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. forall r
+attn3	q_pos_mul_assoc	0	step_refused	1	16	intros ; identity ; identity ; identity ; identity	  intros\n  identity\n  identity\n  identity\n  identity\n 
+attn3	int_difference_square	0	syntax	1	16	intros ; apply (induction on a) ; apply (induction	  intros\n  apply (induction on a)\n  apply (induction
+attn3	grassmann_add_right	0	syntax	0	16	apply assumption ; apply assumption ; apply assumption ; apply assumption	  apply assumption\n  apply assumption\n  apply assumption\n  apply assumption\n
+attn3	succ_product	0	syntax	1	16	intros ; apply S ; apply S ; apply S	  intros\n  apply S\n  apply S\n  apply S\n 
+attn3	09_binomial	0	syntax	1	16	intros ; apply identity ; apply identity ; apply identity	  intros\n  apply identity\n  apply identity\n  apply identity\n 
+attn3	gauss_reduction	0	syntax	0	16	apply (1*1) ; apply (2*1) ; apply	  apply (1*1)\n  apply (2*1)\n  apply
+attn3	r1_expanded	0	syntax	1	16	intros ; identity ; apply eq ; apply eq ; apply	  intros\n  identity\n  apply eq\n  apply eq\n  apply
+attn3	seq_point_refl	0	syntax	1	16	intros ; apply 1 ; apply 2 ; apply	  intros\n  apply 1\n  apply 2\n  apply 
+attn3	dimension_law_denominator_is_square_plus_d	0	syntax	1	16	intros ; apply 4*a*(a+c-b) = (2	  intros\n  apply 4*a*(a+c-b) = (2
+attn3	15_four_vars	0	syntax	1	16	intros ; identity ; apply (induction on a) ; apply	  intros\n  identity\n  apply (induction on a)\n  apply
+attn3	mixed_form_two_squares	0	syntax	0	16	apply identity ; apply identity ; apply identity ; apply identity	  apply identity\n  apply identity\n  apply identity\n  apply identity\n
+attn3	07_assoc_mul	0	syntax	1	16	intros ; identity ; apply/1 ; apply/1	  intros\n  identity\n  apply/1\n  apply/1\n
+attn3	add_zero	0	syntax	0	16	apply identity ; apply identity	  apply identity\n  apply identity\n\ngoal: forall a. a + 
+attn3	dimension_law_four_ac_is_d_plus_b_squared	0	syntax	1	16	intros ; identity ; apply/1 ; apply/1	  intros\n  identity\n  apply/1\n  apply/1\n
+attn3	det_antisymmetry	0	syntax	0	16	apply (induction on x1) ; apply (induction on y	  apply (induction on x1)\n  apply (induction on y
+attn3	prodf_permuted_six	0	syntax	0	16	apply (proposition) ; apply (proposition) ; apply (pro	  apply (proposition)\n  apply (proposition)\n  apply (pro
+attn3	sine_addition_parametrised	0	syntax	0	16	apply assumption ; apply assumption ; apply assumption ; apply assumption	  apply assumption\n  apply assumption\n  apply assumption\n  apply assumption\n
+attn3	11_mul_succ_right	0	syntax	1	16	intros ; apply identity ; apply identity ; apply identity	  intros\n  apply identity\n  apply identity\n  apply identity\n 
+attn3	dimension_law_k_equilateral	0	syntax	0	16	apply identity ; apply identity ; apply identity ; apply identity	  apply identity\n  apply identity\n  apply identity\n  apply identity\n
+attn3	02_assoc_add	0	syntax	1	16	intros ; identity ; apply/1 ; apply/1	  intros\n  identity\n  apply/1\n  apply/1\n
+attn4	q_pos_mul_assoc	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. forall c
+attn4	int_difference_square	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. (a
+attn4	grassmann_add_right	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall x1. forall y1.
+attn4	succ_product	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. forall c
+attn4	09_binomial	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. (p
+attn4	gauss_reduction	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. forall c
+attn4	r1_expanded	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall A. forall N. forall cx
+attn4	seq_point_refl	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall s. forall n. s(n
+attn4	dimension_law_denominator_is_square_plus_d	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. forall c
+attn4	15_four_vars	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. forall c
+attn4	mixed_form_two_squares	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. 4
+attn4	07_assoc_mul	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. forall r
+attn4	add_zero	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. a + 1 =
+attn4	dimension_law_four_ac_is_d_plus_b_squared	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. forall c
+attn4	det_antisymmetry	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall x1. forall y1.
+attn4	prodf_permuted_six	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. forall c
+attn4	sine_addition_parametrised	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall t1. forall t2.
+attn4	11_mul_succ_right	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. p*(
+attn4	dimension_law_k_equilateral	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. 4*a*a +
+attn4	02_assoc_add	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. forall r
+attn5	q_pos_mul_assoc	0	step_refused	1	16	intros ; exists 1889 ; exists 18	  intros\n  exists 1889\n  exists 18
+attn5	int_difference_square	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. (a
+attn5	grassmann_add_right	0	syntax	0	16	apply (1.0) ; apply (1.0) ; apply	  apply (1.0)\n  apply (1.0)\n  apply
+attn5	succ_product	0	syntax	1	16	intros ; exists 1 ; exists 2 ; exists	  intros\n  exists 1\n  exists 2\n  exists 
+attn5	09_binomial	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. (p
+attn5	gauss_reduction	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. forall c
+attn5	r1_expanded	0	syntax	1	16	intros ; exists 1 ; exists 1 ; exists	  intros\n  exists 1\n  exists 1\n  exists 
+attn5	seq_point_refl	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall s. forall n. s(n
+attn5	dimension_law_denominator_is_square_plus_d	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. forall c
+attn5	15_four_vars	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. forall c
+attn5	mixed_form_two_squares	0	step_refused	0	16	exists 1234567890123	  exists 1234567890123
+attn5	07_assoc_mul	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. forall r
+attn5	add_zero	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. a + 1 =
+attn5	dimension_law_four_ac_is_d_plus_b_squared	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. forall c
+attn5	det_antisymmetry	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall x1. forall y1.
+attn5	prodf_permuted_six	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. prodf(\x.
+attn5	sine_addition_parametrised	0	syntax	0	16	apply assumption ; apply assumption ; apply assumption ; apply assumption	  apply assumption\n  apply assumption\n  apply assumption\n  apply assumption\n
+attn5	11_mul_succ_right	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. p*(
+attn5	dimension_law_k_equilateral	0	step_refused	0	16	exists 1 ; identity	  exists 1\n  identity\n\ngoal: forall a. 4*a
+attn5	02_assoc_add	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. forall r
+attn6	q_pos_mul_assoc	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. forall c
+attn6	int_difference_square	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. a -
+attn6	grassmann_add_right	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall x1. forall y1.
+attn6	succ_product	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. a *
+attn6	09_binomial	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. (p
+attn6	gauss_reduction	0	syntax	1	16	intros ; identity ; apply tactic ; apply tactic ; apply	  intros\n  identity\n  apply tactic\n  apply tactic\n  apply
+attn6	r1_expanded	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall A. forall N. forall cx
+attn6	seq_point_refl	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall s. forall n. s(n
+attn6	dimension_law_denominator_is_square_plus_d	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. forall c
+attn6	15_four_vars	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. forall c
+attn6	mixed_form_two_squares	0	step_refused	0	16	exists 1889 ; identity	  exists 1889\n  identity\n\ngoal: forall p.
+attn6	07_assoc_mul	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. forall r
+attn6	add_zero	0	step_refused	0	16	exists 0	  exists 0\n\ngoal: forall a. a + 1 = a
+attn6	dimension_law_four_ac_is_d_plus_b_squared	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. forall c
+attn6	det_antisymmetry	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall x1. forall y1.
+attn6	prodf_permuted_six	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. a +
+attn6	sine_addition_parametrised	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall t1. forall t2.
+attn6	11_mul_succ_right	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. p*(
+attn6	dimension_law_k_equilateral	0	step_refused	0	16	exists 1 ; identity	  exists 1\n  identity\n\ngoal: forall a. 4*a
+attn6	02_assoc_add	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. forall r
+attn7	q_pos_mul_assoc	0	step_refused	0	16	exists 1889 ; identity	  exists 1889\n  identity\n\ngoal: forall a.
+attn7	int_difference_square	0	step_refused	0	16	exists 1889 ; identity	  exists 1889\n  identity\n\ngoal: forall a.
+attn7	grassmann_add_right	0	step_refused	0	16	exists 1889 ; identity	  exists 1889\n  identity\n\ngoal: forall x1
+attn7	succ_product	0	step_refused	0	16	exists 1889 ; identity	  exists 1889\n  identity\n\ngoal: forall a.
+attn7	09_binomial	0	step_refused	0	16	exists 1889 ; identity	  exists 1889\n  identity\n\ngoal: forall p.
+attn7	gauss_reduction	0	step_refused	0	16	exists 1889 ; identity	  exists 1889\n  identity\n\ngoal: forall a.
+attn7	r1_expanded	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall A. forall N. forall cx
+attn7	seq_point_refl	0	step_refused	0	16	exists 1889 ; identity	  exists 1889\n  identity\n\ngoal: forall s.
+attn7	dimension_law_denominator_is_square_plus_d	0	step_refused	0	16	exists 1889 ; identity	  exists 1889\n  identity\n\ngoal: forall a.
+attn7	15_four_vars	0	step_refused	0	16	exists 1889 ; identity	  exists 1889\n  identity\n\ngoal: forall a.
+attn7	mixed_form_two_squares	0	step_refused	0	16	exists 1889 ; identity	  exists 1889\n  identity\n\ngoal: forall p.
+attn7	07_assoc_mul	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. forall r
+attn7	add_zero	0	step_refused	0	16	exists 0 ; identity	  exists 0\n  identity\n\ngoal: forall a. a + 
+attn7	dimension_law_four_ac_is_d_plus_b_squared	0	step_refused	0	16	exists 1889 ; identity	  exists 1889\n  identity\n\ngoal: forall a.
+attn7	det_antisymmetry	0	step_refused	0	16	exists 1889 ; identity	  exists 1889\n  identity\n\ngoal: forall x1
+attn7	prodf_permuted_six	0	step_refused	0	16	exists 1889 ; identity	  exists 1889\n  identity\n\ngoal: forall a.
+attn7	sine_addition_parametrised	0	step_refused	0	16	exists 1889 ; identity	  exists 1889\n  identity\n\ngoal: forall t1
+attn7	11_mul_succ_right	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. p*(
+attn7	dimension_law_k_equilateral	0	step_refused	0	16	exists 1889 ; identity	  exists 1889\n  identity\n\ngoal: forall a.
+attn7	02_assoc_add	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. forall r
+attn8	q_pos_mul_assoc	0	syntax	0	16	forall a. forall b. forall c. forall d. forall e.	  forall a. forall b. forall c. forall d. forall e.
+attn8	int_difference_square	0	syntax	0	16	forall a. forall b. a + b = a + b ; steps	  forall a. forall b. a + b = a + b\nsteps
+attn8	grassmann_add_right	0	syntax	0	16	forall x1. forall y1. forall x2. forall y2	  forall x1. forall y1. forall x2. forall y2
+attn8	succ_product	0	syntax	0	16	forall a. forall b. a + b = a + b + b	  forall a. forall b. a + b = a + b + b
+attn8	09_binomial	0	syntax	0	16	forall p. forall q. forall r. forall s. forall t.	  forall p. forall q. forall r. forall s. forall t.
+attn8	gauss_reduction	0	syntax	0	16	forall a. forall b. forall c. forall d. forall e.	  forall a. forall b. forall c. forall d. forall e.
+attn8	r1_expanded	0	syntax	0	16	forall A. forall B. forall C. forall D. forall E.	  forall A. forall B. forall C. forall D. forall E.
+attn8	seq_point_refl	0	syntax	0	16	forall n. forall m. n + m = n + m	  forall n. forall m. n + m = n + m\n\ngoal
+attn8	dimension_law_denominator_is_square_plus_d	0	syntax	0	16	forall a. forall b. forall c. forall d. forall e.	  forall a. forall b. forall c. forall d. forall e.
+attn8	15_four_vars	0	syntax	0	16	forall a. forall b. forall c. forall d. forall e.	  forall a. forall b. forall c. forall d. forall e.
+attn8	mixed_form_two_squares	0	syntax	0	16	1889 ; identity ; 2401	  1889\n  identity\n  2401
+attn8	07_assoc_mul	0	syntax	0	16	forall p. forall q. forall r. p*(q*r) =	  forall p. forall q. forall r. p*(q*r) =
+attn8	add_zero	0	step_refused	0	16	identity	  identity\n\ngoal: forall a. a + 0 = a\nsteps
+attn8	dimension_law_four_ac_is_d_plus_b_squared	0	syntax	0	16	forall a. forall b. forall c. forall d. forall e.	  forall a. forall b. forall c. forall d. forall e.
+attn8	det_antisymmetry	0	syntax	0	16	forall x1. forall y1. forall x2. forall y2	  forall x1. forall y1. forall x2. forall y2
+attn8	prodf_permuted_six	0	syntax	0	16	forall a. forall b. forall c. forall d. forall e.	  forall a. forall b. forall c. forall d. forall e.
+attn8	sine_addition_parametrised	0	syntax	0	16	1889 ; identity	  1889\n  identity\n\ngoal: forall t1.
+attn8	11_mul_succ_right	0	syntax	0	16	forall p. forall q. p + q = q + p ; steps	  forall p. forall q. p + q = q + p\nsteps
+attn8	dimension_law_k_equilateral	0	syntax	0	16	4*a*a - 3*a*a = 3*a*a	  4*a*a - 3*a*a = 3*a*a\n
+attn8	02_assoc_add	0	syntax	0	16	forall p. forall q. forall r. (p+q)+r	  forall p. forall q. forall r. (p+q)+r
+attn9	q_pos_mul_assoc	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. forall c
+attn9	int_difference_square	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. a +
+attn9	grassmann_add_right	0	step_refused	0	16	exists 1889 ; identity	  exists 1889\n  identity\n\ngoal: forall x1
+attn9	succ_product	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. a +
+attn9	09_binomial	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. (p
+attn9	gauss_reduction	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. forall c
+attn9	r1_expanded	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall A. forall N. forall cx
+attn9	seq_point_refl	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall s. forall n. s(n
+attn9	dimension_law_denominator_is_square_plus_d	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. forall c
+attn9	15_four_vars	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. forall c
+attn9	mixed_form_two_squares	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. 4
+attn9	07_assoc_mul	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. forall r
+attn9	add_zero	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. a + 1 =
+attn9	dimension_law_four_ac_is_d_plus_b_squared	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. forall c
+attn9	det_antisymmetry	0	step_refused	0	16	exists 1889 ; identity	  exists 1889\n  identity\n\ngoal: forall x1
+attn9	prodf_permuted_six	0	step_refused	0	16	exists 1889 ; identity	  exists 1889\n  identity\n\ngoal: forall a.
+attn9	sine_addition_parametrised	0	step_refused	0	16	exists 1889 ; identity	  exists 1889\n  identity\n\ngoal: forall p.
+attn9	11_mul_succ_right	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. p*(
+attn9	dimension_law_k_equilateral	0	step_refused	0	16	exists 1889 ; identity	  exists 1889\n  identity\n\ngoal: forall a.
+attn9	02_assoc_add	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. p+
+attn10	q_pos_mul_assoc	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. forall c
+attn10	int_difference_square	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. ((a
+attn10	grassmann_add_right	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall x1. forall y1.
+attn10	succ_product	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. S(a
+attn10	09_binomial	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. (p
+attn10	gauss_reduction	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. forall c
+attn10	r1_expanded	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall A. forall N. forall cx
+attn10	seq_point_refl	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall s. forall n. s(n
+attn10	dimension_law_denominator_is_square_plus_d	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. forall c
+attn10	15_four_vars	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. forall c
+attn10	mixed_form_two_squares	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. 4
+attn10	07_assoc_mul	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. forall r
+attn10	add_zero	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. a + 1 =
+attn10	dimension_law_four_ac_is_d_plus_b_squared	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. forall c
+attn10	det_antisymmetry	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall x1. forall y1.
+attn10	prodf_permuted_six	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. prodf(\x.
+attn10	sine_addition_parametrised	0	syntax	0	16	apply assumption ; apply assumption ; apply assumption ; apply assumption	  apply assumption\n  apply assumption\n  apply assumption\n  apply assumption\n
+attn10	11_mul_succ_right	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. p*(
+attn10	dimension_law_k_equilateral	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. 4*a*a -
+attn10	02_assoc_add	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. forall r
+attn11	q_pos_mul_assoc	0	step_refused	0	16	exists 1 ; identity	  exists 1\n  identity\n\ngoal: forall a. forall b.
+attn11	int_difference_square	0	step_refused	0	16	exists 1 ; identity	  exists 1\n  identity\n\ngoal: forall a. forall b.
+attn11	grassmann_add_right	0	step_refused	0	16	exists 1 ; identity	  exists 1\n  identity\n\ngoal: forall x1. forall y
+attn11	succ_product	0	step_refused	0	16	exists 1 ; identity	  exists 1\n  identity\n\ngoal: forall a. forall b.
+attn11	09_binomial	0	step_refused	0	16	exists 1889 ; identity	  exists 1889\n  identity\n\ngoal: forall p.
+attn11	gauss_reduction	0	step_refused	0	16	exists 1 ; identity	  exists 1\n  identity\n\ngoal: forall a. forall b.
+attn11	r1_expanded	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall A. forall N. forall cx
+attn11	seq_point_refl	0	step_refused	0	16	exists 1 ; identity	  exists 1\n  identity\n\ngoal: forall s. forall n.
+attn11	dimension_law_denominator_is_square_plus_d	0	step_refused	0	16	exists 1 ; identity	  exists 1\n  identity\n\ngoal: forall a. forall b.
+attn11	15_four_vars	0	step_refused	0	16	exists 1 ; identity	  exists 1\n  identity\n\ngoal: forall a. forall b.
+attn11	mixed_form_two_squares	0	step_refused	0	16	exists 1889 ; identity	  exists 1889\n  identity\n\ngoal: forall p.
+attn11	07_assoc_mul	0	step_refused	0	16	exists 1 ; identity	  exists 1\n  identity\n\ngoal: forall p. forall q.
+attn11	add_zero	0	step_refused	0	16	exists 1 ; identity	  exists 1\n  identity\n\ngoal: forall a. a + 
+attn11	dimension_law_four_ac_is_d_plus_b_squared	0	step_refused	0	16	exists 1 ; identity	  exists 1\n  identity\n\ngoal: forall a. forall b.
+attn11	det_antisymmetry	0	step_refused	0	16	exists 1 ; identity	  exists 1\n  identity\n\ngoal: forall x1. forall y
+attn11	prodf_permuted_six	0	step_refused	0	16	exists 1 ; identity	  exists 1\n  identity\n\ngoal: forall a. a + 
+attn11	sine_addition_parametrised	0	step_refused	0	16	exists 1 ; identity	  exists 1\n  identity\n\ngoal: forall p. forall q.
+attn11	11_mul_succ_right	0	step_refused	0	16	exists 1 ; identity	  exists 1\n  identity\n\ngoal: forall p. forall q.
+attn11	dimension_law_k_equilateral	0	step_refused	0	16	exists 1 ; identity	  exists 1\n  identity\n\ngoal: forall a. 4*a
+attn11	02_assoc_add	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. forall r
+attn12	q_pos_mul_assoc	0	step_refused	0	16	exists 1 ; identity	  exists 1\n  identity\n\ngoal: forall a. forall b.
+attn12	int_difference_square	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. ((a
+attn12	grassmann_add_right	0	step_refused	0	16	exists 1 ; exists 2 ; exists 3	  exists 1\n  exists 2\n  exists 3\n 
+attn12	succ_product	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. a *
+attn12	09_binomial	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. (p
+attn12	gauss_reduction	0	step_refused	0	16	exists 1889 ; identity	  exists 1889\n  identity\n\ngoal: forall a.
+attn12	r1_expanded	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall A. forall N. forall cx
+attn12	seq_point_refl	0	syntax	1	16	intros ; exists 1 ; exists 2 ; exists	  intros\n  exists 1\n  exists 2\n  exists 
+attn12	dimension_law_denominator_is_square_plus_d	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. forall c
+attn12	15_four_vars	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. forall c
+attn12	mixed_form_two_squares	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. 4
+attn12	07_assoc_mul	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. forall r
+attn12	add_zero	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. a + 1 =
+attn12	dimension_law_four_ac_is_d_plus_b_squared	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. forall c
+attn12	det_antisymmetry	0	step_refused	0	16	exists 1 ; identity	  exists 1\n  identity\n\ngoal: forall x1. forall y
+attn12	prodf_permuted_six	0	step_refused	0	16	exists 1889 ; identity	  exists 1889\n  identity\n\ngoal: forall a.
+attn12	sine_addition_parametrised	0	step_refused	0	16	exists 1889 ; identity	  exists 1889\n  identity\n\ngoal: forall p.
+attn12	11_mul_succ_right	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. p*(
+attn12	dimension_law_k_equilateral	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. 4*a*a -
+attn12	02_assoc_add	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. forall r
+attn13	q_pos_mul_assoc	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. forall c
+attn13	int_difference_square	0	syntax	1	16	intros ; apply identity ; apply identity ; apply identity	  intros\n  apply identity\n  apply identity\n  apply identity\n 
+attn13	grassmann_add_right	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall x1. forall y1.
+attn13	succ_product	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. forall c
+attn13	09_binomial	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. (p
+attn13	gauss_reduction	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. forall c
+attn13	r1_expanded	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall A. forall N. forall r
+attn13	seq_point_refl	0	syntax	1	16	intros ; exists 1 ; exists 2 ; exists	  intros\n  exists 1\n  exists 2\n  exists 
+attn13	dimension_law_denominator_is_square_plus_d	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. forall c
+attn13	15_four_vars	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. forall c
+attn13	mixed_form_two_squares	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. 4
+attn13	07_assoc_mul	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. forall r
+attn13	add_zero	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. a + 1 =
+attn13	dimension_law_four_ac_is_d_plus_b_squared	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. forall c
+attn13	det_antisymmetry	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall x1. forall y1.
+attn13	prodf_permuted_six	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. prodf(\x.
+attn13	sine_addition_parametrised	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall t1. forall t2.
+attn13	11_mul_succ_right	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. p*(
+attn13	dimension_law_k_equilateral	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. 4*a*a -
+attn13	02_assoc_add	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. forall r
+attn14	q_pos_mul_assoc	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. forall c
+attn14	int_difference_square	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. ((a
+attn14	grassmann_add_right	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall x1. forall y1.
+attn14	succ_product	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. S(a
+attn14	09_binomial	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. (p
+attn14	gauss_reduction	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. forall c
+attn14	r1_expanded	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall A. forall N. forall cx
+attn14	seq_point_refl	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall s. forall n. s(n
+attn14	dimension_law_denominator_is_square_plus_d	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. forall c
+attn14	15_four_vars	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. forall c
+attn14	mixed_form_two_squares	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. 4
+attn14	07_assoc_mul	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. forall r
+attn14	add_zero	0	step_refused	0	16	exists 0 ; identity	  exists 0\n  identity\n\ngoal: forall a. a + 
+attn14	dimension_law_four_ac_is_d_plus_b_squared	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. forall c
+attn14	det_antisymmetry	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall x1. forall y1.
+attn14	prodf_permuted_six	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. a +
+attn14	sine_addition_parametrised	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall t1. forall t2.
+attn14	11_mul_succ_right	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. p*(
+attn14	dimension_law_k_equilateral	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. 4*a*a -
+attn14	02_assoc_add	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. forall r
+attn15	q_pos_mul_assoc	0	syntax	0	16	apply ; apply ; apply ; apply ; apply	  apply\n  apply\n  apply\n  apply\n  apply\n 
+attn15	int_difference_square	0	syntax	1	16	intros ; apply ; apply ; apply ; apply	  intros\n  apply\n  apply\n  apply\n  apply\n 
+attn15	grassmann_add_right	0	syntax	0	16	apply identity ; apply identity ; apply identity ; apply identity	  apply identity\n  apply identity\n  apply identity\n  apply identity\n
+attn15	succ_product	0	syntax	1	16	intros ; apply ; apply ; apply ; apply	  intros\n  apply\n  apply\n  apply\n  apply\n 
+attn15	09_binomial	0	syntax	0	16	apply identity ; apply identity ; apply identity ; apply identity	  apply identity\n  apply identity\n  apply identity\n  apply identity\n
+attn15	gauss_reduction	0	syntax	0	16	apply identity ; apply identity ; apply identity ; apply identity	  apply identity\n  apply identity\n  apply identity\n  apply identity\n
+attn15	r1_expanded	0	syntax	1	16	intros ; apply ; apply ; apply ; apply	  intros\n  apply\n  apply\n  apply\n  apply\n 
+attn15	seq_point_refl	0	syntax	1	16	intros ; apply ; apply ; apply ; apply	  intros\n  apply\n  apply\n  apply\n  apply\n 
+attn15	dimension_law_denominator_is_square_plus_d	0	syntax	0	16	apply identity ; apply identity ; apply identity ; apply identity	  apply identity\n  apply identity\n  apply identity\n  apply identity\n
+attn15	15_four_vars	0	syntax	1	16	intros ; apply identity ; apply identity ; apply identity	  intros\n  apply identity\n  apply identity\n  apply identity\n 
+attn15	mixed_form_two_squares	0	syntax	0	16	apply identity ; apply identity ; apply identity ; apply identity	  apply identity\n  apply identity\n  apply identity\n  apply identity\n
+attn15	07_assoc_mul	0	syntax	1	16	intros ; apply identity ; apply identity ; apply identity	  intros\n  apply identity\n  apply identity\n  apply identity\n 
+attn15	add_zero	0	syntax	0	16	apply identity ; apply add ; apply identity	  apply identity\n  apply add\n  apply identity\n\ngoal: forall a
+attn15	dimension_law_four_ac_is_d_plus_b_squared	0	syntax	0	16	apply identity ; apply identity ; apply identity ; apply identity	  apply identity\n  apply identity\n  apply identity\n  apply identity\n
+attn15	det_antisymmetry	0	syntax	0	16	apply ; apply ; apply ; apply ; apply	  apply\n  apply\n  apply\n  apply\n  apply\n 
+attn15	prodf_permuted_six	0	syntax	0	16	apply identity ; apply identity ; apply identity ; apply identity	  apply identity\n  apply identity\n  apply identity\n  apply identity\n
+attn15	sine_addition_parametrised	0	syntax	0	16	apply identity ; apply identity ; apply identity ; apply identity	  apply identity\n  apply identity\n  apply identity\n  apply identity\n
+attn15	11_mul_succ_right	0	syntax	1	16	intros ; apply ; apply ; apply ; apply	  intros\n  apply\n  apply\n  apply\n  apply\n 
+attn15	dimension_law_k_equilateral	0	syntax	0	16	apply identity ; apply identity ; apply identity ; apply identity	  apply identity\n  apply identity\n  apply identity\n  apply identity\n
+attn15	02_assoc_add	0	syntax	1	16	intros ; apply identity ; apply identity ; apply identity	  intros\n  apply identity\n  apply identity\n  apply identity\n 
+attn16	q_pos_mul_assoc	0	syntax	0	16	apply ; apply ; apply ; apply ; apply	  apply\n  apply\n  apply\n  apply\n  apply\n 
+attn16	int_difference_square	0	syntax	0	16	apply (exists a). (exists b) (a - b) =	  apply (exists a). (exists b) (a - b) =
+attn16	grassmann_add_right	0	syntax	0	16	apply eq ; apply eq ; apply eq ; apply eq	  apply eq\n  apply eq\n  apply eq\n  apply eq\n
+attn16	succ_product	0	syntax	0	16	apply eq ; apply eq ; apply eq ; apply eq	  apply eq\n  apply eq\n  apply eq\n  apply eq\n
+attn16	09_binomial	0	syntax	0	16	apply identity ; apply identity ; apply identity ; apply identity	  apply identity\n  apply identity\n  apply identity\n  apply identity\n
+attn16	gauss_reduction	0	syntax	0	16	apply eq ; apply eq ; apply eq ; apply eq	  apply eq\n  apply eq\n  apply eq\n  apply eq\n
+attn16	r1_expanded	0	syntax	0	16	apply eq ; apply eq ; apply eq ; apply eq	  apply eq\n  apply eq\n  apply eq\n  apply eq\n
+attn16	seq_point_refl	0	syntax	0	16	apply ; apply ; apply ; apply ; apply	  apply\n  apply\n  apply\n  apply\n  apply\n 
+attn16	dimension_law_denominator_is_square_plus_d	0	syntax	0	16	apply (rule allI) ; apply (rule allI) ; apply	  apply (rule allI)\n  apply (rule allI)\n  apply
+attn16	15_four_vars	0	syntax	0	16	apply (exists a). (exists b) (exists d) (exists	  apply (exists a). (exists b) (exists d) (exists
+attn16	mixed_form_two_squares	0	syntax	0	16	apply identity ; apply identity ; apply identity ; apply identity	  apply identity\n  apply identity\n  apply identity\n  apply identity\n
+attn16	07_assoc_mul	0	syntax	0	16	apply ; apply ; apply ; apply ; apply	  apply\n  apply\n  apply\n  apply\n  apply\n 
+attn16	add_zero	0	syntax	0	16	apply identity ; apply identity	  apply identity\n  apply identity\n\ngoal: forall a. a + 
+attn16	dimension_law_four_ac_is_d_plus_b_squared	0	syntax	0	16	apply eq ; apply eq ; apply eq ; apply eq	  apply eq\n  apply eq\n  apply eq\n  apply eq\n
+attn16	det_antisymmetry	0	syntax	0	16	apply eq ; apply eq ; apply eq ; apply eq	  apply eq\n  apply eq\n  apply eq\n  apply eq\n
+attn16	prodf_permuted_six	0	syntax	0	16	apply (simplify (propositional_elimination (proposition (pro	  apply (simplify (propositional_elimination (proposition (pro
+attn16	sine_addition_parametrised	0	syntax	0	16	apply eq ; apply eq ; apply eq ; apply eq	  apply eq\n  apply eq\n  apply eq\n  apply eq\n
+attn16	11_mul_succ_right	0	syntax	0	16	apply identity ; apply identity ; apply identity ; apply identity	  apply identity\n  apply identity\n  apply identity\n  apply identity\n
+attn16	dimension_law_k_equilateral	0	syntax	0	16	apply (simp_all + elim_all) ; apply (simp_all)	  apply (simp_all + elim_all)\n  apply (simp_all)\n 
+attn16	02_assoc_add	0	syntax	0	16	apply identity ; apply identity ; apply identity ; apply identity	  apply identity\n  apply identity\n  apply identity\n  apply identity\n
+attn17	q_pos_mul_assoc	0	syntax	1	16	intros ; identity ; (a*c*e) = (a*(	  intros\n  identity\n  (a*c*e) = (a*(
+attn17	int_difference_square	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a, a + 0 =
+attn17	grassmann_add_right	0	syntax	1	16	intros ; identity ; (x1*y2 + x1*y	  intros\n  identity\n  (x1*y2 + x1*y
+attn17	succ_product	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a, a + 1 =
+attn17	09_binomial	0	syntax	1	16	intros ; identity ; (p+q)*(p+q)	  intros\n  identity\n  (p+q)*(p+q)
+attn17	gauss_reduction	0	step_refused	0	16	exists 1 ; exists 1 ; exists 1	  exists 1\n  exists 1\n  exists 1\n 
+attn17	r1_expanded	0	syntax	1	16	intros ; identity ; [newreduct: 1]	  intros\n  identity\n  [newreduct: 1]\n 
+attn17	seq_point_refl	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall s. forall n. s(n
+attn17	dimension_law_denominator_is_square_plus_d	0	syntax	1	16	intros ; identity ; (4*identity)(identity)(identity)	  intros\n  identity\n  (4*identity)(identity)(identity)\n
+attn17	15_four_vars	0	syntax	1	16	intros ; identity ; (a + b) * (c +	  intros\n  identity\n  (a + b) * (c +
+attn17	mixed_form_two_squares	0	step_refused	0	16	exists 1889 ; exists 1889	  exists 1889\n  exists 1889\n
+attn17	07_assoc_mul	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. forall r
+attn17	add_zero	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a, a + a = a
+attn17	dimension_law_four_ac_is_d_plus_b_squared	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. 4
+attn17	det_antisymmetry	0	syntax	1	16	intros ; identity ; (x1*y2 - x2*y	  intros\n  identity\n  (x1*y2 - x2*y
+attn17	prodf_permuted_six	0	step_refused	0	16	exists 1 ; exists 2 ; exists 3	  exists 1\n  exists 2\n  exists 3\n 
+attn17	sine_addition_parametrised	0	syntax	0	16	apply 2.1 ; apply 2.2 ; apply	  apply 2.1\n  apply 2.2\n  apply
+attn17	11_mul_succ_right	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. p*(
+attn17	dimension_law_k_equilateral	0	step_refused	0	16	exists 1 ; identity	  exists 1\n  identity\n\ngoal: forall a. 4*a
+attn17	02_assoc_add	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. (p
+attn18	q_pos_mul_assoc	0	syntax	1	16	intros ; identity ; apply ; apply ; apply	  intros\n  identity\n  apply\n  apply\n  apply\n 
+attn18	int_difference_square	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. a +
+attn18	grassmann_add_right	0	syntax	1	16	intros ; exists 1 ; exists 1 ; exists	  intros\n  exists 1\n  exists 1\n  exists 
+attn18	succ_product	0	syntax	1	16	intros ; exists 1 ; exists 1 ; exists	  intros\n  exists 1\n  exists 1\n  exists 
+attn18	09_binomial	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. (p
+attn18	gauss_reduction	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. forall c
+attn18	r1_expanded	0	syntax	1	16	intros ; exists 1 ; exists 1 ; exists	  intros\n  exists 1\n  exists 1\n  exists 
+attn18	seq_point_refl	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall s. forall n. s(n
+attn18	dimension_law_denominator_is_square_plus_d	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. forall c
+attn18	15_four_vars	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. forall c
+attn18	mixed_form_two_squares	0	step_refused	0	16	exists 1889 ; exists 1889	  exists 1889\n  exists 1889\n
+attn18	07_assoc_mul	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. forall r
+attn18	add_zero	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. a + 1 =
+attn18	dimension_law_four_ac_is_d_plus_b_squared	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. forall c
+attn18	det_antisymmetry	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall x1. forall y1.
+attn18	prodf_permuted_six	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. a +
+attn18	sine_addition_parametrised	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall t1. forall t2.
+attn18	11_mul_succ_right	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. p*q
+attn18	dimension_law_k_equilateral	0	step_refused	0	16	exists 1 ; identity	  exists 1\n  identity\n\ngoal: forall a. 4*a
+attn18	02_assoc_add	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. forall r
+attn19	q_pos_mul_assoc	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. forall c
+attn19	int_difference_square	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. a -
+attn19	grassmann_add_right	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall x1. forall y1.
+attn19	succ_product	0	syntax	1	16	intros ; exists 1 ; exists 1 ; exists	  intros\n  exists 1\n  exists 1\n  exists 
+attn19	09_binomial	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. (p
+attn19	gauss_reduction	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. forall c
+attn19	r1_expanded	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall A. forall N. forall cx
+attn19	seq_point_refl	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall s. forall n. s(n
+attn19	dimension_law_denominator_is_square_plus_d	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. forall c
+attn19	15_four_vars	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. forall c
+attn19	mixed_form_two_squares	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. 4
+attn19	07_assoc_mul	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. forall r
+attn19	add_zero	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. a + 1 =
+attn19	dimension_law_four_ac_is_d_plus_b_squared	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. forall c
+attn19	det_antisymmetry	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall x1. forall y1.
+attn19	prodf_permuted_six	0	syntax	1	16	intros ; exists 1 ; exists 2 ; exists	  intros\n  exists 1\n  exists 2\n  exists 
+attn19	sine_addition_parametrised	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall t1. forall t2.
+attn19	11_mul_succ_right	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. p*(
+attn19	dimension_law_k_equilateral	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. 4*a*a +
+attn19	02_assoc_add	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. p +
+attn20	q_pos_mul_assoc	0	syntax	1	16	intros ; exists 1 ; exists 2 ; exists	  intros\n  exists 1\n  exists 2\n  exists 
+attn20	int_difference_square	0	syntax	1	16	intros ; exists 1 ; exists 1 ; exists	  intros\n  exists 1\n  exists 1\n  exists 
+attn20	grassmann_add_right	0	syntax	0	16	apply eq_refl ; apply eq_refl ; apply eq_refl	  apply eq_refl\n  apply eq_refl\n  apply eq_refl\n 
+attn20	succ_product	0	syntax	1	16	intros ; exists 1 ; exists 1 ; exists	  intros\n  exists 1\n  exists 1\n  exists 
+attn20	09_binomial	0	syntax	1	16	intros ; exists 1 ; exists 1 ; exists	  intros\n  exists 1\n  exists 1\n  exists 
+attn20	gauss_reduction	0	syntax	0	16	apply (simpl ; (simpl ; (simpl	  apply (simpl\n    (simpl\n      (simpl\n
+attn20	r1_expanded	0	syntax	1	16	intros ; exists 1 ; exists 1 ; exists	  intros\n  exists 1\n  exists 1\n  exists 
+attn20	seq_point_refl	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall s. forall n. forall i
+attn20	dimension_law_denominator_is_square_plus_d	0	syntax	1	16	intros ; exists 1 ; exists 2 ; exists	  intros\n  exists 1\n  exists 2\n  exists 
+attn20	15_four_vars	0	syntax	1	16	intros ; identity ; apply ; apply ; apply	  intros\n  identity\n  apply\n  apply\n  apply\n 
+attn20	mixed_form_two_squares	0	syntax	0	16	exists 1 ; exists 1 ; identity ; exists	  exists 1\n  exists 1\n  identity\n  exists 
+attn20	07_assoc_mul	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. forall r
+attn20	add_zero	0	step_refused	0	16	exists 1 ; identity	  exists 1\n  identity\n\ngoal: forall a. a + 
+attn20	dimension_law_four_ac_is_d_plus_b_squared	0	syntax	1	16	intros ; exists 1 ; exists 2 ; exists	  intros\n  exists 1\n  exists 2\n  exists 
+attn20	det_antisymmetry	0	syntax	0	16	apply (simpl: (x1*y2 - x2*y1	  apply (simpl: (x1*y2 - x2*y1
+attn20	prodf_permuted_six	0	step_refused	0	16	exists 1 ; exists 2 ; exists 3	  exists 1\n  exists 2\n  exists 3\n 
+attn20	sine_addition_parametrised	0	syntax	0	16	apply eq ; apply eq ; apply eq ; apply eq	  apply eq\n  apply eq\n  apply eq\n  apply eq\n
+attn20	11_mul_succ_right	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. forall r
+attn20	dimension_law_k_equilateral	0	step_refused	0	16	exists 1 ; exists 2 ; exists 3	  exists 1\n  exists 2\n  exists 3\n 
+attn20	02_assoc_add	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. forall r
+attn21	q_pos_mul_assoc	0	syntax	1	16	intros ; apply ; apply ; apply ; apply	  intros\n  apply\n  apply\n  apply\n  apply\n 
+attn21	int_difference_square	0	syntax	1	16	intros ; apply ; apply ; apply ; apply	  intros\n  apply\n  apply\n  apply\n  apply\n 
+attn21	grassmann_add_right	0	syntax	0	16	apply rule ; apply rule ; apply rule ; apply rule	  apply rule\n  apply rule\n  apply rule\n  apply rule\n
+attn21	succ_product	0	syntax	1	16	intros ; apply rule 1 ; apply rule 2	  intros\n  apply rule 1\n  apply rule 2\n 
+attn21	09_binomial	0	syntax	1	16	intros ; apply rule ; apply rule ; apply rule	  intros\n  apply rule\n  apply rule\n  apply rule\n 
+attn21	gauss_reduction	0	syntax	0	16	apply rule ; apply rule ; apply rule ; apply rule	  apply rule\n  apply rule\n  apply rule\n  apply rule\n
+attn21	r1_expanded	0	syntax	1	16	intros ; apply ; apply ; apply ; apply	  intros\n  apply\n  apply\n  apply\n  apply\n 
+attn21	seq_point_refl	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall x. x + 1 =
+attn21	dimension_law_denominator_is_square_plus_d	0	syntax	1	16	intros ; apply rule 1 ; apply rule 2	  intros\n  apply rule 1\n  apply rule 2\n 
+attn21	15_four_vars	0	syntax	1	16	intros ; apply ; apply ; apply ; apply	  intros\n  apply\n  apply\n  apply\n  apply\n 
+attn21	mixed_form_two_squares	0	syntax	0	16	apply rule ; apply rule ; apply rule ; apply rule	  apply rule\n  apply rule\n  apply rule\n  apply rule\n
+attn21	07_assoc_mul	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. forall r
+attn21	add_zero	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. a + 1 =
+attn21	dimension_law_four_ac_is_d_plus_b_squared	0	syntax	1	16	intros ; apply ; apply ; apply ; apply	  intros\n  apply\n  apply\n  apply\n  apply\n 
+attn21	det_antisymmetry	0	syntax	0	16	apply ; apply ; apply ; apply ; apply	  apply\n  apply\n  apply\n  apply\n  apply\n 
+attn21	prodf_permuted_six	0	syntax	0	16	apply rule ; apply rule ; apply rule ; apply rule	  apply rule\n  apply rule\n  apply rule\n  apply rule\n
+attn21	sine_addition_parametrised	0	syntax	0	16	apply rule ; apply rule ; apply rule ; apply rule	  apply rule\n  apply rule\n  apply rule\n  apply rule\n
+attn21	11_mul_succ_right	0	syntax	1	16	intros ; apply ; apply ; apply ; apply	  intros\n  apply\n  apply\n  apply\n  apply\n 
+attn21	dimension_law_k_equilateral	0	syntax	0	16	apply 2 ; apply 1 ; apply 1	  apply 2\n  apply 1\n  apply 1\n 
+attn21	02_assoc_add	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. p*q
+attn22	q_pos_mul_assoc	0	step_refused	0	16	exists 1 ; exists 1 ; exists 1	  exists 1\n  exists 1\n  exists 1\n 
+attn22	int_difference_square	0	step_refused	0	16	exists 1 ; exists 1 ; exists 1	  exists 1\n  exists 1\n  exists 1\n 
+attn22	grassmann_add_right	0	syntax	0	16	apply eq ; apply eq ; apply eq ; apply eq	  apply eq\n  apply eq\n  apply eq\n  apply eq\n
+attn22	succ_product	0	step_refused	0	16	exists 1 ; exists 1 ; exists 1	  exists 1\n  exists 1\n  exists 1\n 
+attn22	09_binomial	0	step_refused	0	16	exists 1 ; exists 1 ; exists 1	  exists 1\n  exists 1\n  exists 1\n 
+attn22	gauss_reduction	0	syntax	0	16	apply assumption ; apply assumption ; apply assumption ; apply assumption	  apply assumption\n  apply assumption\n  apply assumption\n  apply assumption\n
+attn22	r1_expanded	0	syntax	0	16	apply eq ; apply eq ; apply eq ; apply eq	  apply eq\n  apply eq\n  apply eq\n  apply eq\n
+attn22	seq_point_refl	0	step_refused	0	16	exists 1 ; exists 2 ; exists 3	  exists 1\n  exists 2\n  exists 3\n 
+attn22	dimension_law_denominator_is_square_plus_d	0	step_refused	0	16	exists 1 ; exists 1 ; exists 1	  exists 1\n  exists 1\n  exists 1\n 
+attn22	15_four_vars	0	step_refused	0	16	exists 1 ; exists 1 ; exists 1	  exists 1\n  exists 1\n  exists 1\n 
+attn22	mixed_form_two_squares	0	step_refused	0	16	exists 1889 ; exists 1889	  exists 1889\n  exists 1889\n
+attn22	07_assoc_mul	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. forall r
+attn22	add_zero	0	step_refused	0	16	exists 1 ; identity	  exists 1\n  identity\n\ngoal: forall a. a + 
+attn22	dimension_law_four_ac_is_d_plus_b_squared	0	step_refused	0	16	exists 1 ; exists 1 ; exists 1	  exists 1\n  exists 1\n  exists 1\n 
+attn22	det_antisymmetry	0	syntax	0	16	apply eq ; apply eq ; apply eq ; apply eq	  apply eq\n  apply eq\n  apply eq\n  apply eq\n
+attn22	prodf_permuted_six	0	step_refused	0	16	exists 1 ; exists 2 ; exists 3	  exists 1\n  exists 2\n  exists 3\n 
+attn22	sine_addition_parametrised	0	syntax	0	16	apply assumption ; apply assumption ; apply assumption ; apply assumption	  apply assumption\n  apply assumption\n  apply assumption\n  apply assumption\n
+attn22	11_mul_succ_right	0	step_refused	0	16	exists 1 ; exists 1 ; exists 1	  exists 1\n  exists 1\n  exists 1\n 
+attn22	dimension_law_k_equilateral	0	step_refused	0	16	exists 1 ; exists 2 ; exists 3	  exists 1\n  exists 2\n  exists 3\n 
+attn22	02_assoc_add	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. forall r
+attn23	q_pos_mul_assoc	0	step_refused	1	16	intros ; identity ; intros ; intros ; intros	  intros\n  identity\n  intros\n  intros\n  intros\n 
+attn23	int_difference_square	0	syntax	1	16	intros ; identity ; apply (induct a b 1	  intros\n  identity\n  apply (induct a b 1 
+attn23	grassmann_add_right	0	syntax	1	16	intros ; apply ; apply ; apply ; apply	  intros\n  apply\n  apply\n  apply\n  apply\n 
+attn23	succ_product	0	syntax	1	16	intros ; identity ; apply ; apply ; apply	  intros\n  identity\n  apply\n  apply\n  apply\n 
+attn23	09_binomial	0	syntax	1	16	intros ; identity ; apply (induct on p, p,	  intros\n  identity\n  apply (induct on p, p,
+attn23	gauss_reduction	0	syntax	1	16	intros ; identity ; apply ; apply ; apply	  intros\n  identity\n  apply\n  apply\n  apply\n 
+attn23	r1_expanded	0	step_refused	1	16	intros ; identity ; intros ; intros ; intros	  intros\n  identity\n  intros\n  intros\n  intros\n 
+attn23	seq_point_refl	0	syntax	1	16	intros ; identity ; intros ; apply ; apply	  intros\n  identity\n  intros\n  apply\n  apply\n 
+attn23	dimension_law_denominator_is_square_plus_d	0	syntax	1	16	intros ; apply 2 ; apply 2 ; apply	  intros\n  apply 2\n  apply 2\n  apply 
+attn23	15_four_vars	0	step_refused	1	16	intros ; identity ; intros ; intros ; intros	  intros\n  identity\n  intros\n  intros\n  intros\n 
+attn23	mixed_form_two_squares	0	syntax	1	16	intros ; apply ; apply ; apply ; apply	  intros\n  apply\n  apply\n  apply\n  apply\n 
+attn23	07_assoc_mul	0	syntax	1	16	intros ; identity ; intros ; apply ; apply	  intros\n  identity\n  intros\n  apply\n  apply\n 
+attn23	add_zero	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. a + 1 =
+attn23	dimension_law_four_ac_is_d_plus_b_squared	0	syntax	1	16	intros ; identity ; apply ; apply ; apply	  intros\n  identity\n  apply\n  apply\n  apply\n 
+attn23	det_antisymmetry	0	syntax	1	16	intros ; identity ; apply ; apply ; apply	  intros\n  identity\n  apply\n  apply\n  apply\n 
+attn23	prodf_permuted_six	0	syntax	1	16	intros ; apply ; apply ; apply ; apply	  intros\n  apply\n  apply\n  apply\n  apply\n 
+attn23	sine_addition_parametrised	0	syntax	1	16	intros ; apply ; apply ; apply ; apply	  intros\n  apply\n  apply\n  apply\n  apply\n 
+attn23	11_mul_succ_right	0	syntax	1	16	intros ; identity ; apply ; apply ; apply	  intros\n  identity\n  apply\n  apply\n  apply\n 
+attn23	dimension_law_k_equilateral	0	syntax	1	16	intros ; identity ; apply 2 ; apply 2	  intros\n  identity\n  apply 2\n  apply 2\n
+attn23	02_assoc_add	0	syntax	1	16	intros ; identity ; intros ; apply ; apply	  intros\n  identity\n  intros\n  apply\n  apply\n 
+mlp0	q_pos_mul_assoc	0	syntax	0	16	am  am  am am am am am	        am  am  am am am am am
+mlp0	int_difference_square	0	syntax	0	16	........'s's------	........'s's------
+mlp0	grassmann_add_right	0	syntax	0	16	an       ( ( ( ( ( an an-an	 an       ( ( ( ( ( an an-an 
+mlp0	succ_product	0	syntax	0	16	..... ek ek ek ek za la.....	..... ek ek ek ek za la.....
+mlp0	09_binomial	0	syntax	0	16	<|endoftext|>	<|endoftext|>\n\n\n\n\n\n am am ak ak ak ak ak ak ak ak ak ak
+mlp0	gauss_reduction	0	syntax	0	16	’’	’’              
+mlp0	r1_expanded	0	syntax	0	16	an an an<|endoftext|><|endoftext|><|endoftext|><|endoftext|>	 an an an<|endoftext|><|endoftext|><|endoftext|><|endoftext|>\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n
+mlp0	seq_point_refl	0	syntax	0	16	.y.y..............	.y.y..............
+mlp0	dimension_law_denominator_is_square_plus_d	0	syntax	0	16	........'s. y yánán .	........'s. y yánán .
+mlp0	15_four_vars	0	syntax	0	16	....... y y y y y,,,,	....... y y y y y,,,,
+mlp0	mixed_form_two_squares	0	syntax	0	16	( ( am an han on ak ak ak ak ak	      ( ( am an han on ak ak ak ak ak
+mlp0	07_assoc_mul	0	syntax	0	16	.. am am am am<|endoftext|> ton<|endoftext|>..    ak ak	.. am am am am<|endoftext|> ton<|endoftext|>..    ak ak
+mlp0	add_zero	0	syntax	0	16	.........	\n\n\n\n\n\n\n\n\n\n\n\n\n\n.........
+mlp0	dimension_law_four_ac_is_d_plus_b_squared	0	syntax	0	16	..... el el y y y	..... el el y y y      
+mlp0	det_antisymmetry	0	syntax	0	16	.. am am am am am am ton ton am.....	.. am am am am am am ton ton am.....
+mlp0	prodf_permuted_six	0	syntax	0	16	................	................
+mlp0	sine_addition_parametrised	0	syntax	0	16	h    h	           h    h 
+mlp0	11_mul_succ_right	0	syntax	0	16	.... am am am am am ton ak ak ak.. ak	.... am am am am am ton ak ak ak.. ak
+mlp0	dimension_law_k_equilateral	0	syntax	0	16	el za za.ac..y.....ac.ac ak ak ak ak	 el za za.ac..y.....ac.ac ak ak ak ak
+mlp0	02_assoc_add	0	syntax	0	16	<|endoftext|>.... am am am am am ton ak ak ak ak ak	<|endoftext|>.... am am am am am ton ak ak ak ak ak
+mlp1	q_pos_mul_assoc	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. forall c
+mlp1	int_difference_square	0	syntax	0	16	apply ; apply ; apply ; apply ; apply	  apply\n  apply\n  apply\n  apply\n  apply\n 
+mlp1	grassmann_add_right	0	syntax	0	16	apply identity ; apply identity ; apply identity ; apply identity	  apply identity\n  apply identity\n  apply identity\n  apply identity\n
+mlp1	succ_product	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. forall c
+mlp1	09_binomial	0	syntax	0	16	apply identity ; apply identity ; apply identity ; apply identity	  apply identity\n  apply identity\n  apply identity\n  apply identity\n
+mlp1	gauss_reduction	0	syntax	0	16	apply identity ; apply identity ; apply identity ; apply identity	  apply identity\n  apply identity\n  apply identity\n  apply identity\n
+mlp1	r1_expanded	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall A. forall N. forall cx
+mlp1	seq_point_refl	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall s. forall n. forall m
+mlp1	dimension_law_denominator_is_square_plus_d	0	syntax	0	16	apply ; apply ; apply ; apply ; apply	  apply\n  apply\n  apply\n  apply\n  apply\n 
+mlp1	15_four_vars	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. forall c
+mlp1	mixed_form_two_squares	0	syntax	0	16	apply identity ; apply identity ; apply identity ; apply identity	  apply identity\n  apply identity\n  apply identity\n  apply identity\n
+mlp1	07_assoc_mul	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. forall r
+mlp1	add_zero	0	syntax	0	16	apply identity ; apply identity ; apply identity ; apply identity	  apply identity\n  apply identity\n  apply identity\n  apply identity\n
+mlp1	dimension_law_four_ac_is_d_plus_b_squared	0	syntax	0	16	apply identity ; apply identity ; apply identity ; apply identity	  apply identity\n  apply identity\n  apply identity\n  apply identity\n
+mlp1	det_antisymmetry	0	syntax	0	16	apply ; apply ; apply ; apply ; apply	  apply\n  apply\n  apply\n  apply\n  apply\n 
+mlp1	prodf_permuted_six	0	syntax	0	16	apply (1.1.1.1.1.1.1	  apply (1.1.1.1.1.1.1
+mlp1	sine_addition_parametrised	0	step_refused	0	16	identity	  identity\n\ngoal: forall t1. forall t2. forall t3
+mlp1	11_mul_succ_right	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. p*(
+mlp1	dimension_law_k_equilateral	0	syntax	0	16	apply ; apply ; apply ; apply ; apply	  apply\n  apply\n  apply\n  apply\n  apply\n 
+mlp1	02_assoc_add	0	syntax	0	16	apply identity ; apply identity ; apply identity ; apply identity	  apply identity\n  apply identity\n  apply identity\n  apply identity\n
+mlp2	q_pos_mul_assoc	0	syntax	0	16	1888 ; identity ; 1888	  1888\n  identity\n  1888
+mlp2	int_difference_square	0	syntax	0	16	18888888888888	  18888888888888
+mlp2	grassmann_add_right	0	syntax	0	16	1000 ; 100 ; 1	  1000\n  100\n  1
+mlp2	succ_product	0	syntax	0	16	18888888888888	  18888888888888
+mlp2	09_binomial	0	syntax	0	16	3 ; 3 ; 3	  3\nsteps:\n  3\nsteps:\n  3\n
+mlp2	gauss_reduction	0	syntax	0	16	3*a*c ; 3*a*c	  3*a*c\nsteps:\n  3*a*c\nsteps:\n
+mlp2	r1_expanded	0	syntax	0	16	10 ; identity ; 1888	  10\n  identity\n  1888\n 
+mlp2	seq_point_refl	0	syntax	0	16	18888888888888	  18888888888888
+mlp2	dimension_law_denominator_is_square_plus_d	0	syntax	0	16	3* 3* 3* 3* 3*	  3* 3* 3* 3* 3*
+mlp2	15_four_vars	0	syntax	0	16	18888888888888	  18888888888888
+mlp2	mixed_form_two_squares	0	syntax	0	16	2*p+q ; 2*p+q	  2*p+q\nsteps:\n  2*p+q\n
+mlp2	07_assoc_mul	0	syntax	0	16	3 ; 3 ; 3	  3\n  3\nsteps:\n  3\nsteps:\n
+mlp2	add_zero	0	syntax	0	16	3 ; 2 ; 4 ; 5	  3\n  2\n  4\n  5\n
+mlp2	dimension_law_four_ac_is_d_plus_b_squared	0	syntax	0	16	3 ; 4 ; 4*	  3\nsteps:\n  4\nsteps:\n  4*
+mlp2	det_antisymmetry	0	syntax	0	16	101 ; 10 ; 100	  101\n  10\n  100
+mlp2	prodf_permuted_six	0	syntax	0	16	512 + 6 3 6 3 6	  512 + 6 3 6 3 6
+mlp2	sine_addition_parametrised	0	syntax	0	16	2*1 + 2*t2 + 2*t2 +	  2*1 + 2*t2 + 2*t2 +
+mlp2	11_mul_succ_right	0	syntax	0	16	18888888888888	  18888888888888
+mlp2	dimension_law_k_equilateral	0	syntax	0	16	3 ; 3 ; 3 ; 3	  3\n  3\n  3\n  3\n
+mlp2	02_assoc_add	0	syntax	0	16	18888888888888	  18888888888888
+mlp3	q_pos_mul_assoc	0	step_refused	0	16	identity ; identity ; identity ; identity ; identity	  identity\n  identity\n  identity\n  identity\n  identity\n 
+mlp3	int_difference_square	0	step_refused	0	16	identity ; identity ; identity ; identity ; identity	  identity\n  identity\n  identity\n  identity\n  identity\n 
+mlp3	grassmann_add_right	0	step_refused	0	16	identity ; identity ; identity ; identity ; identity	  identity\n  identity\n  identity\n  identity\n  identity\n 
+mlp3	succ_product	0	step_refused	0	16	identity ; identity ; identity ; identity ; identity	  identity\n  identity\n  identity\n  identity\n  identity\n 
+mlp3	09_binomial	0	step_refused	0	16	identity ; identity ; identity ; identity ; identity	  identity\n  identity\n  identity\n  identity\n  identity\n 
+mlp3	gauss_reduction	0	step_refused	0	16	identity ; identity ; identity ; identity ; identity	  identity\n  identity\n  identity\n  identity\n  identity\n 
+mlp3	r1_expanded	0	step_refused	0	16	identity ; identity ; identity ; identity ; identity	  identity\n  identity\n  identity\n  identity\n  identity\n 
+mlp3	seq_point_refl	0	step_refused	0	16	identity	  identity\n\ngoal: forall s. forall n. forall m. s(n
+mlp3	dimension_law_denominator_is_square_plus_d	0	step_refused	0	16	identity ; identity ; identity ; identity ; identity	  identity\n  identity\n  identity\n  identity\n  identity\n 
+mlp3	15_four_vars	0	step_refused	0	16	identity ; identity ; identity ; identity ; identity	  identity\n  identity\n  identity\n  identity\n  identity\n 
+mlp3	mixed_form_two_squares	0	step_refused	0	16	identity ; identity ; identity ; identity ; identity	  identity\n  identity\n  identity\n  identity\n  identity\n 
+mlp3	07_assoc_mul	0	step_refused	0	16	identity ; identity ; identity ; identity ; identity	  identity\n  identity\n  identity\n  identity\n  identity\n 
+mlp3	add_zero	0	step_refused	0	16	identity	  identity\n\ngoal: forall a. forall b. a + b = b
+mlp3	dimension_law_four_ac_is_d_plus_b_squared	0	step_refused	0	16	identity ; identity ; identity ; identity ; identity	  identity\n  identity\n  identity\n  identity\n  identity\n 
+mlp3	det_antisymmetry	0	step_refused	0	16	identity ; identity ; identity ; identity ; identity	  identity\n  identity\n  identity\n  identity\n  identity\n 
+mlp3	prodf_permuted_six	0	step_refused	0	16	identity ; identity ; identity ; identity ; identity	  identity\n  identity\n  identity\n  identity\n  identity\n 
+mlp3	sine_addition_parametrised	0	step_refused	0	16	identity ; identity ; identity ; identity ; identity	  identity\n  identity\n  identity\n  identity\n  identity\n 
+mlp3	11_mul_succ_right	0	step_refused	0	16	identity ; identity ; identity ; identity ; identity	  identity\n  identity\n  identity\n  identity\n  identity\n 
+mlp3	dimension_law_k_equilateral	0	step_refused	0	16	identity ; identity ; identity ; identity ; identity	  identity\n  identity\n  identity\n  identity\n  identity\n 
+mlp3	02_assoc_add	0	step_refused	0	16	identity ; identity ; identity ; identity ; identity	  identity\n  identity\n  identity\n  identity\n  identity\n 
+mlp4	q_pos_mul_assoc	0	step_refused	0	16	identity ; identity ; identity ; identity ; identity	  identity\n  identity\n  identity\n  identity\n  identity\n 
+mlp4	int_difference_square	0	step_refused	0	16	identity ; identity ; identity ; identity ; identity	  identity\n  identity\n  identity\n  identity\n  identity\n 
+mlp4	grassmann_add_right	0	step_refused	0	16	identity	  identity\n\ngoal: forall x1. forall x2. forall x3
+mlp4	succ_product	0	step_refused	0	16	identity ; identity ; identity ; identity ; identity	  identity\n  identity\n  identity\n  identity\n  identity\n 
+mlp4	09_binomial	0	step_refused	0	16	identity ; identity ; identity ; identity ; identity	  identity\n  identity\n  identity\n  identity\n  identity\n 
+mlp4	gauss_reduction	0	step_refused	0	16	identity ; identity ; identity ; identity ; identity	  identity\n  identity\n  identity\n  identity\n  identity\n 
+mlp4	r1_expanded	0	step_refused	0	16	identity ; identity ; identity ; identity ; identity	  identity\n  identity\n  identity\n  identity\n  identity\n 
+mlp4	seq_point_refl	0	step_refused	0	16	identity	  identity\n\ngoal: forall s. forall n. s(n) = n
+mlp4	dimension_law_denominator_is_square_plus_d	0	step_refused	0	16	identity ; identity ; identity ; identity ; identity	  identity\n  identity\n  identity\n  identity\n  identity\n 
+mlp4	15_four_vars	0	step_refused	0	16	identity ; identity ; identity ; identity ; identity	  identity\n  identity\n  identity\n  identity\n  identity\n 
+mlp4	mixed_form_two_squares	0	step_refused	0	16	identity ; identity ; identity ; identity ; identity	  identity\n  identity\n  identity\n  identity\n  identity\n 
+mlp4	07_assoc_mul	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. forall r
+mlp4	add_zero	0	step_refused	0	16	identity	  identity\n\ngoal: forall a. a + 1 = a\nsteps
+mlp4	dimension_law_four_ac_is_d_plus_b_squared	0	step_refused	0	16	identity ; identity ; identity ; identity ; identity	  identity\n  identity\n  identity\n  identity\n  identity\n 
+mlp4	det_antisymmetry	0	step_refused	0	16	identity	  identity\n\ngoal: forall x1. forall x2. forall y1
+mlp4	prodf_permuted_six	0	step_refused	0	16	identity ; identity ; identity ; identity ; identity	  identity\n  identity\n  identity\n  identity\n  identity\n 
+mlp4	sine_addition_parametrised	0	step_refused	0	16	identity	  identity\n\ngoal: forall t1. forall t2. forall t3
+mlp4	11_mul_succ_right	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. p*(
+mlp4	dimension_law_k_equilateral	0	step_refused	0	16	identity	  identity\n\ngoal: forall a. 4*a*a - a*a =
+mlp4	02_assoc_add	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. forall r
+mlp5	q_pos_mul_assoc	0	step_refused	0	16	identity ; identity ; identity ; identity ; identity	  identity\n  identity\n  identity\n  identity\n  identity\n 
+mlp5	int_difference_square	0	step_refused	0	16	identity ; identity ; identity ; identity ; identity	  identity\n  identity\n  identity\n  identity\n  identity\n 
+mlp5	grassmann_add_right	0	step_refused	0	16	identity ; identity ; identity ; identity ; identity	  identity\n  identity\n  identity\n  identity\n  identity\n 
+mlp5	succ_product	0	step_refused	0	16	identity ; identity ; identity ; identity ; identity	  identity\n  identity\n  identity\n  identity\n  identity\n 
+mlp5	09_binomial	0	step_refused	0	16	identity ; identity ; identity ; identity ; identity	  identity\n  identity\n  identity\n  identity\n  identity\n 
+mlp5	gauss_reduction	0	step_refused	0	16	identity ; identity ; identity ; identity ; identity	  identity\n  identity\n  identity\n  identity\n  identity\n 
+mlp5	r1_expanded	0	step_refused	0	16	identity ; identity ; identity ; identity ; identity	  identity\n  identity\n  identity\n  identity\n  identity\n 
+mlp5	seq_point_refl	0	step_refused	0	16	identity ; identity ; identity ; identity ; identity	  identity\n  identity\n  identity\n  identity\n  identity\n 
+mlp5	dimension_law_denominator_is_square_plus_d	0	step_refused	0	16	identity ; identity ; identity ; identity ; identity	  identity\n  identity\n  identity\n  identity\n  identity\n 
+mlp5	15_four_vars	0	step_refused	0	16	identity ; identity ; identity ; identity ; identity	  identity\n  identity\n  identity\n  identity\n  identity\n 
+mlp5	mixed_form_two_squares	0	step_refused	0	16	identity ; identity ; identity ; identity ; identity	  identity\n  identity\n  identity\n  identity\n  identity\n 
+mlp5	07_assoc_mul	0	step_refused	0	16	identity ; identity ; identity ; identity ; identity	  identity\n  identity\n  identity\n  identity\n  identity\n 
+mlp5	add_zero	0	step_refused	0	16	identity	  identity\n\ngoal: forall a. a + b = a + c ->
+mlp5	dimension_law_four_ac_is_d_plus_b_squared	0	step_refused	0	16	identity ; identity ; identity ; identity ; identity	  identity\n  identity\n  identity\n  identity\n  identity\n 
+mlp5	det_antisymmetry	0	step_refused	0	16	identity ; identity ; identity ; identity ; identity	  identity\n  identity\n  identity\n  identity\n  identity\n 
+mlp5	prodf_permuted_six	0	step_refused	0	16	identity ; identity ; identity ; identity ; identity	  identity\n  identity\n  identity\n  identity\n  identity\n 
+mlp5	sine_addition_parametrised	0	step_refused	0	16	identity ; identity ; identity ; identity ; identity	  identity\n  identity\n  identity\n  identity\n  identity\n 
+mlp5	11_mul_succ_right	0	step_refused	0	16	identity ; identity ; identity ; identity ; identity	  identity\n  identity\n  identity\n  identity\n  identity\n 
+mlp5	dimension_law_k_equilateral	0	step_refused	0	16	identity ; identity ; identity ; identity ; identity	  identity\n  identity\n  identity\n  identity\n  identity\n 
+mlp5	02_assoc_add	0	step_refused	0	16	identity ; identity ; identity ; identity ; identity	  identity\n  identity\n  identity\n  identity\n  identity\n 
+mlp6	q_pos_mul_assoc	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. forall c
+mlp6	int_difference_square	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. (a
+mlp6	grassmann_add_right	0	step_refused	0	16	exists 1889 ; identity	  exists 1889\n  identity\n\ngoal: forall x1
+mlp6	succ_product	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. forall c
+mlp6	09_binomial	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. (p
+mlp6	gauss_reduction	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. forall c
+mlp6	r1_expanded	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall A. forall N. forall cx
+mlp6	seq_point_refl	0	step_refused	0	16	exists 1 ; exists 2 ; exists 3	  exists 1\n  exists 2\n  exists 3\n 
+mlp6	dimension_law_denominator_is_square_plus_d	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. forall c
+mlp6	15_four_vars	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. forall c
+mlp6	mixed_form_two_squares	0	step_refused	0	16	exists 1889 ; identity	  exists 1889\n  identity\n\ngoal: forall p.
+mlp6	07_assoc_mul	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. forall r
+mlp6	add_zero	0	step_refused	0	16	identity	  identity\n\ngoal: forall a. forall b. a + b = b
+mlp6	dimension_law_four_ac_is_d_plus_b_squared	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. forall c
+mlp6	det_antisymmetry	0	step_refused	0	16	exists 1889 ; identity	  exists 1889\n  identity\n\ngoal: forall x1
+mlp6	prodf_permuted_six	0	step_refused	0	16	exists 1889 ; identity	  exists 1889\n  identity\n\ngoal: forall a.
+mlp6	sine_addition_parametrised	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall t1. forall t2.
+mlp6	11_mul_succ_right	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. p*(
+mlp6	dimension_law_k_equilateral	0	step_refused	0	16	exists 1889 ; identity	  exists 1889\n  identity\n\ngoal: forall a.
+mlp6	02_assoc_add	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. forall r
+mlp7	q_pos_mul_assoc	0	step_refused	0	16	exists 1889 ; exists 1890	  exists 1889\n  exists 1890\n
+mlp7	int_difference_square	0	step_refused	0	16	exists 1889 ; exists 1890	  exists 1889\n  exists 1890\n
+mlp7	grassmann_add_right	0	step_refused	0	16	exists 1889 ; exists 1890	  exists 1889\n  exists 1890\n
+mlp7	succ_product	0	step_refused	0	16	exists 1889 ; exists 1890	  exists 1889\n  exists 1890\n
+mlp7	09_binomial	0	step_refused	0	16	exists 1889 ; exists 1890	  exists 1889\n  exists 1890\n
+mlp7	gauss_reduction	0	step_refused	0	16	exists 1889 ; exists 1890	  exists 1889\n  exists 1890\n
+mlp7	r1_expanded	0	step_refused	0	16	exists 1889 ; exists 1890	  exists 1889\n  exists 1890\n
+mlp7	seq_point_refl	0	step_refused	0	16	exists 1889 ; exists 1890	  exists 1889\n  exists 1890\n
+mlp7	dimension_law_denominator_is_square_plus_d	0	step_refused	0	16	exists 1889 ; exists 1890	  exists 1889\n  exists 1890\n
+mlp7	15_four_vars	0	step_refused	0	16	exists 1889 ; exists 1890	  exists 1889\n  exists 1890\n
+mlp7	mixed_form_two_squares	0	step_refused	0	16	exists 1889 ; exists 1890	  exists 1889\n  exists 1890\n
+mlp7	07_assoc_mul	0	step_refused	0	16	exists 1889 ; exists 1890	  exists 1889\n  exists 1890\n
+mlp7	add_zero	0	step_refused	0	16	exists 0 ; identity	  exists 0\n  identity\n\ngoal: forall a. a + 
+mlp7	dimension_law_four_ac_is_d_plus_b_squared	0	step_refused	0	16	exists 1889 ; exists 1890	  exists 1889\n  exists 1890\n
+mlp7	det_antisymmetry	0	step_refused	0	16	exists 1889 ; exists 1890	  exists 1889\n  exists 1890\n
+mlp7	prodf_permuted_six	0	syntax	0	16	exists 1889 ; forall 1889	  exists 1889\n  forall 1889\n
+mlp7	sine_addition_parametrised	0	step_refused	0	16	exists 1889 ; exists 1890	  exists 1889\n  exists 1890\n
+mlp7	11_mul_succ_right	0	step_refused	0	16	exists 1889 ; identity	  exists 1889\n  identity\n\ngoal: forall p.
+mlp7	dimension_law_k_equilateral	0	step_refused	0	16	exists 1889 ; identity	  exists 1889\n  identity\n\ngoal: forall a.
+mlp7	02_assoc_add	0	step_refused	0	16	exists 1889 ; exists 1890	  exists 1889\n  exists 1890\n
+mlp8	q_pos_mul_assoc	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. forall c
+mlp8	int_difference_square	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. a +
+mlp8	grassmann_add_right	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall x1. forall y1.
+mlp8	succ_product	0	step_refused	1	16	intros ; exists 1889 ; exists 18	  intros\n  exists 1889\n  exists 18
+mlp8	09_binomial	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. p +
+mlp8	gauss_reduction	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. forall c
+mlp8	r1_expanded	0	step_refused	1	16	intros ; exists 1889 ; exists 18	  intros\n  exists 1889\n  exists 18
+mlp8	seq_point_refl	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall s. forall n. s(n
+mlp8	dimension_law_denominator_is_square_plus_d	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. forall c
+mlp8	15_four_vars	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. forall c
+mlp8	mixed_form_two_squares	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. 4*(p*p
+mlp8	07_assoc_mul	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. p +
+mlp8	add_zero	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a b. a + b =
+mlp8	dimension_law_four_ac_is_d_plus_b_squared	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. 4
+mlp8	det_antisymmetry	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall x1. forall y1.
+mlp8	prodf_permuted_six	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. prodf(\x.
+mlp8	sine_addition_parametrised	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall t1. forall t2.
+mlp8	11_mul_succ_right	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. p*(
+mlp8	dimension_law_k_equilateral	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. 4*a*a +
+mlp8	02_assoc_add	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. p+
+mlp9	q_pos_mul_assoc	0	step_refused	0	16	exists 1 ; identity ; exists 1 ; identity	  exists 1\n  identity\n  exists 1\n  identity\n
+mlp9	int_difference_square	0	step_refused	0	16	exists 1 ; identity	  exists 1\n  identity\n\ngoal: forall a. forall b.
+mlp9	grassmann_add_right	0	step_refused	0	16	exists 1 ; exists 2 ; exists 3	  exists 1\n  exists 2\n  exists 3\n 
+mlp9	succ_product	0	step_refused	0	16	exists 1 ; identity ; exists 1 ; identity	  exists 1\n  identity\n  exists 1\n  identity\n
+mlp9	09_binomial	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. p +
+mlp9	gauss_reduction	0	step_refused	1	16	intros ; identity ; identity ; identity ; identity	  intros\n  identity\n  identity\n  identity\n  identity\n 
+mlp9	r1_expanded	0	step_refused	0	16	exists 1 ; exists 1 ; identity	  exists 1\n  exists 1\n  identity\n\ngoal: forall
+mlp9	seq_point_refl	0	step_refused	0	16	exists 1 ; identity	  exists 1\n  identity\n\ngoal: forall s. forall n.
+mlp9	dimension_law_denominator_is_square_plus_d	0	step_refused	0	16	exists 1 ; identity ; exists 1 ; identity	  exists 1\n  identity\n  exists 1\n  identity\n
+mlp9	15_four_vars	0	step_refused	0	16	exists 1 ; identity ; exists 1 ; identity	  exists 1\n  identity\n  exists 1\n  identity\n
+mlp9	mixed_form_two_squares	0	step_refused	0	16	exists 1 ; identity ; exists 1 ; identity	  exists 1\n  identity\n  exists 1\n  identity\n
+mlp9	07_assoc_mul	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. forall r
+mlp9	add_zero	0	step_refused	0	16	exists 1 ; identity	  exists 1\n  identity\n\ngoal: forall a. a + 
+mlp9	dimension_law_four_ac_is_d_plus_b_squared	0	step_refused	0	16	exists 1 ; identity ; exists 1 ; identity	  exists 1\n  identity\n  exists 1\n  identity\n
+mlp9	det_antisymmetry	0	step_refused	0	16	exists 1 ; exists 2 ; exists 3	  exists 1\n  exists 2\n  exists 3\n 
+mlp9	prodf_permuted_six	0	step_refused	0	16	identity ; identity ; identity ; identity ; identity	  identity\n  identity\n  identity\n  identity\n  identity\n 
+mlp9	sine_addition_parametrised	0	step_refused	0	16	exists 2 ; identity ; exists 2 ; identity	  exists 2\n  identity\n  exists 2\n  identity\n
+mlp9	11_mul_succ_right	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. p*(
+mlp9	dimension_law_k_equilateral	0	step_refused	0	16	exists 1 ; identity	  exists 1\n  identity\n\ngoal: forall a. 4*a
+mlp9	02_assoc_add	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. forall r
+mlp10	q_pos_mul_assoc	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. forall c
+mlp10	int_difference_square	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. (a
+mlp10	grassmann_add_right	0	step_refused	0	16	exists 1889 ; exists 1889	  exists 1889\n  exists 1889\n
+mlp10	succ_product	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. S(a
+mlp10	09_binomial	0	step_refused	0	16	exists 1889 ; identity	  exists 1889\n  identity\n\ngoal: forall p.
+mlp10	gauss_reduction	0	step_refused	0	16	exists 1889 ; identity	  exists 1889\n  identity\n\ngoal: forall a.
+mlp10	r1_expanded	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall A. forall N. forall cx
+mlp10	seq_point_refl	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall s. forall n. s(n
+mlp10	dimension_law_denominator_is_square_plus_d	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. forall c
+mlp10	15_four_vars	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. forall c
+mlp10	mixed_form_two_squares	0	step_refused	0	16	exists 1889 ; identity	  exists 1889\n  identity\n\ngoal: forall p.
+mlp10	07_assoc_mul	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. forall r
+mlp10	add_zero	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. a + 1 =
+mlp10	dimension_law_four_ac_is_d_plus_b_squared	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. forall c
+mlp10	det_antisymmetry	0	step_refused	0	16	exists 1889 ; identity	  exists 1889\n  identity\n\ngoal: forall x1
+mlp10	prodf_permuted_six	0	step_refused	0	16	exists 1889 ; identity	  exists 1889\n  identity\n\ngoal: forall a.
+mlp10	sine_addition_parametrised	0	step_refused	0	16	exists 1889 ; identity	  exists 1889\n  identity\n\ngoal: forall t1
+mlp10	11_mul_succ_right	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. p*(
+mlp10	dimension_law_k_equilateral	0	step_refused	0	16	exists 1889 ; identity	  exists 1889\n  identity\n\ngoal: forall a.
+mlp10	02_assoc_add	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. (p
+mlp11	q_pos_mul_assoc	0	step_refused	0	16	exists 1889 ; identity	  exists 1889\n  identity\n\ngoal: forall a.
+mlp11	int_difference_square	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. a +
+mlp11	grassmann_add_right	0	step_refused	0	16	exists 1889 ; identity	  exists 1889\n  identity\n\ngoal: forall x1
+mlp11	succ_product	0	step_refused	0	16	exists 1 ; exists 2 ; exists 3	  exists 1\n  exists 2\n  exists 3\n 
+mlp11	09_binomial	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. (p
+mlp11	gauss_reduction	0	step_refused	0	16	exists 1889 ; identity	  exists 1889\n  identity\n\ngoal: forall a.
+mlp11	r1_expanded	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall A. forall B. forall C
+mlp11	seq_point_refl	0	step_refused	0	16	exists 1 ; exists 2 ; exists 3	  exists 1\n  exists 2\n  exists 3\n 
+mlp11	dimension_law_denominator_is_square_plus_d	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. forall c
+mlp11	15_four_vars	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. forall c
+mlp11	mixed_form_two_squares	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. 4
+mlp11	07_assoc_mul	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. forall r
+mlp11	add_zero	0	step_refused	0	16	exists 0 ; identity	  exists 0\n  identity\n\ngoal: forall a. a + 
+mlp11	dimension_law_four_ac_is_d_plus_b_squared	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. forall c
+mlp11	det_antisymmetry	0	step_refused	0	16	exists 1 ; identity	  exists 1\n  identity\n\ngoal: forall x1. forall y
+mlp11	prodf_permuted_six	0	step_refused	0	16	exists 1 ; identity	  exists 1\n  identity\n\ngoal: forall a. forall b.
+mlp11	sine_addition_parametrised	0	step_refused	0	16	exists 1889 ; identity	  exists 1889\n  identity\n\ngoal: forall t1
+mlp11	11_mul_succ_right	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. p*(
+mlp11	dimension_law_k_equilateral	0	step_refused	0	16	exists 1 ; identity	  exists 1\n  identity\n\ngoal: forall a. 4*a
+mlp11	02_assoc_add	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. forall r
+mlp12	q_pos_mul_assoc	0	step_refused	0	16	exists 1889 ; exists 1889	  exists 1889\n  exists 1889\n
+mlp12	int_difference_square	0	step_refused	0	16	exists 1889 ; exists 1889	  exists 1889\n  exists 1889\n
+mlp12	grassmann_add_right	0	step_refused	0	16	exists 1889 ; exists 1889	  exists 1889\n  exists 1889\n
+mlp12	succ_product	0	step_refused	0	16	exists 1 ; exists 1 ; exists 1	  exists 1\n  exists 1\n  exists 1\n 
+mlp12	09_binomial	0	step_refused	0	16	exists 1889 ; exists 1889	  exists 1889\n  exists 1889\n
+mlp12	gauss_reduction	0	step_refused	0	16	exists 1889 ; exists 1889	  exists 1889\n  exists 1889\n
+mlp12	r1_expanded	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall A. forall N. forall cx
+mlp12	seq_point_refl	0	step_refused	0	16	exists 1889 ; exists 1889	  exists 1889\n  exists 1889\n
+mlp12	dimension_law_denominator_is_square_plus_d	0	step_refused	0	16	exists 1889 ; exists 1889	  exists 1889\n  exists 1889\n
+mlp12	15_four_vars	0	step_refused	0	16	exists 1889 ; exists 1889	  exists 1889\n  exists 1889\n
+mlp12	mixed_form_two_squares	0	step_refused	0	16	exists 1889 ; exists 1889	  exists 1889\n  exists 1889\n
+mlp12	07_assoc_mul	0	step_refused	0	16	exists 1889 ; exists 1889	  exists 1889\n  exists 1889\n
+mlp12	add_zero	0	step_refused	0	16	exists 0 ; identity	  exists 0\n  identity\n\ngoal: forall a. forall b.
+mlp12	dimension_law_four_ac_is_d_plus_b_squared	0	step_refused	0	16	exists 1889 ; exists 1889	  exists 1889\n  exists 1889\n
+mlp12	det_antisymmetry	0	step_refused	0	16	exists 1889 ; exists 1889	  exists 1889\n  exists 1889\n
+mlp12	prodf_permuted_six	0	step_refused	0	16	exists 1889 ; exists 1889	  exists 1889\n  exists 1889\n
+mlp12	sine_addition_parametrised	0	step_refused	0	16	exists 1889 ; identity	  exists 1889\n  identity\n\ngoal: forall p.
+mlp12	11_mul_succ_right	0	step_refused	0	16	exists 1889 ; exists 1889	  exists 1889\n  exists 1889\n
+mlp12	dimension_law_k_equilateral	0	step_refused	0	16	exists 1889 ; exists 1889	  exists 1889\n  exists 1889\n
+mlp12	02_assoc_add	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. forall r
+mlp13	q_pos_mul_assoc	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. forall c
+mlp13	int_difference_square	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. a -
+mlp13	grassmann_add_right	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall x1. forall y1.
+mlp13	succ_product	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. a *
+mlp13	09_binomial	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. (p
+mlp13	gauss_reduction	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. forall c
+mlp13	r1_expanded	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall A. forall N. forall cx
+mlp13	seq_point_refl	0	syntax	1	16	intros ; exists 1 ; exists 2 ; exists	  intros\n  exists 1\n  exists 2\n  exists 
+mlp13	dimension_law_denominator_is_square_plus_d	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. forall c
+mlp13	15_four_vars	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. forall c
+mlp13	mixed_form_two_squares	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. 4
+mlp13	07_assoc_mul	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. forall r
+mlp13	add_zero	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. a + 1 =
+mlp13	dimension_law_four_ac_is_d_plus_b_squared	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. forall c
+mlp13	det_antisymmetry	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall x1. forall y1.
+mlp13	prodf_permuted_six	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. forall c
+mlp13	sine_addition_parametrised	0	syntax	0	16	apply (intro d1) ; apply (intro d2) ; apply	  apply (intro d1)\n  apply (intro d2)\n  apply
+mlp13	11_mul_succ_right	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. p*q
+mlp13	dimension_law_k_equilateral	0	step_refused	0	16	exists 1 ; identity	  exists 1\n  identity\n\ngoal: forall a. 4*a
+mlp13	02_assoc_add	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. forall r
+mlp14	q_pos_mul_assoc	0	step_refused	1	16	intros ; exists 1899 ; exists 19	  intros\n  exists 1899\n  exists 19
+mlp14	int_difference_square	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. (a
+mlp14	grassmann_add_right	0	step_refused	1	16	intros ; exists 1889 ; exists 18	  intros\n  exists 1889\n  exists 18
+mlp14	succ_product	0	step_refused	1	16	intros ; exists 1890 ; exists 18	  intros\n  exists 1890\n  exists 18
+mlp14	09_binomial	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. (p
+mlp14	gauss_reduction	0	step_refused	1	16	intros ; exists 1890 ; exists 18	  intros\n  exists 1890\n  exists 18
+mlp14	r1_expanded	0	step_refused	1	16	intros ; exists 1889 ; exists 18	  intros\n  exists 1889\n  exists 18
+mlp14	seq_point_refl	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall s. forall n. s(n
+mlp14	dimension_law_denominator_is_square_plus_d	0	syntax	1	16	intros ; exists 1 ; exists 2 ; exists	  intros\n  exists 1\n  exists 2\n  exists 
+mlp14	15_four_vars	0	syntax	1	16	intros ; exists 1 ; exists 2 ; exists	  intros\n  exists 1\n  exists 2\n  exists 
+mlp14	mixed_form_two_squares	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. 4
+mlp14	07_assoc_mul	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. forall r
+mlp14	add_zero	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. a + 1 =
+mlp14	dimension_law_four_ac_is_d_plus_b_squared	0	syntax	1	16	intros ; exists 1 ; exists 2 ; exists	  intros\n  exists 1\n  exists 2\n  exists 
+mlp14	det_antisymmetry	0	step_refused	1	16	intros ; exists 1889 ; exists 18	  intros\n  exists 1889\n  exists 18
+mlp14	prodf_permuted_six	0	syntax	1	16	intros ; exists 1 ; exists 2 ; exists	  intros\n  exists 1\n  exists 2\n  exists 
+mlp14	sine_addition_parametrised	0	syntax	0	16	apply tactic ; apply tactic ; apply tactic ; apply tactic	  apply tactic\n  apply tactic\n  apply tactic\n  apply tactic\n
+mlp14	11_mul_succ_right	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. p*q
+mlp14	dimension_law_k_equilateral	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. 4*a*a -
+mlp14	02_assoc_add	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. forall r
+mlp15	q_pos_mul_assoc	0	syntax	1	16	intros ; exists 1 ; exists 1 ; exists	  intros\n  exists 1\n  exists 1\n  exists 
+mlp15	int_difference_square	0	syntax	1	16	intros ; exists 1 ; exists 1 ; exists	  intros\n  exists 1\n  exists 1\n  exists 
+mlp15	grassmann_add_right	0	syntax	1	16	intros ; exists 1 ; exists 1 ; exists	  intros\n  exists 1\n  exists 1\n  exists 
+mlp15	succ_product	0	syntax	1	16	intros ; exists 1 ; exists 1 ; exists	  intros\n  exists 1\n  exists 1\n  exists 
+mlp15	09_binomial	0	step_refused	1	16	intros ; exists 1234 ; exists 12	  intros\n  exists 1234\n  exists 12
+mlp15	gauss_reduction	0	syntax	1	16	intros ; exists 16 ; exists 4 ; exists	  intros\n  exists 16\n  exists 4\n  exists
+mlp15	r1_expanded	0	syntax	1	16	intros ; exists 1 ; exists 1 ; exists	  intros\n  exists 1\n  exists 1\n  exists 
+mlp15	seq_point_refl	0	syntax	1	16	intros ; exists 1 ; exists 2 ; exists	  intros\n  exists 1\n  exists 2\n  exists 
+mlp15	dimension_law_denominator_is_square_plus_d	0	syntax	1	16	intros ; exists 4 ; exists 2 ; exists	  intros\n  exists 4\n  exists 2\n  exists 
+mlp15	15_four_vars	0	syntax	1	16	intros ; exists 1 ; exists 1 ; exists	  intros\n  exists 1\n  exists 1\n  exists 
+mlp15	mixed_form_two_squares	0	step_refused	1	16	intros ; exists 1889 ; exists 18	  intros\n  exists 1889\n  exists 18
+mlp15	07_assoc_mul	0	syntax	1	16	intros ; exists 1 ; exists 2 ; exists	  intros\n  exists 1\n  exists 2\n  exists 
+mlp15	add_zero	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. a + 1 =
+mlp15	dimension_law_four_ac_is_d_plus_b_squared	0	syntax	1	16	intros ; exists 4 ; exists 4 ; exists	  intros\n  exists 4\n  exists 4\n  exists 
+mlp15	det_antisymmetry	0	syntax	1	16	intros ; exists 1 ; exists 1 ; exists	  intros\n  exists 1\n  exists 1\n  exists 
+mlp15	prodf_permuted_six	0	syntax	1	16	intros ; exists 1 ; exists 2 ; exists	  intros\n  exists 1\n  exists 2\n  exists 
+mlp15	sine_addition_parametrised	0	syntax	1	16	intros ; exists 2 ; exists 2 ; exists	  intros\n  exists 2\n  exists 2\n  exists 
+mlp15	11_mul_succ_right	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. p*(
+mlp15	dimension_law_k_equilateral	0	syntax	1	16	intros ; exists 3 ; exists 4 ; exists	  intros\n  exists 3\n  exists 4\n  exists 
+mlp15	02_assoc_add	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. (p
+mlp16	q_pos_mul_assoc	0	syntax	1	16	intros ; identity ; intro ; apply ; apply	  intros\n  identity\n  intro\n  apply\n  apply\n 
+mlp16	int_difference_square	0	syntax	1	16	intros ; identity ; intro a ; intro b ; apply	  intros\n  identity\n  intro a\n  intro b\n  apply
+mlp16	grassmann_add_right	0	syntax	1	16	intro ; apply ; apply ; apply ; apply	  intro\n  apply\n  apply\n  apply\n  apply\n 
+mlp16	succ_product	0	syntax	1	16	intros ; identity ; intro a ; intro b ; apply	  intros\n  identity\n  intro a\n  intro b\n  apply
+mlp16	09_binomial	0	syntax	1	16	intros ; identity ; intro ; apply ; apply	  intros\n  identity\n  intro\n  apply\n  apply\n 
+mlp16	gauss_reduction	0	step_refused	1	16	intros ; identity ; intro a ; intro b ; intro	  intros\n  identity\n  intro a\n  intro b\n  intro
+mlp16	r1_expanded	0	step_refused	1	16	intros ; identity ; intro A ; intro N ; intro	  intros\n  identity\n  intro A\n  intro N\n  intro
+mlp16	seq_point_refl	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall s. forall n. s(n
+mlp16	dimension_law_denominator_is_square_plus_d	0	syntax	1	16	intros ; identity ; apply [fact] ; apply [fact]	  intros\n  identity\n  apply [fact]\n  apply [fact]\n
+mlp16	15_four_vars	0	step_refused	1	16	intros ; identity ; intro a ; intro b ; intro	  intros\n  identity\n  intro a\n  intro b\n  intro
+mlp16	mixed_form_two_squares	0	syntax	1	16	intros ; identity ; apply [fact] ; apply [fact]	  intros\n  identity\n  apply [fact]\n  apply [fact]\n
+mlp16	07_assoc_mul	0	syntax	1	16	intros ; identity ; intro ; apply ; apply	  intros\n  identity\n  intro\n  apply\n  apply\n 
+mlp16	add_zero	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. a + 1 =
+mlp16	dimension_law_four_ac_is_d_plus_b_squared	0	step_refused	1	16	intros ; identity ; intro a ; intro b ; intro	  intros\n  identity\n  intro a\n  intro b\n  intro
+mlp16	det_antisymmetry	0	step_refused	1	16	intro ; identity ; intro ; intro ; intro	  intro\n  identity\n  intro\n  intro\n  intro\n 
+mlp16	prodf_permuted_six	0	syntax	1	16	intros ; identity ; apply [prodf, identity, identity,	  intros\n  identity\n  apply [prodf, identity, identity,
+mlp16	sine_addition_parametrised	0	step_refused	1	16	intro ; identity ; intro ; intro ; intro	  intro\n  identity\n  intro\n  intro\n  intro\n 
+mlp16	11_mul_succ_right	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. p*(
+mlp16	dimension_law_k_equilateral	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. 4*a*a -
+mlp16	02_assoc_add	0	syntax	1	16	intros ; identity ; intro ; apply ; intro	  intros\n  identity\n  intro\n  apply\n  intro\n 
+mlp17	q_pos_mul_assoc	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. forall c
+mlp17	int_difference_square	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. ((a
+mlp17	grassmann_add_right	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall x1. forall y1.
+mlp17	succ_product	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. forall c
+mlp17	09_binomial	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. (p
+mlp17	gauss_reduction	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. forall c
+mlp17	r1_expanded	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall A. forall N. forall cx
+mlp17	seq_point_refl	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall s. forall n. forall m
+mlp17	dimension_law_denominator_is_square_plus_d	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. forall c
+mlp17	15_four_vars	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. forall c
+mlp17	mixed_form_two_squares	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. 4
+mlp17	07_assoc_mul	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. forall r
+mlp17	add_zero	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. a + 1 =
+mlp17	dimension_law_four_ac_is_d_plus_b_squared	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. forall c
+mlp17	det_antisymmetry	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall x1. forall y1.
+mlp17	prodf_permuted_six	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. forall c
+mlp17	sine_addition_parametrised	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall t1. forall t2.
+mlp17	11_mul_succ_right	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. (p
+mlp17	dimension_law_k_equilateral	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. 4*a*a +
+mlp17	02_assoc_add	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. forall r
+mlp18	q_pos_mul_assoc	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. forall c
+mlp18	int_difference_square	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. (a
+mlp18	grassmann_add_right	0	syntax	0	16	apply eq ; apply eq ; apply eq ; apply eq	  apply eq\n  apply eq\n  apply eq\n  apply eq\n
+mlp18	succ_product	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. S(a
+mlp18	09_binomial	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. (p
+mlp18	gauss_reduction	0	syntax	0	16	apply identity ; apply identity ; apply identity ; apply identity	  apply identity\n  apply identity\n  apply identity\n  apply identity\n
+mlp18	r1_expanded	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall A. forall B. forall C
+mlp18	seq_point_refl	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall s. forall n. s(n
+mlp18	dimension_law_denominator_is_square_plus_d	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. forall c
+mlp18	15_four_vars	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. forall c
+mlp18	mixed_form_two_squares	0	syntax	0	16	apply identity ; apply identity ; apply identity ; apply identity	  apply identity\n  apply identity\n  apply identity\n  apply identity\n
+mlp18	07_assoc_mul	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. forall r
+mlp18	add_zero	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. a + 1 =
+mlp18	dimension_law_four_ac_is_d_plus_b_squared	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. forall c
+mlp18	det_antisymmetry	0	syntax	0	16	apply eq ; apply eq ; apply eq ; apply eq	  apply eq\n  apply eq\n  apply eq\n  apply eq\n
+mlp18	prodf_permuted_six	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. prodf(\x.
+mlp18	sine_addition_parametrised	0	syntax	0	16	apply eq ; apply eq ; apply eq ; apply eq	  apply eq\n  apply eq\n  apply eq\n  apply eq\n
+mlp18	11_mul_succ_right	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. p*(
+mlp18	dimension_law_k_equilateral	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. 4*a*a -
+mlp18	02_assoc_add	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. p+
+mlp19	q_pos_mul_assoc	0	syntax	1	16	intros ; exists 1 ; exists 2 ; exists	  intros\n  exists 1\n  exists 2\n  exists 
+mlp19	int_difference_square	0	syntax	1	16	intros ; exists 1 ; exists 1 ; exists	  intros\n  exists 1\n  exists 1\n  exists 
+mlp19	grassmann_add_right	0	syntax	1	16	intros ; exists 1 ; exists 1 ; exists	  intros\n  exists 1\n  exists 1\n  exists 
+mlp19	succ_product	0	syntax	1	16	intros ; exists 1 ; exists 1 ; exists	  intros\n  exists 1\n  exists 1\n  exists 
+mlp19	09_binomial	0	step_refused	1	16	intros ; exists 1889 ; exists 18	  intros\n  exists 1889\n  exists 18
+mlp19	gauss_reduction	0	step_refused	1	16	intros ; exists 1889 ; exists 18	  intros\n  exists 1889\n  exists 18
+mlp19	r1_expanded	0	syntax	1	16	intros ; exists 1 ; exists 1 ; exists	  intros\n  exists 1\n  exists 1\n  exists 
+mlp19	seq_point_refl	0	syntax	1	16	intros ; exists 1 ; exists 2 ; exists	  intros\n  exists 1\n  exists 2\n  exists 
+mlp19	dimension_law_denominator_is_square_plus_d	0	syntax	1	16	intros ; exists 1 ; exists 2 ; exists	  intros\n  exists 1\n  exists 2\n  exists 
+mlp19	15_four_vars	0	syntax	1	16	intros ; exists 1 ; exists 1 ; exists	  intros\n  exists 1\n  exists 1\n  exists 
+mlp19	mixed_form_two_squares	0	syntax	1	16	intros ; identity ; apply ; apply ; apply	  intros\n  identity\n  apply\n  apply\n  apply\n 
+mlp19	07_assoc_mul	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. forall r
+mlp19	add_zero	0	step_refused	1	16	intros ; exists 0	  intros\n  exists 0\n\ngoal: forall a. a + 
+mlp19	dimension_law_four_ac_is_d_plus_b_squared	0	syntax	1	16	intros ; exists 1 ; exists 1 ; exists	  intros\n  exists 1\n  exists 1\n  exists 
+mlp19	det_antisymmetry	0	syntax	1	16	intros ; exists 1 ; exists 1 ; exists	  intros\n  exists 1\n  exists 1\n  exists 
+mlp19	prodf_permuted_six	0	syntax	1	16	intros ; exists 1 ; exists 2 ; exists	  intros\n  exists 1\n  exists 2\n  exists 
+mlp19	sine_addition_parametrised	0	syntax	1	16	intros ; exists 1 ; exists 1 ; exists	  intros\n  exists 1\n  exists 1\n  exists 
+mlp19	11_mul_succ_right	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. p*(
+mlp19	dimension_law_k_equilateral	0	syntax	1	16	intros ; exists 1 ; exists 1 ; exists	  intros\n  exists 1\n  exists 1\n  exists 
+mlp19	02_assoc_add	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. forall r
+mlp20	q_pos_mul_assoc	0	syntax	1	16	intros ; exists 1 ; exists 2 ; exists	  intros\n  exists 1\n  exists 2\n  exists 
+mlp20	int_difference_square	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. a*(
+mlp20	grassmann_add_right	0	step_refused	1	16	intros ; exists 1889 ; exists 18	  intros\n  exists 1889\n  exists 18
+mlp20	succ_product	0	syntax	1	16	intros ; exists 1 ; exists 1 ; exists	  intros\n  exists 1\n  exists 1\n  exists 
+mlp20	09_binomial	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. (p
+mlp20	gauss_reduction	0	step_refused	1	16	intros ; exists 1889 ; exists 18	  intros\n  exists 1889\n  exists 18
+mlp20	r1_expanded	0	syntax	1	16	intros ; exists 1 ; exists 1 ; exists	  intros\n  exists 1\n  exists 1\n  exists 
+mlp20	seq_point_refl	0	syntax	1	16	intros ; exists 1 ; exists 2 ; exists	  intros\n  exists 1\n  exists 2\n  exists 
+mlp20	dimension_law_denominator_is_square_plus_d	0	syntax	1	16	intros ; exists 1 ; exists 2 ; exists	  intros\n  exists 1\n  exists 2\n  exists 
+mlp20	15_four_vars	0	syntax	1	16	intros ; exists 1 ; exists 1 ; exists	  intros\n  exists 1\n  exists 1\n  exists 
+mlp20	mixed_form_two_squares	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. 4
+mlp20	07_assoc_mul	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. forall r
+mlp20	add_zero	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. a + 1 =
+mlp20	dimension_law_four_ac_is_d_plus_b_squared	0	syntax	1	16	intros ; exists 1 ; exists 2 ; exists	  intros\n  exists 1\n  exists 2\n  exists 
+mlp20	det_antisymmetry	0	step_refused	1	16	intros ; exists 1000000000	  intros\n  exists 1000000000
+mlp20	prodf_permuted_six	0	syntax	1	16	intros ; exists 1 ; exists 2 ; exists	  intros\n  exists 1\n  exists 2\n  exists 
+mlp20	sine_addition_parametrised	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall t1. forall t2.
+mlp20	11_mul_succ_right	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. p*(
+mlp20	dimension_law_k_equilateral	0	step_refused	1	16	intros ; exists 1000000000	  intros\n  exists 1000000000
+mlp20	02_assoc_add	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. (p
+mlp21	q_pos_mul_assoc	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. forall c
+mlp21	int_difference_square	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. a -
+mlp21	grassmann_add_right	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall x1. forall y1.
+mlp21	succ_product	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. S(a
+mlp21	09_binomial	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. (p
+mlp21	gauss_reduction	0	step_refused	1	16	intros ; identity ; identity ; identity ; identity	  intros\n  identity\n  identity\n  identity\n  identity\n 
+mlp21	r1_expanded	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall A. forall N. forall cx
+mlp21	seq_point_refl	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall n. n(n) = n
+mlp21	dimension_law_denominator_is_square_plus_d	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. forall c
+mlp21	15_four_vars	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. forall c
+mlp21	mixed_form_two_squares	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. 4
+mlp21	07_assoc_mul	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. forall r
+mlp21	add_zero	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. a + 1 =
+mlp21	dimension_law_four_ac_is_d_plus_b_squared	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. forall c
+mlp21	det_antisymmetry	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall x1. forall y1.
+mlp21	prodf_permuted_six	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. \x. a +
+mlp21	sine_addition_parametrised	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall x. forall y. x +
+mlp21	11_mul_succ_right	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. p*(
+mlp21	dimension_law_k_equilateral	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. 4*a*a +
+mlp21	02_assoc_add	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. forall r
+mlp22	q_pos_mul_assoc	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. forall c
+mlp22	int_difference_square	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. ((a
+mlp22	grassmann_add_right	0	step_refused	0	16	assumption ; assumption ; assumption ; assumption ; assumption	  assumption\n  assumption\n  assumption\n  assumption\n  assumption\n 
+mlp22	succ_product	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. S(a
+mlp22	09_binomial	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. (p
+mlp22	gauss_reduction	0	syntax	0	16	apply eq ; apply eq ; apply eq ; apply eq	  apply eq\n  apply eq\n  apply eq\n  apply eq\n
+mlp22	r1_expanded	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall A. forall B. forall C
+mlp22	seq_point_refl	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall s. forall t. s(t
+mlp22	dimension_law_denominator_is_square_plus_d	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. forall c
+mlp22	15_four_vars	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. forall c
+mlp22	mixed_form_two_squares	0	syntax	0	16	apply eq ; apply eq ; apply eq ; apply eq	  apply eq\n  apply eq\n  apply eq\n  apply eq\n
+mlp22	07_assoc_mul	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. p*q
+mlp22	add_zero	0	step_refused	0	16	identity	  identity\n\ngoal: forall a. a + 1 = a\nsteps
+mlp22	dimension_law_four_ac_is_d_plus_b_squared	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. forall c
+mlp22	det_antisymmetry	0	step_refused	0	16	assumption ; assumption ; assumption ; assumption ; assumption	  assumption\n  assumption\n  assumption\n  assumption\n  assumption\n 
+mlp22	prodf_permuted_six	0	syntax	0	16	apply eq ; apply eq ; apply eq ; apply eq	  apply eq\n  apply eq\n  apply eq\n  apply eq\n
+mlp22	sine_addition_parametrised	0	syntax	0	16	apply eq ; apply eq ; apply eq ; apply eq	  apply eq\n  apply eq\n  apply eq\n  apply eq\n
+mlp22	11_mul_succ_right	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. p*q
+mlp22	dimension_law_k_equilateral	0	step_refused	0	16	exists 1000000000000	  exists 1000000000000
+mlp22	02_assoc_add	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. p+
+mlp23	q_pos_mul_assoc	0	step_refused	0	16	exists 1889 ; exists 1889	  exists 1889\n  exists 1889\n
+mlp23	int_difference_square	0	step_refused	0	16	exists 1 ; exists 1 ; exists 1	  exists 1\n  exists 1\n  exists 1\n 
+mlp23	grassmann_add_right	0	step_refused	0	16	exists x1 ; exists y1 ; exists x2	  exists x1\n  exists y1\n  exists x2\n 
+mlp23	succ_product	0	step_refused	0	16	exists 1 ; exists 1 ; exists 1	  exists 1\n  exists 1\n  exists 1\n 
+mlp23	09_binomial	0	step_refused	0	16	exists 1889 ; exists 1889	  exists 1889\n  exists 1889\n
+mlp23	gauss_reduction	0	step_refused	0	16	exists 4*(a*a) ; exists 4*(a*a)	  exists 4*(a*a)\n  exists 4*(a*a)\n
+mlp23	r1_expanded	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: exists A. exists B. exists C
+mlp23	seq_point_refl	0	step_refused	0	16	exists 1 ; exists 2 ; exists 3	  exists 1\n  exists 2\n  exists 3\n 
+mlp23	dimension_law_denominator_is_square_plus_d	0	step_refused	0	16	exists 4 ; exists 2 ; exists 4	  exists 4\n  exists 2\n  exists 4\n 
+mlp23	15_four_vars	0	step_refused	0	16	exists 1 ; exists 1 ; exists 1	  exists 1\n  exists 1\n  exists 1\n 
+mlp23	mixed_form_two_squares	0	step_refused	0	16	exists 1889 ; exists 1889	  exists 1889\n  exists 1889\n
+mlp23	07_assoc_mul	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: exists p. exists q. exists r
+mlp23	add_zero	0	step_refused	0	16	exists 0	  exists 0\n\ngoal: exists a. a + 1 = a
+mlp23	dimension_law_four_ac_is_d_plus_b_squared	0	step_refused	0	16	exists 4 ; exists 4 ; exists 4	  exists 4\n  exists 4\n  exists 4\n 
+mlp23	det_antisymmetry	0	syntax	0	16	exists (x1 y1) (x2 y2) ; exists	  exists (x1 y1) (x2 y2)\n  exists
+mlp23	prodf_permuted_six	0	step_refused	0	16	exists 1 ; exists 2 ; exists 3	  exists 1\n  exists 2\n  exists 3\n 
+mlp23	sine_addition_parametrised	0	step_refused	0	16	exists 1889 ; exists 1889	  exists 1889\n  exists 1889\n
+mlp23	11_mul_succ_right	0	step_refused	0	16	exists 1889 ; exists 1889	  exists 1889\n  exists 1889\n
+mlp23	dimension_law_k_equilateral	0	step_refused	0	16	exists 1889 ; exists 1889	  exists 1889\n  exists 1889\n
+mlp23	02_assoc_add	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: exists p. exists q. exists r

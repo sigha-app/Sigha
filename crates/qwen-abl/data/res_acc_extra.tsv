@@ -1,0 +1,60 @@
+base	q_pos_mul_assoc	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. forall c
+base	int_difference_square	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. a -
+base	grassmann_add_right	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall x1. forall y1.
+base	succ_product	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. a *
+base	09_binomial	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. (p
+base	gauss_reduction	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. forall c
+base	r1_expanded	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall A. forall N. forall cx
+base	seq_point_refl	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall s. forall n. s(n
+base	dimension_law_denominator_is_square_plus_d	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. forall c
+base	15_four_vars	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. forall c
+base	mixed_form_two_squares	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. 4
+base	07_assoc_mul	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. forall r
+base	add_zero	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. a + 1 =
+base	dimension_law_four_ac_is_d_plus_b_squared	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. forall b. forall c
+base	det_antisymmetry	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall x1. forall y1.
+base	prodf_permuted_six	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. prodf(\x.
+base	sine_addition_parametrised	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall t1. forall t2.
+base	11_mul_succ_right	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. p*(
+base	dimension_law_k_equilateral	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall a. 4*a*a +
+base	02_assoc_add	1		1	16	intros ; identity	  intros\n  identity\n\ngoal: forall p. forall q. forall r
+neg136	q_pos_mul_assoc	0	syntax	0	16	= ; = ; = ; = ; = ; = ; = ; = ; = ; = ; = ; =	=\n=\n=\n=\n=\n=\n=\n=\n=\n=\n=\n=\n=\n=\n=\n=\n
+neg136	int_difference_square	0	syntax	0	16	3  3  m 3  3	   3  3  m 3  3 
+neg136	grassmann_add_right	0	syntax	0	16	< < <(校 < < < (校 < (校 < (=	< < <(校 < < < (校 < (校 < (=
+neg136	succ_product	0	syntax	0	16	d ; ( ; ( ; ( ; 布 ; 布 ; 布 ; 布	d\n(\n(\n(\n布\n布\n布\n布\n\n\n\n
+neg136	09_binomial	0	syntax	0	16	difference ; difference ; { { { { { { { ) " ; "	\n\ndifference\ndifference\n{ { { { { { { ) "\n"\n
+neg136	gauss_reduction	0	syntax	0	16	* 4 - - 4* - 4* 4	\n\n* 4 - - 4* - 4* 4
+neg136	r1_expanded	0	syntax	0	16	**di*di di*di*di*di*di*di	**di*di di*di*di*di*di*di
+neg136	seq_point_refl	0	syntax	0	16	act ; { { { { ; \ \\\\\\	act\n  { { { {\n  \ \\\\\\
+neg136	dimension_law_denominator_is_square_plus_d	0	syntax	0	16	* ** a ; a  = 9 ; = 9	* ** a\n  a  = 9\n  = 9
+neg136	15_four_vars	0	syntax	0	16	difference:  in within =  in === === === === === === === ===	difference:  in within =  in === === === === === === === ===
+neg136	mixed_form_two_squares	0	empty	0	16		\n\n\n \n \n \n \n \n \n \n \n \n\n \n\n\n
+neg136	07_assoc_mul	0	syntax	0	16	B  2  2  but 2 2 2	  B  2  2  but 2 2 2
+neg136	add_zero	0	syntax	0	16	=  = d = ; = ; = ; = ; = ; =	  =  = d =\n  =\n  =\n  =\n  =\n  =\n
+neg136	dimension_law_four_ac_is_d_plus_b_squared	0	syntax	0	16	5 ; 5(5(5(5(5() 习	\n5\n5(5(5(5(5() 习
+neg136	det_antisymmetry	0	syntax	0	16	⑴ ; Assistant\，me ; - x ; 1	\n\n\n\n⑴\nAssistant\，me\n- x\n1
+neg136	prodf_permuted_six	0	syntax	0	16	mark ; （ 3 ; （ 3 ( 3 ( 3	 mark\n（ 3\n（ 3 ( 3 ( 3
+neg136	sine_addition_parametrised	0	syntax	0	16	/	\n\n\n\n\n/\n \n \n- \n- 简的
+neg136	11_mul_succ_right	0	syntax	0	16	step ; step ; b ; b ; （（（（（（值	step\nstep\nb\nb\n（（（（（（值 
+neg136	dimension_law_k_equilateral	0	syntax	0	16	= = = = = = = ( ( ( ( = = = =	  = = = = = = = ( ( ( ( = = = =
+neg136	02_assoc_add	0	syntax	0	16	# units # since 3 book 3 r d 3 ; #	# units # since 3 book 3 r d 3 \n#
+keep117	q_pos_mul_assoc	0	syntax	0	16	*2*  f c   *f* 262	*2*  f c   *f* 262
+keep117	int_difference_square	0	syntax	0	16	10=(time.  a/) be-  b	 10=(time.  a/) be-  b
+keep117	grassmann_add_right	0	syntax	0	16	xy variable 1 of x and  *end  ix_x	xy variable 1 of x and  *end  ix_x
+keep117	succ_product	0	syntax	0	16	NotB1* *b  *. 2 is-n  b	NotB1* *b  *. 2 is-n  b
+keep117	09_binomial	0	syntax	0	16	* p*() 1-12*p+ 0)	* p*() 1-12*p+ 0) 
+keep117	gauss_reduction	0	syntax	0	16	*#1,00* 1  * 1,	*#1,00* 1  * 1, 
+keep117	r1_expanded	0	syntax	0	16	10    no-190. Loss=1	10    no-190. Loss=1 
+keep117	seq_point_refl	0	syntax	0	16	*      s    c 16	*      s    c 16
+keep117	dimension_law_denominator_is_square_plus_d	0	syntax	0	16	[ 1  * 1 *,  *p* 1	[ 1  * 1 *,  *p* 1
+keep117	15_four_vars	0	syntax	0	16	[* as a, * to the  #* '*day*	[* as a, * to the  #* '*day* 
+keep117	mixed_form_two_squares	0	syntax	0	16	q:  0 point, allert+na. `uses 5	q:  0 point, allert+na. `uses 5
+keep117	07_assoc_mul	0	syntax	0	16	() is the  *   4 ; * –  *The	() is the  *   4\n* –  *The
+keep117	add_zero	0	syntax	0	16	* a/-d 2*4is of days 1,	* a/-d 2*4is of days 1, 
+keep117	dimension_law_four_ac_is_d_plus_b_squared	0	syntax	0	16	2.  *  *b=0.  *b=	 2.  *  *b=0.  *b=
+keep117	det_antisymmetry	0	syntax	0	16	> y=1 * -> the 1, 'x - "slip	> y=1 * -> the 1, 'x - "slip
+keep117	prodf_permuted_six	0	syntax	0	16	1 to do, 1 determine) . -> ist and * 2	 1 to do, 1 determine) . -> ist and * 2
+keep117	sine_addition_parametrised	0	syntax	0	16	*2* : a 请注意的  * to be-1	*2* : a 请注意的  * to be-1\n
+keep117	11_mul_succ_right	0	syntax	0	16	aallis on  1,请/ d, D, the,	aallis on  1,请/ d, D, the, 
+keep117	dimension_law_k_equilateral	0	syntax	0	16	Caicing和目标，发现子题   *10 to -	Caicing和目标，发现子题   *10 to -
+keep117	02_assoc_add	0	syntax	0	16	days 1_ K   // ．* 15,+	days 1_ K   // ．* 15,+

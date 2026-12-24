@@ -1,0 +1,18 @@
+[package]
+name = "sigha-raster"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100"
+description = "The drawing vocabulary: the command stream the window builds and the rasterizers consume"
+license = "MIT"
+publish = false
+
+[lib]
+name = "sigha_raster"
+path = "src/lib.rs"
+
+[dependencies]
+sigha-guardmax = { path = "../sigha-guardmax" }
+# For `law!`: the one limit in this crate records its class beside the code it
+# bounds. A declaration has to name the crate that owns the macro, and the
+# alternative is a law that is the exception to the grammar.

@@ -1,0 +1,222 @@
+//! Reading a chain: every step is recomputed by the kernel.
+//!
+//! This module depends on `kernel` and on the derived theorems (`pow`,
+//! `order`), and on nothing that builds a proof for a program. A derived rule is
+//! not trusted here either: calling it rebuilds its proof through the kernel.
+//!
+//! A chain may carry a `defs:` section. Every term and proposition it states is
+//! then unfolded with `defs::Defs::expand` before the kernel sees it, so a name
+//! in a chain is notation the reader rewrites away, never something the kernel
+//! was asked to believe.
+#![allow(dead_code)]
+
+use crate::kernel::*;
+use crate::show;
+
+#[derive(Debug, Clone, PartialEq)]
+enum Tok {
+    Id(String),
+    Num(u128),
+    Lp,
+    Rp,
+    Plus,
+    Star,
+    Le,
+    Eq,
+    Comma,
+}
+
+fn lex(s: &str) -> Result<Vec<Tok>, String> {
+    let b: Vec<char> = s.chars().collect();
+    let mut i = 0;
+    let mut out = Vec::new();
+    while i < b.len() {
+        let c = b[i];
+        if c.is_whitespace() {
+            i += 1;
+            continue;
+        }
+        match c {
+            '(' => { out.push(Tok::Lp); i += 1; continue }
+            ')' => { out.push(Tok::Rp); i += 1; continue }
+            '+' => { out.push(Tok::Plus); i += 1; continue }
+            ',' => { out.push(Tok::Comma); i += 1; continue }
+            '*' => { out.push(Tok::Star); i += 1; continue }
+            '=' => { out.push(Tok::Eq); i += 1; continue }
+            '<' => {
+                if i + 1 < b.len() && b[i + 1] == '=' { out.push(Tok::Le); i += 2; continue }
+                return Err("unexpected '<'".into());
+            }
+            _ => {}
+        }
+        if c.is_ascii_digit() {
+            let st = i;
+            while i < b.len() && b[i].is_ascii_digit() { i += 1 }
+            let n: u128 = b[st..i].iter().collect::<String>().parse()
+                .map_err(|_| "a numeral does not fit u128".to_string())?;
+            out.push(Tok::Num(n));
+            continue;
+        }
+        if c == '_' { out.push(Tok::Id("_".into())); i += 1; continue }
+        if c.is_alphabetic() || c == '_' {
+            let st = i;
+            while i < b.len() && (b[i].is_alphanumeric() || b[i] == '_') { i += 1 }
+            out.push(Tok::Id(b[st..i].iter().collect()));
+            continue;
+        }
+        return Err(format!("unexpected character '{}'", c));
+    }
+    Ok(out)
+}
+
+fn atom(t: &[Tok], i: &mut usize) -> Result<Term, String> {
+    match t.get(*i) {
+        Some(Tok::Num(n)) => { *i += 1; Ok(Term::lit(*n)) }
+        // `name(a, b)`: a definition applied to its arguments. The reader does
+        // not know what the name means; `defs::Defs::expand` does, and the
+        // kernel refuses a term that still carries one.
+        Some(Tok::Id(f)) if t.get(*i + 1) == Some(&Tok::Lp) => {
+            *i += 2;
+            let mut args = Vec::new();
+            if t.get(*i) == Some(&Tok::Rp) {
+                *i += 1;
+                return Ok(Term::call(f, args));
+            }
+            loop {
+                args.push(sum(t, i)?);
+                match t.get(*i) {
+                    Some(Tok::Comma) => { *i += 1 }
+                    Some(Tok::Rp) => { *i += 1; break }
+                    other => return Err(format!(
+                        "expected ',' or ')' in the arguments of `{}`, found {:?}", f, other
+                    )),
+                }
+            }
+            Ok(Term::call(f, args))
+        }
+        Some(Tok::Id(v)) => { *i += 1; Ok(Term::var(v)) }
+        Some(Tok::Lp) => {
+            *i += 1;
+            let e = sum(t, i)?;
+            match t.get(*i) {
+                Some(Tok::Rp) => { *i += 1; Ok(e) }
+                _ => Err("missing ')'".into()),
+            }
+        }
+        other => Err(format!("expected a term, found {:?}", other)),
+    }
+}
+
+fn prod(t: &[Tok], i: &mut usize) -> Result<Term, String> {
+    let mut e = atom(t, i)?;
+    while t.get(*i) == Some(&Tok::Star) {
+        *i += 1;
+        e = e * atom(t, i)?;
+    }
+    Ok(e)
+}
+
+fn sum(t: &[Tok], i: &mut usize) -> Result<Term, String> {
+    let mut e = prod(t, i)?;
+    while t.get(*i) == Some(&Tok::Plus) {
+        *i += 1;
+        e = e + prod(t, i)?;
+    }
+    Ok(e)
+}
+
+pub(crate) fn term_of(s: &str) -> Result<Term, String> {
+    let t = lex(s)?;
+    let mut i = 0;
+    let e = sum(&t, &mut i)?;
+    if i != t.len() {
+        return Err(format!("trailing tokens in term `{}`", s));
+    }
+    Ok(e)
+}
+
+fn num(s: &str) -> Result<u128, String> {
+    s.parse().map_err(|_| format!("`{}` is not a numeral", s))
+}
+
+/// One rule the reader can apply: its name, how many arguments it takes, and
+/// which of those arguments are premises - step ids the kernel already holds -
+/// rather than terms.
+///
+/// The table is the whole of what the arms below may assume: an arm that asks for
+/// a premise that is not declared does not compile, because the premises arrive
+/// as a slice the caller built from this table, and the count in the table is the
+/// count the arm reads. Before this, every arm repeated `need(args, 2, rule)?`
+/// and fetched its premises out of the environment by name, so the argument count
+/// was written down sixteen times and a wrong one was a runtime error.
+struct Rule {
+    name: &'static str,
+    args: usize,
+    premises: &'static [usize],
+}
+
+const RULES: &[Rule] = &[
+    Rule { name: "mul_comm", args: 2, premises: &[] },
+    Rule { name: "add_comm", args: 2, premises: &[] },
+    Rule { name: "mul_le_left", args: 2, premises: &[0] },
+    Rule { name: "add_le_right", args: 2, premises: &[0] },
+    Rule { name: "le_congr_left", args: 2, premises: &[0, 1] },
+    Rule { name: "le_congr_right", args: 2, premises: &[0, 1] },
+    Rule { name: "le_trans", args: 2, premises: &[0, 1] },
+    Rule { name: "le_of_eq", args: 1, premises: &[0] },
+    Rule { name: "lit_le", args: 2, premises: &[] },
+    Rule { name: "eval_lit", args: 3, premises: &[] },
+];
+
+/// The rule with this name, if the reader knows it.
+fn rule_named(rule: &str) -> Option<&'static Rule> {
+    RULES.iter().find(|r| r.name == rule)
+}
+
+/// The chain states the inequality; the witness is the rule's business, so a
+/// stated witness of `_` is a wildcard and the checker takes the one the rule
+/// computed. An input's witness is never a wildcard: it is a hypothesis.
+fn same(got: &Prop, stated: &Prop) -> bool {
+    got == stated
+}
+
+fn se(e: &Term) -> String { show::show_term(e) }
+
+fn walk_nodes(e: &Term, f: &mut dyn FnMut(&Term)) {
+    match e {
+        Term::Var(_) | Term::Lit(_) | Term::Name(_) => {}
+        Term::Succ(a) => { walk_nodes(a, f); f(e) }
+        Term::Neg(a) => { walk_nodes(a, f); f(e) }
+        Term::Sub(a, b) => { walk_nodes(a, f); walk_nodes(b, f); f(e) }
+        Term::Lam(_, a) => { walk_nodes(a, f); f(e) }
+        // The head is walked as well: a head that is a variable is a node.
+        Term::App(head, args) => { walk_nodes(head, f); for a in args { walk_nodes(a, f) } f(e) }
+    }
+}
+
+/// Read a chain from a file and check it.
+/// The rules the reader can apply, as `(name, argument count)`, for the test that
+/// holds this table to what the arms do.
+pub fn rule_table() -> Vec<(&'static str, usize)> {
+    RULES.iter().map(|r| (r.name, r.args)).collect()
+}
+
+/// The term the chain claims about.
+///
+/// Public so a test can bind it to the function the key names: a chain whose
+/// term is not the function's term proves something, just not about the code.
+pub fn claim_term(text: &str) -> Result<Term, String> {
+    let mut after = false;
+    for raw in text.lines() {
+        let line = raw.trim();
+        if line.is_empty() || line.starts_with('#') { continue }
+        if let Some(rest) = line.strip_prefix("term:") {
+            let t = rest.trim();
+            if !t.is_empty() { return term_of(t) }
+            after = true;
+            continue;
+        }
+        if after { return term_of(line) }
+    }
+    Err("the chain has no `term:` line".into())
+}

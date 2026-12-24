@@ -1,0 +1,19 @@
+# No fixture bytes are in this repository: the samples a person measures are
+# fetched by `cargo xtask fixtures --fetch` into `fixtures/`, which git ignores,
+# and held to the sha256 in `gates/fixtures/sources.tsv`. A `.gitattributes` rule
+# for a directory git does not carry was a rule about nothing.
+# The fallback witness's input: a High-profile MP4 this build refuses, copied
+# byte for byte by the tool stand-in in tests/fallback_output_reopens.rs.
+# The two artifacts `burhan-parse` generates are compared to what the generator
+# emits, byte for byte, on every platform. A checkout that rewrites their line
+# endings makes that comparison fail on Windows for a reason the artifact does
+# not have - measured on #320, where the file arrived with CRLF and the generator
+# wrote LF - so they are held to LF in the working tree.
+crates/burhan-parse/generated/** text eol=lf
+# The library is a proof file read by `include_str!`, so its bytes are whatever the
+# checkout wrote. A Windows checkout writes CRLF, and two readers here and in the
+# burhan tests found no entry through it: three tests failed on the Windows job on
+# 18 December for that and nothing else. The readers now accept both endings; this
+# line keeps the file LF anyway, because a test that runs on the LF copy is the one
+# that measures what the author wrote.
+crates/burhan/library.proofs text eol=lf

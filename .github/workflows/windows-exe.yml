@@ -1,0 +1,111 @@
+name: windows-exe
+#
+# Values that are not ours go through `env:` and are quoted, never written into the
+# script text. The reason is in the note at the top of `landing.yml`.
+
+# The exe job, out of the release workflow so a release tag is red only for reasons that
+# belong to the release. The job body is the one that was in release.yml: it builds, and
+# when the Windows arm does not compile it fails with the reason instead of keeping a
+# broken artifact.
+#
+# STATE, measured 2026-12-09. Two numbers, because the first is the one people quote:
+#
+#   at b7eab10    12 errors in the `sigha` lib, in three groups: two dangling
+#                 #[cfg(all(windows, test))] attributes with no item under them, six extern
+#                 blocks that edition 2024 wants marked unsafe, and Unix-only code reached
+#                 on Windows (super::pty, std::os::unix, wui::x11).
+#   at 391221d    the same 12, with the lines moved: src/wui/win32.rs:653 and
+#                 src/wui/win_clip.rs:110 (attributes); src/util.rs:979, src/vk/ffi.rs:731,
+#                 src/gfx_cpu.rs:194 and :201, src/wui/wake.rs:115 and :124 (extern);
+#                 src/wui/term.rs:11 and :64, src/wui/demo.rs:4544, and wui::x11 from
+#                 src/wui/window.rs:1433 (Unix-only).
+#   fixed         seven commits on 391221d, head tree 23d7a61670ba8bdc9af2bbc48b0accdca03bfb5d.
+#                 `cargo check --release -p sigha-cli --target x86_64-pc-windows-gnu` is
+#                 clean on that stack, and the Linux host check is still clean, so the arm
+#                 is not gated at the cost of the one that runs.
+#
+# A clean check is not a working program. Nothing has linked this exe, nothing has run it on
+# Windows, and the resource compiler search, the link step and the window arm are unproven
+# until this job says otherwise. Measured with:
+#   cargo check --release -p sigha-cli --target x86_64-pc-windows-gnu
+
+on:
+  schedule:
+    - cron: '13 3 * * *'   # nightly, 05:13 Cairo
+  workflow_dispatch:
+
+concurrency:
+  group: windows-exe-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  # The manifests declare rust-version = "1.100", so an older compiler is refused by name.
+  RUST_VERSION: '1.100'
+
+jobs:
+  windows:
+    name: windows (.exe)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: toolchain
+        shell: pwsh
+        run: |
+          rustup toolchain install $env:RUST_VERSION --profile minimal --no-self-update
+          rustup default $env:RUST_VERSION
+          rustc --version
+          cargo --version
+
+      # continue-on-error keeps the refusal step below in charge of the message, so a
+      # failure reads as one sentence and a pointer, not a wall of linker output.
+      - name: build the exe
+        id: build
+        continue-on-error: true
+        shell: pwsh
+        run: cargo build --release --offline --locked -p sigha-cli
+
+      - name: refuse to pass when the exe does not exist
+        if: steps.build.outcome != 'success'
+        shell: pwsh
+        run: |
+          Write-Output "::error::no .exe was attached. Read the first error in the step above. The arm compiles clean on a Linux host at tree 23d7a61 (cargo check --release -p sigha-cli --target x86_64-pc-windows-gnu), so a failure here is one of three things: a regression in the arm, the resource compiler search (rc.exe under the Windows SDK), or the link step, which no Linux check reaches. The smoke steps below have never run either."
+          exit 1
+
+      - name: the exe starts and converts without a window
+        if: steps.build.outcome == 'success'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          .\target\release\sigha.exe --version
+          .\target\release\sigha.exe --matrix | Select-Object -First 3
+          # A release exe is a Windows GUI program (subsystem 2) and PowerShell does not
+          # wait for one, so a conversion started with `&` is still running when the next
+          # line asks about its output. Start-Process -Wait is the form that waits.
+          $smoke = "$env:RUNNER_TEMP\smoke.jpg"
+          $p = Start-Process -FilePath '.\target\release\sigha.exe' -ArgumentList 'assets\icons\hicolor\256x256\apps\sigha.png', $smoke -NoNewWindow -PassThru -Wait
+          Write-Host "the exe exited $($p.ExitCode)"
+          if ($p.ExitCode -ne 0) { throw "the exe exited $($p.ExitCode)" }
+          if (-not (Test-Path $smoke)) { throw "no smoke.jpg was written" }
+
+      # The window and the document path draw with a face they find. This artifact lands
+      # on machines that may have none of the six, so they travel beside the exe, the
+      # same way the tar carries them on Linux. Staged here so the step cannot be
+      # forgotten on the day the Windows arm compiles.
+      - name: stage the payload the exe ships in
+        if: steps.build.outcome == 'success'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          New-Item -ItemType Directory -Force -Path dist\assets\fonts, dist\assets\fonts\LICENSES | Out-Null
+          Copy-Item target\release\sigha.exe dist\sigha.exe
+          Copy-Item NOTICE, LICENSE dist\
+          Copy-Item assets\fonts\*.ttf dist\assets\fonts\
+          Copy-Item assets\fonts\LICENSES\*.txt dist\assets\fonts\LICENSES\
+          $n = (Get-ChildItem dist\assets\fonts\*.ttf).Count
+          if ($n -ne 6) { throw "the staged payload carries $n faces, not 6" }
+          Get-ChildItem -Recurse dist | Select-Object FullName, Length

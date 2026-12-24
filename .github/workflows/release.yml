@@ -1,0 +1,358 @@
+name: release
+#
+# A value that is not ours - a tag name, a branch name, a pull request title, a commit
+# message, a workflow input, or an output a step printed from any of those - reaches a
+# shell script through an `env:` variable and is quoted there. It is never written into
+# the script text: `${{ }}` is substituted before bash parses the line, so a value
+# holding a quote or a backtick is code by the time the shell reads it. This is not
+# style - these scripts run with a token that can publish.
+
+# What a tag ships, and how far each of the six is from working:
+#
+#   .tar.gz   linux    the binary at the root of the archive          works
+#   .deb      linux    /usr/bin/sigha, icons, desktop entry           works
+#   .rpm      linux    the same payload, written by rpmbuild          works
+#   .AppImage linux    the same payload, written by appimagetool      works
+#   .exe      windows  not built here, and it now compiles: seven commits on 391221d take
+#                      `cargo check --release -p sigha-cli --target x86_64-pc-windows-gnu`
+#                      from 12 errors to clean (head tree 23d7a61). The exe is still built by
+#                      .github/workflows/windows-exe.yml on a nightly, so a release tag is
+#                      red only for reasons that belong to the release. That workflow says
+#                      what is still unproven: the link step and anything only a Windows
+#                      host does.
+#   .dmg      macos    COMPILES FOR BOTH ARCHES, LINKED AND RUN NOWHERE YET. `cargo check
+#                      --release -p sigha-cli` is clean for x86_64-apple-darwin and, with
+#                      patch 0010 applied, for aarch64-apple-darwin as well: that patch
+#                      gates the AVX2 kernels to x86_64, they are selected at runtime by
+#                      gemm::avx2_available(), and every one of them has a scalar twin. On a
+#                      tree without 0010 the arm64 check still stops in sigha-codecs with 63
+#                      errors, and 0010 is the fix. arm64 therefore builds and runs on the
+#                      scalar path, roughly 3.6x to 10.6x the AVX2 time depending on the
+#                      phase; the NEON port is a speed project, not a gate on building for
+#                      arm64. Nothing has been linked or run on macOS from here. This job
+#                      runs on macos-latest (macOS 26, arm64, a standard runner that is free
+#                      on a public repository) and builds with no --target, so it builds
+#                      arm64; macos-14 is not in the current image table at all. The job
+#                      below bundles and signs a dmg when the build produced an app, and
+#                      fails with the reason when it did not.
+#
+# The repository is public, so its release assets are downloadable by anyone with the
+# link, signed in or not. The rest of this holds whether the repository is public or
+# private: the release is created and filled with the job's own token, and the only
+# outside download is appimagetool, which is a public URL and needs no token.
+#
+# NOTICE is a licence obligation of every artifact, not a repository nicety: item 1 in it
+# is data compiled into the binary (crates/sigha-base/src/std14_widths.rs), and items 2
+# and 3 are test fixtures that do not ship. It goes inside the deb, the rpm, the AppImage
+# and the app bundle, and beside the binary in the tar. The nightly exe job attaches the
+# notice as its own asset next to the exe, which cannot carry a text file itself.
+
+# The Linux artifacts and the Windows exe are not built here. This workflow calls
+# .github/workflows/landing.yml, the same recipe a push to main runs, and attaches what
+# it returns. One recipe, so the files on a tagged release are the files the landing
+# built from that commit.
+
+# How a release is cut, in order:
+#
+#   1. Create the release first, with its body, before the tag exists:
+#        gh release create v0.2.0 --title v0.2.0 --notes-file NOTES.md
+#      The body is written by hand. It carries at least this line, because a reader of
+#      the release page is the person most likely to check a digest:
+#        Reproducibility: the .tar.gz, the .deb and the .AppImage are byte-identical
+#        across two builds of one commit, measured on this recipe. The .rpm is not
+#        measured yet, so its digest identifies this build but cannot be checked by
+#        rebuilding it.
+#   2. Push the tag: git push origin v0.2.0
+#   3. The meta job finds the release already there and only adds assets to it; the
+#      linux job builds the seven files through landing.yml and the attach job attaches
+#      them with checksums; the macOS job attaches its dmg.
+#   4. Read the seven digests out of the run summary and compare them with the release's
+#      SHA256SUMS.
+#
+# The order matters and it is a human step, not a guard: the meta job creates a release
+# with --generate-notes only when the tag has none. Push the tag first and it writes the
+# body itself, and the sentence above then has to be edited in afterwards.
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'tag to build, e.g. v0.1.0 (default: the ref this was dispatched on)'
+        required: false
+        type: string
+
+concurrency:
+  group: release-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+permissions:
+  contents: write   # create the release and upload its assets
+
+env:
+  CARGO_TERM_COLOR: always
+  # The manifests declare rust-version = "1.100", so a runner with an older rust
+  # refuses by name rather than failing somewhere inside the build. Pin the floor.
+  RUST_VERSION: '1.100'
+
+jobs:
+  meta:
+    name: tag, version, release
+    runs-on: ubuntu-22.04
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+      version: ${{ steps.tag.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+
+      - name: the tag names a version, and the manifests agree with it
+        id: tag
+        env:
+          TAG_INPUT: ${{ inputs.tag || github.ref_name }}
+        run: |
+          set -euo pipefail
+          tag="$TAG_INPUT"
+          case "$tag" in
+            v[0-9]*) ;;
+            *) echo "::error::the tag '$tag' does not start with v<digit>; this workflow only builds release tags"; exit 1 ;;
+          esac
+          version="${tag#v}"
+          manifest="$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -1)"
+          if [ "$version" != "$manifest" ]; then
+            echo "::error::tag $tag says $version but Cargo.toml says $manifest; one of them is wrong and the assets would be named after the wrong one"
+            exit 1
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: create the release if the tag has none
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: |
+          set -euo pipefail
+          tag="$TAG"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "release $tag already exists; assets are added to it"
+          else
+            gh release create "$tag" --title "$tag" --generate-notes
+          fi
+
+  test:
+    name: every target and the workspace suite
+    needs: meta
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.meta.outputs.tag }}
+
+      - name: toolchain
+        run: |
+          set -euo pipefail
+          rustup toolchain install "$RUST_VERSION" --profile minimal --no-self-update
+          rustup default "$RUST_VERSION"
+          rustc --version
+          cargo --version
+
+      # Every target the tree holds, the harness instruments and the examples included:
+      # CI can only run what is committed, so nothing is pulled in from outside.
+      - name: build every target in the tree
+        run: cargo build --release --offline --locked --workspace --all-targets --features harness/checks
+
+      # Nothing under tests/ needs a device. Checked on 837b1d8 with
+      # `rg -n 'SIGHA_BACKEND|vulkan' tests/`, which finds nothing; tests/vk_free_list.rs
+      # tests the allocator's free list against a bitmap and says in its own header that
+      # it needs no device and no driver. So the suite runs here in full, with no filter
+      # and nothing excluded, and a red result here is the code's, not the runner's.
+      - name: the workspace suite, as three numbers
+        run: |
+          set -euo pipefail
+          cargo test --release --offline --locked --workspace 2>&1 | tee "$RUNNER_TEMP/suite.log"
+          # AGENTS.md: passed, failed and skipped, from one workspace run. These are the
+          # totals of that one run's per-binary result lines, not a sum of per-package runs.
+          passed=0 failed=0 skipped=0
+          while read -r p f s; do passed=$((passed+p)); failed=$((failed+f)); skipped=$((skipped+s)); done < <(
+            awk '/^test result:/ {print $4, $6, $8}' "$RUNNER_TEMP/suite.log"
+          )
+          echo "passed $passed, failed $failed, skipped $skipped"
+          echo "### suite: passed $passed, failed $failed, skipped $skipped" >> "$GITHUB_STEP_SUMMARY"
+          if [ "$failed" -ne 0 ]; then
+            echo "::error::$failed tests failed"
+            exit 1
+          fi
+          if [ "$passed" -eq 0 ]; then
+            echo "::error::zero tests passed: a green tick over nothing is not a suite"
+            exit 1
+          fi
+
+      # The one target in the tree that needs a device is examples/backend_diff.rs: it runs
+      # the binary twice, once pinned to the CPU backend and once to Vulkan, and compares
+      # the two pictures. It is built above by --all-targets, but cargo test does not run
+      # examples, so the suite neither runs it nor needs a device for it.
+      #
+      # Off by default, because a hosted runner has no GPU. It does run on a software
+      # Vulkan implementation: measured on 837b1d8 on a machine with Mesa 23.2.1 llvmpipe
+      # (the mesa-vulkan-drivers package) it finished in 7 s with exit 0 - cpu 3548 partial
+      # pixels in 222 levels against vulkan 3582, 2588 of 540000 pixels differing. The
+      # example starts its own Xvfb when there is no display, so a runner needs xvfb and
+      # mesa-vulkan-drivers and nothing else. It prints those counts and exits 0: it is a
+      # report, not a threshold, so it cannot fail for a pixel count.
+      # Turn it on with a repository variable RUN_BACKEND_DIFF=1.
+      - name: the CPU-against-Vulkan comparison (opt-in, needs no GPU but needs lavapipe)
+        if: vars.RUN_BACKEND_DIFF == '1'
+        run: |
+          set -euo pipefail
+          sudo apt-get -o Acquire::Retries=3 update
+          sudo apt-get install -y -qq xvfb mesa-vulkan-drivers
+          cargo run --release --offline --locked --example backend_diff -- "$RUNNER_TEMP/backend-diff" 900x600
+          ls -l "$RUNNER_TEMP/backend-diff"
+
+  linux:
+    name: linux x86_64 and the windows exe (.tar.gz, .deb, .rpm, .AppImage, .zip, .exe), from the one recipe
+    needs: [meta, test]
+    # The recipe is not repeated here. A copy of it lived in this file until it drifted:
+    # this file's version shipped no fonts in any of its four packages, while the
+    # landing's shipped the six bundled faces in all of them. Calling the same workflow
+    # makes a tagged release the artifact the landing built, not a second build of the
+    # same commit by a copy that has quietly diverged.
+    uses: ./.github/workflows/landing.yml
+    with:
+      version: ${{ needs.meta.outputs.version }}
+
+  attach:
+    name: put those seven files on the tagged release
+    needs: [meta, linux]
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: sigha-linux-x86_64
+          path: dist
+
+      - name: checksums over what came back
+        run: |
+          set -euo pipefail
+          cd dist
+          ls -l
+          # the build's own sums come back inside the artifact, and `./*` would hash that file
+          # into the new one: the released SHA256SUMS would carry a line for itself that no
+          # longer matches. Removed first, so the file describes the seven assets and nothing
+          # else.
+          rm -f SHA256SUMS
+          sha256sum ./* > SHA256SUMS
+          cat SHA256SUMS
+
+      - name: attach them
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.meta.outputs.tag }}
+        run: |
+          set -euo pipefail
+          # the release exists already: the meta job creates it when the tag has none
+          # every name the build produced, by the prefix they all share, plus the sums: the
+          # spelling lives in tools/asset-name.sh and is not repeated here
+          gh release upload "$TAG" dist/sigha-* dist/SHA256SUMS --clobber
+          gh release view "$TAG" --json tagName,isPrerelease,assets --jq '{tag: .tagName, prerelease: .isPrerelease, assets: [.assets[].name]}'
+          {
+            echo "### tagged release $TAG"
+            echo
+            echo "| asset | bytes |"
+            echo "| --- | --- |"
+            gh release view "$TAG" --json assets --jq '.assets[] | "| \(.name) | \(.size) |"'
+            echo
+            echo "built by .github/workflows/landing.yml, the same recipe a landing uses"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  macos:
+    name: macos (.dmg) - compiles, not linked yet, see the comment at the top of this file
+    needs: meta
+    # macos-latest is macOS 26 on arm64: a standard GitHub-hosted runner, free on a public
+    # repository, and the build below uses no --target, so it builds arm64. macos-14 is not
+    # in the current image table, so naming it here is a job that cannot schedule at all.
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.meta.outputs.tag }}
+
+      - name: toolchain
+        run: |
+          set -euo pipefail
+          rustup toolchain install "$RUST_VERSION" --profile minimal --no-self-update
+          rustup default "$RUST_VERSION"
+          rustc --version
+          cargo --version
+
+      # Unmeasured: nothing on the Linux side can build for macOS. verify.yml marks its
+      # macOS `cargo check -p sigha-cli` continue-on-error, which says the app is not
+      # known to compile there yet, let alone link.
+      # No LTO here for the same reason as landing.yml's macOS job: fat LTO segfaults
+      # this toolchain's LLVM on arm64, inside FunctionSpecializer during IPSCCP.
+      - name: 'build the app (may fail: the macOS arm is unproven)'
+        id: build
+        continue-on-error: true
+        env:
+          CARGO_PROFILE_RELEASE_LTO: "false"
+        run: cargo build --release --offline --locked -p sigha-cli
+
+      - name: refuse to publish a dmg that has no app in it
+        if: steps.build.outcome != 'success'
+        run: |
+          echo "::error::no .dmg was attached. The app did not build on macOS, so there is nothing to put in a bundle. This is unmeasured from the Linux side; the first thing to run is \`cargo build --release -p sigha-cli\` on a Mac and read the error."
+          exit 1
+
+      - name: bundle, sign ad-hoc, and make the dmg
+        if: steps.build.outcome == 'success'
+        env:
+          VERSION: ${{ needs.meta.outputs.version }}
+        run: |
+          set -euo pipefail
+          version="$VERSION"
+          app="dist/Sigha.app"
+          mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
+          install -m 755 target/release/sigha "$app/Contents/MacOS/sigha"
+          install -m 644 NOTICE "$app/Contents/Resources/NOTICE"
+          install -m 644 LICENSE "$app/Contents/Resources/LICENSE"
+          # The bundle identifier is a placeholder: it is baked into the bundle, so change
+          # it here once, before the first dmg anyone keeps.
+          cat > "$app/Contents/Info.plist" <<'EOF'
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>CFBundleName</key><string>Sigha</string>
+            <key>CFBundleDisplayName</key><string>Sigha</string>
+            <key>CFBundleIdentifier</key><string>com.ahmedmesem.sigha</string>
+            <key>CFBundleExecutable</key><string>sigha</string>
+            <key>CFBundlePackageType</key><string>APPL</string>
+            <key>CFBundleShortVersionString</key><string>__VERSION__</string>
+            <key>CFBundleVersion</key><string>__VERSION__</string>
+            <key>LSMinimumSystemVersion</key><string>11.0</string>
+            <key>NSHighResolutionCapable</key><true/>
+          </dict>
+          </plist>
+          EOF
+          sed -i '' "s/__VERSION__/$version/g" "$app/Contents/Info.plist"
+          # ad-hoc signature: enough for the bundle to run locally, not a notarized build
+          codesign --force --deep --sign - "$app"
+          codesign --verify --verbose "$app"
+          # the architecture in the name is read out of the binary in the bundle, not assumed
+          # from the runner: tools/asset-name.sh reads the Mach-O cputype
+          name="$(tools/asset-name.sh --version "$version" --commit "$(tools/commit-short.sh)" --os macos --binary target/release/sigha --ext dmg)"
+          echo "the dmg is $name"
+          hdiutil create -volname "Sigha $version" -srcfolder "$app" -ov -format UDZO "dist/$name"
+          hdiutil verify "dist/$name"
+
+      - name: attach to the release
+        if: steps.build.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.meta.outputs.tag }}
+        run: |
+          set -euo pipefail
+          gh release upload "$TAG" dist/*.dmg --clobber

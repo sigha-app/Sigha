@@ -1,0 +1,138 @@
+[workspace]
+members = [
+    "crates/sigha-base",
+    "crates/sigha-text",
+    "crates/sigha-scene",
+    "crates/sigha-draw",
+    "crates/sigha-codecs",
+    "crates/sigha-formats",
+    "crates/sigha-net",
+    "crates/sigha-ipc",
+    "crates/sigha-cli",
+    "crates/sigha-ocr",
+    "crates/sigha-fuzz",
+    "crates/xtask",
+    "crates/burhan",
+    "crates/burhan-parse",
+    "tests/harness",
+    "crates/sigha-matrix-check",
+    "crates/lawha",
+    "crates/sigha-raster",
+    "crates/sigha-appimage",
+    "crates/sigha-squashfs",
+    "crates/sigha-guardmax",
+    "crates/sigha-model",
+    "crates/sigha-json",
+    "crates/sigha-base64",
+    "crates/sigha-audio",
+    "crates/sigha-unit",
+    "crates/sigha-hash",
+    "crates/sigha-compress",
+    "crates/sigha-xorsat",
+    "crates/qwen-abl",
+]
+# Every member, so a plain `cargo test` or `cargo build` at the root runs the
+# whole suite. Naming a single default member here made `cargo test` run zero
+# tests and exit zero, which is a green tick over nothing.
+default-members = [
+    ".",
+    "crates/sigha-base",
+    "crates/sigha-text",
+    "crates/sigha-scene",
+    "crates/sigha-draw",
+    "crates/sigha-codecs",
+    "crates/sigha-formats",
+    "crates/sigha-net",
+    "crates/sigha-ipc",
+    "crates/sigha-cli",
+    "crates/sigha-ocr",
+    "crates/xtask",
+    "crates/burhan",
+    "crates/burhan-parse",
+    "tests/harness",
+    "crates/sigha-matrix-check",
+    "crates/lawha",
+    "crates/sigha-raster",
+    "crates/sigha-hash",
+    "crates/sigha-compress",
+    "crates/sigha-model",
+    "crates/sigha-json",
+    "crates/sigha-base64",
+    "crates/sigha-audio",
+    "crates/sigha-unit",
+    "crates/sigha-xorsat",
+]
+
+[package]
+name = "sigha"
+version = "0.1.0"
+edition = "2024"
+# The compiler this tree is built and tested with. Nothing older has been run,
+# so nothing older is promised: cargo refuses an older one by name instead of
+# failing somewhere inside the build.
+rust-version = "1.100"
+description = "Offline file converter (images, documents, PDF, OCR) with first-class Arabic support"
+license = "MIT"
+publish = false
+autobins = false
+# `autotests` is not set. It was here for the one merged test binary the root
+# package had; on 12 December 2026 the root package's tests left the tree
+# (6bf224d) and no `[[test]]` block is left to name them. Left at `false` with
+# nothing to name, a file added to `tests/` would compile nowhere and no shard
+# would report it, so cargo's default is the safer half of the trade now.
+
+[lib]
+name = "fileconv"
+path = "src/lib.rs"
+
+[features]
+devtools = ["sigha-codecs/devtools"]
+
+[dev-dependencies]
+# A claim about what a measurement must find, expanded into the test that runs
+# it and the row the run files. Dev-only: nothing the binary ships states a
+# claim, and a claim that ships is a claim nothing measures.
+
+[dependencies]
+sigha-model = { path = "crates/sigha-model" }
+sigha-json = { path = "crates/sigha-json" }
+sigha-hash = { path = "crates/sigha-hash" }
+sigha-compress = { path = "crates/sigha-compress" }
+sigha-base = { path = "crates/sigha-base" }
+sigha-guardmax = { path = "crates/sigha-guardmax" }
+sigha-text = { path = "crates/sigha-text" }
+sigha-scene = { path = "crates/sigha-scene" }
+sigha-draw = { path = "crates/sigha-draw" }
+sigha-codecs = { path = "crates/sigha-codecs" }
+sigha-formats = { path = "crates/sigha-formats" }
+sigha-net = { path = "crates/sigha-net" }
+sigha-ipc = { path = "crates/sigha-ipc" }
+sigha-raster = { path = "crates/sigha-raster" }
+
+# The test profile is the dev profile, on purpose. `debug = 1` stood here from
+# 10fa2df1, reasoned from "194 test binaries link in a suite run and full
+# debuginfo is most of what that compile spends". Measured again on 12 December
+# 2026 on 5c582d66: 47 test binaries link, not 194 - the root package's tests
+# left the tree (6bf224d) and the fifty-one harness binaries became one gate -
+# and what `debug = 1` bought with them was 7 s on a cold test build (52 s
+# against 59 s) and 174 MB of binaries (534.6 MB against 708.4 MB). What it cost
+# was a second compile of the whole tree, because a test unit and a dev unit at
+# different debug levels are different artifacts: `cargo test --no-run` after
+# `cargo build --all-targets` rebuilt 29 crates in 54 s, and `cargo build -p
+# sigha-cli` after a test build rebuilt 31 s of them. At equal levels both are
+# 0 s, and build-then-test goes from 107 s to 83 s. Nothing in this tree
+# attaches a debugger to a test binary - `gdb` and `lldb` appear in no file - so
+# the frames `debug = 1` dropped were frames nobody read. Line tables, which is
+# what a backtrace needs, are in both.
+[profile.test]
+debug = 2
+
+[profile.release]
+opt-level = 2
+panic = "unwind"
+strip = true
+lto = true
+codegen-units = 1
+
+[lints.rust]
+unfulfilled_lint_expectations = "deny"

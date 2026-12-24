@@ -1,0 +1,710 @@
+name: verify
+#
+# A value that is not ours - a tag name, a branch name, a pull request title, a commit
+# message, a workflow input, or an output a step printed from any of those - reaches a
+# shell script through an `env:` variable and is quoted there. It is never written into
+# the script text: `${{ }}` is substituted before bash parses the line, so a value
+# holding a quote or a backtick is code by the time the shell reads it. This is not
+# style - these scripts run with a token that can publish.
+
+on:
+  # main only. A lane branch used to trigger both a push run and a pull request
+  # run on the same sha, and the concurrency group cancelled one of them: the
+  # cancelled check run stayed on the sha, and the branch ruleset reads the newest
+  # result for each check name, so a branch with a success and a cancelled run of
+  # the same name could not be merged - "2 of 2 required status checks are
+  # cancelled" - while the code was green. Measured on #206, #202 and #236 on
+  # 11 December. One run per sha is the fix: the pull request is the run for a
+  # lane, and a landing is the run for main.
+  push:
+    branches: [main]
+  # a pull request runs the same checks a landing does, so a lane's branch is judged before
+  # it reaches main rather than after
+  pull_request:
+    branches: [main]
+  # A weekly run for the one check the daily gate no longer pays for: the four
+  # portable crates have doctest = false, measured at zero doc tests, and this is
+  # where a ```-block written tomorrow gets run. Monday, away from the two 03:1x
+  # nightly jobs.
+  schedule:
+    - cron: '43 4 * * 1'
+  # The cache was measured on 12 December instead of assumed. Two dispatches on
+  # the same commit (043b2971), one restoring the cargo cache and one not: the
+  # restore was 92.5 s (3007 MB) and the build it saved was 2.7 s (14.72 s cold
+  # against 11.99 s warm). The linux job took 2m43s without the cache and 3m33s
+  # with it, so the cache cost half a minute of wall clock and a billable minute
+  # on every run. The linux job no longer restores or saves one.
+  workflow_dispatch:
+
+# Concurrency groups are repository-wide in GitHub Actions, so the workflow name is in the
+# group as well as the ref: successive pushes to main cancel the older run, and nothing
+# here can cancel another workflow's run on the same ref.
+concurrency:
+  # `head_ref` is the branch a pull request comes from and `ref_name` is the
+  # branch a push lands on, so a push to a lane and the pull request opened from
+  # it share one group and the second cancels the first. Keyed on `github.ref`
+  # the two were different refs - `refs/heads/lane/x` and `refs/pull/7/merge` -
+  # and every push ran the whole workflow twice. `main` keeps a group of its own.
+  #
+  # A push to main is keyed by its own commit. Keyed by the branch, a run that
+  # arrived while another was pending replaced it, and the last one stayed
+  # `pending` with zero jobs for as long as the branch was quiet: GitHub cancels
+  # the pending run it replaces and does not re-evaluate the one it left behind.
+  # Measured on 11 December on a fresh branch from main: a push run started at
+  # once with linux and windows running, and a `workflow_dispatch` on the same
+  # commit, in the same group, was still `pending` with zero jobs a minute later.
+  # The same shape left main unverified from 16:44Z onward - five runs, four
+  # cancelled, one pending - while commits kept landing.
+  #
+  # One group per commit costs one full run per merge. That is the price of being
+  # able to say which commit broke, and it is the thing this repository spent a
+  # day discovering it did not have.
+  group: ${{ github.workflow }}-${{ github.event_name == 'push' && github.ref_name == 'main' && github.sha || (github.head_ref || github.ref_name) }}
+  # A pull request cancels its own older run: its branch moves often and the last
+  # push is the one that matters. main does not. `cancel-in-progress: true` here
+  # meant every merge cancelled the verify of the merge before it, so a run of ten
+  # merges left one commit verified at the start and nine never verified at all -
+  # measured on 11 December: the last verify to complete on main was 2f6071c at
+  # 16:44Z, and 1a6c419, 395f5a0, 7d61434, d81618f and 907f1d9 were each cancelled
+  # by the next push. The record of whether main was ever good is the one thing the
+  # gate cannot be allowed to throw away.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  linux:
+    name: linux-gnu (build, analyzer, suite, capture settles)
+    runs-on: ubuntu-latest
+    # A bound, not a budget. The job has never come close to it - a cold gate
+    # run is minutes and the whole job is well under half this - but with no
+    # bound GitHub's default is 360 minutes, and a job that stalls for six
+    # hours reads as a queue problem rather than as a failure. 45 minutes is
+    # generous enough that hitting it means something is wrong.
+    timeout-minutes: 45
+    if: github.event_name == 'push' || github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
+    env:
+      # Incremental artifacts are 837 MB of the 2.2 GB tree on the box this was
+      # measured on, and no CI run reuses them: every checkout is fresh, and the
+      # compiler's incremental state is keyed to the previous one. Off takes them
+      # out of the cache and changes nothing about what is built or tested.
+      CARGO_INCREMENTAL: "0"
+    steps:
+      # A full history, not the depth-1 default: the gate runs the xtask tests, and
+      # they read the commits behind HEAD to prove that what they assert is still true
+      # of the history they name. On a shallow clone that fails by design, so the
+      # default would turn a real check into a red that needs a conversation to
+      # explain. landing.yml sets the same value in two places.
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          # The default ref, which on a pull_request event is refs/pull/N/merge:
+          # GitHub's merge of the pull request into main, which is the tree that
+          # will land. It was `github.event.pull_request.head.sha` and that was
+          # wrong in a way nothing could see: the head is the branch's own commit
+          # on the base it was written on, so two pull requests could each be green
+          # on their head and red together on main. Measured on 11 December:
+          # d81618f (#40) is the commit that stopped crates/burhan compiling -
+          # `cargo build -p burhan` reports 7 errors there and 0 on 7d61434, the
+          # commit before it - and #40's own diff is three files, none of them
+          # machine.rs. The break was semantic: main had `assume -> Result<Thm,
+          # Error>` and the branch was written against `assume -> Thm`, so the
+          # rebase had no textual conflict and the gate said green about a tree
+          # that was not the one being shipped.
+          #
+          # `git-identity --trailers` reads the commits ahead of main, and the
+          # merge commit carries no trailers (PR #3: "797e319 has no Checked-by:
+          # and no Lane:" while the three commits under it each named theirs). It
+          # is given the pull request's head as the end of its range for that
+          # reason: the tree is the merge result, the commits judged are the ones
+          # that will land.
+
+      # The suite's wall clock is mostly compiling test binaries, and a cold
+      # runner recompiles every one of them for a commit that changed none of the
+      # inputs that decide what gets compiled. Measured on the tree as this branch
+      # leaves it: the cache set is 1.3 GB, 376 MB compressed, and unpacks in
+      # 6.6 s on one core. The step it replaces spends about 42 s of its 88 s
+      # compiling (the rest is the run). The restore is cheaper than the compile
+      # by a wide margin, which is the only reason this step is here.
+      #
+      # The key is the inputs, not the commit: the lockfile, the toolchain
+      # channel and the workspace's own cargo config, which carries the
+      # rustflags. A commit that changes only source leaves all three byte for
+      # byte identical, so it hits. A dependency, compiler or flag change starts
+      # a new key rather than reusing artifacts built against something else, and
+      # the restore-key still hands that run the previous tree, which cargo
+      # reuses by fingerprint: an artifact whose inputs moved is rebuilt, not
+      # trusted, so a stale cache cannot make a build wrong.
+      # The sha this job actually built, on one line, before anything is compiled. On
+      # 15 December the suite job checked out the pull request's head while the linux
+      # and windows jobs checked out the merge ref, and no job printed what it had
+      # built: a red could not be attributed to a tree, and two trees were discussed
+      # as if they were one. `built-sha:` is the commit in this working tree;
+      # `event-sha:` is the head the event named; `event-ref:` is the ref the event
+      # ran on, which on a pull request is refs/pull/N/merge. It runs under bash on
+      # every runner: the windows job's default shell is pwsh, where `$EVENT_SHA` is
+      # a PowerShell variable and the two env-derived lines printed empty.
+      - name: the sha this job built
+        shell: bash
+        env:
+          EVENT_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          EVENT_REF: ${{ github.ref }}
+        run: |
+          echo "built-sha: $(git rev-parse HEAD)"
+          echo "event-sha: $EVENT_SHA"
+          echo "event-ref: $EVENT_REF"
+
+      - name: toolchain
+        run: |
+          # Clippy is installed because a step in this job calls it, and a runner
+          # whose toolchain has none reports "cargo clippy failed, so the count is
+          # not a measurement" on every run, which reads like a tree full of
+          # errors. What this comment used to say - that step 5b measures the
+          # count and compares it with the pin - stopped being true when the gate
+          # left: step 5b was a step of the gate, and `clippy-sites` was not one
+          # of the commands this workflow ran. Nothing here enforced CLIPPY_PIN,
+          # and the sentence saying it did was the reason nobody noticed. The
+          # `clippy` step below enforces it now, and so does `clippy-pin-scan`
+          # inside it.
+          rustup component add clippy
+          rustc --version
+          cargo --version
+          cargo clippy --version
+
+      - name: nextest
+        uses: taiki-e/install-action@nextest
+
+      # The step that stood here printed the hash and the listing of
+      # `crates/sigha-matrix-check/fixtures/audio` for the audio matrix test. The
+      # directory and the test both went with the tests no slice names, and under
+      # `set -euo pipefail` the `sha256sum` of a file that is not there fails the
+      # job before any check runs - the same class as a `--test` naming a target
+      # the tree does not have, which `checks-wired` now refuses.
+
+      - name: build (host)
+        run: cargo build -p sigha-cli
+
+      - name: the bar a landing is measured by
+        run: |
+          rustup component add rust-analyzer
+          cargo check --offline --workspace --all-targets --features harness/checks
+          cargo xtask ra-real --fail-on-errors
+
+      # The suite is not in this job any more: it runs in the `suite` job below,
+      # five shards across five runners. On 11 December this job's suite step was
+      # 123 s, of which 40.6 s was compiling and linking 192 test binaries before
+      # nextest ran its first test, and sharding is the only lever that divides the
+      # rest. What stays here is everything else the gate used to aggregate, each as
+      # its own command with its own verdict, so a red one fails this job the way it
+      # failed the gate.
+
+      # nextest does not run doctests. Seventeen crates in this workspace compile and
+      # link a doctest binary and all seventeen hold zero doctests today, so this step
+      # costs the link and proves the count: that is a fact about this tree, not a
+      # property of nextest, and the step is here so the day a doctest is written it
+      # runs instead of disappearing.
+      - name: the doctests nextest does not run
+        run: cargo test --offline --workspace --doc
+
+      # Each check reports its own verdict and its own exit code; the list here is
+      # the one in CONTRIBUTING.md. `git-identity --trailers` exits 3 when the range
+      # it read was empty, which on a push to main is the honest state (there is
+      # nothing ahead of main), so that code is allowed and prints what it verified.
+      #
+      # `mutate --check` is not in this step any more, on a pull request or anywhere
+      # else. It was 181 s of the 218 s this step took in run 48923751606, and its
+      # verdict cannot differ on a pull request from the verdict a push to main gets
+      # minutes later: it mutates the tree and runs the suite, and the tree is the same
+      # tree. The owner's decision on 16 December is that it stops here rather than being
+      # sharded or gated behind a label, and `.github/workflows/mutate.yml` is deleted, so
+      # no schedule runs it either. `fuzz` stops by the same decision. Every other check
+      # in this step still runs on every push and every pull request.
+      - name: the checks
+        # The range the trailer check reads: the tree this job measures is the merge
+        # result, and the commits it judges are the ones that will land. On a pull
+        # request that is the pull request's own commits, because the merge commit
+        # GitHub authors carries no trailers. On a push it is the commits the push
+        # brought, not `HEAD` alone: `origin/main..HEAD` on a push to main is empty,
+        # and an empty range verified nothing - the hole #135 closes. The base of a
+        # push is `github.event.before`, and after a force-push that commit is not an
+        # ancestor of the new head, so the runner's fetch does not bring it and the
+        # check cannot resolve it. In that case the tool reads the head commit against
+        # its parent and prints which base it used, so a range that named nothing can
+        # no longer pass as one that did, and no range is certified unread.
+        env:
+          TRAILERS_RANGE: ${{ github.event_name == 'pull_request' && format('origin/main..{0}', github.event.pull_request.head.sha) || format('{0}..{1}', github.event.before, github.sha) }}
+        run: |
+          set -euo pipefail
+          # The checks below read the tree against a committed list and none of them
+          # reads another's output, so they run side by side instead of one after
+          # another. The step was 489 s of the ten commands' sum; `test-measurements`
+          # alone is 192 s of it, so the floor here is the slowest check and not the
+          # total. Two things make the concurrency safe rather than merely parallel:
+          # everything is compiled first (`cargo xtask` is `cargo run`, and four of
+          # those at once would serialize on the target-dir lock), and `mutate` is
+          # not in the set - it rewrites the tree, so it runs last, alone.
+          #
+          # Each check keeps its own log and its exit code and wall clock land in a
+          # status file, so a red one names itself in the table below and its output
+          # follows it; the step's verdict is the union, not the first failure.
+          cargo build --offline --quiet -p xtask -p sigha-cli -p burhan
+          cargo test --offline --quiet -p burhan --no-run
+          out="$RUNNER_TEMP/checks"; rm -rf "$out"; mkdir -p "$out"
+          jobs=$(nproc); if [ "$jobs" -gt 4 ]; then jobs=4; fi
+          names=(tables test-count harness-checks warnings git-identity trust unclosed)
+          cmds=(
+            "cargo xtask tables --check"
+            "cargo xtask test-count"
+            "cargo xtask harness-checks"
+            "cargo xtask warnings"
+            "cargo xtask git-identity --trailers --range $TRAILERS_RANGE"
+            "cargo xtask trust --check"
+            "cargo xtask unclosed --check"
+          )
+          running=0
+          for i in "${!names[@]}"; do
+            (
+              start=$(date +%s%N)
+              code=0
+              bash -c "${cmds[$i]}" >"$out/${names[$i]}.log" 2>&1 || code=$?
+              end=$(date +%s%N)
+              echo "$code $(( (end - start) / 1000000 ))" >"$out/${names[$i]}.status"
+            ) &
+            running=$((running + 1))
+            if [ "$running" -ge "$jobs" ]; then wait -n || true; running=$((running - 1)); fi
+          done
+          wait
+          # A check that never wrote its status did not finish: the runner killed it,
+          # and a killed process has no exit code to report. The table used to print
+          # that as `rc=1` in 0.0 s, which is a failure the check never returned - on
+          # 16 December it named `library`, `test-measurements` and `trust` in three
+          # different runs of the same tree, each of which passed in another run. A
+          # check that did not finish is not a red gate and is not a green one, so it
+          # runs again here, alone, and only the second attempt's exit code is read.
+          for i in "${!names[@]}"; do
+            name="${names[$i]}"
+            if [ ! -f "$out/$name.status" ]; then
+              echo "checks: $name did not finish in the parallel run; running it alone"
+              start=$(date +%s%N)
+              code=0
+              bash -c "${cmds[$i]}" >"$out/$name.log" 2>&1 || code=$?
+              end=$(date +%s%N)
+              echo "$code $(( (end - start) / 1000000 ))" >"$out/$name.status"
+              echo "checks: $name alone: rc=$code"
+            fi
+          done
+          failed=0
+          echo
+          printf '%-20s %-7s %8s\n' check verdict seconds
+          for name in "${names[@]}"; do
+            code=1; ms=0; verdict=not-run
+            if [ -f "$out/$name.status" ]; then
+              read -r code ms <"$out/$name.status" || true
+              verdict="$code"
+            fi
+            printf '%-20s %-7s %8s\n' "$name" "$verdict" "$(awk -v ms="$ms" 'BEGIN { printf "%.1f", ms/1000 }')"
+            [ "$verdict" = "0" ] || failed=$((failed + 1))
+          done
+          # `mutate --check` is off by the owner's decision of 16 December: it does
+          # not run on a pull request, it does not run on a push, and
+          # `.github/workflows/mutate.yml` is deleted, so no schedule runs it either.
+          # The `mutate` label no longer starts it; the command still works by hand.
+          echo "mutate --check: not run here, and not on a schedule either - .github/workflows/mutate.yml is deleted by the owner's decision of 16 December. The command still works by hand"
+          # The trust numbers are a ratchet, and a ratchet's numbers have to be in a
+          # log: a pin with no log behind it is a number somebody typed. Every other
+          # check here prints its output only when it fails; this one prints its four
+          # numbers on every run, green or red, so the pin in the tree and the run
+          # that measured it can be compared by reading this step.
+          if [ -f "$out/trust.log" ]; then
+            echo; echo "the trust numbers this run measured:"
+            sed 's/^/  /' "$out/trust.log"
+          fi
+          # `fuzz` stops by the same decision, so it is out of the set above.
+          if [ "$failed" -gt 0 ]; then
+            echo; echo "checks: $failed failed; their output follows"
+            for name in "${names[@]}"; do
+              code=0; verdict=not-run
+              if [ -f "$out/$name.status" ]; then
+                read -r code _ <"$out/$name.status" || true
+                verdict="$code"
+              fi
+              if [ "$verdict" != "0" ]; then
+                echo; echo "===== $name (rc=$verdict)"; cat "$out/$name.log" || true
+              fi
+            done
+            exit 1
+          fi
+          echo; echo "checks: all ${#names[@]} passed"
+
+      # The generated tables left git on 12 December and are not published as an
+      # artifact any more: the command that wrote the matrix files is gone, and
+      # `lanes --check` writes nothing, so the three paths this step uploaded were
+      # files no step produced and `if-no-files-found: error` made that a red run.
+      # `generated --check` inside `cargo xtask tables --check` above still refuses
+      # a copy of any of them in the tree.
+
+      # The three checks that read clippy, in one pass. `clippy-sites` counts the
+      # sites and holds them to the pin in the tree; `casts` checks
+      # `gates/laws/casts.txt` against the narrowings clippy can prove can lose
+      # bits; `clippy-pin-scan` checks that no document states a count of its own.
+      #
+      # One step and one compile: `casts` needs `-W clippy::cast_possible_truncation`
+      # and a run without it finds none of them, so the two commands were two full
+      # passes over the same workspace. The count keeps its meaning - the cast
+      # lint's rows are removed from the stream before the pin is compared - and
+      # the verdict lines go to this run's summary, so a red one names itself.
+      #
+      # This is the loop that let the pin reach 237 against 228 with nothing
+      # objecting: both commands existed, and neither ran in CI. The comment on
+      # the toolchain step above said nothing here enforced the pin, and it was
+      # right until this step. It is also where `casts` reaches CI at all: it ran
+      # only in `cargo xtask push` until now.
+      - name: clippy (casts, documents)
+        run: cargo xtask clippy --check
+
+      # A cycle in the crate graph is a failure. The command writes no file: the
+      # page it used to generate is gone with the `docs/` folder, and the summary
+      # it prints is the measurement.
+      - name: graph
+        run: cargo xtask graph
+
+      # A value that is not ours reaches a script through `env:` and is quoted there;
+      # an expression written into a `run:` is substituted before bash parses the line,
+      # so a quote or a backtick in the value is code by the time the shell reads it.
+      # The note at the top of this file is the rule, and this is the check.
+      - name: workflows
+        run: cargo xtask workflows --check
+
+      # The hook that runs four of the gates before a push is tracked in the tree,
+      # and git is pointed at it with `core.hooksPath` instead of a copy in
+      # `.git/hooks` that no clone shares. The check names the value git will
+      # actually use and where it came from, so a clone that has been told not to
+      # run hooks says so rather than pushing past the gates quietly.
+      - name: the pre-push hook, and what will git actually run
+        run: cargo xtask hooks --check
+
+      - name: the capture settles, across two processes
+        run: |
+          set -euo pipefail
+          # The image usually has Xvfb; when it does not, the install is the step
+          # that fails and it failed quietly: `-qq` swallows apt's reason, and an
+          # install with no refreshed index answers "Unable to locate package" on
+          # a runner whose lists predate the package. The index is refreshed with
+          # the dpkg lock waited for, because the image runs unattended-upgrades
+          # at boot and holds that lock for a while after the job starts.
+          if ! command -v Xvfb >/dev/null; then
+            sudo apt-get -o DPkg::Lock::Timeout=120 update
+            sudo apt-get -o DPkg::Lock::Timeout=120 install -y xvfb
+          fi
+          Xvfb :98 -screen 0 1600x1000x24 &
+          sleep 2
+          export DISPLAY=:98 SIGHA_BACKEND=cpu
+          ./target/debug/sigha --shot /tmp/settle-tree.png
+          ./target/debug/sigha --shot /tmp/settle-tree-again.png
+          a=$(md5sum /tmp/settle-tree.png | awk '{print $1}')
+          b=$(md5sum /tmp/settle-tree-again.png | awk '{print $1}')
+          echo "settle: $a $b"
+          if [ "$a" != "$b" ]; then
+            echo "::error::the tree still differs between two runs of the same binary on the same display ($a vs $b). The process is the only variable left, so this is the capture not settling - the shot was taken before the scene finished its outstanding work - not the drawing changing. No still from this run is trustworthy. Do not re-record the hashes; fix the capture."
+            exit 1
+          fi
+
+      - name: what this job proved
+        if: always()
+        run: |
+          {
+            echo "### linux-gnu"
+            echo "- ran: host build, then the two-item bar a landing is measured by (cargo check --workspace --all-targets, cargo xtask ra-real --fail-on-errors)"
+            echo "- ran: the doctests nextest does not run (cargo test --doc). The workspace suite is not here: it runs in the suite job, five shards, and this job does not run it a second time."
+            echo "- ran: the checks the gate used to aggregate (cargo xtask tables --check for laws, matrix, fixtures, checks-wired, lanes and generated; then harness-checks, warnings, git-identity --trailers), side by side, each with its own line in the table above."
+            echo "- ran: the three checks that read clippy, in one pass (cargo xtask clippy --check: clippy-sites, casts, clippy-pin-scan), with a verdict line each in this summary"
+            echo "- not run: mutate --check and fuzz, both off by the owner on 16 December, and neither is wired anywhere now that .github/workflows/mutate.yml is deleted. The two commands still work by hand."
+            echo "- ran: the tree shot twice in two separate processes on one X display (:98), compared md5 to md5 (the capture-settling acceptance)"
+            echo "- the darwin type-checks are not here: they run in the macos job, on a runner that has the SDK, and a merge does not wait on that job"
+            echo "- skipped: the Vulkan rows, because a hosted runner has no DRM device and no Vulkan driver that llvmpipe is pinned to here"
+            echo "- not covered: anything about Windows or macOS"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  # The suite, five ways. `--partition hash:m/5` is deterministic per test name, so
+  # adding or removing a test never moves another one to a different shard, and no
+  # test can be left out: nextest puts every test in exactly one bucket. Each shard
+  # still compiles the whole workspace before it runs its fifth - that compile is
+  # this shape's floor, and it is the next thing to attack if a shard lands over the
+  # target, not another shard.
+  suite:
+    name: suite (shard ${{ matrix.shard }} of 5)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    if: github.event_name == 'push' || github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          # No `ref:`, so this job checks out what the linux and windows jobs check
+          # out: on a pull request the merge ref refs/pull/N/merge, on a push the
+          # pushed commit. It was `github.event.pull_request.head.sha`, which made
+          # this job the one place a run measured a different tree from the rest of
+          # it. The trade is written in the pull request that made the change: the
+          # merge ref is the tree that lands but it is regenerated when main moves,
+          # while the head is stable per push and is not what lands.
+
+      # The sha this job actually built, on one line, before anything is compiled. On
+      # 15 December the suite job checked out the pull request's head while the linux
+      # and windows jobs checked out the merge ref, and no job printed what it had
+      # built: a red could not be attributed to a tree, and two trees were discussed
+      # as if they were one. `built-sha:` is the commit in this working tree;
+      # `event-sha:` is the head the event named; `event-ref:` is the ref the event
+      # ran on, which on a pull request is refs/pull/N/merge. It runs under bash on
+      # every runner: the windows job's default shell is pwsh, where `$EVENT_SHA` is
+      # a PowerShell variable and the two env-derived lines printed empty.
+      - name: the sha this job built
+        shell: bash
+        env:
+          EVENT_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          EVENT_REF: ${{ github.ref }}
+        run: |
+          echo "built-sha: $(git rev-parse HEAD)"
+          echo "event-sha: $EVENT_SHA"
+          echo "event-ref: $EVENT_REF"
+
+      - name: toolchain
+        run: |
+          rustc --version
+          cargo --version
+
+      - name: nextest
+        uses: taiki-e/install-action@nextest
+
+      - name: the workspace suite, shard ${{ matrix.shard }} of 5
+        env:
+          SHARD: ${{ matrix.shard }}
+        run: cargo nextest run --workspace --offline --partition "hash:$SHARD/5"
+
+      - name: what this shard proved
+        if: always()
+        env:
+          SHARD: ${{ matrix.shard }}
+        run: |
+          {
+            echo "### suite shard $SHARD of 5"
+            echo "- ran: the tests nextest's hash partition puts in this shard, one test per process"
+            echo "- the other four fifths run in their own jobs; every test in the workspace lands in exactly one of the five"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  windows:
+    name: windows (build, suite, window shot attempted)
+    runs-on: windows-latest
+    if: github.event_name == 'push' || github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
+    # The suite is the one thing here that can wait on something that never happens - a
+    # window event, a helper that does not return - and a hosted runner would hold the job
+    # for six hours by default. An hour is ten times the suite's length on Linux.
+    timeout-minutes: 60
+    env:
+      # Incremental artifacts are 837 MB of the 2.2 GB tree on the box this was
+      # measured on, and no CI run reuses them: every checkout is fresh, and the
+      # compiler's incremental state is keyed to the previous one. Off takes them
+      # out of the cache and changes nothing about what is built or tested.
+      CARGO_INCREMENTAL: "0"
+    steps:
+      - uses: actions/checkout@v7
+
+      # The sha this job actually built, on one line, before anything is compiled. On
+      # 15 December the suite job checked out the pull request's head while the linux
+      # and windows jobs checked out the merge ref, and no job printed what it had
+      # built: a red could not be attributed to a tree, and two trees were discussed
+      # as if they were one. `built-sha:` is the commit in this working tree;
+      # `event-sha:` is the head the event named; `event-ref:` is the ref the event
+      # ran on, which on a pull request is refs/pull/N/merge. It runs under bash on
+      # every runner: the windows job's default shell is pwsh, where `$EVENT_SHA` is
+      # a PowerShell variable and the two env-derived lines printed empty.
+      - name: the sha this job built
+        shell: bash
+        env:
+          EVENT_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          EVENT_REF: ${{ github.ref }}
+        run: |
+          echo "built-sha: $(git rev-parse HEAD)"
+          echo "event-sha: $EVENT_SHA"
+          echo "event-ref: $EVENT_REF"
+
+      # The cache was measured on 20 December instead of assumed. The windows job
+      # on ae5ad836 (run 50584927940) spent 63 s restoring it and 35 s building:
+      # the restore costs more than the compile it saves, the same finding the linux
+      # job reached on 12 December (92.5 s of restore for 2.7 s of build). This job
+      # no longer restores or saves one.
+      - name: toolchain
+        run: |
+          rustc --version
+          cargo --version
+
+      - name: build
+        run: cargo build -p sigha-cli
+
+      - name: window shot (attempted, not required)
+        id: shot
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Continue"
+          $p = Start-Process -FilePath ".\target\debug\sigha.exe" -ArgumentList "--shot", "shot.png" -PassThru -NoNewWindow
+          if (-not $p.WaitForExit(120000)) { $p.Kill(); throw "the window shot did not finish in 120 s" }
+          if (-not (Test-Path shot.png)) { throw "no shot.png was written" }
+          $len = (Get-Item shot.png).Length
+          Write-Output "shot.png written, $len bytes"
+          if ($len -lt 5000) { throw "shot.png is $len bytes, which is not a drawn window" }
+
+      # The suite has run on Linux since it existed and never on Windows, which is how the
+      # test modules kept five std::os::unix imports until `cargo test` could not compile
+      # there at all. It compiles now; this runs it. A red run here is the finding and not a
+      # flake: the tests that fail name what only breaks on this platform.
+      - name: the workspace suite
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Continue'
+          cargo test --offline --workspace 2>&1 | Tee-Object -FilePath "$env:RUNNER_TEMP\suite.log"
+          if ($LASTEXITCODE -ne 0) {
+            Write-Output "::error::the workspace suite fails on Windows. The log above names the tests; that is the platform break, not a flaky run."
+            exit $LASTEXITCODE
+          }
+
+      - name: what this job proved
+        if: always()
+        env:
+          SHOT: ${{ steps.shot.outcome }}
+        run: |
+          $shot = "$env:SHOT"
+          @(
+            "### windows",
+            "- ran: build for x86_64-pc-windows-msvc",
+            "- ran: the workspace suite (cargo test --offline --workspace), the first time it has run on this platform",
+            "- window shot: $shot (attempted, not required; a hosted runner may have no desktop session)",
+            "- skipped: every Wayland and X11 path, which is compiled only on Linux",
+            "- not covered: DPI awareness, WM_DPICHANGED, the Vulkan backend, and anything a real desktop does. This job proves the code builds on Windows and that the suite runs there. It does not prove the window works."
+          ) >> $env:GITHUB_STEP_SUMMARY
+
+  macos:
+    name: macos (portable crates, app check)
+    runs-on: macos-latest
+    # Not on a pull request unless the pull request asks. Measured 11 December at
+    # 18:10: 27 of the 53 queued runs in this repository were macOS, and a macOS
+    # runner is the one queue that had every other run behind it. What it finds on
+    # a pull request is the portable crates compiling and their tests passing,
+    # which the linux job already says on the same commit; what it cannot find is
+    # anything the landing does not measure again on main minutes later.
+    #
+    # A pull request that touches the packaging, a platform layer, or a manifest
+    # asks for it with the `full-ci` label, and `macos` is accepted because it is
+    # what earlier pull requests already carry.
+    if: >-
+      github.event_name != 'pull_request'
+      || contains(github.event.pull_request.labels.*.name, 'full-ci')
+      || contains(github.event.pull_request.labels.*.name, 'macos')
+    steps:
+      - uses: actions/checkout@v7
+
+      # The sha this job actually built, on one line, before anything is compiled. On
+      # 15 December the suite job checked out the pull request's head while the linux
+      # and windows jobs checked out the merge ref, and no job printed what it had
+      # built: a red could not be attributed to a tree, and two trees were discussed
+      # as if they were one. `built-sha:` is the commit in this working tree;
+      # `event-sha:` is the head the event named; `event-ref:` is the ref the event
+      # ran on, which on a pull request is refs/pull/N/merge. It runs under bash on
+      # every runner: the windows job's default shell is pwsh, where `$EVENT_SHA` is
+      # a PowerShell variable and the two env-derived lines printed empty.
+      - name: the sha this job built
+        shell: bash
+        env:
+          EVENT_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          EVENT_REF: ${{ github.ref }}
+        run: |
+          echo "built-sha: $(git rev-parse HEAD)"
+          echo "event-sha: $EVENT_SHA"
+          echo "event-ref: $EVENT_REF"
+
+      - name: toolchain
+        run: |
+          rustc --version
+          cargo --version
+
+      - name: portable crates
+        run: |
+          cargo check
+
+      # The window layer's macOS arm for both darwin targets, moved here from the linux
+      # job. There it was a cross-check from a host with no SDK, and it was 23 s on the
+      # path every merge waits on; here it runs on the same commit, on a machine that has
+      # the SDK, and nothing on the merge path waits for this job.
+      - name: the macOS window layer for both darwin targets
+        run: |
+          set -euo pipefail
+          rustup target add x86_64-apple-darwin aarch64-apple-darwin
+          cargo check --locked --target x86_64-apple-darwin
+          cargo check --locked --workspace --all-targets --features harness/checks --target aarch64-apple-darwin
+          echo "aarch64-apple-darwin: the whole workspace, every target, type-checks"
+
+      - name: the app (check of the macOS window arm)
+        id: app
+        continue-on-error: true
+        run: cargo check -p sigha-cli
+
+      - name: what this job proved
+        if: always()
+        env:
+          APP: ${{ steps.app.outcome }}
+        run: |
+          {
+            echo "### macos"
+            echo "- ran: check of the portable crates (formats, core, codecs) on arm64 macOS"
+            echo "- ran: the whole workspace for x86_64 darwin and aarch64 darwin, every target (cargo check, no link)"
+            echo "- the app itself: $APP (a check, not a link: it compiles the macOS window arm against a real SDK, and a wrong framework symbol would not be caught here)"
+            echo "- skipped: every window and input check, because there is no window to gate"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  doc-tests:
+    name: doc tests (weekly)
+    runs-on: ubuntu-latest
+    # Only the weekly run and a hand start. A push runs the gate, and the gate does
+    # not build doc tests any more: doctest = false in sigha-codecs, sigha-formats,
+    # sigha-net and lawha, because `cargo test --doc -- --list` lists none in any of
+    # them and rustdoc was spending about 80 s of the sigha-formats gate on an empty
+    # pass. That line is not a licence to stop checking; this job is the check, and a
+    # doc test that fails here fails the run by name.
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      # The sha this job actually built, on one line, before anything is compiled. On
+      # 15 December the suite job checked out the pull request's head while the linux
+      # and windows jobs checked out the merge ref, and no job printed what it had
+      # built: a red could not be attributed to a tree, and two trees were discussed
+      # as if they were one. `built-sha:` is the commit in this working tree;
+      # `event-sha:` is the head the event named; `event-ref:` is the ref the event
+      # ran on, which on a pull request is refs/pull/N/merge. It runs under bash on
+      # every runner: the windows job's default shell is pwsh, where `$EVENT_SHA` is
+      # a PowerShell variable and the two env-derived lines printed empty.
+      - name: the sha this job built
+        shell: bash
+        env:
+          EVENT_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          EVENT_REF: ${{ github.ref }}
+        run: |
+          echo "built-sha: $(git rev-parse HEAD)"
+          echo "event-sha: $EVENT_SHA"
+          echo "event-ref: $EVENT_REF"
+
+      - name: toolchain
+        run: |
+          rustc --version
+          cargo --version
+
+      - name: the doc tests of the four crates that opt out of them in the gate
+        run: |
+          set -euo pipefail
+          cargo test --offline --doc -p sigha-codecs -p sigha-formats -p sigha-net -p lawha 2>&1 | tee /tmp/doc-tests.log
+          # A crate with no doc tests still exits 0, so the log is read as well as the
+          # exit status: the line count is printed either way, and a failure names the
+          # test rather than a summary.
+          grep -E '^(test |running |test result:)' /tmp/doc-tests.log | tail -20
