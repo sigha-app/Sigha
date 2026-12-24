@@ -329,6 +329,11 @@ pub struct Moments<'a> {
     pub head_v: &'a [f32],
     pub embed_m: &'a [f32],
     pub embed_v: &'a [f32],
+    /// The pair's two moments, three tables each. They are not parameters, but a run that loses
+    /// them restarts Adam on the widest tables in the model, and a run split across calls is then
+    /// a different run from one that was never interrupted.
+    pub pair_m: &'a [f32],
+    pub pair_v: &'a [f32],
 }
 
 pub fn save(
@@ -396,6 +401,12 @@ pub fn save(
         put(*value, &mut bytes);
     }
     for value in moments.embed_v.iter() {
+        put(*value, &mut bytes);
+    }
+    for value in moments.pair_m.iter() {
+        put(*value, &mut bytes);
+    }
+    for value in moments.pair_v.iter() {
         put(*value, &mut bytes);
     }
     let _ = std::fs::write(path, bytes);
@@ -635,12 +646,52 @@ mod tests {
         let head_v = vec![0f32; D * V];
         let embed_m = vec![0f32; V * D];
         let embed_v = vec![0f32; V * D];
-        let moments = Moments { gain_m: 0.0, gain_v: 0.0, head_m: &head_m, head_v: &head_v, embed_m: &embed_m, embed_v: &embed_v };
+        let moments = Moments { gain_m: 0.0, gain_v: 0.0, head_m: &head_m, head_v: &head_v, embed_m: &embed_m, embed_v: &embed_v, pair_m: &[], pair_v: &[] };
         save(&path, &model, moments, 1, 7, 1, 1);
         let saved = load(&path).expect("the dump it just wrote");
         let back = Model::restore(&saved, Shape { lookup: true, pair: false, shift: false });
         assert_eq!(back.lookup.len(), model.lookup.len());
         assert!((back.lookup[last] - 3.5).abs() < 1e-6, "the last row came back as {}", back.lookup[last]);
+    }
+
+    /// Adam's moments on the pair's tables are not parameters, but a run that loses them restarts
+    /// the step on the three widest tables in the model. The dump carries them after the weights,
+    /// and this holds the two ends of that: the values come back, and the model that reads the
+    /// dump answers the way the model that wrote it did.
+    #[test]
+    fn the_pair_moments_come_back_from_the_dump() {
+        let shape = Shape { lookup: true, pair: true, shift: false };
+        let model = Model::new(7, shape);
+        let head_m = vec![0f32; D * V];
+        let head_v = vec![0f32; D * V];
+        let embed_m = vec![0f32; V * D];
+        let embed_v = vec![0f32; V * D];
+        let span = 3 * V * RANK;
+        let pair_m: Vec<f32> = (0..span).map(|i| i as f32 * 0.5).collect();
+        let pair_v: Vec<f32> = (0..span).map(|i| 1.0 + i as f32 * 0.25).collect();
+        let path = std::env::temp_dir().join("rutrix-pair-moments.ckpt");
+        let path = path.to_string_lossy().to_string();
+        let moments = Moments {
+            gain_m: 0.0,
+            gain_v: 0.0,
+            head_m: &head_m,
+            head_v: &head_v,
+            embed_m: &embed_m,
+            embed_v: &embed_v,
+            pair_m: &pair_m,
+            pair_v: &pair_v,
+        };
+        save(&path, &model, moments, 1, 7, 1, 1);
+        let saved = load(&path).expect("the dump it just wrote");
+        let tail = saved.values.len();
+        assert!(tail >= 2 * span, "the dump is {} floats, the moments alone are {}", tail, 2 * span);
+        assert_eq!(&saved.values[tail - 2 * span..tail - span], &pair_m[..]);
+        assert_eq!(&saved.values[tail - span..], &pair_v[..]);
+        let back = Model::restore(&saved, shape);
+        let tokens = [1u8, 2, 3, 4];
+        let (h, _, _, _, _) = model.forward(&tokens, false);
+        let (h2, _, _, _, _) = back.forward(&tokens, false);
+        assert_eq!(model.logits(&h, &tokens), back.logits(&h2, &tokens));
     }
     #[test]
     fn the_same_prompt_and_seed_give_the_same_bytes() {
@@ -683,6 +734,8 @@ mod tests {
             head_v: &vec![0.2f32; D * V],
             embed_m: &vec![0.3f32; V * D],
             embed_v: &vec![0.4f32; V * D],
+            pair_m: &[],
+            pair_v: &[],
         };
         save(path, &model, carried, 3, 77, 2, 9);
         let saved = load(path).expect("the dump it just wrote");
