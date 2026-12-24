@@ -1,0 +1,413 @@
+//! A binary transformer: every weight of the middle layers is one bit, the product is a popcount of
+//! an xnor, and each layer carries a real scale. The embedding and the head stay int8, because a
+//! binary first and last layer is a destroyed model. Blocks are added one at a time and the ones
+//! before are frozen, so the output is a sum of what each round learned.
+//!
+//! Run: `cargo run --release --example train_binary -- <steps a block> <blocks>`
+
+use rutrix::letters::Alphabet;
+
+const V: usize = 256;
+const D: usize = 256;
+const T: usize = 64;
+const BATCH: usize = 8;
+const WORDS: usize = D / 64;
+
+fn rand(state: &mut u64) -> f32 {
+    *state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+    ((*state >> 33) as f32 / (1u64 << 31) as f32) - 0.5
+}
+
+/// One attention block: two binary projections the gradient moves through a straight through sign,
+/// the packed form they are read as, the scale on the popcount score, and a real gain on the mix.
+struct Block {
+    latent_q: Vec<f32>,
+    latent_k: Vec<f32>,
+    packed_q: Vec<u64>,
+    packed_k: Vec<u64>,
+    scale: f32,
+    gain: f32,
+}
+
+impl Block {
+    fn new(seed: u64) -> Self {
+        let mut state = seed;
+        let mut fill = |n: usize| -> Vec<f32> { (0..n).map(|_| rand(&mut state)).collect() };
+        let latent_q = fill(D * D);
+        let latent_k = fill(D * D);
+        let mut block = Block {
+            latent_q,
+            latent_k,
+            packed_q: vec![0u64; D * WORDS],
+            packed_k: vec![0u64; D * WORDS],
+            scale: 1.0 / D as f32,
+            gain: 1.0,
+        };
+        block.repack();
+        block
+    }
+
+    fn repack(&mut self) {
+        for row in 0..D {
+            for word in 0..WORDS {
+                let mut q = 0u64;
+                let mut k = 0u64;
+                for bit in 0..64 {
+                    if self.latent_q[row * D + word * 64 + bit] >= 0.0 {
+                        q |= 1u64 << bit;
+                    }
+                    if self.latent_k[row * D + word * 64 + bit] >= 0.0 {
+                        k |= 1u64 << bit;
+                    }
+                }
+                self.packed_q[row * WORDS + word] = q;
+                self.packed_k[row * WORDS + word] = k;
+            }
+        }
+    }
+}
+
+fn bit_sign(packed: &[u64], at: usize, row: usize) -> f32 {
+    let word = row / 64;
+    let bit = (packed[at * WORDS + word] >> (row % 64)) & 1;
+    if bit == 1 { 1.0 } else { -1.0 }
+}
+
+fn pack_sign(values: &[f32], out: &mut [u64]) {
+    for word in 0..WORDS {
+        let mut bits = 0u64;
+        for bit in 0..64 {
+            if values[word * 64 + bit] >= 0.0 {
+                bits |= 1u64 << bit;
+            }
+        }
+        out[word] = bits;
+    }
+}
+
+struct Model {
+    embed: Vec<f32>,
+    blocks: Vec<Block>,
+    head: Vec<f32>,
+}
+
+type Forward = (Vec<f32>, Vec<Vec<f32>>, Vec<Vec<u64>>, Vec<Vec<u64>>, Vec<Vec<f32>>);
+
+impl Model {
+    fn new(seed: u64) -> Self {
+        let mut state = seed;
+        let embed: Vec<f32> = (0..V * D).map(|_| rand(&mut state) * 1.0).collect();
+        let head: Vec<f32> = (0..D * V).map(|_| rand(&mut state) * 1.0).collect();
+        Model { embed, blocks: Vec::new(), head }
+    }
+
+    fn add_block(&mut self, seed: u64) {
+        self.blocks.push(Block::new(seed));
+    }
+
+    /// The forward: binary queries and keys, popcount scores, a real softmax, and the hidden state
+    /// itself as the values. Every block is one attention pass over the window.
+    fn forward(&self, tokens: &[u8], record: bool) -> Forward {
+        let n = tokens.len();
+        let mut h = vec![0f32; n * D];
+        for (at, token) in tokens.iter().enumerate() {
+            let base = usize::from(*token) * D;
+            h[at * D..at * D + D].copy_from_slice(&self.embed[base..base + D]);
+        }
+        let mut inputs: Vec<Vec<f32>> = Vec::new();
+        let mut queries: Vec<Vec<u64>> = Vec::new();
+        let mut keys: Vec<Vec<u64>> = Vec::new();
+        let mut weights: Vec<Vec<f32>> = Vec::new();
+        for block in &self.blocks {
+            let snapshot = h.clone();
+            let mut q = vec![0u64; n * WORDS];
+            let mut k = vec![0u64; n * WORDS];
+            let mut projection = vec![0f32; D];
+            for at in 0..n {
+                for row in 0..D {
+                    let mut sum = 0f32;
+                    for col in 0..D {
+                        sum += block.latent_q[row * D + col] * snapshot[at * D + col];
+                    }
+                    projection[row] = sum;
+                }
+                pack_sign(&projection, &mut q[at * WORDS..at * WORDS + WORDS]);
+                for row in 0..D {
+                    let mut sum = 0f32;
+                    for col in 0..D {
+                        sum += block.latent_k[row * D + col] * snapshot[at * D + col];
+                    }
+                    projection[row] = sum;
+                }
+                pack_sign(&projection, &mut k[at * WORDS..at * WORDS + WORDS]);
+            }
+            let mut att = vec![0f32; n * n];
+            for at in 0..n {
+                let mut total = 0f32;
+                for from in 0..=at {
+                    let mut matches = 0u32;
+                    for word in 0..WORDS {
+                        matches += (q[at * WORDS + word] ^ k[from * WORDS + word]).count_zeros();
+                    }
+                    let score = (2.0 * f32::from(matches as u16) - D as f32) * block.scale;
+                    att[at * n + from] = score;
+                    total += score.exp();
+                }
+                for from in 0..=at {
+                    att[at * n + from] = att[at * n + from].exp() / total;
+                }
+            }
+            let mut mixed = vec![0f32; n * D];
+            for at in 0..n {
+                for col in 0..D {
+                    let mut sum = 0f32;
+                    for from in 0..=at {
+                        sum += att[at * n + from] * snapshot[from * D + col];
+                    }
+                    mixed[at * D + col] = sum;
+                }
+            }
+            for at in 0..n * D {
+                h[at] += block.gain * mixed[at];
+            }
+            if record {
+                inputs.push(snapshot);
+                queries.push(q);
+                keys.push(k);
+                weights.push(att);
+            }
+        }
+        (h, inputs, queries, keys, weights)
+    }
+
+    fn logits(&self, h: &[f32], tokens: &[u8]) -> Vec<f32> {
+        let n = tokens.len();
+        let mut out = vec![0f32; n * V];
+        for at in 0..n {
+            let mut best = f32::NEG_INFINITY;
+            for symbol in 0..V {
+                let mut dot = 0f32;
+                for col in 0..D {
+                    dot += h[at * D + col] * self.head[col * V + symbol];
+                }
+                dot /= (D as f32).sqrt();
+                out[at * V + symbol] = dot;
+                if dot > best {
+                    best = dot;
+                }
+            }
+            let mut total = 0f32;
+            for symbol in 0..V {
+                let value = (out[at * V + symbol] - best).exp();
+                out[at * V + symbol] = value;
+                total += value;
+            }
+            for symbol in 0..V {
+                out[at * V + symbol] /= total;
+            }
+        }
+        out
+    }
+}
+
+fn main() {
+    let args: Vec<String> = std::env::args().collect();
+    let per_block: usize = args.get(1).and_then(|a| a.parse().ok()).unwrap_or(700);
+    let blocks: usize = args.get(2).and_then(|a| a.parse().ok()).unwrap_or(3);
+
+    let train_raw = std::fs::read_to_string("/downloads/arabic_train.txt").expect("train");
+    let test_raw = std::fs::read_to_string("/downloads/arabic_test.txt").expect("test");
+    let letters = |text: &str| -> Vec<u32> { text.chars().map(|c| c as u32).collect() };
+    let alphabet = Alphabet::from(&letters(&train_raw));
+    let train = alphabet.encode(&letters(&train_raw));
+    let test = alphabet.encode(&letters(&test_raw));
+
+    let mut model = Model::new(424242);
+    let mut head_m = vec![0f32; D * V];
+    let mut head_v = vec![0f32; D * V];
+    let mut embed_m = vec![0f32; V * D];
+    let mut embed_v = vec![0f32; V * D];
+    let mut moment = 0usize;
+    let mut state = 99u64;
+    let bits = |model: &Model| -> usize {
+        // the embedding and the head are a byte a weight, a binary layer is a bit a weight
+        V * D + D * V + model.blocks.len() * D * D / 8
+    };
+    println!(
+        "MODEL|V {V}|d {D}|window {T}|batch {BATCH}|blocks {blocks} of {per_block} steps|measured"
+    );
+
+    for round in 1..=blocks {
+        model.add_block(1000 + round as u64);
+        let frozen = model.blocks.len() - 1;
+        let mut lr = 1e-3f32;
+        for step in 1..=per_block {
+            // the last block trains, the ones before it are frozen
+            let step_lr = lr * (1.0 - step as f32 / per_block as f32 * 0.9);
+            let _d_latent = vec![0f32; D * D];
+            let _d_scale = 0f32;
+            let mut d_head = vec![0f32; D * V];
+            let mut d_embed = vec![0f32; V * D];
+            for _ in 0..BATCH {
+                state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+                let at = (state >> 33) as usize % (train.len() - T - 2);
+                let tokens = &train[at..at + T];
+                let targets = &train[at + 1..at + T + 1];
+                let (h, snapshots, queries, keys, weights) = model.forward(tokens, true);
+                let probs = model.logits(&h, tokens);
+                let mut d_h = vec![0f32; T * D];
+                for position in 0..T {
+                    let target = usize::from(targets[position]);
+                    for symbol in 0..V {
+                        let d = probs[position * V + symbol]
+                            - if symbol == target { 1.0 } else { 0.0 };
+                        if d == 0.0 {
+                            continue;
+                        }
+                        let inverse = 1.0 / (D as f32).sqrt();
+                        for col in 0..D {
+                            d_head[col * V + symbol] += d * h[position * D + col] * inverse;
+                            d_h[position * D + col] += d * model.head[col * V + symbol] * inverse;
+                        }
+                    }
+                }
+                // back through the attention blocks, newest first, and only the newest learns
+                for index in (0..model.blocks.len()).rev() {
+                    let block = &model.blocks[index];
+                    let snapshot = &snapshots[index];
+                    let att = &weights[index];
+                    let q = &queries[index];
+                    let k = &keys[index];
+                    let learning = index == frozen;
+                    let mut d_input = vec![0f32; T * D];
+                    let mut d_latent_q = vec![0f32; D * D];
+                    let mut d_latent_k = vec![0f32; D * D];
+                    let mut d_gain = 0f32;
+                    // the score gradient, the softmax behind it, then the two projections
+                    let mut d_score = vec![0f32; T * T];
+                    let mut d_q = vec![0f32; T * D];
+                    let mut d_k = vec![0f32; T * D];
+                    for position in 0..T {
+                        for col in 0..D {
+                            d_input[position * D + col] += d_h[position * D + col];
+                        }
+                        let mut d_att = vec![0f32; position + 1];
+                        let mut mixed = 0f32;
+                        for from in 0..=position {
+                            let mut sum = 0f32;
+                            for col in 0..D {
+                                sum += d_h[position * D + col] * snapshot[from * D + col];
+                            }
+                            d_att[from] = sum * block.gain;
+                            mixed += att[position * T + from] * d_att[from];
+                            for col in 0..D {
+                                d_input[from * D + col] +=
+                                    att[position * T + from] * d_h[position * D + col] * block.gain;
+                            }
+                        }
+                        d_gain += mixed / block.gain.max(1e-6);
+                        for from in 0..=position {
+                            d_score[position * T + from] =
+                                att[position * T + from] * (d_att[from] - mixed) * block.scale;
+                        }
+                    }
+                    for position in 0..T {
+                        for from in 0..=position {
+                            let value = d_score[position * T + from];
+                            if value == 0.0 {
+                                continue;
+                            }
+                            for row in 0..D {
+                                d_q[position * D + row] += value * bit_sign(k, from, row);
+                                d_k[from * D + row] += value * bit_sign(q, position, row);
+                            }
+                        }
+                    }
+                    if learning {
+                        for position in 0..T {
+                            for row in 0..D {
+                                let q_row = d_q[position * D + row];
+                                let k_row = d_k[position * D + row];
+                                if q_row == 0.0 && k_row == 0.0 {
+                                    continue;
+                                }
+                                for col in 0..D {
+                                    let sign =
+                                        if snapshot[position * D + col] >= 0.0 { 1.0 } else { -1.0 };
+                                    d_latent_q[row * D + col] += q_row * sign;
+                                    d_latent_k[row * D + col] += k_row * sign;
+                                }
+                            }
+                        }
+                        let block_mut = &mut model.blocks[index];
+                        block_mut.gain -= 0.01 * d_gain / BATCH as f32;
+                        for at in 0..d_latent_q.len() {
+                            block_mut.latent_q[at] -= step_lr * d_latent_q[at] / BATCH as f32;
+                            block_mut.latent_k[at] -= step_lr * d_latent_k[at] / BATCH as f32;
+                        }
+                        block_mut.repack();
+                    }
+                    d_h = d_input;
+                }
+                for col in 0..D {
+                    for position in 0..T {
+                        let token = usize::from(tokens[position]);
+                        d_embed[token * D + col] += d_h[position * D + col];
+                    }
+                }
+            }
+            // the update: adam on the head and the embedding, a plain step on the latent weight
+            let step_lr = lr * (1.0 - step as f32 / per_block as f32 * 0.9);
+            moment += 1;
+            let correction = 1.0 - 0.999f32.powi(moment as i32);
+            let first = 1.0 - 0.9f32.powi(moment as i32);
+            for at in 0..d_head.len() {
+                let gradient = d_head[at] / BATCH as f32;
+                head_m[at] = 0.9 * head_m[at] + 0.1 * gradient;
+                head_v[at] = 0.999 * head_v[at] + 0.001 * gradient * gradient;
+                let update = step_lr * (head_m[at] / first) / ((head_v[at] / correction).sqrt() + 1e-8);
+                model.head[at] -= update;
+            }
+            for at in 0..d_embed.len() {
+                let gradient = d_embed[at] / BATCH as f32;
+                embed_m[at] = 0.9 * embed_m[at] + 0.1 * gradient;
+                embed_v[at] = 0.999 * embed_v[at] + 0.001 * gradient * gradient;
+                let update = step_lr * (embed_m[at] / first) / ((embed_v[at] / correction).sqrt() + 1e-8);
+                model.embed[at] -= update;
+            }
+            lr = (lr * 0.9995).max(0.001);
+            if step % 100 == 0 || step == per_block {
+                let mut hits = 0usize;
+                let mut nll = 0f64;
+                let mut seen = 0usize;
+                for window in 0..32 {
+                    let at = window * (test.len() - T - 2) / 32;
+                    let (h, _, _, _, _) = model.forward(&test[at..at + T], false);
+                    let probs = model.logits(&h, &test[at..at + T]);
+                    for position in 0..T {
+                        let target = usize::from(test[at + position + 1]);
+                        let mut best = 0usize;
+                        let mut best_value = 0f32;
+                        for symbol in 0..V {
+                            if probs[position * V + symbol] > best_value {
+                                best_value = probs[position * V + symbol];
+                                best = symbol;
+                            }
+                        }
+                        if best == target {
+                            hits += 1;
+                        }
+                        nll -= f64::from(probs[position * V + target].max(1e-12)).log2();
+                        seen += 1;
+                    }
+                }
+                println!(
+                    "BLOCK|{round}|step {step}|{:.4} bits a character|{:.2}% accuracy|{} bytes a model|measured",
+                    nll / seen as f64,
+                    100.0 * hits as f64 / seen as f64,
+                    bits(&model)
+                );
+            }
+        }
+    }
+}
