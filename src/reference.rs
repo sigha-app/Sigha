@@ -378,6 +378,38 @@ mod tests {
         }
     }
 
+    /// A tie at the top of a row is broken by the order the text first showed the symbols, and by
+    /// nothing else: the same two counts in the other order answer the other way.
+    ///
+    /// This is the rule 5.74% of the quoted split stands on - 155 of the 2,699 answering rows
+    /// have a tie at the top - and it was carried by the build's insertion order without anything
+    /// saying so. A rebuild, a different row type, or a derivation from another level can move
+    /// it, and the accuracy moves with it while the bits stay still. The test is the guard: same
+    /// counts, opposite order, opposite answer, and the same answer every time.
+    #[test]
+    fn a_tie_is_broken_by_the_first_showing() {
+        for (train, expected) in [
+            (b"abXabY".to_vec(), b'X'),
+            (b"abYabX".to_vec(), b'Y'),
+        ] {
+            let ladder = ReferenceLadder::build(&train, &LEVELS);
+            let unigram = unigram(&train, 256);
+            // "ab" is followed once by X and once by Y, so the row is a tie; "zab" has no row of
+            // three symbols, so the two symbol row answers.
+            let window = b"zab";
+            let predicted = ladder.predict(window).expect("a row");
+            assert_eq!(predicted.level, 1, "the two symbol row answers");
+            assert_eq!(predicted.symbol, expected, "the symbol the text showed first wins");
+            let scored = ladder.score(window, expected, &unigram).expect("a row");
+            assert_eq!(scored.symbol, expected, "and scoring names the same one");
+            for _ in 0..8 {
+                assert_eq!(ladder.predict(window).expect("a row").symbol, expected, "the same every time");
+            }
+            let rebuilt = ReferenceLadder::build(&train, &LEVELS);
+            assert_eq!(rebuilt.predict(window).expect("a row").symbol, expected, "and from a rebuild");
+        }
+    }
+
     /// The line carries every field a comparison needs, and the fingerprint is the corpus's.
     #[test]
     fn the_line_says_what_it_measured() {
