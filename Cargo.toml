@@ -41,6 +41,34 @@ name = "lattice_check"
 required-features = ["lattice"]
 
 
+[[example]]
+name = "accflip"
+required-features = ["bits"]
+
+[[example]]
+name = "greedy"
+required-features = ["bits"]
+
+[[example]]
+name = "prob"
+required-features = ["bits"]
+
+[[example]]
+name = "probflip"
+required-features = ["bits"]
+
+[[example]]
+name = "rankflip"
+required-features = ["bits"]
+
+[[example]]
+name = "ties"
+required-features = ["bits"]
+
+[[example]]
+name = "wall"
+required-features = ["bits"]
+
 [features]
 # The stage clock: `examples/stages.rs` prints the pass stage by stage, and a build without
 # this feature has no clock and no branch in it.

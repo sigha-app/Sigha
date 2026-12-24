@@ -390,6 +390,11 @@ fn flip(m: &mut Bits, index: usize) {
     *word(m, which, r) ^= 1u64 << lane;
 }
 
+/// Flip the bit a flat index names, for a caller that ranked the deltas itself.
+pub fn flip_bit(m: &mut Bits, index: usize) {
+    flip(m, index);
+}
+
 /// Every weight's effect on the hinge, measured one flip at a time, cheapest first.
 ///
 /// The sign of a single flip is not the sign of a thousand of them, which is what a step that
