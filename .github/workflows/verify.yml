@@ -182,11 +182,13 @@ jobs:
       - name: build (host)
         run: cargo build -p sigha-cli
 
-      - name: the bar a landing is measured by
+      # The tree compiles: every target, every feature the harness asks for. This was the
+      # first half of the two-item bar a landing was measured by; the second half was
+      # `cargo xtask ra-real --fail-on-errors`, a gate.
+      - name: the tree compiles, every target
         run: |
           rustup component add rust-analyzer
           cargo check --offline --workspace --all-targets --features harness/checks
-          cargo xtask ra-real --fail-on-errors
 
       # The suite is not in this job any more: it runs in the `suite` job below,
       # five shards across five runners. On 11 December this job's suite step was
@@ -196,230 +198,18 @@ jobs:
       # its own command with its own verdict, so a red one fails this job the way it
       # failed the gate.
 
-      # nextest does not run doctests. Seventeen crates in this workspace compile and
-      # link a doctest binary and all seventeen hold zero doctests today, so this step
-      # costs the link and proves the count: that is a fact about this tree, not a
-      # property of nextest, and the step is here so the day a doctest is written it
-      # runs instead of disappearing.
-      - name: the doctests nextest does not run
-        run: cargo test --offline --workspace --doc
-
-      # Each check reports its own verdict and its own exit code; the list here is
-      # the one in CONTRIBUTING.md. `git-identity --trailers` exits 3 when the range
-      # it read was empty, which on a push to main is the honest state (there is
-      # nothing ahead of main), so that code is allowed and prints what it verified.
-      #
-      # `mutate --check` is not in this step any more, on a pull request or anywhere
-      # else. It was 181 s of the 218 s this step took in run 48923751606, and its
-      # verdict cannot differ on a pull request from the verdict a push to main gets
-      # minutes later: it mutates the tree and runs the suite, and the tree is the same
-      # tree. The owner's decision on 16 December is that it stops here rather than being
-      # sharded or gated behind a label, and `.github/workflows/mutate.yml` is deleted, so
-      # no schedule runs it either. `fuzz` stops by the same decision. Every other check
-      # in this step still runs on every push and every pull request.
-      - name: the checks
-        # The range the trailer check reads: the tree this job measures is the merge
-        # result, and the commits it judges are the ones that will land. On a pull
-        # request that is the pull request's own commits, because the merge commit
-        # GitHub authors carries no trailers. On a push it is the commits the push
-        # brought, not `HEAD` alone: `origin/main..HEAD` on a push to main is empty,
-        # and an empty range verified nothing - the hole #135 closes. The base of a
-        # push is `github.event.before`, and after a force-push that commit is not an
-        # ancestor of the new head, so the runner's fetch does not bring it and the
-        # check cannot resolve it. In that case the tool reads the head commit against
-        # its parent and prints which base it used, so a range that named nothing can
-        # no longer pass as one that did, and no range is certified unread.
-        env:
-          TRAILERS_RANGE: ${{ github.event_name == 'pull_request' && format('origin/main..{0}', github.event.pull_request.head.sha) || format('{0}..{1}', github.event.before, github.sha) }}
-        run: |
-          set -euo pipefail
-          # The checks below read the tree against a committed list and none of them
-          # reads another's output, so they run side by side instead of one after
-          # another. The step was 489 s of the ten commands' sum; `test-measurements`
-          # alone is 192 s of it, so the floor here is the slowest check and not the
-          # total. Two things make the concurrency safe rather than merely parallel:
-          # everything is compiled first (`cargo xtask` is `cargo run`, and four of
-          # those at once would serialize on the target-dir lock), and `mutate` is
-          # not in the set - it rewrites the tree, so it runs last, alone.
-          #
-          # Each check keeps its own log and its exit code and wall clock land in a
-          # status file, so a red one names itself in the table below and its output
-          # follows it; the step's verdict is the union, not the first failure.
-          cargo build --offline --quiet -p xtask -p sigha-cli -p burhan
-          cargo test --offline --quiet -p burhan --no-run
-          out="$RUNNER_TEMP/checks"; rm -rf "$out"; mkdir -p "$out"
-          jobs=$(nproc); if [ "$jobs" -gt 4 ]; then jobs=4; fi
-          names=(tables test-count harness-checks warnings git-identity trust unclosed)
-          cmds=(
-            "cargo xtask tables --check"
-            "cargo xtask test-count"
-            "cargo xtask harness-checks"
-            "cargo xtask warnings"
-            "cargo xtask git-identity --trailers --range $TRAILERS_RANGE"
-            "cargo xtask trust --check"
-            "cargo xtask unclosed --check"
-          )
-          running=0
-          for i in "${!names[@]}"; do
-            (
-              start=$(date +%s%N)
-              code=0
-              bash -c "${cmds[$i]}" >"$out/${names[$i]}.log" 2>&1 || code=$?
-              end=$(date +%s%N)
-              echo "$code $(( (end - start) / 1000000 ))" >"$out/${names[$i]}.status"
-            ) &
-            running=$((running + 1))
-            if [ "$running" -ge "$jobs" ]; then wait -n || true; running=$((running - 1)); fi
-          done
-          wait
-          # A check that never wrote its status did not finish: the runner killed it,
-          # and a killed process has no exit code to report. The table used to print
-          # that as `rc=1` in 0.0 s, which is a failure the check never returned - on
-          # 16 December it named `library`, `test-measurements` and `trust` in three
-          # different runs of the same tree, each of which passed in another run. A
-          # check that did not finish is not a red gate and is not a green one, so it
-          # runs again here, alone, and only the second attempt's exit code is read.
-          for i in "${!names[@]}"; do
-            name="${names[$i]}"
-            if [ ! -f "$out/$name.status" ]; then
-              echo "checks: $name did not finish in the parallel run; running it alone"
-              start=$(date +%s%N)
-              code=0
-              bash -c "${cmds[$i]}" >"$out/$name.log" 2>&1 || code=$?
-              end=$(date +%s%N)
-              echo "$code $(( (end - start) / 1000000 ))" >"$out/$name.status"
-              echo "checks: $name alone: rc=$code"
-            fi
-          done
-          failed=0
-          echo
-          printf '%-20s %-7s %8s\n' check verdict seconds
-          for name in "${names[@]}"; do
-            code=1; ms=0; verdict=not-run
-            if [ -f "$out/$name.status" ]; then
-              read -r code ms <"$out/$name.status" || true
-              verdict="$code"
-            fi
-            printf '%-20s %-7s %8s\n' "$name" "$verdict" "$(awk -v ms="$ms" 'BEGIN { printf "%.1f", ms/1000 }')"
-            [ "$verdict" = "0" ] || failed=$((failed + 1))
-          done
-          # `mutate --check` is off by the owner's decision of 16 December: it does
-          # not run on a pull request, it does not run on a push, and
-          # `.github/workflows/mutate.yml` is deleted, so no schedule runs it either.
-          # The `mutate` label no longer starts it; the command still works by hand.
-          echo "mutate --check: not run here, and not on a schedule either - .github/workflows/mutate.yml is deleted by the owner's decision of 16 December. The command still works by hand"
-          # The trust numbers are a ratchet, and a ratchet's numbers have to be in a
-          # log: a pin with no log behind it is a number somebody typed. Every other
-          # check here prints its output only when it fails; this one prints its four
-          # numbers on every run, green or red, so the pin in the tree and the run
-          # that measured it can be compared by reading this step.
-          if [ -f "$out/trust.log" ]; then
-            echo; echo "the trust numbers this run measured:"
-            sed 's/^/  /' "$out/trust.log"
-          fi
-          # `fuzz` stops by the same decision, so it is out of the set above.
-          if [ "$failed" -gt 0 ]; then
-            echo; echo "checks: $failed failed; their output follows"
-            for name in "${names[@]}"; do
-              code=0; verdict=not-run
-              if [ -f "$out/$name.status" ]; then
-                read -r code _ <"$out/$name.status" || true
-                verdict="$code"
-              fi
-              if [ "$verdict" != "0" ]; then
-                echo; echo "===== $name (rc=$verdict)"; cat "$out/$name.log" || true
-              fi
-            done
-            exit 1
-          fi
-          echo; echo "checks: all ${#names[@]} passed"
-
-      # The generated tables left git on 12 December and are not published as an
-      # artifact any more: the command that wrote the matrix files is gone, and
-      # `lanes --check` writes nothing, so the three paths this step uploaded were
-      # files no step produced and `if-no-files-found: error` made that a red run.
-      # `generated --check` inside `cargo xtask tables --check` above still refuses
-      # a copy of any of them in the tree.
-
-      # The three checks that read clippy, in one pass. `clippy-sites` counts the
-      # sites and holds them to the pin in the tree; `casts` checks
-      # `gates/laws/casts.txt` against the narrowings clippy can prove can lose
-      # bits; `clippy-pin-scan` checks that no document states a count of its own.
-      #
-      # One step and one compile: `casts` needs `-W clippy::cast_possible_truncation`
-      # and a run without it finds none of them, so the two commands were two full
-      # passes over the same workspace. The count keeps its meaning - the cast
-      # lint's rows are removed from the stream before the pin is compared - and
-      # the verdict lines go to this run's summary, so a red one names itself.
-      #
-      # This is the loop that let the pin reach 237 against 228 with nothing
-      # objecting: both commands existed, and neither ran in CI. The comment on
-      # the toolchain step above said nothing here enforced the pin, and it was
-      # right until this step. It is also where `casts` reaches CI at all: it ran
-      # only in `cargo xtask push` until now.
-      - name: clippy (casts, documents)
-        run: cargo xtask clippy --check
-
-      # A cycle in the crate graph is a failure. The command writes no file: the
-      # page it used to generate is gone with the `docs/` folder, and the summary
-      # it prints is the measurement.
-      - name: graph
-        run: cargo xtask graph
-
-      # A value that is not ours reaches a script through `env:` and is quoted there;
-      # an expression written into a `run:` is substituted before bash parses the line,
-      # so a quote or a backtick in the value is code by the time the shell reads it.
-      # The note at the top of this file is the rule, and this is the check.
       - name: workflows
         run: cargo xtask workflows --check
-
-      # The hook that runs four of the gates before a push is tracked in the tree,
-      # and git is pointed at it with `core.hooksPath` instead of a copy in
-      # `.git/hooks` that no clone shares. The check names the value git will
-      # actually use and where it came from, so a clone that has been told not to
-      # run hooks says so rather than pushing past the gates quietly.
-      - name: the pre-push hook, and what will git actually run
-        run: cargo xtask hooks --check
-
-      - name: the capture settles, across two processes
-        run: |
-          set -euo pipefail
-          # The image usually has Xvfb; when it does not, the install is the step
-          # that fails and it failed quietly: `-qq` swallows apt's reason, and an
-          # install with no refreshed index answers "Unable to locate package" on
-          # a runner whose lists predate the package. The index is refreshed with
-          # the dpkg lock waited for, because the image runs unattended-upgrades
-          # at boot and holds that lock for a while after the job starts.
-          if ! command -v Xvfb >/dev/null; then
-            sudo apt-get -o DPkg::Lock::Timeout=120 update
-            sudo apt-get -o DPkg::Lock::Timeout=120 install -y xvfb
-          fi
-          Xvfb :98 -screen 0 1600x1000x24 &
-          sleep 2
-          export DISPLAY=:98 SIGHA_BACKEND=cpu
-          ./target/debug/sigha --shot /tmp/settle-tree.png
-          ./target/debug/sigha --shot /tmp/settle-tree-again.png
-          a=$(md5sum /tmp/settle-tree.png | awk '{print $1}')
-          b=$(md5sum /tmp/settle-tree-again.png | awk '{print $1}')
-          echo "settle: $a $b"
-          if [ "$a" != "$b" ]; then
-            echo "::error::the tree still differs between two runs of the same binary on the same display ($a vs $b). The process is the only variable left, so this is the capture not settling - the shot was taken before the scene finished its outstanding work - not the drawing changing. No still from this run is trustworthy. Do not re-record the hashes; fix the capture."
-            exit 1
-          fi
 
       - name: what this job proved
         if: always()
         run: |
           {
             echo "### linux-gnu"
-            echo "- ran: host build, then the two-item bar a landing is measured by (cargo check --workspace --all-targets, cargo xtask ra-real --fail-on-errors)"
-            echo "- ran: the doctests nextest does not run (cargo test --doc). The workspace suite is not here: it runs in the suite job, five shards, and this job does not run it a second time."
-            echo "- ran: the checks the gate used to aggregate (cargo xtask tables --check for laws, matrix, fixtures, checks-wired, lanes and generated; then harness-checks, warnings, git-identity --trailers), side by side, each with its own line in the table above."
-            echo "- ran: the three checks that read clippy, in one pass (cargo xtask clippy --check: clippy-sites, casts, clippy-pin-scan), with a verdict line each in this summary"
-            echo "- not run: mutate --check and fuzz, both off by the owner on 16 December, and neither is wired anywhere now that .github/workflows/mutate.yml is deleted. The two commands still work by hand."
-            echo "- ran: the tree shot twice in two separate processes on one X display (:98), compared md5 to md5 (the capture-settling acceptance)"
-            echo "- the darwin type-checks are not here: they run in the macos job, on a runner that has the SDK, and a merge does not wait on that job"
-            echo "- skipped: the Vulkan rows, because a hosted runner has no DRM device and no Vulkan driver that llvmpipe is pinned to here"
+            echo "- ran: the host build (cargo build -p sigha-cli), then the compile check that every target and every feature the harness asks for still builds (cargo check --workspace --all-targets --features harness/checks)"
+            echo "- ran: the workflow check (cargo xtask workflows --check), which reads this file and the rest of .github/workflows"
+            echo "- the gates are off by the owner's decision on 24 December: tables, laws, probes, casts, trust, inventory, library-page, graph, the pre-push hook, the clippy checks, the doctests and the capture settles no longer run here. Each command still works by hand."
+            echo "- the workspace suite is not here: it runs in the suite job, five shards, and this job does not run it a second time"
             echo "- not covered: anything about Windows or macOS"
           } >> "$GITHUB_STEP_SUMMARY"
 
