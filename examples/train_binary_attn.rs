@@ -212,6 +212,95 @@ impl Model {
     }
 }
 
+
+/// The checkpoint: a flat little-endian dump of everything a resumed run needs, so a run split
+/// across two calls is the same run as one that was never interrupted.
+struct Moments<'a> {
+    head_m: &'a [f32],
+    head_v: &'a [f32],
+    embed_m: &'a [f32],
+    embed_v: &'a [f32],
+}
+
+fn save(
+    path: &str,
+    model: &Model,
+    moments: Moments<'_>,
+    moment: usize,
+    state: u64,
+    round: usize,
+    step: usize,
+) {
+    let mut bytes: Vec<u8> = Vec::new();
+    let put = |value: f32, bytes: &mut Vec<u8>| bytes.extend_from_slice(&value.to_le_bytes());
+    let put_int = |value: u64, bytes: &mut Vec<u8>| bytes.extend_from_slice(&value.to_le_bytes());
+    put_int(moment as u64, &mut bytes);
+    put_int(state, &mut bytes);
+    put_int(round as u64, &mut bytes);
+    put_int(step as u64, &mut bytes);
+    put_int(model.blocks.len() as u64, &mut bytes);
+    for value in model.embed.iter() {
+        put(*value, &mut bytes);
+    }
+    for value in model.head.iter() {
+        put(*value, &mut bytes);
+    }
+    for block in &model.blocks {
+        put(block.scale, &mut bytes);
+        put(block.gain, &mut bytes);
+        for value in block.latent_q.iter() {
+            put(*value, &mut bytes);
+        }
+        for value in block.latent_k.iter() {
+            put(*value, &mut bytes);
+        }
+    }
+    for value in moments.head_m.iter() {
+        put(*value, &mut bytes);
+    }
+    for value in moments.head_v.iter() {
+        put(*value, &mut bytes);
+    }
+    for value in moments.embed_m.iter() {
+        put(*value, &mut bytes);
+    }
+    for value in moments.embed_v.iter() {
+        put(*value, &mut bytes);
+    }
+    let _ = std::fs::write(path, bytes);
+}
+
+struct Saved {
+    moment: usize,
+    state: u64,
+    round: usize,
+    step: usize,
+    blocks: usize,
+    values: Vec<f32>,
+}
+
+fn load(path: &str) -> Option<Saved> {
+    let bytes = std::fs::read(path).ok()?;
+    let mut at = 0usize;
+    let take_int = |at: &mut usize| -> u64 {
+        let mut window = [0u8; 8];
+        window.copy_from_slice(&bytes[*at..*at + 8]);
+        *at += 8;
+        u64::from_le_bytes(window)
+    };
+    let moment = take_int(&mut at) as usize;
+    let state = take_int(&mut at);
+    let round = take_int(&mut at) as usize;
+    let step = take_int(&mut at) as usize;
+    let blocks = take_int(&mut at) as usize;
+    let mut values = Vec::new();
+    while at + 4 <= bytes.len() {
+        values.push(f32::from_le_bytes(bytes[at..at + 4].try_into().ok()?));
+        at += 4;
+    }
+    Some(Saved { moment, state, round, step, blocks, values })
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     let per_block: usize = args.get(1).and_then(|a| a.parse().ok()).unwrap_or(700);
@@ -239,15 +328,78 @@ fn main() {
         "MODEL|V {V}|d {D}|window {T}|batch {BATCH}|blocks {blocks} of {per_block} steps|measured"
     );
 
+    let checkpoint = "/tmp/train_binary_attn.ckpt";
+    let mut start_round = 1usize;
+    let mut start_step = 1usize;
+    if std::env::var("RESUME").is_ok()
+        && let Some(saved) = load(checkpoint)
+    {
+            let mut at = 0usize;
+            for value in model.embed.iter_mut() {
+                *value = saved.values[at];
+                at += 1;
+            }
+            for value in model.head.iter_mut() {
+                *value = saved.values[at];
+                at += 1;
+            }
+            model.blocks.clear();
+            for _ in 0..saved.blocks {
+                model.add_block(1000 + model.blocks.len() as u64 + 1);
+                let block = model.blocks.last_mut().expect("a block");
+                block.scale = saved.values[at];
+                block.gain = saved.values[at + 1];
+                at += 2;
+                for value in block.latent_q.iter_mut() {
+                    *value = saved.values[at];
+                    at += 1;
+                }
+                for value in block.latent_k.iter_mut() {
+                    *value = saved.values[at];
+                    at += 1;
+                }
+                block.repack();
+            }
+            for value in head_m.iter_mut() {
+                *value = saved.values[at];
+                at += 1;
+            }
+            for value in head_v.iter_mut() {
+                *value = saved.values[at];
+                at += 1;
+            }
+            for value in embed_m.iter_mut() {
+                *value = saved.values[at];
+                at += 1;
+            }
+            for value in embed_v.iter_mut() {
+                *value = saved.values[at];
+                at += 1;
+            }
+            moment = saved.moment;
+            state = saved.state;
+            start_round = saved.round;
+            start_step = saved.step + 1;
+            println!("RESUME|round {start_round}|step {start_step}|{} blocks", saved.blocks);
+    }
+
     for round in 1..=blocks {
-        model.add_block(1000 + round as u64);
+        while model.blocks.len() < round {
+            model.add_block(1000 + model.blocks.len() as u64 + 1);
+        }
         let frozen = model.blocks.len() - 1;
-        let mut lr = 1e-3f32;
         for step in 1..=per_block {
+            if round == start_round && step < start_step {
+                continue;
+            }
             // the last block trains, the ones before it are frozen
-            let step_lr = lr * (1.0 - step as f32 / per_block as f32 * 0.9);
-            let _d_latent = vec![0f32; D * D];
-            let _d_scale = 0f32;
+            // the schedule runs on the global step, so a run split across two calls and a run
+            // that was never interrupted see the same learning rate at the same step
+            let global = (round - 1) * per_block + step;
+            let lr = 1e-3f32 * 0.9995f32.powi(global as i32);
+            // the decay runs on a fixed horizon of two thousand steps, so the figure at step three
+            // hundred and fifty does not depend on how many blocks the caller plans to add later
+            let step_lr = lr * (1.0 - global as f32 / 2000.0 * 0.9).max(0.1);
             let mut d_head = vec![0f32; D * V];
             let mut d_embed = vec![0f32; V * D];
             for _ in 0..BATCH {
@@ -359,7 +511,13 @@ fn main() {
                 }
             }
             // the update: adam on the head and the embedding, a plain step on the latent weight
-            let step_lr = lr * (1.0 - step as f32 / per_block as f32 * 0.9);
+            // the schedule runs on the global step, so a run split across two calls and a run
+            // that was never interrupted see the same learning rate at the same step
+            let global = (round - 1) * per_block + step;
+            let lr = 1e-3f32 * 0.9995f32.powi(global as i32);
+            // the decay runs on a fixed horizon of two thousand steps, so the figure at step three
+            // hundred and fifty does not depend on how many blocks the caller plans to add later
+            let step_lr = lr * (1.0 - global as f32 / 2000.0 * 0.9).max(0.1);
             moment += 1;
             let correction = 1.0 - 0.999f32.powi(moment as i32);
             let first = 1.0 - 0.9f32.powi(moment as i32);
@@ -377,7 +535,6 @@ fn main() {
                 let update = step_lr * (embed_m[at] / first) / ((embed_v[at] / correction).sqrt() + 1e-8);
                 model.embed[at] -= update;
             }
-            lr = (lr * 0.9995).max(0.001);
             if step % 175 == 0 || step == per_block {
                 let mut hits = 0usize;
                 let mut nll = 0f64;
@@ -403,6 +560,15 @@ fn main() {
                         seen += 1;
                     }
                 }
+                save(
+                    checkpoint,
+                    &model,
+                    Moments { head_m: &head_m, head_v: &head_v, embed_m: &embed_m, embed_v: &embed_v },
+                    moment,
+                    state,
+                    round,
+                    step,
+                );
                 println!(
                     "BLOCK|{round}|step {step}|{:.4} bits a character|{:.2}% accuracy|{} bytes a model|measured",
                     nll / seen as f64,
