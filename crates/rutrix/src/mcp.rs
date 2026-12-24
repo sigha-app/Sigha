@@ -704,7 +704,8 @@ mod tests {
     fn read_file_returns_the_text_and_its_limit() {
         // the platform's temporary directory, and the backslashes a windows path carries are
         // escaped before they go into the json: a raw one is not a json string at all
-        let path = std::env::temp_dir().join("rutrix-mcp-read.txt");
+        let path = std::env::temp_dir()
+            .join(format!("rutrix-mcp-read-{}.txt", std::process::id()));
         let path = path.to_str().expect("the temporary directory is utf-8");
         let quoted = path.replace('\\', "\\\\");
         std::fs::write(path, "the line the tool reads").expect("the fixture");
@@ -722,6 +723,7 @@ mod tests {
             .and_then(Json::as_str)
             .expect("text");
         assert_eq!(text, "the line the tool reads");
+        let _ = std::fs::remove_file(path);
     }
 
     #[test]
