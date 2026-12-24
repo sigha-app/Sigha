@@ -21,6 +21,14 @@
 //! either is a number about that shape, and the three differ by more than the differences anyone
 //! is trying to settle.
 //!
+//! # Two entry points: predicting and scoring
+//!
+//! The number is a cost, and a cost needs a logarithm. Predicting does not: the answer is the
+//! row's most counted symbol and that is a comparison. [`ReferenceLadder::predict`] therefore
+//! takes no target and no unigram - it cannot pay for what it does not read - and
+//! [`ReferenceLadder::score`] is the one the bits come from. The two must agree on the symbol at
+//! every position, which `the_two_entry_points_agree` checks.
+//!
 //! # Every number prints its own line
 //!
 //! [`Line::text`] carries the corpus fingerprint, the split, the positions, the lengths, the
@@ -84,6 +92,15 @@ pub struct Read {
     pub cost: f64,
 }
 
+/// What a prediction answers: the symbol the row names most, and which length named it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Prediction {
+    /// The symbol the row counts most.
+    pub symbol: u8,
+    /// Which length answered, as an index into the ladder's lengths.
+    pub level: usize,
+}
+
 impl ReferenceLadder {
     /// Count a row a length, from a text already encoded as symbols.
     pub fn build(train: &[u8], lengths: &[usize]) -> Self {
@@ -108,11 +125,36 @@ impl ReferenceLadder {
         &self.lengths
     }
 
-    /// Read one position: the window is the symbols before it, longest first in the ladder.
+    /// Predict one position: the row's most counted symbol, and no cost.
     ///
+    /// This is the path a generator takes. It reads the row, compares counts, and stops: no
+    /// unigram, no target, no logarithm. `None` when no length has a row.
+    pub fn predict(&self, window: &[u8]) -> Option<Prediction> {
+        for (level, length) in self.lengths.iter().enumerate() {
+            if *length > window.len() {
+                continue;
+            }
+            let key = poly_key(&window[window.len() - length..]);
+            let Some(row) = self.tables[level].get(&key) else { continue };
+            let mut best = 0u32;
+            let mut best_symbol = row.first().map(|(symbol, _)| *symbol).unwrap_or(0);
+            for (symbol, seen) in row.iter() {
+                if *seen > best {
+                    best = *seen;
+                    best_symbol = *symbol;
+                }
+            }
+            return Some(Prediction { symbol: best_symbol, level });
+        }
+        None
+    }
+
+    /// Score one position: what the true symbol cost under the row that answered.
+    ///
+    /// This is the path a measurement takes, and the only one that pays for the logarithm.
     /// `None` when no length has a row, which the benchmark answered with the model. The
     /// reference itself has nothing to say there, so the caller counts it and moves on.
-    pub fn read(&self, window: &[u8], target: u8, unigram: &[f64]) -> Option<Read> {
+    pub fn score(&self, window: &[u8], target: u8, unigram: &[f64]) -> Option<Read> {
         for (level, length) in self.lengths.iter().enumerate() {
             if *length > window.len() {
                 continue;
@@ -207,7 +249,7 @@ pub fn measure(train: &[u8], test: &[u8], lengths: &[usize], start: usize, strid
     let mut position = start;
     while position < test.len() {
         let target = test[position];
-        match ladder.read(&test[..position], target, &unigram) {
+        match ladder.score(&test[..position], target, &unigram) {
             Some(read) => {
                 sum += read.cost;
                 if read.symbol == target {
@@ -256,7 +298,7 @@ mod tests {
         let train: Vec<u8> = b"abcabcabcabcabcabcabcabc".to_vec();
         let ladder = ReferenceLadder::build(&train, &LEVELS);
         let unigram = unigram(&train, 256);
-        let read = ladder.read(b"abcabc", u8::try_from('a').unwrap(), &unigram).expect("a row");
+        let read = ladder.score(b"abcabc", u8::try_from('a').unwrap(), &unigram).expect("a row");
         assert_eq!(read.symbol, b'a');
         assert_eq!(read.level, 0, "the three letter row answers");
         // A row that was always right still pays for the smoothing: 7 of 7 with a unigram of
@@ -270,7 +312,24 @@ mod tests {
         let train: Vec<u8> = b"aaaa".to_vec();
         let ladder = ReferenceLadder::build(&train, &LEVELS);
         let unigram = unigram(&train, 256);
-        assert!(ladder.read(b"zzz", b'a', &unigram).is_none());
+        assert!(ladder.score(b"zzz", b'a', &unigram).is_none());
+        assert!(ladder.predict(b"zzz").is_none());
+    }
+
+    /// The two entry points name the same symbol, and the predicting one reads no unigram.
+    #[test]
+    fn the_two_entry_points_agree() {
+        let train: Vec<u8> = b"abcabcabdabcabcabdabcabcabdabc".to_vec();
+        let test: Vec<u8> = b"abcabcabdabcabcabd".to_vec();
+        let ladder = ReferenceLadder::build(&train, &LEVELS);
+        let unigram = unigram(&train, 256);
+        for position in 1..test.len() {
+            let window = &test[..position];
+            let predicted = ladder.predict(window).expect("a row");
+            let scored = ladder.score(window, test[position], &unigram).expect("a row");
+            assert_eq!(predicted.symbol, scored.symbol, "position {position}");
+            assert_eq!(predicted.level, scored.level, "position {position}");
+        }
     }
 
     /// The line carries every field a comparison needs, and the fingerprint is the corpus's.

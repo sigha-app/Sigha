@@ -1,6 +1,15 @@
-//! The reference ladder's number, with the line that says what it measured.
+//! The reference ladder's number, with the line that says what it measured, and what predicting
+//! costs against what scoring costs.
+use std::time::Instant;
+
 use rutrix::letters::Alphabet;
-use rutrix::reference::{measure, LEVELS, START};
+use rutrix::reference::{measure, unigram, ReferenceLadder, LEVELS, START};
+
+/// The median of a list, in nanoseconds a position.
+fn median(mut times: Vec<f64>) -> f64 {
+    times.sort_by(|a, b| a.partial_cmp(b).expect("a time"));
+    times[times.len() / 2]
+}
 
 fn main() {
     let train_raw = std::fs::read("/downloads/arabic_train.txt").expect("train");
@@ -14,4 +23,65 @@ fn main() {
     for (name, stride) in [("every fourth letter", 4usize), ("whole test file", 1)] {
         println!("{}", measure(&train, &test, &LEVELS, START, stride, name).text());
     }
+
+    // what the two entry points cost, on the split every number is quoted on
+    let ladder = ReferenceLadder::build(&train, &LEVELS);
+    let unigram = unigram(&train, 256);
+    let positions: Vec<usize> = (START..test.len()).step_by(4).collect();
+    let runs = 15;
+    let mut score_times = Vec::with_capacity(runs);
+    let mut predict_times = Vec::with_capacity(runs);
+    let mut agree = 0usize;
+    let mut score_hits = 0usize;
+    let mut predict_hits = 0usize;
+    for _ in 0..runs {
+        let started = Instant::now();
+        let mut cost = 0f64;
+        for position in &positions {
+            if let Some(read) = ladder.score(&test[..*position], test[*position], &unigram) {
+                cost += read.cost;
+            }
+        }
+        std::hint::black_box(cost);
+        score_times.push(started.elapsed().as_secs_f64() * 1e9 / positions.len() as f64);
+
+        let started = Instant::now();
+        let mut seen = 0u32;
+        for position in &positions {
+            if let Some(prediction) = ladder.predict(&test[..*position]) {
+                seen = seen.wrapping_add(u32::from(prediction.symbol));
+            }
+        }
+        std::hint::black_box(seen);
+        predict_times.push(started.elapsed().as_secs_f64() * 1e9 / positions.len() as f64);
+    }
+    for position in &positions {
+        let window = &test[..*position];
+        let target = test[*position];
+        let scored = ladder.score(window, target, &unigram).expect("a row");
+        let predicted = ladder.predict(window).expect("a row");
+        if scored.symbol == predicted.symbol && scored.level == predicted.level {
+            agree += 1;
+        }
+        if scored.symbol == target {
+            score_hits += 1;
+        }
+        if predicted.symbol == target {
+            predict_hits += 1;
+        }
+    }
+    let score = median(score_times);
+    let predict = median(predict_times);
+    println!(
+        "PREDICT|{} positions|score {:.1} ns a position|predict {:.1} ns a position|saving {:.1}%|symbols agree {}/{}|hits score {} predict {}|median of {} runs|measured",
+        positions.len(),
+        score,
+        predict,
+        100.0 * (score - predict) / score,
+        agree,
+        positions.len(),
+        score_hits,
+        predict_hits,
+        runs
+    );
 }
