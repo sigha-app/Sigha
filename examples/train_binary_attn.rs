@@ -11,6 +11,12 @@ const V: usize = 256;
 const D: usize = 256;
 const T: usize = 64;
 const BATCH: usize = 8;
+/// The width of the factored pair in the head. The trigram table on this alphabet is three and
+/// a half million rows, so the conjunction is factored: two rows multiplied lane by lane and
+/// read out. Five hundred and twelve lanes reach the table's own figure on the ground this was
+/// measured on, and a thousand and twenty four goes back up because it starts to hold the text
+/// instead of the function.
+const RANK: usize = 512;
 const WORDS: usize = D / 64;
 
 fn rand(state: &mut u64) -> f32 {
@@ -108,6 +114,14 @@ struct Model {
     /// is wrong.
     lookup: Vec<f32>,
     lookup_on: bool,
+    /// The factored pair, read from the symbols and not from the state: the state is one symbol,
+    /// and anything read off it fails. `U * (A[s_p] * B[s_{p-1}])`, a product of two rows, which
+    /// is a conjunction where a sum of them is a sum. Added to the readout, never in place of
+    /// it, so a gain is the pair's and not the loss of the path that already worked.
+    pair_a: Vec<f32>,
+    pair_b: Vec<f32>,
+    pair_u: Vec<f32>,
+    pair_on: bool,
     /// Which window the lookup reads: the last three symbols, or the three the shifted corpus
     /// puts its function in.
     shift: bool,
@@ -126,6 +140,10 @@ impl Model {
             head,
             lookup: vec![0f32; 512 * 8],
             lookup_on: std::env::var("LOOKUP").is_ok(),
+            pair_a: (0..V * RANK).map(|_| rand(&mut state) * 1.0).collect(),
+            pair_b: (0..V * RANK).map(|_| rand(&mut state) * 1.0).collect(),
+            pair_u: (0..RANK * V).map(|_| rand(&mut state) * 1.0).collect(),
+            pair_on: std::env::var("PAIR").is_ok(),
             shift: std::env::var("SHIFT").is_ok(),
         }
     }
@@ -176,7 +194,11 @@ impl Model {
             let mut att = vec![0f32; n * n];
             for at in 0..n {
                 let mut total = 0f32;
-                for from in 0..=at {
+                // `0..at`, not `0..=at`: a position that attends to itself spends its weight on
+                // the symbol its own residual already carries, so the mix repeats the input
+                // instead of adding context. The learned bias said so - it priced the distance
+                // of zero at 0.748, the highest of the sixty four.
+                for from in 0..at {
                     let mut matches = 0u32;
                     for word in 0..WORDS {
                         matches += (q[at * WORDS + word] ^ k[from * WORDS + word]).count_zeros();
@@ -186,7 +208,7 @@ impl Model {
                     att[at * n + from] = score;
                     total += score.exp();
                 }
-                for from in 0..=at {
+                for from in 0..at {
                     att[at * n + from] = att[at * n + from].exp() / total;
                 }
             }
@@ -194,7 +216,7 @@ impl Model {
             for at in 0..n {
                 for col in 0..D {
                     let mut sum = 0f32;
-                    for from in 0..=at {
+                    for from in 0..at {
                         sum += att[at * n + from] * snapshot[from * D + col];
                     }
                     mixed[at * D + col] = sum;
@@ -232,6 +254,15 @@ impl Model {
                             | usize::from(tokens[at - front]))
                             & 511;
                         dot += self.lookup[context * 8 + symbol];
+                    }
+                }
+                if self.pair_on && at >= 1 {
+                    let one = usize::from(tokens[at]) * RANK;
+                    let two = usize::from(tokens[at - 1]) * RANK;
+                    for lane in 0..RANK {
+                        dot += self.pair_u[lane * V + symbol]
+                            * self.pair_a[one + lane]
+                            * self.pair_b[two + lane];
                     }
                 }
                 out[at * V + symbol] = dot;
@@ -580,6 +611,9 @@ fn main() {
             let step_lr = lr * (1.0 - global as f32 / 2000.0 * 0.9).max(0.1);
             let mut d_head = vec![0f32; D * V];
             let mut d_lookup = vec![0f32; 512 * 8];
+            let mut d_pair_a = vec![0f32; V * RANK];
+            let mut d_pair_b = vec![0f32; V * RANK];
+            let mut d_pair_u = vec![0f32; RANK * V];
             let mut d_embed = vec![0f32; V * D];
             for _ in 0..BATCH {
                 state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
@@ -634,6 +668,33 @@ fn main() {
                         d_h[position * D + col] += back * inverse;
                     }
                 }
+                // the pair's gradient: one side of the product at a time, and each of them into
+                // the row of the symbol it was read from
+                if model.pair_on {
+                    for position in 1..T {
+                        let target = usize::from(targets[position]);
+                        let one = usize::from(tokens[position]) * RANK;
+                        let two = usize::from(tokens[position - 1]) * RANK;
+                        let mut d_a = vec![0f32; RANK];
+                        for symbol in 0..V {
+                            let d = probs[position * V + symbol]
+                                - if symbol == target { 1.0 } else { 0.0 };
+                            if d == 0.0 {
+                                continue;
+                            }
+                            for lane in 0..RANK {
+                                let a = model.pair_a[one + lane];
+                                let b = model.pair_b[two + lane];
+                                d_pair_u[lane * V + symbol] += d * a * b;
+                                d_a[lane] += d * model.pair_u[lane * V + symbol] * b;
+                                d_pair_b[two + lane] += d * model.pair_u[lane * V + symbol] * a;
+                            }
+                        }
+                        for lane in 0..RANK {
+                            d_pair_a[one + lane] += d_a[lane];
+                        }
+                    }
+                }
                 // back through the attention blocks, newest first, and only the newest learns
                 for index in (0..model.blocks.len()).rev() {
                     let block = &model.blocks[index];
@@ -657,7 +718,7 @@ fn main() {
                         }
                         let mut d_att = vec![0f32; position + 1];
                         let mut mixed = 0f32;
-                        for from in 0..=position {
+                        for from in 0..position {
                             let mut sum = 0f32;
                             for col in 0..D {
                                 sum += d_h[position * D + col] * snapshot[from * D + col];
@@ -670,14 +731,14 @@ fn main() {
                             }
                         }
                         d_gain += mixed / block.gain.max(1e-6);
-                        for from in 0..=position {
+                        for from in 0..position {
                             let through = att[position * T + from] * (d_att[from] - mixed);
                             d_score[position * T + from] = through * block.scale;
                             d_bias[position - from] += through;
                         }
                     }
                     for position in 0..T {
-                        for from in 0..=position {
+                        for from in 0..position {
                             let value = d_score[position * T + from];
                             if value == 0.0 {
                                 continue;
@@ -755,6 +816,18 @@ fn main() {
                 head_v[at] = 0.999 * head_v[at] + 0.001 * gradient * gradient;
                 let update = step_lr * (head_m[at] / first) / ((head_v[at] / correction).sqrt() + 1e-8);
                 model.head[at] -= update;
+            }
+            if model.pair_on {
+                for at in 0..d_pair_a.len() {
+                    model.pair_a[at] -= step_lr * d_pair_a[at] / BATCH as f32;
+                    model.pair_b[at] -= step_lr * d_pair_b[at] / BATCH as f32;
+                    d_pair_a[at] = 0.0;
+                    d_pair_b[at] = 0.0;
+                }
+                for at in 0..d_pair_u.len() {
+                    model.pair_u[at] -= step_lr * d_pair_u[at] / BATCH as f32;
+                    d_pair_u[at] = 0.0;
+                }
             }
             if model.lookup_on {
                 for at in 0..d_lookup.len() {
