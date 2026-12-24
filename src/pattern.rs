@@ -1,72 +1,78 @@
-//! The model: a state in the dual Eisenstein ring, a pattern in bits, and a readout that is a
-//! match or a fallback.
+//! The model: a state in the Eisenstein ring, a pattern in bits, and a readout that is a match
+//! or a fallback.
 //!
 //! [`Pass`] folds a window into a pattern, [`Table`] counts the byte that followed it, and
 //! [`measure`] says how often the table is right on a held-out text.
 //!
-//! The pattern is the whole state: one lane, twelve numbers, six bits each, seventy-two bits,
-//! and nothing mixed.
+//! The state is three Eisenstein coordinates - six numbers - each folded on its own, and the
+//! pattern is all six: twelve bits a coordinate, thirty-six bits.
 
 use std::cell::Cell;
-use std::collections::HashMap;
 
-use crate::algebra::Dual;
 use crate::eis::Eis;
 
 const WIDTH: usize = 16;
-/// The most coordinates the state can hold: five twenty-four-bit patterns is a hundred and
-/// twenty bits, which is the most a `u128` key takes.
+/// The most coordinates the state can hold: twelve bits a coordinate, and a `u64` key.
 const COORDINATES: usize = 5;
+/// How many buckets the index spreads the keys over: the key's top twelve bits.
+const BUCKETS: usize = 1 << 12;
+/// The odd constant the mixed bucket multiplies a key by before it takes the top bits.
+const MIX: u64 = 0x9e37_79b9_7f4a_7c15;
 
-fn settle(p: Dual) -> Dual {
-    let d = Eis::new(63, 0);
-    let v = p.v.divmod(d).map(|(_, r)| r).unwrap_or(p.v);
-    let e = p.e.divmod(d).map(|(_, r)| r).unwrap_or(p.e);
-    Dual::new(v, e)
+/// Which bucket a key lands in: its top twelve bits, or the top twelve of a mixed key.
+fn bucket_of(key: u64, mix: bool) -> usize {
+    // the key is thirty-six bits, so its own top twelve are a shift of twenty-four; a mixed key
+    // is a full word, and its top twelve are a shift of fifty-two
+    let word = if mix { key.wrapping_mul(MIX) >> 52 } else { key >> 24 };
+    usize::try_from(word).expect("fits")
 }
 
-/// Six bits a coordinate, four coordinates, in one word: the state's own pattern.
-fn pattern(st: &Dual) -> u64 {
-    let bits = |x: i64| ((x + 32).clamp(0, 63) as u64) & 0x3f;
-    bits(st.v.a) | bits(st.v.b) << 6 | bits(st.e.a) << 12 | bits(st.e.b) << 18
-}
-
-/// The state: one `Dual` a coordinate, every coordinate folded in the same pass over the tokens.
+/// The fold: the state back into the box, modulo sixty-one.
 ///
-/// The tokens' contribution is the same for every coordinate - `addr` and `pos` never look at
-/// the weights - so the pass folds it once and every coordinate carries it, and the six ops
-/// then split the coordinates apart with their own weights.
-fn run(tokens: &[u32], pos: &[Dual], addr: &[Dual], weights: &[[Dual; 6]], one: Dual, state: &mut [Dual]) {
-    for s in state.iter_mut() {
-        *s = Dual::ZERO;
-    }
-    for (i, &t) in tokens.iter().enumerate() {
-        let term = addr[usize::try_from(t).expect("byte")].times(pos[i]).expect("fits");
-        for s in state.iter_mut() {
-            *s = settle(s.plus(term).expect("fits"));
-        }
-    }
-    for (s, w) in state.iter_mut().zip(weights) {
-        let q = settle(s.times(w[0]).expect("fits"));
-        let k = settle(s.times(w[1]).expect("fits"));
-        let v = settle(s.times(w[2]).expect("fits"));
-        let _weight = q.times(k).expect("fits").plus(one).expect("fits").norm().expect("fits");
-        let o = settle(v.times(w[3]).expect("fits"));
-        *s = settle(s.plus(o).expect("fits"));
-        let h = settle(s.times(w[4]).expect("fits"));
-        let d = settle(h.times(w[5]).expect("fits"));
-        *s = settle(s.plus(d).expect("fits"));
-    }
+/// Sixty-one is prime, so the ring it leaves is a field and a multiplication cannot collapse
+/// two states onto one the way sixty-three's zero divisors did. The remainder comes back
+/// centred, in `-30 ..= 30`, which the six-bit box holds without clipping.
+fn settle(p: Eis) -> Eis {
+    p.divmod(Eis::new(61, 0)).map(|(_, r)| r).unwrap_or(p)
 }
 
-/// The pass: the address table a byte reads, the position table a slot reads, and one weight a
-/// coordinate an op. The same seed every time, so two runs of the same text give the same
-/// patterns.
+/// Six bits a number, two numbers a coordinate: the coordinate's own pattern.
+fn pattern(st: &Eis) -> u64 {
+    let bits = |x: i64| ((x + 32).clamp(0, 63) as u64) & 0x3f;
+    bits(st.a) | bits(st.b) << 6
+}
+
+/// One coordinate's fold: the window's addresses times its own positions, then the six ops.
+///
+/// Every coordinate folds the window on its own, with its own address table, its own positions
+/// and its own weights, so two coordinates of the same window are two independent numbers.
+fn run(tokens: &[u32], addr: &[Eis], pos: &[Eis], w: &[Eis; 6], one: Eis) -> Eis {
+    let mut s = Eis::ZERO;
+    for (i, &t) in tokens.iter().enumerate() {
+        let term = addr[usize::try_from(t).expect("byte")].checked_mul(pos[i]).expect("fits");
+        s = settle(s.checked_add(term).expect("fits"));
+    }
+    let q = settle(s.checked_mul(w[0]).expect("fits"));
+    let k = settle(s.checked_mul(w[1]).expect("fits"));
+    let v = settle(s.checked_mul(w[2]).expect("fits"));
+    let _weight = q.checked_mul(k).expect("fits").checked_add(one).expect("fits").norm();
+    let o = settle(v.checked_mul(w[3]).expect("fits"));
+    s = settle(s.checked_add(o).expect("fits"));
+    let h = settle(s.checked_mul(w[4]).expect("fits"));
+    let d = settle(h.checked_mul(w[5]).expect("fits"));
+    settle(s.checked_add(d).expect("fits"))
+}
+
+/// The pass: an address table, a position table and six weights a coordinate. The same seed
+/// every time, so two runs of the same text give the same patterns.
+///
+/// The first coordinate reads the byte grid; every coordinate after it draws a table of its
+/// own, so no coordinate reads a table another one reads.
 pub struct Pass {
-    pos: Vec<Dual>,
-    addr: Vec<Dual>,
-    weights: Vec<[Dual; 6]>,
-    one: Dual,
+    addr: Vec<Vec<Eis>>,
+    pos: Vec<Vec<Eis>>,
+    weights: Vec<[Eis; 6]>,
+    one: Eis,
     clipped_numbers: Cell<usize>,
     clipped_windows: Cell<usize>,
 }
@@ -79,42 +85,46 @@ impl Pass {
             seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
             ((seed >> 33) % 63) as i64 - 31
         };
-        let mut draw = || Dual::new(Eis::new(next(), next()), Eis::new(next(), next()));
-        let addr: Vec<Dual> = (0..256i64)
-            .map(|i| {
-                let a = (i / 16 - 8) * 4;
-                let b = (i % 16 - 8) * 4;
-                Dual::value(Eis::new(a, b))
-            })
-            .collect();
-        let pos: Vec<Dual> = (0..WIDTH * 2).map(|_| draw()).collect();
-        let weights: Vec<[Dual; 6]> =
-            (0..coordinates).map(|_| [draw(), draw(), draw(), draw(), draw(), draw()]).collect();
+        let mut draw = || Eis::new(next(), next());
+        let grid: Vec<Eis> =
+            (0..256i64).map(|i| Eis::new((i / 16 - 8) * 4, (i % 16 - 8) * 4)).collect();
+        let mut addr: Vec<Vec<Eis>> = Vec::with_capacity(coordinates);
+        let mut pos: Vec<Vec<Eis>> = Vec::with_capacity(coordinates);
+        let mut weights: Vec<[Eis; 6]> = Vec::with_capacity(coordinates);
+        for j in 0..coordinates {
+            addr.push(if j == 0 { grid.clone() } else { (0..256).map(|_| draw()).collect() });
+            pos.push((0..WIDTH * 2).map(|_| draw()).collect());
+            // the last two ops multiply by `w[4]` and then `w[5]`: when their product is minus
+            // one they undo the state and leave the coordinate with nothing to say
+            let mut lane = [draw(), draw(), draw(), draw(), draw(), draw()];
+            while settle(lane[4].checked_mul(lane[5]).expect("fits")) == Eis::new(-1, 0) {
+                lane[5] = draw();
+            }
+            weights.push(lane);
+        }
         Self {
-            pos,
             addr,
+            pos,
             weights,
-            one: Dual::ONE,
+            one: Eis::ONE,
             clipped_numbers: Cell::new(0),
             clipped_windows: Cell::new(0),
         }
     }
 
-    /// The pattern a window folds to: every coordinate's twenty-four bits, side by side.
-    pub fn pattern(&self, tokens: &[u32]) -> u128 {
-        let mut state = [Dual::ZERO; COORDINATES];
-        let n = self.weights.len().min(COORDINATES);
-        run(tokens, &self.pos, &self.addr, &self.weights[..n], self.one, &mut state[..n]);
-        let mut out = 0u128;
+    /// The pattern a window folds to: every coordinate's twelve bits, side by side.
+    pub fn pattern(&self, tokens: &[u32]) -> u64 {
+        let mut out = 0u64;
         let mut clipped = false;
-        for (i, st) in state[..n].iter().enumerate() {
-            for x in [st.v.a, st.v.b, st.e.a, st.e.b] {
+        for (i, w) in self.weights.iter().enumerate().take(COORDINATES) {
+            let st = run(tokens, &self.addr[i], &self.pos[i], w, self.one);
+            for x in [st.a, st.b] {
                 if !(-31..=31).contains(&x) {
                     self.clipped_numbers.set(self.clipped_numbers.get() + 1);
                     clipped = true;
                 }
             }
-            out |= u128::from(pattern(st)) << (24 * i as u32);
+            out |= pattern(&st) << (12 * i as u32);
         }
         if clipped {
             self.clipped_windows.set(self.clipped_windows.get() + 1);
@@ -122,12 +132,19 @@ impl Pass {
         out
     }
 
-    /// Each coordinate's twenty-four bits on its own, for a measurement that mixes them itself.
+    /// Each coordinate's twelve bits on its own, for a measurement that mixes them itself.
     pub fn lanes(&self, tokens: &[u32]) -> Vec<u64> {
-        let mut state = [Dual::ZERO; COORDINATES];
-        let n = self.weights.len().min(COORDINATES);
-        run(tokens, &self.pos, &self.addr, &self.weights[..n], self.one, &mut state[..n]);
-        state[..n].iter().map(pattern).collect()
+        self.weights
+            .iter()
+            .enumerate()
+            .map(|(i, w)| pattern(&run(tokens, &self.addr[i], &self.pos[i], w, self.one)))
+            .collect()
+    }
+
+    /// The state a coordinate folds to, for a measurement that wants the numbers themselves.
+    pub fn state(&self, tokens: &[u32], coordinate: usize) -> (i64, i64) {
+        let st = run(tokens, &self.addr[coordinate], &self.pos[coordinate], &self.weights[coordinate], self.one);
+        (st.a, st.b)
     }
 
     /// Numbers the six-bit box clipped, and how many windows had at least one.
@@ -136,85 +153,92 @@ impl Pass {
     }
 }
 
-/// A cell in the index: where its counters start in the flat array, and how many there are.
-#[derive(Clone, Copy, Debug)]
-struct Run {
-    at: u32,
-    len: u16,
-}
-
-/// The table: one flat array of packed counters, and an index from a pattern to its cell.
+/// The table: the keys sorted, the counters flat, and a bucket a twelfth of the key.
 ///
-/// A counter is one `u16`: the byte in the low eight bits, the count in the high eight. Zero is
-/// an empty slot, so a cell is a run of live counters and nothing else. A count stops at 255,
-/// and every increment it turned away is counted in [`Table::saturated`].
-///
-/// A cell that grows moves its run to the end of the array, because the array has to stay
-/// contiguous and other cells may sit behind it. The slots it leaves behind are zeroed, counted
-/// in [`Table::dead`], and dropped by [`Table::compact`].
+/// A counter is one `u16`: the byte in the low eight bits, the count in the high eight. A cell
+/// is a run of counters, and its run is `offsets[i] .. offsets[i + 1]`. The buckets are the
+/// key's top twelve bits, so a read lands in one bucket and binary-searches inside it.
 #[derive(Default)]
 pub struct Table {
-    index: HashMap<u128, Run>,
+    buckets: Vec<u32>,
+    keys: Vec<u64>,
+    offsets: Vec<u32>,
     slots: Vec<u16>,
-    dead: usize,
     saturated: usize,
+    mix: bool,
 }
 
 impl Table {
-    /// An empty table.
-    pub fn new() -> Self {
-        Self::default()
+    /// Build the table from the pairs a text gives: one pair a window, bucketed by the key.
+    pub fn build(pairs: Vec<(u64, u8)>) -> Self {
+        Self::build_with(pairs, false)
     }
 
-    /// Count one more `byte` under `pattern`.
-    pub fn add(&mut self, pattern: u128, byte: u8) {
-        let packed = u16::from(byte);
-        let mut capped = false;
-        match self.index.get(&pattern).copied() {
-            Some(cell) => {
-                let start = cell.at as usize;
-                let len = usize::from(cell.len);
-                match self.slots[start..start + len].iter().position(|slot| *slot & 0xff == packed) {
-                    Some(at) => {
-                        let slot = &mut self.slots[start + at];
-                        if *slot >> 8 == 255 {
-                            capped = true;
+    /// The same table, bucketed by a mixed key: the top twelve bits of the key times an odd
+    /// constant, so a key whose own top bits repeat lands somewhere else.
+    pub fn build_mixed(pairs: Vec<(u64, u8)>) -> Self {
+        Self::build_with(pairs, true)
+    }
+
+    fn build_with(mut pairs: Vec<(u64, u8)>, mix: bool) -> Self {
+        pairs.sort_by_key(|p| (bucket_of(p.0, mix), p.0));
+        let mut keys: Vec<u64> = Vec::new();
+        let mut offsets: Vec<u32> = Vec::new();
+        let mut slots: Vec<u16> = Vec::new();
+        let mut saturated = 0usize;
+        let mut i = 0;
+        while i < pairs.len() {
+            let key = pairs[i].0;
+            let mut run: Vec<(u8, u16)> = Vec::new();
+            let mut j = i;
+            while j < pairs.len() && pairs[j].0 == key {
+                let byte = pairs[j].1;
+                match run.iter_mut().find(|e| e.0 == byte) {
+                    Some(e) => {
+                        if e.1 == 255 {
+                            saturated += 1;
                         } else {
-                            *slot += 256;
+                            e.1 += 1;
                         }
                     }
-                    None => {
-                        let to = self.slots.len();
-                        for i in 0..len {
-                            let slot = self.slots[start + i];
-                            self.slots.push(slot);
-                        }
-                        self.slots.push(256 | packed);
-                        for i in 0..len {
-                            self.slots[start + i] = 0;
-                        }
-                        self.dead += len;
-                        self.index.insert(pattern, Run { at: to as u32, len: cell.len + 1 });
-                    }
+                    None => run.push((byte, 1)),
                 }
+                j += 1;
             }
-            None => {
-                self.index.insert(pattern, Run { at: self.slots.len() as u32, len: 1 });
-                self.slots.push(256 | packed);
+            keys.push(key);
+            offsets.push(slots.len() as u32);
+            for (byte, count) in run {
+                slots.push(count << 8 | u16::from(byte));
             }
+            i = j;
         }
-        if capped {
-            self.saturated += 1;
+        offsets.push(slots.len() as u32);
+
+        let mut buckets = vec![0u32; BUCKETS + 1];
+        for key in &keys {
+            buckets[bucket_of(*key, mix) + 1] += 1;
         }
+        for b in 1..=BUCKETS {
+            buckets[b] += buckets[b - 1];
+        }
+
+        buckets.shrink_to_fit();
+        keys.shrink_to_fit();
+        offsets.shrink_to_fit();
+        slots.shrink_to_fit();
+
+        Self { buckets, keys, offsets, slots, saturated, mix }
     }
 
-    /// The byte the cell's counters favour, or `None` for a pattern the table never saw.
-    #[inline]
-    pub fn read(&self, pattern: u128) -> Option<u8> {
-        let cell = self.index.get(&pattern)?;
-        let start = cell.at as usize;
+    /// The byte the cell's counters favour, or `None` for a key the table never saw.
+    pub fn read(&self, key: u64) -> Option<u8> {
+        let bucket = bucket_of(key, self.mix);
+        let start = self.buckets[bucket] as usize;
+        let end = self.buckets[bucket + 1] as usize;
+        let at = self.keys[start..end].binary_search(&key).ok()? + start;
+        let from = self.offsets[at] as usize;
         let mut best = (0u16, 0u8);
-        for slot in &self.slots[start..start + usize::from(cell.len)] {
+        for slot in &self.slots[from..self.offsets[at + 1] as usize] {
             if *slot >> 8 > best.0 {
                 best = (*slot >> 8, (*slot & 0xff) as u8);
             }
@@ -222,38 +246,19 @@ impl Table {
         Some(best.1)
     }
 
-    /// Drop the slots a growing cell left behind, so every slot is a live counter.
-    pub fn compact(&mut self) {
-        if self.dead == 0 {
-            return;
-        }
-        let mut slots: Vec<u16> = Vec::with_capacity(self.slots.len() - self.dead);
-        let mut index: HashMap<u128, Run> = HashMap::with_capacity(self.index.len());
-        for (pattern, cell) in &self.index {
-            let start = cell.at as usize;
-            let at = slots.len() as u32;
-            slots.extend_from_slice(&self.slots[start..start + usize::from(cell.len)]);
-            index.insert(*pattern, Run { at, len: cell.len });
-        }
-        self.index = index;
-        self.slots = slots;
-        self.dead = 0;
-    }
-
-    /// Whether the table has a cell for `pattern`.
-    #[inline]
-    pub fn known(&self, pattern: u128) -> bool {
-        self.index.contains_key(&pattern)
+    /// The bucket starts: `BUCKETS + 1` of them, so a bucket is a slice of the keys.
+    pub fn buckets(&self) -> &[u32] {
+        &self.buckets
     }
 
     /// How many cells the table holds.
     pub fn len(&self) -> usize {
-        self.index.len()
+        self.keys.len()
     }
 
     /// Whether the table holds nothing.
     pub fn is_empty(&self) -> bool {
-        self.index.is_empty()
+        self.keys.is_empty()
     }
 
     /// How many (cell, byte) counters the table holds.
@@ -261,24 +266,17 @@ impl Table {
         self.slots.len()
     }
 
-    /// How many slots a growing cell left behind.
-    pub fn dead(&self) -> usize {
-        self.dead
-    }
-
     /// How many increments the 255 ceiling turned away.
     pub fn saturated(&self) -> usize {
         self.saturated
     }
 
-    /// The bytes the table occupies: the flat array, the index, and its control bytes.
+    /// The bytes the table occupies: the buckets, the keys, the offsets, and the counters.
     pub fn bytes(&self) -> usize {
-        self.slots.capacity() * 2 + self.index.capacity() * 16 + self.index.capacity() / 8
-    }
-
-    /// Every pattern the table has a cell for.
-    pub fn patterns(&self) -> impl Iterator<Item = u128> + '_ {
-        self.index.keys().copied()
+        self.buckets.capacity() * 4
+            + self.keys.capacity() * 8
+            + self.offsets.capacity() * 4
+            + self.slots.capacity() * 2
     }
 }
 
@@ -317,8 +315,8 @@ impl Report {
 /// Measure the model on a held-out text: build the table from `train`, then answer every
 /// window of `test` - the pattern's own counters where the pattern is known, and the most
 /// common byte where it is not.
-pub fn measure(train: &[u8], test: &[u8], lanes: usize) -> Report {
-    let pass = Pass::new(lanes);
+pub fn measure(train: &[u8], test: &[u8], coordinates: usize) -> Report {
+    let pass = Pass::new(coordinates);
     let windows = |data: &[u8]| -> Vec<(Vec<u32>, u8)> {
         (0..data.len().saturating_sub(WIDTH))
             .map(|start| {
@@ -329,10 +327,11 @@ pub fn measure(train: &[u8], test: &[u8], lanes: usize) -> Report {
     };
 
     let seen = windows(train);
-    let mut table = Table::new();
+    let mut pairs: Vec<(u64, u8)> = Vec::with_capacity(seen.len());
     for (tokens, target) in &seen {
-        table.add(pass.pattern(tokens), *target);
+        pairs.push((pass.pattern(tokens), *target));
     }
+    let table = Table::build(pairs);
 
     let mut tally = [0usize; 256];
     for (tokens, _) in &seen {
@@ -344,7 +343,6 @@ pub fn measure(train: &[u8], test: &[u8], lanes: usize) -> Report {
         .fold((0usize, 0usize), |acc, (i, &n)| if n > acc.1 { (i, n) } else { acc })
         .0;
 
-    table.compact();
     let (clipped_numbers, clipped_windows) = pass.clipped();
     let mut report = Report {
         saturated: table.saturated(),
@@ -382,6 +380,7 @@ pub fn measure(train: &[u8], test: &[u8], lanes: usize) -> Report {
     );
     report
 }
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -441,8 +440,7 @@ mod tests {
     #[test]
     fn every_byte_packs_and_unpacks() {
         for byte in 0u16..=255 {
-            let mut t = Table::new();
-            t.add(42, byte as u8);
+            let t = Table::build(vec![(42, byte as u8)]);
             assert_eq!(t.read(42), Some(byte as u8), "byte {byte} round trips");
             assert_eq!(t.saturated(), 0, "one count is under the ceiling");
         }
@@ -451,24 +449,18 @@ mod tests {
     /// A count stops at 255 and the increments it turned away are counted, not lost.
     #[test]
     fn the_ceiling_is_255_and_the_rest_is_counted() {
-        let mut t = Table::new();
-        for _ in 0..300 {
-            t.add(7, 9);
-        }
+        let t = Table::build(vec![(7, 9); 300]);
         assert_eq!(t.read(7), Some(9), "the byte survives the ceiling");
+        assert_eq!(t.entries(), 1, "one key, one byte, one counter");
         assert_eq!(t.saturated(), 45, "300 increments, 255 kept, 45 turned away");
     }
 
     /// Two bytes under one pattern are two counters, and the table reads the one that leads.
     #[test]
     fn the_counter_that_leads_is_the_byte_the_cell_reads() {
-        let mut t = Table::new();
-        for _ in 0..3 {
-            t.add(11, 200);
-        }
-        for _ in 0..5 {
-            t.add(11, 100);
-        }
+        let mut pairs = vec![(11u64, 200u8); 3];
+        pairs.extend(std::iter::repeat_n((11u64, 100u8), 5));
+        let t = Table::build(pairs);
         assert_eq!(t.read(11), Some(100), "five beats three");
         assert_eq!(t.read(12), None, "a pattern the table never saw reads nothing");
     }
