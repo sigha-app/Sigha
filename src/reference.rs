@@ -42,6 +42,34 @@
 //! came. They are not comparable to any accuracy printed before this module existed.
 
 use std::collections::HashMap;
+use std::hash::{BuildHasherDefault, Hasher};
+
+/// The hasher the tables use: one multiply on a key that is already a polynomial of its window.
+///
+/// `std`'s default is SipHash, which is built for keys an attacker chooses. These keys are our
+/// own polynomial over the symbols before the position, so the multiply is the whole job: 218,638
+/// positions a level, and the hash was the largest single item in the build.
+#[derive(Default)]
+struct Multiply(u64);
+
+impl Hasher for Multiply {
+    fn finish(&self) -> u64 {
+        self.0
+    }
+
+    fn write(&mut self, bytes: &[u8]) {
+        for byte in bytes {
+            self.0 = (self.0 ^ u64::from(*byte)).wrapping_mul(0x9E37_79B9_7F4A_7C15);
+        }
+    }
+
+    fn write_u64(&mut self, value: u64) {
+        self.0 = value.wrapping_mul(0x9E37_79B9_7F4A_7C15);
+    }
+}
+
+/// One length's table: a window key to the symbols that followed it and how often.
+type Table = HashMap<u64, Vec<(u8, u32)>, BuildHasherDefault<Multiply>>;
 
 /// The lengths of the reference ladder, longest first.
 pub const LEVELS: [usize; 3] = [3, 2, 1];
@@ -78,7 +106,7 @@ pub fn fold(bytes: &[u8]) -> u64 {
 /// The reference ladder: one table a length, longest first.
 pub struct ReferenceLadder {
     lengths: Vec<usize>,
-    tables: Vec<HashMap<u64, Vec<(u8, u32)>>>,
+    tables: Vec<Table>,
 }
 
 /// What one read answered: the symbol, which length answered, and what it cost.
@@ -108,7 +136,7 @@ pub struct Prediction {
 /// removes: the count goes to `counts[b * 256 + t]` and nothing is searched. The rows are then
 /// laid out in the order the text first showed each symbol, which is the order the incremental
 /// build would have produced, so the tie-break in `score` and `predict` does not move.
-fn one_symbol(train: &[u8]) -> HashMap<u64, Vec<(u8, u32)>> {
+fn one_symbol(train: &[u8]) -> Table {
     const CELLS: usize = 256 * 256;
     let mut counts = vec![0u32; CELLS];
     let mut first = vec![u32::MAX; CELLS];
@@ -119,7 +147,7 @@ fn one_symbol(train: &[u8]) -> HashMap<u64, Vec<(u8, u32)>> {
             first[cell] = position as u32;
         }
     }
-    let mut table = HashMap::with_capacity(256);
+    let mut table = Table::with_capacity_and_hasher(256, BuildHasherDefault::default());
     let mut row: Vec<(u8, u32, u32)> = Vec::new();
     for symbol in 0..256usize {
         row.clear();
@@ -148,7 +176,7 @@ impl ReferenceLadder {
                 tables.push(one_symbol(train));
                 continue;
             }
-            let mut table: HashMap<u64, Vec<(u8, u32)>> = HashMap::new();
+            let mut table: Table = Table::default();
             for position in *length..train.len() {
                 let row = table.entry(poly_key(&train[position - length..position])).or_default();
                 let symbol = train[position];
