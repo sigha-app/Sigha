@@ -1,0 +1,1051 @@
+//! The model itself: the binary transformer, its forward, its readout, its checkpoint, and the
+//! loop that generates from it.
+//!
+//! The trainer in `examples/train_binary_attn.rs` and the reader in `examples/chat.rs` are two
+//! callers of this file and not two models: a second copy of the forward is a second number
+//! nobody can compare, which is the reason the tree has one `Model`.
+
+pub const V: usize = 256;
+pub const D: usize = 256;
+pub const T: usize = 64;
+pub const BATCH: usize = 8;
+/// The width of the factored pair in the head. The trigram table on this alphabet is three and
+/// a half million rows, so the conjunction is factored: two rows multiplied lane by lane and
+/// read out. Five hundred and twelve lanes reach the table's own figure on the ground this was
+/// measured on, and a thousand and twenty four goes back up because it starts to hold the text
+/// instead of the function.
+pub const RANK: usize = 512;
+pub const WORDS: usize = D / 64;
+/// The mark at the head of every dump, and the order it was written in. A count would collide
+/// with a dump that has no mark at all - the first word of the old layout was the moment, and a
+/// run saved at step two would pass a check for order two - so the mark is eight bytes that no
+/// moment can be: the letters, then the order.
+pub const DUMP_MARK: u64 = 0x5255_5452_4958_0003;
+
+pub fn rand(state: &mut u64) -> f32 {
+    *state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+    ((*state >> 33) as f32 / (1u64 << 31) as f32) - 0.5
+}
+
+/// One attention block: two binary projections the gradient moves through a straight through sign,
+/// the packed form they are read as, the scale on the popcount score, and a real gain on the mix.
+pub struct Block {
+    pub latent_q: Vec<f32>,
+    pub latent_k: Vec<f32>,
+    pub packed_q: Vec<u64>,
+    pub packed_k: Vec<u64>,
+    pub scale: f32,
+    pub gain: f32,
+    /// One real number a distance: what the score adds for a key that far behind the query. The
+    /// popcount score is a function of the two tokens alone, so without this the window is a bag
+    /// and the model can only be a bigram with a long window; with it the score can prefer a
+    /// neighbour to a distant twin, which is the one thing a trigram has and a bigram has not.
+    pub bias: [f32; 64],
+}
+
+impl Block {
+    pub fn new(seed: u64, gain: f32) -> Self {
+        let mut state = seed;
+        let mut fill = |n: usize| -> Vec<f32> { (0..n).map(|_| rand(&mut state)).collect() };
+        let latent_q = fill(D * D);
+        let latent_k = fill(D * D);
+        let mut block = Block {
+            latent_q,
+            latent_k,
+            packed_q: vec![0u64; D * WORDS],
+            packed_k: vec![0u64; D * WORDS],
+            // the scale on the popcount score. A match count is binomial, so its spread grows
+            // with the square root of the width: the deviation of `2 * matches - D` is `sqrt(D)`,
+            // and dividing by `D` leaves a spread of `1 / sqrt(D)` - a sixteenth of a softmax's
+            // unit at this width, which is a uniform distribution to six percent either way. The
+            // measured attention entropy was 4.697 bits against the uniform 4.70, and a model
+            // that averages its window is a bigram with a long window.
+            scale: 1.0 / (D as f32).sqrt(),
+            bias: [0f32; 64],
+            gain,
+        };
+        block.repack();
+        block
+    }
+
+    pub fn repack(&mut self) {
+        for row in 0..D {
+            for word in 0..WORDS {
+                let mut q = 0u64;
+                let mut k = 0u64;
+                for bit in 0..64 {
+                    if self.latent_q[row * D + word * 64 + bit] >= 0.0 {
+                        q |= 1u64 << bit;
+                    }
+                    if self.latent_k[row * D + word * 64 + bit] >= 0.0 {
+                        k |= 1u64 << bit;
+                    }
+                }
+                self.packed_q[row * WORDS + word] = q;
+                self.packed_k[row * WORDS + word] = k;
+            }
+        }
+    }
+}
+
+pub fn bit_sign(packed: &[u64], at: usize, row: usize) -> f32 {
+    let word = row / 64;
+    let bit = (packed[at * WORDS + word] >> (row % 64)) & 1;
+    if bit == 1 { 1.0 } else { -1.0 }
+}
+
+pub fn pack_sign(values: &[f32], out: &mut [u64]) {
+    for word in 0..WORDS {
+        let mut bits = 0u64;
+        for bit in 0..64 {
+            if values[word * 64 + bit] >= 0.0 {
+                bits |= 1u64 << bit;
+            }
+        }
+        out[word] = bits;
+    }
+}
+
+/// Which optional parts of the model are on. The shape is not in the checkpoint: a dump carries
+/// the weights, and the shape a run was trained in is the shape that reads it back.
+#[derive(Clone, Copy, Default)]
+pub struct Shape {
+    /// The triple lookup, a learned table on the last three symbols.
+    pub lookup: bool,
+    /// The factored pair in the head, read from the symbols.
+    pub pair: bool,
+    /// Which window the lookup reads.
+    pub shift: bool,
+}
+
+impl Shape {
+    /// The shape the environment asks for: `LOOKUP`, `PAIR` and `SHIFT`, each on when it is set.
+    /// The lookup is on unless `NOLOOKUP` is set: it reads every symbol now, and on two seeds at
+    /// seven hundred steps it was 0.065 and 0.070 lower on the held-out row than the table on the
+    /// first eight, with a wider gap - a stronger model that memorises more, which is recorded
+    /// rather than hidden. The switch stays so the eight-symbol table can still be measured.
+    pub fn from_env() -> Shape {
+        Shape {
+            lookup: std::env::var("NOLOOKUP").is_err(),
+            pair: std::env::var("PAIR").is_ok(),
+            shift: std::env::var("SHIFT").is_ok(),
+        }
+    }
+}
+
+pub struct Model {
+    pub embed: Vec<f32>,
+    pub blocks: Vec<Block>,
+    pub head: Vec<f32>,
+    /// The triple lookup: a learned table on the last three symbols, five hundred and twelve
+    /// contexts by every symbol, added to the readout. It is the control a
+    /// conjunction is measured against - a table on three symbols cannot be a sum of separate
+    /// reads, and if it learns the ground and a factored product does not, the product is what
+    /// is wrong.
+    pub lookup: Vec<f32>,
+    pub lookup_on: bool,
+    /// The factored pair, read from the symbols and not from the state: the state is one symbol,
+    /// and anything read off it fails. `U * (A[s_p] * B[s_{p-1}])`, a product of two rows, which
+    /// is a conjunction where a sum of them is a sum. Added to the readout, never in place of
+    /// it, so a gain is the pair's and not the loss of the path that already worked.
+    pub pair_a: Vec<f32>,
+    pub pair_b: Vec<f32>,
+    pub pair_u: Vec<f32>,
+    pub pair_on: bool,
+    /// Which window the lookup reads: the last three symbols, or the three the shifted corpus
+    /// puts its function in.
+    pub shift: bool,
+}
+
+pub type Forward = (Vec<f32>, Vec<Vec<f32>>, Vec<Vec<u64>>, Vec<Vec<u64>>, Vec<Vec<f32>>);
+
+impl Model {
+    pub fn new(seed: u64, shape: Shape) -> Self {
+        let mut state = seed;
+        let embed: Vec<f32> = (0..V * D).map(|_| rand(&mut state) * 1.0).collect();
+        // the draw that used to land at col * V + symbol lands at symbol * D + col: the same
+        // logical table, laid out so the readout walks a row instead of a column
+        let head: Vec<f32> = {
+            let mut table = vec![0f32; D * V];
+            for index in 0..D * V {
+                let col = index / V;
+                let symbol = index % V;
+                table[symbol * D + col] = rand(&mut state) * 1.0;
+            }
+            table
+        };
+        Model {
+            embed,
+            blocks: Vec::new(),
+            head,
+            lookup: vec![0f32; 512 * V],
+            lookup_on: shape.lookup,
+            pair_a: (0..V * RANK).map(|_| rand(&mut state) * 1.0).collect(),
+            pair_b: (0..V * RANK).map(|_| rand(&mut state) * 1.0).collect(),
+            // the draw that used to land at lane * V + symbol now lands at symbol * RANK + lane,
+            // so the logical table is the one the old order built and the numbers do not move
+            pair_u: {
+                let mut table = vec![0f32; RANK * V];
+                for index in 0..RANK * V {
+                    let lane = index / V;
+                    let symbol = index % V;
+                    table[symbol * RANK + lane] = rand(&mut state) * 1.0;
+                }
+                table
+            },
+            pair_on: shape.pair,
+            shift: shape.shift,
+        }
+    }
+
+    pub fn add_block(&mut self, seed: u64) {
+        // a later block starts small but not at nothing: at nothing its queries and keys get no
+        // gradient at all, so it never learns, and the figure that moves is the head's alone
+        let gain = if self.blocks.is_empty() { 1.0 } else { 0.1 };
+        self.blocks.push(Block::new(seed, gain));
+    }
+
+    /// The forward: binary queries and keys, popcount scores, a real softmax, and the hidden state
+    /// itself as the values. Every block is one attention pass over the window.
+    pub fn forward(&self, tokens: &[u8], record: bool) -> Forward {
+        let n = tokens.len();
+        let mut h = vec![0f32; n * D];
+        for (at, token) in tokens.iter().enumerate() {
+            let base = usize::from(*token) * D;
+            h[at * D..at * D + D].copy_from_slice(&self.embed[base..base + D]);
+        }
+        let mut inputs: Vec<Vec<f32>> = Vec::new();
+        let mut queries: Vec<Vec<u64>> = Vec::new();
+        let mut keys: Vec<Vec<u64>> = Vec::new();
+        let mut weights: Vec<Vec<f32>> = Vec::new();
+        for block in &self.blocks {
+            let snapshot = h.clone();
+            let mut q = vec![0u64; n * WORDS];
+            let mut k = vec![0u64; n * WORDS];
+            let mut projection = vec![0f32; D];
+            for at in 0..n {
+                for row in 0..D {
+                    let mut sum = 0f32;
+                    for col in 0..D {
+                        sum += block.latent_q[row * D + col] * snapshot[at * D + col];
+                    }
+                    projection[row] = sum;
+                }
+                pack_sign(&projection, &mut q[at * WORDS..at * WORDS + WORDS]);
+                for row in 0..D {
+                    let mut sum = 0f32;
+                    for col in 0..D {
+                        sum += block.latent_k[row * D + col] * snapshot[at * D + col];
+                    }
+                    projection[row] = sum;
+                }
+                pack_sign(&projection, &mut k[at * WORDS..at * WORDS + WORDS]);
+            }
+            let mut att = vec![0f32; n * n];
+            for at in 0..n {
+                let mut total = 0f32;
+                // `0..at`, not `0..=at`: a position that attends to itself spends its weight on
+                // the symbol its own residual already carries, so the mix repeats the input
+                // instead of adding context. The learned bias said so - it priced the distance
+                // of zero at 0.748, the highest of the sixty four.
+                for from in 0..at {
+                    let mut matches = 0u32;
+                    for word in 0..WORDS {
+                        matches += (q[at * WORDS + word] ^ k[from * WORDS + word]).count_zeros();
+                    }
+                    let score = (2.0 * f32::from(matches as u16) - D as f32) * block.scale
+                        + block.bias[at - from];
+                    att[at * n + from] = score;
+                    total += score.exp();
+                }
+                for from in 0..at {
+                    att[at * n + from] = att[at * n + from].exp() / total;
+                }
+            }
+            let mut mixed = vec![0f32; n * D];
+            for at in 0..n {
+                for col in 0..D {
+                    let mut sum = 0f32;
+                    for from in 0..at {
+                        sum += att[at * n + from] * snapshot[from * D + col];
+                    }
+                    mixed[at * D + col] = sum;
+                }
+            }
+            for at in 0..n * D {
+                h[at] += block.gain * mixed[at];
+            }
+            if record {
+                inputs.push(snapshot);
+                queries.push(q);
+                keys.push(k);
+                weights.push(att);
+            }
+        }
+        (h, inputs, queries, keys, weights)
+    }
+
+    /// The readout at the last position only. The generation loop asks for one row and the
+    /// whole window's rows cost sixty four times as much: the pair and the head are read per
+    /// position, and no earlier row can answer for the last one.
+    pub fn logits_last(&self, h: &[f32], tokens: &[u8]) -> Vec<f32> {
+        let n = tokens.len();
+        let at = n - 1;
+        self.logits_position(&h[at * D..(at + 1) * D], tokens)
+    }
+
+    /// The same row, with the hidden state of the last position passed on its own and the window
+    /// passed for the pair and the lookup, which read the last symbols and not the state.
+    pub fn logits_position(&self, h: &[f32], tokens: &[u8]) -> Vec<f32> {
+        let at = tokens.len() - 1;
+        let mut out = vec![0f32; V];
+        let mut z = vec![0f32; RANK];
+        if self.pair_on && at >= 1 {
+            let one = usize::from(tokens[at]) * RANK;
+            let two = usize::from(tokens[at - 1]) * RANK;
+            for lane in 0..RANK {
+                z[lane] = self.pair_a[one + lane] * self.pair_b[two + lane];
+            }
+        }
+        let mut best = f32::NEG_INFINITY;
+        for (symbol, slot) in out.iter_mut().enumerate() {
+            let mut dot = 0f32;
+            for col in 0..D {
+                dot += h[col] * self.head[symbol * D + col];
+            }
+            dot /= (D as f32).sqrt();
+            if self.lookup_on {
+                let (back, middle, front) = if self.shift { (2, 3, 4) } else { (2, 1, 0) };
+                if at >= back.max(middle).max(front) {
+                    let context = ((usize::from(tokens[at - back]) << 6)
+                        | (usize::from(tokens[at - middle]) << 3)
+                        | usize::from(tokens[at - front]))
+                        & 511;
+                    dot += self.lookup[context * V + symbol];
+                }
+            }
+            if self.pair_on && at >= 1 {
+                for lane in 0..RANK {
+                    dot += self.pair_u[symbol * RANK + lane] * z[lane];
+                }
+            }
+            *slot = dot;
+            if dot > best {
+                best = dot;
+            }
+        }
+        let mut total = 0f32;
+        for slot in out.iter_mut() {
+            let value = (*slot - best).exp();
+            *slot = value;
+            total += value;
+        }
+        for slot in out.iter_mut() {
+            *slot /= total;
+        }
+        out
+    }
+
+    pub fn logits(&self, h: &[f32], tokens: &[u8]) -> Vec<f32> {
+        let n = tokens.len();
+        let mut out = vec![0f32; n * V];
+        // the pair's product does not depend on the symbol: `pair_a[one + lane] * pair_b[two + lane]`
+        // is the same 512 numbers for every one of the 256 symbols, so it is computed once a
+        // position and the symbol loop reads it. Two hundred and sixty two thousand multiplies a
+        // position become a hundred and thirty one thousand, and the figure is the same.
+        let mut z = vec![0f32; RANK];
+        for at in 0..n {
+            let mut best = f32::NEG_INFINITY;
+            if self.pair_on && at >= 1 {
+                let one = usize::from(tokens[at]) * RANK;
+                let two = usize::from(tokens[at - 1]) * RANK;
+                for lane in 0..RANK {
+                    z[lane] = self.pair_a[one + lane] * self.pair_b[two + lane];
+                }
+            }
+            for symbol in 0..V {
+                let mut dot = 0f32;
+                for col in 0..D {
+                    dot += h[at * D + col] * self.head[symbol * D + col];
+                }
+                dot /= (D as f32).sqrt();
+                if self.lookup_on {
+                    let (back, middle, front) = if self.shift { (2, 3, 4) } else { (2, 1, 0) };
+                    if at >= back.max(middle).max(front) {
+                        let context = ((usize::from(tokens[at - back]) << 6)
+                            | (usize::from(tokens[at - middle]) << 3)
+                            | usize::from(tokens[at - front]))
+                            & 511;
+                        dot += self.lookup[context * V + symbol];
+                    }
+                }
+                if self.pair_on && at >= 1 {
+                    for lane in 0..RANK {
+                        dot += self.pair_u[symbol * RANK + lane] * z[lane];
+                    }
+                }
+                out[at * V + symbol] = dot;
+                if dot > best {
+                    best = dot;
+                }
+            }
+            let mut total = 0f32;
+            for symbol in 0..V {
+                let value = (out[at * V + symbol] - best).exp();
+                out[at * V + symbol] = value;
+                total += value;
+            }
+            for symbol in 0..V {
+                out[at * V + symbol] /= total;
+            }
+        }
+        out
+    }
+}
+
+
+/// The checkpoint: a flat little-endian dump of everything a resumed run needs, so a run split
+/// across two calls is the same run as one that was never interrupted.
+pub struct Moments<'a> {
+    /// The gain's own two moments. They are not vectors, so they were left out of the dump and
+    /// a resumed run restarted the gain's Adam at its first step.
+    pub gain_m: f32,
+    pub gain_v: f32,
+    pub head_m: &'a [f32],
+    pub head_v: &'a [f32],
+    pub embed_m: &'a [f32],
+    pub embed_v: &'a [f32],
+    /// The pair's two moments, three tables each. They are not parameters, but a run that loses
+    /// them restarts Adam on the widest tables in the model, and a run split across calls is then
+    /// a different run from one that was never interrupted.
+    pub pair_m: &'a [f32],
+    pub pair_v: &'a [f32],
+}
+
+pub fn save(
+    path: &str,
+    model: &Model,
+    moments: Moments<'_>,
+    moment: usize,
+    state: u64,
+    round: usize,
+    step: usize,
+) {
+    let mut bytes: Vec<u8> = Vec::new();
+    let put = |value: f32, bytes: &mut Vec<u8>| bytes.extend_from_slice(&value.to_le_bytes());
+    let put_int = |value: u64, bytes: &mut Vec<u8>| bytes.extend_from_slice(&value.to_le_bytes());
+    // the layout marker: a dump written before the pair table changed order reads back
+    // transposed, and a transposed table is a different model with no warning at all
+    put_int(DUMP_MARK, &mut bytes);
+    put_int(moment as u64, &mut bytes);
+    put_int(state, &mut bytes);
+    put_int(round as u64, &mut bytes);
+    put_int(step as u64, &mut bytes);
+    put_int(model.blocks.len() as u64, &mut bytes);
+    put(moments.gain_m, &mut bytes);
+    put(moments.gain_v, &mut bytes);
+    for value in model.embed.iter() {
+        put(*value, &mut bytes);
+    }
+    for value in model.head.iter() {
+        put(*value, &mut bytes);
+    }
+    for block in &model.blocks {
+        put(block.scale, &mut bytes);
+        for value in block.bias {
+            put(value, &mut bytes);
+        }
+        put(block.gain, &mut bytes);
+        for value in block.latent_q.iter() {
+            put(*value, &mut bytes);
+        }
+        for value in block.latent_k.iter() {
+            put(*value, &mut bytes);
+        }
+    }
+    // the lookup table rides in the dump too: without it a resumed control run restarts the
+    // table at zero and measures a different model, which is the very trap this dump is for
+    for value in model.lookup.iter() {
+        put(*value, &mut bytes);
+    }
+    // the pair's three tables, in the same dump and the same order as everything else a model
+    // carries: a parameter that is not here is a parameter that comes back at its seed, and a
+    // resumed run is then a different model from the one that was saved
+    for value in model.pair_a.iter() {
+        put(*value, &mut bytes);
+    }
+    for value in model.pair_b.iter() {
+        put(*value, &mut bytes);
+    }
+    for value in model.pair_u.iter() {
+        put(*value, &mut bytes);
+    }
+    for value in moments.head_m.iter() {
+        put(*value, &mut bytes);
+    }
+    for value in moments.head_v.iter() {
+        put(*value, &mut bytes);
+    }
+    for value in moments.embed_m.iter() {
+        put(*value, &mut bytes);
+    }
+    for value in moments.embed_v.iter() {
+        put(*value, &mut bytes);
+    }
+    for value in moments.pair_m.iter() {
+        put(*value, &mut bytes);
+    }
+    for value in moments.pair_v.iter() {
+        put(*value, &mut bytes);
+    }
+    let _ = std::fs::write(path, bytes);
+}
+
+pub struct Saved {
+    pub gain_m: f32,
+    pub gain_v: f32,
+    pub moment: usize,
+    pub state: u64,
+    pub round: usize,
+    pub step: usize,
+    pub blocks: usize,
+    pub values: Vec<f32>,
+}
+
+pub fn load(path: &str) -> Option<Saved> {
+    let bytes = std::fs::read(path).ok()?;
+    let mut at = 0usize;
+    let take_float = |at: &mut usize| -> f32 {
+        let mut window = [0u8; 4];
+        window.copy_from_slice(&bytes[*at..*at + 4]);
+        *at += 4;
+        f32::from_le_bytes(window)
+    };
+    let take_int = |at: &mut usize| -> u64 {
+        let mut window = [0u8; 8];
+        window.copy_from_slice(&bytes[*at..*at + 8]);
+        *at += 8;
+        u64::from_le_bytes(window)
+    };
+    if take_int(&mut at) != DUMP_MARK {
+        return None;
+    }
+    let moment = take_int(&mut at) as usize;
+    let state = take_int(&mut at);
+    let round = take_int(&mut at) as usize;
+    let step = take_int(&mut at) as usize;
+    let blocks = take_int(&mut at) as usize;
+    let gain_m = take_float(&mut at);
+    let gain_v = take_float(&mut at);
+    let mut values = Vec::new();
+    while at + 4 <= bytes.len() {
+        values.push(f32::from_le_bytes(bytes[at..at + 4].try_into().ok()?));
+        at += 4;
+    }
+    Some(Saved { gain_m, gain_v, moment, state, round, step, blocks, values })
+}
+
+
+
+impl Model {
+    /// A model read back out of a checkpoint, in the order [`save`] wrote it.
+    ///
+    /// The shape is not in the dump, so the caller passes the one the run was trained in: a
+    /// checkpoint read back with the pair off is the same weights and a different model.
+    pub fn restore(saved: &Saved, shape: Shape) -> Model {
+        let mut at = 0usize;
+        let embed = saved.values[at..at + V * D].to_vec();
+        at += V * D;
+        let head = saved.values[at..at + D * V].to_vec();
+        at += D * V;
+        let mut model = Model {
+            embed,
+            blocks: Vec::new(),
+            head,
+            lookup: vec![0f32; 512 * V],
+            lookup_on: shape.lookup,
+            pair_a: Vec::new(),
+            pair_b: Vec::new(),
+            pair_u: Vec::new(),
+            pair_on: shape.pair,
+            shift: shape.shift,
+        };
+        for _ in 0..saved.blocks {
+            model.add_block(1000 + model.blocks.len() as u64 + 1);
+            let block = model.blocks.last_mut().expect("a block");
+            // the order the dump writes: scale, the sixty four biases, then the gain
+            block.scale = saved.values[at];
+            at += 1;
+            for slot in block.bias.iter_mut() {
+                *slot = saved.values[at];
+                at += 1;
+            }
+            block.gain = saved.values[at];
+            at += 1;
+            for value in block.latent_q.iter_mut() {
+                *value = saved.values[at];
+                at += 1;
+            }
+            for value in block.latent_k.iter_mut() {
+                *value = saved.values[at];
+                at += 1;
+            }
+            block.repack();
+        }
+        model.lookup = saved.values[at..at + 512 * V].to_vec();
+        at += 512 * V;
+        model.pair_a = saved.values[at..at + V * RANK].to_vec();
+        at += V * RANK;
+        model.pair_b = saved.values[at..at + V * RANK].to_vec();
+        at += V * RANK;
+        model.pair_u = saved.values[at..at + RANK * V].to_vec();
+        model
+    }
+}
+
+/// Where the model's own weights end in a dump and the training moments begin.
+fn weights_end(saved: &Saved) -> usize {
+    V * D + D * V + saved.blocks * (1 + 64 + 1 + 2 * D * D) + 512 * V + 3 * V * RANK
+}
+
+/// The training moments a dump carries after the weights: the gain's two, then the head's and the
+/// embedding's. A reader that only generates ignores them; a resumed run needs them or its Adam
+/// starts again from zero.
+pub fn moments(saved: &Saved) -> (f32, f32, Vec<f32>, Vec<f32>, Vec<f32>, Vec<f32>) {
+    let start = weights_end(saved);
+    let mut at = start;
+    let mut take = |count: usize| -> Vec<f32> {
+        let slice = saved.values[at..at + count].to_vec();
+        at += count;
+        slice
+    };
+    let head_m = take(D * V);
+    let head_v = take(D * V);
+    let embed_m = take(V * D);
+    let embed_v = take(V * D);
+    (saved.gain_m, saved.gain_v, head_m, head_v, embed_m, embed_v)
+}
+
+/// The symbol a row of probabilities prefers.
+pub fn argmax(row: &[f32]) -> u8 {
+    let mut best = 0usize;
+    let mut value = f32::NEG_INFINITY;
+    for (symbol, probability) in row.iter().enumerate() {
+        if *probability > value {
+            value = *probability;
+            best = symbol;
+        }
+    }
+    best as u8
+}
+
+/// One draw from a row sharpened by a temperature: `p^(1/t)`, normalised, one number off the
+/// same generator the weights were seeded with. At zero the row is not a distribution to draw
+/// from, and the answer is the argmax.
+pub fn sample(row: &[f32], temperature: f32, state: &mut u64) -> u8 {
+    if temperature <= 0.0 {
+        return argmax(row);
+    }
+    let mut weights = Vec::with_capacity(row.len());
+    let mut total = 0f32;
+    for probability in row {
+        let weight = if *probability > 0.0 {
+            f64::from(*probability).powf(1.0 / f64::from(temperature)) as f32
+        } else {
+            0.0
+        };
+        weights.push(weight);
+        total += weight;
+    }
+    if !total.is_finite() || total <= 0.0 {
+        return argmax(row);
+    }
+    *state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+    let draw = ((*state >> 33) as f32 / (1u64 << 31) as f32) * total;
+    let mut sum = 0f32;
+    for (symbol, weight) in weights.iter().enumerate() {
+        sum += *weight;
+        if draw <= sum {
+            return symbol as u8;
+        }
+    }
+    (weights.len() - 1) as u8
+}
+
+/// The text the model writes after a prompt: `length` symbols, each read off the last position of
+/// a window of [`T`], with the window sliding as they come.
+///
+/// The same prompt, temperature and seed give the same bytes: the draw is one generator with one
+/// state, and nothing here reads a clock.
+pub fn generate(model: &Model, prompt: &[u8], length: usize, temperature: f32, seed: u64) -> Vec<u8> {
+    let mut out = prompt.to_vec();
+    let mut state = seed | 1;
+    for _ in 0..length {
+        let start = out.len().saturating_sub(T);
+        let window = &out[start..];
+        let (hidden, _, _, _, _) = model.forward(window, false);
+        let probabilities = model.logits_last(&hidden, window);
+        let row = &probabilities[..V];
+        let symbol = sample(row, temperature, &mut state);
+        out.push(symbol);
+    }
+    out
+}
+
+/// What the block has already seen: the packed key and the value row of every position in the
+/// window, and how many positions have gone by. The window is the last `T`, so the cache drops
+/// the oldest row rather than growing without bound.
+pub struct Cache {
+    keys: Vec<Vec<u64>>,
+    values: Vec<Vec<f32>>,
+    position: usize,
+}
+
+impl Cache {
+    pub fn new(model: &Model) -> Self {
+        Cache {
+            keys: vec![Vec::new(); model.blocks.len()],
+            values: vec![Vec::new(); model.blocks.len()],
+            position: 0,
+        }
+    }
+
+}
+
+impl Model {
+    /// One token through the block with the window it has already seen, instead of the whole
+    /// window again. The arithmetic is the one `forward` does at the last position: the same
+    /// packed comparison, the same bias by distance, the same mix of the values.
+    pub fn forward_step(&self, cache: &mut Cache, token: u8) -> Vec<f32> {
+        let mut h = vec![0f32; D];
+        let base = usize::from(token) * D;
+        h.copy_from_slice(&self.embed[base..base + D]);
+        let mut projection = vec![0f32; D];
+        for (index, block) in self.blocks.iter().enumerate() {
+            let value = h.clone();
+            let mut q = vec![0u64; WORDS];
+            let mut k = vec![0u64; WORDS];
+            for row in 0..D {
+                let mut sum = 0f32;
+                for col in 0..D {
+                    sum += block.latent_q[row * D + col] * value[col];
+                }
+                projection[row] = sum;
+            }
+            pack_sign(&projection, &mut q);
+            for row in 0..D {
+                let mut sum = 0f32;
+                for col in 0..D {
+                    sum += block.latent_k[row * D + col] * value[col];
+                }
+                projection[row] = sum;
+            }
+            pack_sign(&projection, &mut k);
+            cache.keys[index].extend_from_slice(&k);
+            cache.values[index].extend_from_slice(&value);
+            let len = cache.keys[index].len() / WORDS;
+            let mut scores = vec![0f32; len];
+            let mut total = 0f32;
+            for slot in 0..len {
+                let distance = len - 1 - slot;
+                if distance == 0 {
+                    continue;
+                }
+                let mut matches = 0u32;
+                for word in 0..WORDS {
+                    matches += (q[word] ^ cache.keys[index][slot * WORDS + word]).count_zeros();
+                }
+                let score = (2.0 * f32::from(matches as u16) - D as f32) * block.scale
+                    + block.bias[distance];
+                scores[slot] = score;
+                total += score.exp();
+            }
+            let mut mixed = vec![0f32; D];
+            for slot in 0..len {
+                if scores[slot] == 0.0 && total == 0.0 {
+                    continue;
+                }
+                let weight = scores[slot].exp() / total;
+                for col in 0..D {
+                    mixed[col] += weight * cache.values[index][slot * D + col];
+                }
+            }
+            for col in 0..D {
+                h[col] += block.gain * mixed[col];
+            }
+            // T - 1, not T: the full forward's window holds T positions and the bias is indexed
+            // by a distance of at most T - 1, so a cache that keeps T past rows reaches T
+            if cache.keys[index].len() / WORDS > T - 1 {
+                let drop = cache.keys[index].len() / WORDS - (T - 1);
+                cache.keys[index].drain(..drop * WORDS);
+                cache.values[index].drain(..drop * D);
+            }
+        }
+        cache.position += 1;
+        h
+    }
+
+    /// Generation through the cache: each token costs one position, not one window.
+    pub fn generate_cached(&self, prompt: &[u8], length: usize, temperature: f32, seed: u64) -> Vec<u8> {
+        let mut out = prompt.to_vec();
+        let mut state = seed | 1;
+        let mut cache = Cache::new(self);
+        for token in prompt {
+            self.forward_step(&mut cache, *token);
+        }
+        for _ in 0..length {
+            let hidden = self.forward_step(&mut cache, *out.last().expect("a prompt"));
+            let window = &out[out.len().saturating_sub(T)..];
+            let row = self.logits_position(&hidden, window);
+            let symbol = sample(&row, temperature, &mut state);
+            out.push(symbol);
+        }
+        out
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A model with no blocks: the embedding, the head, and the readout. It is the cheapest shape
+    /// that still answers, and every figure below is about the loop and not about learning.
+    fn flat() -> Model {
+        Model::new(7, Shape::default())
+    }
+
+
+    /// The lookup read the first eight symbols and the backward filled only those, so a run with
+    /// the table open to every symbol trained eight rows and measured a shape it never trained.
+    /// This is the forward half: a row past the eighth has to move the logit of its own symbol.
+    #[test]
+    fn the_lookup_reads_a_row_past_the_eighth() {
+        let mut model = Model::new(7, Shape { lookup: true, pair: false, shift: false });
+        let tokens = [1u8, 2, 3, 4];
+        let (h, _, _, _, _) = model.forward(&tokens, false);
+        let before = model.logits(&h, &tokens);
+        let context = ((2usize << 6) | (3usize << 3) | 4usize) & 511;
+        model.lookup[context * V + 24] = 6.0;
+        let after = model.logits(&h, &tokens);
+        let at = 3;
+        assert!(
+            after[at * V + 24] > before[at * V + 24] + 1e-3,
+            "row 24 of the lookup did not reach its own symbol: {} against {}",
+            after[at * V + 24],
+            before[at * V + 24]
+        );
+    }
+
+    /// The other half of the same bug: the dump and the restore have to carry the table at the
+    /// width the model has, or a resumed run starts every row past the eighth at its seed.
+    #[test]
+    fn the_checkpoint_carries_a_row_past_the_eighth() {
+        let mut model = Model::new(7, Shape { lookup: true, pair: false, shift: false });
+        let last = model.lookup.len() - 1;
+        model.lookup[last] = 3.5;
+        let path = std::env::temp_dir().join("rutrix-lookup-width.ckpt");
+        let path = path.to_string_lossy().to_string();
+        let head_m = vec![0f32; D * V];
+        let head_v = vec![0f32; D * V];
+        let embed_m = vec![0f32; V * D];
+        let embed_v = vec![0f32; V * D];
+        let moments = Moments { gain_m: 0.0, gain_v: 0.0, head_m: &head_m, head_v: &head_v, embed_m: &embed_m, embed_v: &embed_v, pair_m: &[], pair_v: &[] };
+        save(&path, &model, moments, 1, 7, 1, 1);
+        let saved = load(&path).expect("the dump it just wrote");
+        let back = Model::restore(&saved, Shape { lookup: true, pair: false, shift: false });
+        assert_eq!(back.lookup.len(), model.lookup.len());
+        assert!((back.lookup[last] - 3.5).abs() < 1e-6, "the last row came back as {}", back.lookup[last]);
+    }
+
+    /// Adam's moments on the pair's tables are not parameters, but a run that loses them restarts
+    /// the step on the three widest tables in the model. The dump carries them after the weights,
+    /// and this holds the two ends of that: the values come back, and the model that reads the
+    /// dump answers the way the model that wrote it did.
+    #[test]
+    fn the_pair_moments_come_back_from_the_dump() {
+        let shape = Shape { lookup: true, pair: true, shift: false };
+        let model = Model::new(7, shape);
+        let head_m = vec![0f32; D * V];
+        let head_v = vec![0f32; D * V];
+        let embed_m = vec![0f32; V * D];
+        let embed_v = vec![0f32; V * D];
+        let span = 3 * V * RANK;
+        let pair_m: Vec<f32> = (0..span).map(|i| i as f32 * 0.5).collect();
+        let pair_v: Vec<f32> = (0..span).map(|i| 1.0 + i as f32 * 0.25).collect();
+        let path = std::env::temp_dir().join("rutrix-pair-moments.ckpt");
+        let path = path.to_string_lossy().to_string();
+        let moments = Moments {
+            gain_m: 0.0,
+            gain_v: 0.0,
+            head_m: &head_m,
+            head_v: &head_v,
+            embed_m: &embed_m,
+            embed_v: &embed_v,
+            pair_m: &pair_m,
+            pair_v: &pair_v,
+        };
+        save(&path, &model, moments, 1, 7, 1, 1);
+        let saved = load(&path).expect("the dump it just wrote");
+        let tail = saved.values.len();
+        assert!(tail >= 2 * span, "the dump is {} floats, the moments alone are {}", tail, 2 * span);
+        assert_eq!(&saved.values[tail - 2 * span..tail - span], &pair_m[..]);
+        assert_eq!(&saved.values[tail - span..], &pair_v[..]);
+        let back = Model::restore(&saved, shape);
+        let tokens = [1u8, 2, 3, 4];
+        let (h, _, _, _, _) = model.forward(&tokens, false);
+        let (h2, _, _, _, _) = back.forward(&tokens, false);
+        assert_eq!(model.logits(&h, &tokens), back.logits(&h2, &tokens));
+    }
+
+    /// The generation loop reads one row, so it reads it with `logits_last`. That row has to be
+    /// the row the whole-window readout would have produced, to the bit.
+    #[test]
+    fn the_last_row_is_the_row_the_whole_window_gives() {
+        let shape = Shape { lookup: true, pair: true, shift: false };
+        let mut model = Model::new(7, shape);
+        model.add_block(11);
+        let tokens: Vec<u8> = (0..T as u8).map(|i| i % 40).collect();
+        let (h, _, _, _, _) = model.forward(&tokens, false);
+        let whole = model.logits(&h, &tokens);
+        let last = model.logits_last(&h, &tokens);
+        assert_eq!(&whole[(T - 1) * V..T * V], &last[..], "the last row moved");
+    }
+
+    /// A dump written before the pair table changed order has no marker, and reading it as if it
+    /// did gives a transposed table: a different model that answers plausibly and never says so.
+    /// It is refused instead.
+    #[test]
+    fn a_dump_without_the_order_marker_is_refused() {
+        let path = std::env::temp_dir().join("rutrix-old-order.ckpt");
+        let path = path.to_string_lossy().to_string();
+        let mut bytes: Vec<u8> = Vec::new();
+        for value in [1u64, 7, 1, 1, 0] {
+            bytes.extend_from_slice(&value.to_le_bytes());
+        }
+        bytes.extend_from_slice(&0f32.to_le_bytes());
+        bytes.extend_from_slice(&0f32.to_le_bytes());
+        std::fs::write(&path, &bytes).expect("write");
+        assert!(load(&path).is_none(), "a dump from the old order was read");
+    }
+
+    /// And the dump written now carries the order and comes back answering the same.
+    #[test]
+    fn a_dump_written_now_answers_the_same() {
+        let shape = Shape { lookup: true, pair: true, shift: false };
+        let mut model = Model::new(7, shape);
+        model.add_block(11);
+        let path = std::env::temp_dir().join("rutrix-order-now.ckpt");
+        let path = path.to_string_lossy().to_string();
+        let head_m = vec![0f32; D * V];
+        let head_v = vec![0f32; D * V];
+        let embed_m = vec![0f32; V * D];
+        let embed_v = vec![0f32; V * D];
+        let moments = Moments {
+            gain_m: 0.0,
+            gain_v: 0.0,
+            head_m: &head_m,
+            head_v: &head_v,
+            embed_m: &embed_m,
+            embed_v: &embed_v,
+            pair_m: &[],
+            pair_v: &[],
+        };
+        save(&path, &model, moments, 1, 7, 1, 1);
+        let saved = load(&path).expect("the dump it just wrote");
+        let back = Model::restore(&saved, shape);
+        let tokens: Vec<u8> = (0..T as u8).map(|i| i % 40).collect();
+        let (h, _, _, _, _) = model.forward(&tokens, false);
+        let (h2, _, _, _, _) = back.forward(&tokens, false);
+        assert_eq!(model.logits(&h, &tokens), back.logits(&h2, &tokens));
+    }
+
+    /// The cache is only worth having if it answers what the full forward answers. Same model,
+    /// same prompt, same seed: the bytes have to be the same bytes, not close ones.
+    #[test]
+    fn the_cache_generates_what_the_window_generates() {
+        let shape = Shape { lookup: true, pair: true, shift: false };
+        let mut model = Model::new(7, shape);
+        model.add_block(11);
+        let prompt: Vec<u8> = (0..20u8).map(|i| i % 30).collect();
+        let plain = generate(&model, &prompt, 24, 0.8, 99);
+        let cached = model.generate_cached(&prompt, 24, 0.8, 99);
+        assert_eq!(plain, cached, "the cache and the window disagree");
+    }
+
+    /// The mark is eight bytes no moment can be. A count would have collided: the first word of
+    /// the old layout was the moment, and a run saved at step two would have passed a check for
+    /// order two and been read transposed.
+    #[test]
+    fn a_dump_saved_at_step_two_is_still_refused() {
+        let path = std::env::temp_dir().join("rutrix-old-order-two.ckpt");
+        let path = path.to_string_lossy().to_string();
+        let mut bytes: Vec<u8> = Vec::new();
+        for value in [2u64, 2, 1, 2, 0] {
+            bytes.extend_from_slice(&value.to_le_bytes());
+        }
+        bytes.extend_from_slice(&0f32.to_le_bytes());
+        std::fs::write(&path, &bytes).expect("write");
+        assert!(load(&path).is_none(), "a dump at step two passed the order check");
+    }
+    #[test]
+    fn the_same_prompt_and_seed_give_the_same_bytes() {
+        let model = flat();
+        let first = generate(&model, b"abc", 8, 0.8, 42);
+        let second = generate(&model, b"abc", 8, 0.8, 42);
+        assert_eq!(first, second, "the draw is not repeatable");
+        assert_eq!(first.len(), 11, "the prompt and the length, and nothing else");
+    }
+
+    #[test]
+    fn zero_temperature_is_the_argmax_and_still_repeats() {
+        let model = flat();
+        let first = generate(&model, b"abc", 6, 0.0, 1);
+        let second = generate(&model, b"abc", 6, 0.0, 1);
+        assert_eq!(first, second);
+        // at zero the seed cannot matter: there is no draw to make
+        let other = generate(&model, b"abc", 6, 0.0, 999);
+        assert_eq!(first, other, "a zero temperature read a number it does not use");
+    }
+
+    #[test]
+    fn a_row_of_one_hot_is_its_own_argmax() {
+        let mut row = [0f32; V];
+        row[42] = 1.0;
+        assert_eq!(argmax(&row), 42);
+        let mut state = 5u64;
+        assert_eq!(sample(&row, 0.7, &mut state), 42, "a certain row has one outcome");
+    }
+
+    #[test]
+    fn the_dump_round_trips_through_restore() {
+        let path = "/tmp/rutrix-model-roundtrip.ckpt";
+        let mut model = flat();
+        model.add_block(11);
+        let carried = Moments {
+            gain_m: 0.5,
+            gain_v: 0.25,
+            head_m: &vec![0.1f32; D * V],
+            head_v: &vec![0.2f32; D * V],
+            embed_m: &vec![0.3f32; V * D],
+            embed_v: &vec![0.4f32; V * D],
+            pair_m: &[],
+            pair_v: &[],
+        };
+        save(path, &model, carried, 3, 77, 2, 9);
+        let saved = load(path).expect("the dump it just wrote");
+        let back = Model::restore(&saved, Shape::default());
+        assert_eq!(back.blocks.len(), 1);
+        assert_eq!(back.embed, model.embed);
+        assert_eq!(back.head, model.head);
+        assert_eq!(back.blocks[0].latent_q, model.blocks[0].latent_q);
+        assert_eq!(back.blocks[0].bias, model.blocks[0].bias);
+        assert_eq!(saved.round, 2);
+        assert_eq!(saved.step, 9);
+        assert_eq!(saved.moment, 3);
+        assert_eq!(saved.state, 77);
+        let (gain_m, _, head_m, _, embed_m, _) = moments(&saved);
+        assert_eq!(gain_m, 0.5);
+        assert_eq!(head_m[0], 0.1);
+        assert_eq!(embed_m[0], 0.3);
+    }
+}
