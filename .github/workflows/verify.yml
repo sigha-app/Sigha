@@ -498,3 +498,89 @@ jobs:
           # exit status: the line count is printed either way, and a failure names the
           # test rather than a summary.
           grep -E '^(test |running |test result:)' /tmp/doc-tests.log | tail -20
+
+  # The model crate, carried in from AhmedMesem/rutrix, gets its own job: its suite trains a
+  # model for three hundred steps, and nothing else in this workspace reads it. A `paths:` filter
+  # exists only at the workflow level, where it would skip every other check as well, so the
+  # scope job is what keeps the heavy one off a pull request that does not touch crates/rutrix:
+  # `needs` plus an output, and the job never starts rather than starting and doing nothing.
+  rutrix-scope:
+    name: rutrix (is it in this change)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    if: github.event_name == 'push' || github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
+    outputs:
+      changed: ${{ steps.scope.outputs.changed }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: does this change touch crates/rutrix
+        id: scope
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT_NAME" != "pull_request" ]; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+            echo "not a pull request: the model job runs on every push and dispatch"
+            exit 0
+          fi
+          touched=$(git diff --name-only "$BASE...HEAD" | grep -c '^crates/rutrix/' || true)
+          echo "touched: $touched file(s) under crates/rutrix"
+          if [ "$touched" -gt 0 ]; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  rutrix:
+    name: rutrix (tests, clippy, doc)
+    needs: [rutrix-scope]
+    if: needs.rutrix-scope.outputs.changed == 'true'
+    runs-on: ubuntu-latest
+    # The model's whole suite is under a minute on this runner; the bound is for a stall, and
+    # hitting it means something is wrong rather than that the job needs longer.
+    timeout-minutes: 20
+    env:
+      CARGO_INCREMENTAL: "0"
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: the sha this job built
+        shell: bash
+        env:
+          EVENT_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          EVENT_REF: ${{ github.ref }}
+        run: |
+          echo "built-sha: $(git rev-parse HEAD)"
+          echo "event-sha: $EVENT_SHA"
+          echo "event-ref: $EVENT_REF"
+      - name: toolchain
+        run: |
+          rustc --version
+          cargo --version
+          rustup component add clippy
+      - name: clippy, every warning an error
+        run: cargo clippy --offline --release -p rutrix --all-targets --all-features -- -D warnings
+      # The training guard is the reason this job exists: it trains three hundred steps on data
+      # it writes itself, and a model that stops learning or a backward that stops running is a
+      # red here and not a number nobody read.
+      - name: the model's suite, the training guard included
+        run: cargo test --offline --release -p rutrix --all-features --all-targets
+      - name: doc, every warning an error
+        env:
+          RUSTDOCFLAGS: -D warnings
+        run: cargo doc --offline --release -p rutrix --no-deps
+      - name: what this job proved
+        if: always()
+        run: |
+          {
+            echo "### rutrix"
+            echo "- the suite, the three-hundred-step training guard among the tests: it writes its own data, so no corpus is needed"
+            echo "- clippy and doc at -D warnings"
+            echo "- the reference numbers (3.2386 bits on 2,699 positions, 2.9929 on 10,780) are measured locally and are not guarded here: they read /downloads/arabic_*.txt, which is not in this repository"
+          } >> "$GITHUB_STEP_SUMMARY"

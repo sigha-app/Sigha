@@ -1,0 +1,46 @@
+[package]
+name = "rutrix"
+version = "0.1.0"
+edition = "2024"
+# The compiler this tree is built and tested with. Nothing older has been run,
+# so nothing older is promised: cargo refuses an older one by name instead of
+# failing somewhere inside the build.
+rust-version = "1.100"
+description = "A model in the integers: the Eisenstein ring, the state a byte is folded into, the lattice and the gate circuit, and the corpus the measurements run on"
+license = "MIT"
+publish = false
+
+[lib]
+name = "rutrix"
+path = "src/lib.rs"
+
+[[example]]
+name = "recurrent"
+
+[[example]]
+name = "eis36"
+
+[[example]]
+name = "readout_bench"
+
+[[example]]
+name = "table_size"
+
+[[example]]
+name = "pattern_inc"
+
+[[example]]
+# The bits harness reads `rutrix::bits`, which only exists behind the feature.
+name = "bits"
+required-features = ["bits"]
+
+[features]
+# The stage clock: `examples/stages.rs` prints the pass stage by stage, and a build without
+# this feature has no clock and no branch in it.
+stages = []
+# The model in bits: `examples/bits.rs` measures it, and a build without the feature has
+# neither the module nor the example.
+bits = []
+# The model on the lattice and the probability its readout implies. Off by default: a build
+# without the feature has neither the module nor the branch.
+lattice = []
