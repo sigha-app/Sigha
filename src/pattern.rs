@@ -29,7 +29,9 @@ const MIX: u64 = 0x9e37_79b9_7f4a_7c15;
 fn bucket_of(key: u64, mix: bool) -> usize {
     // the key is thirty-six bits, so its own top twelve are a shift of twenty-four; a mixed key
     // is a full word, and its top twelve are a shift of fifty-two
-    let word = if mix { key.wrapping_mul(MIX) >> 52 } else { key >> 24 };
+    // a key wider than the thirty-six bits of the pass is a state a layer wrote, and its own
+    // bits are not the pass's, so it is mixed into a bucket like a full word
+    let word = if mix || key >> 36 != 0 { key.wrapping_mul(MIX) >> 52 } else { key >> 24 };
     usize::try_from(word).expect("fits")
 }
 
@@ -179,6 +181,44 @@ impl Pass {
         there
     }
 
+    /// The pass with room for a window of `window` bytes, so a ladder may read longer than the
+    /// sixteen the pass was drawn for. The seed and the order of the draws are the same, but a
+    /// longer position table takes more of them, so this pass is its own pass.
+    pub fn wide(coordinates: usize, window: usize) -> Self {
+        let mut seed = 7u64;
+        let mut next = || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 33) as i64
+        };
+        let mut signed_power = || {
+            let bits = next();
+            let sign = if bits & 1 == 0 { 1 } else { -1 };
+            let exponent = u32::try_from((bits >> 1) % 6).expect("six exponents");
+            sign * (1i64 << exponent)
+        };
+        let mut draw = || Eis::new(signed_power(), signed_power());
+        let grid: Vec<Eis> = (0..256i64)
+            .map(|i| {
+                let a = (1i64 << ((i / 16) % 6)) * if (i / 16) % 2 == 0 { 1 } else { -1 };
+                let b = (1i64 << ((i % 16) % 6)) * if (i % 16) % 2 == 0 { 1 } else { -1 };
+                Eis::new(a, b)
+            })
+            .collect();
+        let mut addr: Vec<Vec<Eis>> = Vec::with_capacity(coordinates);
+        let mut pos: Vec<Vec<Eis>> = Vec::with_capacity(coordinates);
+        let mut closures: Vec<Closure> = Vec::with_capacity(coordinates);
+        for j in 0..coordinates {
+            addr.push(if j == 0 { grid.clone() } else { (0..256).map(|_| draw()).collect() });
+            pos.push((0..window).map(|_| draw()).collect());
+            let mut closure = Closure { first: draw(), second: draw() };
+            while closure.collapses() {
+                closure = Closure { first: draw(), second: draw() };
+            }
+            closures.push(closure);
+        }
+        Self { addr, pos, closures, shifts: true, clipped_numbers: Cell::new(0), clipped_windows: Cell::new(0) }
+    }
+
     /// The pass with every weight a signed power of two, so its arithmetic is shifts and sums.
     ///
     /// A weight that is a power of two multiplies by a shift, and a sum of shifted numbers is a
@@ -243,6 +283,99 @@ impl Pass {
     /// The tables and closures, so a measurement can rebuild this pass as a circuit.
     pub fn parts(&self) -> Parts {
         (self.addr.clone(), self.pos.clone(), self.closures.iter().map(|c| (c.first, c.second)).collect())
+    }
+
+    /// The pattern of a state a caller has already summed.
+    pub fn pattern_from_states(&self, states: &[Eis]) -> u64 {
+        let mut out = 0u64;
+        for (coordinate, sum) in states.iter().enumerate().take(self.closures.len().min(COORDINATES)) {
+            let st = self.close(self.closures[coordinate], *sum);
+            out |= pattern(&st) << (12 * coordinate as u32);
+        }
+        out
+    }
+
+    /// The pattern of a window whose positions start at `offset`, so a long window carries the
+    /// shorter ones at its end.
+    pub fn pattern_at(&self, tokens: &[u32], offset: usize) -> u64 {
+        let mut out = 0u64;
+        for coordinate in 0..self.closures.len().min(COORDINATES) {
+            let mut sum = Eis::ZERO;
+            for (i, &t) in tokens.iter().enumerate() {
+                let term = self.term(coordinate, usize::try_from(t).expect("byte"), offset + i);
+                sum = sum.checked_add(term).expect("fits");
+            }
+            let st = self.close(self.closures[coordinate], sum);
+            out |= pattern(&st) << (12 * coordinate as u32);
+        }
+        out
+    }
+
+    /// The running fold of a window, one entry a prefix: `sums[i]` is the fold of `tokens[..i]`.
+    ///
+    /// The fold is a sum, so a suffix's fold is the whole minus the prefix before it, and every
+    /// length of a window comes out of one pass.
+    pub fn prefix_folds(&self, tokens: &[u32], coordinate: usize) -> Vec<Eis> {
+        let mut sums = Vec::with_capacity(tokens.len() + 1);
+        let mut running = Eis::ZERO;
+        sums.push(running);
+        for (i, &t) in tokens.iter().enumerate() {
+            let term = self.term(coordinate, usize::try_from(t).expect("byte"), i);
+            running = running.checked_add(term).expect("fits");
+            sums.push(running);
+        }
+        sums
+    }
+
+    /// The running folds of every coordinate, at the offsets the ladder asks for, in one pass.
+    pub fn prefix_all(&self, tokens: &[u32], lengths: &[usize]) -> Prefix {
+        let whole = tokens.len().min(MAX_WINDOW);
+        let mut prefix = Prefix { sums: [[Eis::ZERO; MAX_LEVELS + 1]; COORDINATES], at: [0; MAX_LEVELS + 1], count: 1 };
+        prefix.at[0] = whole;
+        for length in lengths.iter().take(MAX_LEVELS) {
+            prefix.at[prefix.count] = whole - (*length).min(whole);
+            prefix.count += 1;
+        }
+        for coordinate in 0..self.closures.len().min(COORDINATES) {
+            let mut running = Eis::ZERO;
+            for (i, &t) in tokens.iter().take(whole).enumerate() {
+                let term = self.term(coordinate, usize::try_from(t).expect("byte"), i);
+                running = running.checked_add(term).expect("fits");
+                for slot in 0..prefix.count {
+                    if prefix.at[slot] == i + 1 {
+                        prefix.sums[coordinate][slot] = running;
+                    }
+                }
+            }
+        }
+        prefix
+    }
+
+    /// The pattern of the level whose start the prefix holds at `slot`.
+    pub fn pattern_of_level(&self, prefix: &Prefix, slot: usize) -> u64 {
+        let mut out = 0u64;
+        for coordinate in 0..self.closures.len().min(COORDINATES) {
+            let whole = prefix.sums[coordinate][0];
+            let before = prefix.sums[coordinate][slot + 1];
+            let sum = whole.checked_sub(before).expect("fits");
+            let st = self.close(self.closures[coordinate], sum);
+            out |= pattern(&st) << (12 * coordinate as u32);
+        }
+        out
+    }
+
+    /// The pattern of a suffix of a window from its running folds: the whole less the prefix.
+    pub fn pattern_suffix(&self, sums: &[Vec<Eis>], length: usize) -> u64 {
+        let whole = sums.first().map_or(0, Vec::len).saturating_sub(1);
+        let mut out = 0u64;
+        for (coordinate, running) in sums.iter().enumerate().take(self.closures.len().min(COORDINATES)) {
+            let total = running[whole];
+            let before = running[whole - length];
+            let sum = total.checked_sub(before).expect("fits");
+            let st = self.close(self.closures[coordinate], sum);
+            out |= pattern(&st) << (12 * coordinate as u32);
+        }
+        out
     }
 
     /// One token's term: the address times the position, shifted when the weights are powers of
@@ -353,6 +486,33 @@ impl Pass {
     }
 }
 
+/// An order-sensitive key: the bytes folded one after another, each turning the last.
+///
+/// The algebraic key is a sum, and a sum forgets the order. This one does not: every byte
+/// multiplies the running word and then turns it, so moving one byte changes every bit after it.
+pub fn hash_key(tokens: &[u32]) -> u64 {
+    let mut word = 0xcbf2_9ce4_8422_2325u64;
+    for token in tokens {
+        word ^= u64::from(*token) & 0xff;
+        word = word.wrapping_mul(0x0000_0100_0000_01b3);
+        word = word.rotate_left(9);
+    }
+    word & 0x0000_000f_ffff_ffff
+}
+
+/// The longest window the pass folds, and the room a prefix of one takes.
+pub const MAX_WINDOW: usize = 128;
+
+/// The running folds of a window at the points a ladder needs, a coordinate a row.
+pub struct Prefix {
+    sums: [[Eis; MAX_LEVELS + 1]; COORDINATES],
+    at: [usize; MAX_LEVELS + 1],
+    count: usize,
+}
+
+/// The most lengths a ladder may hold.
+pub const MAX_LEVELS: usize = 8;
+
 /// Where an answer came from: the window length that gave it, or zero for the general majority.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Level {
@@ -378,17 +538,21 @@ pub struct Ladder {
     common: u8,
     ratio: f64,
     min_top: u16,
+    hashed: bool,
 }
 
 impl Ladder {
     /// Build one table a length, from a training text, and find the byte it carries most.
     pub fn build(train: &[u8], pass: Pass, lengths: &[usize]) -> Self {
+        let longest = lengths.first().copied().unwrap_or(WIDTH).max(1);
         let mut tables = Vec::with_capacity(lengths.len());
         for &length in lengths {
             let mut pairs: Vec<(u64, u8)> = Vec::new();
             for start in 0..train.len().saturating_sub(length) {
                 let tokens: Vec<u32> = train[start..start + length].iter().map(|b| u32::from(*b)).collect();
-                pairs.push((pass.pattern(&tokens), train[start + length]));
+                // every length sits at the end of the longest window, so one pass over the
+                // longest answers them all
+                pairs.push((pass.pattern_at(&tokens, longest - length), train[start + length]));
             }
             tables.push(Table::build(pairs));
         }
@@ -401,18 +565,37 @@ impl Ladder {
             .enumerate()
             .fold((0usize, 0usize), |acc, (i, &n)| if n > acc.1 { (i, n) } else { acc })
             .0 as u8;
-        Self { pass, lengths: lengths.to_vec(), tables, common, ratio: 0.75, min_top: 1 }
+        Self { pass, lengths: lengths.to_vec(), tables, common, ratio: 0.75, min_top: 1, hashed: false }
+    }
+
+    /// The same levels, counted again on the hash of each window.
+    pub fn rebuild_hashed(&mut self, train: &[u8]) {
+        self.tables.clear();
+        for &length in &self.lengths {
+            let mut pairs: Vec<(u64, u8)> = Vec::new();
+            for start in 0..train.len().saturating_sub(length) {
+                let tokens: Vec<u32> = train[start..start + length].iter().map(|b| u32::from(*b)).collect();
+                pairs.push((hash_key(&tokens), train[start + length]));
+            }
+            self.tables.push(Table::build(pairs));
+        }
+        self.hashed = true;
     }
 
     /// The answer, and the level it came from.
     pub fn read(&self, tokens: &[u32]) -> (u8, Level) {
-        for (length, table) in self.lengths.iter().zip(self.tables.iter()) {
+        // one pass over the window: every length is a suffix of it, and a suffix's fold is the
+        // whole less the prefix before it
+        let prefix = self.pass.prefix_all(tokens, &self.lengths);
+        for (slot, (length, table)) in self.lengths.iter().zip(self.tables.iter()).enumerate() {
             if tokens.len() < *length {
                 continue;
             }
-            // the window of this length ends where the byte to answer begins, so it is the
-            // tail of the tokens and not their head
-            let key = self.pass.pattern(&tokens[tokens.len() - *length..]);
+            let key = if self.hashed {
+                hash_key(&tokens[tokens.len() - *length..])
+            } else {
+                self.pass.pattern_of_level(&prefix, slot)
+            };
             if let Some((byte, top, cell)) = table.read_evidence(key)
                 && top >= self.min_top
                 && f64::from(top) / f64::from(cell.max(1)) >= self.ratio
@@ -421,6 +604,12 @@ impl Ladder {
             }
         }
         (self.common, Level { length: 0, key: 0, cell: 0, top: 0 })
+    }
+
+    /// Read the levels by an order-sensitive hash of the window instead of the pass's key.
+    pub fn with_hash(mut self) -> Self {
+        self.hashed = true;
+        self
     }
 
     /// The share of a cell the top byte must carry before the level answers.
@@ -433,6 +622,112 @@ impl Ladder {
     pub fn with_min_top(mut self, min_top: u16) -> Self {
         self.min_top = min_top;
         self
+    }
+
+    /// The answer as a flat mean of the levels' distributions, in integers.
+    pub fn read_mean(&self, tokens: &[u32], present_only: bool) -> (u8, Level) {
+        let prefix = self.pass.prefix_all(tokens, &self.lengths);
+        let mut cells: Vec<(&[u16], u64)> = Vec::new();
+        let mut last = Level { length: 0, key: 0, cell: 0, top: 0 };
+        for (slot, (length, table)) in self.lengths.iter().zip(self.tables.iter()).enumerate() {
+            if tokens.len() < *length {
+                continue;
+            }
+            let key = if self.hashed {
+                hash_key(&tokens[tokens.len() - *length..])
+            } else {
+                self.pass.pattern_of_level(&prefix, slot)
+            };
+            let Some(cell) = table.cell(key) else { continue };
+            let total: u64 = cell.iter().map(|c| u64::from(*c >> 8)).sum();
+            if total == 0 {
+                continue;
+            }
+            cells.push((cell, total));
+            last = Level { length: *length, key, cell: 0, top: 0 };
+        }
+        if cells.is_empty() {
+            return (self.common, Level { length: 0, key: 0, cell: 0, top: 0 });
+        }
+        let missing = if present_only { 0 } else { self.lengths.len().saturating_sub(cells.len()) };
+        let mut best = (0u64, self.common);
+        for byte in 0..256u16 {
+            let mut score = 0u64;
+            for (cell, total) in &cells {
+                let count: u64 = cell
+                    .iter()
+                    .filter(|c| (*c & 0xff) == byte)
+                    .map(|c| u64::from(*c >> 8))
+                    .sum();
+                score += count.saturating_mul(1_000_000 / (*total).max(1));
+            }
+            if u16::from(self.common) == byte {
+                score += (missing as u64) * 1_000_000;
+            }
+            if score > best.0 {
+                best = (score, byte as u8);
+            }
+        }
+        (best.1, last)
+    }
+
+    /// The answer by composition: the longest window's key, or, when that key is unknown, the
+    /// two halves of the window each looked up, and the answer only when they name the same
+    /// byte. No blend, no average: a cell answers or it does not, and two cells that disagree
+    /// say nothing between them.
+    pub fn read_composed(&self, tokens: &[u32]) -> (u8, Level, bool) {
+        let prefix = self.pass.prefix_all(tokens, &self.lengths);
+        let whole = tokens.len().min(MAX_WINDOW);
+        for (slot, (length, table)) in self.lengths.iter().zip(self.tables.iter()).enumerate() {
+            if tokens.len() < *length {
+                continue;
+            }
+            let key = self.pass.pattern_of_level(&prefix, slot);
+            if let Some((byte, top, cell)) = table.read_evidence(key) {
+                return (byte, Level { length: *length, key, cell, top }, false);
+            }
+            // the halves: the same length halved, both looked up in that length's table
+            let half = length / 2;
+            if let Some(side) = self.lengths.iter().position(|l| *l == half) {
+                let half_table = &self.tables[side];
+                let first = &tokens[whole - *length..whole - half];
+                let second = &tokens[whole - half..];
+                // the half table was counted with its positions at the end of the longest
+                // window, so the halves are read the same way
+                let longest = self.lengths.first().copied().unwrap_or(*length);
+                let offset = longest.saturating_sub(half);
+                let a = half_table.read_evidence(self.pass.pattern_at(first, offset));
+                let b = half_table.read_evidence(self.pass.pattern_at(second, offset));
+                if let (Some((left, _, _)), Some((right, _, _))) = (a, b)
+                    && left == right
+                {
+                    return (left, Level { length: *length, key, cell: 0, top: 0 }, true);
+                }
+            }
+        }
+        (self.common, Level { length: 0, key: 0, cell: 0, top: 0 }, false)
+    }
+
+    /// The answer with the cells mixed: at every level the `k` nearest cells are blended by how
+    /// much of the key they share, and the level answers from the blend.
+    pub fn read_mix(&self, tokens: &[u32], k: usize) -> (u8, Level, [u32; 6]) {
+        let prefix = self.pass.prefix_all(tokens, &self.lengths);
+        for (slot, (length, table)) in self.lengths.iter().zip(self.tables.iter()).enumerate() {
+            if tokens.len() < *length {
+                continue;
+            }
+            let key = self.pass.pattern_of_level(&prefix, slot);
+            // a level answers only when it has seen this very key: a neighbouring key is not a
+            // neighbouring meaning, and blending on one answers a window the table never met
+            if table.read_evidence(key).is_none() {
+                continue;
+            }
+            let nearest = table.nearest(key, k);
+            let (byte, summary) = mix_of(table, &nearest);
+            let cell = nearest.iter().map(|(at, _)| u16::try_from(*at).unwrap_or(0)).max().unwrap_or(0);
+            return (byte, Level { length: *length, key, cell, top: 0 }, summary);
+        }
+        (self.common, Level { length: 0, key: 0, cell: 0, top: 0 }, [0; 6])
     }
 
     /// The tables, longest first, for a measurement that wants their sizes.
@@ -448,6 +743,173 @@ impl Ladder {
     /// The byte the training text carries most.
     pub fn common(&self) -> u8 {
         self.common
+    }
+}
+
+/// A stack of tables, each reading the state the one below it wrote.
+pub struct Mixer {
+    pass: Pass,
+    layers: Vec<Table>,
+    k: usize,
+}
+
+impl Mixer {
+    /// Walk the training text through `depth` layers, counting a table a layer.
+    pub fn build(train: &[u8], pass: Pass, k: usize, depth: usize) -> Self {
+        let mut layers: Vec<Table> = Vec::with_capacity(depth);
+        let count = train.len().saturating_sub(WIDTH);
+        let mut states: Vec<u64> = (0..count)
+            .map(|start| {
+                let tokens: Vec<u32> = train[start..start + WIDTH].iter().map(|b| u32::from(*b)).collect();
+                pass.pattern(&tokens)
+            })
+            .collect();
+        let targets: Vec<u8> = (0..count).map(|start| train[start + WIDTH]).collect();
+        for layer in 0..depth {
+            let pairs: Vec<(u64, u8)> = states.iter().copied().zip(targets.iter().copied()).collect();
+            let table = Table::build(pairs);
+            if layer + 1 < depth {
+                states = states
+                    .iter()
+                    .map(|state| {
+                        let (byte, summary) = mix(&table, *state, k);
+                        compress(byte, summary)
+                    })
+                    .collect();
+            }
+            layers.push(table);
+        }
+        Self { pass, layers, k }
+    }
+
+    /// The answer, walking the layers in order.
+    pub fn read(&self, tokens: &[u32]) -> u8 {
+        let mut state = self.pass.pattern(tokens);
+        let mut answer = 0u8;
+        for table in &self.layers {
+            let (byte, summary) = mix(table, state, self.k);
+            answer = byte;
+            state = compress(byte, summary);
+        }
+        answer
+    }
+
+    /// The layers, for a measurement that wants their sizes.
+    pub fn layers(&self) -> &[Table] {
+        &self.layers
+    }
+}
+
+/// The distribution a layer mixes from its nearest cells, and the byte it is highest at.
+fn mix(table: &Table, state: u64, k: usize) -> (u8, [u32; 6]) {
+    let nearest = table.nearest(state, k);
+    mix_of(table, &nearest)
+}
+
+/// The blend of the cells a search found, and the byte it is highest at.
+fn mix_of(table: &Table, nearest: &[(usize, u32)]) -> (u8, [u32; 6]) {
+    let mut weights = [0u32; 256];
+    for (at, share) in nearest {
+        for slot in table.counters_at(*at) {
+            let byte = usize::from(*slot & 0xff);
+            let count = u32::from(*slot >> 8);
+            weights[byte] += count * share;
+        }
+    }
+    let mut best = (0u32, 0u8);
+    for (byte, weight) in weights.iter().enumerate() {
+        if *weight > best.0 {
+            best = (*weight, byte as u8);
+        }
+    }
+    let mut second = (0u32, 0u8);
+    for (byte, weight) in weights.iter().enumerate() {
+        if byte != usize::from(best.1) && *weight > second.0 {
+            second = (*weight, byte as u8);
+        }
+    }
+    let total: u32 = weights.iter().sum();
+    let carrying = weights.iter().filter(|w| **w > 0).count() as u32;
+    let scale = |value: u32| -> u32 { value.saturating_mul(63) / total.max(1) };
+    let summary = [
+        scale(best.0),
+        u32::from(second.1),
+        scale(second.0),
+        scale(total),
+        carrying.min(63),
+        u32::from(best.1),
+    ];
+    (best.1, summary)
+}
+
+/// The state a layer hands the next: the byte it chose and six numbers of six bits.
+fn compress(byte: u8, summary: [u32; 6]) -> u64 {
+    let mut word = u64::from(byte);
+    for (slot, value) in summary.iter().enumerate() {
+        word |= u64::from(value & 0x3f) << (8 + 6 * slot as u32);
+    }
+    word
+}
+
+/// The ladder with the cells mixed, and layers above it that read the state it wrote.
+pub struct Stack {
+    ladder: Ladder,
+    layers: Vec<Table>,
+    k: usize,
+}
+
+impl Stack {
+    /// Count the ladder and `depth - 1` layers above it by walking the training text through.
+    pub fn build(train: &[u8], pass: Pass, lengths: &[usize], k: usize, depth: usize) -> Self {
+        let ladder = Ladder::build(train, pass, lengths);
+        let longest = lengths.first().copied().unwrap_or(WIDTH).max(1);
+        let count = train.len().saturating_sub(longest);
+        let mut states: Vec<u64> = Vec::with_capacity(count);
+        for start in 0..count {
+            let tokens: Vec<u32> = train[start..start + longest].iter().map(|b| u32::from(*b)).collect();
+            let (byte, _, summary) = ladder.read_mix(&tokens, k);
+            states.push(compress(byte, summary));
+        }
+        let targets: Vec<u8> = (0..count).map(|start| train[start + longest]).collect();
+        let mut layers = Vec::with_capacity(depth.saturating_sub(1));
+        for layer in 0..depth.saturating_sub(1) {
+            let pairs: Vec<(u64, u8)> = states.iter().copied().zip(targets.iter().copied()).collect();
+            let table = Table::build(pairs);
+            if layer + 2 < depth {
+                states = states
+                    .iter()
+                    .map(|state| {
+                        let (byte, summary) = mix(&table, *state, k);
+                        compress(byte, summary)
+                    })
+                    .collect();
+            }
+            layers.push(table);
+        }
+        Self { ladder, layers, k }
+    }
+
+    /// The answer: the ladder's blend, then a layer at a time.
+    pub fn read(&self, tokens: &[u32]) -> u8 {
+        let (byte, _, summary) = self.ladder.read_mix(tokens, self.k);
+        let mut answer = byte;
+        let mut state = compress(byte, summary);
+        for table in &self.layers {
+            let (byte, summary) = mix(table, state, self.k);
+            answer = byte;
+            state = compress(byte, summary);
+        }
+        answer
+    }
+
+    /// The layers above the ladder, for a measurement that wants their sizes.
+    pub fn layers(&self) -> &[Table] {
+        &self.layers
+    }
+
+    /// The ladder itself.
+    pub fn ladder(&self) -> &Ladder {
+        &self.ladder
     }
 }
 
@@ -570,6 +1032,45 @@ impl Table {
             }
         }
         Some((best.1, best.0, total))
+    }
+
+    /// The `k` cells whose keys are nearest this one, with the share of the thirty-six bits
+    /// they agree on, scaled to a thousand.
+    ///
+    /// The search looks in the key's own bucket, which is the key's top twelve bits: a key that
+    /// differs in those bits is not near it, and the bucket holds about a hundred keys.
+    pub fn nearest(&self, key: u64, k: usize) -> Vec<(usize, u32)> {
+        let bucket = bucket_of(key, self.mix);
+        let start = self.buckets[bucket] as usize;
+        let end = self.buckets[bucket + 1] as usize;
+        let mut found: Vec<(u32, usize)> = Vec::with_capacity(end - start);
+        for (at, other) in self.keys[start..end].iter().enumerate() {
+            let agree = (key ^ other).count_ones();
+            let share = (36 - agree.min(36)) * 1000 / 36;
+            found.push((share, start + at));
+        }
+        found.sort_unstable_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
+        found.truncate(k);
+        found.into_iter().map(|(share, at)| (at, share)).collect()
+    }
+
+    /// One cell's counters, by index.
+    pub fn counters_at(&self, at: usize) -> &[u16] {
+        &self.slots[self.offsets[at] as usize..self.offsets[at + 1] as usize]
+    }
+
+    /// The cell's counters, or nothing when the key is not in the table.
+    pub fn cell(&self, key: u64) -> Option<&[u16]> {
+        let bucket = bucket_of(key, self.mix);
+        let start = self.buckets[bucket] as usize;
+        let end = self.buckets[bucket + 1] as usize;
+        let at = self.keys[start..end].binary_search(&key).ok()? + start;
+        Some(&self.slots[self.offsets[at] as usize..self.offsets[at + 1] as usize])
+    }
+
+    /// The keys, sorted, a key a cell.
+    pub fn keys(&self) -> &[u64] {
+        &self.keys
     }
 
     /// The bucket starts: `BUCKETS + 1` of them, so a bucket is a slice of the keys.
@@ -835,7 +1336,8 @@ mod tests {
             train.extend_from_slice(b"the ladder reads the longest window it has seen. ");
         }
         let ladder = Ladder::build(&train, Pass::binary(3), &[16, 8, 4]);
-        let mut tail: Vec<u32> = b"the longest window".iter().map(|b| u32::from(*b)).collect();
+        // sixteen bytes, the length of the longest level
+        let mut tail: Vec<u32> = b"the longest wind".iter().map(|b| u32::from(*b)).collect();
         let (_, level) = ladder.read(&tail);
         assert_eq!(level.length, 16, "a window the text carries answers from the longest level");
         assert_eq!(level.cell, 64, "the text carries that window sixty-four times");
@@ -925,6 +1427,24 @@ mod tests {
             let window = &text[start..start + WIDTH];
             assert_eq!(shifted.pattern(window), multiplied.pattern(window), "at {start}");
         }
+    }
+
+    /// One layer that mixes its nearest cells answers a window the text repeats, and the layers
+    /// above it answer through the state it wrote.
+    #[test]
+    fn the_mixer_answers_a_window_the_text_repeats() {
+        let mut train = Vec::new();
+        for _ in 0..64 {
+            train.extend_from_slice(b"the mixer reads a window and hands the next layer a state. ");
+        }
+        let mixer = Mixer::build(&train, Pass::binary(3), 1, 1);
+        // sixteen bytes, the width of the pass, so the window is one the text carries
+        let tokens: Vec<u32> = b"ands the next la".iter().map(|b| u32::from(*b)).collect();
+        let answer = mixer.read(&tokens);
+        assert!(train.contains(&answer), "an answer the text carries: {answer}");
+        assert_eq!(mixer.layers().len(), 1, "one layer, as asked");
+        let deep = Mixer::build(&train, Pass::binary(3), 1, 2);
+        assert_eq!(deep.layers().len(), 2, "two layers, as asked");
     }
 
     #[test]

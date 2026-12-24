@@ -27,7 +27,15 @@ pub mod lattice;
 pub mod lattice_dual;
 pub mod eis;
 /// The arithmetic as a circuit of gates, sixty-four lanes to a wire.
+pub mod attention;
+pub mod cells;
+pub mod cell_contract;
+pub mod cell;
 pub mod gates;
+pub mod inverse;
+pub mod letters;
+pub mod stream;
+pub mod transformer;
 /// The model in bits: a pass that folds a window into a pattern, a table of the bytes that
 /// followed it, and the readout that answers with one.
 pub mod pattern;
