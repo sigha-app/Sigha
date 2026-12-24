@@ -14,7 +14,6 @@
 //! called it, and a pass with no caller cannot be checked against anything.
 
 pub mod algebra;
-pub mod attn;
 /// The model in bits: a second model, behind a feature, that the pass above never reads.
 #[cfg(feature = "bits")]
 pub mod bits;
@@ -26,20 +25,10 @@ pub mod lattice;
 /// The same model with a value and an epsilon in every coordinate, behind the same feature.
 #[cfg(feature = "lattice")]
 pub mod lattice_dual;
-pub mod back;
-pub mod dual;
-pub mod dyad;
 pub mod eis;
-pub mod fit;
 #[cfg(test)]
-pub mod invariants;
-pub mod model;
 /// The three operations that are arithmetic on a whole number.
-pub mod ops;
-pub mod pass;
-pub mod sample;
-pub mod scale;
-pub mod simd;
+pub mod pattern;
 
 /// The training step: the weights move, and the loss says which way.
 pub mod train;

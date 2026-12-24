@@ -14,86 +14,14 @@ publish = false
 name = "rutrix"
 path = "src/lib.rs"
 
-[[bin]]
-name = "logits"
-path = "src/bin/logits.rs"
-
-[[bin]]
-name = "predict"
-path = "src/bin/predict.rs"
-
-# The stage table's own binary, and the only target that asks for the clock: a build without
-# the feature has no `stages` module for it to read, so it is not built without it.
 [[example]]
-name = "stages"
-required-features = ["stages"]
+name = "readout_bench"
 
 [[example]]
-name = "bits"
-required-features = ["bits"]
+name = "table_size"
 
 [[example]]
-name = "lattice"
-required-features = ["lattice"]
-
-[[example]]
-name = "lattice_check"
-required-features = ["lattice"]
-
-[[example]]
-name = "pattern_read"
-
-[[example]]
-name = "lanes_mix"
-
-[[example]]
-name = "seed_sweep"
-
-[[example]]
-name = "corpus_widths"
-
-[[example]]
-name = "quran_eval"
-
-[[example]]
-name = "corpus_stats"
-
-[[example]]
-name = "lattice_dual"
-required-features = ["lattice"]
-
-[[example]]
-name = "lattice_table"
-required-features = ["lattice"]
-
-
-[[example]]
-name = "accflip"
-required-features = ["bits"]
-
-[[example]]
-name = "greedy"
-required-features = ["bits"]
-
-[[example]]
-name = "prob"
-required-features = ["bits"]
-
-[[example]]
-name = "probflip"
-required-features = ["bits"]
-
-[[example]]
-name = "rankflip"
-required-features = ["bits"]
-
-[[example]]
-name = "ties"
-required-features = ["bits"]
-
-[[example]]
-name = "wall"
-required-features = ["bits"]
+name = "pattern_inc"
 
 [features]
 # The stage clock: `examples/stages.rs` prints the pass stage by stage, and a build without
