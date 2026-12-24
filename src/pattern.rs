@@ -433,8 +433,6 @@ impl Pass {
     }
 
     /// The pattern a window folds to: every coordinate's twelve bits, side by side.
-    ///
-    /// The pattern a window folds to: every coordinate's twelve bits, side by side.
     pub fn pattern(&self, tokens: &[u32]) -> u64 {
         let mut out = 0u64;
         let mut clipped = false;
