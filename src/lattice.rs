@@ -158,9 +158,23 @@ impl Lattice {
         self.forward_readout(tokens, &self.addr)
     }
 
+    /// The wide side of the last position: the sixty-four lanes the readout reads.
+    pub fn wide(&self, tokens: &[u32]) -> Option<Vec<Point>> {
+        self.forward_with_wide(tokens, &self.addr).map(|(_, wide)| wide)
+    }
+
     /// The same pass against a readout table of the caller's choosing, so a window can read
     /// from its own slice of the addresses and not from the shared one.
     pub fn forward_readout(&self, tokens: &[u32], table: &[Point]) -> Option<Vec<i64>> {
+        self.forward_with_wide(tokens, table).map(|(logits, _)| logits)
+    }
+
+    /// The pass, with the wide side it read the addresses against.
+    fn forward_with_wide(
+        &self,
+        tokens: &[u32],
+        table: &[Point],
+    ) -> Option<(Vec<i64>, Vec<Point>)> {
         let n = tokens.len();
         if n == 0 || n > CTX {
             return None;
@@ -251,7 +265,7 @@ impl Lattice {
             }
             logits.push(-sum);
         }
-        Some(logits)
+        Some((logits, wide))
     }
 }
 
@@ -298,6 +312,82 @@ pub fn score(m: &Lattice, corpus: &[u8]) -> Option<Score> {
         seen += 1;
     }
     Some(Score { hinge, hits, windows: seen })
+}
+
+/// The address table as a trainable weight: one coordinate of it, and the six-bit range kept.
+pub fn table_weights(m: &Lattice) -> usize {
+    m.addr.len() * 2
+}
+
+/// One greedy step over the matrices **and** the address table.
+///
+/// The readout is a fixed inner product with the table, so a step that can only move the
+/// matrices can never move the thing the readout is decided by: the table's own points. This
+/// samples the coordinates of the six matrices and of the table alike, and a table coordinate
+/// stays inside the six bits, because the table is weights and not a state.
+pub fn greedy_step_table(
+    m: &mut Lattice,
+    corpus: &[u8],
+    stride: usize,
+    table_stride: usize,
+    start: usize,
+    step: i64,
+) -> Option<(i64, i64, usize, usize)> {
+    let before = score(m, corpus)?.hinge;
+    let mats = weights(m);
+    let total = mats + table_weights(m);
+    let table_stride = table_stride.max(1);
+    let mut best: Option<(i64, usize, i64)> = None;
+    let mut index = start % total.max(1);
+    while index < total {
+        let Some((which, at, coordinate)) = point_of_all(m, index) else { break };
+        for delta in [step, -step] {
+            {
+                let slot = slot_of(m, which, at, coordinate);
+                if which == 6 && (*slot + delta).abs() > QMAX {
+                    continue;
+                }
+                *slot += delta;
+            }
+            let after = score(m, corpus)?.hinge;
+            {
+                let slot = slot_of(m, which, at, coordinate);
+                *slot -= delta;
+            }
+            if best.map(|(h, _, _)| after < h).unwrap_or(true) {
+                best = Some((after, index, delta));
+            }
+        }
+        index += if index < mats { stride } else { table_stride };
+    }
+    let (after, index, delta) = best?;
+    if after >= before {
+        return Some((before, before, 0, 0));
+    }
+    let (which, at, coordinate) = point_of_all(m, index)?;
+    *slot_of(m, which, at, coordinate) += delta;
+    Some((before, after, 1, which))
+}
+
+/// A coordinate of the six matrices, or of the table, which is the seventh.
+fn point_of_all(m: &Lattice, index: usize) -> Option<(usize, usize, usize)> {
+    let mats = weights(m);
+    if index < mats {
+        return point_of(m, index);
+    }
+    let rest = index - mats;
+    let at = rest / 2;
+    if at >= m.addr.len() {
+        return None;
+    }
+    Some((6, at, rest % 2))
+}
+
+fn slot_of(m: &mut Lattice, which: usize, at: usize, coordinate: usize) -> &mut i64 {
+    if which == 6 {
+        return &mut m.addr[at][coordinate];
+    }
+    &mut mat_mut(m, which).q[at][coordinate]
 }
 
 /// Every weight coordinate, as (matrix, row, column, coordinate).
