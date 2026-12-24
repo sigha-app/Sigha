@@ -3,7 +3,11 @@
 //!
 //! [`Pass`] folds a window into a pattern, [`Table`] counts the byte that followed it, and
 //! [`measure`] says how often the table is right on a held-out text.
+//!
+//! The pattern is the whole state: one lane, twelve numbers, six bits each, seventy-two bits,
+//! and nothing mixed.
 
+use std::cell::Cell;
 use std::collections::HashMap;
 
 use crate::algebra::Dual;
@@ -41,16 +45,6 @@ fn run(tokens: &[u32], pos: &[Dual], addr: &[Dual], w: &[Dual; 6], one: Dual) ->
     settle(s.plus(d).expect("fits"))
 }
 
-/// One pattern for the whole state: each lane's twenty-four bits, side by side.
-fn multi(tokens: &[u32], pos: &[Dual], addr: &[Dual], weights: &[[Dual; 6]], one: Dual) -> u64 {
-    let mut out = 0u64;
-    for (i, w) in weights.iter().enumerate() {
-        let st = run(tokens, pos, addr, w, one);
-        out ^= pattern(&st).rotate_left((i as u32 * 7) % 64);
-    }
-    out
-}
-
 /// The pass: the address table a byte reads, the position table a slot reads, and the lanes'
 /// weights. The same seed every time, so two runs of the same text give the same patterns.
 pub struct Pass {
@@ -58,6 +52,8 @@ pub struct Pass {
     addr: Vec<Dual>,
     weights: Vec<[Dual; 6]>,
     one: Dual,
+    clipped_numbers: Cell<usize>,
+    clipped_windows: Cell<usize>,
 }
 
 impl Pass {
@@ -79,18 +75,53 @@ impl Pass {
         let pos: Vec<Dual> = (0..WIDTH * 2).map(|_| draw()).collect();
         let weights: Vec<[Dual; 6]> =
             (0..lanes).map(|_| [draw(), draw(), draw(), draw(), draw(), draw()]).collect();
-        Self { pos, addr, weights, one: Dual::ONE }
+        Self {
+            pos,
+            addr,
+            weights,
+            one: Dual::ONE,
+            clipped_numbers: Cell::new(0),
+            clipped_windows: Cell::new(0),
+        }
     }
 
-    /// The pattern a window folds to.
-    pub fn pattern(&self, tokens: &[u32]) -> u64 {
-        multi(tokens, &self.pos, &self.addr, &self.weights, self.one)
+    /// The pattern a window folds to: every lane's twenty-four bits, side by side.
+    pub fn pattern(&self, tokens: &[u32]) -> u128 {
+        let mut out = 0u128;
+        let mut clipped = false;
+        for (i, w) in self.weights.iter().enumerate() {
+            let st = run(tokens, &self.pos, &self.addr, w, self.one);
+            for x in [st.v.a, st.v.b, st.e.a, st.e.b] {
+                if !(-31..=31).contains(&x) {
+                    self.clipped_numbers.set(self.clipped_numbers.get() + 1);
+                    clipped = true;
+                }
+            }
+            out |= u128::from(pattern(&st)) << (24 * i as u32);
+        }
+        if clipped {
+            self.clipped_windows.set(self.clipped_windows.get() + 1);
+        }
+        out
+    }
+
+    /// Each lane's twenty-four bits on its own, for a measurement that mixes them itself.
+    pub fn lanes(&self, tokens: &[u32]) -> Vec<u64> {
+        self.weights
+            .iter()
+            .map(|w| pattern(&run(tokens, &self.pos, &self.addr, w, self.one)))
+            .collect()
+    }
+
+    /// Numbers the six-bit box clipped, and how many windows had at least one.
+    pub fn clipped(&self) -> (usize, usize) {
+        (self.clipped_numbers.get(), self.clipped_windows.get())
     }
 }
 
 /// A cell in the index: where its counters start in the flat array, and how many there are.
 #[derive(Clone, Copy, Debug)]
-struct Cell {
+struct Run {
     at: u32,
     len: u16,
 }
@@ -106,7 +137,7 @@ struct Cell {
 /// in [`Table::dead`], and dropped by [`Table::compact`].
 #[derive(Default)]
 pub struct Table {
-    index: HashMap<u64, Cell>,
+    index: HashMap<u128, Run>,
     slots: Vec<u16>,
     dead: usize,
     saturated: usize,
@@ -119,7 +150,7 @@ impl Table {
     }
 
     /// Count one more `byte` under `pattern`.
-    pub fn add(&mut self, pattern: u64, byte: u8) {
+    pub fn add(&mut self, pattern: u128, byte: u8) {
         let packed = u16::from(byte);
         let mut capped = false;
         match self.index.get(&pattern).copied() {
@@ -146,12 +177,12 @@ impl Table {
                             self.slots[start + i] = 0;
                         }
                         self.dead += len;
-                        self.index.insert(pattern, Cell { at: to as u32, len: cell.len + 1 });
+                        self.index.insert(pattern, Run { at: to as u32, len: cell.len + 1 });
                     }
                 }
             }
             None => {
-                self.index.insert(pattern, Cell { at: self.slots.len() as u32, len: 1 });
+                self.index.insert(pattern, Run { at: self.slots.len() as u32, len: 1 });
                 self.slots.push(256 | packed);
             }
         }
@@ -162,7 +193,7 @@ impl Table {
 
     /// The byte the cell's counters favour, or `None` for a pattern the table never saw.
     #[inline]
-    pub fn read(&self, pattern: u64) -> Option<u8> {
+    pub fn read(&self, pattern: u128) -> Option<u8> {
         let cell = self.index.get(&pattern)?;
         let start = cell.at as usize;
         let mut best = (0u16, 0u8);
@@ -180,12 +211,12 @@ impl Table {
             return;
         }
         let mut slots: Vec<u16> = Vec::with_capacity(self.slots.len() - self.dead);
-        let mut index: HashMap<u64, Cell> = HashMap::with_capacity(self.index.len());
+        let mut index: HashMap<u128, Run> = HashMap::with_capacity(self.index.len());
         for (pattern, cell) in &self.index {
             let start = cell.at as usize;
             let at = slots.len() as u32;
             slots.extend_from_slice(&self.slots[start..start + usize::from(cell.len)]);
-            index.insert(*pattern, Cell { at, len: cell.len });
+            index.insert(*pattern, Run { at, len: cell.len });
         }
         self.index = index;
         self.slots = slots;
@@ -194,7 +225,7 @@ impl Table {
 
     /// Whether the table has a cell for `pattern`.
     #[inline]
-    pub fn known(&self, pattern: u64) -> bool {
+    pub fn known(&self, pattern: u128) -> bool {
         self.index.contains_key(&pattern)
     }
 
@@ -229,7 +260,7 @@ impl Table {
     }
 
     /// Every pattern the table has a cell for.
-    pub fn patterns(&self) -> impl Iterator<Item = u64> + '_ {
+    pub fn patterns(&self) -> impl Iterator<Item = u128> + '_ {
         self.index.keys().copied()
     }
 }
@@ -247,6 +278,10 @@ pub struct Report {
     pub fallback_right: usize,
     /// Increments the 255 ceiling turned away while the table was built.
     pub saturated: usize,
+    /// State numbers the six-bit box clipped while the test windows were folded.
+    pub clipped_numbers: usize,
+    /// Test windows with at least one clipped number.
+    pub clipped_windows: usize,
     /// The bytes the table occupies.
     pub bytes: usize,
 }
@@ -293,7 +328,14 @@ pub fn measure(train: &[u8], test: &[u8], lanes: usize) -> Report {
         .0;
 
     table.compact();
-    let mut report = Report { saturated: table.saturated(), bytes: table.bytes(), ..Report::default() };
+    let (clipped_numbers, clipped_windows) = pass.clipped();
+    let mut report = Report {
+        saturated: table.saturated(),
+        bytes: table.bytes(),
+        clipped_numbers,
+        clipped_windows,
+        ..Report::default()
+    };
     for (tokens, target) in &windows(test) {
         match table.read(pass.pattern(tokens)) {
             Some(byte) => {
@@ -311,17 +353,18 @@ pub fn measure(train: &[u8], test: &[u8], lanes: usize) -> Report {
         }
     }
     println!(
-        "{} cells, {} counters, {} bytes, {} saturated; {} windows, {} right",
+        "{} cells, {} counters, {} bytes, {} saturated, {} clipped numbers in {} windows; {} windows, {} right",
         table.len(),
         table.entries(),
         table.bytes(),
         table.saturated(),
+        report.clipped_numbers,
+        report.clipped_windows,
         report.total(),
         report.right()
     );
     report
 }
-
 #[cfg(test)]
 mod tests {
     use super::*;
