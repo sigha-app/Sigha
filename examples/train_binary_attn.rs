@@ -78,7 +78,11 @@ fn main() {
             synthetic_stream(&table, 20_000, 377, shift),
         )
     } else {
-        let train_raw = std::fs::read_to_string("/downloads/arabic_train.txt").expect("train");
+        // the corpus comes from outside: a second corpus is a second measurement, and the file a
+        // run read has to be the file the report names
+        let train_path = std::env::var("TRAIN")
+            .unwrap_or_else(|_| "/downloads/arabic_train.txt".to_string());
+        let train_raw = std::fs::read_to_string(&train_path).expect("train");
         let test_raw = std::fs::read_to_string("/downloads/arabic_test.txt").expect("test");
         let letters = |text: &str| -> Vec<u32> { text.chars().map(|c| c as u32).collect() };
         let alphabet = Alphabet::from(&letters(&train_raw));
@@ -127,7 +131,13 @@ fn main() {
     };
     println!("VOCAB|{real} symbols in the training text|head {V} rows|measured");
     let shape = Shape::from_env();
-    let mut model = Model::new(424242, shape);
+    // the seed rides in the environment: a shape that has to hold needs a second draw, and a
+    // number from one draw is a number from one draw
+    let seed: u64 = std::env::var("SEED")
+        .ok()
+        .and_then(|value| value.parse().ok())
+        .unwrap_or(424242);
+    let mut model = Model::new(seed, shape);
     let mut head_m = vec![0f32; D * V];
     let mut head_v = vec![0f32; D * V];
     let mut embed_m = vec![0f32; V * D];
@@ -191,7 +201,7 @@ fn main() {
             // hundred and fifty does not depend on how many blocks the caller plans to add later
             let step_lr = lr * (1.0 - global as f32 / 2000.0 * 0.9).max(0.1);
             let mut d_head = vec![0f32; D * V];
-            let mut d_lookup = vec![0f32; 512 * 8];
+            let mut d_lookup = vec![0f32; 512 * V];
             let mut d_pair_a = vec![0f32; V * RANK];
             let mut d_pair_b = vec![0f32; V * RANK];
             let mut d_pair_u = vec![0f32; RANK * V];
@@ -233,7 +243,7 @@ fn main() {
                                 probs[row + symbol] - if symbol == target { 1.0 } else { 0.0 }
                             };
                             d_head[at + symbol] += d * hv;
-                            if model.lookup_on && symbol < 8 {
+                            if model.lookup_on {
                                 let (back, middle, front) =
                                     if model.shift { (2, 3, 4) } else { (2, 1, 0) };
                                 if position >= back.max(middle).max(front) {
@@ -241,7 +251,7 @@ fn main() {
                                         | (usize::from(tokens[position - middle]) << 3)
                                         | usize::from(tokens[position - front]))
                                         & 511;
-                                    d_lookup[context * 8 + symbol] += d;
+                                    d_lookup[context * V + symbol] += d;
                                 }
                             }
                             back += d * model.head[at + symbol];
