@@ -220,21 +220,26 @@ impl Model {
         let mut loss = 0f32;
         let scale = 1.0 / (D as f32).sqrt();
         let mut dh2 = vec![0f32; n * D];
+        let mut dlogits = vec![0f32; self.v];
         for at in 0..n {
             let target = usize::from(targets[at]);
             loss -= cache.probs[at * self.v + target].max(1e-12).ln();
-            let mut dlogits = vec![0f32; self.v];
             for symbol in 0..self.v {
                 let indicator = if symbol == target { 1.0 } else { 0.0 };
                 dlogits[symbol] = cache.probs[at * self.v + symbol] - indicator;
             }
-            for col in 0..D {
-                let mut sum = 0f32;
-                for symbol in 0..self.v {
-                    sum += dlogits[symbol] * self.embed[symbol * D + col];
-                    grads.embed[symbol * D + col] += dlogits[symbol] * cache.h2[at * D + col];
+            // the symbol outside and the column inside: the embedding row is walked forwards
+            // instead of strided by D a read, the position's own row of the gradient stays in
+            // registers, and its row of h2 is read once. The sums run over the symbols in the
+            // order they ran before, so these are the same numbers and not nearly the same.
+            let row = &mut dh2[at * D..at * D + D];
+            row.fill(0.0);
+            for (symbol, &d) in dlogits.iter().enumerate() {
+                let base = symbol * D;
+                for (col, slot) in row.iter_mut().enumerate() {
+                    *slot += d * self.embed[base + col];
+                    grads.embed[base + col] += d * cache.h2[at * D + col];
                 }
-                dh2[at * D + col] = sum;
             }
         }
         // h2 = h1 + w2 g, so h1 takes the gradient through the residual as well
