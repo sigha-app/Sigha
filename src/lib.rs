@@ -17,6 +17,11 @@ pub mod attn;
 /// The model in bits: a second model, behind a feature, that the pass above never reads.
 #[cfg(feature = "bits")]
 pub mod bits;
+/// The model on the lattice: three coordinates a lane, six bits a coordinate, a distance for a
+/// readout, and the probability it implies. Behind its own feature, so a default build has
+/// neither the module nor the branch.
+#[cfg(feature = "lattice")]
+pub mod lattice;
 pub mod back;
 pub mod dual;
 pub mod dyad;
