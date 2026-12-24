@@ -6,6 +6,10 @@
 //!
 //! The state is three Eisenstein coordinates - six numbers - each folded on its own, and the
 //! pattern is all six: twelve bits a coordinate, thirty-six bits.
+//!
+//! The six ops the state used to run are an identity and not a stack. `s + s·w2·w3` is
+//! `s·(1 + w2·w3)`, and the same again with `w4·w5`, so a coordinate closes with two factors
+//! and one product instead of six steps.
 
 use std::cell::Cell;
 
@@ -14,6 +18,8 @@ use crate::eis::Eis;
 const WIDTH: usize = 16;
 /// The most coordinates the state can hold: twelve bits a coordinate, and a `u64` key.
 const COORDINATES: usize = 5;
+/// How many windows the lane pass takes at once.
+const LANES: usize = 4;
 /// How many buckets the index spreads the keys over: the key's top twelve bits.
 const BUCKETS: usize = 1 << 12;
 /// The odd constant the mixed bucket multiplies a key by before it takes the top bits.
@@ -29,9 +35,9 @@ fn bucket_of(key: u64, mix: bool) -> usize {
 
 /// The fold: the state back into the box, modulo sixty-one.
 ///
-/// Sixty-one is prime, so the ring it leaves is a field and a multiplication cannot collapse
-/// two states onto one the way sixty-three's zero divisors did. The remainder comes back
-/// centred, in `-30 ..= 30`, which the six-bit box holds without clipping.
+/// Sixty-one is prime, so the ring it leaves has no zero divisors and a multiplication cannot
+/// collapse two states onto one the way sixty-three's did. The remainder comes back centred, in
+/// `-30 ..= 30`, which the six-bit box holds without clipping.
 fn settle(p: Eis) -> Eis {
     p.divmod(Eis::new(61, 0)).map(|(_, r)| r).unwrap_or(p)
 }
@@ -42,39 +48,62 @@ fn pattern(st: &Eis) -> u64 {
     bits(st.a) | bits(st.b) << 6
 }
 
-/// One coordinate's fold: the window's addresses times its own positions, then the six ops.
+/// What the identity leaves of the six ops: two factors, and a state that is their product.
 ///
-/// Every coordinate folds the window on its own, with its own address table, its own positions
-/// and its own weights, so two coordinates of the same window are two independent numbers.
-fn run(tokens: &[u32], addr: &[Eis], pos: &[Eis], w: &[Eis; 6], one: Eis) -> Eis {
+/// `s + s·(w2·w3)` is `s·(1 + w2·w3)`, and then `s + s·(w4·w5)` is `s·(1 + w4·w5)`. So the six
+/// ops are one product, and the state never climbs a stack to get there.
+#[derive(Clone, Copy, Debug)]
+struct Closure {
+    first: Eis,
+    second: Eis,
+}
+
+impl Closure {
+    /// The closure of one coordinate's weights, with the one degenerate pair refused.
+    ///
+    /// `1 + w4·w5` is zero exactly when `w4·w5` is minus one, and then the closure sends every
+    /// state to zero: the coordinate would have nothing to say. The identity is what makes that
+    /// case visible, so it is refused here instead of showing up as a dead coordinate later.
+    fn new(weights: &[Eis; 6], one: Eis) -> Self {
+        let first = weights[2].checked_mul(weights[3]).expect("fits");
+        let second = weights[4].checked_mul(weights[5]).expect("fits");
+        Self {
+            first: settle(first.checked_add(one).expect("fits")),
+            second: settle(second.checked_add(one).expect("fits")),
+        }
+    }
+
+    /// Whether the closure sends every state to zero, which is a coordinate with nothing to say.
+    fn collapses(&self) -> bool {
+        self.first == Eis::ZERO || self.second == Eis::ZERO
+    }
+
+    /// The state the closure leaves.
+    fn close(&self, s: Eis) -> Eis {
+        let first = settle(s.checked_mul(self.first).expect("fits"));
+        settle(first.checked_mul(self.second).expect("fits"))
+    }
+}
+
+/// One coordinate's fold: the window's addresses times its own positions, summed and settled.
+fn fold(tokens: &[u32], addr: &[Eis], pos: &[Eis]) -> Eis {
     let mut s = Eis::ZERO;
     for (i, &t) in tokens.iter().enumerate() {
         let term = addr[usize::try_from(t).expect("byte")].checked_mul(pos[i]).expect("fits");
         s = settle(s.checked_add(term).expect("fits"));
     }
-    let q = settle(s.checked_mul(w[0]).expect("fits"));
-    let k = settle(s.checked_mul(w[1]).expect("fits"));
-    let v = settle(s.checked_mul(w[2]).expect("fits"));
-    let _weight = q.checked_mul(k).expect("fits").checked_add(one).expect("fits").norm();
-    let o = settle(v.checked_mul(w[3]).expect("fits"));
-    s = settle(s.checked_add(o).expect("fits"));
-    let h = settle(s.checked_mul(w[4]).expect("fits"));
-    let d = settle(h.checked_mul(w[5]).expect("fits"));
-    settle(s.checked_add(d).expect("fits"))
+    s
 }
 
-/// The pass: an address table, a position table and six weights a coordinate. The same seed
-/// every time, so two runs of the same text give the same patterns.
-///
-/// The first coordinate reads the byte grid; every coordinate after it draws a table of its
-/// own, so no coordinate reads a table another one reads.
+/// The pass: an address table, a position table and a closure a coordinate. The same seed every
+/// time, so two runs of the same text give the same patterns.
 pub struct Pass {
     addr: Vec<Vec<Eis>>,
     pos: Vec<Vec<Eis>>,
-    weights: Vec<[Eis; 6]>,
-    one: Eis,
+    closures: Vec<Closure>,
     clipped_numbers: Cell<usize>,
     clipped_windows: Cell<usize>,
+    anomalies: Cell<usize>,
 }
 
 impl Pass {
@@ -90,66 +119,104 @@ impl Pass {
             (0..256i64).map(|i| Eis::new((i / 16 - 8) * 4, (i % 16 - 8) * 4)).collect();
         let mut addr: Vec<Vec<Eis>> = Vec::with_capacity(coordinates);
         let mut pos: Vec<Vec<Eis>> = Vec::with_capacity(coordinates);
-        let mut weights: Vec<[Eis; 6]> = Vec::with_capacity(coordinates);
+        let mut closures: Vec<Closure> = Vec::with_capacity(coordinates);
         for j in 0..coordinates {
             addr.push(if j == 0 { grid.clone() } else { (0..256).map(|_| draw()).collect() });
             pos.push((0..WIDTH * 2).map(|_| draw()).collect());
-            // the last two ops multiply by `w[4]` and then `w[5]`: when their product is minus
-            // one they undo the state and leave the coordinate with nothing to say
-            let mut lane = [draw(), draw(), draw(), draw(), draw(), draw()];
-            while settle(lane[4].checked_mul(lane[5]).expect("fits")) == Eis::new(-1, 0) {
-                lane[5] = draw();
+            let mut weights = [draw(), draw(), draw(), draw(), draw(), draw()];
+            let mut closure = Closure::new(&weights, Eis::ONE);
+            while closure.collapses() {
+                weights[5] = draw();
+                closure = Closure::new(&weights, Eis::ONE);
             }
-            weights.push(lane);
+            closures.push(closure);
         }
         Self {
             addr,
             pos,
-            weights,
-            one: Eis::ONE,
+            closures,
             clipped_numbers: Cell::new(0),
             clipped_windows: Cell::new(0),
+            anomalies: Cell::new(0),
+        }
+    }
+
+    /// One coordinate's state, computed from both ends of the window and met in the middle.
+    ///
+    /// The fold is a sum, so it splits: the first half and the second half are folded on their
+    /// own and then added, front to back and back to front. The two answers are the same state
+    /// or the window is an anomaly, and an anomaly is answered with nothing rather than a guess.
+    fn meet(&self, tokens: &[u32], coordinate: usize) -> Option<Eis> {
+        let mid = tokens.len() / 2;
+        let addr = &self.addr[coordinate];
+        let pos = &self.pos[coordinate];
+        let front = fold(&tokens[..mid], addr, &pos[..mid]);
+        let back = fold(&tokens[mid..], addr, &pos[mid..]);
+        let there = self.closures[coordinate].close(settle(front.checked_add(back).expect("fits")));
+        let and_back =
+            self.closures[coordinate].close(settle(back.checked_add(front).expect("fits")));
+        if there == and_back {
+            Some(there)
+        } else {
+            self.anomalies.set(self.anomalies.get() + 1);
+            None
         }
     }
 
     /// The pattern a window folds to: every coordinate's twelve bits, side by side.
-    pub fn pattern(&self, tokens: &[u32]) -> u64 {
+    ///
+    /// A window whose coordinates do not meet in the middle has no pattern at all: it answers
+    /// `None`, and the readout falls back instead of guessing.
+    pub fn pattern(&self, tokens: &[u32]) -> Option<u64> {
         let mut out = 0u64;
         let mut clipped = false;
-        for (i, w) in self.weights.iter().enumerate().take(COORDINATES) {
-            let st = run(tokens, &self.addr[i], &self.pos[i], w, self.one);
+        for coordinate in 0..self.closures.len().min(COORDINATES) {
+            let st = self.meet(tokens, coordinate)?;
             for x in [st.a, st.b] {
                 if !(-31..=31).contains(&x) {
                     self.clipped_numbers.set(self.clipped_numbers.get() + 1);
                     clipped = true;
                 }
             }
-            out |= pattern(&st) << (12 * i as u32);
+            out |= pattern(&st) << (12 * coordinate as u32);
         }
         if clipped {
             self.clipped_windows.set(self.clipped_windows.get() + 1);
+        }
+        Some(out)
+    }
+
+    /// Four windows at once: the lanes sit side by side, so one instruction can take four.
+    pub fn pattern_lanes(&self, windows: &[[u32; WIDTH]; LANES]) -> [u64; LANES] {
+        let mut out = [0u64; LANES];
+        for coordinate in 0..self.closures.len().min(COORDINATES) {
+            let mut state = [Eis::ZERO; LANES];
+            for i in 0..WIDTH {
+                for (lane, window) in windows.iter().enumerate() {
+                    let t = usize::try_from(window[i]).expect("byte");
+                    let term = self.addr[coordinate][t]
+                        .checked_mul(self.pos[coordinate][i])
+                        .expect("fits");
+                    state[lane] = settle(state[lane].checked_add(term).expect("fits"));
+                }
+            }
+            for (lane, st) in state.iter().enumerate() {
+                out[lane] |= pattern(&self.closures[coordinate].close(*st)) << (12 * coordinate as u32);
+            }
         }
         out
     }
 
     /// Each coordinate's twelve bits on its own, for a measurement that mixes them itself.
     pub fn lanes(&self, tokens: &[u32]) -> Vec<u64> {
-        self.weights
-            .iter()
-            .enumerate()
-            .map(|(i, w)| pattern(&run(tokens, &self.addr[i], &self.pos[i], w, self.one)))
+        (0..self.closures.len().min(COORDINATES))
+            .filter_map(|coordinate| self.meet(tokens, coordinate).map(|st| pattern(&st)))
             .collect()
     }
 
-    /// The state a coordinate folds to, for a measurement that wants the numbers themselves.
-    pub fn state(&self, tokens: &[u32], coordinate: usize) -> (i64, i64) {
-        let st = run(tokens, &self.addr[coordinate], &self.pos[coordinate], &self.weights[coordinate], self.one);
-        (st.a, st.b)
-    }
-
-    /// Numbers the six-bit box clipped, and how many windows had at least one.
-    pub fn clipped(&self) -> (usize, usize) {
-        (self.clipped_numbers.get(), self.clipped_windows.get())
+    /// Windows whose two directions did not meet, and the numbers the six-bit box clipped.
+    pub fn counts(&self) -> (usize, usize, usize) {
+        (self.anomalies.get(), self.clipped_numbers.get(), self.clipped_windows.get())
     }
 }
 
@@ -289,6 +356,8 @@ pub struct Report {
     pub exact_right: usize,
     /// Windows that fell back to the most common byte.
     pub fallback: usize,
+    /// Windows whose two directions did not meet, so the model answered nothing.
+    pub anomalies: usize,
     /// Of those, the ones the fallback answered right.
     pub fallback_right: usize,
     /// Increments the 255 ceiling turned away while the table was built.
@@ -308,6 +377,10 @@ impl Report {
     }
     /// Windows seen.
     pub fn total(&self) -> usize {
+        self.exact + self.fallback + self.anomalies
+    }
+    /// Windows the model answered at all.
+    pub fn confirmed(&self) -> usize {
         self.exact + self.fallback
     }
 }
@@ -329,7 +402,9 @@ pub fn measure(train: &[u8], test: &[u8], coordinates: usize) -> Report {
     let seen = windows(train);
     let mut pairs: Vec<(u64, u8)> = Vec::with_capacity(seen.len());
     for (tokens, target) in &seen {
-        pairs.push((pass.pattern(tokens), *target));
+        if let Some(key) = pass.pattern(tokens) {
+            pairs.push((key, *target));
+        }
     }
     let table = Table::build(pairs);
 
@@ -343,16 +418,13 @@ pub fn measure(train: &[u8], test: &[u8], coordinates: usize) -> Report {
         .fold((0usize, 0usize), |acc, (i, &n)| if n > acc.1 { (i, n) } else { acc })
         .0;
 
-    let (clipped_numbers, clipped_windows) = pass.clipped();
-    let mut report = Report {
-        saturated: table.saturated(),
-        bytes: table.bytes(),
-        clipped_numbers,
-        clipped_windows,
-        ..Report::default()
-    };
+    let mut report = Report { saturated: table.saturated(), bytes: table.bytes(), ..Report::default() };
     for (tokens, target) in &windows(test) {
-        match table.read(pass.pattern(tokens)) {
+        let Some(key) = pass.pattern(tokens) else {
+            report.anomalies += 1;
+            continue;
+        };
+        match table.read(key) {
             Some(byte) => {
                 report.exact += 1;
                 if usize::from(byte) == usize::from(*target) {
@@ -367,12 +439,17 @@ pub fn measure(train: &[u8], test: &[u8], coordinates: usize) -> Report {
             }
         }
     }
+    let (anomalies, clipped_numbers, clipped_windows) = pass.counts();
+    report.anomalies = anomalies;
+    report.clipped_numbers = clipped_numbers;
+    report.clipped_windows = clipped_windows;
     println!(
-        "{} cells, {} counters, {} bytes, {} saturated, {} clipped numbers in {} windows; {} windows, {} right",
+        "{} cells, {} counters, {} bytes, {} saturated, {} anomalies, {} clipped numbers in {} windows; {} windows, {} right",
         table.len(),
         table.entries(),
         table.bytes(),
         table.saturated(),
+        report.anomalies,
         report.clipped_numbers,
         report.clipped_windows,
         report.total(),
