@@ -30,7 +30,7 @@ struct Block {
 }
 
 impl Block {
-    fn new(seed: u64) -> Self {
+    fn new(seed: u64, gain: f32) -> Self {
         let mut state = seed;
         let mut fill = |n: usize| -> Vec<f32> { (0..n).map(|_| rand(&mut state)).collect() };
         let latent_q = fill(D * D);
@@ -41,7 +41,7 @@ impl Block {
             packed_q: vec![0u64; D * WORDS],
             packed_k: vec![0u64; D * WORDS],
             scale: 1.0 / D as f32,
-            gain: 1.0,
+            gain,
         };
         block.repack();
         block
@@ -102,7 +102,9 @@ impl Model {
     }
 
     fn add_block(&mut self, seed: u64) {
-        self.blocks.push(Block::new(seed));
+        // the first block carries the whole output, a later one starts as nothing
+        let gain = if self.blocks.is_empty() { 1.0 } else { 0.0 };
+        self.blocks.push(Block::new(seed, gain));
     }
 
     /// The forward: binary queries and keys, popcount scores, a real softmax, and the hidden state
@@ -376,7 +378,7 @@ fn main() {
                 model.embed[at] -= update;
             }
             lr = (lr * 0.9995).max(0.001);
-            if step % 100 == 0 || step == per_block {
+            if step % 175 == 0 || step == per_block {
                 let mut hits = 0usize;
                 let mut nll = 0f64;
                 let mut seen = 0usize;
