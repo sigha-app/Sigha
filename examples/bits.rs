@@ -101,6 +101,8 @@ fn main() {
     }
 
     let line = ModelLine {
+
+        loss: 0.0,
         configuration: format!("bits, seeded, {WEIGHTS} weights"),
         command: "cargo run --release --features bits --example bits".to_string(),
         split: format!("{window_count} windows of {CTX}, teacher forced"),
