@@ -59,6 +59,10 @@ fn fold(bytes: &[u8]) -> u64 {
 }
 
 /// Tables of several window lengths over the letters, longest first.
+///
+/// **Not the reference.** [`crate::reference`] is: three letters, two, one, then the unigram,
+/// which is 3.2386 bits a character. This shape with `[32, 16, 8, 4, 2]` is 3.4083 on the same
+/// corpus, so a number taken from it is a number about this shape.
 pub struct LetterLadder {
     lengths: Vec<usize>,
     tables: Vec<HashMap<u64, Vec<(u8, u32)>>>,

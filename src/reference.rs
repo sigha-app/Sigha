@@ -1,0 +1,296 @@
+//! The reference ladder: the one every comparison is against, in one named place.
+//!
+//! Three letters of context, then two, then one, then the unigram. A row is the letters that
+//! followed a window, counted; the cost of the letter that came is `(count + unigram) / (sum + 1)`,
+//! and the first window length with a row answers. This is the ladder the model's comparisons were
+//! built on, so it lives here rather than in a benchmark: a number measured from an example is a
+//! number about that example.
+//!
+//! # Why three letters and not thirty two
+//!
+//! `[3, 2, 1]` beats `[32, 16, 8, 4, 2]` by **0.17 bits a character** on the arabic corpus
+//! (394,704 bytes trained on, 10,812 letters held out). A long window is a rare key: it matches
+//! once, and a row seen once answers with total confidence and is wrong. The short window is the
+//! same key many times, and its answer is a count. On a corpus this size the count wins.
+//!
+//! # Two other ladders live in this tree and neither is the reference
+//!
+//! [`crate::letters::LetterLadder`] (widths `[32, 16, 8, 4, 2]`, 3.4083 bits) and
+//! [`crate::pattern::Ladder`] (pattern keys through `Pass`, 3.7800 bits a character on the bytes)
+//! are both measured shapes and both still run. They are not the reference: a number taken from
+//! either is a number about that shape, and the three differ by more than the differences anyone
+//! is trying to settle.
+//!
+//! # Every number prints its own line
+//!
+//! [`Line::text`] carries the corpus fingerprint, the split, the positions, the lengths, the
+//! smoothing, the bits and the accuracy. A number without that line is not comparable and should
+//! not be quoted.
+//!
+//! The bits are the benchmark's number and reproduce it exactly: 3.2386 on 2,699 positions from
+//! 16 step 4. The **accuracy is not** - the benchmark that defined this ladder printed the shares
+//! of its levels and never an accuracy - so 44.20% on that split and 44.66% over the whole file
+//! are computed here, as the share of positions where the row that answered named the letter that
+//! came. They are not comparable to any accuracy printed before this module existed.
+
+use std::collections::HashMap;
+
+/// The lengths of the reference ladder, longest first.
+pub const LEVELS: [usize; 3] = [3, 2, 1];
+
+/// The smoothing the reference applies to a row: the unigram at weight one, and a denominator
+/// grown by the same one.
+pub const SMOOTHING: f64 = 1.0;
+
+/// Where the reference starts reading: `max(context, top)`, as the benchmark that defined it did.
+pub const START: usize = 16;
+
+/// The multiplier of the window key, the same polynomial the rest of the tree folds with.
+const POLY: u64 = 257;
+
+/// A window's key: a polynomial in `257` over its symbols.
+pub fn poly_key(bytes: &[u8]) -> u64 {
+    let mut key = 0u64;
+    for byte in bytes {
+        key = key.wrapping_mul(POLY).wrapping_add(u64::from(*byte));
+    }
+    key
+}
+
+/// A fingerprint of a corpus, so a printed number says which bytes it was measured on.
+pub fn fold(bytes: &[u8]) -> u64 {
+    let mut key = 0xcbf2_9ce4_8422_2325u64;
+    for byte in bytes {
+        key ^= u64::from(*byte);
+        key = key.wrapping_mul(0x0000_0100_0000_01b3);
+    }
+    key
+}
+
+/// The reference ladder: one table a length, longest first.
+pub struct ReferenceLadder {
+    lengths: Vec<usize>,
+    tables: Vec<HashMap<u64, Vec<(u8, u32)>>>,
+}
+
+/// What one read answered: the symbol, which length answered, and what it cost.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Read {
+    /// The symbol the row names most often.
+    pub symbol: u8,
+    /// Which length answered, as an index into the ladder's lengths.
+    pub level: usize,
+    /// The bits the true symbol cost under that row.
+    pub cost: f64,
+}
+
+impl ReferenceLadder {
+    /// Count a row a length, from a text already encoded as symbols.
+    pub fn build(train: &[u8], lengths: &[usize]) -> Self {
+        let mut tables = Vec::with_capacity(lengths.len());
+        for length in lengths {
+            let mut table: HashMap<u64, Vec<(u8, u32)>> = HashMap::new();
+            for position in *length..train.len() {
+                let row = table.entry(poly_key(&train[position - length..position])).or_default();
+                let symbol = train[position];
+                match row.iter_mut().find(|(seen, _)| *seen == symbol) {
+                    Some((_, count)) => *count += 1,
+                    None => row.push((symbol, 1)),
+                }
+            }
+            tables.push(table);
+        }
+        Self { lengths: lengths.to_vec(), tables }
+    }
+
+    /// The lengths, longest first.
+    pub fn lengths(&self) -> &[usize] {
+        &self.lengths
+    }
+
+    /// Read one position: the window is the symbols before it, longest first in the ladder.
+    ///
+    /// `None` when no length has a row, which the benchmark answered with the model. The
+    /// reference itself has nothing to say there, so the caller counts it and moves on.
+    pub fn read(&self, window: &[u8], target: u8, unigram: &[f64]) -> Option<Read> {
+        for (level, length) in self.lengths.iter().enumerate() {
+            if *length > window.len() {
+                continue;
+            }
+            let key = poly_key(&window[window.len() - length..]);
+            let Some(row) = self.tables[level].get(&key) else { continue };
+            let mut best = 0u32;
+            let mut best_symbol = row.first().map(|(symbol, _)| *symbol).unwrap_or(0);
+            let mut count = 0u32;
+            for (symbol, seen) in row.iter() {
+                if *seen > best {
+                    best = *seen;
+                    best_symbol = *symbol;
+                }
+                if *symbol == target {
+                    count = *seen;
+                }
+            }
+            let sum: u32 = row.iter().map(|(_, seen)| *seen).sum();
+            let wanted = (f64::from(count) + SMOOTHING * unigram[usize::from(target)])
+                / (f64::from(sum) + SMOOTHING);
+            return Some(Read { symbol: best_symbol, level, cost: -wanted.max(1e-12).log2() });
+        }
+        None
+    }
+}
+
+/// The unigram a text implies: each symbol's count over the symbols in it.
+pub fn unigram(train: &[u8], symbols: usize) -> Vec<f64> {
+    let mut counts = vec![0u32; symbols.max(256)];
+    for symbol in train {
+        counts[usize::from(*symbol)] += 1;
+    }
+    let total = train.len().max(1) as f64;
+    counts.iter().map(|count| f64::from(*count) / total).collect()
+}
+
+/// One measurement of the reference, with everything needed to compare it to another.
+#[derive(Clone, Debug)]
+pub struct Line {
+    /// The name of the split, as it should be quoted.
+    pub split: String,
+    /// The training bytes, and their fingerprint.
+    pub train_bytes: usize,
+    pub train_fold: u64,
+    /// The test bytes, and their fingerprint.
+    pub test_bytes: usize,
+    pub test_fold: u64,
+    /// How many positions were read, and where the read started and how it stepped.
+    pub positions: usize,
+    pub start: usize,
+    pub stride: usize,
+    /// The ladder's lengths, the smoothing, the bits a character and the accuracy.
+    pub lengths: Vec<usize>,
+    pub smoothing: f64,
+    pub bits: f64,
+    pub accuracy: f64,
+    /// Positions no length answered.
+    pub fell_through: usize,
+}
+
+impl Line {
+    /// The line a number has to carry to be comparable.
+    pub fn text(&self) -> String {
+        format!(
+            "REFERENCE|split {}|train {} bytes fold {:016x}|test {} bytes fold {:016x}|positions {} from {} step {}|lengths {:?}|smoothing {}|{:.4} bits|accuracy {:.2}%|no length answered {}",
+            self.split,
+            self.train_bytes,
+            self.train_fold,
+            self.test_bytes,
+            self.test_fold,
+            self.positions,
+            self.start,
+            self.stride,
+            self.lengths,
+            self.smoothing,
+            self.bits,
+            self.accuracy,
+            self.fell_through
+        )
+    }
+}
+
+/// Measure the reference on a held-out text.
+pub fn measure(train: &[u8], test: &[u8], lengths: &[usize], start: usize, stride: usize, split: &str) -> Line {
+    let ladder = ReferenceLadder::build(train, lengths);
+    let unigram = unigram(train, 256);
+    let mut sum = 0f64;
+    let mut right = 0usize;
+    let mut positions = 0usize;
+    let mut fell_through = 0usize;
+    let mut position = start;
+    while position < test.len() {
+        let target = test[position];
+        match ladder.read(&test[..position], target, &unigram) {
+            Some(read) => {
+                sum += read.cost;
+                if read.symbol == target {
+                    right += 1;
+                }
+            }
+            None => fell_through += 1,
+        }
+        positions += 1;
+        position += stride;
+    }
+    Line {
+        split: split.to_string(),
+        train_bytes: train.len(),
+        train_fold: fold(train),
+        test_bytes: test.len(),
+        test_fold: fold(test),
+        positions,
+        start,
+        stride,
+        lengths: lengths.to_vec(),
+        smoothing: SMOOTHING,
+        bits: sum / positions.max(1) as f64,
+        accuracy: 100.0 * right as f64 / positions.max(1) as f64,
+        fell_through,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{fold, measure, poly_key, unigram, ReferenceLadder, LEVELS, START};
+
+    /// A window's key is a polynomial in 257, and a different window is a different key.
+    #[test]
+    fn the_key_is_the_polynomial() {
+        assert_eq!(poly_key(&[]), 0);
+        assert_eq!(poly_key(&[1]), 1);
+        assert_eq!(poly_key(&[1, 2]), 257 + 2);
+        assert_eq!(poly_key(&[2, 1]), 2 * 257 + 1);
+        assert_ne!(poly_key(&[1, 2]), poly_key(&[2, 1]));
+    }
+
+    /// A ladder built on a text that repeats one pattern answers with the letter after it.
+    #[test]
+    fn a_repeating_text_is_answered_by_its_longest_row() {
+        let train: Vec<u8> = b"abcabcabcabcabcabcabcabc".to_vec();
+        let ladder = ReferenceLadder::build(&train, &LEVELS);
+        let unigram = unigram(&train, 256);
+        let read = ladder.read(b"abcabc", u8::try_from('a').unwrap(), &unigram).expect("a row");
+        assert_eq!(read.symbol, b'a');
+        assert_eq!(read.level, 0, "the three letter row answers");
+        // A row that was always right still pays for the smoothing: 7 of 7 with a unigram of
+        // 8/24 is 0.917 of the mass, and that is 0.13 bits.
+        assert!(read.cost < 0.2, "a certain row costs about a tenth of a bit: {}", read.cost);
+    }
+
+    /// A window the ladder never saw falls through, and the caller counts it.
+    #[test]
+    fn an_unseen_window_falls_through() {
+        let train: Vec<u8> = b"aaaa".to_vec();
+        let ladder = ReferenceLadder::build(&train, &LEVELS);
+        let unigram = unigram(&train, 256);
+        assert!(ladder.read(b"zzz", b'a', &unigram).is_none());
+    }
+
+    /// The line carries every field a comparison needs, and the fingerprint is the corpus's.
+    #[test]
+    fn the_line_says_what_it_measured() {
+        let train: Vec<u8> = b"abcabcabcabcabcabcabcabc".to_vec();
+        let test: Vec<u8> = b"abcabcabcabc".to_vec();
+        let line = measure(&train, &test, &LEVELS, 3, 1, "a small split");
+        let text = line.text();
+        assert!(text.starts_with("REFERENCE|split a small split|"), "{text}");
+        assert!(text.contains(&format!("train 24 bytes fold {:016x}", fold(&train))), "{text}");
+        assert!(text.contains(&format!("positions {} from 3 step 1", line.positions)), "{text}");
+        assert!(text.contains("lengths [3, 2, 1]|smoothing 1|"), "{text}");
+        assert_eq!(line.positions, 9);
+    }
+
+    /// The reference starts where the benchmark that defined it started.
+    #[test]
+    fn the_start_is_the_benchmarks() {
+        assert_eq!(START, 16);
+        assert_eq!(LEVELS, [3, 2, 1]);
+    }
+}
