@@ -13,8 +13,6 @@
 //!
 //! The four laws this file proves are the four the model rests on.
 
-use std::cmp::Ordering;
-
 use crate::eis::Eis;
 
 /// The largest coordinate a weight carries: six bits, signed.
@@ -94,14 +92,6 @@ impl Dual {
         Some(Dual { v: Eis::new(value, 0), e: Eis::new(eps, 0) })
     }
 
-    /// The order the readout reads: the value first, the epsilon where the value ties.
-    pub fn order(self, other: Dual) -> Ordering {
-        match self.v.a.cmp(&other.v.a) {
-            Ordering::Equal => self.e.a.cmp(&other.e.a),
-            order => order,
-        }
-    }
-
     /// Whether both parts are zero.
     pub fn is_zero(self) -> bool {
         self.v == Eis::ZERO && self.e == Eis::ZERO
@@ -153,23 +143,28 @@ pub fn capacity(qmax: i64) -> usize {
 /// of the fundamental cell from the lattice, found by walking the cell in `1/steps` steps.
 ///
 /// The Eisenstein lattice answers `3` and the square lattice `2`.
-pub fn covering(steps: i64, eisenstein: bool) -> (i64, i64) {
-    let scale = steps * steps;
+pub fn covering(steps: i64, eisenstein: bool) -> Option<(i64, i64)> {
+    let scale = steps.checked_mul(steps)?;
     let mut rho = 0i64;
     for i in 0..=steps {
         for j in 0..=steps {
             let mut best = i64::MAX;
-            for a in -2..=2 {
-                for b in -2..=2 {
-                    let (u, v) = (i - a * steps, j - b * steps);
-                    let n = if eisenstein { u * u - u * v + v * v } else { u * u + v * v };
+            for a in -2i64..=2 {
+                for b in -2i64..=2 {
+                    let u = i.checked_sub(a.checked_mul(steps)?)?;
+                    let v = j.checked_sub(b.checked_mul(steps)?)?;
+                    let n = if eisenstein {
+                        u.checked_mul(u)?.checked_sub(u.checked_mul(v)?)?.checked_add(v.checked_mul(v)?)?
+                    } else {
+                        u.checked_mul(u)?.checked_add(v.checked_mul(v)?)?
+                    };
                     best = best.min(n);
                 }
             }
             rho = rho.max(best);
         }
     }
-    (scale, rho)
+    Some((scale, rho))
 }
 
 #[cfg(test)]
@@ -177,13 +172,18 @@ mod tests {
     use super::{Dual, QMAX};
     use crate::eis::Eis;
 
-    /// Six-bit coordinates from a fixed seed, so every run proves the same laws on the same
-    /// numbers.
+    /// Six-bit coordinates from a fixed seed, drawn from the box's edges and not from its
+    /// middle: `-QMAX`, `-QMAX + 1`, `-1`, `0`, `1`, `QMAX - 1`, `QMAX`.
+    ///
+    /// A law measured on values spread over the whole range passes on luck: the nilpotent
+    /// `v = 0` is one draw in 3969 there, and the cube identity is false at it. On the edges
+    /// every coordinate is a place a law breaks or does not.
     fn sample(count: usize) -> Vec<Dual> {
+        const EDGES: [i64; 7] = [-QMAX, -QMAX + 1, -1, 0, 1, QMAX - 1, QMAX];
         let mut seed = 7u64;
         let mut next = || {
             seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
-            ((seed >> 33) % (2 * QMAX as u64 + 1)) as i64 - QMAX
+            EDGES[((seed >> 33) % EDGES.len() as u64) as usize]
         };
         (0..count)
             .map(|_| Dual::new(Eis::new(next(), next()), Eis::new(next(), next())))
@@ -212,20 +212,35 @@ mod tests {
         }
     }
 
-    /// `x^3 + y^3 = 0` exactly when `y = -x`: the identity is a sign flip, not a cancelling of
-    /// magnitude, so no non-zero pair has cubes that cancel.
+    /// `x^3 + y^3 = 0` exactly when `y = -x`, or when both have no value at all.
+    ///
+    /// `x^3 = v^3 + 3 v^2 e eps`, and `v^3 = 0` in `Z[w]` only at `v = 0`, so a nilpotent's
+    /// cube is zero whatever its epsilon is: two nilpotents cancel without being each other's
+    /// negation. Every other pair cancels only on the sign flip.
     #[test]
-    fn cubes_cancel_only_on_a_sign_flip() {
+    fn cubes_cancel_on_a_sign_flip_or_between_two_nilpotents() {
         let cube = |x: Dual| x.times(x).expect("fits").times(x).expect("fits");
+        let law = |x: Dual, y: Dual| {
+            y == x.negated().expect("fits") || (x.v == Eis::ZERO && y.v == Eis::ZERO)
+        };
+
+        // The case the old sample reached one time in 3969, stated instead of hoped for.
+        let nilpotent = Dual::new(Eis::ZERO, Eis::new(QMAX, QMAX));
+        assert_eq!(cube(nilpotent), Dual::ZERO, "a nilpotent's cube is zero");
+        assert_ne!(nilpotent, nilpotent.negated().expect("fits"), "and it is not its own negation");
+        assert_eq!(cube(nilpotent).plus(cube(nilpotent)).expect("fits"), Dual::ZERO, "two cancel");
+        assert!(law(nilpotent, nilpotent), "and the law says so");
+
         for x in sample(200) {
             let negated = x.negated().expect("fits");
             assert_eq!(cube(x).plus(cube(negated)).expect("fits"), Dual::ZERO, "{x:?}");
+            assert!(law(x, negated), "{x:?}: a negation is a cancellation");
         }
         let ys = sample(3);
         for x in sample(120) {
             for &y in &ys {
                 let sum = cube(x).plus(cube(y)).expect("fits");
-                assert_eq!(sum.is_zero(), y == x.negated().expect("fits"), "{x:?} {y:?}");
+                assert_eq!(sum.is_zero(), law(x, y), "{x:?} {y:?}");
             }
         }
     }
@@ -272,10 +287,13 @@ mod tests {
     /// The covering ratio is three for the Eisenstein lattice and two for the square one.
     #[test]
     fn covering_ratio_is_three_and_two() {
-        let (lambda, rho) = super::covering(12, true);
+        let (lambda, rho) = super::covering(12, true).expect("twelve steps fit");
         assert_eq!(3 * rho, lambda, "eisenstein: lambda1^2 {lambda}, rho^2 {rho}");
-        let (lambda, rho) = super::covering(12, false);
+        let (lambda, rho) = super::covering(12, false).expect("twelve steps fit");
         assert_eq!(2 * rho, lambda, "square: lambda1^2 {lambda}, rho^2 {rho}");
+        // A walk wide enough to leave `i64` is refused, not wrapped: `steps^2` at three
+        // billion is 9e18, past `i64::MAX`.
+        assert_eq!(super::covering(3_000_000_000, true), None, "a walk that wide is refused");
     }
 
     /// The box is the hexagon: 2977 points, and the closed form agrees with the count.
