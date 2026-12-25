@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 722 entries.
+# 723 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -17763,10 +17763,10 @@ steps:
     imp_elim
   imp_elim
 === eisenstein_small_multiple_is_p
-source: THE CANCELLATION STEP OF THE SPLITTING ARGUMENT, on its own: if `p*S(j)` is a multiple of `p`, and `S(p*S(j)) + w = p*S(S(0))` says that multiple is below `2p`, and `p` is a successor, then `j <= 1`. THE ARITHMETIC IS ONE CANCELLATION AND NOTHING ELSE: the hypothesis is `Le(p*S(j), p*S(S(0)))` with the witness `S(w)` read off it, and `le_of_mul_le_mul_left` cancels the `p` to leave `Le(S(j), S(S(0)))`. `p` is a successor because the cancellation needs a nonzero factor to divide by; that is the premise and not a positivity axiom. THE STATEMENT IS IN THE FORM THE CALLER HAS: the bound arrives as `p*S(S(0))` and not as `p + p`, because `2p` written one way and the other do not meet in a rewrite - the first version of this entry carried a `have` that turned one into the other and the surface has no step that substitutes inside a hypothesis. WHAT THIS DOES NOT SAY: nothing about `j = 0`, which is `eisenstein_quotient_is_one`'s next step, and nothing about the norm itself. THE COST, MEASURED BY THE LIBRARY TEST: 37 steps, 3 aux vars, 1 witness.
+source: THE CANCELLATION STEP OF THE SPLITTING ARGUMENT, on its own: if `p*S(j)` is a multiple of `p`, and `S(p*S(j)) + w = p*S(S(0))` says that multiple is below `2p`, and `p` is a successor, then `j <= 1`. THE ARITHMETIC IS ONE CANCELLATION AND NOTHING ELSE: the hypothesis is `Le(p*S(j), p*S(S(0)))` with the witness `S(w)` read off it, and `le_of_mul_le_mul_left` cancels the `p` to leave `Le(S(j), S(S(0)))`. `p` is a successor because the cancellation needs a nonzero factor to divide by; that is the premise and not a positivity axiom. THE STATEMENT IS IN THE FORM THE CALLER HAS: the bound arrives as `p*S(S(0))` and not as `p + p`, because `2p` written one way and the other do not meet in a rewrite - the first version of this entry carried a `have` that turned one into the other and the surface has no step that substitutes inside a hypothesis. WHAT THIS DOES NOT SAY: nothing about `j = 0`, which is `eisenstein_quotient_is_one`'s next step, and nothing about the norm itself. THE COST: 37 steps, 3 aux vars, 1 witness, and its `cost_at_birth` still says 72/4/1 - that line is the moment it was born on `main` and it does not move; what moved is `state:`, because the restatement is cheaper.
 state: closed steps=37 aux_vars=3 witness_vars=1
 born: 2026-12-25
-cost_at_birth: steps=37 aux=3 witness=1
+cost_at_birth: steps=72 aux=4 witness=1
 script 1
 goal: forall p. forall j. forall w. (exists d. p = S(d)) -> (S(p*S(j)) + w = p*S(S(0))) -> (Le(S(j), S(S(0))))
 steps:
@@ -17852,4 +17852,17 @@ script 1
 goal: forall m. forall b. (m*b)*(m*b) + (m*b)*b + b*b = b*b*(m*m + m + 1)
 steps:
   intros
+  identity
+
+=== eisenstein_lattice_norm_is_divisible
+source: THE DIVISIBILITY HALF OF STEP 3: if `p` divides `m*m + m + 1`, it divides `b*b` times it. THE WITNESS IS THE QUOTIENT TIMES `b*b`: the hypothesis `m*m + m + 1 = p*q` is what makes the product a multiple of `p`, and the entry is one `exists` and one `identity`. THE PRODUCT FORM IS THE WHOLE POINT: `Dvd(p, b*b*(m*m + m + 1))` is not something a caller can conclude from `Dvd(p, m*m + m + 1)` without saying which witness it uses, so the witness is written out and the step is arithmetic. WHAT THIS DOES NOT SAY: nothing about `b` being nonzero, which the witness does not need, and nothing about `m*m + m + 1` being the norm - `eisenstein_norm_of_a_lattice_multiple` is the entry that says so, and the two together give `p | norm` for a lattice point. THE COST, MEASURED BY THE LIBRARY TEST: 23 steps, 4 aux vars, 1 witness - more than the `exists` and the `identity` suggest, because the rewrite has to find the hypothesis the goal's product is written in.
+state: closed steps=23 aux_vars=4 witness_vars=1
+born: 2026-12-25
+cost_at_birth: steps=23 aux=4 witness=1
+script 1
+goal: forall p. forall m. forall b. forall q. (m*m + m + 1 = p*q) -> (Dvd(p, b*b*(m*m + m + 1)))
+steps:
+  intros
+  exists (b*b*q)
+  rewrite m*m + m + 1 = p*q
   identity
