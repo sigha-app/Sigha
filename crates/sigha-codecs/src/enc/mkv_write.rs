@@ -273,40 +273,7 @@ fn to_ticks(ns: i64) -> i64 {
     (ns + SCALE_NS as i64 / 2).div_euclid(SCALE_NS as i64)
 }
 
-const ID_EBML: u64 = 0x1A45DFA3;
-const ID_EBML_VERSION: u64 = 0x4286;
-const ID_EBML_READ_VERSION: u64 = 0x42F7;
-const ID_EBML_MAX_ID_LENGTH: u64 = 0x42F2;
-const ID_EBML_MAX_SIZE_LENGTH: u64 = 0x42F3;
-const ID_DOC_TYPE: u64 = 0x4282;
-const ID_DOC_TYPE_VERSION: u64 = 0x4287;
-const ID_DOC_TYPE_READ_VERSION: u64 = 0x4285;
-const ID_SEGMENT: u64 = 0x18538067;
-const ID_INFO: u64 = 0x1549A966;
-const ID_TIMECODE_SCALE: u64 = 0x2AD7B1;
-const ID_DURATION: u64 = 0x4489;
-const ID_MUXING_APP: u64 = 0x4D80;
-const ID_WRITING_APP: u64 = 0x5741;
-const ID_TRACKS: u64 = 0x1654AE6B;
-const ID_TRACK_ENTRY: u64 = 0xAE;
-const ID_TRACK_NUMBER: u64 = 0xD7;
-const ID_TRACK_UID: u64 = 0x73C5;
-const ID_TRACK_TYPE: u64 = 0x83;
-const ID_FLAG_LACING: u64 = 0x9C;
-const ID_CODEC_ID: u64 = 0x86;
-const ID_CODEC_PRIVATE: u64 = 0x63A2;
-const ID_DEFAULT_DURATION: u64 = 0x23E383;
-const ID_VIDEO: u64 = 0xE0;
-const ID_PIXEL_WIDTH: u64 = 0xB0;
-const ID_PIXEL_HEIGHT: u64 = 0xBA;
-const ID_AUDIO: u64 = 0xE1;
-const ID_SAMPLING_FREQ: u64 = 0xB5;
-const ID_CHANNELS: u64 = 0x9F;
-const ID_BIT_DEPTH: u64 = 0x6264;
-const ID_CODEC_DELAY: u64 = 0x56AA;
-const ID_CLUSTER: u64 = 0x1F43B675;
-const ID_CLUSTER_TIMECODE: u64 = 0xE7;
-const ID_SIMPLE_BLOCK: u64 = 0xA3;
+use crate::media::container::mkv_ids::*;
 
 fn id_bytes(id: u64) -> Vec<u8> {
     let mut n = 8 - (id.leading_zeros() as usize / 8);
@@ -366,7 +333,7 @@ fn ebml_header(doctype: &str) -> Vec<u8> {
         uint_el(ID_DOC_TYPE_VERSION, 2),
         uint_el(ID_DOC_TYPE_READ_VERSION, 2),
     ].concat();
-    el(ID_EBML, &body)
+    el(ID_EBML_HEADER, &body)
 }
 
 fn video_entry(v: &VideoTrack) -> Vec<u8> {
