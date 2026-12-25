@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 695 entries.
+# 696 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -17479,3 +17479,43 @@ steps:
   rewrite S(0) + j = c
   identity
 
+=== divmod_at_a_successor_divisor
+source: EVERY PAIR HAS A QUOTIENT AND A REMAINDER, at a divisor that is a successor. The kernel's `divmod` computes that pair at two numerals and at nothing else - `divmod: both arguments have to be numerals` - and every entry that used it before this one was at a literal: `gf7_fermat_1` through `gf7_fermat_6` at seven, `divmod_identity` at one. This is the same rule at a variable, by induction on the dividend, and it is what a proof needs before it can divide anything it was not handed as a number. THE INDUCTION IS ON THE DIVIDEND AND THE DIVISOR IS THE SUCCESSOR IN THE STATEMENT: `S(o)` is written into the goal and not carried as a hypothesis, because a hypothesis in the frame is abstracted by the induction and comes back as a premise on the step, where the induction hypothesis is an arrow and nothing applies it. THE STEP IS TWO CASES ON THE GAP: at `w = 0` the remainder has reached the divisor, so the quotient takes the successor and the remainder starts again at zero; at `w = S(w')` the remainder takes its successor and the gap loses one. WHAT THIS DOES NOT SAY: nothing about a divisor that is zero - `DivMod` at zero has no value in this kernel and the statement does not mention it - and nothing about uniqueness, which is `divmod_unique_quotient` and `divmod_unique_remainder`.
+state: closed steps=103 aux_vars=6 witness_vars=12
+born: 2026-12-25
+cost_at_birth: steps=103 aux=6 witness=12
+script 1
+goal: forall o. forall a. exists q. exists r. exists w. DivMod(a, S(o), q, r, w)
+steps:
+  intros
+  cases a
+  exists 0
+  exists 0
+  exists o
+  and_intro
+  identity
+  identity
+  intros
+  obtain q
+  obtain r
+  obtain w
+  cases
+  cases w
+  exists S(q)
+  exists 0
+  exists o
+  and_intro
+  rewrite a = q*S(o) + r
+  have h : S(r) + 0 = S(o)
+    assumption
+  rewrite right S(r) = S(o)
+  identity
+  identity
+  intros
+  exists q
+  exists S(r)
+  exists w
+  and_intro
+  rewrite a = q*S(o) + r
+  identity
+  identity
