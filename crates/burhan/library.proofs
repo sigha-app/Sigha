@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 687 entries.
+# 695 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -17313,4 +17313,169 @@ script 1
 goal: exists x. exists y. exists z. x*x + y*y = z*z
 steps:
   mitm 10
+
+=== clause_eq_points
+source: THE CLAUSE GADGET, at each of the eight points of `{0,1}^3`: the constraint `xor2(d*(1 + l3), 0)` - `ClauseEq`'s body, written out because a goal is expanded by no runner before the kernel reads it - is `0` at exactly the points where the clause is satisfied, and `1` at the one point where all three literals are `0`. Closed on the points and not over free literals: the kernel has no case split on a bit variable, so the law is proved at every element of the carrier and not generalised over a variable that ranges over it.
+state: closed steps=15 aux_vars=0 witness_vars=0
+script 1
+goal: xor2((xor2((1 + 0) * (1 + 0), 0)) * (1 + 0), 0) = 1 /\ xor2((xor2((1 + 0) * (1 + 0), 0)) * (1 + 1), 0) = 0 /\ xor2((xor2((1 + 0) * (1 + 1), 0)) * (1 + 0), 0) = 0 /\ xor2((xor2((1 + 0) * (1 + 1), 0)) * (1 + 1), 0) = 0 /\ xor2((xor2((1 + 1) * (1 + 0), 0)) * (1 + 0), 0) = 0 /\ xor2((xor2((1 + 1) * (1 + 0), 0)) * (1 + 1), 0) = 0 /\ xor2((xor2((1 + 1) * (1 + 1), 0)) * (1 + 0), 0) = 0 /\ xor2((xor2((1 + 1) * (1 + 1), 0)) * (1 + 1), 0) = 0
+steps:
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  identity
+
+=== composition_two_clauses
+source: TWO CLAUSES AS ONE INSTANCE: the four equations the reduction writes for a pair of clauses - each clause's Skolem definition and each clause's constraint - read at concrete literals. One clause is unsatisfied (`= 1`) and the other is satisfied (`= 0`), which is the composition the reduction performs at every node of the tree.
+state: closed steps=7 aux_vars=0 witness_vars=0
+script 1
+goal: xor2((1 + 0) * (1 + 0), 0) = 1 /\ xor2((xor2((1 + 0) * (1 + 0), 0)) * (1 + 0), 0) = 1 /\ xor2((1 + 0) * (1 + 0), 0) = 1 /\ xor2((xor2((1 + 0) * (1 + 0), 0)) * (1 + 1), 0) = 0
+steps:
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  identity
+
+=== gadget_unique
+source: THE SKOLEM VARIABLE IS DETERMINED BY ITS EQUATION: two `d` that satisfy `d = xor2((1+a)*(1+b), 0)` are the same `d`, for every `a` and `b`. The second substitution has to be written down - `subst d1 = ...` - because a bare `subst` reads the last hypothesis again, and that is the one the first step already spent.
+state: closed steps=13 aux_vars=0 witness_vars=0
+script 1
+goal: forall a. forall b. forall d1. forall d2. d1 = xor2((1 + a) * (1 + b), 0) -> d2 = xor2((1 + a) * (1 + b), 0) -> d1 = d2
+steps:
+  intros
+  subst
+  subst d1 = xor2((1 + a) * (1 + b), 0)
+  rfl
+
+=== size_two_clauses
+source: THE COUNT AT TWO CLAUSES, as arithmetic and not as a claim: three variables, two definitions, four equations. The definitions are counted apart from the variables because a trust counter that reads a proved definition as a named variable inflates the number it is reporting.
+state: closed steps=3 aux_vars=0 witness_vars=0
+script 1
+goal: 3 + 2 = 5 /\ 2 * 2 = 4
+steps:
+  and_intro
+  identity
+  identity
+
+=== nat_no_zero_divisors
+source: A PRODUCT IS ZERO ONLY WHEN ONE FACTOR IS. By cases on `a`: at zero the left disjunct is the goal, and at `S(a)` the product is `b + a*b`, so `sum_zero_left` reads `b = 0` out of `b + a*b = 0`. The hypothesis at `S(a)` arrives with the induction hypothesis in front of it, which is why one `intros` takes both.
+state: closed steps=33 aux_vars=4 witness_vars=0
+script 1
+goal: forall a. forall b. a * b = 0 -> (a = 0 \/ b = 0)
+steps:
+  intros
+  cases a
+  left
+  identity
+  intros
+  right
+  cite sum_zero_left
+  all_elim b
+  all_elim (a * b)
+  norm
+  imp_elim
+
+=== sum_one
+source: A SUM IS ONE ONLY AS `1 + 0` OR `0 + 1`. By cases on `x`: at zero the right disjunct is the goal and the sum is `y`; at `S(x)` the hypothesis reads `S(x + y) = 1`, so `no_confusion` hands back `x + y = 0`, and `sum_two_zero` splits it into the two zeros that make `S(x) = 1` and `y = 0`. Both facts are taken before `and_intro`, because the conjunction is spent by the first goal and the second would have nothing left to read.
+state: closed steps=63 aux_vars=4 witness_vars=0
+script 1
+goal: forall x. forall y. x + y = 1 -> (x = 1 /\ y = 0) \/ (x = 0 /\ y = 1)
+steps:
+  intros
+  cases x
+  right
+  and_intro
+  identity
+  norm
+  assumption
+  intros
+  left
+  have hz : (x + y = 0)
+    norm
+    no_confusion
+  cite sum_two_zero
+  all_elim x
+  all_elim y
+  have hp : (x = 0 /\ y = 0)
+    imp_elim
+  and_intro
+  and_left
+  subst
+  identity
+  and_right
+  assumption
+
+=== nat_one_divisors
+source: A PRODUCT IS ONE ONLY WHEN BOTH FACTORS ARE ONE. By cases on `a`: at zero the product is zero and `norm` puts `0 = 1` in the frame, which `no_confusion` refutes. At `S(a)` the product is `a*b + b`, so `sum_one` splits it: the left disjunct makes `b = 0` and then `a*0 = 1` is the same refutation, and the right disjunct makes `b = 1` and `a*b = 0`, which `nat_no_zero_divisors` splits into `a = 0` (the goal, at `S(0) = 1`) and `b = 0` (refuted against `b = 1`). A conjunction in the frame is read with `have h : <side>` and `and_left`/`and_right` inside it - `obtain` refuses a conjunction by name, and `split` leaves the frame unchanged.
+state: closed steps=118 aux_vars=4 witness_vars=0
+script 1
+goal: forall a. forall b. a * b = 1 -> (a = 1 /\ b = 1)
+steps:
+  intros
+  cases a
+  norm
+  no_confusion
+  intros
+  norm
+  cite sum_one
+  all_elim (a * b)
+  all_elim b
+  have hs : ((a * b = 1 /\ b = 0) \/ (a * b = 0 /\ b = 1))
+    imp_elim
+  or_elim
+  have hb : (b = 0)
+    and_right
+    assumption
+  have ha : (a * b = 1)
+    and_left
+    assumption
+  rewrite_in b = 0
+  norm
+  no_confusion
+  have hb2 : (b = 1)
+    and_right
+    assumption
+  have hab : (a * b = 0)
+    and_left
+    assumption
+  cite nat_no_zero_divisors
+  all_elim a
+  all_elim b
+  have hz : ((a = 0) \/ (b = 0))
+    imp_elim
+  or_elim
+  and_intro
+  subst
+  identity
+  assumption
+  rewrite_in b = 1
+  norm
+  no_confusion
+
+=== row_bound
+source: A ROW IS BOUNDED BY ITS RIGHT SIDE. From `0 < c` the divisor is `S(j)`, so `c*x = (1 + j)*x = x + j*x` and the equation `c*x + r = b` reads `x + (j*x + r) = b`: the witness for `Le(x, b)` is `j*x + r`. The hypothesis `0 < c` is not decoration - at `c = 0` the constraint is empty and the equation says nothing about `x`. The two `Below`s are read in opposite order: `obtain j first` takes the divisor's bound from the front of the frame, because a bare `obtain` takes the newest and that is `Below(r, c)`.
+state: closed steps=47 aux_vars=4 witness_vars=2
+script 1
+goal: forall c. forall x. forall r. forall b. Below(0, c) -> c * x + r = b -> Below(r, c) -> Le(x, b)
+steps:
+  intros
+  obtain j first
+  exists (j * x + r)
+  rewrite c * x + r = b
+  rewrite S(0) + j = c
+  identity
 

@@ -1495,6 +1495,12 @@ pub fn table() -> Defs {
     // parameters and a definition that mentions itself, and the macro is the door
     // every other definition will come through.
     def!(table, "Le", ["a", "b"] := le(v("a"), v("b")));
+    // `ClauseEq(d, l)` is the last factor of the clause gadget: the Skolem bit `d` of a
+    // clause's first two literals, times the third literal's complement. Written as a
+    // definition and not spelled out at each site because the gadget's statement is read
+    // eight times - once per point of `{0,1}^3` - and eight copies of a product is eight
+    // places for the third literal to be the wrong one.
+    def!(table, "ClauseEq", ["d", "l"] = v("d") * (Term::lit(1) + v("l")));
     // `NormZ` is the norm of a signed point, written as the equation the surface can
     // state: `n + negative = positive`, the two halves spelled out because a
     // subtraction is not a term the kernel reads. The body stays the `norm_z`
