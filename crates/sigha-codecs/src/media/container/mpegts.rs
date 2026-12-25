@@ -816,11 +816,6 @@ pub fn adts_frame(d: &[u8]) -> Option<(usize, u32, u32)> {
 }
 
 pub fn mpeg_audio_frame(d: &[u8]) -> Option<(usize, u32, u32)> {
-    const BITRATE_V1_L1: [u32; 15] = [0, 32, 64, 96, 128, 160, 192, 224, 256, 288, 320, 352, 384, 416, 448];
-    const BITRATE_V1_L2: [u32; 15] = [0, 32, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320, 384];
-    const BITRATE_V1_L3: [u32; 15] = [0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320];
-    const BITRATE_V2_L1: [u32; 15] = [0, 32, 48, 56, 64, 80, 96, 112, 128, 144, 160, 176, 192, 224, 256];
-    const BITRATE_V2_L23: [u32; 15] = [0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160];
     if d.len() < 4 || d[0] != 0xff || d[1] & 0xe0 != 0xe0 {
         return None;
     }
@@ -834,11 +829,11 @@ pub fn mpeg_audio_frame(d: &[u8]) -> Option<(usize, u32, u32)> {
     }
     let rate = crate::media::audio::MPEG_SAMPLE_RATES[if version == 3 { 0 } else if version == 2 { 1 } else { 2 }][si];
     let kbps = match (version == 3, layer) {
-        (true, 3) => BITRATE_V1_L1[bi],
-        (true, 2) => BITRATE_V1_L2[bi],
-        (true, _) => BITRATE_V1_L3[bi],
-        (false, 3) => BITRATE_V2_L1[bi],
-        (false, _) => BITRATE_V2_L23[bi],
+        (true, 3) => crate::media::audio::MPEG_BITRATES_V1_L1[bi],
+        (true, 2) => crate::media::audio::MPEG_BITRATES_V1_L2[bi],
+        (true, _) => crate::media::audio::MPEG_BITRATES_V1_L3[bi],
+        (false, 3) => crate::media::audio::MPEG_BITRATES_V2_L1[bi],
+        (false, _) => crate::media::audio::MPEG_BITRATES_V2_L23[bi],
     };
     let bitrate = kbps * 1000;
     let (len, samples) = match layer {
@@ -876,6 +871,34 @@ mod tests {
                 "index {index} names no rate and must not be measured"
             );
         }
+    }
+
+    /// The bitrate rows are the format's own numbers, stated once and read by
+    /// the container and by three decoders.
+    ///
+    /// Entry zero is "free", entry fifteen is forbidden, and the fourteen
+    /// between them are the rates ISO 11172-3 and 13818-3 give each version and
+    /// layer. The ends are pinned for that reason: a table whose end moved is a
+    /// table that now measures a frame of a length the format does not have,
+    /// and every reader of it moves at once.
+    #[test]
+    fn the_mpeg_audio_bitrates_are_the_rows_the_format_states() {
+        use crate::media::audio::*;
+        for row in [MPEG_BITRATES_V1_L1, MPEG_BITRATES_V1_L2, MPEG_BITRATES_V1_L3, MPEG_BITRATES_V2_L1, MPEG_BITRATES_V2_L23] {
+            assert_eq!(row.len(), 15);
+            assert_eq!(row[0], 0, "index zero is free, not a rate");
+            assert!(row[14] > 0, "index fifteen is forbidden and has no rate");
+        }
+        assert_eq!(MPEG_BITRATES_V1_L1[14], 448);
+        assert_eq!(MPEG_BITRATES_V1_L2[14], 384);
+        assert_eq!(MPEG_BITRATES_V1_L3[14], 320);
+        assert_eq!(MPEG_BITRATES_V2_L1[9], 144);
+        assert_eq!(MPEG_BITRATES_V2_L23[14], 160);
+        // Layer III, MPEG-1, 128 kbit/s, 44.1 kHz, no padding: the frame the
+        // tables exist to measure is 144 * 128000 / 44100 = 417 bytes.
+        let header = [0xff, 0xfb, 0x90, 0x00];
+        let (len, samples, rate) = mpeg_audio_frame(&header).expect("a Layer III header");
+        assert_eq!((len, samples, rate), (417, 1152, 44100));
     }
 
     /// The MPEG audio rows are the ones the header's version field numbers, and

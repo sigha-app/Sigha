@@ -1,4 +1,5 @@
 use super::mp3_tables::*;
+use super::{MPEG_BITRATES_V1_L3, MPEG_BITRATES_V2_L23, MPEG_SAMPLE_RATES};
 use super::synth::Synth;
 use super::AudioBuffer;
 use crate::media::util::{err, Result};
@@ -14,11 +15,8 @@ fn parse_hdr(d: &[u8]) -> Option<Hdr> {
     let br_idx = (d[2] >> 4) as usize; let sr_idx = ((d[2] >> 2) & 3) as usize; let pad = ((d[2] >> 1) & 1) as usize;
     if br_idx == 0 || br_idx == 15 || sr_idx == 3 { return None; }
     let (lsf, ver_group) = match vb { 3 => (false, 0), 2 => (true, 1), _ => (true, 2) };
-    const BR1: [u32; 15] = [0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320];
-    const BR2: [u32; 15] = [0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160];
-    const SR: [[u32; 3]; 3] = [[44100, 48000, 32000], [22050, 24000, 16000], [11025, 12000, 8000]];
-    let bitrate = if lsf { BR2[br_idx] } else { BR1[br_idx] } * 1000;
-    let sample_rate = SR[ver_group][sr_idx];
+    let bitrate = if lsf { MPEG_BITRATES_V2_L23[br_idx] } else { MPEG_BITRATES_V1_L3[br_idx] } * 1000;
+    let sample_rate = MPEG_SAMPLE_RATES[ver_group][sr_idx];
     let mode = d[3] >> 6; let mode_ext = (d[3] >> 4) & 3;
     let nch = if mode == 3 { 1 } else { 2 };
     let frame_len = (if lsf { 72 } else { 144 }) * bitrate as usize / sample_rate as usize + pad;
@@ -468,4 +466,34 @@ pub fn decode(d: &[u8]) -> Result<AudioBuffer> {
     let m = decode_f32(d, true)?;
     let s: Vec<i32> = m.samples.iter().map(|&x| { let v = (x * 32768.0).round_ties_even(); v.clamp(-32768.0, 32767.0) as i32 }).collect();
     super::int_block(m.sample_rate, m.channels, 16, s)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The decoder measures a frame with the same rows the container does.
+    ///
+    /// Both used to state their own copy of the bitrate tables, and a frame
+    /// measured short on one side is a frame the demuxer hands over cut in
+    /// half. This walks every bitrate index of both tables and both versions,
+    /// and asks the container's own measurement for the same header.
+    #[test]
+    fn a_frame_is_as_long_to_the_decoder_as_it_is_to_the_container() {
+        let mut compared = 0;
+        for (version_bits, row) in [(0b11u8, "mpeg-1"), (0b10, "mpeg-2"), (0b00, "mpeg-2.5")] {
+            for index in 1..15u8 {
+                // Layer III is the header's layer field at 01, and the low bit
+                // is the protection bit, which says there is no CRC.
+                let header = [0xff, 0xe0 | (version_bits << 3) | 0b011, index << 4, 0x00];
+                let decoded = parse_hdr(&header).expect("a Layer III header the decoder reads");
+                let (len, _, rate) = crate::media::container::mpegts::mpeg_audio_frame(&header)
+                    .expect("the container reads every header the decoder reads");
+                assert_eq!(decoded.frame_len, len, "{row} bitrate index {index}");
+                assert_eq!(decoded.sample_rate, rate, "{row} bitrate index {index}");
+                compared += 1;
+            }
+        }
+        assert_eq!(compared, 42, "three versions and fourteen rates, none skipped");
+    }
 }
