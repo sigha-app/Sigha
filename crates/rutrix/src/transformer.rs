@@ -331,6 +331,18 @@ impl Transformer {
         let scale = 1.0 / (head_dim as f32).sqrt();
         // forward, keeping what the backward needs
         let mut x: Vec<f32> = tokens.iter().flat_map(|token| self.embed[usize::from(*token) * d..][..d].to_vec()).collect();
+        // The position, as a fixed wave added to the symbol's row. Without it the pass reads a
+        // window as a bag of the symbols in it, and a reply with the right words in the wrong
+        // order is what a bag can hold: the one-pair run in `examples/chat.rs` wrote the pair's
+        // own words and repeated them, which is a statement about order and not about learning.
+        // The wave is fixed, so there is nothing here to learn; the backward needs no term for it
+        // because a constant added to a row leaves the row's gradient unchanged.
+        for pos in 0..t {
+            for slot in 0..d {
+                let angle = pos as f32 / 10000f32.powf(2.0 * (slot / 2) as f32 / d as f32);
+                x[pos * d + slot] += if slot % 2 == 0 { angle.sin() } else { angle.cos() };
+            }
+        }
         let mut blocks = Vec::with_capacity(cfg.layers);
         for layer in &self.layers {
             let mut normed = Vec::with_capacity(t * d);
