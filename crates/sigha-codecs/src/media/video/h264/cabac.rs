@@ -133,6 +133,20 @@ impl<'a> Cabac<'a> {
         Ok(bin)
     }
 
+    /// Whether the offset lies in the upper part of the coder's interval.
+    ///
+    /// The coder splits what it has into two parts: the lower one is
+    /// `[0, range)` and the upper one starts where the lower ends, so the offset
+    /// is in the upper part exactly when it is at or past the range. What each
+    /// caller does with that is its own question - a decision returns the least
+    /// probable bin, a bypass returns one, a termination ends the stream, and a
+    /// renormalisation refuses an offset that ran past the range it was given -
+    /// which is why this is one comparison with four consequences and not four
+    /// comparisons.
+    fn offset_in_upper_part(&self) -> bool {
+        self.offset >= self.range
+    }
+
     pub fn decision(&mut self, ctx: &mut Ctx) -> Result<u32> {
         if ctx.state >= 64 || ctx.mps > 1 {
             return err("h264 cabac: context state out of range");
@@ -141,7 +155,7 @@ impl<'a> Cabac<'a> {
         let lps_range = RANGE_TAB_LPS[ctx.state as usize][q] as u32;
         self.range -= lps_range;
         let bin;
-        if self.offset >= self.range {
+        if self.offset_in_upper_part() {
             
             bin = 1 - ctx.mps as u32;
             self.offset -= self.range;
@@ -161,7 +175,7 @@ impl<'a> Cabac<'a> {
     pub fn bypass(&mut self) -> Result<u32> {
         self.offset <<= 1;
         self.offset |= self.bit()?;
-        let bin = if self.offset >= self.range {
+        let bin = if self.offset_in_upper_part() {
             self.offset -= self.range;
             1
         } else {
@@ -186,7 +200,7 @@ impl<'a> Cabac<'a> {
 
     pub fn terminate(&mut self) -> Result<bool> {
         self.range -= 2;
-        if self.offset >= self.range {
+        if self.offset_in_upper_part() {
             Ok(true)
         } else {
             self.renormalise()?;
@@ -203,7 +217,7 @@ impl<'a> Cabac<'a> {
             self.range <<= 1;
             self.offset = (self.offset << 1) | self.bit()?;
         }
-        if self.offset >= self.range {
+        if self.offset_in_upper_part() {
             
             return err("h264 cabac: offset ran past the range");
         }
