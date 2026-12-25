@@ -824,7 +824,7 @@ pub fn mpeg_audio_frame(d: &[u8]) -> Option<(usize, u32, u32)> {
     let bi = ((d[2] >> 4) & 0x0f) as usize;
     let si = ((d[2] >> 2) & 0x03) as usize;
     let padding = ((d[2] >> 1) & 0x01) as u32;
-    if version == 1 || layer == 0 || bi == 0 || bi == 15 || si == 3 {
+    if version == 1 || layer == 0 || !crate::media::audio::mpeg_indices_name_a_frame(bi, si) {
         return None;
     }
     let rate = crate::media::audio::MPEG_SAMPLE_RATES[if version == 3 { 0 } else if version == 2 { 1 } else { 2 }][si];
@@ -899,6 +899,36 @@ mod tests {
         let header = [0xff, 0xfb, 0x90, 0x00];
         let (len, samples, rate) = mpeg_audio_frame(&header).expect("a Layer III header");
         assert_eq!((len, samples, rate), (417, 1152, 44100));
+    }
+
+    /// The two index fields a header can fill with a value that names nothing:
+    /// bitrate zero (the frame carries its rate instead of naming it) and
+    /// fifteen (forbidden), sample rate three (reserved).
+    ///
+    /// The container and the three decoders used to refuse these in four
+    /// separate conditions. They now ask one function, so what this pins is
+    /// that the container refuses exactly the grid the function calls unusable
+    /// - no header more, and no header less.
+    #[test]
+    fn the_container_refuses_exactly_the_headers_that_name_no_frame() {
+        use crate::media::audio::mpeg_indices_name_a_frame;
+        let mut refused = 0;
+        for bi in 0..16u8 {
+            for si in 0..4u8 {
+                // MPEG-1 Layer III: the layer whose header states both indices.
+                let header = [0xff, 0xfb, (bi << 4) | (si << 2), 0x00];
+                let usable = mpeg_indices_name_a_frame(usize::from(bi), usize::from(si));
+                assert_eq!(usable, (1..=14).contains(&bi) && si <= 2, "index {bi}/{si}");
+                match mpeg_audio_frame(&header) {
+                    Some(_) => assert!(usable, "the container measured a header that names no frame: {bi}/{si}"),
+                    None => {
+                        assert!(!usable, "the container refused a header it can measure: {bi}/{si}");
+                        refused += 1;
+                    }
+                }
+            }
+        }
+        assert_eq!(refused, 16 * 4 - 14 * 3, "the refused headers are the ones outside the grid");
     }
 
     /// The MPEG audio rows are the ones the header's version field numbers, and

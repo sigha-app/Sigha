@@ -1,5 +1,5 @@
 use super::mp3_tables::*;
-use super::{MPEG_BITRATES_V1_L3, MPEG_BITRATES_V2_L23, MPEG_SAMPLE_RATES};
+use super::{mpeg_indices_name_a_frame, MPEG_BITRATES_V1_L3, MPEG_BITRATES_V2_L23, MPEG_SAMPLE_RATES};
 use super::synth::Synth;
 use super::AudioBuffer;
 use crate::media::util::{err, Result};
@@ -13,7 +13,7 @@ fn parse_hdr(d: &[u8]) -> Option<Hdr> {
     if vb == 1 || layer != 1 { return None; }
     let crc = d[1] & 1 == 0;
     let br_idx = (d[2] >> 4) as usize; let sr_idx = ((d[2] >> 2) & 3) as usize; let pad = ((d[2] >> 1) & 1) as usize;
-    if br_idx == 0 || br_idx == 15 || sr_idx == 3 { return None; }
+    if !mpeg_indices_name_a_frame(br_idx, sr_idx) { return None; }
     let (lsf, ver_group) = match vb { 3 => (false, 0), 2 => (true, 1), _ => (true, 2) };
     let bitrate = if lsf { MPEG_BITRATES_V2_L23[br_idx] } else { MPEG_BITRATES_V1_L3[br_idx] } * 1000;
     let sample_rate = MPEG_SAMPLE_RATES[ver_group][sr_idx];
