@@ -4,12 +4,7 @@
 use sigha_draw::raster::scanline::{fill_edges_bbox_rule, Edge, Rule, SS};
 
 fn digest(bytes: &[u8]) -> u64 {
-    let mut h = 0xcbf2_9ce4_8422_2325u64;
-    for b in bytes {
-        h ^= u64::from(*b);
-        h = h.wrapping_mul(0x0000_0100_0000_01b3);
-    }
-    h
+    sigha_hash::fnv::fnv1a64(bytes)
 }
 
 fn main() {
