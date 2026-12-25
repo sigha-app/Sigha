@@ -167,6 +167,112 @@ fn the_clause_gadget_entries_close_at_their_numbers() {
     }
 }
 
+/// The three numbers on a line of an entry, whatever the line spells them.
+///
+/// `state:` writes `aux_vars=` and `witness_vars=`; `cost_at_birth:` writes `aux=`
+/// and `witness=`. Both are read here so the two lines can be compared without the
+/// caller knowing which spelling it holds.
+#[cfg(test)]
+fn three_numbers(line: &str) -> Option<(usize, usize, usize)> {
+    let (mut s, mut a, mut w) = (None, None, None);
+    for tok in line.split_whitespace() {
+        if let Some(v) = tok.strip_prefix("steps=") {
+            s = v.parse().ok();
+        }
+        if let Some(v) = tok
+            .strip_prefix("aux_vars=")
+            .or_else(|| tok.strip_prefix("aux="))
+        {
+            a = v.parse().ok();
+        }
+        if let Some(v) = tok
+            .strip_prefix("witness_vars=")
+            .or_else(|| tok.strip_prefix("witness="))
+        {
+            w = v.parse().ok();
+        }
+    }
+    match (s, a, w) {
+        (Some(s), Some(a), Some(w)) => Some((s, a, w)),
+        _ => None,
+    }
+}
+
+/// The entries born cheaper than they are, with the reason and the date.
+///
+/// This list only shrinks. A name on it is an entry whose growth was measured and
+/// written into its own `source:` line, and the test fails if a name here stops
+/// violating the rule, so a stale exception cannot sit in the file unnoticed.
+#[cfg(test)]
+const BORN_CHEAPER_AND_RECORDED: &[(&str, &str)] = &[(
+    "not2_is_an_involution_on_a_bit",
+    "born at 4 steps in #1094; #1107 made `not2` stuck at a variable and the same four steps cost 36. Written into the entry's `source:` on 25 December 2026.",
+)];
+
+/// No entry was born cheaper than it is now.
+///
+/// `cost_at_birth` is the number the drift is measured against, so a birth cost
+/// under the current one is not a smaller number: it is either a number that was
+/// never filled in or a growth nobody wrote down. On 25 December
+/// `eisenstein_small_multiple_is_p` went up stating 72 steps with
+/// `cost_at_birth: steps=0`, which reads as an entry that was free to write and
+/// then cost 72, and every later drift in that entry would have been invisible.
+///
+/// An entry with no `cost_at_birth` line is skipped: seventeen entries on `main`
+/// predate the line, and their absence is history rather than a claim. What this
+/// refuses is a birth cost that understates the entry in any of the three numbers,
+/// unless the entry is on the recorded list above with a reason and a date.
+#[test]
+fn no_entry_was_born_cheaper_than_it_is() {
+    let library = include_str!("../library.proofs");
+    let mut wrong: Vec<String> = Vec::new();
+    let mut seen: Vec<String> = Vec::new();
+    let mut checked = 0usize;
+    for entry in library.split("=== ").skip(1) {
+        let name = entry.lines().next().unwrap_or("").trim();
+        if name.is_empty() {
+            continue;
+        }
+        let mut state = None;
+        let mut birth = None;
+        for line in entry.lines() {
+            if line.starts_with("state:") {
+                state = three_numbers(line);
+            }
+            if let Some(rest) = line.strip_prefix("cost_at_birth:") {
+                birth = three_numbers(rest);
+            }
+        }
+        let (Some(state), Some(birth)) = (state, birth) else {
+            continue;
+        };
+        checked += 1;
+        if birth.0 < state.0 || birth.1 < state.1 || birth.2 < state.2 {
+            match BORN_CHEAPER_AND_RECORDED.iter().find(|(n, _)| *n == name) {
+                Some(_) => seen.push(name.to_string()),
+                None => wrong.push(format!(
+                    "{name}: born at steps={} aux={} witness={}, states steps={} aux={} witness={}",
+                    birth.0, birth.1, birth.2, state.0, state.1, state.2
+                )),
+            }
+        }
+    }
+    assert!(
+        wrong.is_empty(),
+        "{} of {} entries were born cheaper than they are:\n  {}",
+        wrong.len(),
+        checked,
+        wrong.join("\n  ")
+    );
+    assert!(checked > 0, "the library handed back no birth costs to check");
+    for (name, _) in BORN_CHEAPER_AND_RECORDED {
+        assert!(
+            seen.iter().any(|s| s == name),
+            "`{name}` is on the recorded list and no longer violates the rule; take it off"
+        );
+    }
+}
+
 /// Every entry closes, and at the three numbers its `state:` line states.
 ///
 /// The suite pinned eight entries - `the_clause_gadget_entries_close_at_their_numbers` -
