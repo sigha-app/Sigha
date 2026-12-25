@@ -17,6 +17,10 @@ use crate::media::util::{err, Result};
 use sigha_base::size::Size32;
 
 /// The index is present, which is what makes a file seekable.
+///
+/// This flag word belongs to the file header. The same number in an index entry
+/// means the chunk is a keyframe, and that one is `avi::AVIIF_KEYFRAME`: two
+/// words, two meanings, one value, and neither moves with the other.
 const AVIF_HASINDEX: u32 = 0x10;
 /// The largest size a RIFF chunk can hold, which is what this writer can write.
 const MAX_CHUNK: usize = 0x7FFF_FFFF;
@@ -160,7 +164,7 @@ pub fn write(d: &Demux) -> Result<Written> {
             movi.push(0);
         }
         index.extend_from_slice(&id);
-        index.extend_from_slice(&(if p.key { 0x10u32 } else { 0 }).to_le_bytes());
+        index.extend_from_slice(&(if p.key { avi::AVIIF_KEYFRAME } else { 0 }).to_le_bytes());
         index.extend_from_slice(&(offset as u32).to_le_bytes());
         index.extend_from_slice(&(p.data.len() as u32).to_le_bytes());
         if let Some(slot) = biggest.get_mut(p.stream) {
@@ -334,4 +338,73 @@ fn chunk_id(number: usize, kind: Kind) -> Result<[u8; 4]> {
         Kind::Audio => [tens, ones, b'w', b'b'],
         _ => return err(format!("avi: stream {number} is neither video nor audio")),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::media::container::avi::{self, Packet, Stream};
+
+    /// Three chunks with the middle one not a keyframe, written and read back.
+    ///
+    /// The bit that says "keyframe" sits in an index entry's flag word, and
+    /// both sides now name it `AVIIF_KEYFRAME`. The file header's flag word
+    /// carries the same number for a different reason, so this is also the test
+    /// that the two never became one: a file where the writer set the header's
+    /// bit on every entry, or the reader looked at the header's word, comes back
+    /// with three keyframes instead of two.
+    #[test]
+    fn the_keyframe_bit_survives_a_file_and_is_not_the_header_flag() {
+        let stream = Stream {
+            number: 0,
+            kind: Kind::Video,
+            label: "v",
+            handler: *b"vids",
+            time_base: (1, 25),
+            start: 0,
+            length: 3,
+            sample_rate: 0,
+            block_align: 0,
+            bits: 24,
+            width: 64,
+            height: 48,
+            avg_bytes_per_sec: 0,
+            compression: *b"DIB ",
+            format_tag: 0,
+            channels: 0,
+            config: Vec::new(),
+        };
+        let packets = [true, false, true]
+            .iter()
+            .enumerate()
+            .map(|(at, &key)| Packet {
+                stream: 0,
+                pts: at as i64,
+                dts: at as i64,
+                duration: Some(1),
+                key,
+                data: vec![at as u8; 4],
+            })
+            .collect();
+        let demux = Demux {
+            streams: vec![stream],
+            packets,
+            skipped: Vec::new(),
+            frame_micros: 40_000,
+            width: 64,
+            height: 48,
+            indexed: false,
+            chunks: 3,
+            padding: 0,
+            containers: 1,
+        };
+        let written = write(&demux).expect("the writer takes what the reader describes");
+        let back = avi::read(&written.bytes).expect("the reader takes what the writer wrote");
+        assert_eq!(back.packets.len(), 3);
+        assert_eq!(
+            back.packets.iter().map(|p| p.key).collect::<Vec<_>>(),
+            vec![true, false, true],
+            "the index entry's keyframe bit, not the header's flag word"
+        );
+    }
 }
