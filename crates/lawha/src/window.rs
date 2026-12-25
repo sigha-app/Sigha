@@ -3,7 +3,7 @@ use std::time::Instant;
 use fileconv::util::Res;
 
 use super::demo::Demo;
-use sigha_raster::draw::Cmd;
+use sigha_draw::raster::draw::Cmd;
 use super::input::{Event, MouseButton};
 use super::wake::{self, Waker};
 use super::win::Win;
