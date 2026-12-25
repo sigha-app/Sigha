@@ -9,7 +9,7 @@
 //! batches from the seed and ended somewhere else, and nothing in the file said so.
 
 use rutrix::dump::{checksum, load, save};
-use rutrix::transformer::{Config, Transformer, TransformerGrad};
+use rutrix::transformer::{Config, Transformer};
 
 const D: usize = 8;
 const LAYERS: usize = 1;

@@ -61,24 +61,6 @@ fn zeros(n: usize) -> Vec<f32> {
     vec![0.0; n]
 }
 
-/// Every weight of the model, in one order, to and from a file.
-fn tensors(model: &mut Transformer) -> Vec<&mut Vec<f32>> {
-    let mut out: Vec<&mut Vec<f32>> = vec![&mut model.embed, &mut model.norm];
-    for layer in model.layers.iter_mut() {
-        out.push(&mut layer.norm1);
-        out.push(&mut layer.wq);
-        out.push(&mut layer.wk);
-        out.push(&mut layer.wv);
-        out.push(&mut layer.wo);
-        out.push(&mut layer.norm2);
-        out.push(&mut layer.w1);
-        out.push(&mut layer.b1);
-        out.push(&mut layer.w2);
-        out.push(&mut layer.b2);
-    }
-    out
-}
-
 fn apply(model: &mut Transformer, grad: &TransformerGrad, opt: &mut Opt, lr: f32) {
     let step = opt.step;
     adam(&mut model.embed, &grad.embed, &mut opt.m[0], &mut opt.v[0], step, lr);
