@@ -11,7 +11,7 @@ use burhan::kernel::{run_script, Clause, Cond, Env, FnDef, Pat, Term};
 /// `f(k)` is one at zero and two everywhere else.
 fn env_with_f() -> Env {
     let mut env = Env::nat();
-    env.fns.insert(
+    env.insert_fn(
         "f".to_string(),
         FnDef {
             params: vec!["k".into()],

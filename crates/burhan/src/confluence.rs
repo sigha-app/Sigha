@@ -57,7 +57,7 @@ pub struct CriticalPair {
 /// Every critical pair in the environment, in definition order.
 pub fn critical_pairs(env: &Env) -> Vec<CriticalPair> {
     let mut out = Vec::new();
-    for (name, def) in &env.fns {
+    for (name, def) in env.fns() {
         for i in 0..def.clauses.len() {
             for j in (i + 1)..def.clauses.len() {
                 if let Some(pair) = one(env, name, def, i, j) {
