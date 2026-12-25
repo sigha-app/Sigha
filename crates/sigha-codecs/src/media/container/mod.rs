@@ -1,4 +1,5 @@
 pub mod avi;
+pub mod avi_fourccs;
 pub mod avi_mux;
 pub mod duration;
 pub mod flv;
