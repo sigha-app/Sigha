@@ -313,7 +313,7 @@ fn review(arguments: &Value, _gate: &Gate, shelf: &Shelf) -> Answer {
                 Some(change) => {
                     let mut facts = change.summary();
                     facts.push(("preview".to_string(), Value::Str(preview(&change.after))));
-                    Answer::Done { text: change.sentence.clone(), facts: Value::Obj(facts) }
+                    Answer::Done { text: change.sentence, facts: Value::Obj(facts) }
                 }
                 None => Answer::Refused(no_such_change(&id)),
             }

@@ -61,7 +61,7 @@ pub fn vivify(s: &mut Solver, deadline: Option<Instant>) -> bool {
             if let Some(cf) = s.ip_propagate() {
                 // conflict: decided lits suffice, unless the conflict clause is c itself
                 let is_self = match cf { crate::cdcl::Confl::Clause(cc) => cc == c, _ => false };
-                if !is_self { result = Some(decided.clone()); }
+                if !is_self { result = Some(std::mem::take(&mut decided)); }
                 break;
             }
         }
@@ -247,8 +247,10 @@ fn congruence(st: &mut Store) -> u64 {
             if !full { continue; }
             let p = q ^ 1;
             for d in 0..k {
-                let mut key: Vec<u32> = vars.clone();
-                let dv = key.remove(d);
+                let dv = vars[d];
+                let mut key: Vec<u32> = Vec::with_capacity(k.saturating_sub(1));
+                key.extend_from_slice(&vars[..d]);
+                key.extend_from_slice(&vars[d + 1..]);
                 if let Some(&(ov, op)) = idx.get(&key) {
                     if ov != dv {
                         let neg = (p ^ op) & 1;

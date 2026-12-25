@@ -332,6 +332,52 @@ pub fn inverse_transform_8x8(block: &mut [i32; 64]) {
 
 
 
+/// Table 8-16, the eight-by-eight level scale, one row per `qP % 6`.
+pub const LEVEL_SCALE_8X8: [[i32; 6]; 6] = [
+    [20, 18, 32, 19, 25, 24],
+    [22, 19, 35, 21, 28, 26],
+    [26, 23, 42, 24, 33, 31],
+    [28, 25, 45, 26, 35, 33],
+    [32, 28, 51, 30, 40, 38],
+    [36, 32, 58, 34, 46, 43],
+];
+
+/// The position class of each of the sixteen positions a four-by-four corner of
+/// an eight-by-eight block repeats: Table 8-16 numbers its columns by this
+/// pattern, and an eight-by-eight block is four of them.
+const LEVEL_SCALE_8X8_CLASS: [usize; 16] = [0, 3, 4, 3, 3, 1, 5, 1, 4, 5, 2, 5, 3, 1, 5, 1];
+
+/// 8.5.12.2: the eight-by-eight scaling, in the order this file's blocks use.
+///
+/// The level scale is picked by the position's class and the shift is `qP / 6`;
+/// the eight-by-eight transform's own `>> 6` then lands the residual on the
+/// samples. `scaling` is the picture's eight-by-eight luma list, which is flat
+/// (16 everywhere) when the picture states none.
+pub fn dequantise_8x8(levels: &mut [i32; 64], q_p: i32, scaling: &[i32; 64]) {
+    let q_p = q_p.clamp(0, 51);
+    let idx = (q_p % 6) as usize;
+    let shift = (q_p / 6) as u32;
+    for i in 0..64 {
+        // The class is read from the block index the way Table 8-16 numbers its
+        // positions: the two middle bits name the row's half and the low two the
+        // column, and the sixteen-entry pattern repeats across the block.
+        let class = LEVEL_SCALE_8X8_CLASS[((i >> 1) & 12) | (i & 3)];
+        let scale = LEVEL_SCALE_8X8[idx][class] * scaling[i];
+        // 8.5.12.2 clips every dequantised coefficient to the sixteen bits the
+        // transform is defined on. Without it a level at the edge of what the
+        // stream may state would carry a value the transform's own range does
+        // not cover.
+        levels[i] = ((levels[i] * scale) << shift).clamp(-32768, 32767);
+    }
+}
+
+pub fn scaling_for(intra: bool) -> [i32; 16] {
+    
+    let _ = intra;
+    
+    FLAT_4X4_16
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -429,49 +475,4 @@ mod tests {
         inverse_transform_8x8(&mut flat);
         assert!(flat.iter().all(|v| *v == 37), "the DC gain of the 8x8 transform is wrong");
     }
-}
-/// Table 8-16, the eight-by-eight level scale, one row per `qP % 6`.
-pub const LEVEL_SCALE_8X8: [[i32; 6]; 6] = [
-    [20, 18, 32, 19, 25, 24],
-    [22, 19, 35, 21, 28, 26],
-    [26, 23, 42, 24, 33, 31],
-    [28, 25, 45, 26, 35, 33],
-    [32, 28, 51, 30, 40, 38],
-    [36, 32, 58, 34, 46, 43],
-];
-
-/// The position class of each of the sixteen positions a four-by-four corner of
-/// an eight-by-eight block repeats: Table 8-16 numbers its columns by this
-/// pattern, and an eight-by-eight block is four of them.
-const LEVEL_SCALE_8X8_CLASS: [usize; 16] = [0, 3, 4, 3, 3, 1, 5, 1, 4, 5, 2, 5, 3, 1, 5, 1];
-
-/// 8.5.12.2: the eight-by-eight scaling, in the order this file's blocks use.
-///
-/// The level scale is picked by the position's class and the shift is `qP / 6`;
-/// the eight-by-eight transform's own `>> 6` then lands the residual on the
-/// samples. `scaling` is the picture's eight-by-eight luma list, which is flat
-/// (16 everywhere) when the picture states none.
-pub fn dequantise_8x8(levels: &mut [i32; 64], q_p: i32, scaling: &[i32; 64]) {
-    let q_p = q_p.clamp(0, 51);
-    let idx = (q_p % 6) as usize;
-    let shift = (q_p / 6) as u32;
-    for i in 0..64 {
-        // The class is read from the block index the way Table 8-16 numbers its
-        // positions: the two middle bits name the row's half and the low two the
-        // column, and the sixteen-entry pattern repeats across the block.
-        let class = LEVEL_SCALE_8X8_CLASS[((i >> 1) & 12) | (i & 3)];
-        let scale = LEVEL_SCALE_8X8[idx][class] * scaling[i];
-        // 8.5.12.2 clips every dequantised coefficient to the sixteen bits the
-        // transform is defined on. Without it a level at the edge of what the
-        // stream may state would carry a value the transform's own range does
-        // not cover.
-        levels[i] = ((levels[i] * scale) << shift).clamp(-32768, 32767);
-    }
-}
-
-pub fn scaling_for(intra: bool) -> [i32; 16] {
-    
-    let _ = intra;
-    
-    FLAT_4X4_16
 }

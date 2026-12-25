@@ -410,7 +410,7 @@ pub fn decode(data: &[u8]) -> Result<Pix, String> {
         }
         3 => {
             let palette = plte.as_ref().expect("checked above");
-            let alpha = trns.clone().unwrap_or_default();
+            let alpha = trns.unwrap_or_default();
             let mut d = Vec::with_capacity(samples.len() * 4);
             let mut any_alpha = false;
             for px in samples.as_chunks::<1>().0 {

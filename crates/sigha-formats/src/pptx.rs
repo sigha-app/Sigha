@@ -551,7 +551,7 @@ fn table_rows(tbl: &El, rels: &Rels, salvaged: &mut Salvaged) -> Vec<Vec<Cell>> 
             let mut text = String::new();
             if let Some(body) = tc.child("txBody") {
                 for p in body.elements().filter(|e| e.local() == "p") {
-                    let line: String = runs(p, rels, salvaged).iter().map(|i| i.text.clone()).collect();
+                    let line: String = runs(p, rels, salvaged).into_iter().map(|i| i.text).collect();
                     let line = line.trim();
                     if !line.is_empty() {
                         if !text.is_empty() {
@@ -645,7 +645,7 @@ fn notes(pkg: &mut Package, rels: &Rels, number: usize, warnings: &mut Vec<Strin
             continue;
         };
         for p in body.elements().filter(|e| e.local() == "p") {
-            let line: String = runs(p, rels, &mut salvaged).iter().map(|i| i.text.clone()).collect();
+            let line: String = runs(p, rels, &mut salvaged).into_iter().map(|i| i.text).collect();
             let line = line.trim();
             if !line.is_empty() {
                 out.push(line.to_string());
