@@ -47,8 +47,7 @@ fn reason(out: &str) -> &'static str {
 /// The top connective of a statement, once its `forall` binders are stripped.
 fn category(goal: &str) -> &'static str {
     let mut g = goal.trim();
-    loop {
-        let Some(rest) = g.strip_prefix("forall ") else { break };
+    while let Some(rest) = g.strip_prefix("forall ") {
         match rest.find(". ") {
             Some(at) if !rest[..at].contains(' ') => g = rest[at + 2..].trim(),
             _ => break,

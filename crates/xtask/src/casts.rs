@@ -601,8 +601,7 @@ mod tests {
             "cargo",
             Run { started: Ok(()), ok: false, code: Some(1), stdout: Vec::new() },
         )
-        .err()
-        .expect("a clippy that exited non-zero is not a measurement");
+        .expect_err("a clippy that exited non-zero is not a measurement");
         assert_eq!(code, 1, "a failed run is red");
     }
 
@@ -619,8 +618,7 @@ mod tests {
                 stdout: Vec::new(),
             },
         )
-        .err()
-        .expect("a program that did not start is not a measurement");
+        .expect_err("a program that did not start is not a measurement");
         assert_eq!(code, 2, "a program that could not be started is red");
     }
 
@@ -629,8 +627,7 @@ mod tests {
     #[test]
     fn a_cargo_that_is_not_there_is_red() {
         let code = capture_with_program("cargo-that-sigha-does-not-install")
-            .err()
-            .expect("a program that does not exist is not a measurement");
+            .expect_err("a program that does not exist is not a measurement");
         assert_eq!(code, 2, "a program that could not be started is red");
     }
 

@@ -849,11 +849,9 @@ pub fn run_check(root: &Path) -> i32 {
         slots.into_iter().map(|m| m.into_inner().unwrap_or(None)).collect()
     };
     let mut failed = 0;
-    for verdict in verdicts {
-        if let Some(e) = verdict {
-            eprintln!("probes: {e}");
-            failed += 1;
-        }
+    for e in verdicts.into_iter().flatten() {
+        eprintln!("probes: {e}");
+        failed += 1;
     }
 
     if failed > 0 {

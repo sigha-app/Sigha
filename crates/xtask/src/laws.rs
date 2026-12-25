@@ -2701,7 +2701,7 @@ fn check_limits_classes(root: &Path, limits: &[Site]) -> LawResult {
         let marked = head.starts_with("off-walk");
         let rest = head.strip_prefix("off-walk").unwrap_or(head).trim();
         let base = rest
-            .split(|c: char| c == ' ' || c == ',' || c == '(')
+            .split([' ', ',', '('])
             .next()
             .unwrap_or("");
         if !LIMIT_CLASSES.contains(&base) {

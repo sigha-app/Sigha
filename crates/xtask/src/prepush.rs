@@ -216,7 +216,7 @@ pub(crate) fn check(root: &Path, remote: &str, range: Option<&str>, trailer: Tra
         if let Ok(body) = message(root, sha) {
             for line in body.lines() {
                 if let Some(rest) = line.strip_prefix("Covers:") {
-                    for token in rest.split(|c: char| c == ',' || c == ' ') {
+                    for token in rest.split([',', ' ']) {
                         let t = token.trim();
                         if t.len() >= 7 && t.chars().all(|c| c.is_ascii_hexdigit()) {
                             covered.insert(t.to_string());
