@@ -140,11 +140,18 @@ impl Modes {
     }
 }
 
-fn n_c(left: Option<u32>, top: Option<u32>) -> i32 {
+/// The context a residual block is read in, from how many coefficients its two
+/// neighbours hold (H.264 9.2.1).
+///
+/// Two neighbours are averaged, one stands alone, and none is zero. The two
+/// entropy paths - CAVLC here and CABAC in `inter_recon` - each stated this in
+/// their own copy; a difference between the copies is a context that differs
+/// between the paths, which decodes a picture that looks plausible and is
+/// wrong.
+pub(crate) fn n_c(left: Option<u32>, top: Option<u32>) -> i32 {
     match (left, top) {
         (Some(a), Some(b)) => ((a + b + 1) >> 1) as i32,
-        (Some(a), None) => a as i32,
-        (None, Some(b)) => b as i32,
+        (Some(a), None) | (None, Some(a)) => a as i32,
         (None, None) => 0,
     }
 }
@@ -535,4 +542,23 @@ pub fn mb_qp(previous: i32, delta: i32, pic_init_qp: i32) -> i32 {
     // `rem_euclid(52)` answers 0..=51 for every i64, which is the whole reason
     // the conversion cannot fail.
     i32::try_from(folded).expect("a remainder below 52 fits i32")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The neighbour count is the law in 9.2.1, pinned where both entropy
+    /// paths now read it: two neighbours averaged with the odd sum rounding
+    /// up, one neighbour standing alone, none at zero.
+    #[test]
+    fn the_neighbour_count_averages_two_neighbours_and_carries_one_alone() {
+        assert_eq!(n_c(Some(4), Some(7)), 6, "(4 + 7 + 1) >> 1");
+        assert_eq!(n_c(Some(7), Some(4)), 6, "the order of the two does not matter");
+        assert_eq!(n_c(Some(3), Some(4)), 4, "an odd sum rounds up, which is the + 1");
+        assert_eq!(n_c(Some(0), Some(0)), 0);
+        assert_eq!(n_c(Some(9), None), 9, "one neighbour stands alone");
+        assert_eq!(n_c(None, Some(9)), 9);
+        assert_eq!(n_c(None, None), 0, "no neighbour is the zero context");
+    }
 }
