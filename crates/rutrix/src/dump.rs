@@ -89,13 +89,10 @@ pub fn load(model: &mut Transformer, path: &str) -> (u32, u64, Option<Schedule>)
 
 /// A fold of every weight, so two models are compared by their numbers and not by their score.
 pub fn checksum(model: &mut Transformer) -> u64 {
-    let mut hash = 0xcbf2_9ce4_8422_2325u64;
+    let mut hash = sigha_hash::fnv::FNV_OFFSET_BASIS;
     for tensor in tensors(model) {
         for value in tensor.iter() {
-            for byte in value.to_le_bytes() {
-                hash ^= u64::from(byte);
-                hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
-            }
+            hash = sigha_hash::fnv::fnv1a64_update(hash, &value.to_le_bytes());
         }
     }
     hash
