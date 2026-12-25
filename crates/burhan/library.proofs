@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 698 entries.
+# 699 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -17554,4 +17554,40 @@ steps:
   rewrite a = q*S(o) + u
   rewrite b = q2*S(o) + v
   rewrite right S(o)*k = u*u + v*v
+  identity
+=== remainder_can_be_centred
+source: EVERY REMAINDER HAS A CENTRED FORM, and the descent needs it. A remainder is `u` with `u + t = m`; this says the same dividend is a multiple of `m` plus a `u'` with `2*u' <= m`, or a multiple MINUS one. THE FIRST BRANCH IS THE REMAINDER ITSELF when `2*u <= m`. THE SECOND IS THE GAP: when the remainder is more than half the divisor, `q+1` and `t` are the centred pair, and `a + t = (q+1)*m` is the same statement with the sign on the other side - so no subtraction appears anywhere in the entry, which is what lets it be written at all: a term under `neg` cannot be rewritten, and the descent would have had to rewrite one. THE BOUND IS WHAT MAKES THE DESCENT CLOSE: with the ordinary remainder `u*u + v*v < 2*m*m` and the quotient of the norm by the divisor is below `2*m`, not below `m`; the centred form gives `u'*u' + v'*v' <= m*m/2` and the quotient below `m`, which is what the minimality hypothesis contradicts. WHAT THIS DOES NOT SAY: nothing about the norm being preserved - that `u'*u'` is `u*u` modulo `m` is the next entry and not this one - and nothing about which branch a given pair takes, which is the disjunction.
+state: closed steps=123 aux_vars=5 witness_vars=6
+born: 2026-12-25
+cost_at_birth: steps=123 aux=5 witness=6
+script 1
+goal: forall m. forall a. forall q. forall u. forall t. (a = q*m + u) -> (u + t = m) -> exists q2. exists u2. (Le(2*u2, m) /\ ((a = q2*m + u2) \/ (a + u2 = q2*m)))
+steps:
+  intros
+  cite le_total
+  all_elim 2*u
+  all_elim m
+  or_elim
+  exists q
+  exists u
+  and_intro
+  assumption
+  left
+  assumption
+  obtain w
+  have hm : m = u + t
+    symmetry
+    assumption
+  exists S(q)
+  exists t
+  and_intro
+  exists w
+  have htw : t + w = u
+    rewrite_in m = u + t
+    cite 171_cancel_common_summand
+    elim u (t + w) u
+  rewrite right m = u + t
+  identity
+  right
+  rewrite a = q*m + u
   identity
