@@ -8,7 +8,7 @@
 //! The second is the one that failed before the draw was carried: the resumed run re-drew its
 //! batches from the seed and ended somewhere else, and nothing in the file said so.
 
-use rutrix::dump::{checksum, load, save};
+use rutrix::dump::{checksum, load, save, Schedule};
 use rutrix::transformer::{Config, Transformer};
 
 const D: usize = 8;
@@ -81,11 +81,12 @@ fn a_saved_model_comes_back_weight_for_weight() {
     let before = checksum(&mut model);
     let path = std::env::temp_dir().join("rutrix-dump-roundtrip.bin");
     let path = path.to_str().expect("a temp path");
-    save(&mut model, 7, 0x1234_5678_9abc_def0, path);
+    save(&mut model, 7, 0x1234_5678_9abc_def0, Schedule { total: 20, peak: 0.01, warmup: 5.0 }, path);
     let mut other = Transformer::new(config(), 99);
-    let (step, draw) = load(&mut other, path);
+    let (step, draw, planned) = load(&mut other, path);
     assert_eq!(step, 7, "the step comes back");
     assert_eq!(draw, 0x1234_5678_9abc_def0, "the draw's state comes back");
+    assert_eq!(planned, Some(Schedule { total: 20, peak: 0.01, warmup: 5.0 }), "the plan comes back");
     assert_eq!(checksum(&mut other), before, "every weight comes back");
 }
 
@@ -103,10 +104,10 @@ fn ten_steps_and_a_resume_land_where_twenty_steps_land() {
     let mut first = Transformer::new(config(), SEED);
     let mut draw = Draw(SEED);
     train(&mut first, &corpus, &mut draw, 10);
-    save(&mut first, 10, draw.0, path);
+    save(&mut first, 10, draw.0, Schedule { total: 20, peak: 0.01, warmup: 5.0 }, path);
 
     let mut second = Transformer::new(config(), 4242);
-    let (step, state) = load(&mut second, path);
+    let (step, state, _) = load(&mut second, path);
     assert_eq!(step, 10);
     let mut draw = Draw(state);
     train(&mut second, &corpus, &mut draw, 10);
