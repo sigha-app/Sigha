@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 691 entries.
+# 692 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -17370,4 +17370,22 @@ steps:
   and_intro
   identity
   identity
+
+=== nat_no_zero_divisors
+source: A PRODUCT IS ZERO ONLY WHEN ONE FACTOR IS. By cases on `a`: at zero the left disjunct is the goal, and at `S(a)` the product is `b + a*b`, so `sum_zero_left` reads `b = 0` out of `b + a*b = 0`. The hypothesis at `S(a)` arrives with the induction hypothesis in front of it, which is why one `intros` takes both.
+state: closed steps=33 aux_vars=4 witness_vars=0
+script 1
+goal: forall a. forall b. a * b = 0 -> (a = 0 \/ b = 0)
+steps:
+  intros
+  cases a
+  left
+  identity
+  intros
+  right
+  cite sum_zero_left
+  all_elim b
+  all_elim (a * b)
+  norm
+  imp_elim
 
