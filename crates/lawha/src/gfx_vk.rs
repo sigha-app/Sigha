@@ -7,8 +7,8 @@ use crate::draw_expand::{expand, Batch, Expanded, ExpandParams, VERTEX_BYTES};
 use crate::gfx_backend::{Backend, FrameStats, PresentMode, RenderFail};
 use fileconv::util::Res;
 use fileconv::vk::frame::{
-    Buffer, PipelineSpec, Texture, DESC_SAMPLED_IMAGE, DESC_SAMPLER, DESC_UNIFORM_BUFFER, FORMAT_R8, FORMAT_RGBA8,
-    FORMAT_RGBA32F, FORMAT_R32F, FORMAT_RGB32F, FORMAT_RG32F, STAGE_FRAGMENT, STAGE_VERTEX,
+    Buffer, PipelineSpec, Texture, Update, DESC_SAMPLED_IMAGE, DESC_SAMPLER, DESC_UNIFORM_BUFFER, FORMAT_R8,
+    FORMAT_RGBA8, FORMAT_RGBA32F, FORMAT_R32F, FORMAT_RGB32F, FORMAT_RG32F, STAGE_FRAGMENT, STAGE_VERTEX,
 };
 use fileconv::vk::{Vk, VkError, FRAMES_IN_FLIGHT};
 use sigha_draw::raster::draw::{Cmd, TexId};
@@ -347,7 +347,16 @@ impl VkBackend {
             return (self.atlas.blank_uv(), false);
         };
         if w > 0 && h > 0 {
-            let _ = self.vk.queue_texture_update(&self.atlas.tex, pos.0, pos.1, w, h, 1, &raster.cov);
+            let update = Update {
+                tex: &self.atlas.tex,
+                x: pos.0,
+                y: pos.1,
+                w,
+                h,
+                bpp: 1,
+                data: &raster.cov,
+            };
+            let _ = self.vk.queue_texture_update(update);
         }
         let s = self.atlas.size as f32;
         let uv = [pos.0 as f32 / s, pos.1 as f32 / s, (pos.0 + w) as f32 / s, (pos.1 + h) as f32 / s];
