@@ -166,3 +166,80 @@ fn the_clause_gadget_entries_close_at_their_numbers() {
         assert_eq!(closed.steps(), steps, "the entry `{}` closes at another count", name);
     }
 }
+
+/// Every entry closes, and at the three numbers its `state:` line states.
+///
+/// The suite pinned eight entries - `the_clause_gadget_entries_close_at_their_numbers` -
+/// and the header count, so a change to the kernel could leave the library broken and
+/// every gate green: measured on `fix/rewrite-chain-scan`, a one-line change to
+/// `rewrite_chain` broke `le_trans_gap`, `eisenstein_gaussian_prime_remainder_law` and
+/// `gaussian_prime_three_mod_four_is_not_two_squares` while all 288 tests passed. A
+/// number in the library is a claim about what the kernel does with that script, and a
+/// claim nothing checks is a comment.
+///
+/// There is no list of exceptions: an entry either runs and matches, or the test names
+/// it. The one entry that asks for the layer (`layer: on`) runs in `Env::nat_with_layer`,
+/// which is the environment its `closed-layer` state says it closed in.
+#[test]
+fn every_entry_closes_at_the_numbers_it_states() {
+    let library = include_str!("../library.proofs");
+    let plain = crate::kernel::Env::nat();
+    let layered = crate::kernel::Env::nat_with_layer();
+    let mut wrong: Vec<String> = Vec::new();
+    let mut checked = 0usize;
+    for entry in library.split("=== ").skip(1) {
+        let Some(name) = entry.lines().next().map(str::trim) else {
+            continue;
+        };
+        if name.is_empty() {
+            continue;
+        }
+        let mut claimed: Option<(usize, usize, usize)> = None;
+        for line in entry.lines() {
+            if let Some(rest) = line.strip_prefix("state:") {
+                let (mut s, mut a, mut w) = (None, None, None);
+                for tok in rest.split_whitespace() {
+                    if let Some(v) = tok.strip_prefix("steps=") {
+                        s = v.parse().ok();
+                    }
+                    if let Some(v) = tok.strip_prefix("aux_vars=") {
+                        a = v.parse().ok();
+                    }
+                    if let Some(v) = tok.strip_prefix("witness_vars=") {
+                        w = v.parse().ok();
+                    }
+                }
+                if let (Some(s), Some(a), Some(w)) = (s, a, w) {
+                    claimed = Some((s, a, w));
+                }
+            }
+        }
+        let Some(text) = script_in(library, name) else {
+            wrong.push(format!("{name}: the library hands back no script for it"));
+            continue;
+        };
+        let env = if layer_on_in(library, name) { &layered } else { &plain };
+        match crate::kernel::run_script(env, &text) {
+            Ok(closed) => {
+                let got = (closed.steps(), closed.aux_vars(), closed.witness_vars());
+                match claimed {
+                    Some(claim) if claim == got => checked += 1,
+                    Some(claim) => wrong.push(format!(
+                        "{name}: states steps={} aux={} witness={}, measures steps={} aux={} witness={}",
+                        claim.0, claim.1, claim.2, got.0, got.1, got.2
+                    )),
+                    None => wrong.push(format!("{name}: no state line with the three numbers")),
+                }
+            }
+            Err(e) => wrong.push(format!("{name}: refused: {e}")),
+        }
+    }
+    assert!(
+        wrong.is_empty(),
+        "{} of {} entries do not close at their numbers:\n{}",
+        wrong.len(),
+        checked + wrong.len(),
+        wrong.join("\n")
+    );
+    assert!(checked > 0, "the library handed back no entries to check");
+}
