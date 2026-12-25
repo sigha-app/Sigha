@@ -24,7 +24,7 @@ use crate::media::util::{err, Result};
 
 /// The bitrates of MPEG-1 Layer II, in kbit/s, indexed by the header field.
 const BITRATES: [u32; 15] = [0, 32, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320, 384];
-const SAMPLE_RATES: [u32; 3] = [44100, 48000, 32000];
+use super::MPEG_SAMPLE_RATES;
 
 /// A quantizer as Table B.4 of ISO 11172-3 names it: the number of levels, the
 /// width of a codeword, and whether three samples share one codeword.
@@ -180,7 +180,7 @@ fn parse_hdr(d: &[u8]) -> Option<Hdr> {
     let mode = d[3] >> 6;
     let mode_ext = (d[3] >> 4) & 3;
     let nch = if mode == 3 { 1 } else { 2 };
-    let sample_rate = SAMPLE_RATES[sr_idx];
+    let sample_rate = MPEG_SAMPLE_RATES[0][sr_idx];
     let bitrate = BITRATES[br_idx] * 1000;
     let frame_len = 144 * bitrate as usize / sample_rate as usize + pad;
     let table = select_table(BITRATES[br_idx], nch, sr_idx);

@@ -1,3 +1,17 @@
+/// The sample rates MPEG audio names in its header, in Hz, by version and by
+/// the two-bit index the header carries.
+///
+/// The demuxer reads this field to find a frame's length and the decoder reads
+/// it to know what rate to produce; they were two copies of the same three rows,
+/// and a rate that drifts on one side gives frames of the wrong length with no
+/// error. Row 0 is MPEG-1, row 1 MPEG-2 and row 2 MPEG-2.5, which is how the
+/// header's version field numbers them.
+pub const MPEG_SAMPLE_RATES: [[u32; 3]; 3] = [
+    [44100, 48000, 32000],
+    [22050, 24000, 16000],
+    [11025, 12000, 8000],
+];
+
 pub mod aac;
 pub mod aac_bits;
 pub mod aac_cpe;
