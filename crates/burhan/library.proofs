@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 725 entries.
+# 726 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -17911,3 +17911,24 @@ steps:
   exists a
   exists b
   assumption
+
+=== mod2_of_succ
+source: A NUMBER AND ITS SUCCESSOR SIT ON OPPOSITE SIDES OF TWO: `mod2(S(x)) + mod2(x) = 1`. The whole proof is the reduction `mod2(S(S(j))) = mod2(j)` - the successor case turns into the case one below it with the two summands swapped - and the base is the two clauses read at zero, `mod2(S(0)) = 1` and `mod2(0) = 0`. The induction is strong because the successor case needs the number two below, not the one just below.
+state: closed steps=49 aux_vars=5 witness_vars=1
+born: ae570f6daaa 2026-12-25
+cost_at_birth: steps=49 aux=5 witness=1
+script 1
+goal: forall x. mod2(S(x)) + mod2(x) = 1
+steps:
+  induction
+  split x
+  identity
+  have w : exists k. S(x) + k = S(x)
+    exists 0
+    identity
+  have ihk : forall m. ((exists k. S(m) + k = S(x)) -> mod2(S(m)) + mod2(m) = 1)
+    elim x
+  have inst : mod2(S(x)) + mod2(x) = 1
+    elim x
+  rewrite right mod2(S(x)) + mod2(x) = 1
+  identity
