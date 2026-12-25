@@ -397,71 +397,31 @@ impl<'a> Walk<'a> {
         }
         let qp = self.cfg.qp;
         if cbf_luma {
-            self.decode_block(cabac, x0, y0, log2_tb, 0, luma_mode, qp)?;
+            self.decode_block(cabac, BlockAt { x0, y0, log2_tb, c_idx: 0, mode: luma_mode, qp })?;
         }
         if log2_tb > 2 {
             if cbf.cb.get(trafo_depth).copied().unwrap_or(false) {
-                self.decode_block(
-                    cabac,
-                    x0 / 2,
-                    y0 / 2,
-                    log2_tb_c,
-                    1,
-                    chroma_mode,
-                    chroma_qp(qp + self.cfg.cb_qp_offset),
-                )?;
+                self.decode_block(cabac, BlockAt { x0: x0 / 2, y0: y0 / 2, log2_tb: log2_tb_c, c_idx: 1, mode: chroma_mode, qp: chroma_qp(qp + self.cfg.cb_qp_offset) })?;
             }
             if cbf.cr.get(trafo_depth).copied().unwrap_or(false) {
-                self.decode_block(
-                    cabac,
-                    x0 / 2,
-                    y0 / 2,
-                    log2_tb_c,
-                    2,
-                    chroma_mode,
-                    chroma_qp(qp + self.cfg.cr_qp_offset),
-                )?;
+                self.decode_block(cabac, BlockAt { x0: x0 / 2, y0: y0 / 2, log2_tb: log2_tb_c, c_idx: 2, mode: chroma_mode, qp: chroma_qp(qp + self.cfg.cr_qp_offset) })?;
             }
         } else if trafo_depth > 0 {
             
             if cbf.cb.get(cbf_depth_c).copied().unwrap_or(false) {
-                self.decode_block(
-                    cabac,
-                    xc / 2,
-                    yc / 2,
-                    log2_tb_c.max(2),
-                    1,
-                    chroma_mode,
-                    chroma_qp(qp + self.cfg.cb_qp_offset),
-                )?;
+                self.decode_block(cabac, BlockAt { x0: xc / 2, y0: yc / 2, log2_tb: log2_tb_c.max(2), c_idx: 1, mode: chroma_mode, qp: chroma_qp(qp + self.cfg.cb_qp_offset) })?;
                 cbf.cb[cbf_depth_c] = false;
             }
             if cbf.cr.get(cbf_depth_c).copied().unwrap_or(false) {
-                self.decode_block(
-                    cabac,
-                    xc / 2,
-                    yc / 2,
-                    log2_tb_c.max(2),
-                    2,
-                    chroma_mode,
-                    chroma_qp(qp + self.cfg.cr_qp_offset),
-                )?;
+                self.decode_block(cabac, BlockAt { x0: xc / 2, y0: yc / 2, log2_tb: log2_tb_c.max(2), c_idx: 2, mode: chroma_mode, qp: chroma_qp(qp + self.cfg.cr_qp_offset) })?;
                 cbf.cr[cbf_depth_c] = false;
             }
         }
         Ok(())
     }
 
-    fn decode_block(
-        &mut self,
-        cabac: &mut Cabac,
-        x0: usize,
-        y0: usize,
-        log2_tb: usize,
-        c_idx: usize,
-        mode: u32,
-        qp: i32,
-    ) -> Result<()> {
+    fn decode_block(&mut self, cabac: &mut Cabac, at: BlockAt) -> Result<()> {
+        let BlockAt { x0, y0, log2_tb, c_idx, mode, qp } = at;
         let scan_idx = if c_idx == 0 {
             if (6..=14).contains(&mode) {
                 ScanIdx::Vertical
@@ -631,3 +591,17 @@ pub fn decode_i_picture(cabac: &mut Cabac, cfg: &Config, frame: &mut Frame) -> R
     let mut walk = Walk::new(cfg, frame);
     walk.decode_picture(cabac)
 }
+/// One transform block: where it is in the picture, how big it is, and which component it is.
+///
+/// Six arguments that were six `usize`-shaped numbers in a row: the third and the fourth were
+/// both coordinates and the fifth and sixth were both counts. A call site that passes them in
+/// the wrong order compiles; this one does not.
+struct BlockAt {
+    x0: usize,
+    y0: usize,
+    log2_tb: usize,
+    c_idx: usize,
+    mode: u32,
+    qp: i32,
+}
+
