@@ -76,13 +76,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "sigha-audio"
-version = "0.1.0"
-dependencies = [
- "sigha-base",
-]
-
-[[package]]
 name = "sigha-base"
 version = "0.1.0"
 dependencies = [
@@ -105,7 +98,6 @@ dependencies = [
 name = "sigha-codecs"
 version = "0.1.0"
 dependencies = [
- "sigha-audio",
  "sigha-base",
  "sigha-guardmax",
 ]

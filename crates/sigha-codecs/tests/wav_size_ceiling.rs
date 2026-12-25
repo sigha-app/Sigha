@@ -1,6 +1,6 @@
 //! The WAV writer refuses a stream whose size the RIFF field cannot describe.
 
-use sigha_audio::{ChannelLayout, SampleFormat, StreamAudio};
+use sigha_codecs::audio::{ChannelLayout, SampleFormat, StreamAudio};
 use sigha_codecs::media::audio::{wav, Source};
 
 /// A source that reports the frame count it was built with and hands out nothing:

@@ -143,7 +143,7 @@ crates/sigha-formats/src/epub.rs|cmp|(n > 0 && n < 100_000).then(|| n * EMU_PER_
 crates/sigha-formats/src/pdf.rs|cmp|if revision > MAX_REVISION {	witness: `sigha_formats::pdf::tests::a_revision_the_byte_holds_is_taken_and_one_past_it_is_refused` takes 255 and refuses 256
 crates/lawha/src/demo.rs|cmp|self.split && self.view == VIEW_TREE && self.doc_count() >= 2 && content_w >= 648.0;	not-a-limit: a layout threshold in the window, not a limit on what the tool accepts
 crates/lawha/src/strings.rs|assert|const _: () = assert!(ALL.len() == LANGS);	not-a-limit: a compile-time assertion that two constants agree, not a guard on input; the compiler refuses the build if they disagree and no input reaches it
-crates/sigha-audio/src/lib.rs|cmp|if scaled >= max { i32::MAX } else if scaled <= -max { i32::MIN } else { scaled as i32 }	untestable: no test of `sigha-base` reaches samples_left_i32 (proved by moving the limit)
+crates/sigha-codecs/src/audio.rs|cmp|if scaled >= max { i32::MAX } else if scaled <= -max { i32::MIN } else { scaled as i32 }	untestable: no test of `sigha-base` reaches samples_left_i32 (proved by moving the limit)
 crates/sigha-codecs/src/media/video/h264/mb.rs|cmp|if chroma > 3 {	format: Table 9-4 gives intra_chroma_pred_mode four values, and the reader has one table per value
 crates/sigha-codecs/src/media/video/h264/mb.rs|cmp|if mb_type > 25 {	format: Table 7-11 ends the I-slice types at 25
 crates/sigha-codecs/src/media/video/h264/mb.rs|cmp|if st > 3 {	format: Table 7-14 gives sub_mb_type four values in a 4:2:0 P macroblock
