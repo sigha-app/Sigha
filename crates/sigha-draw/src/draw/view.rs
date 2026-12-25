@@ -76,6 +76,15 @@ impl DashBudget {
     }
 }
 
+/// One record on its way to quads: which layer and colour it is drawn in, how wide, and with
+/// what dash pattern.
+struct Record<'a> {
+    layer: u16,
+    color: Color,
+    width_px: f64,
+    dash: Option<&'a [f64]>,
+}
+
 impl View {
     /// A view that puts `extents` in the middle of a window, with a margin in
     /// pixels, at the largest scale that fits both axes.
@@ -263,7 +272,7 @@ impl View {
             // view's device units per drawing unit. A file with no $LTSCALE reads
             // as 1.0, which is the format's own default and not a guess.
             let pat = dash.map(|p| dash_in_device(&p, drawing.linetype_scale * scale));
-            self.push_geometry(&mut out, layer, color, &g, width, pat.as_deref(), &mut budget);
+            self.push_geometry(&mut out, Record { layer, color, width_px: width, dash: pat.as_deref() }, &g, &mut budget);
         }
         if let Some(n) = budget.note() {
             notes.push(n);
@@ -274,14 +283,11 @@ impl View {
     fn push_geometry(
         &self,
         out: &mut Vec<(u16, Color, [Point2; 4])>,
-        layer: u16,
-        color: Color,
+        r: Record,
         g: &Geometry,
-        width_px: f64,
-        dash: Option<&[f64]>,
         budget: &mut DashBudget,
     ) {
-        let half = width_px / 2.0;
+        let half = r.width_px / 2.0;
         {
             // One state for the whole record, so the dash phase carries across the
             // runs of a polyline instead of restarting at every vertex: a dashed
@@ -289,17 +295,18 @@ impl View {
             // file states.
             let mut state = DashState::new();
             let mut qs: Vec<[Point2; 4]> = Vec::new();
+            let mut stroke = Stroke { view: self, half, dash: r.dash, state: &mut state, budget };
             match g {
-                Geometry::Line { a, b } => push_run(&mut qs, &[*a, *b], self, half, false, dash, &mut state, budget),
+                Geometry::Line { a, b } => push_run(&mut qs, &[*a, *b], false, &mut stroke),
                 Geometry::Polyline { points, bulges, closed } => {
                     let runs = polyline_runs(points, bulges, *closed, self);
                     for run in runs {
-                        push_run(&mut qs, &run, self, half, false, dash, &mut state, budget);
+                        push_run(&mut qs, &run, false, &mut stroke);
                     }
                 }
                 Geometry::Circle { center, radius } => {
                     let pts = ellipse_points(*center, [*radius, 0.0], 1.0, 0.0, std::f64::consts::TAU, self);
-                    push_run(&mut qs, &pts, self, half, true, dash, &mut state, budget);
+                    push_run(&mut qs, &pts, true, &mut stroke);
                 }
                 Geometry::Arc { center, radius, start_deg, end_deg } => {
                     let a = start_deg.to_radians();
@@ -308,7 +315,7 @@ impl View {
                         sweep += std::f64::consts::TAU;
                     }
                     let pts = ellipse_points(*center, [*radius, 0.0], 1.0, a, sweep, self);
-                    push_run(&mut qs, &pts, self, half, false, dash, &mut state, budget);
+                    push_run(&mut qs, &pts, false, &mut stroke);
                 }
                 Geometry::Ellipse { center, major_axis, ratio, start_rad, end_rad } => {
                     let mut sweep = end_rad - start_rad;
@@ -316,9 +323,9 @@ impl View {
                         sweep += std::f64::consts::TAU;
                     }
                     let pts = ellipse_points(*center, *major_axis, *ratio, *start_rad, sweep, self);
-                    push_run(&mut qs, &pts, self, half, (sweep - std::f64::consts::TAU).abs() < 1e-9, dash, &mut state, budget);
+                    push_run(&mut qs, &pts, (sweep - std::f64::consts::TAU).abs() < 1e-9, &mut stroke);
                 }
-                Geometry::Spline { points, .. } => push_run(&mut qs, points, self, half, false, dash, &mut state, budget),
+                Geometry::Spline { points, .. } => push_run(&mut qs, points, false, &mut stroke),
                 // A point, a text item, a fill and a dimension are not lines; the
                 // view census counts them so the window can say what it is missing.
                 Geometry::Point { .. }
@@ -328,9 +335,22 @@ impl View {
                 | Geometry::Insert { .. }
                 | Geometry::Dimension { .. } => {}
             }
-            out.extend(qs.into_iter().map(|q| (layer, color, q)));
+            out.extend(qs.into_iter().map(|q| (r.layer, r.color, q)));
         }
     }
+}
+
+/// What one run of a shape is drawn with: the view it is projected through, half the width,
+/// the dash pattern, and the two pieces of state the run carries between segments.
+///
+/// Five arguments that travelled together through every call, and two of them were `&mut` to
+/// the same pair of counters at every site.
+struct Stroke<'a> {
+    view: &'a View,
+    half: f64,
+    dash: Option<&'a [f64]>,
+    state: &'a mut DashState,
+    budget: &'a mut DashBudget,
 }
 
 /// A quad for each segment of a run, as two triangles' worth of corners.
@@ -338,26 +358,17 @@ impl View {
 /// The four corners are the segment's ends offset by half the width along the
 /// segment's normal, so a horizontal and a vertical line come out the same width,
 /// and a diagonal one is not thinner than it looks.
-fn push_run(
-    out: &mut Vec<[Point2; 4]>,
-    pts: &[Point2],
-    view: &View,
-    half: f64,
-    close: bool,
-    dash: Option<&[f64]>,
-    state: &mut DashState,
-    budget: &mut DashBudget,
-) {
+fn push_run(out: &mut Vec<[Point2; 4]>, pts: &[Point2], close: bool, s: &mut Stroke) {
     if pts.len() < 2 {
         return;
     }
     let Some(first) = pts.first().copied() else { return };
-    let mut prev = view.to_screen(first);
+    let mut prev = s.view.to_screen(first);
     let n = if close { pts.len() } else { pts.len() - 1 };
     for i in 0..n {
         let Some(next_world) = pts.get((i + 1) % pts.len()).copied() else { continue };
-        let next = view.to_screen(next_world);
-        push_segment(out, prev, next, half, dash, state, budget);
+        let next = s.view.to_screen(next_world);
+        push_segment(out, prev, next, s.half, s.dash, s.state, s.budget);
         prev = next;
     }
 }
