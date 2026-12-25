@@ -18,6 +18,7 @@ pub mod cell_rule;
 pub mod color;
 pub mod endian;
 pub mod escape;
+pub mod hash;
 pub mod stageclock;
 pub mod pixel;
 pub mod pixels;

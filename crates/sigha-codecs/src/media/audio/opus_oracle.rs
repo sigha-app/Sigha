@@ -68,12 +68,9 @@ pub fn compare(ours: &[i32], expected: &[i32]) -> Gap {
 /// same, and a decoder producing a value one byte out of range is precisely the
 /// fault the digest exists to catch.
 pub fn digest(samples: &[i32]) -> u64 {
-    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+    let mut h = sigha_base::hash::FNV_OFFSET_BASIS;
     for &s in samples {
-        for b in s.to_le_bytes() {
-            h ^= b as u64;
-            h = h.wrapping_mul(0x0000_0100_0000_01b3);
-        }
+        h = sigha_base::hash::fnv1a64_update(h, &s.to_le_bytes());
     }
     h
 }
