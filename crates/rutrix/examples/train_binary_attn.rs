@@ -3,7 +3,7 @@
 //! binary first and last layer is a destroyed model. Blocks are added one at a time and the ones
 //! before are frozen, so the output is a sum of what each round learned.
 //!
-//! Run: `cargo run --release --example train_binary -- <steps a block> <blocks>`
+//! Run: `cargo run --release --example train_binary_attn -- <steps a block> <blocks>`
 
 use rutrix::letters::Alphabet;
 use rutrix::model::{
