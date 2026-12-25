@@ -22,9 +22,11 @@ devtools = ["sigha/devtools"]
 
 [dependencies]
 sigha-guardmax = { path = "../sigha-guardmax" }
+sigha-hash = { path = "../sigha-hash" }
 sigha-draw = { path = "../sigha-draw" }
 sigha = { path = "../.." }
 
 [dev-dependencies]
-# The examples print a digest of what they rasterised; the library itself never hashes.
-sigha-hash = { path = "../sigha-hash" }
+# The examples print a digest of what they rasterised. The library's own hash is
+# the demo fixture's version, a fingerprint, which is why the crate is a real
+# dependency above and not only here.

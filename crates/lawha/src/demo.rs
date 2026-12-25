@@ -1698,12 +1698,10 @@ const SEED_STAMP: &str = ".seed";
 static SEED_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
 fn fixture_version() -> u64 {
-    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+    use sigha_hash::fnv::{fnv1a64_update, FNV_OFFSET_BASIS};
+    let mut h = FNV_OFFSET_BASIS;
     let mut eat = |bytes: &[u8]| {
-        for b in bytes {
-            h ^= *b as u64;
-            h = h.wrapping_mul(0x0000_0100_0000_01b3);
-        }
+        h = fnv1a64_update(h, bytes);
     };
     for n in DEMO_NAMES {
         eat(n.as_bytes());

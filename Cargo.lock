@@ -97,6 +97,7 @@ version = "0.1.0"
 dependencies = [
  "sigha-base",
  "sigha-guardmax",
+ "sigha-hash",
 ]
 
 [[package]]
@@ -193,6 +194,7 @@ version = "0.1.0"
 dependencies = [
  "sigha-base",
  "sigha-guardmax",
+ "sigha-hash",
 ]
 
 [[package]]

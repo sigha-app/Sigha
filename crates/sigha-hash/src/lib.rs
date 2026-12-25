@@ -1,4 +1,5 @@
-//! The digests the tree asks for: MD5 and SHA-2.
+//! The hashes the tree asks for: MD5 and SHA-2 as digests, and FNV-1a as the
+//! fingerprint a cache or a printed number is keyed by.
 //!
 //! These were modules inside `sigha-base`. Eight crates and the root's own
 //! readers ask for a digest, and every one of them had to depend on all of
@@ -9,5 +10,6 @@
 #![forbid(unsafe_code)]
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
 
+pub mod fnv;
 pub mod md5;
 pub mod sha2;
