@@ -599,12 +599,17 @@ pub enum Tactic {
     /// two - `p 0` and `all n. p n -> p (S n)` - and the step reads the universal
     /// back at the variable with `all_elim`, which is what the frame's goal is.
     ///
-    /// THE FRAME DOES NOT SURVIVE A SPLIT ON A VARIABLE THAT IS FREE IN THE GOAL.
-    /// Measured: after three `cases d` on a goal in `d`, the frame held one
-    /// hypothesis and the rest were gone, so a branch that needs a negative premise
-    /// to close with `false_elim` cannot find it. Two ways out, and the choice is
-    /// the script's: introduce the premise after the split, or use `split`, which
-    /// presents the same two branches with the frame substituted and kept.
+    /// THE FRAME DOES NOT SURVIVE A SECOND SPLIT OF THE SAME VARIABLE. Measured
+    /// twice, and the first measurement was read too narrowly: three `cases d` on a
+    /// goal in `d` left one hypothesis in the frame, and `cases t` on a variable
+    /// that is NOT in the goal kept all seven the first time and left ZERO the
+    /// second, on the same variable in the remaining branch. So the condition is
+    /// not whether the variable is free in the goal; it is that the word has
+    /// already been spent on it once. What the branches keep is measured and not
+    /// explained, and a script that leans on it is leaning on a measurement: two
+    /// ways out, and the choice is the script's - introduce the premise the branch
+    /// needs after the split, or use `split`, whose own entry states that it
+    /// presents the same two branches with the frame substituted.
     CasesOn(String),
     /// `split <var>`: the constructor split that puts the constructor INTO the
     /// goal, for a variable that is free in it.
