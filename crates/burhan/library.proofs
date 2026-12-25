@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 719 entries.
+# 721 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -17763,23 +17763,82 @@ steps:
     imp_elim
   imp_elim
 === eisenstein_small_multiple_is_p
-source: THE CANCELLATION STEP OF THE SPLITTING ARGUMENT, on its own: if `n` is a multiple of `p` written as `p*S(j)`, and `n + 1 <= 2p` - carried here as `S(n) + w = p + p` with the witness exposed - and `p` is a successor, then `j <= 1`. THE ARITHMETIC IS ONE CANCELLATION AND NOTHING ELSE: `n + S(w) = p + p` gives `Le(n, p + p)`, `p + p` is `p*S(S(0))`, and `le_of_mul_le_mul_left` cancels the `p` off both sides to leave `Le(S(j), S(S(0)))`. WHAT THE HYPOTHESES ARE FOR: `p` is a successor because the cancellation needs a nonzero factor to divide by - it is the `exists d. p = S(d)` premise and not a positivity axiom; the `p + p` rather than `2*p` is the shape the caller has, since the norm bound arrives as an addition. WHY IT IS AN ENTRY: the splitting argument for a prime that is 1 mod 3 reaches `norm = p` from `p | norm` and `norm < 2p`, and the quotient has to be a successor before that can happen; this is that step with the quotient's successor named. WHAT THIS DOES NOT SAY: nothing about `j = 0`, which is the next step and needs `S(x) + y = x` to be impossible; and nothing about the norm itself, which is `eisenstein_small_norm_is_p`'s business. THE COST, MEASURED BY THE LIBRARY TEST: 72 steps, 4 aux vars, 1 witness.
-state: closed steps=72 aux_vars=4 witness_vars=1
+source: THE CANCELLATION STEP OF THE SPLITTING ARGUMENT, on its own: if `p*S(j)` is a multiple of `p`, and `S(p*S(j)) + w = p*S(S(0))` says that multiple is below `2p`, and `p` is a successor, then `j <= 1`. THE ARITHMETIC IS ONE CANCELLATION AND NOTHING ELSE: the hypothesis is `Le(p*S(j), p*S(S(0)))` with the witness `S(w)` read off it, and `le_of_mul_le_mul_left` cancels the `p` to leave `Le(S(j), S(S(0)))`. `p` is a successor because the cancellation needs a nonzero factor to divide by; that is the premise and not a positivity axiom. THE STATEMENT IS IN THE FORM THE CALLER HAS: the bound arrives as `p*S(S(0))` and not as `p + p`, because `2p` written one way and the other do not meet in a rewrite - the first version of this entry carried a `have` that turned one into the other and the surface has no step that substitutes inside a hypothesis. WHAT THIS DOES NOT SAY: nothing about `j = 0`, which is `eisenstein_quotient_is_one`'s next step, and nothing about the norm itself. THE COST, MEASURED BY THE LIBRARY TEST: 37 steps, 3 aux vars, 1 witness.
+state: closed steps=37 aux_vars=3 witness_vars=1
 born: 2026-12-25
-cost_at_birth: steps=72 aux=4 witness=1
+cost_at_birth: steps=37 aux=3 witness=1
 script 1
-goal: forall p. forall j. forall n. forall w. (exists d. p = S(d)) -> (n = p*S(j)) -> (S(n) + w = p + p) -> (Le(S(j), S(S(0))))
+goal: forall p. forall j. forall w. (exists d. p = S(d)) -> (S(p*S(j)) + w = p*S(S(0))) -> (Le(S(j), S(S(0))))
 steps:
   intros
-  have hn : (n + S(w) = p + p)
-    rewrite left S(n) + w = p + p
-    identity
   have hle : (Le(p*S(j), p*S(S(0))))
     exists S(w)
-    rewrite left n = p*S(j)
     assumption
   cite le_of_mul_le_mul_left
   all_elim p
   all_elim (S(j))
   all_elim (S(S(0)))
   elim
+
+=== le_zero_is_zero
+source: THE ONLY NUMBER AT OR BELOW ZERO IS ZERO: `Le(a, 0)` is `exists k. a + k = 0`, so the witness is zero or a successor, and a successor on the right of an addition is a successor. THE PROOF IS THE TWO CASES OF THE WITNESS: at `k = 0` the hypothesis is `a + 0 = 0` and `norm` reads `a = 0` off it; at `k = S(kp)` the hypothesis is `a + S(kp) = 0`, `a + S(kp)` is `S(a + kp)`, and a successor is not zero. THE SECOND CASE NEEDS THE EQUATION AS A HYPOTHESIS FIRST: `rewrite` names an equation the frame states, so `a + S(kp) = S(a + kp)` is a `have` before it is a step - a `rewrite` of an identity the frame does not carry is refused with "no hypothesis states that equation", which is the kernel asking for the step it wants rather than guessing one. WHAT THIS DOES NOT SAY: nothing about `Le(0, a)`, which is `exists k. 0 + k = a` and holds at the witness `a`. WHY IT IS AN ENTRY: `Le(x, 0)` turns up wherever a bound is squeezed to its floor, and the splitting argument needs it to read `j = 0` off `Le(j, 0)`. THE COST, MEASURED BY THE LIBRARY TEST: 49 steps, 3 aux vars, 1 witness.
+state: closed steps=49 aux_vars=3 witness_vars=1
+born: 2026-12-25
+cost_at_birth: steps=49 aux=3 witness=1
+script 1
+goal: forall a. (Le(a, 0)) -> (a = 0)
+steps:
+  intros
+  obtain k
+  cases k
+  norm
+  assumption
+  intros
+  have hs : (a + S(k) = S(a + k))
+    identity
+  have h : (S(a + k) = 0)
+    rewrite a + S(k) = S(a + k)
+    assumption
+  no_confusion
+
+=== eisenstein_quotient_is_one
+source: THE QUOTIENT OF A SMALL MULTIPLE IS ONE: if `p` is a successor, `p*S(j)` is a multiple of `p`, and `S(p*S(j)) + w = p*S(S(0))` says that multiple is below `2p`, then the multiple is `p` itself. THE THREE CASES ARE THE THREE POSSIBLE QUOTIENTS AND ONLY ONE SURVIVES. The bound is `eisenstein_small_multiple_is_p`, which cancels the `p` and leaves `Le(S(j), S(S(0)))`; that is `j <= 1`, so `j` is zero or one. At `j = 0` the multiple is `p*S(0)`, which is `p`, and the branch is one `identity`. At `j = S(0)` the multiple is `p*S(S(0))` and the hypothesis reads `S(p*S(S(0))) + w = p*S(S(0))`, which is `succ_add_is_never_the_addend` at `p*S(S(0))` - a successor added to something is never that something - so the branch is a contradiction. AT `j = S(S(jp))` THE BOUND ITSELF DIES: `Le(S(S(S(jp))), S(S(0)))` is `Le(S(jp), 0)` after two `le_of_succ_le`, and `le_zero_is_zero` turns that into `S(jp) = 0`, a successor against zero. NO REWRITING ANYWHERE: every case is stated in the terms the hypothesis already carries, which is why the entry is a case tree and three citations and not a chain of substitutions - the first version of this proof tried to rewrite `n` into `p + p` inside a hypothesis and the surface has no step for that, so the statement was put in the form the cases need instead. WHAT THIS DOES NOT SAY: nothing about `p = 1`, where every multiple is one, and nothing about the norm itself - that this multiple is a norm of an Eisenstein integer is the caller's business. THE COST, MEASURED BY THE LIBRARY TEST: 129 steps, 7 aux vars, no witness.
+state: closed steps=129 aux_vars=7 witness_vars=0
+born: 2026-12-25
+cost_at_birth: steps=129 aux=7 witness=0
+script 1
+goal: forall p. forall j. forall w. (exists d. p = S(d)) -> (S(p*S(j)) + w = p*S(S(0))) -> (p*S(j) = p)
+steps:
+  intros
+  have hle : (Le(S(j), S(S(0))))
+    cite eisenstein_small_multiple_is_p
+    all_elim p
+    all_elim j
+    all_elim w
+    elim
+  cases j
+  identity
+  intros
+  cases j
+  have hfalse : False
+    cite succ_add_is_never_the_addend
+    all_elim (p*S(S(0)))
+    all_elim w
+    elim
+  false_elim
+  intros
+  have h1 : (Le(S(S(j)), S(0)))
+    cite le_of_succ_le
+    all_elim (S(S(j)))
+    all_elim (S(0))
+    elim
+  have h2 : (Le(S(j), 0))
+    cite le_of_succ_le
+    all_elim (S(j))
+    all_elim 0
+    elim
+  have hz : (S(j) = 0)
+    cite le_zero_is_zero
+    all_elim (S(j))
+    elim
+  no_confusion
