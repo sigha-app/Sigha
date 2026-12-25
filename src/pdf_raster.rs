@@ -361,16 +361,20 @@ fn flatten_cubic(out: &mut Vec<(f32, f32)>, p0: (f32, f32), c1: (f32, f32), c2: 
     let _ = prev;
 }
 
-fn stroke_subpaths(
-    subpaths: &[Vec<(f32, f32)>],
+/// The pen a stroke is drawn with, and the subpaths it draws.
+struct Stroke<'a> {
+    subpaths: &'a [Vec<(f32, f32)>],
     closed: bool,
     w: f32,
     cap: u8,
     join: u8,
     miter: f32,
-    dash: Option<&(Vec<f32>, f32)>,
-    out: &mut Vec<Vec<(f32, f32)>>,
-) {
+    dash: Option<&'a (Vec<f32>, f32)>,
+    out: &'a mut Vec<Vec<(f32, f32)>>,
+}
+
+fn stroke_subpaths(s: Stroke<'_>) {
+    let Stroke { subpaths, closed, w, cap, join, miter, dash, out } = s;
     let hw = (w * 0.5).max(0.05);
     let mut runs: Vec<(Vec<(f32, f32)>, bool)> = Vec::new();
     match dash {
@@ -1024,17 +1028,20 @@ where
     })
 }
 
-fn paint_image(
-    doc: &Pdf,
+/// One picture to paint: where it comes from, and the page state it is painted into.
+struct Paint<'a> {
     oid: Oid,
-    cache: &mut ImageCache,
+    cache: &'a mut ImageCache,
     ctm: [f32; 6],
     colour: [f32; 3],
-    clip: Option<&ClipMask>,
-    r: &mut Raster,
-    stats: &mut Stats,
+    clip: Option<&'a ClipMask>,
+    r: &'a mut Raster,
+    stats: &'a mut Stats,
     threads: usize,
-) -> bool {
+}
+
+fn paint_image(doc: &Pdf, p: Paint<'_>) -> bool {
+    let Paint { oid, cache, ctm, colour, clip, r, stats, threads } = p;
     let _g = rprof::guard(rprof::IMAGE);
     let decoded = if let Some(decoded) = cache.get(&oid) {
         decoded.clone()
@@ -2054,17 +2061,20 @@ const TYPE3_OPS: &[&str] = &[
     "SCN", "W", "W*", "J", "j", "M", "i", "ri",
 ];
 
-fn run_type3_glyph(
-    doc: &Pdf,
+/// One Type 3 glyph: the procedure that draws it, the matrix it is drawn under, and the page.
+struct Type3Glyph<'a> {
     proc_id: Oid,
     m: [f32; 6],
     colour: [f32; 3],
-    r: &mut Raster,
-    clip: Option<&ClipMask>,
-    stats: &mut Stats,
+    r: &'a mut Raster,
+    clip: Option<&'a ClipMask>,
+    stats: &'a mut Stats,
     threads: usize,
-    inherited: &Resources,
-) -> Result<Option<f32>, String> {
+    inherited: &'a Resources,
+}
+
+fn run_type3_glyph(doc: &Pdf, t: Type3Glyph<'_>) -> Result<Option<f32>, String> {
+    let Type3Glyph { proc_id, m, colour, r, clip, stats, threads, inherited } = t;
     let st = match acc::stream_at(doc, proc_id) {
         Some(s) => s,
         None => return Err("missing CharProcs stream".to_string()),
@@ -2400,7 +2410,16 @@ fn show_type3(
         let m = mul(mul(mul(t3.matrix, scale), *tm), ctm);
         let mut declared = None;
         if let Some(pid) = t3.procs.get(&name) {
-            match run_type3_glyph(doc, *pid, m, colour, r, clip, stats, threads, t3.resources.as_ref().unwrap_or(res)) {
+            match run_type3_glyph(doc, Type3Glyph {
+                proc_id: *pid,
+                m,
+                colour,
+                r,
+                clip,
+                stats,
+                threads,
+                inherited: t3.resources.as_ref().unwrap_or(res),
+            }) {
                 Ok(w) => declared = w,
                 Err(op) => {
                     // Counted, not printed: a line on stderr is invisible to
@@ -3078,7 +3097,16 @@ impl<'a, 'd> Interp<'a, 'd> {
                         let painted = match target {
                             
                             Some(oid) if is_form(self.doc, oid) => self.draw_form(oid),
-                            Some(oid) => paint_image(self.doc, oid, &mut self.images, self.gs.ctm, self.gs.fill, self.clip.as_deref(), &mut self.r, &mut self.stats, self.threads),
+                            Some(oid) => paint_image(self.doc, Paint {
+                                oid,
+                                cache: &mut self.images,
+                                ctm: self.gs.ctm,
+                                colour: self.gs.fill,
+                                clip: self.clip.as_deref(),
+                                r: &mut self.r,
+                                stats: &mut self.stats,
+                                threads: self.threads,
+                            }),
                             None => false,
                         };
                         if !painted {
@@ -3282,16 +3310,16 @@ fn stroke_paint(
     let d = gs.dash.as_ref().map(|(a, p)| {
         (a.iter().map(|v| v * sc).collect::<Vec<f32>>(), p * sc)
     });
-    stroke_subpaths(
+    stroke_subpaths(Stroke {
         subpaths,
         closed,
         w,
-        gs.cap,
-        gs.join,
-        gs.miter,
-        d.as_ref(),
-        &mut outline,
-    );
+        cap: gs.cap,
+        join: gs.join,
+        miter: gs.miter,
+        dash: d.as_ref(),
+        out: &mut outline,
+    });
     paint(r, &outline, solid(gs.stroke), clip, threads, Rule::NonZero);
 }
 
