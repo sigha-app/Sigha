@@ -233,7 +233,7 @@ fn read_modes(header: &Header, bits: &mut Bool<'_>) -> Result<Modes, String> {
     let mut above = vec![[0u8; 4]; columns];
     for row in 0..rows {
         let mut left = [0u8; 4];
-        for column in 0..columns {
+        for (column, above_col) in above.iter_mut().enumerate() {
             let index = row * columns + column;
             if header.segmentation.enabled && header.segmentation.update_map {
                 modes.segment[index] = bits.tree(&t::SEGMENT_TREE, &segment_probs)? as u8;
@@ -250,7 +250,7 @@ fn read_modes(header: &Header, bits: &mut Bool<'_>) -> Result<Modes, String> {
                 for y in 0..4 {
                     for x in 0..4 {
                         
-                        let up = above[column][x];
+                        let up = above_col[x];
                         let side = if x > 0 {
                             block[y * 4 + x - 1]
                         } else if column > 0 {
@@ -261,7 +261,7 @@ fn read_modes(header: &Header, bits: &mut Bool<'_>) -> Result<Modes, String> {
                         let probs = &t::BMODE_PROBS[up as usize][side as usize];
                         let mode = bits.tree(&t::BMODE_TREE, probs)? as u8;
                         block[y * 4 + x] = mode;
-                        above[column][x] = mode;
+                        above_col[x] = mode;
                     }
                 }
                 
@@ -270,7 +270,7 @@ fn read_modes(header: &Header, bits: &mut Bool<'_>) -> Result<Modes, String> {
             } else {
                 
                 let stand_in = t::YMODE_TO_BMODE[ymode as usize];
-                above[column] = [stand_in; 4];
+                *above_col = [stand_in; 4];
                 left = [stand_in; 4];
             }
             let _uv_start = bits.reads();
