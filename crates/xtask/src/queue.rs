@@ -115,7 +115,7 @@ fn run_check(dir: &Path, run_dir: &Path, label: &str, program: &str, args: &[&st
         && done.is_some()
         && log.exists()
         && fs::read_to_string(&head_file).map(|h| h.trim() == head).unwrap_or(false);
-    if let (true, Some(verdict)) = (reuse, done.clone()) {
+    if let (true, Some(verdict)) = (reuse, done) {
         let ok = verdict == "ok";
         println!("queue: {label}: reused the log from head {head} ({verdict})");
         return Outcome { name: label.to_string(), ok, log };
@@ -533,7 +533,7 @@ pub fn run(args: &[String]) -> i32 {
             index,
             tested_against: tested_against.clone(),
             head: head.clone(),
-            branches: batch.clone(),
+            branches: batch,
             applied: applied.clone(),
             held: held.clone(),
             outcomes: outcomes.clone(),
@@ -613,7 +613,7 @@ pub fn run(args: &[String]) -> i32 {
             let failing: Vec<String> = step.iter().filter(|o| !o.ok).map(|o| o.name.clone()).collect();
             report.bisected = Some(branch.clone());
             report.held.push((
-                branch.clone(),
+                branch,
                 format!(
                     "first red at this batch's step {}; failing: {}; logs under {}",
                     n + 1,

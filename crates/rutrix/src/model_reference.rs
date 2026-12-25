@@ -351,7 +351,7 @@ mod tests {
         let test: Vec<u8> = b"twice".to_vec();
         let short = measure(&model, &train, &test, Setup { configuration: "train_s, trained", command: "a short run", context: 4, vocab: 256, updates: 100, seed: 20261224 });
         assert!(!short.holds(), "a hundred steps is not the reference: {}", short.text());
-        let mut right = short.clone();
+        let mut right = short;
         right.updates = PINNED_UPDATES;
         right.positions = PINNED_POSITIONS;
         right.parameters = PINNED_PARAMETERS;
@@ -371,7 +371,7 @@ mod tests {
         let mut drifted = right.clone();
         drifted.loss = PINNED_LOSS + 2.0 * LOSS_TOLERANCE;
         assert!(!drifted.holds(), "a loss that moved is a run that moved: {}", drifted.text());
-        let mut close = right.clone();
+        let mut close = right;
         close.loss = PINNED_LOSS + LOSS_TOLERANCE / 2.0;
         assert!(close.holds(), "and a loss inside the millionth still holds: {}", close.text());
     }

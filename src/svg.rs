@@ -672,7 +672,7 @@ fn clip_of(el: &El, ctm: Mat, defs: &HashMap<String, El>, dropped: &mut Vec<Drop
         return None;
     }
     let units = if attr_through_href(defs, cp, "clipPathUnits").as_deref() == Some("objectBoundingBox") {
-        let b = element_bbox(el, defs, 0, dropped)?;
+        let b = element_bbox(el, 0, dropped)?;
         Mat([b[2] - b[0], 0.0, 0.0, b[3] - b[1], b[0], b[1]])
     } else {
         Mat::ID
@@ -729,7 +729,7 @@ fn clip_parts(el: &El, m: Mat, inherited: FillRule, defs: &HashMap<String, El>, 
 
 /// The bounding box of an element and its descendants, in the element's own
 /// user space, which is what objectBoundingBox clip units are fractions of.
-fn element_bbox(el: &El, defs: &HashMap<String, El>, depth: u32, dropped: &mut Vec<Dropped>) -> Option<[f32; 4]> {
+fn element_bbox(el: &El, depth: u32, dropped: &mut Vec<Dropped>) -> Option<[f32; 4]> {
     if depth > 64 {
         return None;
     }
@@ -739,13 +739,13 @@ fn element_bbox(el: &El, defs: &HashMap<String, El>, depth: u32, dropped: &mut V
             Some(m) => m,
             None => continue,
         };
-        let sub = subtree_bbox(c, own, defs, depth + 1, dropped);
+        let sub = subtree_bbox(c, own, depth + 1, dropped);
         acc = union_box(acc, sub);
     }
     acc
 }
 
-fn subtree_bbox(el: &El, m: Mat, defs: &HashMap<String, El>, depth: u32, dropped: &mut Vec<Dropped>) -> Option<[f32; 4]> {
+fn subtree_bbox(el: &El, m: Mat, depth: u32, dropped: &mut Vec<Dropped>) -> Option<[f32; 4]> {
     if depth > 64 {
         return None;
     }
@@ -755,7 +755,7 @@ fn subtree_bbox(el: &El, m: Mat, defs: &HashMap<String, El>, depth: u32, dropped
             Some(m) => m,
             None => continue,
         };
-        let sub = subtree_bbox(c, m.then(own), defs, depth + 1, dropped);
+        let sub = subtree_bbox(c, m.then(own), depth + 1, dropped);
         acc = union_box(acc, sub);
     }
     acc

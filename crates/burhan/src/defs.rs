@@ -1473,17 +1473,6 @@ fn conj(mut parts: Vec<Prop>) -> Prop {
     })
 }
 
-/// The definitions a statement may name, one row each.
-///
-/// A definition is a function that builds a proposition from names, and this is
-/// the table a script reads: `DivMod(a, k, q, r, w)` in a `goal:` line is the
-/// conjunction written out, and the kernel never sees the name. One row per
-/// definition a statement would want to name, so the row and the builder cannot
-/// disagree - the body is the builder applied to the row's own parameters.
-///
-/// What is not here: a helper that only one module's proof uses, and a builder of
-/// a `Term` rather than of a `Prop` (the chain reader's), which a statement names
-/// by writing the term.
 /// `ExpRep(g, n, v)`: the exponent `n` carried as the value it names, `v = g^n`.
 ///
 /// THE REPRESENTATION IS THE PAIR `(g, n)` READ AS `g^n`, and the third parameter is
@@ -1500,6 +1489,17 @@ pub fn exp_rep(g: &str, n: &str, v: &str) -> Prop {
     )
 }
 
+/// The definitions a statement may name, one row each.
+///
+/// A definition is a function that builds a proposition from names, and this is
+/// the table a script reads: `DivMod(a, k, q, r, w)` in a `goal:` line is the
+/// conjunction written out, and the kernel never sees the name. One row per
+/// definition a statement would want to name, so the row and the builder cannot
+/// disagree - the body is the builder applied to the row's own parameters.
+///
+/// What is not here: a helper that only one module's proof uses, and a builder of
+/// a `Term` rather than of a `Prop` (the chain reader's), which a statement names
+/// by writing the term.
 pub fn table() -> Defs {
     let v = Term::var;
     let mut table = Defs::default();
