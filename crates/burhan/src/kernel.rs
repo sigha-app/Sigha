@@ -3481,6 +3481,28 @@ fn frame_rewrites(hyps: &[Prop]) -> Vec<(Prop, Term, Term, bool)> {
     out
 }
 
+/// THE ANSWER DEPENDS ON THE ORDER OF THE FRAME, and a reader who writes a proof
+/// that closes in one context and is refused in another should read this before
+/// looking for a bug in their own script. Three facts, all measured:
+///
+/// - The budget is TWO rewrites a side. A goal that needs three is refused.
+/// - The scan starts at the FRONT of the rewrite list on every step, and
+///   `frame_rewrites` builds that list in hypothesis order, both directions per
+///   equation. So the first equation in the frame that matches wins, not the one
+///   nearest the goal.
+/// - Because the scan restarts, a rewrite can undo what the previous step did: with
+///   `z = q*m` and `a + u = q*m` both in the frame, `z` becomes `q*m` and the next
+///   step rewrites that straight back to `a + u`. The same goal closes at 56 kernel
+///   steps with the second hypothesis absent and is refused with "the two sides are
+///   not one polynomial" with it present.
+///
+/// A proof that wants a longer chain or a different one has to say so: order the
+/// hypotheses it needs first, or take the intermediate as a `have` of its own, which
+/// is one rewrite against a frame it controls. Widening the budget does not help -
+/// measured at 32, eleven entries of the 708 stopped closing and four changed their
+/// step counts, all upward - because the chain stops at the first rewrite that
+/// applies and not at the first one that reaches the goal.
+///
 /// One side of a goal, rewritten with the frame's equations until none applies,
 /// with the theorem that says the side is the term it ended at.
 ///
