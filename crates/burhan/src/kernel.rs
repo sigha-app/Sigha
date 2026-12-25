@@ -368,6 +368,26 @@ impl Clone for Env {
 }
 
 impl Env {
+    /// Where a function's rule sits in the table, as the index a cell's header carries.
+    ///
+    /// The table is `fns`, a `BTreeMap`, so the index is the key's position in key order:
+    /// the same number for the same set of names on every machine and in every build, which
+    /// is what a header written into a cell needs. It is a `u16` because the header is
+    /// twelve bytes; the table is nowhere near sixty five thousand rules, and the bound is
+    /// stated here so that a table that grew past it would refuse rather than wrap.
+    pub fn rule_index(&self, name: &str) -> Option<u16> {
+        let at = self.fns.keys().position(|key| key == name)?;
+        u16::try_from(at).ok()
+    }
+
+    /// The rule at an index, which is the other half of the same number.
+    pub fn rule_at(&self, index: u16) -> Option<(&str, &FnDef)> {
+        self.fns
+            .iter()
+            .nth(index as usize)
+            .map(|(name, function)| (name.as_str(), function))
+    }
+
     /// `zero`, `+`, `*`, `^`, `min` and `<=`, which is every arithmetic name the old
     /// kernel spent eighteen axioms on, plus the tropical sum.
     pub fn nat() -> Env {
@@ -11605,4 +11625,19 @@ mod size_tests {
     fn a_term_is_thirty_two_bytes() {
         assert_eq!(std::mem::size_of::<Term>(), 32);
     }
+    /// The index a cell's header carries and the rule it names round-trip, on the
+    /// environment every proof in the tree is checked in.
+    #[test]
+    fn a_rule_index_finds_the_rule_it_names() {
+        let env = Env::nat();
+        for name in ["add", "mul", "pow", "mod2"] {
+            let index = env
+                .rule_index(name)
+                .unwrap_or_else(|| panic!("`{}` is not in the table", name));
+            assert_eq!(env.rule_at(index).map(|(n, _)| n), Some(name));
+        }
+        assert_eq!(env.rule_index("not-a-function-of-this-environment"), None);
+        assert!(env.fns.len() <= u16::MAX as usize + 1);
+    }
+
 }
