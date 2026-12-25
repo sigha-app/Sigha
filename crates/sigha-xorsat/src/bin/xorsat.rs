@@ -1,9 +1,6 @@
 //! xorsat: a from-scratch CDCL SAT solver with native XOR constraints and
 //! Gauss-Jordan elimination. std only, no external crates.
 
-#![allow(unused_variables, unused_mut)]
-#![allow(clippy::all)]
-
 use sigha_xorsat::{cdcl, dimacs};
 
 use std::time::{Duration, Instant};
@@ -27,7 +24,7 @@ fn cmd_solve(args: &[String]) {
     let mut f = dimacs::parse(&file).expect("parse");
     let parse_ms = t_parse.elapsed().as_secs_f64() * 1000.0;
     let mut xors = f.xors.clone();
-    let mut nvar = f.nvars;
+    let nvar = f.nvars;
     // Optional: expand short XOR rows into plain clauses (no aux vars) and keep the
     // long ones native. XS_XOR_EXPAND_MAXLEN=k expands rows of length 2..=k.
     if let Ok(k) = std::env::var("XS_XOR_EXPAND_MAXLEN") {
@@ -87,9 +84,9 @@ fn dump_model(path: &str, m: &[bool]) {
     if let Ok(mut f) = std::fs::File::create(path) {
         writeln!(f, "s SATISFIABLE").ok();
         let mut buf = String::from("v");
-        for v in 1..m.len() {
+        for (v, &set) in m.iter().enumerate().skip(1) {
             buf.push(' ');
-            buf.push_str(&format!("{}", if m[v] { v as i32 } else { -(v as i32) }));
+            buf.push_str(&format!("{}", if set { v as i32 } else { -(v as i32) }));
             if buf.len() > 100 { buf.push('\n'); writeln!(f, "{}", buf).ok(); buf = String::from("v"); }
         }
         buf.push_str(" 0");
@@ -102,7 +99,7 @@ fn run_and_report(s: &mut cdcl::Solver, timeout: f64, file: &str, parse_ms: f64,
     let deadline = Some(t0 + Duration::from_millis((timeout * 1000.0) as u64));
     let res = s.solve(deadline);
     let secs = t0.elapsed().as_secs_f64();
-    let (status, mut model) = match res {
+    let (status, model) = match res {
         Ok(Some(m)) => ("SAT", Some(m)),
         Ok(None) => ("UNSAT", None),
         Err(()) => ("TIMEOUT", None),
@@ -135,7 +132,7 @@ fn brute_force(nv: u32, clauses: &[Vec<i32>], xors: &[(Vec<i32>, bool)]) -> Opti
     }
     let mut val = vec![false; nv as usize + 1];
     for m in 0u64..(1u64 << nv) {
-        for v in 1..=nv as usize { val[v] = (m >> (v - 1)) & 1 == 1; }
+        for (v, slot) in val.iter_mut().enumerate().skip(1).take(nv as usize) { *slot = (m >> (v - 1)) & 1 == 1; }
         let mut ok = true;
         for c in clauses {
             let mut sat = false;
@@ -183,7 +180,7 @@ fn cmd_selftest(args: &[String]) {
             let mut c = Vec::new();
             for _ in 0..3 {
                 let v = 1 + (rng.next() % nv as u64) as i32;
-                let s = if rng.next() % 2 == 0 { 1 } else { -1 };
+                let s = if rng.next().is_multiple_of(2) { 1 } else { -1 };
                 c.push(s * v);
             }
             clauses.push(c);
@@ -209,17 +206,17 @@ fn cmd_selftest(args: &[String]) {
             let mut lits = Vec::new();
             for _ in 0..k {
                 let v = 1 + (rng.next() % nv as u64) as i32;
-                let s = if rng.next() % 2 == 0 { 1 } else { -1 };
+                let s = if rng.next().is_multiple_of(2) { 1 } else { -1 };
                 lits.push(s * v);
             }
-            xors.push((lits, rng.next() % 2 == 0));
+            xors.push((lits, rng.next().is_multiple_of(2)));
         }
         let mut clauses = Vec::new();
         for _ in 0..(nv as usize) {
             let mut c = Vec::new();
             for _ in 0..3 {
                 let v = 1 + (rng.next() % nv as u64) as i32;
-                let s = if rng.next() % 2 == 0 { 1 } else { -1 };
+                let s = if rng.next().is_multiple_of(2) { 1 } else { -1 };
                 c.push(s * v);
             }
             clauses.push(c);
@@ -243,7 +240,7 @@ fn cmd_rup(args: &[String]) {
     let get = |flag: &str| -> Option<String> { args.windows(2).find(|w| w[0] == flag).map(|w| w[1].clone()) };
     let file = get("--file").expect("--file required");
     let lemmas = get("--lemmas").expect("--lemmas required");
-    let mut f = dimacs::parse(&file).expect("parse");
+    let f = dimacs::parse(&file).expect("parse");
     let mut s = cdcl::Solver::new(f.nvars as usize, f.clauses.clone(), f.xors.clone(), !f.xors.is_empty(), 400, true);
     if !s.propagate_level0() { eprintln!("formula unsat at level 0"); }
     let txt = std::fs::read_to_string(&lemmas).unwrap_or_default();

@@ -12,6 +12,7 @@ edition = "2021"
 # failing somewhere inside the build.
 rust-version = "1.100"
 description = "A CDCL SAT solver with native XOR constraints and Gauss-Jordan elimination"
+# Our code, imported: `xorsat_final.tar.gz` from the Drive account, 1 December 2026.
 license = "MIT"
 publish = false
 
