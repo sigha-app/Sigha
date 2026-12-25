@@ -55,9 +55,82 @@ fn variables(term: &Term, out: &mut Vec<String>) {
     }
 }
 
+/// The same term at the same points, read by the tree and by the flat form, timed.
+fn bench(text: &str, points: usize) -> ExitCode {
+    let surface = match burhan::source::parse_term_text(text) {
+        Ok(term) => term,
+        Err(diagnostic) => {
+            eprintln!("burhan-ops: {}", diagnostic.message);
+            return ExitCode::from(1);
+        }
+    };
+    let term = match burhan::elaborate::expr(&surface) {
+        Ok(term) => term,
+        Err(message) => {
+            eprintln!("burhan-ops: {}", message);
+            return ExitCode::from(1);
+        }
+    };
+    let mut names: Vec<String> = Vec::new();
+    variables(&term, &mut names);
+    let borrowed: Vec<&str> = names.iter().map(|n| n.as_str()).collect();
+    let Some(flat) = ops::lower(&term, &borrowed) else {
+        eprintln!("burhan-ops: this term is not arithmetic the flat form reads");
+        return ExitCode::from(1);
+    };
+    // Points from a fixed generator, so the two runs see the same numbers in the same order.
+    let grid: Vec<Vec<i128>> = (0..64)
+        .map(|seed| {
+            (0..names.len())
+                .map(|slot| ((seed * 37 + slot * 11) % 7) as i128)
+                .collect()
+        })
+        .collect();
+    let mut sink = 0i128;
+    let start = std::time::Instant::now();
+    for at in 0..points {
+        let point = &grid[at % grid.len()];
+        if let Some(value) = burhan::spot::eval(&term, point, &borrowed) {
+            sink ^= value;
+        }
+    }
+    let tree = start.elapsed();
+    let start = std::time::Instant::now();
+    for at in 0..points {
+        let point = &grid[at % grid.len()];
+        if let Some(value) = ops::run(&flat, point) {
+            sink ^= value;
+        }
+    }
+    let lowered = start.elapsed();
+    println!("points {}", points);
+    println!("tree_ns {}", tree.as_nanos());
+    println!("flat_ns {}", lowered.as_nanos());
+    println!(
+        "ratio {:.2}",
+        tree.as_nanos() as f64 / lowered.as_nanos().max(1) as f64
+    );
+    println!("sink {}", sink);
+    ExitCode::SUCCESS
+}
+
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let emit = args.iter().any(|a| a == "--emit-ops");
+    // `--bench <points>`: the same term, the same points, read both ways, timed. The two
+    // numbers are what the lowering is worth on this machine and this equation; nothing else
+    // in this file claims a speed.
+    if let Some(at) = args.iter().position(|a| a == "--bench") {
+        let points: usize = args.get(at + 1).and_then(|n| n.parse().ok()).unwrap_or(100_000);
+        let text: String = args
+            .iter()
+            .enumerate()
+            .filter(|(i, a)| *a != "--bench" && *i != at + 1)
+            .map(|(_, a)| a.clone())
+            .collect::<Vec<_>>()
+            .join(" ");
+        return bench(&text, points);
+    }
     let text: String = args
         .iter()
         .filter(|a| *a != "--emit-ops")

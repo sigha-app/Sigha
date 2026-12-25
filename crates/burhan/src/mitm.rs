@@ -18,6 +18,7 @@
 //! case each of the two governing equations is.
 
 use crate::kernel::{Prop, Term};
+use crate::ops;
 use crate::spot;
 
 /// The work a search did, so a comparison is a number and not an adjective.
@@ -364,6 +365,33 @@ fn search(prop: &Prop, domain: Domain, stop_at_the_first_answer: bool) -> Result
         .copied()
         .collect();
 
+    // The two sides are lowered ONCE, before the search. The loops below run at every tuple
+    // of their own variables, and the tree form asks the variable list for a name's position
+    // and compares a function's name at every node of every tuple: that is the cost the flat
+    // form exists to remove. `Domain::Gf` keeps its own reader - the field's arithmetic is
+    // not the naturals' - so the lowering is only taken when the domain is `Nat`.
+    let lowered: Option<(Vec<ops::Op>, Vec<ops::Op>)> = match domain {
+        Domain::Nat { .. } => match (ops::lower(left, &names), ops::lower(right, &names)) {
+            (Some(l), Some(r)) => Some((l, r)),
+            // A side the flat form cannot read is one `spot::eval` may still refuse at a
+            // point; falling back keeps the refusal where it was instead of moving it here.
+            _ => None,
+        },
+        Domain::Gf { .. } => None,
+    };
+    let left_at = |point: &[i128]| -> Option<i128> {
+        match &lowered {
+            Some((l, _)) => ops::run(l, point),
+            None => domain.eval(left, point, &names),
+        }
+    };
+    let right_at = |point: &[i128]| -> Option<i128> {
+        match &lowered {
+            Some((_, r)) => ops::run(r, point),
+            None => domain.eval(right, point, &names),
+        }
+    };
+
     let values = domain.values();
     let mut stats = Stats::default();
     // Eight bits per forward point, at least one word. The naturals get the filter; GF(2) has
@@ -383,7 +411,7 @@ fn search(prop: &Prop, domain: Domain, stop_at_the_first_answer: bool) -> Result
             let slot = names.iter().position(|n| n == name).expect("a binder");
             point[slot] = tuple[at];
         }
-        match domain.eval(left, &point, &names) {
+        match left_at(&point) {
             Some(value) => {
                 if let Some(filter) = filter.as_mut() {
                     filter.set(value);
@@ -409,7 +437,7 @@ fn search(prop: &Prop, domain: Domain, stop_at_the_first_answer: bool) -> Result
             let slot = names.iter().position(|n| n == name).expect("a binder");
             point[slot] = tuple[at];
         }
-        let Some(value) = domain.eval(right, &point, &names) else {
+        let Some(value) = right_at(&point) else {
             return true;
         };
         stats.backward += 1;

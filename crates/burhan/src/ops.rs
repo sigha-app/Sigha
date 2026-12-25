@@ -215,4 +215,101 @@ mod tests {
         assert_eq!(run(&ops, &[0, 0, 0]), None);
         assert_eq!(crate::spot::eval(&term, &[0, 0, 0], &vars()), None);
     }
+
+    /// The library's own statements, lowered and run against the tree form.
+    ///
+    /// Every entry in `library.proofs` is parsed and every equation in its goal is lowered
+    /// and read at points. A statement the flat form cannot read - one that names a
+    /// definition, which is expanded nowhere on this path - is counted and skipped, and the
+    /// count is asserted to be a real majority rather than a handful: a test that lowered
+    /// three entries and said "the library agrees" would be a test of three entries.
+    #[test]
+    fn the_librarys_equations_read_the_same_way_flat() {
+        let text = include_str!("../library.proofs");
+        let mut entries = 0usize;
+        let mut equations = 0usize;
+        let mut read = 0usize;
+        for entry in text.split("=== ").skip(1) {
+            let Some(goal_line) = entry.lines().find(|l| l.starts_with("goal: ")) else {
+                continue;
+            };
+            let script = format!("script 1\n{}\nsteps:\n  intros\n", goal_line);
+            let Ok(script) = crate::script::parse_text(&script) else {
+                continue;
+            };
+            entries += 1;
+            let mut goal = &script.goal;
+            loop {
+                match goal {
+                    crate::kernel::Prop::All(_, body) => goal = body,
+                    crate::kernel::Prop::Imp(a, b) => {
+                        read_eq(a, &mut equations, &mut read);
+                        goal = b;
+                    }
+                    _ => break,
+                }
+            }
+            read_eq(goal, &mut equations, &mut read);
+        }
+        println!("library entries {} equations {} read {}", entries, equations, read);
+        assert!(entries > 600, "the library was read as {} entries", entries);
+        assert!(
+            read * 2 > equations,
+            "the flat form read {} of {} equations",
+            read,
+            equations
+        );
+    }
+
+    /// One proposition, if it is an equation, lowered and compared at a point.
+    fn read_eq(prop: &crate::kernel::Prop, equations: &mut usize, read: &mut usize) {
+        let crate::kernel::Prop::Eq(a, b) = prop else { return };
+        *equations += 1;
+        let mut names: Vec<String> = Vec::new();
+        names_of(a, &mut names);
+        names_of(b, &mut names);
+        let borrowed: Vec<&str> = names.iter().map(|n| n.as_str()).collect();
+        let (Some(la), Some(lb)) = (lower(a, &borrowed), lower(b, &borrowed)) else {
+            return;
+        };
+        for seed in 0..8i128 {
+            let point: Vec<i128> = (0..names.len()).map(|at| (seed * 5 + at as i128) % 4).collect();
+            assert_eq!(
+                run(&la, &point),
+                crate::spot::eval(a, &point, &borrowed),
+                "the two readers disagree on the left side at {:?}",
+                point
+            );
+            assert_eq!(
+                run(&lb, &point),
+                crate::spot::eval(b, &point, &borrowed),
+                "the two readers disagree on the right side at {:?}",
+                point
+            );
+        }
+        *read += 1;
+    }
+
+    fn names_of(term: &Term, out: &mut Vec<String>) {
+        match term {
+            Term::Var(name) => {
+                if !out.iter().any(|n| n == name.as_str()) {
+                    out.push(name.to_string());
+                }
+            }
+            Term::Succ(inner) | Term::Neg(inner) => names_of(inner, out),
+            Term::Sub(a, b) => {
+                names_of(a, out);
+                names_of(b, out);
+            }
+            Term::App(head, args) => {
+                names_of(head, out);
+                for arg in args {
+                    names_of(arg, out);
+                }
+            }
+            Term::Lit(_) | Term::Name(_) | Term::Lam(..) => {}
+        }
+    }
+
 }
