@@ -43,6 +43,9 @@ impl FftMixed {
 
     pub fn len(&self) -> usize { self.n }
 
+    /// A transform with no points has nothing to transform, which is the only empty case.
+    pub fn is_empty(&self) -> bool { self.n == 0 }
+
     pub fn forward(&self, re: &mut [f32], im: &mut [f32]) {
         let (n, n2) = (self.n, self.n2);
         assert!(re.len() == n && im.len() == n, "a {n}-point transform, not {}", re.len());

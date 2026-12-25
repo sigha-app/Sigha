@@ -815,8 +815,8 @@ impl Model {
             layer.wq = layer.wq.select_rows(&rows);
             let mut colkept = vec![false; n_embd / 32];
             for &h in &kept {
-                for b in (h * hd) / 32..((h + 1) * hd) / 32 {
-                    colkept[b] = true;
+                for slot in &mut colkept[(h * hd) / 32..((h + 1) * hd) / 32] {
+                    *slot = true;
                 }
             }
             layer.wo = layer.wo.select_cols(&colkept);
@@ -858,9 +858,9 @@ impl Model {
                 }
                 let mut g = vec![0.0f32; n_embd];
                 let mut gnorm = vec![0.0f64; n_ff];
-                for j in 0..n_ff {
+                for (j, norm) in gnorm.iter_mut().enumerate().take(n_ff) {
                     layer.wg.row_f32_into(j, &mut g);
-                    gnorm[j] = g.iter().map(|v| (*v as f64) * (*v as f64)).sum::<f64>().sqrt();
+                    *norm = g.iter().map(|v| (*v as f64) * (*v as f64)).sum::<f64>().sqrt();
                 }
                 for b in 0..blocks {
                     let mut t = 0.0f64;

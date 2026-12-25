@@ -633,9 +633,7 @@ impl Encoder {
         for plane in 1..3usize {
             let block = motion::chroma_block(reference, plane, cx as i32, cy as i32, 8, 8, mv);
             chroma_pred[plane - 1].copy_from_slice(&block[..64]);
-            for i in 0..64 {
-                recon_chroma[plane - 1][i] = block[i];
-            }
+            recon_chroma[plane - 1].copy_from_slice(&block[..64]);
         }
         Some(MbPlan {
             best_mode: 0,
@@ -1041,9 +1039,7 @@ impl Encoder {
             
             for dc in plan.chroma_dc.iter() {
                 let mut scan = [0i32; 16];
-                for i in 0..4 {
-                    scan[i] = dc[i];
-                }
+                scan[..4].copy_from_slice(&dc[..4]);
                 cavlc_enc::write_residual(w, &scan, BlockKind::ChromaDc420, -1);
             }
             if plan.chroma_cbp == 2 {
@@ -1097,9 +1093,7 @@ impl Encoder {
         if plan.chroma_cbp > 0 {
             for dc in plan.chroma_dc.iter() {
                 let mut scan = [0i32; 16];
-                for i in 0..4 {
-                    scan[i] = dc[i];
-                }
+                scan[..4].copy_from_slice(&dc[..4]);
                 cavlc_enc::write_residual(w, &scan, BlockKind::ChromaDc420, -1);
             }
         }
