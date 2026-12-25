@@ -41,7 +41,14 @@ fn peak_bytes() -> u64 {
 
 fn main() {
     let path = std::env::var("TRAIN").unwrap_or_else(|_| String::from("/downloads/wiki_ar_big_train.txt"));
-    let text = std::fs::read(&path).expect("train");
+    let text = match std::fs::read(&path) {
+        Ok(bytes) => bytes,
+        Err(error) => {
+            eprintln!("cannot read the corpus at {path}: {error}");
+            eprintln!("this harness measures on a text kept outside the repo; set TRAIN to the file to use");
+            std::process::exit(2);
+        }
+    };
     let letters: Vec<u8> = text.to_vec();
     println!("{path}: {} symbols", letters.len());
     println!("before any table: peak {} bytes", peak_bytes());
