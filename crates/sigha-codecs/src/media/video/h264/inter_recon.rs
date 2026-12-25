@@ -4,18 +4,10 @@ use super::mb::{MbKind, Macroblock, PPartition, SubPartition};
 use super::motion::{self, Mv};
 use super::nal::Rbsp;
 use super::pps::Pps;
-use super::reconstruct::{Counts, Residuals};
+use super::reconstruct::{n_c, Counts, Residuals};
 use super::slice::{PredWeights, Weight};
 use super::transform;
 use crate::media::util::{err, Result};
-
-fn n_c(left: Option<u32>, top: Option<u32>) -> i32 {
-    match (left, top) {
-        (Some(l), Some(t)) => ((l + t + 1) >> 1) as i32,
-        (Some(v), None) | (None, Some(v)) => v as i32,
-        (None, None) => 0,
-    }
-}
 
 fn luma4x4_position(blk: usize) -> (usize, usize) {
     let quadrant = blk / 4;
