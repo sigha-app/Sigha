@@ -18,10 +18,12 @@ fn the_fonts_a_page_was_drawn_with_are_in_its_report() {
     let src = dir.join("in.txt");
     std::fs::write(&src, "\u{645}\u{631}\u{62d}\u{628}\u{627} hello\n").unwrap();
 
-    let mut a = Args::default();
-    a.input = src.to_str().unwrap().to_string();
-    a.target = dir.join("out.pdf").to_str().unwrap().to_string();
-    a.out_dir = dir.to_str().unwrap().to_string();
+    let a = Args {
+        input: src.to_str().unwrap().to_string(),
+        target: dir.join("out.pdf").to_str().unwrap().to_string(),
+        out_dir: dir.to_str().unwrap().to_string(),
+        ..Args::default()
+    };
     convert(&a).expect("the tree writes a PDF from a text file");
 
     let pages = fileconv::pdf_read::render_pages(

@@ -427,7 +427,7 @@ fn cs_info(pdf: &Pdf, o: &Obj) -> Cs {
                         _ => Vec::new(),
                     };
                     
-                    let entries = if base.n == 0 { 0 } else { table.len() / base.n };
+                    let entries = table.len().checked_div(base.n).unwrap_or(0);
                     let hival = hival.min(entries.saturating_sub(1));
                     let mut pal = Vec::with_capacity((hival + 1) * 3);
                     for i in 0..=hival {

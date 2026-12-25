@@ -239,9 +239,7 @@ fn assemble(mut tables: Vec<([u8; 4], Vec<u8>)>) -> Vec<u8> {
     }
     for (_, body) in &tables {
         out.extend_from_slice(body);
-        for _ in 0..(4 - body.len() % 4) % 4 {
-            out.push(0);
-        }
+        out.extend(std::iter::repeat_n(0u8, (4 - body.len() % 4) % 4));
     }
 
     let adjustment = 0xB1B0_AFBAu32.wrapping_sub(checksum(&out));

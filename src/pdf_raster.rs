@@ -2540,9 +2540,11 @@ fn render_with<'a, 'd>(
             format!("{}: page {} is {}x{} px at {} dpi, too large to render", path, page, pw, ph, dpi)
         })?;
     let r = Raster { w: pw, h: ph, rgb: vec![255u8; needed as usize] };
-    let mut stats = Stats::default();
-    stats.defaulted_media_box = defaulted_media_box;
-    stats.streams_lost = raw.lost_streams;
+    let stats = Stats {
+        defaulted_media_box,
+        streams_lost: raw.lost_streams,
+        ..Stats::default()
+    };
 
     let base = {
         let to_origin = [1.0, 0.0, 0.0, 1.0, -mb[0], -mb[1]];
