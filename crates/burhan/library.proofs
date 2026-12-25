@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 727 entries.
+# 724 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -541,22 +541,6 @@ goal: forall a. forall b. forall c. (a + b = c) -> a*(a + b) = a*c
 steps:
   intros
   rewrite a + b = c
-  identity
-
-=== bezout_successor
-source: a Bézout instance from the proposer: `a = k + 1` gives x = a, y = k, and `a*a = (a+1)*k + 1` is one polynomial identity
-state: closed steps=9 aux_vars=1 witness_vars=3
-born: c8e0fd814d9d 2026-12-21
-cost_at_birth: steps=9 aux=1 witness=3
-lib: entries=604 hash=c9791a9ccac0
-script 1
-goal: forall a. (exists k. a = k + 1) -> (exists x. exists y. a * x = (a + 1) * y + 1)
-steps:
-  intros
-  obtain k
-  exists a
-  exists k
-  rewrite
   identity
 
 === add_congruence
@@ -4761,20 +4745,6 @@ steps:
   rewrite 3*S(r) + k = a
   identity
 
-=== bezout_step_identity
-source: the algebra of one Bezout step and nothing else: with alpha = q*beta + r and g' = s'*beta + t'*r, the coefficients s = t' and t = s' - t'*q satisfy s*alpha + t*beta = g'. THE SUBTRACTION IS THE CONTENT: the second coefficient is a difference of elements, which this tree carries as a difference of the pair's parts, so s' - t'*q is two sums of naturals and the identity is one polynomial over twenty naturals. alpha and g' are written out in terms of beta, q, r, s' and t' rather than named, which is what makes the statement a pure identity: `identity` closes each coordinate after `and_intro` splits the conjunction, and the entry costs 23 steps and 20 aux vars - the price of the expansion, not of a search. WHAT THIS DOES NOT SAY: it takes g' = s'*beta + t'*r as the definition of g' and does not derive it from a hypothesis about a smaller pair. That derivation is the strong induction's job and this entry is the algebra the induction step spends, not the induction.
-state: closed steps=23 aux_vars=20 witness_vars=0
-born: c8e0fd814d9d 2026-12-21
-cost_at_birth: steps=23 aux=20 witness=0
-lib: entries=604 hash=c9791a9ccac0
-script 1
-goal: forall b1p. forall b1m. forall b2p. forall b2m. forall q1p. forall q1m. forall q2p. forall q2m. forall r1p. forall r1m. forall r2p. forall r2m. forall s1p. forall s1m. forall s2p. forall s2m. forall t1p. forall t1m. forall t2p. forall t2m. ((b1m*s1m + b1m*s1p + b1p*s1m + b1p*s1p + b2m*s2m + b2m*s2p + b2p*s2m + b2p*s2p + r1m*t1m + r1m*t1p + r1p*t1m + r1p*t1p + r2m*t2m + r2m*t2p + r2p*t2m + r2p*t2p + b1m*q1m*t1m + b1m*q1m*t1p + b1m*q1p*t1m + b1m*q1p*t1p + b1m*q2m*t2m + b1m*q2m*t2p + b1m*q2p*t2m + b1m*q2p*t2p + b1p*q1m*t1m + b1p*q1m*t1p + b1p*q1p*t1m + b1p*q1p*t1p + b1p*q2m*t2m + b1p*q2m*t2p + b1p*q2p*t2m + b1p*q2p*t2p + b2m*q1m*t2m + b2m*q1m*t2p + b2m*q1p*t2m + b2m*q1p*t2p + b2m*q2m*t1m + b2m*q2m*t1p + b2m*q2m*t2m + b2m*q2m*t2p + b2m*q2p*t1m + b2m*q2p*t1p + b2m*q2p*t2m + b2m*q2p*t2p + b2p*q1m*t2m + b2p*q1m*t2p + b2p*q1p*t2m + b2p*q1p*t2p + b2p*q2m*t1m + b2p*q2m*t1p + b2p*q2m*t2m + b2p*q2m*t2p + b2p*q2p*t1m + b2p*q2p*t1p + b2p*q2p*t2m + b2p*q2p*t2p = b1m*s1m + b1m*s1p + b1p*s1m + b1p*s1p + b2m*s2m + b2m*s2p + b2p*s2m + b2p*s2p + r1m*t1m + r1m*t1p + r1p*t1m + r1p*t1p + r2m*t2m + r2m*t2p + r2p*t2m + r2p*t2p + b1m*q1m*t1m + b1m*q1m*t1p + b1m*q1p*t1m + b1m*q1p*t1p + b1m*q2m*t2m + b1m*q2m*t2p + b1m*q2p*t2m + b1m*q2p*t2p + b1p*q1m*t1m + b1p*q1m*t1p + b1p*q1p*t1m + b1p*q1p*t1p + b1p*q2m*t2m + b1p*q2m*t2p + b1p*q2p*t2m + b1p*q2p*t2p + b2m*q1m*t2m + b2m*q1m*t2p + b2m*q1p*t2m + b2m*q1p*t2p + b2m*q2m*t1m + b2m*q2m*t1p + b2m*q2m*t2m + b2m*q2m*t2p + b2m*q2p*t1m + b2m*q2p*t1p + b2m*q2p*t2m + b2m*q2p*t2p + b2p*q1m*t2m + b2p*q1m*t2p + b2p*q1p*t2m + b2p*q1p*t2p + b2p*q2m*t1m + b2p*q2m*t1p + b2p*q2m*t2m + b2p*q2m*t2p + b2p*q2p*t1m + b2p*q2p*t1p + b2p*q2p*t2m + b2p*q2p*t2p) /\ (b1m*s2m + b1m*s2p + b1p*s2m + b1p*s2p + b2m*s1m + b2m*s1p + b2m*s2m + b2m*s2p + b2p*s1m + b2p*s1p + b2p*s2m + b2p*s2p + r1m*t2m + r1m*t2p + r1p*t2m + r1p*t2p + r2m*t1m + r2m*t1p + r2m*t2m + r2m*t2p + r2p*t1m + r2p*t1p + r2p*t2m + r2p*t2p + b1m*q1m*t2m + b1m*q1m*t2p + b1m*q1p*t2m + b1m*q1p*t2p + b1m*q2m*t1m + b1m*q2m*t1p + b1m*q2m*t2m + b1m*q2m*t2p + b1m*q2p*t1m + b1m*q2p*t1p + b1m*q2p*t2m + b1m*q2p*t2p + b1p*q1m*t2m + b1p*q1m*t2p + b1p*q1p*t2m + b1p*q1p*t2p + b1p*q2m*t1m + b1p*q2m*t1p + b1p*q2m*t2m + b1p*q2m*t2p + b1p*q2p*t1m + b1p*q2p*t1p + b1p*q2p*t2m + b1p*q2p*t2p + b2m*q1m*t1m + b2m*q1m*t1p + b2m*q1m*t2m + b2m*q1m*t2p + b2m*q1p*t1m + b2m*q1p*t1p + b2m*q1p*t2m + b2m*q1p*t2p + b2m*q2m*t1m + b2m*q2m*t1p + b2m*q2p*t1m + b2m*q2p*t1p + b2p*q1m*t1m + b2p*q1m*t1p + b2p*q1m*t2m + b2p*q1m*t2p + b2p*q1p*t1m + b2p*q1p*t1p + b2p*q1p*t2m + b2p*q1p*t2p + b2p*q2m*t1m + b2p*q2m*t1p + b2p*q2p*t1m + b2p*q2p*t1p = b1m*s2m + b1m*s2p + b1p*s2m + b1p*s2p + b2m*s1m + b2m*s1p + b2m*s2m + b2m*s2p + b2p*s1m + b2p*s1p + b2p*s2m + b2p*s2p + r1m*t2m + r1m*t2p + r1p*t2m + r1p*t2p + r2m*t1m + r2m*t1p + r2m*t2m + r2m*t2p + r2p*t1m + r2p*t1p + r2p*t2m + r2p*t2p + b1m*q1m*t2m + b1m*q1m*t2p + b1m*q1p*t2m + b1m*q1p*t2p + b1m*q2m*t1m + b1m*q2m*t1p + b1m*q2m*t2m + b1m*q2m*t2p + b1m*q2p*t1m + b1m*q2p*t1p + b1m*q2p*t2m + b1m*q2p*t2p + b1p*q1m*t2m + b1p*q1m*t2p + b1p*q1p*t2m + b1p*q1p*t2p + b1p*q2m*t1m + b1p*q2m*t1p + b1p*q2m*t2m + b1p*q2m*t2p + b1p*q2p*t1m + b1p*q2p*t1p + b1p*q2p*t2m + b1p*q2p*t2p + b2m*q1m*t1m + b2m*q1m*t1p + b2m*q1m*t2m + b2m*q1m*t2p + b2m*q1p*t1m + b2m*q1p*t1p + b2m*q1p*t2m + b2m*q1p*t2p + b2m*q2m*t1m + b2m*q2m*t1p + b2m*q2p*t1m + b2m*q2p*t1p + b2p*q1m*t1m + b2p*q1m*t1p + b2p*q1m*t2m + b2p*q1m*t2p + b2p*q1p*t1m + b2p*q1p*t1p + b2p*q1p*t2m + b2p*q1p*t2p + b2p*q2m*t1m + b2p*q2m*t1p + b2p*q2p*t1m + b2p*q2p*t1p))
-steps:
-  intros
-  and_intro
-  identity
-  identity
-
 === divides_sum_of_multiples
 source: a divisor of two elements divides their sum, with the witnesses carried: alpha = u*d and beta = v*d give alpha + beta = (u + v)*d. THE FRAME IS THE POINT. Each element equation is a conjunction of two equations, one per coordinate, and a conjunction hypothesis is only reachable while it is the newest one - so the four equations are written as one right-nested conjunction and read with three `cases` steps, which is the only nesting that can be taken apart from the end. THE REWRITES NAME THEIR EQUATIONS because the two coordinates do not line up with the end of the frame: the first branch needs beta's first-coordinate equation and the second branch beta's second, and a bare `rewrite` always reads the newest hypothesis. THE SPLIT RESETS THE FRAME: the second coordinate's branch starts again from the conjunction, so the three `cases` steps appear twice and the entry pays for them twice - 124 steps, 20 aux vars, of which the rewriting is the small part and the frame handling is the rest. WHAT THIS DOES NOT SAY: nothing about a difference of multiples, alpha - q*beta, which needs the product q*beta named before the difference can be taken, and nothing about the quotient being one element: u + v is a witness and not a claim.
 state: closed steps=124 aux_vars=20 witness_vars=0
@@ -5878,61 +5848,6 @@ steps:
   and_intro
   assumption
   assumption
-
-=== gcd_bezout_zero
-source: the base case of gcd with Bezout in Z[w], at norm zero: if alpha has norm 0 then alpha is 0, and the witnesses are g = beta, s = 0, t = 1 - beta divides alpha through the zero product, beta divides itself, and beta = alpha*0 + beta*1 is the identity. THE PREMISE IS THE NORM AND NOT A COORDINATE EQUATION: alpha = 0 comes from normz_zero_eq (1180), cited once, and that citation is what makes the base case a proof rather than a conditional. The existential is written out in full because the surface has no definitions for divides or for a product of pairs: each divides is an exists over a pair with the two coordinate equations of the product spelled out, and the third conjunct is the two coordinates of Eq(g, alpha*s + beta*t). WHAT THIS DOES NOT SAY: nothing about D > 0, which is the induction step, and nothing about the law that produces the remainder. Measured at 94 kernel steps and 8 aux vars on 7ff1b0a9.
-state: closed steps=94 aux_vars=8 witness_vars=20
-born: c8e0fd814d9d 2026-12-21
-cost_at_birth: steps=94 aux=8 witness=20
-lib: entries=604 hash=c9791a9ccac0
-script 1
-goal: forall a1p. forall a1m. forall a2p. forall a2m. forall b1p. forall b1m. forall b2p. forall b2m. NormZ(a1p,a1m,a2p,a2m,0) -> exists g1p. exists g1m. exists g2p. exists g2m. exists s1p. exists s1m. exists s2p. exists s2m. exists t1p. exists t1m. exists t2p. exists t2m. ((exists u1p. exists u1m. exists u2p. exists u2m. ((a1p + (g1p*u1m + g1m*u1p + g2p*u2p + g2m*u2m) = (g1p*u1p + g1m*u1m + g2p*u2m + g2m*u2p) + a1m) /\ (a2p + (g1p*u2m + g1m*u2p + g2p*u1m + g2m*u1p + g2p*u2p + g2m*u2m) = (g1p*u2p + g1m*u2m + g2p*u1p + g2m*u1m + g2p*u2m + g2m*u2p) + a2m))) /\ ((exists v1p. exists v1m. exists v2p. exists v2m. ((b1p + (g1p*v1m + g1m*v1p + g2p*v2p + g2m*v2m) = (g1p*v1p + g1m*v1m + g2p*v2m + g2m*v2p) + b1m) /\ (b2p + (g1p*v2m + g1m*v2p + g2p*v1m + g2m*v1p + g2p*v2p + g2m*v2m) = (g1p*v2p + g1m*v2m + g2p*v1p + g2m*v1m + g2p*v2m + g2m*v2p) + b2m))) /\ ((g1p + ((a1p*s1m + a1m*s1p + a2p*s2p + a2m*s2m) + (b1p*t1m + b1m*t1p + b2p*t2p + b2m*t2m)) = ((a1p*s1p + a1m*s1m + a2p*s2m + a2m*s2p) + (b1p*t1p + b1m*t1m + b2p*t2m + b2m*t2p)) + g1m) /\ (g2p + ((a1p*s2m + a1m*s2p + a2p*s1m + a2m*s1p + a2p*s2p + a2m*s2m) + (b1p*t2m + b1m*t2p + b2p*t1m + b2m*t1p + b2p*t2p + b2m*t2m)) = ((a1p*s2p + a1m*s2m + a2p*s1p + a2m*s1m + a2p*s2m + a2m*s2p) + (b1p*t2p + b1m*t2m + b2p*t1p + b2m*t1m + b2p*t2m + b2m*t2p)) + g2m))))
-steps:
-  intros
-  cite normz_zero_eq
-  all_elim a1p
-  all_elim a1m
-  all_elim a2p
-  all_elim a2m
-  have hz : ((a1p = a1m) /\ (a2p = a2m))
-    imp_elim
-  and_left
-  and_right
-  exists b1p
-  exists b1m
-  exists b2p
-  exists b2m
-  exists 0
-  exists 0
-  exists 0
-  exists 0
-  exists 1
-  exists 0
-  exists 0
-  exists 0
-  and_intro
-  exists 0
-  exists 0
-  exists 0
-  exists 0
-  and_intro
-  subst a1p = a1m
-  identity
-  subst a2p = a2m
-  identity
-  and_intro
-  exists 1
-  exists 0
-  exists 0
-  exists 0
-  and_intro
-  norm
-  identity
-  identity
-  norm
-  and_intro
-  identity
-  identity
 
 === sqrt_exists_bound
 source: every natural has a square root rounded down: `k*k + r = n` and `S(n) + d = S(k)*S(k)`, so `k*k <= n < (k+1)*(k+1)`. BOTH BOUNDS ARE EQUATIONS WITH A WRITTEN WITNESS and neither is a `<=`: the shape is what the surface can use, and a caller gets the slack `r` and the gap `d` rather than a comparison. THE INDUCTION IS STRONG AND THE SPLIT IS ON THE SLACK: at `n` the hypothesis hands back `k` with `S(n) + d = S(k)*S(k)`, and `split d` is the whole case analysis - `d = 0` means `S(n)` is the next square, so `k` rises by one and `d` becomes `2*S(k)`; `d = S(d')` means the same `k` still fits, with `r` rising by one. THERE IS NO SEARCH AND NO DECISION: the bound `k <= n` that a search would need never appears, because the witness is carried forward one step at a time rather than looked for. WHAT THIS DOES NOT SAY: it does not give a square root of an arbitrary number with a remainder condition on the root itself, and it says nothing about roots of non-squares beyond the gap `d` it hands back.
