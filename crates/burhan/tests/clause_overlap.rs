@@ -28,7 +28,7 @@ fn every_table_is_a_definition() {
 #[test]
 fn the_old_mod2_is_refused() {
     let mut env = Env::nat();
-    env.fns.insert(
+    env.insert_fn(
         "mod2".to_string(),
         FnDef {
             params: vec!["n".into()],

@@ -173,10 +173,10 @@ pub struct Signature {
 fn reserved(ctor: &Ctor) -> Option<&'static str> {
     let name = ctor.name.as_str();
     let nat = kernel::Env::nat();
-    if nat.fns.contains_key(name) {
+    if nat.fn_def(name).is_some() {
         return Some("an arithmetic function");
     }
-    if nat.props.contains_key(name) {
+    if nat.prop_def(name).is_some() {
         return Some("a proposition of the kernel");
     }
     let table = crate::defs::table();
@@ -1641,7 +1641,7 @@ mod tests {
         data.declare(list()).expect("the list type");
         let mut env = crate::kernel::Env::nat();
         for (name, arity) in [("nil", 0usize), ("cons", 2)] {
-            env.fns.insert(
+            env.insert_fn(
                 String::from(name),
                 crate::kernel::FnDef {
                     params: (0..arity).map(|at| format!("_{at}")).collect(),
@@ -1697,7 +1697,7 @@ mod tests {
         data.declare(list()).expect("the list type");
         let mut env = crate::kernel::Env::nat();
         for (name, arity) in [("nil", 0usize), ("cons", 2)] {
-            env.fns.insert(
+            env.insert_fn(
                 String::from(name),
                 crate::kernel::FnDef {
                     params: (0..arity).map(|at| format!("_{at}")).collect(),
@@ -1751,7 +1751,7 @@ mod tests {
         // kernel cannot look up is a term it refuses, and a type's constructors are
         // exactly the names a case split on that type needs.
         for (name, arity) in [("nil", 0usize), ("cons", 2)] {
-            env.fns.insert(
+            env.insert_fn(
                 String::from(name),
                 crate::kernel::FnDef {
                     params: (0..arity).map(|at| format!("_{at}")).collect(),

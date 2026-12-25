@@ -336,17 +336,40 @@ pub struct PropDef {
     pub body: Prop,
 }
 
+/// What a name in the environment's one table is.
+///
+/// The four faces a definition has here, and no fifth: a function the reducer reads, a
+/// relation the surface may name, and two kinds of symbol with no body. The last two
+/// are the ones the separate tables carried - an uninterpreted function is an atom at
+/// an arity, an uninterpreted predicate is an atom a conclusion may not mention - and
+/// they are arms of the same table because a name is one name.
+#[derive(Clone, Debug)]
+pub enum Def {
+    /// Clauses: the term this function returns at an argument.
+    Fn(FnDef),
+    /// A proposition with a body: `le(a, b) = exists k. a + k = b`.
+    Prop(PropDef),
+    /// A term symbol with no body, applied at this arity. An atom: no rule produces
+    /// one and nothing reduces it.
+    Opaque(usize),
+    /// A predicate with no body: it may appear in a hypothesis, and a conclusion that
+    /// mentions it is refused, so no rule can produce one.
+    OpaquePred,
+}
+
 /// The definitions a proof is checked against.
 #[derive(Debug, Default)]
 pub struct Env {
-    pub fns: BTreeMap<String, FnDef>,
-    pub props: BTreeMap<String, PropDef>,
-    /// Names the surface may use without a body: an uninterpreted predicate and an
-    /// uninterpreted function. A predicate here may appear in a hypothesis and is
-    /// refused in a conclusion, so no rule can produce one; a function here is an
-    /// atom to the term walk and reduces to nothing.
-    pub opaque_preds: std::collections::BTreeSet<String>,
-    pub opaque_fns: std::collections::BTreeMap<String, usize>,
+    /// Every definition, in one table, told apart by the face it has.
+    ///
+    /// There were four tables here - `fns`, `props`, and the two the symbols with no
+    /// body lived in - so a name was looked up in one place for a function, another
+    /// for a relation and two more for an atom. One table and one [`Def`] says what a
+    /// name is the first time it is read, and it is what makes a name one name: the
+    /// five pairs `sum`/`SumOf`, `prod`/`ProdOf`, `fact`/`Fact`, `sub`/`Sub` and
+    /// `div`+`mod`/`DivMod` can be one entry each instead of two tables that spell the
+    /// same definition twice.
+    pub defs: BTreeMap<String, Def>,
     /// Whether `Name("zero")` is the numeral zero in this environment.
     ///
     /// The arithmetic tables answered `zero` as a name for the empty sum, and terms
@@ -388,10 +411,7 @@ impl Clone for Env {
     /// environment the copy no longer is.
     fn clone(&self) -> Env {
         Env {
-            fns: self.fns.clone(),
-            props: self.props.clone(),
-            opaque_preds: self.opaque_preds.clone(),
-            opaque_fns: self.opaque_fns.clone(),
+            defs: self.defs.clone(),
             zero_is_nat: self.zero_is_nat,
             layer: self.layer,
             conds: self.conds.clone(),
@@ -403,6 +423,63 @@ impl Clone for Env {
 }
 
 impl Env {
+    /// Put a function in the one table.
+    pub fn insert_fn(&mut self, name: String, def: FnDef) {
+        self.defs.insert(name, Def::Fn(def));
+    }
+
+    /// Put a relation in the one table.
+    pub fn insert_prop(&mut self, name: String, def: PropDef) {
+        self.defs.insert(name, Def::Prop(def));
+    }
+
+    /// Put a symbol with no body in the one table, at the arity it is applied at.
+    pub fn insert_opaque(&mut self, name: String, arity: usize) {
+        self.defs.insert(name, Def::Opaque(arity));
+    }
+
+    /// Put a predicate with no body in the one table.
+    pub fn insert_opaque_pred(&mut self, name: String) {
+        self.defs.insert(name, Def::OpaquePred);
+    }
+
+    /// The function face of a name, if it has one.
+    pub fn fn_def(&self, name: &str) -> Option<&FnDef> {
+        match self.defs.get(name) {
+            Some(Def::Fn(def)) => Some(def),
+            _ => None,
+        }
+    }
+
+    /// The relation face of a name, if it has one.
+    pub fn prop_def(&self, name: &str) -> Option<&PropDef> {
+        match self.defs.get(name) {
+            Some(Def::Prop(def)) => Some(def),
+            _ => None,
+        }
+    }
+
+    /// The arity of a symbol with no body, if that is what this name is.
+    pub fn opaque_arity(&self, name: &str) -> Option<usize> {
+        match self.defs.get(name) {
+            Some(Def::Opaque(arity)) => Some(*arity),
+            _ => None,
+        }
+    }
+
+    /// Whether this name is a predicate with no body.
+    pub fn is_opaque_pred(&self, name: &str) -> bool {
+        matches!(self.defs.get(name), Some(Def::OpaquePred))
+    }
+
+    /// The functions in the table, in key order: what `rule_index` counts.
+    pub fn fns(&self) -> impl Iterator<Item = (&String, &FnDef)> {
+        self.defs.iter().filter_map(|(name, def)| match def {
+            Def::Fn(function) => Some((name, function)),
+            _ => None,
+        })
+    }
+
     /// Where a function's rule sits in the table, as the index a cell's header carries.
     ///
     /// The table is `fns`, a `BTreeMap`, so the index is the key's position in key order:
@@ -411,14 +488,13 @@ impl Env {
     /// twelve bytes; the table is nowhere near sixty five thousand rules, and the bound is
     /// stated here so that a table that grew past it would refuse rather than wrap.
     pub fn rule_index(&self, name: &str) -> Option<u16> {
-        let at = self.fns.keys().position(|key| key == name)?;
+        let at = self.fns().position(|(key, _)| key.as_str() == name)?;
         u16::try_from(at).ok()
     }
 
     /// The rule at an index, which is the other half of the same number.
     pub fn rule_at(&self, index: u16) -> Option<(&str, &FnDef)> {
-        self.fns
-            .iter()
+        self.fns()
             .nth(index as usize)
             .map(|(name, function)| (name.as_str(), function))
     }
@@ -431,15 +507,15 @@ impl Env {
         // for the carrier and one for the completeness schema, and the two
         // operations a field needs and this term language has no node for. They are
         // atoms: no rule produces one, and nothing reduces them.
-        env.opaque_preds.insert("R".to_string());
-        env.opaque_preds.insert("P".to_string());
-        env.opaque_preds.insert("LtR".to_string());
-        env.opaque_preds.insert("LeR".to_string());
-        env.opaque_fns.insert("neg".to_string(), 1);
-        env.opaque_fns.insert("inv".to_string(), 1);
-        env.opaque_fns.insert("addR".to_string(), 2);
-        env.opaque_fns.insert("mulR".to_string(), 2);
-        env.fns.insert(
+        env.insert_opaque_pred("R".to_string());
+        env.insert_opaque_pred("P".to_string());
+        env.insert_opaque_pred("LtR".to_string());
+        env.insert_opaque_pred("LeR".to_string());
+        env.insert_opaque("neg".to_string(), 1);
+        env.insert_opaque("inv".to_string(), 1);
+        env.insert_opaque("addR".to_string(), 2);
+        env.insert_opaque("mulR".to_string(), 2);
+        env.insert_fn(
             "add".to_string(),
             FnDef {
                 params: vec!["m".into(), "n".into()],
@@ -472,7 +548,7 @@ impl Env {
                 ],
             },
         );
-        env.fns.insert(
+        env.insert_fn(
             "mul".to_string(),
             FnDef {
                 params: vec!["m".into(), "n".into()],
@@ -499,7 +575,7 @@ impl Env {
                 ],
             },
         );
-        env.fns.insert(
+        env.insert_fn(
             "pow".to_string(),
             FnDef {
                 params: vec!["a".into(), "b".into()],
@@ -524,7 +600,7 @@ impl Env {
         // THE COUNT DIFFERS FROM `SumOf` ON PURPOSE: `SumOf(a, n, s)` sums n+1
         // terms and this multiplies n, because the factorial needs n and the term
         // language has no truncated subtraction to write `n-1` with.
-        env.fns.insert(
+        env.insert_fn(
             "prod".to_string(),
             FnDef {
                 params: vec!["a".into(), "n".into()],
@@ -561,7 +637,7 @@ impl Env {
         // f(0) = f(0)` refuses with `Unknown("f")` - so the guard is on goals and
         // not on clause bodies, and every law about `sum` is per-summand with the
         // lambda written out and its parameters moved inside it.
-        env.fns.insert(
+        env.insert_fn(
             "sum".to_string(),
             FnDef {
                 params: vec!["f".into(), "n".into()],
@@ -585,7 +661,7 @@ impl Env {
         // The real line's addition is a symbol the kernel has no clause for, so a
         // sum over it unfolds into `addR` calls and stops there - the empty sum is
         // still zero, and the successor clause still adds the term at `k`.
-        env.fns.insert(
+        env.insert_fn(
             "sumR".to_string(),
             FnDef {
                 params: vec!["f".into(), "n".into()],
@@ -609,7 +685,7 @@ impl Env {
             },
         );
         // `nmul`: the repeated addition `c + c + ... + c`, `k` times, over `addR`.
-        env.fns.insert(
+        env.insert_fn(
             "nmul".to_string(),
             FnDef {
                 params: vec!["k".into(), "c".into()],
@@ -641,7 +717,7 @@ impl Env {
         // has no spelling: the alternative is a pigeonhole on values, which
         // proves a step towards the claim rather than the claim. Recursion is on
         // `k`, and the function rides along untouched.
-        env.fns.insert(
+        env.insert_fn(
             "iterate".to_string(),
             FnDef {
                 params: vec!["f".into(), "k".into(), "x".into()],
@@ -686,7 +762,7 @@ impl Env {
         // THE SAME LIMIT AS `sum` APPLIES: normalising this at a variable `f`
         // produces a variable-headed application, which the checker refuses in a
         // goal, so a law about it is per-function with the lambda written out.
-        env.fns.insert(
+        env.insert_fn(
             "prodf".to_string(),
             FnDef {
                 params: vec!["f".into(), "n".into()],
@@ -722,7 +798,7 @@ impl Env {
         // already in the library - measured over the whole of `library.proofs`, every
         // entry closes at the step count it closed at before this table existed,
         // because none of them mentions the name.
-        env.fns.insert(
+        env.insert_fn(
             "min".to_string(),
             FnDef {
                 params: vec!["a".into(), "b".into()],
@@ -745,7 +821,7 @@ impl Env {
         // product of the values, so without this table the statement `fact(4) = 24`
         // has no spelling at all. The twenty-four rules stay twenty-four: this is a
         // definition the reducer already knows how to unfold, exactly as `min` is.
-        env.fns.insert(
+        env.insert_fn(
             "fact".to_string(),
             FnDef {
                 params: vec!["n".into()],
@@ -766,7 +842,7 @@ impl Env {
         // the definition, so nothing is ever divided by 2 (or by anything). The second
         // clause states `k > n` as zero so the term does not get stuck at the boundary;
         // every coefficient on the diagonal `k <= n` is reached without it.
-        env.fns.insert(
+        env.insert_fn(
             "binom".to_string(),
             FnDef {
                 params: vec!["n".into(), "k".into()],
@@ -792,7 +868,7 @@ impl Env {
         // keeps only `af + be + cd`. The coefficient that `eps^3 = 0` deletes is
         // `bf`, and it is absent from the clause body - that absence is the whole
         // of the nilpotence, with nothing added to the kernel's rule lists.
-        env.fns.insert(
+        env.insert_fn(
             "dm1".to_string(),
             FnDef {
                 params: vec!["a".into(), "b".into(), "c".into(), "d".into(), "e".into(), "f".into()],
@@ -817,7 +893,7 @@ impl Env {
         // channels of `(a,b,c) + (d,e,f)`, and both are additions. The embedding
         // `n |-> (n,0,0)` is a homomorphism for this operation because the two clauses
         // give `0 + 0`, which is what the third channel of `(n+m,0,0)` is.
-        env.fns.insert(
+        env.insert_fn(
             "da1".to_string(),
             FnDef {
                 params: vec!["a".into(), "b".into(), "c".into(), "d".into(), "e".into(), "f".into()],
@@ -835,7 +911,7 @@ impl Env {
                 }],
             },
         );
-        env.fns.insert(
+        env.insert_fn(
             "da2".to_string(),
             FnDef {
                 params: vec!["a".into(), "b".into(), "c".into(), "d".into(), "e".into(), "f".into()],
@@ -853,7 +929,7 @@ impl Env {
                 }],
             },
         );
-        env.fns.insert(
+        env.insert_fn(
             "dm2".to_string(),
             FnDef {
                 params: vec!["a".into(), "b".into(), "c".into(), "d".into(), "e".into(), "f".into()],
@@ -917,7 +993,7 @@ impl Env {
                 ),
             };
             let _ = second;
-            env.fns.insert(
+            env.insert_fn(
                 name.to_string(),
                 FnDef {
                     params: vec!["a".into(), "b".into(), "c".into(), "n".into()],
@@ -977,7 +1053,7 @@ impl Env {
                 });
             }
             clauses.push(Clause { pats: vec![Pat::Zero], body: Term::zero() });
-            env.fns.insert(
+            env.insert_fn(
                 name.to_string(),
                 FnDef { params: vec!["x".into()], rec: 0, clauses },
             );
@@ -1012,7 +1088,7 @@ impl Env {
                 });
             }
             clauses.push(Clause { pats: vec![Pat::Zero], body: Term::lit(tails[0]) });
-            env.fns.insert(
+            env.insert_fn(
                 name.to_string(),
                 FnDef { params: vec!["x".into()], rec: 0, clauses },
             );
@@ -1031,7 +1107,7 @@ impl Env {
         // condition is decided on numerals only diverges on an open term. A table of
         // patterns is stuck on a variable and total on a numeral, which is what a
         // law stated at the four points of `{0,1}^2` needs.
-        env.fns.insert(
+        env.insert_fn(
             "mod2".to_string(),
             FnDef {
                 params: vec!["n".into()],
@@ -1060,7 +1136,7 @@ impl Env {
         // calculator. `mod(a, 3)` at a variable dividend does not reduce and nothing
         // about it follows by reduction - the statements that hold for every `a` are
         // stated with `DivMod`, which is a conjunction and not a call.
-        env.fns.insert(
+        env.insert_fn(
             "mod".to_string(),
             FnDef {
                 params: vec!["a".into(), "b".into()],
@@ -1128,12 +1204,12 @@ impl Env {
             ),
         ] {
             let pats = params.iter().map(|p| Pat::Bind(p.clone())).collect();
-            env.fns.insert(
+            env.insert_fn(
                 name.to_string(),
                 FnDef { params, rec: 0, clauses: vec![Clause { pats, body }] },
             );
         }
-        env.props.insert(
+        env.insert_prop(
             "le".to_string(),
             PropDef {
                 params: vec!["a".into(), "b".into()],
@@ -1158,7 +1234,7 @@ impl Env {
         let mut env = Env::nat();
         env.layer = true;
         for (name, arity) in [("quot", 1usize), ("lift", 2usize)] {
-            env.fns.insert(
+            env.insert_fn(
                 name.to_string(),
                 FnDef {
                     params: (0..arity).map(|i| format!("a{i}")).collect(),
@@ -1176,10 +1252,10 @@ impl Env {
     }
 
     fn arity(&self, name: &str) -> Option<usize> {
-        if let Some(f) = self.fns.get(name) {
+        if let Some(f) = self.fn_def(name) {
             return Some(f.params.len());
         }
-        if let Some(p) = self.props.get(name) {
+        if let Some(p) = self.prop_def(name) {
             return Some(p.params.len());
         }
         match name {
@@ -1362,7 +1438,7 @@ impl Env {
             Term::Name(n) => match self.arity(n.as_str()) {
                 Some(0) => Ok(()),
                 Some(_) => Err(Error::Shape("a name applied at no arguments")),
-                None => match self.opaque_fns.get(n.as_str()) {
+                None => match self.opaque_arity(n.as_str()) {
                     Some(0) => Ok(()),
                     Some(_) => Err(Error::Shape("a name applied at no arguments")),
                     None => Err(Error::Unknown(n.clone().to_string())),
@@ -1383,8 +1459,8 @@ impl Env {
                     // number, and a mismatch is one refusal.
                     let expected = match self.arity(n) {
                         Some(k) => k,
-                        None => match self.opaque_fns.get(n) {
-                            Some(k) => *k,
+                        None => match self.opaque_arity(n) {
+                            Some(k) => k,
                             None => return Err(Error::Unknown(n.to_string())),
                         },
                     };
@@ -1643,7 +1719,7 @@ impl Env {
                 }
                 let mut reduced = None;
                 if let Some(name) = head.head() {
-                    if let Some(def) = self.fns.get(name).cloned() {
+                    if let Some(def) = self.fn_def(name).cloned() {
                         for (index, c) in def.clauses.iter().enumerate() {
                             if let Some(bind) = self.matches(c, args, red, memo)? {
                                 // A condition is decided after the patterns are
@@ -1745,7 +1821,7 @@ impl Env {
     /// has a value. The check is per function and it is asked when the definition is
     /// put in the environment.
     pub fn check_clause_conditions(&self, name: &str) -> Result<(), Error> {
-        let Some(def) = self.fns.get(name) else {
+        let Some(def) = self.fn_def(name) else {
             return Ok(());
         };
         for (index, clause) in def.clauses.iter().enumerate() {
@@ -1888,10 +1964,10 @@ impl Env {
             Prop::Or(a, b) => Prop::Or(Box::new(self.expand(a)?), Box::new(self.expand(b)?)),
             Prop::False => Prop::False,
             Prop::Call(name, args) => {
-                if !self.props.contains_key(name.as_str()) && self.opaque_preds.contains(name.as_str()) {
+                if self.prop_def(name.as_str()).is_none() && self.is_opaque_pred(name.as_str()) {
                     return Ok(Prop::Call(*name, args.clone()));
                 }
-                let def = match self.props.get(name.as_str()) {
+                let def = match self.prop_def(name.as_str()) {
                     Some(d) => d.clone(),
                     None => return Err(Error::Unknown(name.clone().to_string())),
                 };
@@ -2275,7 +2351,7 @@ fn check_names(
             // An uninterpreted predicate is an atom, not an unexpanded definition.
             // It may be assumed anywhere; as a conclusion it has to be one the
             // theorem already assumes, or the rule is inventing it.
-            if env.opaque_preds.contains(n.as_str()) {
+            if env.is_opaque_pred(n.as_str()) {
                 if !in_hypothesis && !allowed.contains(p) {
                     return Err(Error::Refused(format!(
                         "an uninterpreted predicate cannot be the conclusion: `{n}` is an atom \
@@ -3359,7 +3435,7 @@ pub fn identity(env: &Env, goal: &Prop) -> Result<Thm, Error> {
         }
     }
     for name in ["add", "mul"] {
-        if !env.fns.contains_key(name) {
+        if env.fn_def(name).is_none() {
             return Err(Error::Refused(format!(
                 "identity: the environment defines no `{name}`, so this rule has no arithmetic to read"
             )));
@@ -5182,7 +5258,7 @@ mod tests {
     #[test]
     fn identity_refuses_a_name_the_environment_did_not_declare_as_a_ring() {
         let mut env = env();
-        env.fns.insert(
+        env.insert_fn(
             "sub".to_string(),
             FnDef {
                 params: vec!["m".into(), "n".into()],
@@ -11361,7 +11437,7 @@ mod neg_tests {
     fn a_negation_matches_no_pattern() {
         let env = Env::nat();
         let (a, b) = (Term::var("a"), Term::var("b"));
-        let def = env.fns.get("add").expect("add is in the table").clone();
+        let def = env.fn_def("add").expect("add is in the table").clone();
         for clause in &def.clauses {
             let mut red = 0usize;
             let mut memo = Memo::new();
@@ -11466,7 +11542,7 @@ mod clause_condition_tests {
         // definition recurses for ever - which is the second thing this test found:
         // the stack overflows before `FUEL` counts a single reduction, because the
         // recursion is in the interpreter and not in the definition.
-        env.fns.insert("sub".to_string(), crate::kernel::tests::sub_def());
+        env.insert_fn("sub".to_string(), crate::kernel::tests::sub_def());
         let a = Term::var("a");
         let b = Term::var("b");
         let clauses = vec![
@@ -11479,7 +11555,7 @@ mod clause_condition_tests {
                 )),
             },
         ];
-        env.fns.insert(
+        env.insert_fn(
             "div".to_string(),
             FnDef { params: vec!["a".into(), "b".into()], rec: 0, clauses },
         );
@@ -11504,7 +11580,7 @@ mod clause_condition_tests {
     /// this environment is for.
     fn divmod_env() -> Env {
         let mut env = Env::nat();
-        env.fns.insert(
+        env.insert_fn(
             "sub".to_string(),
             FnDef {
                 params: vec!["m".into(), "n".into()],
@@ -11522,7 +11598,7 @@ mod clause_condition_tests {
                 ],
             },
         );
-        env.fns.insert(
+        env.insert_fn(
             "div".to_string(),
             FnDef {
                 params: vec!["a".into(), "b".into()],
@@ -11547,7 +11623,7 @@ mod clause_condition_tests {
         );
         env.conds
             .insert(("div".to_string(), 0), Cond::Lt(Term::var("a"), Term::var("b")));
-        env.fns.insert(
+        env.insert_fn(
             "mod".to_string(),
             FnDef {
                 params: vec!["a".into(), "b".into()],
@@ -11622,7 +11698,7 @@ mod clause_condition_tests {
     #[test]
     fn a_definition_with_a_hole_is_refused() {
         let mut env = Env::nat();
-        env.fns.insert(
+        env.insert_fn(
             "half".to_string(),
             FnDef {
                 params: vec!["a".into()],
@@ -11749,7 +11825,7 @@ mod layer_tests {
     #[test]
     fn quot_sound_is_the_relation_at_the_two_terms_the_goal_names() {
         let mut env = Env::nat_with_layer();
-        env.props.insert(
+        env.insert_prop(
             "r".to_string(),
             PropDef {
                 params: vec!["a".to_string(), "b".to_string()],
@@ -11778,7 +11854,7 @@ mod layer_tests {
     #[test]
     fn quot_lift_wants_the_respect_statement_of_the_goal_s_function() {
         let mut env = Env::nat_with_layer();
-        env.props.insert(
+        env.insert_prop(
             "r".to_string(),
             PropDef {
                 params: vec!["a".to_string(), "b".to_string()],
@@ -11880,7 +11956,7 @@ mod size_tests {
             assert_eq!(env.rule_at(index).map(|(n, _)| n), Some(name));
         }
         assert_eq!(env.rule_index("not-a-function-of-this-environment"), None);
-        assert!(env.fns.len() <= u16::MAX as usize + 1);
+        assert!(env.fns().count() <= u16::MAX as usize + 1);
     }
 
 }
