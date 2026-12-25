@@ -25,7 +25,6 @@ devtools = ["sigha/devtools"]
 checks = []
 
 [dependencies]
-sigha-base64 = { path = "../../crates/sigha-base64" }
 sigha-compress = { path = "../../crates/sigha-compress" }
 lawha = { path = "../../crates/lawha" }
 sigha = { path = "../.." }

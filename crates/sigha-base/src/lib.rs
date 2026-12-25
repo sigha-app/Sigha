@@ -10,6 +10,7 @@
 // spelling for the crate the macro lives in.
 extern crate self as sigha_base;
 
+pub mod base64;
 pub mod bits;
 pub mod buf;
 pub mod color;
