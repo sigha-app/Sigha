@@ -111,9 +111,25 @@ fn collect(
     out
 }
 
+/// The corpus this harness measures on, or a message that says which file is
+/// missing and how to point at another one. A harness whose data lives outside
+/// the repo has to say that plainly rather than panic on a missing path.
+fn corpus(path: &str) -> String {
+    match std::fs::read_to_string(path) {
+        Ok(text) => text,
+        Err(error) => {
+            eprintln!("cannot read the corpus at {path}: {error}");
+            eprintln!("this harness measures on a text kept outside the repo; set TRAIN or TEST to the file to use");
+            std::process::exit(2);
+        }
+    }
+}
+
 fn main() {
-    let train_raw = std::fs::read_to_string(path("TRAIN", "/downloads/arabic_train.txt")).expect("train");
-    let test_raw = std::fs::read_to_string(path("TEST", "/downloads/arabic_test.txt")).expect("test");
+    let train_path = path("TRAIN", "/downloads/arabic_train.txt");
+    let test_path = path("TEST", "/downloads/arabic_test.txt");
+    let train_raw = corpus(&train_path);
+    let test_raw = corpus(&test_path);
     let val_raw = std::fs::read_to_string(path("VAL", "")).ok();
     let letters = |text: &str| -> Vec<u32> { text.chars().map(|c| c as u32).collect() };
     let alphabet = Alphabet::from(&letters(&train_raw));
