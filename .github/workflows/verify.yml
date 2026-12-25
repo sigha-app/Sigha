@@ -88,11 +88,10 @@ jobs:
       # out of the cache and changes nothing about what is built or tested.
       CARGO_INCREMENTAL: "0"
     steps:
-      # A full history, not the depth-1 default: the gate runs the xtask tests, and
-      # they read the commits behind HEAD to prove that what they assert is still true
-      # of the history they name. On a shallow clone that fails by design, so the
-      # default would turn a real check into a red that needs a conversation to
-      # explain. landing.yml sets the same value in two places.
+      # A full history, not the depth-1 default. This job used to run the xtask
+      # tests, and they read the commits behind HEAD; the xtask crate is leaving
+      # with its gates, and the history stays because a job that reports the sha it
+      # built should be able to resolve it.
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
@@ -110,12 +109,12 @@ jobs:
           # rebase had no textual conflict and the gate said green about a tree
           # that was not the one being shipped.
           #
-          # `git-identity --trailers` reads the commits ahead of main, and the
-          # merge commit carries no trailers (PR #3: "797e319 has no Checked-by:
-          # and no Lane:" while the three commits under it each named theirs). It
-          # is given the pull request's head as the end of its range for that
-          # reason: the tree is the merge result, the commits judged are the ones
-          # that will land.
+          # The history above is what `git-identity --trailers` read when this job
+          # ran the xtask tests: it judged the commits ahead of main, and the merge
+          # commit carries no trailers (PR #3: "797e319 has no Checked-by: and no
+          # Lane:" while the three commits under it each named theirs). That gate
+          # is gone with the rest of xtask; the comment is kept because the ref
+          # choice below was made for it and would look arbitrary without it.
 
       # The suite's wall clock is mostly compiling test binaries, and a cold
       # runner recompiles every one of them for a commit that changed none of the
@@ -154,82 +153,28 @@ jobs:
 
       - name: toolchain
         run: |
-          # No clippy component here. This comment used to say a step below this
-          # one ran the count, and there was no such step: the install was the
-          # only trace of a gate that had left, and the sentence describing it is
-          # why nobody noticed the count was enforced by nothing that ran. Clippy
-          # lives in the `clippy (workspace, pin)` job, which installs it there.
+          # No clippy component here: nothing in this job runs clippy. The job that
+          # did install it was removed on 25 December with the xtask gates it
+          # called, and it comes back with `cargo clippy -- -D warnings` when the
+          # workspace's warnings reach zero.
           rustc --version
           cargo --version
 
-      - name: workflows
-        run: cargo xtask workflows --check
+      # The host build. It used to be `cargo xtask workflows --check` - the last
+      # gate outside this workflow - and when that went this job had one step that
+      # checked the workflow file and nothing else. The name promises a build, so
+      # the step is one.
+      - name: build
+        run: cargo build --workspace --offline
 
       - name: what this job proved
         if: always()
         run: |
           {
             echo "### linux-gnu"
-            echo "- ran: the workflow check (cargo xtask workflows --check), the one gate the owner kept"
-            echo "- nothing else runs here: the host build and the compile check left on 24 December, because the suite builds the tree anyway and a tree that does not compile fails there"
+            echo "- ran: cargo build --workspace --offline, the host build on linux-gnu"
             echo "- the workspace suite, five shards, is in the suite job; windows and macos are their own jobs"
-          } >> "$GITHUB_STEP_SUMMARY"
-
-  # clippy, twice, each pass on a target directory nothing has built into.
-  #
-  # `clippy-sites` counts the sites and `clippy-pin-scan` compares the documents
-  # that state a count against the one this run measures. Both read a number out
-  # of cargo's diagnostics, and cargo emits a unit's diagnostics only when it
-  # compiles that unit: a pass against a warm target directory holds the
-  # diagnostics of whatever it rebuilt and none of the rest, so the same tree
-  # prints a smaller number and nothing in the output says which tree it is. That
-  # is why each pass below gets its own empty directory and why this job restores
-  # no cargo cache - a restored unit is a fresh unit, and a fresh unit is the one
-  # thing that makes the count not a measurement. `clippy-sites` refuses to print
-  # a count at all when it finds one.
-  #
-  # `casts` is not in this job yet. It is red on this tree: the list holds 1889
-  # rows and 259 of them are casts nobody has written a reason beside, so a job
-  # that ran it today would be red on the commit that added it, which is a wall
-  # and not a gate. It joins this job when those rows say why they are safe.
-  clippy:
-    name: clippy (workspace, pin)
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    if: github.event_name == 'push' || github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
-    env:
-      CARGO_INCREMENTAL: "0"
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-      - name: the sha this job built
-        shell: bash
-        env:
-          EVENT_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
-          EVENT_REF: ${{ github.ref }}
-        run: |
-          echo "built-sha: $(git rev-parse HEAD)"
-          echo "event-sha: $EVENT_SHA"
-          echo "event-ref: $EVENT_REF"
-      - name: toolchain
-        run: |
-          rustup component add clippy
-          rustc --version
-          cargo --version
-          cargo clippy --version
-      - name: the count, from a target directory nothing has built into
-        run: CARGO_TARGET_DIR="$(mktemp -d)" cargo xtask clippy-sites
-      - name: the documents, against the count this run measures
-        run: CARGO_TARGET_DIR="$(mktemp -d)" cargo xtask clippy-pin-scan
-      - name: what this job proved
-        if: always()
-        run: |
-          {
-            echo "### clippy (workspace, pin)"
-            echo "- clippy-sites: distinct (file, line, lint, message) sites over the whole workspace, measured cold"
-            echo "- clippy-pin-scan: every document that states that count states this one"
-            echo "- not in this job yet: casts, the list of proven narrowing casts, red on this tree until its 259 unexplained rows have a reason"
+            echo "- not here: any xtask gate. They left the workflow on 25 December and the crate follows them out"
           } >> "$GITHUB_STEP_SUMMARY"
 
   # The suite, five ways. `--partition hash:m/5` is deterministic per test name, so
