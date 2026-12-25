@@ -98,12 +98,7 @@ pub fn refused_faces() -> Vec<(&'static str, &'static str)> {
 /// would be two files that both have to be fonts, and the cost of being wrong
 /// is a document drawn in the wrong face, so the length is part of the key too.
 fn hash(data: &[u8]) -> u64 {
-    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
-    for &b in data {
-        h ^= b as u64;
-        h = h.wrapping_mul(0x0000_0100_0000_01b3);
-    }
-    h
+    sigha_hash::fnv::fnv1a64(data)
 }
 
 /// The face in `data`, parsed once per process and shared from then on.
