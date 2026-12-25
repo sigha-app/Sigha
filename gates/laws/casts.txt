@@ -215,10 +215,10 @@ crates/lawha/src/x11.rs::query_extension | req.extend_from_slice(&(name.len() as
 crates/lawha/src/x11.rs::read_xft_scale | Ok(dpi_from_resources(&text).map(|dpi| (dpi / 96.0) as f32))	legacy: not examined
 crates/lawha/src/x11.rs::xi_select_touch_request | let len = (req.len() / 4) as u16;	legacy: not examined
 crates/lawha/src/x11.rs::xi_select_touch_request | req.extend_from_slice(&(mask.len() as u16 / 4).to_le_bytes());	legacy: not examined
-crates/sigha-audio/src/lib.rs::new | Ok(StreamAudio { format, layout, sample_rate, source_bits: format.bits() as u8, total_frames: None })	legacy: not examined
-crates/sigha-audio/src/lib.rs::samples_left_i32 | if scaled >= max { i32::MAX } else if scaled <= -max { i32::MIN } else { scaled as i32 }	legacy: not examined
-crates/sigha-audio/src/lib.rs::samples_left_i32 | v.iter().map(|&s| ((s as i64) << sh) as i32).collect()	legacy: not examined
-crates/sigha-audio/src/lib.rs::with_mask | if mask.count_ones() as u16 != channels {	legacy: not examined
+crates/sigha-codecs/src/audio.rs::new | Ok(StreamAudio { format, layout, sample_rate, source_bits: format.bits() as u8, total_frames: None })	legacy: not examined
+crates/sigha-codecs/src/audio.rs::samples_left_i32 | if scaled >= max { i32::MAX } else if scaled <= -max { i32::MIN } else { scaled as i32 }	legacy: not examined
+crates/sigha-codecs/src/audio.rs::samples_left_i32 | v.iter().map(|&s| ((s as i64) << sh) as i32).collect()	legacy: not examined
+crates/sigha-codecs/src/audio.rs::with_mask | if mask.count_ones() as u16 != channels {	legacy: not examined
 crates/sigha-base/src/bits.rs::peek_bits | Ok(self.peek_wide(n)? as u32)	legacy: not examined
 crates/sigha-base/src/bits.rs::read_se | Ok(v as i32)	legacy: not examined
 crates/sigha-base/src/bits.rs::read_ue | Ok(tail) => Ok(((1u64 << zeros) - 1 + u64::from(tail)) as u32),	legacy: not examined
