@@ -318,6 +318,14 @@ pub fn fill_edges_bbox(edges: &[Edge], w: u32, h: u32, dx: f32, dy: f32) -> Cove
     fill_edges_bbox_rule(edges, w, h, dx, dy, Rule::NonZero)
 }
 
+/// The units one pixel holds when a run crosses only part of it: the overlap of the run's two
+/// ends with the pixel, in sub-scanline units, rounded the way the sweep has always rounded it.
+fn run_units(a0: f64, b0: f64, pa: f64, ss_f: f64) -> u32 {
+    let a = a0.max(pa);
+    let b = b0.min(pa + ss_f);
+    if b > a { (((b - a) * HSUB as f64) + 0.5) as u32 } else { 0 }
+}
+
 /// The same sweep, with the fill rule chosen by the caller. Nonzero keeps a
 /// span while the winding is not zero; even-odd keeps it while the winding is
 /// odd, which is what turns a second loop wound the same way into a hole.
@@ -447,22 +455,37 @@ pub fn fill_edges_bbox_rule(
             let b0 = (x as f64).max(sx0 as f64).min(sx1 as f64);
             if b0 > a0 {
                 let ss_f = ss as f64;
-                let mut p = (a0 / ss_f).floor().max(0.0) as usize;
-                while p < bw as usize + px0 as usize {
-                    let pa = p as f64 * ss_f;
-                    if pa >= b0 {
-                        break;
-                    }
-                    let a = a0.max(pa);
-                    let b = b0.min(pa + ss_f);
-                    if b > a {
-                        let units = (((b - a) * HSUB as f64) + 0.5) as u32;
-                        let slot = row + p - px0 as usize;
-                        if let Some(v) = acc.get_mut(slot) {
-                            *v = v.saturating_add(units.min(SS * HSUB) as u16);
-                        }
+                let end = bw as usize + px0 as usize;
+                // The run is a cell of whole pixels with two measured ends. A pixel the run
+                // crosses from side to side holds all of it, and all of it is one number: the
+                // sub-scanlines in the pixel times the units in a sub-scanline. Only the pixel
+                // the run starts in and the pixel it stops in hold part of it, and only those
+                // two need the two ends and the rounding.
+                let first = (a0 / ss_f).floor().max(0.0) as usize;
+                let last = (b0 / ss_f).floor() as usize;
+                let mut p = first;
+                if p < end {
+                    let units = run_units(a0, b0, p as f64 * ss_f, ss_f);
+                    if units > 0
+                        && let Some(v) = acc.get_mut(row + p - px0 as usize)
+                    {
+                        *v = v.saturating_add(units.min(SS * HSUB) as u16);
                     }
                     p += 1;
+                }
+                while p < last.min(end) {
+                    if let Some(v) = acc.get_mut(row + p - px0 as usize) {
+                        *v = v.saturating_add((SS * HSUB) as u16);
+                    }
+                    p += 1;
+                }
+                if p == last && p < end {
+                    let units = run_units(a0, b0, p as f64 * ss_f, ss_f);
+                    if units > 0
+                        && let Some(v) = acc.get_mut(row + p - px0 as usize)
+                    {
+                        *v = v.saturating_add(units.min(SS * HSUB) as u16);
+                    }
                 }
             }
         }
