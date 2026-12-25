@@ -399,7 +399,7 @@ fn attention(q: &[f32], k: &[f32], v: &[f32], n: usize, out: &mut [f32], pool: &
     let kp = k.as_ptr() as usize;
     let vp = v.as_ptr() as usize;
     let op = out.as_mut_ptr() as usize;
-    let nt = pool.threads().min(HEADS).max(1);
+    let nt = pool.threads().clamp(1, HEADS);
     pool.run(&|t| {
         if t >= nt {
             return;

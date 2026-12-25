@@ -1298,7 +1298,7 @@ fn me_tap6(a: i32, b: i32, c: i32, d: i32, e: i32, f: i32) -> i32 {
 }
 
 fn me_clip(v: i32) -> i32 {
-    v.max(0).min(255)
+    v.clamp(0, 255)
 }
 
 fn sad_half_h(src: &Frame, r: &Frame, px: usize, py: usize, ix: usize, iy: usize, cap: i64) -> i64 {
