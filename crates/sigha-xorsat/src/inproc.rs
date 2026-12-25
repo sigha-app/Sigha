@@ -68,7 +68,7 @@ pub fn vivify(s: &mut Solver, deadline: Option<Instant>) -> bool {
         s.ip_cancel(0);
         let orig_len = s.ip_clause_size(c);
         let newc = match result { Some(r) => r, None => kept };
-        if newc.len() < orig_len && newc.len() >= 1 {
+        if newc.len() < orig_len && !newc.is_empty() {
             shrinks.push((c, newc));
         }
     }
@@ -317,7 +317,7 @@ fn find_gate(st: &Store, pl: u32, nl: u32, pos: &[u32], neg: &[u32]) -> Vec<u32>
     for &c in pos.iter().chain(neg.iter()) {
         let cl = &st.cls[c as usize];
         let k = cl.len();
-        if k < 3 || k > 4 { continue; }
+        if !(3..=4).contains(&k) { continue; }
         let vars: Vec<u32> = cl.iter().map(|&l| l >> 1).collect();
         let q = cl.iter().fold(0u32, |a, &l| a ^ (l & 1));
         let mut g: Vec<u32> = Vec::new();
@@ -421,7 +421,6 @@ pub fn bve(s: &mut Solver, deadline: Option<Instant>) -> bool {
     let nclauses0 = st.alive.len();
     let mut elim_total = 0u64;
     let mut subst_total = 0u64;
-    let mut cc_total = 0u64;
     let maxb: usize = std::env::var("XS_BVE_BOUND").ok().and_then(|v| v.parse().ok()).unwrap_or(16);
     let mut bound = 0usize;
     for round in 0..40 {
@@ -433,7 +432,6 @@ pub fn bve(s: &mut Solver, deadline: Option<Instant>) -> bool {
         let mut ncc = 0;
         if std::env::var("XS_CC").map(|v| v != "0").unwrap_or(true) && do_subst {
             ncc = congruence(&mut st);
-            cc_total += ncc;
             if ncc > 0 {
                 ns += match subst(s, &mut st, n) { Ok(c) => c, Err(()) => { s.ip_set_ok(false); return false; } };
             }

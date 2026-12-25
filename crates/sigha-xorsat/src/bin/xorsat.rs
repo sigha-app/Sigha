@@ -102,7 +102,7 @@ fn run_and_report(s: &mut cdcl::Solver, timeout: f64, file: &str, parse_ms: f64,
     let (status, model) = match res {
         Ok(Some(m)) => ("SAT", Some(m)),
         Ok(None) => ("UNSAT", None),
-        Err(()) => ("TIMEOUT", None),
+        Err(_) => ("TIMEOUT", None),
     };
     let verified = if model.is_some() { "unchecked" } else { "-" };
     s.proof_finish(status == "UNSAT");
