@@ -91,7 +91,9 @@ impl Planner {
     pub fn plan<'a>(&mut self, rows: &[CellRow], out: &'a mut Vec<Segment>) -> &'a [Segment] {
         out.clear();
         for row in rows {
-            let slot = &mut self.counts[row.kind as usize];
+            // The counters are one per kind, so every `u16` kind has a slot; the `if let` is
+            // how the slot is reached without an index that may panic.
+            let Some(slot) = self.counts.get_mut(row.kind as usize) else { continue };
             if *slot == 0 {
                 self.touched.push(row.kind);
             }
@@ -100,10 +102,10 @@ impl Planner {
         self.touched.sort_unstable();
         let mut at = 0u32;
         for &kind in &self.touched {
-            let count = self.counts[kind as usize];
-            out.push(Segment { kind, start: at, end: at + count });
-            at += count;
-            self.counts[kind as usize] = 0;
+            let Some(count) = self.counts.get_mut(kind as usize) else { continue };
+            out.push(Segment { kind, start: at, end: at + *count });
+            at += *count;
+            *count = 0;
         }
         self.touched.clear();
         out
@@ -123,7 +125,7 @@ impl Default for Planner {
 pub fn segment_of(plan: &[Segment], kind: u16) -> Option<&Segment> {
     plan.binary_search_by_key(&kind, |segment| segment.kind)
         .ok()
-        .map(|at| &plan[at])
+        .and_then(|at| plan.get(at))
 }
 
 #[cfg(test)]
@@ -151,7 +153,7 @@ mod tests {
             .collect();
         let plan = plan(&rows);
         assert_eq!(plan.len(), 1);
-        assert_eq!(plan[0], Segment { kind: 7, start: 0, end: 1000 });
+        assert_eq!(plan.first(), Some(&Segment { kind: 7, start: 0, end: 1000 }));
         assert_eq!(segment_of(&plan, 7).map(|s| s.len()), Some(1000));
         assert_eq!(segment_of(&plan, 8), None);
     }
