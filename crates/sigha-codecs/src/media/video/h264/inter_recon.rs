@@ -137,13 +137,13 @@ fn inter_residuals_cavlc(
             out.set_luma_4x4_scan(blk, &decoded.coeffs);
         }
     }
-    if mb.cbp_chroma > 0 {
+    if mb.chroma_dc_coded() {
         for plane in 1..3usize {
             let block = cavlc::residual_block(rbsp, BlockKind::ChromaDc420, -1)?;
             out.set_chroma_dc(plane - 1, &block.coeffs[..4]);
         }
     }
-    if mb.cbp_chroma == 2 {
+    if mb.chroma_ac_coded() {
         for plane in 1..3usize {
             for by in 0..2 {
                 for bx in 0..2 {
@@ -261,7 +261,7 @@ fn place_inter(mb: &Macroblock, residuals: &Residuals, at: InterPlacement<'_>) -
         transform::chroma_qp(qp, pps.second_chroma_qp_index_offset),
     ];
     let mut dc = [[0i32; 4]; 3];
-    if mb.cbp_chroma > 0 {
+    if mb.chroma_dc_coded() {
         for plane in 1..3usize {
             dc[plane] = residuals.chroma_dc(plane - 1);
             transform::hadamard_chroma_dc(&mut dc[plane]);
@@ -271,7 +271,7 @@ fn place_inter(mb: &Macroblock, residuals: &Residuals, at: InterPlacement<'_>) -
     for plane in 1..3usize {
         for by in 0..2 {
             for bx in 0..2 {
-                let mut block = if mb.cbp_chroma == 2 {
+                let mut block = if mb.chroma_ac_coded() {
                     residuals.chroma_ac(plane - 1, by * 2 + bx)
                 } else {
                     [0i32; 16]

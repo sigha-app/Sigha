@@ -297,14 +297,14 @@ pub fn parse_residuals_cavlc(
         }
     }
 
-    if mb.cbp_chroma > 0 {
+    if mb.chroma_dc_coded() {
         for plane in 1..3usize {
             let block = cavlc::residual_block(rbsp, BlockKind::ChromaDc420, -1)?;
             out.chroma_dc[plane - 1].copy_from_slice(&block.coeffs[..4]);
         }
     }
 
-    if mb.cbp_chroma == 2 {
+    if mb.chroma_ac_coded() {
         for plane in 1..3usize {
             for by in 0..2 {
                 for bx in 0..2 {
@@ -463,7 +463,7 @@ pub fn reconstruct_intra(
     ];
 
     let mut dc = [[0i32; 4]; 3];
-    if mb.cbp_chroma > 0 {
+    if mb.chroma_dc_coded() {
         for plane in 1..3usize {
             dc[plane] = residuals.chroma_dc[plane - 1];
             transform::hadamard_chroma_dc(&mut dc[plane]);
