@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 708 entries.
+# 711 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -17840,3 +17840,39 @@ steps:
   all_elim s
   all_elim k
   elim o t s k
+=== the_cross_term_shifts_by_the_quotient
+source: THE CROSS TERM UNDER A SHIFT, WRITTEN SO THE REWRITER CAN SEE IT: if `a + u = z` and `z = q*m` then `a*a + z*u = u*u + z*a`. THE `z` IS THE WHOLE POINT: with the quotient written as `q*m` the identity is the same one, but the term `q*m` is not a subterm of `2*a*m*q` after the kernel sorts a monomial, so no rewrite matches it and `identity` refuses; carried as the VARIABLE `z` the same term is a factor the rewriter can replace, and the entry closes with `identity` alone - no `rewrite`, no case split, two steps. THE SUBSTITUTION IS NOT NEEDED FOR THE STATEMENT AND IS NEEDED FOR THE CALLER: a caller that holds `a + u = q*m` takes `z` as `q*m` and the two premises are the divisibility equation and the definition of the quotient. BOTH SIDES ARE POLYNOMIALS IN `a`, `u` and `z` and nothing is subtracted, which is why one `identity` is the whole proof: `a*a + z*u` and `u*u + z*a` are equal because `a = z - u` twice over, and the surface never has to write the subtraction. WHAT THIS DOES NOT SAY: nothing about `z` being a multiple of anything - `z = q*m` is carried and never spent - and nothing about which of `a` and `u` is the larger.
+state: closed steps=2 aux_vars=5 witness_vars=0
+born: 2026-12-25
+cost_at_birth: steps=2 aux=5 witness=0
+script 1
+goal: forall z. forall a. forall u. forall q. forall m. (a + u = z) -> (z = q*m) -> a*a + z*u = u*u + z*a
+steps:
+  intros
+  identity
+=== eq_add
+source: TWO EQUATIONS ADD: `a = b` and `c = d` give `a + c = b + d`. THE LIBRARY DID NOT HAVE IT and every proof that has to sum two polynomial equations was paying for it in line: `identity` rewrites a side, it does not add two hypotheses together, so a goal whose left side is the sum of two equations' left sides has no single step that closes it. THE PROOF IS TWO REWRITES AND AN `identity`: substitute the first equation, then the second, and what is left is `b + d = b + d`. WHAT THIS DOES NOT SAY: nothing about multiplication, which is a separate entry and not a corollary of this one - the product of two equations needs the same treatment and the surface has no way to get it from here.
+state: closed steps=4 aux_vars=4 witness_vars=0
+born: 2026-12-25
+cost_at_birth: steps=4 aux=4 witness=0
+script 1
+goal: forall a. forall b. forall c. forall d. (a = b) -> (c = d) -> (a + c = b + d)
+steps:
+  intros
+  rewrite a = b
+  rewrite c = d
+  identity
+=== dvd_of_a_multiple
+source: A DIVISIBILITY PASSES FROM A MULTIPLE TO WHAT MULTIPLIES IT: if `z = q*m` and `z | r` then `m | r`. THE WITNESS IS THE WHOLE PROOF: `r = z*s = (q*m)*s = m*(q*s)`, so the quotient `s` the divisor `z` had is replaced by `q*s` and nothing else changes. THIS IS THE BRIDGE A PROOF NEEDS WHEN THE REWRITER CANNOT DO IT: a term written `q*m` is not a subterm of a monomial the kernel has sorted, so a goal that has to rewrite `q*m` into `z` or back is refused - the substitution is legal on a VARIABLE and not on a product. Carrying the multiple as `z`, proving the divisibility against `z`, and crossing to `m` here is the way round that limit. WHAT THIS DOES NOT SAY: nothing about `q` being nonzero, and nothing about `m` being a successor - the divisibility is empty at `m = 0` only when `z = 0`, and the statement does not need to say so.
+state: closed steps=6 aux_vars=4 witness_vars=2
+born: 2026-12-25
+cost_at_birth: steps=6 aux=4 witness=2
+script 1
+goal: forall z. forall q. forall m. forall r. (z = q*m) -> Dvd(z, r) -> Dvd(m, r)
+steps:
+  intros
+  obtain s
+  exists q*s
+  rewrite right z*s = r
+  rewrite z = q*m
+  identity
