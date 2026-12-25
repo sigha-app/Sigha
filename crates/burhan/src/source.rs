@@ -250,6 +250,15 @@ pub enum Tactic {
     /// made one, so `8 = 9 -> False` could be stated and not closed. The sides are
     /// reduced before the heads are read, because `2 ^ 0 = 2` is not two
     /// constructor terms until `2 ^ 0` is one.
+    ///
+    /// `SAME-CONSTRUCTOR` IS THE WORD `peel` AND NOT A REFUSAL. `nat_no_confusion`
+    /// reads a numeral as a successor chain - `constructor_head` unfolds `lit n` one
+    /// level per read, so `S(x) = 3` has two `S` heads - and the same rule that makes
+    /// `False` from two different heads makes `x = 2` from two equal ones. The tactic
+    /// only closes a goal when the rule reached `False`, so it refuses there and names
+    /// the same-constructor reading in the message. That message is a direction: the
+    /// hypothesis is a peel, and `peel` puts `x = 2` in the frame. Read as a refusal
+    /// it cost a night of chasing a kernel that was doing the right thing.
     NoConfusion(Option<crate::kernel::Prop>),
     /// `peel` and `peel (<statement>)`: the other half of `no_confusion`, as a word
     /// that keeps what it derives.
