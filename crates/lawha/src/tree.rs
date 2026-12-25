@@ -356,7 +356,16 @@ impl Widget for Text {
     fn paint(&self, ctx: &mut Ctx, node: &Node, origin: (f32, f32), out: &mut Vec<Cmd>) {
         let text = self.fitted(ctx, node.size.w);
         let ascent = ctx.engine.ascent(&text, self.px_eff());
-        paint_run(ctx, &text, self.dir, self.px_eff(), ascent, self.rgb, origin, out);
+        paint_run(Run {
+            ctx,
+            text: &text,
+            dir: self.dir,
+            px: self.px_eff(),
+            ascent,
+            rgb: self.rgb,
+            origin,
+            out,
+        });
     }
 }
 
@@ -365,16 +374,19 @@ impl Widget for Text {
 // line is drawn the same way whichever widget it came from. The docx edit
 // surface draws its own lines and comes through here too, which is why it is
 // reachable from the module next door rather than private to this one.
-pub(crate) fn paint_run(
-    ctx: &mut Ctx,
-    text: &str,
-    dir: fileconv::text::bidi::Dir,
-    px: f32,
-    ascent: f32,
-    rgb: [u8; 3],
-    origin: (f32, f32),
-    out: &mut Vec<Cmd>,
-) {
+pub(crate) struct Run<'a, 'b, 'c, 'd> {
+    pub ctx: &'a mut Ctx<'b>,
+    pub text: &'c str,
+    pub dir: fileconv::text::bidi::Dir,
+    pub px: f32,
+    pub ascent: f32,
+    pub rgb: [u8; 3],
+    pub origin: (f32, f32),
+    pub out: &'d mut Vec<Cmd>,
+}
+
+pub(crate) fn paint_run(r: Run<'_, '_, '_, '_>) {
+    let Run { ctx, text, dir, px, ascent, rgb, origin, out } = r;
     let run = ctx.engine.shape_run(text, dir, px, ctx.scale);
     let inv = 1.0 / ctx.scale;
     let col = [
@@ -523,7 +535,16 @@ impl Widget for Wrap {
             } else {
                 origin.0
             };
-            paint_run(ctx, line, self.dir, px, ascent, self.rgb, (x, y), out);
+            paint_run(Run {
+                ctx,
+                text: line,
+                dir: self.dir,
+                px,
+                ascent,
+                rgb: self.rgb,
+                origin: (x, y),
+                out,
+            });
             y += pitch;
         }
     }
@@ -2118,11 +2139,7 @@ impl Widget for Dropdown {
         label.paint(ctx, &sub, (tx, y + (h - th) / 2.0), out);
         
         let dim = col(self.dim, 1.0);
-        let (cx, cy) = if self.rtl {
-            (x + w - self.pad_x - 4.0, y + h / 2.0)
-        } else {
-            (x + w - self.pad_x - 4.0, y + h / 2.0)
-        };
+        let (cx, cy) = (x + w - self.pad_x - 4.0, y + h / 2.0);
         let up = self.open;
         out.push(Cmd::Rect {
             x: cx - 4.0,

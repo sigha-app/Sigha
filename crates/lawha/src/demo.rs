@@ -2995,7 +2995,7 @@ impl Demo {
         if started == 0 {
             return;
         }
-        let workers = started.min(BATCH_WORKERS).max(1);
+        let workers = started.clamp(1, BATCH_WORKERS);
         self.job_rx.push(self.queue.spawn(workers));
     }
 
