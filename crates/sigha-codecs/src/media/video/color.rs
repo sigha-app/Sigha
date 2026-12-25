@@ -83,18 +83,54 @@ fn chroma_for_wide(r: Range, c: i64) -> i64 {
     }
 }
 
-pub fn yuv420p_to_rgb24(y: &[u8], u: &[u8], v: &[u8], w: usize, h: usize, stride_y: usize, stride_c: usize, m: Matrix, r: Range, out: &mut [u8]) {
-    if w == 0 || h == 0 {
+/// The three planes of an 8-bit 4:2:0 picture, and the strides they are read at.
+///
+/// The five conversion functions below each took their planes as five or six arguments and
+/// the picture as four more; a call with ten arguments is a call where the fourth `usize`
+/// and the fifth `usize` are told apart by position. This is the same information with a
+/// name on it.
+pub struct Yuv420p8<'a> {
+    pub y: &'a [u8],
+    pub u: &'a [u8],
+    pub v: &'a [u8],
+    pub w: usize,
+    pub h: usize,
+    pub stride_y: usize,
+    pub stride_c: usize,
+}
+
+/// The three planes of an 8-bit picture, read at its own width and height.
+pub struct Yuv8<'a> {
+    pub y: &'a [u8],
+    pub u: &'a [u8],
+    pub v: &'a [u8],
+    pub w: usize,
+    pub h: usize,
+    pub sub: Subsampling,
+}
+
+/// The three planes of a picture of 9 to 16 bits, read at its own width and height.
+pub struct Yuv16<'a> {
+    pub y: &'a [u16],
+    pub u: &'a [u16],
+    pub v: &'a [u16],
+    pub w: usize,
+    pub h: usize,
+    pub sub: Subsampling,
+}
+
+pub fn yuv420p_to_rgb24(p: &Yuv420p8, m: Matrix, r: Range, out: &mut [u8]) {
+    if p.w == 0 || p.h == 0 {
         return;
     }
-    let cw = w.div_ceil(2);
-    let ch = h.div_ceil(2);
-    assert!(stride_y >= w, "luma stride is narrower than the picture");
-    assert!(stride_c >= cw, "chroma stride is narrower than the picture");
-    assert!(y.len() >= stride_y * (h - 1) + w, "luma plane too short");
-    assert!(u.len() >= stride_c * (ch - 1) + cw, "chroma plane too short");
-    assert!(v.len() >= stride_c * (ch - 1) + cw, "chroma plane too short");
-    assert!(out.len() >= w * h * 3, "rgb24 buffer too short");
+    let cw = p.w.div_ceil(2);
+    let ch = p.h.div_ceil(2);
+    assert!(p.stride_y >= p.w, "luma stride is narrower than the picture");
+    assert!(p.stride_c >= cw, "chroma stride is narrower than the picture");
+    assert!(p.y.len() >= p.stride_y * (p.h - 1) + p.w, "luma plane too short");
+    assert!(p.u.len() >= p.stride_c * (ch - 1) + cw, "chroma plane too short");
+    assert!(p.v.len() >= p.stride_c * (ch - 1) + cw, "chroma plane too short");
+    assert!(out.len() >= p.w * p.h * 3, "rgb24 buffer too short");
     let (yc, rv, gu, gv, bu) = coef(m);
     let (y_off, y_scale) = match r {
         Range::Limited => (16, yc),
@@ -102,18 +138,18 @@ pub fn yuv420p_to_rgb24(y: &[u8], u: &[u8], v: &[u8], w: usize, h: usize, stride
         Range::Full => (0, ONE),
     };
     let (rv, gu, gv, bu) = (chroma_for(r, rv), chroma_for(r, gu), chroma_for(r, gv), chroma_for(r, bu));
-    for j in 0..h {
-        let yrow = j * stride_y;
-        let crow = (j / 2) * stride_c;
-        for i in 0..w {
+    for j in 0..p.h {
+        let yrow = j * p.stride_y;
+        let crow = (j / 2) * p.stride_c;
+        for i in 0..p.w {
             let c = crow + i / 2;
-            let yt = (y[yrow + i] as i32 - y_off) * y_scale;
-            let uu = u[c] as i32 - 128;
-            let vv = v[c] as i32 - 128;
+            let yt = (p.y[yrow + i] as i32 - y_off) * y_scale;
+            let uu = p.u[c] as i32 - 128;
+            let vv = p.v[c] as i32 - 128;
             let rr = (yt + rv * vv + ONE / 2) >> 16;
             let gg = (yt - gu * uu - gv * vv + ONE / 2) >> 16;
             let bb = (yt + bu * uu + ONE / 2) >> 16;
-            let o = (j * w + i) * 3;
+            let o = (j * p.w + i) * 3;
             out[o] = clip(rr);
             out[o + 1] = clip(gg);
             out[o + 2] = clip(bb);
@@ -126,36 +162,36 @@ pub fn yuv420p_to_rgb24(y: &[u8], u: &[u8], v: &[u8], w: usize, h: usize, stride
 // pass over pixels that were just written costs more than the extra store. It
 // is a sibling rather than a flag or a layout parameter on the function above,
 // so that the numbers on that measured path cannot move.
-pub fn yuv420p_to_rgba(y: &[u8], u: &[u8], v: &[u8], w: usize, h: usize, stride_y: usize, stride_c: usize, m: Matrix, r: Range, out: &mut [u8]) {
-    if w == 0 || h == 0 {
+pub fn yuv420p_to_rgba(p: &Yuv420p8, m: Matrix, r: Range, out: &mut [u8]) {
+    if p.w == 0 || p.h == 0 {
         return;
     }
-    let cw = w.div_ceil(2);
-    let ch = h.div_ceil(2);
-    assert!(stride_y >= w, "luma stride is narrower than the picture");
-    assert!(stride_c >= cw, "chroma stride is narrower than the picture");
-    assert!(y.len() >= stride_y * (h - 1) + w, "luma plane too short");
-    assert!(u.len() >= stride_c * (ch - 1) + cw, "chroma plane too short");
-    assert!(v.len() >= stride_c * (ch - 1) + cw, "chroma plane too short");
-    assert!(out.len() >= w * h * 4, "rgba buffer too short");
+    let cw = p.w.div_ceil(2);
+    let ch = p.h.div_ceil(2);
+    assert!(p.stride_y >= p.w, "luma stride is narrower than the picture");
+    assert!(p.stride_c >= cw, "chroma stride is narrower than the picture");
+    assert!(p.y.len() >= p.stride_y * (p.h - 1) + p.w, "luma plane too short");
+    assert!(p.u.len() >= p.stride_c * (ch - 1) + cw, "chroma plane too short");
+    assert!(p.v.len() >= p.stride_c * (ch - 1) + cw, "chroma plane too short");
+    assert!(out.len() >= p.w * p.h * 4, "rgba buffer too short");
     let (yc, rv, gu, gv, bu) = coef(m);
     let (y_off, y_scale) = match r {
         Range::Limited => (16, yc),
         Range::Full => (0, ONE),
     };
     let (rv, gu, gv, bu) = (chroma_for(r, rv), chroma_for(r, gu), chroma_for(r, gv), chroma_for(r, bu));
-    for j in 0..h {
-        let yrow = j * stride_y;
-        let crow = (j / 2) * stride_c;
-        for i in 0..w {
+    for j in 0..p.h {
+        let yrow = j * p.stride_y;
+        let crow = (j / 2) * p.stride_c;
+        for i in 0..p.w {
             let c = crow + i / 2;
-            let yt = (y[yrow + i] as i32 - y_off) * y_scale;
-            let uu = u[c] as i32 - 128;
-            let vv = v[c] as i32 - 128;
+            let yt = (p.y[yrow + i] as i32 - y_off) * y_scale;
+            let uu = p.u[c] as i32 - 128;
+            let vv = p.v[c] as i32 - 128;
             let rr = (yt + rv * vv + ONE / 2) >> 16;
             let gg = (yt - gu * uu - gv * vv + ONE / 2) >> 16;
             let bb = (yt + bu * uu + ONE / 2) >> 16;
-            let o = (j * w + i) * 4;
+            let o = (j * p.w + i) * 4;
             out[o] = clip(rr);
             out[o + 1] = clip(gg);
             out[o + 2] = clip(bb);
@@ -240,16 +276,16 @@ pub fn yuv_pixel(y: u8, u: u8, v: u8, m: Matrix, r: Range) -> [u8; 3] {
 }
 
 
-pub fn yuv_to_rgb24(y: &[u8], u: &[u8], v: &[u8], w: usize, h: usize, sub: Subsampling, m: Matrix, r: Range, out: &mut [u8]) {
-    assert!(y.len() >= w * h, "luma plane too short");
-    let (cw, ch) = sub.chroma_size(w, h);
-    assert!(u.len() >= cw * ch && v.len() >= cw * ch, "chroma plane too short");
-    assert!(out.len() >= w * h * 3, "rgb buffer too short");
-    for j in 0..h {
-        for i in 0..w {
-            let c = sub.index(i, j, cw);
-            let (rr, gg, bb) = rgb_at(y[j * w + i] as i64, u[c] as i64, v[c] as i64, 8, m, r);
-            let o = (j * w + i) * 3;
+pub fn yuv_to_rgb24(p: &Yuv8, m: Matrix, r: Range, out: &mut [u8]) {
+    assert!(p.y.len() >= p.w * p.h, "luma plane too short");
+    let (cw, ch) = p.sub.chroma_size(p.w, p.h);
+    assert!(p.u.len() >= cw * ch && p.v.len() >= cw * ch, "chroma plane too short");
+    assert!(out.len() >= p.w * p.h * 3, "rgb buffer too short");
+    for j in 0..p.h {
+        for i in 0..p.w {
+            let c = p.sub.index(i, j, cw);
+            let (rr, gg, bb) = rgb_at(p.y[j * p.w + i] as i64, p.u[c] as i64, p.v[c] as i64, 8, m, r);
+            let o = (j * p.w + i) * 3;
             out[o] = rr as u8;
             out[o + 1] = gg as u8;
             out[o + 2] = bb as u8;
@@ -257,18 +293,18 @@ pub fn yuv_to_rgb24(y: &[u8], u: &[u8], v: &[u8], w: usize, h: usize, sub: Subsa
     }
 }
 
-pub fn yuv16_to_rgb48(y: &[u16], u: &[u16], v: &[u16], w: usize, h: usize, sub: Subsampling, depth: u8, m: Matrix, r: Range, out: &mut [u16]) {
+pub fn yuv16_to_rgb48(p: &Yuv16, depth: u8, m: Matrix, r: Range, out: &mut [u16]) {
     assert!((8..=16).contains(&depth), "depth {depth} is outside 8..=16");
-    assert!(y.len() >= w * h, "luma plane too short");
-    let (cw, ch) = sub.chroma_size(w, h);
-    assert!(u.len() >= cw * ch && v.len() >= cw * ch, "chroma plane too short");
-    assert!(out.len() >= w * h * 3, "rgb buffer too short");
+    assert!(p.y.len() >= p.w * p.h, "luma plane too short");
+    let (cw, ch) = p.sub.chroma_size(p.w, p.h);
+    assert!(p.u.len() >= cw * ch && p.v.len() >= cw * ch, "chroma plane too short");
+    assert!(out.len() >= p.w * p.h * 3, "rgb buffer too short");
     let max = (1i64 << depth) - 1;
-    for j in 0..h {
-        for i in 0..w {
-            let c = sub.index(i, j, cw);
-            let (rr, gg, bb) = rgb_at(y[j * w + i] as i64, u[c] as i64, v[c] as i64, depth, m, r);
-            let o = (j * w + i) * 3;
+    for j in 0..p.h {
+        for i in 0..p.w {
+            let c = p.sub.index(i, j, cw);
+            let (rr, gg, bb) = rgb_at(p.y[j * p.w + i] as i64, p.u[c] as i64, p.v[c] as i64, depth, m, r);
+            let o = (j * p.w + i) * 3;
             for (k, v16) in [rr, gg, bb].into_iter().enumerate() {
                 out[o + k] = ((v16 * 65535 + max / 2) / max) as u16;
             }
@@ -334,11 +370,11 @@ fn yuv_from_rgb(r: f64, g: f64, b: f64, m: Matrix) -> (f64, f64, f64) {
     (y, (b - y) / (2.0 * (1.0 - kb)), (r - y) / (2.0 * (1.0 - kr)))
 }
 
-pub fn convert_matrix(y: &[u16], u: &[u16], v: &[u16], w: usize, h: usize, sub: Subsampling, depth: u8, from: Matrix, to: Matrix, out_y: &mut [u16], out_u: &mut [u16], out_v: &mut [u16]) {
+pub fn convert_matrix(p: &Yuv16, depth: u8, from: Matrix, to: Matrix, out_y: &mut [u16], out_u: &mut [u16], out_v: &mut [u16]) {
     assert!((8..=16).contains(&depth), "depth {depth} is outside 8..=16");
-    let (cw, ch) = sub.chroma_size(w, h);
-    assert!(y.len() >= w * h && out_y.len() >= w * h, "luma plane too short");
-    assert!(u.len() >= cw * ch && v.len() >= cw * ch, "chroma plane too short");
+    let (cw, ch) = p.sub.chroma_size(p.w, p.h);
+    assert!(p.y.len() >= p.w * p.h && out_y.len() >= p.w * p.h, "luma plane too short");
+    assert!(p.u.len() >= cw * ch && p.v.len() >= cw * ch, "chroma plane too short");
     assert!(out_u.len() >= cw * ch && out_v.len() >= cw * ch, "chroma plane too short");
     let max = (1i64 << depth) - 1;
     let c = (1i64 << (depth - 1)) as f64;
@@ -351,16 +387,16 @@ pub fn convert_matrix(y: &[u16], u: &[u16], v: &[u16], w: usize, h: usize, sub: 
         let (ny, nu, nv) = yuv_from_rgb(r, g, b, to);
         (clamp(ny), clamp(nu + c), clamp(nv + c))
     };
-    for j in 0..h {
-        for i in 0..w {
-            let (ny, _, _) = px(y[j * w + i], u[sub.index(i, j, cw)], v[sub.index(i, j, cw)]);
-            out_y[j * w + i] = ny;
+    for j in 0..p.h {
+        for i in 0..p.w {
+            let (ny, _, _) = px(p.y[j * p.w + i], p.u[p.sub.index(i, j, cw)], p.v[p.sub.index(i, j, cw)]);
+            out_y[j * p.w + i] = ny;
         }
     }
     for j in 0..ch {
         for i in 0..cw {
             let k = j * cw + i;
-            let (_, nu, nv) = px(y[j.min(h - 1) * w + i.min(w - 1)], u[k], v[k]);
+            let (_, nu, nv) = px(p.y[j.min(p.h - 1) * p.w + i.min(p.w - 1)], p.u[k], p.v[k]);
             out_u[k] = nu;
             out_v[k] = nv;
         }
