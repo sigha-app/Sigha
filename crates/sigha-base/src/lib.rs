@@ -14,6 +14,7 @@ pub mod base64;
 pub mod bits;
 pub mod buf;
 pub mod cell;
+pub mod cell_rule;
 pub mod color;
 pub mod endian;
 pub mod escape;
