@@ -14,6 +14,7 @@ pub mod calc;
 pub mod canon;
 pub mod claims;
 pub mod chain;
+pub mod confluence;
 pub mod dag;
 pub mod data;
 pub mod defs;
