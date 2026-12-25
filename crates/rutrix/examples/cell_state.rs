@@ -129,9 +129,12 @@ fn main() {
         12 * cells
     );
 
-    // the cell a position reads, deepest first
-    type CellRow<'a> = &'a Vec<(u8, u32)>;
-    type CellOf<'a> = Option<(usize, u64, CellRow<'a>)>;
+    // The cell a position reads, deepest first. The name is `Counters`, not `CellRow`: the
+    // row is `sigha_base::cell::CellRow`, twelve bytes with a kind and an edge range, and a
+    // borrow of a counter vector is not that. Two things with one name is how a reader ends up
+    // holding the wrong one.
+    type Counters<'a> = &'a Vec<(u8, u32)>;
+    type CellOf<'a> = Option<(usize, u64, Counters<'a>)>;
     let cell_of = |bytes: &[u8], position: usize| -> CellOf<'_> {
         for (index, length) in lengths.iter().enumerate() {
             let key = pack(&bytes[position - length..position]);

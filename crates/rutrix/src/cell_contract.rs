@@ -1,116 +1,24 @@
+//! The cell's contract, and the harness that tests one against it.
+//!
 //! A cell is a pure function of a fixed width, and every cell carries what it can promise.
+//! The contract is three things and no more: the input has a fixed number of bits, the output
+//! has a fixed number of bits, and the same input always gives the same output. That is enough
+//! to compose two cells and enough to test one, and it says nothing about what is inside.
 //!
-//! The contract is three things and no more: the input has a fixed number of bits, the output has
-//! a fixed number of bits, and the same input always gives the same output. That is enough to
-//! compose two cells and enough to test one, and it says nothing about what is inside.
+//! WHAT IS INSIDE IS A RULE, NOT A TYPE. A cell's identity is its `CellRow`: a kind, a table, a
+//! rule and a range of edges. The rule's arithmetic and the rule's promise live in
+//! `sigha_base::cell_rule`, one table both this crate and any other can read, so a crate that
+//! holds rows runs them through the same code instead of keeping a second copy of the
+//! arithmetic behind a trait. `Cell`, `Adder8`, `Multiplier8` and `Quantised8` were that second
+//! copy; what is left here is the harness that tests a rule and the composition that joins two.
 //!
-//! What is inside changes what a test can mean. A cell built from gates can be tested to the end
-//! of its input space, and then its test is a proof. A cell built from something learned can only
-//! be sampled, and then its test is evidence with a rate attached. The harness keeps the two
-//! apart on purpose: a proof and a rate are not the same kind of claim, and a composition that
-//! contains one learned cell cannot promise more than the rate.
+//! What is inside changes what a test can mean. A rule built from gates can be tested to the
+//! end of its input space, and then its test is a proof. A rule built from something learned
+//! can only be sampled, and then its test is evidence with a rate attached. The harness keeps
+//! the two apart on purpose: a proof and a rate are not the same kind of claim, and a
+//! composition that contains one measured rule cannot promise more than the rate.
 
-/// What a cell can promise about its own answers.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Guarantee {
-    /// Every input in the space was checked against the specification. The test is a proof.
-    Exact { spec: &'static str },
-    /// A sample was checked, and this is what it read. The test is evidence, not a proof.
-    Measured { accuracy: f64, cases: u64, note: &'static str },
-}
-
-impl Guarantee {
-    /// The accuracy the cell promises on one answer, when it is willing to promise one.
-    pub fn accuracy(&self) -> Option<f64> {
-        match self {
-            Guarantee::Exact { .. } => Some(1.0),
-            Guarantee::Measured { accuracy, .. } => Some(*accuracy),
-        }
-    }
-
-    pub fn is_exact(&self) -> bool {
-        matches!(self, Guarantee::Exact { .. })
-    }
-}
-
-/// A pure function of a fixed width.
-pub trait Cell {
-    fn name(&self) -> &'static str;
-    fn input_bits(&self) -> u32;
-    fn output_bits(&self) -> u32;
-    fn guarantee(&self) -> Guarantee;
-    fn run(&self, input: u64) -> u64;
-}
-
-/// Eight bits added to eight bits, nine bits out, and the carry is kept rather than dropped.
-pub struct Adder8;
-
-impl Cell for Adder8 {
-    fn name(&self) -> &'static str {
-        "adder 8 and 8 to 9"
-    }
-    fn input_bits(&self) -> u32 {
-        16
-    }
-    fn output_bits(&self) -> u32 {
-        9
-    }
-    fn guarantee(&self) -> Guarantee {
-        Guarantee::Exact { spec: "the output is the sum of the two eight bit halves, carry kept" }
-    }
-    fn run(&self, input: u64) -> u64 {
-        (input & 0xff) + ((input >> 8) & 0xff)
-    }
-}
-
-/// Eight bits multiplied by eight bits, sixteen bits out.
-pub struct Multiplier8;
-
-impl Cell for Multiplier8 {
-    fn name(&self) -> &'static str {
-        "multiplier 8 and 8 to 16"
-    }
-    fn input_bits(&self) -> u32 {
-        16
-    }
-    fn output_bits(&self) -> u32 {
-        16
-    }
-    fn guarantee(&self) -> Guarantee {
-        Guarantee::Exact { spec: "the output is the product of the two eight bit halves" }
-    }
-    fn run(&self, input: u64) -> u64 {
-        (input & 0xff) * ((input >> 8) & 0xff)
-    }
-}
-
-/// The same product with the low three bits of the multiplier thrown away: a cell that is wrong
-/// on purpose, so the harness has something approximate to be honest about.
-pub struct Quantised8;
-
-impl Cell for Quantised8 {
-    fn name(&self) -> &'static str {
-        "multiplier 8 and 8, multiplier quantised to three bits"
-    }
-    fn input_bits(&self) -> u32 {
-        16
-    }
-    fn output_bits(&self) -> u32 {
-        16
-    }
-    fn guarantee(&self) -> Guarantee {
-        Guarantee::Measured {
-            accuracy: 0.0,
-            cases: 0,
-            note: "measured by the harness against the exact product, not promised in advance",
-        }
-    }
-    fn run(&self, input: u64) -> u64 {
-        let left = input & 0xff;
-        let right = (input >> 8) & 0xff;
-        left * (right & 0xf8)
-    }
-}
+pub use sigha_base::cell_rule::{run, spec, Guarantee, RuleSpec, ADD8, MUL8, QUANTISED8};
 
 /// What a run of tests found.
 pub struct Report {
@@ -133,13 +41,17 @@ impl Report {
     }
 }
 
-/// Test a cell against a specification, over the whole input space when it is small enough and
+/// Test a rule against a specification, over the whole input space when it is small enough and
 /// over a sample when it is not.
-pub fn check<C: Cell>(cell: &C, specification: &dyn Fn(u64) -> u64, sample: Option<u64>) -> Report {
-    let space = 1u64 << cell.input_bits();
+///
+/// A rule number no rule answers to is refused rather than tested: a row that names nothing is
+/// a row that cannot be run, and a report about it would be a report about nothing.
+pub fn check(rule: u8, specification: &dyn Fn(u64) -> u64, sample: Option<u64>) -> Report {
+    let stated = spec(rule).expect("a rule number with no specification");
+    let space = 1u64 << stated.input_bits;
     let tested = sample.unwrap_or(space).min(space);
-    let outputs = vec![false; 1usize << cell.output_bits()];
-    let mut report = Report { name: cell.name(), tested, space, mismatches: 0, outputs };
+    let outputs = vec![false; 1usize << stated.output_bits];
+    let mut report = Report { name: stated.name, tested, space, mismatches: 0, outputs };
     let mut state = 0x243f_6a88_85a3_08d3u64;
     for at in 0..tested {
         let input = if tested == space {
@@ -150,7 +62,7 @@ pub fn check<C: Cell>(cell: &C, specification: &dyn Fn(u64) -> u64, sample: Opti
             state ^= state << 17;
             state % space
         };
-        let answer = cell.run(input);
+        let answer = run(rule, input).expect("the rule ran when it was tested");
         if answer != specification(input) {
             report.mismatches += 1;
         }
@@ -160,37 +72,42 @@ pub fn check<C: Cell>(cell: &C, specification: &dyn Fn(u64) -> u64, sample: Opti
     report
 }
 
-/// Two cells, one feeding the other, and what their tests can say together.
-pub struct Composed<A, B> {
-    pub first: A,
-    pub second: B,
+/// Two rules, one feeding the other, and what their tests can say together.
+#[derive(Clone, Copy, Debug)]
+pub struct Composed {
+    pub first: u8,
+    pub second: u8,
 }
 
-impl<A: Cell, B: Cell> Composed<A, B> {
-    pub fn new(first: A, second: B) -> Self {
+impl Composed {
+    /// Join two rules, refusing a pair whose widths do not meet.
+    pub fn new(first: u8, second: u8) -> Self {
+        let left = spec(first).expect("a rule number with no specification");
+        let right = spec(second).expect("a rule number with no specification");
         assert_eq!(
-            first.output_bits(),
-            second.input_bits(),
-            "a composition needs the first cell's output width to be the second's input width"
+            left.output_bits, right.input_bits,
+            "a composition needs the first rule's output width to be the second's input width"
         );
         Self { first, second }
     }
 
     /// The guarantee of the pair: exact only when both are, and otherwise the weaker rate.
     pub fn guarantee(&self) -> Guarantee {
-        match (self.first.guarantee(), self.second.guarantee()) {
-            (Guarantee::Exact { spec: left }, Guarantee::Exact { spec: _ }) => {
-                Guarantee::Exact { spec: left }
+        let left = spec(self.first).expect("a rule number with no specification").guarantee;
+        let right = spec(self.second).expect("a rule number with no specification").guarantee;
+        match (left, right) {
+            (Guarantee::Exact { spec: kept }, Guarantee::Exact { spec: _ }) => {
+                Guarantee::Exact { spec: kept }
             }
             (left, right) => Guarantee::Measured {
                 accuracy: left.accuracy().unwrap_or(0.0) * right.accuracy().unwrap_or(0.0),
                 cases: 0,
-                note: "one cell in this pair is not exact, so the pair cannot be exact",
+                note: "one rule in this pair is not exact, so the pair cannot be exact",
             },
         }
     }
 
-    /// The share of the first cell's answers that the second cell's tests actually cover.
+    /// The share of the first rule's answers that the second rule's tests actually cover.
     pub fn composed_coverage(&self, first: &Report, second: &Report) -> f64 {
         let mut seen = 0usize;
         let mut covered = 0usize;
@@ -205,23 +122,21 @@ impl<A: Cell, B: Cell> Composed<A, B> {
         }
         if seen == 0 { 0.0 } else { covered as f64 / seen as f64 }
     }
-}
 
-impl<A: Cell, B: Cell> Cell for Composed<A, B> {
-    fn name(&self) -> &'static str {
-        "two cells, the first feeding the second"
+    /// The pair's answer: the first rule's output into the second.
+    pub fn run(&self, input: u64) -> u64 {
+        let middle = run(self.first, input).expect("the first rule runs");
+        run(self.second, middle).expect("the second rule runs")
     }
-    fn input_bits(&self) -> u32 {
-        self.first.input_bits()
+
+    /// How wide the pair is in and out.
+    pub fn input_bits(&self) -> u32 {
+        spec(self.first).expect("a rule number with no specification").input_bits
     }
-    fn output_bits(&self) -> u32 {
-        self.second.output_bits()
-    }
-    fn guarantee(&self) -> Guarantee {
-        Composed::guarantee(self)
-    }
-    fn run(&self, input: u64) -> u64 {
-        self.second.run(self.first.run(input))
+
+    /// How wide the pair's answer is.
+    pub fn output_bits(&self) -> u32 {
+        spec(self.second).expect("a rule number with no specification").output_bits
     }
 }
 
@@ -231,32 +146,31 @@ mod tests {
 
     #[test]
     fn the_adder_is_exact_over_its_whole_space() {
-        let report = check(&Adder8, &|input| (input & 0xff) + ((input >> 8) & 0xff), None);
+        let report = check(ADD8, &|input| (input & 0xff) + ((input >> 8) & 0xff), None);
         assert_eq!(report.tested, 65_536);
         assert_eq!(report.mismatches, 0);
         assert_eq!(report.coverage(), 1.0);
         assert_eq!(report.accuracy(), 1.0);
-        assert!(Adder8.guarantee().is_exact());
+        assert!(spec(ADD8).expect("stated").guarantee.is_exact());
     }
 
     #[test]
     fn the_multiplier_is_exact_over_its_whole_space() {
-        let report = check(&Multiplier8, &|input| (input & 0xff) * ((input >> 8) & 0xff), None);
+        let report = check(MUL8, &|input| (input & 0xff) * ((input >> 8) & 0xff), None);
         assert_eq!(report.tested, 65_536);
         assert_eq!(report.mismatches, 0);
         assert_eq!(report.coverage(), 1.0);
     }
 
     #[test]
-    fn the_quantised_cell_is_wrong_and_the_harness_says_how_wrong() {
-        let report =
-            check(&Quantised8, &|input| (input & 0xff) * ((input >> 8) & 0xff), None);
+    fn the_quantised_rule_is_wrong_and_the_harness_says_how_wrong() {
+        let report = check(QUANTISED8, &|input| (input & 0xff) * ((input >> 8) & 0xff), None);
         assert_eq!(report.tested, 65_536);
         assert!(report.mismatches > 0);
         assert!(report.accuracy() < 1.0);
-        assert!(!Quantised8.guarantee().is_exact());
+        assert!(!spec(QUANTISED8).expect("stated").guarantee.is_exact());
         println!(
-            "quantised cell: {} of {} right = {:.4}%",
+            "quantised rule: {} of {} right = {:.4}%",
             report.tested - report.mismatches,
             report.tested,
             100.0 * report.accuracy()
@@ -265,19 +179,23 @@ mod tests {
 
     #[test]
     fn a_sampled_test_covers_only_what_it_walked() {
-        let report = check(&Multiplier8, &|input| (input & 0xff) * ((input >> 8) & 0xff), Some(1024));
+        let report = check(MUL8, &|input| (input & 0xff) * ((input >> 8) & 0xff), Some(1024));
         assert_eq!(report.tested, 1_024);
         assert_eq!(report.coverage(), 1_024.0 / 65_536.0);
     }
 
     #[test]
-    fn two_exact_cells_compose_into_an_exact_cell() {
+    fn two_exact_rules_compose_into_an_exact_pair() {
         // a product feeding another product: sixteen bits out, sixteen bits in
-        let composed = Composed::new(Multiplier8, Multiplier8);
-        let first = check(&composed.first, &|input| (input & 0xff) + ((input >> 8) & 0xff), None);
-        let second = check(&composed.second, &|input| (input & 0xff) * ((input >> 8) & 0xff), None);
+        let composed = Composed::new(MUL8, MUL8);
+        let first = check(composed.first, &|input| (input & 0xff) + ((input >> 8) & 0xff), None);
+        let second = check(composed.second, &|input| (input & 0xff) * ((input >> 8) & 0xff), None);
         assert_eq!(composed.composed_coverage(&first, &second), 1.0);
         assert!(composed.guarantee().is_exact());
+        // 2 times 1 is 2, and the second rule reads its high half as the multiplier: 2 and 0
+        // is 0. The pair is exact and it is still not the product of the original pair.
+        assert_eq!(run(MUL8, 0x0102), Some(2));
+        assert_eq!(composed.run(0x0102), 0);
         println!(
             "composition: first covers {:.4}%, second {:.4}%, composed {:.4}%, guarantee exact {}",
             100.0 * first.coverage(),
@@ -288,20 +206,20 @@ mod tests {
     }
 
     #[test]
-    fn one_approximate_cell_makes_the_pair_approximate() {
-        let composed = Composed::new(Quantised8, Adder8);
+    fn one_approximate_rule_makes_the_pair_approximate() {
+        let composed = Composed::new(QUANTISED8, ADD8);
         assert!(!composed.guarantee().is_exact());
         match composed.guarantee() {
             Guarantee::Measured { accuracy, .. } => assert!(accuracy < 1.0),
-            Guarantee::Exact { .. } => panic!("an approximate cell cannot promise an exact pair"),
+            Guarantee::Exact { .. } => panic!("an approximate rule cannot promise an exact pair"),
         }
     }
 
     #[test]
-    fn a_cell_gives_the_same_answer_twice() {
+    fn a_rule_gives_the_same_answer_twice() {
         for input in [0u64, 1, 255, 256, 4_096, 65_535] {
-            assert_eq!(Adder8.run(input), Adder8.run(input));
-            assert_eq!(Multiplier8.run(input), Multiplier8.run(input));
+            assert_eq!(run(ADD8, input), run(ADD8, input));
+            assert_eq!(run(MUL8, input), run(MUL8, input));
         }
     }
 }
