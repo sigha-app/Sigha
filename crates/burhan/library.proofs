@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 706 entries.
+# 707 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -17789,3 +17789,41 @@ steps:
   and_intro
   assumption
   assumption
+=== two_squares_descent
+source: THE WHOLE STEP, ON THE MEASURE THAT DESCENDS: a representation of `S(o)*W` as a sum of two squares hands back a NEW multiplier `kp` with `t*t + s*s = S(o)*kp` and `2*kp <= S(o)`. The measure is the multiplier and the old norm does not appear in the statement, so a caller iterating this entry never has to compare two norms. THIS ENTRY IS THE CALLER'S DOOR and the two entries under it are its halves: `two_squares_descent_step` produces the divisibility and the bound, `the_new_multiplier_is_below_the_divisor` turns them into the quotient and its bound. THE DIVISIBILITY COMES OUT REVERSED AND THAT COSTS A STEP: `Dvd` is written `exists q. S(o)*q = t*t + s*s` and the lower entry wants `exists kp. t*t + s*s = S(o)*kp`, so a `have` with `obtain`, `exists` and `symmetry` bridges them - and the bridge has to be taken while the divisibility is the NEWEST hypothesis, because `obtain` reads the newest and the bound hides it otherwise. THE CONJUNCTION IS TAKEN APART WITH `and_left` AND `and_right` AND EACH TAKES THE WHOLE CONJUNCTION AS ITS ARGUMENT: the statement names the pair and the step adds the side it names; a statement of the side alone is refused with "no hypothesis is the conjunction ...". THE TWO PREMISES ARE SPENT BY `elim` IN ONE STEP AND NOT BY `imp_elim`: the cited entry is an arrow whose consequent is another arrow, and the kernel says so in as many words - "a hypothesis is an arrow whose consequent is another arrow so this step will not chain it" - which is the same shape `remainder_keeps_the_norm_divisible` has. WHAT THIS DOES NOT SAY: nothing about the iteration, which the surface cannot write; nothing about `S(o)` being prime, which no step here uses; and nothing about the pair `(t, s)` being different from `(a, b)`, which needs a nonzero norm the statement does not carry.
+state: closed steps=25 aux_vars=12 witness_vars=3
+born: 2026-12-25
+cost_at_birth: steps=25 aux=12 witness=3
+script 1
+goal: forall o. forall a. forall b. forall q. forall q2. forall u. forall v. forall W. forall t. forall s. forall w. forall w2. (a = q*S(o) + u) -> (b = q2*S(o) + v) -> (a*a + b*b = S(o)*W) -> (u + t = S(o)) -> (2*t + w = S(o)) -> (v + s = S(o)) -> (2*s + w2 = S(o)) -> (exists kp. (t*t + s*s = S(o)*kp) /\ (exists j. 2*kp + j = S(o)))
+steps:
+  intros
+  cite two_squares_descent_step
+  all_elim o
+  all_elim a
+  all_elim b
+  all_elim q
+  all_elim q2
+  all_elim u
+  all_elim v
+  all_elim W
+  all_elim t
+  all_elim s
+  all_elim w
+  all_elim w2
+  have hstep : (Dvd(S(o), t*t + s*s) /\ (exists k. 2*(t*t + s*s) + k = S(o)*S(o)))
+    elim o a b q q2 u v W t s w w2
+  and_left (Dvd(S(o), t*t + s*s) /\ (exists k. 2*(t*t + s*s) + k = S(o)*S(o)))
+  have hflip : (exists kp. t*t + s*s = S(o)*kp)
+    obtain kp
+    exists kp
+    symmetry
+    assumption
+  and_right (Dvd(S(o), t*t + s*s) /\ (exists k. 2*(t*t + s*s) + k = S(o)*S(o)))
+  obtain k
+  cite the_new_multiplier_is_below_the_divisor
+  all_elim o
+  all_elim t
+  all_elim s
+  all_elim k
+  elim o t s k
