@@ -28,17 +28,20 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
-/// Measured on `04fbab67` with the six `gf7_times_omega_at_*`, the eight `exprep_*`,
-/// `pow_two_of_sum`, the five `cosine_sixty_*` and the four mod-twelve entries in the library.
+/// Measured on `0d3899b4` with the six `gf7_times_omega_at_*`, the eight `exprep_*`,
+/// `pow_two_of_sum`, the five `cosine_sixty_*`, the four mod-twelve entries and the five
+/// remainder-family entries in the library.
 ///
-/// All twenty-four are proofs nothing in code names, so they move the two totals and not the
-/// connected part: the roots and everything reachable from them are the same 74 and 98
-/// entries, and the 603 steps they cost are outside the 7,009 a person can reach.
-const ENTRIES: usize = 749;
-const STEPS: usize = 40_037;
+/// THE CONNECTED PART MOVES IN THIS ONE, and not by the same amount as the totals. Nothing
+/// in code names the new entries, but the connected part grows by one: the family entry is
+/// cited by `three_square_remainder_two`, which the connected part already carries, so
+/// `multiple_with_remainder_is_never_a_multiple` joins it (+125 steps) while the entry that
+/// cites it fell from 98 steps to 31 (-67). 98 entries and 7,009 steps become 99 and 7,067.
+const ENTRIES: usize = 754;
+const STEPS: usize = 40_410;
 const ROOTS: usize = 74;
-const CONNECTED_ENTRIES: usize = 98;
-const CONNECTED_STEPS: usize = 7_009;
+const CONNECTED_ENTRIES: usize = 99;
+const CONNECTED_STEPS: usize = 7_067;
 
 fn library() -> &'static str {
     include_str!("../library.proofs")
