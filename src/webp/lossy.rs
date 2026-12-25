@@ -934,9 +934,7 @@ fn predict_4(ws: &mut [u8], stride: usize, x0: usize, y0: usize, mode: u8) {
                 avg3(above[6], above[7], above[7]),
             ];
             for y in 0..4 {
-                for x in 0..4 {
-                    out[y][x] = edges[y + x];
-                }
+                out[y].copy_from_slice(&edges[y..y + 4]);
             }
         }
         5 => {
