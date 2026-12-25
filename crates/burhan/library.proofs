@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 700 entries.
+# 701 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -17619,4 +17619,14 @@ steps:
     elim u t (t + w)
   rewrite u = t + w
   rewrite right m = 2*t + w
+  identity
+=== two_squares_of_a_pair
+source: THE TWO-SQUARE IDENTITY, in the form a descent spends it: the product of two norms is the sum of two squares, the cross sums. `two_squares_product` states the same product as FOUR squares, which is the shape a polynomial identity reaches most easily and the wrong shape for the descent, where the two cross terms are the ones that are divisible by the divisor. THE SUBTRACTION IS NOT A SIDE CONDITION: the kernel reads `a*v - b*u` as `a*v` plus the negative, and the identity holds in that reading with no hypothesis about which is larger - the truncation of the two negatives cancels on the two sides. WHAT THIS DOES NOT SAY: nothing about the divisibility of either cross term, which are `remainder_keeps_the_cross_sum_divisible` and the entry after it.
+state: closed steps=5 aux_vars=4 witness_vars=0
+born: 2026-12-25
+cost_at_birth: steps=5 aux=4 witness=0
+script 1
+goal: forall a. forall b. forall u. forall v. (a*a + b*b)*(u*u + v*v) = (a*u + b*v)*(a*u + b*v) + (a*v - b*u)*(a*v - b*u)
+steps:
+  intros
   identity
