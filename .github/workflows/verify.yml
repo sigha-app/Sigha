@@ -310,6 +310,15 @@ jobs:
           Write-Output "shot.png written, $len bytes"
           if ($len -lt 5000) { throw "shot.png is $len bytes, which is not a drawn window" }
 
+      # `tests/step_gate.rs` compares every entry's step count against `origin/main`,
+      # and a depth-1 checkout carries no remote-tracking branch to compare against: the
+      # gate refuses rather than passing quietly, which is what made this job red on
+      # 25 December while the same test passed on Linux, whose checkout is full. One
+      # branch, fetched by name, is the whole of what the test reads.
+      - name: the branch the step gate compares against
+        shell: bash
+        run: git fetch --no-tags origin main:refs/remotes/origin/main
+
       # The suite has run on Linux since it existed and never on Windows, which is how the
       # test modules kept five std::os::unix imports until `cargo test` could not compile
       # there at all. It compiles now; this runs it. A red run here is the finding and not a
