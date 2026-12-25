@@ -13,6 +13,7 @@
 //! and one product instead of six steps.
 
 use std::cell::Cell;
+use std::collections::HashMap;
 
 use crate::eis::Eis;
 
@@ -539,6 +540,13 @@ pub struct Ladder {
     pass: Pass,
     lengths: Vec<usize>,
     tables: Vec<Table>,
+    /// One history a table, in the same order: `history[i]` is `tables[i]`'s
+    /// cells, keyed by the same key. Empty unless the ladder was built by
+    /// `build_with_history`, so the plain path pays nothing for it.
+    history: Vec<HashMap<u64, History>>,
+    /// Whether a read composes the cell's history into the key. Off unless the
+    /// ladder was built by `build_keyed`, so the plain path is untouched.
+    keyed: bool,
     common: u8,
     ratio: f64,
     min_top: u16,
@@ -569,7 +577,69 @@ impl Ladder {
             .enumerate()
             .fold((0usize, 0usize), |acc, (i, &n)| if n > acc.1 { (i, n) } else { acc })
             .0 as u8;
-        Self { pass, lengths: lengths.to_vec(), tables, common, ratio: 0.75, min_top: 1, hashed: false }
+        Self { pass, lengths: lengths.to_vec(), tables, history: Vec::new(), keyed: false, common, ratio: 0.75, min_top: 1, hashed: false }
+    }
+
+    /// The same ladder, with each cell's history counted as it is built.
+    ///
+    /// The walk is in order, which is what the counting needs: a cell's answer
+    /// can only be compared with the byte that follows it if the cell is read
+    /// before that byte is counted into it. `Table::build` sorts its pairs and
+    /// so cannot answer that question; this walks the text a second time, keeps
+    /// the counts it has seen so far, and stamps every read with `pass`.
+    pub fn build_with_history(train: &[u8], pass: Pass, lengths: &[usize], pass_index: u16) -> Self {
+        let history = histories(train, &pass, lengths, pass_index);
+        let mut ladder = Self::build(train, pass, lengths);
+        ladder.history = history;
+        ladder
+    }
+
+    /// The same ladder with every cell's history composed into its key.
+    ///
+    /// The history is counted first, in order, and then the tables are rebuilt
+    /// from the same text with `keyed_by_history` applied to every pair: a
+    /// rarely-read pattern and a well-read one become two cells, each counted on
+    /// its own. A read composes the same way, so the key a read looks for is the
+    /// key the pair was counted under.
+    pub fn build_keyed(train: &[u8], pass: Pass, lengths: &[usize], pass_index: u16) -> Self {
+        let history = histories(train, &pass, lengths, pass_index);
+        let longest = lengths.first().copied().unwrap_or(WIDTH).max(1);
+        let mut tables = Vec::with_capacity(lengths.len());
+        for (at, &length) in lengths.iter().enumerate() {
+            let mut pairs: Vec<(u64, u8)> = Vec::new();
+            for start in 0..train.len().saturating_sub(length) {
+                let tokens: Vec<u32> = train[start..start + length].iter().map(|b| u32::from(*b)).collect();
+                let key = pass.pattern_at(&tokens, longest - length);
+                let cell = history[at].get(&key).copied().unwrap_or_default();
+                pairs.push((keyed_by_history(key, &cell), train[start + length]));
+            }
+            tables.push(Table::build(pairs));
+        }
+        let mut tally = [0usize; 256];
+        for byte in train {
+            tally[usize::from(*byte)] += 1;
+        }
+        let common = tally
+            .iter()
+            .enumerate()
+            .fold((0usize, 0usize), |acc, (i, &n)| if n > acc.1 { (i, n) } else { acc })
+            .0 as u8;
+        Self {
+            pass,
+            lengths: lengths.to_vec(),
+            tables,
+            history,
+            keyed: true,
+            common,
+            ratio: 0.75,
+            min_top: 1,
+            hashed: false,
+        }
+    }
+
+    /// One history a table, keyed the way the table's cells are keyed.
+    pub fn history(&self) -> &[HashMap<u64, History>] {
+        &self.history
     }
 
     /// The same levels, counted again on the hash of each window.
@@ -595,11 +665,15 @@ impl Ladder {
             if tokens.len() < *length {
                 continue;
             }
-            let key = if self.hashed {
+            let mut key = if self.hashed {
                 hash_key(&tokens[tokens.len() - *length..])
             } else {
                 self.pass.pattern_of_level(&prefix, slot)
             };
+            if self.keyed {
+                let cell = self.history.get(slot).and_then(|h| h.get(&key)).copied().unwrap_or_default();
+                key = keyed_by_history(key, &cell);
+            }
             if let Some((byte, top, cell)) = table.read_evidence(key)
                 && top >= self.min_top
                 && f64::from(top) / f64::from(cell.max(1)) >= self.ratio
@@ -748,6 +822,36 @@ impl Ladder {
     pub fn common(&self) -> u8 {
         self.common
     }
+}
+
+/// The history of every cell in every table a ladder holds, counted in order.
+///
+/// For each window: the cell's answer is what its counters say at that moment,
+/// the read is a hit when that answer is the byte that follows, and only then is
+/// the byte counted into the cell. Counting first and comparing after would
+/// score every cell against its own final answer, which is the one answer it
+/// cannot have had at the time.
+fn histories(train: &[u8], pass: &Pass, lengths: &[usize], pass_index: u16) -> Vec<HashMap<u64, History>> {
+    let longest = lengths.first().copied().unwrap_or(WIDTH).max(1);
+    let mut out = Vec::with_capacity(lengths.len());
+    for &length in lengths {
+        let mut seen: HashMap<u64, Vec<(u8, u16)>> = HashMap::new();
+        let mut history: HashMap<u64, History> = HashMap::new();
+        for start in 0..train.len().saturating_sub(length) {
+            let tokens: Vec<u32> = train[start..start + length].iter().map(|b| u32::from(*b)).collect();
+            let key = pass.pattern_at(&tokens, longest - length);
+            let byte = train[start + length];
+            let correct = seen.get(&key).is_some_and(|row| top_of(row) == byte);
+            history.entry(key).or_default().bump(correct, pass_index);
+            let row = seen.entry(key).or_default();
+            match row.iter_mut().find(|(seen, _)| *seen == byte) {
+                Some((_, count)) => *count = count.saturating_add(1),
+                None => row.push((byte, 1)),
+            }
+        }
+        out.push(history);
+    }
+    out
 }
 
 /// A stack of tables, each reading the state the one below it wrote.
@@ -915,6 +1019,77 @@ impl Stack {
     pub fn ladder(&self) -> &Ladder {
         &self.ladder
     }
+}
+
+/// The ceiling every cell counter saturates at.
+///
+/// One number, stated here and not discovered by a clamp somewhere else: a
+/// counter that wrapped would read as a cell that was never used, and a cell
+/// that was never used is the one case the history exists to tell apart from a
+/// cell that was used and was right.
+pub const HISTORY_CEILING: u16 = u16::MAX;
+
+/// What one cell remembers about being read: how often, how often its top
+/// answer was the byte that followed, and the pass it was last read in.
+///
+/// This is not a weight. It is counted while the table is built and read back by
+/// a measurement; nothing here changes what a cell counts.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct History {
+    pub reads: u16,
+    pub hits: u16,
+    pub last_pass: u16,
+}
+
+impl History {
+    /// One read of the cell, in `pass`, whose top answer was `correct` or not.
+    fn bump(&mut self, correct: bool, pass: u16) {
+        self.reads = self.reads.saturating_add(1);
+        if correct {
+            self.hits = self.hits.saturating_add(1);
+        }
+        self.last_pass = pass;
+    }
+
+    /// How often the cell has been read, as a bucket: the key arm composes this
+    /// into the key, so a handful of buckets and not two thousand reads.
+    pub fn bucket(&self) -> u64 {
+        match self.reads {
+            0 => 0,
+            1..=3 => 1,
+            4..=15 => 2,
+            16..=255 => 3,
+            _ => 4,
+        }
+    }
+
+    /// The byte this cell's answers were right `hits` times out of `reads`.
+    pub fn accuracy(&self) -> f64 {
+        if self.reads == 0 { 0.0 } else { f64::from(self.hits) / f64::from(self.reads) }
+    }
+}
+
+/// The key a read composes when the cell's history enters the key: the pattern
+/// with the cell's read bucket in three low bits.
+///
+/// A cell that has been read rarely and one that has been read often are then
+/// two different keys, which is the whole of the key arm: the ladder learns what
+/// follows a rarely-read pattern separately from what follows a well-read one,
+/// instead of averaging the two into one answer.
+pub fn keyed_by_history(key: u64, history: &History) -> u64 {
+    key.wrapping_mul(8).wrapping_add(history.bucket())
+}
+
+/// The byte a cell's counters favour: the highest count, and the lowest byte
+/// when two counts are equal, which is the rule `mix_of` applies to a blend.
+fn top_of(row: &[(u8, u16)]) -> u8 {
+    let mut best = (0u16, 0u8);
+    for &(byte, count) in row {
+        if count > best.0 || (count == best.0 && byte < best.1) {
+            best = (count, byte);
+        }
+    }
+    best.1
 }
 
 /// The table: the keys sorted, the counters flat, and a bucket a twelfth of the key.
@@ -1457,4 +1632,97 @@ mod tests {
         assert_eq!(r.total(), 0, "no window fits");
         assert_eq!(r.right(), 0);
     }
+
+    /// One cell, read every window of a text that always says the same byte: the
+    /// first read has no answer to be right about, and every read after it is
+    /// right. The numbers are the text's, not the code's.
+    #[test]
+    fn the_history_counts_every_read_of_a_cell() {
+        let train = [7u8; 20];
+        let ladder = Ladder::build_with_history(&train, Pass::binary(1), &[1], 3);
+        let history = ladder.history();
+        assert_eq!(history.len(), 1, "one table, one history");
+        assert_eq!(history[0].len(), 1, "a text of one byte has one window shape");
+        let cell = history[0].values().next().copied().expect("the cell was read");
+        assert_eq!(cell.reads, 19, "nineteen windows of length one in twenty bytes");
+        assert_eq!(cell.hits, 18, "the first read had nothing to be right about");
+        assert_eq!(cell.last_pass, 3);
+        assert_eq!(cell.bucket(), 3, "sixteen reads or more");
+        assert!((cell.accuracy() - 18.0 / 19.0).abs() < 1e-12);
+    }
+
+    /// Every window is counted exactly once, no cell is right more often than it
+    /// was read, and no cell's first read is a hit - the three inequalities the
+    /// counting has to satisfy whatever the text is.
+    #[test]
+    fn the_history_accounts_for_every_window() {
+        let train: Vec<u8> = (0..300u32).map(|i| ((i * 7 + i / 5) % 6) as u8).collect();
+        let lengths = [4usize, 2, 1];
+        let ladder = Ladder::build_with_history(&train, Pass::binary(2), &lengths, 1);
+        let history = ladder.history();
+        assert_eq!(history.len(), lengths.len());
+        for (at, &length) in lengths.iter().enumerate() {
+            let windows = train.len() - length;
+            let reads: u64 = history[at].values().map(|h| u64::from(h.reads)).sum();
+            assert_eq!(reads, windows as u64, "length {length} counted {reads} of {windows}");
+            for (key, cell) in &history[at] {
+                assert!(cell.hits <= cell.reads, "key {key:#x} is right more often than it was read");
+                assert!(cell.hits < cell.reads, "key {key:#x} was right before it had an answer");
+                assert_eq!(cell.last_pass, 1);
+            }
+            // every cell the history names is a cell the table holds
+            for key in history[at].keys() {
+                assert!(ladder.tables[at].cell(*key).is_some(), "key {key:#x} is not in the table");
+            }
+        }
+    }
+
+
+    /// The key arm: one pattern and two histories are two keys, and a cell that
+    /// was never read composes to the pattern itself, so a table built with no
+    /// history reads exactly as it did.
+    #[test]
+    fn the_key_arm_separates_a_read_cell_from_an_unread_one() {
+        let never = History::default();
+        assert_eq!(keyed_by_history(0x1234, &never), 0x1234 * 8);
+        let once = History { reads: 1, hits: 1, last_pass: 1 };
+        let often = History { reads: 40, hits: 30, last_pass: 1 };
+        assert_ne!(keyed_by_history(0x1234, &once), keyed_by_history(0x1234, &often));
+        assert_eq!(keyed_by_history(0x1234, &often), 0x1234 * 8 + 3);
+        // the bucket is the only thing that moves the key: two histories in the
+        // same bucket compose to the same key whatever their hit counts are
+        let lucky = History { reads: 5, hits: 5, last_pass: 9 };
+        let unlucky = History { reads: 5, hits: 0, last_pass: 2 };
+        assert_eq!(keyed_by_history(7, &lucky), keyed_by_history(7, &unlucky));
+    }
+
+
+    /// The keyed ladder counts a pair under the key its history composes, and a
+    /// read looks for that same key: the cell a window reaches is the cell the
+    /// window was counted into.
+    #[test]
+    fn the_keyed_ladder_reads_the_cell_it_counted() {
+        let train: Vec<u8> = (0..400u32).map(|i| ((i * 11 + i / 7) % 5) as u8).collect();
+        let lengths = [2usize, 1];
+        let keyed = Ladder::build_keyed(&train, Pass::binary(2), &lengths, 0);
+        for (at, &length) in lengths.iter().enumerate() {
+            let history = &keyed.history()[at];
+            assert!(!history.is_empty(), "length {length} counted nothing");
+            for (base, cell) in history.iter() {
+                let composed = keyed_by_history(*base, cell);
+                assert!(
+                    keyed.tables[at].cell(composed).is_some(),
+                    "length {length}: {base:#x} in bucket {} is not a cell of the keyed table",
+                    cell.bucket()
+                );
+            }
+        }
+        // a window of the training text answers, and answers from a composed cell
+        let window = &train[10..12];
+        let tokens: Vec<u32> = window.iter().map(|b| u32::from(*b)).collect();
+        let (byte, level) = keyed.read(&tokens);
+        assert!(usize::from(byte) < 5, "the answer is a byte the text carries");
+        assert!(level.length > 0, "the keyed ladder answered from a level");
+    }
+
 }
