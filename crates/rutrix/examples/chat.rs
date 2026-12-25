@@ -121,9 +121,9 @@ fn apply(model: &mut Transformer, grad: &TransformerGrad, opt: &mut Opt, lr: f32
 }
 
 /// The corpus as one text: every pair, the prompt then the reply then the line's end.
-fn corpus() -> String {
+fn corpus(pairs: &[(&str, &str)]) -> String {
     let mut text = String::new();
-    for (ask, say) in PAIRS {
+    for (ask, say) in pairs {
         text.push_str(ASK);
         text.push_str(ask);
         text.push('\n');
@@ -182,7 +182,11 @@ fn main() {
     let layers = 2usize;
     let heads = 4usize;
 
-    let text = corpus();
+    // Which pairs this run trains on: the whole corpus by default, one pair for the test that
+    // asks whether the wiring can hold a single answer at all.
+    let count: usize = args.get(1).and_then(|a| a.parse().ok()).unwrap_or(PAIRS.len());
+    let pairs = &PAIRS[..count];
+    let text = corpus(pairs);
     let letters: Vec<u32> = text.chars().map(|c| c as u32).collect();
     let alphabet = Alphabet::from(&letters);
     let stream = alphabet.encode(&letters);
@@ -191,7 +195,7 @@ fn main() {
     let params = model.parameters();
     println!(
         "corpus: {} pairs, {} symbols, {} letters; model: d {d}, layers {layers}, heads {heads}, context {context}, {params} parameters, {} bytes of weights",
-        PAIRS.len(),
+        pairs.len(),
         stream.len(),
         alphabet.len(),
         params * 4
@@ -200,9 +204,17 @@ fn main() {
     // The corpus as one window a pair, so a training window is a prompt and the reply that
     // follows it. A window taken anywhere in the stream is mostly the middle of a sentence, and
     // a model fitted on those learns what a letter follows, not what a reply follows.
-    let pairs_stream: Vec<Vec<u8>> = PAIRS
+    // A pair and where its reply starts, in symbols: the loss is taken on the reply's own
+    // positions only. A window that also spends its capacity predicting the question spends it on
+    // the question, and a loss averaged over both is a loss that hides the reply in the prompt's
+    // unigram.
+    let pairs_stream: Vec<(Vec<u8>, usize)> = pairs
         .iter()
-        .map(|(ask, say)| alphabet.encode(&format!("{ASK}{ask}\n{SAY}{say}\n").chars().map(|c| c as u32).collect::<Vec<u32>>()))
+        .map(|(ask, say)| {
+            let reply_start = alphabet.encode(&format!("{ASK}{ask}\n{SAY}").chars().map(|c| c as u32).collect::<Vec<u32>>()).len();
+            let stream = alphabet.encode(&format!("{ASK}{ask}\n{SAY}{say}\n").chars().map(|c| c as u32).collect::<Vec<u32>>());
+            (stream, reply_start)
+        })
         .collect();
     let shape = sizes(&model);
     let mut opt = Opt { m: shape.iter().map(|n| zeros(*n)).collect(), v: shape.iter().map(|n| zeros(*n)).collect(), step: 0 };
@@ -221,8 +233,12 @@ fn main() {
         let mut total = 0f32;
         let mut accumulated: Option<TransformerGrad> = None;
         for _ in 0..batch {
-            let pair = &pairs_stream[(next() as usize) % pairs_stream.len()];
-            let at = 1 + (next() as usize) % (pair.len() - 1);
+            let (pair, reply_start) = &pairs_stream[(next() as usize) % pairs_stream.len()];
+            // The target is the symbol at `at`, so the first reply symbol is trained at
+            // `reply_start` itself: a span that starts one past it never trains the one symbol
+            // the answer opens with, and an answer that opens with a guess opens scrambled.
+            let span = pair.len().saturating_sub(*reply_start).max(1);
+            let at = (*reply_start + (next() as usize) % span).min(pair.len() - 1);
             let mut window = pair[at.saturating_sub(context)..at].to_vec();
             while window.len() < context {
                 window.insert(0, 0);
@@ -264,21 +280,21 @@ fn main() {
     let answering = Instant::now();
     let mut right = 0usize;
     let mut drawn = 0usize;
-    for (ask, say) in PAIRS {
+    for (ask, say) in pairs {
         let (reply, symbols) = answer(&model, &alphabet, ask, context, 64);
         drawn += symbols;
-        if reply == say {
+        if reply == *say {
             right += 1;
         }
     }
     let answer_seconds = answering.elapsed().as_secs_f64();
-    println!("answers: {right}/{} exact; {drawn} symbols in {answer_seconds:.2}s = {:.0} symbols/s", PAIRS.len(), drawn as f64 / answer_seconds);
+    println!("answers: {right}/{} exact; {drawn} symbols in {answer_seconds:.2}s = {:.0} symbols/s", pairs.len(), drawn as f64 / answer_seconds);
 
-    for (ask, say) in PAIRS.iter().take(4) {
+    for (ask, say) in pairs.iter().take(4) {
         let (reply, _) = answer(&model, &alphabet, ask, context, 64);
         println!("  {ASK}{ask} -> {reply}   (corpus: {say})");
     }
-    let free = args.get(1).cloned().unwrap_or_else(|| String::from("الملف فين"));
+    let free = args.get(2).cloned().unwrap_or_else(|| String::from("الملف فين"));
     let (reply, _) = answer(&model, &alphabet, &free, context, 64);
     println!("  {ASK}{free} -> {reply}   (asked by the run, not by the corpus)");
 }
