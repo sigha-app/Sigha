@@ -55,8 +55,10 @@ fn argmax(row: &[(u8, u32)], unigram: &[f64], vocab: usize) -> u8 {
 }
 
 fn main() {
-    let train_raw = std::fs::read_to_string("/downloads/arabic_train.txt").expect("train");
-    let test_raw = std::fs::read_to_string("/downloads/arabic_test.txt").expect("test");
+    let train_path = std::env::var("TRAIN").unwrap_or_else(|_| String::from("/downloads/arabic_train.txt"));
+    let test_path = std::env::var("TEST").unwrap_or_else(|_| String::from("/downloads/arabic_test.txt"));
+    let train_raw = std::fs::read_to_string(&train_path).expect("train");
+    let test_raw = std::fs::read_to_string(&test_path).expect("test");
     let letters = |text: &str| -> Vec<u32> { text.chars().map(|c| c as u32).collect() };
     let alphabet = Alphabet::from(&letters(&train_raw));
     let train = alphabet.encode(&letters(&train_raw));
@@ -88,7 +90,7 @@ fn main() {
 
     let positions: Vec<usize> = (MAX..test.len()).step_by(4).collect();
     println!(
-        "SPLIT|arabic_test.txt, every fourth position, {} positions|vocab {vocab}|longest window first, then back off|measured",
+        "SPLIT|{test_path}, every fourth position, {} positions|vocab {vocab}|longest window first, then back off|measured",
         positions.len()
     );
 
