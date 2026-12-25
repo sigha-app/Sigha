@@ -101,55 +101,76 @@ fn lower_into(term: &Term, vars: &[&str], out: &mut Vec<Op>) -> Option<()> {
     Some(())
 }
 
+/// The deepest stack a lowered term needs.
+///
+/// A lowered term is a post-order walk of a tree, so the stack holds one value per level of
+/// that tree and never more. The deepest the library asks for is eight, over 552 lowered
+/// sides, which is what `the_librarys_equations_fit_the_stack` reads out of `library.proofs`;
+/// sixty-four is eight times that, and a row of `i128`s of it is one kilobyte on the stack,
+/// which is a frame this loop can have and a heap allocation per call is not.
+pub const MAX_DEPTH: usize = 64;
+
 /// The value of a lowered term at a point, or `None` where the arithmetic leaves the numbers.
 ///
 /// This is the loop the search runs. It holds no name and compares no string: an opcode is
-/// matched and done, and the stack is a fixed slice of the caller's.
+/// matched and done, and the stack is an array on this frame rather than a `Vec`, so a call
+/// allocates nothing. A term that nests deeper than `MAX_DEPTH` has no value here, which is
+/// the same answer the arithmetic gives for a term that leaves the numbers.
 pub fn run(ops: &[Op], point: &[i128]) -> Option<i128> {
-    let mut stack: Vec<i128> = Vec::with_capacity(ops.len().min(64));
-    for op in ops {
+    let mut stack = [0i128; MAX_DEPTH];
+    let mut depth = 0usize;    for op in ops {
         match *op {
-            Op::Const(n) => stack.push(n),
-            Op::Load(slot) => stack.push(*point.get(slot as usize)?),
+            Op::Const(n) => {
+                *stack.get_mut(depth)? = n;
+                depth += 1;
+            }
+            Op::Load(slot) => {
+                *stack.get_mut(depth)? = *point.get(slot as usize)?;
+                depth += 1;
+            }
             Op::Succ => {
-                let a = stack.pop()?;
-                stack.push(a + 1);
+                let a = stack.get_mut(depth.checked_sub(1)?)?;
+                *a += 1;
             }
             Op::Neg => {
-                let a = stack.pop()?;
-                stack.push(-a);
+                let a = stack.get_mut(depth.checked_sub(1)?)?;
+                *a = -*a;
             }
             Op::Add => {
-                let b = stack.pop()?;
-                let a = stack.pop()?;
-                stack.push(a + b);
+                depth = depth.checked_sub(1)?;
+                let b = stack[depth];
+                let a = stack.get_mut(depth.checked_sub(1)?)?;
+                *a += b;
             }
             Op::Mul => {
-                let b = stack.pop()?;
-                let a = stack.pop()?;
-                stack.push(a.checked_mul(b)?);
+                depth = depth.checked_sub(1)?;
+                let b = stack[depth];
+                let a = stack.get_mut(depth.checked_sub(1)?)?;
+                *a = (*a).checked_mul(b)?;
             }
             // Truncated at zero, which is what the kernel's reduction says a difference is.
             Op::Sub => {
-                let b = stack.pop()?;
-                let a = stack.pop()?;
-                stack.push((a - b).max(0));
+                depth = depth.checked_sub(1)?;
+                let b = stack[depth];
+                let a = stack.get_mut(depth.checked_sub(1)?)?;
+                *a = (*a - b).max(0);
             }
             Op::Pow => {
-                let exponent = stack.pop()?;
-                let base = stack.pop()?;
+                depth = depth.checked_sub(1)?;
+                let exponent = stack[depth];
                 if !(0..=64).contains(&exponent) {
                     return None;
                 }
+                let a = stack.get_mut(depth.checked_sub(1)?)?;
                 let mut out: i128 = 1;
                 for _ in 0..exponent {
-                    out = out.checked_mul(base)?;
+                    out = out.checked_mul(*a)?;
                 }
-                stack.push(out);
+                *a = out;
             }
         }
     }
-    stack.pop()
+    stack.get(depth.checked_sub(1)?).copied()
 }
 
 
@@ -377,6 +398,71 @@ mod tests {
             );
         }
         *read += 1;
+    }
+
+
+    /// The deepest stack the library's equations ask for, read out of the flat form.
+    ///
+    /// `run` holds `MAX_DEPTH` values on its frame and no `Vec`, so the library has to fit
+    /// inside that. This is the measurement: every equation, lowered, and the stack walked as
+    /// the reader walks it.
+    #[test]
+    fn the_librarys_equations_fit_the_stack() {
+        let text = include_str!("../library.proofs");
+        let mut deepest = 0usize;
+        let mut lowered = 0usize;
+        for entry in text.split("=== ").skip(1) {
+            let Some(goal_line) = entry.lines().find(|l| l.starts_with("goal: ")) else {
+                continue;
+            };
+            let script = format!("script 1\n{}\nsteps:\n  intros\n", goal_line);
+            let Ok(script) = crate::script::parse_text(&script) else {
+                continue;
+            };
+            let mut sides: Vec<&Term> = Vec::new();
+            let mut goal = &script.goal;
+            loop {
+                match goal {
+                    crate::kernel::Prop::All(_, body) => goal = body,
+                    crate::kernel::Prop::Imp(a, b) => {
+                        if let crate::kernel::Prop::Eq(x, _) = &**a {
+                            sides.push(x);
+                        }
+                        goal = b;
+                    }
+                    _ => break,
+                }
+            }
+            if let crate::kernel::Prop::Eq(x, _) = goal {
+                sides.push(x);
+            }
+            for side in sides {
+                let mut names: Vec<String> = Vec::new();
+                names_of(side, &mut names);
+                let borrowed: Vec<&str> = names.iter().map(|n| n.as_str()).collect();
+                let Some(ops) = lower(side, &borrowed) else {
+                    continue;
+                };
+                lowered += 1;
+                let mut depth = 0usize;
+                for op in &ops {
+                    match op {
+                        Op::Const(_) | Op::Load(_) => depth += 1,
+                        Op::Succ | Op::Neg => {}
+                        Op::Add | Op::Mul | Op::Sub | Op::Pow => depth -= 1,
+                    }
+                    deepest = deepest.max(depth);
+                }
+            }
+        }
+        println!("lowered {} sides, deepest stack {}", lowered, deepest);
+        assert!(lowered > 400, "only {} sides were lowered", lowered);
+        assert!(
+            deepest <= MAX_DEPTH,
+            "the library asks for {} values and the reader holds {}",
+            deepest,
+            MAX_DEPTH
+        );
     }
 
     fn names_of(term: &Term, out: &mut Vec<String>) {
