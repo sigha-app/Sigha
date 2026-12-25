@@ -64,9 +64,17 @@ fn run(tokens: &[u32], pos: &[Dual], addr: &[Dual], w: &[Weights], one: Dual) ->
 }
 
 fn main() {
-    let path = std::env::args().nth(1).expect("a path to a text");
+    let path = std::env::args().nth(1).unwrap_or_else(|| "/downloads/arabic_train.txt".to_string());
+    let text = match std::fs::read(&path) {
+        Ok(bytes) => bytes,
+        Err(error) => {
+            eprintln!("{path}: {error}");
+            eprintln!("usage: cargo run --release --example {} -- <a path to a text> [lanes]", env!("CARGO_BIN_NAME"));
+            std::process::exit(2);
+        }
+    };
     let lanes: usize = std::env::args().nth(2).and_then(|v| v.parse().ok()).unwrap_or(2);
-    let corpus = std::fs::read(&path).expect("the text is readable");
+    let corpus = text;
     let mut windows = Vec::new();
     for start in 0..corpus.len().saturating_sub(WIDTH) {
         let tokens: Vec<u32> = corpus[start..start + WIDTH].iter().map(|b| u32::from(*b)).collect();
