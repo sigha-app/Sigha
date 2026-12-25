@@ -238,7 +238,7 @@ fn repair_pdf(path: &Path, dest: &Path) -> Result<Repaired, Miss> {
     }
     let root = find_root(&bytes, &offsets).needed()?;
 
-    let mut out = bytes.clone();
+    let mut out = bytes;
     if !out.ends_with(b"\n") {
         out.push(b'\n');
     }
@@ -437,7 +437,7 @@ fn repair_jpeg(path: &Path, dest: &Path) -> Result<Repaired, Miss> {
     if bytes.len() >= 2 && bytes[bytes.len() - 2..] == [0xFF, 0xD9] {
         return Err(Miss::NotNeeded); 
     }
-    let mut out = bytes.clone();
+    let mut out = bytes;
     out.extend_from_slice(&[0xFF, 0xD9]);
     let target = write_into(dest, path, ".repaired", &out).map_err(|reason| Miss::NotWritten {
         what: RepairKind::JpegTail,
@@ -619,7 +619,7 @@ fn repair_zip(path: &Path, dest: &Path) -> Result<Repaired, Miss> {
         return Err(Miss::NotNeeded);
     }
 
-    let mut out = bytes.clone();
+    let mut out = bytes;
     let cd_at = out.len();
     for e in &entries {
         out.extend_from_slice(&CENTRAL_SIG.to_le_bytes());

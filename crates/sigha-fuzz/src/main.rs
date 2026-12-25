@@ -455,7 +455,7 @@ fn search(o: &Opts, tname: &str, iters: u64) -> (Stats, Option<Finding>) {
             let why = if b.hung {
                 format!("no result within {} ms; child killed", o.timeout_ms)
             } else {
-                b.died.clone()
+                b.died
             };
             let bytes = mutate::input(o.seed, idx, &seeds);
             match confirm(&exe, tname, &bytes, &work, o) {

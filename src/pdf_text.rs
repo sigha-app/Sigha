@@ -1818,7 +1818,7 @@ fn visual_to_logical_in(line: &str, base: Base) -> String {
     }
     
     let mut tail = String::new();
-    let mut body = line.clone();
+    let mut body = line;
     if base == Base::Ltr && script::line_rtl(&body) {
         let chars: Vec<char> = body.chars().collect();
         let cut = chars.iter().rposition(|c| c.is_alphanumeric()).map_or(0, |i| i + 1);
