@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 731 entries.
+# 739 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -18404,6 +18404,110 @@ goal: exists q. exists w. DivMod(2 * 3^5, 7, q, 3, w)
 steps:
   exists 69
   exists 3
+  and_intro
+  identity
+  identity
+
+=== exprep_definition
+source: THE REPRESENTATION IS THE PAIR `(g, n)` READ AS `g^n`, and the third parameter is how a surface without product types writes it: the pair is the two arguments and the value is the equation `v = g^n`. The definition is notation and not machinery - `pow` is already a kernel table with `pow(a, 0) = 1` and `pow(a, S(k)) = pow(a, k) * a`, so a call of `ExpRep` expands to a call of `pow` and this entry is the expansion, read back as a theorem. WHAT IT DOES NOT SAY: nothing about the exponent being recoverable from the value; that is a strict-monotonicity theorem and it is not in this tree.
+state: closed steps=5 aux_vars=3 witness_vars=0
+born: 59dc33c5 2026-12-25
+cost_at_birth: steps=5 aux=3 witness=0
+script 1
+goal: forall g. forall n. forall v. ExpRep(g, n, v) -> v = pow(g, n)
+steps:
+  intros
+  assumption
+
+=== exprep_mul
+source: THE PRODUCT IN THE REPRESENTATION IS THE SUM IN THE EXPONENT: if `(g, a)` carries `va` and `(g, b)` carries `vb`, then the pair at `a + b` carries `va * vb`. The proof is `pow_add` - `b^(x+y) = (b^x)*(b^y)`, 57 steps in this library - cited at `a`, `b` and `g`; every other step is the definition of the representation being spent, which is why the three premises and the conclusion are written at `ExpRep` and the work is one citation and one `identity`. WHAT THIS DOES NOT SAY: nothing about two representations of different bases, and nothing about the exponent being recoverable.
+state: closed steps=47 aux_vars=6 witness_vars=0
+born: 59dc33c5 2026-12-25
+cost_at_birth: steps=47 aux=6 witness=0
+script 1
+goal: forall g. forall a. forall b. forall va. forall vb. forall v. ExpRep(g, a, va) -> ExpRep(g, b, vb) -> ExpRep(g, a + b, v) -> v = va * vb
+steps:
+  intros
+  cite pow_add
+  all_elim a
+  all_elim b
+  all_elim g
+  identity
+
+=== exprep_gf7_at_0
+source: THE REPRESENTATION AT ONE EXPONENT MODULO 7: the pair `(3, 0)` carries `3^0 = 1`, and read modulo 7 that value is `1` with quotient `0` and the bound witness `5` that closes `S(1) + 5 = 7`. `3` is a primitive root modulo 7 - its powers `3,2,6,4,5,1` are the six non-zero residues - so the six entries here are the whole group read through the representation. THE STATEMENT IS ONE DIVMOD UNDER THE REPRESENTATION: the value the pair carries, the modulus, the quotient, the residue and the bound. WHAT THIS DOES NOT SAY: nothing about a primitive root modulo any other prime, and nothing about a discrete logarithm - the six exponents are the whole group, not a table of one.
+state: closed steps=13 aux_vars=1 witness_vars=0
+born: 59dc33c5 2026-12-25
+cost_at_birth: steps=13 aux=1 witness=0
+script 1
+goal: forall v. ExpRep(3, 0, v) -> DivMod(v, 7, 0, 1, 5)
+steps:
+  intros
+  and_intro
+  identity
+  identity
+
+=== exprep_gf7_at_1
+source: THE REPRESENTATION AT ONE EXPONENT MODULO 7: the pair `(3, 1)` carries `3^1 = 3`, and read modulo 7 that value is `3` with quotient `0` and the bound witness `3` that closes `S(3) + 3 = 7`. `3` is a primitive root modulo 7 - its powers `3,2,6,4,5,1` are the six non-zero residues - so the six entries here are the whole group read through the representation. THE STATEMENT IS ONE DIVMOD UNDER THE REPRESENTATION: the value the pair carries, the modulus, the quotient, the residue and the bound. WHAT THIS DOES NOT SAY: nothing about a primitive root modulo any other prime, and nothing about a discrete logarithm - the six exponents are the whole group, not a table of one.
+state: closed steps=13 aux_vars=1 witness_vars=0
+born: 59dc33c5 2026-12-25
+cost_at_birth: steps=13 aux=1 witness=0
+script 1
+goal: forall v. ExpRep(3, 1, v) -> DivMod(v, 7, 0, 3, 3)
+steps:
+  intros
+  and_intro
+  identity
+  identity
+
+=== exprep_gf7_at_2
+source: THE REPRESENTATION AT ONE EXPONENT MODULO 7: the pair `(3, 2)` carries `3^2 = 9`, and read modulo 7 that value is `2` with quotient `1` and the bound witness `4` that closes `S(2) + 4 = 7`. `3` is a primitive root modulo 7 - its powers `3,2,6,4,5,1` are the six non-zero residues - so the six entries here are the whole group read through the representation. THE STATEMENT IS ONE DIVMOD UNDER THE REPRESENTATION: the value the pair carries, the modulus, the quotient, the residue and the bound. WHAT THIS DOES NOT SAY: nothing about a primitive root modulo any other prime, and nothing about a discrete logarithm - the six exponents are the whole group, not a table of one.
+state: closed steps=13 aux_vars=1 witness_vars=0
+born: 59dc33c5 2026-12-25
+cost_at_birth: steps=13 aux=1 witness=0
+script 1
+goal: forall v. ExpRep(3, 2, v) -> DivMod(v, 7, 1, 2, 4)
+steps:
+  intros
+  and_intro
+  identity
+  identity
+
+=== exprep_gf7_at_3
+source: THE REPRESENTATION AT ONE EXPONENT MODULO 7: the pair `(3, 3)` carries `3^3 = 27`, and read modulo 7 that value is `6` with quotient `3` and the bound witness `0` that closes `S(6) + 0 = 7`. `3` is a primitive root modulo 7 - its powers `3,2,6,4,5,1` are the six non-zero residues - so the six entries here are the whole group read through the representation. THE STATEMENT IS ONE DIVMOD UNDER THE REPRESENTATION: the value the pair carries, the modulus, the quotient, the residue and the bound. WHAT THIS DOES NOT SAY: nothing about a primitive root modulo any other prime, and nothing about a discrete logarithm - the six exponents are the whole group, not a table of one.
+state: closed steps=13 aux_vars=1 witness_vars=0
+born: 59dc33c5 2026-12-25
+cost_at_birth: steps=13 aux=1 witness=0
+script 1
+goal: forall v. ExpRep(3, 3, v) -> DivMod(v, 7, 3, 6, 0)
+steps:
+  intros
+  and_intro
+  identity
+  identity
+
+=== exprep_gf7_at_4
+source: THE REPRESENTATION AT ONE EXPONENT MODULO 7: the pair `(3, 4)` carries `3^4 = 81`, and read modulo 7 that value is `4` with quotient `11` and the bound witness `2` that closes `S(4) + 2 = 7`. `3` is a primitive root modulo 7 - its powers `3,2,6,4,5,1` are the six non-zero residues - so the six entries here are the whole group read through the representation. THE STATEMENT IS ONE DIVMOD UNDER THE REPRESENTATION: the value the pair carries, the modulus, the quotient, the residue and the bound. WHAT THIS DOES NOT SAY: nothing about a primitive root modulo any other prime, and nothing about a discrete logarithm - the six exponents are the whole group, not a table of one.
+state: closed steps=13 aux_vars=1 witness_vars=0
+born: 59dc33c5 2026-12-25
+cost_at_birth: steps=13 aux=1 witness=0
+script 1
+goal: forall v. ExpRep(3, 4, v) -> DivMod(v, 7, 11, 4, 2)
+steps:
+  intros
+  and_intro
+  identity
+  identity
+
+=== exprep_gf7_at_5
+source: THE REPRESENTATION AT ONE EXPONENT MODULO 7: the pair `(3, 5)` carries `3^5 = 243`, and read modulo 7 that value is `5` with quotient `34` and the bound witness `1` that closes `S(5) + 1 = 7`. `3` is a primitive root modulo 7 - its powers `3,2,6,4,5,1` are the six non-zero residues - so the six entries here are the whole group read through the representation. THE STATEMENT IS ONE DIVMOD UNDER THE REPRESENTATION: the value the pair carries, the modulus, the quotient, the residue and the bound. WHAT THIS DOES NOT SAY: nothing about a primitive root modulo any other prime, and nothing about a discrete logarithm - the six exponents are the whole group, not a table of one.
+state: closed steps=13 aux_vars=1 witness_vars=0
+born: 59dc33c5 2026-12-25
+cost_at_birth: steps=13 aux=1 witness=0
+script 1
+goal: forall v. ExpRep(3, 5, v) -> DivMod(v, 7, 34, 5, 1)
+steps:
+  intros
   and_intro
   identity
   identity
