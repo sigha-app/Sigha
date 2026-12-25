@@ -240,13 +240,34 @@ pub enum Pat {
     Bind(String),
     /// `zero`.
     Zero,
-    /// `succ k`, binding `k`.
-    Succ(String),
+    /// `succ p`: one successor, then `p` against the predecessor.
+    ///
+    /// The pattern nests, so `S(0)` is `Succ(Box::new(Zero))` and not a separate
+    /// shape, and a clause can say "exactly one" without catching every successor.
+    /// `Pat::succ("k")` is the common `S(k)`.
+    Succ(Box<Pat>),
     /// `S(S(...(S k)))`, `n` successors deep, binding `k`: the shape a fixed-divisor
     /// recursion needs. `quarter` descends four at a time, and `Succ(k)` is one deep,
     /// so without this a clause cannot match `S(S(S(S k)))` and the definition stays
     /// stuck on every argument instead of reducing.
     SuccN(usize, String),
+}
+
+impl Pat {
+    /// `S(S(...(0)))`: exactly `n` successors over zero, so it matches one numeral
+    /// and nothing else. `Pat::exactly(1)` is `S(0)`.
+    pub fn exactly(n: usize) -> Pat {
+        let mut p = Pat::Zero;
+        for _ in 0..n {
+            p = Pat::Succ(Box::new(p));
+        }
+        p
+    }
+
+    /// `S(k)`: one successor, binding `k`.
+    pub fn succ(name: &str) -> Pat {
+        Pat::Succ(Box::new(Pat::Bind(name.to_string())))
+    }
 }
 
 /// One condition a clause may carry: an equation or a strict order between two
@@ -412,7 +433,7 @@ impl Env {
                 clauses: vec![
                     Clause { pats: vec![Pat::Zero, Pat::Bind("n".into())], body: Term::var("n") },
                     Clause {
-                        pats: vec![Pat::Succ("k".into()), Pat::Bind("n".into())],
+                        pats: vec![Pat::succ("k"), Pat::Bind("n".into())],
                         body: Term::succ(Term::add(Term::var("k"), Term::var("n"))),
                     },
                     // The second argument, so that `m + S n` reduces as well. A
@@ -421,7 +442,7 @@ impl Env {
                     // would stay stuck, and `identity` would see a symbol where the
                     // number is.
                     Clause {
-                        pats: vec![Pat::Bind("m".into()), Pat::Succ("k".into())],
+                        pats: vec![Pat::Bind("m".into()), Pat::succ("k")],
                         body: Term::succ(Term::add(Term::var("m"), Term::var("k"))),
                     },
                     // The other half of the same axiom: `m + 0 = m`. Without it
@@ -445,13 +466,13 @@ impl Env {
                 clauses: vec![
                     Clause { pats: vec![Pat::Zero, Pat::Bind("n".into())], body: Term::zero() },
                     Clause {
-                        pats: vec![Pat::Succ("k".into()), Pat::Bind("n".into())],
+                        pats: vec![Pat::succ("k"), Pat::Bind("n".into())],
                         body: Term::add(Term::mul(Term::var("k"), Term::var("n")), Term::var("n")),
                     },
                     // The second argument, for the same reason: `m * S n` is
                     // `m * n + m`, and without this clause the term stays stuck.
                     Clause {
-                        pats: vec![Pat::Bind("m".into()), Pat::Succ("k".into())],
+                        pats: vec![Pat::Bind("m".into()), Pat::succ("k")],
                         body: Term::add(Term::mul(Term::var("m"), Term::var("k")), Term::var("m")),
                     },
                     // `m * 0 = 0`, for the reason `add` needs `m + 0 = m`: the
@@ -475,7 +496,7 @@ impl Env {
                         body: Term::lit(1),
                     },
                     Clause {
-                        pats: vec![Pat::Bind("a".into()), Pat::Succ("k".into())],
+                        pats: vec![Pat::Bind("a".into()), Pat::succ("k")],
                         body: Term::mul(Term::pow(Term::var("a"), Term::var("k")), Term::var("a")),
                     },
                 ],
@@ -500,7 +521,7 @@ impl Env {
                         body: Term::lit(1),
                     },
                     Clause {
-                        pats: vec![Pat::Bind("a".into()), Pat::Succ("k".into())],
+                        pats: vec![Pat::Bind("a".into()), Pat::succ("k")],
                         body: Term::mul(
                             Term::call("prod", vec![Term::var("a"), Term::var("k")]),
                             Term::add(Term::var("a"), Term::var("k")),
@@ -537,7 +558,7 @@ impl Env {
                         body: Term::zero(),
                     },
                     Clause {
-                        pats: vec![Pat::Bind("f".into()), Pat::Succ("k".into())],
+                        pats: vec![Pat::Bind("f".into()), Pat::succ("k")],
                         body: Term::add(
                             Term::call("sum", vec![Term::var("f"), Term::var("k")]),
                             Term::App(Box::new(Term::var("f")), vec![Term::var("k")]),
@@ -561,7 +582,7 @@ impl Env {
                         body: Term::zero(),
                     },
                     Clause {
-                        pats: vec![Pat::Bind("f".into()), Pat::Succ("k".into())],
+                        pats: vec![Pat::Bind("f".into()), Pat::succ("k")],
                         body: Term::call(
                             "addR",
                             vec![
@@ -585,7 +606,7 @@ impl Env {
                         body: Term::zero(),
                     },
                     Clause {
-                        pats: vec![Pat::Succ("k".into()), Pat::Bind("c".into())],
+                        pats: vec![Pat::succ("k"), Pat::Bind("c".into())],
                         body: Term::call(
                             "addR",
                             vec![
@@ -623,7 +644,7 @@ impl Env {
                     Clause {
                         pats: vec![
                             Pat::Bind("f".into()),
-                            Pat::Succ("k".into()),
+                            Pat::succ("k"),
                             Pat::Bind("x".into()),
                         ],
                         body: Term::App(
@@ -662,7 +683,7 @@ impl Env {
                         body: Term::lit(1),
                     },
                     Clause {
-                        pats: vec![Pat::Bind("f".into()), Pat::Succ("k".into())],
+                        pats: vec![Pat::Bind("f".into()), Pat::succ("k")],
                         body: Term::mul(
                             Term::call("prodf", vec![Term::var("f"), Term::var("k")]),
                             Term::App(Box::new(Term::var("f")), vec![Term::var("k")]),
@@ -694,12 +715,11 @@ impl Env {
                 rec: 0,
                 clauses: vec![
                     Clause { pats: vec![Pat::Zero, Pat::Bind("n".into())], body: Term::zero() },
-                    Clause { pats: vec![Pat::Succ("k".into()), Pat::Zero], body: Term::zero() },
+                    Clause { pats: vec![Pat::succ("k"), Pat::Zero], body: Term::zero() },
                     Clause {
-                        pats: vec![Pat::Succ("k".into()), Pat::Succ("j".into())],
+                        pats: vec![Pat::succ("k"), Pat::succ("j")],
                         body: Term::succ(Term::call("min", vec![Term::var("k"), Term::var("j")])),
                     },
-                    Clause { pats: vec![Pat::Bind("m".into()), Pat::Zero], body: Term::zero() },
                 ],
             },
         );
@@ -719,7 +739,7 @@ impl Env {
                 clauses: vec![
                     Clause { pats: vec![Pat::Zero], body: Term::lit(1) },
                     Clause {
-                        pats: vec![Pat::Succ("k".into())],
+                        pats: vec![Pat::succ("k")],
                         body: Term::mul(
                             Term::succ(Term::var("k")),
                             Term::call("fact", vec![Term::var("k")]),
@@ -739,9 +759,9 @@ impl Env {
                 rec: 0,
                 clauses: vec![
                     Clause { pats: vec![Pat::Bind("n".into()), Pat::Zero], body: Term::lit(1) },
-                    Clause { pats: vec![Pat::Zero, Pat::Succ("k".into())], body: Term::zero() },
+                    Clause { pats: vec![Pat::Zero, Pat::succ("k")], body: Term::zero() },
                     Clause {
-                        pats: vec![Pat::Succ("n".into()), Pat::Succ("k".into())],
+                        pats: vec![Pat::succ("n"), Pat::succ("k")],
                         body: Term::add(
                             Term::call(
                                 "binom",
@@ -903,7 +923,7 @@ impl Env {
                                 Pat::Bind("a".into()),
                                 Pat::Bind("b".into()),
                                 Pat::Bind("c".into()),
-                                Pat::Succ("k".into()),
+                                Pat::succ("k"),
                             ],
                             body: step,
                         },
@@ -921,16 +941,19 @@ impl Env {
                 params: vec!["n".into()],
                 rec: 0,
                 clauses: vec![
-                    // The four-deep clause comes first: a pattern matches at least as
-                    // deep as it is written, so `SuccN(1, k)` would take every successor
-                    // and the small cases below it would never be reached.
+                    // THE SMALL CASES ARE `exactly` AND NOT `SuccN`. A pattern matches
+                    // at least as deep as it is written, so `SuccN(1, k)` takes every
+                    // successor - `quarter(S(t))` would answer `0` for a variable `t`,
+                    // which is false at `t = 3`. `Pat::exactly(i)` matches the numeral
+                    // `i` and nothing else, so the four clauses below are disjoint and
+                    // the table is a function at an open term as well as at a numeral.
                     Clause {
                         pats: vec![Pat::SuccN(4, "k".into())],
                         body: Term::succ(Term::call("quarter", vec![Term::var("k")])),
                     },
-                    Clause { pats: vec![Pat::SuccN(3, "k".into())], body: Term::zero() },
-                    Clause { pats: vec![Pat::SuccN(2, "k".into())], body: Term::zero() },
-                    Clause { pats: vec![Pat::SuccN(1, "k".into())], body: Term::zero() },
+                    Clause { pats: vec![Pat::exactly(3)], body: Term::zero() },
+                    Clause { pats: vec![Pat::exactly(2)], body: Term::zero() },
+                    Clause { pats: vec![Pat::exactly(1)], body: Term::zero() },
                     Clause { pats: vec![Pat::Zero], body: Term::zero() },
                 ],
             },
@@ -941,14 +964,15 @@ impl Env {
                 params: vec!["n".into()],
                 rec: 0,
                 clauses: vec![
-                    // The same order as `quarter`, for the same reason.
+                    // The same shape as `quarter`, and the same reason: the small
+                    // cases are the numerals themselves and not "at least one".
                     Clause {
                         pats: vec![Pat::SuccN(4, "k".into())],
                         body: Term::call("mod4", vec![Term::var("k")]),
                     },
-                    Clause { pats: vec![Pat::SuccN(3, "k".into())], body: Term::lit(3) },
-                    Clause { pats: vec![Pat::SuccN(2, "k".into())], body: Term::lit(2) },
-                    Clause { pats: vec![Pat::SuccN(1, "k".into())], body: Term::lit(1) },
+                    Clause { pats: vec![Pat::exactly(3)], body: Term::lit(3) },
+                    Clause { pats: vec![Pat::exactly(2)], body: Term::lit(2) },
+                    Clause { pats: vec![Pat::exactly(1)], body: Term::lit(1) },
                     Clause { pats: vec![Pat::Zero], body: Term::zero() },
                 ],
             },
@@ -979,7 +1003,7 @@ impl Env {
             }];
             for i in (1..m).rev() {
                 clauses.push(Clause {
-                    pats: vec![Pat::SuccN(i as usize, "k".into())],
+                    pats: vec![Pat::exactly(i as usize)],
                     body: Term::lit(2 * i % m),
                 });
             }
@@ -1014,7 +1038,7 @@ impl Env {
             }];
             for i in (1..m).rev() {
                 clauses.push(Clause {
-                    pats: vec![Pat::SuccN(i as usize, "k".into())],
+                    pats: vec![Pat::exactly(i as usize)],
                     body: Term::lit(tails[i as usize]),
                 });
             }
@@ -1048,7 +1072,7 @@ impl Env {
                         pats: vec![Pat::SuccN(2, "k".into())],
                         body: Term::call("mod2", vec![Term::var("k")]),
                     },
-                    Clause { pats: vec![Pat::SuccN(1, "k".into())], body: Term::lit(1) },
+                    Clause { pats: vec![Pat::exactly(1)], body: Term::lit(1) },
                     Clause { pats: vec![Pat::Zero], body: Term::zero() },
                 ],
             },
@@ -1380,7 +1404,25 @@ impl Env {
     ) -> Result<Option<BTreeMap<String, Term>>, Error> {
         let mut bind = BTreeMap::new();
         for (pat, arg) in c.pats.iter().zip(args) {
-            match pat {
+            if !self.match_one(pat, arg, &mut bind, red, memo)? {
+                return Ok(None);
+            }
+        }
+        Ok(Some(bind))
+    }
+
+    /// One pattern against one argument. `Ok(false)` is "the clause does not
+    /// apply", which is not an error: the definition stays stuck, or the next
+    /// clause answers.
+    fn match_one(
+        &self,
+        pat: &Pat,
+        arg: &Term,
+        bind: &mut BTreeMap<String, Term>,
+        red: &mut usize,
+        memo: &mut Memo,
+    ) -> Result<bool, Error> {
+        match pat {
                 Pat::Bind(n) => {
                     bind.insert(n.clone(), arg.clone());
                 }
@@ -1391,8 +1433,8 @@ impl Env {
                         Term::Lit(0) => {}
                         // A sign is not a value and no pattern matches it: the
                         // clause does not apply and the definition stays stuck.
-                        Term::Neg(_) => return Ok(None),
-                        _ => return Ok(None),
+                        Term::Neg(_) => return Ok(false),
+                        _ => return Ok(false),
                     }
                 }
                 Pat::SuccN(n, k) => {
@@ -1410,29 +1452,27 @@ impl Env {
                             }
                             // `S(S(...))` is a value and a sign is not one: no pattern
                             // matches a `Neg`, and the definition stays stuck on it.
-                            _ => return Ok(None),
+                            _ => return Ok(false),
                         }
                     }
                     bind.insert(k.clone(), w);
                 }
-                Pat::Succ(k) => {
+                Pat::Succ(inner) => {
                     let w = self.whnf(arg, red, memo)?;
-                    match w {
-                        Term::Succ(inner) => {
-                            bind.insert(k.clone(), *inner);
-                        }
-                        Term::Lit(n) if n > 0 => {
-                            bind.insert(k.clone(), Term::Lit(n - 1));
-                        }
-                        // `S(k)` is a value and a sign is not one: no pattern
+                    let head = match w {
+                        Term::Succ(h) => *h,
+                        Term::Lit(n) if n > 0 => Term::Lit(n - 1),
+                        // `S(p)` is a value and a sign is not one: no pattern
                         // matches a `Neg`, and the definition stays stuck on it.
-                        Term::Neg(_) => return Ok(None),
-                        _ => return Ok(None),
+                        Term::Neg(_) => return Ok(false),
+                        _ => return Ok(false),
+                    };
+                    if !self.match_one(inner, &head, bind, red, memo)? {
+                        return Ok(false);
                     }
                 }
             }
-        }
-        Ok(Some(bind))
+        Ok(true)
     }
 
     /// Reduce the head: a name with a matching clause becomes that clause's body,
@@ -4738,11 +4778,11 @@ mod tests {
             clauses: vec![
                 Clause { pats: vec![Pat::Zero, Pat::Bind("n".into())], body: Term::zero() },
                 Clause {
-                    pats: vec![Pat::Succ("k".into()), Pat::Zero],
+                    pats: vec![Pat::succ("k"), Pat::Zero],
                     body: Term::succ(Term::var("k")),
                 },
                 Clause {
-                    pats: vec![Pat::Succ("k".into()), Pat::Succ("j".into())],
+                    pats: vec![Pat::succ("k"), Pat::succ("j")],
                     body: Term::call("sub", vec![Term::var("k"), Term::var("j")]),
                 },
             ],
@@ -5127,11 +5167,11 @@ mod tests {
                 clauses: vec![
                     Clause { pats: vec![Pat::Zero, Pat::Bind("n".into())], body: Term::zero() },
                     Clause {
-                        pats: vec![Pat::Succ("m".into()), Pat::Zero],
+                        pats: vec![Pat::succ("m"), Pat::Zero],
                         body: Term::succ(Term::var("m")),
                     },
                     Clause {
-                        pats: vec![Pat::Succ("m".into()), Pat::Succ("n".into())],
+                        pats: vec![Pat::succ("m"), Pat::succ("n")],
                         body: Term::call("sub", vec![Term::var("m"), Term::var("n")]),
                     },
                 ],
@@ -11291,11 +11331,11 @@ mod clause_condition_tests {
                 clauses: vec![
                     Clause { pats: vec![Pat::Zero, Pat::Bind("n".into())], body: Term::zero() },
                     Clause {
-                        pats: vec![Pat::Succ("k".into()), Pat::Zero],
+                        pats: vec![Pat::succ("k"), Pat::Zero],
                         body: Term::succ(Term::var("k")),
                     },
                     Clause {
-                        pats: vec![Pat::Succ("k".into()), Pat::Succ("j".into())],
+                        pats: vec![Pat::succ("k"), Pat::succ("j")],
                         body: Term::call("sub", vec![Term::var("k"), Term::var("j")]),
                     },
                 ],
