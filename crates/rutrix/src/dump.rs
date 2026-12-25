@@ -11,6 +11,16 @@
 
 use crate::transformer::Transformer;
 
+/// What a run planned: the steps it means to take, the rate it rises to, and the warmup it takes
+/// to get there. The learning rate is a function of the step and of these three, so a file that
+/// carries the step and not the plan resumes into a different schedule and a different model.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Schedule {
+    pub total: usize,
+    pub peak: f32,
+    pub warmup: f32,
+}
+
 /// Every weight of the model, in one order, so the file and the model agree by construction.
 fn tensors(model: &mut Transformer) -> Vec<&mut Vec<f32>> {
     let mut out: Vec<&mut Vec<f32>> = vec![&mut model.embed, &mut model.norm];
@@ -30,7 +40,7 @@ fn tensors(model: &mut Transformer) -> Vec<&mut Vec<f32>> {
 }
 
 /// The step, every weight, and the draw's state, in that order.
-pub fn save(model: &mut Transformer, step: u32, draw: u64, path: &str) {
+pub fn save(model: &mut Transformer, step: u32, draw: u64, schedule: Schedule, path: &str) {
     let mut bytes: Vec<u8> = Vec::new();
     bytes.extend_from_slice(&step.to_le_bytes());
     for tensor in tensors(model) {
@@ -39,6 +49,9 @@ pub fn save(model: &mut Transformer, step: u32, draw: u64, path: &str) {
         }
     }
     bytes.extend_from_slice(&draw.to_le_bytes());
+    bytes.extend_from_slice(&(schedule.total as u32).to_le_bytes());
+    bytes.extend_from_slice(&schedule.peak.to_le_bytes());
+    bytes.extend_from_slice(&schedule.warmup.to_le_bytes());
     std::fs::write(path, &bytes).expect("write the dump");
 }
 
@@ -46,7 +59,7 @@ pub fn save(model: &mut Transformer, step: u32, draw: u64, path: &str) {
 ///
 /// A file without the draw's state is a file from before the state was carried, and the seed it
 /// falls back to is the one the trainers start from, so an old dump resumes as the run it was.
-pub fn load(model: &mut Transformer, path: &str) -> (u32, u64) {
+pub fn load(model: &mut Transformer, path: &str) -> (u32, u64, Option<Schedule>) {
     const SEED: u64 = 0x243f_6a88_85a3_08d3;
     let bytes = std::fs::read(path).expect("read the dump");
     let step = u32::from_le_bytes(bytes[0..4].try_into().expect("four"));
@@ -62,7 +75,16 @@ pub fn load(model: &mut Transformer, path: &str) -> (u32, u64) {
     } else {
         SEED
     };
-    (step, draw)
+    let schedule = if at + 20 <= bytes.len() {
+        Some(Schedule {
+            total: u32::from_le_bytes(bytes[at + 8..at + 12].try_into().expect("four")) as usize,
+            peak: f32::from_le_bytes(bytes[at + 12..at + 16].try_into().expect("four")),
+            warmup: f32::from_le_bytes(bytes[at + 16..at + 20].try_into().expect("four")),
+        })
+    } else {
+        None
+    };
+    (step, draw, schedule)
 }
 
 /// A fold of every weight, so two models are compared by their numbers and not by their score.

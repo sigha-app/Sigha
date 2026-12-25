@@ -7,7 +7,7 @@
 use std::collections::HashSet;
 
 use rutrix::letters::Alphabet;
-use rutrix::dump::{load, save};
+use rutrix::dump::{load, save, Schedule};
 use rutrix::transformer::{Config, Transformer, TransformerGrad};
 
 fn fold(bytes: &[u8]) -> u64 {
@@ -149,7 +149,16 @@ fn main() {
     let mut done = 0u32;
     let mut draw_state = 0x243f_6a88_85a3_08d3u64;
     if !resume.is_empty() && std::path::Path::new(&resume).exists() {
-        let (step, draw) = load(&mut model, &resume);
+        let (step, draw, planned) = load(&mut model, &resume);
+        // The schedule is a function of the step and of the plan, and a file that carries one and
+        // not the other resumes into a different run that looks like the same one. Refuse instead.
+        if let Some(planned) = planned.filter(|planned| planned.total != steps) {
+            panic!(
+                "the dump was written for {total} steps and this run asks for {steps}: the learning rate would be a different curve, so this is a different run",
+                total = planned.total,
+                steps = steps
+            );
+        }
         done = step;
         draw_state = draw;
         println!("{label}: resumed at step {done}");
@@ -209,7 +218,7 @@ fn main() {
         }
     }
     if !resume.is_empty() {
-        save(&mut model, upto as u32, state, &resume);
+        save(&mut model, upto as u32, state, Schedule { total: steps, peak: 3e-3, warmup: 100.0 }, &resume);
         println!("{label}: saved at step {upto}");
     }
 
