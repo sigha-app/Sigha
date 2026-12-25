@@ -284,7 +284,7 @@ pub fn extract(theorem: &Thm) -> Result<Extracted, Error> {
         || Error::Shape("extract: the derivation contains an unrecorded kernel call");
     let root = recorded(theorem).ok_or(Error::Shape("extract: no derivation was recorded"))?;
     let mut ids = HashMap::<*const Step, usize>::new();
-    let mut stack = vec![(root.clone(), false)];
+    let mut stack = vec![(root, false)];
     let mut steps: Vec<RecordedStep> = Vec::new();
     let mut census: Vec<(&'static str, usize)> = Vec::new();
     while let Some((step, ready)) = stack.pop() {
