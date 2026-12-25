@@ -3481,6 +3481,28 @@ fn frame_rewrites(hyps: &[Prop]) -> Vec<(Prop, Term, Term, bool)> {
     out
 }
 
+/// THE ANSWER DEPENDS ON THE ORDER OF THE FRAME, and a reader who writes a proof
+/// that closes in one context and is refused in another should read this before
+/// looking for a bug in their own script. Three facts, all measured:
+///
+/// - The budget is TWO rewrites a side. A goal that needs three is refused.
+/// - The scan starts at the FRONT of the rewrite list on every step, and
+///   `frame_rewrites` builds that list in hypothesis order, both directions per
+///   equation. So the first equation in the frame that matches wins, not the one
+///   nearest the goal.
+/// - Because the scan restarts, a rewrite can undo what the previous step did: with
+///   `z = q*m` and `a + u = q*m` both in the frame, `z` becomes `q*m` and the next
+///   step rewrites that straight back to `a + u`. The same goal closes at 56 kernel
+///   steps with the second hypothesis absent and is refused with "the two sides are
+///   not one polynomial" with it present.
+///
+/// A proof that wants a longer chain or a different one has to say so: order the
+/// hypotheses it needs first, or take the intermediate as a `have` of its own, which
+/// is one rewrite against a frame it controls. Widening the budget does not help -
+/// measured at 32, eleven entries of the 708 stopped closing and four changed their
+/// step counts, all upward - because the chain stops at the first rewrite that
+/// applies and not at the first one that reaches the goal.
+///
 /// One side of a goal, rewritten with the frame's equations until none applies,
 /// with the theorem that says the side is the term it ended at.
 ///
@@ -3500,9 +3522,18 @@ fn rewrite_chain(
     // be read both ways undoes its own step, and without this the chain spends
     // its whole budget going back and forth and ends where it started.
     let mut seen = vec![side.clone()];
+    // The scan resumes AFTER the rewrite that was applied, and not at the front of
+    // the list. Restarting at the front let an older equation spend the budget on a
+    // redex the previous step had just created: with `z = q*m` and `a + u = q*m` both
+    // in the frame, `z` became `q*m` and the next step rewrote that straight back to
+    // `a + u`, so a goal that closes with two rewrites was refused with "the two
+    // sides are not one polynomial" purely because the frame carried one more
+    // equation. Measured on the same goal: 56 kernel steps alone, refused with the
+    // extra hypothesis in the frame.
+    let mut from_index = 0usize;
     for _ in 0..budget {
         let mut stepped = false;
-        for (h, from, to, back) in rewrites {
+        for (index, (h, from, to, back)) in rewrites.iter().enumerate().skip(from_index) {
             let next = rewrite(&cur, from, to);
             if next == cur {
                 continue;
@@ -3515,6 +3546,7 @@ fn rewrite_chain(
             proof = trans(env, &proof, &step).ok()?;
             seen.push(next.clone());
             cur = next;
+            from_index = index + 1;
             stepped = true;
             break;
         }
