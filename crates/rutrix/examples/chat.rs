@@ -180,8 +180,8 @@ fn main() {
     let batch: usize = std::env::var("BATCH").ok().and_then(|v| v.parse().ok()).unwrap_or(8);
     let peak: f32 = std::env::var("LR").ok().and_then(|v| v.parse().ok()).unwrap_or(3e-3);
     let context = 48usize;
-    let d = 64usize;
-    let layers = 2usize;
+    let d: usize = std::env::var("D").ok().and_then(|v| v.parse().ok()).unwrap_or(64);
+    let layers: usize = std::env::var("LAYERS").ok().and_then(|v| v.parse().ok()).unwrap_or(2);
     let heads = 4usize;
 
     // Which pairs this run trains on: the whole corpus by default, one pair for the test that
@@ -234,8 +234,12 @@ fn main() {
         let lr = peak * if (step as f32) < warmup { step as f32 / warmup } else { 0.5 * (1.0 + ((step as f32 - warmup) / steps as f32 * std::f32::consts::PI).cos()) }.max(0.05);
         let mut total = 0f32;
         let mut accumulated: Option<TransformerGrad> = None;
-        for _ in 0..batch {
-            let (pair, reply_start) = &pairs_stream[(next() as usize) % pairs_stream.len()];
+        for drawn_samples in 0..batch {
+            // A batch that is the whole corpus walks it instead of drawing from it: with twenty-four
+            // examples the draw is noise, and a step that has not seen every pair is a step whose
+            // gradient is about a sample and not about the corpus.
+            let pick = if batch >= pairs_stream.len() { (step * batch + drawn_samples) % pairs_stream.len() } else { (next() as usize) % pairs_stream.len() };
+            let (pair, reply_start) = &pairs_stream[pick];
             // The target is the symbol at `at`, so the first reply symbol is trained at
             // `reply_start` itself: a span that starts one past it never trains the one symbol
             // the answer opens with, and an answer that opens with a guess opens scrambled.
