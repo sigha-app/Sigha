@@ -245,10 +245,10 @@ fn main() {
             // the answer opens with, and an answer that opens with a guess opens scrambled.
             let span = pair.len().saturating_sub(*reply_start).max(1);
             let at = (*reply_start + (next() as usize) % span).min(pair.len() - 1);
-            let mut window = pair[at.saturating_sub(context)..at].to_vec();
-            while window.len() < context {
-                window.insert(0, 0);
-            }
+            // No padding: a padded window trains the pad as if it were the text's next symbol, and
+            // the pad is the most common symbol, so most of the gradient went on writing it. The
+            // window is the pair's own symbols and nothing else.
+            let window = pair[at.saturating_sub(context)..at].to_vec();
             let (loss, grad) = model.loss_and_grad(&window, pair[at]);
             total += loss;
             match &mut accumulated {
