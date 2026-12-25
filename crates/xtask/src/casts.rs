@@ -91,7 +91,17 @@ const LIST: &str = "gates/laws/casts.txt";
 /// `if (0..=255).contains(&code)` arm directly above the insert, which is what
 /// the row now says instead of `legacy: not examined`: two rows off the count,
 /// and the pin follows them down to 1464.
-const LEGACY_PIN: usize = 1464;
+///
+/// The scanline coverage sweep in `sigha-draw` moved its run into `run_units`
+/// and its two pixel ends into `first` and `last`, so three rows arrived and two
+/// left: the product of two consts in the file, and two quotients of a value
+/// clamped to the pixel bounds. 1464 down to 1462.
+///
+/// The TIFF writer stopped pushing its two strip tags and started listing them,
+/// so the row that named the push is gone and the row that names the entry
+/// carries the reason: `strip_count` is `h.div_ceil(rows_per_strip)` over a u32
+/// `h`, which is at most `h`. 1462 down to 1460.
+const LEGACY_PIN: usize = 1460;
 
 const USAGE: &str = "usage: cargo xtask casts [--check] [--write [--lower-pin]] [--log FILE]";
 

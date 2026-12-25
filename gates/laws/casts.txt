@@ -899,18 +899,20 @@ crates/sigha-net/src/tcp.rs::io | Error::Timeout { phase: at, ms: self.deadline.
 crates/sigha-net/src/tcp.rs::remaining | _ => Err(Error::Timeout { phase, ms: self.total.as_millis() as u64 }),	legacy: not examined
 crates/sigha-ocr/src/main.rs::main | *b = (i & 0xFF) as u8;	legacy: not examined
 crates/sigha-draw/src/raster/scanline/coverage.rs::fill_edges_bbox_rule | let mut order: Vec<u32> = (0..edges.len() as u32).collect();	legacy: not examined
-crates/sigha-draw/src/raster/scanline/coverage.rs::fill_edges_bbox_rule | let mut p = (a0 / ss_f).floor().max(0.0) as usize;	legacy: not examined
 crates/sigha-draw/src/raster/scanline/coverage.rs::fill_edges_bbox_rule | let px0 = ((minx / ss).floor() - 1.0).max(0.0) as u32;	legacy: not examined
 crates/sigha-draw/src/raster/scanline/coverage.rs::fill_edges_bbox_rule | let px1 = (((maxx / ss).ceil() + 1.0).max(0.0) as u32).min(w);	legacy: not examined
 crates/sigha-draw/src/raster/scanline/coverage.rs::fill_edges_bbox_rule | let py0 = ((miny / ss).floor() - 1.0).max(0.0) as u32;	legacy: not examined
 crates/sigha-draw/src/raster/scanline/coverage.rs::fill_edges_bbox_rule | let py1 = (((maxy / ss).ceil() + 1.0).max(0.0) as u32).min(h);	legacy: not examined
-crates/sigha-draw/src/raster/scanline/coverage.rs::fill_edges_bbox_rule | let units = (((b - a) * HSUB as f64) + 0.5) as u32;	legacy: not examined
 crates/sigha-draw/src/raster/scanline/coverage.rs::fill_rect_rule | *u = ((((b - a) * HSUB as f64) + 0.5) as u32).min(SS * HSUB);	legacy: not examined
 crates/sigha-draw/src/raster/scanline/coverage.rs::fill_rect_rule | let px0 = (lo_x.floor() - 1.0).max(0.0) as u32;	legacy: not examined
 crates/sigha-draw/src/raster/scanline/coverage.rs::fill_rect_rule | let px1 = (((hi_x.ceil() + 1.0).max(0.0)) as u32).min(w);	legacy: not examined
 crates/sigha-draw/src/raster/scanline/coverage.rs::fill_rect_rule | let py0 = (lo_y.floor() - 1.0).max(0.0) as u32;	legacy: not examined
 crates/sigha-draw/src/raster/scanline/coverage.rs::fill_rect_rule | let py1 = (((hi_y.ceil() + 1.0).max(0.0)) as u32).min(h);	legacy: not examined
 crates/sigha-draw/src/raster/scanline/coverage.rs::fill_rect_rule | let y0 = py0 + q as u32;	legacy: not examined
+crates/sigha-draw/src/raster/scanline/coverage.rs::fill_edges_bbox_rule | *v = v.saturating_add((SS * HSUB) as u16);	cannot: SS is 4 and HSUB is 16, both consts in this file, so the product is 64 and a u16 holds it
+crates/sigha-draw/src/raster/scanline/coverage.rs::fill_edges_bbox_rule | let first = (a0 / ss_f).floor().max(0.0) as usize;	limit: a0 is clamped between sx0 and sx1 = px1 * SS, and px1 is at most w, so the quotient is at most w and a usize holds every w
+crates/sigha-draw/src/raster/scanline/coverage.rs::fill_edges_bbox_rule | let last = (b0 / ss_f).floor() as usize;	limit: b0 is clamped between sx0 and sx1 = px1 * SS, and px1 is at most w, so the quotient is at most w and a usize holds every w
+crates/sigha-draw/src/raster/scanline/coverage.rs::run_units | if b > a { (((b - a) * HSUB as f64) + 0.5) as u32 } else { 0 }	cannot: b is at most pa + ss_f and a is at least pa, so b - a is at most ss_f = 4, and 4 * HSUB + 0.5 is 64.5, which a u32 holds
 crates/sigha-draw/src/raster/scanline/mod.rs::mask_area_coverage | let tx0 = x0.floor().max(0.0) as u32;	legacy: not examined
 crates/sigha-draw/src/raster/scanline/mod.rs::mask_area_coverage | let tx1 = (x1.ceil() as u32).min(mw);	legacy: not examined
 crates/sigha-draw/src/raster/scanline/mod.rs::mask_area_coverage | let ty0 = y0.floor().max(0.0) as u32;	legacy: not examined
@@ -1436,8 +1438,8 @@ src/tiff_write.rs::encode | inline[i * 2..i * 2 + 2].copy_from_slice(&(*v as u16
 src/tiff_write.rs::encode | let ifd_off = data.len() as u32;	legacy: not examined
 src/tiff_write.rs::encode | let y0 = i as u32 * rows_per_strip;	legacy: not examined
 src/tiff_write.rs::encode | offsets.push(data.len() as u32);	legacy: not examined
-src/tiff_write.rs::encode | tags.push((TAG_STRIP_COUNTS, TYPE_LONG, strip_count as u32, vec![0; strip_count]));	legacy: not examined
-src/tiff_write.rs::encode | tags.push((TAG_STRIP_OFFSETS, TYPE_LONG, strip_count as u32, vec![0; strip_count]));	legacy: not examined
+src/tiff_write.rs::encode | (TAG_STRIP_COUNTS, TYPE_LONG, strip_count as u32, vec![0; strip_count]),	cannot: strip_count is h.div_ceil(rows_per_strip) with h a u32, so it is at most h, and the cast back to u32 is exact
+src/tiff_write.rs::encode | (TAG_STRIP_OFFSETS, TYPE_LONG, strip_count as u32, vec![0; strip_count]),	cannot: strip_count is h.div_ceil(rows_per_strip) with h a u32, so it is at most h, and the cast back to u32 is exact
 src/util.rs::human_size | sigha_guardmax::note(sigha_guardmax::UTIL_HUMAN_SIZE, v as u64);	not-a-cast-risk: constant or widening
 src/video.rs::carried_audio | (a.codec_delay_ns as f64 * rate as f64 / 1e9).round() as u32	legacy: not examined
 src/video.rs::carried_audio | channels: a.channels as u8, x2	legacy: not examined
