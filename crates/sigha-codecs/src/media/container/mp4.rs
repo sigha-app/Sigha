@@ -1,3 +1,4 @@
+use crate::media::container::mp4_boxes::*;
 use crate::media::util::{err, MediaError, Result};
 
 #[derive(Clone, Copy, Debug)]
@@ -92,14 +93,14 @@ pub struct Sample {
 }
 
 impl Track {
-    pub fn is_audio(&self) -> bool { &self.handler == b"soun" }
+    pub fn is_audio(&self) -> bool { &self.handler == SOUN }
     pub fn codec_name(&self) -> String { String::from_utf8_lossy(&self.codec).to_string() }
     
     pub fn codec_label(&self) -> &'static str {
-        if &self.codec == b"mp4a" {
+        if &self.codec == MP4A {
             return match self.object_type { 0x40 | 0x66 | 0x67 | 0x68 => "aac", 0x69 | 0x6B => "mp3", 0xDD => "vorbis", 0 => "mp4a?", _ => "mp4a" };
         }
-        match &self.codec { b"alac" => "alac", b"Opus" => "opus", b"fLaC" => "flac", b"ac-3" => "ac3", b"ec-3" => "eac3", _ => "other" }
+        match &self.codec { ALAC => "alac", OPUS => "opus", FLAC => "flac", b"ac-3" => "ac3", b"ec-3" => "eac3", _ => "other" }
     }
     pub fn seconds(&self) -> f64 { if self.timescale == 0 { 0.0 } else { self.duration as f64 / self.timescale as f64 } }
     
@@ -142,19 +143,19 @@ fn parse_trak(d: &[u8], trak: &Bx, movie_timescale: u32) -> Result<Track> {
             None => err("mp4: box shorter than its own header"),
         }
     }
-    let tkhd = need(d, trak, b"tkhd")?;
+    let tkhd = need(d, trak, TKHD)?;
     let ver = at(d, tkhd.body)?;
     let id = if ver == 1 { u32be(d, tkhd.body + 20)? } else { u32be(d, tkhd.body + 12)? };
-    let mdia = need(d, trak, b"mdia")?;
-    let mdhd = need(d, &mdia, b"mdhd")?;
+    let mdia = need(d, trak, MDIA)?;
+    let mdhd = need(d, &mdia, MDHD)?;
     let mv = at(d, mdhd.body)?;
     let (timescale, duration) = if mv == 1 { (u32be(d, mdhd.body + 20)?, u64be(d, mdhd.body + 24)?) }
         else { (u32be(d, mdhd.body + 12)?, u32be(d, mdhd.body + 16)? as u64) };
-    let hdlr = need(d, &mdia, b"hdlr")?;
+    let hdlr = need(d, &mdia, HDLR)?;
     let handler = four(d, hdlr.body + 8)?;
-    let minf = need(d, &mdia, b"minf")?;
-    let stbl = need(d, &minf, b"stbl")?;
-    let stsd = need(d, &stbl, b"stsd")?;
+    let minf = need(d, &mdia, MINF)?;
+    let stbl = need(d, &minf, STBL)?;
+    let stsd = need(d, &stbl, STSD)?;
     
     let codec = four(d, stsd.body + 12)?;
     let e = stsd.body + 8; 
@@ -168,7 +169,7 @@ fn parse_trak(d: &[u8], trak: &Bx, movie_timescale: u32) -> Result<Track> {
     // SoundSampleEntry carries its channel count and rate: 24 and 26 bytes into
     // the entry body.
     let (mut width, mut height) = (0u16, 0u16);
-    if &handler == b"vide" && e + 36 <= d.len() {
+    if &handler == VIDE && e + 36 <= d.len() {
         width = u16be(d, e + 32)?;
         height = u16be(d, e + 34)?;
     }
@@ -178,14 +179,14 @@ fn parse_trak(d: &[u8], trak: &Bx, movie_timescale: u32) -> Result<Track> {
     // SoundSampleEntry 28. Starting both at the same offset was why an HEVC
     // track's hvcC box could not be found: the scan began inside the picture
     // size and the compressor name, and a run of those bytes reads as a box.
-    let child_start = if &handler == b"vide" { e + 8 + 78 } else { e + 16 };
+    let child_start = if &handler == VIDE { e + 8 + 78 } else { e + 16 };
     let boxes = if entry_size >= 8 {
         entry_boxes(d, child_start.min(e + entry_size), e + entry_size)
     } else {
         Vec::new()
     };
     
-    let stsz = need(d, &stbl, b"stsz")?;
+    let stsz = need(d, &stbl, STSZ)?;
     let fixed = u32be(d, stsz.body + 4)?;
     let count = u32be(d, stsz.body + 8)? as usize;
     let base = stsz.body + 12;
@@ -202,9 +203,9 @@ fn parse_trak(d: &[u8], trak: &Bx, movie_timescale: u32) -> Result<Track> {
         sizes.resize(count, fixed);
     }
     
-    let (offsets, wide) = match child(d, &stbl, b"stco")? {
+    let (offsets, wide) = match child(d, &stbl, STCO)? {
         Some(b) => (b, false),
-        None => (need(d, &stbl, b"co64")?, true),
+        None => (need(d, &stbl, CO64)?, true),
     };
     let nchunks = u32be(d, offsets.body + 4)? as usize;
     // The count is a number in the file, and the entries it promises are the
@@ -222,7 +223,7 @@ fn parse_trak(d: &[u8], trak: &Bx, movie_timescale: u32) -> Result<Track> {
         chunk_off.push(if wide { u64be(d, o)? } else { u32be(d, o)? as u64 });
     }
     
-    let stsc = need(d, &stbl, b"stsc")?;
+    let stsc = need(d, &stbl, STSC)?;
     let nent = u32be(d, stsc.body + 4)? as usize;
     let base = stsc.body + 8;
     if nent > d.len().saturating_sub(base) / 12 {
@@ -254,8 +255,8 @@ fn parse_trak(d: &[u8], trak: &Bx, movie_timescale: u32) -> Result<Track> {
     
     let mut edit_start = 0u64;
     let mut edit_duration = None;
-    if let Some(edts) = child(d, trak, b"edts")?
-        && let Some(elst) = child(d, &edts, b"elst")? {
+    if let Some(edts) = child(d, trak, EDTS)?
+        && let Some(elst) = child(d, &edts, ELST)? {
             let ver = d[elst.body];
             let n = u32be(d, elst.body + 4)? as usize;
             let mut p = elst.body + 8;
@@ -280,7 +281,7 @@ fn parse_trak(d: &[u8], trak: &Bx, movie_timescale: u32) -> Result<Track> {
         }
     
     let mut stts: Vec<(u32, u32)> = Vec::new();
-    if let Some(b) = child(d, &stbl, b"stts")? {
+    if let Some(b) = child(d, &stbl, STTS)? {
         let n = u32be(d, b.body + 4)? as usize;
         if b.body + 8 + n * 8 > b.end { return err("mp4: stts shorter than its entry count"); }
         for i in 0..n {
@@ -289,7 +290,7 @@ fn parse_trak(d: &[u8], trak: &Bx, movie_timescale: u32) -> Result<Track> {
         }
     }
     let mut ctts: Vec<(u32, i32)> = Vec::new();
-    if let Some(b) = child(d, &stbl, b"ctts")? {
+    if let Some(b) = child(d, &stbl, CTTS)? {
         let n = u32be(d, b.body + 4)? as usize;
         if b.body + 8 + n * 8 > b.end { return err("mp4: ctts shorter than its entry count"); }
         for i in 0..n {
@@ -299,7 +300,7 @@ fn parse_trak(d: &[u8], trak: &Bx, movie_timescale: u32) -> Result<Track> {
         }
     }
     let mut sync: Vec<u32> = Vec::new();
-    if let Some(b) = child(d, &stbl, b"stss")? {
+    if let Some(b) = child(d, &stbl, STSS)? {
         let n = u32be(d, b.body + 4)? as usize;
         if b.body + 8 + n * 4 > b.end { return err("mp4: stss shorter than its entry count"); }
         for i in 0..n { sync.push(u32be(d, b.body + 8 + i * 4)?); }
@@ -309,8 +310,8 @@ fn parse_trak(d: &[u8], trak: &Bx, movie_timescale: u32) -> Result<Track> {
 
 pub fn tracks(d: &[u8]) -> Result<Vec<Track>> {
     let top = boxes(d, 0, d.len())?;
-    let moov = top.iter().find(|b| &b.ty == b"moov").ok_or_else(|| MediaError("ISO base media: no moov box, so the file has no movie header".into()))?;
-    let mvhd = need(d, moov, b"mvhd")?;
+    let moov = top.iter().find(|b| &b.ty == MOOV).ok_or_else(|| MediaError("ISO base media: no moov box, so the file has no movie header".into()))?;
+    let mvhd = need(d, moov, MVHD)?;
     let movie_timescale = if d[mvhd.body] == 1 {
         u32be(d, mvhd.body + 20)?
     } else {
@@ -318,7 +319,7 @@ pub fn tracks(d: &[u8]) -> Result<Vec<Track>> {
     };
     let mut out = Vec::new();
     for b in boxes(d, moov.body, moov.end)? {
-        if &b.ty == b"trak" { out.push(parse_trak(d, &b, movie_timescale)?); }
+        if &b.ty == TRAK { out.push(parse_trak(d, &b, movie_timescale)?); }
     }
     Ok(out)
 }
@@ -371,7 +372,7 @@ fn entry_boxes(d: &[u8], from: usize, end: usize) -> Vec<([u8; 4], usize, usize)
 }
 
 pub fn is_mp4(d: &[u8]) -> bool {
-    d.len() >= 12 && &d[4..8] == b"ftyp"
+    d.len() >= 12 && &d[4..8] == FTYP
 }
 
 pub fn esds(d: &[u8], entry: usize) -> Result<(u8, Vec<u8>)> {
@@ -380,7 +381,7 @@ pub fn esds(d: &[u8], entry: usize) -> Result<(u8, Vec<u8>)> {
     let mut esds_at = None;
     let mut p = entry + 16;
     while p + 4 <= lim {
-        if &d[p..p + 4] == b"esds" && p >= 4 { esds_at = Some(p - 4); break; }
+        if &d[p..p + 4] == ESDS && p >= 4 { esds_at = Some(p - 4); break; }
         p += 1;
     }
     let at = esds_at.ok_or_else(|| MediaError("mp4: no esds box".into()))?;
@@ -579,18 +580,18 @@ pub fn fragmented(d: &[u8]) -> Result<Vec<Track>> {
     let mut moofs = 0usize;
 
     for b in &top {
-        if &b.ty != b"moof" {
+        if &b.ty != MOOF {
             continue;
         }
         moofs += 1;
         for traf in boxes(d, b.body, b.end)? {
-            if &traf.ty != b"traf" {
+            if &traf.ty != TRAF {
                 continue;
             }
             let kids = boxes(d, traf.body, traf.end)?;
-            let Some(tfhd) = kids.iter().find(|x| &x.ty == b"tfhd") else { continue };
+            let Some(tfhd) = kids.iter().find(|x| &x.ty == TFHD) else { continue };
             let t = parse_tfhd(d, tfhd)?;
-            let Some(trun) = kids.iter().find(|x| &x.ty == b"trun") else { continue };
+            let Some(trun) = kids.iter().find(|x| &x.ty == TRUN) else { continue };
             let (data_offset, samples, any_flags) = parse_trun(d, trun, &t)?;
             if samples.is_empty() {
                 continue;
