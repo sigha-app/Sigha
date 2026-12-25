@@ -21,7 +21,10 @@ path = "src/lib.rs"
 devtools = ["sigha/devtools"]
 
 [dependencies]
-sigha-hash = { path = "../sigha-hash" }
 sigha-guardmax = { path = "../sigha-guardmax" }
 sigha-draw = { path = "../sigha-draw" }
 sigha = { path = "../.." }
+
+[dev-dependencies]
+# The examples print a digest of what they rasterised; the library itself never hashes.
+sigha-hash = { path = "../sigha-hash" }
