@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 696 entries.
+# 697 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -17519,3 +17519,24 @@ steps:
   rewrite a = q*S(o) + r
   identity
   identity
+=== remainder_keeps_the_norm_divisible
+source: THE REMAINDERS CARRY THE DIVISIBILITY OF THE NORM. If a divisor divides `a*a + b*b` and `a`, `b` are the dividend and the remainder of that divisor, then it divides the remainders' norm `u*u + v*v`. This is the step a descent by remainders needs and the library did not have: `divides_of_remainder` moves a divisibility to a remainder TIMES A FACTOR (`Dvd(S(zz), S(rr)*bb)`), which is one square at a time and only when the dividend is a successor, and a norm is two squares added. THE PROOF IS ONE INSTANCE OF `divides_of_difference`: expanding `a*a + b*b` at `a = q*d + u` and `b = q2*d + v` gives `d*(q*q*d + 2*q*u + (q2*q2*d + 2*q2*v)) + (u*u + v*v)`, which is the shape `e*wm + r = e*wp` at `r = u*u + v*v` and `wp = w`, so the divisibility passes to the norm. The expansion is `identity` after the two remainders are rewritten in, and the two `have` blocks are the two halves of the transitivity that puts the expanded form on the same side as the hypothesis. WHAT THIS DOES NOT SAY: nothing about the remainders being SMALLER than the divisor - that is `remainder_under_two`, and this entry does not use it - and nothing about the norm being positive, which is `u*u + v*v` in the naturals whether or not either is zero.
+state: closed steps=87 aux_vars=8 witness_vars=0
+born: 2026-12-25
+cost_at_birth: steps=87 aux=8 witness=0
+script 1
+goal: forall o. forall a. forall b. forall q. forall q2. forall u. forall v. forall w. (a = q*S(o) + u) -> (b = q2*S(o) + v) -> (a*a + b*b = S(o)*w) -> Dvd(S(o), u*u + v*v)
+steps:
+  intros
+  cite divides_of_difference
+  all_elim S(o)
+  all_elim q*q*S(o) + 2*q*u + (q2*q2*S(o) + 2*q2*v)
+  all_elim u*u + v*v
+  all_elim w
+  have h : S(o)*(q*q*S(o) + 2*q*u + (q2*q2*S(o) + 2*q2*v)) + (u*u + v*v) = a*a + b*b
+    rewrite a = q*S(o) + u
+    rewrite b = q2*S(o) + v
+    identity
+  have h2 : S(o)*(q*q*S(o) + 2*q*u + (q2*q2*S(o) + 2*q2*v)) + (u*u + v*v) = S(o)*w
+    trans
+  elim S(o) (q*q*S(o) + 2*q*u + (q2*q2*S(o) + 2*q2*v)) (u*u + v*v) w
