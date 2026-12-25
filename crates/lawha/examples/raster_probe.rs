@@ -36,12 +36,12 @@ use std::collections::BTreeMap;
 
 use lawha::gfx_backend::Backend;
 use lawha::gfx_cpu::CpuBackend;
-use sigha_raster::draw::Cmd;
+use sigha_draw::raster::draw::Cmd;
 
 // The coverage path lives with the span walker in the raster module. This is
 // the only line that moves when the module does; everything below calls it
 // through `cov`, so the instrument itself is the same before and after.
-use sigha_raster::raster as cov;
+use sigha_draw::raster::scanline as cov;
 
 const CLEAR: [f64; 4] = [0.0, 0.0, 0.0, 1.0];
 const WHITE: [f32; 4] = [1.0, 1.0, 1.0, 1.0];

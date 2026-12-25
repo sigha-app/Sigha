@@ -18,7 +18,7 @@
 //! are culled, and which order they arrive in.
 
 use crate::scene::mesh::{Mesh, Vec3};
-use sigha_raster::draw::{Cmd, MeshVert};
+use sigha_draw::raster::draw::{Cmd, MeshVert};
 
 /// Where the camera stands and what the picture looks like.
 #[derive(Clone, Copy, Debug, PartialEq)]

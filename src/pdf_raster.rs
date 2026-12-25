@@ -1,6 +1,6 @@
 use crate::pdf_text::{build_decoder, try_tokenize, Decoder, Tok};
 use crate::util::Res;
-use sigha_raster::raster::{fill_edges_bbox_rule, fill_edges_rule, fill_rect_rule, poly_edges, Rule};
+use sigha_draw::raster::scanline::{fill_edges_bbox_rule, fill_edges_rule, fill_rect_rule, poly_edges, Rule};
 use crate::pdf_access::{self as acc, Oid};
 use sigha_formats::pdf::{Obj, Page as RawPage, Pdf};
 use sigha_base::pixels::{render_rgb_bytes, rgb_fits_render_budget, MAX_RENDER_BYTES};
@@ -1115,7 +1115,7 @@ fn paint_image(
                             let bh = (maxy.ceil() - by).max(1.0) as u32;
                             let mx = (x as f32 - bx).max(0.0) as u32;
                             let my = (y as f32 - by).max(0.0) as u32;
-                            sigha_raster::raster::mask_area_coverage(ap, *aw, *ah, bw, bh, mx, my) as u32
+                            sigha_draw::raster::scanline::mask_area_coverage(ap, *aw, *ah, bw, bh, mx, my) as u32
                         }
                         None => 255,
                     };

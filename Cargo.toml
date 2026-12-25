@@ -16,11 +16,9 @@ members = [
     "crates/burhan-parse",
     "tests/harness",
     "crates/lawha",
-    "crates/sigha-raster",
     "crates/sigha-squashfs",
     "crates/sigha-guardmax",
     "crates/sigha-json",
-    "crates/sigha-audio",
     "crates/sigha-hash",
     "crates/sigha-compress",
     "crates/sigha-xorsat",
@@ -47,11 +45,9 @@ default-members = [
     "crates/burhan-parse",
     "tests/harness",
     "crates/lawha",
-    "crates/sigha-raster",
     "crates/sigha-hash",
     "crates/sigha-compress",
     "crates/sigha-json",
-    "crates/sigha-audio",
     "crates/sigha-xorsat",
     "crates/rutrix",
 ]
@@ -99,7 +95,6 @@ sigha-codecs = { path = "crates/sigha-codecs" }
 sigha-formats = { path = "crates/sigha-formats" }
 sigha-net = { path = "crates/sigha-net" }
 sigha-ipc = { path = "crates/sigha-ipc" }
-sigha-raster = { path = "crates/sigha-raster" }
 
 # The test profile is the dev profile, on purpose. `debug = 1` stood here from
 # 10fa2df1, reasoned from "194 test binaries link in a suite run and full
