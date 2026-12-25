@@ -1,4 +1,4 @@
-//! The thirty-two rules as data: what each one takes and what it produces.
+//! The thirty-five rules as data: what each one takes and what it produces.
 //!
 //! This is the shape table the search engine reads. A search that goes from a goal
 //! backwards needs to know which rules can produce a conclusion of the goal's shape, and
@@ -47,7 +47,7 @@ pub enum Pat {
 /// required and the gate reads it.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Kind {
-    /// One of the thirty-two: the kernel assumes it and there is nothing to prove.
+    /// One of the thirty-five: the kernel assumes it and there is nothing to prove.
     KernelRule,
     /// A theorem in `library.proofs`: the kernel has to close it, at the steps and the
     /// auxiliary variables its own entry claims.
@@ -115,7 +115,7 @@ const fn streq(a: &str, b: &str) -> bool {
 }
 
 /// The thirty-two, in the order the kernel's three lists name them.
-pub const ALL_NAMES: [&str; 33] = [
+pub const ALL_NAMES: [&str; 35] = [
     "assume",
     "refl",
     "sym",
@@ -148,6 +148,8 @@ pub const ALL_NAMES: [&str; 33] = [
     "succ_congr",
     "divmod",
     "neg",
+    "addR_congr",
+    "mulR_congr",
     "eval",
 ];
 
@@ -197,7 +199,7 @@ macro_rules! theorem {
     };
 }
 
-pub const RULES: [RuleShape; 33] = [
+pub const RULES: [RuleShape; 35] = [
     // `assume p`: the proposition itself, and the frame records it as a hypothesis.
     RuleShape { kind: Kind::KernelRule, name: "assume", premises: Fixed(0), conclusion: Prop("A"), extras: &["the proposition"] },
     // `refl a`: `a = a`.
@@ -253,6 +255,8 @@ pub const RULES: [RuleShape; 33] = [
     // `eval t` spends nothing and answers `t = <numeral>`: an equation whose left side
     // is the term it was given. A search may try it on any equation whose right side
     // is a numeral and the kernel refuses the rest.
+    RuleShape { kind: Kind::KernelRule, name: "addR_congr", premises: Fixed(2), conclusion: Eq("x", "y"), extras: &[] },
+    RuleShape { kind: Kind::KernelRule, name: "mulR_congr", premises: Fixed(2), conclusion: Eq("x", "y"), extras: &[] },
     RuleShape { kind: Kind::KernelRule, name: "eval", premises: Fixed(0), conclusion: Eq("x", "y"), extras: &["the term"] },
 ];
 
@@ -321,6 +325,8 @@ row_names_the_rule!(26);
 row_names_the_rule!(27);
 row_names_the_rule!(28);
 row_names_the_rule!(32);
+row_names_the_rule!(33);
+row_names_the_rule!(34);
 
 name_is_the_kernels!(0, LOGIC, 0);
 name_is_the_kernels!(1, LOGIC, 1);
@@ -354,12 +360,14 @@ name_is_the_kernels!(28, LOGIC, 28);
 name_is_the_kernels!(29, ARITHMETIC, 0);
 name_is_the_kernels!(30, ARITHMETIC, 1);
 name_is_the_kernels!(31, ARITHMETIC, 2);
-name_is_the_kernels!(32, NUMERAL, 0);
+name_is_the_kernels!(32, ARITHMETIC, 3);
+name_is_the_kernels!(33, ARITHMETIC, 4);
+name_is_the_kernels!(34, NUMERAL, 0);
 
 // And the counts, so a rule added to the kernel without a row is a build failure too.
 const _: () = assert!(
-    crate::kernel::LOGIC.len() + crate::kernel::ARITHMETIC.len() + crate::kernel::NUMERAL.len() == 33,
-    "the kernel's three lists are not thirty-two rules, so the shape table's length is wrong"
+    crate::kernel::LOGIC.len() + crate::kernel::ARITHMETIC.len() + crate::kernel::NUMERAL.len() == 35,
+    "the kernel's three lists are not thirty-five rules, so the shape table's length is wrong"
 );
 const _: () = assert!(
     ALL_NAMES.len() == crate::kernel::LOGIC.len() + crate::kernel::ARITHMETIC.len() + crate::kernel::NUMERAL.len(),

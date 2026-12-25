@@ -17,7 +17,7 @@
 //! - **Definitions** live in the environment, each a table of clauses matching on
 //!   a constructor, and `<=` is a proposition definition whose body is
 //!   `exists k. a + k = b`.
-//! - **Rules**: thirty-three, counted by the three lists below - `ARITHMETIC` 3,
+//! - **Rules**: thirty-five, counted by the three lists below - `ARITHMETIC` 5,
 //!   `LOGIC` 29, `NUMERAL` 1 - and `gates/trust.tsv` pins the count. `identity`
 //!   is a rule, and so are `sym`, `trans`, `succ_congr` and `add_congr`: they are
 //!   in `LOGIC` and `ARITHMETIC` and the counter counts them. The layer's three
@@ -47,7 +47,7 @@ use crate::sym::Sym;
 ///   20 December. The sentence here used to say it was empty, which stopped being true
 ///   the day a rule was counted in it; a list described as empty is the one shape of
 ///   prose a reader cannot check by reading the list.
-pub const ARITHMETIC: &[&str] = &["succ_congr", "divmod", "neg"];
+pub const ARITHMETIC: &[&str] = &["succ_congr", "divmod", "neg", "addR_congr", "mulR_congr"];
 
 pub const LOGIC: &[&str] = &[
     "assume",
@@ -4645,6 +4645,67 @@ pub fn add_congr(env: &Env, t1: &Thm, t2: &Thm) -> Result<Thm, Error> {
     let r = refl(env, &Term::add(a, c))?;
     let step = subst_eq(env, t1, &r, Side::Right, false)?;
     subst_eq(env, t2, &step, Side::Right, false)
+}
+
+/// `a = b` and `c = d` give `addR(a, c) = addR(b, d)`.
+///
+/// `add_congr`'s shape, one head over: the real line's addition is an opaque
+/// function name and not the natural `add`, so the sum of two equal pairs is
+/// equal by the same three steps - `refl` at the sum of the left sides, then one
+/// `subst_eq` per premise. A proof about `R` cannot spend `add_congr`, because
+/// `addR(a, c)` is not `a + c`.
+pub fn add_r_congr(env: &Env, t1: &Thm, t2: &Thm) -> Result<Thm, Error> {
+    let (a, c) = match (t1.concl(), t2.concl()) {
+        (Prop::Eq(a, _), Prop::Eq(c, _)) => (a.clone(), c.clone()),
+        _ => return Err(Error::Shape("addR_congr: not two equations")),
+    };
+    let r = refl(env, &Term::call("addR", vec![a, c]))?;
+    let step = subst_eq(env, t1, &r, Side::Right, false)?;
+    subst_eq(env, t2, &step, Side::Right, false)
+}
+
+/// `a = b` and `c = d` give `mulR(a, c) = mulR(b, d)`: `addR_congr` at `mulR`.
+pub fn mul_r_congr(env: &Env, t1: &Thm, t2: &Thm) -> Result<Thm, Error> {
+    let (a, c) = match (t1.concl(), t2.concl()) {
+        (Prop::Eq(a, _), Prop::Eq(c, _)) => (a.clone(), c.clone()),
+        _ => return Err(Error::Shape("mulR_congr: not two equations")),
+    };
+    let r = refl(env, &Term::call("mulR", vec![a, c]))?;
+    let step = subst_eq(env, t1, &r, Side::Right, false)?;
+    subst_eq(env, t2, &step, Side::Right, false)
+}
+
+#[cfg(test)]
+mod real_congruence_tests {
+    use super::*;
+
+    /// The two real rules do what their names say: two equations in, the sum (or
+    /// the product) of the two left sides equal to the sum of the two right sides,
+    /// with the head kept as `addR`/`mulR` and not folded into `add`/`mul`.
+    ///
+    /// It also pins the read that made the real line's functions usable: `addR` is
+    /// in `opaque_fns` and `arity` now asks it, so a term headed `addR` is a term
+    /// and not `Unknown("addR")`.
+    #[test]
+    fn the_real_congruences_put_the_head_on_both_sides() {
+        let env = Env::nat();
+        let v = |name: &str| Term::Var(intern(name));
+        let pair = |head: &str, x: &str, y: &str| {
+            Prop::Eq(
+                Term::call(head, vec![v(x), v(y)]),
+                Term::call(head, vec![v("b"), v("d")]),
+            )
+        };
+        for (head, rule) in [
+            ("addR", add_r_congr as fn(&Env, &Thm, &Thm) -> Result<Thm, Error>),
+            ("mulR", mul_r_congr),
+        ] {
+            let t1 = assume(&env, &Prop::Eq(v("a"), v("b"))).unwrap();
+            let t2 = assume(&env, &Prop::Eq(v("c"), v("d"))).unwrap();
+            let t = rule(&env, &t1, &t2).unwrap();
+            assert_eq!(t.concl(), &pair(head, "a", "c"), "{head}_congr");
+        }
+    }
 }
 
 // --- The layer: the quotient's two rules -------------------------------------
