@@ -279,6 +279,8 @@ fn main() {
             window.extend_from_slice(&a.to_be_bytes());
             model.learn(&window, (answer & 0xff) as u8);
         }
+        // the learning is done, so the cells sort into the plan the reads run on
+        model.seal();
         cells.push(model);
     }
     let started = Instant::now();
