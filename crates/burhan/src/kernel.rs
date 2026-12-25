@@ -10544,21 +10544,23 @@ mod citation_tests {
     /// A citation costs one step and no binder, and the entry it cites keeps its own
     /// number on its own entry.
     ///
-    /// The `add_congruence` pair is the fixture: 35 steps and 4 aux vars as an entry,
-    /// and the same statement by citation is the intros plus one step. Without this the
-    /// next person will read the cited proof's steps into the citing one - which is what
-    /// this did first - and the library goes back to costing more than it saves.
+    /// The `eq_add` pair is the fixture: 35 steps and 4 aux vars as an entry, and the
+    /// same statement by citation is the intros plus one step. Without this the next
+    /// person will read the cited proof's steps into the citing one - which is what this
+    /// did first - and the library goes back to costing more than it saves. The fixture
+    /// was `add_congruence` until that entry became a citation of `eq_add`; a fixture
+    /// that cites another entry cannot say what a hand-written entry costs.
     #[test]
     fn a_citation_costs_one_step_and_no_binder() {
         let env = Env::nat();
         let entry_text =
-            crate::library::script("add_congruence").expect("the entry is in the library");
+            crate::library::script("eq_add").expect("the entry is in the library");
         let entry = run_script(&env, &entry_text).expect("the entry proves");
         assert_eq!((entry.steps(), entry.aux_vars()), (35, 4), "the entry's own number");
 
         let cited = run_script(
             &env,
-            "script 1\ngoal: forall p. forall q. forall r. forall s. p = q -> r = s -> p + r = q + s\nsteps:\n  intros\n  exact_law add_congruence\n",
+            "script 1\ngoal: forall p. forall q. forall r. forall s. p = q -> r = s -> p + r = q + s\nsteps:\n  intros\n  exact_law eq_add\n",
         )
         .expect("the citation proves");
         let rederived = run_script(
