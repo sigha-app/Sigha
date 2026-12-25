@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 701 entries.
+# 702 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -17630,3 +17630,38 @@ goal: forall a. forall b. forall u. forall v. (a*a + b*b)*(u*u + v*v) = (a*u + b
 steps:
   intros
   identity
+=== centred_pair_keeps_the_norm_divisible
+source: THE CENTRED PAIR'S NORM IS DIVISIBLE TOO, and this is the step that carries the descent from the ordinary remainders to the small ones. With `u + t = m` and `2*t + w = m` - the remainder, its gap and the excess - and the same for `v` and `s`, a divisor that divides `u*u + v*v` divides `t*t + s*s`. THE PROOF IS TWO INSTANCES OF `centred_remainder_squares_to_the_gap` AND ONE `divides_of_difference`: each square is the gap's square plus the divisor times an excess, so the sum of the two squares is the sum of the two gap squares plus the divisor times `w + w2`, and the divisibility passes across. THE QUOTIENT `k` IS OBTAINED BEFORE THE TWO `have` BLOCKS AND THAT ORDER IS LOAD-BEARING: `obtain` reads the NEWEST hypothesis, so a `have` placed first hides the divisibility premise behind itself and the `obtain` refuses on an equation. THE ANTECEDENT IS PROVED BEFORE THE `elim` AND NOT INSIDE IT: `elim` closes a goal only when the cited implication's antecedent is already in the frame, so the equation `m*(w + w2) + (t*t + s*s) = m*k` is a `have` of its own - `rewrite right` the quotient equation, then the two square equations, then `identity` - and the `elim` that follows matches it by name. WHAT THIS DOES NOT SAY: nothing about the pair being SMALLER, which is the next step and needs the bounds `2*t + w = m` and `2*s + w2 = m` read as inequalities rather than as equations; and nothing about which gap a given remainder takes, which `remainder_can_be_centred` decides as a disjunction.
+state: closed steps=21 aux_vars=7 witness_vars=1
+born: 2026-12-25
+cost_at_birth: steps=21 aux=7 witness=1
+script 1
+goal: forall m. forall u. forall v. forall t. forall s. forall w. forall w2. (u + t = m) -> (2*t + w = m) -> (v + s = m) -> (2*s + w2 = m) -> Dvd(m, u*u + v*v) -> Dvd(m, t*t + s*s)
+steps:
+  intros
+  obtain k
+  cite centred_remainder_squares_to_the_gap
+  all_elim u
+  all_elim t
+  all_elim w
+  all_elim m
+  have hu : u*u = t*t + m*w
+    elim m u t w
+  cite centred_remainder_squares_to_the_gap
+  all_elim v
+  all_elim s
+  all_elim w2
+  all_elim m
+  have hv : v*v = s*s + m*w2
+    elim m v s w2
+  have hant : m*(w + w2) + (t*t + s*s) = m*k
+    rewrite right m*k = u*u + v*v
+    rewrite u*u = t*t + m*w
+    rewrite v*v = s*s + m*w2
+    identity
+  cite divides_of_difference
+  all_elim m
+  all_elim w + w2
+  all_elim t*t + s*s
+  all_elim k
+  elim m (w + w2) (t*t + s*s) k
