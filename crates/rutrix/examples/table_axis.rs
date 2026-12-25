@@ -16,15 +16,7 @@ use std::collections::HashMap;
 use std::time::Instant;
 
 use rutrix::letters::Alphabet;
-
-fn fold(bytes: &[u8]) -> u64 {
-    let mut key = 0xcbf2_9ce4_8422_2325u64;
-    for byte in bytes {
-        key ^= u64::from(*byte);
-        key = key.wrapping_mul(0x0000_0100_0000_01b3);
-    }
-    key
-}
+use rutrix::reference::fold;
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();

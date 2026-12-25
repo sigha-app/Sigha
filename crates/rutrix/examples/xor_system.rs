@@ -19,20 +19,12 @@ use std::collections::{HashMap, HashSet};
 use std::time::Instant;
 
 use rutrix::letters::Alphabet;
+use rutrix::reference::fold;
 
 /// The span of held-out text the learned arms were measured on.
 const SPAN: usize = 3000;
 const WRITTEN: usize = 600;
 const SEED: &str = "أعلنت وزارة التربية والتعليم نتائج";
-
-fn fold(bytes: &[u8]) -> u64 {
-    let mut key = 0xcbf2_9ce4_8422_2325u64;
-    for byte in bytes {
-        key ^= u64::from(*byte);
-        key = key.wrapping_mul(0x0000_0100_0000_01b3);
-    }
-    key
-}
 
 fn grams(text: &[u8], n: usize) -> HashSet<u64> {
     text.windows(n).map(fold).collect()

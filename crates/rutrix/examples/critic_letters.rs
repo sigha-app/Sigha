@@ -4,15 +4,7 @@
 //! `arabic_test.txt`, `arabic_train.txt` from `/downloads`, which is not in this repository.
 //! Last change to this file: 2026-12-25.
 use rutrix::letters::{Alphabet, LetterLadder};
-
-fn fold(bytes: &[u8]) -> u64 {
-    let mut key = 0xcbf2_9ce4_8422_2325u64;
-    for byte in bytes {
-        key ^= u64::from(*byte);
-        key = key.wrapping_mul(0x0000_0100_0000_01b3);
-    }
-    key
-}
+use rutrix::reference::fold;
 
 fn bits_from_pairs(pairs: &[(u8, u32)], unigram: &[f64], target: u8, w: f64) -> f64 {
     let mut total = 0.0f64;
