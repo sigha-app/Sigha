@@ -213,7 +213,7 @@ impl Font {
             let r = 6 + i * 12;
             let (pid, eid) = (be16(t, r)?, be16(t, r + 2)?);
             let (id, len, off) = (be16(t, r + 6)?, usize::from(be16(t, r + 8)?), usize::from(be16(t, r + 10)?));
-            let Some(raw) = t.get(storage + off..storage + off + len) else { return None };
+            let raw = t.get(storage + off..storage + off + len)?;
             if id != 6 || !(pid == 0 || (pid == 3 && eid <= 1)) {
                 continue;
             }

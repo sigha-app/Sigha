@@ -598,9 +598,9 @@ impl Reader<'_, '_, '_> {
             return Ok(());
         }
         // The first row is the header, as before; the rest are the body.
-        let mut all = all;
-        let header = Some(all.remove(0));
-        self.out.push(Block::table_of(header, all, false));
+        let mut body = all;
+        let header = Some(body.remove(0));
+        self.out.push(Block::table_of(header, body, false));
         Ok(())
     }
 
