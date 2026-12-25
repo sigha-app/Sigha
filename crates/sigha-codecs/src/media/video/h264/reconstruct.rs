@@ -281,7 +281,7 @@ pub fn parse_residuals_cavlc(
                 let have = neighbours_4x4(mb_x, mb_y, bx, by, slice);
                 let left_n = if have.left { counts.get(0, ax - 1, ay) } else { None };
                 let top_n = if have.top { counts.get(0, ax, ay - 1) } else { None };
-                if (mb.cbp_luma >> (blk / 4)) & 1 != 0 {
+                if mb.luma_coded(blk) {
                     let n_c = n_c(left_n, top_n);
                     let decoded = cavlc::residual_block(rbsp, BlockKind::Luma4x4, n_c)?;
                     counts.set(0, ax, ay, super::byte(decoded.total_coeff, "total_coeff")?);
@@ -430,7 +430,7 @@ pub fn reconstruct_intra(
                     let mut pred = [0i32; 16];
                     intra::predict_4x4(mode, &samples, &mut pred);
 
-                    let mut block = if (mb.cbp_luma >> (blk / 4)) & 1 != 0 {
+                    let mut block = if mb.luma_coded(blk) {
                         residuals.luma_ac[blk]
                     } else {
                         [0i32; 16]
