@@ -135,6 +135,10 @@ impl Allocator {
         best.map(|b| b.0)
     }
 
+    /// # Safety
+    ///
+    /// `req` must come from a resource created on `device`, and the device must outlive the
+    /// returned allocation: the block this hands back is device memory the caller frees here.
     pub unsafe fn alloc(
         &mut self,
         f: &Fns,
@@ -201,6 +205,10 @@ impl Allocator {
         })
     }}
 
+    /// # Safety
+    ///
+    /// `a` must be an allocation this allocator handed out and not freed since: the block it
+    /// names is written here.
     pub unsafe fn free(&mut self, f: &Fns, device: Ptr, a: Alloc) { unsafe {
         let b = &mut self.blocks[a.block];
         b.free.free(a.offset, a.size);
@@ -217,6 +225,10 @@ impl Allocator {
         (live.len(), total, total - free)
     }
 
+    /// # Safety
+    ///
+    /// Every allocation from this allocator must be freed or out of reach, and the device must
+    /// outlive the call: this frees the memory every live block holds.
     pub unsafe fn destroy(&mut self, f: &Fns, device: Ptr) { unsafe {
         for b in self.blocks.drain(..) {
             if b.live {
