@@ -7,7 +7,9 @@ fn u32le(d: &[u8], o: usize) -> u32 { u32::from_le_bytes([d[o], d[o + 1], d[o + 
 pub fn decode(d: &[u8]) -> Result<AudioBuffer> {
     if d.len() < 12 || &d[0..4] != b"RIFF" || &d[8..12] != b"WAVE" { return err("not a WAV file"); }
     let mut pos = 12;
-    let (mut fmt, mut data): (Option<(u16, u16, u32, u16)>, Option<&[u8]>) = (None, None);
+    /// The format chunk's four numbers, and the data chunk.
+    type Parsed<'a> = (Option<(u16, u16, u32, u16)>, Option<&'a [u8]>);
+    let (mut fmt, mut data): Parsed = (None, None);
     while pos + 8 <= d.len() {
         let id = &d[pos..pos + 4];
         let mut sz = u32le(d, pos + 4) as usize;

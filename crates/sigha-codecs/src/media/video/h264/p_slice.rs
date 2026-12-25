@@ -900,7 +900,7 @@ fn reference_list<'a>(
                 return err(format!(
                     "h264: this slice reorders its reference list onto {} picture {}, which is not in the buffer",
                     if key.1.is_some() { "long-term" } else { "short-term" },
-                    if key.1.is_some() { key.1.unwrap() as i64 } else { key.0 }
+                    key.1.map(i64::from).unwrap_or(key.0)
                 ))
             }
         };

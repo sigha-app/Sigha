@@ -235,9 +235,7 @@ impl<'a> CabacI<'a> {
         }
         let cinc = self.chroma_pred_inc(mbx, mby);
         let nochroma = self.r.tuning.nochroma;
-        let chroma_pred = if nochroma {
-            0
-        } else if self.decision(64 + cinc)? == 0 {
+        let chroma_pred = if nochroma || self.decision(64 + cinc)? == 0 {
             0u32
         } else if self.decision(64 + 3)? == 0 {
             1

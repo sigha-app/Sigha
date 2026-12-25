@@ -175,7 +175,7 @@ impl Tokenizer {
                 }
             }
         }
-        specials.sort_by(|a, b| b.0.len().cmp(&a.0.len()));
+        specials.sort_by_key(|a| std::cmp::Reverse(a.0.len()));
 
         let pre = g.str_of("tokenizer.ggml.pre").unwrap_or("").to_string();
         let eos = g.u32_of("tokenizer.ggml.eos_token_id");

@@ -1774,10 +1774,8 @@ fn head_token_allowed(b: &[u8]) -> bool {
     let mut i = 0;
     while i < b.len() {
         let c = b[i];
-        if c < 0x80 {
+        if c < 0xC0 {
             i += 1;
-        } else if (0x80..0xC0).contains(&c) {
-            i += 1; 
         } else {
             let len = if c >= 0xF0 { return false } else if c >= 0xE0 { 3 } else if c >= 0xC2 { 2 } else { return false };
             if i + len > b.len() {
