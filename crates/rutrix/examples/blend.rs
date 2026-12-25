@@ -129,7 +129,6 @@ fn main() {
 
     // The ladder at the order the sweep found: five, backed off to shorter windows.
     let order: usize = std::env::var("ORDER").ok().and_then(|v| v.parse().ok()).unwrap_or(5);
-    let order = order;
     let mut tables: Vec<HashMap<u64, Vec<(u8, u32)>>> = Vec::with_capacity(order);
     for length in 1..=order {
         let mut table: HashMap<u64, Vec<(u8, u32)>> = HashMap::new();
