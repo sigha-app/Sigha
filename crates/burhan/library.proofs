@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 704 entries.
+# 705 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -17743,5 +17743,17 @@ steps:
   have hbnd : (exists k. 2*(t*t + s*s) + k = S(o)*S(o))
     elim S(o) t s w w2
   and_intro
+  assumption
+  assumption
+=== not2_is_an_involution_on_a_bit
+source: DOUBLE NEGATION RETURNS ITS ARGUMENT, for a bit: if `a` is zero or one then `not2(not2(a)) = a`. THE PREMISE IS LOAD-BEARING AND THE REDUCER IS WHY: `not2` is a case on its argument, so `not2(not2(a))` at a VARIABLE reduces to the numeral `0` - the kernel says so in as many words ("Left: 0, Right: 1*(var a)") when the premise is dropped - and the law is then false at `a = 2`. So this is not a gate law over variable bits: it is the two points `{0,1}` reached by a disjunction, and the reduction is what makes each branch one `assumption`. THE PROOF IS FOUR STEPS AND THE KERNEL DOES THE WORK: `intros`, `or_elim`, and one `assumption` per branch, which the reducer closes because the hypothesis `a = 0` or `a = 1` turns the doubled gate into `not2(not2(0))` or `not2(not2(1))` and those are numerals. WHAT THIS DOES NOT SAY: nothing about `and2`, `or2` or `xor2`, and nothing about a bit that is not a numeral - the class of gates over variable bits is NOT opened by this entry, and a caller who needs a law at a variable has to write the case analysis that the definition forces.
+state: closed steps=4 aux_vars=1 witness_vars=0
+born: 2026-12-25
+cost_at_birth: steps=4 aux=1 witness=0
+script 1
+goal: forall a. (a = 0 \/ a = 1) -> not2(not2(a)) = a
+steps:
+  intros
+  or_elim
   assumption
   assumption
