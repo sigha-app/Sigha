@@ -129,7 +129,7 @@ pub fn parse(bytes: &[u8]) -> Res<Manifest> {
                 lang: &set_lang,
                 codecs: &set_codecs,
                 period_seconds,
-                protected: set_protected.clone(),
+                protected: set_protected,
             };
             for rep in set.elements().filter(|e| e.local() == "Representation") {
                 let base = base_url(rep).unwrap_or_else(|| set_base_url.clone());
@@ -223,7 +223,7 @@ fn read_rep(rep: &El, set: &SetContext<'_>, index: usize, base_url: String) -> R
         }
     } else if !list.is_empty() {
         Addressing::List {
-            init: base.init.clone(),
+            init: base.init,
             entries: list,
         }
     } else {

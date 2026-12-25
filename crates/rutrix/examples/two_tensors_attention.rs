@@ -200,9 +200,9 @@ fn main() {
                 da[slot] += residual;
                 db[slot] += residual;
             }
-            let mut dlogits_a = prob_a.clone();
+            let mut dlogits_a = prob_a;
             dlogits_a[target] -= 1.0;
-            let mut dlogits_b = prob_b.clone();
+            let mut dlogits_b = prob_b;
             dlogits_b[target] -= 1.0;
             // the output matrices, then the state each side gives them
             let embed_len = grads[0].len();

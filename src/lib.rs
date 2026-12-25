@@ -1617,7 +1617,7 @@ fn convert_once(a: &Args, allow_repair: bool) -> Result<Outcome, Refusal> {
             let body = match out_ext.as_str() {
                 "md" => render_text::to_md(&text_to_doc(&text)),
                 "html" => render_text::to_html(&text_to_doc(&text)),
-                _ => text.clone(),
+                _ => text,
             };
             if body.trim().is_empty() {
                 return Err(Refusal::new(
@@ -1946,7 +1946,7 @@ fn convert_once(a: &Args, allow_repair: bool) -> Result<Outcome, Refusal> {
                         Err(Refusal::new(
                             RefusalKind::RepairFailed {
                                 what: rep.what,
-                                inner: Box::new(second.kind.clone()),
+                                inner: Box::new(second.kind),
                                 copy: rep.path.display().to_string(),
                             },
                             format!(
