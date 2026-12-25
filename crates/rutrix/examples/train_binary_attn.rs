@@ -88,12 +88,23 @@ fn main() {
             synthetic_stream(&table, 20_000, 377, shift),
         )
     } else {
-        // the corpus comes from outside: a second corpus is a second measurement, and the file a
-        // run read has to be the file the report names
-        let train_path = std::env::var("TRAIN")
-            .unwrap_or_else(|_| "/downloads/arabic_train.txt".to_string());
-        let train_raw = std::fs::read_to_string(&train_path).expect("train");
-        let test_raw = std::fs::read_to_string("/downloads/arabic_test.txt").expect("test");
+        // A second corpus is a second measurement, and the file a run read has to be the file
+        // the report names. Generated unless `TRAIN` names a file: one binary that runs anywhere, and the same
+        // bytes on every machine. A run that reads a corpus from outside says so with `TRAIN`.
+        let (train_raw, test_raw) = match std::env::var("TRAIN") {
+            Ok(train_path) => {
+                let test_path = std::env::var("TEST")
+                    .unwrap_or_else(|_| "/downloads/arabic_test.txt".to_string());
+                (
+                    std::fs::read_to_string(&train_path).expect("train"),
+                    std::fs::read_to_string(&test_path).expect("test"),
+                )
+            }
+            Err(_) => (
+                String::from_utf8(rutrix::train::generated(20261225, 200_000)).expect("ascii"),
+                String::from_utf8(rutrix::train::generated(20261226, 10_000)).expect("ascii"),
+            ),
+        };
         let letters = |text: &str| -> Vec<u32> { text.chars().map(|c| c as u32).collect() };
         let alphabet = Alphabet::from(&letters(&train_raw));
         (alphabet.encode(&letters(&train_raw)), alphabet.encode(&letters(&test_raw)))
@@ -162,7 +173,14 @@ fn main() {
     };
     println!(
         "MODEL|V {V}|d {D}|window {T}|batch {BATCH}|blocks {blocks} of {per_block} steps|corpus {}|measured",
-        if synth { "synthetic, 8 symbols, next = f(prev 3), 512 contexts" } else { "arabic" }
+        if synth {
+            "synthetic, 8 symbols, next = f(prev 3), 512 contexts"
+        } else if std::env::var("TRAIN").is_ok() {
+            // the file a run read has to be the file the report names
+            "the file TRAIN names"
+        } else {
+            "generated, 26 letters, seed 20261225"
+        }
     );
 
     let one = std::env::var("ONE").is_ok();

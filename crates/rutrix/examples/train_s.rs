@@ -362,8 +362,23 @@ fn main() {
     let steps: usize = args.get(1).and_then(|a| a.parse().ok()).unwrap_or(2000);
     let mode = args.get(2).cloned().unwrap_or("check".to_string());
 
-    let train_raw = std::fs::read_to_string("/downloads/arabic_train.txt").expect("train");
-    let test_raw = std::fs::read_to_string("/downloads/arabic_test.txt").expect("test");
+    // The corpus is generated unless a run names one: one binary that runs anywhere, and the
+    // same bytes on every machine. `TRAIN` and `TEST` still point at files when the measurement
+    // is about a corpus that came from outside, and the DATA line below says which it read.
+    let (train_raw, test_raw) = match std::env::var("TRAIN") {
+        Ok(train_path) => {
+            let test_path = std::env::var("TEST")
+                .unwrap_or_else(|_| "/downloads/arabic_test.txt".to_string());
+            (
+                std::fs::read_to_string(&train_path).expect("train"),
+                std::fs::read_to_string(&test_path).expect("test"),
+            )
+        }
+        Err(_) => (
+            String::from_utf8(rutrix::train::generated(20261225, 200_000)).expect("ascii"),
+            String::from_utf8(rutrix::train::generated(20261226, 10_000)).expect("ascii"),
+        ),
+    };
     let letters = |text: &str| -> Vec<u32> { text.chars().map(|c| c as u32).collect() };
     let alphabet = Alphabet::from(&letters(&train_raw));
     let train = alphabet.encode(&letters(&train_raw));
