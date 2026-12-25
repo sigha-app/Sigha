@@ -10,17 +10,9 @@
 use std::collections::HashMap;
 
 use rutrix::letters::Alphabet;
+use rutrix::reference::fold;
 
 const SPAN: usize = 3000;
-
-fn fold(bytes: &[u8]) -> u64 {
-    let mut key = 0xcbf2_9ce4_8422_2325u64;
-    for byte in bytes {
-        key ^= u64::from(*byte);
-        key = key.wrapping_mul(0x0000_0100_0000_01b3);
-    }
-    key
-}
 
 /// The parity of the bits a window of characters is written as, run in one pass.
 fn parity_of(window: &[u8]) -> u8 {

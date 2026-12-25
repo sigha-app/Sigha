@@ -12,18 +12,10 @@ use std::collections::HashSet;
 use std::time::Instant;
 
 use rutrix::letters::Alphabet;
+use rutrix::reference::fold;
 
 const WRITTEN: usize = 600;
 const SEED: &str = "أعلنت وزارة التربية والتعليم نتائج";
-
-fn fold(bytes: &[u8]) -> u64 {
-    let mut key = 0xcbf2_9ce4_8422_2325u64;
-    for byte in bytes {
-        key ^= u64::from(*byte);
-        key = key.wrapping_mul(0x0000_0100_0000_01b3);
-    }
-    key
-}
 
 /// A binary matrix applied as XOR of ANDs: the only linear map GF(2) has.
 fn apply(mask: &[u8], input: u8) -> u8 {

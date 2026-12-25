@@ -7,15 +7,7 @@
 use std::collections::HashMap;
 
 use rutrix::letters::{Alphabet, LetterLadder};
-
-fn fold(bytes: &[u8]) -> u64 {
-    let mut key = 0xcbf2_9ce4_8422_2325u64;
-    for byte in bytes {
-        key ^= u64::from(*byte);
-        key = key.wrapping_mul(0x0000_0100_0000_01b3);
-    }
-    key
-}
+use rutrix::reference::fold;
 
 /// The letters of the word being written, from the space before it.
 fn word_before(text: &[u8], at: usize) -> Vec<u8> {
