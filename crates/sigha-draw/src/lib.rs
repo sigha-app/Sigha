@@ -9,3 +9,4 @@
 
 pub mod draw;
 pub mod unit;
+pub mod raster;
