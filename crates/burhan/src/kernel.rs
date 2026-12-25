@@ -6165,7 +6165,32 @@ fn disjunction_split<'e>(
     hyps: &[Prop],
     watermark: usize,
 ) -> Option<(Split<'e>, Prop, Vec<Prop>)> {
-    let disjunction = hyps.iter().rev().find(|h| matches!(h, Prop::Or(..)))?.clone();
+    disjunction_split_at(env, goal, hyps, watermark, None)
+}
+
+/// The same split at a chosen hypothesis.
+///
+/// `None` is the newest disjunction, which is the step every entry written before
+/// `or_elim <name>` was. `Some(at)` is that hypothesis: a frame with two
+/// disjunctions in it has no other way to say which one the step splits, and the
+/// newest is not always the one the script means.
+fn disjunction_split_at<'e>(
+    env: &'e Env,
+    goal: &Prop,
+    hyps: &[Prop],
+    watermark: usize,
+    at: Option<usize>,
+) -> Option<(Split<'e>, Prop, Vec<Prop>)> {
+    let disjunction = match at {
+        Some(at) => {
+            let h = hyps.get(at)?;
+            if !matches!(h, Prop::Or(..)) {
+                return None;
+            }
+            h.clone()
+        }
+        None => hyps.iter().rev().find(|h| matches!(h, Prop::Or(..)))?.clone(),
+    };
     let (p, q) = match &disjunction {
         Prop::Or(p, q) => ((**p).clone(), (**q).clone()),
         _ => return None,
@@ -9226,9 +9251,29 @@ fn after_the_close(
                 });
                 goal = p;
             }
-            T::OrElim => {
+            T::OrElim(named) => {
+                let at = match named {
+                    None => None,
+                    Some(named) => {
+                        let at = hyps
+                            .iter()
+                            .rposition(|h| matches!(h, Prop::Or(..)) && mentions_prop(h, named));
+                        if at.is_none() {
+                            let shown: Vec<String> = hyps.iter().map(crate::show::show).collect();
+                            return Err(format!(
+                                "step {number} (`or_elim {named}`): no hypothesis is `{named}`; the frame holds {}",
+                                if shown.is_empty() {
+                                    "nothing".to_string()
+                                } else {
+                                    shown.join(", ")
+                                }
+                            ));
+                        }
+                        at
+                    }
+                };
                 let Some((made, first, left_hyps)) =
-                    disjunction_split(env, &goal, &hyps, builds.len())
+                    disjunction_split_at(env, &goal, &hyps, builds.len(), at)
                 else {
                     return Err(format!(
                         "step {number} (`or_elim`): no hypothesis is a disjunction: {goal:?}"
