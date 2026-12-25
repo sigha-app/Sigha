@@ -1248,4 +1248,115 @@ mod tests {
         // reads; the file this test made is its own to remove
         let _ = std::fs::remove_file(path);
     }
+
+    /// A run that is saved and picked up again is the same run.
+    ///
+    /// Everything the dump carries comes back bit for bit - the weights, the gain's two moments,
+    /// the head's, the embedding's and the pair's three tables - and a dump written again from
+    /// what came back is the same bytes as the dump that was read. A resumed run that loses any
+    /// of the four restarts Adam on that group and is a different run from the one that was
+    /// interrupted, with nothing in the numbers to say so; this is the test that would have
+    /// caught the gain's moments being left out, and the pair's.
+    #[test]
+    fn a_resumed_run_is_the_run_that_was_saved() {
+        let first = std::env::temp_dir()
+            .join(format!("rutrix-resume-{}.ckpt", std::process::id()));
+        let again = std::env::temp_dir()
+            .join(format!("rutrix-resume-{}-again.ckpt", std::process::id()));
+        let first = first.to_str().expect("the temporary directory is utf-8");
+        let again = again.to_str().expect("the temporary directory is utf-8");
+        let mut model = flat();
+        model.add_block(11);
+        // one constant per group, and no two groups share one: a dump that writes the head's
+        // moments where the embedding's belong reads back a different number, not the same one
+        let head_m = vec![0.125f32; D * V];
+        let head_v = vec![0.25f32; D * V];
+        let embed_m = vec![0.375f32; V * D];
+        let embed_v = vec![0.5f32; V * D];
+        let pair_m = vec![0.625f32; 3 * V * RANK];
+        let pair_v = vec![0.75f32; 3 * V * RANK];
+        save(
+            first,
+            &model,
+            Moments {
+                gain_m: 0.5,
+                gain_v: 0.25,
+                head_m: &head_m,
+                head_v: &head_v,
+                embed_m: &embed_m,
+                embed_v: &embed_v,
+                pair_m: &pair_m,
+                pair_v: &pair_v,
+            },
+            3,
+            77,
+            2,
+            9,
+        );
+        let saved = load(first).expect("the dump it just wrote");
+        let back = Model::restore(&saved, Shape::default());
+        // the weights, bit for bit
+        assert_eq!(back.embed, model.embed);
+        assert_eq!(back.head, model.head);
+        assert_eq!(back.pair_a, model.pair_a);
+        assert_eq!(back.pair_b, model.pair_b);
+        assert_eq!(back.pair_u, model.pair_u);
+        assert_eq!(back.lookup, model.lookup);
+        assert_eq!(back.state_decay, model.state_decay);
+        assert_eq!(back.state_gain, model.state_gain);
+        assert_eq!(back.blocks.len(), 1);
+        assert_eq!(back.blocks[0].latent_q, model.blocks[0].latent_q);
+        assert_eq!(back.blocks[0].latent_k, model.blocks[0].latent_k);
+        assert_eq!(back.blocks[0].bias, model.blocks[0].bias);
+        assert_eq!(back.blocks[0].gain, model.blocks[0].gain);
+        assert_eq!(back.blocks[0].scale, model.blocks[0].scale);
+        // the counters the resumed run reads its first step from
+        assert_eq!(
+            (saved.moment, saved.state, saved.round, saved.step),
+            (3, 77, 2, 9)
+        );
+        // the gain's, the head's and the embedding's, the way `moments` hands them back
+        let (gain_m, gain_v, head_m_back, head_v_back, embed_m_back, embed_v_back) = moments(&saved);
+        assert_eq!((gain_m, gain_v), (0.5, 0.25));
+        assert_eq!(head_m_back, head_m);
+        assert_eq!(head_v_back, head_v);
+        assert_eq!(embed_m_back, embed_m);
+        assert_eq!(embed_v_back, embed_v);
+        // the pair's, read the way a resumed runner reads them: the six spans at the end of the
+        // dump, the three of the first moment then the three of the second
+        let span = V * RANK;
+        let tail = saved.values.len();
+        assert!(tail >= 6 * span, "the dump carries the pair's six spans");
+        let pair_m_back = saved.values[tail - 6 * span..tail - 3 * span].to_vec();
+        let pair_v_back = saved.values[tail - 3 * span..tail].to_vec();
+        assert_eq!(pair_m_back, pair_m);
+        assert_eq!(pair_v_back, pair_v);
+        // and the whole run written again out of what came back: the same bytes, or something a
+        // resumed run needs did not survive the round trip
+        save(
+            again,
+            &back,
+            Moments {
+                gain_m,
+                gain_v,
+                head_m: &head_m_back,
+                head_v: &head_v_back,
+                embed_m: &embed_m_back,
+                embed_v: &embed_v_back,
+                pair_m: &pair_m_back,
+                pair_v: &pair_v_back,
+            },
+            saved.moment,
+            saved.state,
+            saved.round,
+            saved.step,
+        );
+        assert_eq!(
+            std::fs::read(first).expect("the dump that was read"),
+            std::fs::read(again).expect("the dump written again"),
+            "a resumed run writes the dump it read"
+        );
+        let _ = std::fs::remove_file(first);
+        let _ = std::fs::remove_file(again);
+    }
 }
