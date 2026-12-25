@@ -28,17 +28,17 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
-/// Measured on `0d3899b4` with the six `gf7_times_omega_at_*`, the eight `exprep_*`,
-/// `pow_two_of_sum`, the five `cosine_sixty_*`, the four mod-twelve entries and the five
-/// remainder-family entries in the library.
+/// Measured on `606a3c5c` with the six `gf7_times_omega_at_*`, the eight `exprep_*`,
+/// `pow_two_of_sum`, the five `cosine_sixty_*`, the four mod-twelve entries, the five
+/// remainder-family entries and the three root identities in the library.
 ///
 /// THE CONNECTED PART MOVES IN THIS ONE, and not by the same amount as the totals. Nothing
 /// in code names the new entries, but the connected part grows by one: the family entry is
 /// cited by `three_square_remainder_two`, which the connected part already carries, so
 /// `multiple_with_remainder_is_never_a_multiple` joins it (+125 steps) while the entry that
 /// cites it fell from 98 steps to 31 (-67). 98 entries and 7,009 steps become 99 and 7,067.
-const ENTRIES: usize = 754;
-const STEPS: usize = 40_410;
+const ENTRIES: usize = 757;
+const STEPS: usize = 40_419;
 const ROOTS: usize = 74;
 const CONNECTED_ENTRIES: usize = 99;
 const CONNECTED_STEPS: usize = 7_067;
