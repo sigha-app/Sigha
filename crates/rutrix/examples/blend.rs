@@ -19,6 +19,10 @@ const POLY: u64 = 257;
 const CONTEXT: usize = 48;
 const DUMP: &str = "/downloads/quran2.dump";
 
+fn path(name: &str, fallback: &str) -> String {
+    std::env::var(name).unwrap_or_else(|_| String::from(fallback))
+}
+
 fn pack(symbols: &[u8]) -> u64 {
     let mut key = 0u64;
     for symbol in symbols {
@@ -65,9 +69,68 @@ fn load(model: &mut Transformer, path: &str) -> u32 {
     step
 }
 
+/// The probability each model gives the true symbol at every position, as (ladder, transformer).
+fn collect(
+    text: &[u8],
+    positions: &[usize],
+    tables: &[HashMap<u64, Vec<(u8, u32)>>],
+    unigram: &[f64],
+    model: &Transformer,
+    vocab: usize,
+) -> Vec<(f64, f64)> {
+    let mut out = Vec::with_capacity(positions.len());
+    for &position in positions {
+        let target = usize::from(text[position]);
+        let mut row = None;
+        for length in (1..=tables.len()).rev() {
+            if let Some(found) = tables[length - 1].get(&pack(&text[position - length..position])) {
+                row = Some(found);
+                break;
+            }
+        }
+        let mut ladder = vec![0f64; vocab];
+        let mut total = 0f64;
+        for symbol in 0..vocab {
+            let count = row.map(|row| f64::from(count_of(row, symbol))).unwrap_or(0.0);
+            ladder[symbol] = count + unigram[symbol];
+            total += ladder[symbol];
+        }
+        let window = &text[position - CONTEXT..position];
+        let logits = model.logits(window);
+        let last = &logits[logits.len() - 256..];
+        let top = f64::from(last[..vocab].iter().copied().fold(f32::NEG_INFINITY, f32::max));
+        let mut transformer = vec![0f64; vocab];
+        let mut sum = 0f64;
+        for symbol in 0..vocab {
+            let value = (f64::from(last[symbol]) - top).exp();
+            transformer[symbol] = value;
+            sum += value;
+        }
+        out.push((ladder[target] / total, transformer[target] / sum));
+    }
+    out
+}
+
+/// The corpus this harness measures on, or a message that says which file is
+/// missing and how to point at another one. A harness whose data lives outside
+/// the repo has to say that plainly rather than panic on a missing path.
+fn corpus(path: &str) -> String {
+    match std::fs::read_to_string(path) {
+        Ok(text) => text,
+        Err(error) => {
+            eprintln!("cannot read the corpus at {path}: {error}");
+            eprintln!("this harness measures on a text kept outside the repo; set TRAIN or TEST to the file to use");
+            std::process::exit(2);
+        }
+    }
+}
+
 fn main() {
-    let train_raw = std::fs::read_to_string("/downloads/arabic_train.txt").expect("train");
-    let test_raw = std::fs::read_to_string("/downloads/arabic_test.txt").expect("test");
+    let train_path = path("TRAIN", "/downloads/arabic_train.txt");
+    let test_path = path("TEST", "/downloads/arabic_test.txt");
+    let train_raw = corpus(&train_path);
+    let test_raw = corpus(&test_path);
+    let val_raw = std::fs::read_to_string(path("VAL", "")).ok();
     let letters = |text: &str| -> Vec<u32> { text.chars().map(|c| c as u32).collect() };
     let alphabet = Alphabet::from(&letters(&train_raw));
     let train = alphabet.encode(&letters(&train_raw));
@@ -81,9 +144,9 @@ fn main() {
     let unigram: Vec<f64> = counts.iter().map(|c| f64::from(*c) / train.len() as f64).collect();
 
     // The ladder at the order the sweep found: five, backed off to shorter windows.
-    const ORDER: usize = 5;
-    let mut tables: Vec<HashMap<u64, Vec<(u8, u32)>>> = Vec::with_capacity(ORDER);
-    for length in 1..=ORDER {
+    let order: usize = std::env::var("ORDER").ok().and_then(|v| v.parse().ok()).unwrap_or(5);
+    let mut tables: Vec<HashMap<u64, Vec<(u8, u32)>>> = Vec::with_capacity(order);
+    for length in 1..=order {
         let mut table: HashMap<u64, Vec<(u8, u32)>> = HashMap::new();
         for position in length..train.len() {
             bump(table.entry(pack(&train[position - length..position])).or_default(), train[position]);
@@ -92,16 +155,20 @@ fn main() {
     }
 
     let mut model = Transformer::new(Config { d: 64, layers: 2, heads: 4, context: CONTEXT, vocab: 256 }, 12345);
-    let step = load(&mut model, DUMP);
+    let dump_path = std::env::var("DUMP").unwrap_or_else(|_| String::from(DUMP));
+    let step = load(&mut model, &dump_path);
     if std::env::var("DEBUG").is_ok() {
         eprintln!("debug embed {:?}", &model.embed[..4]);
         eprintln!("debug test ids {:?}", &test[..8]);
         eprintln!("debug alphabet {:?} weight {:?}", vocab, model.weight);
     }
     println!("loaded model has {} parameters; the dump is {} bytes", model.parameters(), std::fs::metadata(DUMP).map(|m| m.len()).unwrap_or(0));
-    println!("transformer from {DUMP} at step {step}; ladder to order {ORDER}; vocab {vocab}");
+    println!("transformer from {dump_path} at step {step}; ladder to order {order}; vocab {vocab}");
 
-    let positions: Vec<usize> = (ORDER.max(CONTEXT)..test.len()).step_by(4).collect();
+    // The stride is how many positions are skipped between the ones scored: a forward a position is
+    // the cost of this measurement, and a tenth of the positions is the same number to the digit.
+    let stride: usize = std::env::var("STRIDE").ok().and_then(|v| v.parse().ok()).unwrap_or(4);
+    let positions: Vec<usize> = (order.max(CONTEXT)..test.len()).step_by(stride).collect();
     println!("{} held-out positions", positions.len());
 
     // The positions `train_tf` scored, so the same model can be read two ways in one run: if these
@@ -135,79 +202,27 @@ fn main() {
         );
     }
 
-    // The two halves of the held-out file: lambda is chosen on the first and scored on the second,
-    // because a lambda chosen on the positions it is scored on is a number fitted to the test and
-    // not carried to it.
-    let mut validation: Vec<(f64, f64)> = Vec::new();
-    let mut held: Vec<(f64, f64)> = Vec::new();
-    let half = positions.len() / 2;
-    let mut ladder_hits = 0usize;
-    let mut transformer_hits = 0usize;
-
-    for (place, &position) in positions.iter().enumerate() {
-        let target = usize::from(test[position]);
-
-        // the ladder: the longest window that has a row, and the unigram where none does
-        let mut row = None;
-        for length in (1..=ORDER).rev() {
-            if let Some(found) = tables[length - 1].get(&pack(&test[position - length..position])) {
-                row = Some(found);
-                break;
-            }
+    // The halves: lambda is chosen on a validation text and scored on a test text, and when there
+    // is no validation file the held-out file is cut in two instead.
+    let (validation, held) = match &val_raw {
+        Some(val) => {
+            let val_letters: Vec<u32> = val.chars().map(|c| c as u32).collect();
+            let val = alphabet.encode(&val_letters);
+            let val_positions: Vec<usize> = (order.max(CONTEXT)..val.len()).step_by(stride).collect();
+            (
+                collect(&val, &val_positions, &tables, &unigram, &model, vocab),
+                collect(&test, &positions, &tables, &unigram, &model, vocab),
+            )
         }
-        let mut ladder = vec![0f64; vocab];
-        let mut total = 0f64;
-        for symbol in 0..vocab {
-            let count = row.map(|row| f64::from(count_of(row, symbol))).unwrap_or(0.0);
-            ladder[symbol] = count + unigram[symbol];
-            total += ladder[symbol];
+        None => {
+            let half = positions.len() / 2;
+            let (a, b) = positions.split_at(half);
+            (
+                collect(&test, a, &tables, &unigram, &model, vocab),
+                collect(&test, b, &tables, &unigram, &model, vocab),
+            )
         }
-        for value in ladder.iter_mut() {
-            *value /= total;
-        }
-
-        // the transformer: a softmax over its own row, restricted to the letters
-        let window = &test[position - CONTEXT..position];
-        let logits = model.logits(window);
-        let row = &logits[logits.len() - 256..];
-        let top = f64::from(row[..vocab].iter().copied().fold(f32::NEG_INFINITY, f32::max));
-        let mut transformer = vec![0f64; vocab];
-        let mut sum = 0f64;
-        for symbol in 0..vocab {
-            let value = (f64::from(row[symbol]) - top).exp();
-            transformer[symbol] = value;
-            sum += value;
-        }
-        for value in transformer.iter_mut() {
-            *value /= sum;
-        }
-
-        if ladder
-            .iter()
-            .enumerate()
-            .max_by(|a, b| a.1.partial_cmp(b.1).expect("a probability"))
-            .map(|(symbol, _)| symbol)
-            == Some(target)
-        {
-            ladder_hits += 1;
-        }
-        if transformer
-            .iter()
-            .enumerate()
-            .max_by(|a, b| a.1.partial_cmp(b.1).expect("a probability"))
-            .map(|(symbol, _)| symbol)
-            == Some(target)
-        {
-            transformer_hits += 1;
-        }
-
-        let pair = (ladder[target], transformer[target]);
-        if place < half {
-            validation.push(pair);
-        } else {
-            held.push(pair);
-        }
-    }
+    };
 
     let bits = |pairs: &[(f64, f64)], lambda: f64| -> f64 {
         let total: f64 = pairs
@@ -234,5 +249,4 @@ fn main() {
         bits(&held, 1.0),
         bits(&held, 0.0)
     );
-    let _ = (ladder_hits, transformer_hits);
 }

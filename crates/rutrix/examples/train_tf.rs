@@ -92,13 +92,17 @@ fn main() {
     let batch: usize = args.get(7).and_then(|a| a.parse().ok()).unwrap_or(16);
     let resume = args.get(8).cloned().unwrap_or_default();
     let upto: usize = args.get(9).and_then(|a| a.parse().ok()).unwrap_or(steps);
-    let (train_path, test_path) = if label == "quran" {
+    // A path from the environment wins over the label: the corpora live outside the repo and a
+    // run that names its own files is a run whose number says which text it is a number about.
+    let (default_train, default_test) = if label == "quran" {
         ("/downloads/quran_train.txt", "/downloads/quran_test.txt")
     } else {
         ("/downloads/arabic_train.txt", "/downloads/arabic_test.txt")
     };
-    let train_raw = std::fs::read(train_path).expect("train");
-    let test_raw = std::fs::read(test_path).expect("test");
+    let train_path = std::env::var("TRAIN").unwrap_or_else(|_| String::from(default_train));
+    let test_path = std::env::var("TEST").unwrap_or_else(|_| String::from(default_test));
+    let train_raw = std::fs::read(&train_path).expect("train");
+    let test_raw = std::fs::read(&test_path).expect("test");
     let train_letters: Vec<u32> = String::from_utf8_lossy(&train_raw).chars().map(|c| c as u32).collect();
     let test_letters: Vec<u32> = String::from_utf8_lossy(&test_raw).chars().map(|c| c as u32).collect();
     let alphabet = Alphabet::from(&train_letters);
