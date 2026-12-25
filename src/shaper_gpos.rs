@@ -265,7 +265,7 @@ fn apply_at_position(
                 count_refused(8);
                 return Ok(());
             }
-            apply_chain(ctx.data, ctx.gpos, ctx.gdef, ctx.indexes, lookup, &subs, buf, Some(pos), depth + 1)
+            apply_chain(ctx, lookup, &subs, buf, Some(pos), depth + 1)
         }
         other => {
             
@@ -276,16 +276,14 @@ fn apply_at_position(
 }
 
 fn apply_chain_class(
-    data: &[u8],
-    gpos: &Layout,
-    gdef: Option<&Gdef>,
-    indexes: &FaceMarkIndexes,
+    ctx: &Ctx<'_>,
     lookup: &Lookup,
     sub: usize,
     buf: &mut [GlyphInfo],
     start: Option<usize>,
     depth: u32,
 ) -> Result<(), String> {
+    let (data, gpos, gdef, indexes) = (ctx.data, ctx.gpos, ctx.gdef, ctx.indexes);
     let (flag, mset) = flags_of(lookup, gdef)?;
     let chain = chain_context2(data, sub)?;
     let mut i = start.unwrap_or(0);
@@ -377,21 +375,19 @@ fn apply_chain_class(
 }
 
 fn apply_chain(
-    data: &[u8],
-    gpos: &Layout,
-    gdef: Option<&Gdef>,
-    indexes: &FaceMarkIndexes,
+    ctx: &Ctx<'_>,
     lookup: &Lookup,
     subs: &[usize],
     buf: &mut [GlyphInfo],
     start: Option<usize>,
     depth: u32,
 ) -> Result<(), String> {
+    let (data, gpos, gdef, indexes) = (ctx.data, ctx.gpos, ctx.gdef, ctx.indexes);
     let (flag, mset) = flags_of(lookup, gdef)?;
     for sub in subs {
         match subtable_format(data, *sub)? {
             2 => {
-                apply_chain_class(data, gpos, gdef, indexes, lookup, *sub, buf, start, depth)?;
+                apply_chain_class(ctx, lookup, *sub, buf, start, depth)?;
                 continue;
             }
             3 => {}
@@ -644,7 +640,7 @@ pub fn apply_gpos(
             if rtl {
                 buf.reverse();
             }
-            let r = apply_chain(data, gpos, gdef, indexes, lookup, &subs, buf, None, 0);
+            let r = apply_chain(&Ctx { data, gpos, gdef, indexes }, lookup, &subs, buf, None, 0);
             if rtl {
                 buf.reverse();
             }
@@ -809,7 +805,7 @@ pub fn apply_marks(
         let Some(lookup) = gpos.lookups.get(lookup_index as usize) else { continue };
         let (kind, subs) = resolve_extension(data, lookup)?;
         if kind == 8 {
-            apply_chain(data, gpos, gdef, indexes, lookup, &subs, buf, None, 0)?;
+            apply_chain(&Ctx { data, gpos, gdef, indexes }, lookup, &subs, buf, None, 0)?;
             continue;
         }
         if !matches!(kind, 4..=6) {

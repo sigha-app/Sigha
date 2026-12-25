@@ -506,7 +506,17 @@ fn video_frames(
     count: u32,
     fmt: &str,
 ) -> Result<(Vec<String>, Vec<String>), Refusal> {
-    match video_out::frames(&a.input, out_dir, count, fmt, a.start, a.duration, a.width, a.quality)? {
+    let ask = video_out::Ask {
+        input: &a.input,
+        out_dir,
+        count,
+        fmt,
+        start: a.start,
+        dur: a.duration,
+        width: a.width,
+        quality: a.quality,
+    };
+    match video_out::frames(ask)? {
         video_out::Frames::Ours { files, notes } => Ok((files, notes)),
         
         video_out::Frames::NotOurs { why } => Err(video::cannot_decode(in_ext, out_ext, &why)),

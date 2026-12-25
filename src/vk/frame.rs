@@ -43,6 +43,17 @@ pub struct Texture {
     pub height: u32,
 }
 
+/// A block of pixels to put into a texture: where in the texture, and what the bytes are.
+pub struct Update<'a> {
+    pub tex: &'a Texture,
+    pub x: u32,
+    pub y: u32,
+    pub w: u32,
+    pub h: u32,
+    pub bpp: u32,
+    pub data: &'a [u8],
+}
+
 pub struct PipelineSpec<'a> {
     pub spv: &'a [u8],
     pub vs: &'a CStr,
@@ -504,7 +515,8 @@ impl Vk {
         }
     }
 
-    pub fn queue_texture_update(&mut self, tex: &Texture, x: u32, y: u32, w: u32, h: u32, bpp: u32, data: &[u8]) -> Result<(), String> {
+    pub fn queue_texture_update(&mut self, u: Update<'_>) -> Result<(), String> {
+        let Update { tex, x, y, w, h, bpp, data } = u;
         if data.len() as u64 != w as u64 * h as u64 * bpp as u64 {
             return Err(format!("update data is {} bytes, expected {}", data.len(), w * h * bpp));
         }

@@ -10,16 +10,20 @@ pub enum Frames {
     NotOurs { why: String },
 }
 
-pub fn frames(
-    input: &str,
-    out_dir: &str,
-    count: u32,
-    fmt: &str,
-    start: Option<f64>,
-    dur: Option<f64>,
-    width: Option<u32>,
-    quality: u8,
-) -> Result<Frames, Refusal> {
+/// What was asked for: where the frames come from, where they go, and how they are made.
+pub struct Ask<'a> {
+    pub input: &'a str,
+    pub out_dir: &'a str,
+    pub count: u32,
+    pub fmt: &'a str,
+    pub start: Option<f64>,
+    pub dur: Option<f64>,
+    pub width: Option<u32>,
+    pub quality: u8,
+}
+
+pub fn frames(a: Ask<'_>) -> Result<Frames, Refusal> {
+    let Ask { input, out_dir, count, fmt, start, dur, width, quality } = a;
     let mut src = match Source::open(input) {
         Ok(s) => s,
         Err(OpenError::NotOurs(why)) => return Ok(Frames::NotOurs { why }),
