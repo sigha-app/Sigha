@@ -48,15 +48,30 @@ fn multi(tokens: &[u32], pos: &[Dual], addr: &[Dual], weights: &[[Dual; 6]], one
 }
 
 fn main() {
-    let path = std::env::args().nth(1).expect("a path to a text");
+    let path = std::env::args().nth(1).unwrap_or_else(|| "/downloads/arabic_train.txt".to_string());
+    let text = match std::fs::read(&path) {
+        Ok(bytes) => bytes,
+        Err(error) => {
+            eprintln!("{path}: {error}");
+            eprintln!("usage: cargo run --release --example {} -- <a path to a text> [lanes]", env!("CARGO_BIN_NAME"));
+            std::process::exit(2);
+        }
+    };
     let test_path = std::env::args().nth(3);
-    let corpus = std::fs::read(&path).expect("the text is readable");
+    let corpus = text;
     let mut windows = Vec::new();
     for start in 0..corpus.len().saturating_sub(WIDTH) {
         let tokens: Vec<u32> = corpus[start..start + WIDTH].iter().map(|b| u32::from(*b)).collect();
         windows.push((tokens, usize::from(corpus[start + WIDTH])));
     }
-    let held = test_path.map(|p| std::fs::read(p).expect("the test text is readable"));
+    let held = test_path.map(|p| match std::fs::read(&p) {
+        Ok(bytes) => bytes,
+        Err(error) => {
+            eprintln!("{p}: {error}");
+            eprintln!("usage: cargo run --release --example {} -- <a path to a text> [lanes] <a path to a held-out text>", env!("CARGO_BIN_NAME"));
+            std::process::exit(2);
+        }
+    });
     let mut test: Vec<(Vec<u32>, usize)> = Vec::new();
     if let Some(ref bytes) = held {
         for start in 0..bytes.len().saturating_sub(WIDTH) {
