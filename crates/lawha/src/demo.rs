@@ -1497,7 +1497,7 @@ fn unique_name(abs: &std::path::Path, taken: &[String]) -> String {
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_default();
     let qualified = if folder.is_empty() {
-        base.clone()
+        base
     } else {
         format!("{folder}/{base}")
     };
@@ -3306,7 +3306,7 @@ impl Demo {
         
         self.active = Some(n.clone());
         
-        let read = self.read_path(self.path_of(&n)).to_string();
+        let read = self.read_path(self.path_of(&n));
         let kind = self.kind_of_file(&read);
         let w = PAGE_PX;
         let h = (PAGE_PX as f32 * 1.414) as u32;
@@ -8396,7 +8396,7 @@ measured: None,
         let why = if kind == "image" || fileconv::kind_of(&ext) == "image" {
             fileconv::RefusalKind::Unreadable { kind: "image".to_string() }
         } else {
-            fileconv::RefusalKind::Unidentified { name_ext: ext.clone() }
+            fileconv::RefusalKind::Unidentified { name_ext: ext }
         };
         Some(crate::strings::refusal_words(self.ui_lang, &why))
     }

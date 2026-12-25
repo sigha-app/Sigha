@@ -57,7 +57,7 @@ impl Browser {
         let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("/"));
         let mut b = Browser {
             mode: Mode::Files,
-            path: cwd.clone(),
+            path: cwd,
             entries: Vec::new(),
             error: None,
             selected: Vec::new(),
