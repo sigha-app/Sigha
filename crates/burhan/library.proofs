@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 740 entries.
+# 745 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -18528,3 +18528,55 @@ steps:
   symmetry
   rewrite
   assumption
+
+=== cosine_sixty_at_a_norm
+source: THE LAW OF COSINES AT SIXTY DEGREES, WRITTEN WITHOUT A MINUS: `a*a + b*b = N(a,b) + a*b` where `N(a,b) = a*a - a*b + b*b` is the norm the tree already carries as `NormZ(a, 0, b, 0, n)`. At sixty degrees the cosine is one half, so the correction term is `a*b` and not `2*a*b`, and no subtraction appears on either side; the subtraction lives inside the norm, which is a definition and not a term. THE PROOF IS ONE `reduce` AND ONE `assumption`: the definition is spent on the hypothesis, which turns `NormZ(a, 0, b, 0, n)` into `n + a*b = a*a + b*b`, and the goal is that equation read the other way. WHAT THIS DOES NOT SAY: nothing about an angle other than sixty degrees, and nothing about a triangle - it is the algebraic identity the cosine rule gives at that angle.
+state: closed steps=22 aux_vars=3 witness_vars=0
+born: 59dc33c5 2026-12-25
+cost_at_birth: steps=22 aux=3 witness=0
+script 1
+goal: forall a. forall b. forall n. NormZ(a, 0, b, 0, n) -> a*a + b*b = n + a*b
+steps:
+  intros
+  reduce NormZ(a, 0, b, 0, n)
+  assumption
+
+=== cosine_sixty_at_3_8_7
+source: ONE INSTANTIATION OF THE SIXTY-DEGREE LAW, the smallest of the four: sides 3 and 8 with the included angle sixty degrees give the third side 7: `3*3 + 8*8 = 7*7 + 3*8`. Every side is a numeral, so the entry is arithmetic and not a family; the general statement is `cosine_sixty_at_a_norm` and this is one point of it. THE STATEMENT IS ONE `identity`: the two sides are the same numeral written two ways.
+state: closed steps=1 aux_vars=0 witness_vars=0
+born: 59dc33c5 2026-12-25
+cost_at_birth: steps=1 aux=0 witness=0
+script 1
+goal: 3*3 + 8*8 = 7*7 + 3*8
+steps:
+  identity
+
+=== cosine_sixty_at_5_8_7
+source: ONE INSTANTIATION OF THE SIXTY-DEGREE LAW, 5 and 8 at sixty degrees give 7: `5*5 + 8*8 = 7*7 + 5*8`. Every side is a numeral, so the entry is arithmetic and not a family; the general statement is `cosine_sixty_at_a_norm` and this is one point of it. THE STATEMENT IS ONE `identity`: the two sides are the same numeral written two ways.
+state: closed steps=1 aux_vars=0 witness_vars=0
+born: 59dc33c5 2026-12-25
+cost_at_birth: steps=1 aux=0 witness=0
+script 1
+goal: 5*5 + 8*8 = 7*7 + 5*8
+steps:
+  identity
+
+=== cosine_sixty_at_7_15_13
+source: ONE INSTANTIATION OF THE SIXTY-DEGREE LAW, 7 and 15 at sixty degrees give 13: `7*7 + 15*15 = 13*13 + 7*15`. Every side is a numeral, so the entry is arithmetic and not a family; the general statement is `cosine_sixty_at_a_norm` and this is one point of it. THE STATEMENT IS ONE `identity`: the two sides are the same numeral written two ways.
+state: closed steps=1 aux_vars=0 witness_vars=0
+born: 59dc33c5 2026-12-25
+cost_at_birth: steps=1 aux=0 witness=0
+script 1
+goal: 7*7 + 15*15 = 13*13 + 7*15
+steps:
+  identity
+
+=== cosine_sixty_at_7_40_37
+source: ONE INSTANTIATION OF THE SIXTY-DEGREE LAW, 7 and 40 at sixty degrees give 37: `7*7 + 40*40 = 37*37 + 7*40`. Every side is a numeral, so the entry is arithmetic and not a family; the general statement is `cosine_sixty_at_a_norm` and this is one point of it. THE STATEMENT IS ONE `identity`: the two sides are the same numeral written two ways.
+state: closed steps=1 aux_vars=0 witness_vars=0
+born: 59dc33c5 2026-12-25
+cost_at_birth: steps=1 aux=0 witness=0
+script 1
+goal: 7*7 + 40*40 = 37*37 + 7*40
+steps:
+  identity
