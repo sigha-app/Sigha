@@ -16,7 +16,7 @@
 //! The route is `audio_out::convert`, not a parallel copy of it: it is the code
 //! the window and the command line run.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use fileconv::matrix::{cell, State, Why};
 use fileconv::refusal::RefusalKind;
@@ -72,10 +72,6 @@ impl Row {
     /// A `no-decoder` row that reaches a decoder and is refused there is not a
     /// hard disagreement: the user still gets a refusal. It is a soft note,
     /// because the table claims a decoder is never tried, and one was.
-    pub fn agrees(&self) -> bool {
-        self.hard() || self.soft()
-    }
-
     /// The table says this row converts, and the route says it cannot even read
     /// the file, or has nothing to decode it with.
     pub fn hard(&self) -> bool {
@@ -368,13 +364,6 @@ pub fn table(rows: &[Row]) -> String {
         ));
     }
     out
-}
-
-/// A path inside the crate, for tests that need a file on disk.
-pub fn temp_dir(tag: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("sigha-matrix-check-{tag}-{}", std::process::id()));
-    let _ = std::fs::create_dir_all(&dir);
-    dir
 }
 
 /// The report, as the command line printed it before this was a subcommand.

@@ -10,21 +10,3 @@
 //! until the proofs it reads return, so `text` says why the census is missing and
 //! the cache is what it will be when the binary runs again.
 
-use std::path::Path;
-
-/// `name<TAB>statement` a line, as `burhan-statements` prints it.
-///
-/// One run per process, because `tables` calls `catalogue --check` and
-/// `matrix --check` in one process and the second call was the same 31 seconds
-/// again. That is what this returns when the census comes back: a cached run
-/// keyed by the repository root, and a run that fails not cached, because a gate
-/// that goes red is not a number to remember.
-pub(crate) fn text(root: &Path) -> Result<String, String> {
-    let _ = root;
-    // An empty census is the true state and not a blocked one: the proofs went at
-    // `333e7b89` by decision, the library starts again from the kernel, so "zero statements
-    // measured against however many are owed" is a reading the checks can print and pass on.
-    // What must stay a failure is a census that *errors*, or a count that cannot be
-    // produced at all - those are not the same thing as a library with nothing in it.
-    Ok(String::new())
-}
