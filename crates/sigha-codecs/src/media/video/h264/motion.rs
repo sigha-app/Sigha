@@ -83,7 +83,7 @@ fn tap6(a: i32, b: i32, c: i32, d: i32, e: i32, f: i32) -> i32 {
 }
 
 fn clip(v: i32) -> i32 {
-    v.max(0).min(255)
+    v.clamp(0, 255)
 }
 
 pub fn luma_block(ref_frame: &Frame, x0: i32, y0: i32, w: usize, h: usize, mv: Mv) -> Vec<i32> {
