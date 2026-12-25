@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 725 entries.
+# 731 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -18323,3 +18323,87 @@ steps:
 
   assumption
   assumption
+
+=== gf7_times_omega_at_0
+source: MULTIPLYING BY `omega` IS A SHIFT OF TWO ON THE EXPONENT, at the exponent 0: `3` is a primitive root modulo 7 (`3,2,6,4,5,1` are the six non-zero residues) and `omega = 3*3 = 2` has order three, so `2*3^0` is `3^2` read modulo 7, which is the residue `2` (no wrap). THE STATEMENT IS ONE DIVMOD: the product, the modulus, the quotient `0`, the residue `2` and the bound witness `4` that closes `S(2) + 4 = 7`. WHAT THIS DOES NOT SAY: nothing about a primitive root modulo any other prime, and nothing about a discrete logarithm - the six exponents here are the whole group.
+state: closed steps=5 aux_vars=0 witness_vars=2
+born: 59dc33c5 2026-12-25
+cost_at_birth: steps=5 aux=0 witness=2
+script 1
+goal: exists q. exists w. DivMod(2 * 3^0, 7, q, 2, w)
+steps:
+  exists 0
+  exists 4
+  and_intro
+  identity
+  identity
+
+=== gf7_times_omega_at_1
+source: MULTIPLYING BY `omega` IS A SHIFT OF TWO ON THE EXPONENT, at the exponent 1: `3` is a primitive root modulo 7 (`3,2,6,4,5,1` are the six non-zero residues) and `omega = 3*3 = 2` has order three, so `2*3^1` is `3^3` read modulo 7, which is the residue `6` (no wrap). THE STATEMENT IS ONE DIVMOD: the product, the modulus, the quotient `0`, the residue `6` and the bound witness `0` that closes `S(6) + 0 = 7`. WHAT THIS DOES NOT SAY: nothing about a primitive root modulo any other prime, and nothing about a discrete logarithm - the six exponents here are the whole group.
+state: closed steps=5 aux_vars=0 witness_vars=2
+born: 59dc33c5 2026-12-25
+cost_at_birth: steps=5 aux=0 witness=2
+script 1
+goal: exists q. exists w. DivMod(2 * 3^1, 7, q, 6, w)
+steps:
+  exists 0
+  exists 0
+  and_intro
+  identity
+  identity
+
+=== gf7_times_omega_at_2
+source: MULTIPLYING BY `omega` IS A SHIFT OF TWO ON THE EXPONENT, at the exponent 2: `3` is a primitive root modulo 7 (`3,2,6,4,5,1` are the six non-zero residues) and `omega = 3*3 = 2` has order three, so `2*3^2` is `3^4` read modulo 7, which is the residue `4` (no wrap). THE STATEMENT IS ONE DIVMOD: the product, the modulus, the quotient `2`, the residue `4` and the bound witness `2` that closes `S(4) + 2 = 7`. WHAT THIS DOES NOT SAY: nothing about a primitive root modulo any other prime, and nothing about a discrete logarithm - the six exponents here are the whole group.
+state: closed steps=5 aux_vars=0 witness_vars=2
+born: 59dc33c5 2026-12-25
+cost_at_birth: steps=5 aux=0 witness=2
+script 1
+goal: exists q. exists w. DivMod(2 * 3^2, 7, q, 4, w)
+steps:
+  exists 2
+  exists 2
+  and_intro
+  identity
+  identity
+
+=== gf7_times_omega_at_3
+source: MULTIPLYING BY `omega` IS A SHIFT OF TWO ON THE EXPONENT, at the exponent 3: `3` is a primitive root modulo 7 (`3,2,6,4,5,1` are the six non-zero residues) and `omega = 3*3 = 2` has order three, so `2*3^3` is `3^5` read modulo 7, which is the residue `5` (no wrap). THE STATEMENT IS ONE DIVMOD: the product, the modulus, the quotient `7`, the residue `5` and the bound witness `1` that closes `S(5) + 1 = 7`. WHAT THIS DOES NOT SAY: nothing about a primitive root modulo any other prime, and nothing about a discrete logarithm - the six exponents here are the whole group.
+state: closed steps=5 aux_vars=0 witness_vars=2
+born: 59dc33c5 2026-12-25
+cost_at_birth: steps=5 aux=0 witness=2
+script 1
+goal: exists q. exists w. DivMod(2 * 3^3, 7, q, 5, w)
+steps:
+  exists 7
+  exists 1
+  and_intro
+  identity
+  identity
+
+=== gf7_times_omega_at_4
+source: MULTIPLYING BY `omega` IS A SHIFT OF TWO ON THE EXPONENT, at the exponent 4: `3` is a primitive root modulo 7 (`3,2,6,4,5,1` are the six non-zero residues) and `omega = 3*3 = 2` has order three, so `2*3^4` is `3^6` read modulo 7, which is the residue `1` (wraps). THE STATEMENT IS ONE DIVMOD: the product, the modulus, the quotient `23`, the residue `1` and the bound witness `5` that closes `S(1) + 5 = 7`. WHAT THIS DOES NOT SAY: nothing about a primitive root modulo any other prime, and nothing about a discrete logarithm - the six exponents here are the whole group.
+state: closed steps=5 aux_vars=0 witness_vars=2
+born: 59dc33c5 2026-12-25
+cost_at_birth: steps=5 aux=0 witness=2
+script 1
+goal: exists q. exists w. DivMod(2 * 3^4, 7, q, 1, w)
+steps:
+  exists 23
+  exists 5
+  and_intro
+  identity
+  identity
+
+=== gf7_times_omega_at_5
+source: MULTIPLYING BY `omega` IS A SHIFT OF TWO ON THE EXPONENT, at the exponent 5: `3` is a primitive root modulo 7 (`3,2,6,4,5,1` are the six non-zero residues) and `omega = 3*3 = 2` has order three, so `2*3^5` is `3^7` read modulo 7, which is the residue `3` (wraps). THE STATEMENT IS ONE DIVMOD: the product, the modulus, the quotient `69`, the residue `3` and the bound witness `3` that closes `S(3) + 3 = 7`. WHAT THIS DOES NOT SAY: nothing about a primitive root modulo any other prime, and nothing about a discrete logarithm - the six exponents here are the whole group.
+state: closed steps=5 aux_vars=0 witness_vars=2
+born: 59dc33c5 2026-12-25
+cost_at_birth: steps=5 aux=0 witness=2
+script 1
+goal: exists q. exists w. DivMod(2 * 3^5, 7, q, 3, w)
+steps:
+  exists 69
+  exists 3
+  and_intro
+  identity
+  identity
