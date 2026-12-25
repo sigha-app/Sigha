@@ -436,8 +436,8 @@ pub fn mask_of(which: u8, dev: u32) -> std::rc::Rc<super::text::GlyphRaster> {
     }
     let polys = rail_dev(which, dev);
     let refs: Vec<&[(f32, f32)]> = polys.iter().map(|p| p.as_slice()).collect();
-    let edges = sigha_raster::raster::poly_edges(&refs, 1.0, 0.0, 0.0);
-    let cov = sigha_raster::raster::fill_edges(&edges, dev, dev, 0.0, 0.0);
+    let edges = sigha_draw::raster::scanline::poly_edges(&refs, 1.0, 0.0, 0.0);
+    let cov = sigha_draw::raster::scanline::fill_edges(&edges, dev, dev, 0.0, 0.0);
     let r = std::rc::Rc::new(super::text::GlyphRaster {
         w: dev,
         h: dev,

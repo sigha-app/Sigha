@@ -3,7 +3,7 @@ use std::rc::Rc;
 
 use fileconv::util::Res;
 
-const SS: u32 = sigha_raster::raster::SS;
+const SS: u32 = sigha_draw::raster::scanline::SS;
 
 /// The device size below which a glyph's coverage is lifted, because below it a
 /// stem is narrower than a pixel and cannot cover one.
@@ -136,7 +136,7 @@ pub struct GlyphRaster {
     pub y_off: f32,
 }
 
-use sigha_raster::raster::Edge;
+use sigha_draw::raster::scanline::Edge;
 
 #[derive(Hash, PartialEq, Eq)]
 struct GlyphKey(u8, u16, u32);
@@ -445,7 +445,7 @@ impl TextEngine {
         
         let dx = -min_x * SS as f32;
         let dy = -min_y * SS as f32;
-        let mut cov = sigha_raster::raster::fill_edges(&edges, w_img, h_img, dx, dy);
+        let mut cov = sigha_draw::raster::scanline::fill_edges(&edges, w_img, h_img, dx, dy);
         if size_dev < SMALL_TEXT_DEV {
             for c in cov.iter_mut() {
                 *c = small_text_coverage(*c);

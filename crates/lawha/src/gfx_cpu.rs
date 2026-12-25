@@ -6,10 +6,10 @@ use fileconv::raw_handle::{RawDisplayHandle, RawWindowHandle};
 use crate::draw_expand::{expand, ExpandParams};
 use crate::gfx_backend::{Backend, FrameStats, PresentMode, RenderFail};
 use fileconv::util::Res;
-use sigha_raster::draw::{Cmd, TexId};
+use sigha_draw::raster::draw::{Cmd, TexId};
 use crate::text::GlyphRaster;
 use crate::tree::TextSink;
-use sigha_raster::raster::{self, Stats as Profile};
+use sigha_draw::raster::scanline::{self, Stats as Profile};
 #[cfg(target_os = "linux")]
 use fileconv::x11_shm::X11Shm;
 
@@ -381,7 +381,7 @@ struct SpanPass<'a> {
     y0: u32,
     y1: u32,
     fw: u32,
-    tris: &'a [raster::Triangle],
+    tris: &'a [scanline::Triangle],
     shade: &'a [Shade],
     tex: &'a TexRef<'a>,
     clip: Option<(i32, i32, i32, i32)>,
@@ -527,7 +527,7 @@ impl CpuBackend {
         dump: bool,
         prof: &mut Profile,
         skip: u8,
-        walk: &mut raster::SpanWalk,
+        walk: &mut scanline::SpanWalk,
         slanted: bool,
     ) -> Option<(u32, u32, u32, u32, Vec<u8>)> {
         let SpanPass { fb, y0: band_y0, y1: band_y1, fw, tris, shade, tex, clip } = pass;
@@ -552,7 +552,7 @@ impl CpuBackend {
         let mut by1 = (max_y.ceil() as i32).min(band_y1 as i32);
         
         if let Some((cx0, cy0, cx1, cy1)) = clip {
-            let c = raster::Scissor::new(cx0, cy0, cx1, cy1);
+            let c = scanline::Scissor::new(cx0, cy0, cx1, cy1);
             bx0 = bx0.max(c.x0);
             bx1 = bx1.min(c.x1);
             by0 = by0.max(c.y0);
@@ -570,12 +570,12 @@ impl CpuBackend {
         // coverage instead, and the sampler is used only to say what colour a
         // pixel is.
         let cov = if slanted {
-            let edges = raster::tri_edges(tris);
+            let edges = scanline::tri_edges(tris);
             // The sweep works in sub-scanline space, so the shift that puts the
             // span's box at the tile's origin is a pixel offset scaled by the
             // sub-scanline count.
-            let ss = raster::SS as f32;
-            Some(raster::fill_edges_bbox(
+            let ss = scanline::SS as f32;
+            Some(scanline::fill_edges_bbox(
                 &edges,
                 bw,
                 bh,
@@ -612,7 +612,7 @@ impl CpuBackend {
                 }
             }
         };
-        let mut mask = if dump { Some(raster::Mask::new(bw, bh)) } else { None };
+        let mut mask = if dump { Some(scanline::Mask::new(bw, bh)) } else { None };
         prof.px_tests += (bw * bh) as u64;
         let hi_class = tris.len() > 8;
         if hi_class {
@@ -793,7 +793,7 @@ impl CpuBackend {
                         
                         prof.opaque += 1;
                     }
-                    raster::blend_over_at(fb, di, src);
+                    scanline::blend_over_at(fb, di, src);
             }
         }
 
@@ -919,7 +919,7 @@ impl CpuBackend {
 
         let wuv = atlas.white_uv();
         let white = [wuv[0], wuv[1]];
-        let render_band = |tris: &mut Vec<raster::Triangle>,
+        let render_band = |tris: &mut Vec<scanline::Triangle>,
                            shade: &mut Vec<Shade>,
                            band: &mut [u8],
                            by0: u32,
@@ -929,7 +929,7 @@ impl CpuBackend {
         >,
                            prof: &mut Profile,
                            skip: u8,
-                           walk: &mut raster::SpanWalk| {
+                           walk: &mut scanline::SpanWalk| {
             for b in &ex.spans {
                 let tex = if b.tex == ATLAS_ID {
                     TexRef::Atlas(&atlas.px, atlas.size)
@@ -957,10 +957,10 @@ impl CpuBackend {
                         z[k] = ex.depth(idx);
                     }
                     
-                    let (tri, swapped) = match raster::Triangle::new(
-                        raster::Pt::new(p[0][0], p[0][1]),
-                        raster::Pt::new(p[1][0], p[1][1]),
-                        raster::Pt::new(p[2][0], p[2][1]),
+                    let (tri, swapped) = match scanline::Triangle::new(
+                        scanline::Pt::new(p[0][0], p[0][1]),
+                        scanline::Pt::new(p[1][0], p[1][1]),
+                        scanline::Pt::new(p[2][0], p[2][1]),
                     ) {
                         Some(v) => v,
                         None => continue, 
@@ -1065,7 +1065,7 @@ impl CpuBackend {
             
             let mut tris = Vec::new();
             let mut shade = Vec::new();
-            let mut walk = raster::SpanWalk::new();
+            let mut walk = scanline::SpanWalk::new();
             render_band(&mut tris, &mut shade, fb, ry0, ry1, Some(&mut d), &mut prof, skip, &mut walk);
             self.spans_dump = d.iter().map(|(t, m, _)| (*t, m.clone())).collect();
             self.tris_dump = d.into_iter().map(|(_, _, s)| s).collect();
@@ -1075,7 +1075,7 @@ impl CpuBackend {
             if want <= 1 {
                 let mut tris = Vec::new();
                 let mut shade = Vec::new();
-                let mut walk = raster::SpanWalk::new();
+                let mut walk = scanline::SpanWalk::new();
                 render_band(
                     &mut tris,
                     &mut shade,
@@ -1103,7 +1103,7 @@ impl CpuBackend {
                         handles.push(s.spawn(move || {
                             let mut tris = Vec::new();
                             let mut shade = Vec::new();
-                            let mut walk = raster::SpanWalk::new();
+                            let mut walk = scanline::SpanWalk::new();
                             let mut p = Profile::default();
                             rb(&mut tris, &mut shade, head, by0, by1, None, &mut p, skip, &mut walk);
                             p

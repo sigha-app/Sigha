@@ -39,9 +39,9 @@ name = "lawha"
 version = "0.1.0"
 dependencies = [
  "sigha",
+ "sigha-draw",
  "sigha-guardmax",
  "sigha-hash",
- "sigha-raster",
 ]
 
 [[package]]
@@ -71,7 +71,6 @@ dependencies = [
  "sigha-json",
  "sigha-model",
  "sigha-net",
- "sigha-raster",
  "sigha-scene",
  "sigha-text",
 ]
@@ -120,6 +119,7 @@ name = "sigha-draw"
 version = "0.1.0"
 dependencies = [
  "sigha-base",
+ "sigha-guardmax",
  "sigha-text",
 ]
 
@@ -185,13 +185,6 @@ name = "sigha-ocr"
 version = "0.1.0"
 dependencies = [
  "sigha",
-]
-
-[[package]]
-name = "sigha-raster"
-version = "0.1.0"
-dependencies = [
- "sigha-guardmax",
 ]
 
 [[package]]

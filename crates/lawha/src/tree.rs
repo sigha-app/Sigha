@@ -1,4 +1,4 @@
-use sigha_raster::draw::Cmd;
+use sigha_draw::raster::draw::Cmd;
 use super::text::{GlyphRaster, TextEngine};
 use super::theme;
 
@@ -24,7 +24,7 @@ pub trait TextSink {
         &mut self,
         key: u64,
         raster: &GlyphRaster,
-    ) -> (sigha_raster::draw::TexId, [f32; 4], bool);
+    ) -> (sigha_draw::raster::draw::TexId, [f32; 4], bool);
 
     fn upload_picture(
         &mut self,
@@ -32,7 +32,7 @@ pub trait TextSink {
         _w: u32,
         _h: u32,
         _rgba: &[u8],
-    ) -> Option<sigha_raster::draw::TexId> {
+    ) -> Option<sigha_draw::raster::draw::TexId> {
         None
     }
 
@@ -47,7 +47,7 @@ pub trait TextSink {
         _w: u32,
         _h: u32,
         _rgba: &[u8],
-    ) -> Option<sigha_raster::draw::TexId> {
+    ) -> Option<sigha_draw::raster::draw::TexId> {
         None
     }
 }

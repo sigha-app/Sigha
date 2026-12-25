@@ -895,27 +895,27 @@ crates/sigha-net/src/punycode.rs::encode | out.push(digit_char(q as u32));	legac
 crates/sigha-net/src/tcp.rs::io | Error::Timeout { phase: at, ms: self.deadline.total().as_millis() as u64 }	legacy: not examined
 crates/sigha-net/src/tcp.rs::remaining | _ => Err(Error::Timeout { phase, ms: self.total.as_millis() as u64 }),	legacy: not examined
 crates/sigha-ocr/src/main.rs::main | *b = (i & 0xFF) as u8;	legacy: not examined
-crates/sigha-raster/src/raster/coverage.rs::fill_edges_bbox_rule | let mut order: Vec<u32> = (0..edges.len() as u32).collect();	legacy: not examined
-crates/sigha-raster/src/raster/coverage.rs::fill_edges_bbox_rule | let mut p = (a0 / ss_f).floor().max(0.0) as usize;	legacy: not examined
-crates/sigha-raster/src/raster/coverage.rs::fill_edges_bbox_rule | let px0 = ((minx / ss).floor() - 1.0).max(0.0) as u32;	legacy: not examined
-crates/sigha-raster/src/raster/coverage.rs::fill_edges_bbox_rule | let px1 = (((maxx / ss).ceil() + 1.0).max(0.0) as u32).min(w);	legacy: not examined
-crates/sigha-raster/src/raster/coverage.rs::fill_edges_bbox_rule | let py0 = ((miny / ss).floor() - 1.0).max(0.0) as u32;	legacy: not examined
-crates/sigha-raster/src/raster/coverage.rs::fill_edges_bbox_rule | let py1 = (((maxy / ss).ceil() + 1.0).max(0.0) as u32).min(h);	legacy: not examined
-crates/sigha-raster/src/raster/coverage.rs::fill_edges_bbox_rule | let units = (((b - a) * HSUB as f64) + 0.5) as u32;	legacy: not examined
-crates/sigha-raster/src/raster/coverage.rs::fill_rect_rule | *u = ((((b - a) * HSUB as f64) + 0.5) as u32).min(SS * HSUB);	legacy: not examined
-crates/sigha-raster/src/raster/coverage.rs::fill_rect_rule | let px0 = (lo_x.floor() - 1.0).max(0.0) as u32;	legacy: not examined
-crates/sigha-raster/src/raster/coverage.rs::fill_rect_rule | let px1 = (((hi_x.ceil() + 1.0).max(0.0)) as u32).min(w);	legacy: not examined
-crates/sigha-raster/src/raster/coverage.rs::fill_rect_rule | let py0 = (lo_y.floor() - 1.0).max(0.0) as u32;	legacy: not examined
-crates/sigha-raster/src/raster/coverage.rs::fill_rect_rule | let py1 = (((hi_y.ceil() + 1.0).max(0.0)) as u32).min(h);	legacy: not examined
-crates/sigha-raster/src/raster/coverage.rs::fill_rect_rule | let y0 = py0 + q as u32;	legacy: not examined
-crates/sigha-raster/src/raster/mod.rs::mask_area_coverage | let tx0 = x0.floor().max(0.0) as u32;	legacy: not examined
-crates/sigha-raster/src/raster/mod.rs::mask_area_coverage | let tx1 = (x1.ceil() as u32).min(mw);	legacy: not examined
-crates/sigha-raster/src/raster/mod.rs::mask_area_coverage | let ty0 = y0.floor().max(0.0) as u32;	legacy: not examined
-crates/sigha-raster/src/raster/mod.rs::mask_area_coverage | let ty1 = (y1.ceil() as u32).min(mh);	legacy: not examined
-crates/sigha-raster/src/raster/mod.rs::multiply | let v = (cur as u32 * m as u32 / 255) as u8;	legacy: not examined
-crates/sigha-raster/src/raster/mod.rs::row_span | let mut k = ((x_c - 0.5).ceil() as i32).min(hi);	legacy: not examined
-crates/sigha-raster/src/raster/mod.rs::row_span | let mut k = ((x_c - 0.5).floor() as i32).max(lo);	legacy: not examined
-crates/sigha-raster/src/raster/mod.rs::to_u8 | (v.clamp(0.0, 1.0) * 255.0 + 0.5) as u8	legacy: not examined
+crates/sigha-draw/src/raster/scanline/coverage.rs::fill_edges_bbox_rule | let mut order: Vec<u32> = (0..edges.len() as u32).collect();	legacy: not examined
+crates/sigha-draw/src/raster/scanline/coverage.rs::fill_edges_bbox_rule | let mut p = (a0 / ss_f).floor().max(0.0) as usize;	legacy: not examined
+crates/sigha-draw/src/raster/scanline/coverage.rs::fill_edges_bbox_rule | let px0 = ((minx / ss).floor() - 1.0).max(0.0) as u32;	legacy: not examined
+crates/sigha-draw/src/raster/scanline/coverage.rs::fill_edges_bbox_rule | let px1 = (((maxx / ss).ceil() + 1.0).max(0.0) as u32).min(w);	legacy: not examined
+crates/sigha-draw/src/raster/scanline/coverage.rs::fill_edges_bbox_rule | let py0 = ((miny / ss).floor() - 1.0).max(0.0) as u32;	legacy: not examined
+crates/sigha-draw/src/raster/scanline/coverage.rs::fill_edges_bbox_rule | let py1 = (((maxy / ss).ceil() + 1.0).max(0.0) as u32).min(h);	legacy: not examined
+crates/sigha-draw/src/raster/scanline/coverage.rs::fill_edges_bbox_rule | let units = (((b - a) * HSUB as f64) + 0.5) as u32;	legacy: not examined
+crates/sigha-draw/src/raster/scanline/coverage.rs::fill_rect_rule | *u = ((((b - a) * HSUB as f64) + 0.5) as u32).min(SS * HSUB);	legacy: not examined
+crates/sigha-draw/src/raster/scanline/coverage.rs::fill_rect_rule | let px0 = (lo_x.floor() - 1.0).max(0.0) as u32;	legacy: not examined
+crates/sigha-draw/src/raster/scanline/coverage.rs::fill_rect_rule | let px1 = (((hi_x.ceil() + 1.0).max(0.0)) as u32).min(w);	legacy: not examined
+crates/sigha-draw/src/raster/scanline/coverage.rs::fill_rect_rule | let py0 = (lo_y.floor() - 1.0).max(0.0) as u32;	legacy: not examined
+crates/sigha-draw/src/raster/scanline/coverage.rs::fill_rect_rule | let py1 = (((hi_y.ceil() + 1.0).max(0.0)) as u32).min(h);	legacy: not examined
+crates/sigha-draw/src/raster/scanline/coverage.rs::fill_rect_rule | let y0 = py0 + q as u32;	legacy: not examined
+crates/sigha-draw/src/raster/scanline/mod.rs::mask_area_coverage | let tx0 = x0.floor().max(0.0) as u32;	legacy: not examined
+crates/sigha-draw/src/raster/scanline/mod.rs::mask_area_coverage | let tx1 = (x1.ceil() as u32).min(mw);	legacy: not examined
+crates/sigha-draw/src/raster/scanline/mod.rs::mask_area_coverage | let ty0 = y0.floor().max(0.0) as u32;	legacy: not examined
+crates/sigha-draw/src/raster/scanline/mod.rs::mask_area_coverage | let ty1 = (y1.ceil() as u32).min(mh);	legacy: not examined
+crates/sigha-draw/src/raster/scanline/mod.rs::multiply | let v = (cur as u32 * m as u32 / 255) as u8;	legacy: not examined
+crates/sigha-draw/src/raster/scanline/mod.rs::row_span | let mut k = ((x_c - 0.5).ceil() as i32).min(hi);	legacy: not examined
+crates/sigha-draw/src/raster/scanline/mod.rs::row_span | let mut k = ((x_c - 0.5).floor() as i32).max(lo);	legacy: not examined
+crates/sigha-draw/src/raster/scanline/mod.rs::to_u8 | (v.clamp(0.0, 1.0) * 255.0 + 0.5) as u8	legacy: not examined
 crates/sigha-scene/src/mesh/gltf.rs::build | (pos.len() - 1) as u32	legacy: not examined
 crates/sigha-scene/src/mesh/gltf.rs::build | [v[0] as f32, v[1] as f32, v[2] as f32]	legacy: not examined
 crates/sigha-scene/src/mesh/gltf.rs::build | pos.push([p[0] as f32, p[1] as f32, p[2] as f32]);	legacy: not examined
