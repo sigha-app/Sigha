@@ -384,14 +384,10 @@ fn mask(text: &str) -> String {
                     j += 1;
                 }
                 j = (j + 1).min(b.len());
-                for _ in i..j {
-                    out.push(b' ');
-                }
+                out.resize(out.len() + (j - i), b' ');
                 i = j;
             } else if i + 2 < b.len() && b[i + 2] == b'\'' {
-                out.push(b' ');
-                out.push(b' ');
-                out.push(b' ');
+                out.extend_from_slice(b"   ");
                 i += 3;
             } else {
                 out.push(c);
