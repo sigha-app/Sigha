@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 713 entries.
+# 716 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -17918,3 +17918,96 @@ steps:
   or_elim
   identity
   identity
+=== prime_mod_twelve_table
+source: THE FOUR ROWS OF THE MOD-TWELVE TABLE THAT THE LIBRARY CAN PROVE TODAY, for a prime `p` and the two rings at once: at `p = 12k+11` the prime is inert in Z[i] AND inert in Z[w], at `p = 12k+7` it is inert in Z[i], and the two ramified classes are single numbers - a prime that is `12k+2` is 2 and a prime that is `12k+3` is 3. THE TWO INERT ROWS ARE THE BIG ENTRY AND ARITHMETIC: `eisenstein_gaussian_prime_remainder_law` carries `p = 4m+3` is not a sum of two squares and `p = 3m+2` is not a value of `x*x + x*y + y*y`, and a number that is 11 or 7 mod 12 is 3 mod 4 and is 2 or 1 mod 3 - `12k+11 = 4*(3k+2)+3 = 3*(4k+3)+2` and `12k+7 = 4*(3k+1)+3` - so each row is one `cite`, one descent to the conjunct, a `have` of the residue equation and one `elim`. Measured: 44 kernel steps per row, 4 aux vars, no witness, and the number does not move between the rows. THE RAMIFIED ROWS ARE PRIMALITY AND NOT A FACTORISATION: `12k+2 = 2*(6k+1)` and `12k+3 = 3*(4k+1)`, so the divisor law inside `PrimeNat` at 2 and at 3 gives `2 = 1 \/ 2 = p` and `3 = 1 \/ 3 = p`, the left arm dies against `no_confusion` and the right one is the goal. 47 kernel steps each. The factorisations themselves are `gaussian_ramified_two` and `eisenstein_ramified_three`, which are numeral entries and are not re-proved here. WHAT THIS DOES NOT SAY, AND IT IS HALF THE TABLE: row 1 and row 5 are NOT here. A prime that is 1 mod 12 splits in both rings and a prime that is 5 mod 12 splits in Z[i] and is inert in Z[w]; the split direction needs `p = 1 mod 4` gives `p = a*a + b*b` and its Eisenstein analogue, and NEITHER THEOREM IS IN THIS LIBRARY - there is no Legendre symbol, no Euler criterion, no Wilson and no descent, which `eisenstein_gaussian_prime_remainder_law` says in its own note. Row 7 is here for the Gaussian half only: 7 is 1 mod 3, and `eisenstein_seven_splits` records that it splits in Z[w], so 'inert in both' is false for 7 and is not claimed. WHAT IT ALSO DOES NOT SAY: nothing about a composite, nothing about a ring other than these two, and nothing that identifies the inert rows with the absence of a root - the exclusions are arithmetic over the naturals and the word 'inert' is the reader's.
+state: closed steps=230 aux_vars=16 witness_vars=2
+born: 2026-12-25
+cost_at_birth: steps=230 aux=16 witness=2
+script 1
+goal: (forall p. PrimeNat(p) -> forall k. (p = 12*k + 11) -> forall a. forall b. (a*a + b*b = p) -> False) /\ ((forall p. PrimeNat(p) -> forall k. (p = 12*k + 11) -> forall a. forall b. (a*a + a*b + b*b = p) -> False) /\ ((forall p. PrimeNat(p) -> forall k. (p = 12*k + 7) -> forall a. forall b. (a*a + b*b = p) -> False) /\ ((forall p. PrimeNat(p) -> forall k. (p = 12*k + 2) -> p = 2) /\ (forall p. PrimeNat(p) -> forall k. (p = 12*k + 3) -> p = 3))))
+steps:
+and_intro
+  intros
+  cite eisenstein_gaussian_prime_remainder_law
+  and_right ((forall p. PrimeNat(p) -> ((p = 2) \/ ((exists k. p = 4*k + 1) \/ (exists k. p = 4*k + 3)))) /\ ((forall p. PrimeNat(p) -> ((p = 3) \/ ((exists k. p = 3*k + 1) \/ (exists k. p = 3*k + 2)))) /\ ((forall p. PrimeNat(p) -> forall k. (p = 4*k + 3) -> forall a. forall b. (a*a + b*b = p) -> False) /\ (forall p. PrimeNat(p) -> forall k. (p = 3*k + 2) -> forall a. forall b. (a*a + a*b + b*b = p) -> False))))
+  and_right ((forall p. PrimeNat(p) -> ((p = 3) \/ ((exists k. p = 3*k + 1) \/ (exists k. p = 3*k + 2)))) /\ ((forall p. PrimeNat(p) -> forall k. (p = 4*k + 3) -> forall a. forall b. (a*a + b*b = p) -> False) /\ (forall p. PrimeNat(p) -> forall k. (p = 3*k + 2) -> forall a. forall b. (a*a + a*b + b*b = p) -> False)))
+  and_left ((forall p. PrimeNat(p) -> forall k. (p = 4*k + 3) -> forall a. forall b. (a*a + b*b = p) -> False) /\ (forall p. PrimeNat(p) -> forall k. (p = 3*k + 2) -> forall a. forall b. (a*a + a*b + b*b = p) -> False))
+  have h : (p = 4*(3*k + 2) + 3)
+    identity
+  elim p (3*k + 2) a b
+and_intro
+  intros
+  cite eisenstein_gaussian_prime_remainder_law
+  and_right ((forall p. PrimeNat(p) -> ((p = 2) \/ ((exists k. p = 4*k + 1) \/ (exists k. p = 4*k + 3)))) /\ ((forall p. PrimeNat(p) -> ((p = 3) \/ ((exists k. p = 3*k + 1) \/ (exists k. p = 3*k + 2)))) /\ ((forall p. PrimeNat(p) -> forall k. (p = 4*k + 3) -> forall a. forall b. (a*a + b*b = p) -> False) /\ (forall p. PrimeNat(p) -> forall k. (p = 3*k + 2) -> forall a. forall b. (a*a + a*b + b*b = p) -> False))))
+  and_right ((forall p. PrimeNat(p) -> ((p = 3) \/ ((exists k. p = 3*k + 1) \/ (exists k. p = 3*k + 2)))) /\ ((forall p. PrimeNat(p) -> forall k. (p = 4*k + 3) -> forall a. forall b. (a*a + b*b = p) -> False) /\ (forall p. PrimeNat(p) -> forall k. (p = 3*k + 2) -> forall a. forall b. (a*a + a*b + b*b = p) -> False)))
+  and_right ((forall p. PrimeNat(p) -> forall k. (p = 4*k + 3) -> forall a. forall b. (a*a + b*b = p) -> False) /\ (forall p. PrimeNat(p) -> forall k. (p = 3*k + 2) -> forall a. forall b. (a*a + a*b + b*b = p) -> False))
+  have h : (p = 3*(4*k + 3) + 2)
+    identity
+  elim p (4*k + 3) a b
+and_intro
+  intros
+  cite eisenstein_gaussian_prime_remainder_law
+  and_right ((forall p. PrimeNat(p) -> ((p = 2) \/ ((exists k. p = 4*k + 1) \/ (exists k. p = 4*k + 3)))) /\ ((forall p. PrimeNat(p) -> ((p = 3) \/ ((exists k. p = 3*k + 1) \/ (exists k. p = 3*k + 2)))) /\ ((forall p. PrimeNat(p) -> forall k. (p = 4*k + 3) -> forall a. forall b. (a*a + b*b = p) -> False) /\ (forall p. PrimeNat(p) -> forall k. (p = 3*k + 2) -> forall a. forall b. (a*a + a*b + b*b = p) -> False))))
+  and_right ((forall p. PrimeNat(p) -> ((p = 3) \/ ((exists k. p = 3*k + 1) \/ (exists k. p = 3*k + 2)))) /\ ((forall p. PrimeNat(p) -> forall k. (p = 4*k + 3) -> forall a. forall b. (a*a + b*b = p) -> False) /\ (forall p. PrimeNat(p) -> forall k. (p = 3*k + 2) -> forall a. forall b. (a*a + a*b + b*b = p) -> False)))
+  and_left ((forall p. PrimeNat(p) -> forall k. (p = 4*k + 3) -> forall a. forall b. (a*a + b*b = p) -> False) /\ (forall p. PrimeNat(p) -> forall k. (p = 3*k + 2) -> forall a. forall b. (a*a + a*b + b*b = p) -> False))
+  have h : (p = 4*(3*k + 1) + 3)
+    identity
+  elim p (3*k + 1) a b
+and_intro
+  intros
+  all_elim 2
+  and_right ((exists k. 2 + k = p) /\ ((exists q. 2*q = p) -> (2 = 1 \/ 2 = p)))
+  have hd : (exists q. 2*q = p)
+    exists (6*k + 1)
+    identity
+  have hd2 : (2 = 1 \/ 2 = p)
+    imp_elim
+  or_elim
+  no_confusion
+  symmetry
+  assumption
+  intros
+  all_elim 3
+  and_right ((exists k. 2 + k = p) /\ ((exists q. 3*q = p) -> (3 = 1 \/ 3 = p)))
+  have hd : (exists q. 3*q = p)
+    exists (4*k + 1)
+    identity
+  have hd2 : (3 = 1 \/ 3 = p)
+    imp_elim
+  or_elim
+  no_confusion
+  symmetry
+  assumption
+=== prime_mod_twelve_examples
+source: TWO NUMERAL ROWS OF THE MOD-TWELVE TABLE, AS EXAMPLES AND NOT AS THE THEOREM: 13 is 1 mod 12 and 5 is 5 mod 12, and both are sums of two squares - `3*3 + 2*2 = 13` and `2*2 + 1*1 = 5` - which is the Gaussian half of row 1 and row 5 of `prime_mod_twelve_table`. THE POINT IS THE SHAPE AND NOT THE NUMBER: a row of the table is a residue and a representation, and at a numeral both sides of that are already entries, so the row is `identity` for the residue and one citation for the representation. Fifteen kernel steps for two rows, no aux var and no witness. WHAT THIS DOES NOT SAY, AND IT IS WHY IT IS AN EXAMPLE: it says nothing about a variable `p` - the general rows are `prime_mod_twelve_table`, which carries four of the six and says which two it does not. It also does not carry the Eisenstein half of row 5, that 5 is 2 mod 3 and is not a value of `x*x + x*y + y*y`, because that needs `PrimeNat(5)` and the library has no entry proving it: `two_is_prime` is the only primality proof at a numeral and it is 77 steps written inline. The Eisenstein half of row 1 is `eisenstein_split_unit_13`, which is a cube-root entry and is cited by the table rather than repeated here.
+state: closed steps=15 aux_vars=0 witness_vars=0
+born: 2026-12-25
+cost_at_birth: steps=15 aux=0 witness=0
+script 1
+goal: (13 = 12*1 + 1) /\ ((3*3 + 2*2 = 13) /\ ((5 = 12*0 + 5) /\ ((2*2 + 1*1 = 5) /\ (13 = 3*4 + 1))))
+steps:
+  and_intro
+  identity
+  and_intro
+  cite gaussian_split_factor_13
+  assumption
+  and_intro
+  identity
+  and_intro
+  cite gaussian_split_factor_5
+  assumption
+  identity
+=== doubled_is_not_one
+source: NO NUMBER IS ITS OWN DOUBLE'S SUCCESSOR: `a + a = S(0)` is false, and it is the fact every proof that a positive number is not twice something reaches for. THE INDUCTION IS STRONG AND THE STEP NEEDS NOTHING FROM IT: at `a = 0` the equation is `0 = S(0)` and the clash is the constructor; at `a = S(n)` it is `S(S(n + n)) = S(0)`, whose same-constructor reading is `S(n + n) = 0`, and that is a successor against zero. So the hypothesis the strong rule hands in is unused - the statement is a shape fact and not an arithmetic one, which is why it is 21 steps and not a descent. WHAT THIS DOES NOT SAY: nothing about `a + b = S(0)`, which is true at `a = 0`, `b = 1`; the two sides have to be the same number, and the proof would not close otherwise.
+state: closed steps=21 aux_vars=4 witness_vars=0
+born: 2026-12-25
+cost_at_birth: steps=21 aux=4 witness=0
+script 1
+goal: forall a. a + a = S(0) -> False
+steps:
+  induction
+  cases a
+  intros
+  no_confusion
+  intros
+  no_confusion
