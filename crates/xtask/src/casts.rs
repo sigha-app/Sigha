@@ -84,7 +84,14 @@ const LIST: &str = "gates/laws/casts.txt";
 /// `const fn` that the row above names, and a `revision` byte gained its guard:
 /// the four casts that appeared say why they are safe and the two that went
 /// left with their code, so the pin comes down to the rows: 1470.
-const LEGACY_PIN: usize = 1466;
+///
+/// The two `code as u8` casts in `sigha-formats` - `simple_code_to_gid` and
+/// `font_from_dict` - lost their `.clone()` on the name they insert, so the key
+/// on each row moved and the old row went with it. Both are bounded by the
+/// `if (0..=255).contains(&code)` arm directly above the insert, which is what
+/// the row now says instead of `legacy: not examined`: two rows off the count,
+/// and the pin follows them down to 1464.
+const LEGACY_PIN: usize = 1464;
 
 const USAGE: &str = "usage: cargo xtask casts [--check] [--write [--lower-pin]] [--log FILE]";
 
