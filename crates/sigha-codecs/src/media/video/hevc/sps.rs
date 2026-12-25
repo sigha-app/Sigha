@@ -128,7 +128,7 @@ pub fn parse_st_ref_pic_set(
             }
         }
         
-        neg.sort_by(|a, b| b.0.cmp(&a.0));
+        neg.sort_by_key(|a| std::cmp::Reverse(a.0));
         pos.sort_by_key(|a| a.0);
         for (d, u) in neg {
             out.delta_s0.push(d);

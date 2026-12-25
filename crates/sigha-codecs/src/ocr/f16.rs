@@ -22,6 +22,10 @@ pub fn f16_to_f32(h: u16) -> f32 {
 #[cfg(sigha_simd)]
 #[inline]
 #[target_feature(enable = "avx2,fma,f16c")]
+/// # Safety
+///
+/// The caller must have checked that the processor has F16C: the intrinsic below is that
+/// instruction, and on a processor without it the call is an invalid opcode.
 pub unsafe fn hw(h: u16) -> f32 {
     use std::arch::x86_64::*;
     _mm_cvtss_f32(_mm_cvtph_ps(_mm_cvtsi32_si128(h as i32)))

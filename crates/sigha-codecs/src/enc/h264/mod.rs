@@ -879,7 +879,7 @@ impl Encoder {
         if !self.subpel_inside(px, py, mv) {
             return None;
         }
-        let Some(r) = self.reference.as_ref() else { return None };
+        let r = self.reference.as_ref()?;
         let ix = (px as i32 + (mv.x >> 2)) as usize;
         let iy = (py as i32 + (mv.y >> 2)) as usize;
         let sad = if mv.x & 3 == 2 && mv.y & 3 == 0 {

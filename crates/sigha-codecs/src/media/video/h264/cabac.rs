@@ -84,6 +84,9 @@ pub static TRANS_IDX_MPS: [u8; 64] = [
     51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 62, 63,
 ];
 
+/// One decided bin: where it sits, its state, which context it used, and its offset.
+pub type Log = Vec<(usize, u8, u8, u32, u32)>;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Ctx {
     
@@ -100,7 +103,7 @@ impl Ctx {
 }
 
 pub struct Cabac<'a> {
-    pub log: Option<Vec<(usize, u8, u8, u32, u32)>>,
+    pub log: Option<Log>,
     rbsp: Rbsp<'a>,
     
     range: u32,
