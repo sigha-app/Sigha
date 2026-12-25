@@ -160,21 +160,22 @@ jobs:
           rustc --version
           cargo --version
 
-      # The host build. It used to be `cargo xtask workflows --check` - the last
-      # gate outside this workflow - and when that went this job had one step that
-      # checked the workflow file and nothing else. The name promises a build, so
-      # the step is one.
-      - name: build
-        run: cargo build --workspace --offline
+      # The workflow check, and the reason this job stays: it is the one gate that
+      # reads the workflow files themselves. It was taken out for an afternoon on
+      # 25 December with the rest of the xtask gates and put back the same day -
+      # the gates that left are the ones that measured the tree, and this one
+      # measures the thing that runs them.
+      - name: workflows
+        run: cargo xtask workflows --check
 
       - name: what this job proved
         if: always()
         run: |
           {
             echo "### linux-gnu"
-            echo "- ran: cargo build --workspace --offline, the host build on linux-gnu"
+            echo "- ran: the workflow check (cargo xtask workflows --check), the one gate that reads the workflow files"
+            echo "- nothing else runs here: the host build and the compile check left on 24 December, because the suite builds the tree anyway and a tree that does not compile fails there"
             echo "- the workspace suite, five shards, is in the suite job; windows and macos are their own jobs"
-            echo "- not here: any xtask gate. They left the workflow on 25 December and the crate follows them out"
           } >> "$GITHUB_STEP_SUMMARY"
 
   # The suite, five ways. `--partition hash:m/5` is deterministic per test name, so
