@@ -91,6 +91,9 @@ pub(crate) struct Decoder {
     embedded: bool,
 }
 
+/// What a drawn string produced: its glyphs with their codes, and the text if the encoding gave one.
+pub(crate) type Drawn = (Vec<(u32, Option<char>, f32)>, Option<String>);
+
 impl Decoder {
     /// The codes a content-stream string carries, in the width the font
     /// declares: two bytes per code when it says so, one otherwise. Every walk
@@ -175,7 +178,7 @@ impl Decoder {
             .collect()
     }
 
-    pub(crate) fn drawn(&self, bytes: &[u8]) -> (Vec<(u32, Option<char>, f32)>, Option<String>) {
+    pub(crate) fn drawn(&self, bytes: &[u8]) -> Drawn {
         let codes = self.glyph_chars(bytes);
         
         let cid_text = if self.two_byte {

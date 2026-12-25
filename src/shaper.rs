@@ -271,6 +271,12 @@ pub struct Shaper<'f> {
     pub script_tag: [u8; 4],
 }
 
+/// A positioned glyph: id, advance, x offset, y offset, and the character it came from.
+pub type Positioned = (u16, i32, i32, i32, u32);
+
+/// A positioned glyph that carries its cluster's text and the cluster's byte offset.
+pub type PositionedText = (u16, i32, i32, i32, String, u32);
+
 impl<'f> Shaper<'f> {
     pub fn new(font: &'f Font, text: &str, rtl: bool) -> Self {
         let arabic = text.chars().any(|c| {
@@ -433,7 +439,7 @@ impl<'f> Shaper<'f> {
             .collect())
     }
 
-    pub fn shape_positioned_cp(&self, text: &str) -> Result<Vec<(u16, i32, i32, i32, u32)>, String> {
+    pub fn shape_positioned_cp(&self, text: &str) -> Result<Vec<Positioned>, String> {
         let (mut buf, effective_rtl) = self.shape_buffer(text)?;
         self.position(&mut buf, effective_rtl)?;
         if effective_rtl {
@@ -455,7 +461,7 @@ impl<'f> Shaper<'f> {
     pub fn shape_positioned_text(
         &self,
         text: &str,
-    ) -> Result<Vec<(u16, i32, i32, i32, String, u32)>, String> {
+    ) -> Result<Vec<PositionedText>, String> {
         let (mut buf, effective_rtl) = self.shape_buffer(text)?;
         self.position(&mut buf, effective_rtl)?;
         if effective_rtl {

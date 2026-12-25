@@ -65,7 +65,8 @@ pub fn decode(d: &[u8]) -> Result<Gif, String> {
     }
 
     let mut transparent: Option<u8> = None;
-    let mut first: Option<(usize, usize, usize, usize, bool, Vec<[u8; 3]>, Vec<u8>)> = None;
+    type Frame = (usize, usize, usize, usize, bool, Vec<[u8; 3]>, Vec<u8>);
+    let mut first: Option<Frame> = None;
     let mut later = 0usize;
 
     while at < d.len() {

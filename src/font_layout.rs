@@ -737,6 +737,9 @@ pub fn context_subst3(data: &[u8], sub: usize) -> Result<ChainContext3, String> 
     })
 }
 
+/// One feature rule: the scripts it applies to, the languages, the features, and the lookups.
+pub type FeatureRule = (Vec<u16>, Vec<u16>, Vec<u16>, Vec<LookupRecord>);
+
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct ChainContext2 {
     pub covered: Vec<u16>,
@@ -744,7 +747,7 @@ pub struct ChainContext2 {
     pub input: ClassDef,
     pub lookahead: ClassDef,
     
-    pub rules: Vec<(Vec<u16>, Vec<u16>, Vec<u16>, Vec<LookupRecord>)>,
+    pub rules: Vec<FeatureRule>,
 }
 
 pub fn subtable_format(data: &[u8], sub: usize) -> Result<u16, String> {

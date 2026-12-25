@@ -389,7 +389,8 @@ fn main() {
                     "one process: {:.1} ms (60 spawns of a 16x16 frame)",
                     spawn_cost(&["-c:v", "gif", "-f", "image2"], &dir, ext)
                 );
-                let cases: [(&str, fn(&Pix) -> Vec<u8>); 2] = [
+                type Case = (&'static str, fn(&Pix) -> Vec<u8>);
+                let cases: [Case; 2] = [
                     ("ours plain", |pix| gif_write::encode(pix).unwrap()),
                     ("ours dithered", |pix| {
                         gif_write::encode_frames_dithered(std::slice::from_ref(pix), 0).unwrap()
