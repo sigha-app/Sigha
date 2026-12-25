@@ -3,6 +3,10 @@
 //! changes how the weights are walked.
 //!
 //! Run: `cargo run --release --example train_fix -- <d> <layers> <steps> <batch> <context> <clip> <warmup>`
+//!
+//! Reference, not a check: nothing in CI runs this example, and it reads
+//! `arabic_test.txt`, `arabic_train.txt` from `/downloads`, which is not in this repository.
+//! Last change to this file: 2026-12-25.
 
 use std::time::Instant;
 

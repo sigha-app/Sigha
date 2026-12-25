@@ -17,6 +17,10 @@
 //!
 //! Run: `cargo run --release --example cp_pair`. `RANK`, `STEPS` and `LR` move the three numbers
 //! that matter; the pair table, the target and the ground are fixed.
+//!
+//! Reference, not a check: nothing in CI runs this example, and it reads
+//! `arabic_test.txt`, `arabic_train.txt` from `/downloads`, which is not in this repository.
+//! Last change to this file: 2026-12-25.
 
 fn main() {
     // the alphabet is the one the rest of the tree builds: every letter the training text uses,
