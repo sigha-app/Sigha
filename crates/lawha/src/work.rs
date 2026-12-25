@@ -224,8 +224,7 @@ impl Queue {
         for _ in 0..workers {
             let q = Arc::clone(self);
             let report = Arc::clone(&report);
-            handles.push(std::thread::spawn(move || loop {
-                let Some((id, args)) = q.take_next() else { break };
+            handles.push(std::thread::spawn(move || while let Some((id, args)) = q.take_next() {
                 report(Event::Started(id));
                 
                 fileconv::util::hold_name(&args.target);

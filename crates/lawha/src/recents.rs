@@ -36,7 +36,7 @@ pub fn load_in(root: &Path) -> Vec<Recent> {
         }
         out.push(Recent { path: PathBuf::from(path), opened_at });
     }
-    out.sort_by(|a, b| b.opened_at.cmp(&a.opened_at));
+    out.sort_by_key(|r| std::cmp::Reverse(r.opened_at));
     out.truncate(CAP);
     out
 }

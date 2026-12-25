@@ -314,7 +314,7 @@ fn present_band(
     let (b0, b1) = (y0 as usize * row_bytes, y1 as usize * row_bytes);
     for (dst, src) in seg[b0..b1]
         .as_chunks_mut::<4>().0.iter_mut()
-        .zip(fb[b0..b1].chunks_exact(4))
+        .zip(fb[b0..b1].as_chunks::<4>().0)
     {
         dst[0] = src[2];
         dst[1] = src[1];
@@ -1339,8 +1339,7 @@ impl Backend for CpuBackend {
             ),
             None => (0, 0, self.w, self.h),
         };
-        let mut stats = FrameStats::default();
-        stats.upload_ms = self.upload_ms;
+        let mut stats = FrameStats { upload_ms: self.upload_ms, ..FrameStats::default() };
         self.upload_ms = 0.0;
         if rw == 0 || rh == 0 {
             return Ok(stats); 
