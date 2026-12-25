@@ -434,7 +434,7 @@ pub fn shown_runs(text: &str, dir: crate::text::bidi::Dir) -> Vec<(bool, String)
         // is the visual order the rule asks for. Mirroring the run here as
         // well mirrors it twice, so a bracket came back the way it was
         // written: (ب) reached the screen as )ب(.
-        let mut shown: String = run.to_string();
+        let mut shown: String = run;
         shown.retain(|c| !is_bidi_control(c));
         if shown.is_empty() {
             continue;

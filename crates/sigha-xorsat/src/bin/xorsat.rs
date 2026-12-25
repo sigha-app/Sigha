@@ -34,7 +34,7 @@ fn cmd_solve(args: &[String]) {
                 let mut added = 0usize;
                 for (lits, rhs) in xors.drain(..) {
                     if lits.len() >= 2 && lits.len() <= kmax {
-                        let mut ls = lits.clone();
+                        let mut ls = lits;
                         if !rhs { ls[0] = -ls[0]; }
                         let n = ls.len();
                         for mask in 0u32..(1u32 << n) {
@@ -106,7 +106,7 @@ fn run_and_report(s: &mut cdcl::Solver, timeout: f64, file: &str, parse_ms: f64,
     };
     let verified = if model.is_some() { "unchecked" } else { "-" };
     s.proof_finish(status == "UNSAT");
-    let model_dump: Option<Vec<bool>> = model.clone();
+    let model_dump: Option<Vec<bool>> = model;
     if let Ok(dp) = std::env::var("XORSAT_DUMP_ACT") { s.dump_activity(&dp); }
     if let Ok(dp) = std::env::var("XORSAT_DUMP_LEMMAS") {
         let maxlen: usize = std::env::var("XS_LEMMA_MAXLEN").ok().and_then(|v| v.parse().ok()).unwrap_or(8);

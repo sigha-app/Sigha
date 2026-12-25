@@ -150,7 +150,7 @@ pub(crate) fn run(args: &[String]) -> i32 {
     out!("  skipped:  {}", if skipped.is_empty() { "none".to_string() } else { skipped.join(", ") });
     out!(
         "  skipped because they do not depend on {}: a change {} cannot reach them. This run says nothing about their tests.",
-        if wanted.len() == 1 { seeds.clone() } else { format!("any of {seeds}") },
+        if wanted.len() == 1 { seeds } else { format!("any of {seeds}") },
         if wanted.len() == 1 { "here" } else { "to any of them" }
     );
     out!();

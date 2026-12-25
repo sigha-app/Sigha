@@ -1015,7 +1015,7 @@ fn via_rust_analyzer(root: &Path, file: &Path, symbol: Option<&str>) -> i32 {
                             .collect();
                         if !n.is_empty() {
                             let col = l.find(n.as_str()).unwrap_or(0);
-                            found = Some((n.clone(), i + 1, col));
+                            found = Some((n, i + 1, col));
                         }
                         break;
                     }
@@ -1072,7 +1072,7 @@ fn via_rust_analyzer(root: &Path, file: &Path, symbol: Option<&str>) -> i32 {
         "initialize",
         obj(vec![
             ("processId", crate::json::Json::Num(std::process::id() as f64)),
-            ("rootUri", crate::json::Json::Str(root_uri.clone())),
+            ("rootUri", crate::json::Json::Str(root_uri)),
             ("capabilities", obj(vec![])),
         ]),
         Some(next_id),
