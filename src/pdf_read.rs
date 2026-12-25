@@ -304,7 +304,7 @@ fn compose_page_image(
         let hpt = (m[2] * m[2] + m[3] * m[3]).sqrt().max(1e-3);
         s = s.max(img.width() as f32 / wpt).max(img.height() as f32 / hpt);
     }
-    if !(s > 0.0) {
+    if s.is_nan() || s <= 0.0 {
         return Ok(None);
     }
     

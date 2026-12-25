@@ -380,7 +380,7 @@ fn push_segment(
     let dx = b[0] - a[0];
     let dy = b[1] - a[1];
     let len = (dx * dx + dy * dy).sqrt();
-    if !(len > 0.0) {
+    if len.is_nan() || len <= 0.0 {
         return;
     }
     let elements = match dash {
@@ -436,7 +436,7 @@ fn push_quad(out: &mut Vec<[Point2; 4]>, a: Point2, b: Point2, half: f64) {
     let dx = b[0] - a[0];
     let dy = b[1] - a[1];
     let len = (dx * dx + dy * dy).sqrt();
-    if !(len > 0.0) {
+    if len.is_nan() || len <= 0.0 {
         return;
     }
     let nx = -dy / len * half;

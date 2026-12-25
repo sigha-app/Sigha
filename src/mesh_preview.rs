@@ -76,7 +76,7 @@ pub fn paint_counted(mesh: &Mesh, view: &View) -> (Vec<Cmd>, Stats) {
         return (out, stats);
     }
     let (centre, radius) = fit(mesh);
-    if !(radius > 0.0) {
+    if radius.is_nan() || radius <= 0.0 {
         return (out, stats);
     }
     let eye = radius * 3.0;

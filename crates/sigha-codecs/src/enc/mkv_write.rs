@@ -103,7 +103,7 @@ impl MkvWriter {
         if self.audio.is_some() {
             return err("mkv_write: a second audio track; this writer carries one");
         }
-        if !(spec.sample_rate > 0.0) || !spec.sample_rate.is_finite() {
+        if !(spec.sample_rate > 0.0 && spec.sample_rate.is_finite()) {
             return err("mkv_write: an audio sample rate of zero makes every audio timestamp undefined");
         }
         if spec.channels == 0 {

@@ -108,7 +108,7 @@ const NO_EDGE: [f32; 3] = [0.0, 0.0, 0.0];
 fn edge_eq(p: (f32, f32), q: (f32, f32), inside: (f32, f32)) -> [f32; 3] {
     let (dx, dy) = (q.0 - p.0, q.1 - p.1);
     let len = (dx * dx + dy * dy).sqrt();
-    if !(len > 1e-6) {
+    if len.is_nan() || len <= 1e-6 {
         return NO_EDGE;
     }
     let (mut a, mut b) = (-dy / len, dx / len);
@@ -152,7 +152,7 @@ fn dilate(poly: &[(f32, f32)], e: &[[f32; 3]], d: f32) -> Vec<(f32, f32)> {
     for i in 0..n {
         let (p, q) = (e[(i + n - 1) % n], e[i]);
         let det = p[0] * q[1] - q[0] * p[1];
-        if !(det.abs() > 1e-6) {
+        if det.is_nan() || det.abs() <= 1e-6 {
             out.push(poly[i]);
             continue;
         }
