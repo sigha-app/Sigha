@@ -250,6 +250,15 @@ pub enum Tactic {
     /// made one, so `8 = 9 -> False` could be stated and not closed. The sides are
     /// reduced before the heads are read, because `2 ^ 0 = 2` is not two
     /// constructor terms until `2 ^ 0` is one.
+    ///
+    /// `SAME-CONSTRUCTOR` IS THE WORD `peel` AND NOT A REFUSAL. `nat_no_confusion`
+    /// reads a numeral as a successor chain - `constructor_head` unfolds `lit n` one
+    /// level per read, so `S(x) = 3` has two `S` heads - and the same rule that makes
+    /// `False` from two different heads makes `x = 2` from two equal ones. The tactic
+    /// only closes a goal when the rule reached `False`, so it refuses there and names
+    /// the same-constructor reading in the message. That message is a direction: the
+    /// hypothesis is a peel, and `peel` puts `x = 2` in the frame. Read as a refusal
+    /// it cost a night of chasing a kernel that was doing the right thing.
     NoConfusion(Option<crate::kernel::Prop>),
     /// `peel` and `peel (<statement>)`: the other half of `no_confusion`, as a word
     /// that keeps what it derives.
@@ -341,15 +350,31 @@ pub enum Tactic {
     /// The step is `exists_elim`, and it is the only way an assumption like
     /// `a + b <= N` can be used at all: an inequality is an existential, so
     /// without this the assumption is a hypothesis nothing can reach into.
+    ///
+    /// ONE EXISTENTIAL PER STEP, AND ONLY THE LAST: a frame that has just been
+    /// opened is headed by an equation, so a second `obtain` refuses with `the last
+    /// hypothesis is not an existential` even when an unopened existential sits
+    /// below it. A statement with two existential premises is written with the
+    /// introductions interleaved - `intro`, `obtain`, `intro`, `obtain` - and not
+    /// with `intros` first, which opens every premise and leaves the second
+    /// existential unreachable.
     Obtain(String),
-    /// `obtain <fresh> first`: open the first hypothesis that is an existential,
-    /// not the last.
+    /// `obtain <fresh> first`: open the first hypothesis in the frame, which must
+    /// be an existential, not the last.
     ///
     /// `obtain` alone takes the last hypothesis, which is where `intros` leaves the
     /// premise it opened. A statement with two existential premises - transitivity
     /// of `<=` is the one that asked - leaves the first one behind the second, and
     /// without this word it can never be opened: a script cannot state its own
     /// order, and a goal's premise order is the statement's, not the prover's.
+    ///
+    /// THE WORD READS A POSITION AND NOT A SEARCH: it wants the first hypothesis
+    /// itself to be the existential, and a frame whose first hypothesis is an arrow
+    /// refuses with `the first hypothesis is not an existential`. A statement with
+    /// two existential premises and an arrow in front of them is reached by
+    /// interleaving the introductions instead - `intro`, `obtain`, `intro`,
+    /// `obtain` - which is the only order the two words give: `intros` opens every
+    /// premise at once and leaves nothing for the second `obtain` to take.
     ObtainFirst(String),
     /// `exact_law <name>`: close the goal by citing a library entry.
     ///
@@ -399,6 +424,14 @@ pub enum Tactic {
     /// `imp_elim` spends the newest arrow into the goal, and `imp_elim (<statement>)`
     /// spends the one that IS that statement: two arrows into the same goal differ
     /// only by their premises, and the frame is positional, so the newest is a guess.
+    ///
+    /// THE GUESS IS WHAT FAILS, AND IT FAILS AS A MISSING PREMISE: with
+    /// `d = S(0) -> False` and `d = S(S(0)) -> False` both in the frame and
+    /// `d = S(0)` proved, the bare word takes the newest arrow, looks for its
+    /// premise, and refuses with `no hypothesis states the arrow's premise` even
+    /// though the other arrow's premise is right there. Either write the statement,
+    /// or order the premises in the entry so the arrow the branch means is the last
+    /// one introduced.
     ImpElim(Option<crate::kernel::Prop>),
     /// `all_elim <term>`: instantiate the newest hypothesis that is a universal at
     /// that term, and keep the instance as the newest hypothesis.
@@ -574,6 +607,24 @@ pub enum Tactic {
     /// universal, and there is nothing left to split. The two subgoals are the same
     /// two - `p 0` and `all n. p n -> p (S n)` - and the step reads the universal
     /// back at the variable with `all_elim`, which is what the frame's goal is.
+    ///
+    /// THE FRAME DOES NOT SURVIVE A SECOND SPLIT OF THE SAME VARIABLE. Measured
+    /// twice, and the first measurement was read too narrowly: three `cases d` on a
+    /// goal in `d` left one hypothesis in the frame, and `cases t` on a variable
+    /// that is NOT in the goal kept all seven the first time and left ZERO the
+    /// second, on the same variable in the remaining branch. So the condition is
+    /// not whether the variable is free in the goal; it is that the word has
+    /// already been spent on it once. What the branches keep is measured and not
+    /// explained, and a script that leans on it is leaning on a measurement: two
+    /// ways out, and the choice is the script's - introduce the premise the branch
+    /// needs after the split, or use `split`, whose own entry states that it
+    /// presents the same two branches with the frame substituted.
+    ///
+    /// `split` IS THE MEASURED WAY OUT AND NOT A SUGGESTION: the same script that
+    /// lost its frame to a second `cases t` keeps all eight hypotheses through two
+    /// `split t` and closes the branch that needed a negative premise from the
+    /// frame. When a branch has to reach a hypothesis that was there before the
+    /// split, the word is `split`.
     CasesOn(String),
     /// `split <var>`: the constructor split that puts the constructor INTO the
     /// goal, for a variable that is free in it.
