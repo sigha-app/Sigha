@@ -177,7 +177,10 @@ unsafe fn report_from(
         if p.is_null() {
             None
         } else {
-            Some(std::mem::transmute(p))
+            Some(std::mem::transmute::<
+                *mut c_void,
+                unsafe extern "system" fn(Ptr, u32, Handle, *mut u32) -> VkResult,
+            >(p))
         }
     });
     let mut n = 0u32;

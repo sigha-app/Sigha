@@ -785,6 +785,12 @@ pub struct DebugFns {
 impl DebugFns {
     /// None when the driver does not offer the extension, which is not an
     /// error: the messenger is an instrument and the product runs without it.
+    ///
+    /// # Safety
+    ///
+    /// `gipa` must be the loader's own and `inst` a live instance of that loader: the entry
+    /// points it returns are cast to the signatures this table declares, and a pointer from
+    /// somewhere else answers a call with a function this table never saw.
     pub unsafe fn load(gipa: GetInstanceProcAddr, inst: Ptr) -> Option<DebugFns> { unsafe {
         let create = gipa(inst, c"vkCreateDebugUtilsMessengerEXT".as_ptr());
         let destroy = gipa(inst, c"vkDestroyDebugUtilsMessengerEXT".as_ptr());
@@ -792,8 +798,14 @@ impl DebugFns {
             return None;
         }
         Some(DebugFns {
-            vkCreateDebugUtilsMessengerEXT: std::mem::transmute(create),
-            vkDestroyDebugUtilsMessengerEXT: std::mem::transmute(destroy),
+            vkCreateDebugUtilsMessengerEXT: std::mem::transmute::<
+                *mut c_void,
+                unsafe extern "system" fn(Ptr, *const DebugUtilsMessengerCreateInfoEXT, *const c_void, *mut Handle) -> VkResult,
+            >(create),
+            vkDestroyDebugUtilsMessengerEXT: std::mem::transmute::<
+                *mut c_void,
+                unsafe extern "system" fn(Ptr, Handle, *const c_void),
+            >(destroy),
         })
     }}
 }
@@ -839,6 +851,10 @@ macro_rules! fns {
         pub struct Fns { $(pub $name: unsafe extern "system" fn($($a),*) $(-> $r)?,)* }
         impl Fns {
             
+            /// # Safety
+            ///
+            /// `gipa` must be the loader's own and `inst` a live instance of that loader: each
+            /// entry point is cast to the signature this table declares.
             pub unsafe fn load(gipa: GetInstanceProcAddr, inst: Ptr) -> Result<Fns, String> { unsafe {
                 Ok(Fns { $($name: {
                     let p = gipa(inst, concat!(stringify!($name), "\0").as_ptr() as *const c_char);
@@ -940,6 +956,10 @@ pub struct Global {
         unsafe extern "system" fn(*const c_char, *mut u32, *mut ExtensionProperties) -> VkResult,
 }
 impl Global {
+    /// # Safety
+    ///
+    /// `gipa` must be the loader's own: the two entry points are cast to the signatures this
+    /// table declares, and a pointer from somewhere else answers a call with another function.
     pub unsafe fn load(gipa: GetInstanceProcAddr) -> Result<Global, String> { unsafe {
         let a = gipa(std::ptr::null_mut(), c"vkCreateInstance".as_ptr());
         let b = gipa(std::ptr::null_mut(), c"vkEnumerateInstanceExtensionProperties".as_ptr());
@@ -947,8 +967,14 @@ impl Global {
             return Err("loader lacks global entry points".into());
         }
         Ok(Global {
-            vkCreateInstance: std::mem::transmute(a),
-            vkEnumerateInstanceExtensionProperties: std::mem::transmute(b),
+            vkCreateInstance: std::mem::transmute::<
+                *mut c_void,
+                unsafe extern "system" fn(*const InstanceCreateInfo, *const c_void, *mut Ptr) -> VkResult,
+            >(a),
+            vkEnumerateInstanceExtensionProperties: std::mem::transmute::<
+                *mut c_void,
+                unsafe extern "system" fn(*const c_char, *mut u32, *mut ExtensionProperties) -> VkResult,
+            >(b),
         })
     }}
 }
