@@ -674,7 +674,20 @@ fn tile_residuals(pixels: &[u32], width: usize, height: usize) -> (Vec<u32>, Vec
     (map, out)
 }
 
-fn body_for(width: u32, height: u32, alpha: bool, pixels: &[u32], mode: Option<u32>, sg: bool, chain: usize, tiles: bool) -> Result<Vec<u8>, String> {
+/// One frame's body: the picture, and the four switches the encoder was asked for.
+struct Body<'a> {
+    width: u32,
+    height: u32,
+    alpha: bool,
+    pixels: &'a [u32],
+    mode: Option<u32>,
+    sg: bool,
+    chain: usize,
+    tiles: bool,
+}
+
+fn body_for(b: Body<'_>) -> Result<Vec<u8>, String> {
+    let Body { width, height, alpha, pixels, mode, sg, chain, tiles } = b;
     let green_applied;
     let pixels: &[u32] = if sg { green_applied = subtract_green(pixels); &green_applied } else { pixels };
     let mut w = BitWriter::new();
@@ -775,9 +788,9 @@ fn encode_lossless_meta(
         pixels.push(((a as u32) << 24) | ((pixel[0] as u32) << 16) | ((pixel[1] as u32) << 8) | pixel[2] as u32);
     }
 
-    let mut body = body_for(width, height, alpha, &pixels, None, false, chain, false)?;
+    let mut body = body_for(Body { width, height, alpha, pixels: &pixels, mode: None, sg: false, chain, tiles: false })?;
     for sg in [false, true] {
-        let candidate = body_for(width, height, alpha, &pixels, None, sg, chain, true)?;
+        let candidate = body_for(Body { width, height, alpha, pixels: &pixels, mode: None, sg, chain, tiles: true })?;
         if candidate.len() < body.len() {
             body = candidate;
         }

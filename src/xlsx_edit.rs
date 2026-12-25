@@ -467,7 +467,17 @@ fn referenced_by(pkg: &mut Package, sheet: &str, cell: &str) -> Option<(String, 
                 None => String::new(),
             };
             for token in tokens(formula) {
-                if token_hits(&token, name, &part, &target_part, col, row, &names, &parts) {
+                let hit = TokenHit {
+                    token: &token,
+                    formula_sheet: name,
+                    formula_part: &part,
+                    target_part: &target_part,
+                    col,
+                    row,
+                    names: &names,
+                    parts: &parts,
+                };
+                if token_hits(hit) {
                     return Some((holder, name.clone()));
                 }
             }
@@ -510,22 +520,37 @@ fn tokens(formula: &str) -> Vec<String> {
     out
 }
 
-fn token_hits(
-    token: &str,
-    formula_sheet: &str,
-    formula_part: &str,
-    target_part: &str,
+/// A formula token, the cell it sits in, and the workbook's names and parts to read it against.
+struct TokenHit<'a> {
+    token: &'a str,
+    formula_sheet: &'a str,
+    formula_part: &'a str,
+    target_part: &'a str,
     col: u32,
     row: u32,
-    names: &[(String, String)],
-    parts: &[(String, String)],
-) -> bool {
+    names: &'a [(String, String)],
+    parts: &'a [(String, String)],
+}
+
+fn token_hits(t: TokenHit<'_>) -> bool {
+    let TokenHit { token, formula_sheet, formula_part, target_part, col, row, names, parts } = t;
     
     if let Some((_, refers)) = names.iter().find(|(n, _)| n.eq_ignore_ascii_case(token)) {
         return refers
             .split(|c: char| c == ',' || c.is_whitespace())
             .filter(|t| !t.is_empty())
-            .any(|t| token_hits(t, formula_sheet, formula_part, target_part, col, row, &[], parts));
+            .any(|t| {
+                token_hits(TokenHit {
+                    token: t,
+                    formula_sheet,
+                    formula_part,
+                    target_part,
+                    col,
+                    row,
+                    names: &[],
+                    parts,
+                })
+            });
     }
     let (sheet_name, reference) = match token.rsplit_once('!') {
         Some((prefix, rest)) => (Some(prefix.trim_matches('\'')), rest),

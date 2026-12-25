@@ -1691,7 +1691,12 @@ pub fn parse_path(d: &str) -> Path {
                 }
                 let (dx, dy) = if rel { cur } else { (0.0, 0.0) };
                 let end = (a[5] + dx, a[6] + dy);
-                arc_to(cur, a[0].abs(), a[1].abs(), a[2], a[3] != 0.0, a[4] != 0.0, end, &mut p);
+                arc_to(
+                    cur,
+                    Arc { rx: a[0].abs(), ry: a[1].abs(), rotation_deg: a[2], large: a[3] != 0.0, sweep: a[4] != 0.0 },
+                    end,
+                    &mut p,
+                );
                 cur = end;
                 last_cubic = None;
                 last_quad = None;
@@ -1709,7 +1714,17 @@ pub fn parse_path(d: &str) -> Path {
     p
 }
 
-fn arc_to(from: (f32, f32), rx: f32, ry: f32, rotation_deg: f32, large: bool, sweep: bool, to: (f32, f32), out: &mut Path) {
+/// The arc's own numbers: the ellipse, its rotation, which of the two arcs, and its sweep.
+struct Arc {
+    rx: f32,
+    ry: f32,
+    rotation_deg: f32,
+    large: bool,
+    sweep: bool,
+}
+
+fn arc_to(from: (f32, f32), arc: Arc, to: (f32, f32), out: &mut Path) {
+    let Arc { rx, ry, rotation_deg, large, sweep } = arc;
     if rx <= 0.0 || ry <= 0.0 || (from.0 == to.0 && from.1 == to.1) {
         out.segs.push(Seg::Line(to.0, to.1));
         return;
