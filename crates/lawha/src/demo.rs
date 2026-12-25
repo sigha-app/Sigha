@@ -1770,9 +1770,11 @@ fn seed_demo_files(dir: &std::path::Path) {
         let tmp_md = dir.join(format!(".seed-{tag}.md"));
         let tmp_out = dir.join(format!(".seed-{tag}.{}", seed_ext(name)));
         if std::fs::write(&tmp_md, DEMO_MD).is_ok() {
-            let mut a = fileconv::Args::default();
-            a.input = tmp_md.to_string_lossy().into_owned();
-            a.target = tmp_out.to_string_lossy().into_owned();
+            let a = fileconv::Args {
+                input: tmp_md.to_string_lossy().into_owned(),
+                target: tmp_out.to_string_lossy().into_owned(),
+                ..fileconv::Args::default()
+            };
             let _ = fileconv::convert(&a);
             let _ = std::fs::remove_file(&tmp_md);
             if std::fs::metadata(&tmp_out).map(|m| m.len() > 0).unwrap_or(false) {
@@ -2574,9 +2576,11 @@ impl Demo {
                     let _ = std::fs::write(&bad, &bytes);
                     let out = dir.join("تقرير-متضرر-out.txt");
                     let _ = std::fs::remove_file(&out);
-                    let mut args = fileconv::Args::default();
-                    args.input = bad.to_string_lossy().into_owned();
-                    args.target = out.to_string_lossy().into_owned();
+                    let args = fileconv::Args {
+                        input: bad.to_string_lossy().into_owned(),
+                        target: out.to_string_lossy().into_owned(),
+                        ..fileconv::Args::default()
+                    };
                     let report = fileconv::convert_detailed(&args).ok();
                     let mut e = d.entry(&bad);
                     e.report = report;
@@ -2966,9 +2970,11 @@ impl Demo {
         let stem = input.file_stem()?.to_string_lossy().into_owned();
         let want = input.with_file_name(format!("{stem}.{target_ext}"));
         
-        let mut args = fileconv::Args::default();
-        args.lang = self.lang.tessdata();
-        args.engine = self.lang.engine();
+        let args = fileconv::Args {
+            lang: self.lang.tessdata(),
+            engine: self.lang.engine(),
+            ..fileconv::Args::default()
+        };
         
         let id = self.queue.add_with(&input, want, args)?;
         entry.busy = true;

@@ -472,8 +472,7 @@ impl Backend for VkBackend {
         clear: [f64; 4],
         dirty: Option<(u32, u32, u32, u32)>,
     ) -> Result<FrameStats, RenderFail> {
-        let mut stats = FrameStats::default();
-        stats.upload_ms = self.upload_ms;
+        let mut stats = FrameStats { upload_ms: self.upload_ms, ..FrameStats::default() };
         self.upload_ms = 0.0;
         let t = Instant::now();
         let mut ex = expand(cmds, &ExpandParams { scale, white_tex: ATLAS_ID, white_uv: self.atlas.white_uv() });

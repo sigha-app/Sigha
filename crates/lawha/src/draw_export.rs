@@ -357,7 +357,9 @@ fn format_table(report: &Report, drawing: &Drawing, page_w_pt: f64, px_w: f64) -
     let row = |out: &mut String, name: &str, pdf: &str, png: &str| {
         out.push_str(&format!("  {name:<18} {pdf:<34} {png}\n"));
     };
-    out.push_str(&format!("  {:<18} {:<34} {}\n", "property", format!("PDF ({page_w_pt:.0} pt)"), format!("PNG ({px_w:.0} px)")));
+    let pdf = format!("PDF ({page_w_pt:.0} pt)");
+    let png = format!("PNG ({px_w:.0} px)");
+    out.push_str(&format!("  {:<18} {pdf:<34} {png}\n", "property"));
     row(&mut out, "selectable text", "no: 0 text operators, glyphs are paths", "no: a raster has no text");
     row(
         &mut out,
