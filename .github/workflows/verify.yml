@@ -545,6 +545,18 @@ jobs:
       # red here and not a number nobody read.
       - name: the model's suite, the training guard included
         run: cargo test --offline --release -p rutrix --all-features --all-targets
+      # Seventy-six of the crate's examples read a corpus out of `/downloads`, which is not in
+      # this repository, so nothing has ever run them and the numbers they print are unchecked.
+      # These eight need no corpus: they write their own data or run on a fixed seed, and they
+      # are one for each module that can be reached without one. A run is the check - the
+      # numbers they print are not asserted, the exit status is.
+      - name: the examples that need no corpus
+        run: |
+          set -e
+          for example in causal_check soft_grad_check speed signsum search_cell gf2_cells plan_bench one_lane; do
+            echo "### $example"
+            timeout 120 cargo run --offline --release -p rutrix --example "$example"
+          done
       - name: doc, every warning an error
         env:
           RUSTDOCFLAGS: -D warnings
@@ -557,4 +569,5 @@ jobs:
             echo "- the suite, the three-hundred-step training guard among the tests: it writes its own data, so no corpus is needed"
             echo "- clippy and doc at -D warnings"
             echo "- the reference numbers (3.2386 bits on 2,699 positions, 2.9929 on 10,780) are measured locally and are not guarded here: they read /downloads/arabic_*.txt, which is not in this repository"
+            echo "- eight examples that need no corpus ran: causal_check, soft_grad_check, speed, signsum, search_cell, gf2_cells, plan_bench, one_lane - one for each module reachable without one"
           } >> "$GITHUB_STEP_SUMMARY"
