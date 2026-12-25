@@ -13,7 +13,7 @@ pub enum PacketSize {
 }
 
 impl PacketSize {
-    pub fn bytes(self) -> usize {
+    pub const fn bytes(self) -> usize {
         match self {
             PacketSize::Ts188 => 188,
             PacketSize::M2ts192 => 192,
@@ -155,7 +155,7 @@ pub fn adaptation<'a>(p: &'a [u8], h: &Header) -> Result<Adaptation<'a>> {
     Ok(Adaptation { discontinuity: flags & 0x80 != 0, random_access: flags & 0x40 != 0, pcr, payload })
 }
 
-const PID_PAT: u16 = 0x0000;
+pub const PID_PAT: u16 = 0x0000;
 const PID_NULL: u16 = 0x1fff;
 
 const fn crc_table() -> [u32; 256] {
