@@ -914,38 +914,54 @@ jobs:
       # two landings finishing at once leave the later upload on the page rather than
       # leaving nothing there.
 
-      - name: what changed since the last landing
+      - name: the body this preview carries, written here and not generated
         if: github.ref == 'refs/heads/main'
         env:
           VERSION: ${{ needs.build.outputs.version }}
           SHORT: ${{ needs.build.outputs.short }}
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          subject="$(git log -1 --format=%s)"
-          # The previous landing is the newest preview release that is not this build's. Its
-          # tag names its commit and never moves, so the diff describes one build - which is
-          # what the moving `preview-latest` tag used to say, and the tag is gone.
-          prev="$(gh release list --limit 200 --json tagName,isPrerelease \
-            --jq '.[] | select(.isPrerelease) | select(.tagName | startswith("preview-")) | .tagName' \
-            | grep -v "^preview-${SHORT}\$" | head -1 || true)"
-          if [ -n "$prev" ] && git rev-parse -q --verify "refs/tags/$prev" >/dev/null; then
-            changes="$(git log --format='- %h %s' "$prev..HEAD")"
-            since="since the previous landing, $prev"
-          else
-            changes="$(git log --format='- %h %s' -10 HEAD)"
-            since="in the last ten commits, because there is no previous preview release to diff against"
-          fi
+          # Written here on purpose. A generated body is a list of commits and of pull
+          # requests, and a reader of this page wants to know what the build is and how to
+          # run it: nothing below reads git history or the pull requests, and no step in
+          # this workflow passes `--generate-notes` or `--notes-from-tag`.
           {
-            echo "Built from \`$SHORT\`: $subject"
+            echo "The preview of \`main\`, built from \`$SHORT\`."
             echo
-            echo "Version $VERSION. This is the preview of main: each landing publishes its own prerelease, named for its commit, and the one before it is deleted once this one is complete. The newest preview is marked as this repository's latest release, so \`/releases/latest\` always lands on the newest build. A version tag (\`v*\`) still gets a release of its own."
+            echo "## What this is"
             echo
-            echo "Reproducibility: the .tar.gz, the .deb and the .AppImage are byte-identical across two builds of one commit, measured on this recipe. The .rpm is not measured yet, so its digest identifies this build but cannot be checked by rebuilding it."
+            echo "The tree builds itself once a day and publishes what it built. This page is"
+            echo "that build: commit \`$SHORT\` of \`main\`, version \`$VERSION\`. It is the"
+            echo "current state of the work, not a release. There is no support promise and"
+            echo "no version guarantee, and tomorrow's build replaces it."
             echo
-            echo "Commits $since:"
+            echo "## The files"
             echo
-            echo "$changes"
+            echo "| file | platform | what it is |"
+            echo "|---|---|---|"
+            echo "| \`.tar.gz\` | linux x86_64 | the binary at the root of the archive, with the NOTICE beside it |"
+            echo "| \`.deb\` | linux x86_64 | \`/usr/bin/sigha\`, the icons and a desktop entry |"
+            echo "| \`.rpm\` | linux x86_64 | the same payload, written by rpmbuild |"
+            echo "| \`.AppImage\` | linux x86_64 | the same payload, written by appimagetool |"
+            echo "| \`.exe\` | windows x86_64 | the binary, with the NOTICE as its own asset |"
+            echo "| \`.dmg\` | macOS arm64 | the app bundle, when the macOS build produced one |"
+            echo "| \`SHA256SUMS\` | | the digest of every file above |"
+            echo
+            echo "## Running it"
+            echo
+            echo "- tar.gz: \`tar xzf <file> && ./sigha\`"
+            echo "- deb: \`sudo dpkg -i <file>\`, then \`sigha\`"
+            echo "- rpm: \`sudo rpm -i <file>\`, then \`sigha\`"
+            echo "- AppImage: \`chmod +x <file> && ./<file>\`"
+            echo "- exe: run it"
+            echo "- dmg: open it and drag the app out"
+            echo
+            echo "Check a download against \`SHA256SUMS\` with \`sha256sum -c SHA256SUMS\`."
+            echo
+            echo "Reproducibility: the .tar.gz, the .deb and the .AppImage are byte-identical"
+            echo "across two builds of one commit, measured on this recipe. The .rpm is not"
+            echo "measured yet, so its digest identifies this build but cannot be checked by"
+            echo "rebuilding it."
           } > "$RUNNER_TEMP/notes.md"
           cat "$RUNNER_TEMP/notes.md"
 
