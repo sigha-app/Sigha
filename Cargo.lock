@@ -24,7 +24,6 @@ dependencies = [
  "lawha",
  "sigha",
  "sigha-base",
- "sigha-base64",
  "sigha-codecs",
  "sigha-compress",
  "sigha-formats",
@@ -81,10 +80,6 @@ version = "0.1.0"
 dependencies = [
  "sigha-guardmax",
 ]
-
-[[package]]
-name = "sigha-base64"
-version = "0.1.0"
 
 [[package]]
 name = "sigha-cli"
@@ -168,7 +163,6 @@ name = "sigha-net"
 version = "0.1.0"
 dependencies = [
  "sigha-base",
- "sigha-base64",
  "sigha-hash",
 ]
 
@@ -184,7 +178,6 @@ name = "sigha-scene"
 version = "0.1.0"
 dependencies = [
  "sigha-base",
- "sigha-base64",
  "sigha-json",
 ]
 
