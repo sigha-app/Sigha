@@ -53,7 +53,7 @@ fn main() {
     let letters = |text: &str| -> Vec<u32> { text.chars().map(|c| c as u32).collect() };
     let alphabet = Alphabet::from(&letters(&train_raw));
     let test = alphabet.encode(&letters(&test_raw));
-    let shape = Shape { lookup: true, pair: true, shift: false };
+    let shape = Shape { lookup: true, pair: true, shift: false, state: false };
     let path = std::env::var("CKPT").expect("CKPT: the checkpoint the quantisation measures");
     let saved = load(&path).expect("a checkpoint");
     let float = Model::restore(&saved, shape);
