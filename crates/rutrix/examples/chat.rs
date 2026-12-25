@@ -33,32 +33,48 @@ const SAY: &str = "ج: ";
 /// The vocabulary the alphabet indexes into: one id a byte, because the letters are stored as ids.
 const VOCAB: usize = 256;
 
-/// The pairs: a sentence and the reply the corpus gives it.
-const PAIRS: [(&str, &str); 24] = [
-    ("السلام عليكم", "وعليكم السلام ورحمة الله"),
-    ("ازيك", "الحمد لله بخير"),
-    ("اسمك ايه", "اسمي روتريكس"),
-    ("بتعمل ايه", "بقرا واكتب واتعلم"),
-    ("مين عملك", "احمد عملي"),
-    ("انت مين", "انا موديل صغير على جهازك"),
-    ("انت بتفهم عربي", "ايوه بفهم عربي"),
-    ("المحرك مكتوب بايه", "مكتوب برست"),
-    ("فين الوزن", "الوزن في ملف بره الريبو"),
-    ("عايز افتح ملف", "ابعتلي المسار"),
-    ("الملف فين", "في مجلد التنزيلات"),
-    ("عايز احول صورة", "ابعت الصورة الاول"),
-    ("عايز احسب", "اكتب المسألة"),
-    ("ينفع تساعدني", "ايوه قولي عايز ايه"),
-    ("عندك كام باراميتر", "ميتين الف تقريبا"),
-    ("بتتعلم ازاي", "بالفارق مش من الصفر"),
-    ("انت تعبان", "لا انا شغال"),
-    ("قولي حاجة", "الصبر مفتاح الفرج"),
-    ("شكرا", "العفو"),
-    ("صباح الخير", "صباح النور"),
-    ("تصبح على خير", "وانت من اهله"),
-    ("مع السلامة", "سلام"),
-    ("العدد الاولي", "لا يقبل القسمة الا على نفسه وواحد"),
-    ("الرياضيات", "لغة دقيقة"),
+/// One rule: the ways a person asks for it, and the reply every one of them gets.
+///
+/// The corpus is generated from this table and not written by hand, because a number measured on
+/// hand-written pairs cannot say which rule it was a number about. A rule's phrasings are split by
+/// their place: the first [`TRAIN_UPTO`] are trained on and the rest are held out, so every rule
+/// has a trained side and a held-out side and the shared thing is named.
+struct Rule {
+    phrasings: &'static [&'static str],
+    say: &'static str,
+}
+
+/// How many of a rule's phrasings are trained on; the rest are held out.
+const TRAIN_UPTO: usize = 6;
+
+const RULES: [Rule; 20] = [
+    Rule { say: "اسمي روتريكس", phrasings: &["اسمك ايه", "اسمك مين", "ايه اسمك", "انت اسمك ايه", "قولي اسمك", "اسمك ايه بالظبط", "ممكن اعرف اسمك", "اسمك ايه لو سمحت", "انا عايز اعرف اسمك", "ايه اسمك انت"] },
+    Rule { say: "انا موديل صغير على جهازك", phrasings: &["انت مين", "مين انت", "انت ايه", "ايه انت", "انت مين بالظبط", "ممكن تقولي انت مين", "انت مين لو سمحت", "انا عايز اعرف انت مين", "انت ايه بالظبط", "قولي انت مين"] },
+    Rule { say: "بقرا واكتب واتعلم", phrasings: &["بتعمل ايه", "بتعمل ايش", "ايه شغلك", "بتشتغل في ايه", "شغلك ايه", "بتعمل ايه بالظبط", "ممكن تقولي بتعمل ايه", "ايه اللي بتعمله", "بتعمل ايه دلوقتي", "قولي بتعمل ايه"] },
+    Rule { say: "احمد عملي", phrasings: &["مين عملك", "مين اللي عملك", "مين صاحبك", "مين اللي بنالك", "انت منين", "مين اللي سواك", "مين عملك انت", "مين اللي عملك ده", "مين اللي صنعك", "مين اللي عاملك"] },
+    Rule { say: "ايوه بفهم عربي", phrasings: &["انت بتفهم عربي", "بتفهم عربي", "تفهم عربي", "انت فاهم عربي", "بتعرف عربي", "انت بتعرف عربي", "بتفهم عربي ولا لا", "انت بتفهم عربي صح", "ممكن تفهم عربي", "بتتكلم عربي"] },
+    Rule { say: "مكتوب برست", phrasings: &["المحرك مكتوب بايه", "المحرك بايه", "المحرك معمول بايه", "المحرك مكتوب باي لغة", "المحرك باي لغة", "المحرك مكتوب ازاي", "المحرك بكام لغة", "المحرك معمول باي لغة", "المحرك مكتوب بايه بالظبط", "المحرك اتبني بايه"] },
+    Rule { say: "الوزن في ملف بره الريبو", phrasings: &["فين الوزن", "الوزن فين", "الوزن موجود فين", "فين ملف الوزن", "الوزن بيتخزن فين", "فين بتحفظ الوزن", "الوزن فين بالظبط", "ممكن تقولي الوزن فين", "فين الوزن بتاعك", "الوزن مكانه فين"] },
+    Rule { say: "ابعتلي المسار", phrasings: &["عايز افتح ملف", "محتاج افتح ملف", "عايز اقرا ملف", "محتاج اقرا ملف", "عايز تفتح ملف", "ممكن تفتح ملف", "عايز افتح ملف لو سمحت", "محتاج تفتحلي ملف", "عايز اشوف ملف", "محتاج اشوف ملف"] },
+    Rule { say: "في مجلد التنزيلات", phrasings: &["الملف فين", "فين الملف", "الملف موجود فين", "فين ملفي", "الملف بيتحفظ فين", "فين بلاقي الملف", "الملف فين بالظبط", "ممكن تقولي الملف فين", "فين مكان الملف", "الملف مكانه فين"] },
+    Rule { say: "ابعت الصورة الاول", phrasings: &["عايز احول صورة", "محتاج احول صورة", "عايز احول صورة لصيغة", "محتاج احول صورة لصيغة", "عايز تغير صيغة صورة", "ممكن تحول صورة", "عايز احول صورة لو سمحت", "محتاج احول صورة تانيه", "عايز احول الصورة", "محتاج احول الصورة"] },
+    Rule { say: "اكتب المسألة", phrasings: &["عايز احسب", "محتاج احسب", "عايز احسب حاجة", "محتاج احسب حاجة", "عايز اعمل حساب", "ممكن تحسبلي", "عايز احسب لو سمحت", "محتاج تحسبلي حاجة", "عايز احسب مسألة", "محتاج احسب مسألة"] },
+    Rule { say: "ايوه قولي عايز ايه", phrasings: &["ينفع تساعدني", "ممكن تساعدني", "تقدر تساعدني", "ينفع تساعدني شوية", "محتاج مساعدة", "ممكن تساعدني في حاجة", "ينفع تساعدني لو سمحت", "تقدر تساعدني في حاجة", "عايز مساعدة", "محتاج تساعدني"] },
+    Rule { say: "ميتين الف تقريبا", phrasings: &["عندك كام باراميتر", "كام باراميتر عندك", "عندك كام بارامتر", "عدد الباراميتر كام", "الباراميتر كام", "عندك كام وزن", "كام وزن عندك", "عندك كام باراميتر بالظبط", "ممكن تقولي كام باراميتر", "عدد الاوزان كام"] },
+    Rule { say: "بالفارق مش من الصفر", phrasings: &["بتتعلم ازاي", "بتتعلم كيف", "ازاي بتتعلم", "ازاي بتتعلم انت", "بتتعلم ازاي بالظبط", "ممكن تقولي بتتعلم ازاي", "بتعلم ازاي", "ازاي بيتم التعلم", "بتتعلم ازاي ده", "ازاي بتزيد معرفتك"] },
+    Rule { say: "العفو", phrasings: &["شكرا", "متشكر", "شكرا ليك", "شكرا جدا", "الف شكر", "متشكر جدا", "شكرا يا صاحبي", "تسلم", "شكرا علي مساعدتك", "الف شكر ليك"] },
+    Rule { say: "صباح النور", phrasings: &["صباح الخير", "صباح الفل", "صباح النور", "صباحك سعيد", "صباح الخير عليك", "صباح الورد", "صباحك فل", "صباح الخيرات", "صباح الخير يا صاحبي", "صباحك سكر"] },
+    Rule { say: "سلام", phrasings: &["مع السلامة", "سلام", "باي", "الى اللقاء", "اشوفك بعدين", "مع السلامة يا صاحبي", "سلام عليكم", "تصبح علي خير", "الى اللقاء قريب", "باي باي"] },
+    Rule { say: "لا يقبل القسمة الا على نفسه وواحد", phrasings: &["العدد الاولي", "ايه هو العدد الاولي", "العدد الاولي يعني ايه", "تعريف العدد الاولي", "ايه العدد الاولي", "العدد الاولي ايه", "اشرحلي العدد الاولي", "العدد الاولي معناه ايه", "يعني ايه عدد اولي", "العدد الاولي تعريفه ايه"] },
+    Rule { say: "لغة دقيقة", phrasings: &["الرياضيات", "ايه الرياضيات", "الرياضيات يعني ايه", "الرياضيات ايه", "تعريف الرياضيات", "اشرحلي الرياضيات", "الرياضيات معناها ايه", "ايه معني الرياضيات", "الرياضيات دي ايه", "قولي عن الرياضيات"] },
+    Rule { say: "لا انا شغال", phrasings: &["انت تعبان", "تعبان", "انت تعبان ولا لا", "انت متعب", "حاسس انك تعبان", "انت تعبان ليه", "ممكن تكون تعبان", "انت تعبان دلوقتي", "انت متعب ولا لا", "انته تعبان"] },
+];
+
+/// Rules the model never trains on: the control. A reply here that is right is a guess or a leak,
+/// and either one makes every other number in the run worth nothing.
+const CONTROL: [Rule; 2] = [
+    Rule { say: "الجو حر", phrasings: &["الجو عامل ايه", "الجو ايه النهاردة", "ايه اخبار الجو", "الجو حر ولا برد", "الجو عامل ايه عندك", "الطقس عامل ايه", "الجو النهاردة عامل ايه", "ايه الجو", "الجو كويس", "الدنيا حر ولا لا"] },
+    Rule { say: "شارع التحرير", phrasings: &["اسم الشارع ايه", "الشارع اسمه ايه", "فين الشارع", "اسم الشارع", "الشارع فين", "ايه اسم الشارع", "قولي اسم الشارع", "الشارع اسمه", "فين عنوان الشارع", "اسم الشارع ده ايه"] },
 ];
 
 fn zeros(n: usize) -> Vec<f32> {
@@ -82,6 +98,69 @@ fn adam(param: &mut [f32], grad: &[f32], m: &mut [f32], v: &mut [f32], step: u32
         v[i] = b2 * v[i] + (1.0 - b2) * grad[i] * grad[i];
         param[i] -= lr * (m[i] / c1) / ((v[i] / c2).sqrt() + eps);
     }
+}
+
+/// Every weight of the model, in one order.
+fn tensors(model: &mut Transformer) -> Vec<&mut Vec<f32>> {
+    let mut out: Vec<&mut Vec<f32>> = vec![&mut model.embed, &mut model.norm];
+    for layer in model.layers.iter_mut() {
+        out.push(&mut layer.norm1);
+        out.push(&mut layer.wq);
+        out.push(&mut layer.wk);
+        out.push(&mut layer.wv);
+        out.push(&mut layer.wo);
+        out.push(&mut layer.norm2);
+        out.push(&mut layer.w1);
+        out.push(&mut layer.b1);
+        out.push(&mut layer.w2);
+        out.push(&mut layer.b2);
+    }
+    out
+}
+
+/// The step, every weight and both moments, to one file: a run that is longer than one sitting is
+/// a run that has to be able to stop, and a dump that leaves the moments out resumes as a fresh
+/// optimiser on old weights, which is a different run wearing the same name.
+fn dump(model: &mut Transformer, opt: &Opt, step: u32, path: &str) {
+    let mut bytes: Vec<u8> = Vec::new();
+    bytes.extend_from_slice(&step.to_le_bytes());
+    for tensor in tensors(model) {
+        for value in tensor.iter() {
+            bytes.extend_from_slice(&value.to_le_bytes());
+        }
+    }
+    for slot in 0..opt.m.len() {
+        for value in opt.m[slot].iter() {
+            bytes.extend_from_slice(&value.to_le_bytes());
+        }
+        for value in opt.v[slot].iter() {
+            bytes.extend_from_slice(&value.to_le_bytes());
+        }
+    }
+    std::fs::write(path, &bytes).expect("write the dump");
+}
+
+fn undump(model: &mut Transformer, opt: &mut Opt, path: &str) -> u32 {
+    let bytes = std::fs::read(path).expect("read the dump");
+    let step = u32::from_le_bytes(bytes[0..4].try_into().expect("four"));
+    let mut at = 4usize;
+    for tensor in tensors(model) {
+        for value in tensor.iter_mut() {
+            *value = f32::from_le_bytes(bytes[at..at + 4].try_into().expect("four"));
+            at += 4;
+        }
+    }
+    for slot in 0..opt.m.len() {
+        for index in 0..opt.m[slot].len() {
+            opt.m[slot][index] = f32::from_le_bytes(bytes[at..at + 4].try_into().expect("four"));
+            at += 4;
+        }
+        for index in 0..opt.v[slot].len() {
+            opt.v[slot][index] = f32::from_le_bytes(bytes[at..at + 4].try_into().expect("four"));
+            at += 4;
+        }
+    }
+    step
 }
 
 /// The shape of every weight, in the order [`tensors`] gives them.
@@ -200,15 +279,35 @@ fn main() {
     // measured on the pairs the model trained on is a number about the fit; the held-out number
     // is the only one that can say anything about a pair the model has not seen, and with a
     // corpus this small it is expected to be zero for a long time.
-    let held: usize = std::env::var("HELD").ok().and_then(|v| v.parse().ok()).unwrap_or(0).min(PAIRS.len());
-    let trainable = PAIRS.len() - held;
-    let count: usize = args.get(1).and_then(|a| a.parse().ok()).unwrap_or(trainable);
-    let pairs = &PAIRS[..count];
-    let test_pairs = &PAIRS[trainable..];
-    let text = corpus(pairs);
-    let letters: Vec<u32> = text.chars().map(|c| c as u32).collect();
+    // The corpus is the rules, generated: every phrasing of every rule is a pair, and a rule's
+    // first `TRAIN_UPTO` phrasings are trained on while the rest are held out. The held-out side
+    // asks for an answer the model has seen, in words it has not, which is the only shape in which
+    // the held-out number is about carrying a mapping.
+    let mut train_all: Vec<(&str, &str)> = Vec::new();
+    let mut held_all: Vec<(&str, &str)> = Vec::new();
+    for rule in RULES.iter() {
+        for (place, ask) in rule.phrasings.iter().enumerate() {
+            if place < TRAIN_UPTO {
+                train_all.push((*ask, rule.say));
+            } else {
+                held_all.push((*ask, rule.say));
+            }
+        }
+    }
+    let control_all: Vec<(&str, &str)> = CONTROL.iter().flat_map(|rule| rule.phrasings.iter().map(move |ask| (*ask, rule.say))).collect();
+    let count: usize = args.get(1).and_then(|a| a.parse().ok()).unwrap_or(train_all.len()).min(train_all.len());
+    let pairs = &train_all[..count];
+    let test_pairs: &[(&str, &str)] = &held_all;
+    // The alphabet is built from everything the run will ever read, held-out and control included:
+    // a letter the training text never had would read as symbol zero in a held-out question, and
+    // that is a measurement of the alphabet and not of the model.
+    let mut all_text = corpus(pairs);
+    all_text.push_str(&corpus(test_pairs));
+    all_text.push_str(&corpus(&control_all));
+    let letters: Vec<u32> = all_text.chars().map(|c| c as u32).collect();
     let alphabet = Alphabet::from(&letters);
-    let stream = alphabet.encode(&letters);
+    let train_letters: Vec<u32> = corpus(pairs).chars().map(|c| c as u32).collect();
+    let stream = alphabet.encode(&train_letters);
     let config = Config { d, layers, heads, context, vocab: VOCAB };
     let mut model = Transformer::new(config, 2026);
     let params = model.parameters();
@@ -246,8 +345,16 @@ fn main() {
         state
     };
     let warmup = 50.0f32;
+    let dump_path = std::env::var("DUMP").ok();
+    let mut done = 0u32;
+    if let Some(path) = &dump_path {
+        if std::path::Path::new(path).exists() {
+            done = undump(&mut model, &mut opt, path);
+            println!("resumed at step {done}");
+        }
+    }
     let started = Instant::now();
-    for step in 1..=steps {
+    for step in (done as usize + 1)..=steps {
         let lr = peak * if (step as f32) < warmup { step as f32 / warmup } else { 0.5 * (1.0 + ((step as f32 - warmup) / steps as f32 * std::f32::consts::PI).cos()) }.max(0.05);
         let mut total = 0f32;
         let mut accumulated: Option<TransformerGrad> = None;
@@ -292,7 +399,7 @@ fn main() {
         if let Some(sum) = accumulated {
             apply(&mut model, &sum, &mut opt, lr);
         }
-        if step % 100 == 0 || step == 1 {
+        if step % 1000 == 0 {
             // The number that matters is not the loss but whether the reply comes back, so the
             // check is the same answer the run ends with, taken every hundred steps: the step a
             // pair closes at is the number a budget is chosen from.
@@ -303,8 +410,33 @@ fn main() {
                     hit += 1;
                 }
             }
-            println!("step {step}: loss {:.4}, exact {hit}/{}, {:.1}s", total / batch as f32, pairs.len(), started.elapsed().as_secs_f64());
+            let mut held_hit = 0usize;
+            for (ask, say) in test_pairs {
+                let (reply, _) = answer(&model, &alphabet, ask, context, 64);
+                if reply == *say {
+                    held_hit += 1;
+                }
+            }
+            let mut control_hit = 0usize;
+            for (ask, say) in &control_all {
+                let (reply, _) = answer(&model, &alphabet, ask, context, 64);
+                if reply == *say {
+                    control_hit += 1;
+                }
+            }
+            println!(
+                "step {step}: loss {:.4} | train {hit}/{} | held {held_hit}/{} | control {control_hit}/{} | {:.1}s",
+                total / batch as f32,
+                pairs.len(),
+                test_pairs.len(),
+                control_all.len(),
+                started.elapsed().as_secs_f64()
+            );
         }
+    }
+    if let Some(path) = &dump_path {
+        dump(&mut model, &mut opt, steps as u32, path);
+        println!("dumped at step {steps} to {path}");
     }
     let train_seconds = started.elapsed().as_secs_f64();
     let positions = steps * batch * context;
