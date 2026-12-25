@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 697 entries.
+# 698 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -17540,3 +17540,18 @@ steps:
   have h2 : S(o)*(q*q*S(o) + 2*q*u + (q2*q2*S(o) + 2*q2*v)) + (u*u + v*v) = S(o)*w
     trans
   elim S(o) (q*q*S(o) + 2*q*u + (q2*q2*S(o) + 2*q2*v)) (u*u + v*v) w
+=== remainder_keeps_the_cross_sum_divisible
+source: THE CROSS TERM IS DIVISIBLE TOO. If a divisor divides the remainders' norm and `a`, `b` are the dividend and the remainder at that divisor, then it divides `a*u + b*v`, the cross sum the two-square identity spends. THE ARGUMENT IS ONE WITNESS: `a*u + b*v = d*(q*u + q2*v) + (u*u + v*v)`, and the norm is `d*k` by hypothesis, so the cross sum is `d*(q*u + q2*v + k)` and that is the witness the divisibility needs. The expansion is `identity` after the two remainders are rewritten in and the norm's own equation is rewritten on the right, which is why the norm is rewritten and not cited: `identity` reads no hypothesis, so the equation has to be in the goal by the time it runs. WHAT THIS DOES NOT SAY: nothing about the other cross term `a*v - b*u`, which is the one that carries a truncated subtraction and is not this entry.
+state: closed steps=60 aux_vars=7 witness_vars=2
+born: 2026-12-25
+cost_at_birth: steps=60 aux=7 witness=2
+script 1
+goal: forall o. forall a. forall b. forall q. forall q2. forall u. forall v. (a = q*S(o) + u) -> (b = q2*S(o) + v) -> Dvd(S(o), u*u + v*v) -> Dvd(S(o), a*u + b*v)
+steps:
+  intros
+  obtain k
+  exists q*u + q2*v + k
+  rewrite a = q*S(o) + u
+  rewrite b = q2*S(o) + v
+  rewrite right S(o)*k = u*u + v*v
+  identity

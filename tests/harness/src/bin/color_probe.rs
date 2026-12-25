@@ -60,7 +60,7 @@ fn to_yuv(rgb: [u8; 3], m: color::Matrix, r: color::Range) -> (Vec<u8>, Vec<u8>,
 fn through_the_tree(rgb: [u8; 3], made: (color::Matrix, color::Range), believed: &color::Choice) -> [u8; 3] {
     let (y, u, v) = to_yuv(rgb, made.0, made.1);
     let mut out = vec![0u8; W * H * 3];
-    color::yuv420p_to_rgb24(&y, &u, &v, W, H, W, W / 2, believed.matrix, believed.range, &mut out);
+    color::yuv420p_to_rgb24(&color::Yuv420p8 { y: &y, u: &u, v: &v, w: W, h: H, stride_y: W, stride_c: W / 2 }, believed.matrix, believed.range, &mut out);
     // The frame is flat, so every pixel carries the same answer; if it did not,
     // the subsampling would be doing something and this case would be measuring
     // the wrong thing.
@@ -334,7 +334,7 @@ fn real_file(
         .ok_or_else(|| "the file has no frames".to_string())?;
     let (stride_y, stride_c) = frame.strides();
     let mut ours = vec![0u8; w * h * 3];
-    color::yuv420p_to_rgb24(&frame.y, &frame.u, &frame.v, w, h, stride_y, stride_c, belief.matrix, belief.range, &mut ours);
+    color::yuv420p_to_rgb24(&color::Yuv420p8 { y: &frame.y, u: &frame.u, v: &frame.v, w: w, h: h, stride_y: stride_y, stride_c: stride_c }, belief.matrix, belief.range, &mut ours);
     // Our own picture, written out, so the same bytes can be converted by another
     // tool under a named matrix and the two compared.
     if let Some(path) = out {
