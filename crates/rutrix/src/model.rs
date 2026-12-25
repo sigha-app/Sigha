@@ -364,6 +364,7 @@ impl Model {
     /// The same row, with the hidden state of the last position passed on its own and the window
     /// passed for the pair and the lookup, which read the last symbols and not the state.
     pub fn logits_position(&self, h: &[f32], tokens: &[u8]) -> Vec<f32> {
+        const LANES: usize = 4;
         let at = tokens.len() - 1;
         let mut out = vec![0f32; V];
         let mut z = vec![0f32; RANK];
@@ -375,28 +376,71 @@ impl Model {
             }
         }
         let mut best = f32::NEG_INFINITY;
-        for (symbol, slot) in out.iter_mut().enumerate() {
+        // the three terms the symbol loop used to recompute: the scale, the shift, and the
+        // context the lookup reads. None of them depends on the symbol.
+        let scale = (D as f32).sqrt();
+        let (back, middle, front) = if self.shift { (2, 3, 4) } else { (2, 1, 0) };
+        let context = if self.lookup_on && at >= back.max(middle).max(front) {
+            Some(
+                ((usize::from(tokens[at - back]) << 6)
+                    | (usize::from(tokens[at - middle]) << 3)
+                    | usize::from(tokens[at - front]))
+                    & 511,
+            )
+        } else {
+            None
+        };
+        // Four symbols at a time. Each symbol keeps its own accumulator and its own column
+        // order, so every dot is summed in exactly the sequence it was summed in before; the
+        // four chains just fill the pipeline that one chain leaves idle. The window is a
+        // multiple of the lane count, so the tail below runs for nobody today and stays for
+        // the shape the model may take.
+        let mut symbol = 0usize;
+        while symbol + LANES <= V {
+            let mut dots = [0f32; LANES];
+            let rows: [&[f32]; LANES] = std::array::from_fn(|lane| {
+                let at = (symbol + lane) * D;
+                &self.head[at..at + D]
+            });
+            for col in 0..D {
+                let x = h[col];
+                for (dot, row) in dots.iter_mut().zip(rows.iter()) {
+                    *dot += x * row[col];
+                }
+            }
+            for (lane, dot) in dots.iter().enumerate() {
+                let slot = symbol + lane;
+                let mut dot = dot / scale;
+                if let Some(context) = context {
+                    dot += self.lookup[context * V + slot];
+                }
+                if self.pair_on && at >= 1 {
+                    for rank in 0..RANK {
+                        dot += self.pair_u[slot * RANK + rank] * z[rank];
+                    }
+                }
+                out[slot] = dot;
+                if dot > best {
+                    best = dot;
+                }
+            }
+            symbol += LANES;
+        }
+        for slot in symbol..V {
             let mut dot = 0f32;
             for col in 0..D {
-                dot += h[col] * self.head[symbol * D + col];
+                dot += h[col] * self.head[slot * D + col];
             }
-            dot /= (D as f32).sqrt();
-            if self.lookup_on {
-                let (back, middle, front) = if self.shift { (2, 3, 4) } else { (2, 1, 0) };
-                if at >= back.max(middle).max(front) {
-                    let context = ((usize::from(tokens[at - back]) << 6)
-                        | (usize::from(tokens[at - middle]) << 3)
-                        | usize::from(tokens[at - front]))
-                        & 511;
-                    dot += self.lookup[context * V + symbol];
-                }
+            dot /= scale;
+            if let Some(context) = context {
+                dot += self.lookup[context * V + slot];
             }
             if self.pair_on && at >= 1 {
-                for lane in 0..RANK {
-                    dot += self.pair_u[symbol * RANK + lane] * z[lane];
+                for rank in 0..RANK {
+                    dot += self.pair_u[slot * RANK + rank] * z[rank];
                 }
             }
-            *slot = dot;
+            out[slot] = dot;
             if dot > best {
                 best = dot;
             }
@@ -900,6 +944,69 @@ mod tests {
         Model::new(7, Shape::default())
     }
 
+
+    /// The blocked readout keeps each symbol's own accumulator and its own column order, so the
+    /// dot it computes is the dot the plain loop computed, bit for bit. This pins the plain loop as
+    /// the oracle: any reassociation, any split accumulator, any fused multiply that changes the
+    /// rounding shows up here as a difference in the last place.
+    #[test]
+    fn the_blocked_readout_sums_every_symbol_in_the_same_order() {
+        let model = Model::new(11, Shape { lookup: true, pair: true, shift: false, state: false });
+        let tokens: Vec<u8> = (0..T).map(|i| (i * 7 + 3) as u8 % 64).collect();
+        let at = tokens.len() - 1;
+        let mut state = 5u64;
+        let h: Vec<f32> = (0..D).map(|_| rand(&mut state)).collect();
+        let got = model.logits_position(&h, &tokens);
+        // the readout as it was written before the blocking, kept here as the oracle
+        let mut z = vec![0f32; RANK];
+        if at >= 1 {
+            let one = usize::from(tokens[at]) * RANK;
+            let two = usize::from(tokens[at - 1]) * RANK;
+            for lane in 0..RANK {
+                z[lane] = model.pair_a[one + lane] * model.pair_b[two + lane];
+            }
+        }
+        let mut want = vec![0f32; V];
+        let mut best = f32::NEG_INFINITY;
+        for (symbol, slot) in want.iter_mut().enumerate() {
+            let mut dot = 0f32;
+            for col in 0..D {
+                dot += h[col] * model.head[symbol * D + col];
+            }
+            dot /= (D as f32).sqrt();
+            let (back, middle, front) = if model.shift { (2, 3, 4) } else { (2, 1, 0) };
+            if at >= back.max(middle).max(front) {
+                let context = ((usize::from(tokens[at - back]) << 6)
+                    | (usize::from(tokens[at - middle]) << 3)
+                    | usize::from(tokens[at - front]))
+                    & 511;
+                dot += model.lookup[context * V + symbol];
+            }
+            for lane in 0..RANK {
+                dot += model.pair_u[symbol * RANK + lane] * z[lane];
+            }
+            *slot = dot;
+            if dot > best {
+                best = dot;
+            }
+        }
+        let mut total = 0f32;
+        for slot in want.iter_mut() {
+            let value = (*slot - best).exp();
+            *slot = value;
+            total += value;
+        }
+        for slot in want.iter_mut() {
+            *slot /= total;
+        }
+        let differing = got
+            .iter()
+            .zip(want.iter())
+            .filter(|(a, b)| a.to_bits() != b.to_bits())
+            .count();
+        assert_eq!(differing, 0, "{differing} of {V} logits moved");
+        assert_eq!(got, want);
+    }
 
     /// The lookup read the first eight symbols and the backward filled only those, so a run with
     /// the table open to every symbol trained eight rows and measured a shape it never trained.
