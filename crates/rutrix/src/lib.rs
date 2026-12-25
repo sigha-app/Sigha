@@ -59,3 +59,4 @@ pub mod recurrent;
 /// The corpus the measurements run on, and nothing else.
 pub mod train;
 pub mod tokenizer256;
+pub mod cell_row;
