@@ -251,6 +251,21 @@ pub enum Tactic {
     /// reduced before the heads are read, because `2 ^ 0 = 2` is not two
     /// constructor terms until `2 ^ 0` is one.
     NoConfusion(Option<crate::kernel::Prop>),
+    /// `peel` and `peel (<statement>)`: the other half of `no_confusion`, as a word
+    /// that keeps what it derives.
+    ///
+    /// `no_confusion` reads an equation between constructor terms and makes a `False`.
+    /// The same rule also reads `S(a) = S(b)` and concludes `a = b`, and that half was
+    /// in the kernel with no word to ask for it: the step above finds it, cannot name
+    /// it, and refuses. `peel` is the word. It peels every level it can - `S(S(a)) =
+    /// S(S(b))` is `a = b` in one step - and puts the equation it reaches in the frame.
+    ///
+    /// It refuses the two shapes that are not an injection: an equation whose sides are
+    /// not both constructor terms (`a + b = b + a` is true and is not two constructors,
+    /// and a rule that read the shapes would conclude a falsehood from it), and an
+    /// equation the rule turns into `False` (`S(a) = 0` is a contradiction, and
+    /// `no_confusion` is the word for that).
+    Peel(Option<crate::kernel::Prop>),
     /// `divmod a k`: the kernel rule at two numerals.
     DivMod(Term, Term),
     /// `le_intro a b k`: the kernel rule at two sides and a witness.
@@ -974,6 +989,10 @@ fn encode_tactic(tactic: &Tactic) -> String {
         Tactic::NoConfusion(statement) => match statement {
             None => "no_confusion".into(),
             Some(statement) => format!("no_confusion {}", crate::show::show(statement)),
+        },
+        Tactic::Peel(statement) => match statement {
+            None => "peel".into(),
+            Some(statement) => format!("peel {}", crate::show::show(statement)),
         },
         Tactic::Trans => "trans".into(),
         Tactic::Carry(statement) => match statement {
@@ -1954,6 +1973,7 @@ fn parse_tactics(c: &mut Cursor<'_>, outer: &[String]) -> Result<Vec<Tactic>, Di
                 tactics.push(Tactic::Have { name, statement, steps });
             }
             "no_confusion" => tactics.push(Tactic::NoConfusion(statement_here(c, outer)?)),
+            "peel" => tactics.push(Tactic::Peel(statement_here(c, outer)?)),
             // `divmod a k`: the kernel rule at two numerals, and the two are the whole
             // of the line. The rule computes the quotient, the remainder and the gap;
             // the step closes a goal that is the statement it returns and refuses any

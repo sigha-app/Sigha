@@ -8249,6 +8249,71 @@ fn after_the_close(
                     ));
                 }
             }
+            T::Peel(statement) => {
+                // The other half of `no_confusion`, with the derived equation kept.
+                // The step above computes the same equation and then refuses, because
+                // a hypothesis cannot be named in this surface; this word is the name.
+                let only = Handle::read(
+                    env,
+                    statement.as_ref(),
+                    "peel",
+                    number,
+                    &frame_variables(&goal, &hyps),
+                )?;
+                let mut chosen: Option<Prop> = None;
+                for h in hyps.iter().rev() {
+                    if let Some(only) = &only {
+                        if h != &only.expanded {
+                            continue;
+                        }
+                    }
+                    if matches!(h, Prop::Eq(..)) {
+                        chosen = Some(h.clone());
+                        break;
+                    }
+                }
+                let Some(h) = chosen else {
+                    return Err(format!(
+                        "step {number} (`peel`): there is no equation to peel: the frame holds \
+                         {hyps:?}"
+                    ));
+                };
+                let assumed = assume(env, &h)
+                    .map_err(|e| format!("step {number} (`peel`): {e:?}"))?;
+                let mut current = nat_no_confusion(env, &assumed).map_err(|e| {
+                    format!(
+                        "step {number} (`peel`): the two sides are not both constructor terms, \
+                         so this is not an injection: {e:?}"
+                    )
+                })?;
+                loop {
+                    if current.concl() == &Prop::False {
+                        return Err(format!(
+                            "step {number} (`peel`): the equation is a contradiction and not an \
+                             injection - the rule reads it as `False`, so `no_confusion` is the \
+                             word for it"
+                        ));
+                    }
+                    if !matches!(current.concl(), Prop::Eq(..)) {
+                        return Err(format!(
+                            "step {number} (`peel`): the rule concluded something that is neither \
+                             an equation nor `False`"
+                        ));
+                    }
+                    match nat_no_confusion(env, &current) {
+                        Ok(next) => current = next,
+                        // A side the rule will not read as a constructor: this is as
+                        // deep as the equation goes, and it is what the frame gets.
+                        Err(_) => break,
+                    }
+                }
+                let derived = current.concl().clone();
+                hyps.push(derived.clone());
+                builds.push(Box::new(move |t| {
+                    let arrow = imp_intro(env, &derived, &t)?;
+                    imp_elim(env, &arrow, &current)
+                }));
+            }
             T::Exists(witness) => {
                 let (x, body) = match &goal {
                     Prop::Exists(x, body) => (*x, (**body).clone()),
