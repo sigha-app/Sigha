@@ -8,6 +8,10 @@
 //! That forward is parity and AND only: no multiply, no carry, no float.
 //!
 //! Run: `cargo run --release --example gf2_model -- <context> <steps> <batch>`
+//!
+//! Reference, not a check: nothing in CI runs this example, and it reads
+//! `arabic_test.txt`, `arabic_train.txt` from `/downloads`, which is not in this repository.
+//! Last change to this file: 2026-12-25.
 
 use std::collections::HashMap;
 use std::time::Instant;

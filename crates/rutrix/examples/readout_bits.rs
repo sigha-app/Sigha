@@ -1,6 +1,10 @@
 //! Dumps the readout logits of a trained checkpoint as raw bits, so a change to the readout can be
 //! proved to move no number: run it before and after and compare the two files byte for byte.
 //! Not part of the crate; it exists for one comparison.
+//!
+//! Reference, not a check: nothing in CI runs this example, and it reads
+//! `arabic_train.txt` from `/downloads`, which is not in this repository.
+//! Last change to this file: 2026-12-25.
 
 use rutrix::letters::Alphabet;
 use rutrix::model::{D, Model, Shape, T, load};

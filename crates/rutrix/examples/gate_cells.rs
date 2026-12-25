@@ -4,6 +4,10 @@
 //! inherits Exact where every part is Exact, and the count is kept as it runs.
 //!
 //! Run: `cargo run --release --example gate_cells -- <context> <updates>`
+//!
+//! Reference, not a check: nothing in CI runs this example, and it reads
+//! `arabic_test.txt`, `arabic_train.txt` from `/downloads`, which is not in this repository.
+//! Last change to this file: 2026-12-25.
 
 use rutrix::cell_contract::{Adder8, Cell, Guarantee, Multiplier8};
 use rutrix::letters::Alphabet;

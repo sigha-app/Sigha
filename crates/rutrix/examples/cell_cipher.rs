@@ -6,6 +6,10 @@
 //! keystream from a split mix generator is breakable by anyone who keeps the file and has time.
 //!
 //! Run: `cargo run --release --example cell_cipher -- <chars|words>`
+//!
+//! Reference, not a check: nothing in CI runs this example, and it reads
+//! `arabic_test.txt`, `arabic_train.txt`, `hadith_train.txt` from `/downloads`, which is not in this repository.
+//! Last change to this file: 2026-12-25.
 
 use std::collections::HashMap;
 
