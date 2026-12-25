@@ -453,13 +453,13 @@ macro_rules! cell {
         shape: $shape:literal,
         note: $note:literal $(,)?
     ) => {
-        const _: $crate::cells::Cell = $crate::cells::Cell {
-            unit: $crate::cells::unit($unit),
-            column: $crate::cells::column($column),
-            state: $crate::cells::state($state),
+        const _: $crate::claims::Cell = $crate::claims::Cell {
+            unit: $crate::claims::unit($unit),
+            column: $crate::claims::column($column),
+            state: $crate::claims::state($state),
             evidence: &[$($piece),*],
-            risk: $crate::cells::risk($risk),
-            shape: $crate::cells::shape($shape),
+            risk: $crate::claims::risk($risk),
+            shape: $crate::claims::shape($shape),
             note: $note,
         };
     };
@@ -497,9 +497,9 @@ pub struct RowBound {
 #[macro_export]
 macro_rules! row_bound {
     (row: $row:literal, bound: $bound:literal, why: $why:literal $(,)?) => {
-        const _: $crate::cells::RowBound = $crate::cells::RowBound {
-            row: $crate::cells::row($row),
-            bound: $crate::cells::bound($bound),
+        const _: $crate::claims::RowBound = $crate::claims::RowBound {
+            row: $crate::claims::row($row),
+            bound: $crate::claims::bound($bound),
             why: $why,
         };
     };

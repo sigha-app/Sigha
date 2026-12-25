@@ -8,7 +8,7 @@
 //!
 //! A context is carried four ways: `recurrent` as a product of matrices, `stream` as a reader
 //! that learns as it reads, `attention` as one head over the same context, and `transformer`
-//! as a byte-level decoder with a key-value cache. `cells`, `cell` and `cell_contract` are the
+//! as a byte-level decoder with a key-value cache. `cell_attention`, `cell` and `cell_contract` are the
 //! cell as a unit of computation, and `ratio` is the policy ratio kept as a pair because the
 //! engine has no division.
 //!
@@ -31,7 +31,7 @@ pub mod lattice_dual;
 pub mod eis;
 /// The arithmetic as a circuit of gates, sixty-four lanes to a wire.
 pub mod attention;
-pub mod cells;
+pub mod cell_attention;
 pub mod cell_contract;
 pub mod cell;
 pub mod gates;
