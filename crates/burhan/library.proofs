@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 700 entries.
+# 701 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -17619,4 +17619,17 @@ steps:
     elim u t (t + w)
   rewrite u = t + w
   rewrite right m = 2*t + w
+  identity
+=== remainder_keeps_the_cross_difference_divisible
+source: THE CROSS DIFFERENCE IS DIVISIBLE TOO, and it needs no case split. `a*v - b*u` is the second cross term of the two-square identity, and the divisor divides it for the same reason it divides the sum: `a` and `b` are the quotient times the divisor plus the remainder, so both products are the divisor times something plus `u*v` and `v*u`, and the two remainder products are the same number. THE SUBTRACTION IS NOT A HYPOTHESIS: the kernel reads `a*v - b*u` as `a*v` plus the negative, and the witness `q*v - q2*u` closes it by `identity` in both readings - where `q2*u` is the larger the witness is zero and the difference is zero. THE SUBSTITUTION IS `subst_in` AND NOT `rewrite`: the rewriter does not descend into a negative, so a goal that carries the subtrahend cannot have the dividend rewritten in it; `subst_in` replaces the variable in the goal and in the frame, and it refuses when the term would be captured by a binder, which is why the witness is chosen before the substitutions. WHAT THIS DOES NOT SAY: nothing about the difference being positive, which it need not be, and nothing about the norm, which is the entry before this one.
+state: closed steps=15 aux_vars=7 witness_vars=1
+born: 2026-12-25
+cost_at_birth: steps=15 aux=7 witness=1
+script 1
+goal: forall o. forall a. forall b. forall q. forall q2. forall u. forall v. (a = q*S(o) + u) -> (b = q2*S(o) + v) -> Dvd(S(o), a*v - b*u)
+steps:
+  intros
+  exists q*v - q2*u
+  subst_in a = q*S(o) + u
+  subst_in b = q2*S(o) + v
   identity
