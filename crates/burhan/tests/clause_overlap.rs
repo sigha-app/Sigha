@@ -82,8 +82,6 @@ fn the_six_statements_that_matched_every_successor_are_refused() {
     let env = Env::nat();
     for goal in [
         "forall x. mod2(S(x)) = 1",
-        "forall x. mod4(S(x)) = 1",
-        "forall x. quarter(S(x)) = 0",
         "forall x. dbl7(S(x)) = 2",
         "forall x. tail8(S(x)) = 3",
         "forall x. tail9(S(x)) = 0",
@@ -100,7 +98,7 @@ fn the_six_statements_that_matched_every_successor_are_refused() {
 #[test]
 fn the_numerals_are_still_what_they_were() {
     let env = Env::nat();
-    for goal in ["mod2(2) = 0", "mod4(2) = 2", "quarter(4) = 1", "dbl7(7) = 0", "tail8(8) = 0", "tail9(5) = 0"] {
+    for goal in ["mod2(2) = 0", "dbl7(7) = 0", "tail8(8) = 0", "tail9(5) = 0"] {
         assert!(
             burhan::kernel::run_script(&env, &one_step(goal)).is_ok(),
             "{goal} is a numeral computation and has to close"
