@@ -3,7 +3,7 @@ use super::synth::Synth;
 use super::AudioBuffer;
 use crate::media::util::{err, Result};
 
-struct Hdr { lsf: bool, ver_group: usize, sr_idx: usize, sample_rate: u32, mode: u8, mode_ext: u8,
+pub(super) struct Hdr { lsf: bool, ver_group: usize, sr_idx: usize, sample_rate: u32, mode: u8, mode_ext: u8,
              frame_len: usize, side_len: usize, crc: bool, nch: usize }
 
 fn parse_hdr(d: &[u8]) -> Option<Hdr> {
@@ -38,7 +38,7 @@ impl<'a> Br<'a> {
 }
 
 #[derive(Clone, Default)]
-struct Gc { part23: usize, big_values: usize, gg: i32, sc_compress: u32, ws: bool, bt: u8, mixed: bool,
+pub(super) struct Gc { part23: usize, big_values: usize, gg: i32, sc_compress: u32, ws: bool, bt: u8, mixed: bool,
             tsel: [u8; 3], sbg: [i32; 3], r0: usize, r1: usize, preflag: bool, sfscale: bool, c1sel: bool }
 
 const SFB_L_22: [u32; 23] = [0,6,12,18,24,30,36,44,54,66,80,96,116,140,168,200,238,284,336,396,464,522,576];
@@ -102,8 +102,10 @@ fn huff_tail(br: &mut Br, t: &HuffmanTable, x: i32, y: i32) -> (i32, i32, i32, i
     let (mut x, mut y) = (x, y);
     if t.quads {
         let (mut v, mut w, mut xx, mut yy) = ((y >> 3) & 1, (y >> 2) & 1, (y >> 1) & 1, y & 1);
-        if v != 0 && br.bit() == 1 { v = -v; } if w != 0 && br.bit() == 1 { w = -w; }
-        if xx != 0 && br.bit() == 1 { xx = -xx; } if yy != 0 && br.bit() == 1 { yy = -yy; }
+        if v != 0 && br.bit() == 1 { v = -v; }
+        if w != 0 && br.bit() == 1 { w = -w; }
+        if xx != 0 && br.bit() == 1 { xx = -xx; }
+        if yy != 0 && br.bit() == 1 { yy = -yy; }
         return (xx, yy, v, w);
     }
     if t.linbits > 0 && x == 15 { x += br.read(t.linbits as u32) as i32; }
@@ -124,13 +126,13 @@ struct Dec {
 }
 /// One granule channel to requantise: its coefficients, its side info, and where they go.
 pub(super) struct Requant<'a> {
-    pub is: &'a [i32; 576],
-    pub gc: &'a Gc,
-    pub sfb: &'a ([u32; 23], [u32; 14]),
-    pub h: &'a Hdr,
-    pub g: usize,
-    pub c: usize,
-    pub xr: &'a mut [f32; 576],
+    pub(super) is: &'a [i32; 576],
+    pub(super) gc: &'a Gc,
+    pub(super) sfb: &'a ([u32; 23], [u32; 14]),
+    pub(super) h: &'a Hdr,
+    pub(super) g: usize,
+    pub(super) c: usize,
+    pub(super) xr: &'a mut [f32; 576],
 }
 
 impl Dec {
@@ -421,7 +423,9 @@ pub fn decode_f32(d: &[u8], gapless: bool) -> Result<Mp3Decoded> {
                 let fl = u32::from_be_bytes([fd[off + 4], fd[off + 5], fd[off + 6], fd[off + 7]]);
                 let mut q = off + 8;
                 if fl & 1 != 0 && fd.len() >= q + 4 { xing_frames = u32::from_be_bytes([fd[q], fd[q + 1], fd[q + 2], fd[q + 3]]) as usize; q += 4; }
-                if fl & 2 != 0 { q += 4; } if fl & 4 != 0 { q += 100; } if fl & 8 != 0 { q += 4; }
+                if fl & 2 != 0 { q += 4; }
+                if fl & 4 != 0 { q += 100; }
+                if fl & 8 != 0 { q += 4; }
                 if fd.len() >= q + 24 {
                     let ver = &fd[q..q + 4];
                     if ver == b"LAME" || ver == b"Lavf" || ver == b"Lavc" {
