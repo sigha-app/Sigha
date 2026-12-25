@@ -183,7 +183,15 @@ pub fn predict_block(
                 }
                 
                 let a = 16 * (left[size - 1] + top[size - 1]);
-                let coef = if size == 16 { 5 } else { 34 };
+                // The plane mode is a sixteen-sample and an eight-sample mode.
+                // The four-sample block is not one of the standard's modes, and
+                // the eight-sample coefficient it used to get is 1.5 times the
+                // slope a four-sample block needs, so it states its own.
+                let coef = match size {
+                    16 => 5,
+                    8 => 34,
+                    _ => 205,
+                };
                 let b = (coef * h + 32) >> 6;
                 let c = (coef * v + 32) >> 6;
                 let centre = half_i - 1;
@@ -430,4 +438,30 @@ mod tests {
         predict_chroma_dc(&top, &left, neighbours(false, false), &mut out, 8);
         assert_eq!(quadrant(&out), [128, 128, 128, 128]);
     }
+
+    /// The plane prediction at a size the standard does not define it at, which
+    /// is the case this change is: the eight-sample coefficient a four-sample
+    /// block used to be given is 1.5 times the slope it needs, and the
+    /// four-sample coefficient is 205.
+    #[test]
+    fn a_four_sample_plane_carries_its_ramp() {
+        let size = 4usize;
+        let top: Vec<i32> = (0..size).map(|x| 40 + 2 * x as i32).collect();
+        let left = top.clone();
+        let mut out = vec![0i32; size * size];
+        predict_block(3, size, &top, &left, 40, Neighbours::ALL, &mut out);
+        for k in 1..size {
+            let step = out[k * size + k] - out[(k - 1) * size + (k - 1)];
+            assert!(
+                (step - 4).abs() <= 1,
+                "the plane steps {step} where the ramp steps 4"
+            );
+        }
+        // A flat block still predicts flat: the coefficient multiplies the
+        // weighted differences, and a block with none has none.
+        let flat = vec![40i32; size];
+        predict_block(3, size, &flat, &flat, 40, Neighbours::ALL, &mut out);
+        assert!(out.iter().all(|&v| v == 40), "a flat block predicts {out:?}");
+    }
+
 }
