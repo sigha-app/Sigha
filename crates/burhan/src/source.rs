@@ -610,6 +610,12 @@ pub enum Tactic {
     /// ways out, and the choice is the script's - introduce the premise the branch
     /// needs after the split, or use `split`, whose own entry states that it
     /// presents the same two branches with the frame substituted.
+    ///
+    /// `split` IS THE MEASURED WAY OUT AND NOT A SUGGESTION: the same script that
+    /// lost its frame to a second `cases t` keeps all eight hypotheses through two
+    /// `split t` and closes the branch that needed a negative premise from the
+    /// frame. When a branch has to reach a hypothesis that was there before the
+    /// split, the word is `split`.
     CasesOn(String),
     /// `split <var>`: the constructor split that puts the constructor INTO the
     /// goal, for a variable that is free in it.
