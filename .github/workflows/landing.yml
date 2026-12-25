@@ -161,8 +161,16 @@ jobs:
     # builds the same two targets; building it here too spent a second full build and a second
     # Windows runner on every lane push and told nobody anything new. A pull request is the
     # same trade and was measured: 4 jobs each at 18:20.
+    #
+    # A tag is the third caller and it does not arrive as `workflow_call`: inside a called
+    # workflow `github.event_name` is the caller's event, so `release.yml` calling this file
+    # on a tag push shows up here as a `push` with a tag ref. Without the arm below that case
+    # matched nothing and a release's Linux and Windows files were skipped: measured on
+    # v0.1.0 on 25 December, where every job of this file was skipped and the release carried
+    # no asset but the dmg. A push to a lane or to main still matches nothing here.
     if: |
       github.event_name == 'workflow_call'
+      || (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/'))
       || (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success')
     outputs:
       version: ${{ steps.meta.outputs.version }}

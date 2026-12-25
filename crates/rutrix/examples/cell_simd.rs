@@ -75,10 +75,22 @@ fn main() {
     let scalar = best(|| {
         scalar_cells(&model.embed, &x, d, &mut out);
     }, 2000);
-    let lanes = best(|| {
-        // SAFETY: the machine has AVX2 and FMA, checked here, and the buffers are CELLS long.
-        unsafe { lanes_cells(&model.embed, &x, d, &mut out) };
-    }, 2000);
+    // The eight-lane path is AVX2 and FMA, which exist on x86_64 and nowhere else: off that
+    // architecture the function is not compiled at all, so the measurement is absent rather
+    // than a number nothing measured. A machine that has the architecture and not the two
+    // features is the same case, and this is the check the note below used to claim without one.
+    #[cfg(target_arch = "x86_64")]
+    let lanes = (std::arch::is_x86_feature_detected!("avx2")
+        && std::arch::is_x86_feature_detected!("fma"))
+        .then(|| {
+            best(|| {
+                // SAFETY: the two features the function needs were checked on the line above,
+                // and the buffers are CELLS long.
+                unsafe { lanes_cells(&model.embed, &x, d, &mut out) };
+            }, 2000)
+        });
+    #[cfg(not(target_arch = "x86_64"))]
+    let lanes: Option<f64> = None;
     let exponential = best(|| {
         for row in 0..CELLS {
             scratch[row] = out[row].exp();
@@ -98,13 +110,23 @@ fn main() {
         }
     }, 2000);
 
-    let without = lanes + exponential;
-    let with = lanes + exponential + reduce + divide;
-    let serial = (reduce + divide) / with;
-    println!("RESULT|d {d}|cells {CELLS}|scalar cells {:.1} us|eight lanes a cell {:.1} us|speedup {:.2}x|exp {:.1} us|reduce {:.1} us|divide {:.1} us",
-        scalar * 1e6, lanes * 1e6, scalar / lanes, exponential * 1e6, reduce * 1e6, divide * 1e6);
-    println!("RESULT|without normalisation {:.1} us|with {:.1} us|the normalisation is {:.2}% of the work|a forward is {:.3} ms and the output layer is {:.2}% of it",
-        without * 1e6, with * 1e6, 100.0 * serial,
-        forward * 1e3,
-        100.0 * with / forward);
+    match lanes {
+        Some(lanes) => {
+            let without = lanes + exponential;
+            let with = lanes + exponential + reduce + divide;
+            let serial = (reduce + divide) / with;
+            println!("RESULT|d {d}|cells {CELLS}|scalar cells {:.1} us|eight lanes a cell {:.1} us|speedup {:.2}x|exp {:.1} us|reduce {:.1} us|divide {:.1} us",
+                scalar * 1e6, lanes * 1e6, scalar / lanes, exponential * 1e6, reduce * 1e6, divide * 1e6);
+            println!("RESULT|without normalisation {:.1} us|with {:.1} us|the normalisation is {:.2}% of the work|a forward is {:.3} ms and the output layer is {:.2}% of it",
+                without * 1e6, with * 1e6, 100.0 * serial,
+                forward * 1e3,
+                100.0 * with / forward);
+        }
+        None => {
+            // Both lines above are the lane's: without it there is no baseline to put the
+            // normalisation against, so what was measured is printed and the rest is not.
+            println!("RESULT|d {d}|cells {CELLS}|scalar cells {:.1} us|no eight-lane path: AVX2 and FMA exist on x86_64 only|exp {:.1} us|reduce {:.1} us|divide {:.1} us",
+                scalar * 1e6, exponential * 1e6, reduce * 1e6, divide * 1e6);
+        }
+    }
 }
