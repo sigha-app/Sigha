@@ -154,20 +154,13 @@ jobs:
 
       - name: toolchain
         run: |
-          # Clippy is installed because a step in this job calls it, and a runner
-          # whose toolchain has none reports "cargo clippy failed, so the count is
-          # not a measurement" on every run, which reads like a tree full of
-          # errors. What this comment used to say - that step 5b measures the
-          # count and compares it with the pin - stopped being true when the gate
-          # left: step 5b was a step of the gate, and `clippy-sites` was not one
-          # of the commands this workflow ran. Nothing here enforced CLIPPY_PIN,
-          # and the sentence saying it did was the reason nobody noticed. The
-          # `clippy` step below enforces it now, and so does `clippy-pin-scan`
-          # inside it.
-          rustup component add clippy
+          # No clippy component here. This comment used to say a step below this
+          # one ran the count, and there was no such step: the install was the
+          # only trace of a gate that had left, and the sentence describing it is
+          # why nobody noticed the count was enforced by nothing that ran. Clippy
+          # lives in the `clippy (workspace, pin)` job, which installs it there.
           rustc --version
           cargo --version
-          cargo clippy --version
 
       - name: workflows
         run: cargo xtask workflows --check
@@ -180,6 +173,63 @@ jobs:
             echo "- ran: the workflow check (cargo xtask workflows --check), the one gate the owner kept"
             echo "- nothing else runs here: the host build and the compile check left on 24 December, because the suite builds the tree anyway and a tree that does not compile fails there"
             echo "- the workspace suite, five shards, is in the suite job; windows and macos are their own jobs"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  # clippy, twice, each pass on a target directory nothing has built into.
+  #
+  # `clippy-sites` counts the sites and `clippy-pin-scan` compares the documents
+  # that state a count against the one this run measures. Both read a number out
+  # of cargo's diagnostics, and cargo emits a unit's diagnostics only when it
+  # compiles that unit: a pass against a warm target directory holds the
+  # diagnostics of whatever it rebuilt and none of the rest, so the same tree
+  # prints a smaller number and nothing in the output says which tree it is. That
+  # is why each pass below gets its own empty directory and why this job restores
+  # no cargo cache - a restored unit is a fresh unit, and a fresh unit is the one
+  # thing that makes the count not a measurement. `clippy-sites` refuses to print
+  # a count at all when it finds one.
+  #
+  # `casts` is not in this job yet. It is red on this tree: the list holds 1889
+  # rows and 259 of them are casts nobody has written a reason beside, so a job
+  # that ran it today would be red on the commit that added it, which is a wall
+  # and not a gate. It joins this job when those rows say why they are safe.
+  clippy:
+    name: clippy (workspace, pin)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    if: github.event_name == 'push' || github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
+    env:
+      CARGO_INCREMENTAL: "0"
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: the sha this job built
+        shell: bash
+        env:
+          EVENT_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          EVENT_REF: ${{ github.ref }}
+        run: |
+          echo "built-sha: $(git rev-parse HEAD)"
+          echo "event-sha: $EVENT_SHA"
+          echo "event-ref: $EVENT_REF"
+      - name: toolchain
+        run: |
+          rustup component add clippy
+          rustc --version
+          cargo --version
+          cargo clippy --version
+      - name: the count, from a target directory nothing has built into
+        run: CARGO_TARGET_DIR="$(mktemp -d)" cargo xtask clippy-sites
+      - name: the documents, against the count this run measures
+        run: CARGO_TARGET_DIR="$(mktemp -d)" cargo xtask clippy-pin-scan
+      - name: what this job proved
+        if: always()
+        run: |
+          {
+            echo "### clippy (workspace, pin)"
+            echo "- clippy-sites: distinct (file, line, lint, message) sites over the whole workspace, measured cold"
+            echo "- clippy-pin-scan: every document that states that count states this one"
+            echo "- not in this job yet: casts, the list of proven narrowing casts, red on this tree until its 259 unexplained rows have a reason"
           } >> "$GITHUB_STEP_SUMMARY"
 
   # The suite, five ways. `--partition hash:m/5` is deterministic per test name, so
