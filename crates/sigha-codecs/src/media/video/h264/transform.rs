@@ -91,21 +91,7 @@ pub fn inverse_scan_4x4_ac(levels: &[i32; 16]) -> [i32; 16] {
 /// above, so it is written once and checked against that table rather than
 /// typed out a second time as sixty-four pairs nothing would catch a slip in.
 fn zigzag_order(n: usize) -> Vec<(usize, usize)> {
-    let mut out = Vec::with_capacity(n * n);
-    for s in 0..(2 * n - 1) {
-        let lo = s.saturating_sub(n - 1);
-        let hi = s.min(n - 1);
-        if s % 2 == 0 {
-            for col in lo..=hi {
-                out.push((s - col, col));
-            }
-        } else {
-            for col in (lo..=hi).rev() {
-                out.push((s - col, col));
-            }
-        }
-    }
-    out
+    crate::media::zigzag::order(n)
 }
 
 /// 8.5.4 for an eight-by-eight block: the levels arrive in scan order and this
