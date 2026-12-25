@@ -8322,6 +8322,8 @@ fn after_the_close(
                 }));
             }
             T::Norm => {
+                let before_builds = builds.len();
+                let before_goal = goal.clone();
                 // Every equation used here is a definitional one and `identity`
                 // proves it; the step only chooses where to apply it. No rule is
                 // added, so the trusted count does not move, and a rewrite that
@@ -8391,6 +8393,20 @@ fn after_the_close(
                         }));
                         goal = new_goal;
                     }
+                }
+                // A step that changed nothing is refused. `norm` reduces by the
+                // environment's definitions and does not fail when there is nothing
+                // to reduce, so a script could carry a `norm` that did no work and
+                // read as though it did: measured over the library, twenty-two such
+                // steps stood in thirteen entries, five of them in one script. The
+                // refusal names the step and the goal it was meant to change, which
+                // is what a reader needs to find it.
+                if builds.len() == before_builds && goal == before_goal {
+                    return Err(format!(
+                        "step {number} (`norm`): nothing in the goal or the frame reduces, so this \
+                         step changes nothing; the goal is `{}`",
+                        crate::show::show(&goal)
+                    ));
                 }
             }
             T::Symmetry(statement) => {

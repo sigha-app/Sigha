@@ -1460,7 +1460,6 @@ steps:
   have h3 : D*y + D*m = D*y + 0
     symmetry
     rewrite left D*y = D*x
-    norm
     assumption
   have hDm : D*m = 0
     cite 171_cancel_common_summand
@@ -4990,7 +4989,6 @@ steps:
     cite cancel_common_sum
     elim (2*b1*b1 + 2*b1*b2 + 3*b1*i + 2*b1*t + 2*b2*b2 + 3*b2*i + b2*t + i*i + i*t) 0 (i*i + i*t + t*t)
   symmetry
-  norm
   have hleft : (i*i + i*t = 0)
     cite sum_zero_left
     elim (i*i + i*t) (t*t)
@@ -5066,7 +5064,6 @@ steps:
     cite cancel_common_sum
     elim (i*i + 3*i*p + 3*i*q + i*t + 2*p*p + 2*p*q + 2*p*t + 2*q*q + q*t) 0 (i*i + i*t + t*t)
   symmetry
-  norm
   have hp_head : (((i*i) + (i*t)) = 0)
     cite sum_zero_left
     elim (((i*i) + (i*t))) ((t*t))
@@ -5618,7 +5615,7 @@ steps:
 
 === normz_zero_eq
 source: the norm's positive definiteness over the signed pair: a point whose norm is zero is the origin. The form is x*x - x*y + y*y at x = a1 - c1 and y = a2 - c2, and a difference is not a term here, so the proof is the four sign cases le_total gives twice: the same-sign cases split again on which distance is larger and cite eisenstein_form_zero and eisenstein_form_zero_neg, while the two mixed cases have no entry and are done by hand, where the base variables cancel out of the norm's own polynomial and sum_zero_left, sum_zero_right and square_zero take x*x + x*y + y*y = 0 apart. THE SWAPPED SPELLING IS A REWRITE, NOT AN ASSUMPTION: eisenstein_form_zero binds b1 and b2, so a term containing either is refused by all_elim, which is why the coordinates here are c1 and c2; the case that needs the other order states the swapped norm as a have and reaches it by rewriting the norm equation's two sides into that spelling. WHAT THIS DOES NOT SAY: nothing about a norm zero in one coordinate and unknown in the other. Measured at 1180 kernel steps (was 1198; re-measured on a00edd8d) and 4 aux vars, which is 173 fewer than the 1353 it was: seven of the nine `symmetry` steps in the script named the one equation they reverse, and a named reversal spends the equation it needs instead of every equation in the frame. Each was measured on its own: 15, 15, 30, 25, 15, 40, 15. Two `symmetry` steps are still unnamed - the two that feed `sum_zero_left` - and the equation each of them needs is the next measurement this entry owes.
-state: closed steps=1130 aux_vars=4 witness_vars=10
+state: closed steps=1110 aux_vars=4 witness_vars=10
 born: c8e0fd814d9d 2026-12-21
 cost_at_birth: steps=1180 aux=4 witness=10
 lib: entries=604 hash=c9791a9ccac0
@@ -5726,7 +5723,6 @@ steps:
     subst a1 + x = c1
     subst c2 + y = a2
     assumption
-  norm
   have h2 : ((((a1*(a1 + x) + a1*(a1 + x)) + (a1*(c2 + y) + (a1 + x)*c2)) + ((c2 + y)*c2 + (c2 + y)*c2)) + 0 = (((a1*(a1 + x) + a1*(a1 + x)) + (a1*(c2 + y) + (a1 + x)*c2)) + ((c2 + y)*c2 + (c2 + y)*c2)) + (x*x + x*y + y*y))
     rewrite ((a1*(a1 + x) + a1*(a1 + x)) + (a1*(c2 + y) + (a1 + x)*c2)) + ((c2 + y)*c2 + (c2 + y)*c2) = (((a1*(a1 + x) + a1*(a1 + x)) + (a1*(c2 + y) + (a1 + x)*c2)) + ((c2 + y)*c2 + (c2 + y)*c2)) + (x*x + x*y + y*y)
     identity
@@ -5780,7 +5776,6 @@ steps:
     subst c1 + x = a1
     subst a2 + y = c2
     assumption
-  norm
   norm
   have h2 : (((((c1 + x)*c1 + (c1 + x)*c1) + ((c1 + x)*a2 + c1*(a2 + y))) + (a2*(a2 + y) + a2*(a2 + y))) + 0 = ((((c1 + x)*c1 + (c1 + x)*c1) + ((c1 + x)*a2 + c1*(a2 + y))) + (a2*(a2 + y) + a2*(a2 + y))) + (x*x + x*y + y*y))
     rewrite (((c1 + x)*c1 + (c1 + x)*c1) + ((c1 + x)*a2 + c1*(a2 + y))) + (a2*(a2 + y) + a2*(a2 + y)) = ((((c1 + x)*c1 + (c1 + x)*c1) + ((c1 + x)*a2 + c1*(a2 + y))) + (a2*(a2 + y) + a2*(a2 + y))) + (x*x + x*y + y*y)
@@ -17463,7 +17458,6 @@ steps:
   identity
   assumption
   rewrite_in b = 1
-  norm
   no_confusion
 
 === row_bound
