@@ -95,8 +95,7 @@ fn begin(data: &[u8]) -> Result<(Header, Bool<'_>), String> {
     let colour_space = bits.flag()?;
     let clamping = bits.flag()?;
 
-    let mut segmentation = Segmentation::default();
-    segmentation.enabled = bits.flag()? == 1;
+    let mut segmentation = Segmentation { enabled: bits.flag()? == 1, ..Segmentation::default() };
     if segmentation.enabled {
         segmentation.update_map = bits.flag()? == 1;
         let update_data = bits.flag()? == 1;
@@ -117,10 +116,12 @@ fn begin(data: &[u8]) -> Result<(Header, Bool<'_>), String> {
         }
     }
 
-    let mut filter = Filter::default();
-    filter.simple = bits.flag()? == 1;
-    filter.level = bits.literal(6)?;
-    filter.sharpness = bits.literal(3)?;
+    let mut filter = Filter {
+        simple: bits.flag()? == 1,
+        level: bits.literal(6)?,
+        sharpness: bits.literal(3)?,
+        ..Filter::default()
+    };
     
     if bits.flag()? == 1 && bits.flag()? == 1 {
         for delta in filter.ref_delta.iter_mut() {

@@ -59,13 +59,7 @@ fn quant_table(base: &[u8; 64], quality: u8) -> [u16; 64] {
     let scale = quality_scale(quality);
     let mut out = [0u16; 64];
     for i in 0..64 {
-        let mut t = (base[i] as u32 * scale + 50) / 100;
-        if t == 0 {
-            t = 1;
-        }
-        if t > 255 {
-            t = 255;
-        }
+        let t = ((base[i] as u32 * scale + 50) / 100).clamp(1, 255);
         out[i] = t as u16;
     }
     out

@@ -321,7 +321,7 @@ const MAX_GROUPS: usize = 4;
 const GROUP_BITS: u32 = 6;
 
 fn write_stream(w: &mut BitWriter, pixels: &[u32], width: usize, top: bool, chain: usize) -> Result<(), String> {
-    let height = if width == 0 { 0 } else { pixels.len() / width };
+    let height = pixels.len().checked_div(width).unwrap_or(0);
     let t_match = std::time::Instant::now();
     let tokens = tokens(pixels, chain);
     P_MATCH.fetch_add(t_match.elapsed().as_nanos() as u64, std::sync::atomic::Ordering::Relaxed);

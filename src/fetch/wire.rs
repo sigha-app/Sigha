@@ -43,9 +43,7 @@ pub struct NetWire {
 
 impl NetWire {
     pub fn new(deadline: std::time::Duration, max_bytes: u64) -> NetWire {
-        let mut opts = crate::net::Options::default();
-        opts.deadline = deadline;
-        opts.max_bytes = max_bytes;
+        let opts = crate::net::Options { deadline, max_bytes, ..crate::net::Options::default() };
         NetWire { opts }
     }
 

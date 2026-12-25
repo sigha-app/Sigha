@@ -139,11 +139,7 @@ impl Grid {
                 }
             }
             State::DcsEsc => {
-                if c == '\\' {
-                    self.parser.reset();
-                } else {
-                    self.parser.reset();
-                }
+                self.parser.reset();
             }
             State::Charset => {
                 self.parser.reset();
