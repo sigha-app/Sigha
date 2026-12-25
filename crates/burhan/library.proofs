@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 711 entries.
+# 713 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -17875,4 +17875,46 @@ steps:
   exists q*s
   rewrite right z*s = r
   rewrite z = q*m
+  identity
+=== mod2_is_a_bit
+source: A NUMBER UNDER TWO IS ZERO OR ONE, and this is the fact every gate law on `{0,1}` stands on: `and2`, `xor2` and `or2` are products and sums, and what keeps their results inside `{0,1}` is that `mod2` never leaves it. THE INDUCTION IS STRONG AND THE TACTIC SUPPLIES IT: `induction` on the goal's outermost `forall` gives `forall m. S(m) + k = n -> P(m)` in the frame, which is the hypothesis the last case needs, because `mod2(S(S(j)))` reduces to `mod2(j)` and `j` is below the number being proved, not the one just before it. THE THREE CASES ARE THE THREE CLAUSES: at zero the reduction is the third clause, at `S(0)` the second, and at `S(S(n))` the first, which is why no arithmetic is needed anywhere - each branch is one `identity` after the clause fires. THE BOUND IS WRITTEN, NOT SEARCHED: the strong hypothesis is an implication whose premise is `exists k. S(m) + k = n`, so the step states that premise as a `have` and the witness is `1`. WHAT THIS DOES NOT SAY: nothing about the gates themselves, and nothing about `mod2` on a number that is not a numeral - the reduction is stuck there, which is why the case split is on the shape and not on the value.
+state: closed steps=67 aux_vars=6 witness_vars=1
+born: 2026-12-25
+cost_at_birth: steps=67 aux=6 witness=1
+script 1
+goal: forall n. mod2(n) = 0 \/ mod2(n) = 1
+steps:
+  induction
+  cases n
+  left
+  identity
+  intros
+  cases n
+  right
+  identity
+  intros
+  have hb : (exists k. S(n) + k = S(S(n)))
+    exists 1
+    identity
+  all_elim n
+  have ih : (mod2(n) = 0 \/ mod2(n) = 1)
+    imp_elim
+  or_elim
+  left
+  assumption
+  right
+  assumption
+=== mod2_idempotent
+source: TWO UNDER TWO IS TWO: `mod2(mod2(n)) = mod2(n)`. THE PROOF IS THE PREVIOUS ENTRY AND TWO REDUCTIONS: `mod2(n)` is zero or one, and at a numeral `mod2` reduces to itself, so each branch of the disjunction is one `identity`. WHAT THIS DOES NOT SAY: nothing about a number that is not a bit - the statement is about `mod2`'s own output and not about `mod2` of anything else.
+state: closed steps=42 aux_vars=1 witness_vars=0
+born: 2026-12-25
+cost_at_birth: steps=42 aux=1 witness=0
+script 1
+goal: forall n. mod2(mod2(n)) = mod2(n)
+steps:
+  intros
+  cite mod2_is_a_bit
+  all_elim n
+  or_elim
+  identity
   identity
