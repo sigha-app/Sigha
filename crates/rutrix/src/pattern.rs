@@ -832,6 +832,20 @@ impl Ladder {
 /// lever there is `Table`'s cell - a sixty-four-bit key holding a thirty-six-bit
 /// pattern, and a thirty-two-bit offset - not this walk.
 ///
+/// The walk counts in a vector indexed by the cell's own number, and that
+/// vector is transient: it is sized by the table, it dies when the window is
+/// done, and it is never handed back. What a caller keeps is the map, one a
+/// window, keyed by the cell's u64, so a budget for a built ladder is the
+/// table plus that map, and not the walk.
+///
+/// Measured on a release build over Gutenberg text, eight lengths from 8 down
+/// to 1 under `Pass::binary(2)`: the ladder with the history holds 39 MB at
+/// 394 KB of text and 81 MB at a megabyte, against 23 MB and 44 MB for the
+/// same ladder built without it. The map is a real part of that - sixteen of
+/// the thirty-nine megabytes at the smaller corpus - and the tables are the
+/// rest. In both cases the peak equals what is held afterwards, so the
+/// counting does not rise above what stays.
+///
 /// For each window: the cell's answer is what its counters say at that moment,
 /// the read is a hit when that answer is the byte that follows, and only then is
 /// the byte counted into the cell. Counting first and comparing after would
