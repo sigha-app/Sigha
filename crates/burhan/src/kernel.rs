@@ -276,9 +276,23 @@ impl Pat {
 /// A condition is not a rule and it proves nothing: it chooses which clause applies.
 /// What it buys is a definition whose recursion needs a comparison - `div` recurses
 /// while the divisor still fits - which patterns alone cannot say. A clause whose
-/// condition is false or undecided does not apply, so the next clause for the same
-/// patterns answers instead, and `check_clause_conditions` refuses a conditional
-/// clause that no unconditional clause follows.
+/// condition is FALSE does not apply and the next clause for the same patterns
+/// answers; a clause whose condition is UNDECIDED stops the call where it is, because
+/// the clause might still apply and answering with the next one is a guess.
+/// `check_clause_conditions` refuses a conditional clause that no unconditional
+/// clause follows, so every definition is total on the numerals it can decide.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Decided {
+    /// The condition is true at these arguments: the clause applies.
+    Holds,
+    /// The condition is false: the next clause for the same patterns answers.
+    Fails,
+    /// The condition is not decided at these arguments: the call is stuck.
+    Undecided,
+}
+
+/// One condition a clause may carry, and what it says at the arguments it was bound
+/// at is a `Decided` and not a `bool`.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub enum Cond {
     /// `a = b`, decided when both sides reduce to numerals.
@@ -1632,13 +1646,19 @@ impl Env {
                         for (index, c) in def.clauses.iter().enumerate() {
                             if let Some(bind) = self.matches(c, args, red, memo)? {
                                 // A condition is decided after the patterns are
-                                // bound and before the body is used: false or
-                                // undecided means this clause does not apply and the
-                                // next clause for the same patterns answers.
+                                // bound and before the body is used. FALSE falls
+                                // through to the next clause; UNDECIDED does not,
+                                // because a clause that might apply is not a clause
+                                // that does not: the call is stuck and stays a call.
+                                // Falling through on undecided made the table a
+                                // guess - `f(k) = if k = 0 then 1 else 2` answered
+                                // `2` at a variable, and the kernel proved
+                                // `forall k. f(k) = 2`, which is false at `k = 0`.
                                 if let Some(cond) = self.conds.get(&(name.to_string(), index)) {
-                                    let holds = self.cond_holds(cond, &bind, red, memo)?;
-                                    if !holds {
-                                        continue;
+                                    match self.cond_decided(cond, &bind, red, memo)? {
+                                        Decided::Holds => {}
+                                        Decided::Fails => continue,
+                                        Decided::Undecided => break,
                                     }
                                 }
                                 *red += 1;
@@ -1677,20 +1697,22 @@ impl Env {
         Ok(out)
     }
 
-    /// Whether a clause's condition holds at the bindings its patterns made.
+    /// What a clause's condition says at the bindings its patterns made.
     ///
     /// Decided on numerals: both sides are substituted and reduced, and only two
     /// numerals answer. Anything else - a variable that did not reduce, a call that
-    /// stayed stuck - is `false`, because a clause whose condition cannot be decided
-    /// is a clause that does not apply. That is the conservative direction: the
-    /// definition falls through to the clause that has no condition.
-    fn cond_holds(
+    /// stayed stuck - is `Undecided`, and that is a third answer and not a `false`:
+    /// a clause whose condition cannot be decided might still apply, so the call is
+    /// stuck rather than handed to the next clause. Reading `Undecided` as `false`
+    /// is what let a conditional table answer at a variable, and the answer it gave
+    /// was the fallback the condition was there to rule out.
+    fn cond_decided(
         &self,
         cond: &Cond,
         bind: &BTreeMap<String, Term>,
         red: &mut usize,
         memo: &mut Memo,
-    ) -> Result<bool, Error> {
+    ) -> Result<Decided, Error> {
         let decide = |t: &Term, red: &mut usize, memo: &mut Memo| -> Result<Option<u128>, Error> {
             let at = subst_term(t, bind);
             let nf = self.nf(&at, red, memo)?;
@@ -1703,14 +1725,14 @@ impl Env {
             })
         };
         match cond {
-            Cond::Eq(a, b) => {
-                let (x, y) = (decide(a, red, memo)?, decide(b, red, memo)?);
-                Ok(matches!((x, y), (Some(p), Some(q)) if p == q))
-            }
-            Cond::Lt(a, b) => {
-                let (x, y) = (decide(a, red, memo)?, decide(b, red, memo)?);
-                Ok(matches!((x, y), (Some(p), Some(q)) if p < q))
-            }
+            Cond::Eq(a, b) => match (decide(a, red, memo)?, decide(b, red, memo)?) {
+                (Some(p), Some(q)) => Ok(if p == q { Decided::Holds } else { Decided::Fails }),
+                _ => Ok(Decided::Undecided),
+            },
+            Cond::Lt(a, b) => match (decide(a, red, memo)?, decide(b, red, memo)?) {
+                (Some(p), Some(q)) => Ok(if p < q { Decided::Holds } else { Decided::Fails }),
+                _ => Ok(Decided::Undecided),
+            },
         }
     }
 
