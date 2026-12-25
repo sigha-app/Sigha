@@ -4,7 +4,7 @@ use crate::html::{self, Node};
 use crate::images::{self, ImageBudget};
 use crate::opc::{self, Package};
 use crate::{Error, Parsed};
-use sigha_model::{Block, Doc, Inline};
+use crate::model::{Block, Doc, Inline};
 
 /// English metric units in an inch: the unit a WordprocessingML page states its
 /// geometry in.
@@ -243,7 +243,7 @@ impl Reader<'_, '_> {
 
     fn table(&mut self, e: &html::El) -> Result<(), Error> {
         let mut grid = crate::tables::Grid::new();
-        let mut header: Option<Vec<sigha_model::Cell>> = None;
+        let mut header: Option<Vec<crate::model::Cell>> = None;
         for tr in e.elements().filter(|c| c.name == "tr").chain(
             e.elements().filter(|c| matches!(c.name.as_str(), "thead" | "tbody" | "tfoot")).flat_map(|g| g.elements().filter(|c| c.name == "tr")),
         ) {

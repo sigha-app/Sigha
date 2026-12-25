@@ -19,7 +19,6 @@ members = [
     "crates/sigha-raster",
     "crates/sigha-squashfs",
     "crates/sigha-guardmax",
-    "crates/sigha-model",
     "crates/sigha-json",
     "crates/sigha-audio",
     "crates/sigha-hash",
@@ -51,7 +50,6 @@ default-members = [
     "crates/sigha-raster",
     "crates/sigha-hash",
     "crates/sigha-compress",
-    "crates/sigha-model",
     "crates/sigha-json",
     "crates/sigha-audio",
     "crates/sigha-xorsat",
@@ -89,7 +87,6 @@ devtools = ["sigha-codecs/devtools"]
 # claim, and a claim that ships is a claim nothing measures.
 
 [dependencies]
-sigha-model = { path = "crates/sigha-model" }
 sigha-json = { path = "crates/sigha-json" }
 sigha-hash = { path = "crates/sigha-hash" }
 sigha-compress = { path = "crates/sigha-compress" }

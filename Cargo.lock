@@ -68,7 +68,6 @@ dependencies = [
  "sigha-hash",
  "sigha-ipc",
  "sigha-json",
- "sigha-model",
  "sigha-net",
  "sigha-raster",
  "sigha-scene",
@@ -126,7 +125,6 @@ dependencies = [
  "sigha-compress",
  "sigha-guardmax",
  "sigha-hash",
- "sigha-model",
  "sigha-scene",
  "sigha-text",
 ]
@@ -161,10 +159,6 @@ version = "0.1.0"
 dependencies = [
  "sigha-guardmax",
 ]
-
-[[package]]
-name = "sigha-model"
-version = "0.1.0"
 
 [[package]]
 name = "sigha-net"
