@@ -122,6 +122,17 @@ struct Dec {
     hfast: Vec<Vec<u16>>,
     sf_long: [[[usize; 22]; 2]; 2], sf_short: [[[[usize; 3]; 13]; 2]; 2],
 }
+/// One granule channel to requantise: its coefficients, its side info, and where they go.
+pub(super) struct Requant<'a> {
+    pub is: &'a [i32; 576],
+    pub gc: &'a Gc,
+    pub sfb: &'a ([u32; 23], [u32; 14]),
+    pub h: &'a Hdr,
+    pub g: usize,
+    pub c: usize,
+    pub xr: &'a mut [f32; 576],
+}
+
 impl Dec {
     fn new() -> Dec {
         let pi = std::f64::consts::PI;
@@ -216,7 +227,7 @@ impl Dec {
                     is[i] = v; is[i + 1] = w; is[i + 2] = x; is[i + 3] = y; i += 4;
                 }
                 if b.pos > end && i >= 4 && i > nb { i -= 4; for k in 0..4 { is[i + k] = 0; } }
-                self.requant(&is, &gc, sfb, h, g, c, &mut xr[c]);
+                self.requant(Requant { is: &is, gc: &gc, sfb, h, g, c, xr: &mut xr[c] });
                 pos = end;
             }
             if h.mode == 1 && h.mode_ext & 2 != 0 && nch == 2 {
@@ -309,7 +320,9 @@ impl Dec {
         }
     }
 
-    fn requant(&self, is: &[i32; 576], gc: &Gc, sfb: &([u32; 23], [u32; 14]), _h: &Hdr, g: usize, c: usize, xr: &mut [f32; 576]) {
+
+    fn requant(&self, r: Requant<'_>) {
+        let Requant { is, gc, sfb, h: _h, g, c, xr } = r;
         let p = |v: i32| -> f32 { let a = v.unsigned_abs() as usize; let m = if a < self.pow43.len() { self.pow43[a] } else { (a as f64).powf(4.0 / 3.0) as f32 }; if v < 0 { -m } else { m } };
         let scale = if gc.sfscale { 1.0 } else { 0.5 };
         if gc.ws && gc.bt == 2 {

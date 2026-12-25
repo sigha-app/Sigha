@@ -312,18 +312,22 @@ pub fn argmax(v: &[f32]) -> u32 {
     best as u32
 }
 
-fn attn_row(
-    qh: &[f32],
-    kc: &[f32],
-    vc: &[f32],
+/// One attention row: the query, the keys and values, and where the scores go.
+struct Attn<'a> {
+    qh: &'a [f32],
+    kc: &'a [f32],
+    vc: &'a [f32],
     kvh: usize,
     hd: usize,
     kv_dim: usize,
     pos: usize,
     inv_sqrt_hd: f32,
-    scores: &mut [f32],
-    ab: &mut [f32],
-) {
+    scores: &'a mut [f32],
+    ab: &'a mut [f32],
+}
+
+fn attn_row(r: Attn<'_>) {
+    let Attn { qh, kc, vc, kvh, hd, kv_dim, pos, inv_sqrt_hd, scores, ab } = r;
     let sc = &mut scores[..=pos];
     for (t, s) in sc.iter_mut().enumerate() {
         let kb = &kc[t * kv_dim + kvh * hd..t * kv_dim + kvh * hd + hd];
@@ -1087,14 +1091,14 @@ impl Model {
                     for &h in kept {
                         let kvh = h / gqa;
                         let qh = &buf.q[h * hd..(h + 1) * hd];
-                        attn_row(qh, kc, vc, kvh, hd, kv_dim, pos, inv_sqrt_hd, &mut buf.scores, &mut buf.attn[h * hd..(h + 1) * hd]);
+                        attn_row(Attn { qh, kc, vc, kvh, hd, kv_dim, pos, inv_sqrt_hd, scores: &mut buf.scores, ab: &mut buf.attn[h * hd..(h + 1) * hd] });
                     }
                 }
                 None => {
                     for h in 0..n_head {
                         let kvh = h / gqa;
                         let qh = &buf.q[h * hd..(h + 1) * hd];
-                        attn_row(qh, kc, vc, kvh, hd, kv_dim, pos, inv_sqrt_hd, &mut buf.scores, &mut buf.attn[h * hd..(h + 1) * hd]);
+                        attn_row(Attn { qh, kc, vc, kvh, hd, kv_dim, pos, inv_sqrt_hd, scores: &mut buf.scores, ab: &mut buf.attn[h * hd..(h + 1) * hd] });
                     }
                 }
             }
@@ -1473,7 +1477,7 @@ impl Model {
                                 (std::slice::from_raw_parts((qp as *const f32).add(i * q_rows + hh * hd), hd),
                                  std::slice::from_raw_parts_mut((ap as *mut f32).add(i * q_rows + hh * hd), hd))
                             };
-                            attn_row(qh, kc, vc, kvh, hd, kv_dim, p, inv_sqrt_hd, &mut scores, ab);
+                            attn_row(Attn { qh, kc, vc, kvh, hd, kv_dim, pos: p, inv_sqrt_hd, scores: &mut scores, ab });
                         }
                         i += nt;
                     }
