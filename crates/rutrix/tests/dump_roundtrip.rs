@@ -79,7 +79,8 @@ fn train(model: &mut Transformer, corpus: &[u8], draw: &mut Draw, steps: usize) 
 fn a_saved_model_comes_back_weight_for_weight() {
     let mut model = Transformer::new(config(), SEED);
     let before = checksum(&mut model);
-    let path = "/tmp/rutrix-dump-roundtrip.bin";
+    let path = std::env::temp_dir().join("rutrix-dump-roundtrip.bin");
+    let path = path.to_str().expect("a temp path");
     save(&mut model, 7, 0x1234_5678_9abc_def0, path);
     let mut other = Transformer::new(config(), 99);
     let (step, draw) = load(&mut other, path);
@@ -97,7 +98,8 @@ fn ten_steps_and_a_resume_land_where_twenty_steps_land() {
     train(&mut whole, &corpus, &mut draw, 20);
     let expected = checksum(&mut whole);
 
-    let path = "/tmp/rutrix-dump-resume.bin";
+    let path = std::env::temp_dir().join("rutrix-dump-resume.bin");
+    let path = path.to_str().expect("a temp path");
     let mut first = Transformer::new(config(), SEED);
     let mut draw = Draw(SEED);
     train(&mut first, &corpus, &mut draw, 10);

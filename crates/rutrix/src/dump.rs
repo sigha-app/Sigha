@@ -4,7 +4,7 @@
 //! its batches from the seed is a run on the same weights and a different sequence of batches, and
 //! the two do not end in the same place: a thousand steps in one sitting measured 4.7956 bits a
 //! character and the same thousand in two chunks measured 4.6097. So the file carries the step, the
-//! draw's state, and every tensor, and [`load`] puts all three back.
+//! draw's state, and every tensor, and [`load`](crate::dump::load) puts all three back.
 //!
 //! The learning-rate schedule needs nothing of its own: it is a function of the step and the run's
 //! total, and the total is the caller's.
