@@ -29,15 +29,15 @@ fn main() {
         for m in [Matrix::Bt601, Matrix::Bt709, Matrix::Bt2020] {
             for r in [Range::Limited, Range::Full] {
                 let mut got = vec![0u8; w * h * 3];
-                color::yuv420p_to_rgb24(&yp, &up, &vp, w, h, stride_y, stride_c, m, r, &mut got);
+                color::yuv420p_to_rgb24(&color::Yuv420p8 { y: &yp, u: &up, v: &vp, w, h, stride_y, stride_c }, m, r, &mut got);
                 let mut want = vec![0u8; w * h * 3];
-                color::yuv420p_to_rgb24(&yt, &ut, &vt, w, h, w, cw, m, r, &mut want);
+                color::yuv420p_to_rgb24(&color::Yuv420p8 { y: &yt, u: &ut, v: &vt, w, h, stride_y: w, stride_c: cw }, m, r, &mut want);
                 assert!(
                     got == want,
                     "a plane padded to {stride_y} rows of {w} must convert to the same picture as the same pixels packed tight ({w}x{h}, {m:?}, {r:?})"
                 );
                 let mut rgba = vec![0u8; w * h * 4];
-                color::yuv420p_to_rgba(&yp, &up, &vp, w, h, stride_y, stride_c, m, r, &mut rgba);
+                color::yuv420p_to_rgba(&color::Yuv420p8 { y: &yp, u: &up, v: &vp, w, h, stride_y, stride_c }, m, r, &mut rgba);
                 for p in 0..w * h {
                     assert!(
                         rgba[p * 4] == want[p * 3] && rgba[p * 4 + 1] == want[p * 3 + 1] && rgba[p * 4 + 2] == want[p * 3 + 2],
@@ -49,7 +49,7 @@ fn main() {
                 // conversion did before it took strides; the same call with the
                 // width as the stride reproduces it exactly.
                 let mut skewed = vec![0u8; w * h * 3];
-                color::yuv420p_to_rgb24(&yp, &up, &vp, w, h, w, cw, m, r, &mut skewed);
+                color::yuv420p_to_rgb24(&color::Yuv420p8 { y: &yp, u: &up, v: &vp, w, h, stride_y: w, stride_c: cw }, m, r, &mut skewed);
                 let diff = got.iter().zip(&skewed).filter(|(a, b)| a != b).count();
                 if m == Matrix::Bt709 && r == Range::Limited {
                     println!("{w}x{h} stride {stride_y}/{stride_c}: {diff} of {} bytes differ if the padding is read as picture", w * h * 3);
@@ -70,7 +70,7 @@ fn main() {
                     for v in (0..=255u32).step_by(17) {
                         let (yb, ub, vb) = (y as u8, u as u8, v as u8);
                         let mut one = [0u8; 3];
-                        color::yuv420p_to_rgb24(&[yb], &[ub], &[vb], 1, 1, 1, 1, m, r, &mut one);
+                        color::yuv420p_to_rgb24(&color::Yuv420p8 { y: &[yb], u: &[ub], v: &[vb], w: 1, h: 1, stride_y: 1, stride_c: 1 }, m, r, &mut one);
                         let got = color::yuv_pixel(yb, ub, vb, m, r);
                         assert!(
                             got == one,
