@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 739 entries.
+# 740 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -18511,3 +18511,20 @@ steps:
   and_intro
   identity
   identity
+
+=== pow_two_of_sum
+source: AN ADDITIVE IDENTITY TRANSFERS TO A MULTIPLICATIVE ONE AT THE BASE TWO: if `a + b = c` then `2^a * 2^b = 2^c`. The proof is `pow_add` - `b^(x+y) = (b^x)*(b^y)` - at `a`, `b` and `2`, then the hypothesis spent as a rewrite. THE BASE IS TWO AND NOT `1 + omega`: the unit `1 + omega` has order six, so `x |-> (1+omega)^x` has period six and the exponent is lost; two has no such period on the naturals. WHAT THIS DOES NOT SAY: it is the FORWARD direction only - an additive identity gives a multiplicative one - and the converse needs `x |-> 2^x` to be injective, which is strict monotonicity of `pow` in the exponent and is not in this tree.
+state: closed steps=40 aux_vars=3 witness_vars=0
+born: 59dc33c5 2026-12-25
+cost_at_birth: steps=40 aux=3 witness=0
+script 1
+goal: forall a. forall b. forall c. a + b = c -> pow(2, a) * pow(2, b) = pow(2, c)
+steps:
+  intros
+  cite pow_add
+  all_elim a
+  all_elim b
+  all_elim 2
+  symmetry
+  rewrite
+  assumption
