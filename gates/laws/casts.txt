@@ -761,7 +761,7 @@ crates/sigha-formats/src/pdf.rs::unpredict | let bpc = p.int("BitsPerComponent")
 crates/sigha-formats/src/pdf.rs::unpredict | let colors = p.int("Colors").unwrap_or(1).max(1) as usize;	legacy: not examined
 crates/sigha-formats/src/pdf.rs::unpredict | let columns = p.int("Columns").unwrap_or(1).max(1) as usize;	legacy: not examined
 crates/sigha-formats/src/pdf_cff.rs::offset_of | Some(v as usize)	legacy: not examined
-crates/sigha-formats/src/pdf_cff.rs::simple_code_to_gid | by_code.insert(code as u8, name.clone());	legacy: not examined
+crates/sigha-formats/src/pdf_cff.rs::simple_code_to_gid | by_code.insert(code as u8, name);	limit: the `if (0..=255).contains(&code)` arm above the insert is the bound - a code outside it never reaches this cast
 crates/sigha-formats/src/pdf_crypt/aes.rs::inv_sbox | inv[v as usize] = i as u8;	legacy: not examined
 crates/sigha-formats/src/pdf_crypt/rc4.rs::rc4 | *slot = i as u8;	legacy: not examined
 crates/sigha-formats/src/pdf_image.rs::chunk | out.extend_from_slice(&(body.len() as u32).to_be_bytes());	legacy: not examined
@@ -772,7 +772,7 @@ crates/sigha-formats/src/pdf_text.rs::cid_widths | widths.insert(start as u32 + 
 crates/sigha-formats/src/pdf_text.rs::cid_widths | widths.insert(start as u32 + n as u32, v);	legacy: not examined
 crates/sigha-formats/src/pdf_text.rs::decode | let byte = code as u8;	legacy: not examined
 crates/sigha-formats/src/pdf_text.rs::extract_pages | let number = page.index as u32 + 1;	legacy: not examined
-crates/sigha-formats/src/pdf_text.rs::font_from_dict | differences.insert(code as u8, name.clone());	legacy: not examined
+crates/sigha-formats/src/pdf_text.rs::font_from_dict | differences.insert(code as u8, name);	limit: the `if (0..=255).contains(&code)` arm above the insert is the bound - a code outside it never reaches this cast
 crates/sigha-formats/src/pdf_text.rs::font_from_dict | simple_encoding(code as u8).chars().next().map_or(0, u32::from)	legacy: not examined
 crates/sigha-formats/src/pdf_text.rs::font_from_dict | widths.insert(code as u32, w);	legacy: not examined
 crates/sigha-formats/src/pdf_text.rs::increment | *last = last.saturating_add(n as u16);	legacy: not examined
