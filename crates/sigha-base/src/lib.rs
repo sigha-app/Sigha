@@ -13,6 +13,7 @@ extern crate self as sigha_base;
 pub mod base64;
 pub mod bits;
 pub mod buf;
+pub mod cell;
 pub mod color;
 pub mod endian;
 pub mod escape;

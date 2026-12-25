@@ -44,3 +44,7 @@ bits = []
 # The model on the lattice and the probability its readout implies. Off by default: a build
 # without the feature has neither the module nor the branch.
 lattice = []
+
+[dependencies]
+# The cell row: one definition, in the crate every table already has.
+sigha-base = { path = "../sigha-base" }
