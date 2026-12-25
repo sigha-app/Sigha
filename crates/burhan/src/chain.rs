@@ -8,10 +8,8 @@
 //! then unfolded with `defs::Defs::expand` before the kernel sees it, so a name
 //! in a chain is notation the reader rewrites away, never something the kernel
 //! was asked to believe.
-#![allow(dead_code)]
 
 use crate::kernel::*;
-use crate::show;
 
 #[derive(Debug, Clone, PartialEq)]
 enum Tok {
@@ -135,64 +133,25 @@ pub(crate) fn term_of(s: &str) -> Result<Term, String> {
     Ok(e)
 }
 
-fn num(s: &str) -> Result<u128, String> {
-    s.parse().map_err(|_| format!("`{}` is not a numeral", s))
-}
-
-/// One rule the reader can apply: its name, how many arguments it takes, and
-/// which of those arguments are premises - step ids the kernel already holds -
-/// rather than terms.
-///
-/// The table is the whole of what the arms below may assume: an arm that asks for
-/// a premise that is not declared does not compile, because the premises arrive
-/// as a slice the caller built from this table, and the count in the table is the
-/// count the arm reads. Before this, every arm repeated `need(args, 2, rule)?`
-/// and fetched its premises out of the environment by name, so the argument count
-/// was written down sixteen times and a wrong one was a runtime error.
+/// One rule the reader can apply: its name and how many arguments it takes.
 struct Rule {
     name: &'static str,
     args: usize,
-    premises: &'static [usize],
 }
 
 const RULES: &[Rule] = &[
-    Rule { name: "mul_comm", args: 2, premises: &[] },
-    Rule { name: "add_comm", args: 2, premises: &[] },
-    Rule { name: "mul_le_left", args: 2, premises: &[0] },
-    Rule { name: "add_le_right", args: 2, premises: &[0] },
-    Rule { name: "le_congr_left", args: 2, premises: &[0, 1] },
-    Rule { name: "le_congr_right", args: 2, premises: &[0, 1] },
-    Rule { name: "le_trans", args: 2, premises: &[0, 1] },
-    Rule { name: "le_of_eq", args: 1, premises: &[0] },
-    Rule { name: "lit_le", args: 2, premises: &[] },
-    Rule { name: "eval_lit", args: 3, premises: &[] },
+    Rule { name: "mul_comm", args: 2 },
+    Rule { name: "add_comm", args: 2 },
+    Rule { name: "mul_le_left", args: 2 },
+    Rule { name: "add_le_right", args: 2 },
+    Rule { name: "le_congr_left", args: 2 },
+    Rule { name: "le_congr_right", args: 2 },
+    Rule { name: "le_trans", args: 2 },
+    Rule { name: "le_of_eq", args: 1 },
+    Rule { name: "lit_le", args: 2 },
+    Rule { name: "eval_lit", args: 3 },
 ];
 
-/// The rule with this name, if the reader knows it.
-fn rule_named(rule: &str) -> Option<&'static Rule> {
-    RULES.iter().find(|r| r.name == rule)
-}
-
-/// The chain states the inequality; the witness is the rule's business, so a
-/// stated witness of `_` is a wildcard and the checker takes the one the rule
-/// computed. An input's witness is never a wildcard: it is a hypothesis.
-fn same(got: &Prop, stated: &Prop) -> bool {
-    got == stated
-}
-
-fn se(e: &Term) -> String { show::show_term(e) }
-
-fn walk_nodes(e: &Term, f: &mut dyn FnMut(&Term)) {
-    match e {
-        Term::Var(_) | Term::Lit(_) | Term::Name(_) => {}
-        Term::Succ(a) => { walk_nodes(a, f); f(e) }
-        Term::Neg(a) => { walk_nodes(a, f); f(e) }
-        Term::Sub(a, b) => { walk_nodes(a, f); walk_nodes(b, f); f(e) }
-        Term::Lam(_, a) => { walk_nodes(a, f); f(e) }
-        // The head is walked as well: a head that is a variable is a node.
-        Term::App(head, args) => { walk_nodes(head, f); for a in args { walk_nodes(a, f) } f(e) }
-    }
-}
 
 /// Read a chain from a file and check it.
 /// The rules the reader can apply, as `(name, argument count)`, for the test that

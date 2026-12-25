@@ -4,7 +4,7 @@ use rutrix::cell_row::{plan, CellRow, Planner};
 
 fn rows(n: usize, kinds: &[u16]) -> Vec<CellRow> {
     (0..n)
-        .map(|at| CellRow { kind: kinds[at % kinds.len()], rule: 1, first_edge: at as u32, edge_count: 1 })
+        .map(|at| CellRow { kind: kinds[at % kinds.len()], table: 1, rule: 1, first_edge: at as u32, edge_count: 1 })
         .collect()
 }
 

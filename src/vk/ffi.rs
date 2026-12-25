@@ -1,3 +1,6 @@
+// The names in this file are Vulkan's: `vkCreateInstance`, `VkResult`, `vkCmdDrawIndexed`. They
+// are read back from the loader by that name, and a Rust spelling of them is a symbol that does
+// not resolve, so the case is the loader's and not a style choice.
 #![allow(non_snake_case, non_camel_case_types, dead_code)]
 
 use std::ffi::{c_char, c_void, CStr};

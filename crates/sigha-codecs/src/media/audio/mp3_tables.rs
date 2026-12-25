@@ -1,4 +1,3 @@
-#![allow(clippy::all, dead_code)]
 
 // Scale-factor band indices, from the format's own tables in ISO/IEC 11172-3.
 // NOT COMPARED: that standard has not been obtained. The format requires these
@@ -78,12 +77,6 @@ pub const LFS_TABLE: [[[usize; 4]; 3]; 3] = [
     [[6, 5, 5, 5], [6, 5, 7, 3], [11, 10, 0, 0]],
     [[9, 9, 9, 9], [9, 9, 12, 6], [18, 18, 0, 0]],
     [[6, 9, 9, 9], [6, 9, 12, 6], [15, 18, 0, 0]],
-];
-
-pub const LFS_INTENSITY_STEREO_TABLE: [[[usize; 4]; 3]; 3] = [
-    [[7, 7, 7, 0], [6, 6, 6, 3], [8, 8, 5, 0]],
-    [[12, 12, 12, 0], [12, 9, 9, 6], [15, 12, 9, 0]],
-    [[6, 15, 12, 0], [6, 12, 9, 6], [6, 18, 9, 0]],
 ];
 
 pub const SCALE_FACTOR_SIZES: [(u32, u32); 16] = [

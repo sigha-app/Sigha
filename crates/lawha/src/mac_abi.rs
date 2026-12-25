@@ -1,3 +1,6 @@
+// The names in this file are the Objective-C runtime's: `objc_msgSend`, `sel_registerName`,
+// `CGColorSpaceCreateDeviceRGB`. A Rust name that is not the loader's name is a symbol that
+// does not resolve, so the case is the ABI's and not a style choice.
 #![allow(non_snake_case, non_upper_case_globals, dead_code)]
 
 use std::ffi::{c_char, c_void, CStr};
