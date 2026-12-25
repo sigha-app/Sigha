@@ -2,6 +2,7 @@ pub mod audio;
 pub mod container;
 pub mod image;
 pub mod util;
+pub mod zigzag;
 pub mod video;
 
 /// The decoders that exist in this program, by the names a manifest uses.

@@ -14,17 +14,10 @@
 //! match, not that the picture looks right.
 
 use crate::media::util::{err, MediaError, Result};
+use crate::media::zigzag::ZIGZAG_8X8 as ZIGZAG;
 
 /// The order a DQT writes its 64 values in, as T.81 Figure A.6 numbers them.
-/// The struct keeps values in natural order; the file keeps them in this one,
-/// and a rebuild that writes them in the wrong order produces a file that
-/// decodes to a different picture with no error anywhere.
-const ZIGZAG: [usize; 64] = [
-    0, 1, 8, 16, 9, 2, 3, 10, 17, 24, 32, 25, 18, 11, 4, 5, 12, 19, 26, 33, 40, 48, 41, 34, 27, 20,
-    13, 6, 7, 14, 21, 28, 35, 42, 49, 56, 57, 50, 43, 36, 29, 22, 15, 23, 30, 37, 44, 51, 58, 59,
-    52, 45, 38, 31, 39, 46, 53, 60, 61, 54, 47, 55, 62, 63,
-];
-
+/// The struct keeps values in natural order; the file keeps them in this one.
 /// Refusal names. A caller tells answers apart by these, never by matching the
 /// English after them, and the probe prints the name alone.
 pub mod refusal {
