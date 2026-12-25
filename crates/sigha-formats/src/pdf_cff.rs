@@ -599,7 +599,7 @@ pub fn simple_code_to_gid(pdf: &Pdf<'_>, font: &Dict, data: &[u8]) -> Option<Vec
                     Obj::Int(n) => code = n,
                     Obj::Name(name) => {
                         if (0..=255).contains(&code) {
-                            by_code.insert(code as u8, name.clone());
+                            by_code.insert(code as u8, name);
                         }
                         code += 1;
                     }
