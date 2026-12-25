@@ -218,8 +218,8 @@ impl Neighbours {
         let mut out = vec![dc_val; n_tbs * n_tbs];
         if c_idx == 0 && !flags.intra_boundary_filtering_disabled && n_tbs < 32 {
             out[0] = (self.p_left(0) + 2 * dc_val + self.p_top(0) + 2) >> 2;
-            for x in 1..n_tbs {
-                out[x] = (self.p_top(x as i32) + 3 * dc_val + 2) >> 2;
+            for (x, slot) in out.iter_mut().enumerate().take(n_tbs).skip(1) {
+                *slot = (self.p_top(x as i32) + 3 * dc_val + 2) >> 2;
             }
             for y in 1..n_tbs {
                 out[y * n_tbs] = (self.p_left(y as i32) + 3 * dc_val + 2) >> 2;

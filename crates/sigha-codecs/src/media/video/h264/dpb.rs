@@ -183,15 +183,7 @@ impl<T> Dpb<T> {
 
     pub fn bump(&mut self) -> Vec<Picture<T>> {
         let mut out = Vec::new();
-        loop {
-            let Some((i, p)) = self
-                .pics
-                .iter()
-                .enumerate()
-                .min_by_key(|(_, p)| p.poc)
-            else {
-                break;
-            };
+        while let Some((i, p)) = self.pics.iter().enumerate().min_by_key(|(_, p)| p.poc) {
             if p.reference {
                 break;
             }

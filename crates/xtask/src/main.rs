@@ -2,7 +2,6 @@ mod build;
 mod clippy_sites;
 mod gates;
 mod graph;
-mod guard;
 mod json;
 mod map;
 mod matrix_check;
