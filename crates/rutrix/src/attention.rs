@@ -90,7 +90,7 @@ impl Attention {
         let total: f32 = exp.iter().sum();
         let prob: Vec<f32> = exp.iter().map(|x| x / total).collect();
         let loss = -(prob[usize::from(target)].max(1e-9)).ln();
-        let mut dlogits = prob.clone();
+        let mut dlogits = prob;
         dlogits[usize::from(target)] -= 1.0;
 
         let mut grad = vec![0f32; self.parameters()];

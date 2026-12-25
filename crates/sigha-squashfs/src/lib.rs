@@ -184,7 +184,7 @@ impl<'a> Image<'a> {
             return Err(format!("{prefix}: deeper than {MAX_DEPTH} directories"));
         }
         for (name, reference, _kind) in self.children(dir)? {
-            let path = if prefix.is_empty() { name.clone() } else { format!("{prefix}/{name}") };
+            let path = if prefix.is_empty() { name } else { format!("{prefix}/{name}") };
             let inode = self.inode(reference)?;
             let mode = inode.mode;
             match inode.data {

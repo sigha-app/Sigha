@@ -611,7 +611,7 @@ impl PssParams {
                     if alg.oid != OID_MGF1 {
                         return Err(bad("certificate", format!("{} as a mask function, and only MGF1 is defined", alg.name())));
                     }
-                    let inner_params = alg.params.clone();
+                    let inner_params = alg.params;
                     let inner_seq = der::single(inner_params.as_deref().unwrap_or_default()).map_err(der_bad)?;
                     let hash = parse_algorithm(&inner_seq)?;
                     mgf_digest = Digest::from_oid(&hash.oid);
