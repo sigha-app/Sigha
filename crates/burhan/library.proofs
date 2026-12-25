@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 724 entries.
+# 725 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -17862,3 +17862,464 @@ steps:
     all_elim x
     assumption
   identity
+=== eisenstein_gcd_bezout
+source: THE GCD OF TWO EISENSTEIN ELEMENTS EXISTS, DIVIDES BOTH, AND IS A LINEAR COMBINATION OF THEM: for any pair `(a1p,a1m,a2p,a2m)` and `(b1p,b1m,b2p,b2m)` whose second element has norm `D`, there are `g`, `s`, `t` with `a = g*u`, `b = g*v` and `g = s*a + t*b`. THE INDUCTION IS ON THE NORM AND THE DESCENT IS THE DIVISION: `eisenstein_divmod` gives `a = Q*b + R` with `3*N(R) <= N(b)`, `descent_lemma` turns the bound into `N(R) < N(b)`, and the hypothesis applied at `(b, R)` gives the `X` the three conjuncts are stated against. WHAT THE THREE CONJUNCTS COST, MEASURED: the first is `divides_sum_of_multiples` read at `d := X`, `alpha := b*Q`, `beta := R` after `b*Q = X*(V*Q)` is built from the hypothesis and associativity (the `bq2` bridge, two coordinates); the second is the hypothesis's own `b = X*V`; the third is the Bezout equation `X = Z*a + (Y - Z*Q)*b`, which needs `hdiv` multiplied by `Z` - that is `E`, the two-coordinate equation `a*Z = (Q*b)*Z + R*Z` - and then `E` added to the hypothesis's Bezout across the bridge `(Q*b)*Z = b*(Z*Q)` with `(R*Z)` and `(Q*b*Z)` cancelled. THE MULTIPLICATION BY `Z` IS WHERE A COORDINATE PROOF IS EXPENSIVE AND IT IS NOT THE TERM COUNT: each of the eight coordinate products is three steps (`have`, `rewrite` the division equation, `identity`), and `identity` normalises a whole distribution - sixteen monomials at coordinate one, thirty-six at coordinate two - in ONE step, so the term count never becomes a step count. THE TWO FRAME FACTS A CALLER NEEDS: the coordinate-two division equation is a separate conjunct of `eisenstein_divmod`'s conclusion and is NOT in the frame unless it is taken with `and_left`, and the induction hypothesis's Bezout pair is one conjunct deep in the hypothesis, so `and_left`/`and_right` on that conjunction are steps the script must spend. WHAT THIS DOES NOT SAY: nothing about the gcd being a unit times another, and nothing about `g` being positive - the statement is the existential only.
+state: closed steps=2197 aux_vars=12 witness_vars=70
+born: 152e8ed2 2026-12-25
+cost_at_birth: steps=2197 aux=12 witness=70
+script 1
+goal: forall D. forall a1p. forall a1m. forall a2p. forall a2m. forall b1p. forall b1m. forall b2p. forall b2m. NormZ(b1p,b1m,b2p,b2m,D) -> exists g1p. exists g1m. exists g2p. exists g2m. exists s1p. exists s1m. exists s2p. exists s2m. exists t1p. exists t1m. exists t2p. exists t2m. ((exists u1p. exists u1m. exists u2p. exists u2m. ((a1p + (g1p*u1m + g1m*u1p + g2p*u2p + g2m*u2m) = (g1p*u1p + g1m*u1m + g2p*u2m + g2m*u2p) + a1m) /\ (a2p + (g1p*u2m + g1m*u2p + g2p*u1m + g2m*u1p + g2p*u2p + g2m*u2m) = (g1p*u2p + g1m*u2m + g2p*u1p + g2m*u1m + g2p*u2m + g2m*u2p) + a2m))) /\ ((exists v1p. exists v1m. exists v2p. exists v2m. ((b1p + (g1p*v1m + g1m*v1p + g2p*v2p + g2m*v2m) = (g1p*v1p + g1m*v1m + g2p*v2m + g2m*v2p) + b1m) /\ (b2p + (g1p*v2m + g1m*v2p + g2p*v1m + g2m*v1p + g2p*v2p + g2m*v2m) = (g1p*v2p + g1m*v2m + g2p*v1p + g2m*v1m + g2p*v2m + g2m*v2p) + b2m))) /\ ((g1p + ((a1p*s1m + a1m*s1p + a2p*s2p + a2m*s2m) + (b1p*t1m + b1m*t1p + b2p*t2p + b2m*t2m)) = ((a1p*s1p + a1m*s1m + a2p*s2m + a2m*s2p) + (b1p*t1p + b1m*t1m + b2p*t2m + b2m*t2p)) + g1m) /\ (g2p + ((a1p*s2m + a1m*s2p + a2p*s1m + a2m*s1p + a2p*s2p + a2m*s2m) + (b1p*t2m + b1m*t2p + b2p*t1m + b2m*t1p + b2p*t2p + b2m*t2m)) = ((a1p*s2p + a1m*s2m + a2p*s1p + a2m*s1m + a2p*s2m + a2m*s2p) + (b1p*t2p + b1m*t2m + b2p*t1p + b2m*t1m + b2p*t2m + b2m*t2p)) + g2m))))
+steps:
+  induction
+  intros
+  cases D
+  cite normz_zero_eq
+  all_elim b1p
+  all_elim b1m
+  all_elim b2p
+  all_elim b2m
+  have hz : ((b1p = b1m) /\ (b2p = b2m))
+    imp_elim
+  and_left
+  and_right
+  exists a1p
+  exists a1m
+  exists a2p
+  exists a2m
+  exists 1
+  exists 0
+  exists 0
+  exists 0
+  exists 0
+  exists 0
+  exists 0
+  exists 0
+  and_intro
+  exists 1
+  exists 0
+  exists 0
+  exists 0
+  and_intro
+  norm
+  identity
+  identity
+  and_intro
+  exists 0
+  exists 0
+  exists 0
+  exists 0
+  and_intro
+  identity
+  identity
+  and_intro
+  identity
+  identity
+  intros
+  have hnorm : ((S(D) + ((2*(b1p*b1m) + (b1p*b2p + b1m*b2m)) + 2*(b2p*b2m))) = ((b1p*b1p + b1m*b1m) + (b2p*b2p + b2m*b2m)) + (b1p*b2m + b1m*b2p))
+    assumption
+  have hassoc : ((S(D) + (2*b1p*b1m + (b1p*b2p + b1m*b2m)) + 2*b2p*b2m) = (S(D) + ((2*(b1p*b1m) + (b1p*b2p + b1m*b2m)) + 2*(b2p*b2m))))
+    identity
+  have hprem : (S(D) + (2*b1p*b1m + (b1p*b2p + b1m*b2m)) + 2*b2p*b2m = (b1p*b1p + b1m*b1m) + (b2p*b2p + b2m*b2m) + (b1p*b2m + b1m*b2p))
+    rewrite (S(D) + (2*b1p*b1m + (b1p*b2p + b1m*b2m)) + 2*b2p*b2m) = (S(D) + ((2*(b1p*b1m) + (b1p*b2p + b1m*b2m)) + 2*(b2p*b2m)))
+    assumption
+  cite eisenstein_divmod
+  all_elim a1p
+  all_elim a1m
+  all_elim a2p
+  all_elim a2m
+  all_elim b1p
+  all_elim b1m
+  all_elim b2p
+  all_elim b2m
+  all_elim D
+  have hdiv : exists Q1p. exists Q1m. exists Q2p. exists Q2m. exists R1p. exists R1m. exists R2p. exists R2m. exists qn. ((a1p + (((b1p*Q1m + b1m*Q1p) + b2p*Q2p) + b2m*Q2m) + R1m = a1m + (((b1p*Q1p + b1m*Q1m) + b2p*Q2m) + b2m*Q2p) + R1p) /\ ((a2p + (((((b1p*Q2m + b1m*Q2p) + b2p*Q1m) + b2m*Q1p) + b2p*Q2p) + b2m*Q2m) + R2m = a2m + (((((b1p*Q2p + b1m*Q2m) + b2p*Q1p) + b2m*Q1m) + b2p*Q2m) + b2m*Q2p) + R2p) /\ ((qn + (2*R1p*R1m + (R1p*R2p + R1m*R2m)) + 2*R2p*R2m = (R1p*R1p + R1m*R1m) + (R2p*R2p + R2m*R2m) + (R1p*R2m + R1m*R2p)) /\ (3*qn <= S(D) (witness w)))))
+    imp_elim
+  obtain Q1p
+  obtain Q1m
+  obtain Q2p
+  obtain Q2m
+  obtain R1p
+  obtain R1m
+  obtain R2p
+  obtain R2m
+  obtain qn
+  and_left
+  and_right
+  and_left
+  and_right
+  and_left
+  and_right
+  cite descent_lemma
+  all_elim qn
+  all_elim S(D)
+  have hpos : (exists k. S(0) + k = S(D))
+    exists D
+    identity
+  have hdesc : (exists k. S(qn) + k = S(D))
+    elim qn S(D)
+  have hbez : (exists g1p. exists g1m. exists g2p. exists g2m. exists s1p. exists s1m. exists s2p. exists s2m. exists t1p. exists t1m. exists t2p. exists t2m. ((exists u1p. exists u1m. exists u2p. exists u2m. ((b1p + (g1p*u1m + g1m*u1p + g2p*u2p + g2m*u2m) = (g1p*u1p + g1m*u1m + g2p*u2m + g2m*u2p) + b1m) /\ (b2p + (g1p*u2m + g1m*u2p + g2p*u1m + g2m*u1p + g2p*u2p + g2m*u2m) = (g1p*u2p + g1m*u2m + g2p*u1p + g2m*u1m + g2p*u2m + g2m*u2p) + b2m))) /\ ((exists v1p. exists v1m. exists v2p. exists v2m. ((R1p + (g1p*v1m + g1m*v1p + g2p*v2p + g2m*v2m) = (g1p*v1p + g1m*v1m + g2p*v2m + g2m*v2p) + R1m) /\ (R2p + (g1p*v2m + g1m*v2p + g2p*v1m + g2m*v1p + g2p*v2p + g2m*v2m) = (g1p*v2p + g1m*v2m + g2p*v1p + g2m*v1m + g2p*v2m + g2m*v2p) + R2m))) /\ ((g1p + ((b1p*s1m + b1m*s1p + b2p*s2p + b2m*s2m) + (R1p*t1m + R1m*t1p + R2p*t2p + R2m*t2m)) = ((b1p*s1p + b1m*s1m + b2p*s2m + b2m*s2p) + (R1p*t1p + R1m*t1m + R2p*t2m + R2m*t2p)) + g1m) /\ (g2p + ((b1p*s2m + b1m*s2p + b2p*s1m + b2m*s1p + b2p*s2p + b2m*s2m) + (R1p*t2m + R1m*t2p + R2p*t1m + R2m*t1p + R2p*t2p + R2m*t2m)) = ((b1p*s2p + b1m*s2m + b2p*s1p + b2m*s1m + b2p*s2m + b2m*s2p) + (R1p*t2p + R1m*t2m + R2p*t1p + R2m*t1m + R2p*t2m + R2m*t2p)) + g2m)))))
+    elim qn b1p b1m b2p b2m R1p R1m R2p R2m
+  obtain X1p
+  obtain X1m
+  obtain X2p
+  obtain X2m
+  obtain Y1p
+  obtain Y1m
+  obtain Y2p
+  obtain Y2m
+  obtain Z1p
+  obtain Z1m
+  obtain Z2p
+  obtain Z2m
+  and_left ((exists u1p. exists u1m. exists u2p. exists u2m. ((b1p + (X1p*u1m + X1m*u1p + X2p*u2p + X2m*u2m) = (X1p*u1p + X1m*u1m + X2p*u2m + X2m*u2p) + b1m) /\ (b2p + (X1p*u2m + X1m*u2p + X2p*u1m + X2m*u1p + X2p*u2p + X2m*u2m) = (X1p*u2p + X1m*u2m + X2p*u1p + X2m*u1m + X2p*u2m + X2m*u2p) + b2m))) /\ ((exists v1p. exists v1m. exists v2p. exists v2m. ((R1p + (X1p*v1m + X1m*v1p + X2p*v2p + X2m*v2m) = (X1p*v1p + X1m*v1m + X2p*v2m + X2m*v2p) + R1m) /\ (R2p + (X1p*v2m + X1m*v2p + X2p*v1m + X2m*v1p + X2p*v2p + X2m*v2m) = (X1p*v2p + X1m*v2m + X2p*v1p + X2m*v1m + X2p*v2m + X2m*v2p) + R2m))) /\ ((X1p + ((b1p*Y1m + b1m*Y1p + b2p*Y2p + b2m*Y2m) + (R1p*Z1m + R1m*Z1p + R2p*Z2p + R2m*Z2m)) = ((b1p*Y1p + b1m*Y1m + b2p*Y2m + b2m*Y2p) + (R1p*Z1p + R1m*Z1m + R2p*Z2m + R2m*Z2p)) + X1m) /\ (X2p + ((b1p*Y2m + b1m*Y2p + b2p*Y1m + b2m*Y1p + b2p*Y2p + b2m*Y2m) + (R1p*Z2m + R1m*Z2p + R2p*Z1m + R2m*Z1p + R2p*Z2p + R2m*Z2m)) = ((b1p*Y2p + b1m*Y2m + b2p*Y1p + b2m*Y1m + b2p*Y2m + b2m*Y2p) + (R1p*Z2p + R1m*Z2m + R2p*Z1p + R2m*Z1m + R2p*Z2m + R2m*Z2p)) + X2m))))
+  obtain V1p
+  obtain V1m
+  obtain V2p
+  obtain V2m
+  and_left (b1p + (X1p*V1m + X1m*V1p + X2p*V2p + X2m*V2m) = (X1p*V1p + X1m*V1m + X2p*V2m + X2m*V2p) + b1m) /\ (b2p + (X1p*V2m + X1m*V2p + X2p*V1m + X2m*V1p + X2p*V2p + X2m*V2m) = (X1p*V2p + X1m*V2m + X2p*V1p + X2m*V1m + X2p*V2m + X2m*V2p) + b2m)
+  and_right (b1p + (X1p*V1m + X1m*V1p + X2p*V2p + X2m*V2m) = (X1p*V1p + X1m*V1m + X2p*V2m + X2m*V2p) + b1m) /\ (b2p + (X1p*V2m + X1m*V2p + X2p*V1m + X2m*V1p + X2p*V2p + X2m*V2m) = (X1p*V2p + X1m*V2m + X2p*V1p + X2m*V1m + X2p*V2m + X2m*V2p) + b2m)
+  and_right ((exists u1p. exists u1m. exists u2p. exists u2m. ((b1p + (X1p*u1m + X1m*u1p + X2p*u2p + X2m*u2m) = (X1p*u1p + X1m*u1m + X2p*u2m + X2m*u2p) + b1m) /\ (b2p + (X1p*u2m + X1m*u2p + X2p*u1m + X2m*u1p + X2p*u2p + X2m*u2m) = (X1p*u2p + X1m*u2m + X2p*u1p + X2m*u1m + X2p*u2m + X2m*u2p) + b2m))) /\ ((exists v1p. exists v1m. exists v2p. exists v2m. ((R1p + (X1p*v1m + X1m*v1p + X2p*v2p + X2m*v2m) = (X1p*v1p + X1m*v1m + X2p*v2m + X2m*v2p) + R1m) /\ (R2p + (X1p*v2m + X1m*v2p + X2p*v1m + X2m*v1p + X2p*v2p + X2m*v2m) = (X1p*v2p + X1m*v2m + X2p*v1p + X2m*v1m + X2p*v2m + X2m*v2p) + R2m))) /\ ((X1p + ((b1p*Y1m + b1m*Y1p + b2p*Y2p + b2m*Y2m) + (R1p*Z1m + R1m*Z1p + R2p*Z2p + R2m*Z2m)) = ((b1p*Y1p + b1m*Y1m + b2p*Y2m + b2m*Y2p) + (R1p*Z1p + R1m*Z1m + R2p*Z2m + R2m*Z2p)) + X1m) /\ (X2p + ((b1p*Y2m + b1m*Y2p + b2p*Y1m + b2m*Y1p + b2p*Y2p + b2m*Y2m) + (R1p*Z2m + R1m*Z2p + R2p*Z1m + R2m*Z1p + R2p*Z2p + R2m*Z2m)) = ((b1p*Y2p + b1m*Y2m + b2p*Y1p + b2m*Y1m + b2p*Y2m + b2m*Y2p) + (R1p*Z2p + R1m*Z2m + R2p*Z1p + R2m*Z1m + R2p*Z2m + R2m*Z2p)) + X2m))))
+  and_left ((exists v1p. exists v1m. exists v2p. exists v2m. ((R1p + (X1p*v1m + X1m*v1p + X2p*v2p + X2m*v2m) = (X1p*v1p + X1m*v1m + X2p*v2m + X2m*v2p) + R1m) /\ (R2p + (X1p*v2m + X1m*v2p + X2p*v1m + X2m*v1p + X2p*v2p + X2m*v2m) = (X1p*v2p + X1m*v2m + X2p*v1p + X2m*v1m + X2p*v2m + X2m*v2p) + R2m))) /\ ((X1p + ((b1p*Y1m + b1m*Y1p + b2p*Y2p + b2m*Y2m) + (R1p*Z1m + R1m*Z1p + R2p*Z2p + R2m*Z2m)) = ((b1p*Y1p + b1m*Y1m + b2p*Y2m + b2m*Y2p) + (R1p*Z1p + R1m*Z1m + R2p*Z2m + R2m*Z2p)) + X1m) /\ (X2p + ((b1p*Y2m + b1m*Y2p + b2p*Y1m + b2m*Y1p + b2p*Y2p + b2m*Y2m) + (R1p*Z2m + R1m*Z2p + R2p*Z1m + R2m*Z1p + R2p*Z2p + R2m*Z2m)) = ((b1p*Y2p + b1m*Y2m + b2p*Y1p + b2m*Y1m + b2p*Y2m + b2m*Y2p) + (R1p*Z2p + R1m*Z2m + R2p*Z1p + R2m*Z1m + R2p*Z2m + R2m*Z2p)) + X2m)))
+  obtain W1p
+  obtain W1m
+  obtain W2p
+  obtain W2m
+  and_left (R1p + (X1p*W1m + X1m*W1p + X2p*W2p + X2m*W2m) = (X1p*W1p + X1m*W1m + X2p*W2m + X2m*W2p) + R1m) /\ (R2p + (X1p*W2m + X1m*W2p + X2p*W1m + X2m*W1p + X2p*W2p + X2m*W2m) = (X1p*W2p + X1m*W2m + X2p*W1p + X2m*W1m + X2p*W2m + X2m*W2p) + R2m)
+  and_right (R1p + (X1p*W1m + X1m*W1p + X2p*W2p + X2m*W2m) = (X1p*W1p + X1m*W1m + X2p*W2m + X2m*W2p) + R1m) /\ (R2p + (X1p*W2m + X1m*W2p + X2p*W1m + X2m*W1p + X2p*W2p + X2m*W2m) = (X1p*W2p + X1m*W2m + X2p*W1p + X2m*W1m + X2p*W2m + X2m*W2p) + R2m)
+  have s1pe1 : ((b1p*Q1p + (X1p*V1m + X1m*V1p + X2p*V2p + X2m*V2m)*Q1p) = (b1p + (X1p*V1m + X1m*V1p + X2p*V2p + X2m*V2m))*Q1p)
+    identity
+  have s1pe2 : (((X1p*V1p + X1m*V1m + X2p*V2m + X2m*V2p) + b1m)*Q1p = ((X1p*V1p + X1m*V1m + X2p*V2m + X2m*V2p)*Q1p + b1m*Q1p))
+    identity
+  have s1pm : ((b1p + (X1p*V1m + X1m*V1p + X2p*V2p + X2m*V2m))*Q1p = ((X1p*V1p + X1m*V1m + X2p*V2m + X2m*V2p) + b1m)*Q1p)
+    rewrite b1p + (X1p*V1m + X1m*V1p + X2p*V2p + X2m*V2m) = (X1p*V1p + X1m*V1m + X2p*V2m + X2m*V2p) + b1m
+    identity
+  have s1p : ((b1p*Q1p + (X1p*V1m + X1m*V1p + X2p*V2p + X2m*V2m)*Q1p) = ((X1p*V1p + X1m*V1m + X2p*V2m + X2m*V2p)*Q1p + b1m*Q1p))
+    rewrite (b1p*Q1p + (X1p*V1m + X1m*V1p + X2p*V2p + X2m*V2m)*Q1p) = (b1p + (X1p*V1m + X1m*V1p + X2p*V2p + X2m*V2m))*Q1p
+    rewrite (b1p + (X1p*V1m + X1m*V1p + X2p*V2p + X2m*V2m))*Q1p = ((X1p*V1p + X1m*V1m + X2p*V2m + X2m*V2p) + b1m)*Q1p
+    rewrite ((X1p*V1p + X1m*V1m + X2p*V2m + X2m*V2p) + b1m)*Q1p = ((X1p*V1p + X1m*V1m + X2p*V2m + X2m*V2p)*Q1p + b1m*Q1p)
+    assumption
+  have s1qe1 : ((b1p*Q1m + (X1p*V1m + X1m*V1p + X2p*V2p + X2m*V2m)*Q1m) = (b1p + (X1p*V1m + X1m*V1p + X2p*V2p + X2m*V2m))*Q1m)
+    identity
+  have s1qe2 : (((X1p*V1p + X1m*V1m + X2p*V2m + X2m*V2p) + b1m)*Q1m = ((X1p*V1p + X1m*V1m + X2p*V2m + X2m*V2p)*Q1m + b1m*Q1m))
+    identity
+  have s1qm : ((b1p + (X1p*V1m + X1m*V1p + X2p*V2p + X2m*V2m))*Q1m = ((X1p*V1p + X1m*V1m + X2p*V2m + X2m*V2p) + b1m)*Q1m)
+    rewrite b1p + (X1p*V1m + X1m*V1p + X2p*V2p + X2m*V2m) = (X1p*V1p + X1m*V1m + X2p*V2m + X2m*V2p) + b1m
+    identity
+  have s1q : ((b1p*Q1m + (X1p*V1m + X1m*V1p + X2p*V2p + X2m*V2m)*Q1m) = ((X1p*V1p + X1m*V1m + X2p*V2m + X2m*V2p)*Q1m + b1m*Q1m))
+    rewrite (b1p*Q1m + (X1p*V1m + X1m*V1p + X2p*V2p + X2m*V2m)*Q1m) = (b1p + (X1p*V1m + X1m*V1p + X2p*V2p + X2m*V2m))*Q1m
+    rewrite (b1p + (X1p*V1m + X1m*V1p + X2p*V2p + X2m*V2m))*Q1m = ((X1p*V1p + X1m*V1m + X2p*V2m + X2m*V2p) + b1m)*Q1m
+    rewrite ((X1p*V1p + X1m*V1m + X2p*V2m + X2m*V2p) + b1m)*Q1m = ((X1p*V1p + X1m*V1m + X2p*V2m + X2m*V2p)*Q1m + b1m*Q1m)
+    assumption
+  have s1s : (((X1p*V1p + X1m*V1m + X2p*V2m + X2m*V2p)*Q1m + b1m*Q1m) = (b1p*Q1m + (X1p*V1m + X1m*V1p + X2p*V2p + X2m*V2m)*Q1m))
+    rewrite (b1p*Q1m + (X1p*V1m + X1m*V1p + X2p*V2p + X2m*V2m)*Q1m) = ((X1p*V1p + X1m*V1m + X2p*V2m + X2m*V2p)*Q1m + b1m*Q1m)
+    identity
+  have s1 : (((b1p*Q1p + (X1p*V1m + X1m*V1p + X2p*V2p + X2m*V2m)*Q1p) + ((X1p*V1p + X1m*V1m + X2p*V2m + X2m*V2p)*Q1m + b1m*Q1m)) = (((X1p*V1p + X1m*V1m + X2p*V2m + X2m*V2p)*Q1p + b1m*Q1p) + (b1p*Q1m + (X1p*V1m + X1m*V1p + X2p*V2p + X2m*V2m)*Q1m)))
+    cite add_congruence
+    elim (b1p*Q1p + (X1p*V1m + X1m*V1p + X2p*V2p + X2m*V2m)*Q1p) ((X1p*V1p + X1m*V1m + X2p*V2m + X2m*V2p)*Q1p + b1m*Q1p) ((X1p*V1p + X1m*V1m + X2p*V2m + X2m*V2p)*Q1m + b1m*Q1m) (b1p*Q1m + (X1p*V1m + X1m*V1p + X2p*V2p + X2m*V2m)*Q1m)
+  have s2pe1 : ((b2p*Q2m + (X1p*V2m + X1m*V2p + X2p*V1m + X2m*V1p + X2p*V2p + X2m*V2m)*Q2m) = (b2p + (X1p*V2m + X1m*V2p + X2p*V1m + X2m*V1p + X2p*V2p + X2m*V2m))*Q2m)
+    identity
+  have s2pe2 : (((X1p*V2p + X1m*V2m + X2p*V1p + X2m*V1m + X2p*V2m + X2m*V2p) + b2m)*Q2m = ((X1p*V2p + X1m*V2m + X2p*V1p + X2m*V1m + X2p*V2m + X2m*V2p)*Q2m + b2m*Q2m))
+    identity
+  have s2pm : ((b2p + (X1p*V2m + X1m*V2p + X2p*V1m + X2m*V1p + X2p*V2p + X2m*V2m))*Q2m = ((X1p*V2p + X1m*V2m + X2p*V1p + X2m*V1m + X2p*V2m + X2m*V2p) + b2m)*Q2m)
+    rewrite b2p + (X1p*V2m + X1m*V2p + X2p*V1m + X2m*V1p + X2p*V2p + X2m*V2m) = (X1p*V2p + X1m*V2m + X2p*V1p + X2m*V1m + X2p*V2m + X2m*V2p) + b2m
+    identity
+  have s2p : ((b2p*Q2m + (X1p*V2m + X1m*V2p + X2p*V1m + X2m*V1p + X2p*V2p + X2m*V2m)*Q2m) = ((X1p*V2p + X1m*V2m + X2p*V1p + X2m*V1m + X2p*V2m + X2m*V2p)*Q2m + b2m*Q2m))
+    rewrite (b2p*Q2m + (X1p*V2m + X1m*V2p + X2p*V1m + X2m*V1p + X2p*V2p + X2m*V2m)*Q2m) = (b2p + (X1p*V2m + X1m*V2p + X2p*V1m + X2m*V1p + X2p*V2p + X2m*V2m))*Q2m
+    rewrite (b2p + (X1p*V2m + X1m*V2p + X2p*V1m + X2m*V1p + X2p*V2p + X2m*V2m))*Q2m = ((X1p*V2p + X1m*V2m + X2p*V1p + X2m*V1m + X2p*V2m + X2m*V2p) + b2m)*Q2m
+    rewrite ((X1p*V2p + X1m*V2m + X2p*V1p + X2m*V1m + X2p*V2m + X2m*V2p) + b2m)*Q2m = ((X1p*V2p + X1m*V2m + X2p*V1p + X2m*V1m + X2p*V2m + X2m*V2p)*Q2m + b2m*Q2m)
+    assumption
+  have s2qe1 : ((b2p*Q2p + (X1p*V2m + X1m*V2p + X2p*V1m + X2m*V1p + X2p*V2p + X2m*V2m)*Q2p) = (b2p + (X1p*V2m + X1m*V2p + X2p*V1m + X2m*V1p + X2p*V2p + X2m*V2m))*Q2p)
+    identity
+  have s2qe2 : (((X1p*V2p + X1m*V2m + X2p*V1p + X2m*V1m + X2p*V2m + X2m*V2p) + b2m)*Q2p = ((X1p*V2p + X1m*V2m + X2p*V1p + X2m*V1m + X2p*V2m + X2m*V2p)*Q2p + b2m*Q2p))
+    identity
+  have s2qm : ((b2p + (X1p*V2m + X1m*V2p + X2p*V1m + X2m*V1p + X2p*V2p + X2m*V2m))*Q2p = ((X1p*V2p + X1m*V2m + X2p*V1p + X2m*V1m + X2p*V2m + X2m*V2p) + b2m)*Q2p)
+    rewrite b2p + (X1p*V2m + X1m*V2p + X2p*V1m + X2m*V1p + X2p*V2p + X2m*V2m) = (X1p*V2p + X1m*V2m + X2p*V1p + X2m*V1m + X2p*V2m + X2m*V2p) + b2m
+    identity
+  have s2q : ((b2p*Q2p + (X1p*V2m + X1m*V2p + X2p*V1m + X2m*V1p + X2p*V2p + X2m*V2m)*Q2p) = ((X1p*V2p + X1m*V2m + X2p*V1p + X2m*V1m + X2p*V2m + X2m*V2p)*Q2p + b2m*Q2p))
+    rewrite (b2p*Q2p + (X1p*V2m + X1m*V2p + X2p*V1m + X2m*V1p + X2p*V2p + X2m*V2m)*Q2p) = (b2p + (X1p*V2m + X1m*V2p + X2p*V1m + X2m*V1p + X2p*V2p + X2m*V2m))*Q2p
+    rewrite (b2p + (X1p*V2m + X1m*V2p + X2p*V1m + X2m*V1p + X2p*V2p + X2m*V2m))*Q2p = ((X1p*V2p + X1m*V2m + X2p*V1p + X2m*V1m + X2p*V2m + X2m*V2p) + b2m)*Q2p
+    rewrite ((X1p*V2p + X1m*V2m + X2p*V1p + X2m*V1m + X2p*V2m + X2m*V2p) + b2m)*Q2p = ((X1p*V2p + X1m*V2m + X2p*V1p + X2m*V1m + X2p*V2m + X2m*V2p)*Q2p + b2m*Q2p)
+    assumption
+  have s2s : (((X1p*V2p + X1m*V2m + X2p*V1p + X2m*V1m + X2p*V2m + X2m*V2p)*Q2p + b2m*Q2p) = (b2p*Q2p + (X1p*V2m + X1m*V2p + X2p*V1m + X2m*V1p + X2p*V2p + X2m*V2m)*Q2p))
+    rewrite (b2p*Q2p + (X1p*V2m + X1m*V2p + X2p*V1m + X2m*V1p + X2p*V2p + X2m*V2m)*Q2p) = ((X1p*V2p + X1m*V2m + X2p*V1p + X2m*V1m + X2p*V2m + X2m*V2p)*Q2p + b2m*Q2p)
+    identity
+  have s2 : (((b2p*Q2m + (X1p*V2m + X1m*V2p + X2p*V1m + X2m*V1p + X2p*V2p + X2m*V2m)*Q2m) + ((X1p*V2p + X1m*V2m + X2p*V1p + X2m*V1m + X2p*V2m + X2m*V2p)*Q2p + b2m*Q2p)) = (((X1p*V2p + X1m*V2m + X2p*V1p + X2m*V1m + X2p*V2m + X2m*V2p)*Q2m + b2m*Q2m) + (b2p*Q2p + (X1p*V2m + X1m*V2p + X2p*V1m + X2m*V1p + X2p*V2p + X2m*V2m)*Q2p)))
+    cite add_congruence
+    elim (b2p*Q2m + (X1p*V2m + X1m*V2p + X2p*V1m + X2m*V1p + X2p*V2p + X2m*V2m)*Q2m) ((X1p*V2p + X1m*V2m + X2p*V1p + X2m*V1m + X2p*V2m + X2m*V2p)*Q2m + b2m*Q2m) ((X1p*V2p + X1m*V2m + X2p*V1p + X2m*V1m + X2p*V2m + X2m*V2p)*Q2p + b2m*Q2p) (b2p*Q2p + (X1p*V2m + X1m*V2p + X2p*V1m + X2m*V1p + X2p*V2p + X2m*V2m)*Q2p)
+  have u1 : ((((b1p*Q1p + (X1p*V1m + X1m*V1p + X2p*V2p + X2m*V2m)*Q1p) + ((X1p*V1p + X1m*V1m + X2p*V2m + X2m*V2p)*Q1m + b1m*Q1m)) + ((b2p*Q2m + (X1p*V2m + X1m*V2p + X2p*V1m + X2m*V1p + X2p*V2p + X2m*V2m)*Q2m) + ((X1p*V2p + X1m*V2m + X2p*V1p + X2m*V1m + X2p*V2m + X2m*V2p)*Q2p + b2m*Q2p))) = ((((X1p*V1p + X1m*V1m + X2p*V2m + X2m*V2p)*Q1p + b1m*Q1p) + (b1p*Q1m + (X1p*V1m + X1m*V1p + X2p*V2p + X2m*V2m)*Q1m)) + (((X1p*V2p + X1m*V2m + X2p*V1p + X2m*V1m + X2p*V2m + X2m*V2p)*Q2m + b2m*Q2m) + (b2p*Q2p + (X1p*V2m + X1m*V2p + X2p*V1m + X2m*V1p + X2p*V2p + X2m*V2m)*Q2p))))
+    cite add_congruence
+    elim ((b1p*Q1p + (X1p*V1m + X1m*V1p + X2p*V2p + X2m*V2m)*Q1p) + ((X1p*V1p + X1m*V1m + X2p*V2m + X2m*V2p)*Q1m + b1m*Q1m)) (((X1p*V1p + X1m*V1m + X2p*V2m + X2m*V2p)*Q1p + b1m*Q1p) + (b1p*Q1m + (X1p*V1m + X1m*V1p + X2p*V2p + X2m*V2m)*Q1m)) ((b2p*Q2m + (X1p*V2m + X1m*V2p + X2p*V1m + X2m*V1p + X2p*V2p + X2m*V2m)*Q2m) + ((X1p*V2p + X1m*V2m + X2p*V1p + X2m*V1m + X2p*V2m + X2m*V2p)*Q2p + b2m*Q2p)) (((X1p*V2p + X1m*V2m + X2p*V1p + X2m*V1m + X2p*V2m + X2m*V2p)*Q2m + b2m*Q2m) + (b2p*Q2p + (X1p*V2m + X1m*V2p + X2p*V1m + X2m*V1p + X2p*V2p + X2m*V2m)*Q2p))
+  have s3pe1 : ((b1p*Q2p + (X1p*V1m + X1m*V1p + X2p*V2p + X2m*V2m)*Q2p) = (b1p + (X1p*V1m + X1m*V1p + X2p*V2p + X2m*V2m))*Q2p)
+    identity
+  have s3pe2 : (((X1p*V1p + X1m*V1m + X2p*V2m + X2m*V2p) + b1m)*Q2p = ((X1p*V1p + X1m*V1m + X2p*V2m + X2m*V2p)*Q2p + b1m*Q2p))
+    identity
+  have s3pm : ((b1p + (X1p*V1m + X1m*V1p + X2p*V2p + X2m*V2m))*Q2p = ((X1p*V1p + X1m*V1m + X2p*V2m + X2m*V2p) + b1m)*Q2p)
+    rewrite b1p + (X1p*V1m + X1m*V1p + X2p*V2p + X2m*V2m) = (X1p*V1p + X1m*V1m + X2p*V2m + X2m*V2p) + b1m
+    identity
+  have s3p : ((b1p*Q2p + (X1p*V1m + X1m*V1p + X2p*V2p + X2m*V2m)*Q2p) = ((X1p*V1p + X1m*V1m + X2p*V2m + X2m*V2p)*Q2p + b1m*Q2p))
+    rewrite (b1p*Q2p + (X1p*V1m + X1m*V1p + X2p*V2p + X2m*V2m)*Q2p) = (b1p + (X1p*V1m + X1m*V1p + X2p*V2p + X2m*V2m))*Q2p
+    rewrite (b1p + (X1p*V1m + X1m*V1p + X2p*V2p + X2m*V2m))*Q2p = ((X1p*V1p + X1m*V1m + X2p*V2m + X2m*V2p) + b1m)*Q2p
+    rewrite ((X1p*V1p + X1m*V1m + X2p*V2m + X2m*V2p) + b1m)*Q2p = ((X1p*V1p + X1m*V1m + X2p*V2m + X2m*V2p)*Q2p + b1m*Q2p)
+    assumption
+  have s3qe1 : ((b1p*Q2m + (X1p*V1m + X1m*V1p + X2p*V2p + X2m*V2m)*Q2m) = (b1p + (X1p*V1m + X1m*V1p + X2p*V2p + X2m*V2m))*Q2m)
+    identity
+  have s3qe2 : (((X1p*V1p + X1m*V1m + X2p*V2m + X2m*V2p) + b1m)*Q2m = ((X1p*V1p + X1m*V1m + X2p*V2m + X2m*V2p)*Q2m + b1m*Q2m))
+    identity
+  have s3qm : ((b1p + (X1p*V1m + X1m*V1p + X2p*V2p + X2m*V2m))*Q2m = ((X1p*V1p + X1m*V1m + X2p*V2m + X2m*V2p) + b1m)*Q2m)
+    rewrite b1p + (X1p*V1m + X1m*V1p + X2p*V2p + X2m*V2m) = (X1p*V1p + X1m*V1m + X2p*V2m + X2m*V2p) + b1m
+    identity
+  have s3q : ((b1p*Q2m + (X1p*V1m + X1m*V1p + X2p*V2p + X2m*V2m)*Q2m) = ((X1p*V1p + X1m*V1m + X2p*V2m + X2m*V2p)*Q2m + b1m*Q2m))
+    rewrite (b1p*Q2m + (X1p*V1m + X1m*V1p + X2p*V2p + X2m*V2m)*Q2m) = (b1p + (X1p*V1m + X1m*V1p + X2p*V2p + X2m*V2m))*Q2m
+    rewrite (b1p + (X1p*V1m + X1m*V1p + X2p*V2p + X2m*V2m))*Q2m = ((X1p*V1p + X1m*V1m + X2p*V2m + X2m*V2p) + b1m)*Q2m
+    rewrite ((X1p*V1p + X1m*V1m + X2p*V2m + X2m*V2p) + b1m)*Q2m = ((X1p*V1p + X1m*V1m + X2p*V2m + X2m*V2p)*Q2m + b1m*Q2m)
+    assumption
+  have s3s : (((X1p*V1p + X1m*V1m + X2p*V2m + X2m*V2p)*Q2m + b1m*Q2m) = (b1p*Q2m + (X1p*V1m + X1m*V1p + X2p*V2p + X2m*V2m)*Q2m))
+    rewrite (b1p*Q2m + (X1p*V1m + X1m*V1p + X2p*V2p + X2m*V2m)*Q2m) = ((X1p*V1p + X1m*V1m + X2p*V2m + X2m*V2p)*Q2m + b1m*Q2m)
+    identity
+  have s3 : (((b1p*Q2p + (X1p*V1m + X1m*V1p + X2p*V2p + X2m*V2m)*Q2p) + ((X1p*V1p + X1m*V1m + X2p*V2m + X2m*V2p)*Q2m + b1m*Q2m)) = (((X1p*V1p + X1m*V1m + X2p*V2m + X2m*V2p)*Q2p + b1m*Q2p) + (b1p*Q2m + (X1p*V1m + X1m*V1p + X2p*V2p + X2m*V2m)*Q2m)))
+    cite add_congruence
+    elim (b1p*Q2p + (X1p*V1m + X1m*V1p + X2p*V2p + X2m*V2m)*Q2p) ((X1p*V1p + X1m*V1m + X2p*V2m + X2m*V2p)*Q2p + b1m*Q2p) ((X1p*V1p + X1m*V1m + X2p*V2m + X2m*V2p)*Q2m + b1m*Q2m) (b1p*Q2m + (X1p*V1m + X1m*V1p + X2p*V2p + X2m*V2m)*Q2m)
+  have s4pe1 : ((b2p*Q1p + (X1p*V2m + X1m*V2p + X2p*V1m + X2m*V1p + X2p*V2p + X2m*V2m)*Q1p) = (b2p + (X1p*V2m + X1m*V2p + X2p*V1m + X2m*V1p + X2p*V2p + X2m*V2m))*Q1p)
+    identity
+  have s4pe2 : (((X1p*V2p + X1m*V2m + X2p*V1p + X2m*V1m + X2p*V2m + X2m*V2p) + b2m)*Q1p = ((X1p*V2p + X1m*V2m + X2p*V1p + X2m*V1m + X2p*V2m + X2m*V2p)*Q1p + b2m*Q1p))
+    identity
+  have s4pm : ((b2p + (X1p*V2m + X1m*V2p + X2p*V1m + X2m*V1p + X2p*V2p + X2m*V2m))*Q1p = ((X1p*V2p + X1m*V2m + X2p*V1p + X2m*V1m + X2p*V2m + X2m*V2p) + b2m)*Q1p)
+    rewrite b2p + (X1p*V2m + X1m*V2p + X2p*V1m + X2m*V1p + X2p*V2p + X2m*V2m) = (X1p*V2p + X1m*V2m + X2p*V1p + X2m*V1m + X2p*V2m + X2m*V2p) + b2m
+    identity
+  have s4p : ((b2p*Q1p + (X1p*V2m + X1m*V2p + X2p*V1m + X2m*V1p + X2p*V2p + X2m*V2m)*Q1p) = ((X1p*V2p + X1m*V2m + X2p*V1p + X2m*V1m + X2p*V2m + X2m*V2p)*Q1p + b2m*Q1p))
+    rewrite (b2p*Q1p + (X1p*V2m + X1m*V2p + X2p*V1m + X2m*V1p + X2p*V2p + X2m*V2m)*Q1p) = (b2p + (X1p*V2m + X1m*V2p + X2p*V1m + X2m*V1p + X2p*V2p + X2m*V2m))*Q1p
+    rewrite (b2p + (X1p*V2m + X1m*V2p + X2p*V1m + X2m*V1p + X2p*V2p + X2m*V2m))*Q1p = ((X1p*V2p + X1m*V2m + X2p*V1p + X2m*V1m + X2p*V2m + X2m*V2p) + b2m)*Q1p
+    rewrite ((X1p*V2p + X1m*V2m + X2p*V1p + X2m*V1m + X2p*V2m + X2m*V2p) + b2m)*Q1p = ((X1p*V2p + X1m*V2m + X2p*V1p + X2m*V1m + X2p*V2m + X2m*V2p)*Q1p + b2m*Q1p)
+    assumption
+  have s4qe1 : ((b2p*Q1m + (X1p*V2m + X1m*V2p + X2p*V1m + X2m*V1p + X2p*V2p + X2m*V2m)*Q1m) = (b2p + (X1p*V2m + X1m*V2p + X2p*V1m + X2m*V1p + X2p*V2p + X2m*V2m))*Q1m)
+    identity
+  have s4qe2 : (((X1p*V2p + X1m*V2m + X2p*V1p + X2m*V1m + X2p*V2m + X2m*V2p) + b2m)*Q1m = ((X1p*V2p + X1m*V2m + X2p*V1p + X2m*V1m + X2p*V2m + X2m*V2p)*Q1m + b2m*Q1m))
+    identity
+  have s4qm : ((b2p + (X1p*V2m + X1m*V2p + X2p*V1m + X2m*V1p + X2p*V2p + X2m*V2m))*Q1m = ((X1p*V2p + X1m*V2m + X2p*V1p + X2m*V1m + X2p*V2m + X2m*V2p) + b2m)*Q1m)
+    rewrite b2p + (X1p*V2m + X1m*V2p + X2p*V1m + X2m*V1p + X2p*V2p + X2m*V2m) = (X1p*V2p + X1m*V2m + X2p*V1p + X2m*V1m + X2p*V2m + X2m*V2p) + b2m
+    identity
+  have s4q : ((b2p*Q1m + (X1p*V2m + X1m*V2p + X2p*V1m + X2m*V1p + X2p*V2p + X2m*V2m)*Q1m) = ((X1p*V2p + X1m*V2m + X2p*V1p + X2m*V1m + X2p*V2m + X2m*V2p)*Q1m + b2m*Q1m))
+    rewrite (b2p*Q1m + (X1p*V2m + X1m*V2p + X2p*V1m + X2m*V1p + X2p*V2p + X2m*V2m)*Q1m) = (b2p + (X1p*V2m + X1m*V2p + X2p*V1m + X2m*V1p + X2p*V2p + X2m*V2m))*Q1m
+    rewrite (b2p + (X1p*V2m + X1m*V2p + X2p*V1m + X2m*V1p + X2p*V2p + X2m*V2m))*Q1m = ((X1p*V2p + X1m*V2m + X2p*V1p + X2m*V1m + X2p*V2m + X2m*V2p) + b2m)*Q1m
+    rewrite ((X1p*V2p + X1m*V2m + X2p*V1p + X2m*V1m + X2p*V2m + X2m*V2p) + b2m)*Q1m = ((X1p*V2p + X1m*V2m + X2p*V1p + X2m*V1m + X2p*V2m + X2m*V2p)*Q1m + b2m*Q1m)
+    assumption
+  have s4s : (((X1p*V2p + X1m*V2m + X2p*V1p + X2m*V1m + X2p*V2m + X2m*V2p)*Q1m + b2m*Q1m) = (b2p*Q1m + (X1p*V2m + X1m*V2p + X2p*V1m + X2m*V1p + X2p*V2p + X2m*V2m)*Q1m))
+    rewrite (b2p*Q1m + (X1p*V2m + X1m*V2p + X2p*V1m + X2m*V1p + X2p*V2p + X2m*V2m)*Q1m) = ((X1p*V2p + X1m*V2m + X2p*V1p + X2m*V1m + X2p*V2m + X2m*V2p)*Q1m + b2m*Q1m)
+    identity
+  have s4 : (((b2p*Q1p + (X1p*V2m + X1m*V2p + X2p*V1m + X2m*V1p + X2p*V2p + X2m*V2m)*Q1p) + ((X1p*V2p + X1m*V2m + X2p*V1p + X2m*V1m + X2p*V2m + X2m*V2p)*Q1m + b2m*Q1m)) = (((X1p*V2p + X1m*V2m + X2p*V1p + X2m*V1m + X2p*V2m + X2m*V2p)*Q1p + b2m*Q1p) + (b2p*Q1m + (X1p*V2m + X1m*V2p + X2p*V1m + X2m*V1p + X2p*V2p + X2m*V2m)*Q1m)))
+    cite add_congruence
+    elim (b2p*Q1p + (X1p*V2m + X1m*V2p + X2p*V1m + X2m*V1p + X2p*V2p + X2m*V2m)*Q1p) ((X1p*V2p + X1m*V2m + X2p*V1p + X2m*V1m + X2p*V2m + X2m*V2p)*Q1p + b2m*Q1p) ((X1p*V2p + X1m*V2m + X2p*V1p + X2m*V1m + X2p*V2m + X2m*V2p)*Q1m + b2m*Q1m) (b2p*Q1m + (X1p*V2m + X1m*V2p + X2p*V1m + X2m*V1p + X2p*V2p + X2m*V2m)*Q1m)
+  have s5pe1 : ((b2p*Q2m + (X1p*V2m + X1m*V2p + X2p*V1m + X2m*V1p + X2p*V2p + X2m*V2m)*Q2m) = (b2p + (X1p*V2m + X1m*V2p + X2p*V1m + X2m*V1p + X2p*V2p + X2m*V2m))*Q2m)
+    identity
+  have s5pe2 : (((X1p*V2p + X1m*V2m + X2p*V1p + X2m*V1m + X2p*V2m + X2m*V2p) + b2m)*Q2m = ((X1p*V2p + X1m*V2m + X2p*V1p + X2m*V1m + X2p*V2m + X2m*V2p)*Q2m + b2m*Q2m))
+    identity
+  have s5pm : ((b2p + (X1p*V2m + X1m*V2p + X2p*V1m + X2m*V1p + X2p*V2p + X2m*V2m))*Q2m = ((X1p*V2p + X1m*V2m + X2p*V1p + X2m*V1m + X2p*V2m + X2m*V2p) + b2m)*Q2m)
+    rewrite b2p + (X1p*V2m + X1m*V2p + X2p*V1m + X2m*V1p + X2p*V2p + X2m*V2m) = (X1p*V2p + X1m*V2m + X2p*V1p + X2m*V1m + X2p*V2m + X2m*V2p) + b2m
+    identity
+  have s5p : ((b2p*Q2m + (X1p*V2m + X1m*V2p + X2p*V1m + X2m*V1p + X2p*V2p + X2m*V2m)*Q2m) = ((X1p*V2p + X1m*V2m + X2p*V1p + X2m*V1m + X2p*V2m + X2m*V2p)*Q2m + b2m*Q2m))
+    rewrite (b2p*Q2m + (X1p*V2m + X1m*V2p + X2p*V1m + X2m*V1p + X2p*V2p + X2m*V2m)*Q2m) = (b2p + (X1p*V2m + X1m*V2p + X2p*V1m + X2m*V1p + X2p*V2p + X2m*V2m))*Q2m
+    rewrite (b2p + (X1p*V2m + X1m*V2p + X2p*V1m + X2m*V1p + X2p*V2p + X2m*V2m))*Q2m = ((X1p*V2p + X1m*V2m + X2p*V1p + X2m*V1m + X2p*V2m + X2m*V2p) + b2m)*Q2m
+    rewrite ((X1p*V2p + X1m*V2m + X2p*V1p + X2m*V1m + X2p*V2m + X2m*V2p) + b2m)*Q2m = ((X1p*V2p + X1m*V2m + X2p*V1p + X2m*V1m + X2p*V2m + X2m*V2p)*Q2m + b2m*Q2m)
+    assumption
+  have s5qe1 : ((b2p*Q2p + (X1p*V2m + X1m*V2p + X2p*V1m + X2m*V1p + X2p*V2p + X2m*V2m)*Q2p) = (b2p + (X1p*V2m + X1m*V2p + X2p*V1m + X2m*V1p + X2p*V2p + X2m*V2m))*Q2p)
+    identity
+  have s5qe2 : (((X1p*V2p + X1m*V2m + X2p*V1p + X2m*V1m + X2p*V2m + X2m*V2p) + b2m)*Q2p = ((X1p*V2p + X1m*V2m + X2p*V1p + X2m*V1m + X2p*V2m + X2m*V2p)*Q2p + b2m*Q2p))
+    identity
+  have s5qm : ((b2p + (X1p*V2m + X1m*V2p + X2p*V1m + X2m*V1p + X2p*V2p + X2m*V2m))*Q2p = ((X1p*V2p + X1m*V2m + X2p*V1p + X2m*V1m + X2p*V2m + X2m*V2p) + b2m)*Q2p)
+    rewrite b2p + (X1p*V2m + X1m*V2p + X2p*V1m + X2m*V1p + X2p*V2p + X2m*V2m) = (X1p*V2p + X1m*V2m + X2p*V1p + X2m*V1m + X2p*V2m + X2m*V2p) + b2m
+    identity
+  have s5q : ((b2p*Q2p + (X1p*V2m + X1m*V2p + X2p*V1m + X2m*V1p + X2p*V2p + X2m*V2m)*Q2p) = ((X1p*V2p + X1m*V2m + X2p*V1p + X2m*V1m + X2p*V2m + X2m*V2p)*Q2p + b2m*Q2p))
+    rewrite (b2p*Q2p + (X1p*V2m + X1m*V2p + X2p*V1m + X2m*V1p + X2p*V2p + X2m*V2m)*Q2p) = (b2p + (X1p*V2m + X1m*V2p + X2p*V1m + X2m*V1p + X2p*V2p + X2m*V2m))*Q2p
+    rewrite (b2p + (X1p*V2m + X1m*V2p + X2p*V1m + X2m*V1p + X2p*V2p + X2m*V2m))*Q2p = ((X1p*V2p + X1m*V2m + X2p*V1p + X2m*V1m + X2p*V2m + X2m*V2p) + b2m)*Q2p
+    rewrite ((X1p*V2p + X1m*V2m + X2p*V1p + X2m*V1m + X2p*V2m + X2m*V2p) + b2m)*Q2p = ((X1p*V2p + X1m*V2m + X2p*V1p + X2m*V1m + X2p*V2m + X2m*V2p)*Q2p + b2m*Q2p)
+    assumption
+  have s5s : (((X1p*V2p + X1m*V2m + X2p*V1p + X2m*V1m + X2p*V2m + X2m*V2p)*Q2p + b2m*Q2p) = (b2p*Q2p + (X1p*V2m + X1m*V2p + X2p*V1m + X2m*V1p + X2p*V2p + X2m*V2m)*Q2p))
+    rewrite (b2p*Q2p + (X1p*V2m + X1m*V2p + X2p*V1m + X2m*V1p + X2p*V2p + X2m*V2m)*Q2p) = ((X1p*V2p + X1m*V2m + X2p*V1p + X2m*V1m + X2p*V2m + X2m*V2p)*Q2p + b2m*Q2p)
+    identity
+  have s5 : (((b2p*Q2m + (X1p*V2m + X1m*V2p + X2p*V1m + X2m*V1p + X2p*V2p + X2m*V2m)*Q2m) + ((X1p*V2p + X1m*V2m + X2p*V1p + X2m*V1m + X2p*V2m + X2m*V2p)*Q2p + b2m*Q2p)) = (((X1p*V2p + X1m*V2m + X2p*V1p + X2m*V1m + X2p*V2m + X2m*V2p)*Q2m + b2m*Q2m) + (b2p*Q2p + (X1p*V2m + X1m*V2p + X2p*V1m + X2m*V1p + X2p*V2p + X2m*V2m)*Q2p)))
+    cite add_congruence
+    elim (b2p*Q2m + (X1p*V2m + X1m*V2p + X2p*V1m + X2m*V1p + X2p*V2p + X2m*V2m)*Q2m) ((X1p*V2p + X1m*V2m + X2p*V1p + X2m*V1m + X2p*V2m + X2m*V2p)*Q2m + b2m*Q2m) ((X1p*V2p + X1m*V2m + X2p*V1p + X2m*V1m + X2p*V2m + X2m*V2p)*Q2p + b2m*Q2p) (b2p*Q2p + (X1p*V2m + X1m*V2p + X2p*V1m + X2m*V1p + X2p*V2p + X2m*V2m)*Q2p)
+  have u2a : ((((b1p*Q2p + (X1p*V1m + X1m*V1p + X2p*V2p + X2m*V2m)*Q2p) + ((X1p*V1p + X1m*V1m + X2p*V2m + X2m*V2p)*Q2m + b1m*Q2m)) + ((b2p*Q1p + (X1p*V2m + X1m*V2p + X2p*V1m + X2m*V1p + X2p*V2p + X2m*V2m)*Q1p) + ((X1p*V2p + X1m*V2m + X2p*V1p + X2m*V1m + X2p*V2m + X2m*V2p)*Q1m + b2m*Q1m))) = ((((X1p*V1p + X1m*V1m + X2p*V2m + X2m*V2p)*Q2p + b1m*Q2p) + (b1p*Q2m + (X1p*V1m + X1m*V1p + X2p*V2p + X2m*V2m)*Q2m)) + (((X1p*V2p + X1m*V2m + X2p*V1p + X2m*V1m + X2p*V2m + X2m*V2p)*Q1p + b2m*Q1p) + (b2p*Q1m + (X1p*V2m + X1m*V2p + X2p*V1m + X2m*V1p + X2p*V2p + X2m*V2m)*Q1m))))
+    cite add_congruence
+    elim ((b1p*Q2p + (X1p*V1m + X1m*V1p + X2p*V2p + X2m*V2m)*Q2p) + ((X1p*V1p + X1m*V1m + X2p*V2m + X2m*V2p)*Q2m + b1m*Q2m)) (((X1p*V1p + X1m*V1m + X2p*V2m + X2m*V2p)*Q2p + b1m*Q2p) + (b1p*Q2m + (X1p*V1m + X1m*V1p + X2p*V2p + X2m*V2m)*Q2m)) ((b2p*Q1p + (X1p*V2m + X1m*V2p + X2p*V1m + X2m*V1p + X2p*V2p + X2m*V2m)*Q1p) + ((X1p*V2p + X1m*V2m + X2p*V1p + X2m*V1m + X2p*V2m + X2m*V2p)*Q1m + b2m*Q1m)) (((X1p*V2p + X1m*V2m + X2p*V1p + X2m*V1m + X2p*V2m + X2m*V2p)*Q1p + b2m*Q1p) + (b2p*Q1m + (X1p*V2m + X1m*V2p + X2p*V1m + X2m*V1p + X2p*V2p + X2m*V2m)*Q1m))
+  have u2 : (((((b1p*Q2p + (X1p*V1m + X1m*V1p + X2p*V2p + X2m*V2m)*Q2p) + ((X1p*V1p + X1m*V1m + X2p*V2m + X2m*V2p)*Q2m + b1m*Q2m)) + ((b2p*Q1p + (X1p*V2m + X1m*V2p + X2p*V1m + X2m*V1p + X2p*V2p + X2m*V2m)*Q1p) + ((X1p*V2p + X1m*V2m + X2p*V1p + X2m*V1m + X2p*V2m + X2m*V2p)*Q1m + b2m*Q1m))) + ((b2p*Q2m + (X1p*V2m + X1m*V2p + X2p*V1m + X2m*V1p + X2p*V2p + X2m*V2m)*Q2m) + ((X1p*V2p + X1m*V2m + X2p*V1p + X2m*V1m + X2p*V2m + X2m*V2p)*Q2p + b2m*Q2p))) = (((((X1p*V1p + X1m*V1m + X2p*V2m + X2m*V2p)*Q2p + b1m*Q2p) + (b1p*Q2m + (X1p*V1m + X1m*V1p + X2p*V2p + X2m*V2m)*Q2m)) + (((X1p*V2p + X1m*V2m + X2p*V1p + X2m*V1m + X2p*V2m + X2m*V2p)*Q1p + b2m*Q1p) + (b2p*Q1m + (X1p*V2m + X1m*V2p + X2p*V1m + X2m*V1p + X2p*V2p + X2m*V2m)*Q1m))) + (((X1p*V2p + X1m*V2m + X2p*V1p + X2m*V1m + X2p*V2m + X2m*V2p)*Q2m + b2m*Q2m) + (b2p*Q2p + (X1p*V2m + X1m*V2p + X2p*V1m + X2m*V1p + X2p*V2p + X2m*V2m)*Q2p))))
+    cite add_congruence
+    elim (((b1p*Q2p + (X1p*V1m + X1m*V1p + X2p*V2p + X2m*V2m)*Q2p) + ((X1p*V1p + X1m*V1m + X2p*V2m + X2m*V2p)*Q2m + b1m*Q2m)) + ((b2p*Q1p + (X1p*V2m + X1m*V2p + X2p*V1m + X2m*V1p + X2p*V2p + X2m*V2m)*Q1p) + ((X1p*V2p + X1m*V2m + X2p*V1p + X2m*V1m + X2p*V2m + X2m*V2p)*Q1m + b2m*Q1m))) ((((X1p*V1p + X1m*V1m + X2p*V2m + X2m*V2p)*Q2p + b1m*Q2p) + (b1p*Q2m + (X1p*V1m + X1m*V1p + X2p*V2p + X2m*V2m)*Q2m)) + (((X1p*V2p + X1m*V2m + X2p*V1p + X2m*V1m + X2p*V2m + X2m*V2p)*Q1p + b2m*Q1p) + (b2p*Q1m + (X1p*V2m + X1m*V2p + X2p*V1m + X2m*V1p + X2p*V2p + X2m*V2m)*Q1m))) ((b2p*Q2m + (X1p*V2m + X1m*V2p + X2p*V1m + X2m*V1p + X2p*V2p + X2m*V2m)*Q2m) + ((X1p*V2p + X1m*V2m + X2p*V1p + X2m*V1m + X2p*V2m + X2m*V2p)*Q2p + b2m*Q2p)) (((X1p*V2p + X1m*V2m + X2p*V1p + X2m*V1m + X2p*V2m + X2m*V2p)*Q2m + b2m*Q2m) + (b2p*Q2p + (X1p*V2m + X1m*V2p + X2p*V1m + X2m*V1p + X2p*V2p + X2m*V2m)*Q2p))
+  have as1 : ((((X1p*V1p + X1m*V1m + X2p*V2m + X2m*V2p)*Q1p + (X1p*V1m + X1m*V1p + X2p*V2p + X2m*V2m)*Q1m + (X1p*V2p + X1m*V2m + X2p*V1p + X2m*V1m + X2p*V2m + X2m*V2p)*Q2m + (X1p*V2m + X1m*V2p + X2p*V1m + X2m*V1p + X2p*V2p + X2m*V2m)*Q2p) + (X1p*(V1p*Q1m + V1m*Q1p + V2p*Q2p + V2m*Q2m) + X1m*(V1p*Q1p + V1m*Q1m + V2p*Q2m + V2m*Q2p) + X2p*(V1p*Q2p + V1m*Q2m + V2p*Q1p + V2m*Q1m + V2p*Q2m + V2m*Q2p) + X2m*(V1p*Q2m + V1m*Q2p + V2p*Q1m + V2m*Q1p + V2p*Q2p + V2m*Q2m))) = ((X1p*(V1p*Q1p + V1m*Q1m + V2p*Q2m + V2m*Q2p) + X1m*(V1p*Q1m + V1m*Q1p + V2p*Q2p + V2m*Q2m) + X2p*(V1p*Q2m + V1m*Q2p + V2p*Q1m + V2m*Q1p + V2p*Q2p + V2m*Q2m) + X2m*(V1p*Q2p + V1m*Q2m + V2p*Q1p + V2m*Q1m + V2p*Q2m + V2m*Q2p)) + ((X1p*V1p + X1m*V1m + X2p*V2m + X2m*V2p)*Q1m + (X1p*V1m + X1m*V1p + X2p*V2p + X2m*V2m)*Q1p + (X1p*V2p + X1m*V2m + X2p*V1p + X2m*V1m + X2p*V2m + X2m*V2p)*Q2p + (X1p*V2m + X1m*V2p + X2p*V1m + X2m*V1p + X2p*V2p + X2m*V2m)*Q2m)))
+    identity
+  have as2 : ((((X1p*V1p + X1m*V1m + X2p*V2m + X2m*V2p)*Q2p + (X1p*V1m + X1m*V1p + X2p*V2p + X2m*V2m)*Q2m + (X1p*V2p + X1m*V2m + X2p*V1p + X2m*V1m + X2p*V2m + X2m*V2p)*Q1p + (X1p*V2m + X1m*V2p + X2p*V1m + X2m*V1p + X2p*V2p + X2m*V2m)*Q1m + (X1p*V2p + X1m*V2m + X2p*V1p + X2m*V1m + X2p*V2m + X2m*V2p)*Q2m + (X1p*V2m + X1m*V2p + X2p*V1m + X2m*V1p + X2p*V2p + X2m*V2m)*Q2p) + (X1p*(V1p*Q2m + V1m*Q2p + V2p*Q1m + V2m*Q1p + V2p*Q2p + V2m*Q2m) + X1m*(V1p*Q2p + V1m*Q2m + V2p*Q1p + V2m*Q1m + V2p*Q2m + V2m*Q2p) + X2p*(V1p*Q1m + V1m*Q1p + V2p*Q2p + V2m*Q2m) + X2m*(V1p*Q1p + V1m*Q1m + V2p*Q2m + V2m*Q2p) + X2p*(V1p*Q2p + V1m*Q2m + V2p*Q1p + V2m*Q1m + V2p*Q2m + V2m*Q2p) + X2m*(V1p*Q2m + V1m*Q2p + V2p*Q1m + V2m*Q1p + V2p*Q2p + V2m*Q2m))) = ((X1p*(V1p*Q2p + V1m*Q2m + V2p*Q1p + V2m*Q1m + V2p*Q2m + V2m*Q2p) + X1m*(V1p*Q2m + V1m*Q2p + V2p*Q1m + V2m*Q1p + V2p*Q2p + V2m*Q2m) + X2p*(V1p*Q1p + V1m*Q1m + V2p*Q2m + V2m*Q2p) + X2m*(V1p*Q1m + V1m*Q1p + V2p*Q2p + V2m*Q2m) + X2p*(V1p*Q2m + V1m*Q2p + V2p*Q1m + V2m*Q1p + V2p*Q2p + V2m*Q2m) + X2m*(V1p*Q2p + V1m*Q2m + V2p*Q1p + V2m*Q1m + V2p*Q2m + V2m*Q2p)) + ((X1p*V1p + X1m*V1m + X2p*V2m + X2m*V2p)*Q2m + (X1p*V1m + X1m*V1p + X2p*V2p + X2m*V2m)*Q2p + (X1p*V2p + X1m*V2m + X2p*V1p + X2m*V1m + X2p*V2m + X2m*V2p)*Q1m + (X1p*V2m + X1m*V2p + X2p*V1m + X2m*V1p + X2p*V2p + X2m*V2m)*Q1p + (X1p*V2p + X1m*V2m + X2p*V1p + X2m*V1m + X2p*V2m + X2m*V2p)*Q2p + (X1p*V2m + X1m*V2p + X2p*V1m + X2m*V1p + X2p*V2p + X2m*V2m)*Q2m)))
+    identity
+  have bq2c1p : (((Q1m*V1m*X1m + Q1m*V1p*X1p + Q1m*V2m*X2p + Q1m*V2p*X2m + Q1m*b1m + Q1p*V1m*X1p + Q1p*V1p*X1m + Q1p*V2m*X2m + Q1p*V2p*X2p + Q1p*b1p + Q2m*V1m*X2p + Q2m*V1p*X2m + Q2m*V2m*X1p + Q2m*V2m*X2m + Q2m*V2p*X1m + Q2m*V2p*X2p + Q2m*b2p + Q2p*V1m*X2m + Q2p*V1p*X2p + Q2p*V2m*X1m + Q2p*V2m*X2p + Q2p*V2p*X1p + Q2p*V2p*X2m + Q2p*b2m) + (Q1m*V1m*X1m + Q1m*V1m*X1p + Q1m*V1p*X1m + Q1m*V1p*X1p + Q1m*V2m*X2m + Q1m*V2m*X2p + Q1m*V2p*X2m + Q1m*V2p*X2p + Q1p*V1m*X1m + Q1p*V1m*X1p + Q1p*V1p*X1m + Q1p*V1p*X1p + Q1p*V2m*X2m + Q1p*V2m*X2p + Q1p*V2p*X2m + Q1p*V2p*X2p + Q2m*V1m*X2m + Q2m*V1m*X2p + Q2m*V1p*X2m + Q2m*V1p*X2p + Q2m*V2m*X1m + Q2m*V2m*X1p + Q2m*V2m*X2m + Q2m*V2m*X2p + Q2m*V2p*X1m + Q2m*V2p*X1p + Q2m*V2p*X2m + Q2m*V2p*X2p + Q2p*V1m*X2m + Q2p*V1m*X2p + Q2p*V1p*X2m + Q2p*V1p*X2p + Q2p*V2m*X1m + Q2p*V2m*X1p + Q2p*V2m*X2m + Q2p*V2m*X2p + Q2p*V2p*X1m + Q2p*V2p*X1p + Q2p*V2p*X2m + Q2p*V2p*X2p)) = ((Q1m*V1m*X1p + Q1m*V1p*X1m + Q1m*V2m*X2m + Q1m*V2p*X2p + Q1m*b1p + Q1p*V1m*X1m + Q1p*V1p*X1p + Q1p*V2m*X2p + Q1p*V2p*X2m + Q1p*b1m + Q2m*V1m*X2m + Q2m*V1p*X2p + Q2m*V2m*X1m + Q2m*V2m*X2p + Q2m*V2p*X1p + Q2m*V2p*X2m + Q2m*b2m + Q2p*V1m*X2p + Q2p*V1p*X2m + Q2p*V2m*X1p + Q2p*V2m*X2m + Q2p*V2p*X1m + Q2p*V2p*X2p + Q2p*b2p) + (Q1m*V1m*X1m + Q1m*V1m*X1p + Q1m*V1p*X1m + Q1m*V1p*X1p + Q1m*V2m*X2m + Q1m*V2m*X2p + Q1m*V2p*X2m + Q1m*V2p*X2p + Q1p*V1m*X1m + Q1p*V1m*X1p + Q1p*V1p*X1m + Q1p*V1p*X1p + Q1p*V2m*X2m + Q1p*V2m*X2p + Q1p*V2p*X2m + Q1p*V2p*X2p + Q2m*V1m*X2m + Q2m*V1m*X2p + Q2m*V1p*X2m + Q2m*V1p*X2p + Q2m*V2m*X1m + Q2m*V2m*X1p + Q2m*V2m*X2m + Q2m*V2m*X2p + Q2m*V2p*X1m + Q2m*V2p*X1p + Q2m*V2p*X2m + Q2m*V2p*X2p + Q2p*V1m*X2m + Q2p*V1m*X2p + Q2p*V1p*X2m + Q2p*V1p*X2p + Q2p*V2m*X1m + Q2p*V2m*X1p + Q2p*V2m*X2m + Q2p*V2m*X2p + Q2p*V2p*X1m + Q2p*V2p*X1p + Q2p*V2p*X2m + Q2p*V2p*X2p)))
+    rewrite ((((b1p*Q1p + (X1p*V1m + X1m*V1p + X2p*V2p + X2m*V2m)*Q1p) + ((X1p*V1p + X1m*V1m + X2p*V2m + X2m*V2p)*Q1m + b1m*Q1m)) + ((b2p*Q2m + (X1p*V2m + X1m*V2p + X2p*V1m + X2m*V1p + X2p*V2p + X2m*V2m)*Q2m) + ((X1p*V2p + X1m*V2m + X2p*V1p + X2m*V1m + X2p*V2m + X2m*V2p)*Q2p + b2m*Q2p))) = ((((X1p*V1p + X1m*V1m + X2p*V2m + X2m*V2p)*Q1p + b1m*Q1p) + (b1p*Q1m + (X1p*V1m + X1m*V1p + X2p*V2p + X2m*V2m)*Q1m)) + (((X1p*V2p + X1m*V2m + X2p*V1p + X2m*V1m + X2p*V2m + X2m*V2p)*Q2m + b2m*Q2m) + (b2p*Q2p + (X1p*V2m + X1m*V2p + X2p*V1m + X2m*V1p + X2p*V2p + X2m*V2m)*Q2p))))
+    rewrite ((((X1p*V1p + X1m*V1m + X2p*V2m + X2m*V2p)*Q1p + (X1p*V1m + X1m*V1p + X2p*V2p + X2m*V2m)*Q1m + (X1p*V2p + X1m*V2m + X2p*V1p + X2m*V1m + X2p*V2m + X2m*V2p)*Q2m + (X1p*V2m + X1m*V2p + X2p*V1m + X2m*V1p + X2p*V2p + X2m*V2m)*Q2p) + (X1p*(V1p*Q1m + V1m*Q1p + V2p*Q2p + V2m*Q2m) + X1m*(V1p*Q1p + V1m*Q1m + V2p*Q2m + V2m*Q2p) + X2p*(V1p*Q2p + V1m*Q2m + V2p*Q1p + V2m*Q1m + V2p*Q2m + V2m*Q2p) + X2m*(V1p*Q2m + V1m*Q2p + V2p*Q1m + V2m*Q1p + V2p*Q2p + V2m*Q2m))) = ((X1p*(V1p*Q1p + V1m*Q1m + V2p*Q2m + V2m*Q2p) + X1m*(V1p*Q1m + V1m*Q1p + V2p*Q2p + V2m*Q2m) + X2p*(V1p*Q2m + V1m*Q2p + V2p*Q1m + V2m*Q1p + V2p*Q2p + V2m*Q2m) + X2m*(V1p*Q2p + V1m*Q2m + V2p*Q1p + V2m*Q1m + V2p*Q2m + V2m*Q2p)) + ((X1p*V1p + X1m*V1m + X2p*V2m + X2m*V2p)*Q1m + (X1p*V1m + X1m*V1p + X2p*V2p + X2m*V2m)*Q1p + (X1p*V2p + X1m*V2m + X2p*V1p + X2m*V1m + X2p*V2m + X2m*V2p)*Q2p + (X1p*V2m + X1m*V2p + X2p*V1m + X2m*V1p + X2p*V2p + X2m*V2m)*Q2m)))
+    assumption
+  cite cancel_common_summand_right
+  all_elim (Q1m*V1m*X1m + Q1m*V1p*X1p + Q1m*V2m*X2p + Q1m*V2p*X2m + Q1m*b1m + Q1p*V1m*X1p + Q1p*V1p*X1m + Q1p*V2m*X2m + Q1p*V2p*X2p + Q1p*b1p + Q2m*V1m*X2p + Q2m*V1p*X2m + Q2m*V2m*X1p + Q2m*V2m*X2m + Q2m*V2p*X1m + Q2m*V2p*X2p + Q2m*b2p + Q2p*V1m*X2m + Q2p*V1p*X2p + Q2p*V2m*X1m + Q2p*V2m*X2p + Q2p*V2p*X1p + Q2p*V2p*X2m + Q2p*b2m)
+  all_elim (Q1m*V1m*X1m + Q1m*V1m*X1p + Q1m*V1p*X1m + Q1m*V1p*X1p + Q1m*V2m*X2m + Q1m*V2m*X2p + Q1m*V2p*X2m + Q1m*V2p*X2p + Q1p*V1m*X1m + Q1p*V1m*X1p + Q1p*V1p*X1m + Q1p*V1p*X1p + Q1p*V2m*X2m + Q1p*V2m*X2p + Q1p*V2p*X2m + Q1p*V2p*X2p + Q2m*V1m*X2m + Q2m*V1m*X2p + Q2m*V1p*X2m + Q2m*V1p*X2p + Q2m*V2m*X1m + Q2m*V2m*X1p + Q2m*V2m*X2m + Q2m*V2m*X2p + Q2m*V2p*X1m + Q2m*V2p*X1p + Q2m*V2p*X2m + Q2m*V2p*X2p + Q2p*V1m*X2m + Q2p*V1m*X2p + Q2p*V1p*X2m + Q2p*V1p*X2p + Q2p*V2m*X1m + Q2p*V2m*X1p + Q2p*V2m*X2m + Q2p*V2m*X2p + Q2p*V2p*X1m + Q2p*V2p*X1p + Q2p*V2p*X2m + Q2p*V2p*X2p)
+  all_elim (Q1m*V1m*X1p + Q1m*V1p*X1m + Q1m*V2m*X2m + Q1m*V2p*X2p + Q1m*b1p + Q1p*V1m*X1m + Q1p*V1p*X1p + Q1p*V2m*X2p + Q1p*V2p*X2m + Q1p*b1m + Q2m*V1m*X2m + Q2m*V1p*X2p + Q2m*V2m*X1m + Q2m*V2m*X2p + Q2m*V2p*X1p + Q2m*V2p*X2m + Q2m*b2m + Q2p*V1m*X2p + Q2p*V1p*X2m + Q2p*V2m*X1p + Q2p*V2m*X2m + Q2p*V2p*X1m + Q2p*V2p*X2p + Q2p*b2p)
+  have bq2c1 : ((Q1m*V1m*X1m + Q1m*V1p*X1p + Q1m*V2m*X2p + Q1m*V2p*X2m + Q1m*b1m + Q1p*V1m*X1p + Q1p*V1p*X1m + Q1p*V2m*X2m + Q1p*V2p*X2p + Q1p*b1p + Q2m*V1m*X2p + Q2m*V1p*X2m + Q2m*V2m*X1p + Q2m*V2m*X2m + Q2m*V2p*X1m + Q2m*V2p*X2p + Q2m*b2p + Q2p*V1m*X2m + Q2p*V1p*X2p + Q2p*V2m*X1m + Q2p*V2m*X2p + Q2p*V2p*X1p + Q2p*V2p*X2m + Q2p*b2m) = (Q1m*V1m*X1p + Q1m*V1p*X1m + Q1m*V2m*X2m + Q1m*V2p*X2p + Q1m*b1p + Q1p*V1m*X1m + Q1p*V1p*X1p + Q1p*V2m*X2p + Q1p*V2p*X2m + Q1p*b1m + Q2m*V1m*X2m + Q2m*V1p*X2p + Q2m*V2m*X1m + Q2m*V2m*X2p + Q2m*V2p*X1p + Q2m*V2p*X2m + Q2m*b2m + Q2p*V1m*X2p + Q2p*V1p*X2m + Q2p*V2m*X1p + Q2p*V2m*X2m + Q2p*V2p*X1m + Q2p*V2p*X2p + Q2p*b2p))
+    imp_elim
+  have bq2c2p : (((Q1m*V1m*X2m + Q1m*V1p*X2p + Q1m*V2m*X1m + Q1m*V2m*X2p + Q1m*V2p*X1p + Q1m*V2p*X2m + Q1m*b2m + Q1p*V1m*X2p + Q1p*V1p*X2m + Q1p*V2m*X1p + Q1p*V2m*X2m + Q1p*V2p*X1m + Q1p*V2p*X2p + Q1p*b2p + Q2m*V1m*X1m + Q2m*V1m*X2p + Q2m*V1p*X1p + Q2m*V1p*X2m + Q2m*V2m*X1p + Q2m*V2m*X2m + Q2m*V2m*X2p + Q2m*V2p*X1m + Q2m*V2p*X2m + Q2m*V2p*X2p + Q2m*b1m + Q2m*b2p + Q2p*V1m*X1p + Q2p*V1m*X2m + Q2p*V1p*X1m + Q2p*V1p*X2p + Q2p*V2m*X1m + Q2p*V2m*X2m + Q2p*V2m*X2p + Q2p*V2p*X1p + Q2p*V2p*X2m + Q2p*V2p*X2p + Q2p*b1p + Q2p*b2m) + (Q1m*V1m*X2m + Q1m*V1m*X2p + Q1m*V1p*X2m + Q1m*V1p*X2p + Q1m*V2m*X1m + Q1m*V2m*X1p + Q1m*V2m*X2m + Q1m*V2m*X2p + Q1m*V2p*X1m + Q1m*V2p*X1p + Q1m*V2p*X2m + Q1m*V2p*X2p + Q1p*V1m*X2m + Q1p*V1m*X2p + Q1p*V1p*X2m + Q1p*V1p*X2p + Q1p*V2m*X1m + Q1p*V2m*X1p + Q1p*V2m*X2m + Q1p*V2m*X2p + Q1p*V2p*X1m + Q1p*V2p*X1p + Q1p*V2p*X2m + Q1p*V2p*X2p + Q2m*V1m*X1m + Q2m*V1m*X1p + Q2m*V1m*X2m + Q2m*V1m*X2p + Q2m*V1p*X1m + Q2m*V1p*X1p + Q2m*V1p*X2m + Q2m*V1p*X2p + Q2m*V2m*X1m + Q2m*V2m*X1p + Q2m*V2m*X2m + Q2m*V2m*X2m + Q2m*V2m*X2p + Q2m*V2m*X2p + Q2m*V2p*X1m + Q2m*V2p*X1p + Q2m*V2p*X2m + Q2m*V2p*X2m + Q2m*V2p*X2p + Q2m*V2p*X2p + Q2p*V1m*X1m + Q2p*V1m*X1p + Q2p*V1m*X2m + Q2p*V1m*X2p + Q2p*V1p*X1m + Q2p*V1p*X1p + Q2p*V1p*X2m + Q2p*V1p*X2p + Q2p*V2m*X1m + Q2p*V2m*X1p + Q2p*V2m*X2m + Q2p*V2m*X2m + Q2p*V2m*X2p + Q2p*V2m*X2p + Q2p*V2p*X1m + Q2p*V2p*X1p + Q2p*V2p*X2m + Q2p*V2p*X2m + Q2p*V2p*X2p + Q2p*V2p*X2p)) = ((Q1m*V1m*X2p + Q1m*V1p*X2m + Q1m*V2m*X1p + Q1m*V2m*X2m + Q1m*V2p*X1m + Q1m*V2p*X2p + Q1m*b2p + Q1p*V1m*X2m + Q1p*V1p*X2p + Q1p*V2m*X1m + Q1p*V2m*X2p + Q1p*V2p*X1p + Q1p*V2p*X2m + Q1p*b2m + Q2m*V1m*X1p + Q2m*V1m*X2m + Q2m*V1p*X1m + Q2m*V1p*X2p + Q2m*V2m*X1m + Q2m*V2m*X2m + Q2m*V2m*X2p + Q2m*V2p*X1p + Q2m*V2p*X2m + Q2m*V2p*X2p + Q2m*b1p + Q2m*b2m + Q2p*V1m*X1m + Q2p*V1m*X2p + Q2p*V1p*X1p + Q2p*V1p*X2m + Q2p*V2m*X1p + Q2p*V2m*X2m + Q2p*V2m*X2p + Q2p*V2p*X1m + Q2p*V2p*X2m + Q2p*V2p*X2p + Q2p*b1m + Q2p*b2p) + (Q1m*V1m*X2m + Q1m*V1m*X2p + Q1m*V1p*X2m + Q1m*V1p*X2p + Q1m*V2m*X1m + Q1m*V2m*X1p + Q1m*V2m*X2m + Q1m*V2m*X2p + Q1m*V2p*X1m + Q1m*V2p*X1p + Q1m*V2p*X2m + Q1m*V2p*X2p + Q1p*V1m*X2m + Q1p*V1m*X2p + Q1p*V1p*X2m + Q1p*V1p*X2p + Q1p*V2m*X1m + Q1p*V2m*X1p + Q1p*V2m*X2m + Q1p*V2m*X2p + Q1p*V2p*X1m + Q1p*V2p*X1p + Q1p*V2p*X2m + Q1p*V2p*X2p + Q2m*V1m*X1m + Q2m*V1m*X1p + Q2m*V1m*X2m + Q2m*V1m*X2p + Q2m*V1p*X1m + Q2m*V1p*X1p + Q2m*V1p*X2m + Q2m*V1p*X2p + Q2m*V2m*X1m + Q2m*V2m*X1p + Q2m*V2m*X2m + Q2m*V2m*X2m + Q2m*V2m*X2p + Q2m*V2m*X2p + Q2m*V2p*X1m + Q2m*V2p*X1p + Q2m*V2p*X2m + Q2m*V2p*X2m + Q2m*V2p*X2p + Q2m*V2p*X2p + Q2p*V1m*X1m + Q2p*V1m*X1p + Q2p*V1m*X2m + Q2p*V1m*X2p + Q2p*V1p*X1m + Q2p*V1p*X1p + Q2p*V1p*X2m + Q2p*V1p*X2p + Q2p*V2m*X1m + Q2p*V2m*X1p + Q2p*V2m*X2m + Q2p*V2m*X2m + Q2p*V2m*X2p + Q2p*V2m*X2p + Q2p*V2p*X1m + Q2p*V2p*X1p + Q2p*V2p*X2m + Q2p*V2p*X2m + Q2p*V2p*X2p + Q2p*V2p*X2p)))
+    rewrite (((((b1p*Q2p + (X1p*V1m + X1m*V1p + X2p*V2p + X2m*V2m)*Q2p) + ((X1p*V1p + X1m*V1m + X2p*V2m + X2m*V2p)*Q2m + b1m*Q2m)) + ((b2p*Q1p + (X1p*V2m + X1m*V2p + X2p*V1m + X2m*V1p + X2p*V2p + X2m*V2m)*Q1p) + ((X1p*V2p + X1m*V2m + X2p*V1p + X2m*V1m + X2p*V2m + X2m*V2p)*Q1m + b2m*Q1m))) + ((b2p*Q2m + (X1p*V2m + X1m*V2p + X2p*V1m + X2m*V1p + X2p*V2p + X2m*V2m)*Q2m) + ((X1p*V2p + X1m*V2m + X2p*V1p + X2m*V1m + X2p*V2m + X2m*V2p)*Q2p + b2m*Q2p))) = (((((X1p*V1p + X1m*V1m + X2p*V2m + X2m*V2p)*Q2p + b1m*Q2p) + (b1p*Q2m + (X1p*V1m + X1m*V1p + X2p*V2p + X2m*V2m)*Q2m)) + (((X1p*V2p + X1m*V2m + X2p*V1p + X2m*V1m + X2p*V2m + X2m*V2p)*Q1p + b2m*Q1p) + (b2p*Q1m + (X1p*V2m + X1m*V2p + X2p*V1m + X2m*V1p + X2p*V2p + X2m*V2m)*Q1m))) + (((X1p*V2p + X1m*V2m + X2p*V1p + X2m*V1m + X2p*V2m + X2m*V2p)*Q2m + b2m*Q2m) + (b2p*Q2p + (X1p*V2m + X1m*V2p + X2p*V1m + X2m*V1p + X2p*V2p + X2m*V2m)*Q2p))))
+    rewrite ((((X1p*V1p + X1m*V1m + X2p*V2m + X2m*V2p)*Q2p + (X1p*V1m + X1m*V1p + X2p*V2p + X2m*V2m)*Q2m + (X1p*V2p + X1m*V2m + X2p*V1p + X2m*V1m + X2p*V2m + X2m*V2p)*Q1p + (X1p*V2m + X1m*V2p + X2p*V1m + X2m*V1p + X2p*V2p + X2m*V2m)*Q1m + (X1p*V2p + X1m*V2m + X2p*V1p + X2m*V1m + X2p*V2m + X2m*V2p)*Q2m + (X1p*V2m + X1m*V2p + X2p*V1m + X2m*V1p + X2p*V2p + X2m*V2m)*Q2p) + (X1p*(V1p*Q2m + V1m*Q2p + V2p*Q1m + V2m*Q1p + V2p*Q2p + V2m*Q2m) + X1m*(V1p*Q2p + V1m*Q2m + V2p*Q1p + V2m*Q1m + V2p*Q2m + V2m*Q2p) + X2p*(V1p*Q1m + V1m*Q1p + V2p*Q2p + V2m*Q2m) + X2m*(V1p*Q1p + V1m*Q1m + V2p*Q2m + V2m*Q2p) + X2p*(V1p*Q2p + V1m*Q2m + V2p*Q1p + V2m*Q1m + V2p*Q2m + V2m*Q2p) + X2m*(V1p*Q2m + V1m*Q2p + V2p*Q1m + V2m*Q1p + V2p*Q2p + V2m*Q2m))) = ((X1p*(V1p*Q2p + V1m*Q2m + V2p*Q1p + V2m*Q1m + V2p*Q2m + V2m*Q2p) + X1m*(V1p*Q2m + V1m*Q2p + V2p*Q1m + V2m*Q1p + V2p*Q2p + V2m*Q2m) + X2p*(V1p*Q1p + V1m*Q1m + V2p*Q2m + V2m*Q2p) + X2m*(V1p*Q1m + V1m*Q1p + V2p*Q2p + V2m*Q2m) + X2p*(V1p*Q2m + V1m*Q2p + V2p*Q1m + V2m*Q1p + V2p*Q2p + V2m*Q2m) + X2m*(V1p*Q2p + V1m*Q2m + V2p*Q1p + V2m*Q1m + V2p*Q2m + V2m*Q2p)) + ((X1p*V1p + X1m*V1m + X2p*V2m + X2m*V2p)*Q2m + (X1p*V1m + X1m*V1p + X2p*V2p + X2m*V2m)*Q2p + (X1p*V2p + X1m*V2m + X2p*V1p + X2m*V1m + X2p*V2m + X2m*V2p)*Q1m + (X1p*V2m + X1m*V2p + X2p*V1m + X2m*V1p + X2p*V2p + X2m*V2m)*Q1p + (X1p*V2p + X1m*V2m + X2p*V1p + X2m*V1m + X2p*V2m + X2m*V2p)*Q2p + (X1p*V2m + X1m*V2p + X2p*V1m + X2m*V1p + X2p*V2p + X2m*V2m)*Q2m)))
+    assumption
+  cite cancel_common_summand_right
+  all_elim (Q1m*V1m*X2m + Q1m*V1p*X2p + Q1m*V2m*X1m + Q1m*V2m*X2p + Q1m*V2p*X1p + Q1m*V2p*X2m + Q1m*b2m + Q1p*V1m*X2p + Q1p*V1p*X2m + Q1p*V2m*X1p + Q1p*V2m*X2m + Q1p*V2p*X1m + Q1p*V2p*X2p + Q1p*b2p + Q2m*V1m*X1m + Q2m*V1m*X2p + Q2m*V1p*X1p + Q2m*V1p*X2m + Q2m*V2m*X1p + Q2m*V2m*X2m + Q2m*V2m*X2p + Q2m*V2p*X1m + Q2m*V2p*X2m + Q2m*V2p*X2p + Q2m*b1m + Q2m*b2p + Q2p*V1m*X1p + Q2p*V1m*X2m + Q2p*V1p*X1m + Q2p*V1p*X2p + Q2p*V2m*X1m + Q2p*V2m*X2m + Q2p*V2m*X2p + Q2p*V2p*X1p + Q2p*V2p*X2m + Q2p*V2p*X2p + Q2p*b1p + Q2p*b2m)
+  all_elim (Q1m*V1m*X2m + Q1m*V1m*X2p + Q1m*V1p*X2m + Q1m*V1p*X2p + Q1m*V2m*X1m + Q1m*V2m*X1p + Q1m*V2m*X2m + Q1m*V2m*X2p + Q1m*V2p*X1m + Q1m*V2p*X1p + Q1m*V2p*X2m + Q1m*V2p*X2p + Q1p*V1m*X2m + Q1p*V1m*X2p + Q1p*V1p*X2m + Q1p*V1p*X2p + Q1p*V2m*X1m + Q1p*V2m*X1p + Q1p*V2m*X2m + Q1p*V2m*X2p + Q1p*V2p*X1m + Q1p*V2p*X1p + Q1p*V2p*X2m + Q1p*V2p*X2p + Q2m*V1m*X1m + Q2m*V1m*X1p + Q2m*V1m*X2m + Q2m*V1m*X2p + Q2m*V1p*X1m + Q2m*V1p*X1p + Q2m*V1p*X2m + Q2m*V1p*X2p + Q2m*V2m*X1m + Q2m*V2m*X1p + Q2m*V2m*X2m + Q2m*V2m*X2m + Q2m*V2m*X2p + Q2m*V2m*X2p + Q2m*V2p*X1m + Q2m*V2p*X1p + Q2m*V2p*X2m + Q2m*V2p*X2m + Q2m*V2p*X2p + Q2m*V2p*X2p + Q2p*V1m*X1m + Q2p*V1m*X1p + Q2p*V1m*X2m + Q2p*V1m*X2p + Q2p*V1p*X1m + Q2p*V1p*X1p + Q2p*V1p*X2m + Q2p*V1p*X2p + Q2p*V2m*X1m + Q2p*V2m*X1p + Q2p*V2m*X2m + Q2p*V2m*X2m + Q2p*V2m*X2p + Q2p*V2m*X2p + Q2p*V2p*X1m + Q2p*V2p*X1p + Q2p*V2p*X2m + Q2p*V2p*X2m + Q2p*V2p*X2p + Q2p*V2p*X2p)
+  all_elim (Q1m*V1m*X2p + Q1m*V1p*X2m + Q1m*V2m*X1p + Q1m*V2m*X2m + Q1m*V2p*X1m + Q1m*V2p*X2p + Q1m*b2p + Q1p*V1m*X2m + Q1p*V1p*X2p + Q1p*V2m*X1m + Q1p*V2m*X2p + Q1p*V2p*X1p + Q1p*V2p*X2m + Q1p*b2m + Q2m*V1m*X1p + Q2m*V1m*X2m + Q2m*V1p*X1m + Q2m*V1p*X2p + Q2m*V2m*X1m + Q2m*V2m*X2m + Q2m*V2m*X2p + Q2m*V2p*X1p + Q2m*V2p*X2m + Q2m*V2p*X2p + Q2m*b1p + Q2m*b2m + Q2p*V1m*X1m + Q2p*V1m*X2p + Q2p*V1p*X1p + Q2p*V1p*X2m + Q2p*V2m*X1p + Q2p*V2m*X2m + Q2p*V2m*X2p + Q2p*V2p*X1m + Q2p*V2p*X2m + Q2p*V2p*X2p + Q2p*b1m + Q2p*b2p)
+  have bq2c2 : ((Q1m*V1m*X2m + Q1m*V1p*X2p + Q1m*V2m*X1m + Q1m*V2m*X2p + Q1m*V2p*X1p + Q1m*V2p*X2m + Q1m*b2m + Q1p*V1m*X2p + Q1p*V1p*X2m + Q1p*V2m*X1p + Q1p*V2m*X2m + Q1p*V2p*X1m + Q1p*V2p*X2p + Q1p*b2p + Q2m*V1m*X1m + Q2m*V1m*X2p + Q2m*V1p*X1p + Q2m*V1p*X2m + Q2m*V2m*X1p + Q2m*V2m*X2m + Q2m*V2m*X2p + Q2m*V2p*X1m + Q2m*V2p*X2m + Q2m*V2p*X2p + Q2m*b1m + Q2m*b2p + Q2p*V1m*X1p + Q2p*V1m*X2m + Q2p*V1p*X1m + Q2p*V1p*X2p + Q2p*V2m*X1m + Q2p*V2m*X2m + Q2p*V2m*X2p + Q2p*V2p*X1p + Q2p*V2p*X2m + Q2p*V2p*X2p + Q2p*b1p + Q2p*b2m) = (Q1m*V1m*X2p + Q1m*V1p*X2m + Q1m*V2m*X1p + Q1m*V2m*X2m + Q1m*V2p*X1m + Q1m*V2p*X2p + Q1m*b2p + Q1p*V1m*X2m + Q1p*V1p*X2p + Q1p*V2m*X1m + Q1p*V2m*X2p + Q1p*V2p*X1p + Q1p*V2p*X2m + Q1p*b2m + Q2m*V1m*X1p + Q2m*V1m*X2m + Q2m*V1p*X1m + Q2m*V1p*X2p + Q2m*V2m*X1m + Q2m*V2m*X2m + Q2m*V2m*X2p + Q2m*V2p*X1p + Q2m*V2p*X2m + Q2m*V2p*X2p + Q2m*b1p + Q2m*b2m + Q2p*V1m*X1m + Q2p*V1m*X2p + Q2p*V1p*X1p + Q2p*V1p*X2m + Q2p*V2m*X1p + Q2p*V2m*X2m + Q2p*V2m*X2p + Q2p*V2p*X1m + Q2p*V2p*X2m + Q2p*V2p*X2p + Q2p*b1m + Q2p*b2p))
+    imp_elim
+  and_left ((exists v1p. exists v1m. exists v2p. exists v2m. ((R1p + (X1p*v1m + X1m*v1p + X2p*v2p + X2m*v2m) = (X1p*v1p + X1m*v1m + X2p*v2m + X2m*v2p) + R1m) /\ (R2p + (X1p*v2m + X1m*v2p + X2p*v1m + X2m*v1p + X2p*v2p + X2m*v2m) = (X1p*v2p + X1m*v2m + X2p*v1p + X2m*v1m + X2p*v2m + X2m*v2p) + R2m)))) /\ (((X1p + ((b1p*Y1m + b1m*Y1p + b2p*Y2p + b2m*Y2m) + (R1p*Z1m + R1m*Z1p + R2p*Z2p + R2m*Z2m)) = ((b1p*Y1p + b1m*Y1m + b2p*Y2m + b2m*Y2p) + (R1p*Z1p + R1m*Z1m + R2p*Z2m + R2m*Z2p)) + X1m) /\ (X2p + ((b1p*Y2m + b1m*Y2p + b2p*Y1m + b2m*Y1p + b2p*Y2p + b2m*Y2m) + (R1p*Z2m + R1m*Z2p + R2p*Z1m + R2m*Z1p + R2p*Z2p + R2m*Z2m)) = ((b1p*Y2p + b1m*Y2m + b2p*Y1p + b2m*Y1m + b2p*Y2m + b2m*Y2p) + (R1p*Z2p + R1m*Z2m + R2p*Z1p + R2m*Z1m + R2p*Z2m + R2m*Z2p)) + X2m)))
+  and_right ((exists v1p. exists v1m. exists v2p. exists v2m. ((R1p + (X1p*v1m + X1m*v1p + X2p*v2p + X2m*v2m) = (X1p*v1p + X1m*v1m + X2p*v2m + X2m*v2p) + R1m) /\ (R2p + (X1p*v2m + X1m*v2p + X2p*v1m + X2m*v1p + X2p*v2p + X2m*v2m) = (X1p*v2p + X1m*v2m + X2p*v1p + X2m*v1m + X2p*v2m + X2m*v2p) + R2m)))) /\ (((X1p + ((b1p*Y1m + b1m*Y1p + b2p*Y2p + b2m*Y2m) + (R1p*Z1m + R1m*Z1p + R2p*Z2p + R2m*Z2m)) = ((b1p*Y1p + b1m*Y1m + b2p*Y2m + b2m*Y2p) + (R1p*Z1p + R1m*Z1m + R2p*Z2m + R2m*Z2p)) + X1m) /\ (X2p + ((b1p*Y2m + b1m*Y2p + b2p*Y1m + b2m*Y1p + b2p*Y2p + b2m*Y2m) + (R1p*Z2m + R1m*Z2p + R2p*Z1m + R2m*Z1p + R2p*Z2p + R2m*Z2m)) = ((b1p*Y2p + b1m*Y2m + b2p*Y1p + b2m*Y1m + b2p*Y2m + b2m*Y2p) + (R1p*Z2p + R1m*Z2m + R2p*Z1p + R2m*Z1m + R2p*Z2m + R2m*Z2p)) + X2m)))
+  and_left (X1p + ((b1p*Y1m + b1m*Y1p + b2p*Y2p + b2m*Y2m) + (R1p*Z1m + R1m*Z1p + R2p*Z2p + R2m*Z2m)) = ((b1p*Y1p + b1m*Y1m + b2p*Y2m + b2m*Y2p) + (R1p*Z1p + R1m*Z1m + R2p*Z2m + R2m*Z2p)) + X1m) /\ (X2p + ((b1p*Y2m + b1m*Y2p + b2p*Y1m + b2m*Y1p + b2p*Y2p + b2m*Y2m) + (R1p*Z2m + R1m*Z2p + R2p*Z1m + R2m*Z1p + R2p*Z2p + R2m*Z2m)) = ((b1p*Y2p + b1m*Y2m + b2p*Y1p + b2m*Y1m + b2p*Y2m + b2m*Y2p) + (R1p*Z2p + R1m*Z2m + R2p*Z1p + R2m*Z1m + R2p*Z2m + R2m*Z2p)) + X2m)
+  and_right (X1p + ((b1p*Y1m + b1m*Y1p + b2p*Y2p + b2m*Y2m) + (R1p*Z1m + R1m*Z1p + R2p*Z2p + R2m*Z2m)) = ((b1p*Y1p + b1m*Y1m + b2p*Y2m + b2m*Y2p) + (R1p*Z1p + R1m*Z1m + R2p*Z2m + R2m*Z2p)) + X1m) /\ (X2p + ((b1p*Y2m + b1m*Y2p + b2p*Y1m + b2m*Y1p + b2p*Y2p + b2m*Y2m) + (R1p*Z2m + R1m*Z2p + R2p*Z1m + R2m*Z1p + R2p*Z2p + R2m*Z2m)) = ((b1p*Y2p + b1m*Y2m + b2p*Y1p + b2m*Y1m + b2p*Y2m + b2m*Y2p) + (R1p*Z2p + R1m*Z2m + R2p*Z1p + R2m*Z1m + R2p*Z2m + R2m*Z2p)) + X2m)
+  have q1 : ((a1p + ((b1p*Q1m + b1m*Q1p) + b2p*Q2p) + b2m*Q2m + R1m)*Z1p = (a1m + ((b1p*Q1p + b1m*Q1m) + b2p*Q2m) + b2m*Q2p + R1p)*Z1p)
+    rewrite a1p + (((b1p*Q1m + b1m*Q1p) + b2p*Q2p) + b2m*Q2m) + R1m = a1m + (((b1p*Q1p + b1m*Q1m) + b2p*Q2m) + b2m*Q2p) + R1p
+    identity
+  have q2 : ((a1m + ((b1p*Q1p + b1m*Q1m) + b2p*Q2m) + b2m*Q2p + R1p)*Z1m = (a1p + ((b1p*Q1m + b1m*Q1p) + b2p*Q2p) + b2m*Q2m + R1m)*Z1m)
+    rewrite a1p + (((b1p*Q1m + b1m*Q1p) + b2p*Q2p) + b2m*Q2m) + R1m = a1m + (((b1p*Q1p + b1m*Q1m) + b2p*Q2m) + b2m*Q2p) + R1p
+    identity
+  have q3 : ((a2m + ((((b1p*Q2p + b1m*Q2m) + b2p*Q1p) + b2m*Q1m) + b2p*Q2m) + b2m*Q2p + R2p)*Z2p = (a2p + ((((b1p*Q2m + b1m*Q2p) + b2p*Q1m) + b2m*Q1p) + b2p*Q2p) + b2m*Q2m + R2m)*Z2p)
+    rewrite a2p + (((((b1p*Q2m + b1m*Q2p) + b2p*Q1m) + b2m*Q1p) + b2p*Q2p) + b2m*Q2m) + R2m = a2m + (((((b1p*Q2p + b1m*Q2m) + b2p*Q1p) + b2m*Q1m) + b2p*Q2m) + b2m*Q2p) + R2p
+    identity
+  have q4 : ((a2p + ((((b1p*Q2m + b1m*Q2p) + b2p*Q1m) + b2m*Q1p) + b2p*Q2p) + b2m*Q2m + R2m)*Z2m = (a2m + ((((b1p*Q2p + b1m*Q2m) + b2p*Q1p) + b2m*Q1m) + b2p*Q2m) + b2m*Q2p + R2p)*Z2m)
+    rewrite a2p + (((((b1p*Q2m + b1m*Q2p) + b2p*Q1m) + b2m*Q1p) + b2p*Q2p) + b2m*Q2m) + R2m = a2m + (((((b1p*Q2p + b1m*Q2m) + b2p*Q1p) + b2m*Q1m) + b2p*Q2m) + b2m*Q2p) + R2p
+    identity
+  have e1 : (((a1p*Z1p + a1m*Z1m + a2p*Z2m + a2m*Z2p) + ((((b1p*Q1p + b1m*Q1m) + b2p*Q2m) + b2m*Q2p)*Z1m + (((b1p*Q1m + b1m*Q1p) + b2p*Q2p) + b2m*Q2m)*Z1p + (((((b1p*Q2p + b1m*Q2m) + b2p*Q1p) + b2m*Q1m) + b2p*Q2m) + b2m*Q2p)*Z2p + (((((b1p*Q2m + b1m*Q2p) + b2p*Q1m) + b2m*Q1p) + b2p*Q2p) + b2m*Q2m)*Z2m) + (R1p*Z1m + R1m*Z1p + R2p*Z2p + R2m*Z2m)) = (((((b1p*Q1p + b1m*Q1m) + b2p*Q2m) + b2m*Q2p)*Z1p + (((b1p*Q1m + b1m*Q1p) + b2p*Q2p) + b2m*Q2m)*Z1m + (((((b1p*Q2p + b1m*Q2m) + b2p*Q1p) + b2m*Q1m) + b2p*Q2m) + b2m*Q2p)*Z2m + (((((b1p*Q2m + b1m*Q2p) + b2p*Q1m) + b2m*Q1p) + b2p*Q2p) + b2m*Q2m)*Z2p) + (R1p*Z1p + R1m*Z1m + R2p*Z2m + R2m*Z2p) + (a1p*Z1m + a1m*Z1p + a2p*Z2p + a2m*Z2m)))
+    rewrite ((a1p + ((b1p*Q1m + b1m*Q1p) + b2p*Q2p) + b2m*Q2m + R1m)*Z1p = (a1m + ((b1p*Q1p + b1m*Q1m) + b2p*Q2m) + b2m*Q2p + R1p)*Z1p)
+    rewrite ((a1m + ((b1p*Q1p + b1m*Q1m) + b2p*Q2m) + b2m*Q2p + R1p)*Z1m = (a1p + ((b1p*Q1m + b1m*Q1p) + b2p*Q2p) + b2m*Q2m + R1m)*Z1m)
+    rewrite ((a2m + ((((b1p*Q2p + b1m*Q2m) + b2p*Q1p) + b2m*Q1m) + b2p*Q2m) + b2m*Q2p + R2p)*Z2p = (a2p + ((((b1p*Q2m + b1m*Q2p) + b2p*Q1m) + b2m*Q1p) + b2p*Q2p) + b2m*Q2m + R2m)*Z2p)
+    rewrite ((a2p + ((((b1p*Q2m + b1m*Q2p) + b2p*Q1m) + b2m*Q1p) + b2p*Q2p) + b2m*Q2m + R2m)*Z2m = (a2m + ((((b1p*Q2p + b1m*Q2m) + b2p*Q1p) + b2m*Q1m) + b2p*Q2m) + b2m*Q2p + R2p)*Z2m)
+    assumption
+  have q12pfwd : ((a1p + ((b1p*Q1m + b1m*Q1p) + b2p*Q2p) + b2m*Q2m + R1m)*Z2p = (a1m + ((b1p*Q1p + b1m*Q1m) + b2p*Q2m) + b2m*Q2p + R1p)*Z2p)
+    rewrite a1p + (((b1p*Q1m + b1m*Q1p) + b2p*Q2p) + b2m*Q2m) + R1m = a1m + (((b1p*Q1p + b1m*Q1m) + b2p*Q2m) + b2m*Q2p) + R1p
+    identity
+  have q12mrev : ((a1m + ((b1p*Q1p + b1m*Q1m) + b2p*Q2m) + b2m*Q2p + R1p)*Z2m = (a1p + ((b1p*Q1m + b1m*Q1p) + b2p*Q2p) + b2m*Q2m + R1m)*Z2m)
+    rewrite a1p + (((b1p*Q1m + b1m*Q1p) + b2p*Q2p) + b2m*Q2m) + R1m = a1m + (((b1p*Q1p + b1m*Q1m) + b2p*Q2m) + b2m*Q2p) + R1p
+    identity
+  have q21pfwd : ((a2p + ((((b1p*Q2m + b1m*Q2p) + b2p*Q1m) + b2m*Q1p) + b2p*Q2p) + b2m*Q2m + R2m)*Z1p = (a2m + ((((b1p*Q2p + b1m*Q2m) + b2p*Q1p) + b2m*Q1m) + b2p*Q2m) + b2m*Q2p + R2p)*Z1p)
+    rewrite a2p + (((((b1p*Q2m + b1m*Q2p) + b2p*Q1m) + b2m*Q1p) + b2p*Q2p) + b2m*Q2m) + R2m = a2m + (((((b1p*Q2p + b1m*Q2m) + b2p*Q1p) + b2m*Q1m) + b2p*Q2m) + b2m*Q2p) + R2p
+    identity
+  have q21mrev : ((a2m + ((((b1p*Q2p + b1m*Q2m) + b2p*Q1p) + b2m*Q1m) + b2p*Q2m) + b2m*Q2p + R2p)*Z1m = (a2p + ((((b1p*Q2m + b1m*Q2p) + b2p*Q1m) + b2m*Q1p) + b2p*Q2p) + b2m*Q2m + R2m)*Z1m)
+    rewrite a2p + (((((b1p*Q2m + b1m*Q2p) + b2p*Q1m) + b2m*Q1p) + b2p*Q2p) + b2m*Q2m) + R2m = a2m + (((((b1p*Q2p + b1m*Q2m) + b2p*Q1p) + b2m*Q1m) + b2p*Q2m) + b2m*Q2p) + R2p
+    identity
+  have q22prev : ((a2m + ((((b1p*Q2p + b1m*Q2m) + b2p*Q1p) + b2m*Q1m) + b2p*Q2m) + b2m*Q2p + R2p)*Z2p = (a2p + ((((b1p*Q2m + b1m*Q2p) + b2p*Q1m) + b2m*Q1p) + b2p*Q2p) + b2m*Q2m + R2m)*Z2p)
+    rewrite a2p + (((((b1p*Q2m + b1m*Q2p) + b2p*Q1m) + b2m*Q1p) + b2p*Q2p) + b2m*Q2m) + R2m = a2m + (((((b1p*Q2p + b1m*Q2m) + b2p*Q1p) + b2m*Q1m) + b2p*Q2m) + b2m*Q2p) + R2p
+    identity
+  have q22mfwd : ((a2p + ((((b1p*Q2m + b1m*Q2p) + b2p*Q1m) + b2m*Q1p) + b2p*Q2p) + b2m*Q2m + R2m)*Z2m = (a2m + ((((b1p*Q2p + b1m*Q2m) + b2p*Q1p) + b2m*Q1m) + b2p*Q2m) + b2m*Q2p + R2p)*Z2m)
+    rewrite a2p + (((((b1p*Q2m + b1m*Q2p) + b2p*Q1m) + b2m*Q1p) + b2p*Q2p) + b2m*Q2m) + R2m = a2m + (((((b1p*Q2p + b1m*Q2m) + b2p*Q1p) + b2m*Q1m) + b2p*Q2m) + b2m*Q2p) + R2p
+    identity
+  have e2p : (((((b1p*Q1m + b1m*Q1p) + b2p*Q2p) + b2m*Q2m)*(Z2p) + (((b1p*Q1p + b1m*Q1m) + b2p*Q2m) + b2m*Q2p)*(Z2m) + (((((b1p*Q2m + b1m*Q2p) + b2p*Q1m) + b2m*Q1p) + b2p*Q2p) + b2m*Q2m)*(Z1p) + (((((b1p*Q2m + b1m*Q2p) + b2p*Q1m) + b2m*Q1p) + b2p*Q2p) + b2m*Q2m)*(Z2m) + (((((b1p*Q2p + b1m*Q2m) + b2p*Q1p) + b2m*Q1m) + b2p*Q2m) + b2m*Q2p)*(Z1m) + (((((b1p*Q2p + b1m*Q2m) + b2p*Q1p) + b2m*Q1m) + b2p*Q2m) + b2m*Q2p)*(Z2p) + (R1m)*(Z2p) + (R1p)*(Z2m) + (R2m)*(Z1p) + (R2m)*(Z2m) + (R2p)*(Z1m) + (R2p)*(Z2p) + (Z1m)*(a2m) + (Z1p)*(a2p) + (Z2m)*(a1m) + (Z2m)*(a2p) + (Z2p)*(a1p) + (Z2p)*(a2m)) = ((((b1p*Q1m + b1m*Q1p) + b2p*Q2p) + b2m*Q2m)*(Z2m) + (((b1p*Q1p + b1m*Q1m) + b2p*Q2m) + b2m*Q2p)*(Z2p) + (((((b1p*Q2m + b1m*Q2p) + b2p*Q1m) + b2m*Q1p) + b2p*Q2p) + b2m*Q2m)*(Z1m) + (((((b1p*Q2m + b1m*Q2p) + b2p*Q1m) + b2m*Q1p) + b2p*Q2p) + b2m*Q2m)*(Z2p) + (((((b1p*Q2p + b1m*Q2m) + b2p*Q1p) + b2m*Q1m) + b2p*Q2m) + b2m*Q2p)*(Z1p) + (((((b1p*Q2p + b1m*Q2m) + b2p*Q1p) + b2m*Q1m) + b2p*Q2m) + b2m*Q2p)*(Z2m) + (R1m)*(Z2m) + (R1p)*(Z2p) + (R2m)*(Z1m) + (R2m)*(Z2p) + (R2p)*(Z1p) + (R2p)*(Z2m) + (Z1m)*(a2p) + (Z1p)*(a2m) + (Z2m)*(a1p) + (Z2m)*(a2m) + (Z2p)*(a1m) + (Z2p)*(a2p)))
+    rewrite ((a1p + ((b1p*Q1m + b1m*Q1p) + b2p*Q2p) + b2m*Q2m + R1m)*Z2p = (a1m + ((b1p*Q1p + b1m*Q1m) + b2p*Q2m) + b2m*Q2p + R1p)*Z2p)
+    rewrite ((a1m + ((b1p*Q1p + b1m*Q1m) + b2p*Q2m) + b2m*Q2p + R1p)*Z2m = (a1p + ((b1p*Q1m + b1m*Q1p) + b2p*Q2p) + b2m*Q2m + R1m)*Z2m)
+    rewrite ((a2p + ((((b1p*Q2m + b1m*Q2p) + b2p*Q1m) + b2m*Q1p) + b2p*Q2p) + b2m*Q2m + R2m)*Z1p = (a2m + ((((b1p*Q2p + b1m*Q2m) + b2p*Q1p) + b2m*Q1m) + b2p*Q2m) + b2m*Q2p + R2p)*Z1p)
+    rewrite ((a2m + ((((b1p*Q2p + b1m*Q2m) + b2p*Q1p) + b2m*Q1m) + b2p*Q2m) + b2m*Q2p + R2p)*Z1m = (a2p + ((((b1p*Q2m + b1m*Q2p) + b2p*Q1m) + b2m*Q1p) + b2p*Q2p) + b2m*Q2m + R2m)*Z1m)
+    rewrite ((a2m + ((((b1p*Q2p + b1m*Q2m) + b2p*Q1p) + b2m*Q1m) + b2p*Q2m) + b2m*Q2p + R2p)*Z2p = (a2p + ((((b1p*Q2m + b1m*Q2p) + b2p*Q1m) + b2m*Q1p) + b2p*Q2p) + b2m*Q2m + R2m)*Z2p)
+    rewrite ((a2p + ((((b1p*Q2m + b1m*Q2p) + b2p*Q1m) + b2m*Q1p) + b2p*Q2p) + b2m*Q2m + R2m)*Z2m = (a2m + ((((b1p*Q2p + b1m*Q2m) + b2p*Q1p) + b2m*Q1m) + b2p*Q2m) + b2m*Q2p + R2p)*Z2m)
+    identity
+  have q12prev : ((a1m + ((b1p*Q1p + b1m*Q1m) + b2p*Q2m) + b2m*Q2p + R1p)*Z2p = (a1p + ((b1p*Q1m + b1m*Q1p) + b2p*Q2p) + b2m*Q2m + R1m)*Z2p)
+    rewrite a1p + (((b1p*Q1m + b1m*Q1p) + b2p*Q2p) + b2m*Q2m) + R1m = a1m + (((b1p*Q1p + b1m*Q1m) + b2p*Q2m) + b2m*Q2p) + R1p
+    identity
+  have q12mfwd : ((a1p + ((b1p*Q1m + b1m*Q1p) + b2p*Q2p) + b2m*Q2m + R1m)*Z2m = (a1m + ((b1p*Q1p + b1m*Q1m) + b2p*Q2m) + b2m*Q2p + R1p)*Z2m)
+    rewrite a1p + (((b1p*Q1m + b1m*Q1p) + b2p*Q2p) + b2m*Q2m) + R1m = a1m + (((b1p*Q1p + b1m*Q1m) + b2p*Q2m) + b2m*Q2p) + R1p
+    identity
+  have q21prev : ((a2m + ((((b1p*Q2p + b1m*Q2m) + b2p*Q1p) + b2m*Q1m) + b2p*Q2m) + b2m*Q2p + R2p)*Z1p = (a2p + ((((b1p*Q2m + b1m*Q2p) + b2p*Q1m) + b2m*Q1p) + b2p*Q2p) + b2m*Q2m + R2m)*Z1p)
+    rewrite a2p + (((((b1p*Q2m + b1m*Q2p) + b2p*Q1m) + b2m*Q1p) + b2p*Q2p) + b2m*Q2m) + R2m = a2m + (((((b1p*Q2p + b1m*Q2m) + b2p*Q1p) + b2m*Q1m) + b2p*Q2m) + b2m*Q2p) + R2p
+    identity
+  have q21mfwd : ((a2p + ((((b1p*Q2m + b1m*Q2p) + b2p*Q1m) + b2m*Q1p) + b2p*Q2p) + b2m*Q2m + R2m)*Z1m = (a2m + ((((b1p*Q2p + b1m*Q2m) + b2p*Q1p) + b2m*Q1m) + b2p*Q2m) + b2m*Q2p + R2p)*Z1m)
+    rewrite a2p + (((((b1p*Q2m + b1m*Q2p) + b2p*Q1m) + b2m*Q1p) + b2p*Q2p) + b2m*Q2m) + R2m = a2m + (((((b1p*Q2p + b1m*Q2m) + b2p*Q1p) + b2m*Q1m) + b2p*Q2m) + b2m*Q2p) + R2p
+    identity
+  have q22pfwd : ((a2p + ((((b1p*Q2m + b1m*Q2p) + b2p*Q1m) + b2m*Q1p) + b2p*Q2p) + b2m*Q2m + R2m)*Z2p = (a2m + ((((b1p*Q2p + b1m*Q2m) + b2p*Q1p) + b2m*Q1m) + b2p*Q2m) + b2m*Q2p + R2p)*Z2p)
+    rewrite a2p + (((((b1p*Q2m + b1m*Q2p) + b2p*Q1m) + b2m*Q1p) + b2p*Q2p) + b2m*Q2m) + R2m = a2m + (((((b1p*Q2p + b1m*Q2m) + b2p*Q1p) + b2m*Q1m) + b2p*Q2m) + b2m*Q2p) + R2p
+    identity
+  have q22mrev : ((a2m + ((((b1p*Q2p + b1m*Q2m) + b2p*Q1p) + b2m*Q1m) + b2p*Q2m) + b2m*Q2p + R2p)*Z2m = (a2p + ((((b1p*Q2m + b1m*Q2p) + b2p*Q1m) + b2m*Q1p) + b2p*Q2p) + b2m*Q2m + R2m)*Z2m)
+    rewrite a2p + (((((b1p*Q2m + b1m*Q2p) + b2p*Q1m) + b2m*Q1p) + b2p*Q2p) + b2m*Q2m) + R2m = a2m + (((((b1p*Q2p + b1m*Q2m) + b2p*Q1p) + b2m*Q1m) + b2p*Q2m) + b2m*Q2p) + R2p
+    identity
+  have e2m : (((((b1p*Q1m + b1m*Q1p) + b2p*Q2p) + b2m*Q2m)*(Z2m) + (((b1p*Q1p + b1m*Q1m) + b2p*Q2m) + b2m*Q2p)*(Z2p) + (((((b1p*Q2m + b1m*Q2p) + b2p*Q1m) + b2m*Q1p) + b2p*Q2p) + b2m*Q2m)*(Z1m) + (((((b1p*Q2m + b1m*Q2p) + b2p*Q1m) + b2m*Q1p) + b2p*Q2p) + b2m*Q2m)*(Z2p) + (((((b1p*Q2p + b1m*Q2m) + b2p*Q1p) + b2m*Q1m) + b2p*Q2m) + b2m*Q2p)*(Z1p) + (((((b1p*Q2p + b1m*Q2m) + b2p*Q1p) + b2m*Q1m) + b2p*Q2m) + b2m*Q2p)*(Z2m) + (R1m)*(Z2m) + (R1p)*(Z2p) + (R2m)*(Z1m) + (R2m)*(Z2p) + (R2p)*(Z1p) + (R2p)*(Z2m) + (Z1m)*(a2p) + (Z1p)*(a2m) + (Z2m)*(a1p) + (Z2m)*(a2m) + (Z2p)*(a1m) + (Z2p)*(a2p)) = ((((b1p*Q1m + b1m*Q1p) + b2p*Q2p) + b2m*Q2m)*(Z2p) + (((b1p*Q1p + b1m*Q1m) + b2p*Q2m) + b2m*Q2p)*(Z2m) + (((((b1p*Q2m + b1m*Q2p) + b2p*Q1m) + b2m*Q1p) + b2p*Q2p) + b2m*Q2m)*(Z1p) + (((((b1p*Q2m + b1m*Q2p) + b2p*Q1m) + b2m*Q1p) + b2p*Q2p) + b2m*Q2m)*(Z2m) + (((((b1p*Q2p + b1m*Q2m) + b2p*Q1p) + b2m*Q1m) + b2p*Q2m) + b2m*Q2p)*(Z1m) + (((((b1p*Q2p + b1m*Q2m) + b2p*Q1p) + b2m*Q1m) + b2p*Q2m) + b2m*Q2p)*(Z2p) + (R1m)*(Z2p) + (R1p)*(Z2m) + (R2m)*(Z1p) + (R2m)*(Z2m) + (R2p)*(Z1m) + (R2p)*(Z2p) + (Z1m)*(a2m) + (Z1p)*(a2p) + (Z2m)*(a1m) + (Z2m)*(a2p) + (Z2p)*(a1p) + (Z2p)*(a2m)))
+    rewrite ((a1m + ((b1p*Q1p + b1m*Q1m) + b2p*Q2m) + b2m*Q2p + R1p)*Z2p = (a1p + ((b1p*Q1m + b1m*Q1p) + b2p*Q2p) + b2m*Q2m + R1m)*Z2p)
+    rewrite ((a1p + ((b1p*Q1m + b1m*Q1p) + b2p*Q2p) + b2m*Q2m + R1m)*Z2m = (a1m + ((b1p*Q1p + b1m*Q1m) + b2p*Q2m) + b2m*Q2p + R1p)*Z2m)
+    rewrite ((a2m + ((((b1p*Q2p + b1m*Q2m) + b2p*Q1p) + b2m*Q1m) + b2p*Q2m) + b2m*Q2p + R2p)*Z1p = (a2p + ((((b1p*Q2m + b1m*Q2p) + b2p*Q1m) + b2m*Q1p) + b2p*Q2p) + b2m*Q2m + R2m)*Z1p)
+    rewrite ((a2p + ((((b1p*Q2m + b1m*Q2p) + b2p*Q1m) + b2m*Q1p) + b2p*Q2p) + b2m*Q2m + R2m)*Z1m = (a2m + ((((b1p*Q2p + b1m*Q2m) + b2p*Q1p) + b2m*Q1m) + b2p*Q2m) + b2m*Q2p + R2p)*Z1m)
+    rewrite ((a2p + ((((b1p*Q2m + b1m*Q2p) + b2p*Q1m) + b2m*Q1p) + b2p*Q2p) + b2m*Q2m + R2m)*Z2p = (a2m + ((((b1p*Q2p + b1m*Q2m) + b2p*Q1p) + b2m*Q1m) + b2p*Q2m) + b2m*Q2p + R2p)*Z2p)
+    rewrite ((a2m + ((((b1p*Q2p + b1m*Q2m) + b2p*Q1p) + b2m*Q1m) + b2p*Q2m) + b2m*Q2p + R2p)*Z2m = (a2p + ((((b1p*Q2m + b1m*Q2p) + b2p*Q1m) + b2m*Q1p) + b2p*Q2p) + b2m*Q2m + R2m)*Z2m)
+    identity
+  have br1 : (((((b1p*Q1p + b1m*Q1m) + b2p*Q2m) + b2m*Q2p)*(Z1p) + (((b1p*Q1m + b1m*Q1p) + b2p*Q2p) + b2m*Q2m)*(Z1m) + (((((b1p*Q2p + b1m*Q2m) + b2p*Q1p) + b2m*Q1m) + b2p*Q2m) + b2m*Q2p)*(Z2m) + (((((b1p*Q2m + b1m*Q2p) + b2p*Q1m) + b2m*Q1p) + b2p*Q2p) + b2m*Q2m)*(Z2p)) + ((b1p)*((Z1p*Q1m + Z1m*Q1p + Z2p*Q2p + Z2m*Q2m)) + (b1m)*((Z1p*Q1p + Z1m*Q1m + Z2p*Q2m + Z2m*Q2p)) + (b2p)*((Z1p*Q2p + Z1m*Q2m + Z2p*Q1p + Z2m*Q1m + Z2p*Q2m + Z2m*Q2p)) + (b2m)*((Z1p*Q2m + Z1m*Q2p + Z2p*Q1m + Z2m*Q1p + Z2p*Q2p + Z2m*Q2m))) = ((b1p)*((Z1p*Q1p + Z1m*Q1m + Z2p*Q2m + Z2m*Q2p)) + (b1m)*((Z1p*Q1m + Z1m*Q1p + Z2p*Q2p + Z2m*Q2m)) + (b2p)*((Z1p*Q2m + Z1m*Q2p + Z2p*Q1m + Z2m*Q1p + Z2p*Q2p + Z2m*Q2m)) + (b2m)*((Z1p*Q2p + Z1m*Q2m + Z2p*Q1p + Z2m*Q1m + Z2p*Q2m + Z2m*Q2p))) + ((((b1p*Q1p + b1m*Q1m) + b2p*Q2m) + b2m*Q2p)*(Z1m) + (((b1p*Q1m + b1m*Q1p) + b2p*Q2p) + b2m*Q2m)*(Z1p) + (((((b1p*Q2p + b1m*Q2m) + b2p*Q1p) + b2m*Q1m) + b2p*Q2m) + b2m*Q2p)*(Z2p) + (((((b1p*Q2m + b1m*Q2p) + b2p*Q1m) + b2m*Q1p) + b2p*Q2p) + b2m*Q2m)*(Z2m)))
+    identity
+  have gprem1 : ((X1p + (((a1p)*(Z1m) + (a1m)*(Z1p) + (a2p)*(Z2p) + (a2m)*(Z2m)) + ((b1p)*((Y1m + (Z1p*Q1p + Z1m*Q1m + Z2p*Q2m + Z2m*Q2p))) + (b1m)*((Y1p + (Z1p*Q1m + Z1m*Q1p + Z2p*Q2p + Z2m*Q2m))) + (b2p)*((Y2p + (Z1p*Q2m + Z1m*Q2p + Z2p*Q1m + Z2m*Q1p + Z2p*Q2p + Z2m*Q2m))) + (b2m)*((Y2m + (Z1p*Q2p + Z1m*Q2m + Z2p*Q1p + Z2m*Q1m + Z2p*Q2m + Z2m*Q2p))))) + (((R1p)*(Z1m) + (R1m)*(Z1p) + (R2p)*(Z2p) + (R2m)*(Z2m)) + ((((b1p*Q1p + b1m*Q1m) + b2p*Q2m) + b2m*Q2p)*(Z1m) + (((b1p*Q1m + b1m*Q1p) + b2p*Q2p) + b2m*Q2m)*(Z1p) + (((((b1p*Q2p + b1m*Q2m) + b2p*Q1p) + b2m*Q1m) + b2p*Q2m) + b2m*Q2p)*(Z2p) + (((((b1p*Q2m + b1m*Q2p) + b2p*Q1m) + b2m*Q1p) + b2p*Q2p) + b2m*Q2m)*(Z2m)))) = ((((a1p)*(Z1p) + (a1m)*(Z1m) + (a2p)*(Z2m) + (a2m)*(Z2p)) + ((b1p)*((Y1p + (Z1p*Q1m + Z1m*Q1p + Z2p*Q2p + Z2m*Q2m))) + (b1m)*((Y1m + (Z1p*Q1p + Z1m*Q1m + Z2p*Q2m + Z2m*Q2p))) + (b2p)*((Y2m + (Z1p*Q2p + Z1m*Q2m + Z2p*Q1p + Z2m*Q1m + Z2p*Q2m + Z2m*Q2p))) + (b2m)*((Y2p + (Z1p*Q2m + Z1m*Q2p + Z2p*Q1m + Z2m*Q1p + Z2p*Q2p + Z2m*Q2m))))) + X1m + (((R1p)*(Z1m) + (R1m)*(Z1p) + (R2p)*(Z2p) + (R2m)*(Z2m)) + ((((b1p*Q1p + b1m*Q1m) + b2p*Q2m) + b2m*Q2p)*(Z1m) + (((b1p*Q1m + b1m*Q1p) + b2p*Q2p) + b2m*Q2m)*(Z1p) + (((((b1p*Q2p + b1m*Q2m) + b2p*Q1p) + b2m*Q1m) + b2p*Q2m) + b2m*Q2p)*(Z2p) + (((((b1p*Q2m + b1m*Q2p) + b2p*Q1m) + b2m*Q1p) + b2p*Q2p) + b2m*Q2m)*(Z2m)))))
+    rewrite X1p + (((b1p)*(Y1m) + (b1m)*(Y1p) + (b2p)*(Y2p) + (b2m)*(Y2m)) + ((R1p)*(Z1m) + (R1m)*(Z1p) + (R2p)*(Z2p) + (R2m)*(Z2m))) = (((b1p)*(Y1p) + (b1m)*(Y1m) + (b2p)*(Y2m) + (b2m)*(Y2p)) + ((R1p)*(Z1p) + (R1m)*(Z1m) + (R2p)*(Z2m) + (R2m)*(Z2p))) + X1m
+    rewrite (((b1p)*((Z1p*Q1p + Z1m*Q1m + Z2p*Q2m + Z2m*Q2p)) + (b1m)*((Z1p*Q1m + Z1m*Q1p + Z2p*Q2p + Z2m*Q2m)) + (b2p)*((Z1p*Q2m + Z1m*Q2p + Z2p*Q1m + Z2m*Q1p + Z2p*Q2p + Z2m*Q2m)) + (b2m)*((Z1p*Q2p + Z1m*Q2m + Z2p*Q1p + Z2m*Q1m + Z2p*Q2m + Z2m*Q2p))) + ((((b1p*Q1p + b1m*Q1m) + b2p*Q2m) + b2m*Q2p)*(Z1m) + (((b1p*Q1m + b1m*Q1p) + b2p*Q2p) + b2m*Q2m)*(Z1p) + (((((b1p*Q2p + b1m*Q2m) + b2p*Q1p) + b2m*Q1m) + b2p*Q2m) + b2m*Q2p)*(Z2p) + (((((b1p*Q2m + b1m*Q2p) + b2p*Q1m) + b2m*Q1p) + b2p*Q2p) + b2m*Q2m)*(Z2m)) = ((((b1p*Q1p + b1m*Q1m) + b2p*Q2m) + b2m*Q2p)*(Z1p) + (((b1p*Q1m + b1m*Q1p) + b2p*Q2p) + b2m*Q2m)*(Z1m) + (((((b1p*Q2p + b1m*Q2m) + b2p*Q1p) + b2m*Q1m) + b2p*Q2m) + b2m*Q2p)*(Z2m) + (((((b1p*Q2m + b1m*Q2p) + b2p*Q1m) + b2m*Q1p) + b2p*Q2p) + b2m*Q2m)*(Z2p)) + ((b1p)*((Z1p*Q1m + Z1m*Q1p + Z2p*Q2p + Z2m*Q2m)) + (b1m)*((Z1p*Q1p + Z1m*Q1m + Z2p*Q2m + Z2m*Q2p)) + (b2p)*((Z1p*Q2p + Z1m*Q2m + Z2p*Q1p + Z2m*Q1m + Z2p*Q2m + Z2m*Q2p)) + (b2m)*((Z1p*Q2m + Z1m*Q2p + Z2p*Q1m + Z2m*Q1p + Z2p*Q2p + Z2m*Q2m))))
+    rewrite (((a1p)*(Z1p) + (a1m)*(Z1m) + (a2p)*(Z2m) + (a2m)*(Z2p)) + ((((b1p*Q1p + b1m*Q1m) + b2p*Q2m) + b2m*Q2p)*(Z1m) + (((b1p*Q1m + b1m*Q1p) + b2p*Q2p) + b2m*Q2m)*(Z1p) + (((((b1p*Q2p + b1m*Q2m) + b2p*Q1p) + b2m*Q1m) + b2p*Q2m) + b2m*Q2p)*(Z2p) + (((((b1p*Q2m + b1m*Q2p) + b2p*Q1m) + b2m*Q1p) + b2p*Q2p) + b2m*Q2m)*(Z2m)) + ((R1p)*(Z1m) + (R1m)*(Z1p) + (R2p)*(Z2p) + (R2m)*(Z2m)) = ((((b1p*Q1p + b1m*Q1m) + b2p*Q2m) + b2m*Q2p)*(Z1p) + (((b1p*Q1m + b1m*Q1p) + b2p*Q2p) + b2m*Q2m)*(Z1m) + (((((b1p*Q2p + b1m*Q2m) + b2p*Q1p) + b2m*Q1m) + b2p*Q2m) + b2m*Q2p)*(Z2m) + (((((b1p*Q2m + b1m*Q2p) + b2p*Q1m) + b2m*Q1p) + b2p*Q2p) + b2m*Q2m)*(Z2p)) + ((R1p)*(Z1p) + (R1m)*(Z1m) + (R2p)*(Z2m) + (R2m)*(Z2p)) + ((a1p)*(Z1m) + (a1m)*(Z1p) + (a2p)*(Z2p) + (a2m)*(Z2m)))
+    identity
+  cite cancel_common_summand_right
+  all_elim (X1p + (((a1p)*(Z1m) + (a1m)*(Z1p) + (a2p)*(Z2p) + (a2m)*(Z2m)) + ((b1p)*((Y1m + (Z1p*Q1p + Z1m*Q1m + Z2p*Q2m + Z2m*Q2p))) + (b1m)*((Y1p + (Z1p*Q1m + Z1m*Q1p + Z2p*Q2p + Z2m*Q2m))) + (b2p)*((Y2p + (Z1p*Q2m + Z1m*Q2p + Z2p*Q1m + Z2m*Q1p + Z2p*Q2p + Z2m*Q2m))) + (b2m)*((Y2m + (Z1p*Q2p + Z1m*Q2m + Z2p*Q1p + Z2m*Q1m + Z2p*Q2m + Z2m*Q2p))))))
+  all_elim (((R1p)*(Z1m) + (R1m)*(Z1p) + (R2p)*(Z2p) + (R2m)*(Z2m)) + ((((b1p*Q1p + b1m*Q1m) + b2p*Q2m) + b2m*Q2p)*(Z1m) + (((b1p*Q1m + b1m*Q1p) + b2p*Q2p) + b2m*Q2m)*(Z1p) + (((((b1p*Q2p + b1m*Q2m) + b2p*Q1p) + b2m*Q1m) + b2p*Q2m) + b2m*Q2p)*(Z2p) + (((((b1p*Q2m + b1m*Q2p) + b2p*Q1m) + b2m*Q1p) + b2p*Q2p) + b2m*Q2m)*(Z2m)))
+  all_elim ((((a1p)*(Z1p) + (a1m)*(Z1m) + (a2p)*(Z2m) + (a2m)*(Z2p)) + ((b1p)*((Y1p + (Z1p*Q1m + Z1m*Q1p + Z2p*Q2p + Z2m*Q2m))) + (b1m)*((Y1m + (Z1p*Q1p + Z1m*Q1m + Z2p*Q2m + Z2m*Q2p))) + (b2p)*((Y2m + (Z1p*Q2p + Z1m*Q2m + Z2p*Q1p + Z2m*Q1m + Z2p*Q2m + Z2m*Q2p))) + (b2m)*((Y2p + (Z1p*Q2m + Z1m*Q2p + Z2p*Q1m + Z2m*Q1p + Z2p*Q2p + Z2m*Q2m))))) + X1m)
+  have g1 : ((X1p + (((a1p)*(Z1m) + (a1m)*(Z1p) + (a2p)*(Z2p) + (a2m)*(Z2m)) + ((b1p)*((Y1m + (Z1p*Q1p + Z1m*Q1m + Z2p*Q2m + Z2m*Q2p))) + (b1m)*((Y1p + (Z1p*Q1m + Z1m*Q1p + Z2p*Q2p + Z2m*Q2m))) + (b2p)*((Y2p + (Z1p*Q2m + Z1m*Q2p + Z2p*Q1m + Z2m*Q1p + Z2p*Q2p + Z2m*Q2m))) + (b2m)*((Y2m + (Z1p*Q2p + Z1m*Q2m + Z2p*Q1p + Z2m*Q1m + Z2p*Q2m + Z2m*Q2p)))))) = ((((a1p)*(Z1p) + (a1m)*(Z1m) + (a2p)*(Z2m) + (a2m)*(Z2p)) + ((b1p)*((Y1p + (Z1p*Q1m + Z1m*Q1p + Z2p*Q2p + Z2m*Q2m))) + (b1m)*((Y1m + (Z1p*Q1p + Z1m*Q1m + Z2p*Q2m + Z2m*Q2p))) + (b2p)*((Y2m + (Z1p*Q2p + Z1m*Q2m + Z2p*Q1p + Z2m*Q1m + Z2p*Q2m + Z2m*Q2p))) + (b2m)*((Y2p + (Z1p*Q2m + Z1m*Q2p + Z2p*Q1m + Z2m*Q1p + Z2p*Q2p + Z2m*Q2m))))) + X1m))
+    imp_elim
+  have br2 : (((((b1p*Q1p + b1m*Q1m) + b2p*Q2m) + b2m*Q2p)*(Z2p) + (((b1p*Q1m + b1m*Q1p) + b2p*Q2p) + b2m*Q2m)*(Z2m) + (((((b1p*Q2p + b1m*Q2m) + b2p*Q1p) + b2m*Q1m) + b2p*Q2m) + b2m*Q2p)*(Z1p) + (((((b1p*Q2m + b1m*Q2p) + b2p*Q1m) + b2m*Q1p) + b2p*Q2p) + b2m*Q2m)*(Z1m) + (((((b1p*Q2p + b1m*Q2m) + b2p*Q1p) + b2m*Q1m) + b2p*Q2m) + b2m*Q2p)*(Z2m) + (((((b1p*Q2m + b1m*Q2p) + b2p*Q1m) + b2m*Q1p) + b2p*Q2p) + b2m*Q2m)*(Z2p)) + ((b1p)*((Z1p*Q2m + Z1m*Q2p + Z2p*Q1m + Z2m*Q1p + Z2p*Q2p + Z2m*Q2m)) + (b1m)*((Z1p*Q2p + Z1m*Q2m + Z2p*Q1p + Z2m*Q1m + Z2p*Q2m + Z2m*Q2p)) + (b2p)*((Z1p*Q1m + Z1m*Q1p + Z2p*Q2p + Z2m*Q2m)) + (b2m)*((Z1p*Q1p + Z1m*Q1m + Z2p*Q2m + Z2m*Q2p)) + (b2p)*((Z1p*Q2p + Z1m*Q2m + Z2p*Q1p + Z2m*Q1m + Z2p*Q2m + Z2m*Q2p)) + (b2m)*((Z1p*Q2m + Z1m*Q2p + Z2p*Q1m + Z2m*Q1p + Z2p*Q2p + Z2m*Q2m))) = ((b1p)*((Z1p*Q2p + Z1m*Q2m + Z2p*Q1p + Z2m*Q1m + Z2p*Q2m + Z2m*Q2p)) + (b1m)*((Z1p*Q2m + Z1m*Q2p + Z2p*Q1m + Z2m*Q1p + Z2p*Q2p + Z2m*Q2m)) + (b2p)*((Z1p*Q1p + Z1m*Q1m + Z2p*Q2m + Z2m*Q2p)) + (b2m)*((Z1p*Q1m + Z1m*Q1p + Z2p*Q2p + Z2m*Q2m)) + (b2p)*((Z1p*Q2m + Z1m*Q2p + Z2p*Q1m + Z2m*Q1p + Z2p*Q2p + Z2m*Q2m)) + (b2m)*((Z1p*Q2p + Z1m*Q2m + Z2p*Q1p + Z2m*Q1m + Z2p*Q2m + Z2m*Q2p))) + ((((b1p*Q1p + b1m*Q1m) + b2p*Q2m) + b2m*Q2p)*(Z2m) + (((b1p*Q1m + b1m*Q1p) + b2p*Q2p) + b2m*Q2m)*(Z2p) + (((((b1p*Q2p + b1m*Q2m) + b2p*Q1p) + b2m*Q1m) + b2p*Q2m) + b2m*Q2p)*(Z1m) + (((((b1p*Q2m + b1m*Q2p) + b2p*Q1m) + b2m*Q1p) + b2p*Q2p) + b2m*Q2m)*(Z1p) + (((((b1p*Q2p + b1m*Q2m) + b2p*Q1p) + b2m*Q1m) + b2p*Q2m) + b2m*Q2p)*(Z2p) + (((((b1p*Q2m + b1m*Q2p) + b2p*Q1m) + b2m*Q1p) + b2p*Q2p) + b2m*Q2m)*(Z2m)))
+    identity
+  have gprem2 : ((X2p + (((a1p)*(Z2m) + (a1m)*(Z2p) + (a2p)*(Z1m) + (a2m)*(Z1p) + (a2p)*(Z2p) + (a2m)*(Z2m)) + ((b1p)*((Y2m + (Z1p*Q2p + Z1m*Q2m + Z2p*Q1p + Z2m*Q1m + Z2p*Q2m + Z2m*Q2p))) + (b1m)*((Y2p + (Z1p*Q2m + Z1m*Q2p + Z2p*Q1m + Z2m*Q1p + Z2p*Q2p + Z2m*Q2m))) + (b2p)*((Y1m + (Z1p*Q1p + Z1m*Q1m + Z2p*Q2m + Z2m*Q2p))) + (b2m)*((Y1p + (Z1p*Q1m + Z1m*Q1p + Z2p*Q2p + Z2m*Q2m))) + (b2p)*((Y2p + (Z1p*Q2m + Z1m*Q2p + Z2p*Q1m + Z2m*Q1p + Z2p*Q2p + Z2m*Q2m))) + (b2m)*((Y2m + (Z1p*Q2p + Z1m*Q2m + Z2p*Q1p + Z2m*Q1m + Z2p*Q2m + Z2m*Q2p))))) + (((R1p)*(Z2m) + (R1m)*(Z2p) + (R2p)*(Z1m) + (R2m)*(Z1p) + (R2p)*(Z2p) + (R2m)*(Z2m)) + ((((b1p*Q1p + b1m*Q1m) + b2p*Q2m) + b2m*Q2p)*(Z2m) + (((b1p*Q1m + b1m*Q1p) + b2p*Q2p) + b2m*Q2m)*(Z2p) + (((((b1p*Q2p + b1m*Q2m) + b2p*Q1p) + b2m*Q1m) + b2p*Q2m) + b2m*Q2p)*(Z1m) + (((((b1p*Q2m + b1m*Q2p) + b2p*Q1m) + b2m*Q1p) + b2p*Q2p) + b2m*Q2m)*(Z1p) + (((((b1p*Q2p + b1m*Q2m) + b2p*Q1p) + b2m*Q1m) + b2p*Q2m) + b2m*Q2p)*(Z2p) + (((((b1p*Q2m + b1m*Q2p) + b2p*Q1m) + b2m*Q1p) + b2p*Q2p) + b2m*Q2m)*(Z2m)))) = ((((a1p)*(Z2p) + (a1m)*(Z2m) + (a2p)*(Z1p) + (a2m)*(Z1m) + (a2p)*(Z2m) + (a2m)*(Z2p)) + ((b1p)*((Y2p + (Z1p*Q2m + Z1m*Q2p + Z2p*Q1m + Z2m*Q1p + Z2p*Q2p + Z2m*Q2m))) + (b1m)*((Y2m + (Z1p*Q2p + Z1m*Q2m + Z2p*Q1p + Z2m*Q1m + Z2p*Q2m + Z2m*Q2p))) + (b2p)*((Y1p + (Z1p*Q1m + Z1m*Q1p + Z2p*Q2p + Z2m*Q2m))) + (b2m)*((Y1m + (Z1p*Q1p + Z1m*Q1m + Z2p*Q2m + Z2m*Q2p))) + (b2p)*((Y2m + (Z1p*Q2p + Z1m*Q2m + Z2p*Q1p + Z2m*Q1m + Z2p*Q2m + Z2m*Q2p))) + (b2m)*((Y2p + (Z1p*Q2m + Z1m*Q2p + Z2p*Q1m + Z2m*Q1p + Z2p*Q2p + Z2m*Q2m))))) + X2m + (((R1p)*(Z2m) + (R1m)*(Z2p) + (R2p)*(Z1m) + (R2m)*(Z1p) + (R2p)*(Z2p) + (R2m)*(Z2m)) + ((((b1p*Q1p + b1m*Q1m) + b2p*Q2m) + b2m*Q2p)*(Z2m) + (((b1p*Q1m + b1m*Q1p) + b2p*Q2p) + b2m*Q2m)*(Z2p) + (((((b1p*Q2p + b1m*Q2m) + b2p*Q1p) + b2m*Q1m) + b2p*Q2m) + b2m*Q2p)*(Z1m) + (((((b1p*Q2m + b1m*Q2p) + b2p*Q1m) + b2m*Q1p) + b2p*Q2p) + b2m*Q2m)*(Z1p) + (((((b1p*Q2p + b1m*Q2m) + b2p*Q1p) + b2m*Q1m) + b2p*Q2m) + b2m*Q2p)*(Z2p) + (((((b1p*Q2m + b1m*Q2p) + b2p*Q1m) + b2m*Q1p) + b2p*Q2p) + b2m*Q2m)*(Z2m)))))
+    rewrite X2p + (((b1p)*(Y2m) + (b1m)*(Y2p) + (b2p)*(Y1m) + (b2m)*(Y1p) + (b2p)*(Y2p) + (b2m)*(Y2m)) + ((R1p)*(Z2m) + (R1m)*(Z2p) + (R2p)*(Z1m) + (R2m)*(Z1p) + (R2p)*(Z2p) + (R2m)*(Z2m))) = (((b1p)*(Y2p) + (b1m)*(Y2m) + (b2p)*(Y1p) + (b2m)*(Y1m) + (b2p)*(Y2m) + (b2m)*(Y2p)) + ((R1p)*(Z2p) + (R1m)*(Z2m) + (R2p)*(Z1p) + (R2m)*(Z1m) + (R2p)*(Z2m) + (R2m)*(Z2p))) + X2m
+    rewrite (((b1p)*((Z1p*Q2p + Z1m*Q2m + Z2p*Q1p + Z2m*Q1m + Z2p*Q2m + Z2m*Q2p)) + (b1m)*((Z1p*Q2m + Z1m*Q2p + Z2p*Q1m + Z2m*Q1p + Z2p*Q2p + Z2m*Q2m)) + (b2p)*((Z1p*Q1p + Z1m*Q1m + Z2p*Q2m + Z2m*Q2p)) + (b2m)*((Z1p*Q1m + Z1m*Q1p + Z2p*Q2p + Z2m*Q2m)) + (b2p)*((Z1p*Q2m + Z1m*Q2p + Z2p*Q1m + Z2m*Q1p + Z2p*Q2p + Z2m*Q2m)) + (b2m)*((Z1p*Q2p + Z1m*Q2m + Z2p*Q1p + Z2m*Q1m + Z2p*Q2m + Z2m*Q2p))) + ((((b1p*Q1p + b1m*Q1m) + b2p*Q2m) + b2m*Q2p)*(Z2m) + (((b1p*Q1m + b1m*Q1p) + b2p*Q2p) + b2m*Q2m)*(Z2p) + (((((b1p*Q2p + b1m*Q2m) + b2p*Q1p) + b2m*Q1m) + b2p*Q2m) + b2m*Q2p)*(Z1m) + (((((b1p*Q2m + b1m*Q2p) + b2p*Q1m) + b2m*Q1p) + b2p*Q2p) + b2m*Q2m)*(Z1p) + (((((b1p*Q2p + b1m*Q2m) + b2p*Q1p) + b2m*Q1m) + b2p*Q2m) + b2m*Q2p)*(Z2p) + (((((b1p*Q2m + b1m*Q2p) + b2p*Q1m) + b2m*Q1p) + b2p*Q2p) + b2m*Q2m)*(Z2m)) = ((((b1p*Q1p + b1m*Q1m) + b2p*Q2m) + b2m*Q2p)*(Z2p) + (((b1p*Q1m + b1m*Q1p) + b2p*Q2p) + b2m*Q2m)*(Z2m) + (((((b1p*Q2p + b1m*Q2m) + b2p*Q1p) + b2m*Q1m) + b2p*Q2m) + b2m*Q2p)*(Z1p) + (((((b1p*Q2m + b1m*Q2p) + b2p*Q1m) + b2m*Q1p) + b2p*Q2p) + b2m*Q2m)*(Z1m) + (((((b1p*Q2p + b1m*Q2m) + b2p*Q1p) + b2m*Q1m) + b2p*Q2m) + b2m*Q2p)*(Z2m) + (((((b1p*Q2m + b1m*Q2p) + b2p*Q1m) + b2m*Q1p) + b2p*Q2p) + b2m*Q2m)*(Z2p)) + ((b1p)*((Z1p*Q2m + Z1m*Q2p + Z2p*Q1m + Z2m*Q1p + Z2p*Q2p + Z2m*Q2m)) + (b1m)*((Z1p*Q2p + Z1m*Q2m + Z2p*Q1p + Z2m*Q1m + Z2p*Q2m + Z2m*Q2p)) + (b2p)*((Z1p*Q1m + Z1m*Q1p + Z2p*Q2p + Z2m*Q2m)) + (b2m)*((Z1p*Q1p + Z1m*Q1m + Z2p*Q2m + Z2m*Q2p)) + (b2p)*((Z1p*Q2p + Z1m*Q2m + Z2p*Q1p + Z2m*Q1m + Z2p*Q2m + Z2m*Q2p)) + (b2m)*((Z1p*Q2m + Z1m*Q2p + Z2p*Q1m + Z2m*Q1p + Z2p*Q2p + Z2m*Q2m))))
+    rewrite (((a1p)*(Z2p) + (a1m)*(Z2m) + (a2p)*(Z1p) + (a2m)*(Z1m) + (a2p)*(Z2m) + (a2m)*(Z2p)) + ((((b1p*Q1p + b1m*Q1m) + b2p*Q2m) + b2m*Q2p)*(Z2m) + (((b1p*Q1m + b1m*Q1p) + b2p*Q2p) + b2m*Q2m)*(Z2p) + (((((b1p*Q2p + b1m*Q2m) + b2p*Q1p) + b2m*Q1m) + b2p*Q2m) + b2m*Q2p)*(Z1m) + (((((b1p*Q2m + b1m*Q2p) + b2p*Q1m) + b2m*Q1p) + b2p*Q2p) + b2m*Q2m)*(Z1p) + (((((b1p*Q2p + b1m*Q2m) + b2p*Q1p) + b2m*Q1m) + b2p*Q2m) + b2m*Q2p)*(Z2p) + (((((b1p*Q2m + b1m*Q2p) + b2p*Q1m) + b2m*Q1p) + b2p*Q2p) + b2m*Q2m)*(Z2m)) + ((R1p)*(Z2m) + (R1m)*(Z2p) + (R2p)*(Z1m) + (R2m)*(Z1p) + (R2p)*(Z2p) + (R2m)*(Z2m)) = ((((b1p*Q1p + b1m*Q1m) + b2p*Q2m) + b2m*Q2p)*(Z2p) + (((b1p*Q1m + b1m*Q1p) + b2p*Q2p) + b2m*Q2m)*(Z2m) + (((((b1p*Q2p + b1m*Q2m) + b2p*Q1p) + b2m*Q1m) + b2p*Q2m) + b2m*Q2p)*(Z1p) + (((((b1p*Q2m + b1m*Q2p) + b2p*Q1m) + b2m*Q1p) + b2p*Q2p) + b2m*Q2m)*(Z1m) + (((((b1p*Q2p + b1m*Q2m) + b2p*Q1p) + b2m*Q1m) + b2p*Q2m) + b2m*Q2p)*(Z2m) + (((((b1p*Q2m + b1m*Q2p) + b2p*Q1m) + b2m*Q1p) + b2p*Q2p) + b2m*Q2m)*(Z2p)) + ((R1p)*(Z2p) + (R1m)*(Z2m) + (R2p)*(Z1p) + (R2m)*(Z1m) + (R2p)*(Z2m) + (R2m)*(Z2p)) + ((a1p)*(Z2m) + (a1m)*(Z2p) + (a2p)*(Z1m) + (a2m)*(Z1p) + (a2p)*(Z2p) + (a2m)*(Z2m)))
+    identity
+  cite cancel_common_summand_right
+  all_elim (X2p + (((a1p)*(Z2m) + (a1m)*(Z2p) + (a2p)*(Z1m) + (a2m)*(Z1p) + (a2p)*(Z2p) + (a2m)*(Z2m)) + ((b1p)*((Y2m + (Z1p*Q2p + Z1m*Q2m + Z2p*Q1p + Z2m*Q1m + Z2p*Q2m + Z2m*Q2p))) + (b1m)*((Y2p + (Z1p*Q2m + Z1m*Q2p + Z2p*Q1m + Z2m*Q1p + Z2p*Q2p + Z2m*Q2m))) + (b2p)*((Y1m + (Z1p*Q1p + Z1m*Q1m + Z2p*Q2m + Z2m*Q2p))) + (b2m)*((Y1p + (Z1p*Q1m + Z1m*Q1p + Z2p*Q2p + Z2m*Q2m))) + (b2p)*((Y2p + (Z1p*Q2m + Z1m*Q2p + Z2p*Q1m + Z2m*Q1p + Z2p*Q2p + Z2m*Q2m))) + (b2m)*((Y2m + (Z1p*Q2p + Z1m*Q2m + Z2p*Q1p + Z2m*Q1m + Z2p*Q2m + Z2m*Q2p))))))
+  all_elim (((R1p)*(Z2m) + (R1m)*(Z2p) + (R2p)*(Z1m) + (R2m)*(Z1p) + (R2p)*(Z2p) + (R2m)*(Z2m)) + ((((b1p*Q1p + b1m*Q1m) + b2p*Q2m) + b2m*Q2p)*(Z2m) + (((b1p*Q1m + b1m*Q1p) + b2p*Q2p) + b2m*Q2m)*(Z2p) + (((((b1p*Q2p + b1m*Q2m) + b2p*Q1p) + b2m*Q1m) + b2p*Q2m) + b2m*Q2p)*(Z1m) + (((((b1p*Q2m + b1m*Q2p) + b2p*Q1m) + b2m*Q1p) + b2p*Q2p) + b2m*Q2m)*(Z1p) + (((((b1p*Q2p + b1m*Q2m) + b2p*Q1p) + b2m*Q1m) + b2p*Q2m) + b2m*Q2p)*(Z2p) + (((((b1p*Q2m + b1m*Q2p) + b2p*Q1m) + b2m*Q1p) + b2p*Q2p) + b2m*Q2m)*(Z2m)))
+  all_elim ((((a1p)*(Z2p) + (a1m)*(Z2m) + (a2p)*(Z1p) + (a2m)*(Z1m) + (a2p)*(Z2m) + (a2m)*(Z2p)) + ((b1p)*((Y2p + (Z1p*Q2m + Z1m*Q2p + Z2p*Q1m + Z2m*Q1p + Z2p*Q2p + Z2m*Q2m))) + (b1m)*((Y2m + (Z1p*Q2p + Z1m*Q2m + Z2p*Q1p + Z2m*Q1m + Z2p*Q2m + Z2m*Q2p))) + (b2p)*((Y1p + (Z1p*Q1m + Z1m*Q1p + Z2p*Q2p + Z2m*Q2m))) + (b2m)*((Y1m + (Z1p*Q1p + Z1m*Q1m + Z2p*Q2m + Z2m*Q2p))) + (b2p)*((Y2m + (Z1p*Q2p + Z1m*Q2m + Z2p*Q1p + Z2m*Q1m + Z2p*Q2m + Z2m*Q2p))) + (b2m)*((Y2p + (Z1p*Q2m + Z1m*Q2p + Z2p*Q1m + Z2m*Q1p + Z2p*Q2p + Z2m*Q2m))))) + X2m)
+  have g2 : ((X2p + (((a1p)*(Z2m) + (a1m)*(Z2p) + (a2p)*(Z1m) + (a2m)*(Z1p) + (a2p)*(Z2p) + (a2m)*(Z2m)) + ((b1p)*((Y2m + (Z1p*Q2p + Z1m*Q2m + Z2p*Q1p + Z2m*Q1m + Z2p*Q2m + Z2m*Q2p))) + (b1m)*((Y2p + (Z1p*Q2m + Z1m*Q2p + Z2p*Q1m + Z2m*Q1p + Z2p*Q2p + Z2m*Q2m))) + (b2p)*((Y1m + (Z1p*Q1p + Z1m*Q1m + Z2p*Q2m + Z2m*Q2p))) + (b2m)*((Y1p + (Z1p*Q1m + Z1m*Q1p + Z2p*Q2p + Z2m*Q2m))) + (b2p)*((Y2p + (Z1p*Q2m + Z1m*Q2p + Z2p*Q1m + Z2m*Q1p + Z2p*Q2p + Z2m*Q2m))) + (b2m)*((Y2m + (Z1p*Q2p + Z1m*Q2m + Z2p*Q1p + Z2m*Q1m + Z2p*Q2m + Z2m*Q2p)))))) = ((((a1p)*(Z2p) + (a1m)*(Z2m) + (a2p)*(Z1p) + (a2m)*(Z1m) + (a2p)*(Z2m) + (a2m)*(Z2p)) + ((b1p)*((Y2p + (Z1p*Q2m + Z1m*Q2p + Z2p*Q1m + Z2m*Q1p + Z2p*Q2p + Z2m*Q2m))) + (b1m)*((Y2m + (Z1p*Q2p + Z1m*Q2m + Z2p*Q1p + Z2m*Q1m + Z2p*Q2m + Z2m*Q2p))) + (b2p)*((Y1p + (Z1p*Q1m + Z1m*Q1p + Z2p*Q2p + Z2m*Q2m))) + (b2m)*((Y1m + (Z1p*Q1p + Z1m*Q1m + Z2p*Q2m + Z2m*Q2p))) + (b2p)*((Y2m + (Z1p*Q2p + Z1m*Q2m + Z2p*Q1p + Z2m*Q1m + Z2p*Q2m + Z2m*Q2p))) + (b2m)*((Y2p + (Z1p*Q2m + Z1m*Q2p + Z2p*Q1m + Z2m*Q1p + Z2p*Q2p + Z2m*Q2m))))) + X2m))
+    imp_elim
+  have c1 : ((a1p + ((X1p)*(((V1p*Q1m + V1m*Q1p + V2p*Q2p + V2m*Q2m) + W1m)) + (X1m)*(((V1p*Q1p + V1m*Q1m + V2p*Q2m + V2m*Q2p) + W1p)) + (X2p)*(((V1p*Q2p + V1m*Q2m + V2p*Q1p + V2m*Q1m + V2p*Q2m + V2m*Q2p) + W2p)) + (X2m)*(((V1p*Q2m + V1m*Q2p + V2p*Q1m + V2m*Q1p + V2p*Q2p + V2m*Q2m) + W2m))) + (((b1p*Q1m + b1m*Q1p) + b2p*Q2p) + b2m*Q2m + R1m)) = (((X1p)*(((V1p*Q1p + V1m*Q1m + V2p*Q2m + V2m*Q2p) + W1p)) + (X1m)*(((V1p*Q1m + V1m*Q1p + V2p*Q2p + V2m*Q2m) + W1m)) + (X2p)*(((V1p*Q2m + V1m*Q2p + V2p*Q1m + V2m*Q1p + V2p*Q2p + V2m*Q2m) + W2m)) + (X2m)*(((V1p*Q2p + V1m*Q2m + V2p*Q1p + V2m*Q1m + V2p*Q2m + V2m*Q2p) + W2p))) + a1m + (((b1p*Q1m + b1m*Q1p) + b2p*Q2p) + b2m*Q2m + R1m)))
+    rewrite a1p + (((b1p*Q1m + b1m*Q1p) + b2p*Q2p) + b2m*Q2m) + R1m = a1m + (((b1p*Q1p + b1m*Q1m) + b2p*Q2m) + b2m*Q2p) + R1p
+    rewrite (Q1m*V1m*X1m + Q1m*V1p*X1p + Q1m*V2m*X2p + Q1m*V2p*X2m + Q1m*b1m + Q1p*V1m*X1p + Q1p*V1p*X1m + Q1p*V2m*X2m + Q1p*V2p*X2p + Q1p*b1p + Q2m*V1m*X2p + Q2m*V1p*X2m + Q2m*V2m*X1p + Q2m*V2m*X2m + Q2m*V2p*X1m + Q2m*V2p*X2p + Q2m*b2p + Q2p*V1m*X2m + Q2p*V1p*X2p + Q2p*V2m*X1m + Q2p*V2m*X2p + Q2p*V2p*X1p + Q2p*V2p*X2m + Q2p*b2m) = (Q1m*V1m*X1p + Q1m*V1p*X1m + Q1m*V2m*X2m + Q1m*V2p*X2p + Q1m*b1p + Q1p*V1m*X1m + Q1p*V1p*X1p + Q1p*V2m*X2p + Q1p*V2p*X2m + Q1p*b1m + Q2m*V1m*X2m + Q2m*V1p*X2p + Q2m*V2m*X1m + Q2m*V2m*X2p + Q2m*V2p*X1p + Q2m*V2p*X2m + Q2m*b2m + Q2p*V1m*X2p + Q2p*V1p*X2m + Q2p*V2m*X1p + Q2p*V2m*X2m + Q2p*V2p*X1m + Q2p*V2p*X2p + Q2p*b2p)
+    rewrite (R1p + (X1p*W1m + X1m*W1p + X2p*W2p + X2m*W2m) = (X1p*W1p + X1m*W1m + X2p*W2m + X2m*W2p) + R1m)
+    identity
+  cite cancel_common_summand_right
+  all_elim (a1p + ((X1p)*(((V1p*Q1m + V1m*Q1p + V2p*Q2p + V2m*Q2m) + W1m)) + (X1m)*(((V1p*Q1p + V1m*Q1m + V2p*Q2m + V2m*Q2p) + W1p)) + (X2p)*(((V1p*Q2p + V1m*Q2m + V2p*Q1p + V2m*Q1m + V2p*Q2m + V2m*Q2p) + W2p)) + (X2m)*(((V1p*Q2m + V1m*Q2p + V2p*Q1m + V2m*Q1p + V2p*Q2p + V2m*Q2m) + W2m))))
+  all_elim (((b1p*Q1m + b1m*Q1p) + b2p*Q2p) + b2m*Q2m + R1m)
+  all_elim (((X1p)*(((V1p*Q1p + V1m*Q1m + V2p*Q2m + V2m*Q2p) + W1p)) + (X1m)*(((V1p*Q1m + V1m*Q1p + V2p*Q2p + V2m*Q2m) + W1m)) + (X2p)*(((V1p*Q2m + V1m*Q2p + V2p*Q1m + V2m*Q1p + V2p*Q2p + V2m*Q2m) + W2m)) + (X2m)*(((V1p*Q2p + V1m*Q2m + V2p*Q1p + V2m*Q1m + V2p*Q2m + V2m*Q2p) + W2p))) + a1m)
+  have cc1 : ((a1p + ((X1p)*(((V1p*Q1m + V1m*Q1p + V2p*Q2p + V2m*Q2m) + W1m)) + (X1m)*(((V1p*Q1p + V1m*Q1m + V2p*Q2m + V2m*Q2p) + W1p)) + (X2p)*(((V1p*Q2p + V1m*Q2m + V2p*Q1p + V2m*Q1m + V2p*Q2m + V2m*Q2p) + W2p)) + (X2m)*(((V1p*Q2m + V1m*Q2p + V2p*Q1m + V2m*Q1p + V2p*Q2p + V2m*Q2m) + W2m)))) = (((X1p)*(((V1p*Q1p + V1m*Q1m + V2p*Q2m + V2m*Q2p) + W1p)) + (X1m)*(((V1p*Q1m + V1m*Q1p + V2p*Q2p + V2m*Q2m) + W1m)) + (X2p)*(((V1p*Q2m + V1m*Q2p + V2p*Q1m + V2m*Q1p + V2p*Q2p + V2m*Q2m) + W2m)) + (X2m)*(((V1p*Q2p + V1m*Q2m + V2p*Q1p + V2m*Q1m + V2p*Q2m + V2m*Q2p) + W2p))) + a1m))
+    imp_elim
+  have c2 : ((a2p + ((X1p)*(((V1p*Q2m + V1m*Q2p + V2p*Q1m + V2m*Q1p + V2p*Q2p + V2m*Q2m) + W2m)) + (X1m)*(((V1p*Q2p + V1m*Q2m + V2p*Q1p + V2m*Q1m + V2p*Q2m + V2m*Q2p) + W2p)) + (X2p)*(((V1p*Q1m + V1m*Q1p + V2p*Q2p + V2m*Q2m) + W1m)) + (X2m)*(((V1p*Q1p + V1m*Q1m + V2p*Q2m + V2m*Q2p) + W1p)) + (X2p)*(((V1p*Q2p + V1m*Q2m + V2p*Q1p + V2m*Q1m + V2p*Q2m + V2m*Q2p) + W2p)) + (X2m)*(((V1p*Q2m + V1m*Q2p + V2p*Q1m + V2m*Q1p + V2p*Q2p + V2m*Q2m) + W2m))) + (((((b1p*Q2m + b1m*Q2p) + b2p*Q1m) + b2m*Q1p) + b2p*Q2p) + b2m*Q2m + R2m)) = (((X1p)*(((V1p*Q2p + V1m*Q2m + V2p*Q1p + V2m*Q1m + V2p*Q2m + V2m*Q2p) + W2p)) + (X1m)*(((V1p*Q2m + V1m*Q2p + V2p*Q1m + V2m*Q1p + V2p*Q2p + V2m*Q2m) + W2m)) + (X2p)*(((V1p*Q1p + V1m*Q1m + V2p*Q2m + V2m*Q2p) + W1p)) + (X2m)*(((V1p*Q1m + V1m*Q1p + V2p*Q2p + V2m*Q2m) + W1m)) + (X2p)*(((V1p*Q2m + V1m*Q2p + V2p*Q1m + V2m*Q1p + V2p*Q2p + V2m*Q2m) + W2m)) + (X2m)*(((V1p*Q2p + V1m*Q2m + V2p*Q1p + V2m*Q1m + V2p*Q2m + V2m*Q2p) + W2p))) + a2m + (((((b1p*Q2m + b1m*Q2p) + b2p*Q1m) + b2m*Q1p) + b2p*Q2p) + b2m*Q2m + R2m)))
+    rewrite a2p + (((((b1p*Q2m + b1m*Q2p) + b2p*Q1m) + b2m*Q1p) + b2p*Q2p) + b2m*Q2m) + R2m = a2m + (((((b1p*Q2p + b1m*Q2m) + b2p*Q1p) + b2m*Q1m) + b2p*Q2m) + b2m*Q2p) + R2p
+    rewrite (Q1m*V1m*X2m + Q1m*V1p*X2p + Q1m*V2m*X1m + Q1m*V2m*X2p + Q1m*V2p*X1p + Q1m*V2p*X2m + Q1m*b2m + Q1p*V1m*X2p + Q1p*V1p*X2m + Q1p*V2m*X1p + Q1p*V2m*X2m + Q1p*V2p*X1m + Q1p*V2p*X2p + Q1p*b2p + Q2m*V1m*X1m + Q2m*V1m*X2p + Q2m*V1p*X1p + Q2m*V1p*X2m + Q2m*V2m*X1p + Q2m*V2m*X2m + Q2m*V2m*X2p + Q2m*V2p*X1m + Q2m*V2p*X2m + Q2m*V2p*X2p + Q2m*b1m + Q2m*b2p + Q2p*V1m*X1p + Q2p*V1m*X2m + Q2p*V1p*X1m + Q2p*V1p*X2p + Q2p*V2m*X1m + Q2p*V2m*X2m + Q2p*V2m*X2p + Q2p*V2p*X1p + Q2p*V2p*X2m + Q2p*V2p*X2p + Q2p*b1p + Q2p*b2m) = (Q1m*V1m*X2p + Q1m*V1p*X2m + Q1m*V2m*X1p + Q1m*V2m*X2m + Q1m*V2p*X1m + Q1m*V2p*X2p + Q1m*b2p + Q1p*V1m*X2m + Q1p*V1p*X2p + Q1p*V2m*X1m + Q1p*V2m*X2p + Q1p*V2p*X1p + Q1p*V2p*X2m + Q1p*b2m + Q2m*V1m*X1p + Q2m*V1m*X2m + Q2m*V1p*X1m + Q2m*V1p*X2p + Q2m*V2m*X1m + Q2m*V2m*X2m + Q2m*V2m*X2p + Q2m*V2p*X1p + Q2m*V2p*X2m + Q2m*V2p*X2p + Q2m*b1p + Q2m*b2m + Q2p*V1m*X1m + Q2p*V1m*X2p + Q2p*V1p*X1p + Q2p*V1p*X2m + Q2p*V2m*X1p + Q2p*V2m*X2m + Q2p*V2m*X2p + Q2p*V2p*X1m + Q2p*V2p*X2m + Q2p*V2p*X2p + Q2p*b1m + Q2p*b2p)
+    rewrite (R2p + (X1p*W2m + X1m*W2p + X2p*W1m + X2m*W1p + X2p*W2p + X2m*W2m) = (X1p*W2p + X1m*W2m + X2p*W1p + X2m*W1m + X2p*W2m + X2m*W2p) + R2m)
+    identity
+  cite cancel_common_summand_right
+  all_elim (a2p + ((X1p)*(((V1p*Q2m + V1m*Q2p + V2p*Q1m + V2m*Q1p + V2p*Q2p + V2m*Q2m) + W2m)) + (X1m)*(((V1p*Q2p + V1m*Q2m + V2p*Q1p + V2m*Q1m + V2p*Q2m + V2m*Q2p) + W2p)) + (X2p)*(((V1p*Q1m + V1m*Q1p + V2p*Q2p + V2m*Q2m) + W1m)) + (X2m)*(((V1p*Q1p + V1m*Q1m + V2p*Q2m + V2m*Q2p) + W1p)) + (X2p)*(((V1p*Q2p + V1m*Q2m + V2p*Q1p + V2m*Q1m + V2p*Q2m + V2m*Q2p) + W2p)) + (X2m)*(((V1p*Q2m + V1m*Q2p + V2p*Q1m + V2m*Q1p + V2p*Q2p + V2m*Q2m) + W2m))))
+  all_elim (((((b1p*Q2m + b1m*Q2p) + b2p*Q1m) + b2m*Q1p) + b2p*Q2p) + b2m*Q2m + R2m)
+  all_elim (((X1p)*(((V1p*Q2p + V1m*Q2m + V2p*Q1p + V2m*Q1m + V2p*Q2m + V2m*Q2p) + W2p)) + (X1m)*(((V1p*Q2m + V1m*Q2p + V2p*Q1m + V2m*Q1p + V2p*Q2p + V2m*Q2m) + W2m)) + (X2p)*(((V1p*Q1p + V1m*Q1m + V2p*Q2m + V2m*Q2p) + W1p)) + (X2m)*(((V1p*Q1m + V1m*Q1p + V2p*Q2p + V2m*Q2m) + W1m)) + (X2p)*(((V1p*Q2m + V1m*Q2p + V2p*Q1m + V2m*Q1p + V2p*Q2p + V2m*Q2m) + W2m)) + (X2m)*(((V1p*Q2p + V1m*Q2m + V2p*Q1p + V2m*Q1m + V2p*Q2m + V2m*Q2p) + W2p))) + a2m)
+  have cc2 : ((a2p + ((X1p)*(((V1p*Q2m + V1m*Q2p + V2p*Q1m + V2m*Q1p + V2p*Q2p + V2m*Q2m) + W2m)) + (X1m)*(((V1p*Q2p + V1m*Q2m + V2p*Q1p + V2m*Q1m + V2p*Q2m + V2m*Q2p) + W2p)) + (X2p)*(((V1p*Q1m + V1m*Q1p + V2p*Q2p + V2m*Q2m) + W1m)) + (X2m)*(((V1p*Q1p + V1m*Q1m + V2p*Q2m + V2m*Q2p) + W1p)) + (X2p)*(((V1p*Q2p + V1m*Q2m + V2p*Q1p + V2m*Q1m + V2p*Q2m + V2m*Q2p) + W2p)) + (X2m)*(((V1p*Q2m + V1m*Q2p + V2p*Q1m + V2m*Q1p + V2p*Q2p + V2m*Q2m) + W2m)))) = (((X1p)*(((V1p*Q2p + V1m*Q2m + V2p*Q1p + V2m*Q1m + V2p*Q2m + V2m*Q2p) + W2p)) + (X1m)*(((V1p*Q2m + V1m*Q2p + V2p*Q1m + V2m*Q1p + V2p*Q2p + V2m*Q2m) + W2m)) + (X2p)*(((V1p*Q1p + V1m*Q1m + V2p*Q2m + V2m*Q2p) + W1p)) + (X2m)*(((V1p*Q1m + V1m*Q1p + V2p*Q2p + V2m*Q2m) + W1m)) + (X2p)*(((V1p*Q2m + V1m*Q2p + V2p*Q1m + V2m*Q1p + V2p*Q2p + V2m*Q2m) + W2m)) + (X2m)*(((V1p*Q2p + V1m*Q2m + V2p*Q1p + V2m*Q1m + V2p*Q2m + V2m*Q2p) + W2p))) + a2m))
+    imp_elim
+  exists X1p
+  exists X1m
+  exists X2p
+  exists X2m
+  exists Z1p
+  exists Z1m
+  exists Z2p
+  exists Z2m
+  exists (Y1p + (Z1p*Q1m + Z1m*Q1p + Z2p*Q2p + Z2m*Q2m))
+  exists (Y1m + (Z1p*Q1p + Z1m*Q1m + Z2p*Q2m + Z2m*Q2p))
+  exists (Y2p + (Z1p*Q2m + Z1m*Q2p + Z2p*Q1m + Z2m*Q1p + Z2p*Q2p + Z2m*Q2m))
+  exists (Y2m + (Z1p*Q2p + Z1m*Q2m + Z2p*Q1p + Z2m*Q1m + Z2p*Q2m + Z2m*Q2p))
+  and_intro
+  exists ((V1p*Q1p + V1m*Q1m + V2p*Q2m + V2m*Q2p) + W1p)
+  exists ((V1p*Q1m + V1m*Q1p + V2p*Q2p + V2m*Q2m) + W1m)
+  exists ((V1p*Q2p + V1m*Q2m + V2p*Q1p + V2m*Q1m + V2p*Q2m + V2m*Q2p) + W2p)
+  exists ((V1p*Q2m + V1m*Q2p + V2p*Q1m + V2m*Q1p + V2p*Q2p + V2m*Q2m) + W2m)
+  and_intro
+  assumption
+  assumption
+  and_intro
+  exists V1p
+  exists V1m
+  exists V2p
+  exists V2m
+  and_intro
+  assumption
+  assumption
+  and_intro
+
+  assumption
+  assumption
