@@ -13667,7 +13667,7 @@ steps:
 
 === eisenstein_gaussian_prime_remainder_law
 source: the residue law a decomposition law starts from, for both rings in one entry, in four parts: a rational prime is 2, 4m+1 or 4m+3; it is 3, 3m+1 or 3m+2; a sum of two squares is never 4m+3; and a value of `x*x + x*y + y*y` is never 3m+2. THE COUNT OF THREE COMES OUT OF THE PROOF AND IS NOT ASSUMED. In Z[i] the split is `even_or_odd` applied twice - `p = k + k` or `p = S(k + k)`, and in the odd arm `k = m + m` or `k = S(m + m)` - and the even arm dies against `PrimeNat`, because two divides `k + k` and a prime's only divisors are one and itself, so what survives is exactly three cases: 2, 4m+1, 4m+3. In Z[w] the split is `route_c` at `k0 = 2`, which hands back a quotient, a remainder and the room `r + 1 + w = 3`; the remainder is walked by three splits to 0, 1, 2 and a fourth arm `no_confusion` refuses, and the arm at zero dies against `PrimeNat` at three the same way the even arm did. Four residue classes, one killed and one folded into the prime itself, leaves three. THE TWO EXCLUSIONS ARE THE INERT DIRECTION AND THEY ARE PURE ARITHMETIC: primality is carried in the statement because the law is about primes, but neither exclusion uses it - a sum of two squares is never three more than a multiple of four, and the form never takes two more than a multiple of three. The Z[i] exclusion is the square residue mod four: `route_c` at `k0 = 3` gives each of `a*a` and `b*b` a residue in {0,1}, the four arms are the four pairs, and each collision is one `divmod_remainder_unique` at the dividend `a*a + b*b` against the same number's other division - the remainder three against the remainder the sum carries. The Z[w] exclusion is `mixed_form_two_squares` at `(a,b)`, which turns `4*(a*a + a*b + b*b)` into `(2*a+b)*(2*a+b) + 3*(b*b)`; a square is 0 or 1 mod three by the same route, and the two collisions are `three_square_remainder_two` and `three_square_remainder_one`. WHAT THIS DOES NOT SAY: it does not identify the three cases with the three behaviours of `p` in the ring. Which arm the law calls split is the arm where the discriminant is a square mod `p`, and that equivalence - Euler's criterion, then a descent to `p = a*a + b*b` - is NOT IN THIS LIBRARY: the only Fermat entries here are the six numeral cases on GF(7), and there is no Wilson, no Legendre symbol and no reciprocity. A caller who wants "split" must bring the square root with it, and the split rows this tree does carry are the numeral representations (`gaussian_split_factor_*`), not a theorem. THE TWO HALVES OF THE TRICHOTOMY ARE ONE ENTRY AND NOT ONE PARAMETERISED THEOREM: the surface cannot case-split on a variable number of residues, so the mod-4 walk and the mod-3 walk are written out separately and joined by `and_intro`. TWO SURFACE FACTS THIS ENTRY MEASURED AND SPENDS: `identity` used to rewrite one level only - a goal against one frame equation and not against a chain of two - and that is no longer true of the kernel: `close_by_frame` chains two rewrites on each side (`crates/burhan/src/kernel.rs`, the `rewrite_chain(env, &rewrites, a, 2)` at the end of it), so a goal that needs two rewrites no longer refuses with the two sides named. The `have` plus `trans` transports in this entry are its own spelling and not a limit of the surface; and `or_elim` takes the newest disjunction in the frame, so two disjunctions cannot be live at once and the square block for `b` is written twice, once per branch of `a`. That duplication is what makes this entry 1622 steps and it is the price of the surface, not of the statement.
-state: closed steps=1559 aux_vars=61 witness_vars=48
+state: closed steps=1691 aux_vars=61 witness_vars=48
 born: c8e0fd814d9d 2026-12-21
 cost_at_birth: steps=1622 aux=61 witness=48
 lib: entries=604 hash=c9791a9ccac0
@@ -13834,7 +13834,11 @@ steps:
   obtain t
     have d1 : ((a*a + b*b = k*4 + 3) /\ (S(3) + 0 = 4))
       and_intro
-      identity
+      have hp : (k*4 + 3 = p)
+        symmetry
+        assumption
+      rewrite right k*4 + 3 = p
+      assumption
       identity
     have e1 : (a*a + b*b = 4*s + 4*t)
       subst a*a = 4*s
@@ -13859,7 +13863,11 @@ steps:
   obtain t
     have d1 : ((a*a + b*b = k*4 + 3) /\ (S(3) + 0 = 4))
       and_intro
-      identity
+      have hp : (k*4 + 3 = p)
+        symmetry
+        assumption
+      rewrite right k*4 + 3 = p
+      assumption
       identity
     have e1 : (a*a + b*b = 4*s + (4*t + 1))
       subst a*a = 4*s
@@ -13920,7 +13928,11 @@ steps:
   obtain t
     have d1 : ((a*a + b*b = k*4 + 3) /\ (S(3) + 0 = 4))
       and_intro
-      identity
+      have hp : (k*4 + 3 = p)
+        symmetry
+        assumption
+      rewrite right k*4 + 3 = p
+      assumption
       identity
     have e1 : (a*a + b*b = (4*s + 1) + 4*t)
       subst a*a = 4*s + 1
@@ -13945,7 +13957,11 @@ steps:
   obtain t
     have d1 : ((a*a + b*b = k*4 + 3) /\ (S(3) + 0 = 4))
       and_intro
-      identity
+      have hp : (k*4 + 3 = p)
+        symmetry
+        assumption
+      rewrite right k*4 + 3 = p
+      assumption
       identity
     have e1 : (a*a + b*b = (4*s + 1) + (4*t + 1))
       subst a*a = 4*s + 1
@@ -15275,7 +15291,7 @@ steps:
 === le_trans_gap
 source: transitivity with the two gaps written and the sum constructed: `a + kk = b` and `b + j = c` give `a + (kk + j) = c`. NO EXISTENTIAL AND NO SUBTRACTION: the witness is the term `kk + j` built from the two hypotheses, so the statement says what the old `le_trans` only appeared to say. THE OLD ONE IS VACUOUS, AND THAT IS THE REASON THIS EXISTS: `Le(a, b)` is `exists k. a + k = b` and `-` is a `Neg` node, so the witness can be negative - `Le(1, 0)` closes in 2 steps with `exists (0 - 1)` and `forall n. Le(S(n), n)` in 3 - which means `le_trans` (47 steps) proves nothing. WHAT THIS DOES NOT SAY: it does not say `a <= b`; a caller that has the order as an existential has to open it first and gets a gap it must trust to be a natural. That trust is what `exists_intro` will have to enforce. THE PRICE: 22 steps, and `intros; identity` is the whole of it - the statement is an identity in the two gaps.
 why: the gap is the only content: `kk + j` is the term the caller can spend, and it exists without any search because it is written in the statement.
-state: closed steps=22 aux_vars=5 witness_vars=0
+state: closed steps=25 aux_vars=5 witness_vars=0
 born: c8e0fd814d9d 2026-12-21
 cost_at_birth: steps=22 aux=5 witness=0
 lib: entries=604 hash=c9791a9ccac0
@@ -15283,7 +15299,10 @@ script 1
 goal: forall a. forall b. forall c. forall kk. forall j. (a + kk = b) -> (b + j = c) -> (a + (kk + j) = c)
 steps:
   intros
-  identity
+  have h1 : a + (kk + j) = b + j
+    rewrite a + kk = b
+    identity
+  trans
 
 === add_monotone_gap
 source: monotonicity of addition with the gap carried unchanged: `a + k = b` gives `(a + c) + k = b + c`. THE SAME `k` ON BOTH SIDES, so nothing is invented and nothing is subtracted: adding a constant moves the whole line and leaves the distance alone. THE OLD `add_monotone` (26 steps) concludes `exists t. (a + c) + t = b + c`, which is true for every pair of naturals because the witness can be negative, so it carries no information. WHAT THIS DOES NOT SAY: it says nothing about multiplication - that is `mul_le_cancel_gap`'s job, and that one does not exist yet because its proof needs a case split on which side is larger and `le_total` has no non-vacuous statement. THE PRICE: 14 steps, `intros; identity`.
