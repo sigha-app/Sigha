@@ -108,6 +108,22 @@ pub fn predict_chroma_dc(
     }
 }
 
+/// The coefficient the plane prediction scales its weighted differences by.
+///
+/// The plane is `a + b*(x-centre) + c*(y-centre)`, and the sum is divided by 32
+/// before it lands on a sample, so a ramp of one per sample has to come back as
+/// one per sample. The weighted sum `h` over such a ramp is `2*s*Σ j²`, with `j`
+/// running to half the block, so the coefficient that turns `h` into `b` is
+/// `2^11 / (2*Σ j²)`: 2048/408 = 5.02 for the sixteen-sample block and
+/// 2048/60 = 34.13 for the eight-sample one. That is where the 5 and the 34 come
+/// from - one normalisation, rounded to the nearest whole number, which is why
+/// both land on 2040 rather than 2048.
+fn plane_coefficient(size: usize) -> i32 {
+    let squares: i64 = (1..=size as i64 / 2).map(|j| j * j).sum();
+    let coefficient = (2048 + squares) / (2 * squares);
+    i32::try_from(coefficient).expect("a block is at most 32 samples on a side")
+}
+
 pub fn predict_block(
     mode: u32,
     size: usize,
@@ -183,15 +199,7 @@ pub fn predict_block(
                 }
                 
                 let a = 16 * (left[size - 1] + top[size - 1]);
-                // The plane mode is a sixteen-sample and an eight-sample mode.
-                // The four-sample block is not one of the standard's modes, and
-                // the eight-sample coefficient it used to get is 1.5 times the
-                // slope a four-sample block needs, so it states its own.
-                let coef = match size {
-                    16 => 5,
-                    8 => 34,
-                    _ => 205,
-                };
+                let coef = plane_coefficient(size);
                 let b = (coef * h + 32) >> 6;
                 let c = (coef * v + 32) >> 6;
                 let centre = half_i - 1;
@@ -462,6 +470,25 @@ mod tests {
         let flat = vec![40i32; size];
         predict_block(3, size, &flat, &flat, 40, Neighbours::ALL, &mut out);
         assert!(out.iter().all(|&v| v == 40), "a flat block predicts {out:?}");
+    }
+
+
+    /// The three coefficients are one normalisation: the weighted differences of
+    /// a ramp come to `2*s*Σ j²`, and the coefficient that turns them back into
+    /// a slope per sample is `2^11 / (2*Σ j²)`.
+    #[test]
+    fn the_plane_coefficient_is_the_inverse_of_the_weighted_sum() {
+        assert_eq!(plane_coefficient(16), 5);
+        assert_eq!(plane_coefficient(8), 34);
+        assert_eq!(plane_coefficient(4), 205);
+        for size in [4usize, 8, 16] {
+            let squares: i64 = (1..=size as i64 / 2).map(|j| j * j).sum();
+            let scaled = i64::from(plane_coefficient(size)) * 2 * squares;
+            assert!(
+                (scaled - 2048).abs() <= 32,
+                "size {size}: the coefficient scales the sum to {scaled}, not to 2^11"
+            );
+        }
     }
 
 }
