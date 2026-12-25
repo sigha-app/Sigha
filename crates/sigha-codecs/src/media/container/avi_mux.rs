@@ -11,6 +11,7 @@
 //! their format and their codec, and its packets keep their bytes and their
 //! order. Nothing here re-encodes or re-times anything.
 
+use crate::media::container::avi_fourccs::*;
 use crate::media::container::avi::{self, Demux, Kind};
 use crate::media::util::{err, Result};
 use sigha_base::size::Size32;
@@ -168,12 +169,12 @@ pub fn write(d: &Demux) -> Result<Written> {
     }
 
     let mut hdrl: Vec<u8> = Vec::new();
-    hdrl.extend_from_slice(b"avih");
+    hdrl.extend_from_slice(AVIH);
     hdrl.extend_from_slice(&56u32.to_le_bytes());
     hdrl.extend_from_slice(&main_header(d, &biggest));
     for (i, s) in d.streams.iter().enumerate() {
         let mut strl: Vec<u8> = Vec::new();
-        strl.extend_from_slice(b"strh");
+        strl.extend_from_slice(STRH);
         strl.extend_from_slice(&56u32.to_le_bytes());
         strl.extend_from_slice(&stream_header(s, biggest.get(i).copied().unwrap_or(0)));
         let mut format = stream_format(s, biggest.get(i).copied().unwrap_or(0));
@@ -185,32 +186,32 @@ pub fn write(d: &Demux) -> Result<Written> {
         if format.len() % 2 == 1 {
             format.push(0);
         }
-        strl.extend_from_slice(b"strf");
+        strl.extend_from_slice(STRF);
         strl.extend_from_slice(&(format.len() as u32).to_le_bytes());
         strl.extend_from_slice(&format);
-        hdrl.extend_from_slice(b"LIST");
+        hdrl.extend_from_slice(LIST);
         hdrl.extend_from_slice(&Size32::try_from(4 + strl.len())?.to_le_bytes());
-        hdrl.extend_from_slice(b"strl");
+        hdrl.extend_from_slice(STRL);
         hdrl.extend_from_slice(&strl);
     }
 
     let mut out: Vec<u8> = Vec::with_capacity(hdrl.len() + movi.len() + index.len() + 64);
-    out.extend_from_slice(b"RIFF");
+    out.extend_from_slice(RIFF);
     // The size is everything after it, which is known only once the parts are
     // in place: a file that under-declares itself is a file a reader stops
     // reading early, and the last index entries are the ones it loses.
     out.extend_from_slice(&0u32.to_le_bytes());
-    out.extend_from_slice(b"AVI ");
-    out.extend_from_slice(b"LIST");
+    out.extend_from_slice(AVI_);
+    out.extend_from_slice(LIST);
     out.extend_from_slice(&Size32::try_from(4 + hdrl.len())?.to_le_bytes());
-    out.extend_from_slice(b"hdrl");
+    out.extend_from_slice(HDRL);
     out.extend_from_slice(&hdrl);
-    out.extend_from_slice(b"LIST");
+    out.extend_from_slice(LIST);
     out.extend_from_slice(&Size32::try_from(4 + movi.len())?.to_le_bytes());
-    out.extend_from_slice(b"movi");
+    out.extend_from_slice(MOVI);
     out.extend_from_slice(&movi);
     let index_at = out.len();
-    out.extend_from_slice(b"idx1");
+    out.extend_from_slice(IDX1);
     out.extend_from_slice(&Size32::try_from(index.len())?.to_le_bytes());
     out.extend_from_slice(&index);
 
@@ -252,8 +253,8 @@ fn main_header(d: &Demux, biggest: &[usize]) -> Vec<u8> {
 fn stream_header(s: &avi::Stream, biggest: usize) -> Vec<u8> {
     let mut h: Vec<u8> = Vec::with_capacity(56);
     h.extend_from_slice(match s.kind {
-        Kind::Video => b"vids",
-        Kind::Audio => b"auds",
+        Kind::Video => VIDS,
+        Kind::Audio => AUDS,
         _ => b"\0\0\0\0",
     });
     h.extend_from_slice(&s.handler);
