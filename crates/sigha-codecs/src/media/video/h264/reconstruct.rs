@@ -264,8 +264,9 @@ pub fn parse_residuals_cavlc(
                 for (blk, slot) in out.luma_ac.iter_mut().enumerate() {
                     let (bx, by) = luma4x4_position(blk);
                     let (ax, ay) = (mb_x * 4 + bx, mb_y * 4 + by);
-                    let left_n = if bx > 0 || slice.left(mb_x, mb_y) { counts.get(0, ax - 1, ay) } else { None };
-                    let top_n = if by > 0 || slice.top(mb_x, mb_y) { counts.get(0, ax, ay - 1) } else { None };
+                    let have = neighbours_4x4(mb_x, mb_y, bx, by, slice);
+                    let left_n = if have.left { counts.get(0, ax - 1, ay) } else { None };
+                    let top_n = if have.top { counts.get(0, ax, ay - 1) } else { None };
                     let n_c = n_c(left_n, top_n);
                     let ac = cavlc::residual_block(rbsp, BlockKind::LumaAc, n_c)?;
                     counts.set(0, ax, ay, super::byte(ac.total_coeff, "total_coeff")?);
@@ -277,8 +278,9 @@ pub fn parse_residuals_cavlc(
             for (blk, slot) in out.luma_ac.iter_mut().enumerate() {
                 let (bx, by) = luma4x4_position(blk);
                 let (ax, ay) = (mb_x * 4 + bx, mb_y * 4 + by);
-                let left_n = if bx > 0 || slice.left(mb_x, mb_y) { counts.get(0, ax - 1, ay) } else { None };
-                let top_n = if by > 0 || slice.top(mb_x, mb_y) { counts.get(0, ax, ay - 1) } else { None };
+                let have = neighbours_4x4(mb_x, mb_y, bx, by, slice);
+                let left_n = if have.left { counts.get(0, ax - 1, ay) } else { None };
+                let top_n = if have.top { counts.get(0, ax, ay - 1) } else { None };
                 if (mb.cbp_luma >> (blk / 4)) & 1 != 0 {
                     let n_c = n_c(left_n, top_n);
                     let decoded = cavlc::residual_block(rbsp, BlockKind::Luma4x4, n_c)?;
@@ -307,16 +309,9 @@ pub fn parse_residuals_cavlc(
             for by in 0..2 {
                 for bx in 0..2 {
                     let (ax, ay) = (mb_x * 2 + bx, mb_y * 2 + by);
-                    let left_n = if bx > 0 || slice.left(mb_x, mb_y) {
-                        counts.get(plane, ax - 1, ay)
-                    } else {
-                        None
-                    };
-                    let top_n = if by > 0 || slice.top(mb_x, mb_y) {
-                        counts.get(plane, ax, ay - 1)
-                    } else {
-                        None
-                    };
+                    let have = neighbours_4x4(mb_x, mb_y, bx, by, slice);
+                    let left_n = if have.left { counts.get(plane, ax - 1, ay) } else { None };
+                    let top_n = if have.top { counts.get(plane, ax, ay - 1) } else { None };
                     let n_c = n_c(left_n, top_n);
                     let ac = cavlc::residual_block(rbsp, BlockKind::Chroma4x4, n_c)?;
                     counts.set(plane, ax, ay, super::byte(ac.total_coeff, "total_coeff")?);
@@ -560,5 +555,26 @@ mod tests {
         assert_eq!(n_c(Some(9), None), 9, "one neighbour stands alone");
         assert_eq!(n_c(None, Some(9)), 9);
         assert_eq!(n_c(None, None), 0, "no neighbour is the zero context");
+    }
+
+    /// A block's neighbour is there when the block is not against its
+    /// macroblock's edge, or when the macroblock itself has one.
+    ///
+    /// The rule is one sentence and the decoder asked it in ten places before
+    /// this: at the frame's edge a block one along inside the macroblock still
+    /// has its left neighbour, and a macroblock that starts a slice does not
+    /// inherit the one before it.
+    #[test]
+    fn a_block_inside_a_macroblock_has_its_neighbour_whatever_the_slice_says() {
+        let slice = SliceStart { first_mb: 0, width_mbs: 4 };
+        let corner = neighbours_4x4(0, 0, 0, 0, slice);
+        assert!(!corner.left && !corner.top && !corner.top_left, "the frame's first block has neither");
+        assert!(neighbours_4x4(0, 0, 1, 0, slice).left, "one block along, the neighbour is inside the macroblock");
+        assert!(neighbours_4x4(0, 0, 0, 1, slice).top);
+        assert!(neighbours_4x4(1, 0, 0, 0, slice).left, "a macroblock with a left neighbour gives every block one");
+        assert!(!neighbours_4x4(0, 1, 0, 0, slice).left, "a macroblock that starts a row has none");
+        let later = SliceStart { first_mb: 2, width_mbs: 4 };
+        assert!(!neighbours_4x4(2, 0, 0, 0, later).left, "the first macroblock of a slice does not inherit one");
+        assert!(neighbours_4x4(3, 0, 0, 0, later).left, "the next macroblock in that slice does");
     }
 }
