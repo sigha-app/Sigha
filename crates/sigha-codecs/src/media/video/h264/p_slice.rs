@@ -349,7 +349,7 @@ fn decode_picture(
                     cabac_p::Kind::Skip => {
                         let mv = skip_vector(&grid, mb_x, mb_y, w4, h4);
                         copy_prediction(&mut frame, &refs, header.weights.as_ref(), mb_x, mb_y, mv)?;
-                        fill_cells(&mut grid, w4, h4, mb_x * 4, mb_y * 4, 4, 4, Neighbour::inter(0, mv));
+                        fill_cells(Cells { grid: &mut grid, w4, h4, x0: mb_x * 4, y0: mb_y * 4, across: 4, down: 4 }, Neighbour::inter(0, mv));
                         mbs[addr] = MbFilter {
                             intra: false,
                             coeff: 0,
@@ -367,7 +367,7 @@ fn decode_picture(
                             let want = partition_ref_index(mb.partition, cell, &mb.ref_idx);
                             let pred = predict_partition(mb.partition, cell, a, b, c, diag, want);
                             let mv = Mv::new(pred.x + d.0, pred.y + d.1);
-                            fill_cells(&mut grid, w4, h4, cx0, cy0, cell.across, cell.down, Neighbour::inter(want, mv));
+                            fill_cells(Cells { grid: &mut grid, w4, h4, x0: cx0, y0: cy0, across: cell.across, down: cell.down }, Neighbour::inter(want, mv));
                             mvs.push(mv);
                             ref_idxs.push(want);
                         }
@@ -445,7 +445,7 @@ fn decode_picture(
                             slice_start,
                         )
                         .map_err(|e| crate::media::util::MediaError(format!("{} (macroblock {})", e, addr)))?;
-                        fill_cells(&mut grid, w4, h4, mb_x * 4, mb_y * 4, 4, 4, Neighbour::no_prediction());
+                        fill_cells(Cells { grid: &mut grid, w4, h4, x0: mb_x * 4, y0: mb_y * 4, across: 4, down: 4 }, Neighbour::no_prediction());
                         mbs[addr] = MbFilter::all_intra();
                     }
                 }
@@ -478,7 +478,7 @@ fn decode_picture(
             
             let mb_qp = if qp < 0 { slice_base } else { qp };
             qp_y[addr] = mb_qp;
-            fill_cells(&mut grid, w4, h4, mb_x * 4, mb_y * 4, 4, 4, Neighbour::inter(0, mv));
+            fill_cells(Cells { grid: &mut grid, w4, h4, x0: mb_x * 4, y0: mb_y * 4, across: 4, down: 4 }, Neighbour::inter(0, mv));
             mbs[addr] = MbFilter {
                 intra: false,
                 coeff: 0,
@@ -520,7 +520,7 @@ fn decode_picture(
                     let want = partition_ref_index(*partition, cell, ref_idx);
                     let pred = predict_partition(*partition, cell, a, b, c, diag, want);
                     let mv = Mv::new(pred.x + d.0, pred.y + d.1);
-                    fill_cells(&mut grid, w4, h4, cx, cy, cell.across, cell.down, Neighbour::inter(want, mv));
+                    fill_cells(Cells { grid: &mut grid, w4, h4, x0: cx, y0: cy, across: cell.across, down: cell.down }, Neighbour::inter(want, mv));
                     mvs.push(mv);
                     ref_idxs.push(want);
                 }
@@ -605,7 +605,7 @@ fn decode_picture(
                     slice_start,
                 )
                 .map_err(|e| crate::media::util::MediaError(format!("{} (macroblock {})", e, addr)))?;
-                fill_cells(&mut grid, w4, h4, mb_x * 4, mb_y * 4, 4, 4, Neighbour::no_prediction());
+                fill_cells(Cells { grid: &mut grid, w4, h4, x0: mb_x * 4, y0: mb_y * 4, across: 4, down: 4 }, Neighbour::no_prediction());
                 
                 mbs[addr] = MbFilter::all_intra();
             }
@@ -711,16 +711,23 @@ fn neighbours_at(
     (a, b, c, d)
 }
 
-fn fill_cells(
-    grid: &mut [Neighbour],
+/// The block of cells to fill, and the grid to fill it in.
+///
+/// Six of the eight arguments were positions in the same grid and read as six `usize`s in a
+/// row; they are named here so that `x0` and `y0` cannot be swapped at a call site that has
+/// not been written yet.
+struct Cells<'a> {
+    grid: &'a mut [Neighbour],
     w4: usize,
     h4: usize,
     x0: usize,
     y0: usize,
     across: usize,
     down: usize,
-    n: Neighbour,
-) {
+}
+
+fn fill_cells(cells: Cells, n: Neighbour) {
+    let Cells { grid, w4, h4, x0, y0, across, down } = cells;
     for y in 0..down {
         for x in 0..across {
             let (gx, gy) = (x0 + x, y0 + y);
