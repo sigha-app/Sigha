@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 702 entries.
+# 703 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -17665,3 +17665,42 @@ steps:
   all_elim t*t + s*s
   all_elim k
   elim m (w + w2) (t*t + s*s) k
+=== centred_pair_squares_fit_in_the_divisor
+source: THE CENTRED PAIR'S NORM IS AT MOST THE DIVISOR'S SQUARE, and this is what makes the descent terminate. With `2*t + w = m` and `2*s + w2 = m` the two doubled coordinates are bounded by the divisor, so each square is at most the divisor's square, and the halving gives `2*(t*t + s*s) + k = m*m`. THE TWO HALVES ARE PROVED WITH WITNESSES AND NOT WITH A MONOTONICITY LEMMA: `(2*t)*(2*t) + (2*(2*t)*w + w*w) = m*m` is `m = 2*t + w` substituted into the identity `(2*t + w)*(2*t + w) = (2*t)*(2*t) + 2*(2*t)*w + w*w`, and the same for `s`. `le_square_monotone` is in the library and is NOT spent here: its conclusion is an existential and `elim` will not open one against a goal it has to close, so the witness is written out instead. THE HALVING IS `le_of_mul_le_mul_left` AT TWO, AND ITS PREMISE HAS TO BE AN EXISTENTIAL WITH THE WITNESS ALREADY CHOSEN: the premise is matched against the frame syntactically, so a hypothesis written as an equation `2*(2*(t*t + s*s)) + K = 2*(m*m)` does not state it - the kernel reports "no hypothesis states the arrow's premise" - and the same equation stated as `exists k. ...` with `exists K` inside does. THE `have hin` IS THE ARROW AND `imp_elim` SPENDS IT: the arrow is a `have` of its own because `imp_elim` closes the goal from the frame and does not build the implication, which is the same shape `divides_of_difference` uses. WHAT THIS DOES NOT SAY: nothing about the pair being nonzero, and nothing about the norm being divisible - that is `centred_pair_keeps_the_norm_divisible`, which is what a caller combines with this one to get a smaller solution.
+state: closed steps=17 aux_vars=5 witness_vars=2
+born: 2026-12-25
+cost_at_birth: steps=17 aux=5 witness=2
+script 1
+goal: forall m. forall t. forall s. forall w. forall w2. (2*t + w = m) -> (2*s + w2 = m) -> (exists k. 2*(t*t + s*s) + k = m*m)
+steps:
+  intros
+  have hm : m = 2*t + w
+    symmetry
+    assumption
+  have hq1 : (2*t)*(2*t) + (2*(2*t)*w + w*w) = m*m
+    rewrite m = 2*t + w
+    identity
+  have hn : m = 2*s + w2
+    symmetry
+    assumption
+  have hq2 : (2*s)*(2*s) + (2*(2*s)*w2 + w2*w2) = m*m
+    rewrite m = 2*s + w2
+    identity
+  have hbig : (2*t)*(2*t) + (2*(2*t)*w + w*w) + ((2*s)*(2*s) + (2*(2*s)*w2 + w2*w2)) = m*m + m*m
+    rewrite left (2*t)*(2*t) + (2*(2*t)*w + w*w) = m*m
+    rewrite left (2*s)*(2*s) + (2*(2*s)*w2 + w2*w2) = m*m
+    identity
+  have hd : (exists k. 2 = S(k))
+    exists 1
+    identity
+  have h2 : (exists k. 2*(2*(t*t + s*s)) + k = 2*(m*m))
+    exists 2*(2*t)*w + w*w + (2*(2*s)*w2 + w2*w2)
+    rewrite left (2*t)*(2*t) + (2*(2*t)*w + w*w) + ((2*s)*(2*s) + (2*(2*s)*w2 + w2*w2)) = m*m + m*m
+    identity
+  cite le_of_mul_le_mul_left
+  all_elim 2
+  all_elim 2*(t*t + s*s)
+  all_elim m*m
+  have hin : ((exists k. 2*(2*(t*t + s*s)) + k = 2*(m*m)) -> (exists k. 2*(t*t + s*s) + k = m*m))
+    imp_elim
+  imp_elim
