@@ -1,29 +1,6 @@
 use crate::media::util::{err, MediaError, Result};
 
-const ID_EBML_HEADER: u64 = 0x1A45DFA3;
-const ID_DOC_TYPE: u64 = 0x4282;
-const ID_SEGMENT: u64 = 0x18538067;
-const ID_INFO: u64 = 0x1549A966;
-const ID_TIMECODE_SCALE: u64 = 0x2AD7B1;
-const ID_DURATION: u64 = 0x4489;
-const ID_TRACKS: u64 = 0x1654AE6B;
-const ID_TRACK_ENTRY: u64 = 0xAE;
-const ID_TRACK_NUMBER: u64 = 0xD7;
-const ID_TRACK_TYPE: u64 = 0x83;
-const ID_CODEC_ID: u64 = 0x86;
-const ID_CODEC_PRIVATE: u64 = 0x63A2;
-const ID_DEFAULT_DURATION: u64 = 0x23E383;
-const ID_AUDIO: u64 = 0xE1;
-const ID_CODEC_DELAY: u64 = 0x56AA;
-const ID_SAMPLING_FREQ: u64 = 0xB5;
-const ID_CHANNELS: u64 = 0x9F;
-const ID_BIT_DEPTH: u64 = 0x6264;
-const ID_CLUSTER: u64 = 0x1F43B675;
-const ID_CLUSTER_TIMECODE: u64 = 0xE7;
-const ID_SIMPLE_BLOCK: u64 = 0xA3;
-const ID_BLOCK_GROUP: u64 = 0xA0;
-const ID_BLOCK: u64 = 0xA1;
-const ID_DISCARD_PADDING: u64 = 0x75A2;
+use crate::media::container::mkv_ids::*;
 
 fn vint(d: &[u8], p: usize, keep_marker: bool) -> Result<(u64, usize)> {
     if p >= d.len() { return err("mkv: read past end"); }
