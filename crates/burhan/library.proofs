@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 692 entries.
+# 693 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -17388,4 +17388,34 @@ steps:
   all_elim (a * b)
   norm
   imp_elim
+
+=== sum_one
+source: A SUM IS ONE ONLY AS `1 + 0` OR `0 + 1`. By cases on `x`: at zero the right disjunct is the goal and the sum is `y`; at `S(x)` the hypothesis reads `S(x + y) = 1`, so `no_confusion` hands back `x + y = 0`, and `sum_two_zero` splits it into the two zeros that make `S(x) = 1` and `y = 0`. Both facts are taken before `and_intro`, because the conjunction is spent by the first goal and the second would have nothing left to read.
+state: closed steps=63 aux_vars=4 witness_vars=0
+script 1
+goal: forall x. forall y. x + y = 1 -> (x = 1 /\ y = 0) \/ (x = 0 /\ y = 1)
+steps:
+  intros
+  cases x
+  right
+  and_intro
+  identity
+  norm
+  assumption
+  intros
+  left
+  have hz : (x + y = 0)
+    norm
+    no_confusion
+  cite sum_two_zero
+  all_elim x
+  all_elim y
+  have hp : (x = 0 /\ y = 0)
+    imp_elim
+  and_intro
+  and_left
+  subst
+  identity
+  and_right
+  assumption
 
