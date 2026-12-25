@@ -405,7 +405,7 @@ fn new_main_part(bytes: &[u8], doc: &EditDoc, part: PartId, edited: &[NodeId]) -
 }
 
 fn apply(bytes: &[u8], mut jobs: Vec<(Span, Vec<u8>)>) -> Res<Vec<u8>> {
-    jobs.sort_by(|a, b| b.0.start.cmp(&a.0.start));
+    jobs.sort_by_key(|job| std::cmp::Reverse(job.0.start));
     let mut out = bytes.to_vec();
     for (span, new) in jobs {
         if span.end > out.len() {

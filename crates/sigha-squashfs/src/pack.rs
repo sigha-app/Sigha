@@ -79,7 +79,7 @@ fn run() -> Result<(), String> {
 /// Every file under `root`, in name order, with the bytes to put in the image.
 fn collect(root: &Path) -> Result<Vec<(String, Vec<u8>)>, String> {
     let mut paths: Vec<PathBuf> = Vec::new();
-    walk(root, root, &mut paths, 0)?;
+    walk(root, &mut paths, 0)?;
     paths.sort();
     let mut out = Vec::with_capacity(paths.len());
     for path in paths {
@@ -100,7 +100,7 @@ fn collect(root: &Path) -> Result<Vec<(String, Vec<u8>)>, String> {
     Ok(out)
 }
 
-fn walk(root: &Path, dir: &Path, out: &mut Vec<PathBuf>, depth: u8) -> Result<(), String> {
+fn walk(dir: &Path, out: &mut Vec<PathBuf>, depth: u8) -> Result<(), String> {
     if depth > 32 {
         return Err(format!("{}: deeper than 32 directories", dir.display()));
     }
@@ -116,7 +116,7 @@ fn walk(root: &Path, dir: &Path, out: &mut Vec<PathBuf>, depth: u8) -> Result<()
             ));
         }
         if kind.is_dir() {
-            walk(root, &path, out, depth + 1)?;
+            walk(&path, out, depth + 1)?;
         } else if kind.is_file() {
             out.push(path);
         } else {

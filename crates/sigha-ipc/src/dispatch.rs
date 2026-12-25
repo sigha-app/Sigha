@@ -105,7 +105,10 @@ const PROGRESS_EVERY: Duration = Duration::from_millis(120);
 /// running: this reads the application's own progress cell, which is the one the
 /// window draws its bar from, so the wire and the window cannot disagree.
 #[derive(Clone)]
-pub struct Progress(Option<Arc<dyn Fn() -> Option<(f32, String)> + Send + Sync>>);
+pub struct Progress(Option<Arc<ProgressFn>>);
+
+/// The progress reader: the application's own cell, read while the call runs.
+pub type ProgressFn = dyn Fn() -> Option<(f32, String)> + Send + Sync;
 
 impl Progress {
     /// A server with no progress to report, which is what a test wants.
