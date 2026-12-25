@@ -110,9 +110,9 @@ pub fn carries_edges(rule: u8) -> bool {
 /// averages several cells must average exact values: rounding each one first moves the average
 /// by up to half a byte, and a byte is the whole answer here.
 fn lagrange(points: &[(i64, i64)], x: i64) -> (i128, i128) {
-    match points.len() {
-        0 => (0, 1),
-        1 => (i128::from(points[0].1), 1),
+    match points {
+        [] => (0, 1),
+        [(_, only)] => (i128::from(*only), 1),
         _ => {
             let mut num: i128 = 0;
             let mut den: i128 = 1;
@@ -186,10 +186,13 @@ mod tests {
     /// cannot be run or cannot be described.
     #[test]
     fn every_rule_has_a_spec_and_runs() {
+        let stated: Vec<RuleSpec> = [ADD8, MUL8, QUANTISED8].iter().filter_map(|rule| spec(*rule)).collect();
+        assert_eq!(stated.len(), 3, "every rule the table names has a specification");
+        for one in &stated {
+            assert!(!one.name.is_empty(), "a rule with no name");
+        }
         for rule in [ADD8, MUL8, QUANTISED8] {
-            let spec = spec(rule).expect("a rule with no specification");
-            assert!(!spec.name.is_empty());
-            assert_eq!(run(rule, 0).is_some(), true, "{} does not run", spec.name);
+            assert!(run(rule, 0).is_some(), "a rule that answers on its input does not run");
         }
         assert_eq!(spec(0), None);
         assert_eq!(spec(200), None);
