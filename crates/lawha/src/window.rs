@@ -502,8 +502,8 @@ impl Shell {
         // that clip, and marking the unclipped box instead claimed damage
         // above the scrolled pane that was never painted there.
         let mut prev_clip: Vec<(f32, f32, f32, f32)> = Vec::new();
-        for i in 0..prev_end {
-            let under = match &prev[i] {
+        for (i, cmd) in prev.iter().enumerate().take(prev_end) {
+            let under = match cmd {
                 Cmd::Clip(Some(r)) => {
                     prev_clip.push(*r);
                     None

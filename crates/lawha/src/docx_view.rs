@@ -739,7 +739,16 @@ impl Widget for DocxView {
                 let lx = if rtl { origin.0 + w - PAGE_PAD - lw } else { origin.0 + PAGE_PAD };
                 if y + lh >= origin.1 - PAGE_PAD && y <= origin.1 + h + PAGE_PAD {
                     let ascent = ctx.engine.ascent(line_text, px);
-                    paint_run(ctx, line_text, Dir::Auto, px, ascent, rgb(theme::TEXT_PRIMARY), (lx, y), out);
+                    paint_run(crate::tree::Run {
+                        ctx,
+                        text: line_text,
+                        dir: Dir::Auto,
+                        px,
+                        ascent,
+                        rgb: rgb(theme::TEXT_PRIMARY),
+                        origin: (lx, y),
+                        out,
+                    });
                     let edges = self.edges(ctx, line_text, px, s, dir);
                     lines.push(Line { para: pi, start: s, end: e, x: lx, y, w: lw, h: lh, rtl, edges });
                 }
