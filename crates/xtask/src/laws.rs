@@ -1212,7 +1212,7 @@ pub(crate) fn tree_files(root: &Path) -> Vec<(String, String)> {
     out
 }
 
-/// Both lists for the tree under `root`.
+// Both lists for the tree under `root`.
 // ------------------------------------------------------------------ limits
 
 /// Names that read as a limit on a number, as opposed to a buffer size or a
@@ -1624,9 +1624,8 @@ pub fn limit_sites(files: &[(String, String)]) -> Vec<Site> {
             let saturating = t.contains("saturating_add(")
                 || t.contains("saturating_sub(")
                 || t.contains("saturating_mul(");
-            let kind = if saturating && ceiling {
-                "checked"
-            } else if t.contains("checked_mul(")
+            let kind = if (saturating && ceiling)
+                || t.contains("checked_mul(")
                 || t.contains("checked_add(")
                 || t.contains("checked_sub(")
                 || t.contains("checked_div(")
@@ -2089,7 +2088,10 @@ pub fn check_readers(root: &Path, files: &[(String, String)]) -> LawResult {
     }
 }
 
-pub fn extract(root: &Path) -> (Vec<Site>, Vec<Site>, Vec<Site>, Vec<Site>, Vec<Site>, Vec<(String, usize)>) {
+/// The five lists the census extracts, and the row counts that go with them.
+pub type Extracted = (Vec<Site>, Vec<Site>, Vec<Site>, Vec<Site>, Vec<Site>, Vec<(String, usize)>);
+
+pub fn extract(root: &Path) -> Extracted {
     let files = tree_files(root);
     let mut index: EnumIndex = HashMap::new();
     for (rel, src) in files.iter() {
@@ -2946,7 +2948,7 @@ fn unwitnessed(path: &Path) -> usize {
 /// The rows nobody has written a second column for. These are not sites without
 /// a witness: they are sites nobody examined, and the difference is the whole
 /// point of the column.
-/// Check one list against the tree.
+// Check one list against the tree.
 
 /// The kind registry's law: a row that says how its bytes are recognised must be
 /// recognised by the bytes it names, an extension must lead back to the row that

@@ -169,7 +169,6 @@ pub fn run(args: &[String]) -> i32 {
             continue;
         };
         let _ = &original;
-        let flipped = flipped;
         let site_rel = rel.to_string();
         let original = original_target;
         let rel = target_rel.as_str();
