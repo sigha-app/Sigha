@@ -48,14 +48,35 @@ fn binarise(values: &mut [f32], row: usize) {
 }
 
 fn main() {
-    let train_raw = std::fs::read_to_string(std::env::var("TRAIN").expect("TRAIN: the training text")).expect("train");
-    let test_raw = std::fs::read_to_string(std::env::var("TEST").expect("TEST: the held-out text")).expect("test");
+    let env_or_exit = |name: &str, fallback: &str| -> String {
+        std::env::var(name).unwrap_or_else(|_| fallback.to_string())
+    };
+    let read_or_exit = |path: &str| -> String {
+        match std::fs::read_to_string(path) {
+            Ok(text) => text,
+            Err(error) => {
+                eprintln!("{path}: {error}");
+                eprintln!("usage: TRAIN=<the training text> TEST=<the held-out text> CKPT=<the checkpoint> cargo run --release --example quant");
+                std::process::exit(2);
+            }
+        }
+    };
+    let train_raw = read_or_exit(&env_or_exit("TRAIN", "/downloads/arabic_train.txt"));
+    let test_raw = read_or_exit(&env_or_exit("TEST", "/downloads/arabic_test.txt"));
     let letters = |text: &str| -> Vec<u32> { text.chars().map(|c| c as u32).collect() };
     let alphabet = Alphabet::from(&letters(&train_raw));
     let test = alphabet.encode(&letters(&test_raw));
     let shape = Shape { lookup: true, pair: true, shift: false, state: false };
-    let path = std::env::var("CKPT").expect("CKPT: the checkpoint the quantisation measures");
-    let saved = load(&path).expect("a checkpoint");
+    let path = env_or_exit("CKPT", "/tmp/train_binary_attn.ckpt");
+    let saved = match load(&path) {
+        Some(saved) => saved,
+        None => {
+            eprintln!("{path}: no checkpoint to read");
+            eprintln!("make one first: cargo run --release --example train_binary_attn -- 700 3");
+            eprintln!("then: CKPT=/tmp/train_binary_attn.ckpt cargo run --release --example quant");
+            std::process::exit(2);
+        }
+    };
     let float = Model::restore(&saved, shape);
     let base = bits(&float, &test);
     println!("QUANT|float|{base:.4} bits|measured");

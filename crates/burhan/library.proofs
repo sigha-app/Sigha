@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 757 entries.
+# 765 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -18857,3 +18857,349 @@ goal: forall x. (2*x+1)*(2*x+1) = 4*(x*x + x + 1) - 3
 steps:
   intros
   identity
+
+
+=== divmod_mul
+source: THE MULTIPLICATION RULE THE DIVISION ENTRIES WERE MISSING: two divisions by the same modulus give a division of the product, with the remainders multiplied and then divided once more. THE ALGEBRA IS ONE LINE: the product expands to (q1*q2*k + q1*r2 + q2*r1 + q3)*k + r3 once r1*r2 is q3*k + r3, and identity closes it after the three divisions are spent as rewrites. THE QUOTIENT CARRIES A FACTOR OF k ON q1*q2 AND THAT IS NOT DECORATION: q1*q2 is a coefficient of k*k and the quotient is a coefficient of k, so the product of the quotients alone does not balance. THE ROOM IS THE THIRD DIVISION'S OWN: r3 is below k by w3, so the last component is w3 and nothing new is proved about it. MEASURED: 84 kernel steps, 12 aux vars. THE MODULUS IS A NAME AND NOT A NUMERAL, so this is one proof at every modulus - the same shape as divmod_add at 60 steps, dearer because it carries a third division and twelve binders. WHAT IT DOES NOT SAY: nothing about mod of a product, which is a numeral calculator and does not reduce at a variable dividend.
+state: closed steps=84 aux_vars=12 witness_vars=0
+born: 67d8a93 2026-12-25
+cost_at_birth: steps=84 aux=12 witness=0
+script 1
+goal: forall k. forall a. forall b. forall q1. forall r1. forall w1. forall q2. forall r2. forall w2. forall q3. forall r3. forall w3. DivMod(a, k, q1, r1, w1) -> DivMod(b, k, q2, r2, w2) -> DivMod(r1*r2, k, q3, r3, w3) -> DivMod(a*b, k, q1*q2*k + q1*r2 + q2*r1 + q3, r3, w3)
+steps:
+  intros
+  and_left ((a = q1*k + r1) /\ (S(r1) + w1 = k))
+  and_right ((a = q1*k + r1) /\ (S(r1) + w1 = k))
+  and_left ((b = q2*k + r2) /\ (S(r2) + w2 = k))
+  and_right ((b = q2*k + r2) /\ (S(r2) + w2 = k))
+  and_left ((r1*r2 = q3*k + r3) /\ (S(r3) + w3 = k))
+  and_right ((r1*r2 = q3*k + r3) /\ (S(r3) + w3 = k))
+  and_intro
+  rewrite a = q1*k + r1
+  rewrite b = q2*k + r2
+  rewrite r1*r2 = q3*k + r3
+  identity
+  assumption
+
+=== divmod_pow_step
+source: THE INDUCTION STEP FOR THE EXPONENT: one more factor in the power is one more multiplication of remainders, so the remainder of pow(a, S n) is the remainder of r1*r2 where r1 is the remainder of pow(a,n) and r2 the remainder of a. THE WHOLE PROOF IS ONE subst_in AND ONE cite: pow(a, S n) is pow(a,n)*a by the kernel's own clause (identity closes that equation in 3 steps), subst_in spends it inside the DivMod proposition - rewrite left refuses because the goal is not an equation - and then divmod_mul at 84 steps carries the rest. MEASURED: 78 kernel steps, 12 aux vars, 7 reductions. WHAT IT GIVES: the step a recursion for the remainder of a power runs on, with divmod_identity at k = S 0 as the base. WHAT IT DOES NOT SAY: nothing about a fast exponent - this is the linear step, pow(a,n)*a, and square-and-multiply needs a separate step on pow(pow(a,n),2).
+state: closed steps=78 aux_vars=12 witness_vars=0
+born: b23127b 2026-12-25
+cost_at_birth: steps=78 aux=12 witness=0
+script 1
+goal: forall k. forall a. forall n. forall q1. forall r1. forall w1. forall q2. forall r2. forall w2. forall q3. forall r3. forall w3. DivMod(pow(a, n), k, q1, r1, w1) -> DivMod(a, k, q2, r2, w2) -> DivMod(r1*r2, k, q3, r3, w3) -> DivMod(pow(a, S(n)), k, q1*q2*k + q1*r2 + q2*r1 + q3, r3, w3)
+steps:
+  intros
+  have hp : (pow(a, S(n)) = pow(a, n)*a)
+    identity
+  subst_in pow(a, S(n)) = pow(a, n)*a
+  cite divmod_mul
+  all_elim k
+  all_elim (pow(a, n))
+  all_elim a
+  all_elim q1
+  all_elim r1
+  all_elim w1
+  all_elim q2
+  all_elim r2
+  all_elim w2
+  all_elim q3
+  all_elim r3
+  all_elim w3
+  elim
+
+=== divmod_pow_square
+source: THE SQUARING STEP, AND IT IS THE ONE THAT MAKES AN EXPONENT CHEAP: doubling the exponent squares the remainder instead of multiplying by a once more, so the remainder of pow(a, n+n) is the remainder of r1*r1 where r1 is the remainder of pow(a,n). WITHOUT IT THE EXPONENT COSTS n MULTIPLICATIONS, and an order of a unit - which needs an exponent up to the modulus - costs more than the search it is supposed to replace. THE PROOF IS pow_add AND divmod_mul: pow(a, n+n) = pow(a,n)*pow(a,n) is pow_add at x = y = n, subst_in spends it inside the DivMod proposition, and divmod_mul at 84 steps carries the product. THE BINDER ORDER OF pow_add IS x y b AND NOT b x y, which is what makes the three all_elims read n, n, a. MEASURED: 89 kernel steps, 9 aux vars. WHAT IT DOES NOT SAY: nothing about an odd exponent - this is the doubling only, and square-and-multiply needs it beside divmod_pow_step.
+state: closed steps=89 aux_vars=9 witness_vars=0
+born: e67c7ce 2026-12-25
+cost_at_birth: steps=89 aux=9 witness=0
+script 1
+goal: forall k. forall a. forall n. forall q1. forall r1. forall w1. forall q2. forall r2. forall w2. DivMod(pow(a, n), k, q1, r1, w1) -> DivMod(r1*r1, k, q2, r2, w2) -> DivMod(pow(a, n+n), k, q1*q1*k + q1*r1 + q1*r1 + q2, r2, w2)
+steps:
+  intros
+  have hp : (pow(a, n+n) = pow(a, n)*pow(a, n))
+    cite pow_add
+    all_elim n
+    all_elim n
+    all_elim a
+    assumption
+  subst_in pow(a, n+n) = pow(a, n)*pow(a, n)
+  cite divmod_mul
+  all_elim k
+  all_elim (pow(a, n))
+  all_elim (pow(a, n))
+  all_elim q1
+  all_elim r1
+  all_elim w1
+  all_elim q1
+  all_elim r1
+  all_elim w1
+  all_elim q2
+  all_elim r2
+  all_elim w2
+  elim
+
+=== bezout_remainder_is_the_inverse
+source: THE MODULAR INVERSE OUT OF BEZOUT, AND THE DIVISION IS THE ONLY NEW WORK: bezout_nat gives a*u + 1 = k*v when the gcd is one, and u is a coefficient and not a remainder - the inverse is u's remainder modulo k, which is r in DivMod(u, k, q, r, w). THE STATEMENT IS THE INVERSE IN ADDITIVE FORM AND CARRIES NO SUBTRACTION: a*r + k*(a*q) + 1 = k*v says a*r is one more than a multiple of k, with k*(a*q) the correction between u and its remainder. THE PROOF IS subst_in AND identity: the DivMod is opened to u = q*k + r, subst_in spends it on the frame and the goal at once - rewrite refuses because u is in the hypothesis and not in the goal - and identity closes the polynomial. MEASURED: 31 kernel steps, 7 aux vars, the cheapest entry of this block. WHAT IT DOES NOT SAY: nothing about the gcd being one. That premise is bezout_nat's, and it is what a caller supplies.
+state: closed steps=31 aux_vars=7 witness_vars=0
+born: 93f19cb 2026-12-25
+cost_at_birth: steps=31 aux=7 witness=0
+script 1
+goal: forall a. forall k. forall u. forall v. forall q. forall r. forall w. (a*u + 1 = k*v) -> DivMod(u, k, q, r, w) -> (a*r + k*(a*q) + 1 = k*v)
+steps:
+  intros
+  and_left ((u = q*k + r) /\ (S(r) + w = k))
+  and_right ((u = q*k + r) /\ (S(r) + w = k))
+  subst_in u = q*k + r
+  identity
+
+=== divmod_pow_zero
+source: THE BASE OF A UNIT'S ORDER: the zeroth power of anything has remainder one, so an order can be zero only when the modulus allows it - and it does not, because the room S(1) + w = k says k is at least two. THE STATEMENT CARRIES THE ROOM AS A PREMISE AND NOT A SIDE CONDITION: DivMod(pow(a,0), k, 0, 1, w) needs a witness w for S(1) + w = k, so the entry is about a modulus bigger than one and nothing else. THE PROOF IS norm AND ONE and_intro: pow(a,0) is one by the kernel's own clause, the dividend equation becomes 1 = 0*k + 1 and identity closes it, and the room equation is the premise itself. MEASURED: 12 kernel steps, 3 aux vars. WHAT IT DOES NOT SAY: nothing about the least such exponent. That is the order, and it needs a minimality clause this entry does not carry.
+state: closed steps=12 aux_vars=3 witness_vars=0
+born: 2c75c07 2026-12-26
+cost_at_birth: steps=12 aux=3 witness=0
+script 1
+goal: forall a. forall k. forall w. (S(1) + w = k) -> DivMod(pow(a, 0), k, 0, 1, w)
+steps:
+  intros
+  norm
+  and_intro
+  identity
+  assumption
+
+=== divmod_pow_one_dec
+source: THE PER-EXPONENT DECISION THE ORDER SEARCH NEEDS: at a given modulus, base and exponent the power either has remainder one or it does not, and the two are decided without deciding whether any exponent works. WITHOUT IT THE INDUCTION THAT PRODUCES THE LEAST EXPONENT CANNOT TAKE ITS STEP, because the step has to say which of the two the exponent at the bound is - `search` at 484 steps needed `dvd_dec` for exactly this, and this is the same piece for the remainder-one predicate. THE DIVISION IS `euclidean_division` AT `(pow(a, e), k)` AND THE REST IS A CONSTRUCTOR SPLIT ON THE REMAINDER: at `r = 0` the refusal is `divmod_remainder_unique` - a second division whose remainder is one cannot agree with a remainder of zero - at `r = S(0)` the quotient and the room are already the witnesses the left side needs, and at `r = S(S(r))` the same uniqueness refuses again. THE MODULUS IS SPLIT FIRST AND NOT DECORATIVELY: `euclidean_division` states its divisor as a successor, and at `k = 0` the room `S(1) + w = 0` is a successor against zero, which `no_confusion` spends. THE COST IS THE UNIQUENESS LAW AND NOT THE SPLIT: it carries eight binders, so each use is eight `all_elim` and a `have` per premise - the two uses are the difference between this entry and `dvd_dec` at 157. MEASURED: 268 kernel steps, 12 aux vars, 11 witness vars, 0 reductions. WHAT IT DOES NOT SAY: it decides one exponent at a time, it says nothing about whether any exponent works, and nothing about the least one - that is the search this decides the step of.
+state: closed steps=268 aux_vars=12 witness_vars=11
+born: 6b2867c 2026-12-26
+cost_at_birth: steps=268 aux=12 witness=11
+script 1
+goal: forall k. forall a. forall e. ((exists q. exists w. DivMod(pow(a, e), k, q, 1, w)) \/ ((exists q. exists w. DivMod(pow(a, e), k, q, 1, w)) -> False))
+steps:
+  intros
+  split k
+  right
+  intro h
+  obtain q
+  obtain w
+  and_right
+  norm
+  no_confusion
+  cite euclidean_division
+  all_elim (pow(a, e))
+  all_elim k
+  obtain q
+  obtain r
+  and_left
+  and_right
+  obtain w
+  split r
+  right
+  intro h
+  obtain q2
+  obtain w2
+  and_left
+  and_right
+  have h1 : (pow(a, e) = q*S(k) + 0) /\ (S(0) + w = S(k))
+    and_intro
+    assumption
+    assumption
+  have h2 : (pow(a, e) = q2*S(k) + 1) /\ (S(1) + w2 = S(k))
+    and_intro
+    assumption
+    assumption
+  cite divmod_remainder_unique
+  all_elim (pow(a, e))
+  all_elim (S(k))
+  all_elim q
+  all_elim 0
+  all_elim w
+  all_elim q2
+  all_elim 1
+  all_elim w2
+  have hA : (((pow(a, e) = q2*S(k) + 1) /\ (S(1) + w2 = S(k))) -> (0 = 1))
+    imp_elim
+  have hB : 0 = 1
+    imp_elim
+  no_confusion
+  split r
+  left
+  exists q
+  exists w
+  and_intro
+  assumption
+  assumption
+  right
+  intro h
+  obtain q2
+  obtain w2
+  and_left
+  and_right
+  have h1 : (pow(a, e) = q*S(k) + S(S(r))) /\ (S(S(S(r))) + w = S(k))
+    and_intro
+    assumption
+    assumption
+  have h2 : (pow(a, e) = q2*S(k) + 1) /\ (S(1) + w2 = S(k))
+    and_intro
+    assumption
+    assumption
+  cite divmod_remainder_unique
+  all_elim (pow(a, e))
+  all_elim (S(k))
+  all_elim q
+  all_elim (S(S(r)))
+  all_elim w
+  all_elim q2
+  all_elim 1
+  all_elim w2
+  have hA : (((pow(a, e) = q2*S(k) + 1) /\ (S(1) + w2 = S(k))) -> (S(S(r)) = 1))
+    imp_elim
+  have hB : S(S(r)) = 1
+    imp_elim
+  no_confusion
+
+=== divmod_pow_search
+source: THE SEARCH THAT PRODUCES THE LEAST EXPONENT: below a bound either there is an exponent whose power has remainder one and none below it does, or no exponent below the bound works - and the left half carries the minimality clause as a conjunct, which is the sentence an order needs and the one a computation cannot write down without. THE INDUCTION IS STRONG ON THE BOUND AND IT IS ONE `induction` STEP: the hypothesis arrives as `forall m. m < j -> ...` and the bound is case-split by `case_split` into zero and a successor, because the strong step has no base case of its own. THE STEP AT A SUCCESSOR IS WHERE `divmod_pow_one_dec` IS SPENT: the left branch of the hypothesis is carried up with the bound (a `Le` witness becomes a successor of itself), and the right branch has to say which of the two the exponent at the new bound is - that decision is the whole of the new work, and without it the branch cannot be closed at all. THE THREE CASES AT THE BOUND ARE ONE SPLIT OF THE BOUND'S WITNESS: at the exponent equal to the bound the refutation is the decision's own negative side, and below it the two halves of the bound's witness give the hypothesis's right branch, which is why the clause is stated for every exponent in the range and not only at the top. THE EXPONENTS START AT ONE AND NOT AT ZERO: `pow(a, 0)` has remainder one at every modulus with room, so a search from zero would return the empty exponent and the minimality clause would be true and useless - the `S(0) + t = e` premise is what makes the entry about an order. MEASURED: 445 kernel steps, 9 aux vars, 19 witness vars, 0 reductions. WHAT IT DOES NOT SAY: nothing about whether any exponent works - a caller that has one instantiates the bound at it - and nothing about the order dividing an exponent, which is a separate argument.
+state: closed steps=445 aux_vars=9 witness_vars=19
+born: 6b2867c 2026-12-26
+cost_at_birth: steps=445 aux=9 witness=19
+script 1
+goal: forall j. forall k. forall a. ((exists d. (exists t. S(0) + t = d) /\ (exists t. S(d) + t = S(j)) /\ ((exists q. exists w. DivMod(pow(a, d), k, q, 1, w))) /\ (forall e. (exists t. S(0) + t = e) -> (exists t. S(e) + t = d) -> ((exists q. exists w. DivMod(pow(a, e), k, q, 1, w))) -> False)) \/ (forall e. (exists t. S(0) + t = e) -> (exists t. S(e) + t = S(j)) -> ((exists q. exists w. DivMod(pow(a, e), k, q, 1, w))) -> False))
+steps:
+  induction
+  intros
+  cite case_split
+  all_elim j
+  or_elim
+  right
+  intro e
+  intro h1
+  obtain t
+  intro h2
+  obtain u
+  intro hP
+  symmetry (S(0) + t = e)
+  subst_in (e = S(0) + t)
+  subst_in (j = 0)
+  norm
+  no_confusion
+  obtain j0
+  have hpre : (exists k. S(j0) + k = j)
+    exists 0
+    rewrite j = S(j0)
+    identity
+  have hIHn : (forall k. forall a. ((exists d. (exists t. S(0) + t = d) /\ (exists t. S(d) + t = S(j0)) /\ ((exists q. exists w. DivMod(pow(a, d), k, q, 1, w))) /\ (forall e. (exists t. S(0) + t = e) -> (exists t. S(e) + t = d) -> ((exists q. exists w. DivMod(pow(a, e), k, q, 1, w))) -> False)) \/ (forall e. (exists t. S(0) + t = e) -> (exists t. S(e) + t = S(j0)) -> ((exists q. exists w. DivMod(pow(a, e), k, q, 1, w))) -> False)))
+    all_elim ((forall m. (exists k. S(m) + k = j) -> (forall k. forall a. ((exists d. (exists t. S(0) + t = d) /\ (exists t. S(d) + t = S(m)) /\ ((exists q. exists w. DivMod(pow(a, d), k, q, 1, w))) /\ (forall e. (exists t. S(0) + t = e) -> (exists t. S(e) + t = d) -> ((exists q. exists w. DivMod(pow(a, e), k, q, 1, w))) -> False)) \/ (forall e. (exists t. S(0) + t = e) -> (exists t. S(e) + t = S(m)) -> ((exists q. exists w. DivMod(pow(a, e), k, q, 1, w))) -> False))))) j0
+    imp_elim
+  all_elim k
+  all_elim a
+  have hIH : ((exists d. (exists t. S(0) + t = d) /\ (exists t. S(d) + t = S(j0)) /\ ((exists q. exists w. DivMod(pow(a, d), k, q, 1, w))) /\ (forall e. (exists t. S(0) + t = e) -> (exists t. S(e) + t = d) -> ((exists q. exists w. DivMod(pow(a, e), k, q, 1, w))) -> False)) \/ (forall e. (exists t. S(0) + t = e) -> (exists t. S(e) + t = S(j0)) -> ((exists q. exists w. DivMod(pow(a, e), k, q, 1, w))) -> False))
+    assumption
+  subst_in (j = S(j0))
+  or_elim
+  obtain d
+  and_left
+  and_right
+  and_left
+  obtain u
+  and_right
+  and_left
+  and_right
+  left
+  exists d
+  and_intro
+  assumption
+  and_intro
+  exists (S(u))
+  rewrite S(d) + u = S(j0)
+  identity
+  and_intro
+  assumption
+  assumption
+  have hdec : ((exists q. exists w. DivMod(pow(a, S(j0)), k, q, 1, w))) \/ (((exists q. exists w. DivMod(pow(a, S(j0)), k, q, 1, w))) -> False)
+    cite divmod_pow_one_dec
+    all_elim k
+    all_elim a
+    all_elim (S(j0))
+    assumption
+  or_elim
+  left
+  exists (S(j0))
+  and_intro
+  exists j0
+  identity
+  and_intro
+  exists 0
+  identity
+  and_intro
+  assumption
+  assumption
+  right
+  intro e
+  intro hb0
+  intro hbj
+  obtain v
+  intro hPe
+  obtain q
+  obtain w
+  and_left
+  and_right
+  split v
+  norm
+  peel (S(e) = S(S(j0)))
+  subst_in (e = S(j0))
+  have hps : ((exists q. exists w. DivMod(pow(a, S(j0)), k, q, 1, w)))
+    exists q
+    exists w
+    and_intro
+    assumption
+    assumption
+  imp_elim
+  norm
+  peel (S(S(e + v)) = S(S(j0)))
+  have hb1 : (exists t. S(e) + t = S(j0))
+    exists v
+    have hc : (S(e) + v = S(e + v))
+      identity
+    rewrite S(e) + v = S(e + v)
+    assumption
+  all_elim ((forall e. (exists t. S(0) + t = e) -> (exists t. S(e) + t = S(j0)) -> ((exists q. exists w. DivMod(pow(a, e), k, q, 1, w))) -> False)) e
+  have hstep : ((exists t. S(e) + t = S(j0)) -> (((exists q. exists w. DivMod(pow(a, e), k, q, 1, w))) -> False))
+    imp_elim
+  have hstep2 : (((exists q. exists w. DivMod(pow(a, e), k, q, 1, w))) -> False)
+    imp_elim
+  have hpe : ((exists q. exists w. DivMod(pow(a, e), k, q, 1, w)))
+    exists q
+    exists w
+    and_intro
+    assumption
+    assumption
+  imp_elim
+
+=== divmod_pow_least
+source: THE LEAST EXPONENT, WITH THE MINIMALITY CLAUSE WRITTEN OUT: an exponent above zero whose power has remainder one gives an exponent `d` no larger, still above zero, still with remainder one, and NO EXPONENT BELOW `d` HAS REMAINDER ONE - `forall e. 0 < e < d -> pow(a, e) != 1`, which is the sentence an order is defined by and the one a search cannot state about itself. IT IS `divmod_pow_search` AT THE BOUND `n` AND ONE `or_elim`: the search's right half says no exponent up to `n` works, and that is refuted at `n` itself - the exponent is in its own range with the witness `0`, and the exponent's premise is the entry's own. THE `S(0) + t = n` PREMISE IS NOT DECORATION: at `n = 0` the power is one at every modulus with room, so a search from zero returns the empty exponent and the clause is true and useless. MEASURED: 53 kernel steps, 3 aux vars, 1 witness var, 0 reductions. WHAT IT DOES NOT SAY: nothing about whether an exponent exists - that is the caller's, and it is what an order computation produces - and nothing about `d` dividing `n`.
+state: closed steps=53 aux_vars=3 witness_vars=1
+born: 6b2867c 2026-12-26
+cost_at_birth: steps=53 aux=3 witness=1
+script 1
+goal: forall n. forall k. forall a. (exists t. S(0) + t = n) -> ((exists q. exists w. DivMod(pow(a, n), k, q, 1, w))) -> (exists d. (exists t. S(0) + t = d) /\ (exists t. S(d) + t = S(n)) /\ ((exists q. exists w. DivMod(pow(a, d), k, q, 1, w))) /\ (forall e. (exists t. S(0) + t = e) -> (exists t. S(e) + t = d) -> ((exists q. exists w. DivMod(pow(a, e), k, q, 1, w))) -> False))
+steps:
+  intros
+  cite divmod_pow_search
+  all_elim n
+  all_elim k
+  all_elim a
+  or_elim
+  assumption
+  all_elim ((forall e. (exists t. S(0) + t = e) -> (exists t. S(e) + t = S(n)) -> ((exists q. exists w. DivMod(pow(a, e), k, q, 1, w))) -> False)) n
+  have hb0 : (exists t. S(0) + t = n)
+    assumption
+  have hb1 : (exists t. S(n) + t = S(n))
+    exists 0
+    identity
+  have hstep : ((exists t. S(n) + t = S(n)) -> (((exists q. exists w. DivMod(pow(a, n), k, q, 1, w))) -> False))
+    imp_elim
+  have hstep2 : (((exists q. exists w. DivMod(pow(a, n), k, q, 1, w))) -> False)
+    imp_elim
+  have hf : (False)
+    imp_elim
+  false_elim

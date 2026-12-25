@@ -1,4 +1,8 @@
 //! The chaotic state, read by an exact linear solve instead of a count.
+//!
+//! Reference, not a check: nothing in CI runs this example, and it reads
+//! `arabic_test.txt`, `arabic_train.txt`, `quran_test.txt`, `quran_train.txt` from `/downloads`, which is not in this repository.
+//! Last change to this file: 2026-12-25.
 
 use std::collections::{HashMap, HashSet};
 

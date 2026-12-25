@@ -4,8 +4,12 @@
 //! inherits Exact where every part is Exact, and the count is kept as it runs.
 //!
 //! Run: `cargo run --release --example gate_cells -- <context> <updates>`
+//!
+//! Reference, not a check: nothing in CI runs this example, and it reads
+//! `arabic_test.txt`, `arabic_train.txt` from `/downloads`, which is not in this repository.
+//! Last change to this file: 2026-12-25.
 
-use rutrix::cell_contract::{Adder8, Cell, Guarantee, Multiplier8};
+use rutrix::cell_contract::{run, spec, Guarantee, ADD8, MUL8};
 use rutrix::letters::Alphabet;
 
 /// The cells actually run, counted, and the guarantee they carry.
@@ -18,12 +22,12 @@ struct Ledger {
 impl Ledger {
     fn multiply(&mut self, left: u8, right: u8) -> u16 {
         self.multiplies += 1;
-        Multiplier8.run(u64::from(left) | (u64::from(right) << 8)) as u16
+        run(MUL8, u64::from(left) | (u64::from(right) << 8)).expect("the multiplier runs") as u16
     }
 
     fn add(&mut self, left: u8, right: u8) -> u16 {
         self.adds += 1;
-        Adder8.run(u64::from(left) | (u64::from(right) << 8)) as u16
+        run(ADD8, u64::from(left) | (u64::from(right) << 8)).expect("the adder runs") as u16
     }
 
     /// A wide accumulator built from the eight bit adder: the low byte and the carry.
@@ -423,9 +427,9 @@ fn main() {
     );
     println!(
         "GUARANTEE|multiplier {:?}|adder {:?}|composed {:?}",
-        Multiplier8.guarantee().is_exact(),
-        Adder8.guarantee().is_exact(),
-        Multiplier8.guarantee().is_exact() && Adder8.guarantee().is_exact()
+        spec(MUL8).expect("stated").guarantee.is_exact(),
+        spec(ADD8).expect("stated").guarantee.is_exact(),
+        spec(MUL8).expect("stated").guarantee.is_exact() && spec(ADD8).expect("stated").guarantee.is_exact()
     );
     let _ = Guarantee::Exact { spec: "kept" };
     println!(

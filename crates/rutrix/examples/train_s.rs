@@ -8,6 +8,10 @@
 //! The fourth word asks for the pinned number's guard: the run trains, prints its line and then
 //! says whether that line is still the reference. It is in the command the line names, so the
 //! number and the guard are one invocation rather than two that can drift apart.
+//!
+//! Reference, not a check: nothing in CI runs this example, and it reads
+//! `arabic_test.txt` from `/downloads`, which is not in this repository.
+//! Last change to this file: 2026-12-25.
 
 use rutrix::letters::Alphabet;
 

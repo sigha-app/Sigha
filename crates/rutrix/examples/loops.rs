@@ -1,4 +1,8 @@
 //! What a generated text does after it stops writing: the loop, its length and where it starts.
+//!
+//! Reference, not a check: nothing in CI runs this example, and it reads
+//! `quran_train.txt` from `/downloads`, which is not in this repository.
+//! Last change to this file: 2026-12-25.
 
 use std::collections::HashMap;
 

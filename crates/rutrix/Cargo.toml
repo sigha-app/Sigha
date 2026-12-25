@@ -15,9 +15,6 @@ name = "rutrix"
 path = "src/lib.rs"
 
 [[example]]
-name = "recurrent"
-
-[[example]]
 name = "eis36"
 
 [[example]]
@@ -29,21 +26,10 @@ name = "table_size"
 [[example]]
 name = "pattern_inc"
 
-[[example]]
-# The bits harness reads `rutrix::bits`, which only exists behind the feature.
-name = "bits"
-required-features = ["bits"]
-
 [features]
 # The stage clock: `examples/stages.rs` prints the pass stage by stage, and a build without
 # this feature has no clock and no branch in it.
 stages = []
-# The model in bits: `examples/bits.rs` measures it, and a build without the feature has
-# neither the module nor the example.
-bits = []
-# The model on the lattice and the probability its readout implies. Off by default: a build
-# without the feature has neither the module nor the branch.
-lattice = []
 
 [dependencies]
 # The cell row: one definition, in the crate every table already has.

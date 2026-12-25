@@ -40,6 +40,20 @@ pub fn scattered() -> Vec<u8> {
 /// It is not a smaller version of the Arabic corpus and does not stand in for one: a number
 /// measured on it is a number about twenty-six letters. A run that wants the other corpus
 /// names it with `TRAIN` and `TEST`, and the report says which one it read.
+///
+/// WHAT THAT CORPUS IS, as far as anyone here can say. `/downloads/arabic_train.txt` is
+/// 394,704 bytes in 505 lines, and `/downloads/arabic_test.txt` is 19,724 bytes in 56, both
+/// one paragraph a line, each paragraph the opening of a different Arabic Wikipedia article -
+/// Cairo, the Semitic languages, Egypt's climate, the Nile, the scientific method, the
+/// Muhammad Ali Mosque. The train file's name carries a content hash (`arabic_train-98ded7d1
+/// .txt`), so it was written by a tool that names files that way rather than typed.
+///
+/// NOTHING RECORDS WHERE IT CAME FROM. There is no dump date, no article list, no license,
+/// and no note in this tree or in the machine's memory that says which Wikipedia snapshot it
+/// was cut from. A number measured on it is therefore a number about *this file*, and the
+/// file cannot be rebuilt from anything written down here. That is the second reason the
+/// generated corpus exists: not only is the machine's directory not the tree's, the tree
+/// cannot even say what the directory holds.
 pub fn generated(seed: u64, symbols: usize) -> Vec<u8> {
     let mut state = seed | 1;
     let mut out = Vec::with_capacity(symbols);

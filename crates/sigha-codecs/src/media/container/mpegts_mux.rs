@@ -15,14 +15,15 @@
 
 use std::collections::BTreeMap;
 
-use crate::media::container::mpegts::{crc32, Demux, Kind};
+// The grid, the sync byte and the table's identifier are the reader's: a
+// packet this writer emits has to be a packet the reader finds, so the three
+// numbers that decide that are stated once, in `mpegts`, and read from there.
+use crate::media::container::mpegts::{crc32, Demux, Kind, PacketSize, PID_PAT, SYNC};
 use crate::media::util::{err, Result};
 
-const SYNC: u8 = 0x47;
-const PAT_PID: u16 = 0x0000;
 const PMT_PID: u16 = 0x1000;
 const FIRST_PID: u16 = 0x0100;
-const PACKET: usize = 188;
+const PACKET: usize = PacketSize::Ts188.bytes();
 /// Bytes a packet carries when it has no adaptation field.
 const PAYLOAD: usize = 184;
 /// The clock the timestamps in a transport stream count in: 90 kHz.
@@ -121,7 +122,7 @@ pub fn write(d: &Demux) -> Result<Written> {
 /// The program association table and the program map, one section each.
 fn write_tables(out: &mut Vec<u8>, cc: &mut BTreeMap<u16, u8>, streams: &[crate::media::container::mpegts::Stream], pids: &[u16], pcr_pid: u16) {
     let pat = pat_section(1, PMT_PID);
-    section(out, PAT_PID, &pat, cc);
+    section(out, PID_PAT, &pat, cc);
     let entries: Vec<(u8, u16)> = streams
         .iter()
         .zip(pids.iter())
@@ -330,3 +331,29 @@ pub fn packets_for(bytes: usize) -> usize {
 
 /// The clock a caller multiplies seconds by to get the times in this file.
 pub const TICKS_PER_SECOND: i64 = CLOCK;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::media::container::mpegts;
+
+    /// A packet this writer emits is a packet the reader finds: the same grid,
+    /// the same sync byte, and the table where the reader looks for it. The
+    /// three numbers that decide that are the reader's, so this test is about
+    /// the two sides still meeting and not about the numbers.
+    #[test]
+    fn the_writer_writes_the_packets_the_reader_reads() {
+        let mut out = Vec::new();
+        let mut cc = std::collections::BTreeMap::new();
+        for _ in 0..4 {
+            section(&mut out, PID_PAT, &[0u8; 8], &mut cc);
+        }
+        assert_eq!(out.len(), 4 * PACKET, "four packets of the grid the reader names");
+        let layout = mpegts::detect(&out).expect("the reader finds the grid this writer wrote");
+        assert_eq!(layout, mpegts::PacketSize::Ts188);
+        let first = mpegts::Packets::new(&out, layout).next().expect("one packet");
+        let header = mpegts::header(first.bytes).expect("the reader reads the header it wrote");
+        assert_eq!(header.pid, mpegts::PID_PAT, "the table sits where the reader looks");
+        assert_eq!(first.bytes[0], mpegts::SYNC);
+    }
+}

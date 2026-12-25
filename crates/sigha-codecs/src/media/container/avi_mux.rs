@@ -11,11 +11,16 @@
 //! their format and their codec, and its packets keep their bytes and their
 //! order. Nothing here re-encodes or re-times anything.
 
+use crate::media::container::avi_fourccs::*;
 use crate::media::container::avi::{self, Demux, Kind};
 use crate::media::util::{err, Result};
 use sigha_base::size::Size32;
 
 /// The index is present, which is what makes a file seekable.
+///
+/// This flag word belongs to the file header. The same number in an index entry
+/// means the chunk is a keyframe, and that one is `avi::AVIIF_KEYFRAME`: two
+/// words, two meanings, one value, and neither moves with the other.
 const AVIF_HASINDEX: u32 = 0x10;
 /// The largest size a RIFF chunk can hold, which is what this writer can write.
 const MAX_CHUNK: usize = 0x7FFF_FFFF;
@@ -159,7 +164,7 @@ pub fn write(d: &Demux) -> Result<Written> {
             movi.push(0);
         }
         index.extend_from_slice(&id);
-        index.extend_from_slice(&(if p.key { 0x10u32 } else { 0 }).to_le_bytes());
+        index.extend_from_slice(&(if p.key { avi::AVIIF_KEYFRAME } else { 0 }).to_le_bytes());
         index.extend_from_slice(&(offset as u32).to_le_bytes());
         index.extend_from_slice(&(p.data.len() as u32).to_le_bytes());
         if let Some(slot) = biggest.get_mut(p.stream) {
@@ -168,12 +173,12 @@ pub fn write(d: &Demux) -> Result<Written> {
     }
 
     let mut hdrl: Vec<u8> = Vec::new();
-    hdrl.extend_from_slice(b"avih");
+    hdrl.extend_from_slice(AVIH);
     hdrl.extend_from_slice(&56u32.to_le_bytes());
     hdrl.extend_from_slice(&main_header(d, &biggest));
     for (i, s) in d.streams.iter().enumerate() {
         let mut strl: Vec<u8> = Vec::new();
-        strl.extend_from_slice(b"strh");
+        strl.extend_from_slice(STRH);
         strl.extend_from_slice(&56u32.to_le_bytes());
         strl.extend_from_slice(&stream_header(s, biggest.get(i).copied().unwrap_or(0)));
         let mut format = stream_format(s, biggest.get(i).copied().unwrap_or(0));
@@ -185,32 +190,32 @@ pub fn write(d: &Demux) -> Result<Written> {
         if format.len() % 2 == 1 {
             format.push(0);
         }
-        strl.extend_from_slice(b"strf");
+        strl.extend_from_slice(STRF);
         strl.extend_from_slice(&(format.len() as u32).to_le_bytes());
         strl.extend_from_slice(&format);
-        hdrl.extend_from_slice(b"LIST");
+        hdrl.extend_from_slice(LIST);
         hdrl.extend_from_slice(&Size32::try_from(4 + strl.len())?.to_le_bytes());
-        hdrl.extend_from_slice(b"strl");
+        hdrl.extend_from_slice(STRL);
         hdrl.extend_from_slice(&strl);
     }
 
     let mut out: Vec<u8> = Vec::with_capacity(hdrl.len() + movi.len() + index.len() + 64);
-    out.extend_from_slice(b"RIFF");
+    out.extend_from_slice(RIFF);
     // The size is everything after it, which is known only once the parts are
     // in place: a file that under-declares itself is a file a reader stops
     // reading early, and the last index entries are the ones it loses.
     out.extend_from_slice(&0u32.to_le_bytes());
-    out.extend_from_slice(b"AVI ");
-    out.extend_from_slice(b"LIST");
+    out.extend_from_slice(AVI_);
+    out.extend_from_slice(LIST);
     out.extend_from_slice(&Size32::try_from(4 + hdrl.len())?.to_le_bytes());
-    out.extend_from_slice(b"hdrl");
+    out.extend_from_slice(HDRL);
     out.extend_from_slice(&hdrl);
-    out.extend_from_slice(b"LIST");
+    out.extend_from_slice(LIST);
     out.extend_from_slice(&Size32::try_from(4 + movi.len())?.to_le_bytes());
-    out.extend_from_slice(b"movi");
+    out.extend_from_slice(MOVI);
     out.extend_from_slice(&movi);
     let index_at = out.len();
-    out.extend_from_slice(b"idx1");
+    out.extend_from_slice(IDX1);
     out.extend_from_slice(&Size32::try_from(index.len())?.to_le_bytes());
     out.extend_from_slice(&index);
 
@@ -252,8 +257,8 @@ fn main_header(d: &Demux, biggest: &[usize]) -> Vec<u8> {
 fn stream_header(s: &avi::Stream, biggest: usize) -> Vec<u8> {
     let mut h: Vec<u8> = Vec::with_capacity(56);
     h.extend_from_slice(match s.kind {
-        Kind::Video => b"vids",
-        Kind::Audio => b"auds",
+        Kind::Video => VIDS,
+        Kind::Audio => AUDS,
         _ => b"\0\0\0\0",
     });
     h.extend_from_slice(&s.handler);
@@ -333,4 +338,73 @@ fn chunk_id(number: usize, kind: Kind) -> Result<[u8; 4]> {
         Kind::Audio => [tens, ones, b'w', b'b'],
         _ => return err(format!("avi: stream {number} is neither video nor audio")),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::media::container::avi::{self, Packet, Stream};
+
+    /// Three chunks with the middle one not a keyframe, written and read back.
+    ///
+    /// The bit that says "keyframe" sits in an index entry's flag word, and
+    /// both sides now name it `AVIIF_KEYFRAME`. The file header's flag word
+    /// carries the same number for a different reason, so this is also the test
+    /// that the two never became one: a file where the writer set the header's
+    /// bit on every entry, or the reader looked at the header's word, comes back
+    /// with three keyframes instead of two.
+    #[test]
+    fn the_keyframe_bit_survives_a_file_and_is_not_the_header_flag() {
+        let stream = Stream {
+            number: 0,
+            kind: Kind::Video,
+            label: "v",
+            handler: *b"vids",
+            time_base: (1, 25),
+            start: 0,
+            length: 3,
+            sample_rate: 0,
+            block_align: 0,
+            bits: 24,
+            width: 64,
+            height: 48,
+            avg_bytes_per_sec: 0,
+            compression: *b"DIB ",
+            format_tag: 0,
+            channels: 0,
+            config: Vec::new(),
+        };
+        let packets = [true, false, true]
+            .iter()
+            .enumerate()
+            .map(|(at, &key)| Packet {
+                stream: 0,
+                pts: at as i64,
+                dts: at as i64,
+                duration: Some(1),
+                key,
+                data: vec![at as u8; 4],
+            })
+            .collect();
+        let demux = Demux {
+            streams: vec![stream],
+            packets,
+            skipped: Vec::new(),
+            frame_micros: 40_000,
+            width: 64,
+            height: 48,
+            indexed: false,
+            chunks: 3,
+            padding: 0,
+            containers: 1,
+        };
+        let written = write(&demux).expect("the writer takes what the reader describes");
+        let back = avi::read(&written.bytes).expect("the reader takes what the writer wrote");
+        assert_eq!(back.packets.len(), 3);
+        assert_eq!(
+            back.packets.iter().map(|p| p.key).collect::<Vec<_>>(),
+            vec![true, false, true],
+            "the index entry's keyframe bit, not the header's flag word"
+        );
+    }
 }

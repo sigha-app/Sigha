@@ -13,7 +13,7 @@ pub enum PacketSize {
 }
 
 impl PacketSize {
-    pub fn bytes(self) -> usize {
+    pub const fn bytes(self) -> usize {
         match self {
             PacketSize::Ts188 => 188,
             PacketSize::M2ts192 => 192,
@@ -155,7 +155,7 @@ pub fn adaptation<'a>(p: &'a [u8], h: &Header) -> Result<Adaptation<'a>> {
     Ok(Adaptation { discontinuity: flags & 0x80 != 0, random_access: flags & 0x40 != 0, pcr, payload })
 }
 
-const PID_PAT: u16 = 0x0000;
+pub const PID_PAT: u16 = 0x0000;
 const PID_NULL: u16 = 0x1fff;
 
 const fn crc_table() -> [u32; 256] {
@@ -797,12 +797,13 @@ fn picture_is_intra(d: &[u8]) -> bool {
 }
 
 pub fn adts_frame(d: &[u8]) -> Option<(usize, u32, u32)> {
-    const RATES: [u32; 16] = [96000, 88200, 64000, 48000, 44100, 32000, 24000, 22050, 16000, 12000, 11025, 8000, 7350, 0, 0, 0];
     if d.len() < 7 || d[0] != 0xff || d[1] & 0xf0 != 0xf0 {
         return None;
     }
     let index = ((d[2] >> 2) & 0x0f) as usize;
-    let rate = RATES[index];
+    // The rates are the decoder's own table: a frame this demuxer measures has
+    // to be the frame the decoder plays at the rate it names.
+    let rate = *crate::media::audio::aac::SAMPLE_RATES.get(index)?;
     if rate == 0 {
         return None;
     }
@@ -820,7 +821,6 @@ pub fn mpeg_audio_frame(d: &[u8]) -> Option<(usize, u32, u32)> {
     const BITRATE_V1_L3: [u32; 15] = [0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320];
     const BITRATE_V2_L1: [u32; 15] = [0, 32, 48, 56, 64, 80, 96, 112, 128, 144, 160, 176, 192, 224, 256];
     const BITRATE_V2_L23: [u32; 15] = [0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160];
-    const RATES: [[u32; 3]; 3] = [[44100, 48000, 32000], [22050, 24000, 16000], [11025, 12000, 8000]];
     if d.len() < 4 || d[0] != 0xff || d[1] & 0xe0 != 0xe0 {
         return None;
     }
@@ -832,7 +832,7 @@ pub fn mpeg_audio_frame(d: &[u8]) -> Option<(usize, u32, u32)> {
     if version == 1 || layer == 0 || bi == 0 || bi == 15 || si == 3 {
         return None;
     }
-    let rate = RATES[if version == 3 { 0 } else if version == 2 { 1 } else { 2 }][si];
+    let rate = crate::media::audio::MPEG_SAMPLE_RATES[if version == 3 { 0 } else if version == 2 { 1 } else { 2 }][si];
     let kbps = match (version == 3, layer) {
         (true, 3) => BITRATE_V1_L1[bi],
         (true, 2) => BITRATE_V1_L2[bi],
@@ -853,4 +853,38 @@ pub fn mpeg_audio_frame(d: &[u8]) -> Option<(usize, u32, u32)> {
         }
     };
     Some((len as usize, samples, rate))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The rate this demuxer reads out of an ADTS header is the rate the
+    /// decoder plays the frame at: the two used to hold separate copies of the
+    /// table, and a frame measured at one rate and played at another is a
+    /// stream that runs at the wrong speed with no error anywhere.
+    #[test]
+    fn the_demuxer_names_the_rate_the_decoder_plays_at() {
+        let header = |index: u8| [0xff, 0xf1, index << 2, 0x01, 0x00, 0x00, 0x00];
+        for index in 0..crate::media::audio::aac::SAMPLE_RATES.len() {
+            let (_, _, rate) = adts_frame(&header(index as u8)).expect("a header with a rate");
+            assert_eq!(rate, crate::media::audio::aac::SAMPLE_RATES[index], "index {index}");
+        }
+        for index in crate::media::audio::aac::SAMPLE_RATES.len()..16 {
+            assert!(
+                adts_frame(&header(index as u8)).is_none(),
+                "index {index} names no rate and must not be measured"
+            );
+        }
+    }
+
+    /// The MPEG audio rows are the ones the header's version field numbers, and
+    /// the demuxer reads the same table the decoder does.
+    #[test]
+    fn the_mpeg_audio_rates_are_the_three_rows_the_header_numbers() {
+        assert_eq!(
+            crate::media::audio::MPEG_SAMPLE_RATES,
+            [[44100, 48000, 32000], [22050, 24000, 16000], [11025, 12000, 8000]]
+        );
+    }
 }
