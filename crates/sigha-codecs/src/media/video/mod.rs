@@ -1,3 +1,4 @@
+pub mod cabac_state;
 pub mod color;
 pub mod h264;
 pub mod hevc;
