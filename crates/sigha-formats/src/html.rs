@@ -1,3 +1,7 @@
+// A byte-at-a-time tokenizer: every index is guarded by the `i < b.len()` of the loop it is in,
+// and the ones that look at a few bytes ahead are guarded by the `starts_with` that asks the
+// question. Writing each of them as a `get` would move the bounds check away from the branch
+// that decides what to do about it.
 #![allow(clippy::indexing_slicing)]
 
 use core::fmt;

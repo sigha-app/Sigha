@@ -1,3 +1,5 @@
+// The same as the HTML reader next door: a reader over a byte buffer whose every index is
+// inside a length the loop above it has already checked.
 #![allow(clippy::indexing_slicing)]
 
 use std::collections::HashMap;
