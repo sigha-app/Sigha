@@ -28,14 +28,14 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
-/// Measured on `6010a73e` with the six `gf7_times_omega_at_*` and the eight `exprep_*` entries
-/// in the library.
+/// Measured on `176b206f` with the six `gf7_times_omega_at_*`, the eight `exprep_*` and
+/// `pow_two_of_sum` in the library.
 ///
-/// All fourteen are proofs nothing in code names, so they move the two totals and not the
+/// All fifteen are proofs nothing in code names, so they move the two totals and not the
 /// connected part: the roots and everything reachable from them are the same 74 and 98
-/// entries, and the 160 steps they cost are outside the 7,009 a person can reach.
-const ENTRIES: usize = 739;
-const STEPS: usize = 39_594;
+/// entries, and the 200 steps they cost are outside the 7,009 a person can reach.
+const ENTRIES: usize = 740;
+const STEPS: usize = 39_634;
 const ROOTS: usize = 74;
 const CONNECTED_ENTRIES: usize = 98;
 const CONNECTED_STEPS: usize = 7_009;
