@@ -38,10 +38,6 @@ fn count_of(row: &[(u8, u32)], symbol: usize) -> u32 {
     row.iter().find(|(seen, _)| usize::from(*seen) == symbol).map(|(_, count)| *count).unwrap_or(0)
 }
 
-fn total_of(row: &[(u8, u32)]) -> u32 {
-    row.iter().map(|(_, count)| *count).sum()
-}
-
 /// The weights of a dump written by `train_tf`: a step, then every tensor in the model's order.
 fn load(model: &mut Transformer, path: &str) -> u32 {
     let bytes = std::fs::read(path).expect("read the dump");
