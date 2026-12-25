@@ -7678,103 +7678,15 @@ steps:
   identity
 
 === gf7_remainder_unique
-source: the remainder of a division by seven is unique, so the representative an operation returns is a function of the two inputs and not of the quotient chosen. Two divisions of the same `a` by 7 are `a = q*7 + r` with `S(r) + w = 7` and `a = qp*7 + rp` with `S(rp) + wp = 7`, and the proof compares the two quotients by `le_total`. On the side where `q + u = qp` the dividend equation becomes `q*7 + r = (q + u)*7 + rp`, which is `q*7 + r = q*7 + (u*7 + rp)` by distributivity, so `171_cancel_common_summand` gives `r = u*7 + rp`: at `u = 0` the remainders are equal, and at `u = S(u)` the remainder would be at least seven while `S(r) + w = 7` says it is at most six, which is the cancellation at 7 again followed by a successor against zero. The other side is the same argument with the two divisions exchanged. WHAT THIS DOES NOT SAY: it is modulus seven and not a general divisor, because the numeral 7 is what lets `S(u)*7` be read as `7 + u*7` without an induction on the quotient; a general `k` needs the same step with `k` a variable, which is a different proof. It says nothing about existence - that is `euclidean_division` - and nothing about the quotient, only the remainder.
-state: closed steps=419 aux_vars=13 witness_vars=2
+source: A CITATION: `divmod_remainder_unique` is the law at a divisor and this is the same statement at seven. THE DIVISOR IS READ OFF THE PREMISES: the law's conclusion is `r = rp` and `k` is nowhere in it, so a citation that bound only what the goal said could not reach `k = 7`. Measured: 10 kernel steps against the 419 the hand proof costs. WHAT THIS DOES NOT SAY: nothing about a divisor that is not seven.
+state: closed steps=10 aux_vars=7 witness_vars=0
 born: c8e0fd814d9d 2026-12-21
 cost_at_birth: steps=434 aux=13 witness=2
-lib: entries=604 hash=c9791a9ccac0
 script 1
 goal: forall a. forall q. forall r. forall w. forall qp. forall rp. forall wp. ((a = q*7 + r) /\ (S(r) + w = 7)) -> ((a = qp*7 + rp) /\ (S(rp) + wp = 7)) -> (r = rp)
 steps:
   intros
-  cases
-  and_left ((a = q*7 + r) /\ (S(r) + w = 7))
-  and_right ((a = q*7 + r) /\ (S(r) + w = 7))
-  have h : (q*7 + r = qp*7 + rp)
-    trans
-  cite le_total
-  all_elim q
-  all_elim qp
-  or_elim
-  obtain u
-  have h1 : (q*7 + r = (q + u)*7 + rp)
-    rewrite q*7 + r = qp*7 + rp
-    identity
-  have h2 : (q*7 + r = q*7 + (u*7 + rp))
-    have hm : ((q + u)*7 + rp = q*7 + (u*7 + rp))
-      identity
-    trans
-  have h3 : (r = u*7 + rp)
-    cite 171_cancel_common_summand
-    elim (q*7) r (u*7 + rp)
-  have h4 : (u*7 + rp = rp)
-    split u
-    identity
-    have h5 : (r + S(w) = 7)
-      have hc : (r + S(w) = S(r) + w)
-        identity
-      subst r + S(w) = S(r) + w
-      assumption
-    rewrite_in r = S(u)*7 + rp
-    have h6 : (7 + (u*7 + rp + S(w)) = 7)
-      have hb : ((S(u)*7 + rp) + S(w) = 7 + (u*7 + rp + S(w)))
-        identity
-      symmetry ((S(u)*7 + rp) + S(w) = 7 + (u*7 + rp + S(w)))
-      trans
-    have h7 : (u*7 + rp + S(w) = 0)
-      cite 171_cancel_common_summand
-      all_elim 7
-      all_elim (u*7 + rp + S(w))
-      all_elim 0
-      have hp : (7 + (u*7 + rp + S(w)) = 7 + 0)
-        have hz : (7 = 7 + 0)
-          identity
-        trans
-      imp_elim
-    reduce
-    no_confusion
-  trans
-  obtain u
-  have h1 : (qp*7 + rp = (qp + u)*7 + r)
-    rewrite q*7 + r = qp*7 + rp
-    identity
-  have h2 : (qp*7 + rp = qp*7 + (u*7 + r))
-    have hm : ((qp + u)*7 + r = qp*7 + (u*7 + r))
-      identity
-    trans
-  have h3 : (rp = u*7 + r)
-    cite 171_cancel_common_summand
-    elim (qp*7) rp (u*7 + r)
-  have h4 : (u*7 + r = r)
-    split u
-    identity
-    have h5 : (rp + S(wp) = 7)
-      have hc : (rp + S(wp) = S(rp) + wp)
-        identity
-      subst rp + S(wp) = S(rp) + wp
-      assumption
-    rewrite_in rp = S(u)*7 + r
-    have h6 : (7 + (u*7 + r + S(wp)) = 7)
-      have hb : ((S(u)*7 + r) + S(wp) = 7 + (u*7 + r + S(wp)))
-        identity
-      symmetry ((S(u)*7 + r) + S(wp) = 7 + (u*7 + r + S(wp)))
-      trans
-    have h7 : (u*7 + r + S(wp) = 0)
-      cite 171_cancel_common_summand
-      all_elim 7
-      all_elim (u*7 + r + S(wp))
-      all_elim 0
-      have hp : (7 + (u*7 + r + S(wp)) = 7 + 0)
-        have hz : (7 = 7 + 0)
-          identity
-        trans
-      imp_elim
-    reduce
-    no_confusion
-  symmetry (u*7 + r = r)
-  symmetry (rp = u*7 + r)
-  trans
-
+  exact_law divmod_remainder_unique
 === gf7_add_welldefined
 source: addition in GF(7) is well defined: two divisions of `a + b` by seven have one remainder, so the sum is a value and not a choice. The two premise conjunctions are kept whole, because they are the two `DivMod` premises of `gf7_remainder_unique`, and the arrow is spent by a premise that is a hypothesis rather than by two halves of one.
 state: closed steps=53 aux_vars=4 witness_vars=4
@@ -8743,103 +8655,15 @@ steps:
   no_confusion
 
 === gf2_remainder_unique
-source: the remainder of a division by two is unique, so the representative an operation returns is a function of the two inputs and not of the quotient chosen. Two divisions of the same `a` by 2 are `a = q*2 + r` with `S(r) + w = 2` and `a = qp*2 + rp` with `S(rp) + wp = 2`, and the proof compares the two quotients by `le_total`. On the side where `q + u = qp` the dividend equation becomes `q*2 + r = (q + u)*2 + rp`, which is `q*2 + r = q*2 + (u*2 + rp)` by distributivity, so `171_cancel_common_summand` gives `r = u*2 + rp`: at `u = 0` the remainders are equal, and at `u = S(u)` the remainder would be at least two while `S(r) + w = 2` says it is at most one, which is the cancellation at 2 again followed by a successor against zero. The other side is the same argument with the two divisions exchanged. THE SCRIPT IS `gf7_remainder_unique` WITH THE MODULUS WRITTEN 2 AND NOT 7, and it costs the same 434 kernel steps as `gf7_remainder_unique`: what the argument needs is a numeral modulus that a successor multiple can be split at, not the size of the field. WHAT THIS DOES NOT SAY: it is modulus two and not a general divisor, for the same reason the mod 7 entry records - a general `k` needs an induction on the quotient. It says nothing about existence, which is `euclidean_division`.
-state: closed steps=419 aux_vars=13 witness_vars=2
+source: A CITATION, the same statement at two: `intros` and one `exact_law divmod_remainder_unique`. The divisor is fixed by the premises and not by the goal - the law concludes `r = rp` - which is the case a conclusion-only citation could not close. Measured: 10 kernel steps against the 419 the hand proof costs. WHAT THIS DOES NOT SAY: nothing about a divisor that is not two.
+state: closed steps=10 aux_vars=7 witness_vars=0
 born: c8e0fd814d9d 2026-12-21
 cost_at_birth: steps=434 aux=13 witness=2
-lib: entries=604 hash=c9791a9ccac0
 script 1
 goal: forall a. forall q. forall r. forall w. forall qp. forall rp. forall wp. ((a = q*2 + r) /\ (S(r) + w = 2)) -> ((a = qp*2 + rp) /\ (S(rp) + wp = 2)) -> (r = rp)
 steps:
   intros
-  cases
-  and_left ((a = q*2 + r) /\ (S(r) + w = 2))
-  and_right ((a = q*2 + r) /\ (S(r) + w = 2))
-  have h : (q*2 + r = qp*2 + rp)
-    trans
-  cite le_total
-  all_elim q
-  all_elim qp
-  or_elim
-  obtain u
-  have h1 : (q*2 + r = (q + u)*2 + rp)
-    rewrite q*2 + r = qp*2 + rp
-    identity
-  have h2 : (q*2 + r = q*2 + (u*2 + rp))
-    have hm : ((q + u)*2 + rp = q*2 + (u*2 + rp))
-      identity
-    trans
-  have h3 : (r = u*2 + rp)
-    cite 171_cancel_common_summand
-    elim (q*2) r (u*2 + rp)
-  have h4 : (u*2 + rp = rp)
-    split u
-    identity
-    have h5 : (r + S(w) = 2)
-      have hc : (r + S(w) = S(r) + w)
-        identity
-      subst r + S(w) = S(r) + w
-      assumption
-    rewrite_in r = S(u)*2 + rp
-    have h6 : (2 + (u*2 + rp + S(w)) = 2)
-      have hb : ((S(u)*2 + rp) + S(w) = 2 + (u*2 + rp + S(w)))
-        identity
-      symmetry ((S(u)*2 + rp) + S(w) = 2 + (u*2 + rp + S(w)))
-      trans
-    have h7 : (u*2 + rp + S(w) = 0)
-      cite 171_cancel_common_summand
-      all_elim 2
-      all_elim (u*2 + rp + S(w))
-      all_elim 0
-      have hp : (2 + (u*2 + rp + S(w)) = 2 + 0)
-        have hz : (2 = 2 + 0)
-          identity
-        trans
-      imp_elim
-    reduce
-    no_confusion
-  trans
-  obtain u
-  have h1 : (qp*2 + rp = (qp + u)*2 + r)
-    rewrite q*2 + r = qp*2 + rp
-    identity
-  have h2 : (qp*2 + rp = qp*2 + (u*2 + r))
-    have hm : ((qp + u)*2 + r = qp*2 + (u*2 + r))
-      identity
-    trans
-  have h3 : (rp = u*2 + r)
-    cite 171_cancel_common_summand
-    elim (qp*2) rp (u*2 + r)
-  have h4 : (u*2 + r = r)
-    split u
-    identity
-    have h5 : (rp + S(wp) = 2)
-      have hc : (rp + S(wp) = S(rp) + wp)
-        identity
-      subst rp + S(wp) = S(rp) + wp
-      assumption
-    rewrite_in rp = S(u)*2 + r
-    have h6 : (2 + (u*2 + r + S(wp)) = 2)
-      have hb : ((S(u)*2 + r) + S(wp) = 2 + (u*2 + r + S(wp)))
-        identity
-      symmetry ((S(u)*2 + r) + S(wp) = 2 + (u*2 + r + S(wp)))
-      trans
-    have h7 : (u*2 + r + S(wp) = 0)
-      cite 171_cancel_common_summand
-      all_elim 2
-      all_elim (u*2 + r + S(wp))
-      all_elim 0
-      have hp : (2 + (u*2 + r + S(wp)) = 2 + 0)
-        have hz : (2 = 2 + 0)
-          identity
-        trans
-      imp_elim
-    reduce
-    no_confusion
-  symmetry (u*2 + r = r)
-  symmetry (rp = u*2 + r)
-  trans
-
+  exact_law divmod_remainder_unique
 === gf2_add_welldefined
 source: addition in GF(2) is well defined: two divisions of `a + b` by two have one remainder, so the sum is a value and not a choice. The two premise conjunctions are kept whole, because they are the two `DivMod` premises of `gf2_remainder_unique`, and the arrow is spent by a premise that is a hypothesis rather than by two halves of one. This is the entry that says the operation below is XOR: the remainder of a sum by two is the parity of the sum, and parity is what XOR is.
 state: closed steps=53 aux_vars=4 witness_vars=4
@@ -11995,7 +11819,7 @@ steps:
   assumption
 
 === euclid_product
-source: the product form of Euclid's lemma, and the theorem the direct proof is stated at: for a prime `S(zz)`, if `S(zz)` divides `a*be` then it divides `a` or `be`. THE PROOF IS STRONG INDUCTION ON THE PRODUCT `n = a*be`, WHICH IS THE ONLY MEASURE THAT DESCENDS IN BOTH DIRECTIONS: dividing the first factor leaves a remainder whose product with the second is smaller, and when the first factor is already below the prime the descent has to be on the second factor, which an induction on either factor alone cannot reach. THE FIRST DIVISION IS `euclidean_division` AT `(S(a), zz)`, so the divisor is `S(zz)` itself and the remainder `r` is below it; the zero remainder is the left disjunct, and at `r = S(r)` the `divides_of_remainder` step hands `S(zz) | S(r)*S(be)`. THE QUOTIENT SPLIT IS THE TWO WAYS THE PRODUCT CAN FALL: at `q = S(qd)` the remainder is below the dividend (`remainder_below`), the product `S(r)*S(be)` is strictly smaller (`lt_mul_right`), and the hypothesis at that product gives the disjunction, whose left side is refuted by `no_multiple_below` because the remainder is positive and below the prime. AT `qd = 0` THE FIRST FACTOR IS THE REMAINDER, so it is below the prime, and the descent is on the second factor: `S(zz) | S(a)*S(be)` with `S(a) < S(zz)`, and `euclidean_division` at `(S(zz), a)` divides the prime by that factor. ITS ZERO REMAINDER MAKES `S(a)` A DIVISOR OF THE PRIME, so primality at `d = S(a)` gives `S(a) = 1` or `S(a) = S(zz)`: the second closes the disjunction on the left at once, because `S(a) = S(zz)` is exactly `S(zz) | S(a)`, and the first is `divides_of_one_factor`. ITS SUCCESSOR REMAINDER IS BELOW THE FIRST FACTOR (`le_of_succ_le` is not needed: the bound is already `S(S(r2)) + k2 = S(a)`), so `divides_of_remainder_p` hands `S(zz) | S(r2)*S(be)`, the product is smaller by `lt_mul_right` at `(S(r2), S(a), be)`, and the hypothesis at that product gives the disjunction with the left side refuted by `no_multiple_below` — whose bound `S(S(r2)) + (S(k2) + w) = S(zz)` is the two bounds composed, and is built by `trans` rather than by rewriting a hypothesis, because `rewrite_in` picks the newest hypothesis carrying the left side and rewrote the same one twice when two were meant. THE EQUALITY PREMISE IS REFLEXIVE AT EVERY APPLICATION: the hypothesis is indexed by the product it is applied at, so the caller supplies `a*be = a*be` by `identity` and the work is the strict inequality alone. WHAT THIS DOES NOT SAY: nothing about a composite divisor, and nothing about the gcd - the proof divides by the prime itself and never forms a gcd, which is why it needs neither Bezout nor the uniqueness of the gcd. Measured at 736 kernel steps and 20 aux vars on 7ef8b3de.
+source: the product form of Euclid's lemma, and the theorem the direct proof is stated at: for a prime `S(zz)`, if `S(zz)` divides `a*be` then it divides `a` or `be`. THE PROOF IS STRONG INDUCTION ON THE PRODUCT `n = a*be`, WHICH IS THE ONLY MEASURE THAT DESCENDS IN BOTH DIRECTIONS: dividing the first factor leaves a remainder whose product with the second is smaller, and when the first factor is already below the prime the descent has to be on the second factor, which an induction on either factor alone cannot reach. THE FIRST DIVISION IS `euclidean_division` AT `(S(a), zz)`, so the divisor is `S(zz)` itself and the remainder `r` is below it; the zero remainder is the left disjunct, and at `r = S(r)` the `divides_of_remainder` step hands `S(zz) | S(r)*S(be)`. THE QUOTIENT SPLIT IS THE TWO WAYS THE PRODUCT CAN FALL: at `q = S(qd)` the remainder is below the dividend (`remainder_below`), the product `S(r)*S(be)` is strictly smaller (`lt_mul_right`), and the hypothesis at that product gives the disjunction, whose left side is refuted by `no_multiple_below` because the remainder is positive and below the prime. AT `qd = 0` THE FIRST FACTOR IS THE REMAINDER, so it is below the prime, and the descent is on the second factor: `S(zz) | S(a)*S(be)` with `S(a) < S(zz)`, and `euclidean_division` at `(S(zz), a)` divides the prime by that factor. ITS ZERO REMAINDER MAKES `S(a)` A DIVISOR OF THE PRIME, so primality at `d = S(a)` gives `S(a) = 1` or `S(a) = S(zz)`: the second closes the disjunction on the left at once, because `S(a) = S(zz)` is exactly `S(zz) | S(a)`, and the first is `divides_of_one_factor`. ITS SUCCESSOR REMAINDER IS BELOW THE FIRST FACTOR (`le_of_succ_le` is not needed: the bound is already `S(S(r2)) + k2 = S(a)`), so `divides_of_remainder_p` hands `S(zz) | S(r2)*S(be)`, the product is smaller by `lt_mul_right` at `(S(r2), S(a), be)`, and the hypothesis at that product gives the disjunction with the left side refuted by `no_multiple_below` — whose bound `S(S(r2)) + (S(k2) + w) = S(zz)` is the two bounds composed, and is built by `trans` rather than by rewriting a hypothesis, because `rewrite_in` picks the newest hypothesis carrying the left side and rewrote the same one twice when two were meant. THE EQUALITY PREMISE IS REFLEXIVE AT EVERY APPLICATION: the hypothesis is indexed by the product it is applied at, so the caller supplies `a*be = a*be` by `identity` and the work is the strict inequality alone. WHAT THIS DOES NOT SAY: nothing about a composite divisor, and nothing about the gcd - the proof divides by the prime itself and never forms a gcd, which is why it needs neither Bezout nor the uniqueness of the gcd. Measured at 736 kernel steps and 20 aux vars on 7ef8b3de. A CITATION IS NOT POSSIBLE HERE AND MUST NOT BE ATTEMPTED: `euclid_lemma` cites THIS entry, so a citation the other way is a cycle - measured, the library test aborts with a stack overflow. The 8-step citation of `euclid_lemma` that closes this statement on its own is not a proof of it inside this tree. The hand proof below is the proof.
 state: closed steps=733 aux_vars=20 witness_vars=17
 born: c8e0fd814d9d 2026-12-21
 cost_at_birth: steps=736 aux=20 witness=17
