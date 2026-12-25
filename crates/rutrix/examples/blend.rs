@@ -17,7 +17,7 @@ use rutrix::transformer::{Config, Transformer};
 
 const POLY: u64 = 257;
 const CONTEXT: usize = 48;
-const DUMP: &str = "/downloads/quran.dump";
+const DUMP: &str = "/downloads/quran2.dump";
 
 fn pack(symbols: &[u8]) -> u64 {
     let mut key = 0u64;
