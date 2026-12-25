@@ -2942,8 +2942,8 @@ steps:
   identity
 
 === order_preserved_by_addition
-source: order is preserved by addition, with the witness exposed: if a + k = b then a + c + k = b + c. With the witness in the statement this is associativity and commutativity of addition and nothing more, which is why it costs eighteen steps and four aux vars and no case tree at all; the content is in the order notation, since `a <= b (witness k)` elaborates to the same existential and a lemma about order written that way is this statement with the witness named. It is the lemma anything order-shaped needs. WHAT THIS DOES NOT SAY: it does not give a comparison. It moves one along the sum and leaves the question of which of two numbers is larger exactly where it was, which is the question the sector condition asks and cannot answer.
-state: closed steps=18 aux_vars=4 witness_vars=0
+source: order is preserved by addition, with the witness exposed: if a + k = b then a + c + k = b + c. IT IS A CITATION NOW: `exact_law add_monotone_gap`, which states this statement modulo the parentheses in `(a + c) + k`, so the 14 steps of that entry stay on it. WHAT THE HAND PROOF WAS: with the witness in the statement this is associativity and commutativity of addition and nothing more, which is why it cost eighteen steps and four aux vars and no case tree at all; the content is in the order notation, since `a <= b (witness k)` elaborates to the same existential and a lemma about order written that way is this statement with the witness named. It is the lemma anything order-shaped needs. WHAT THIS DOES NOT SAY: it does not give a comparison. It moves one along the sum and leaves the question of which of two numbers is larger exactly where it was, which is the question the sector condition asks and cannot answer. THE COST, MEASURED BY THE LIBRARY TEST: 18 steps and 4 aux before, 6 steps and 4 aux after - the aux are the four `intros`.
+state: closed steps=6 aux_vars=4 witness_vars=0
 born: c8e0fd814d9d 2026-12-21
 cost_at_birth: steps=18 aux=4 witness=0
 lib: entries=604 hash=c9791a9ccac0
@@ -2951,8 +2951,7 @@ script 1
 goal: forall a. forall b. forall c. forall k. (a + k = b) -> (a + c + k = b + c)
 steps:
   intros
-  rewrite a + k = b
-  identity
+  exact_law add_monotone_gap
 
 === tropical_distributivity
 source: tropical distributivity with the tropical sum carried as a relation and not as an operation, because this surface has no min. The premise says z is the lesser of b and c in the three-part sense: z at most b, z at most c, and z equal to one of them; the conclusion says the same of a + z against a + b and a + c. The proof destructures the two witnesses and the disjunction and hands the same witnesses back, so it is a translation and not a search. WHAT THIS DOES NOT SAY: it does not give a tropical arithmetic, and the reason has changed since this line was first written. min's existence IS provable here and is in this library as `min_exists`, thirty-nine steps, citing `le_total` - so the earlier claim that it could not be built is false and this entry says so rather than leaving it to a reader. What is true is narrower: the tropical sum exists as a RELATION and never as an operation, this entry is the distributivity given that relation, and nothing here is an operation on numbers.
@@ -5254,8 +5253,8 @@ steps:
   no_confusion
 
 === archimedean
-source: the trichotomy every `<=` in this library stands on, named: for any two naturals one is at most the other, and the witness is written out rather than hidden inside the definition of `<=`. It is `le_total` with the existential hoisted, so the entry is a citation and a two-branch `or_elim` and nothing else. WHAT THIS DOES NOT SAY: it says nothing about which of the two holds, and it gives no bound on `k`.
-state: closed steps=27 aux_vars=2 witness_vars=4
+source: the trichotomy every `<=` in this library stands on, named: for any two naturals one is at most the other, and the witness is written out rather than hidden inside the definition of `<=`. IT IS A CITATION NOW: `exact_law common_gap`, which states this statement letter for letter - the orientation carried as a disjunction of the two gap equations - so the 27 steps of that entry stay on it. WHAT THE HAND PROOF WAS: `le_total` with the existential hoisted, and a two-branch `or_elim` over it. WHAT THIS DOES NOT SAY: it says nothing about which of the two holds, and it gives no bound on `k`. THE COST, MEASURED BY THE LIBRARY TEST: 27 steps and 2 aux before, 3 steps and 2 aux after - the two aux are the two `intros` and the third step is the citation.
+state: closed steps=3 aux_vars=2 witness_vars=0
 born: c8e0fd814d9d 2026-12-21
 cost_at_birth: steps=27 aux=2 witness=4
 lib: entries=604 hash=c9791a9ccac0
@@ -5263,18 +5262,7 @@ script 1
 goal: forall a. forall b. exists k. (a + k = b) \/ (b + k = a)
 steps:
   intros
-  cite le_total
-  all_elim a
-  all_elim b
-  or_elim
-  obtain k
-  exists k
-  left
-  assumption
-  obtain k
-  exists k
-  right
-  assumption
+  exact_law common_gap
 
 === five_translates_sum_reaches_eighteen
 source: the averaging route, as a numeral. The covering's five maps at the corner `(u, v) = (0, N)` with `N = 1` give the point `(0,1)` of norm 1 and its four images `(2,1)` of norm 3, `(0,0)` of norm 0, `(1,0)` of norm 1, `(0,1)` of norm 1, so the sum of the five `3N` is `3 + 9 + 0 + 3 + 3 = 18` against the `5N^2 = 5` that `min <= average` needs: OFF BY 3.6, and no `k` makes `18 + k = 5`. The reason is structural and not a bad choice of maps. At a lattice point four of the five translates are nonzero lattice points, whose norm is at least `N^2`, so the sum is at least `12N^2` for ANY five distinct lattice translates: the sum is LARGEST exactly where the minimum is zero, and the two quantities point opposite ways. Measured maximum over the square, by a 61x61 grid of exact rationals: `18N^2` for the covering's five maps, `15N^2` for the four corner translates, `9N^2` for the four reflections, against a maximum of the minimum of exactly `1*N^2` - the covering's five maps are sharp for the minimum and hopeless for the sum. WEIGHTS DO NOT RESCUE IT: at a lattice point the sum is at least `3N^2` times the weight off the point's own map, so staying under `N^2 * sum(w)` forces that one map to carry at least two thirds of the weight, and then at the corner its own `3N^2` alone exceeds the budget. WHAT THIS DOES NOT SAY: it does not say the covering is wrong or that a smaller set of maps is impossible - `max_i` is exactly the covering statement, and bounding a maximum is where the case split comes from.
@@ -15638,8 +15626,8 @@ steps:
   identity
 
 === dual3_chain_rule
-source: THE CHAIN RULE ON A COMPOSITE, in the one form this encoding has: the derivative channel of the outer power at the inner dual, times the inner value, is the outer exponent times the inner derivative channel times the outer value. `dp0(x,1,0,n)` is `x^n` and `dp1(x,1,0,n)` is its derivative channel, so the statement is `(g o f)' * f = m * f' * g(f)` written with `f = x^n`, `g = y^m` and no function symbol anywhere - the composite is the outer channel table applied at the inner triple, which is a substitution and not an operator. THE CHAIN RULE HERE IS A PRODUCT AND A SUM OF CHANNELS AND NOTHING ELSE: the inner derivative channel is read off the inner table, the outer one off the outer table, and the two meet in one multiplication and one sum - there is no quotient, no difference and no limit in it. ONLY `+` AND `*`: the channels are built from addition and multiplication and nothing else - no division, no subtraction, no limit anywhere in this entry. The law is written multiplied through, so the factor that a textbook chain rule puts under the line sits on the left instead, and `x^(n-2)` - which this language cannot write - never has to be written. `binom` comes from Pascal's rule, which is addition. Nilpotence is the absent `b*f` term of `dm2`'s clause body, not a quotient and not a limit. WHAT THIS DOES NOT SAY: nothing about a composite of two different functions - both are powers, because a power is the only composite the surface can write; and nothing about the second derivative of a composite, which is the third channel at a general base and is not stated anywhere in the tree.
-state: closed steps=23 aux_vars=3 witness_vars=0
+source: THE CHAIN RULE ON A COMPOSITE, in the one form this encoding has: the derivative channel of the outer power at the inner dual, times the inner value, is the outer exponent times the inner derivative channel times the outer value. `dp0(x,1,0,n)` is `x^n` and `dp1(x,1,0,n)` is its derivative channel, so the statement is `(g o f)' * f = m * f' * g(f)` written with `f = x^n`, `g = y^m` and no function symbol anywhere - the composite is the outer channel table applied at the inner triple, which is a substitution and not an operator. IT IS A CITATION NOW: `exact_law dual3_power_at_a_dual_base` at `a = dp0(x,1,0,n)`, `b = dp1(x,1,0,n)`, `c = dp2(x,1,0,n)` and the outer exponent `m`, which is the same statement after that substitution - the 60 steps of that entry stay on it. THE CHAIN RULE HERE IS A PRODUCT AND A SUM OF CHANNELS AND NOTHING ELSE: the inner derivative channel is read off the inner table, the outer one off the outer table, and the two meet in one multiplication and one sum - there is no quotient, no difference and no limit in it. ONLY `+` AND `*`: the channels are built from addition and multiplication and nothing else. The law is written multiplied through, so the factor that a textbook chain rule puts under the line sits on the left instead, and `x^(n-2)` - which this language cannot write - never has to be written. `binom` comes from Pascal's rule, which is addition. Nilpotence is the absent `b*f` term of `dm2`'s clause body, not a quotient and not a limit. WHAT THIS DOES NOT SAY: nothing about a composite of two different functions - both are powers, because a power is the only composite the surface can write; and nothing about the second derivative of a composite, which is the third channel at a general base and is not stated anywhere in the tree. THE COST, MEASURED BY THE LIBRARY TEST: 23 steps and 3 aux before, 4 steps and 3 aux after - the aux are the three `intros`.
+state: closed steps=4 aux_vars=3 witness_vars=0
 born: 9a122490e2b3 2026-12-22
 cost_at_birth: steps=23 aux=3 witness=0
 lib: entries=622 hash=ab0dfab91356
@@ -15647,12 +15635,7 @@ script 1
 goal: forall n. forall m. forall x. (dp1(dp0(x,1,0,n), dp1(x,1,0,n), dp2(x,1,0,n), m)*dp0(x,1,0,n) = binom(m,1)*dp1(x,1,0,n)*dp0(dp0(x,1,0,n), dp1(x,1,0,n), dp2(x,1,0,n), m))
 steps:
   intros
-  cite dual3_power_at_a_dual_base
-  all_elim (forall n. forall a. forall b. forall c. (dp1(a,b,c,n)*a = binom(n,1)*b*dp0(a,b,c,n))) m
-  all_elim (forall a. forall b. forall c. (dp1(a,b,c,m)*a = binom(m,1)*b*dp0(a,b,c,m))) (dp0(x,1,0,n))
-  all_elim (forall b. forall c. (dp1(dp0(x,1,0,n),b,c,m)*dp0(x,1,0,n) = binom(m,1)*b*dp0(dp0(x,1,0,n),b,c,m))) (dp1(x,1,0,n))
-  all_elim (forall c. (dp1(dp0(x,1,0,n),dp1(x,1,0,n),c,m)*dp0(x,1,0,n) = binom(m,1)*dp1(x,1,0,n)*dp0(dp0(x,1,0,n),dp1(x,1,0,n),c,m))) (dp2(x,1,0,n))
-  assumption
+  exact_law dual3_power_at_a_dual_base
 
 === signed_coordinate_reduction
 source: the reduction of a signed coordinate into `[0,N)` without subtraction, for both signs: `a1 - b1` and `b1 - a1` each land in the range with a quotient, and the two cases are the disjunction. It is the step `covering_square`'s own note names as the one its covering does not make, and it is NOT a citation of `euclidean_division`: a division of a number is not a division of a difference. THE DISJUNCTION IS THE SIGN, NOT A WEAKER CLAIM: for `a1 >= b1` the second disjunct carries the witness `q = ceil((a1-b1)/N)`, for `a1 < b1` the first carries `q = ceil((b1-a1)/N)`, so every pair of naturals is covered at `N > 0` and the sentence is a congruence, not a size bound. THE SUBTRACTION IS NEVER WRITTEN: `le_total` (86) splits the two signs, and the complement `N - r0` is `route_c`'s own `w` - `r0 + 1 + w = k+1` gives the remainder `w+1` in the branch where `r0` is a successor, so the case split on `r0` is zero against successor and nothing else is needed. WHAT THIS DOES NOT SAY: it does not choose between the two quotients when both disjuncts could hold, and it says nothing about the box the covering then uses - `covering_regions` is that step. THE PRICE: 503 steps, `le_total` and `route_c` cited, whose own steps stay on those entries; the script is 74 lines and the two branches differ only in which side of the disjunction they stand on.
