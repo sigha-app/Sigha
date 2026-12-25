@@ -34,16 +34,37 @@ pub fn decoder_scale(m: usize, class: usize) -> i32 {
     block[pos]
 }
 
+/// The forward multipliers: the decoder's scale table, inverted.
+///
+/// `quantise` divides by `2^(15 + qp/6)` and the decoder multiplies by the scale
+/// `dequantise` applies, so the two tables are reciprocal and cannot be chosen
+/// apart. For each of the six rows and the three position classes
+///
+///     MF(m, c) * V(m, c) * g(c) = 2^21
+///
+/// holds, where `V(m, c)` is `decoder_scale` - what the decoder's own
+/// dequantisation gives one level against the flat list, so the multiplier is
+/// read off the decoder instead of typed beside it - and `g(c)` is the weight
+/// that makes the pair reciprocal: 16 on (even, even), 25 on (odd, odd) and 20
+/// on the mixed class, the products of 4 on an even index and 5 on an odd one.
 pub fn forward_table() -> [[i32; 4]; 6] {
-    const MF: [[i32; 4]; 6] = [
-        [13107, 5243, 8066, 0],
-        [11916, 4660, 7490, 0],
-        [10082, 4194, 6554, 0],
-        [9362, 3647, 5825, 0],
-        [8192, 3355, 5243, 0],
-        [7282, 2893, 4559, 0],
-    ];
-    MF
+    const EVEN: i64 = 4;
+    const ODD: i64 = 5;
+    const FIXED: i64 = 1 << 21;
+    let mut table = [[0i32; 4]; 6];
+    for (m, row) in table.iter_mut().enumerate() {
+        for (class, slot) in row.iter_mut().take(3).enumerate() {
+            let weight = match class {
+                0 => EVEN * EVEN,
+                1 => ODD * ODD,
+                _ => EVEN * ODD,
+            };
+            let scale = i64::from(decoder_scale(m, class)) * weight;
+            *slot = i32::try_from((FIXED + scale / 2) / scale)
+                .expect("a forward multiplier fits in the sixteen bits the standard gives it");
+        }
+    }
+    table
 }
 
 pub fn forward_transform(block: &[i32; 16]) -> [i32; 16] {
@@ -168,4 +189,45 @@ pub fn reconstruct(levels_raster: &[i32; 16], qp: i32, pred: &[i32; 16], ac_only
         block[i] += pred[i];
     }
     block
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The eighteen multipliers the table used to state, so the rule that
+    /// replaced it is checked against the numbers and not against itself.
+    const STATED: [[i32; 4]; 6] = [
+        [13107, 5243, 8066, 0],
+        [11916, 4660, 7490, 0],
+        [10082, 4194, 6554, 0],
+        [9362, 3647, 5825, 0],
+        [8192, 3355, 5243, 0],
+        [7282, 2893, 4559, 0],
+    ];
+
+    /// The table is the decoder's scale inverted, at the numbers the standard
+    /// states: every one of the eighteen comes out where it was, and the fourth
+    /// column, which no position class reaches, stays zero.
+    #[test]
+    fn the_forward_table_is_the_decoder_scale_inverted() {
+        assert_eq!(forward_table(), STATED);
+        for (m, row) in STATED.iter().enumerate() {
+            for (class, &mf) in row.iter().take(3).enumerate() {
+                let weight = match class {
+                    0 => 16i64,
+                    1 => 25,
+                    _ => 20,
+                };
+                let product = i64::from(mf) * i64::from(decoder_scale(m, class)) * weight;
+                // The multiplier is a whole number, so the product lands within
+                // half of one step from the fixed point it was rounded to.
+                let scale = i64::from(decoder_scale(m, class)) * weight;
+                assert!(
+                    (product - (1 << 21)).abs() <= scale / 2,
+                    "row {m} class {class}: the pair multiplies to {product}, not to 2^21"
+                );
+            }
+        }
+    }
 }
