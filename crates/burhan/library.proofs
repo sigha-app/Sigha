@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 723 entries.
+# 725 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -17866,3 +17866,48 @@ steps:
   exists (b*b*q)
   rewrite m*m + m + 1 = p*q
   identity
+
+=== eisenstein_small_norm_is_p
+source: A NORM THAT IS A SMALL MULTIPLE OF `p` IS `p`: if the Eisenstein norm of `(a, b)` is `p*S(j)`, and `p*S(j)` is below `2p` in the witness form `S(p*S(j)) + w = p*S(S(0))`, and `p` is a successor, then the norm is `p`. THE WHOLE ENTRY IS THE NAMING: `eisenstein_quotient_is_one` already says a multiple of `p` below `2p` is `p`, and this one carries the norm instead of the multiple - one `rewrite` of the norm into `p*S(j)` on the goal's left side, then the citation. THE BOUND IS STATED ON THE MULTIPLE AND NOT ON THE NORM, and that is not cosmetic: the citation's premise has to be in the frame in the terms the citation states it, and the surface has no step that substitutes inside a hypothesis, so a bound written on `a*a + a*b + b*b` could not be spent on `p*S(j)`. The caller supplies the two equations and this entry is the join. WHAT THIS DOES NOT SAY: nothing about where the multiple comes from - that `p` divides the norm is `eisenstein_lattice_norm_is_divisible`'s business - and nothing about `j` being the quotient of a division, which the caller writes. THE COST, MEASURED BY THE LIBRARY TEST: 53 steps, 5 aux vars, no witness. The citation is spent inside a `have` and the goal is then the same equation read on the norm: rewriting the goal first and citing after does not work, because the rewrite normalises `p*S(j)` to `j*p + p` and the cited conclusion no longer matches the goal.
+state: closed steps=53 aux_vars=5 witness_vars=0
+born: 2026-12-25
+cost_at_birth: steps=53 aux=5 witness=0
+script 1
+goal: forall p. forall a. forall b. forall j. forall w. (exists d. p = S(d)) -> (a*a + a*b + b*b = p*S(j)) -> (S(p*S(j)) + w = p*S(S(0))) -> (a*a + a*b + b*b = p)
+steps:
+  intros
+  have hm : (p*S(j) = p)
+    cite eisenstein_quotient_is_one
+    all_elim p
+    all_elim j
+    all_elim w
+    elim
+  rewrite a*a + a*b + b*b = p*S(j)
+  assumption
+
+=== eisenstein_split_of_one_mod_three
+source: A PRIME THAT IS ONE MOD THREE IS A VALUE OF `x*x + x*y + y*y`, ON TWO HYPOTHESES THAT ARE AXIOMS AND ARE NOT PROVED ANYWHERE IN THIS TREE. THE STATEMENT: if `p` is a successor, `p` divides `m*m + m + 1`, and the hexagonal lattice has a point `(a, b)` whose Eisenstein norm is `p*S(j)` and is below `2p`, then there are `x` and `y` with `x*x + x*y + y*y = p`. THE TWO HYPOTHESES ARE STEPS 1 AND 4 OF THE ARGUMENT AND THEY ARE AXIOMS: (1) `p = 1 mod 3` gives an `m` with `m*m + m + 1 = 0 mod p`, which is quadratic reciprocity at `-3`; (4) that lattice has a nonzero point of norm below `2p`, which is Minkowski on the hexagonal lattice - and this tree has no area, no pi and no lattice, so neither is written as a rule and neither is proved. THE AXIOMS ARE HYPOTHESES IN THE SENTENCE AND NOT RULES IN THE KERNEL: a reader sees on what the statement stands, and a caller who proves either one discharges it here. WHAT IS PROVED BETWEEN THEM: the norm of a lattice point is `b*b*(m*m + m + 1)` (`eisenstein_norm_of_a_lattice_multiple`), `p` divides that when it divides `m*m + m + 1` (`eisenstein_lattice_norm_is_divisible`), a multiple below `2p` is `p` (`eisenstein_quotient_is_one`), and the norm that is `p` is the representation (`eisenstein_small_norm_is_p`). THE COST, MEASURED BY THE LIBRARY TEST: 57 steps, 3 aux vars, 6 witness vars - the witnesses are the point's four and the answer's two, and the entry itself is one citation and two `exists`. WHAT THIS DOES NOT SAY: it does not say the square root of `-3` mod `p` exists and it does not say the lattice point exists; and nothing about the converse - a prime that is a value of the form is 1 mod 3 is the remainder law's arithmetic, not this entry's.
+state: closed steps=57 aux_vars=3 witness_vars=6
+born: 2026-12-25
+cost_at_birth: steps=57 aux=3 witness=6
+script 1
+goal: forall p. forall m. forall q. (exists d. p = S(d)) -> (m*m + m + 1 = p*q) -> (exists a. exists b. exists j. exists w. (a*a + a*b + b*b = p*S(j)) /\ (S(p*S(j)) + w = p*S(S(0)))) -> (exists x. exists y. (x*x + x*y + y*y = p))
+steps:
+  intros
+  obtain a
+  obtain b
+  obtain j
+  obtain w
+  and_left ((a*a + a*b + b*b = p*S(j)) /\ (S(p*S(j)) + w = p*S(S(0))))
+  and_right ((a*a + a*b + b*b = p*S(j)) /\ (S(p*S(j)) + w = p*S(S(0))))
+  have hn : (a*a + a*b + b*b = p)
+    cite eisenstein_small_norm_is_p
+    all_elim p
+    all_elim a
+    all_elim b
+    all_elim j
+    all_elim w
+    elim
+  exists a
+  exists b
+  assumption
