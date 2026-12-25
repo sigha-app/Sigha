@@ -444,9 +444,7 @@ impl Identified {
             
             return Some("mesh");
         }
-        let Some(s) = self.sniff.as_ref() else {
-            return None;
-        };
+        let s = self.sniff.as_ref()?;
         if s.kind == "txt" && TEXT_FAMILY.contains(&hint) {
             return Some(match hint {
                 "md" => "md",

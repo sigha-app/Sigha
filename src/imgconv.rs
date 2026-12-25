@@ -200,7 +200,6 @@ fn convert_data(
     max_dim: Option<u32>,
     notes: &mut Vec<Warning>,
 ) -> Res<Written> {
-    let data = data;
     let img = decode_bytes_notes(input, data, notes)?;
     let ext = crate::util::ext_of(output);
     let mut meta = crate::meta::read(data);

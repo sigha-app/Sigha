@@ -130,7 +130,7 @@ fn jpeg_exif(data: &[u8]) -> Option<Vec<u8>> {
 fn webp_exif(data: &[u8]) -> Option<Vec<u8>> {
     let chunks = crate::webp::chunks(data).ok()?;
     chunks.iter().find_map(|(kind, body)| match kind {
-        crate::webp::Chunk::Other(tag) if tag == b"EXIF" => Some(body.to_vec()),
+        crate::webp::Chunk::Other([b'E', b'X', b'I', b'F']) => Some(body.to_vec()),
         _ => { sigha_base::law!(catchall); None },
     })
 }
@@ -252,7 +252,7 @@ fn jpeg_icc(data: &[u8]) -> Option<Vec<u8>> {
 fn webp_icc(data: &[u8]) -> Option<Vec<u8>> {
     let chunks = crate::webp::chunks(data).ok()?;
     chunks.iter().find_map(|(kind, body)| match kind {
-        crate::webp::Chunk::Other(tag) if tag == b"ICCP" => Some(body.to_vec()),
+        crate::webp::Chunk::Other([b'I', b'C', b'C', b'P']) => Some(body.to_vec()),
         _ => { sigha_base::law!(catchall); None },
     })
 }

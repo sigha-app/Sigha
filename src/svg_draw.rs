@@ -352,11 +352,7 @@ fn stroke_loops(
                 f32::MAX
             };
             let bevel = || {
-                let mut v = Vec::with_capacity(3);
-                v.push((vx, vy));
-                v.push((vx + n1x * h, vy + n1y * h));
-                v.push((vx + n2x * h, vy + n2y * h));
-                v
+                vec![(vx, vy), (vx + n1x * h, vy + n1y * h), (vx + n2x * h, vy + n2y * h)]
             };
             if join == 1 {
                 disc(vx, vy, h, &mut out);

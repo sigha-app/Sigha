@@ -837,15 +837,15 @@ fn space_for(doc: &Pdf, name: &str, res: Option<&Resources>, stats: &mut Stats) 
         }
     }
     match st.dict.get("N").and_then(acc::num) {
-        Some(n) if n == 1.0 => {
+        Some(1.0) => {
             stats.iccbased_components += 1;
             ColourSpace::Gray
         }
-        Some(n) if n == 3.0 => {
+        Some(3.0) => {
             stats.iccbased_components += 1;
             ColourSpace::Rgb
         }
-        Some(n) if n == 4.0 => {
+        Some(4.0) => {
             stats.iccbased_components += 1;
             ColourSpace::Cmyk
         }
