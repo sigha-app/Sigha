@@ -130,6 +130,14 @@ fn main() {
     let test_path = path("TEST", "/downloads/arabic_test.txt");
     let train_raw = corpus(&train_path);
     let test_raw = corpus(&test_path);
+    // Which two texts these numbers came from, and how big they are. Two runs on
+    // different corpora print different numbers for the same code, and without
+    // this line the two are indistinguishable.
+    println!(
+        "CORPUS|train {train_path} {} bytes|test {test_path} {} bytes|measured",
+        train_raw.len(),
+        test_raw.len()
+    );
     let val_raw = std::fs::read_to_string(path("VAL", "")).ok();
     let letters = |text: &str| -> Vec<u32> { text.chars().map(|c| c as u32).collect() };
     let alphabet = Alphabet::from(&letters(&train_raw));
