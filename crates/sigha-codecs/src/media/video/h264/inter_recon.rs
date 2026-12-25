@@ -4,7 +4,7 @@ use super::mb::{MbKind, Macroblock, PPartition, SubPartition};
 use super::motion::{self, Mv};
 use super::nal::Rbsp;
 use super::pps::Pps;
-use super::reconstruct::{n_c, Counts, Residuals};
+use super::reconstruct::{n_c, neighbours_4x4, Counts, Residuals};
 use super::slice::{PredWeights, Weight};
 use super::transform;
 use crate::media::util::{err, Result};
@@ -128,16 +128,9 @@ fn inter_residuals_cavlc(
         let (bx, by) = luma4x4_position(blk);
         let (ax, ay) = (mb_x * 4 + bx, mb_y * 4 + by);
         if (mb.cbp_luma >> (blk / 4)) & 1 != 0 {
-            let left_n = if bx > 0 || slice.left(mb_x, mb_y) {
-                counts.get(0, ax - 1, ay)
-            } else {
-                None
-            };
-            let top_n = if by > 0 || slice.top(mb_x, mb_y) {
-                counts.get(0, ax, ay - 1)
-            } else {
-                None
-            };
+            let have = neighbours_4x4(mb_x, mb_y, bx, by, slice);
+            let left_n = if have.left { counts.get(0, ax - 1, ay) } else { None };
+            let top_n = if have.top { counts.get(0, ax, ay - 1) } else { None };
             let n_c = n_c(left_n, top_n);
             let decoded = cavlc::residual_block(rbsp, BlockKind::Luma4x4, n_c)?;
             counts.set(0, ax, ay, super::byte(decoded.total_coeff, "total_coeff")?);
@@ -155,16 +148,9 @@ fn inter_residuals_cavlc(
             for by in 0..2 {
                 for bx in 0..2 {
                     let (ax, ay) = (mb_x * 2 + bx, mb_y * 2 + by);
-                    let left_n = if bx > 0 || slice.left(mb_x, mb_y) {
-                        counts.get(plane, ax - 1, ay)
-                    } else {
-                        None
-                    };
-                    let top_n = if by > 0 || slice.top(mb_x, mb_y) {
-                        counts.get(plane, ax, ay - 1)
-                    } else {
-                        None
-                    };
+                    let have = neighbours_4x4(mb_x, mb_y, bx, by, slice);
+                    let left_n = if have.left { counts.get(plane, ax - 1, ay) } else { None };
+                    let top_n = if have.top { counts.get(plane, ax, ay - 1) } else { None };
                     let n_c = n_c(left_n, top_n);
                     let ac = cavlc::residual_block(rbsp, BlockKind::Chroma4x4, n_c)?;
                     counts.set(plane, ax, ay, super::byte(ac.total_coeff, "total_coeff")?);
