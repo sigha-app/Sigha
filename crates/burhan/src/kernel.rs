@@ -5897,6 +5897,52 @@ fn cite(env: &Env, cited: &Thm, goal: &Prop, hyps: &[Prop], name: &str) -> Resul
             crate::show::show(goal)
         ));
     }
+    // THE BINDERS THE CONCLUSION DOES NOT FIX ARE READ OFF THE PREMISES.
+    //
+    // `cite_props` binds what the goal says and nothing else, so a binder that appears
+    // only in the premises stayed unbound and `all_elim` refused it below - which made
+    // a law like `divmod_remainder_unique` uncitable at a divisor, because its
+    // conclusion is `r = rp` and `k` is nowhere in it. The premises are in the frame,
+    // so the substitution is read there: one premise at a time, a premise already
+    // stated under the current substitution binds nothing, and a premise that is not
+    // stated is matched against every hypothesis and the substitution it makes is kept.
+    //
+    // WHAT THIS DOES NOT WIDEN. The conclusion still has to BE the goal at the
+    // substitution - the check above is unchanged and runs first - so a goal the law
+    // does not entail is refused exactly as before. What changes is where the
+    // substitution comes from, not what the citation proves: every binder is still
+    // instantiated with `all_elim` and every premise still has to be a hypothesis.
+    for premise in &premises {
+        // A PREMISE THAT STILL MENTIONS AN UNBOUND BINDER IS NOT "ALREADY STATED": the
+        // binder left as a variable looks exactly like a hypothesis's variable of the
+        // same name, so the match would succeed and the binder would stay unbound. That
+        // is the shape the second division has - `(a = qp*k + rp) /\ (S(rp) + wp = k)`
+        // against a hypothesis that spells the same letters - and it is why `qp` was
+        // still unbound when `all_elim` reached it.
+        let open = crate::show::free_vars(premise)
+            .iter()
+            .any(|v| binders.iter().any(|b| b == v) && !bind.contains_key(v.as_str()));
+        if !open {
+            if let Ok(stated) = subst_prop(premise, &bind) {
+                if hyps.iter().any(|h| alpha_eq(h, &stated)) {
+                    continue;
+                }
+            }
+        }
+        let mut solved = None;
+        for h in hyps {
+            let mut trial = bind.clone();
+            if cite_props(premise, h, &binders, &mut trial)
+                && subst_prop(premise, &trial).map(|p| alpha_eq(&p, h)).unwrap_or(false)
+            {
+                solved = Some(trial);
+                break;
+            }
+        }
+        if let Some(trial) = solved {
+            bind = trial;
+        }
+    }
     let mut out = cited.clone();
     for x in &binders {
         let s = bind
