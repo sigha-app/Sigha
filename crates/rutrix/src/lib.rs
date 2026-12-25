@@ -60,3 +60,5 @@ pub mod recurrent;
 pub mod train;
 pub mod tokenizer256;
 pub mod cell_row;
+/// A model to a file and back, with the run's own draw beside the weights.
+pub mod dump;

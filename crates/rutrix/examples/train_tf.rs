@@ -3,6 +3,7 @@
 use std::collections::HashSet;
 
 use rutrix::letters::Alphabet;
+use rutrix::dump::{load, save};
 use rutrix::transformer::{Config, Transformer, TransformerGrad};
 
 fn fold(bytes: &[u8]) -> u64 {
@@ -72,30 +73,6 @@ fn tensors(model: &mut Transformer) -> Vec<&mut Vec<f32>> {
         out.push(&mut layer.b2);
     }
     out
-}
-
-fn save(model: &mut Transformer, step: u32, path: &str) {
-    let mut bytes: Vec<u8> = Vec::new();
-    bytes.extend_from_slice(&step.to_le_bytes());
-    for tensor in tensors(model) {
-        for value in tensor.iter() {
-            bytes.extend_from_slice(&value.to_le_bytes());
-        }
-    }
-    std::fs::write(path, &bytes).expect("write");
-}
-
-fn load(model: &mut Transformer, path: &str) -> u32 {
-    let bytes = std::fs::read(path).expect("read");
-    let step = u32::from_le_bytes(bytes[0..4].try_into().expect("four"));
-    let mut at = 4usize;
-    for tensor in tensors(model) {
-        for value in tensor.iter_mut() {
-            *value = f32::from_le_bytes(bytes[at..at + 4].try_into().expect("four"));
-            at += 4;
-        }
-    }
-    step
 }
 
 fn apply(model: &mut Transformer, grad: &TransformerGrad, opt: &mut Opt, lr: f32) {
@@ -180,12 +157,15 @@ fn main() {
     }
 
     let mut done = 0u32;
+    let mut draw_state = 0x243f_6a88_85a3_08d3u64;
     if !resume.is_empty() && std::path::Path::new(&resume).exists() {
-        done = load(&mut model, &resume);
+        let (step, draw) = load(&mut model, &resume);
+        done = step;
+        draw_state = draw;
         println!("{label}: resumed at step {done}");
     }
 
-    let mut state = 0x243f_6a88_85a3_08d3u64;
+    let mut state = draw_state;
     let mut next = || {
         state ^= state << 13;
         state ^= state >> 7;
@@ -239,7 +219,7 @@ fn main() {
         }
     }
     if !resume.is_empty() {
-        save(&mut model, upto as u32, &resume);
+        save(&mut model, upto as u32, state, &resume);
         println!("{label}: saved at step {upto}");
     }
 
