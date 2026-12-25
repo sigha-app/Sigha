@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 705 entries.
+# 706 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -17755,5 +17755,37 @@ goal: forall a. (a = 0 \/ a = 1) -> not2(not2(a)) = a
 steps:
   intros
   or_elim
+  assumption
+  assumption
+=== the_new_multiplier_is_below_the_divisor
+source: THE DESCENT'S MEASURE ACTUALLY GOES DOWN, and it goes down on the MULTIPLIER and not on the norm: if `S(o) | t*t + s*s` and `2*(t*t + s*s) <= S(o)*S(o)`, then the quotient `kp` of that divisibility satisfies `2*kp <= S(o)`. NO EXTRA HYPOTHESIS IS NEEDED and this is the point of the statement: the multiplier is what a descent iterates on, so the statement says `kp` is below `S(o)` rather than saying the norm is below the old norm, and the old norm never appears. THE HALVING IS `le_of_mul_le_mul_left` AT `S(o)`, NOT AT TWO: the bound is `S(o)*(2*kp) + k = S(o)*S(o)`, which is `Le(S(o)*(2*kp), S(o)*S(o))` with the witness read off, and the lemma's first premise `exists k. S(o) = S(k)` is the divisor being a successor - it is `exists o` and the BINDER NAME HAS TO BE `k` because the premise is matched against the frame syntactically and a hypothesis written with a different binder does not state it. THE PRODUCT FORM IS ONE `identity`: `S(o)*(2*kp) + k = S(o)*S(o)` follows from the two hypotheses by polynomial normalisation alone, with no rewrite step, which is why the entry is 16 steps and not more. `obtain kp first` AND NOT `obtain kp`: the divisibility is the FIRST premise and `obtain` reads the newest hypothesis, so the second premise hides it. WHAT THIS DOES NOT SAY: nothing about `t*t + s*s` being nonzero, and nothing about the iteration itself - it is one step of the measure, and the caller supplies the recursion.
+state: closed steps=16 aux_vars=4 witness_vars=4
+born: 2026-12-25
+cost_at_birth: steps=16 aux=4 witness=4
+script 1
+goal: forall o. forall t. forall s. forall k. (exists kp. t*t + s*s = S(o)*kp) -> (2*(t*t + s*s) + k = S(o)*S(o)) -> (exists kp. (t*t + s*s = S(o)*kp) /\ (exists j. 2*kp + j = S(o)))
+steps:
+  intros
+  obtain kp first
+  have hdiv : t*t + s*s = S(o)*kp
+    assumption
+  have hmul : S(o)*(2*kp) + k = S(o)*S(o)
+    identity
+  have hd : (exists k. S(o) = S(k))
+    exists o
+    identity
+  have hpre : (exists q. S(o)*(2*kp) + q = S(o)*S(o))
+    exists k
+    assumption
+  cite le_of_mul_le_mul_left
+  all_elim S(o)
+  all_elim 2*kp
+  all_elim S(o)
+  have hin : ((exists q. S(o)*(2*kp) + q = S(o)*S(o)) -> (exists q. 2*kp + q = S(o)))
+    imp_elim
+  have hlt : (exists q. 2*kp + q = S(o))
+    imp_elim
+  exists kp
+  and_intro
   assumption
   assumption
