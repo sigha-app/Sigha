@@ -560,8 +560,8 @@ steps:
   identity
 
 === add_congruence
-source: the combination step the region bridge needs: two equations, added
-state: closed steps=35 aux_vars=4 witness_vars=0
+source: the combination step the region bridge needs: two equations, added. IT IS A CITATION NOW: `exact_law eq_add`, which states this statement letter for letter - `a = b` and `c = d` give `a + c = b + d` - so this entry is the name and nothing else. THE COST, MEASURED BY THE LIBRARY TEST: 35 steps before, 7 after, which is `intros` over the four binders and one citation. THE DUPLICATE IS DELIBERATE FOR NOW: this entry and `eq_add` are the same theorem and `add_congruence_cited` cites this one, so removing either of the two is the deletion todo's call and not this rewrite's. Until then this entry is the name `eq_add` answers to at the call sites that already spell it.
+state: closed steps=7 aux_vars=4 witness_vars=0
 born: c8e0fd814d9d 2026-12-21
 cost_at_birth: steps=35 aux=4 witness=0
 lib: entries=604 hash=c9791a9ccac0
@@ -569,9 +569,7 @@ script 1
 goal: forall a. forall b. forall c. forall d. a = b -> c = d -> a + c = b + d
 steps:
   intros
-  rewrite a = b
-  rewrite c = d
-  identity
+  exact_law eq_add
 
 === add_congruence_cited
 source: the same law by citation: one word instead of re-deriving it, which is what the surface could not say before `exact_law` CITATIONS: one, `add_congruence`, whose 35 steps stay on that entry - this one pays a single step for the citation and carries no binder of its own.
@@ -3994,8 +3992,8 @@ steps:
   identity
   identity
 === edge_branch_d
-source: branch D of the covering, the far corner: `x + y >= N`, `2*x >= y`, `2*y >= x`, with the shift `y + e = N` and the difference `x + q = y`, conclude the sharp bound at the rotated coordinates `(e+q, e)`, which is `(N-x, N-y)`. It is branch B's statement with one more hypothesis, because the far corner reaches the same `corner_bound` instantiation through a difference rather than directly: `q` is `y - x` and the region conditions supply the two witnesses `2*q + a = y` and `N + q + c = 2*y`. The proof is the same three steps of work - `edge_transfer`, the conjunction's three parts, `corner_bound` - so the far corner costs 70 and not a grinding pass of its own. The `corner_bound` step is `exact_law corner_bound`, one word where `cite` plus three `all_elim` and two `have` cost 27 more: 97 before the change, 70 after. WHAT THIS DOES NOT SAY: it assumes `x + q = y`, that is `y >= x`. When `x > y` the far corner is this statement with `x` and `y` exchanged, and the covering has to decide which of the two holds before it can name `q`; that decision is in the covering, not here. It also says nothing about the region being covered: the four arms are four instantiations of `corner_bound`, and that they cover the pentagon is a separate claim that this entry does not make. CITATIONS: one, `corner_bound`, whose 211 steps stay on that entry - this one pays a single step for it.
-state: closed steps=70 aux_vars=7 witness_vars=0
+source: branch D of the covering, the far corner: `x + y >= N`, `2*x >= y`, `2*y >= x`, with the shift `y + e = N` and the difference `x + q = y`, conclude the sharp bound at the rotated coordinates `(e+q, e)`, which is `(N-x, N-y)`. IT IS A CITATION NOW: `exact_law edge_branch_b`, and the 68 steps of that branch stay on its entry. The two statements are one: branch B is the same bound with the corner named `p`, and its first premise `p + e = N` binds `p` to `y` off this statement's second hypothesis - so the difference `x + q = y` is not needed by the law, and the far corner is branch B at `p = y`. WHAT THE HAND PROOF ESTABLISHED: the far corner reached `corner_bound` through a difference rather than directly, `q` being `y - x`, and the region conditions supplied the two witnesses `2*q + a = y` and `N + q + c = 2*y`; `edge_transfer`, the conjunction's three parts and `corner_bound` were the same three steps of work branch B does. WHAT THIS DOES NOT SAY: it assumes `x + q = y`, that is `y >= x`. When `x > y` the far corner is this statement with `x` and `y` exchanged, and the covering has to decide which of the two holds before it can name `q`; that decision is in the covering, not here. It also says nothing about the region being covered: the four arms are four instantiations of `corner_bound`, and that they cover the pentagon is a separate claim that this entry does not make. THE COST, MEASURED BY THE LIBRARY TEST: 70 steps before, 12 after; the aux count is 7 either way, because `exact_law` binds the same seven.
+state: closed steps=12 aux_vars=7 witness_vars=0
 born: c8e0fd814d9d 2026-12-21
 cost_at_birth: steps=70 aux=7 witness=0
 lib: entries=604 hash=c9791a9ccac0
@@ -4003,24 +4001,7 @@ script 1
 goal: forall x. forall y. forall N. forall q. forall e. forall a. forall c. (x + q = y) -> (y + e = N) -> (2*q + a = y) -> (N + q + c = 2*y) -> (Le(3*((e+q)*(e+q) + e*e), N*N + 3*((e+q)*e)))
 steps:
   intros
-  cite edge_transfer
-  all_elim y
-  all_elim q
-  all_elim N
-  all_elim e
-  all_elim a
-  all_elim c
-  have t1 : (2*q + a = y) -> ((N + q + c = 2*y) -> ((Le(2*(e+q), e + N)) /\ (Le(2*e, (e+q) + N)) /\ (Le((e+q) + e, N))))
-    imp_elim
-  have t2 : (N + q + c = 2*y) -> ((Le(2*(e+q), e + N)) /\ (Le(2*e, (e+q) + N)) /\ (Le((e+q) + e, N)))
-    imp_elim
-  have t3 : ((Le(2*(e+q), e + N)) /\ (Le(2*e, (e+q) + N)) /\ (Le((e+q) + e, N)))
-    imp_elim
-  and_left
-  and_right
-  and_left
-  and_right
-  exact_law corner_bound
+  exact_law edge_branch_b
 
 === edge_cancel
 source: the cancellation a difference witness needs, once: from `b0 + b1 = b2` and `b2 + b3 = 2*b0` conclude `b1 + b3 = b0`. It is `171_cancel_common_summand` with the common summand made visible, and making it visible is the whole entry - the frame carries `b2 + b3 = 2*b0` and the cancellation wants `b0 + (b1 + b3) = b0 + b0`, so `b2` has to become `b0 + b1` first (`rewrite_in`), `2*b0` has to become `b0 + b0` (a `have` by `identity` and a second `rewrite_in`), and the sum has to be re-associated into `(b0 + b1) + b3` (a third). Then `171` cancels `b0`. THE BINDERS ARE `b0`-`b3` AND NOT `u`, `v`: an entry that a use site instantiates twice with the two names swapped has to keep its own binders out of the way, or the second instantiation is refused with a capture. Measured at 49 steps (was 58; re-measured on a00edd8d), of which the three `rewrite_in` steps are 39. WHAT THIS DOES NOT SAY: it says nothing about `2*u` and `u + u` being the same TERM - they are the same polynomial and different terms, which is why the `have` is needed at all, and a reader who writes the premise as `u + (dq + a) = u + u` in one step will meet a refusal. It also does not do the second half of the branch: `2*dq + a = v` is `identity` plus the same rewrites and is not in this entry.
@@ -10645,8 +10626,8 @@ steps:
   no_confusion
 
 === divmod_remainder_unique
-source: division with remainder by any modulus has one remainder: two divisions of the same `a` by the same `k` agree on `r`, with `k` a VARIABLE and not a numeral. This is `gf7_remainder_unique` with the modulus written as a name, and the argument survives because nothing in it ever reads the modulus as a numeral: the step that needed seven to be a numeral there - `S(u)*k = k + u*k` - is a polynomial identity at any `k`, and the two cancellations are at the common summand `q*k` and at `k`. NO INDUCTION ON THE QUOTIENT IS NEEDED and no positivity hypothesis is carried: at `k = 0` the premise `S(r) + w = 0` is a successor against zero, so the statement holds there for the wrong reason and the proof does not care. WHAT THIS DOES NOT SAY: it says nothing about existence - `euclidean_division` is the existence half, stated for a successor divisor - and it does not identify the quotient, only the remainder.
-state: closed steps=420 aux_vars=14 witness_vars=2
+source: division with remainder by any modulus has one remainder: two divisions of the same `a` by the same `k` agree on `r`, with `k` a VARIABLE and not a numeral. IT IS A CITATION NOW: `exact_law divmod_unique_remainder`, and the 63 steps of the law stay on that entry. The two statements are one: `DivMod(a, k, q, r, w)` is the abbreviation of `(a = q*k + r) /\ (S(r) + w = k)` and the environment expands it, so the law's premises are this goal's premises. THE DIVISOR IS READ OFF THE PREMISES: the law concludes `r1 = r2` and `k` is nowhere in it, so before #1114 this citation was refused with `k` unbound; reading the substitution off the premises is what makes the rewrite possible at all. WHAT THE HAND PROOF ESTABLISHED, kept because the law's argument is the same one: nothing in it ever reads the modulus as a numeral - the step that needed seven to be a numeral in `gf7_remainder_unique`, `S(u)*k = k + u*k`, is a polynomial identity at any `k` - and the two cancellations are at the common summand `q*k` and at `k`. No induction on the quotient is needed and no positivity hypothesis is carried: at `k = 0` the premise `S(r) + w = 0` is a successor against zero, so the statement holds there for the wrong reason and the proof does not care. WHAT THIS DOES NOT SAY: nothing about existence - `euclidean_division` is the existence half, stated for a successor divisor - and it does not identify the quotient, only the remainder. THE COST, MEASURED BY THE LIBRARY TEST: 420 steps, 14 aux and 2 witness before, 11 steps, 8 aux and 0 witness after.
+state: closed steps=11 aux_vars=8 witness_vars=0
 born: c8e0fd814d9d 2026-12-21
 cost_at_birth: steps=435 aux=14 witness=2
 lib: entries=604 hash=c9791a9ccac0
@@ -10654,93 +10635,7 @@ script 1
 goal: forall a. forall k. forall q. forall r. forall w. forall qp. forall rp. forall wp. ((a = q*k + r) /\ (S(r) + w = k)) -> ((a = qp*k + rp) /\ (S(rp) + wp = k)) -> (r = rp)
 steps:
   intros
-  cases
-  and_left ((a = q*k + r) /\ (S(r) + w = k))
-  and_right ((a = q*k + r) /\ (S(r) + w = k))
-  have h : (q*k + r = qp*k + rp)
-    trans
-  cite le_total
-  all_elim q
-  all_elim qp
-  or_elim
-  obtain u
-  have h1 : (q*k + r = (q + u)*k + rp)
-    rewrite q*k + r = qp*k + rp
-    identity
-  have h2 : (q*k + r = q*k + (u*k + rp))
-    have hm : ((q + u)*k + rp = q*k + (u*k + rp))
-      identity
-    trans
-  have h3 : (r = u*k + rp)
-    cite 171_cancel_common_summand
-    elim (q*k) r (u*k + rp)
-  have h4 : (u*k + rp = rp)
-    split u
-    identity
-    have h5 : (r + S(w) = k)
-      have hc : (r + S(w) = S(r) + w)
-        identity
-      subst r + S(w) = S(r) + w
-      assumption
-    rewrite_in r = S(u)*k + rp
-    have h6 : (k + (u*k + rp + S(w)) = k)
-      have hb : ((S(u)*k + rp) + S(w) = k + (u*k + rp + S(w)))
-        identity
-      symmetry ((S(u)*k + rp) + S(w) = k + (u*k + rp + S(w)))
-      trans
-    have h7 : (u*k + rp + S(w) = 0)
-      cite 171_cancel_common_summand
-      all_elim k
-      all_elim (u*k + rp + S(w))
-      all_elim 0
-      have hp : (k + (u*k + rp + S(w)) = k + 0)
-        have hz : (k = k + 0)
-          identity
-        trans
-      imp_elim
-    reduce
-    no_confusion
-  trans
-  obtain u
-  have h1 : (qp*k + rp = (qp + u)*k + r)
-    rewrite q*k + r = qp*k + rp
-    identity
-  have h2 : (qp*k + rp = qp*k + (u*k + r))
-    have hm : ((qp + u)*k + r = qp*k + (u*k + r))
-      identity
-    trans
-  have h3 : (rp = u*k + r)
-    cite 171_cancel_common_summand
-    elim (qp*k) rp (u*k + r)
-  have h4 : (u*k + r = r)
-    split u
-    identity
-    have h5 : (rp + S(wp) = k)
-      have hc : (rp + S(wp) = S(rp) + wp)
-        identity
-      subst rp + S(wp) = S(rp) + wp
-      assumption
-    rewrite_in rp = S(u)*k + r
-    have h6 : (k + (u*k + r + S(wp)) = k)
-      have hb : ((S(u)*k + r) + S(wp) = k + (u*k + r + S(wp)))
-        identity
-      symmetry ((S(u)*k + r) + S(wp) = k + (u*k + r + S(wp)))
-      trans
-    have h7 : (u*k + r + S(wp) = 0)
-      cite 171_cancel_common_summand
-      all_elim k
-      all_elim (u*k + r + S(wp))
-      all_elim 0
-      have hp : (k + (u*k + r + S(wp)) = k + 0)
-        have hz : (k = k + 0)
-          identity
-        trans
-      imp_elim
-    reduce
-    no_confusion
-  symmetry (u*k + r = r)
-  symmetry (rp = u*k + r)
-  trans
+  exact_law divmod_unique_remainder
 
 === gf2_unary_tables
 source: every function from the two-element carrier to itself is an affine polynomial `c0 + c1*x`: the four tables are covered by the four coefficient pairs, so the field's terms generate all four unary functions. THE FOUR TABLES ARE WRITTEN OUT because the surface has no function variable: a statement about all functions would need a quantifier the grammar cannot write, so the claim is made as four closed statements, one per table, and `gf2_carrier_exhausts` is what says those four are all of them. The coefficients are `c0 = f(0)` and `c1 = f(0) + f(1)`, which is the two-point interpolation over a field of characteristic two, written as four cases and not as a formula. WHAT THIS DOES NOT SAY: it is `n = 1`; `gf2_binary_tables` is the same shape at `n = 2`, and the general `n` would need a quantifier over functions.
