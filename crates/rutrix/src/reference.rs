@@ -111,18 +111,14 @@ pub fn poly_key(bytes: &[u8]) -> u64 {
 /// A fingerprint of a corpus, so a printed number says which bytes it was
 /// measured on: FNV-1a over the bytes, in 64 bits.
 ///
-/// The whole of the hash is these three lines - the offset basis, the xor, the
-/// multiply by the prime - and it was written out three times in this crate, as
-/// `fold` here, as `fold` again in `letters`, and as `pack` in `inverse`. A
-/// fingerprint that differs between two of them is two numbers about the same
-/// bytes, which is the one thing a fingerprint may not be.
+/// The whole of the hash is the offset basis, the xor and the multiply by the
+/// prime, and this crate wrote it out three times before - as `fold` here, as
+/// `fold` again in `letters`, and as `pack` in `inverse`. A fingerprint that
+/// differs between two of them is two numbers about the same bytes, which is the
+/// one thing a fingerprint may not be, so the hash itself is stated once in
+/// `sigha-hash` beside the digests and this is the name this crate calls it.
 pub fn fold(bytes: &[u8]) -> u64 {
-    let mut key = 0xcbf2_9ce4_8422_2325u64;
-    for byte in bytes {
-        key ^= u64::from(*byte);
-        key = key.wrapping_mul(0x0000_0100_0000_01b3);
-    }
-    key
+    sigha_hash::fnv::fnv1a64(bytes)
 }
 
 /// The reference ladder: one table a length, longest first.
