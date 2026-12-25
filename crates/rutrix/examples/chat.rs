@@ -142,10 +142,10 @@ fn corpus(pairs: &[(&str, &str)]) -> String {
 /// statement about the seed.
 fn answer(model: &Transformer, alphabet: &Alphabet, ask: &str, context: usize, limit: usize) -> (String, usize) {
     let prompt: Vec<u32> = format!("{ASK}{ask}\n{SAY}").chars().map(|c| c as u32).collect();
+    // No padding here either: the training window is the pair's own symbols, so a prompt padded
+    // to the context is a window the pass was never fitted on, and the answer starts on a symbol
+    // the model has no reason to give.
     let mut window = alphabet.encode(&prompt);
-    while window.len() < context {
-        window.insert(0, 0);
-    }
     while window.len() > context {
         window.remove(0);
     }
@@ -161,13 +161,23 @@ fn answer(model: &Transformer, alphabet: &Alphabet, ask: &str, context: usize, l
                 best = slot;
             }
         }
+        if std::env::var("DEBUG").is_ok() && drawn < 3 {
+            let letter = alphabet.tokens.get(best).and_then(|code| char::from_u32(*code)).unwrap_or('?');
+            eprintln!("debug: window {} symbols, argmax id {best} = {letter:?}, newline id {newline}", window.len());
+        }
         if best as u8 == newline {
             break;
         }
         let letter = alphabet.tokens.get(best).and_then(|code| char::from_u32(*code)).unwrap_or('?');
         out.push(letter);
+        // The window grows and is only cut at the context: the training window is a prefix of the
+        // pair that starts at its first symbol, so a window that drops its oldest symbol every
+        // step is a window whose positions the pass was never fitted on, and the answer repeats
+        // the one symbol it got right.
         window.push(best as u8);
-        window.remove(0);
+        if window.len() > context {
+            window.remove(0);
+        }
         drawn += 1;
     }
     (out, drawn)
