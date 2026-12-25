@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 693 entries.
+# 694 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -17418,4 +17418,51 @@ steps:
   identity
   and_right
   assumption
+
+=== nat_one_divisors
+source: A PRODUCT IS ONE ONLY WHEN BOTH FACTORS ARE ONE. By cases on `a`: at zero the product is zero and `norm` puts `0 = 1` in the frame, which `no_confusion` refutes. At `S(a)` the product is `a*b + b`, so `sum_one` splits it: the left disjunct makes `b = 0` and then `a*0 = 1` is the same refutation, and the right disjunct makes `b = 1` and `a*b = 0`, which `nat_no_zero_divisors` splits into `a = 0` (the goal, at `S(0) = 1`) and `b = 0` (refuted against `b = 1`). A conjunction in the frame is read with `have h : <side>` and `and_left`/`and_right` inside it - `obtain` refuses a conjunction by name, and `split` leaves the frame unchanged.
+state: closed steps=118 aux_vars=4 witness_vars=0
+script 1
+goal: forall a. forall b. a * b = 1 -> (a = 1 /\ b = 1)
+steps:
+  intros
+  cases a
+  norm
+  no_confusion
+  intros
+  norm
+  cite sum_one
+  all_elim (a * b)
+  all_elim b
+  have hs : ((a * b = 1 /\ b = 0) \/ (a * b = 0 /\ b = 1))
+    imp_elim
+  or_elim
+  have hb : (b = 0)
+    and_right
+    assumption
+  have ha : (a * b = 1)
+    and_left
+    assumption
+  rewrite_in b = 0
+  norm
+  no_confusion
+  have hb2 : (b = 1)
+    and_right
+    assumption
+  have hab : (a * b = 0)
+    and_left
+    assumption
+  cite nat_no_zero_divisors
+  all_elim a
+  all_elim b
+  have hz : ((a = 0) \/ (b = 0))
+    imp_elim
+  or_elim
+  and_intro
+  subst
+  identity
+  assumption
+  rewrite_in b = 1
+  norm
+  no_confusion
 
