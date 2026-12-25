@@ -139,7 +139,12 @@ jobs:
           if gh release view "$tag" >/dev/null 2>&1; then
             echo "release $tag already exists; assets are added to it"
           else
-            gh release create "$tag" --title "$tag" --generate-notes
+            # Nothing is generated here. The release is created by hand before the tag, with
+            # the body written by the person cutting it; a body invented by this step would be
+            # a list of commits where a description belongs, and the order in the header above
+            # exists so that it never happens.
+            echo "::error::the tag $tag has no release; create it with its body before pushing the tag"
+            exit 1
           fi
 
   test:
