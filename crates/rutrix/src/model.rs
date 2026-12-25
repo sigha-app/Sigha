@@ -20,7 +20,14 @@ pub const WORDS: usize = D / 64;
 /// with a dump that has no mark at all - the first word of the old layout was the moment, and a
 /// run saved at step two would pass a check for order two - so the mark is eight bytes that no
 /// moment can be: the letters, then the order.
-pub const DUMP_MARK: u64 = 0x5255_5452_4958_0003;
+///
+/// The order is five now. Three was the dump the kv cache wrote, and a dump from before the
+/// window's state carries no decay and no gain: read as if it did, every table after the head
+/// shifts and the model answers plausibly with the wrong weights. Four carried the state and
+/// not whether the run averaged it - a dump written that way is the same shape read back a
+/// different way, and it answers differently with nothing to say so. A dump from another order
+/// is refused rather than read.
+pub const DUMP_MARK: u64 = 0x5255_5452_4958_0005;
 
 pub fn rand(state: &mut u64) -> f32 {
     *state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
@@ -116,6 +123,8 @@ pub struct Shape {
     pub pair: bool,
     /// Which window the lookup reads.
     pub shift: bool,
+    /// The linear state carried across the positions of one window.
+    pub state: bool,
 }
 
 impl Shape {
@@ -129,6 +138,7 @@ impl Shape {
             lookup: std::env::var("NOLOOKUP").is_err(),
             pair: std::env::var("PAIR").is_ok(),
             shift: std::env::var("SHIFT").is_ok(),
+            state: std::env::var("STATE").is_ok(),
         }
     }
 }
@@ -152,6 +162,19 @@ pub struct Model {
     pub pair_b: Vec<f32>,
     pub pair_u: Vec<f32>,
     pub pair_on: bool,
+    /// The linear state: a per-lane decay on a running sum of the embeddings, carried across the
+    /// positions of one window and added to the hidden state before the readout. Two hundred and
+    /// fifty seven parameters against a block's hundred and thirty one thousand, and it is the
+    /// only path in the model that carries a position the attention suppresses.
+    pub state_decay: Vec<f32>,
+    /// The state's gain. It starts at zero, so a run begins exactly at the model without a state
+    /// and the state has to earn its place; without that the sum doubles the hidden state, the
+    /// gradient back through it doubles with it, and the run diverges.
+    pub state_gain: f32,
+    pub state_on: bool,
+    /// The state as a running mean rather than a sum: the embedding enters with `1 - decay`, so
+    /// the state's magnitude does not grow with the horizon and a long decay stays stable.
+    pub state_ema: bool,
     /// Which window the lookup reads: the last three symbols, or the three the shifted corpus
     /// puts its function in.
     pub shift: bool,
@@ -195,6 +218,13 @@ impl Model {
             },
             pair_on: shape.pair,
             shift: shape.shift,
+            state_decay: vec![
+                std::env::var("DECAY_INIT").ok().and_then(|v| v.parse().ok()).unwrap_or(0.5f32);
+                D
+            ],
+            state_gain: 0.0,
+            state_on: shape.state,
+            state_ema: std::env::var("EMA").is_ok(),
         }
     }
 
@@ -282,7 +312,44 @@ impl Model {
                 weights.push(att);
             }
         }
+        if self.state_on {
+            let mut run = vec![0f32; D];
+            for at in 0..n {
+                let token = usize::from(tokens[at]);
+                for col in 0..D {
+                    let weight = if self.state_ema {
+                        1.0 - self.state_decay[col]
+                    } else {
+                        1.0
+                    };
+                    run[col] = self.state_decay[col] * run[col] + weight * self.embed[token * D + col];
+                    h[at * D + col] += self.state_gain * run[col];
+                }
+            }
+        }
         (h, inputs, queries, keys, weights)
+    }
+
+    /// The linear state at every position of a window, recomputed rather than carried: it is a
+    /// function of the symbols and the embedding alone, so a backward pass that needs it can ask
+    /// for it again and get the same numbers.
+    pub fn state_run(&self, tokens: &[u8]) -> Vec<f32> {
+        let n = tokens.len();
+        let mut runs = vec![0f32; n * D];
+        let mut run = vec![0f32; D];
+        for at in 0..n {
+            let token = usize::from(tokens[at]);
+            for col in 0..D {
+                let weight = if self.state_ema {
+                    1.0 - self.state_decay[col]
+                } else {
+                    1.0
+                };
+                run[col] = self.state_decay[col] * run[col] + weight * self.embed[token * D + col];
+                runs[at * D + col] = run[col];
+            }
+        }
+        runs
     }
 
     /// The readout at the last position only. The generation loop asks for one row and the
@@ -441,6 +508,7 @@ pub fn save(
     put_int(state, &mut bytes);
     put_int(round as u64, &mut bytes);
     put_int(step as u64, &mut bytes);
+    put_int(u64::from(model.state_ema), &mut bytes);
     put_int(model.blocks.len() as u64, &mut bytes);
     put(moments.gain_m, &mut bytes);
     put(moments.gain_v, &mut bytes);
@@ -450,6 +518,11 @@ pub fn save(
     for value in model.head.iter() {
         put(*value, &mut bytes);
     }
+    // the state's two hundred and fifty seven parameters, after the head and before the blocks
+    for value in model.state_decay.iter() {
+        put(*value, &mut bytes);
+    }
+    put(model.state_gain, &mut bytes);
     for block in &model.blocks {
         put(block.scale, &mut bytes);
         for value in block.bias {
@@ -509,6 +582,10 @@ pub struct Saved {
     pub round: usize,
     pub step: usize,
     pub blocks: usize,
+    /// Whether the run averaged its state. Read from the dump, never from the environment:
+    /// a checkpoint trained with the average on and read back with it off is the same weights
+    /// read a different way, and it answers differently with nothing to say so.
+    pub ema: bool,
     pub values: Vec<f32>,
 }
 
@@ -534,6 +611,7 @@ pub fn load(path: &str) -> Option<Saved> {
     let state = take_int(&mut at);
     let round = take_int(&mut at) as usize;
     let step = take_int(&mut at) as usize;
+    let ema = take_int(&mut at) != 0;
     let blocks = take_int(&mut at) as usize;
     let gain_m = take_float(&mut at);
     let gain_v = take_float(&mut at);
@@ -542,7 +620,7 @@ pub fn load(path: &str) -> Option<Saved> {
         values.push(f32::from_le_bytes(bytes[at..at + 4].try_into().ok()?));
         at += 4;
     }
-    Some(Saved { gain_m, gain_v, moment, state, round, step, blocks, values })
+    Some(Saved { gain_m, gain_v, moment, state, round, step, blocks, ema, values })
 }
 
 
@@ -558,6 +636,10 @@ impl Model {
         at += V * D;
         let head = saved.values[at..at + D * V].to_vec();
         at += D * V;
+        let state_decay = saved.values[at..at + D].to_vec();
+        at += D;
+        let state_gain = saved.values[at];
+        at += 1;
         let mut model = Model {
             embed,
             blocks: Vec::new(),
@@ -569,6 +651,10 @@ impl Model {
             pair_u: Vec::new(),
             pair_on: shape.pair,
             shift: shape.shift,
+            state_decay,
+            state_gain,
+            state_on: shape.state,
+            state_ema: saved.ema,
         };
         for _ in 0..saved.blocks {
             model.add_block(1000 + model.blocks.len() as u64 + 1);
@@ -605,7 +691,7 @@ impl Model {
 
 /// Where the model's own weights end in a dump and the training moments begin.
 fn weights_end(saved: &Saved) -> usize {
-    V * D + D * V + saved.blocks * (1 + 64 + 1 + 2 * D * D) + 512 * V + 3 * V * RANK
+    V * D + D * V + D + 1 + saved.blocks * (1 + 64 + 1 + 2 * D * D) + 512 * V + 3 * V * RANK
 }
 
 /// The training moments a dump carries after the weights: the gain's two, then the head's and the
@@ -820,7 +906,7 @@ mod tests {
     /// This is the forward half: a row past the eighth has to move the logit of its own symbol.
     #[test]
     fn the_lookup_reads_a_row_past_the_eighth() {
-        let mut model = Model::new(7, Shape { lookup: true, pair: false, shift: false });
+        let mut model = Model::new(7, Shape { lookup: true, pair: false, shift: false, state: false });
         let tokens = [1u8, 2, 3, 4];
         let (h, _, _, _, _) = model.forward(&tokens, false);
         let before = model.logits(&h, &tokens);
@@ -840,7 +926,7 @@ mod tests {
     /// width the model has, or a resumed run starts every row past the eighth at its seed.
     #[test]
     fn the_checkpoint_carries_a_row_past_the_eighth() {
-        let mut model = Model::new(7, Shape { lookup: true, pair: false, shift: false });
+        let mut model = Model::new(7, Shape { lookup: true, pair: false, shift: false, state: false });
         let last = model.lookup.len() - 1;
         model.lookup[last] = 3.5;
         let path = std::env::temp_dir().join("rutrix-lookup-width.ckpt");
@@ -852,7 +938,7 @@ mod tests {
         let moments = Moments { gain_m: 0.0, gain_v: 0.0, head_m: &head_m, head_v: &head_v, embed_m: &embed_m, embed_v: &embed_v, pair_m: &[], pair_v: &[] };
         save(&path, &model, moments, 1, 7, 1, 1);
         let saved = load(&path).expect("the dump it just wrote");
-        let back = Model::restore(&saved, Shape { lookup: true, pair: false, shift: false });
+        let back = Model::restore(&saved, Shape { lookup: true, pair: false, shift: false, state: false });
         assert_eq!(back.lookup.len(), model.lookup.len());
         assert!((back.lookup[last] - 3.5).abs() < 1e-6, "the last row came back as {}", back.lookup[last]);
     }
@@ -863,7 +949,7 @@ mod tests {
     /// dump answers the way the model that wrote it did.
     #[test]
     fn the_pair_moments_come_back_from_the_dump() {
-        let shape = Shape { lookup: true, pair: true, shift: false };
+        let shape = Shape { lookup: true, pair: true, shift: false, state: false };
         let model = Model::new(7, shape);
         let head_m = vec![0f32; D * V];
         let head_v = vec![0f32; D * V];
@@ -901,7 +987,7 @@ mod tests {
     /// the row the whole-window readout would have produced, to the bit.
     #[test]
     fn the_last_row_is_the_row_the_whole_window_gives() {
-        let shape = Shape { lookup: true, pair: true, shift: false };
+        let shape = Shape { lookup: true, pair: true, shift: false, state: false };
         let mut model = Model::new(7, shape);
         model.add_block(11);
         let tokens: Vec<u8> = (0..T as u8).map(|i| i % 40).collect();
@@ -931,7 +1017,7 @@ mod tests {
     /// And the dump written now carries the order and comes back answering the same.
     #[test]
     fn a_dump_written_now_answers_the_same() {
-        let shape = Shape { lookup: true, pair: true, shift: false };
+        let shape = Shape { lookup: true, pair: true, shift: false, state: false };
         let mut model = Model::new(7, shape);
         model.add_block(11);
         let path = std::env::temp_dir().join("rutrix-order-now.ckpt");
@@ -963,7 +1049,7 @@ mod tests {
     /// same prompt, same seed: the bytes have to be the same bytes, not close ones.
     #[test]
     fn the_cache_generates_what_the_window_generates() {
-        let shape = Shape { lookup: true, pair: true, shift: false };
+        let shape = Shape { lookup: true, pair: true, shift: false, state: false };
         let mut model = Model::new(7, shape);
         model.add_block(11);
         let prompt: Vec<u8> = (0..20u8).map(|i| i % 30).collect();
