@@ -215,6 +215,9 @@ crates/lawha/src/x11.rs::query_extension | req.extend_from_slice(&(name.len() as
 crates/lawha/src/x11.rs::read_xft_scale | Ok(dpi_from_resources(&text).map(|dpi| (dpi / 96.0) as f32))	legacy: not examined
 crates/lawha/src/x11.rs::xi_select_touch_request | let len = (req.len() / 4) as u16;	legacy: not examined
 crates/lawha/src/x11.rs::xi_select_touch_request | req.extend_from_slice(&(mask.len() as u16 / 4).to_le_bytes());	legacy: not examined
+crates/sigha-base/src/cell.rs::every_kind_gets_one_segment_and_the_segments_cover_the_rows | .map(|(at, kind)| CellRow { kind: *kind, table: 1, rule: 0, first_edge: at as u32, edge_count: 0 })	cannot: `at` is the enumerate position over `kinds`, a six-element array, so it is below 6 and a u32 holds it exactly
+crates/sigha-base/src/cell.rs::every_kind_gets_one_segment_and_the_segments_cover_the_rows | let covered: u32 = plan.iter().map(|s| s.len() as u32).sum();	cannot: the plan covers the six rows of `kinds` once each, so every segment `len` is at most 6 and the sum is that same 6
+crates/sigha-base/src/cell.rs::every_kind_gets_one_segment_and_the_segments_cover_the_rows | assert_eq!(covered, rows.len() as u32);	cannot: `rows` is one CellRow per entry of `kinds`, a six-element array, so its length is 6
 crates/sigha-codecs/src/audio.rs::new | Ok(StreamAudio { format, layout, sample_rate, source_bits: format.bits() as u8, total_frames: None })	legacy: not examined
 crates/sigha-codecs/src/audio.rs::samples_left_i32 | if scaled >= max { i32::MAX } else if scaled <= -max { i32::MIN } else { scaled as i32 }	legacy: not examined
 crates/sigha-codecs/src/audio.rs::samples_left_i32 | v.iter().map(|&s| ((s as i64) << sh) as i32).collect()	legacy: not examined
