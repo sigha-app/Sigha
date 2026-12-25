@@ -56,17 +56,18 @@ pub fn encode(img: &Pix) -> Result<Vec<u8>, String> {
     }
     let compression = COMPRESSION_DEFLATE;
 
-    let mut tags: Vec<(u16, u16, u32, Vec<u32>)> = Vec::new();
-    tags.push((TAG_WIDTH, TYPE_LONG, 1, vec![w]));
-    tags.push((TAG_HEIGHT, TYPE_LONG, 1, vec![h]));
-    tags.push((TAG_BITS, TYPE_SHORT, samples as u32, vec![bits as u32; samples as usize]));
-    tags.push((TAG_COMPRESSION, TYPE_SHORT, 1, vec![compression as u32]));
-    tags.push((TAG_PHOTOMETRIC, TYPE_SHORT, 1, vec![photometric as u32]));
-    tags.push((TAG_STRIP_OFFSETS, TYPE_LONG, strip_count as u32, vec![0; strip_count]));
-    tags.push((TAG_SAMPLES, TYPE_SHORT, 1, vec![samples as u32]));
-    tags.push((TAG_ROWS_PER_STRIP, TYPE_LONG, 1, vec![rows_per_strip]));
-    tags.push((TAG_STRIP_COUNTS, TYPE_LONG, strip_count as u32, vec![0; strip_count]));
-    tags.push((TAG_PLANAR, TYPE_SHORT, 1, vec![1]));
+    let mut tags: Vec<(u16, u16, u32, Vec<u32>)> = vec![
+        (TAG_WIDTH, TYPE_LONG, 1, vec![w]),
+        (TAG_HEIGHT, TYPE_LONG, 1, vec![h]),
+        (TAG_BITS, TYPE_SHORT, samples as u32, vec![bits as u32; samples as usize]),
+        (TAG_COMPRESSION, TYPE_SHORT, 1, vec![compression as u32]),
+        (TAG_PHOTOMETRIC, TYPE_SHORT, 1, vec![photometric as u32]),
+        (TAG_STRIP_OFFSETS, TYPE_LONG, strip_count as u32, vec![0; strip_count]),
+        (TAG_SAMPLES, TYPE_SHORT, 1, vec![samples as u32]),
+        (TAG_ROWS_PER_STRIP, TYPE_LONG, 1, vec![rows_per_strip]),
+        (TAG_STRIP_COUNTS, TYPE_LONG, strip_count as u32, vec![0; strip_count]),
+        (TAG_PLANAR, TYPE_SHORT, 1, vec![1]),
+    ];
     if extra > 0 {
         tags.push((TAG_EXTRA_SAMPLES, TYPE_SHORT, 1, vec![extra as u32]));
     }
