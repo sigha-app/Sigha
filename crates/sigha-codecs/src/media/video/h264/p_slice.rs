@@ -94,6 +94,9 @@ impl Session {
     pub(crate) fn decode_next(&mut self) -> Result<Option<Picture>> {
         while self.next < self.units.len() {
             let idx = self.next;
+            // The unit is read twice: owned here, and borrowed again by the slice loop
+            // below, which starts at the same `idx`. Taking ownership here empties the
+            // second read - a wrong picture and no error.
             let (nal_ref_idc, kind, payload) = {
                 let u = &self.units[idx];
                 (u.0, u.1, u.2.clone())
@@ -122,8 +125,7 @@ impl Session {
                     };
                     let header = slice::parse(&n.rbsp(), sps, pps, n.kind, n.nal_ref_idc)?;
 
-                    let mut one = self.sps_raw.clone();
-                    one.extend_from_slice(&self.pps_raw);
+                    let mut one: Vec<u8> = [&self.sps_raw[..], &self.pps_raw[..]].concat();
                     let mut picture_slices: Vec<(Vec<u8>, slice::SliceHeader)> = Vec::new();
                     let mut j = idx;
                     while j < self.units.len() {
