@@ -63,20 +63,55 @@ impl Segment {
 /// contiguous and ordered by kind, so a lookup is a binary search over a list whose length is
 /// the number of kinds and not the number of rows.
 pub fn plan(rows: &[CellRow]) -> Vec<Segment> {
-    let mut counts = vec![0u32; 1 << 16];
-    for row in rows {
-        counts[row.kind as usize] += 1;
-    }
-    let mut segments: Vec<Segment> = Vec::new();
-    let mut at = 0u32;
-    for (kind, count) in counts.iter().enumerate() {
-        if *count == 0 {
-            continue;
-        }
-        segments.push(Segment { kind: kind as u16, start: at, end: at + count });
-        at += count;
-    }
+    let mut planner = Planner::new();
+    let mut segments = Vec::new();
+    planner.plan(rows, &mut segments);
     segments
+}
+
+/// The plan's counters, kept between calls.
+///
+/// `plan` above is the table planned once. A caller that plans in a loop - which is what a
+/// sweep per scanline is - keeps one of these instead: the sixty five thousand counters are
+/// allocated once and only the kinds a call actually met are reset, so the cost of a call is
+/// the rows in it and not the space of every kind there could be.
+pub struct Planner {
+    counts: Vec<u32>,
+    touched: Vec<u16>,
+}
+
+impl Planner {
+    pub fn new() -> Planner {
+        Planner { counts: vec![0u32; 1 << 16], touched: Vec::new() }
+    }
+
+    /// Group `rows` by kind into `out`, which is cleared first, and return it.
+    pub fn plan<'a>(&mut self, rows: &[CellRow], out: &'a mut Vec<Segment>) -> &'a [Segment] {
+        out.clear();
+        for row in rows {
+            let slot = &mut self.counts[row.kind as usize];
+            if *slot == 0 {
+                self.touched.push(row.kind);
+            }
+            *slot += 1;
+        }
+        self.touched.sort_unstable();
+        let mut at = 0u32;
+        for &kind in &self.touched {
+            let count = self.counts[kind as usize];
+            out.push(Segment { kind, start: at, end: at + count });
+            at += count;
+            self.counts[kind as usize] = 0;
+        }
+        self.touched.clear();
+        out
+    }
+}
+
+impl Default for Planner {
+    fn default() -> Self {
+        Planner::new()
+    }
 }
 
 /// Where a kind's rows are, or `None` when no row has that kind.
@@ -116,6 +151,19 @@ mod tests {
         assert_eq!(plan[0], Segment { kind: 7, start: 0, end: 1000 });
         assert_eq!(segment_of(&plan, 7).map(|s| s.len()), Some(1000));
         assert_eq!(segment_of(&plan, 8), None);
+    }
+
+    /// The counters a call leaves behind are cleared for the kinds it met and for no others, so
+    /// the second plan over a different table is the plan of that table and not a mix.
+    #[test]
+    fn a_planner_used_twice_plans_the_second_table() {
+        let first = [CellRow { kind: 5, rule: 0, first_edge: 0, edge_count: 1 }; 3];
+        let second = [CellRow { kind: 9, rule: 0, first_edge: 0, edge_count: 1 }; 2];
+        let mut planner = Planner::new();
+        let mut out = Vec::new();
+        assert_eq!(planner.plan(&first, &mut out), &[Segment { kind: 5, start: 0, end: 3 }]);
+        assert_eq!(planner.plan(&second, &mut out), &[Segment { kind: 9, start: 0, end: 2 }]);
+        assert_eq!(planner.plan(&first, &mut out), &[Segment { kind: 5, start: 0, end: 3 }]);
     }
 
     /// Many kinds plan to one segment each, in ascending kind order, and the segments cover
