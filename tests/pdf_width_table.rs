@@ -122,7 +122,7 @@ fn a_word_split_by_a_kerned_glyph_reads_back_whole() {
     let words: Vec<&str> = read.split_whitespace().collect();
     for fragment in ["PROF", "ILE", "TIF", "LAC"] {
         assert!(
-            !words.iter().any(|w| *w == fragment),
+            !words.contains(&fragment),
             "`{fragment}` is half of a word, and a half is what the kerned width table made: {read:?}"
         );
     }

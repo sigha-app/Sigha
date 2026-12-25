@@ -518,10 +518,10 @@ fn main() {
     let digest = hex(&sigha_hash::sha2::sha256(agg.as_bytes()));
     println!("digest {}", digest);
     let _ = std::io::stdout().flush();
-    if let Some(want) = expect {
-        if want != digest {
-            eprintln!("the census digest moved: pinned {want} measured {digest}");
-            std::process::exit(1);
-        }
+    if let Some(want) = expect
+        && want != digest
+    {
+        eprintln!("the census digest moved: pinned {want} measured {digest}");
+        std::process::exit(1);
     }
 }

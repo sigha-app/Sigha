@@ -304,12 +304,10 @@ impl<'a> Engine<'a> {
                         }
                         let src = buf[i].clone();
                         buf[i].gid = *to.first().ok_or("gsub: empty multiple substitution")?;
-                        let mut insert_at = i + 1;
-                        for gid in to.iter().skip(1) {
+                        for (insert_at, gid) in (i + 1..).zip(to.iter().skip(1)) {
                             let mut g = src.clone();
                             g.gid = *gid;
                             buf.insert(insert_at, g);
-                            insert_at += 1;
                         }
                         return Ok(to.len());
                     }
