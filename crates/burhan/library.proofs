@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 694 entries.
+# 695 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -17465,4 +17465,17 @@ steps:
   rewrite_in b = 1
   norm
   no_confusion
+
+=== row_bound
+source: A ROW IS BOUNDED BY ITS RIGHT SIDE. From `0 < c` the divisor is `S(j)`, so `c*x = (1 + j)*x = x + j*x` and the equation `c*x + r = b` reads `x + (j*x + r) = b`: the witness for `Le(x, b)` is `j*x + r`. The hypothesis `0 < c` is not decoration - at `c = 0` the constraint is empty and the equation says nothing about `x`. The two `Below`s are read in opposite order: `obtain j first` takes the divisor's bound from the front of the frame, because a bare `obtain` takes the newest and that is `Below(r, c)`.
+state: closed steps=47 aux_vars=4 witness_vars=2
+script 1
+goal: forall c. forall x. forall r. forall b. Below(0, c) -> c * x + r = b -> Below(r, c) -> Le(x, b)
+steps:
+  intros
+  obtain j first
+  exists (j * x + r)
+  rewrite c * x + r = b
+  rewrite S(0) + j = c
+  identity
 

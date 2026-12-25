@@ -158,6 +158,7 @@ fn the_clause_gadget_entries_close_at_their_numbers() {
         ("nat_no_zero_divisors", 33),
         ("sum_one", 63),
         ("nat_one_divisors", 118),
+        ("row_bound", 47),
     ] {
         let text = script(name).unwrap_or_else(|| panic!("the library has no `{}` entry", name));
         let closed = crate::kernel::run_script(&env, &text)
