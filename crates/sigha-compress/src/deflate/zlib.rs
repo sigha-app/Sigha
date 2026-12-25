@@ -301,7 +301,7 @@ fn build_lengths(freqs: &[u32], max_bits: u8) -> Vec<u8> {
             }
             let long = 2 * n - (1usize << (floor + 1));
             let short = n - long;
-            let mut order: Vec<usize> = syms.clone();
+            let mut order: Vec<usize> = syms;
             order.sort_by_key(|&s| (Reverse(freqs[s]), s));
             for (i, &sym) in order.iter().enumerate() {
                 // Both are bounded by the maximum code length.
