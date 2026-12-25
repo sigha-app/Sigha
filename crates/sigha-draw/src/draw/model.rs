@@ -486,6 +486,14 @@ pub struct Drawing {
     pub linetype_scale: f64,
 }
 
+/// One entity as the weighted pass hands it on: its layer, its colour, its shape, the weight
+/// it inherited and the linetype pattern it inherited.
+///
+/// The five fields were a tuple written out three times in this file - as the return type, as
+/// the parameter of the collector and as the buffer inside it - and a tuple that long is a
+/// type nobody reads at a call site.
+pub type WeightedEntity = (u16, Color, Geometry, Option<f32>, Option<Vec<f64>>);
+
 impl Drawing {
     pub fn new(convention: Convention) -> Drawing {
         Drawing {
@@ -614,7 +622,7 @@ impl Drawing {
     /// flattened record no longer knows which layer it came from. `None` means the
     /// stroke is solid: either nothing names a linetype, or the one named is
     /// Continuous, or the file does not define it.
-    pub fn drawn_entities_weighted(&self) -> Vec<(u16, Color, Geometry, Option<f32>, Option<Vec<f64>>)> {
+    pub fn drawn_entities_weighted(&self) -> Vec<WeightedEntity> {
         let mut out = Vec::new();
         for e in &self.entities {
             self.collect_weighted(e, 0, Place::IDENTITY, None, None, &mut out);
@@ -629,7 +637,7 @@ impl Drawing {
         m: Place,
         inherited: Option<f32>,
         inherited_lt: Option<&'a str>,
-        out: &mut Vec<(u16, Color, Geometry, Option<f32>, Option<Vec<f64>>)>,
+        out: &mut Vec<WeightedEntity>,
     ) {
         const MAX_DEPTH: u16 = 32;
         sigha_base::law!(limits, unclassified);
@@ -1088,7 +1096,7 @@ impl fmt::Display for Report {
 
 /// The convention a drawing states when it states none: its plane is XY and the
 /// third axis comes out of the page.
-
+///
 /// A parametric arc sampled into points.
 ///
 /// Used only where a placement turned a circle into something a circle can no

@@ -427,7 +427,7 @@ fn main() {
                     });
                     out.flush().ok();
                     n += 1;
-                    if !quiet && n % 5 == 0 {
+                    if !quiet && n.is_multiple_of(5) {
                         eprintln!("  {} items, {:.1}s elapsed", n, t0.elapsed().as_secs_f64());
                     }
                     if t0.elapsed().as_secs() >= budget {
@@ -675,7 +675,7 @@ fn main() {
                     });
                     out.flush().ok();
                     n += 1;
-                    if !quiet && n % 5 == 0 {
+                    if !quiet && n.is_multiple_of(5) {
                         eprintln!(
                             "  {} items, {:.1}s elapsed, {:.1} tok/s decode",
                             n,
