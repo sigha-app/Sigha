@@ -176,7 +176,9 @@ fn answer(model: &Transformer, alphabet: &Alphabet, ask: &str, context: usize, l
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let steps: usize = args.first().and_then(|a| a.parse().ok()).unwrap_or(400);
-    let batch = 8usize;
+    // The learning rate and the batch, from the environment, so a sweep is a run and not an edit.
+    let batch: usize = std::env::var("BATCH").ok().and_then(|v| v.parse().ok()).unwrap_or(8);
+    let peak: f32 = std::env::var("LR").ok().and_then(|v| v.parse().ok()).unwrap_or(3e-3);
     let context = 48usize;
     let d = 64usize;
     let layers = 2usize;
@@ -229,7 +231,7 @@ fn main() {
     let warmup = 50.0f32;
     let started = Instant::now();
     for step in 1..=steps {
-        let lr = 3e-3 * if (step as f32) < warmup { step as f32 / warmup } else { 0.5 * (1.0 + ((step as f32 - warmup) / steps as f32 * std::f32::consts::PI).cos()) }.max(0.05);
+        let lr = peak * if (step as f32) < warmup { step as f32 / warmup } else { 0.5 * (1.0 + ((step as f32 - warmup) / steps as f32 * std::f32::consts::PI).cos()) }.max(0.05);
         let mut total = 0f32;
         let mut accumulated: Option<TransformerGrad> = None;
         for _ in 0..batch {
@@ -270,7 +272,17 @@ fn main() {
             apply(&mut model, &sum, &mut opt, lr);
         }
         if step % 100 == 0 || step == 1 {
-            println!("step {step}: loss {:.4}, {:.1}s", total / batch as f32, started.elapsed().as_secs_f64());
+            // The number that matters is not the loss but whether the reply comes back, so the
+            // check is the same answer the run ends with, taken every hundred steps: the step a
+            // pair closes at is the number a budget is chosen from.
+            let mut hit = 0usize;
+            for (ask, say) in pairs {
+                let (reply, _) = answer(&model, &alphabet, ask, context, 64);
+                if reply == *say {
+                    hit += 1;
+                }
+            }
+            println!("step {step}: loss {:.4}, exact {hit}/{}, {:.1}s", total / batch as f32, pairs.len(), started.elapsed().as_secs_f64());
         }
     }
     let train_seconds = started.elapsed().as_secs_f64();
