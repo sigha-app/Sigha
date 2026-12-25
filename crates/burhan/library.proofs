@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 757 entries.
+# 758 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -18857,3 +18857,17 @@ goal: forall x. (2*x+1)*(2*x+1) = 4*(x*x + x + 1) - 3
 steps:
   intros
   identity
+
+=== divmod_pow_zero
+source: THE BASE OF A UNIT'S ORDER: the zeroth power of anything has remainder one, so an order can be zero only when the modulus allows it - and it does not, because the room S(1) + w = k says k is at least two. THE STATEMENT CARRIES THE ROOM AS A PREMISE AND NOT A SIDE CONDITION: DivMod(pow(a,0), k, 0, 1, w) needs a witness w for S(1) + w = k, so the entry is about a modulus bigger than one and nothing else. THE PROOF IS norm AND ONE and_intro: pow(a,0) is one by the kernel's own clause, the dividend equation becomes 1 = 0*k + 1 and identity closes it, and the room equation is the premise itself. MEASURED: 12 kernel steps, 3 aux vars. WHAT IT DOES NOT SAY: nothing about the least such exponent. That is the order, and it needs a minimality clause this entry does not carry.
+state: closed steps=12 aux_vars=3 witness_vars=0
+born: df4e423 2026-12-26
+cost_at_birth: steps=12 aux=3 witness=0
+script 1
+goal: forall a. forall k. forall w. (S(1) + w = k) -> DivMod(pow(a, 0), k, 0, 1, w)
+steps:
+  intros
+  norm
+  and_intro
+  identity
+  assumption
