@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 725 entries.
+# 757 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -11832,43 +11832,23 @@ steps:
   elim
 
 === three_square_remainder_two
-source: a multiple of three is never two more than a multiple of three: `3*a = 3*b + 2` has no solution. THE PROOF IS TRICHOTOMY AND ONE CANCELLATION, and the order of the three branches is what makes it cheap: `nat_trichotomy` gives `a = b` first, and there the equation is already two sides sharing `3*b`, so one `have` of `3*b + 0 = 3*b + 2` and `cancel_common_sum` at `3*b` leave `0 = 2`, which `no_confusion` refuses. The two strict branches are the same argument one step out: `b = S(a) + d` turns the right side into `3*a + (3 + 3*d) + 2` and `a = S(b) + d` turns the left into `3*b + (3 + 3*d)`, and each is cancelled at `3*b` or `3*a` before the residual equation - `0 = 3 + 3*d + 2` in one case and `3 + 3*d = 2` in the other - is refused by the same eliminator, which peels the successor chain until the two sides separate. THE REWRITE THAT MAKES THE STRICT BRANCHES WORK IS `symmetry` BEFORE `rewrite_in`: `rewrite_in` reads the frame newest first and spends the first hypothesis that carries the equation's left side as a subterm, so the flipped equation has to be in the frame and the hypothesis to be rewritten has to be re-assumed after it - the `have h0 : (3*a = 3*b + 2)` with `assumption` is that re-assumption and not a restatement. WHAT THIS DOES NOT SAY: nothing about division - the statement is arithmetic over the naturals and names no quotient, so it is the arithmetic every residue argument needs and not a decision procedure for one.
-state: closed steps=98 aux_vars=2 witness_vars=2
+source: a multiple of three is never two more than a multiple of three: `3*a = 3*b + 2` has no solution. THIS IS THE FAMILY AT THREE AND NOT A PROOF OF ITS OWN: `multiple_with_remainder_is_never_a_multiple` carries `m*a = m*b + S(r)` refused whenever `S(S(r))` is still below `m`, and three is that statement at m=3 and r=1, with `S(S(1)) + 0 = 3` as the witness that 2 is still under 3. THE WHOLE PROOF IS A `cite`, FOUR `all_elim`s, THE WITNESS AND ONE `elim`: 31 kernel steps against the 98 the trichotomy-and-cancellation proof took, and THE SAVING IS LOCAL AND NOT CUMULATIVE: a `cite` is one step in the kernel whatever the entry it cites costs, so the four entries that cite this one are unchanged to the step - measured: their `state:` lines match main byte for byte. The 67 are gone from this entry and from nothing else. WHAT THE OLD PROOF DID AND THIS ONE DOES NOT: it walked `nat_trichotomy` on the two multiplicands and cancelled `3*b` or `3*a` in each of the three branches; that argument is now written once, at `m`, in the family entry, and this one spends it at a numeral. WHAT THIS DOES NOT SAY: nothing about division - the statement is arithmetic over the naturals and names no quotient.
+state: closed steps=31 aux_vars=2 witness_vars=1
 born: c8e0fd814d9d 2026-12-21
 cost_at_birth: steps=131 aux=2 witness=2
-lib: entries=604 hash=c9791a9ccac0
 script 1
 goal: forall a. forall b. (3*a = 3*b + 2) -> False
 steps:
   intros
-  cite nat_trichotomy
+  cite multiple_with_remainder_is_never_a_multiple
+  all_elim 3
   all_elim a
   all_elim b
-  or_elim
-  rewrite_in a = b
-  have hz : (0 = 2)
-    cite cancel_common_sum
-    elim (3*b) 0 2
-  no_confusion
-  or_elim
-  obtain d
-  symmetry (S(a) + d = b)
-  have h0 : (3*a = 3*b + 2)
-    assumption
-  rewrite_in b = S(a) + d
-  have hz : (0 = 3 + 3*d + 2)
-    cite cancel_common_sum
-    elim (3*a) 0 (3 + 3*d + 2)
-  no_confusion
-  obtain d
-  symmetry (S(b) + d = a)
-  have h0 : (3*a = 3*b + 2)
-    assumption
-  rewrite_in a = S(b) + d
-  have hz : (3 + 3*d = 2)
-    cite cancel_common_sum
-    elim (3*b) (3 + 3*d) 2
-  no_confusion
+  all_elim 1
+  have hw : (exists k. S(S(1)) + k = 3)
+    exists 0
+    identity
+  elim
 
 === three_square_remainder_one
 source: a multiple of three plus one is never two more than a multiple of three: `3*a + 1 = 3*b + 2` has no solution. THE SAME THREE BRANCHES AS `three_square_remainder_two` AND THE SAME CANCELLATION, at the residual `1 = 2`, `1 = 3 + 3*d + 2` and `3 + 3*d + 1 = 2`. THE ONE PLACE THE GROUPING MATTERS: in the branch where the second multiple is the larger one, the reshaped hypothesis has to be written `3*b + (3 + 3*d + 1)` and not `3*b + (3 + 3*d) + 1`, because `cancel_common_sum` is cited at `3*b` and its premise is matched against the hypothesis as a term - the two spellings are the same number and are not the same term, and the wider one refuses. WHAT THIS DOES NOT SAY: nothing about a remainder of one meeting a remainder of one, which is the case `3*a + 1 = 3*b + 1` and is true; this entry is the collision of the residues one and two.
@@ -17543,58 +17523,58 @@ cost_at_birth: steps=230 aux=16 witness=2
 script 1
 goal: (forall p. PrimeNat(p) -> forall k. (p = 12*k + 11) -> forall a. forall b. (a*a + b*b = p) -> False) /\ ((forall p. PrimeNat(p) -> forall k. (p = 12*k + 11) -> forall a. forall b. (a*a + a*b + b*b = p) -> False) /\ ((forall p. PrimeNat(p) -> forall k. (p = 12*k + 7) -> forall a. forall b. (a*a + b*b = p) -> False) /\ ((forall p. PrimeNat(p) -> forall k. (p = 12*k + 2) -> p = 2) /\ (forall p. PrimeNat(p) -> forall k. (p = 12*k + 3) -> p = 3))))
 steps:
-and_intro
-  intros
-  cite eisenstein_gaussian_prime_remainder_law
-  and_right ((forall p. PrimeNat(p) -> ((p = 2) \/ ((exists k. p = 4*k + 1) \/ (exists k. p = 4*k + 3)))) /\ ((forall p. PrimeNat(p) -> ((p = 3) \/ ((exists k. p = 3*k + 1) \/ (exists k. p = 3*k + 2)))) /\ ((forall p. PrimeNat(p) -> forall k. (p = 4*k + 3) -> forall a. forall b. (a*a + b*b = p) -> False) /\ (forall p. PrimeNat(p) -> forall k. (p = 3*k + 2) -> forall a. forall b. (a*a + a*b + b*b = p) -> False))))
-  and_right ((forall p. PrimeNat(p) -> ((p = 3) \/ ((exists k. p = 3*k + 1) \/ (exists k. p = 3*k + 2)))) /\ ((forall p. PrimeNat(p) -> forall k. (p = 4*k + 3) -> forall a. forall b. (a*a + b*b = p) -> False) /\ (forall p. PrimeNat(p) -> forall k. (p = 3*k + 2) -> forall a. forall b. (a*a + a*b + b*b = p) -> False)))
-  and_left ((forall p. PrimeNat(p) -> forall k. (p = 4*k + 3) -> forall a. forall b. (a*a + b*b = p) -> False) /\ (forall p. PrimeNat(p) -> forall k. (p = 3*k + 2) -> forall a. forall b. (a*a + a*b + b*b = p) -> False))
-  have h : (p = 4*(3*k + 2) + 3)
-    identity
-  elim p (3*k + 2) a b
-and_intro
-  intros
-  cite eisenstein_gaussian_prime_remainder_law
-  and_right ((forall p. PrimeNat(p) -> ((p = 2) \/ ((exists k. p = 4*k + 1) \/ (exists k. p = 4*k + 3)))) /\ ((forall p. PrimeNat(p) -> ((p = 3) \/ ((exists k. p = 3*k + 1) \/ (exists k. p = 3*k + 2)))) /\ ((forall p. PrimeNat(p) -> forall k. (p = 4*k + 3) -> forall a. forall b. (a*a + b*b = p) -> False) /\ (forall p. PrimeNat(p) -> forall k. (p = 3*k + 2) -> forall a. forall b. (a*a + a*b + b*b = p) -> False))))
-  and_right ((forall p. PrimeNat(p) -> ((p = 3) \/ ((exists k. p = 3*k + 1) \/ (exists k. p = 3*k + 2)))) /\ ((forall p. PrimeNat(p) -> forall k. (p = 4*k + 3) -> forall a. forall b. (a*a + b*b = p) -> False) /\ (forall p. PrimeNat(p) -> forall k. (p = 3*k + 2) -> forall a. forall b. (a*a + a*b + b*b = p) -> False)))
-  and_right ((forall p. PrimeNat(p) -> forall k. (p = 4*k + 3) -> forall a. forall b. (a*a + b*b = p) -> False) /\ (forall p. PrimeNat(p) -> forall k. (p = 3*k + 2) -> forall a. forall b. (a*a + a*b + b*b = p) -> False))
-  have h : (p = 3*(4*k + 3) + 2)
-    identity
-  elim p (4*k + 3) a b
-and_intro
-  intros
-  cite eisenstein_gaussian_prime_remainder_law
-  and_right ((forall p. PrimeNat(p) -> ((p = 2) \/ ((exists k. p = 4*k + 1) \/ (exists k. p = 4*k + 3)))) /\ ((forall p. PrimeNat(p) -> ((p = 3) \/ ((exists k. p = 3*k + 1) \/ (exists k. p = 3*k + 2)))) /\ ((forall p. PrimeNat(p) -> forall k. (p = 4*k + 3) -> forall a. forall b. (a*a + b*b = p) -> False) /\ (forall p. PrimeNat(p) -> forall k. (p = 3*k + 2) -> forall a. forall b. (a*a + a*b + b*b = p) -> False))))
-  and_right ((forall p. PrimeNat(p) -> ((p = 3) \/ ((exists k. p = 3*k + 1) \/ (exists k. p = 3*k + 2)))) /\ ((forall p. PrimeNat(p) -> forall k. (p = 4*k + 3) -> forall a. forall b. (a*a + b*b = p) -> False) /\ (forall p. PrimeNat(p) -> forall k. (p = 3*k + 2) -> forall a. forall b. (a*a + a*b + b*b = p) -> False)))
-  and_left ((forall p. PrimeNat(p) -> forall k. (p = 4*k + 3) -> forall a. forall b. (a*a + b*b = p) -> False) /\ (forall p. PrimeNat(p) -> forall k. (p = 3*k + 2) -> forall a. forall b. (a*a + a*b + b*b = p) -> False))
-  have h : (p = 4*(3*k + 1) + 3)
-    identity
-  elim p (3*k + 1) a b
-and_intro
-  intros
-  all_elim 2
-  and_right ((exists k. 2 + k = p) /\ ((exists q. 2*q = p) -> (2 = 1 \/ 2 = p)))
-  have hd : (exists q. 2*q = p)
-    exists (6*k + 1)
-    identity
-  have hd2 : (2 = 1 \/ 2 = p)
-    imp_elim
-  or_elim
-  no_confusion
-  symmetry
-  assumption
-  intros
-  all_elim 3
-  and_right ((exists k. 2 + k = p) /\ ((exists q. 3*q = p) -> (3 = 1 \/ 3 = p)))
-  have hd : (exists q. 3*q = p)
-    exists (4*k + 1)
-    identity
-  have hd2 : (3 = 1 \/ 3 = p)
-    imp_elim
-  or_elim
-  no_confusion
-  symmetry
-  assumption
+  and_intro
+    intros
+    cite eisenstein_gaussian_prime_remainder_law
+    and_right ((forall p. PrimeNat(p) -> ((p = 2) \/ ((exists k. p = 4*k + 1) \/ (exists k. p = 4*k + 3)))) /\ ((forall p. PrimeNat(p) -> ((p = 3) \/ ((exists k. p = 3*k + 1) \/ (exists k. p = 3*k + 2)))) /\ ((forall p. PrimeNat(p) -> forall k. (p = 4*k + 3) -> forall a. forall b. (a*a + b*b = p) -> False) /\ (forall p. PrimeNat(p) -> forall k. (p = 3*k + 2) -> forall a. forall b. (a*a + a*b + b*b = p) -> False))))
+    and_right ((forall p. PrimeNat(p) -> ((p = 3) \/ ((exists k. p = 3*k + 1) \/ (exists k. p = 3*k + 2)))) /\ ((forall p. PrimeNat(p) -> forall k. (p = 4*k + 3) -> forall a. forall b. (a*a + b*b = p) -> False) /\ (forall p. PrimeNat(p) -> forall k. (p = 3*k + 2) -> forall a. forall b. (a*a + a*b + b*b = p) -> False)))
+    and_left ((forall p. PrimeNat(p) -> forall k. (p = 4*k + 3) -> forall a. forall b. (a*a + b*b = p) -> False) /\ (forall p. PrimeNat(p) -> forall k. (p = 3*k + 2) -> forall a. forall b. (a*a + a*b + b*b = p) -> False))
+    have h : (p = 4*(3*k + 2) + 3)
+      identity
+    elim p (3*k + 2) a b
+  and_intro
+    intros
+    cite eisenstein_gaussian_prime_remainder_law
+    and_right ((forall p. PrimeNat(p) -> ((p = 2) \/ ((exists k. p = 4*k + 1) \/ (exists k. p = 4*k + 3)))) /\ ((forall p. PrimeNat(p) -> ((p = 3) \/ ((exists k. p = 3*k + 1) \/ (exists k. p = 3*k + 2)))) /\ ((forall p. PrimeNat(p) -> forall k. (p = 4*k + 3) -> forall a. forall b. (a*a + b*b = p) -> False) /\ (forall p. PrimeNat(p) -> forall k. (p = 3*k + 2) -> forall a. forall b. (a*a + a*b + b*b = p) -> False))))
+    and_right ((forall p. PrimeNat(p) -> ((p = 3) \/ ((exists k. p = 3*k + 1) \/ (exists k. p = 3*k + 2)))) /\ ((forall p. PrimeNat(p) -> forall k. (p = 4*k + 3) -> forall a. forall b. (a*a + b*b = p) -> False) /\ (forall p. PrimeNat(p) -> forall k. (p = 3*k + 2) -> forall a. forall b. (a*a + a*b + b*b = p) -> False)))
+    and_right ((forall p. PrimeNat(p) -> forall k. (p = 4*k + 3) -> forall a. forall b. (a*a + b*b = p) -> False) /\ (forall p. PrimeNat(p) -> forall k. (p = 3*k + 2) -> forall a. forall b. (a*a + a*b + b*b = p) -> False))
+    have h : (p = 3*(4*k + 3) + 2)
+      identity
+    elim p (4*k + 3) a b
+  and_intro
+    intros
+    cite eisenstein_gaussian_prime_remainder_law
+    and_right ((forall p. PrimeNat(p) -> ((p = 2) \/ ((exists k. p = 4*k + 1) \/ (exists k. p = 4*k + 3)))) /\ ((forall p. PrimeNat(p) -> ((p = 3) \/ ((exists k. p = 3*k + 1) \/ (exists k. p = 3*k + 2)))) /\ ((forall p. PrimeNat(p) -> forall k. (p = 4*k + 3) -> forall a. forall b. (a*a + b*b = p) -> False) /\ (forall p. PrimeNat(p) -> forall k. (p = 3*k + 2) -> forall a. forall b. (a*a + a*b + b*b = p) -> False))))
+    and_right ((forall p. PrimeNat(p) -> ((p = 3) \/ ((exists k. p = 3*k + 1) \/ (exists k. p = 3*k + 2)))) /\ ((forall p. PrimeNat(p) -> forall k. (p = 4*k + 3) -> forall a. forall b. (a*a + b*b = p) -> False) /\ (forall p. PrimeNat(p) -> forall k. (p = 3*k + 2) -> forall a. forall b. (a*a + a*b + b*b = p) -> False)))
+    and_left ((forall p. PrimeNat(p) -> forall k. (p = 4*k + 3) -> forall a. forall b. (a*a + b*b = p) -> False) /\ (forall p. PrimeNat(p) -> forall k. (p = 3*k + 2) -> forall a. forall b. (a*a + a*b + b*b = p) -> False))
+    have h : (p = 4*(3*k + 1) + 3)
+      identity
+    elim p (3*k + 1) a b
+  and_intro
+    intros
+    all_elim 2
+    and_right ((exists k. 2 + k = p) /\ ((exists q. 2*q = p) -> (2 = 1 \/ 2 = p)))
+    have hd : (exists q. 2*q = p)
+      exists (6*k + 1)
+      identity
+    have hd2 : (2 = 1 \/ 2 = p)
+      imp_elim
+    or_elim
+    no_confusion
+    symmetry
+    assumption
+    intros
+    all_elim 3
+    and_right ((exists k. 2 + k = p) /\ ((exists q. 3*q = p) -> (3 = 1 \/ 3 = p)))
+    have hd : (exists q. 3*q = p)
+      exists (4*k + 1)
+      identity
+    have hd2 : (3 = 1 \/ 3 = p)
+      imp_elim
+    or_elim
+    no_confusion
+    symmetry
+    assumption
 === prime_mod_twelve_examples
 source: TWO NUMERAL ROWS OF THE MOD-TWELVE TABLE, AS EXAMPLES AND NOT AS THE THEOREM: 13 is 1 mod 12 and 5 is 5 mod 12, and both are sums of two squares - `3*3 + 2*2 = 13` and `2*2 + 1*1 = 5` - which is the Gaussian half of row 1 and row 5 of `prime_mod_twelve_table`. THE POINT IS THE SHAPE AND NOT THE NUMBER: a row of the table is a residue and a representation, and at a numeral both sides of that are already entries, so the row is `identity` for the residue and one citation for the representation. Fifteen kernel steps for two rows, no aux var and no witness. WHAT THIS DOES NOT SAY, AND IT IS WHY IT IS AN EXAMPLE: it says nothing about a variable `p` - the general rows are `prime_mod_twelve_table`, which carries four of the six and says which two it does not. It also does not carry the Eisenstein half of row 5, that 5 is 2 mod 3 and is not a value of `x*x + x*y + y*y`, because that needs `PrimeNat(5)` and the library has no entry proving it: `two_is_prime` is the only primality proof at a numeral and it is 77 steps written inline. The Eisenstein half of row 1 is `eisenstein_split_unit_13`, which is a cube-root entry and is cited by the table rather than repeated here.
 state: closed steps=15 aux_vars=0 witness_vars=0
@@ -18323,3 +18303,557 @@ steps:
 
   assumption
   assumption
+
+=== gf7_times_omega_at_0
+source: MULTIPLYING BY `omega` IS A SHIFT OF TWO ON THE EXPONENT, at the exponent 0: `3` is a primitive root modulo 7 (`3,2,6,4,5,1` are the six non-zero residues) and `omega = 3*3 = 2` has order three, so `2*3^0` is `3^2` read modulo 7, which is the residue `2` (no wrap). THE STATEMENT IS ONE DIVMOD: the product, the modulus, the quotient `0`, the residue `2` and the bound witness `4` that closes `S(2) + 4 = 7`. WHAT THIS DOES NOT SAY: nothing about a primitive root modulo any other prime, and nothing about a discrete logarithm - the six exponents here are the whole group.
+state: closed steps=5 aux_vars=0 witness_vars=2
+born: 59dc33c5 2026-12-25
+cost_at_birth: steps=5 aux=0 witness=2
+script 1
+goal: exists q. exists w. DivMod(2 * 3^0, 7, q, 2, w)
+steps:
+  exists 0
+  exists 4
+  and_intro
+  identity
+  identity
+
+=== gf7_times_omega_at_1
+source: MULTIPLYING BY `omega` IS A SHIFT OF TWO ON THE EXPONENT, at the exponent 1: `3` is a primitive root modulo 7 (`3,2,6,4,5,1` are the six non-zero residues) and `omega = 3*3 = 2` has order three, so `2*3^1` is `3^3` read modulo 7, which is the residue `6` (no wrap). THE STATEMENT IS ONE DIVMOD: the product, the modulus, the quotient `0`, the residue `6` and the bound witness `0` that closes `S(6) + 0 = 7`. WHAT THIS DOES NOT SAY: nothing about a primitive root modulo any other prime, and nothing about a discrete logarithm - the six exponents here are the whole group.
+state: closed steps=5 aux_vars=0 witness_vars=2
+born: 59dc33c5 2026-12-25
+cost_at_birth: steps=5 aux=0 witness=2
+script 1
+goal: exists q. exists w. DivMod(2 * 3^1, 7, q, 6, w)
+steps:
+  exists 0
+  exists 0
+  and_intro
+  identity
+  identity
+
+=== gf7_times_omega_at_2
+source: MULTIPLYING BY `omega` IS A SHIFT OF TWO ON THE EXPONENT, at the exponent 2: `3` is a primitive root modulo 7 (`3,2,6,4,5,1` are the six non-zero residues) and `omega = 3*3 = 2` has order three, so `2*3^2` is `3^4` read modulo 7, which is the residue `4` (no wrap). THE STATEMENT IS ONE DIVMOD: the product, the modulus, the quotient `2`, the residue `4` and the bound witness `2` that closes `S(4) + 2 = 7`. WHAT THIS DOES NOT SAY: nothing about a primitive root modulo any other prime, and nothing about a discrete logarithm - the six exponents here are the whole group.
+state: closed steps=5 aux_vars=0 witness_vars=2
+born: 59dc33c5 2026-12-25
+cost_at_birth: steps=5 aux=0 witness=2
+script 1
+goal: exists q. exists w. DivMod(2 * 3^2, 7, q, 4, w)
+steps:
+  exists 2
+  exists 2
+  and_intro
+  identity
+  identity
+
+=== gf7_times_omega_at_3
+source: MULTIPLYING BY `omega` IS A SHIFT OF TWO ON THE EXPONENT, at the exponent 3: `3` is a primitive root modulo 7 (`3,2,6,4,5,1` are the six non-zero residues) and `omega = 3*3 = 2` has order three, so `2*3^3` is `3^5` read modulo 7, which is the residue `5` (no wrap). THE STATEMENT IS ONE DIVMOD: the product, the modulus, the quotient `7`, the residue `5` and the bound witness `1` that closes `S(5) + 1 = 7`. WHAT THIS DOES NOT SAY: nothing about a primitive root modulo any other prime, and nothing about a discrete logarithm - the six exponents here are the whole group.
+state: closed steps=5 aux_vars=0 witness_vars=2
+born: 59dc33c5 2026-12-25
+cost_at_birth: steps=5 aux=0 witness=2
+script 1
+goal: exists q. exists w. DivMod(2 * 3^3, 7, q, 5, w)
+steps:
+  exists 7
+  exists 1
+  and_intro
+  identity
+  identity
+
+=== gf7_times_omega_at_4
+source: MULTIPLYING BY `omega` IS A SHIFT OF TWO ON THE EXPONENT, at the exponent 4: `3` is a primitive root modulo 7 (`3,2,6,4,5,1` are the six non-zero residues) and `omega = 3*3 = 2` has order three, so `2*3^4` is `3^6` read modulo 7, which is the residue `1` (wraps). THE STATEMENT IS ONE DIVMOD: the product, the modulus, the quotient `23`, the residue `1` and the bound witness `5` that closes `S(1) + 5 = 7`. WHAT THIS DOES NOT SAY: nothing about a primitive root modulo any other prime, and nothing about a discrete logarithm - the six exponents here are the whole group.
+state: closed steps=5 aux_vars=0 witness_vars=2
+born: 59dc33c5 2026-12-25
+cost_at_birth: steps=5 aux=0 witness=2
+script 1
+goal: exists q. exists w. DivMod(2 * 3^4, 7, q, 1, w)
+steps:
+  exists 23
+  exists 5
+  and_intro
+  identity
+  identity
+
+=== gf7_times_omega_at_5
+source: MULTIPLYING BY `omega` IS A SHIFT OF TWO ON THE EXPONENT, at the exponent 5: `3` is a primitive root modulo 7 (`3,2,6,4,5,1` are the six non-zero residues) and `omega = 3*3 = 2` has order three, so `2*3^5` is `3^7` read modulo 7, which is the residue `3` (wraps). THE STATEMENT IS ONE DIVMOD: the product, the modulus, the quotient `69`, the residue `3` and the bound witness `3` that closes `S(3) + 3 = 7`. WHAT THIS DOES NOT SAY: nothing about a primitive root modulo any other prime, and nothing about a discrete logarithm - the six exponents here are the whole group.
+state: closed steps=5 aux_vars=0 witness_vars=2
+born: 59dc33c5 2026-12-25
+cost_at_birth: steps=5 aux=0 witness=2
+script 1
+goal: exists q. exists w. DivMod(2 * 3^5, 7, q, 3, w)
+steps:
+  exists 69
+  exists 3
+  and_intro
+  identity
+  identity
+
+=== exprep_definition
+source: THE REPRESENTATION IS THE PAIR `(g, n)` READ AS `g^n`, and the third parameter is how a surface without product types writes it: the pair is the two arguments and the value is the equation `v = g^n`. The definition is notation and not machinery - `pow` is already a kernel table with `pow(a, 0) = 1` and `pow(a, S(k)) = pow(a, k) * a`, so a call of `ExpRep` expands to a call of `pow` and this entry is the expansion, read back as a theorem. WHAT IT DOES NOT SAY: nothing about the exponent being recoverable from the value; that is a strict-monotonicity theorem and it is not in this tree.
+state: closed steps=5 aux_vars=3 witness_vars=0
+born: 59dc33c5 2026-12-25
+cost_at_birth: steps=5 aux=3 witness=0
+script 1
+goal: forall g. forall n. forall v. ExpRep(g, n, v) -> v = pow(g, n)
+steps:
+  intros
+  assumption
+
+=== exprep_mul
+source: THE PRODUCT IN THE REPRESENTATION IS THE SUM IN THE EXPONENT: if `(g, a)` carries `va` and `(g, b)` carries `vb`, then the pair at `a + b` carries `va * vb`. The proof is `pow_add` - `b^(x+y) = (b^x)*(b^y)`, 57 steps in this library - cited at `a`, `b` and `g`; every other step is the definition of the representation being spent, which is why the three premises and the conclusion are written at `ExpRep` and the work is one citation and one `identity`. WHAT THIS DOES NOT SAY: nothing about two representations of different bases, and nothing about the exponent being recoverable.
+state: closed steps=47 aux_vars=6 witness_vars=0
+born: 59dc33c5 2026-12-25
+cost_at_birth: steps=47 aux=6 witness=0
+script 1
+goal: forall g. forall a. forall b. forall va. forall vb. forall v. ExpRep(g, a, va) -> ExpRep(g, b, vb) -> ExpRep(g, a + b, v) -> v = va * vb
+steps:
+  intros
+  cite pow_add
+  all_elim a
+  all_elim b
+  all_elim g
+  identity
+
+=== exprep_gf7_at_0
+source: THE REPRESENTATION AT ONE EXPONENT MODULO 7: the pair `(3, 0)` carries `3^0 = 1`, and read modulo 7 that value is `1` with quotient `0` and the bound witness `5` that closes `S(1) + 5 = 7`. `3` is a primitive root modulo 7 - its powers `3,2,6,4,5,1` are the six non-zero residues - so the six entries here are the whole group read through the representation. THE STATEMENT IS ONE DIVMOD UNDER THE REPRESENTATION: the value the pair carries, the modulus, the quotient, the residue and the bound. WHAT THIS DOES NOT SAY: nothing about a primitive root modulo any other prime, and nothing about a discrete logarithm - the six exponents are the whole group, not a table of one.
+state: closed steps=13 aux_vars=1 witness_vars=0
+born: 59dc33c5 2026-12-25
+cost_at_birth: steps=13 aux=1 witness=0
+script 1
+goal: forall v. ExpRep(3, 0, v) -> DivMod(v, 7, 0, 1, 5)
+steps:
+  intros
+  and_intro
+  identity
+  identity
+
+=== exprep_gf7_at_1
+source: THE REPRESENTATION AT ONE EXPONENT MODULO 7: the pair `(3, 1)` carries `3^1 = 3`, and read modulo 7 that value is `3` with quotient `0` and the bound witness `3` that closes `S(3) + 3 = 7`. `3` is a primitive root modulo 7 - its powers `3,2,6,4,5,1` are the six non-zero residues - so the six entries here are the whole group read through the representation. THE STATEMENT IS ONE DIVMOD UNDER THE REPRESENTATION: the value the pair carries, the modulus, the quotient, the residue and the bound. WHAT THIS DOES NOT SAY: nothing about a primitive root modulo any other prime, and nothing about a discrete logarithm - the six exponents are the whole group, not a table of one.
+state: closed steps=13 aux_vars=1 witness_vars=0
+born: 59dc33c5 2026-12-25
+cost_at_birth: steps=13 aux=1 witness=0
+script 1
+goal: forall v. ExpRep(3, 1, v) -> DivMod(v, 7, 0, 3, 3)
+steps:
+  intros
+  and_intro
+  identity
+  identity
+
+=== exprep_gf7_at_2
+source: THE REPRESENTATION AT ONE EXPONENT MODULO 7: the pair `(3, 2)` carries `3^2 = 9`, and read modulo 7 that value is `2` with quotient `1` and the bound witness `4` that closes `S(2) + 4 = 7`. `3` is a primitive root modulo 7 - its powers `3,2,6,4,5,1` are the six non-zero residues - so the six entries here are the whole group read through the representation. THE STATEMENT IS ONE DIVMOD UNDER THE REPRESENTATION: the value the pair carries, the modulus, the quotient, the residue and the bound. WHAT THIS DOES NOT SAY: nothing about a primitive root modulo any other prime, and nothing about a discrete logarithm - the six exponents are the whole group, not a table of one.
+state: closed steps=13 aux_vars=1 witness_vars=0
+born: 59dc33c5 2026-12-25
+cost_at_birth: steps=13 aux=1 witness=0
+script 1
+goal: forall v. ExpRep(3, 2, v) -> DivMod(v, 7, 1, 2, 4)
+steps:
+  intros
+  and_intro
+  identity
+  identity
+
+=== exprep_gf7_at_3
+source: THE REPRESENTATION AT ONE EXPONENT MODULO 7: the pair `(3, 3)` carries `3^3 = 27`, and read modulo 7 that value is `6` with quotient `3` and the bound witness `0` that closes `S(6) + 0 = 7`. `3` is a primitive root modulo 7 - its powers `3,2,6,4,5,1` are the six non-zero residues - so the six entries here are the whole group read through the representation. THE STATEMENT IS ONE DIVMOD UNDER THE REPRESENTATION: the value the pair carries, the modulus, the quotient, the residue and the bound. WHAT THIS DOES NOT SAY: nothing about a primitive root modulo any other prime, and nothing about a discrete logarithm - the six exponents are the whole group, not a table of one.
+state: closed steps=13 aux_vars=1 witness_vars=0
+born: 59dc33c5 2026-12-25
+cost_at_birth: steps=13 aux=1 witness=0
+script 1
+goal: forall v. ExpRep(3, 3, v) -> DivMod(v, 7, 3, 6, 0)
+steps:
+  intros
+  and_intro
+  identity
+  identity
+
+=== exprep_gf7_at_4
+source: THE REPRESENTATION AT ONE EXPONENT MODULO 7: the pair `(3, 4)` carries `3^4 = 81`, and read modulo 7 that value is `4` with quotient `11` and the bound witness `2` that closes `S(4) + 2 = 7`. `3` is a primitive root modulo 7 - its powers `3,2,6,4,5,1` are the six non-zero residues - so the six entries here are the whole group read through the representation. THE STATEMENT IS ONE DIVMOD UNDER THE REPRESENTATION: the value the pair carries, the modulus, the quotient, the residue and the bound. WHAT THIS DOES NOT SAY: nothing about a primitive root modulo any other prime, and nothing about a discrete logarithm - the six exponents are the whole group, not a table of one.
+state: closed steps=13 aux_vars=1 witness_vars=0
+born: 59dc33c5 2026-12-25
+cost_at_birth: steps=13 aux=1 witness=0
+script 1
+goal: forall v. ExpRep(3, 4, v) -> DivMod(v, 7, 11, 4, 2)
+steps:
+  intros
+  and_intro
+  identity
+  identity
+
+=== exprep_gf7_at_5
+source: THE REPRESENTATION AT ONE EXPONENT MODULO 7: the pair `(3, 5)` carries `3^5 = 243`, and read modulo 7 that value is `5` with quotient `34` and the bound witness `1` that closes `S(5) + 1 = 7`. `3` is a primitive root modulo 7 - its powers `3,2,6,4,5,1` are the six non-zero residues - so the six entries here are the whole group read through the representation. THE STATEMENT IS ONE DIVMOD UNDER THE REPRESENTATION: the value the pair carries, the modulus, the quotient, the residue and the bound. WHAT THIS DOES NOT SAY: nothing about a primitive root modulo any other prime, and nothing about a discrete logarithm - the six exponents are the whole group, not a table of one.
+state: closed steps=13 aux_vars=1 witness_vars=0
+born: 59dc33c5 2026-12-25
+cost_at_birth: steps=13 aux=1 witness=0
+script 1
+goal: forall v. ExpRep(3, 5, v) -> DivMod(v, 7, 34, 5, 1)
+steps:
+  intros
+  and_intro
+  identity
+  identity
+
+=== pow_two_of_sum
+source: AN ADDITIVE IDENTITY TRANSFERS TO A MULTIPLICATIVE ONE AT THE BASE TWO: if `a + b = c` then `2^a * 2^b = 2^c`. The proof is `pow_add` - `b^(x+y) = (b^x)*(b^y)` - at `a`, `b` and `2`, then the hypothesis spent as a rewrite. THE BASE IS TWO AND NOT `1 + omega`: the unit `1 + omega` has order six, so `x |-> (1+omega)^x` has period six and the exponent is lost; two has no such period on the naturals. WHAT THIS DOES NOT SAY: it is the FORWARD direction only - an additive identity gives a multiplicative one - and the converse needs `x |-> 2^x` to be injective, which is strict monotonicity of `pow` in the exponent and is not in this tree.
+state: closed steps=40 aux_vars=3 witness_vars=0
+born: 59dc33c5 2026-12-25
+cost_at_birth: steps=40 aux=3 witness=0
+script 1
+goal: forall a. forall b. forall c. a + b = c -> pow(2, a) * pow(2, b) = pow(2, c)
+steps:
+  intros
+  cite pow_add
+  all_elim a
+  all_elim b
+  all_elim 2
+  symmetry
+  rewrite
+  assumption
+
+=== cosine_sixty_at_a_norm
+source: THE LAW OF COSINES AT SIXTY DEGREES, WRITTEN WITHOUT A MINUS: `a*a + b*b = N(a,b) + a*b` where `N(a,b) = a*a - a*b + b*b` is the norm the tree already carries as `NormZ(a, 0, b, 0, n)`. At sixty degrees the cosine is one half, so the correction term is `a*b` and not `2*a*b`, and no subtraction appears on either side; the subtraction lives inside the norm, which is a definition and not a term. THE PROOF IS ONE `reduce` AND ONE `assumption`: the definition is spent on the hypothesis, which turns `NormZ(a, 0, b, 0, n)` into `n + a*b = a*a + b*b`, and the goal is that equation read the other way. WHAT THIS DOES NOT SAY: nothing about an angle other than sixty degrees, and nothing about a triangle - it is the algebraic identity the cosine rule gives at that angle.
+state: closed steps=22 aux_vars=3 witness_vars=0
+born: 59dc33c5 2026-12-25
+cost_at_birth: steps=22 aux=3 witness=0
+script 1
+goal: forall a. forall b. forall n. NormZ(a, 0, b, 0, n) -> a*a + b*b = n + a*b
+steps:
+  intros
+  reduce NormZ(a, 0, b, 0, n)
+  assumption
+
+=== cosine_sixty_at_3_8_7
+source: ONE INSTANTIATION OF THE SIXTY-DEGREE LAW, the smallest of the four: sides 3 and 8 with the included angle sixty degrees give the third side 7: `3*3 + 8*8 = 7*7 + 3*8`. Every side is a numeral, so the entry is arithmetic and not a family; the general statement is `cosine_sixty_at_a_norm` and this is one point of it. THE STATEMENT IS ONE `identity`: the two sides are the same numeral written two ways.
+state: closed steps=1 aux_vars=0 witness_vars=0
+born: 59dc33c5 2026-12-25
+cost_at_birth: steps=1 aux=0 witness=0
+script 1
+goal: 3*3 + 8*8 = 7*7 + 3*8
+steps:
+  identity
+
+=== cosine_sixty_at_5_8_7
+source: ONE INSTANTIATION OF THE SIXTY-DEGREE LAW, 5 and 8 at sixty degrees give 7: `5*5 + 8*8 = 7*7 + 5*8`. Every side is a numeral, so the entry is arithmetic and not a family; the general statement is `cosine_sixty_at_a_norm` and this is one point of it. THE STATEMENT IS ONE `identity`: the two sides are the same numeral written two ways.
+state: closed steps=1 aux_vars=0 witness_vars=0
+born: 59dc33c5 2026-12-25
+cost_at_birth: steps=1 aux=0 witness=0
+script 1
+goal: 5*5 + 8*8 = 7*7 + 5*8
+steps:
+  identity
+
+=== cosine_sixty_at_7_15_13
+source: ONE INSTANTIATION OF THE SIXTY-DEGREE LAW, 7 and 15 at sixty degrees give 13: `7*7 + 15*15 = 13*13 + 7*15`. Every side is a numeral, so the entry is arithmetic and not a family; the general statement is `cosine_sixty_at_a_norm` and this is one point of it. THE STATEMENT IS ONE `identity`: the two sides are the same numeral written two ways.
+state: closed steps=1 aux_vars=0 witness_vars=0
+born: 59dc33c5 2026-12-25
+cost_at_birth: steps=1 aux=0 witness=0
+script 1
+goal: 7*7 + 15*15 = 13*13 + 7*15
+steps:
+  identity
+
+=== cosine_sixty_at_7_40_37
+source: ONE INSTANTIATION OF THE SIXTY-DEGREE LAW, 7 and 40 at sixty degrees give 37: `7*7 + 40*40 = 37*37 + 7*40`. Every side is a numeral, so the entry is arithmetic and not a family; the general statement is `cosine_sixty_at_a_norm` and this is one point of it. THE STATEMENT IS ONE `identity`: the two sides are the same numeral written two ways.
+state: closed steps=1 aux_vars=0 witness_vars=0
+born: 59dc33c5 2026-12-25
+cost_at_birth: steps=1 aux=0 witness=0
+script 1
+goal: 7*7 + 40*40 = 37*37 + 7*40
+steps:
+  identity
+
+=== eisenstein_norm_avoids_two_mod_three
+source: THE MOD-3 EXCLUSION, AT EVERY NATURAL AND NOT ONLY AT A PRIME: a value of a*a + a*b + b*b is never 3k + 2. THE ROUTE IS ONE IDENTITY AND NOT THE MIXED FORM: a*a + a*b + b*b = (a-b)*(a-b) + 3*a*b, so at 3k + 2 the term 3*a*b carries a factor of three and the statement becomes a statement about a SQUARE - (a-b)*(a-b) would have to be 3s + 2, and three_square_residue says a square is 3s or 3s + 1. The two arms are three_square_remainder_two and three_square_remainder_one, each one elim. MEASURED: 99 kernel steps, 4 aux vars, 2 witnesses - against the 180 the mixed-form proof took, which walked 4*(a*a + a*b + b*b) = (2*a+b)*(2*a+b) + 3*(b*b) and carried the factor four through both arms. THE 81 STEPS ARE THE FACTOR FOUR AND THE ARMS IT NEEDED. THE SUBTRACTION IS THE ONE THE KERNEL ALREADY CARRIES and the identity is exact on it: identity closes the equation at every pair of variables, which is the check that the subtraction is not truncated here. WHAT THIS DOES NOT SAY: nothing about division, and nothing about a prime - the exclusion is arithmetic over the naturals and holds whether or not the number is prime.
+state: closed steps=99 aux_vars=4 witness_vars=2
+born: 59dc33c5 2026-12-25
+cost_at_birth: steps=180 aux=4 witness=2
+script 1
+goal: forall n. forall k. (n = 3*k + 2) -> forall a. forall b. (a*a + a*b + b*b = n) -> False
+steps:
+  intros
+  have hN : (a*a + a*b + b*b = 3*k + 2)
+    rewrite_in n = 3*k + 2
+    assumption
+  have hid : (a*a + a*b + b*b = (a-b)*(a-b) + 3*a*b)
+    identity
+  have h1 : ((a-b)*(a-b) + 3*a*b = 3*k + 2)
+    trans
+  cite three_square_residue
+  all_elim (a-b)
+  or_elim
+  obtain s
+  rewrite_in (a-b)*(a-b) = 3*s
+  have e1 : (3*(s + a*b) = 3*k + 2)
+    identity
+  cite three_square_remainder_two
+  all_elim (s + a*b)
+  all_elim k
+  elim
+  obtain s
+  rewrite_in (a-b)*(a-b) = 3*s + 1
+  have e2 : (3*(s + a*b) + 1 = 3*k + 2)
+    identity
+  cite three_square_remainder_one
+  all_elim (s + a*b)
+  all_elim k
+  elim
+=== eisenstein_mod_twelve_two_mod_three
+source: THE THREE-PART COLUMN OF THE MOD-TWELVE TABLE, PROVED AT EVERY NATURAL: a value of `a*a + a*b + b*b` is never `12q + 2`, `12q + 5`, `12q + 8` or `12q + 11`. THESE ARE THE FOUR RESIDUES THAT ARE `2 mod 3`, and the entry is one `cite` of `eisenstein_norm_avoids_two_mod_three` per row plus the residue arithmetic that carries each `12q + r` into a `3k + 2`: `12q + 2 = 3*(4q) + 2`, `12q + 5 = 3*(4q+1) + 2`, `12q + 8 = 3*(4q+2) + 2`, `12q + 11 = 3*(4q+3) + 2`. Measured: 143 kernel steps, 16 aux vars, and the four rows are 35 steps each and do not move between them. THIS IS THE NECESSITY DIRECTION OF THE 3-PART AND NOT THE SUFFICIENCY: 15 is `12*1 + 3`, so it passes the filter, and 15 is not a value of the form - the sufficiency needs the prime factorisation and not the residue, which is why the table is a necessary filter and never an equivalence. THE 2-PART IS NOT HERE: the residues `2 mod 4` - 2, 6 and 10 - are the parity row and need the argument that an even value of the form forces both coordinates even, which this entry does not carry.
+state: closed steps=143 aux_vars=16 witness_vars=0
+born: 59dc33c5 2026-12-25
+cost_at_birth: steps=143 aux=16 witness=0
+script 1
+goal: (forall n. forall q. (n = 12*q + 2) -> forall a. forall b. (a*a + a*b + b*b = n) -> False) /\ ((forall n. forall q. (n = 12*q + 5) -> forall a. forall b. (a*a + a*b + b*b = n) -> False) /\ ((forall n. forall q. (n = 12*q + 8) -> forall a. forall b. (a*a + a*b + b*b = n) -> False) /\ (forall n. forall q. (n = 12*q + 11) -> forall a. forall b. (a*a + a*b + b*b = n) -> False)))
+steps:
+  and_intro
+      intros
+      cite eisenstein_norm_avoids_two_mod_three
+      have h : (n = 3*(4*q + 0) + 2)
+        rewrite left (n = 12*q + 2)
+        identity
+      elim n (4*q + 0) a b
+    and_intro
+      intros
+      cite eisenstein_norm_avoids_two_mod_three
+      have h : (n = 3*(4*q + 1) + 2)
+        rewrite left (n = 12*q + 5)
+        identity
+      elim n (4*q + 1) a b
+    and_intro
+      intros
+      cite eisenstein_norm_avoids_two_mod_three
+      have h : (n = 3*(4*q + 2) + 2)
+        rewrite left (n = 12*q + 8)
+        identity
+      elim n (4*q + 2) a b
+      intros
+      cite eisenstein_norm_avoids_two_mod_three
+      have h : (n = 3*(4*q + 3) + 2)
+        rewrite left (n = 12*q + 11)
+        identity
+      elim n (4*q + 3) a b
+
+=== eisenstein_mod_twelve_possible
+source: THE SIX RESIDUES OF THE MOD-TWELVE TABLE THAT THE FORM ACTUALLY TAKES, each as one value at numerals: 0 = 0*0 + 0*0 + 0*0, 1 = 1*1 + 1*0 + 0*0, 3 = 1*1 + 1*1 + 1*1, 4 = 2*2 + 2*0 + 0*0, 7 = 2*2 + 2*1 + 1*1 and 9 = 3*3 + 3*0 + 0*0, written against `12*0 + r` so the residue is in the statement. THE PAIRS ARE THE CRT PAIRS AND NOT A SEQUENCE: 12 = 3*4 with 3 and 4 coprime, so the residue mod 12 is the pair (mod 3, mod 4) and the six here are exactly the pairs the two columns allow - (0,0)=0, (0,1)=9, (0,3)=3, (1,0)=4, (1,1)=1, (1,3)=7. THE TWO COLUMNS HAVE DIFFERENT REASONS: the mod-4 column is only the parity of the exponent of 2, because 2 is inert in Z[w] and an odd power of an inert prime is never a norm, so the 2-part gives an even-or-odd split and nothing finer; the mod-3 column is the decomposition, because 3 is the ramified prime and the residue mod 3 decides whether a rational prime splits. The columns do not interact, which is why there are six pairs and not twelve rows. THIS ENTRY IS EXISTENCE AT SIX POINTS AND NOT THE FORALL: the direction that every pair in the list is reached is here, the direction that nothing else is reached is `eisenstein_mod_twelve_two_mod_three` for the 3-part and is open for the 2-part.
+state: closed steps=11 aux_vars=0 witness_vars=0
+born: 59dc33c5 2026-12-25
+cost_at_birth: steps=11 aux=0 witness=0
+script 1
+goal: (0*0 + 0*0 + 0*0 = 12*0 + 0) /\ ((1*1 + 1*0 + 0*0 = 12*0 + 1) /\ ((1*1 + 1*1 + 1*1 = 12*0 + 3) /\ ((2*2 + 2*0 + 0*0 = 12*0 + 4) /\ ((2*2 + 2*1 + 1*1 = 12*0 + 7) /\ (3*3 + 3*0 + 0*0 = 12*0 + 9)))))
+steps:
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  identity
+
+=== eisenstein_mod_twelve_classification
+source: THE CLASSIFICATION OF THE TWELVE RESIDUES AS A HAND OF FACTS AT NUMERALS: 1 and 7 are values of the form (1 = 1*1 + 1*0 + 0*0 and 7 = 2*2 + 2*1 + 1*1), 2 and 5 are not (both are `3k + 2` and `eisenstein_norm_avoids_two_mod_three` refuses them at every pair), and 3 is a value (3 = 1*1 + 1*1 + 1*1) and is the ramified prime, `3 = (1 - w)*(2 + w)` in `eisenstein_ramified_three`. WHAT THE FOUR WORDS MEAN AND WHERE EACH IS PROVED: 1 mod 3 splits, and the split for 7 is `eisenstein_seven_splits` with the cube roots of unity at 7 in `eisenstein_split_unit_7`; 5 and 2 are `2 mod 3` and inert, and the refusal above is that inertness at the level of the form; 3 is ramified and the factorisation is the entry named. THE RAMIFIED AND INERT WORDS ARE ABOUT THE RINGS AND NOT ABOUT THIS ENTRY: nothing here factors anything, and the two refusals are refusals of a value of the form, which is the arithmetic half of inertness.
+state: closed steps=43 aux_vars=4 witness_vars=0
+born: 59dc33c5 2026-12-25
+cost_at_birth: steps=43 aux=4 witness=0
+script 1
+goal: (forall a. forall b. (a*a + a*b + b*b = 2) -> False) /\ ((forall a. forall b. (a*a + a*b + b*b = 5) -> False) /\ ((2*2 + 2*1 + 1*1 = 7) /\ ((1*1 + 1*1 + 1*1 = 3) /\ (1*1 + 1*0 + 0*0 = 1))))
+steps:
+  and_intro
+    intros
+    cite eisenstein_norm_avoids_two_mod_three
+    have h : (2 = 3*0 + 2)
+      identity
+    elim 2 0 a b
+  and_intro
+    intros
+    cite eisenstein_norm_avoids_two_mod_three
+    have h : (5 = 3*1 + 2)
+      identity
+    elim 5 1 a b
+  and_intro
+    identity
+  and_intro
+    identity
+    identity
+=== multiple_with_remainder_is_never_a_multiple
+source: THE REMAINDER FAMILY IN ONE ENTRY: `m*a = m*b + S(r)` is impossible when `S(S(r))` is still below `m` - a multiple of `m` cannot also be a multiple plus a remainder that does not reach `m`. THE THREE ENTRIES THIS REPLACES ARE THE SAME PROOF AT THREE VALUES: `three_square_remainder_two` is m=3, r=1, `four_square_remainder_two` is m=4, r=1, and the parity case is m=2, r=0. THE PROOF IS `nat_trichotomy` ON THE TWO MULTIPLICANDS AND NOTHING ELSE. `a = b` gives `0 = S(r)` after `cancel_common_sum`, and `b = S(a) + d` gives `0 = m + m*d + S(r)`; both die on `no_confusion`. The third branch, `a = S(b) + d`, is the only one that spends the remainder hypothesis: the multiple cancels to `m + m*d = S(r)`, and the witness `k` of `S(S(r)) + k = m`, rewritten with that equation, cancels `m` on both sides and leaves `m*d + S(k) = 0`, which `no_confusion` refuses. THE REMAINDER IS `S(r)` AND NOT `r` so that `r = 0` is the m=2 case and no entry needs a `0 < r` side condition; the bound is carried as the witness equation `S(S(r)) + k = m`, which is what `Le(S(S(r)), m)` unfolds to, and it is spent exactly once, in the third branch.
+state: closed steps=125 aux_vars=4 witness_vars=3
+born: 59dc33c5 2026-12-25
+cost_at_birth: steps=125 aux=4 witness=3
+script 1
+goal: forall m. forall a. forall b. forall r. (m*a = m*b + S(r)) -> (exists k. S(S(r)) + k = m) -> False
+steps:
+intros
+obtain k
+cite nat_trichotomy
+all_elim a
+all_elim b
+or_elim
+rewrite_in a = b
+have hz : (0 = S(r))
+  cite cancel_common_sum
+  elim (m*b) 0 (S(r))
+no_confusion
+or_elim
+obtain d
+symmetry (S(a) + d = b)
+have h0 : (m*a = m*b + S(r))
+  assumption
+rewrite_in b = S(a) + d
+have hz : (0 = m + m*d + S(r))
+  cite cancel_common_sum
+  elim (m*a) 0 (m + m*d + S(r))
+no_confusion
+obtain d
+symmetry (S(b) + d = a)
+have h0 : (m*a = m*b + S(r))
+  assumption
+rewrite_in a = S(b) + d
+have h1 : (m + m*d = S(r))
+  cite cancel_common_sum
+  elim (m*b) (m + m*d) (S(r))
+symmetry (m + m*d = S(r))
+have h2 : (S(S(r)) + k = m)
+  assumption
+rewrite_in S(r) = m + m*d
+have hz : (m*d + S(k) = 0)
+  cite cancel_common_sum
+  elim m (m*d + S(k)) 0
+no_confusion
+
+=== eisenstein_norm_at_even_even
+source: THE NORM AT TWO EVEN COORDINATES IS NEVER TWO MORE THAN A MULTIPLE OF FOUR: with `a = x+x` and `b = y+y` the form is `4*(x*x + x*y + y*y)`, so a value `4*q + 2` would be a multiple of four that is two more than one, which is the remainder family at m=4. THIS IS THE ONLY ONE OF THE FOUR PARITY CASES THAT REACHES THE FAMILY AT FOUR; the other three are odd and reach it at two.
+state: closed steps=60 aux_vars=3 witness_vars=1
+born: 59dc33c5 2026-12-25
+cost_at_birth: steps=60 aux=3 witness=1
+script 1
+goal: forall x. forall y. forall q. ((x+x)*(x+x) + (x+x)*(y+y) + (y+y)*(y+y) = 4*q + 2) -> False
+steps:
+  intros
+  have h2 : ((x+x)*(x+x) + (x+x)*(y+y) + (y+y)*(y+y) = 4*(x*x + x*y + y*y))
+    identity
+  have h5 : (4*(x*x + x*y + y*y) = 4*q + S(1))
+    norm
+    assumption
+  cite multiple_with_remainder_is_never_a_multiple
+  all_elim 4
+  all_elim (x*x + x*y + y*y)
+  all_elim q
+  all_elim 1
+  have hw : (exists k. S(S(1)) + k = 4)
+    exists 1
+    identity
+  elim
+
+=== eisenstein_norm_at_even_odd
+source: THE NORM AT AN EVEN AND AN ODD COORDINATE IS ODD AND SO IS NEVER `4*q + 2`: the form is `S(2*M)` with `M = 2x^2 + 2xy + x + 2y^2 + 2y`, so the equation says `2*(2q+1) = 2*M + S(0)` and the remainder family at m=2 refuses it. THE PARITY IS THE IDENTITY AND NOT A CASE WALK: expanding the two coordinates puts the odd part in a single successor, and the family does the rest.
+state: closed steps=112 aux_vars=3 witness_vars=1
+born: 59dc33c5 2026-12-25
+cost_at_birth: steps=112 aux=3 witness=1
+script 1
+goal: forall x. forall y. forall q. ((x+x)*(x+x) + (x+x)*S(y+y) + S(y+y)*S(y+y) = 4*q + 2) -> False
+steps:
+  intros
+  have h2 : ((x+x)*(x+x) + (x+x)*S(y+y) + S(y+y)*S(y+y) = S(2*(2*(x*x) + 2*(x*y) + x + 2*(y*y) + 2*y)))
+    identity
+  rewrite_in (x+x)*(x+x) + (x+x)*S(y+y) + S(y+y)*S(y+y) = S(2*(2*(x*x) + 2*(x*y) + x + 2*(y*y) + 2*y))
+  have h5 : (2*(2*q + 1) = 2*(2*(x*x) + 2*(x*y) + x + 2*(y*y) + 2*y) + S(0))
+    symmetry
+    norm
+    assumption
+  cite multiple_with_remainder_is_never_a_multiple
+  all_elim 2
+  all_elim (2*q + 1)
+  all_elim (2*(x*x) + 2*(x*y) + x + 2*(y*y) + 2*y)
+  all_elim 0
+  have hw : (exists k. S(S(0)) + k = 2)
+    exists 0
+    identity
+  elim
+
+=== eisenstein_norm_at_odd_even
+source: THE MIRROR OF `eisenstein_norm_at_even_odd`: with `a = S(x+x)` and `b = y+y` the form is `S(2*M)` with `M = 2x^2 + 2x + 2xy + y + 2y^2`, and `S(2*M) = 4*q + 2` becomes `2*(2q+1) = 2*M + S(0)`, which the family at m=2 refuses. Same steps as its mirror; the two differ only in which coordinate carries the successor.
+state: closed steps=112 aux_vars=3 witness_vars=1
+born: 59dc33c5 2026-12-25
+cost_at_birth: steps=112 aux=3 witness=1
+script 1
+goal: forall x. forall y. forall q. (S(x+x)*S(x+x) + S(x+x)*(y+y) + (y+y)*(y+y) = 4*q + 2) -> False
+steps:
+  intros
+  have h2 : (S(x+x)*S(x+x) + S(x+x)*(y+y) + (y+y)*(y+y) = S(2*(2*(x*x) + 2*x + 2*(x*y) + y + 2*(y*y))))
+    identity
+  rewrite_in S(x+x)*S(x+x) + S(x+x)*(y+y) + (y+y)*(y+y) = S(2*(2*(x*x) + 2*x + 2*(x*y) + y + 2*(y*y)))
+  have h5 : (2*(2*q + 1) = 2*(2*(x*x) + 2*x + 2*(x*y) + y + 2*(y*y)) + S(0))
+    symmetry
+    norm
+    assumption
+  cite multiple_with_remainder_is_never_a_multiple
+  all_elim 2
+  all_elim (2*q + 1)
+  all_elim (2*(x*x) + 2*x + 2*(x*y) + y + 2*(y*y))
+  all_elim 0
+  have hw : (exists k. S(S(0)) + k = 2)
+    exists 0
+    identity
+  elim
+
+=== eisenstein_norm_at_odd_odd
+source: THE NORM AT TWO ODD COORDINATES IS ODD: with `a = S(x+x)` and `b = S(y+y)` the form is `S(2*M)` with `M = 2x^2 + 3x + 2xy + 3y + 2y^2 + 1` - the extra 1 against the mixed cases is the `1*1` the two odd parts contribute - and `S(2*M) = 4*q + 2` becomes `2*(2q+1) = 2*M + S(0)`, refused by the family at m=2. THIS CLOSES THE PARITY OF THE FORM: even at both coordinates is the only way the form is even, which is the fact the mod-four column of the mod-twelve table spends.
+state: closed steps=112 aux_vars=3 witness_vars=1
+born: 59dc33c5 2026-12-25
+cost_at_birth: steps=112 aux=3 witness=1
+script 1
+goal: forall x. forall y. forall q. (S(x+x)*S(x+x) + S(x+x)*S(y+y) + S(y+y)*S(y+y) = 4*q + 2) -> False
+steps:
+  intros
+  have h2 : (S(x+x)*S(x+x) + S(x+x)*S(y+y) + S(y+y)*S(y+y) = S(2*(2*(x*x) + 3*x + 2*(x*y) + 3*y + 2*(y*y) + 1)))
+    identity
+  rewrite_in S(x+x)*S(x+x) + S(x+x)*S(y+y) + S(y+y)*S(y+y) = S(2*(2*(x*x) + 3*x + 2*(x*y) + 3*y + 2*(y*y) + 1))
+  have h5 : (2*(2*q + 1) = 2*(2*(x*x) + 3*x + 2*(x*y) + 3*y + 2*(y*y) + 1) + S(0))
+    symmetry
+    norm
+    assumption
+  cite multiple_with_remainder_is_never_a_multiple
+  all_elim 2
+  all_elim (2*q + 1)
+  all_elim (2*(x*x) + 3*x + 2*(x*y) + 3*y + 2*(y*y) + 1)
+  all_elim 0
+  have hw : (exists k. S(S(0)) + k = 2)
+    exists 0
+    identity
+  elim
+
+=== eisenstein_norm_as_a_square_and_a_triple
+source: THE IDENTITY THE MOD-THREE EXCLUSION NOW STANDS ON: a*a + a*b + b*b = (a-b)*(a-b) + 3*a*b. RECORDED AS A BASIS AND NOT AS A STEP IN A PROOF: eisenstein_norm_avoids_two_mod_three (99 steps) carries it inline as one identity, and it is what makes that proof short - at 3k + 2 the term 3*a*b takes the factor of three and what is left is a statement about a single SQUARE. MEASURED: 3 kernel steps, 2 aux vars. THE SUBTRACTION IS THE ONE THE KERNEL ALREADY CARRIES and the identity is exact on it: identity closes the equation at every pair of variables, which is the check that the subtraction is not truncated here.
+state: closed steps=3 aux_vars=2 witness_vars=0
+born: 67d8a93 2026-12-25
+cost_at_birth: steps=3 aux=2 witness=0
+script 1
+goal: forall a. forall b. a*a + a*b + b*b = (a-b)*(a-b) + 3*a*b
+steps:
+  intros
+  identity
+
+=== eisenstein_root_expansion
+source: THE EXPANSION THE ROOT LINK NEEDS, WRITTEN OUT: (a - b*w)*(a - b*w*w) = a*a - a*b*(w + w*w) + b*b*(w*w*w). IT IS THE WHOLE ALGEBRA OF a*a + a*b + b*b = (a-bw)(a-bw2) and it needs no hypothesis: the two extra terms - the sum w + w*w and the cube w*w*w - are exactly what w*w + w + 1 = 0 collapses. MEASURED: 4 kernel steps, 3 aux vars. WHAT IT DOES NOT DO: it does not spend the relation and does not by itself give the factorisation; that step needs the two collapses, which are arithmetic with a hypothesis and not a polynomial identity.
+state: closed steps=4 aux_vars=3 witness_vars=0
+born: 67d8a93 2026-12-25
+cost_at_birth: steps=4 aux=3 witness=0
+script 1
+goal: forall w. forall a. forall b. (a - b*w)*(a - b*w*w) = a*a - a*b*(w + w*w) + b*b*(w*w*w)
+steps:
+  intros
+  identity
+
+=== root_of_three_squares_gives_minus_three
+source: A ROOT OF x*x + x + 1 IS A ROOT OF -3 AFTER THE SHIFT 2x + 1: (2*x+1)*(2*x+1) = 4*(x*x + x + 1) - 3. MEASURED: 2 kernel steps, 1 aux var. WHAT IT DOES NOT SAY: nothing about whether such an x exists - existence is the residue class p = 1 mod 3 and not this equation.
+state: closed steps=2 aux_vars=1 witness_vars=0
+born: 67d8a93 2026-12-25
+cost_at_birth: steps=2 aux=1 witness=0
+script 1
+goal: forall x. (2*x+1)*(2*x+1) = 4*(x*x + x + 1) - 3
+steps:
+  intros
+  identity

@@ -1473,6 +1473,22 @@ fn conj(mut parts: Vec<Prop>) -> Prop {
     })
 }
 
+/// `ExpRep(g, n, v)`: the exponent `n` carried as the value it names, `v = g^n`.
+///
+/// THE REPRESENTATION IS THE PAIR `(g, n)` READ AS `g^n`, and the third parameter is
+/// how a surface without product types writes it down: the pair is the two arguments
+/// and the value is the equation. `pow` is already a kernel table - `pow(a, 0) = 1`
+/// and `pow(a, S(k)) = pow(a, k) * a` - so the representation adds no recursion and
+/// no rule; what it adds is a name a statement can be written at, and every law of
+/// the representation is then a law about `pow`. The product in the representation is
+/// the sum in the exponent, which is the entry `pow_add`.
+pub fn exp_rep(g: &str, n: &str, v: &str) -> Prop {
+    Prop::Eq(
+        Term::var(v),
+        Term::call("pow", vec![Term::var(g), Term::var(n)]),
+    )
+}
+
 /// The definitions a statement may name, one row each.
 ///
 /// A definition is a function that builds a proposition from names, and this is
@@ -1737,6 +1753,11 @@ pub fn table() -> Defs {
             "Det2",
             vec!["a", "b", "c", "d", "p", "n"],
             det2("a", "b", "c", "d", "p", "n"),
+        ),
+        (
+            "ExpRep",
+            vec!["g", "n", "v"],
+            exp_rep("g", "n", "v"),
         ),
         (
             "Det3",
