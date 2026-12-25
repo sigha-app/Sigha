@@ -260,7 +260,7 @@ pub fn point_in_polygon(p: (f32, f32), poly: &[(f32, f32)]) -> bool {
 }
 
 pub fn seg_cmds(x0: f32, y0: f32, x1: f32, y1: f32, width: f32, color: [f32; 4]) -> Vec<Cmd> {
-    if !(width > 0.0) {
+    if width.is_nan() || width <= 0.0 {
         return Vec::new();
     }
     if !(x0.is_finite() && y0.is_finite() && x1.is_finite() && y1.is_finite()) {

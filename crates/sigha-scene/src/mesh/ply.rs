@@ -193,7 +193,7 @@ impl Body<'_> {
     }
     fn index(&mut self, ty: Ty, what: &str) -> Result<usize, Error> {
         let v = self.number(ty, what)?;
-        if !(v >= 0.0) || v.fract() != 0.0 || v > 4_294_967_295.0 {
+        if v.is_nan() || v < 0.0 || v.fract() != 0.0 || v > 4_294_967_295.0 {
             sigha_base::law!(limits, unclassified);
             return Err(mal(what, format!("{} is not an index", v)));
         }

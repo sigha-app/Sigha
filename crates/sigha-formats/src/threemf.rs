@@ -120,7 +120,7 @@ fn read_mesh(el: &El, what: &str) -> Result<(Vec<Vec3>, Vec<[u32; 3]>), Error> {
             let idx = |name: &str| -> Result<u32, Error> {
                 let text = t.attr(name).ok_or_else(|| mesh_bad(format!("{} has a triangle with no {}", what, name)))?;
                 let v = number(text, "triangle corner")?;
-                if !(v >= 0.0) || v.fract() != 0.0 || v > 4_294_967_295.0 {
+                if v.is_nan() || v < 0.0 || v.fract() != 0.0 || v > 4_294_967_295.0 {
                     return Err(mesh_bad(format!("{} has a triangle corner that is not an index: {}", what, text)));
                 }
                 Ok(v as u32)
@@ -212,7 +212,7 @@ pub fn read(bytes: &[u8]) -> Result<(Mesh, Report), Error> {
                 "object" => {
                     let id_text = e.attr("id").ok_or_else(|| bad(&model_part, "an object has no id"))?;
                     let id = number(id_text, "object id")?;
-                    if !(id >= 0.0) || id.fract() != 0.0 {
+                    if id.is_nan() || id < 0.0 || id.fract() != 0.0 {
                         return Err(bad(&model_part, format!("an object id is not a whole number: {}", id_text)));
                     }
                     let name = e.attr("name").unwrap_or("").to_string();
@@ -230,7 +230,7 @@ pub fn read(bytes: &[u8]) -> Result<(Mesh, Report), Error> {
                                 for comp in c.elements().filter(|x| x.local() == "component") {
                                     let target = comp.attr("objectid").ok_or_else(|| bad(&model_part, "a component has no objectid"))?;
                                     let t = number(target, "component objectid")?;
-                                    if !(t >= 0.0) || t.fract() != 0.0 {
+                                    if t.is_nan() || t < 0.0 || t.fract() != 0.0 {
                                         return Err(bad(&model_part, format!("a component objectid is not a whole number: {}", target)));
                                     }
                                     components.push((t as u32, transform(comp.attr("transform"), "component transform")?));
@@ -256,7 +256,7 @@ pub fn read(bytes: &[u8]) -> Result<(Mesh, Report), Error> {
         for item in b.elements().filter(|e| e.local() == "item") {
             let id_text = item.attr("objectid").ok_or_else(|| bad(&model_part, "a build item has no objectid"))?;
             let id = number(id_text, "build item objectid")?;
-            if !(id >= 0.0) || id.fract() != 0.0 {
+            if id.is_nan() || id < 0.0 || id.fract() != 0.0 {
                 return Err(bad(&model_part, format!("a build item objectid is not a whole number: {}", id_text)));
             }
             let part_number = item.attr("partnumber").unwrap_or("").to_string();

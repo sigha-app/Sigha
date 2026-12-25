@@ -218,7 +218,7 @@ fn dash_split(poly: &[(f32, f32)], dash: &[f32], offset: f32, closed: bool) -> V
         pattern.extend_from_slice(dash);
     }
     let cycle: f32 = pattern.iter().sum();
-    if pattern.is_empty() || !(cycle > 0.0) || pts.len() < 2 {
+    if pattern.is_empty() || cycle.is_nan() || cycle <= 0.0 || pts.len() < 2 {
         return vec![pts];
     }
     let mut idx = 0usize;
@@ -303,7 +303,7 @@ fn stroke_loops(
 ) -> Vec<Vec<(f32, f32)>> {
     let h = width * 0.5;
     let mut out: Vec<Vec<(f32, f32)>> = Vec::new();
-    if !(h > 0.0) {
+    if h.is_nan() || h <= 0.0 {
         return out;
     }
     for p in polys {
@@ -683,7 +683,7 @@ impl Layer {
     /// the filter region can reach are touched, which is the difference between
     /// a blur of the shape and a blur of the whole page.
     fn blur(&mut self, sigma: f32, region: [f32; 4]) {
-        if !(sigma > 0.0) || !sigma.is_finite() {
+        if !(sigma > 0.0 && sigma.is_finite()) {
             return;
         }
         // Above REDUCED_FROM the blur runs at half resolution. The derivation:
@@ -1157,9 +1157,11 @@ pub fn render(scene: &Scene, scale: f32) -> Target {
                     (a.0 - b.0).abs() < 1e-4 && (a.1 - b.1).abs() < 1e-4
                 }
             });
+            let dash: f32 = stroke.dash.iter().sum();
             let solid = stroke.dash.is_empty()
                 || stroke.dash.iter().any(|d| *d < 0.0)
-                || !(stroke.dash.iter().sum::<f32>() > 0.0);
+                || dash.is_nan()
+                || dash <= 0.0;
             let outline = if solid {
                 stroke_loops(&polys, closed, width, stroke.cap, stroke.join, stroke.miter)
             } else {
