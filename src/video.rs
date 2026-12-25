@@ -210,13 +210,7 @@ pub fn to_gif(
         }
         let (stride_y, stride_c) = frame.strides();
         color::yuv420p_to_rgb24(
-            &frame.y,
-            &frame.u,
-            &frame.v,
-            sw,
-            sh,
-            stride_y,
-            stride_c,
+            &color::Yuv420p8 { y: &frame.y, u: &frame.u, v: &frame.v, w: sw, h: sh, stride_y, stride_c },
             choice.matrix,
             choice.range,
             &mut rgb,
