@@ -196,8 +196,15 @@ fn main() {
 
     // Which pairs this run trains on: the whole corpus by default, one pair for the test that
     // asks whether the wiring can hold a single answer at all.
-    let count: usize = args.get(1).and_then(|a| a.parse().ok()).unwrap_or(PAIRS.len());
+    // The held-out pairs are the last `HELD` of the corpus and are never trained on. A number
+    // measured on the pairs the model trained on is a number about the fit; the held-out number
+    // is the only one that can say anything about a pair the model has not seen, and with a
+    // corpus this small it is expected to be zero for a long time.
+    let held: usize = std::env::var("HELD").ok().and_then(|v| v.parse().ok()).unwrap_or(0).min(PAIRS.len());
+    let trainable = PAIRS.len() - held;
+    let count: usize = args.get(1).and_then(|a| a.parse().ok()).unwrap_or(trainable);
     let pairs = &PAIRS[..count];
+    let test_pairs = &PAIRS[trainable..];
     let text = corpus(pairs);
     let letters: Vec<u32> = text.chars().map(|c| c as u32).collect();
     let alphabet = Alphabet::from(&letters);
@@ -313,9 +320,23 @@ fn main() {
             right += 1;
         }
     }
+    let mut held_right = 0usize;
+    let mut held_drawn = 0usize;
+    for (ask, say) in test_pairs {
+        let (reply, symbols) = answer(&model, &alphabet, ask, context, 64);
+        held_drawn += symbols;
+        if reply == *say {
+            held_right += 1;
+        }
+    }
     let answer_seconds = answering.elapsed().as_secs_f64();
     println!("answers: {right}/{} exact; {drawn} symbols in {answer_seconds:.2}s = {:.0} symbols/s", pairs.len(), drawn as f64 / answer_seconds);
 
+    println!("held out: {held_right}/{} exact; {held_drawn} symbols", test_pairs.len());
+    for (ask, say) in test_pairs.iter().take(3) {
+        let (reply, _) = answer(&model, &alphabet, ask, context, 64);
+        println!("  held {ASK}{ask} -> {reply}   (corpus: {say})");
+    }
     for (ask, say) in pairs.iter().take(4) {
         let (reply, _) = answer(&model, &alphabet, ask, context, 64);
         println!("  {ASK}{ask} -> {reply}   (corpus: {say})");
