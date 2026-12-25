@@ -871,8 +871,7 @@ fn reference_list<'a>(
     let filler = *entries.last().expect("the list is not empty");
     entries.push(filler);
     let mut pred = curr;
-    let mut place_at = 0usize;
-    for op in ops {
+    for (place_at, op) in ops.iter().enumerate() {
         let key: (i64, Option<u32>) = match *op {
             slice::ListMod::Sub { abs_diff_pic_num_minus1 } => {
                 let mut no_wrap = pred - (abs_diff_pic_num_minus1 as i64 + 1);
@@ -916,7 +915,6 @@ fn reference_list<'a>(
                 i += 1;
             }
         }
-        place_at += 1;
     }
     entries.truncate(active as usize);
     Ok(entries.into_iter().map(|e| e.2).collect())

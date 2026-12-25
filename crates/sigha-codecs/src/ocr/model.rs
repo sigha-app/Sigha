@@ -1486,8 +1486,8 @@ impl Model {
             if ablate.zero_attn[li] {
                 attn.fill(0.0);
             } else {
-                for hh in 0..n_head {
-                    if ablate.zero_head[li][hh] {
+                for (hh, zero) in ablate.zero_head[li].iter().enumerate() {
+                    if *zero {
                         for i in 0..m {
                             let s = i * q_rows + hh * hd;
                             attn[s..s + hd].fill(0.0);
