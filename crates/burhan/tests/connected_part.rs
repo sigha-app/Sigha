@@ -28,18 +28,20 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
-/// Measured on `2c75c07d` with the six `gf7_times_omega_at_*`, the eight `exprep_*`,
+/// Measured on `6b2867c7` with the six `gf7_times_omega_at_*`, the eight `exprep_*`,
 /// `pow_two_of_sum`, the five `cosine_sixty_*`, the four mod-twelve entries, the five
 /// remainder-family entries, the three root identities, the four `divmod_*`/`bezout_*`
-/// entries and `divmod_pow_zero` in the library.
+/// entries, `divmod_pow_zero` and the three that give a unit's order its least exponent in
+/// the library.
 ///
-/// THE CONNECTED PART DOES NOT MOVE IN THIS ONE. Nothing in code names any of the four new
-/// entries, and no entry the connected part already carries cites them: `divmod_pow_step`
-/// and `divmod_pow_square` cite `divmod_mul` and `pow_add`, and reachability runs from a
-/// root down through citations, so an entry that cites a connected entry does not join it.
-/// 99 entries and 7,067 steps stay as they are.
-const ENTRIES: usize = 762;
-const STEPS: usize = 40_713;
+/// THE CONNECTED PART DOES NOT MOVE IN THIS ONE. Nothing in code names any of the three new
+/// entries, and no entry the connected part already carries cites them: `divmod_pow_one_dec`
+/// cites `euclidean_division` and `divmod_remainder_unique`, `divmod_pow_search` cites
+/// `divmod_pow_one_dec`, and `divmod_pow_least` cites `divmod_pow_search` - reachability
+/// runs from a root down through citations, so an entry that cites a connected entry does
+/// not join it. 99 entries and 7,067 steps stay as they are.
+const ENTRIES: usize = 765;
+const STEPS: usize = 41_479;
 const ROOTS: usize = 74;
 const CONNECTED_ENTRIES: usize = 99;
 const CONNECTED_STEPS: usize = 7_067;
