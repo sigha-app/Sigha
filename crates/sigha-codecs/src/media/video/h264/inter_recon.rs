@@ -127,7 +127,7 @@ fn inter_residuals_cavlc(
     for blk in 0..16usize {
         let (bx, by) = luma4x4_position(blk);
         let (ax, ay) = (mb_x * 4 + bx, mb_y * 4 + by);
-        if (mb.cbp_luma >> (blk / 4)) & 1 != 0 {
+        if mb.luma_coded(blk) {
             let have = neighbours_4x4(mb_x, mb_y, bx, by, slice);
             let left_n = if have.left { counts.get(0, ax - 1, ay) } else { None };
             let top_n = if have.top { counts.get(0, ax, ay - 1) } else { None };
@@ -240,7 +240,7 @@ fn place_inter(mb: &Macroblock, residuals: &Residuals, at: InterPlacement<'_>) -
     for blk in 0..16usize {
         let (bx, by) = luma4x4_position(blk);
         let (x, y) = (px + bx * 4, py + by * 4);
-        let mut block = if (mb.cbp_luma >> (blk / 4)) & 1 != 0 {
+        let mut block = if mb.luma_coded(blk) {
             residuals.luma_4x4(blk)
         } else {
             [0i32; 16]

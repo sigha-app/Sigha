@@ -118,6 +118,19 @@ pub struct Macroblock {
     pub cbp_chroma: u32,
 }
 
+impl Macroblock {
+    /// Whether luma block `blk` carries coefficients.
+    ///
+    /// The coded block pattern holds one bit a quadrant - four bits for the
+    /// sixteen 4x4 blocks - so the bit a block asks for is `blk / 4`. Both
+    /// entropy paths read this, and a copy that shifted by the block number
+    /// instead of the quadrant would find a block coded when the bit next to it
+    /// was set.
+    pub fn luma_coded(&self, blk: usize) -> bool {
+        (self.cbp_luma >> (blk / 4)) & 1 != 0
+    }
+}
+
 pub fn i_mb_type(mb_type: u32) -> Option<(u32, u32, u32)> {
     if mb_type == 0 {
         return None; 
@@ -364,4 +377,40 @@ pub fn parse_p(
         cbp_chroma,
         qp_delta,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn macroblock(cbp_luma: u32) -> Macroblock {
+        Macroblock {
+            kind: MbKind::Intra4x4,
+            intra4x4_modes: Vec::new(),
+            chroma_pred_mode: 0,
+            qp_delta: 0,
+            cbp_luma,
+            cbp_chroma: 0,
+        }
+    }
+
+    /// The coded block pattern is four bits for sixteen blocks: bit zero is the
+    /// four blocks of the first quadrant, bit one the next four, and so on.
+    ///
+    /// Pinned because the two entropy paths read it in four places between
+    /// them, and a shift by the block number instead of the quadrant would mark
+    /// a block coded when its neighbour's bit was the one set.
+    #[test]
+    fn a_luma_block_is_coded_by_the_bit_of_its_quadrant() {
+        let mb = macroblock(0b0101);
+        for blk in 0..16 {
+            let quadrant = blk / 4;
+            let expected = quadrant == 0 || quadrant == 2;
+            assert_eq!(mb.luma_coded(blk), expected, "block {blk} of 0b0101");
+        }
+        let none = macroblock(0);
+        assert!((0..16).all(|blk| !none.luma_coded(blk)), "a pattern of zero codes nothing");
+        let all = macroblock(0b1111);
+        assert!((0..16).all(|blk| all.luma_coded(blk)), "a pattern of fifteen codes everything");
+    }
 }
