@@ -2,6 +2,8 @@
 
 use std::collections::HashMap;
 
+use super::reference::fold;
+
 /// The letters a text uses, in order of how often they appear.
 pub struct Alphabet {
     pub tokens: Vec<u32>,
@@ -47,15 +49,6 @@ impl Alphabet {
     pub fn covers(&self, tokens: &[u32]) -> usize {
         tokens.iter().filter(|token| self.index.contains_key(token)).count()
     }
-}
-
-fn fold(bytes: &[u8]) -> u64 {
-    let mut key = 0xcbf2_9ce4_8422_2325u64;
-    for byte in bytes {
-        key ^= u64::from(*byte);
-        key = key.wrapping_mul(0x0000_0100_0000_01b3);
-    }
-    key
 }
 
 /// Tables of several window lengths over the letters, longest first.
