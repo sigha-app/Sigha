@@ -139,14 +139,16 @@ fn main() {
         );
     }
 
-    let mut ladder_bits = 0f64;
-    let mut transformer_bits = 0f64;
-    let mut transformer_full_bits = 0f64;
-    let mut curve = vec![0f64; 11];
+    // The two halves of the held-out file: lambda is chosen on the first and scored on the second,
+    // because a lambda chosen on the positions it is scored on is a number fitted to the test and
+    // not carried to it.
+    let mut validation: Vec<(f64, f64)> = Vec::new();
+    let mut held: Vec<(f64, f64)> = Vec::new();
+    let half = positions.len() / 2;
     let mut ladder_hits = 0usize;
     let mut transformer_hits = 0usize;
 
-    for &position in &positions {
+    for (place, &position) in positions.iter().enumerate() {
         let target = usize::from(test[position]);
 
         // the ladder: the longest window that has a row, and the unigram where none does
@@ -184,20 +186,6 @@ fn main() {
             *value /= sum;
         }
 
-        // the same row with the whole vocabulary kept, which is how `train_tf` scored it: a model
-        // that still spends mass on ids no letter has would look better than it is when the row is
-        // renormalised over the letters alone
-        let mut full = vec![0f64; 256];
-        let mut full_sum = 0f64;
-        for symbol in 0..256 {
-            let value = (f64::from(row[symbol]) - top).exp();
-            full[symbol] = value;
-            full_sum += value;
-        }
-        transformer_full_bits -= (full[target] / full_sum).max(1e-12).log2();
-
-        ladder_bits -= ladder[target].max(1e-12).log2();
-        transformer_bits -= transformer[target].max(1e-12).log2();
         if ladder
             .iter()
             .enumerate()
@@ -217,32 +205,38 @@ fn main() {
             transformer_hits += 1;
         }
 
-        for (slot, total) in curve.iter_mut().enumerate() {
-            let lambda = slot as f64 / 10.0;
-            let mixed = lambda * ladder[target] + (1.0 - lambda) * transformer[target];
-            *total -= mixed.max(1e-12).log2();
+        let pair = (ladder[target], transformer[target]);
+        if place < half {
+            validation.push(pair);
+        } else {
+            held.push(pair);
         }
     }
 
-    let n = positions.len() as f64;
-    println!(
-        "ladder alone: {:.4} bits a character, {:.2}% accuracy",
-        ladder_bits / n,
-        100.0 * ladder_hits as f64 / n
-    );
-    println!("transformer over the whole 256 row: {:.4} bits a character", transformer_full_bits / n);
-    println!(
-        "transformer alone: {:.4} bits a character, {:.2}% accuracy",
-        transformer_bits / n,
-        100.0 * transformer_hits as f64 / n
-    );
+    let bits = |pairs: &[(f64, f64)], lambda: f64| -> f64 {
+        let total: f64 = pairs
+            .iter()
+            .map(|(ladder, transformer)| -(lambda * ladder + (1.0 - lambda) * transformer).max(1e-12).log2())
+            .sum();
+        total / pairs.len() as f64
+    };
+
+    println!("{} validation positions, {} test positions", validation.len(), held.len());
     let mut best = (0.0f64, f64::INFINITY);
-    for (slot, bits) in curve.iter().enumerate() {
+    for slot in 0..=10 {
         let lambda = slot as f64 / 10.0;
-        println!("lambda {lambda:.1}: {:.4} bits a character", bits / n);
-        if bits / n < best.1 {
-            best = (lambda, bits / n);
+        let value = bits(&validation, lambda);
+        println!("validation lambda {lambda:.1}: {value:.4} bits a character");
+        if value < best.1 {
+            best = (lambda, value);
         }
     }
-    println!("BEST|lambda {:.1}|{:.4} bits a character|measured", best.0, best.1);
+    println!("chosen on validation: lambda {:.1} at {:.4} bits", best.0, best.1);
+    println!(
+        "TEST at the chosen lambda: {:.4} bits a character; ladder alone {:.4}; transformer alone {:.4}",
+        bits(&held, best.0),
+        bits(&held, 1.0),
+        bits(&held, 0.0)
+    );
+    let _ = (ladder_hits, transformer_hits);
 }
