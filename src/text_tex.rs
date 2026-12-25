@@ -162,8 +162,11 @@ impl Face {
     }
 }
 
-fn always_faces() -> Result<Vec<(&'static str, &'static [u8])>, String> {
-    static FACES: OnceLock<Result<Vec<(&'static str, &'static [u8])>, String>> = OnceLock::new();
+/// The faces the built in text falls back to: a name and its bytes.
+type Faces = Vec<(&'static str, &'static [u8])>;
+
+fn always_faces() -> Result<Faces, String> {
+    static FACES: OnceLock<Result<Faces, String>> = OnceLock::new();
     FACES
         .get_or_init(|| {
             let mut out = Vec::new();
@@ -396,11 +399,14 @@ fn uncovered(seg: &str) -> String {
     }
 }
 
+/// What a run of text drew: the runs, the faces they used, and the faces' names.
+type DrawnRuns = (Vec<GlyphRun>, Vec<&'static [u8]>, Vec<String>);
+
 pub fn glyph_runs(
     text: &str,
     px: f32,
     dir: crate::text::bidi::Dir,
-) -> Option<(Vec<GlyphRun>, Vec<&'static [u8]>, Vec<String>)> {
+) -> Option<DrawnRuns> {
     let shown_runs = shown_runs(text, dir);
     if shown_runs.is_empty() {
         return None;
@@ -444,7 +450,7 @@ pub fn shape_segment(
     layout: Option<&crate::font_layout::FontLayout>,
     seg: &str,
     rtl: bool,
-) -> Result<Vec<(u16, i32, i32, i32, u32)>, String> {
+) -> Result<Vec<crate::shaper::Positioned>, String> {
     let shaper = match layout {
         Some(l) => crate::shaper::Shaper::with_layout(font, seg, rtl, l),
         None => crate::shaper::Shaper::new(font, seg, rtl),

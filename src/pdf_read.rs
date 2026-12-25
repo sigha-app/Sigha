@@ -930,7 +930,10 @@ pub fn pages_list(pages: &[usize]) -> String {
     }
 }
 
-fn wanted_script(lang: &str) -> Option<(fn(char) -> bool, &'static str)> {
+/// A script's test and its name.
+type ScriptTest = (fn(char) -> bool, &'static str);
+
+fn wanted_script(lang: &str) -> Option<ScriptTest> {
     let has = |code: &str| lang.split('+').any(|l| l.trim().eq_ignore_ascii_case(code));
     if has("ara") {
         return Some((crate::script::is_arabic_letter, "Arabic"));

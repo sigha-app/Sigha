@@ -898,7 +898,10 @@ fn rgb8_plane(pix: crate::pix::Pix) -> (u32, u32, Vec<u8>) {
     (w, h, rgb.into_raw())
 }
 
-fn image_pixels(doc: &Pdf, oid: Oid) -> Result<(u32, u32, Vec<u8>, Option<Vec<u8>>), String> {
+/// A decoded picture: its width, its height, its samples, and its alpha if it has one.
+type Pixels = (u32, u32, Vec<u8>, Option<Vec<u8>>);
+
+fn image_pixels(doc: &Pdf, oid: Oid) -> Result<Pixels, String> {
     let stream = acc::stream_at(doc, oid)
         .ok_or_else(|| "the picture's stream does not resolve in this document".to_string())?;
     let w = stream
@@ -2113,7 +2116,7 @@ fn run_type3_glyph(
     // colour operators in its description are not applied.
     let mut uncoloured = false;
     
-    let mut saved: Vec<(
+    type Saved = (
         GState,
         [f32; 3],
         [f32; 3],
@@ -2122,7 +2125,8 @@ fn run_type3_glyph(
         f32,
         Option<std::rc::Rc<ClipMask>>,
         Option<Rule>,
-    )> = Vec::new();
+    );
+    let mut saved: Vec<Saved> = Vec::new();
     let flush = |cur: &mut Vec<(f32, f32)>, subpaths: &mut Vec<Vec<(f32, f32)>>| {
         if cur.len() > 1 {
             subpaths.push(std::mem::take(cur));

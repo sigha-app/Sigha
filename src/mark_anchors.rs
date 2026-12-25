@@ -1,10 +1,13 @@
+/// The two maps a substitution keeps: an anchor by mark class, and an anchor by mark and base.
+type Subs = Vec<(
+    std::collections::HashMap<u16, (u16, crate::font_layout::Anchor)>,
+    std::collections::HashMap<(u16, u16), crate::font_layout::Anchor>,
+)>;
+
 #[derive(Default)]
 pub struct MarkAnchors {
     
-    subs: Vec<(
-        std::collections::HashMap<u16, (u16, crate::font_layout::Anchor)>,
-        std::collections::HashMap<(u16, u16), crate::font_layout::Anchor>,
-    )>,
+    subs: Subs,
 }
 
 impl MarkAnchors {

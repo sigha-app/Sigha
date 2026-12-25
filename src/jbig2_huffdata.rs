@@ -5,7 +5,10 @@
 // to 273 rows across columns, so a parser has to handle both before any value
 // here can be called checked. Until then this is a citation and not a check.
 
-pub(super) static STANDARD: [(bool, &[(u8, u8, i32)]); 15] = [
+/// One table: whether the encoder uses it, and its rows of (prefix length, range, offset).
+pub(super) type Table = (bool, &'static [(u8, u8, i32)]);
+
+pub(super) static STANDARD: [Table; 15] = [
     (false, &[
         (1, 4, 0),
         (2, 8, 16),
