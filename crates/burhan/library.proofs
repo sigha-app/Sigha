@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 703 entries.
+# 704 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -17704,3 +17704,44 @@ steps:
   have hin : ((exists k. 2*(2*(t*t + s*s)) + k = 2*(m*m)) -> (exists k. 2*(t*t + s*s) + k = m*m))
     imp_elim
   imp_elim
+=== two_squares_descent_step
+source: ONE STEP OF THE DESCENT, WHOLE: a representation of a multiple of the divisor hands back a SMALLER representation of a multiple of the divisor. With `a = q*S(o) + u`, `b = q2*S(o) + v`, `a*a + b*b = S(o)*W`, and the remainders centred by `u + t = S(o)`, `2*t + w = S(o)`, `v + s = S(o)`, `2*s + w2 = S(o)`, the pair `(t, s)` has `S(o) | t*t + s*s` and `2*(t*t + s*s) <= S(o)*S(o)`. THE THREE PREVIOUS ENTRIES ARE THE WHOLE PROOF AND THIS ONE IS THE JOINT: `remainder_keeps_the_norm_divisible` carries the divisibility from `a*a + b*b` to the remainders' norm, `centred_pair_keeps_the_norm_divisible` carries it from the remainders to the gaps, and `centred_pair_squares_fit_in_the_divisor` is the bound - so the entry is three citations and an `and_intro`, and its numbers are the size of the statement and not of a search. THE QUOTIENT FORM IS `remainder_keeps_the_norm_divisible`'S OWN PREMISE and not a `Dvd`: that entry takes `a*a + b*b = S(o)*w`, so a caller holding a divisibility has to unpack it before citing this one, and the entry does not hide that. THE BOUND IS `2*(t*t + s*s) + k = S(o)*S(o)` AND NOT `t*t + s*s < S(o)*S(o)`: the strict form needs the divisor to be at least two, which the statement does not carry, and the caller that wants the strict form supplies that step. WHAT THIS DOES NOT SAY: it does not say the pair is smaller than the one it came from - that is the norm comparison `t*t + s*s < a*a + b*b`, which needs the quotient to be at least two and is NOT proved here; and it does not iterate, because the surface has no recursion in a proof.
+state: closed steps=30 aux_vars=12 witness_vars=0
+born: 2026-12-25
+cost_at_birth: steps=30 aux=12 witness=0
+script 1
+goal: forall o. forall a. forall b. forall q. forall q2. forall u. forall v. forall W. forall t. forall s. forall w. forall w2. (a = q*S(o) + u) -> (b = q2*S(o) + v) -> (a*a + b*b = S(o)*W) -> (u + t = S(o)) -> (2*t + w = S(o)) -> (v + s = S(o)) -> (2*s + w2 = S(o)) -> (Dvd(S(o), t*t + s*s) /\ (exists k. 2*(t*t + s*s) + k = S(o)*S(o)))
+steps:
+  intros
+  cite remainder_keeps_the_norm_divisible
+  all_elim o
+  all_elim a
+  all_elim b
+  all_elim q
+  all_elim q2
+  all_elim u
+  all_elim v
+  all_elim W
+  have hnorm : Dvd(S(o), u*u + v*v)
+    elim o a b q q2 u v W
+  cite centred_pair_keeps_the_norm_divisible
+  all_elim S(o)
+  all_elim u
+  all_elim v
+  all_elim t
+  all_elim s
+  all_elim w
+  all_elim w2
+  have hcent : Dvd(S(o), t*t + s*s)
+    elim S(o) u v t s w w2
+  cite centred_pair_squares_fit_in_the_divisor
+  all_elim S(o)
+  all_elim t
+  all_elim s
+  all_elim w
+  all_elim w2
+  have hbnd : (exists k. 2*(t*t + s*s) + k = S(o)*S(o))
+    elim S(o) t s w w2
+  and_intro
+  assumption
+  assumption
