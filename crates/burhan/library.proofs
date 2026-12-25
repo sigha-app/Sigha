@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 699 entries.
+# 700 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -17590,4 +17590,33 @@ steps:
   identity
   right
   rewrite a = q*m + u
+  identity
+=== centred_remainder_squares_to_the_gap
+source: THE CENTRED REMAINDER'S SQUARE IS THE GAP'S SQUARE, MODULO THE DIVISOR. With `u + t = m` and `2*t + w = m` - the remainder, the gap and the excess that makes the divisor - the ordinary remainder's square is the gap's square plus `m*w`. This is the arithmetic the descent needs to carry a norm from the ordinary remainders to the centred ones: `u*u + v*v` and `t*t + s*s` differ by a multiple of the divisor, so a divisor that divides one divides the other. THE PROOF IS TWO CANCELLATIONS AND ONE IDENTITY: `u + t = 2*t + w` cancels `t` on the right to give `u = t + w`, and then `u*u = (t + w)*(t + w) = t*t + (2*t + w)*w` is the identity. The cancellation is `cancel_common_summand_right` and not `171_cancel_common_summand`, because the common summand is on the right of both sides here and `171` reaches it only after two commutations. WHAT THIS DOES NOT SAY: nothing about the remainders being centred - `2*t + w = m` is the hypothesis and `remainder_can_be_centred` is what produces it - and nothing about a sum of two squares, which is `remainder_keeps_the_norm_divisible`'s shape and not this one.
+state: closed steps=117 aux_vars=4 witness_vars=0
+born: 2026-12-25
+cost_at_birth: steps=117 aux=4 witness=0
+script 1
+goal: forall m. forall u. forall t. forall w. (u + t = m) -> (2*t + w = m) -> u*u = t*t + m*w
+steps:
+  intros
+  have hm : m = 2*t + w
+    symmetry
+    assumption
+  have h1 : (t + w) + t = m
+    rewrite right m = 2*t + w
+    identity
+  have h2 : m = (t + w) + t
+    symmetry
+    assumption
+  have hu : u = t + w
+    cite cancel_common_summand_right
+    all_elim u
+    all_elim t
+    all_elim t + w
+    have h : u + t = (t + w) + t
+      trans
+    elim u t (t + w)
+  rewrite u = t + w
+  rewrite right m = 2*t + w
   identity
