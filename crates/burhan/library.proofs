@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 717 entries.
+# 718 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -17731,3 +17731,34 @@ steps:
   and_intro
   identity
   identity
+=== succ_add_is_never_the_addend
+source: THE SHAPE A SUCCESSOR CANNOT HAVE: `S(x) + y` is never `x`, and the induction is on `x` because that is the variable the successor wraps. THE BASE IS A CONSTRUCTOR CLASH: at `x = 0` the hypothesis is `S(0) + y = S(0 + y)` and `S(0 + y) = 0` is a successor against zero, so `no_confusion` closes it. THE STEP IS THE INJECTION HALF: at `x = S(xp)` the hypothesis is `S(S(xp) + y) = S(xp)`, and `peel` - the word #1112 added - strips the two successors and puts `S(xp) + y = xp` in the frame, which is the strong hypothesis at `xp`. APPLYING IT NEEDS ITS OWN PREMISE, `exists k. S(xp) + k = S(xp)` with witness 0, and the application is `all_elim` then `imp_elim` inside a `have` of the arrow: the hypothesis reaches the goal through two arrows and `imp_elim` will not chain them, which is the kernel saying so rather than a workaround. WHAT THIS DOES NOT SAY: nothing about `x + y = x`, which holds at `y = 0` and fails elsewhere, and nothing about subtraction. WHY IT IS AN ENTRY: the splitting argument reaches `norm = p` from `p | norm` and `norm < 2p`, and ruling the quotient `2` out is this statement with `x` the multiple. THE COST, MEASURED BY THE LIBRARY TEST: 99 steps, 5 aux vars, 1 witness.
+state: closed steps=99 aux_vars=5 witness_vars=1
+born: 2026-12-25
+cost_at_birth: steps=99 aux=5 witness=1
+script 1
+goal: forall x. forall y. (S(x) + y = x) -> False
+steps:
+  induction
+  intros
+  cases x
+  have hs : (S(0) + y = S(0 + y))
+    identity
+  have h : (S(0 + y) = 0)
+    rewrite S(0) + y = S(0 + y)
+    assumption
+  no_confusion
+  intros
+  have hs2 : (S(S(x)) + y = S(S(x) + y))
+    identity
+  have h : (S(S(x) + y) = S(x))
+    rewrite S(S(x)) + y = S(S(x) + y)
+    assumption
+  peel
+  have hin : (exists k. S(x) + k = S(x))
+    exists 0
+    identity
+  have harrow : ((S(x) + y = x) -> False)
+    all_elim x
+    imp_elim
+  imp_elim
