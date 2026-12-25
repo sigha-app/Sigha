@@ -204,7 +204,7 @@ pub fn shapes(fam: Fam) -> &'static [Prim] {
     }
 }
 
-pub fn material(name: &str) -> Option<(u32, &'static [&'static [(f32, f32)]])> {
+pub fn material(name: &str) -> Option<Icon> {
     let (_, ext) = name.rsplit_once('.')?;
     let want = ext_icon(&ext.to_ascii_lowercase())?;
     let idx = super::fileicon_data::ICONS.iter().position(|(n, _)| *n == want)?;
@@ -217,7 +217,7 @@ pub fn icon_of_name(name: &str) -> Option<&'static str> {
     ext_icon(&ext.to_ascii_lowercase())
 }
 
-pub fn converted(name: &str) -> Option<(u32, &'static [&'static [(f32, f32)]])> {
+pub fn converted(name: &str) -> Option<Icon> {
     let idx = super::fileicon_data::ICONS.iter().position(|(n, _)| *n == name)?;
     Some((idx as u32 + 1, super::fileicon_data::ICONS[idx].1))
 }
@@ -368,3 +368,6 @@ pub fn unified(name: &str, dir: bool) -> (u32, &'static [&'static [(f32, f32)]])
         .or_else(|| converted("document"))
         .expect("the document icon is always in the table")
 }
+
+/// One icon: its size, and its contours.
+pub type Icon = (u32, &'static [&'static [(f32, f32)]]);

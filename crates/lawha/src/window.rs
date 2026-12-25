@@ -372,7 +372,7 @@ impl Shell {
         prev: &[Cmd],
         new: &[Cmd],
         pane: Option<(f32, f32, f32, f32)>,
-    ) -> (Option<(f32, f32, f32, f32)>, Option<(f32, f32, f32, f32)>) {
+    ) -> Frame {
         if prev == new {
             return (None, None);
         }
@@ -771,7 +771,7 @@ impl Shell {
         size: (f32, f32),
         scale: f32,
         offset: f32,
-    ) -> (Vec<Cmd>, Option<(f32, f32, f32, f32)>) {
+    ) -> Drawn {
         let (w, h) = size;
         let scale = if scale > 0.0 { scale } else { 1.0 };
         let side = (w * 0.29).min(280.0);
@@ -1529,7 +1529,7 @@ impl InputFlight {
         }
     }
 
-    fn finish(&mut self) -> Option<((Instant, u32), (Instant, u32), u32, u32)> {
+    fn finish(&mut self) -> Option<Finish> {
         let first = self.first.take()?;
         let last = self.last.take().unwrap_or(first);
         let result = (first, last, self.events, self.rounds);
@@ -2334,3 +2334,15 @@ pub(crate) fn shortcut_action(
         _ => "none",
     }
 }
+
+/// A rectangle as the window keeps it: left, top, right, bottom.
+type Rect = (f32, f32, f32, f32);
+
+/// What a frame draws and the two rectangles it leaves behind.
+type Frame = (Option<Rect>, Option<Rect>);
+
+/// The commands a frame issued, and the rectangle it painted.
+type Drawn = (Vec<Cmd>, Option<Rect>);
+
+/// The two instants a frame's timings start from, and the counts that go with them.
+type Finish = ((Instant, u32), (Instant, u32), u32, u32);
