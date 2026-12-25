@@ -94,7 +94,7 @@ struct State {
     rect: std::cell::Cell<(f32, f32, f32, f32)>,
     /// The advance of every cluster boundary of a line, by line text, so a
     /// frame that draws the same lines again does not shape them again.
-    widths: std::cell::RefCell<std::collections::HashMap<(u32, String), std::rc::Rc<Vec<f32>>>>,
+    widths: Widths,
     notice: std::cell::RefCell<String>,
     notice_bad: std::cell::Cell<bool>,
     dirty: std::cell::Cell<bool>,
@@ -952,3 +952,6 @@ fn wash(c: theme::Rgba) -> [f32; 4] {
     let a = (c[3] as f32 / 255.0) * 3.0;
     [c[0] as f32 / 255.0, c[1] as f32 / 255.0, c[2] as f32 / 255.0, a.min(1.0)]
 }
+
+/// The widths measured per (page, run): a cell the view fills and reads back.
+type Widths = std::cell::RefCell<std::collections::HashMap<(u32, String), std::rc::Rc<Vec<f32>>>>;

@@ -356,7 +356,7 @@ pub struct CpuBackend {
     /// room in one step instead of one doubling per frame.
     atlas_want: Option<(u32, u32)>,
     
-    spans_dump: Vec<(TexId, (u32, u32, u32, u32, Vec<u8>))>,
+    spans_dump: Vec<Span>,
     tris_dump: Vec<String>,
     dump_done: bool,
 }
@@ -911,7 +911,7 @@ impl CpuBackend {
         // exist, so nothing is collected: the plumbing below is compiled but
         // never entered.
         #[cfg(not(feature = "devtools"))]
-        let mut dump: Option<Vec<(TexId, (u32, u32, u32, u32, Vec<u8>), String)>> = None;
+        let mut dump: Option<Vec<Dump>> = None;
         if dump.is_some() && self.dump_done {
             dump = None;
         }
@@ -924,9 +924,7 @@ impl CpuBackend {
                            band: &mut [u8],
                            by0: u32,
                            by1: u32,
-                           mut dump_out: Option<
-            &mut Vec<(TexId, (u32, u32, u32, u32, Vec<u8>), String)>,
-        >,
+                           mut dump_out: Option<&mut Vec<Dump>>,
                            prof: &mut Profile,
                            skip: u8,
                            walk: &mut scanline::SpanWalk| {
@@ -1370,3 +1368,12 @@ impl Backend for CpuBackend {
     }
 
 }
+
+/// A blit's rectangle and its bytes.
+type Blit = (u32, u32, u32, u32, Vec<u8>);
+
+/// A span in the dump: the texture it comes from, and the blit.
+type Span = (TexId, Blit);
+
+/// One dumped span: the texture, the blit, and the note that came with it.
+type Dump = (TexId, Blit, String);

@@ -36,7 +36,7 @@ pub struct TermView {
     /// width, height, advance, line. A pointer arrives in window coordinates, so
     /// the event path needs the rectangle the paint used rather than a second
     /// guess at the layout.
-    pub rect: Rc<std::cell::Cell<(f32, f32, f32, f32, f32, f32)>>,
+    pub rect: Rc<std::cell::Cell<TermBox>>,
     /// The selection, in the grid's own coordinates. The paint marks the cells
     /// it covers and a copy reads the same cells through the same map, so the
     /// highlight cannot name one set of cells and the clipboard another.
@@ -311,3 +311,6 @@ fn palette_rgba(i: u32) -> [f32; 4] {
     let c = palette(i);
     [c[0] as f32 / 255.0, c[1] as f32 / 255.0, c[2] as f32 / 255.0, 1.0]
 }
+
+/// A terminal cell's box, six numbers.
+pub type TermBox = (f32, f32, f32, f32, f32, f32);

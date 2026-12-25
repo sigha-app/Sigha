@@ -2224,7 +2224,7 @@ impl ScrollColumn {
         ctx: &mut Ctx,
         w: f32,
         x0: f32,
-    ) -> (Vec<((f32, f32), Node<'w>)>, f32) {
+    ) -> Laid<'w> {
         let cc = Constraints {
             max_w: w,
             max_h: f32::INFINITY,
@@ -3147,3 +3147,6 @@ impl Widget for TextField {
         }
     }
 }
+
+/// A laid out line: its pieces and where they sit, and the width it took.
+type Laid<'w> = (Vec<((f32, f32), Node<'w>)>, f32);

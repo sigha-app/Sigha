@@ -275,7 +275,7 @@ impl VkBackend {
         let mut out: Vec<Planned> = Vec::with_capacity(ex.batches.len());
         let mut clip_changes = 0u32;
         let mut tex_changes = 0u32;
-        let mut prev: Option<(u32, Option<(i32, i32, i32, i32)>)> = None;
+        let mut prev: Option<Prev> = None;
         for b in &ex.batches {
             if let Some((pt, pc)) = prev {
                 if pt != b.tex {
@@ -599,3 +599,6 @@ impl Backend for VkBackend {
         out
     }
 }
+
+/// The previous frame's plan: how many it held, and the window it was drawn into.
+type Prev = (u32, Option<(i32, i32, i32, i32)>);

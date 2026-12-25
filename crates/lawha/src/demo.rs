@@ -108,7 +108,7 @@ const ID_BROWSE_ROW0: u64 = 20000;
 const ID_BROWSE_LIST: u64 = 950;
 
 const ID_FILE_ROW0: u64 = 4000;
-fn hit_in(hits: &[(u64, (f32, f32, f32, f32))], x: f32, y: f32) -> Option<u64> {
+fn hit_in(hits: &[HitRect], x: f32, y: f32) -> Option<u64> {
     for (id, (hx, hy, hw, hh)) in hits.iter().rev() {
         if x >= *hx && x < hx + hw && y >= *hy && y < hy + hh {
             return Some(*id);
@@ -1281,7 +1281,7 @@ pub struct Demo {
     term_px: std::cell::Cell<(f32, f32)>,
     /// Where the terminal pane was drawn and how big a cell is, written by the
     /// view's paint and read by the pointer path.
-    term_rect: std::rc::Rc<std::cell::Cell<(f32, f32, f32, f32, f32, f32)>>,
+    term_rect: std::rc::Rc<std::cell::Cell<TermBox>>,
     /// The terminal's selection, shared with the view the way the rectangle is:
     /// the pointer path fills it in and the paint marks the cells it covers.
     term_sel: std::rc::Rc<std::cell::RefCell<Option<crate::term_sel::Sel>>>,
@@ -2032,7 +2032,7 @@ pub(crate) fn icon_state(enabled: bool, on: bool, hot: bool) -> IconState {
 /// together from the draw down to the list that fills them.
 struct Out<'a> {
     cmds: &'a mut Vec<Cmd>,
-    hits: &'a mut Vec<(u64, (f32, f32, f32, f32))>,
+    hits: &'a mut Vec<HitRect>,
     uploads: &'a mut u32,
 }
 
@@ -9888,7 +9888,7 @@ measured: None,
         sink: &mut dyn TextSink,
         size: (f32, f32),
         scale: f32,
-    ) -> (Vec<Cmd>, Vec<(u64, (f32, f32, f32, f32))>) {
+    ) -> (Vec<Cmd>, Vec<HitRect>) {
         let w = size.0;
         let h = self.bar_h().min(size.1);
         if w <= 0.0 || h <= 0.0 {
@@ -10448,3 +10448,12 @@ fn drain_receivers(
     });
     done
 }
+
+/// A rectangle as the hit table keeps it: left, top, right, bottom.
+type Rect = (f32, f32, f32, f32);
+
+/// One hit: the term's id and its rectangle.
+type HitRect = (u64, Rect);
+
+/// A terminal cell's box, six numbers.
+type TermBox = (f32, f32, f32, f32, f32, f32);
