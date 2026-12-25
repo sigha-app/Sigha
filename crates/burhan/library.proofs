@@ -17644,9 +17644,9 @@ steps:
   identity
 === centred_pair_keeps_the_norm_divisible
 source: THE CENTRED PAIR'S NORM IS DIVISIBLE TOO, and this is the step that carries the descent from the ordinary remainders to the small ones. With `u + t = m` and `2*t + w = m` - the remainder, its gap and the excess - and the same for `v` and `s`, a divisor that divides `u*u + v*v` divides `t*t + s*s`. THE PROOF IS TWO INSTANCES OF `centred_remainder_squares_to_the_gap` AND ONE `divides_of_difference`: each square is the gap's square plus the divisor times an excess, so the sum of the two squares is the sum of the two gap squares plus the divisor times `w + w2`, and the divisibility passes across. THE QUOTIENT `k` IS OBTAINED BEFORE THE TWO `have` BLOCKS AND THAT ORDER IS LOAD-BEARING: `obtain` reads the NEWEST hypothesis, so a `have` placed first hides the divisibility premise behind itself and the `obtain` refuses on an equation. THE ANTECEDENT IS PROVED BEFORE THE `elim` AND NOT INSIDE IT: `elim` closes a goal only when the cited implication's antecedent is already in the frame, so the equation `m*(w + w2) + (t*t + s*s) = m*k` is a `have` of its own - `rewrite right` the quotient equation, then the two square equations, then `identity` - and the `elim` that follows matches it by name. WHAT THIS DOES NOT SAY: nothing about the pair being SMALLER, which is the next step and needs the bounds `2*t + w = m` and `2*s + w2 = m` read as inequalities rather than as equations; and nothing about which gap a given remainder takes, which `remainder_can_be_centred` decides as a disjunction.
-state: closed steps=21 aux_vars=7 witness_vars=1
+state: closed steps=145 aux_vars=7 witness_vars=1
 born: 2026-12-25
-cost_at_birth: steps=21 aux=7 witness=1
+cost_at_birth: steps=145 aux=7 witness=1
 script 1
 goal: forall m. forall u. forall v. forall t. forall s. forall w. forall w2. (u + t = m) -> (2*t + w = m) -> (v + s = m) -> (2*s + w2 = m) -> Dvd(m, u*u + v*v) -> Dvd(m, t*t + s*s)
 steps:
@@ -17679,9 +17679,9 @@ steps:
   elim m (w + w2) (t*t + s*s) k
 === centred_pair_squares_fit_in_the_divisor
 source: THE CENTRED PAIR'S NORM IS AT MOST THE DIVISOR'S SQUARE, and this is what makes the descent terminate. With `2*t + w = m` and `2*s + w2 = m` the two doubled coordinates are bounded by the divisor, so each square is at most the divisor's square, and the halving gives `2*(t*t + s*s) + k = m*m`. THE TWO HALVES ARE PROVED WITH WITNESSES AND NOT WITH A MONOTONICITY LEMMA: `(2*t)*(2*t) + (2*(2*t)*w + w*w) = m*m` is `m = 2*t + w` substituted into the identity `(2*t + w)*(2*t + w) = (2*t)*(2*t) + 2*(2*t)*w + w*w`, and the same for `s`. `le_square_monotone` is in the library and is NOT spent here: its conclusion is an existential and `elim` will not open one against a goal it has to close, so the witness is written out instead. THE HALVING IS `le_of_mul_le_mul_left` AT TWO, AND ITS PREMISE HAS TO BE AN EXISTENTIAL WITH THE WITNESS ALREADY CHOSEN: the premise is matched against the frame syntactically, so a hypothesis written as an equation `2*(2*(t*t + s*s)) + K = 2*(m*m)` does not state it - the kernel reports "no hypothesis states the arrow's premise" - and the same equation stated as `exists k. ...` with `exists K` inside does. THE `have hin` IS THE ARROW AND `imp_elim` SPENDS IT: the arrow is a `have` of its own because `imp_elim` closes the goal from the frame and does not build the implication, which is the same shape `divides_of_difference` uses. WHAT THIS DOES NOT SAY: nothing about the pair being nonzero, and nothing about the norm being divisible - that is `centred_pair_keeps_the_norm_divisible`, which is what a caller combines with this one to get a smaller solution.
-state: closed steps=17 aux_vars=5 witness_vars=2
+state: closed steps=163 aux_vars=5 witness_vars=2
 born: 2026-12-25
-cost_at_birth: steps=17 aux=5 witness=2
+cost_at_birth: steps=163 aux=5 witness=2
 script 1
 goal: forall m. forall t. forall s. forall w. forall w2. (2*t + w = m) -> (2*s + w2 = m) -> (exists k. 2*(t*t + s*s) + k = m*m)
 steps:
@@ -17718,9 +17718,9 @@ steps:
   imp_elim
 === two_squares_descent_step
 source: ONE STEP OF THE DESCENT, WHOLE: a representation of a multiple of the divisor hands back a SMALLER representation of a multiple of the divisor. With `a = q*S(o) + u`, `b = q2*S(o) + v`, `a*a + b*b = S(o)*W`, and the remainders centred by `u + t = S(o)`, `2*t + w = S(o)`, `v + s = S(o)`, `2*s + w2 = S(o)`, the pair `(t, s)` has `S(o) | t*t + s*s` and `2*(t*t + s*s) <= S(o)*S(o)`. THE THREE PREVIOUS ENTRIES ARE THE WHOLE PROOF AND THIS ONE IS THE JOINT: `remainder_keeps_the_norm_divisible` carries the divisibility from `a*a + b*b` to the remainders' norm, `centred_pair_keeps_the_norm_divisible` carries it from the remainders to the gaps, and `centred_pair_squares_fit_in_the_divisor` is the bound - so the entry is three citations and an `and_intro`, and its numbers are the size of the statement and not of a search. THE QUOTIENT FORM IS `remainder_keeps_the_norm_divisible`'S OWN PREMISE and not a `Dvd`: that entry takes `a*a + b*b = S(o)*w`, so a caller holding a divisibility has to unpack it before citing this one, and the entry does not hide that. THE BOUND IS `2*(t*t + s*s) + k = S(o)*S(o)` AND NOT `t*t + s*s < S(o)*S(o)`: the strict form needs the divisor to be at least two, which the statement does not carry, and the caller that wants the strict form supplies that step. WHAT THIS DOES NOT SAY: it does not say the pair is smaller than the one it came from - that is the norm comparison `t*t + s*s < a*a + b*b`, which needs the quotient to be at least two and is NOT proved here; and it does not iterate, because the surface has no recursion in a proof.
-state: closed steps=30 aux_vars=12 witness_vars=0
+state: closed steps=140 aux_vars=12 witness_vars=0
 born: 2026-12-25
-cost_at_birth: steps=30 aux=12 witness=0
+cost_at_birth: steps=140 aux=12 witness=0
 script 1
 goal: forall o. forall a. forall b. forall q. forall q2. forall u. forall v. forall W. forall t. forall s. forall w. forall w2. (a = q*S(o) + u) -> (b = q2*S(o) + v) -> (a*a + b*b = S(o)*W) -> (u + t = S(o)) -> (2*t + w = S(o)) -> (v + s = S(o)) -> (2*s + w2 = S(o)) -> (Dvd(S(o), t*t + s*s) /\ (exists k. 2*(t*t + s*s) + k = S(o)*S(o)))
 steps:
@@ -17759,9 +17759,9 @@ steps:
   assumption
 === not2_is_an_involution_on_a_bit
 source: DOUBLE NEGATION RETURNS ITS ARGUMENT, for a bit: if `a` is zero or one then `not2(not2(a)) = a`. THE PREMISE IS LOAD-BEARING AND THE REDUCER IS WHY: `not2` is a case on its argument, so `not2(not2(a))` at a VARIABLE reduces to the numeral `0` - the kernel says so in as many words ("Left: 0, Right: 1*(var a)") when the premise is dropped - and the law is then false at `a = 2`. So this is not a gate law over variable bits: it is the two points `{0,1}` reached by a disjunction, and the reduction is what makes each branch one `assumption`. THE PROOF IS FOUR STEPS AND THE KERNEL DOES THE WORK: `intros`, `or_elim`, and one `assumption` per branch, which the reducer closes because the hypothesis `a = 0` or `a = 1` turns the doubled gate into `not2(not2(0))` or `not2(not2(1))` and those are numerals. WHAT THIS DOES NOT SAY: nothing about `and2`, `or2` or `xor2`, and nothing about a bit that is not a numeral - the class of gates over variable bits is NOT opened by this entry, and a caller who needs a law at a variable has to write the case analysis that the definition forces.
-state: closed steps=4 aux_vars=1 witness_vars=0
+state: closed steps=30 aux_vars=1 witness_vars=0
 born: 2026-12-25
-cost_at_birth: steps=4 aux=1 witness=0
+cost_at_birth: steps=30 aux=1 witness=0
 script 1
 goal: forall a. (a = 0 \/ a = 1) -> not2(not2(a)) = a
 steps:
@@ -17771,9 +17771,9 @@ steps:
   assumption
 === the_new_multiplier_is_below_the_divisor
 source: THE DESCENT'S MEASURE ACTUALLY GOES DOWN, and it goes down on the MULTIPLIER and not on the norm: if `S(o) | t*t + s*s` and `2*(t*t + s*s) <= S(o)*S(o)`, then the quotient `kp` of that divisibility satisfies `2*kp <= S(o)`. NO EXTRA HYPOTHESIS IS NEEDED and this is the point of the statement: the multiplier is what a descent iterates on, so the statement says `kp` is below `S(o)` rather than saying the norm is below the old norm, and the old norm never appears. THE HALVING IS `le_of_mul_le_mul_left` AT `S(o)`, NOT AT TWO: the bound is `S(o)*(2*kp) + k = S(o)*S(o)`, which is `Le(S(o)*(2*kp), S(o)*S(o))` with the witness read off, and the lemma's first premise `exists k. S(o) = S(k)` is the divisor being a successor - it is `exists o` and the BINDER NAME HAS TO BE `k` because the premise is matched against the frame syntactically and a hypothesis written with a different binder does not state it. THE PRODUCT FORM IS ONE `identity`: `S(o)*(2*kp) + k = S(o)*S(o)` follows from the two hypotheses by polynomial normalisation alone, with no rewrite step, which is why the entry is 16 steps and not more. `obtain kp first` AND NOT `obtain kp`: the divisibility is the FIRST premise and `obtain` reads the newest hypothesis, so the second premise hides it. WHAT THIS DOES NOT SAY: nothing about `t*t + s*s` being nonzero, and nothing about the iteration itself - it is one step of the measure, and the caller supplies the recursion.
-state: closed steps=16 aux_vars=4 witness_vars=4
+state: closed steps=65 aux_vars=4 witness_vars=4
 born: 2026-12-25
-cost_at_birth: steps=16 aux=4 witness=4
+cost_at_birth: steps=65 aux=4 witness=4
 script 1
 goal: forall o. forall t. forall s. forall k. (exists kp. t*t + s*s = S(o)*kp) -> (2*(t*t + s*s) + k = S(o)*S(o)) -> (exists kp. (t*t + s*s = S(o)*kp) /\ (exists j. 2*kp + j = S(o)))
 steps:
@@ -17803,9 +17803,9 @@ steps:
   assumption
 === two_squares_descent
 source: THE WHOLE STEP, ON THE MEASURE THAT DESCENDS: a representation of `S(o)*W` as a sum of two squares hands back a NEW multiplier `kp` with `t*t + s*s = S(o)*kp` and `2*kp <= S(o)`. The measure is the multiplier and the old norm does not appear in the statement, so a caller iterating this entry never has to compare two norms. THIS ENTRY IS THE CALLER'S DOOR and the two entries under it are its halves: `two_squares_descent_step` produces the divisibility and the bound, `the_new_multiplier_is_below_the_divisor` turns them into the quotient and its bound. THE DIVISIBILITY COMES OUT REVERSED AND THAT COSTS A STEP: `Dvd` is written `exists q. S(o)*q = t*t + s*s` and the lower entry wants `exists kp. t*t + s*s = S(o)*kp`, so a `have` with `obtain`, `exists` and `symmetry` bridges them - and the bridge has to be taken while the divisibility is the NEWEST hypothesis, because `obtain` reads the newest and the bound hides it otherwise. THE CONJUNCTION IS TAKEN APART WITH `and_left` AND `and_right` AND EACH TAKES THE WHOLE CONJUNCTION AS ITS ARGUMENT: the statement names the pair and the step adds the side it names; a statement of the side alone is refused with "no hypothesis is the conjunction ...". THE TWO PREMISES ARE SPENT BY `elim` IN ONE STEP AND NOT BY `imp_elim`: the cited entry is an arrow whose consequent is another arrow, and the kernel says so in as many words - "a hypothesis is an arrow whose consequent is another arrow so this step will not chain it" - which is the same shape `remainder_keeps_the_norm_divisible` has. WHAT THIS DOES NOT SAY: nothing about the iteration, which the surface cannot write; nothing about `S(o)` being prime, which no step here uses; and nothing about the pair `(t, s)` being different from `(a, b)`, which needs a nonzero norm the statement does not carry.
-state: closed steps=25 aux_vars=12 witness_vars=3
+state: closed steps=167 aux_vars=12 witness_vars=3
 born: 2026-12-25
-cost_at_birth: steps=25 aux=12 witness=3
+cost_at_birth: steps=167 aux=12 witness=3
 script 1
 goal: forall o. forall a. forall b. forall q. forall q2. forall u. forall v. forall W. forall t. forall s. forall w. forall w2. (a = q*S(o) + u) -> (b = q2*S(o) + v) -> (a*a + b*b = S(o)*W) -> (u + t = S(o)) -> (2*t + w = S(o)) -> (v + s = S(o)) -> (2*s + w2 = S(o)) -> (exists kp. (t*t + s*s = S(o)*kp) /\ (exists j. 2*kp + j = S(o)))
 steps:
