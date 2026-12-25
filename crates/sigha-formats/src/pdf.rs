@@ -1587,7 +1587,7 @@ impl<'a> Pdf<'a> {
         };
         match resolved_contents {
             Some(Obj::Array(parts)) => {
-                for part in parts.clone() {
+                for part in parts {
                     if let Obj::Stream(s) = self.resolve(&part)? {
                         match self.decode_stream(&s) {
                             Ok(bytes) => {

@@ -522,7 +522,7 @@ fn font_from_dict(pdf: &Pdf<'_>, dict: &Dict, stats: &mut Stats, limit: &mut Opt
                         Obj::Int(n) => code = n,
                         Obj::Name(name) => {
                             if (0..=255).contains(&code) {
-                                differences.insert(code as u8, name.clone());
+                                differences.insert(code as u8, name);
                             }
                             code += 1;
                         }
@@ -1895,7 +1895,7 @@ fn visual_to_logical_in(line: &str, base: LineBase) -> String {
     }
     
     let mut tail = String::new();
-    let mut body = line.clone();
+    let mut body = line;
     if base == LineBase::Ltr && sigha_text::script::line_rtl(&body) {
         let chars: Vec<char> = body.chars().collect();
         let cut = chars.iter().rposition(|c| c.is_alphanumeric()).map_or(0, |i| i + 1);
