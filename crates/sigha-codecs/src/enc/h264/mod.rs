@@ -146,6 +146,17 @@ pub struct Encoder {
     last_bits: u64,
 }
 
+/// One candidate motion vector to test: the picture, the block, and the offset to try.
+pub(super) struct Cand<'a> {
+    pub src: &'a Frame,
+    pub px: usize,
+    pub py: usize,
+    pub base: Mv,
+    pub dx: i32,
+    pub dy: i32,
+    pub best_cost: i64,
+}
+
 impl Encoder {
     pub fn new(cfg: Config) -> Result<Encoder> {
         if cfg.width == 0 || cfg.height == 0 {
@@ -835,7 +846,7 @@ impl Encoder {
                 let mut moved = false;
                 for &(dx, dy) in &[(-1i32, 0i32), (1, 0), (0, -1), (0, 1)] {
                     if let Some((mv, cost)) =
-                        self.try_cand(src, px, py, best, dx * step, dy * step, best_cost)
+                        self.try_cand(Cand { src, px, py, base: best, dx: dx * step, dy: dy * step, best_cost })
                     {
                         best = mv;
                         best_cost = cost;
@@ -846,7 +857,7 @@ impl Encoder {
                 if !moved && step == 2 {
                     for &(dx, dy) in &[(-1i32, -1i32), (1, -1), (-1, 1), (1, 1)] {
                         if let Some((mv, cost)) =
-                            self.try_cand(src, px, py, best, dx * step, dy * step, best_cost)
+                            self.try_cand(Cand { src, px, py, base: best, dx: dx * step, dy: dy * step, best_cost })
                         {
                             best = mv;
                             best_cost = cost;
@@ -863,16 +874,9 @@ impl Encoder {
         best
     }
 
-    fn try_cand(
-        &self,
-        src: &Frame,
-        px: usize,
-        py: usize,
-        base: Mv,
-        dx: i32,
-        dy: i32,
-        best_cost: i64,
-    ) -> Option<(Mv, i64)> {
+
+    fn try_cand(&self, c: Cand<'_>) -> Option<(Mv, i64)> {
+        let Cand { src, px, py, base, dx, dy, best_cost } = c;
         let mv = Mv::new(base.x + dx, base.y + dy);
         if !self.subpel_inside(px, py, mv) {
             return None;

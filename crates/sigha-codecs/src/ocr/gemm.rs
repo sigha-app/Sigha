@@ -208,16 +208,20 @@ unsafe fn micro_avx2(kc: usize, a: *const f32, b: *const f32, c: *mut f32, ldc: 
     }
 }}
 
-fn gemm_packed(
+/// A packed matrix product: the microkernel, the three buffers, and the shape.
+struct Gemm<'a> {
     micro: Micro,
-    a: &[f32],
-    b: &[f32],
-    c: &mut [f32],
+    a: &'a [f32],
+    b: &'a [f32],
+    c: &'a mut [f32],
     m: usize,
     k: usize,
     n: usize,
     threads: usize,
-) {
+}
+
+fn gemm_packed(g: Gemm<'_>) {
+    let Gemm { micro, a, b, c, m, k, n, threads } = g;
     assert_eq!(a.len(), m * k);
     assert_eq!(b.len(), k * n);
     let threads = threads.max(1).min(m.max(1));
@@ -278,13 +282,13 @@ fn gemm_packed(
 }
 
 pub fn sgemm_blocked_scalar(a: &[f32], b: &[f32], c: &mut [f32], m: usize, k: usize, n: usize, threads: usize) {
-    gemm_packed(micro_scalar, a, b, c, m, k, n, threads);
+    gemm_packed(Gemm { micro: micro_scalar, a, b, c, m, k, n, threads });
 }
 
 #[cfg(sigha_simd)]
 pub fn sgemm_blocked_avx2(a: &[f32], b: &[f32], c: &mut [f32], m: usize, k: usize, n: usize, threads: usize) {
     assert!(avx2_available(), "AVX2+FMA not available on this CPU");
-    gemm_packed(micro_avx2, a, b, c, m, k, n, threads);
+    gemm_packed(Gemm { micro: micro_avx2, a, b, c, m, k, n, threads });
 }
 
 #[cfg(sigha_simd)]
