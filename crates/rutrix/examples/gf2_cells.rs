@@ -2,7 +2,7 @@
 //!
 //! Run: `cargo run --release --example gf2_cells`
 
-use rutrix::cell_contract::{Cell, Multiplier8};
+use rutrix::cell_contract::{run, MUL8};
 
 /// Multiplication in GF(2)[x]: shift and XOR, no carry ever.
 fn carryless(left: u64, right: u64) -> u64 {
@@ -32,7 +32,7 @@ fn main() {
     let mut first_difference: Option<(u64, u64, u64, u64)> = None;
     for left in 0u64..=255 {
         for right in 0u64..=255 {
-            let integer = Multiplier8.run(left | (right << 8));
+            let integer = run(MUL8, left | (right << 8)).expect("the multiplier runs");
             let polynomial = carryless(left, right);
             if integer == polynomial {
                 agree += 1;
@@ -54,7 +54,7 @@ fn main() {
     let mut used_agree = 0usize;
     for left in 0u64..=255 {
         for right in 0u64..=1 {
-            if Multiplier8.run(left | (right << 8)) == carryless(left, right) {
+            if run(MUL8, left | (right << 8)).expect("the multiplier runs") == carryless(left, right) {
                 used_agree += 1;
             }
         }
@@ -93,7 +93,7 @@ fn main() {
         for weight in &weights {
             for lane in 0..8u64 {
                 let feature = (features >> (lane * 8)) & 0xff;
-                sink2 = sink2.wrapping_add(Multiplier8.run(*weight | (feature << 8)));
+                sink2 = sink2.wrapping_add(run(MUL8, *weight | (feature << 8)).expect("the multiplier runs"));
             }
         }
     }
