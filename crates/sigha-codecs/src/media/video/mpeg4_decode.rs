@@ -579,7 +579,7 @@ impl IntraFrame {
             for k in 1..64 { coeffs[k] = dequant(qf[k], quant, false, scaler); }
             let mut row = [0i32; 7];
             let mut col = [0i32; 7];
-            for u in 1..8 { row[u - 1] = qf[u]; }
+            row.copy_from_slice(&qf[1..8]);
             for v in 1..8 { col[v - 1] = qf[v * 8]; }
             let mut samples = [0i32; 64];
             block_to_samples(&coeffs, &mut samples);

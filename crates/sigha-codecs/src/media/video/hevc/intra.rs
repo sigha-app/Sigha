@@ -333,8 +333,8 @@ impl Neighbours {
                 }
             }
             if pred_mode == 10 && c_idx == 0 && n_tbs < 32 && !flags.intra_boundary_filtering_disabled {
-                for x in 0..n_tbs {
-                    out[x] = clip(self.p_left(0) + ((self.p_top(x as i32) - self.p_left(-1)) >> 1));
+                for (x, slot) in out.iter_mut().enumerate().take(n_tbs) {
+                    *slot = clip(self.p_left(0) + ((self.p_top(x as i32) - self.p_left(-1)) >> 1));
                 }
             }
         }

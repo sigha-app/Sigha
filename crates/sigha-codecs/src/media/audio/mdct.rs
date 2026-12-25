@@ -153,6 +153,9 @@ impl Imdct {
 
     pub fn len(&self) -> usize { self.m }
 
+    /// A transform with no points has nothing to transform, which is the only empty case.
+    pub fn is_empty(&self) -> bool { self.m == 0 }
+
     pub fn process(&mut self, x: &[f32], out: &mut [f32]) {
         assert!(x.len() == self.m && out.len() == 2 * self.m);
         self.re.fill(0.0);
@@ -202,6 +205,9 @@ impl ImdctMixed {
     }
 
     pub fn len(&self) -> usize { self.m }
+
+    /// A transform with no points has nothing to transform, which is the only empty case.
+    pub fn is_empty(&self) -> bool { self.m == 0 }
 
     pub fn process(&mut self, x: &[f32], out: &mut [f32]) {
         assert!(x.len() == self.m && out.len() == 2 * self.m);
