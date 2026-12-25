@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 745 entries.
+# 749 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -18579,4 +18579,138 @@ cost_at_birth: steps=1 aux=0 witness=0
 script 1
 goal: 7*7 + 40*40 = 37*37 + 7*40
 steps:
+  identity
+
+=== eisenstein_norm_avoids_two_mod_three
+source: THE MOD-3 EXCLUSION WITH THE PRIMALITY TAKEN OUT: a value of `a*a + a*b + b*b` is never `3k + 2`, for every natural and not only for a prime. `eisenstein_prime_two_mod_three_is_not_a_norm` already carried `PrimeNat` and never spent it - its own note says the exclusion is arithmetic - so the theorem was stronger than its statement, and this is that statement. THE PROOF IS THE SAME ONE AND THE SAME STEPS: `mixed_form_two_squares` carries the norm into the single square `(2*a+b)*(2*a+b) + 3*(b*b)`, `three_square_residue` says a square is `3s` or `3s+1`, and `three_square_remainder_two` and `three_square_remainder_one` refuse the two equations that follow. Measured: 180 kernel steps against the prime version's 181 - one fewer, because the prime hypothesis was a premise `intros` had to take and nothing else changed. WHAT THIS BUYS: the four impossible residues of the mod-twelve table that are `2 mod 3` - 2, 5, 8 and 11 - now hold for every natural, where `prime_mod_twelve_table` could only state them for a prime. WHAT IT DOES NOT BUY: the residues 6 and 10, which are 0 and 1 mod 3 and need the parity argument instead.
+state: closed steps=180 aux_vars=4 witness_vars=2
+born: 59dc33c5 2026-12-25
+cost_at_birth: steps=180 aux=4 witness=2
+script 1
+goal: forall n. forall k. (n = 3*k + 2) -> forall a. forall b. (a*a + a*b + b*b = n) -> False
+steps:
+  intros
+  have hN : (a*a + a*b + b*b = 3*k + 2)
+    rewrite_in n = 3*k + 2
+    assumption
+  have hsq : ((exists s. (2*a+b)*(2*a+b) = 3*s) \/ (exists s. (2*a+b)*(2*a+b) = 3*s + 1))
+    cite three_square_residue
+    all_elim (2*a+b)
+    assumption
+  have hmix : (4*(a*a + a*b + b*b) = (2*a+b)*(2*a+b) + 3*(b*b))
+    cite mixed_form_two_squares
+    all_elim a
+    all_elim b
+    assumption
+  have e1 : (4*(3*k + 2) = 4*(a*a + a*b + b*b))
+    rewrite left (a*a + a*b + b*b = 3*k + 2)
+    identity
+  have h4 : (4*(3*k + 2) = (2*a+b)*(2*a+b) + 3*(b*b))
+    trans
+  or_elim
+  obtain s
+  rewrite_in (2*a+b)*(2*a+b) = 3*s
+  have eA : (3*(s + b*b) = 4*(3*k + 2))
+    rewrite right (4*(3*k + 2) = 3*s + 3*(b*b))
+    identity
+  have eB : (3*(s + b*b) = 3*(4*k + 2) + 2)
+    rewrite left (3*(s + b*b) = 4*(3*k + 2))
+    identity
+  cite three_square_remainder_two
+  all_elim (s + b*b)
+  all_elim (4*k + 2)
+  elim
+  obtain s
+  rewrite_in (2*a+b)*(2*a+b) = 3*s + 1
+  have fA : (3*(s + b*b) + 1 = 4*(3*k + 2))
+    rewrite right (4*(3*k + 2) = (3*s + 1) + 3*(b*b))
+    identity
+  have fB : (3*(s + b*b) + 1 = 3*(4*k + 2) + 2)
+    rewrite left (3*(s + b*b) + 1 = 4*(3*k + 2))
+    identity
+  cite three_square_remainder_one
+  all_elim (s + b*b)
+  all_elim (4*k + 2)
+  elim
+
+=== eisenstein_mod_twelve_two_mod_three
+source: THE THREE-PART COLUMN OF THE MOD-TWELVE TABLE, PROVED AT EVERY NATURAL: a value of `a*a + a*b + b*b` is never `12q + 2`, `12q + 5`, `12q + 8` or `12q + 11`. THESE ARE THE FOUR RESIDUES THAT ARE `2 mod 3`, and the entry is one `cite` of `eisenstein_norm_avoids_two_mod_three` per row plus the residue arithmetic that carries each `12q + r` into a `3k + 2`: `12q + 2 = 3*(4q) + 2`, `12q + 5 = 3*(4q+1) + 2`, `12q + 8 = 3*(4q+2) + 2`, `12q + 11 = 3*(4q+3) + 2`. Measured: 143 kernel steps, 16 aux vars, and the four rows are 35 steps each and do not move between them. THIS IS THE NECESSITY DIRECTION OF THE 3-PART AND NOT THE SUFFICIENCY: 15 is `12*1 + 3`, so it passes the filter, and 15 is not a value of the form - the sufficiency needs the prime factorisation and not the residue, which is why the table is a necessary filter and never an equivalence. THE 2-PART IS NOT HERE: the residues `2 mod 4` - 2, 6 and 10 - are the parity row and need the argument that an even value of the form forces both coordinates even, which this entry does not carry.
+state: closed steps=143 aux_vars=16 witness_vars=0
+born: 59dc33c5 2026-12-25
+cost_at_birth: steps=143 aux=16 witness=0
+script 1
+goal: (forall n. forall q. (n = 12*q + 2) -> forall a. forall b. (a*a + a*b + b*b = n) -> False) /\ ((forall n. forall q. (n = 12*q + 5) -> forall a. forall b. (a*a + a*b + b*b = n) -> False) /\ ((forall n. forall q. (n = 12*q + 8) -> forall a. forall b. (a*a + a*b + b*b = n) -> False) /\ (forall n. forall q. (n = 12*q + 11) -> forall a. forall b. (a*a + a*b + b*b = n) -> False)))
+steps:
+and_intro
+    intros
+    cite eisenstein_norm_avoids_two_mod_three
+    have h : (n = 3*(4*q + 0) + 2)
+      rewrite left (n = 12*q + 2)
+      identity
+    elim n (4*q + 0) a b
+  and_intro
+    intros
+    cite eisenstein_norm_avoids_two_mod_three
+    have h : (n = 3*(4*q + 1) + 2)
+      rewrite left (n = 12*q + 5)
+      identity
+    elim n (4*q + 1) a b
+  and_intro
+    intros
+    cite eisenstein_norm_avoids_two_mod_three
+    have h : (n = 3*(4*q + 2) + 2)
+      rewrite left (n = 12*q + 8)
+      identity
+    elim n (4*q + 2) a b
+    intros
+    cite eisenstein_norm_avoids_two_mod_three
+    have h : (n = 3*(4*q + 3) + 2)
+      rewrite left (n = 12*q + 11)
+      identity
+    elim n (4*q + 3) a b
+
+=== eisenstein_mod_twelve_possible
+source: THE SIX RESIDUES OF THE MOD-TWELVE TABLE THAT THE FORM ACTUALLY TAKES, each as one value at numerals: 0 = 0*0 + 0*0 + 0*0, 1 = 1*1 + 1*0 + 0*0, 3 = 1*1 + 1*1 + 1*1, 4 = 2*2 + 2*0 + 0*0, 7 = 2*2 + 2*1 + 1*1 and 9 = 3*3 + 3*0 + 0*0, written against `12*0 + r` so the residue is in the statement. THE PAIRS ARE THE CRT PAIRS AND NOT A SEQUENCE: 12 = 3*4 with 3 and 4 coprime, so the residue mod 12 is the pair (mod 3, mod 4) and the six here are exactly the pairs the two columns allow - (0,0)=0, (0,1)=9, (0,3)=3, (1,0)=4, (1,1)=1, (1,3)=7. THE TWO COLUMNS HAVE DIFFERENT REASONS: the mod-4 column is only the parity of the exponent of 2, because 2 is inert in Z[w] and an odd power of an inert prime is never a norm, so the 2-part gives an even-or-odd split and nothing finer; the mod-3 column is the decomposition, because 3 is the ramified prime and the residue mod 3 decides whether a rational prime splits. The columns do not interact, which is why there are six pairs and not twelve rows. THIS ENTRY IS EXISTENCE AT SIX POINTS AND NOT THE FORALL: the direction that every pair in the list is reached is here, the direction that nothing else is reached is `eisenstein_mod_twelve_two_mod_three` for the 3-part and is open for the 2-part.
+state: closed steps=11 aux_vars=0 witness_vars=0
+born: 59dc33c5 2026-12-25
+cost_at_birth: steps=11 aux=0 witness=0
+script 1
+goal: (0*0 + 0*0 + 0*0 = 12*0 + 0) /\ ((1*1 + 1*0 + 0*0 = 12*0 + 1) /\ ((1*1 + 1*1 + 1*1 = 12*0 + 3) /\ ((2*2 + 2*0 + 0*0 = 12*0 + 4) /\ ((2*2 + 2*1 + 1*1 = 12*0 + 7) /\ (3*3 + 3*0 + 0*0 = 12*0 + 9)))))
+steps:
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  identity
+
+=== eisenstein_mod_twelve_classification
+source: THE CLASSIFICATION OF THE TWELVE RESIDUES AS A HAND OF FACTS AT NUMERALS: 1 and 7 are values of the form (1 = 1*1 + 1*0 + 0*0 and 7 = 2*2 + 2*1 + 1*1), 2 and 5 are not (both are `3k + 2` and `eisenstein_norm_avoids_two_mod_three` refuses them at every pair), and 3 is a value (3 = 1*1 + 1*1 + 1*1) and is the ramified prime, `3 = (1 - w)*(2 + w)` in `eisenstein_ramified_three`. WHAT THE FOUR WORDS MEAN AND WHERE EACH IS PROVED: 1 mod 3 splits, and the split for 7 is `eisenstein_seven_splits` with the cube roots of unity at 7 in `eisenstein_split_unit_7`; 5 and 2 are `2 mod 3` and inert, and the refusal above is that inertness at the level of the form; 3 is ramified and the factorisation is the entry named. THE RAMIFIED AND INERT WORDS ARE ABOUT THE RINGS AND NOT ABOUT THIS ENTRY: nothing here factors anything, and the two refusals are refusals of a value of the form, which is the arithmetic half of inertness.
+state: closed steps=43 aux_vars=4 witness_vars=0
+born: 59dc33c5 2026-12-25
+cost_at_birth: steps=43 aux=4 witness=0
+script 1
+goal: (forall a. forall b. (a*a + a*b + b*b = 2) -> False) /\ ((forall a. forall b. (a*a + a*b + b*b = 5) -> False) /\ ((2*2 + 2*1 + 1*1 = 7) /\ ((1*1 + 1*1 + 1*1 = 3) /\ (1*1 + 1*0 + 0*0 = 1))))
+steps:
+and_intro
+  intros
+  cite eisenstein_norm_avoids_two_mod_three
+  have h : (2 = 3*0 + 2)
+    identity
+  elim 2 0 a b
+and_intro
+  intros
+  cite eisenstein_norm_avoids_two_mod_three
+  have h : (5 = 3*1 + 2)
+    identity
+  elim 5 1 a b
+and_intro
+  identity
+and_intro
+  identity
   identity
