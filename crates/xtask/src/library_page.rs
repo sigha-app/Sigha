@@ -423,14 +423,12 @@ pub fn run(args: &[String]) -> i32 {
         eprintln!("library-page: {} holds no entries", path.display());
         return 2;
     }
-    if let Some(stated) = header_count(&text) {
-        if stated != entries.len() {
-            eprintln!(
-                "library-page: the file says {stated} entries and {} are there",
-                entries.len()
-            );
-            return 1;
-        }
+    if let Some(stated) = header_count(&text) && stated != entries.len() {
+        eprintln!(
+            "library-page: the file says {stated} entries and {} are there",
+            entries.len()
+        );
+        return 1;
     }
     let base = burhan::kernel::Env::nat();
     let layered = burhan::kernel::Env::nat_with_layer();
@@ -459,13 +457,11 @@ pub fn run(args: &[String]) -> i32 {
             .find_map(|w| w.strip_prefix("kernel_steps="))
             .and_then(|v| v.parse().ok())
             .unwrap_or(0);
-        if let Some(stated) = entry.stated_steps {
-            if stated != steps {
-                failures.push(format!(
-                    "{}: the entry says steps={stated} and the proof costs steps={steps}",
-                    entry.name
-                ));
-            }
+        if let Some(stated) = entry.stated_steps && stated != steps {
+            failures.push(format!(
+                "{}: the entry says steps={stated} and the proof costs steps={steps}",
+                entry.name
+            ));
         }
         rows.push((
             entry.name.clone(),
@@ -494,11 +490,9 @@ pub fn run(args: &[String]) -> i32 {
         return 0;
     }
     let out = root.join("target/docs/library.md");
-    if let Some(dir) = out.parent() {
-        if let Err(e) = std::fs::create_dir_all(dir) {
-            eprintln!("library-page: cannot make {}: {e}", dir.display());
-            return 2;
-        }
+    if let Some(dir) = out.parent() && let Err(e) = std::fs::create_dir_all(dir) {
+        eprintln!("library-page: cannot make {}: {e}", dir.display());
+        return 2;
     }
     if let Err(e) = std::fs::write(&out, &page) {
         eprintln!("library-page: cannot write {}: {e}", out.display());
