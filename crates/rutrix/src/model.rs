@@ -5,6 +5,10 @@
 //! callers of this file and not two models: a second copy of the forward is a second number
 //! nobody can compare, which is the reason the tree has one `Model`.
 
+use std::sync::OnceLock;
+
+use sigha_base::cell::{plan, CellRow, Segment};
+
 pub const V: usize = 256;
 pub const D: usize = 256;
 pub const T: usize = 64;
@@ -15,6 +19,31 @@ pub const BATCH: usize = 8;
 /// measured on, and a thousand and twenty four goes back up because it starts to hold the text
 /// instead of the function.
 pub const RANK: usize = 512;
+
+/// The readout's kind in the cell table: one kind, so the plan is one segment.
+pub const READOUT: u16 = 0x5254;
+
+/// The readout's cells, one row a symbol, and the plan over them.
+///
+/// The model has one kind of cell, so the plan is one segment and the hot loop branches once
+/// for the whole readout and not once a symbol. The row's `first_edge` and `edge_count` are
+/// the weights the symbol owns in the two flat arrays the readout reads: `D` in `head` and
+/// `RANK` in `pair_u`, both contiguous per row, so a dense segment needs no index array.
+pub fn readout_plan() -> &'static [Segment] {
+    static PLAN: OnceLock<Vec<Segment>> = OnceLock::new();
+    PLAN.get_or_init(|| {
+        let rows: Vec<CellRow> = (0..V)
+            .map(|symbol| CellRow {
+                kind: READOUT,
+                table: 1,
+                rule: 0,
+                first_edge: (symbol * (D + RANK)) as u32,
+                edge_count: (D + RANK) as u32,
+            })
+            .collect();
+        plan(&rows)
+    })
+}
 pub const WORDS: usize = D / 64;
 /// The mark at the head of every dump, and the order it was written in. A count would collide
 /// with a dump that has no mark at all - the first word of the old layout was the moment, and a
@@ -395,22 +424,48 @@ impl Model {
         // four chains just fill the pipeline that one chain leaves idle. The window is a
         // multiple of the lane count, so the tail below runs for nobody today and stays for
         // the shape the model may take.
-        let mut symbol = 0usize;
-        while symbol + LANES <= V {
-            let mut dots = [0f32; LANES];
-            let rows: [&[f32]; LANES] = std::array::from_fn(|lane| {
-                let at = (symbol + lane) * D;
-                &self.head[at..at + D]
-            });
-            for col in 0..D {
-                let x = h[col];
-                for (dot, row) in dots.iter_mut().zip(rows.iter()) {
-                    *dot += x * row[col];
-                }
+        for segment in readout_plan() {
+            if segment.kind != READOUT {
+                continue;
             }
-            for (lane, dot) in dots.iter().enumerate() {
-                let slot = symbol + lane;
-                let mut dot = dot / scale;
+            let mut symbol = segment.start as usize;
+            let end = segment.end as usize;
+            while symbol + LANES <= end {
+                let mut dots = [0f32; LANES];
+                let rows: [&[f32]; LANES] = std::array::from_fn(|lane| {
+                    let at = (symbol + lane) * D;
+                    &self.head[at..at + D]
+                });
+                for col in 0..D {
+                    let x = h[col];
+                    for (dot, row) in dots.iter_mut().zip(rows.iter()) {
+                        *dot += x * row[col];
+                    }
+                }
+                for (lane, dot) in dots.iter().enumerate() {
+                    let slot = symbol + lane;
+                    let mut dot = dot / scale;
+                    if let Some(context) = context {
+                        dot += self.lookup[context * V + slot];
+                    }
+                    if self.pair_on && at >= 1 {
+                        for rank in 0..RANK {
+                            dot += self.pair_u[slot * RANK + rank] * z[rank];
+                        }
+                    }
+                    out[slot] = dot;
+                    if dot > best {
+                        best = dot;
+                    }
+                }
+                symbol += LANES;
+            }
+            for slot in symbol..end {
+                let mut dot = 0f32;
+                for col in 0..D {
+                    dot += h[col] * self.head[slot * D + col];
+                }
+                dot /= scale;
                 if let Some(context) = context {
                     dot += self.lookup[context * V + slot];
                 }
@@ -423,26 +478,6 @@ impl Model {
                 if dot > best {
                     best = dot;
                 }
-            }
-            symbol += LANES;
-        }
-        for slot in symbol..V {
-            let mut dot = 0f32;
-            for col in 0..D {
-                dot += h[col] * self.head[slot * D + col];
-            }
-            dot /= scale;
-            if let Some(context) = context {
-                dot += self.lookup[context * V + slot];
-            }
-            if self.pair_on && at >= 1 {
-                for rank in 0..RANK {
-                    dot += self.pair_u[slot * RANK + rank] * z[rank];
-                }
-            }
-            out[slot] = dot;
-            if dot > best {
-                best = dot;
             }
         }
         let mut total = 0f32;
