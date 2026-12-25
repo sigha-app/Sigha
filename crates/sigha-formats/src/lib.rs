@@ -19,6 +19,7 @@ pub mod epub;
 pub mod html;
 pub mod link;
 pub mod images;
+pub mod model;
 pub mod odt;
 pub mod opc;
 pub mod pdf_cff;
@@ -155,7 +156,7 @@ pub fn read_text(bytes: &[u8]) -> Result<String, Error> {
 
 #[derive(Debug)]
 pub struct Parsed {
-    pub doc: sigha_model::Doc,
+    pub doc: crate::model::Doc,
     
     pub warnings: Vec<String>,
 }

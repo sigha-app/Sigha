@@ -1,6 +1,6 @@
 use crate::Error;
 use crate::sniff::{self, Family};
-use sigha_model::ImageData;
+use crate::model::ImageData;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ImageLimits {

@@ -841,7 +841,7 @@ crates/sigha-fuzz/src/mutate.rs::input | b[p] = b[p].wrapping_add(1 + rng.below(
 crates/sigha-fuzz/src/target.rs::inflate_seeds | (lcg >> 33) as u8	legacy: not examined
 crates/sigha-ipc/src/json.rs::write_number | out.push_str(&(n as i64).to_string());	not-a-cast-risk: constant or widening
 crates/sigha-json/src/lib.rs::usize | Value::Num(n) if *n >= 0.0 && n.fract() == 0.0 && *n < 9e15 => Some(*n as usize),	legacy: not examined
-crates/sigha-model/src/lib.rs::shown_number | let magnitude = v.abs().log10().floor() as i32;	legacy: not examined
+crates/sigha-formats/src/model.rs::shown_number | let magnitude = v.abs().log10().floor() as i32;	legacy: not examined
 crates/sigha-net/src/crypto/bignum.rs::add | put(&mut out, i, s as u64);	legacy: not examined
 crates/sigha-net/src/crypto/bignum.rs::mont_mul | put(&mut t, j, sum as u64); x2	legacy: not examined
 crates/sigha-net/src/crypto/bignum.rs::mont_mul | put(&mut t, n, sum as u64); x2	legacy: not examined
