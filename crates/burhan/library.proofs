@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 687 entries.
+# 691 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -17313,4 +17313,61 @@ script 1
 goal: exists x. exists y. exists z. x*x + y*y = z*z
 steps:
   mitm 10
+
+=== clause_eq_points
+source: THE CLAUSE GADGET, at each of the eight points of `{0,1}^3`: the constraint `xor2(d*(1 + l3), 0)` - `ClauseEq`'s body, written out because a goal is expanded by no runner before the kernel reads it - is `0` at exactly the points where the clause is satisfied, and `1` at the one point where all three literals are `0`. Closed on the points and not over free literals: the kernel has no case split on a bit variable, so the law is proved at every element of the carrier and not generalised over a variable that ranges over it.
+state: closed steps=15 aux_vars=0 witness_vars=0
+script 1
+goal: xor2((xor2((1 + 0) * (1 + 0), 0)) * (1 + 0), 0) = 1 /\ xor2((xor2((1 + 0) * (1 + 0), 0)) * (1 + 1), 0) = 0 /\ xor2((xor2((1 + 0) * (1 + 1), 0)) * (1 + 0), 0) = 0 /\ xor2((xor2((1 + 0) * (1 + 1), 0)) * (1 + 1), 0) = 0 /\ xor2((xor2((1 + 1) * (1 + 0), 0)) * (1 + 0), 0) = 0 /\ xor2((xor2((1 + 1) * (1 + 0), 0)) * (1 + 1), 0) = 0 /\ xor2((xor2((1 + 1) * (1 + 1), 0)) * (1 + 0), 0) = 0 /\ xor2((xor2((1 + 1) * (1 + 1), 0)) * (1 + 1), 0) = 0
+steps:
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  identity
+
+=== composition_two_clauses
+source: TWO CLAUSES AS ONE INSTANCE: the four equations the reduction writes for a pair of clauses - each clause's Skolem definition and each clause's constraint - read at concrete literals. One clause is unsatisfied (`= 1`) and the other is satisfied (`= 0`), which is the composition the reduction performs at every node of the tree.
+state: closed steps=7 aux_vars=0 witness_vars=0
+script 1
+goal: xor2((1 + 0) * (1 + 0), 0) = 1 /\ xor2((xor2((1 + 0) * (1 + 0), 0)) * (1 + 0), 0) = 1 /\ xor2((1 + 0) * (1 + 0), 0) = 1 /\ xor2((xor2((1 + 0) * (1 + 0), 0)) * (1 + 1), 0) = 0
+steps:
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  identity
+
+=== gadget_unique
+source: THE SKOLEM VARIABLE IS DETERMINED BY ITS EQUATION: two `d` that satisfy `d = xor2((1+a)*(1+b), 0)` are the same `d`, for every `a` and `b`. The second substitution has to be written down - `subst d1 = ...` - because a bare `subst` reads the last hypothesis again, and that is the one the first step already spent.
+state: closed steps=13 aux_vars=0 witness_vars=0
+script 1
+goal: forall a. forall b. forall d1. forall d2. d1 = xor2((1 + a) * (1 + b), 0) -> d2 = xor2((1 + a) * (1 + b), 0) -> d1 = d2
+steps:
+  intros
+  subst
+  subst d1 = xor2((1 + a) * (1 + b), 0)
+  rfl
+
+=== size_two_clauses
+source: THE COUNT AT TWO CLAUSES, as arithmetic and not as a claim: three variables, two definitions, four equations. The definitions are counted apart from the variables because a trust counter that reads a proved definition as a named variable inflates the number it is reporting.
+state: closed steps=3 aux_vars=0 witness_vars=0
+script 1
+goal: 3 + 2 = 5 /\ 2 * 2 = 4
+steps:
+  and_intro
+  identity
+  identity
 
