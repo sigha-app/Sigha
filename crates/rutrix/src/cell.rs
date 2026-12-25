@@ -2,6 +2,9 @@
 
 use std::collections::HashMap;
 
+use sigha_base::cell::CellRow;
+use sigha_base::cell_rule::{run_with_edges, LAGRANGE};
+
 /// A fraction, exact.
 #[derive(Clone, Copy, Debug)]
 pub struct Fraction {
@@ -63,87 +66,45 @@ impl Fraction {
 /// How many points a cell keeps.
 const CAP: usize = 3;
 
-/// One cell: the points it has seen.
-#[derive(Default)]
-pub struct Cell {
-    points: Vec<(i64, i64)>,
-}
+/// The kind every cell of this ensemble has: the router's key, and one kind is one segment.
+pub const KIND: u16 = 0x0100;
 
-impl Cell {
-    /// Add a point, if there is room.
-    pub fn add(&mut self, x: i64, y: i64) {
-        if self.points.len() < CAP {
-            self.points.push((x, y));
-        }
-    }
-
-    /// The polynomial through the points, read at x. None when the cell has seen nothing.
-    pub fn value(&self, x: i64) -> Option<Fraction> {
-        match self.points.len() {
-            0 => None,
-            1 => Some(Fraction::of(self.points[0].1)),
-            _ => {
-                let mut total = Fraction::of(0);
-                for (slot, (at, result)) in self.points.iter().enumerate() {
-                    let mut term = Fraction::of(*result);
-                    for (other, (beside, _)) in self.points.iter().enumerate() {
-                        if other == slot || beside == at {
-                            continue;
-                        }
-                        let step = Fraction::reduced(i128::from(x - beside), i128::from(at - beside));
-                        term = term.times(step);
-                    }
-                    total = total.plus(term);
-                }
-                Some(total)
-            }
-        }
-    }
-
-    /// How many points it holds.
-    pub fn len(&self) -> usize {
-        self.points.len()
-    }
-
-    /// Whether it holds none.
-    pub fn is_empty(&self) -> bool {
-        self.points.is_empty()
-    }
-}
-
-/// One way of cutting the inputs into cells: intervals that overlap.
-pub struct Table {
+/// Several cuttings of the input, and the average of what their cells say.
+///
+/// A cell is a row and its points are the row's edges: `first_edge` and `edge_count` say where
+/// its points live in one flat array, and the polynomial is `cell_rule::LAGRANGE`, run on that
+/// slice. The plan is the cell numbers sorted, so a read is a binary search and an index into
+/// the array - no map, no allocation, and nothing on the read path that can resize.
+///
+/// Learning still needs a map: a cell number that has not been seen is created as the text is
+/// walked, and a sorted array cannot be inserted into. So the two phases are named. `learn`
+/// fills the map, `seal` sorts it into the plan and the flat edges, and `read` runs on the plan.
+/// A caller that reads before sealing reads from the map, which answers the same thing by the
+/// same rule - it is the path that allocates, and the one the plan exists to replace.
+pub struct Ensemble {
+    width: usize,
     stride: i64,
     span: i64,
-    cells: HashMap<i64, Cell>,
-}
-
-impl Table {
-    fn new(stride: i64) -> Self {
-        Self { stride, span: 4 * stride, cells: HashMap::new() }
-    }
-
-    /// The first cell whose interval holds x.
-    fn first_of(&self, x: i64) -> i64 {
-        x.div_euclid(self.stride)
-    }
-
-    /// How many intervals hold x.
-    fn depth(&self) -> i64 {
-        self.span / self.stride
-    }
-}
-
-/// Several cuttings, and the average of what their cells say.
-pub struct Ensemble {
-    table: Table,
-    width: usize,
+    cells: HashMap<i64, Vec<(i64, i64)>>,
+    keys: Vec<i64>,
+    rows: Vec<CellRow>,
+    edges: Vec<(i64, i64)>,
+    sealed: bool,
 }
 
 impl Ensemble {
     /// An ensemble of cuttings, one cell a class.
     pub fn new(width: usize, stride: i64) -> Self {
-        Self { table: Table::new(stride), width }
+        Self {
+            width,
+            stride,
+            span: 4 * stride,
+            cells: HashMap::new(),
+            keys: Vec::new(),
+            rows: Vec::new(),
+            edges: Vec::new(),
+            sealed: false,
+        }
     }
 
     /// The input as one number: the last four bytes of the window.
@@ -162,19 +123,33 @@ impl Ensemble {
 
     /// The cells it carries.
     pub fn cells(&self) -> usize {
-        self.table.cells.len()
+        if self.sealed { self.rows.len() } else { self.cells.len() }
+    }
+
+    /// The first cell whose interval holds `x`.
+    fn first_of(&self, x: i64) -> i64 {
+        x.div_euclid(self.stride)
+    }
+
+    /// How many intervals hold `x`.
+    fn depth(&self) -> i64 {
+        self.span / self.stride
     }
 
     /// One byte read: every cutting puts the point in its cell.
     pub fn learn(&mut self, window: &[u8], next: u8) {
         let x = self.point(window);
-        let first = self.table.first_of(x);
-        for back in 0..self.table.depth() {
-            self.table.cells.entry(first - back).or_default().add(x, i64::from(next));
+        let first = self.first_of(x);
+        for back in 0..self.depth() {
+            let points = self.cells.entry(first - back).or_default();
+            if points.len() < CAP {
+                points.push((x, i64::from(next)));
+            }
         }
+        self.sealed = false;
     }
 
-    /// One pass over a text: the learning, and nothing else.
+    /// One pass over a text: the learning, and then the plan.
     pub fn read_through(&mut self, text: &[u8]) {
         if text.len() <= self.width {
             return;
@@ -182,18 +157,75 @@ impl Ensemble {
         for position in self.width..text.len() {
             self.learn(&text[position - self.width..position], text[position]);
         }
+        self.seal();
+    }
+
+    /// Sort the cells into the plan: one row each, and the points in one flat array.
+    ///
+    /// After this the map is dropped, so what a sealed ensemble holds is the keys, the rows and
+    /// the edges - three contiguous arrays - and not a cell a hash.
+    pub fn seal(&mut self) {
+        if self.sealed {
+            return;
+        }
+        self.keys = self.cells.keys().copied().collect();
+        self.keys.sort_unstable();
+        self.rows = Vec::with_capacity(self.keys.len());
+        self.edges = Vec::with_capacity(self.keys.len() * CAP);
+        for key in &self.keys {
+            let points = self.cells.get(key).map(|points| points.as_slice()).unwrap_or(&[]);
+            let first = self.edges.len() as u32;
+            self.edges.extend_from_slice(points);
+            self.rows.push(CellRow {
+                kind: KIND,
+                table: 1,
+                rule: LAGRANGE,
+                first_edge: first,
+                edge_count: points.len() as u32,
+            });
+        }
+        self.cells = HashMap::new();
+        self.sealed = true;
+    }
+
+    /// The row a cell number names, once the plan exists.
+    fn row_of(&self, key: i64) -> Option<&CellRow> {
+        self.keys.binary_search(&key).ok().and_then(|at| self.rows.get(at))
+    }
+
+    /// The points a row owns.
+    fn points_of(&self, row: &CellRow) -> &[(i64, i64)] {
+        let start = row.first_edge as usize;
+        let end = start + row.edge_count as usize;
+        self.edges.get(start..end).unwrap_or(&[])
+    }
+
+    /// One cell's value at `x`, exact.
+    fn cell_value(&self, points: &[(i64, i64)], x: i64) -> Option<Fraction> {
+        if points.is_empty() {
+            return None;
+        }
+        let (num, den) = run_with_edges(LAGRANGE, points, x).expect("the polynomial runs");
+        Some(Fraction::reduced(num, den))
     }
 
     /// The average of the cells whose domain holds the window, exact.
     pub fn value(&self, window: &[u8]) -> Option<Fraction> {
         let x = self.point(window);
-        let first = self.table.first_of(x);
+        let first = self.first_of(x);
         let mut total = Fraction::of(0);
         let mut count = 0i64;
-        for back in 0..self.table.depth() {
-            if let Some(cell) = self.table.cells.get(&(first - back))
-                && let Some(value) = cell.value(x)
-            {
+        for back in 0..self.depth() {
+            let key = first - back;
+            let points: &[(i64, i64)] = if self.sealed {
+                match self.row_of(key) {
+                    Some(row) => self.points_of(row),
+                    None => &[],
+                }
+            } else {
+                self.cells.get(&key).map(|points| points.as_slice()).unwrap_or(&[])
+            };
+            if let Some(value) = self.cell_value(points, x) {
                 total = total.plus(value);
                 count += 1;
             }

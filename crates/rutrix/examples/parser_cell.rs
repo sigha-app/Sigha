@@ -39,6 +39,8 @@ fn main() {
         for a in 0..600u32 {
             model.learn(&window_of(a), (answer_of(a, factor, multiply) & 0xff) as u8);
         }
+        // the learning is done, so the cells sort into the plan the reads run on
+        model.seal();
         cells.push(model);
     }
     let mut cell_right = 0usize;

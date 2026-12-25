@@ -61,6 +61,8 @@ fn main() {
             let result = if multiply { a * factor } else { a + factor };
             model.learn(&window_of(a), (result & 0xff) as u8);
         }
+        // the learning is done, so the cells sort into the plan the reads run on
+        model.seal();
         let mut right = 0usize;
         for a in 600..900u32 {
             let result = if multiply { a * factor } else { a + factor };
