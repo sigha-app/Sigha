@@ -364,7 +364,8 @@ fn main() {
 
     // The corpus is generated unless a run names one: one binary that runs anywhere, and the
     // same bytes on every machine. `TRAIN` and `TEST` still point at files when the measurement
-    // is about a corpus that came from outside, and the DATA line below says which it read.
+    // is about a corpus that came from outside; the DATA line prints the counts either way, and
+    // the corpus a run read is named by `train_binary_attn`'s MODEL line, not by this one.
     let (train_raw, test_raw) = match std::env::var("TRAIN") {
         Ok(train_path) => {
             let test_path = std::env::var("TEST")
@@ -417,14 +418,28 @@ fn main() {
     let mut pairs: Vec<(f64, f64)> = Vec::new();
     let mut checked = 0usize;
     let mut report = String::new();
+    // THE SLOTS ARE READ AGAINST THE TENSOR, NOT AGAINST THE CORPUS THAT WAS IN THE DIRECTORY.
+    // They were written for the Arabic corpus's 153 symbols, where the embedding is 4,896 rows:
+    // `embed[4017]` is inside that table and outside a 26-symbol one, and a run on a smaller
+    // vocabulary died at the first slot with `index out of bounds: the len is 832 but the index
+    // is 4017`. A slot the tensor does not have is not a slot: the wanted index is kept when the
+    // tensor is long enough and dropped when it is not, and a tensor with none of them left is
+    // checked at its last entry.
+    let in_range = |len: usize, wanted: &[usize]| -> Vec<usize> {
+        let mut out: Vec<usize> = wanted.iter().copied().filter(|slot| *slot < len).collect();
+        if out.is_empty() && len > 0 {
+            out.push(len - 1);
+        }
+        out
+    };
     for (name, slots) in [
-        ("embed", &[17usize, 300, 4017][..]),
-        ("wq", &[5usize, 200, 900][..]),
-        ("wk", &[11usize, 130, 700][..]),
-        ("wv", &[3usize, 400, 1000][..]),
-        ("wo", &[7usize, 250, 800][..]),
-        ("w1", &[0usize, 1, 9, 20, 31, 500, 3000][..]),
-        ("w2", &[13usize, 600, 3500][..]),
+        ("embed", in_range(grads.embed.len(), &[17usize, 300, 4017])),
+        ("wq", in_range(grads.wq.len(), &[5usize, 200, 900])),
+        ("wk", in_range(grads.wk.len(), &[11usize, 130, 700])),
+        ("wv", in_range(grads.wv.len(), &[3usize, 400, 1000])),
+        ("wo", in_range(grads.wo.len(), &[7usize, 250, 800])),
+        ("w1", in_range(grads.w1.len(), &[0usize, 1, 9, 20, 31, 500, 3000])),
+        ("w2", in_range(grads.w2.len(), &[13usize, 600, 3500])),
     ] {
         for slot in slots.iter().copied() {
             let analytic = match name {
