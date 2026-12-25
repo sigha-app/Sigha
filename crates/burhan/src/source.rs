@@ -540,7 +540,7 @@ pub enum Tactic {
     /// the right branch assumes `q`, and a right branch that could still see `p`
     /// would close a goal it has no right to close. The branch hypotheses travel in
     /// the frame's split for exactly that reason.
-    OrElim,
+    OrElim(Option<String>),
     /// `carry`: keep the first hypothesis in the proof without using it.
     ///
     /// A step that assumes a hypothesis and never spends it cannot discharge it:
@@ -984,7 +984,8 @@ fn encode_tactic(tactic: &Tactic) -> String {
         Tactic::LeIntro(a, b, k) => format!("le_intro {a:?} {b:?} {k:?}"),
         Tactic::LeElim(fresh) => format!("le_elim {fresh}"),
         Tactic::AndIntro => "and_intro".into(),
-        Tactic::OrElim => "or_elim".into(),
+        Tactic::OrElim(None) => "or_elim".into(),
+        Tactic::OrElim(Some(name)) => format!("or_elim {name}"),
         Tactic::DivMod(a, k) => format!("divmod {a:?} {k:?}"),
         Tactic::NoConfusion(statement) => match statement {
             None => "no_confusion".into(),
@@ -2188,7 +2189,21 @@ fn parse_tactics(c: &mut Cursor<'_>, outer: &[String]) -> Result<Vec<Tactic>, Di
                 tactics.push(Tactic::LtDec(a, b));
             }
             "and_intro" => tactics.push(Tactic::AndIntro),
-            "or_elim" => tactics.push(Tactic::OrElim),
+            "or_elim" => {
+                // `or_elim <name>` splits that disjunction; a bare `or_elim` splits the
+                // newest one, which is what every entry written before the name did.
+                c.skip_space();
+                let named = if c.line == line_start
+                    && c.peek().is_some()
+                    && c.peek() != Some('\n')
+                    && c.peek() != Some(')')
+                {
+                    Some(c.ident()?.0)
+                } else {
+                    None
+                };
+                tactics.push(Tactic::OrElim(named));
+            }
             "carry" => tactics.push(Tactic::Carry(statement_here(c, outer)?)),
             "reduce" => tactics.push(Tactic::ReduceHyp(statement_here(c, outer)?)),
             "split" => {
