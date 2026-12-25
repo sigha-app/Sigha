@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 757 entries.
+# 761 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -18856,4 +18856,99 @@ script 1
 goal: forall x. (2*x+1)*(2*x+1) = 4*(x*x + x + 1) - 3
 steps:
   intros
+  identity
+
+
+=== divmod_mul
+source: THE MULTIPLICATION RULE THE DIVISION ENTRIES WERE MISSING: two divisions by the same modulus give a division of the product, with the remainders multiplied and then divided once more. THE ALGEBRA IS ONE LINE: the product expands to (q1*q2*k + q1*r2 + q2*r1 + q3)*k + r3 once r1*r2 is q3*k + r3, and identity closes it after the three divisions are spent as rewrites. THE QUOTIENT CARRIES A FACTOR OF k ON q1*q2 AND THAT IS NOT DECORATION: q1*q2 is a coefficient of k*k and the quotient is a coefficient of k, so the product of the quotients alone does not balance. THE ROOM IS THE THIRD DIVISION'S OWN: r3 is below k by w3, so the last component is w3 and nothing new is proved about it. MEASURED: 84 kernel steps, 12 aux vars. THE MODULUS IS A NAME AND NOT A NUMERAL, so this is one proof at every modulus - the same shape as divmod_add at 60 steps, dearer because it carries a third division and twelve binders. WHAT IT DOES NOT SAY: nothing about mod of a product, which is a numeral calculator and does not reduce at a variable dividend.
+state: closed steps=84 aux_vars=12 witness_vars=0
+born: 67d8a93 2026-12-25
+cost_at_birth: steps=84 aux=12 witness=0
+script 1
+goal: forall k. forall a. forall b. forall q1. forall r1. forall w1. forall q2. forall r2. forall w2. forall q3. forall r3. forall w3. DivMod(a, k, q1, r1, w1) -> DivMod(b, k, q2, r2, w2) -> DivMod(r1*r2, k, q3, r3, w3) -> DivMod(a*b, k, q1*q2*k + q1*r2 + q2*r1 + q3, r3, w3)
+steps:
+  intros
+  and_left ((a = q1*k + r1) /\ (S(r1) + w1 = k))
+  and_right ((a = q1*k + r1) /\ (S(r1) + w1 = k))
+  and_left ((b = q2*k + r2) /\ (S(r2) + w2 = k))
+  and_right ((b = q2*k + r2) /\ (S(r2) + w2 = k))
+  and_left ((r1*r2 = q3*k + r3) /\ (S(r3) + w3 = k))
+  and_right ((r1*r2 = q3*k + r3) /\ (S(r3) + w3 = k))
+  and_intro
+  rewrite a = q1*k + r1
+  rewrite b = q2*k + r2
+  rewrite r1*r2 = q3*k + r3
+  identity
+  assumption
+
+=== divmod_pow_step
+source: THE INDUCTION STEP FOR THE EXPONENT: one more factor in the power is one more multiplication of remainders, so the remainder of pow(a, S n) is the remainder of r1*r2 where r1 is the remainder of pow(a,n) and r2 the remainder of a. THE WHOLE PROOF IS ONE subst_in AND ONE cite: pow(a, S n) is pow(a,n)*a by the kernel's own clause (identity closes that equation in 3 steps), subst_in spends it inside the DivMod proposition - rewrite left refuses because the goal is not an equation - and then divmod_mul at 84 steps carries the rest. MEASURED: 78 kernel steps, 12 aux vars, 7 reductions. WHAT IT GIVES: the step a recursion for the remainder of a power runs on, with divmod_identity at k = S 0 as the base. WHAT IT DOES NOT SAY: nothing about a fast exponent - this is the linear step, pow(a,n)*a, and square-and-multiply needs a separate step on pow(pow(a,n),2).
+state: closed steps=78 aux_vars=12 witness_vars=0
+born: b23127b 2026-12-25
+cost_at_birth: steps=78 aux=12 witness=0
+script 1
+goal: forall k. forall a. forall n. forall q1. forall r1. forall w1. forall q2. forall r2. forall w2. forall q3. forall r3. forall w3. DivMod(pow(a, n), k, q1, r1, w1) -> DivMod(a, k, q2, r2, w2) -> DivMod(r1*r2, k, q3, r3, w3) -> DivMod(pow(a, S(n)), k, q1*q2*k + q1*r2 + q2*r1 + q3, r3, w3)
+steps:
+  intros
+  have hp : (pow(a, S(n)) = pow(a, n)*a)
+    identity
+  subst_in pow(a, S(n)) = pow(a, n)*a
+  cite divmod_mul
+  all_elim k
+  all_elim (pow(a, n))
+  all_elim a
+  all_elim q1
+  all_elim r1
+  all_elim w1
+  all_elim q2
+  all_elim r2
+  all_elim w2
+  all_elim q3
+  all_elim r3
+  all_elim w3
+  elim
+
+=== divmod_pow_square
+source: THE SQUARING STEP, AND IT IS THE ONE THAT MAKES AN EXPONENT CHEAP: doubling the exponent squares the remainder instead of multiplying by a once more, so the remainder of pow(a, n+n) is the remainder of r1*r1 where r1 is the remainder of pow(a,n). WITHOUT IT THE EXPONENT COSTS n MULTIPLICATIONS, and an order of a unit - which needs an exponent up to the modulus - costs more than the search it is supposed to replace. THE PROOF IS pow_add AND divmod_mul: pow(a, n+n) = pow(a,n)*pow(a,n) is pow_add at x = y = n, subst_in spends it inside the DivMod proposition, and divmod_mul at 84 steps carries the product. THE BINDER ORDER OF pow_add IS x y b AND NOT b x y, which is what makes the three all_elims read n, n, a. MEASURED: 89 kernel steps, 9 aux vars. WHAT IT DOES NOT SAY: nothing about an odd exponent - this is the doubling only, and square-and-multiply needs it beside divmod_pow_step.
+state: closed steps=89 aux_vars=9 witness_vars=0
+born: e67c7ce 2026-12-25
+cost_at_birth: steps=89 aux=9 witness=0
+script 1
+goal: forall k. forall a. forall n. forall q1. forall r1. forall w1. forall q2. forall r2. forall w2. DivMod(pow(a, n), k, q1, r1, w1) -> DivMod(r1*r1, k, q2, r2, w2) -> DivMod(pow(a, n+n), k, q1*q1*k + q1*r1 + q1*r1 + q2, r2, w2)
+steps:
+  intros
+  have hp : (pow(a, n+n) = pow(a, n)*pow(a, n))
+    cite pow_add
+    all_elim n
+    all_elim n
+    all_elim a
+    assumption
+  subst_in pow(a, n+n) = pow(a, n)*pow(a, n)
+  cite divmod_mul
+  all_elim k
+  all_elim (pow(a, n))
+  all_elim (pow(a, n))
+  all_elim q1
+  all_elim r1
+  all_elim w1
+  all_elim q1
+  all_elim r1
+  all_elim w1
+  all_elim q2
+  all_elim r2
+  all_elim w2
+  elim
+
+=== bezout_remainder_is_the_inverse
+source: THE MODULAR INVERSE OUT OF BEZOUT, AND THE DIVISION IS THE ONLY NEW WORK: bezout_nat gives a*u + 1 = k*v when the gcd is one, and u is a coefficient and not a remainder - the inverse is u's remainder modulo k, which is r in DivMod(u, k, q, r, w). THE STATEMENT IS THE INVERSE IN ADDITIVE FORM AND CARRIES NO SUBTRACTION: a*r + k*(a*q) + 1 = k*v says a*r is one more than a multiple of k, with k*(a*q) the correction between u and its remainder. THE PROOF IS subst_in AND identity: the DivMod is opened to u = q*k + r, subst_in spends it on the frame and the goal at once - rewrite refuses because u is in the hypothesis and not in the goal - and identity closes the polynomial. MEASURED: 31 kernel steps, 7 aux vars, the cheapest entry of this block. WHAT IT DOES NOT SAY: nothing about the gcd being one. That premise is bezout_nat's, and it is what a caller supplies.
+state: closed steps=31 aux_vars=7 witness_vars=0
+born: 93f19cb 2026-12-25
+cost_at_birth: steps=31 aux=7 witness=0
+script 1
+goal: forall a. forall k. forall u. forall v. forall q. forall r. forall w. (a*u + 1 = k*v) -> DivMod(u, k, q, r, w) -> (a*r + k*(a*q) + 1 = k*v)
+steps:
+  intros
+  and_left ((u = q*k + r) /\ (S(r) + w = k))
+  and_right ((u = q*k + r) /\ (S(r) + w = k))
+  subst_in u = q*k + r
   identity
