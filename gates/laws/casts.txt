@@ -1438,8 +1438,8 @@ src/tiff_write.rs::encode | inline[i * 2..i * 2 + 2].copy_from_slice(&(*v as u16
 src/tiff_write.rs::encode | let ifd_off = data.len() as u32;	legacy: not examined
 src/tiff_write.rs::encode | let y0 = i as u32 * rows_per_strip;	legacy: not examined
 src/tiff_write.rs::encode | offsets.push(data.len() as u32);	legacy: not examined
-src/tiff_write.rs::encode | tags.push((TAG_STRIP_COUNTS, TYPE_LONG, strip_count as u32, vec![0; strip_count]));	legacy: not examined
-src/tiff_write.rs::encode | tags.push((TAG_STRIP_OFFSETS, TYPE_LONG, strip_count as u32, vec![0; strip_count]));	legacy: not examined
+src/tiff_write.rs::encode | (TAG_STRIP_COUNTS, TYPE_LONG, strip_count as u32, vec![0; strip_count]),	cannot: strip_count is h.div_ceil(rows_per_strip) with h a u32, so it is at most h, and the cast back to u32 is exact
+src/tiff_write.rs::encode | (TAG_STRIP_OFFSETS, TYPE_LONG, strip_count as u32, vec![0; strip_count]),	cannot: strip_count is h.div_ceil(rows_per_strip) with h a u32, so it is at most h, and the cast back to u32 is exact
 src/util.rs::human_size | sigha_guardmax::note(sigha_guardmax::UTIL_HUMAN_SIZE, v as u64);	not-a-cast-risk: constant or widening
 src/video.rs::carried_audio | (a.codec_delay_ns as f64 * rate as f64 / 1e9).round() as u32	legacy: not examined
 src/video.rs::carried_audio | channels: a.channels as u8, x2	legacy: not examined
