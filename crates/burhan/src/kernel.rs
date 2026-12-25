@@ -945,52 +945,6 @@ impl Env {
                 },
             );
         }
-        // `quarter` and `mod4`: division by four and its remainder, by descent on the
-        // dividend four successors at a time. This is the shape `div` cannot have: a
-        // fixed divisor is a pattern, and `SuccN(4, k)` is what makes it one, so the
-        // recursion terminates on an open variable instead of running `sub` down.
-        env.fns.insert(
-            "quarter".to_string(),
-            FnDef {
-                params: vec!["n".into()],
-                rec: 0,
-                clauses: vec![
-                    // THE SMALL CASES ARE `exactly` AND NOT `SuccN`. A pattern matches
-                    // at least as deep as it is written, so `SuccN(1, k)` takes every
-                    // successor - `quarter(S(t))` would answer `0` for a variable `t`,
-                    // which is false at `t = 3`. `Pat::exactly(i)` matches the numeral
-                    // `i` and nothing else, so the four clauses below are disjoint and
-                    // the table is a function at an open term as well as at a numeral.
-                    Clause {
-                        pats: vec![Pat::SuccN(4, "k".into())],
-                        body: Term::succ(Term::call("quarter", vec![Term::var("k")])),
-                    },
-                    Clause { pats: vec![Pat::exactly(3)], body: Term::zero() },
-                    Clause { pats: vec![Pat::exactly(2)], body: Term::zero() },
-                    Clause { pats: vec![Pat::exactly(1)], body: Term::zero() },
-                    Clause { pats: vec![Pat::Zero], body: Term::zero() },
-                ],
-            },
-        );
-        env.fns.insert(
-            "mod4".to_string(),
-            FnDef {
-                params: vec!["n".into()],
-                rec: 0,
-                clauses: vec![
-                    // The same shape as `quarter`, and the same reason: the small
-                    // cases are the numerals themselves and not "at least one".
-                    Clause {
-                        pats: vec![Pat::SuccN(4, "k".into())],
-                        body: Term::call("mod4", vec![Term::var("k")]),
-                    },
-                    Clause { pats: vec![Pat::exactly(3)], body: Term::lit(3) },
-                    Clause { pats: vec![Pat::exactly(2)], body: Term::lit(2) },
-                    Clause { pats: vec![Pat::exactly(1)], body: Term::lit(1) },
-                    Clause { pats: vec![Pat::Zero], body: Term::zero() },
-                ],
-            },
-        );
         // `dbl7`, `dbl8`, `dbl9`: doubling on `Z/m`, one clause table per modulus,
         // and no rule.
         //
@@ -1001,15 +955,16 @@ impl Env {
         // free variable the condition is undecided, the unconditional clause answers,
         // and the recursion has no bottom. A table whose clauses are patterns alone
         // cannot diverge: on a variable it is stuck, which is what every other table
-        // here does. So the modulus is written into the patterns, as `mod4` writes
-        // its four, and a law about the map is a law at one modulus.
+        // here does. So the modulus is written into the patterns, one numeral per
+        // state, and a law about the map is a law at one modulus.
         //
         // The first clause is what makes the table total: `SuccN(m, k)` sends a
         // numeral past the modulus back to `dbl(k)`, so `dbl9(20)` is `dbl9(2)` and
         // the map is defined on every numeral rather than only on the states. The
-        // clauses after it are one per state, deepest first, for the reason `mod4`
-        // gives: a pattern matches at least as deep as it is written, so a shallow
-        // clause ahead of a deep one would take every successor.
+        // clauses after it are one per state, and each is `Pat::exactly(i)` and not
+        // `SuccN(i, k)`: a pattern matches at least as deep as it is written, so
+        // `SuccN(1, k)` would take every successor and answer a constant at a
+        // variable, which is the shape that let `mod2` prove a false equation.
         for (name, m) in [("dbl7", 7u128), ("dbl8", 8), ("dbl9", 9)] {
             let mut clauses = vec![Clause {
                 pats: vec![Pat::SuccN(m as usize, "k".into())],
@@ -1068,8 +1023,8 @@ impl Env {
         // carrier, the naturals, so a gate on `{0,1}` is a term that happens to land
         // in `{0,1}` when its arguments do. `and2` is the product, which needs no
         // reduction: a product of two elements of `{0,1}` is one of them. The other
-        // three need the sum to come back under two, and that is `mod2` - `mod4`'s
-        // table at the divisor two, three clauses and no rule.
+        // three need the sum to come back under two, and that is `mod2` - the table
+        // at the divisor two, three clauses and no rule.
         //
         // WHY THE REDUCTION IS A TABLE AND NOT A CONDITION: the same reason the
         // doubling map is, and it is recorded at `divmod_env` - a clause whose
@@ -1091,6 +1046,52 @@ impl Env {
                 ],
             },
         );
+        // `mod(a, S(b))`: THE REMAINDER AT A DIVISOR THAT IS A SUCCESSOR, and a
+        // partial function by construction. `mod(a, 0)` has no clause and is stuck,
+        // because a remainder on zero is not a number and a definition that invented
+        // one would be a convention pretending to be arithmetic.
+        //
+        // THE CONDITION IS THE COMPARISON AND IT IS THE ONLY WAY TO SAY IT: `a < S(b)`
+        // is decided on numerals, and at a variable it is UNDECIDED, so the call is
+        // stuck there rather than answering with the clause below. That is what makes
+        // `mod(x, y)` a term and not a guess.
+        //
+        // WHAT IT COSTS: a stuck term is a term with no value, so `mod` is a numeral
+        // calculator. `mod(a, 3)` at a variable dividend does not reduce and nothing
+        // about it follows by reduction - the statements that hold for every `a` are
+        // stated with `DivMod`, which is a conjunction and not a call.
+        env.fns.insert(
+            "mod".to_string(),
+            FnDef {
+                params: vec!["a".into(), "b".into()],
+                rec: 0,
+                clauses: vec![
+                    Clause {
+                        pats: vec![Pat::Bind("a".into()), Pat::succ("b")],
+                        body: Term::var("a"),
+                    },
+                    Clause {
+                        pats: vec![Pat::Bind("a".into()), Pat::succ("b")],
+                        body: Term::call(
+                            "mod",
+                            vec![
+                                Term::Sub(
+                                    Box::new(Term::var("a")),
+                                    Box::new(Term::succ(Term::var("b"))),
+                                ),
+                                Term::succ(Term::var("b")),
+                            ],
+                        ),
+                    },
+                ],
+            },
+        );
+        env.conds.insert(
+            ("mod".to_string(), 0),
+            Cond::Lt(Term::var("a"), Term::succ(Term::var("b"))),
+        );
+        env.check_clause_conditions("mod")
+            .expect("the second clause is unconditional and carries the same patterns");
         // The four gates: one clause each, all binds, no recursion. `xor2` and `not2`
         // are the sum under two, `or2` is the sum plus the product under two - the
         // absorption `x + y + x*y` that makes `or` agree with `and` and `xor` at

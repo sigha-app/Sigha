@@ -52,3 +52,18 @@ fn an_undecided_condition_is_not_answered_with_the_fallback() {
         "neither clause answers at a variable"
     );
 }
+
+#[test]
+fn mod_is_a_term_and_a_partial_function() {
+    let env = Env::nat();
+    // Decided: the numeral answers.
+    assert!(run(&env, "mod(7, 3) = 1", "  identity\n").is_ok());
+    assert!(run(&env, "mod(4, 3) = 1", "  identity\n").is_ok());
+    assert!(run(&env, "mod(0, 3) = 0", "  identity\n").is_ok());
+    // Undecided: a variable divisor is stuck, so nothing about it can be proved by
+    // reduction alone.
+    assert!(
+        run(&env, "forall a. mod(a, 3) = 0", "  intros\n  identity\n").is_err(),
+        "mod(a, 3) is not zero for every a"
+    );
+}
