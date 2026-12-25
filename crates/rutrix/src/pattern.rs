@@ -826,6 +826,12 @@ impl Ladder {
 
 /// The history of every cell in every table a ladder holds, counted in order.
 ///
+/// A cell costs about twenty bytes in the table it lives in and six beside it,
+/// so what this counts is not what limits the size: a corpus of several
+/// megabytes is where the table itself stops fitting in a gigabyte, and the
+/// lever there is `Table`'s cell - a sixty-four-bit key holding a thirty-six-bit
+/// pattern, and a thirty-two-bit offset - not this walk.
+///
 /// For each window: the cell's answer is what its counters say at that moment,
 /// the read is a hit when that answer is the byte that follows, and only then is
 /// the byte counted into the cell. Counting first and comparing after would
@@ -835,21 +841,33 @@ fn histories(train: &[u8], pass: &Pass, lengths: &[usize], pass_index: u16) -> V
     let longest = lengths.first().copied().unwrap_or(WIDTH).max(1);
     let mut out = Vec::with_capacity(lengths.len());
     for &length in lengths {
-        let mut seen: HashMap<u64, Vec<(u8, u16)>> = HashMap::new();
-        let mut history: HashMap<u64, History> = HashMap::new();
+        // The table first, so the running counts can be held by cell number
+        // instead of by key: a cell number is four bytes and needs no hashing,
+        // and the counts are the bulk of what this pass allocates.
+        let mut pairs: Vec<(u64, u8)> = Vec::new();
+        for start in 0..train.len().saturating_sub(length) {
+            let tokens: Vec<u32> = train[start..start + length].iter().map(|b| u32::from(*b)).collect();
+            pairs.push((pass.pattern_at(&tokens, longest - length), train[start + length]));
+        }
+        let table = Table::build(pairs);
+        let mut seen: Vec<Vec<(u8, u16)>> = vec![Vec::new(); table.len()];
+        let mut history = vec![History::default(); table.len()];
         for start in 0..train.len().saturating_sub(length) {
             let tokens: Vec<u32> = train[start..start + length].iter().map(|b| u32::from(*b)).collect();
             let key = pass.pattern_at(&tokens, longest - length);
+            let Some(at) = table.cell_index(key) else { continue };
             let byte = train[start + length];
-            let correct = seen.get(&key).is_some_and(|row| top_of(row) == byte);
-            history.entry(key).or_default().bump(correct, pass_index);
-            let row = seen.entry(key).or_default();
+            let row = &mut seen[at];
+            let correct = !row.is_empty() && top_of(row) == byte;
+            history[at].bump(correct, pass_index);
             match row.iter_mut().find(|(seen, _)| *seen == byte) {
                 Some((_, count)) => *count = count.saturating_add(1),
                 None => row.push((byte, 1)),
             }
         }
-        out.push(history);
+        // The running counts have done their work; the history is what stays.
+        drop(seen);
+        out.push(table.keys().iter().copied().zip(history).collect());
     }
     out
 }
@@ -1236,6 +1254,14 @@ impl Table {
     /// One cell's counters, by index.
     pub fn counters_at(&self, at: usize) -> &[u16] {
         &self.slots[self.offsets[at] as usize..self.offsets[at + 1] as usize]
+    }
+
+    /// Where the cell for `key` sits, or nothing when the table never saw it.
+    pub fn cell_index(&self, key: u64) -> Option<usize> {
+        let bucket = bucket_of(key, self.mix);
+        let start = self.buckets[bucket] as usize;
+        let end = self.buckets[bucket + 1] as usize;
+        Some(self.keys[start..end].binary_search(&key).ok()? + start)
     }
 
     /// The cell's counters, or nothing when the key is not in the table.
