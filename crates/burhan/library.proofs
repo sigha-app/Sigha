@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 721 entries.
+# 722 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -17842,3 +17842,14 @@ steps:
     all_elim (S(j))
     elim
   no_confusion
+
+=== eisenstein_norm_of_a_lattice_multiple
+source: THE ALGEBRA STEP 3 OF THE SPLITTING ARGUMENT NEEDS: if the first coordinate of a point is the multiple `m*b` of the second, the Eisenstein norm of that point is `b*b` times `m*m + m + 1`. THE NORM IS THE LIBRARY'S `a*a + a*b + b*b` - the form of `x*x + x*y + y*y` at `(a, b)` - and at `a = m*b` the three terms are `m*m*b*b`, `m*b*b` and `b*b`, which is `b*b*(m*m + m + 1)` by distribution alone. ONE `identity` AND NOTHING ELSE: the two sides are the same polynomial, so the entry is `intros` and the normaliser, and it is here as a named step rather than as a line inside a bigger proof because the next entry needs to rewrite with it by name. THE SIGN IS THE RING'S: the condition on `m` in the splitting argument is `m*m + m + 1 = 0 mod p` and not `m*m - m + 1`, because the norm this tree carries is the `x*x + x*y + y*y` one; the two conditions are the same one read at `m` and at `-m`, and the lattice point is chosen with the sign that matches. WHAT THIS DOES NOT SAY: nothing about `p` and nothing about divisibility - that `p | b*b*(m*m + m + 1)` is the caller's step, and it needs the congruence. THE COST, MEASURED BY THE LIBRARY TEST: 3 steps, 2 aux vars, no witness.
+state: closed steps=3 aux_vars=2 witness_vars=0
+born: 2026-12-25
+cost_at_birth: steps=3 aux=2 witness=0
+script 1
+goal: forall m. forall b. (m*b)*(m*b) + (m*b)*b + b*b = b*b*(m*m + m + 1)
+steps:
+  intros
+  identity
