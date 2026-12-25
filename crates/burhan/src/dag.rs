@@ -73,12 +73,14 @@ impl Dag {
     /// The bit a key owns: a mix of the key's bytes, folded so the high bits land where the
     /// bitmap can address them.
     fn bit(&self, key: &str) -> usize {
-        // FNV-1a, written out: the value has to be the same on every machine and in every
-        // build, because two runs that disagree about a bit are two searches.
+        // FNV-1a in 64 bits, written out: the value has to be the same on every machine and in
+        // every build, because two runs that disagree about a bit are two searches. The prime is
+        // 0x100_0000_01b3, the one FNV states; this said 0x1000_0000_01b3, which is sixteen times
+        // that, so the mix was FNV-shaped and not FNV.
         let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
         for byte in key.as_bytes() {
             hash ^= *byte as u64;
-            hash = hash.wrapping_mul(0x1000_0000_01b3);
+            hash = hash.wrapping_mul(0x100_0000_01b3);
         }
         hash ^= hash >> 33;
         (hash as usize) & (self.bits.len() * 64 - 1)
