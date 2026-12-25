@@ -1,6 +1,6 @@
 //! Attention over the table's cells: the compression, the scan, and the writing.
 
-use rutrix::cells::{Adam, Cells};
+use rutrix::cell_attention::{Adam, Cells};
 use rutrix::pattern::{Pass, Table};
 
 const WIDTH: usize = 32;

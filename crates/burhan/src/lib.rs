@@ -4,7 +4,7 @@
 //! domain modules that held statements for it, the catalogue that indexed them, and
 //! the measurement layer. What is left is the rules and the terms they act on
 //! (`kernel`, `artifact`, `data`), the script language and the library that states
-//! its rows (`source`, `script`, `elaborate`, `library`, `defs`, `cells`), and the
+//! its rows (`source`, `script`, `elaborate`, `library`, `defs`, `claims`), and the
 //! machine that runs steps and searches for them (`tactics`, `attempt`, `calc`,
 //! `chain`, `induction`, `simplify`, `environment`).
 
@@ -12,7 +12,7 @@ pub mod artifact;
 pub mod attempt;
 pub mod calc;
 pub mod canon;
-pub mod cells;
+pub mod claims;
 pub mod chain;
 pub mod dag;
 pub mod data;
