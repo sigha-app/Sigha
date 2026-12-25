@@ -28,3 +28,24 @@ pub fn scattered() -> Vec<u8> {
     }
     out
 }
+
+/// A corpus that needs no file: the same bytes on every machine, from a seeded generator.
+///
+/// The trainers used to read `/downloads/arabic_train.txt`, which made a run a measurement of
+/// whatever was in that directory on the machine that ran it: the same binary answered
+/// different numbers, and a machine without the file answered nothing at all. This is the
+/// corpus a run gets when it is not handed one - the letters `a` to `z` from the same linear
+/// generator `scattered` uses, so the bytes are the seed's and not the machine's.
+///
+/// It is not a smaller version of the Arabic corpus and does not stand in for one: a number
+/// measured on it is a number about twenty-six letters. A run that wants the other corpus
+/// names it with `TRAIN` and `TEST`, and the report says which one it read.
+pub fn generated(seed: u64, symbols: usize) -> Vec<u8> {
+    let mut state = seed | 1;
+    let mut out = Vec::with_capacity(symbols);
+    for _ in 0..symbols {
+        state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        out.push(b'a' + ((state >> 33) % 26) as u8);
+    }
+    out
+}
