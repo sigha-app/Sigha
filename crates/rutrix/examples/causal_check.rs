@@ -31,7 +31,7 @@ fn main() {
     println!("causal: {}", if worst == 0.0 { "yes, bit for bit" } else { "NO" });
 
     // and the other direction: an earlier token must move the later positions
-    let mut other = base.clone();
+    let mut other = base;
     other[0] = other[0].wrapping_add(101);
     let moved = model.logits(&other);
     let mut largest = 0f32;

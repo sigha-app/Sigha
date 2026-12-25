@@ -199,7 +199,7 @@ fn playlist(o: &Options, t: &dyn Transport, uri: &str, text: String) -> Res<EndS
             };
             let choice = plan::choose(&[format], &Caps::here(), o.cap)?;
             println!("{}", choice.reason);
-            let reason = choice.reason.clone();
+            let reason = choice.reason;
             media_playlist(o, t, uri, first, &reason, &dummy_variant())
         }
     }
@@ -306,7 +306,7 @@ fn manifest(o: &Options, t: &dyn Transport, head: &[u8]) -> Res<EndState> {
     };
     let mut got = transfer::pieces(t, &pieces, &dir, &j, &o.transfer)?;
     let unchecked = cut_short_manifest(&mut got, &pieces, declared, rep.addressing.init().map(|_| 0));
-    let reason = choice.reason.clone();
+    let reason = choice.reason;
     finish(o, &got, exp, &reason, &unchecked, t)
 }
 
@@ -363,7 +363,7 @@ fn pieces_of(rep: &mpd::Representation) -> Res<Vec<transfer::Piece>> {
         out.push(transfer::Piece { uri: join(&base, &uri), range: init.range });
     }
     match &rep.addressing {
-        mpd::Addressing::Base { .. } => out.push(transfer::Piece::whole(base.clone())),
+        mpd::Addressing::Base { .. } => out.push(transfer::Piece::whole(base)),
         mpd::Addressing::Template { media, count, start_number, timeline, duration, .. } => {
             for i in 0..*count {
                 let (number, time) = if timeline.is_empty() {

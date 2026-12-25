@@ -152,7 +152,7 @@ fn main() {
             let logits = model.logits(&cells);
             let prob = softmax(&logits);
             let scale = 1.0 / batch as f32;
-            let mut dlogits = prob.clone();
+            let mut dlogits = prob;
             dlogits[target] -= 1.0;
             for token in 0..vocab {
                 let g = dlogits[token] * scale;

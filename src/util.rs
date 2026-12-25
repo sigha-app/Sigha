@@ -420,7 +420,7 @@ where
             let _ = std::fs::remove_file(&tmp);
             return Err(e);
         }
-        if let Some(mode) = kept_mode.clone()
+        if let Some(mode) = kept_mode
             && let Err(e) = std::fs::set_permissions(&tmp, mode) {
                 drop(f);
                 let _ = std::fs::remove_file(&tmp);
