@@ -366,7 +366,7 @@ fn check_trailers(root: &Path, range: Option<&str>) -> i32 {
                 let body = String::from_utf8_lossy(&out.stdout);
                 for line in body.lines() {
                     if let Some(rest) = line.strip_prefix("Covers:") {
-                        for token in rest.split(|c: char| c == ',' || c == ' ') {
+                        for token in rest.split([',', ' ']) {
                             let t = token.trim();
                             if t.len() >= 7 && t.chars().all(|c| c.is_ascii_hexdigit()) {
                                 covered.insert(t.to_string());
