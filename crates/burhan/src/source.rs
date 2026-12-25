@@ -341,15 +341,31 @@ pub enum Tactic {
     /// The step is `exists_elim`, and it is the only way an assumption like
     /// `a + b <= N` can be used at all: an inequality is an existential, so
     /// without this the assumption is a hypothesis nothing can reach into.
+    ///
+    /// ONE EXISTENTIAL PER STEP, AND ONLY THE LAST: a frame that has just been
+    /// opened is headed by an equation, so a second `obtain` refuses with `the last
+    /// hypothesis is not an existential` even when an unopened existential sits
+    /// below it. A statement with two existential premises is written with the
+    /// introductions interleaved - `intro`, `obtain`, `intro`, `obtain` - and not
+    /// with `intros` first, which opens every premise and leaves the second
+    /// existential unreachable.
     Obtain(String),
-    /// `obtain <fresh> first`: open the first hypothesis that is an existential,
-    /// not the last.
+    /// `obtain <fresh> first`: open the first hypothesis in the frame, which must
+    /// be an existential, not the last.
     ///
     /// `obtain` alone takes the last hypothesis, which is where `intros` leaves the
     /// premise it opened. A statement with two existential premises - transitivity
     /// of `<=` is the one that asked - leaves the first one behind the second, and
     /// without this word it can never be opened: a script cannot state its own
     /// order, and a goal's premise order is the statement's, not the prover's.
+    ///
+    /// THE WORD READS A POSITION AND NOT A SEARCH: it wants the first hypothesis
+    /// itself to be the existential, and a frame whose first hypothesis is an arrow
+    /// refuses with `the first hypothesis is not an existential`. A statement with
+    /// two existential premises and an arrow in front of them is reached by
+    /// interleaving the introductions instead - `intro`, `obtain`, `intro`,
+    /// `obtain` - which is the only order the two words give: `intros` opens every
+    /// premise at once and leaves nothing for the second `obtain` to take.
     ObtainFirst(String),
     /// `exact_law <name>`: close the goal by citing a library entry.
     ///
@@ -399,6 +415,14 @@ pub enum Tactic {
     /// `imp_elim` spends the newest arrow into the goal, and `imp_elim (<statement>)`
     /// spends the one that IS that statement: two arrows into the same goal differ
     /// only by their premises, and the frame is positional, so the newest is a guess.
+    ///
+    /// THE GUESS IS WHAT FAILS, AND IT FAILS AS A MISSING PREMISE: with
+    /// `d = S(0) -> False` and `d = S(S(0)) -> False` both in the frame and
+    /// `d = S(0)` proved, the bare word takes the newest arrow, looks for its
+    /// premise, and refuses with `no hypothesis states the arrow's premise` even
+    /// though the other arrow's premise is right there. Either write the statement,
+    /// or order the premises in the entry so the arrow the branch means is the last
+    /// one introduced.
     ImpElim(Option<crate::kernel::Prop>),
     /// `all_elim <term>`: instantiate the newest hypothesis that is a universal at
     /// that term, and keep the instance as the newest hypothesis.
@@ -574,6 +598,13 @@ pub enum Tactic {
     /// universal, and there is nothing left to split. The two subgoals are the same
     /// two - `p 0` and `all n. p n -> p (S n)` - and the step reads the universal
     /// back at the variable with `all_elim`, which is what the frame's goal is.
+    ///
+    /// THE FRAME DOES NOT SURVIVE A SPLIT ON A VARIABLE THAT IS FREE IN THE GOAL.
+    /// Measured: after three `cases d` on a goal in `d`, the frame held one
+    /// hypothesis and the rest were gone, so a branch that needs a negative premise
+    /// to close with `false_elim` cannot find it. Two ways out, and the choice is
+    /// the script's: introduce the premise after the split, or use `split`, which
+    /// presents the same two branches with the frame substituted and kept.
     CasesOn(String),
     /// `split <var>`: the constructor split that puts the constructor INTO the
     /// goal, for a variable that is free in it.
