@@ -15,3 +15,6 @@ sigha-guardmax = { path = "../sigha-guardmax" }
 
 [dev-dependencies]
 sigha-text = { path = "../sigha-text" }
+# The examples print a fingerprint of the tile they rasterised, so two runs can
+# be compared byte for byte; the hash itself is stated once, in `sigha-hash`.
+sigha-hash = { path = "../sigha-hash" }
