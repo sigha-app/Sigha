@@ -28,18 +28,18 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
-/// Measured on `df4e423f` with the six `gf7_times_omega_at_*`, the eight `exprep_*`,
+/// Measured on `2c75c07d` with the six `gf7_times_omega_at_*`, the eight `exprep_*`,
 /// `pow_two_of_sum`, the five `cosine_sixty_*`, the four mod-twelve entries, the five
-/// remainder-family entries, the three root identities and the four `divmod_*`/`bezout_*`
-/// entries in the library.
+/// remainder-family entries, the three root identities, the four `divmod_*`/`bezout_*`
+/// entries and `divmod_pow_zero` in the library.
 ///
 /// THE CONNECTED PART DOES NOT MOVE IN THIS ONE. Nothing in code names any of the four new
 /// entries, and no entry the connected part already carries cites them: `divmod_pow_step`
 /// and `divmod_pow_square` cite `divmod_mul` and `pow_add`, and reachability runs from a
 /// root down through citations, so an entry that cites a connected entry does not join it.
 /// 99 entries and 7,067 steps stay as they are.
-const ENTRIES: usize = 761;
-const STEPS: usize = 40_701;
+const ENTRIES: usize = 762;
+const STEPS: usize = 40_713;
 const ROOTS: usize = 74;
 const CONNECTED_ENTRIES: usize = 99;
 const CONNECTED_STEPS: usize = 7_067;
