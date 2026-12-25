@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 718 entries.
+# 719 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -17762,3 +17762,24 @@ steps:
     all_elim x
     imp_elim
   imp_elim
+=== eisenstein_small_multiple_is_p
+source: THE CANCELLATION STEP OF THE SPLITTING ARGUMENT, on its own: if `n` is a multiple of `p` written as `p*S(j)`, and `n + 1 <= 2p` - carried here as `S(n) + w = p + p` with the witness exposed - and `p` is a successor, then `j <= 1`. THE ARITHMETIC IS ONE CANCELLATION AND NOTHING ELSE: `n + S(w) = p + p` gives `Le(n, p + p)`, `p + p` is `p*S(S(0))`, and `le_of_mul_le_mul_left` cancels the `p` off both sides to leave `Le(S(j), S(S(0)))`. WHAT THE HYPOTHESES ARE FOR: `p` is a successor because the cancellation needs a nonzero factor to divide by - it is the `exists d. p = S(d)` premise and not a positivity axiom; the `p + p` rather than `2*p` is the shape the caller has, since the norm bound arrives as an addition. WHY IT IS AN ENTRY: the splitting argument for a prime that is 1 mod 3 reaches `norm = p` from `p | norm` and `norm < 2p`, and the quotient has to be a successor before that can happen; this is that step with the quotient's successor named. WHAT THIS DOES NOT SAY: nothing about `j = 0`, which is the next step and needs `S(x) + y = x` to be impossible; and nothing about the norm itself, which is `eisenstein_small_norm_is_p`'s business. THE COST, MEASURED BY THE LIBRARY TEST: 72 steps, 4 aux vars, 1 witness.
+state: closed steps=72 aux_vars=4 witness_vars=1
+born: 2026-12-25
+cost_at_birth: steps=72 aux=4 witness=1
+script 1
+goal: forall p. forall j. forall n. forall w. (exists d. p = S(d)) -> (n = p*S(j)) -> (S(n) + w = p + p) -> (Le(S(j), S(S(0))))
+steps:
+  intros
+  have hn : (n + S(w) = p + p)
+    rewrite left S(n) + w = p + p
+    identity
+  have hle : (Le(p*S(j), p*S(S(0))))
+    exists S(w)
+    rewrite left n = p*S(j)
+    assumption
+  cite le_of_mul_le_mul_left
+  all_elim p
+  all_elim (S(j))
+  all_elim (S(S(0)))
+  elim
