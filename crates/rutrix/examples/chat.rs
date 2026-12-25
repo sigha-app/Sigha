@@ -347,11 +347,9 @@ fn main() {
     let warmup = 50.0f32;
     let dump_path = std::env::var("DUMP").ok();
     let mut done = 0u32;
-    if let Some(path) = &dump_path {
-        if std::path::Path::new(path).exists() {
-            done = undump(&mut model, &mut opt, path);
-            println!("resumed at step {done}");
-        }
+    if let Some(path) = dump_path.as_ref().filter(|path| std::path::Path::new(path).exists()) {
+        done = undump(&mut model, &mut opt, path);
+        println!("resumed at step {done}");
     }
     let started = Instant::now();
     for step in (done as usize + 1)..=steps {
@@ -435,7 +433,7 @@ fn main() {
         }
     }
     if let Some(path) = &dump_path {
-        dump(&mut model, &mut opt, steps as u32, path);
+        dump(&mut model, &opt, steps as u32, path);
         println!("dumped at step {steps} to {path}");
     }
     let train_seconds = started.elapsed().as_secs_f64();
