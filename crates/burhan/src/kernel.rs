@@ -4669,7 +4669,7 @@ pub fn quot_lift(env: &Env, rel: &str, respect: &Thm, goal: &Prop) -> Result<Thm
                 Box::new(want_ante),
                 Box::new(Prop::Eq(
                     Term::apply(f.clone(), vec![Term::var(x.as_str())]),
-                    Term::apply(f.clone(), vec![Term::var(y.as_str())]),
+                    Term::apply(f, vec![Term::var(y.as_str())]),
                 )),
             )),
         )),
@@ -5991,7 +5991,7 @@ fn constructor_split<'e>(
     } else {
         (hyps.to_vec(), hyps.to_vec())
     };
-    let proved = property.clone();
+    let proved = property;
     let variable = name.to_string();
     let frame_hyps = hyps.to_vec();
     let branch_hyps = base_hyps.clone();
@@ -6796,9 +6796,9 @@ fn sub_polynomial_rewrite<'e>(
         }
     };
     let new_goal = if left {
-        Prop::Eq(spelled.clone(), rn.clone())
+        Prop::Eq(spelled, rn.clone())
     } else {
-        Prop::Eq(ln.clone(), spelled.clone())
+        Prop::Eq(ln.clone(), spelled)
     };
     // The bridge is built over normal forms only, because `identity(env, &Eq(a, b))`
     // concludes `Eq(a, normal(b))`: an equation whose right side is not normal is an
@@ -8007,8 +8007,8 @@ fn after_the_close(
                         continue;
                     };
                     let (Ok(left), Ok(right)) = (
-                        identity(env, &Prop::Eq(a.clone(), na.clone())),
-                        identity(env, &Prop::Eq(b.clone(), nb.clone())),
+                        identity(env, &Prop::Eq(a.clone(), na)),
+                        identity(env, &Prop::Eq(b.clone(), nb)),
                     ) else {
                         continue;
                     };
@@ -8047,8 +8047,8 @@ fn after_the_close(
                             continue;
                         };
                         let (Ok(left), Ok(right)) = (
-                            identity(env, &Prop::Eq(a.clone(), na.clone())),
-                            identity(env, &Prop::Eq(b.clone(), nb.clone())),
+                            identity(env, &Prop::Eq(a.clone(), na)),
+                            identity(env, &Prop::Eq(b.clone(), nb)),
                         ) else {
                             continue;
                         };
@@ -8076,7 +8076,7 @@ fn after_the_close(
                         // step to spend. The step refuses below and says what it
                         // derived, which is the honest report of the gap rather than a
                         // step that acts and is never seen.
-                        derived_but_unusable = Some(concl.clone());
+                        derived_but_unusable = Some(concl);
                         continue;
                     }
                 }
@@ -8347,13 +8347,13 @@ fn after_the_close(
                                 let mut derived = assume(env, &h)
                                     .map_err(|e| format!("step {number} (`norm`): {e:?}"))?;
                                 if &l2 != l {
-                                    let eq = identity(env, &Prop::Eq(l.clone(), l2.clone()))
+                                    let eq = identity(env, &Prop::Eq(l.clone(), l2))
                                         .map_err(|e| format!("step {number} (`norm`): {e:?}"))?;
                                     derived = subst_eq(env, &eq, &derived, Side::Left, false)
                                         .map_err(|e| format!("step {number} (`norm`): {e:?}"))?;
                                 }
                                 if &r2 != r {
-                                    let eq = identity(env, &Prop::Eq(r.clone(), r2.clone()))
+                                    let eq = identity(env, &Prop::Eq(r.clone(), r2))
                                         .map_err(|e| format!("step {number} (`norm`): {e:?}"))?;
                                     derived = subst_eq(env, &eq, &derived, Side::Right, false)
                                         .map_err(|e| format!("step {number} (`norm`): {e:?}"))?;
@@ -9210,7 +9210,7 @@ fn after_the_close(
                 }
                 hyps.remove(at);
                 hyps.push(reduced.clone());
-                let original = h.clone();
+                let original = h;
                 builds.push(Box::new(move |t| {
                     let assumed = assume(env, &original)?;
                     let id_a = identity(env, &Prop::Eq(a.clone(), a2.clone()))?;
@@ -9251,7 +9251,7 @@ fn after_the_close(
                 });
                 let base_hyps = zero_hyps.clone();
                 let step_hyps = succ_hyps.clone();
-                let proved = property.clone();
+                let proved = property;
                 let made = Split {
                     watermark: builds.len(),
                     todo: vec![(at_succ, step_hyps)],
@@ -9401,8 +9401,8 @@ fn after_the_close(
                     Box::new(Prop::Imp(Box::new(below), Box::new(at_m))),
                 );
                 hyps.push(ih.clone());
-                let step_hyp = ih.clone();
-                let variable = name.clone();
+                let step_hyp = ih;
+                let variable = name;
                 let proved = body.clone();
                 // `nat_strong_ind` concludes `all n. p`. For `induction` that is the goal
                 // itself: the binder it wraps is the goal's own, which the word took off.
