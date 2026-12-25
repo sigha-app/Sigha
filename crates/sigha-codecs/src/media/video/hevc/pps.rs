@@ -48,9 +48,7 @@ pub struct Pps {
 impl Pps {
     pub fn parse(rbsp: &[u8]) -> Result<Pps> {
         let mut b = Bits::new(rbsp);
-        let mut p = Pps::default();
-        p.id = b.ue()?;
-        p.sps_id = b.ue()?;
+        let mut p = Pps { id: b.ue()?, sps_id: b.ue()?, ..Pps::default() };
         p.dependent_slice_segments_enabled = b.flag()?;
         p.output_flag_present = b.flag()?;
         p.num_extra_slice_header_bits = b.u(3)?;
