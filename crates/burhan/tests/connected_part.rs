@@ -1,0 +1,241 @@
+//! How much of the library a person can actually reach.
+//!
+//! The library is a file of entries and the counter counts entries and steps, so a
+//! row that nothing calls still counts. This file measures the other number: the
+//! entries reachable from a root, where a root is an entry named in code outside
+//! `library.proofs` - a test, a binary, a table in `library.rs` - and reachability
+//! is the transitive closure of the citations inside the library (`cite`,
+//! `exact_law`, `peel`, `elim`).
+//!
+//! THE NUMBERS ARE STATED AND ASSERTED, NOT PRINTED AND FORGOTTEN. A library that
+//! grows by one entry changes the totals, and a connected number that moves without
+//! anyone deciding it should is the failure this file exists to catch: update the
+//! constants below in the change that moves them, and say in the commit why the
+//! connected part grew or shrank.
+//!
+//! THE ROOTS ARE READ, NOT LISTED. Hard-coding the 74 names would make this a
+//! second copy of a fact the tree already carries, and the copy would be the one
+//! that goes stale. The scan reads the workspace the test is built in, so a file
+//! that starts naming an entry is a root the day it lands.
+//!
+//! WHAT THIS DOES NOT SAY: a name in a comment is not a use, and the scan skips
+//! comment lines for that reason; it does not read a name built at run time from
+//! pieces, and it does not know that a `spot` table naming an entry is a check of
+//! that entry rather than a call of it. Both directions are counted as a root,
+//! which is the conservative side for a reachability number.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::fs;
+use std::path::{Path, PathBuf};
+
+/// Measured on `30eb3a0`, the commit this file landed with.
+const ENTRIES: usize = 724;
+const STEPS: usize = 37_237;
+const ROOTS: usize = 74;
+const CONNECTED_ENTRIES: usize = 98;
+const CONNECTED_STEPS: usize = 7_009;
+
+fn library() -> &'static str {
+    include_str!("../library.proofs")
+}
+
+/// An entry: the steps it states, and the entries it cites.
+struct Entry {
+    steps: usize,
+    cites: BTreeSet<String>,
+}
+
+fn identifiers(text: &str) -> Vec<&str> {
+    let bytes = text.as_bytes();
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < bytes.len() {
+        let starts = bytes[i].is_ascii_alphabetic() || bytes[i] == b'_';
+        if !starts {
+            i += 1;
+            continue;
+        }
+        let start = i;
+        while i < bytes.len() && (bytes[i].is_ascii_alphanumeric() || bytes[i] == b'_') {
+            i += 1;
+        }
+        out.push(&text[start..i]);
+    }
+    out
+}
+
+fn entries(text: &str) -> BTreeMap<String, Entry> {
+    let mut out = BTreeMap::new();
+    let mut rest = text;
+    // An entry begins with a line that is exactly `=== name`.
+    while let Some(at) = rest.find("=== ") {
+        let after = &rest[at + 4..];
+        let Some(name_end) = after.find('\n') else { break };
+        let name = after[..name_end].trim().to_string();
+        if name.is_empty() || name.contains(' ') {
+            rest = after;
+            continue;
+        }
+        let body_start = name_end + 1;
+        let next = after[body_start..]
+            .find("\n=== ")
+            .map(|i| body_start + i)
+            .unwrap_or(after.len());
+        let body = &after[body_start..next];
+        let mut steps = 0usize;
+        for line in body.lines() {
+            if let Some(at) = line.find("steps=") {
+                if line.trim_start().starts_with("state:") || line.trim_start().starts_with("cost_at_birth:") {
+                    let digits: String = line[at + 6..].chars().take_while(|c| c.is_ascii_digit()).collect();
+                    if let Ok(n) = digits.parse::<usize>() {
+                        if line.trim_start().starts_with("state:") || steps == 0 {
+                            steps = n;
+                        }
+                    }
+                }
+            }
+        }
+        let mut cites = BTreeSet::new();
+        for line in body.lines() {
+            let words = identifiers(line);
+            for pair in words.windows(2) {
+                if matches!(pair[0], "cite" | "exact_law" | "peel" | "elim") {
+                    cites.insert(pair[1].to_string());
+                }
+            }
+        }
+        out.insert(name, Entry { steps, cites });
+        rest = &after[next..];
+    }
+    out
+}
+
+fn repo_root() -> PathBuf {
+    // crates/burhan -> crates -> the workspace root.
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .and_then(Path::parent)
+        .expect("the crate sits two directories under the workspace root")
+        .to_path_buf()
+}
+
+fn wanted(path: &Path) -> bool {
+    matches!(
+        path.extension().and_then(|e| e.to_str()),
+        Some("rs") | Some("toml") | Some("yml")
+    )
+}
+
+fn skip_dir(path: &Path) -> bool {
+    matches!(
+        path.file_name().and_then(|n| n.to_str()),
+        Some("target") | Some(".git") | Some("node_modules")
+    )
+}
+
+fn collect(dir: &Path, out: &mut Vec<PathBuf>) {
+    let Ok(read) = fs::read_dir(dir) else { return };
+    for item in read.flatten() {
+        let path = item.path();
+        if path.is_dir() {
+            if !skip_dir(&path) {
+                collect(&path, out);
+            }
+        } else if wanted(&path) {
+            out.push(path);
+        }
+    }
+}
+
+/// Every entry named on a line of code outside the library, comments skipped.
+fn roots(library_path: &Path, names: &BTreeSet<String>) -> BTreeSet<String> {
+    let mut files = Vec::new();
+    collect(&repo_root(), &mut files);
+    let mut out = BTreeSet::new();
+    for file in files {
+        if file == library_path {
+            continue;
+        }
+        let Ok(text) = fs::read_to_string(&file) else { continue };
+        for line in text.lines() {
+            let trimmed = line.trim_start();
+            if trimmed.starts_with("//") || trimmed.starts_with('#') || trimmed.starts_with("/*") {
+                continue;
+            }
+            for word in identifiers(line) {
+                if names.contains(word) {
+                    out.insert(word.to_string());
+                }
+            }
+        }
+    }
+    out
+}
+
+#[test]
+fn the_connected_part_of_the_library_is_the_number_this_file_states() {
+    let text = library();
+    let entries = entries(text);
+    let names: BTreeSet<String> = entries.keys().cloned().collect();
+    let library_path = Path::new(env!("CARGO_MANIFEST_DIR")).join("library.proofs");
+
+    let total_steps: usize = entries.values().map(|e| e.steps).sum();
+    assert_eq!(
+        entries.len(),
+        ENTRIES,
+        "the library carries {} entries and this file states {ENTRIES}: update the constants and say why",
+        entries.len()
+    );
+    assert_eq!(
+        total_steps, STEPS,
+        "the library states {total_steps} steps and this file states {STEPS}: update the constants and say why"
+    );
+
+    let roots = roots(&library_path, &names);
+    let mut connected: BTreeSet<String> = BTreeSet::new();
+    let mut stack: Vec<String> = roots.iter().cloned().collect();
+    while let Some(name) = stack.pop() {
+        if !connected.insert(name.clone()) {
+            continue;
+        }
+        if let Some(entry) = entries.get(&name) {
+            for dep in &entry.cites {
+                if names.contains(dep) && !connected.contains(dep) {
+                    stack.push(dep.clone());
+                }
+            }
+        }
+    }
+    let connected_steps: usize = connected
+        .iter()
+        .filter_map(|n| entries.get(n))
+        .map(|e| e.steps)
+        .sum();
+
+    assert_eq!(
+        roots.len(),
+        ROOTS,
+        "{} entries are named in code outside the library and this file states {ROOTS}: update the constants and say why",
+        roots.len()
+    );
+    assert_eq!(
+        connected.len(),
+        CONNECTED_ENTRIES,
+        "{} entries are reachable from a root and this file states {CONNECTED_ENTRIES}: update the constants and say why",
+        connected.len()
+    );
+    assert_eq!(
+        connected_steps, CONNECTED_STEPS,
+        "the connected part states {connected_steps} steps and this file states {CONNECTED_STEPS}: update the constants and say why"
+    );
+
+    eprintln!(
+        "connected: {} of {} entries, {} of {} steps ({} of {} roots named in code)",
+        connected.len(),
+        entries.len(),
+        connected_steps,
+        total_steps,
+        roots.len(),
+        entries.len()
+    );
+}
