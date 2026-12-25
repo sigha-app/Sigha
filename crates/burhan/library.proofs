@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 754 entries.
+# 757 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -18824,3 +18824,36 @@ steps:
     exists 0
     identity
   elim
+
+=== eisenstein_norm_as_a_square_and_a_triple
+source: THE IDENTITY THE MOD-THREE EXCLUSION NOW STANDS ON: a*a + a*b + b*b = (a-b)*(a-b) + 3*a*b. RECORDED AS A BASIS AND NOT AS A STEP IN A PROOF: eisenstein_norm_avoids_two_mod_three (99 steps) carries it inline as one identity, and it is what makes that proof short - at 3k + 2 the term 3*a*b takes the factor of three and what is left is a statement about a single SQUARE. MEASURED: 3 kernel steps, 2 aux vars. THE SUBTRACTION IS THE ONE THE KERNEL ALREADY CARRIES and the identity is exact on it: identity closes the equation at every pair of variables, which is the check that the subtraction is not truncated here.
+state: closed steps=3 aux_vars=2 witness_vars=0
+born: 67d8a93 2026-12-25
+cost_at_birth: steps=3 aux=2 witness=0
+script 1
+goal: forall a. forall b. a*a + a*b + b*b = (a-b)*(a-b) + 3*a*b
+steps:
+  intros
+  identity
+
+=== eisenstein_root_expansion
+source: THE EXPANSION THE ROOT LINK NEEDS, WRITTEN OUT: (a - b*w)*(a - b*w*w) = a*a - a*b*(w + w*w) + b*b*(w*w*w). IT IS THE WHOLE ALGEBRA OF a*a + a*b + b*b = (a-bw)(a-bw2) and it needs no hypothesis: the two extra terms - the sum w + w*w and the cube w*w*w - are exactly what w*w + w + 1 = 0 collapses. MEASURED: 4 kernel steps, 3 aux vars. WHAT IT DOES NOT DO: it does not spend the relation and does not by itself give the factorisation; that step needs the two collapses, which are arithmetic with a hypothesis and not a polynomial identity.
+state: closed steps=4 aux_vars=3 witness_vars=0
+born: 67d8a93 2026-12-25
+cost_at_birth: steps=4 aux=3 witness=0
+script 1
+goal: forall w. forall a. forall b. (a - b*w)*(a - b*w*w) = a*a - a*b*(w + w*w) + b*b*(w*w*w)
+steps:
+  intros
+  identity
+
+=== root_of_three_squares_gives_minus_three
+source: A ROOT OF x*x + x + 1 IS A ROOT OF -3 AFTER THE SHIFT 2x + 1: (2*x+1)*(2*x+1) = 4*(x*x + x + 1) - 3. MEASURED: 2 kernel steps, 1 aux var. WHAT IT DOES NOT SAY: nothing about whether such an x exists - existence is the residue class p = 1 mod 3 and not this equation.
+state: closed steps=2 aux_vars=1 witness_vars=0
+born: 67d8a93 2026-12-25
+cost_at_birth: steps=2 aux=1 witness=0
+script 1
+goal: forall x. (2*x+1)*(2*x+1) = 4*(x*x + x + 1) - 3
+steps:
+  intros
+  identity
