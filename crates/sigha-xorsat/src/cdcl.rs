@@ -192,9 +192,7 @@ pub struct Solver {
     analyzed: Vec<u32>,
     bump_list: Vec<u32>,
     tmp: Vec<Lit>,
-    xscratch: Vec<i32>,
     lr_stack: Vec<(u32, u32, u32)>,
-    tmp2: Vec<Lit>,
     lvl_stamp: Vec<u64>,
     lvl_counter: u64,
     // search state
@@ -226,6 +224,10 @@ pub struct Solver {
     pub pc: [u64; 10],
 }
 
+/// Why `solve` did not finish: it ran out of the time it was given.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SolveError;
+
 impl Solver {
     pub fn new(nvars: usize, clauses: Vec<Vec<i32>>, xors: Vec<(Vec<i32>, bool)>, use_xor: bool, max_row_len: usize, keep_original: bool) -> Solver {
         let p = Params::from_env();
@@ -241,7 +243,7 @@ impl Solver {
             assigns: vec![0; n + 1],
             trace_vars: {
                 std::env::var("XS_TRACE_VARS").ok().and_then(|p| std::fs::read_to_string(p).ok())
-                    .map(|s| s.split_whitespace().filter_map(|x| x.parse::<u32>().ok()).collect()).unwrap_or_else(Vec::new)
+                    .map(|s| s.split_whitespace().filter_map(|x| x.parse::<u32>().ok()).collect()).unwrap_or_default()
             },
             trace_out: std::env::var("XS_TRACE_OUT").ok().map(|p| std::io::BufWriter::new(std::fs::File::create(p).expect("XS_TRACE_OUT create"))),
             trace_stride: std::env::var("XS_TRACE_STRIDE").ok().and_then(|s| s.parse().ok()).unwrap_or(256),
@@ -288,9 +290,7 @@ impl Solver {
             analyzed: Vec::new(),
             bump_list: Vec::new(),
             tmp: Vec::new(),
-            xscratch: Vec::new(),
             lr_stack: Vec::new(),
-            tmp2: Vec::new(),
             lvl_stamp: vec![0; n + 2],
             lvl_counter: 0,
             stable_mode: false,
@@ -334,7 +334,7 @@ impl Solver {
             if s.p.seed != 1 {
                 for i in (1..order.len()).rev() { let j = (s.rand() % (i as u64 + 1)) as usize; order.swap(i, j); }
                 for v in 1..=n { s.act[v] = (s.rand() % 1000) as f64 * 1e-9; }
-                if s.p.seed % 2 == 0 { for v in 1..=n { s.saved[v] = s.rand() & 1 == 1; } }
+                if s.p.seed.is_multiple_of(2) { for v in 1..=n { s.saved[v] = s.rand() & 1 == 1; } }
             }
             for v in order { s.vmtf_enqueue(v); }
         }
@@ -868,8 +868,7 @@ impl Solver {
         self.fetch_confl(confl, &mut buf);
         if let Confl::Clause(c) = confl { self.on_clause_used(c as usize); }
         loop {
-            for k in 0..buf.len() {
-                let q = buf[k];
+            for &q in buf.iter() {
                 let v = var(q);
                 if pl != NONE && v == var(pl) { continue; }
                 if self.seen[v] == 0 && self.level[v] > 0 {
@@ -905,8 +904,7 @@ impl Solver {
             let mut out = Vec::with_capacity(learnt.len());
             out.push(learnt[0]);
             let skip_xor = self.p.min_xor_skip;
-            for i in 1..learnt.len() {
-                let l = learnt[i];
+            for &l in &learnt[1..] {
                 let v = var(l);
                 let r = self.reason[v];
                 if r == NONE || (skip_xor && r & XREASON != 0) || !self.lit_redundant(l, abs) { out.push(l); }
@@ -1172,7 +1170,7 @@ impl Solver {
         self.conf_since_restart = 0;
         if self.stable_mode {
             let (u, v) = (self.reluctant_u, self.reluctant_v);
-            if (u & u.wrapping_neg()) == v { self.reluctant_u = u + 1; self.reluctant_v = 1; } else { self.reluctant_v = v * 2; }
+            if u.isolate_lowest_one() == v { self.reluctant_u = u + 1; self.reluctant_v = 1; } else { self.reluctant_v = v * 2; }
             self.reluctant_limit = self.reluctant_v * self.p.reluctant;
         }
         // trail reuse: keep decisions that would be taken again anyway
@@ -1219,10 +1217,8 @@ impl Solver {
         for (pivot, clause) in self.elim_stack.iter().rev() {
             let sat = clause.iter().any(|&l| l != *pivot && vals[l as usize] == 1);
             let pv = var(*pivot);
-            if self.eliminated[pv] {
-                if !sat {
-                    vals[*pivot as usize] = 1; vals[(*pivot ^ 1) as usize] = -1;
-                }
+            if self.eliminated[pv] && !sat {
+                vals[*pivot as usize] = 1; vals[(*pivot ^ 1) as usize] = -1;
             }
         }
         for v in 1..=self.nvars { if self.eliminated[v] { model[v] = vals[2 * v] > 0; } }
@@ -1332,12 +1328,10 @@ impl Solver {
         }
     }
 
-    pub fn solve(&mut self, deadline: Option<Instant>) -> Result<Option<Vec<bool>>, ()> {
+    pub fn solve(&mut self, deadline: Option<Instant>) -> Result<Option<Vec<bool>>, SolveError> {
         if !self.ok { return Ok(None); }
         if self.propagate().is_some() { self.ok = false; return Ok(None); }
-        if self.p.bve && !self.use_xor {
-            if !self.preprocess_bve(deadline) { return Ok(None); }
-        }
+        if self.p.bve && !self.use_xor && !self.preprocess_bve(deadline) { return Ok(None); }
         if self.p.bve && self.use_xor { /* variables in XOR rows are frozen; eliminate the rest */
             if !self.preprocess_bve(deadline) { return Ok(None); }
         }
@@ -1355,7 +1349,7 @@ impl Solver {
         loop {
             iter += 1;
             if iter & 1023 == 0 {
-                if let Some(d) = deadline { if Instant::now() >= d { return Err(()); } }
+                if let Some(d) = deadline { if Instant::now() >= d { return Err(SolveError); } }
                 if self.p.verbose && last_report.elapsed().as_secs_f64() >= 10.0 {
                     last_report = Instant::now();
                     #[cfg(feature = "prof")]
@@ -1420,9 +1414,9 @@ impl Solver {
                 // no conflict: assignment is at a propagation fixpoint; sample it
                 if !self.trace_vars.is_empty() && self.trace_out.is_some() && self.trace_samples < self.trace_max {
                     self.trace_iter += 1;
-                    if self.trace_iter % self.trace_stride == 0 {
+                    if self.trace_iter.is_multiple_of(self.trace_stride) {
                         use std::io::Write;
-                        let f = self.trace_out.as_mut().unwrap();
+                        let Some(f) = self.trace_out.as_mut() else { continue };
                         for &v in &self.trace_vars {
                             let ch = match self.assigns[v as usize] { 1 => b'+', -1 => b'-', _ => b'0' };
                             f.write_all(&[ch]).ok();
@@ -1502,22 +1496,15 @@ impl Solver {
 impl Solver {
     pub(crate) fn ip_level0(&self) -> bool { self.trail_lim.is_empty() }
     pub(crate) fn ip_val(&self, l: Lit) -> i8 { self.vals[l as usize] }
-    pub(crate) fn ip_lit_level(&self, l: Lit) -> u32 { self.level[var(l)] }
     pub(crate) fn ip_enqueue(&mut self, l: Lit, r: u32) -> bool { self.enqueue(l, r) }
     pub(crate) fn ip_propagate(&mut self) -> Option<Confl> { self.propagate() }
     pub(crate) fn ip_cancel(&mut self, lvl: u32) { self.cancel_until(lvl) }
     pub(crate) fn ip_new_level(&mut self) { self.trail_lim.push(self.trail.len()); }
     pub(crate) fn ip_clause(&self, c: u32) -> Vec<Lit> { self.lits(c as usize).to_vec() }
     pub(crate) fn ip_is_garbage(&self, c: u32) -> bool { self.is_garbage(c as usize) }
-    pub(crate) fn ip_is_learnt(&self, c: u32) -> bool { self.is_learnt(c as usize) }
     pub(crate) fn ip_lbd(&self, c: u32) -> u32 { self.lbd(c as usize) }
     pub(crate) fn ip_mark_garbage(&mut self, c: u32) { self.mark_garbage(c as usize) }
     pub(crate) fn ip_reason(&self, v: usize) -> u32 { self.reason[v] }
-    pub(crate) fn ip_is_reason(&self, c: u32) -> bool {
-        let l0 = self.arena[c as usize + HDR];
-        let l1 = self.arena[c as usize + HDR + 1];
-        (self.vals[l0 as usize] == 1 && self.reason[var(l0)] == c) || (self.vals[l1 as usize] == 1 && self.reason[var(l1)] == c)
-    }
     pub(crate) fn ip_add_clause(&mut self, lits: &[Lit], learnt: bool, lbd: u32) -> u32 {
         // must be called at level 0 with all lits unassigned-or-false; lits[0], lits[1] become watches
         let c = self.alloc(lits, learnt, lbd);
@@ -1531,18 +1518,11 @@ impl Solver {
     pub(crate) fn ip_learnts(&self) -> &Vec<u32> { &self.learnts }
     pub(crate) fn ip_frozen(&self, v: usize) -> bool { self.frozen[v] }
     pub(crate) fn ip_set_eliminated(&mut self, v: usize) { self.eliminated[v] = true; self.stats.eliminated += 1; }
-    pub(crate) fn ip_is_eliminated(&self, v: usize) -> bool { self.eliminated[v] }
-    pub(crate) fn ip_trail_len(&self) -> usize { self.trail.len() }
     pub(crate) fn ip_set_ok(&mut self, ok: bool) { self.ok = ok; }
-    pub(crate) fn ip_clear_watches(&mut self) { self.wclear() }
     pub(crate) fn ip_reattach_all(&mut self) {
         self.wclear();
         let all: Vec<u32> = self.irred.iter().chain(self.learnts.iter()).copied().collect();
         for c in all { if !self.is_garbage(c as usize) { self.attach(c); } }
-    }
-    pub(crate) fn ip_arena_lits_mut(&mut self, c: u32) -> &mut [u32] {
-        let size = self.arena[c as usize] as usize;
-        &mut self.arena[c as usize + HDR..c as usize + HDR + size]
     }
     pub(crate) fn ip_shrink_clause(&mut self, c: u32, lits: &[Lit]) {
         // in place shrink (new size <= old); wasted words accounted
@@ -1561,7 +1541,6 @@ impl Solver {
     pub(crate) fn ip_stats(&mut self) -> &mut Stats { &mut self.stats }
     pub(crate) fn ip_params(&self) -> &Params { &self.p }
     pub(crate) fn ip_nvars(&self) -> usize { self.nvars }
-    pub(crate) fn ip_use_xor(&self) -> bool { self.use_xor }
 }
 
 impl Solver {
