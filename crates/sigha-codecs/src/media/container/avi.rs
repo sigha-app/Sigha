@@ -1,6 +1,17 @@
 use crate::media::container::avi_fourccs::*;
 use crate::media::util::{err, MediaError, Result};
 
+/// The bit an index entry's flag word sets when the chunk it points at is a
+/// keyframe.
+///
+/// This is the flag word of an `idx1` entry, at byte four of its sixteen. It is
+/// not `AVIF_HASINDEX`, which the writer states as `0x10` in the file header
+/// because that flag word is a different word in a different place: the header
+/// says the file carries an index, the entry says this chunk is a keyframe. The
+/// two numbers are equal and nothing more - tying them together would make one
+/// of them move when the other is meant.
+pub const AVIIF_KEYFRAME: u32 = 0x0000_0010;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
     Video,
@@ -277,7 +288,11 @@ pub fn read(d: &[u8]) -> Result<Demux> {
             }
             continue;
         }
-        let key = flags.binary_search_by_key(at, |e| e.0).ok().map(|i| flags[i].1 & 0x10 != 0).unwrap_or(false);
+        let key = flags
+            .binary_search_by_key(at, |e| e.0)
+            .ok()
+            .map(|i| flags[i].1 & AVIIF_KEYFRAME != 0)
+            .unwrap_or(false);
         let (pts, duration) = match code {
 
             [b'd', b'c'] | [b'd', b'b'] => {
