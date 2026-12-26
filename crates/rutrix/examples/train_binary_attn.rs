@@ -278,18 +278,29 @@ fn main() {
     if step0 > 0 {
         // a chunked run says where it is on the command line, so the checkpoint's own step is not
         // used to skip: the chunk trains its own steps from the weights it was handed
-        start_round = 1;
         start_step = 1;
     }
 
+    // a chunk names the round it is training. Without it a chunked multi-block run trains every
+    // round in every process, which is the same fault as retraining the earlier rounds: the run
+    // looks like it resumed and did something else.
+    let only_round: Option<usize> = std::env::var("ROUND").ok().and_then(|v| v.parse().ok());
     for round in 1..=blocks {
         while model.blocks.len() < round {
             model.add_block(1000 + model.blocks.len() as u64 + 1);
         }
+        if let Some(only) = only_round
+            && round != only
+        {
+            continue;
+        }
         let frozen = model.blocks.len() - 1;
         let started = std::time::Instant::now();
         for step in 1..=per_block {
-            if round == start_round && step < start_step {
+            // a round before the one the checkpoint was saved in has already been trained: the
+            // condition used to skip only inside `start_round`, so a resumed multi-block run
+            // retrained every earlier block on a model that had already learned them
+            if round < start_round || (round == start_round && step < start_step) {
                 continue;
             }
             // the last block trains, the ones before it are frozen
