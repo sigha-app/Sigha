@@ -835,10 +835,6 @@ fn r_net(d: &[u8], _: &str) {
     let _ = fileconv::fetch::mpd::parse(d);
 }
 
-fn r_model(path: &Path) {
-    let _ = fileconv::codecs::ocr::gguf::Gguf::open(&path.to_string_lossy());
-}
-
 fn r_mesh3d(d: &[u8], _: &str) {
     let _ = fileconv::scene::mesh::gltf::read(d);
     let _ = fileconv::scene::mesh::ply::read(d);
@@ -1132,7 +1128,6 @@ fn readers() -> Vec<Reader> {
         Reader { name: "sniff", family: "misc", cases: 150, run: Run::File(r_sniff), seeds: sniff },
         Reader { name: "squashfs", family: "archive", cases: 200, run: Run::Bytes(r_squashfs), seeds: squashfs_seeds() },
         Reader { name: "net", family: "net", cases: 200, run: Run::Bytes(r_net), seeds: net_seeds() },
-        Reader { name: "model", family: "ocr", cases: 120, run: Run::File(r_model), seeds: model_seeds() },
         Reader { name: "mesh3d", family: "mesh", cases: 150, run: Run::Bytes(r_mesh3d), seeds: mesh3d_seeds() },
         Reader { name: "garbage", family: "garbage", cases: 200, run: Run::Garbage, seeds: Vec::new() },
     ]
@@ -1587,28 +1582,6 @@ fn net_seeds() -> Vec<Seed> {
         bytes: b"https://user:pw@example.com:8443/a/b?c=d&e=%41#frag\nhttp://[::1]:80/x\nhttps://xn--mgbh0fb.example/\nmailto:a@b\n//no-scheme/path\nhttps://EXAMPLE.com./A%2Fb\n".to_vec(),
     });
     out
-}
-
-/// A GGUF header, which is what the OCR model reader opens before anything
-/// else: magic, version, and the key-value block that says which model it is.
-fn model_seeds() -> Vec<Seed> {
-    let mut g = b"GGUF".to_vec();
-    g.extend_from_slice(&3u32.to_le_bytes());
-    g.extend_from_slice(&0u64.to_le_bytes());
-    g.extend_from_slice(&2u64.to_le_bytes());
-    let key = b"general.architecture";
-    g.extend_from_slice(&(key.len() as u64).to_le_bytes());
-    g.extend_from_slice(key);
-    g.extend_from_slice(&8u32.to_le_bytes());
-    let val = b"vit";
-    g.extend_from_slice(&(val.len() as u64).to_le_bytes());
-    g.extend_from_slice(val);
-    let key2 = b"vit.block_count";
-    g.extend_from_slice(&(key2.len() as u64).to_le_bytes());
-    g.extend_from_slice(key2);
-    g.extend_from_slice(&4u32.to_le_bytes());
-    g.extend_from_slice(&12u32.to_le_bytes());
-    vec![Seed { name: "model.gguf".into(), ext: "gguf", bytes: g }]
 }
 
 /// Three model files, one per reader: glTF's JSON, PLY's text header, and the

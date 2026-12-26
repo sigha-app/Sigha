@@ -189,12 +189,9 @@ sentence that says exactly that - "this build carries no OCR reader: it cannot
 read text out of a picture, so nothing was written" - from the command line, the
 window and the JSON report alike, and it writes no file.
 
-A second engine is written in the tree, in `crates/sigha-codecs/src/ocr/`
-(`model.rs`, `vit.rs`, `q4.rs`, `quant.rs`, `tok.rs`, `vlimg.rs`, `gemm.rs` and
-`gguf.rs`), and it is unverified. It needs a .gguf model file that this tree does
-not carry, so no test has ever run it and no build has ever used it. Nothing here
-claims otherwise: this build carries no OCR reader at all, and the image-to-text
-route says so instead of writing a file.
+There is no model in this tree and no reader for one: the GGUF parser and the
+engine that would have driven it are gone, so nothing here opens a model file.
+The image-to-text route is the sentence above and nothing behind it.
 
 The shipped binary names exactly one program outside itself: the media tool the
 MP4 route falls back to. (The terminal pane starts whatever
@@ -232,13 +229,12 @@ application library; `sigha-cli` is the binary.
 
 | path | what it owns |
 | --- | --- |
-| `src/` | the application: the window, the command line, the conversion routes, the PDF reader and writer, the picture codecs' glue, OCR |
+| `src/` | the application: the window, the command line, the conversion routes, the PDF reader and writer, the picture codecs' glue, and the sentence the image-to-text route refuses with |
 | `crates/sigha-base` | the pieces everything stands on: buffers, endian, pixels and rasters, the error type, hashes, deflate, lzw, bidi, fonts and glyph metrics, the document model, meshes, the drawing model |
-| `crates/sigha-codecs` | the media codecs and the OCR engine |
+| `crates/sigha-codecs` | the media codecs |
 | `crates/sigha-formats` | readers and writers for PDF, DOCX, ODT, EPUB, RTF, XLSX, PPTX (read only), HTML, Markdown and CSV, and the OPC package they share |
 | `crates/sigha-net` | the transport: names, sockets, the request protocol |
 | `crates/sigha-ipc` | the interface between the window and an agent: transport, the path gate, stages, tools |
-| `crates/sigha-ocr` | the OCR tool binary |
 | `crates/sigha-cli` | the `sigha` binary: the flags, the window's entry, the icon on Windows |
 | `crates/xtask` | the workspace's own commands: the gate, the code map, the screenshot tool |
 | `tests/` | integration tests, one file per subject, and `tests/harness`, whose instruments measure what a `#[test]` cannot |

@@ -72,15 +72,6 @@ pub const FEATURES: &[FeatureSpec] = &[
         ar: "لا يُرسم النص {x} على هذا الجهاز: لم يُعثر على خط هذا النص. تُسمّي النافذة النص في شريط الحالة ما دام المستند مفتوحًا، والتحويل الذي يحتاج هذا النص يُرفض بالاسم ولا يُكتب شيء.",
     },
     FeatureSpec {
-        id: "ocr_qari",
-        title: "OCR with Qari",
-        requires: "an x86-64 CPU with AVX2 and FMA; the Qari model and mmproj files",
-        when_missing: "unavailable, and never replaced silently by a second engine",
-        kind: "REFUSAL",
-        en: "This conversion needs Qari, and it is not installed on this machine. Nothing was written.",
-        ar: "هذا التحويل يحتاج إلى أداة Qari، وهي غير مثبتة على هذا الجهاز. لم يُكتب شيء.",
-    },
-    FeatureSpec {
         id: "video_codecs",
         title: "video and sound conversion",
         requires: "nothing outside the program",
@@ -129,7 +120,6 @@ pub struct Env {
     
     pub vulkan: Option<String>,
     
-    pub qari: Result<(), String>,
 }
 
 pub const FONT_FILES: &[&str] = &[
@@ -285,7 +275,6 @@ pub fn gather(with_gpu: bool) -> Env {
         bundled_fonts: Vec::new(),
         tools,
         vulkan,
-        qari: crate::qari::status().map(|_| ()).map_err(|u| u.text()),
     }
 }
 
@@ -425,11 +414,6 @@ pub fn verdicts(env: &Env) -> Vec<Line> {
             en: Some(fill(sp.en, &missing_scripts.join(" and "))),
             ar: Some(fill(sp.ar, &missing_scripts.join(" و"))),
         });
-    }
-
-    match &env.qari {
-        Ok(()) => out.push(good("ocr_qari", "CPU and model files found; the engine is unverified and no test has run it".into())),
-        Err(e) => out.push(bad("ocr_qari", Verdict::Unavailable, e.clone(), "Qari")),
     }
 
     out.push(good(

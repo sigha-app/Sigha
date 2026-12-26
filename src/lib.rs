@@ -43,7 +43,6 @@ pub mod notice;
 pub mod meta;
 pub mod model;
 pub mod ocr;
-pub mod qari;
 pub mod pdf_raster;
 pub mod zlib;
 pub mod zip_dir;
@@ -115,7 +114,6 @@ pub struct Args {
     pub force_ocr: Option<bool>,
     pub lang: String,
     
-    pub engine: ocr::OcrEngine,
     pub psm: u32,
     pub digits: DigitMode,
     pub dpi: u32,
@@ -143,7 +141,6 @@ impl Default for Args {
             out_dir: String::new(),
             force_ocr: None,
             lang: "eng+ara".to_string(),
-            engine: ocr::OcrEngine::Qari,
             psm: 3,
             digits: DigitMode::Keep,
             dpi: 300,
@@ -581,7 +578,6 @@ pub enum Detail {
     /// Text was read from pixels by an engine, which is a different claim from
     /// reading a text layer, so it says which engine and how sure it was.
     Ocr {
-        engine: crate::ocr::OcrEngine,
         pages: usize,
         confidence: Option<f32>,
     },
@@ -639,7 +635,7 @@ impl Detail {
                 Some(t) => format!("{n} frame at {t:.3}s"),
                 None => format!("{n} frame(s)"),
             },
-            Detail::Ocr { pages, .. } => format!("qari ocr {pages} page(s)"),
+            Detail::Ocr { pages, .. } => format!("ocr {pages} page(s)"),
             Detail::TextFromPixels => "text read from pixels".to_string(),
             Detail::TextLayer { pages } => format!("text layer {pages} page(s)"),
             Detail::Mesh { vertices, triangles } => {
@@ -787,7 +783,7 @@ pub fn convert(a: &Args) -> Res<String> {
 }
 
 fn ocr_pages_note(pages: usize) -> String {
-    format!("qari ocr {pages} page(s)")
+    format!("ocr {pages} page(s)")
 }
 
 /// A markdown or plain text table cell holds one line, so a cell whose
@@ -835,10 +831,11 @@ fn note_flattened_cells(doc: &Doc, warnings: &mut Vec<sigha_formats::warn::Warni
     }
 }
 
-fn ocr_note(engine: ocr::OcrEngine, r: &ocr::OcrOut) -> String {
-    match engine {
-        ocr::OcrEngine::Qari if r.text.trim().is_empty() => "qari returned no text".to_string(),
-        ocr::OcrEngine::Qari => format!("qari ocr {} page(s)", r.pages),
+fn ocr_note(r: &ocr::OcrOut) -> String {
+    if r.text.trim().is_empty() {
+        "ocr returned no text".to_string()
+    } else {
+        format!("ocr {} page(s)", r.pages)
     }
 }
 
@@ -945,7 +942,6 @@ fn convert_once(a: &Args, allow_repair: bool) -> Result<Outcome, Refusal> {
 
     let job_scratch = util::Scratch::beside(&util::temp_dir()).map_err(Refusal::write_failed)?;
     let ocr_opts = ocr::OcrOpts {
-        engine: a.engine,
         lang: a.lang.clone(),
         psm: a.psm,
         digits: a.digits,
@@ -1013,7 +1009,7 @@ fn convert_once(a: &Args, allow_repair: bool) -> Result<Outcome, Refusal> {
             write_text(&out, &body).map_err(Refusal::write_failed)?;
             stageclock::mark("write");
             let flags = write_flags(&out, &r.flagged)?;
-            Ok(format!("{} -> {}  [{}{}]", a.input, out, ocr_note(a.engine, &r), flags))
+            Ok(format!("{} -> {}  [{}{}]", a.input, out, ocr_note(&r), flags))
         }
         
         ("audio", "audio") => {

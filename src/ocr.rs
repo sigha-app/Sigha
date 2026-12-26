@@ -16,15 +16,8 @@ use crate::util::Res;
 pub const NO_READER: &str =
     "this build carries no OCR reader: it cannot read text out of a picture, so nothing was written";
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum OcrEngine {
-    #[default]
-    Qari,
-}
-
 #[derive(Clone)]
 pub struct OcrOpts {
-    pub engine: OcrEngine,
     pub lang: String,
     pub psm: u32,
     pub digits: DigitMode,
@@ -39,7 +32,6 @@ pub struct OcrOpts {
 impl Default for OcrOpts {
     fn default() -> Self {
         OcrOpts {
-            engine: OcrEngine::Qari,
             lang: "eng+ara".to_string(),
             psm: 3,
             digits: DigitMode::Keep,
@@ -126,20 +118,6 @@ pub fn table_to_markdown(t: &[Vec<String>]) -> String {
         s.push('\n');
     }
     s
-}
-
-pub(crate) fn scratch_for(o: &OcrOpts) -> Res<(String, Option<crate::util::Scratch>)> {
-    match &o.scratch {
-        Some(p) => {
-            std::fs::create_dir_all(p).map_err(|e| format!("{}: {}", p, e))?;
-            Ok((p.clone(), None))
-        }
-        None => {
-            let g = crate::util::Scratch::beside(&crate::util::temp_dir())?;
-            let p = g.path().to_string_lossy().to_string();
-            Ok((p, Some(g)))
-        }
-    }
 }
 
 /// The languages this build can read. It can read none, and the window asks.

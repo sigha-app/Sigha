@@ -352,8 +352,8 @@ substitution is not fixed here; it is a known gap in the picture row.
 
 What is still missing, and is a different kind of gap: nothing here exercises
 the Wavefront OBJ, STL, PLY or glTF readers (the only models in the tree are the
-harness's own), or the GGUF reader (no model file). Those readers have never
-decoded a file that was not produced by this tree.
+harness's own). Those readers have never decoded a file that was not produced by
+this tree.
 
 ## A row that stays green
 

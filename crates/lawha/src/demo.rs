@@ -181,8 +181,6 @@ fn id_name(id: u64) -> &'static str {
         ID_DOC_VIEW => "doc-view",
         ID_LANG_AUTO => "lang-auto",
         ID_LANG_LIST => "lang-list",
-        ID_ENGINE_QARI => "engine-qari",
-        ID_DD_ENGINE => "dropdown-engine",
         ID_DD_LANG => "dropdown-language",
         ID_DD_SCRIM => "dropdown-scrim",
         ID_DD_UI_LANG => "dropdown-ui-language",
@@ -235,9 +233,6 @@ const ID_LANG_AUTO: u64 = 1600;
 const ID_LANG_ROW0: u64 = 30000;
 const ID_LANG_LIST: u64 = 1700;
 
-const ID_ENGINE_QARI: u64 = 1611;
-
-const ID_DD_ENGINE: u64 = 1620;
 const ID_DD_LANG: u64 = 1621;
 const ID_DD_SCRIM: u64 = 1622;
 
@@ -1024,7 +1019,6 @@ fn pic_key(path: &str, i: usize) -> u64 {
 }
 const ID_LANG_ROW_SETTING: u64 = 1904;
 
-const ID_ENGINE_ROW_SETTING: u64 = 1913;
 // 1914 is the rail's search item. A hit id names one widget: the settings rows
 // live in the panel, beside the rail, so they take numbers the rail does not
 // use. With 1914 here, clicking the row that chooses a language was also a
@@ -1033,9 +1027,6 @@ const ID_PICKER_ROW_SETTING: u64 = 1918;
 
 fn line_label_language(s: &crate::strings::S) -> &'static str {
     s.interface_language
-}
-fn line_label_engine(s: &crate::strings::S) -> &'static str {
-    s.engine_header
 }
 fn line_label_picker(s: &crate::strings::S) -> &'static str {
     s.picker_header
@@ -1054,11 +1045,6 @@ const SETTINGS_LINES: &[SettingLine] = &[
         id: ID_LANG_ROW_SETTING,
         control: Demo::ui_lang_dropdown,
         label: line_label_language,
-    },
-    SettingLine {
-        id: ID_ENGINE_ROW_SETTING,
-        control: Demo::engine_dropdown,
-        label: line_label_engine,
     },
     SettingLine {
         id: ID_PICKER_ROW_SETTING,
@@ -2352,7 +2338,7 @@ impl Demo {
                 "shot_lang_open" => {
                     d.view = VIEW_SETTINGS;
                     d.compact = false;
-                    d.dd_open = Some(1);
+                    d.dd_open = Some(0);
                 }
                 
                 "shot_lang_bottom" => {
@@ -2362,14 +2348,6 @@ impl Demo {
                     for _ in 0..8 {
                         d.handle(&Event::Scroll { dx: 0.0, dy: -1.0 });
                     }
-                }
-                
-                "settings_qari" => {
-                    d.view = VIEW_SETTINGS;
-                    d.compact = false;
-                    
-                    d.lang = crate::lang::Picker::with_state(&[], Ok(()));
-                    d.lang.choose_engine(fileconv::ocr::OcrEngine::Qari);
                 }
                 
                 "tabview" => {
@@ -2970,7 +2948,6 @@ impl Demo {
         
         let args = fileconv::Args {
             lang: self.lang.tessdata(),
-            engine: self.lang.engine(),
             ..fileconv::Args::default()
         };
         
@@ -4231,8 +4208,7 @@ impl Demo {
 
     fn open_dropdown(&self) -> Dropdown {
         match self.dd_open {
-            Some(0) => self.engine_dropdown(),
-            Some(1) => self.lang_dropdown(),
+            Some(0) => self.lang_dropdown(),
             _ => self.ui_lang_dropdown(),
         }
     }
@@ -4299,27 +4275,20 @@ impl Demo {
         }
         match id {
             ID_DD_SCRIM => {}
-            ID_DD_ENGINE => {
-                if was_open == Some(0) {
-                    self.dd_open = None;
-                } else {
-                    self.open_dd(0);
-                }
-            }
             ID_DD_LANG => {
                 if self.lang.languages_enabled() {
-                    if was_open == Some(1) {
+                    if was_open == Some(0) {
                         self.dd_open = None;
                     } else {
-                        self.open_dd(1);
+                        self.open_dd(0);
                     }
                 }
             }
             ID_DD_UI_LANG => {
-                if was_open == Some(2) {
+                if was_open == Some(1) {
                     self.dd_open = None;
                 } else {
-                    self.open_dd(2);
+                    self.open_dd(1);
                 }
             }
             
@@ -4494,7 +4463,6 @@ impl Demo {
                     self.lang.choose(None);
                 }
             }
-            ID_ENGINE_QARI => self.lang.choose_engine(fileconv::ocr::OcrEngine::Qari),
             id if (ID_LANG_ROW0..ID_LANG_ROW0 + LANG_ROW_CAP).contains(&id) => {
                 let i = (id - ID_LANG_ROW0) as usize;
                 
@@ -8041,31 +8009,6 @@ measured: None,
         }
     }
 
-    fn engine_dropdown(&self) -> Dropdown {
-        let reason = match self.lang.qari_state() {
-            Ok(()) => None,
-            Err(fileconv::qari::Unavailable::NoModels(_)) => Some(self.t().picker_qari_no_models),
-            Err(fileconv::qari::Unavailable::NoAvx2) => Some(self.t().picker_qari_no_avx2),
-            Err(fileconv::qari::Unavailable::NotX86) => Some(self.t().picker_qari_not_x86),
-        };
-        let mut qari = OptionRow::new(ID_ENGINE_QARI, "Qari");
-        if let Some(r) = reason {
-            qari = qari.disabled(r);
-        }
-        let sel = 0;
-        let mut d = Dropdown::new(
-            ID_DD_ENGINE,
-            vec![qari],
-            sel,
-        );
-        d.open = self.dd_open == Some(0);
-        d.scroll = self.dd_scroll;
-        d.highlight = self.dd_highlight.min(d.rows.len().saturating_sub(1));
-        d.rtl = self.chrome_rtl();
-        d.hot = self.hot(ID_DD_ENGINE);
-        d
-    }
-
     fn lang_dropdown(&self) -> Dropdown {
         let mut rows = vec![OptionRow::new(ID_LANG_AUTO, self.t().picker_auto)];
         let mut sel = 0;
@@ -8083,18 +8026,13 @@ measured: None,
             rows.push(row);
         }
         let mut d = Dropdown::new(ID_DD_LANG, rows, sel);
-        d.open = self.dd_open == Some(1);
+        d.open = self.dd_open == Some(0);
         d.scroll = self.dd_scroll;
         d.highlight = self.dd_highlight.min(d.rows.len().saturating_sub(1));
         d.rtl = self.chrome_rtl();
         d.hot = self.hot(ID_DD_LANG);
         d.enabled = self.lang.languages_enabled();
         
-        d.reason = if d.enabled {
-            None
-        } else {
-            Some(self.t().picker_qari_arabic_only.to_string())
-        };
         d
     }
 
@@ -8125,7 +8063,7 @@ measured: None,
             rows.push(row);
         }
         let mut d = Dropdown::new(ID_DD_UI_LANG, rows, sel);
-        d.open = self.dd_open == Some(2);
+        d.open = self.dd_open == Some(1);
         d.scroll = self.dd_scroll;
         d.highlight = self.dd_highlight.min(d.rows.len().saturating_sub(1));
         d.rtl = self.chrome_rtl();
@@ -10377,8 +10315,7 @@ measured: None,
         
         if let Some(which) = self.dd_open {
             let (cid, dd) = match which {
-                0 => (ID_DD_ENGINE, self.engine_dropdown()),
-                1 => (ID_DD_LANG, self.lang_dropdown()),
+                0 => (ID_DD_LANG, self.lang_dropdown()),
                 _ => (ID_DD_UI_LANG, self.ui_lang_dropdown()),
             };
             let control = base_hits.iter().rev().find(|(id, _)| *id == cid).map(|(_, r)| *r);

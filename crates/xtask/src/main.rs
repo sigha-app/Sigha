@@ -16,7 +16,6 @@ mod silent_io;
 mod shot;
 mod statements;
 mod test_errors;
-mod thread_sweep;
 mod verify;
 mod workflows;
 
@@ -157,7 +156,6 @@ fn main() {
         Some("ra-real") => std::process::exit(ra_real::run(&args[1..])),
         Some("regen-shaders") => std::process::exit(shaders::run(&args[1..])),
         Some("shot") => std::process::exit(shot::run(&args[1..])),
-        Some("thread-sweep") => std::process::exit(thread_sweep::run(&args[1..])),
         Some("silent-io") => std::process::exit(silent_io::run(&args[1..])),
         Some("queue") => std::process::exit(queue::run(&args[1..])),
         Some("test-errors") => std::process::exit(test_errors::run(&args[1..])),
@@ -180,7 +178,6 @@ fn main() {
             eprintln!("       cargo xtask ra-real [--fail|--fail-on-errors]");
             eprintln!("       cargo xtask regen-shaders [--translator PATH]");
             eprintln!("       cargo xtask shot OUT.png [--demo NAME] [-- args...]");
-            eprintln!("       cargo xtask thread-sweep [MODEL.gguf MMPROJ.gguf] [--threads 1,2,4] [--tokens N]");
             eprintln!("       cargo xtask queue --order FILE [--batch N] [--dry-run] [--remote NAME] [--base SHA]");
             eprintln!("       cargo xtask prepush [--check] [--range A..B] [--remote NAME]");
             eprintln!("       cargo xtask git-identity [--check | --trailers [--range A..B]]");
