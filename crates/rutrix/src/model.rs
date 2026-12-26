@@ -183,7 +183,7 @@ pub fn pack_sign(values: &[f32], out: &mut [u64]) {
 /// with the pair on and read back with it off was the same weights read as a different model, with
 /// nothing to say so - and the reader panicked somewhere later, in the middle of the tail, which is
 /// the worst place to learn it.
-#[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Shape {
     /// The triple lookup, a learned table on the last three symbols.
     pub lookup: bool,
@@ -193,6 +193,18 @@ pub struct Shape {
     pub shift: bool,
     /// The linear state carried across the positions of one window.
     pub state: bool,
+    /// The learned bias a distance, inside the attention score. On unless `NOBIAS` is set. It is
+    /// the one term of a score that prices a distance rather than a content, so a run with it off
+    /// asks what the scores are worth with no position in them at all.
+    pub bias: bool,
+}
+
+impl Default for Shape {
+    /// The shape a dump with no bits set names: nothing optional on, and the bias on, because the
+    /// bias is the one term that was here before there was a switch for it.
+    fn default() -> Shape {
+        Shape { lookup: false, pair: false, shift: false, state: false, bias: true }
+    }
 }
 
 impl Shape {
@@ -203,18 +215,38 @@ impl Shape {
     /// rather than hidden. The switch stays so the eight-symbol table can still be measured.
     /// The shape as bits, for a dump's header.
     pub fn bits(self) -> u64 {
-        u64::from(self.lookup) | u64::from(self.pair) << 1 | u64::from(self.shift) << 2 | u64::from(self.state) << 3
+        // the bias's bit is written as the one that means off, not on. Every dump that predates
+        // this switch has it clear, and every one of those dumps was written with the bias on, so
+        // an old dump reads back as the model it is instead of being refused for a term it has
+        u64::from(self.lookup)
+            | u64::from(self.pair) << 1
+            | u64::from(self.shift) << 2
+            | u64::from(self.state) << 3
+            | u64::from(!self.bias) << 4
     }
 
     /// The shape those bits name.
     pub fn from_bits(bits: u64) -> Shape {
-        Shape { lookup: bits & 1 != 0, pair: bits & 2 != 0, shift: bits & 4 != 0, state: bits & 8 != 0 }
+        Shape {
+            lookup: bits & 1 != 0,
+            pair: bits & 2 != 0,
+            shift: bits & 4 != 0,
+            state: bits & 8 != 0,
+            bias: bits & 16 == 0,
+        }
     }
 
     /// The shape in words, for a refusal that names both sides.
     pub fn describe_bits(bits: u64) -> String {
         let on = |bit: u64, name: &str| if bits & bit != 0 { format!("{name} on") } else { format!("{name} off") };
-        format!("{}, {}, {}, {}", on(1, "lookup"), on(2, "pair"), on(4, "shift"), on(8, "state"))
+        format!(
+            "{}, {}, {}, {}, bias {}",
+            on(1, "lookup"),
+            on(2, "pair"),
+            on(4, "shift"),
+            on(8, "state"),
+            if bits & 16 == 0 { "on" } else { "off" }
+        )
     }
 
     pub fn from_env() -> Shape {
@@ -223,6 +255,7 @@ impl Shape {
             pair: std::env::var("PAIR").is_ok(),
             shift: std::env::var("SHIFT").is_ok(),
             state: std::env::var("STATE").is_ok(),
+            bias: std::env::var("NOBIAS").is_err(),
         }
     }
 }
@@ -256,6 +289,9 @@ pub struct Model {
     /// gradient back through it doubles with it, and the run diverges.
     pub state_gain: f32,
     pub state_on: bool,
+    /// The learned bias a distance, inside the attention score. A dump has to carry this or a
+    /// resumed `NOBIAS` run comes back with the term it was asked to drop.
+    pub bias_on: bool,
     /// The state carried across windows: the run's last row. It rides in the dump so that a
     /// process that reopens it continues the state it had instead of starting at zero - without
     /// it "accumulating" is a word, because every process begins with no context and the model is
@@ -314,6 +350,7 @@ impl Model {
             state_gain: 0.0,
             carry: vec![0f32; D],
             state_on: shape.state,
+            bias_on: shape.bias,
             state_ema: std::env::var("EMA").is_ok(),
         }
     }
@@ -374,7 +411,7 @@ impl Model {
                         matches += (q[at * WORDS + word] ^ k[from * WORDS + word]).count_zeros();
                     }
                     let score = (2.0 * f32::from(matches as u16) - D as f32) * block.scale
-                        + block.bias[at - from];
+                        + block.bias[at - from] * if self.bias_on { 1.0 } else { 0.0 };
                     att[at * n + from] = score;
                     total += score.exp();
                 }
@@ -696,7 +733,14 @@ pub fn save(
     // the shape, beside the mark: a reader with the wrong flags refuses this dump instead of
     // reading a different model out of the same weights
     put_int(
-        Shape { lookup: model.lookup_on, pair: model.pair_on, shift: model.shift, state: model.state_on }.bits(),
+        Shape {
+            lookup: model.lookup_on,
+            pair: model.pair_on,
+            shift: model.shift,
+            state: model.state_on,
+            bias: model.bias_on,
+        }
+        .bits(),
         &mut bytes,
     );
     // the width of one symbol, beside the shape: the same argument as the shape and the letters
@@ -886,6 +930,7 @@ impl Model {
             state_gain,
             carry,
             state_on: shape.state,
+            bias_on: shape.bias,
             state_ema: saved.ema,
         };
         for _ in 0..saved.blocks {
@@ -1090,7 +1135,7 @@ impl Model {
                     matches += (q[word] ^ cache.keys[index][slot * WORDS + word]).count_zeros();
                 }
                 let score = (2.0 * f32::from(matches as u16) - D as f32) * block.scale
-                    + block.bias[distance];
+                    + block.bias[distance] * if self.bias_on { 1.0 } else { 0.0 };
                 scores[slot] = score;
                 total += score.exp();
             }
@@ -1242,7 +1287,7 @@ mod tests {
     /// This is the forward half: a row past the eighth has to move the logit of its own symbol.
     #[test]
     fn the_lookup_reads_a_row_past_the_eighth() {
-        let mut model = Model::new(7, Shape { lookup: true, pair: false, shift: false, state: false });
+        let mut model = Model::new(7, Shape { lookup: true, pair: false, shift: false, state: false, bias: true });
         let tokens = [1u8, 2, 3, 4];
         let (h, _, _, _, _) = model.forward(&tokens, false);
         let before = model.logits(&h, &tokens);
@@ -1262,7 +1307,7 @@ mod tests {
     /// width the model has, or a resumed run starts every row past the eighth at its seed.
     #[test]
     fn the_checkpoint_carries_a_row_past_the_eighth() {
-        let mut model = Model::new(7, Shape { lookup: true, pair: false, shift: false, state: false });
+        let mut model = Model::new(7, Shape { lookup: true, pair: false, shift: false, state: false, bias: true });
         let last = model.lookup.len() - 1;
         model.lookup[last] = 3.5;
         let path = std::env::temp_dir().join("rutrix-lookup-width.ckpt");
@@ -1275,7 +1320,7 @@ mod tests {
         save(&path, &model, &[], moments, Progress { moment: 1, state: 7, round: 1, step: 1 })
             .expect("the dump is written");
         let saved = load(&path).expect("the dump it just wrote");
-        let back = Model::restore(&saved, Shape { lookup: true, pair: false, shift: false, state: false });
+        let back = Model::restore(&saved, Shape { lookup: true, pair: false, shift: false, state: false, bias: true });
         assert_eq!(back.lookup.len(), model.lookup.len());
         assert!((back.lookup[last] - 3.5).abs() < 1e-6, "the last row came back as {}", back.lookup[last]);
     }
@@ -1286,7 +1331,7 @@ mod tests {
     /// dump answers the way the model that wrote it did.
     #[test]
     fn the_pair_moments_come_back_from_the_dump() {
-        let shape = Shape { lookup: true, pair: true, shift: false, state: false };
+        let shape = Shape { lookup: true, pair: true, shift: false, state: false, bias: true };
         let model = Model::new(7, shape);
         let head_m = vec![0f32; D * V];
         let head_v = vec![0f32; D * V];
@@ -1325,7 +1370,7 @@ mod tests {
     /// the row the whole-window readout would have produced, to the bit.
     #[test]
     fn the_last_row_is_the_row_the_whole_window_gives() {
-        let shape = Shape { lookup: true, pair: true, shift: false, state: false };
+        let shape = Shape { lookup: true, pair: true, shift: false, state: false, bias: true };
         let mut model = Model::new(7, shape);
         model.add_block(11);
         let tokens: Vec<u8> = (0..T as u8).map(|i| i % 40).collect();
@@ -1355,7 +1400,7 @@ mod tests {
     /// And the dump written now carries the order and comes back answering the same.
     #[test]
     fn a_dump_written_now_answers_the_same() {
-        let shape = Shape { lookup: true, pair: true, shift: false, state: false };
+        let shape = Shape { lookup: true, pair: true, shift: false, state: false, bias: true };
         let mut model = Model::new(7, shape);
         model.add_block(11);
         let path = std::env::temp_dir().join("rutrix-order-now.ckpt");
@@ -1388,7 +1433,7 @@ mod tests {
     /// same prompt, same seed: the bytes have to be the same bytes, not close ones.
     #[test]
     fn the_cache_generates_what_the_window_generates() {
-        let shape = Shape { lookup: true, pair: true, shift: false, state: false };
+        let shape = Shape { lookup: true, pair: true, shift: false, state: false, bias: true };
         let mut model = Model::new(7, shape);
         model.add_block(11);
         let prompt: Vec<u8> = (0..20u8).map(|i| i % 30).collect();
