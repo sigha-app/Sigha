@@ -116,11 +116,7 @@ fn decode_intra(stream: &[u8], require_idr: bool) -> Result<Decoded> {
         let mut counts = reconstruct::Counts::new(width_mbs, height_mbs);
         let mut modes = reconstruct::Modes::new(width_mbs, height_mbs);
         
-        let mut rbsp_reader = Rbsp::new(&rbsp);
-        
-        for _ in 0..header.header_bits {
-            rbsp_reader.u(1)?;
-        }
+        let mut rbsp_reader = Rbsp::after_slice_header(&rbsp, header.header_bits)?;
 
         let start = header.first_mb_in_slice as usize;
         let mut qp = -1i32;
