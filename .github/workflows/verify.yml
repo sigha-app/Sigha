@@ -501,46 +501,16 @@ jobs:
           grep -E '^(test |running |test result:)' /tmp/doc-tests.log | tail -20
 
   # The model crate, carried in from AhmedMesem/rutrix, gets its own job: its suite trains a
-  # model for three hundred steps, and nothing else in this workspace reads it. A `paths:` filter
-  # exists only at the workflow level, where it would skip every other check as well, so the
-  # scope job is what keeps the heavy one off a pull request that does not touch crates/rutrix:
-  # `needs` plus an output, and the job never starts rather than starting and doing nothing.
-  rutrix-scope:
-    name: rutrix (is it in this change)
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    if: github.event_name == 'push' || github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
-    outputs:
-      changed: ${{ steps.scope.outputs.changed }}
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-      - name: does this change touch crates/rutrix
-        id: scope
-        shell: bash
-        env:
-          EVENT_NAME: ${{ github.event_name }}
-          BASE: ${{ github.event.pull_request.base.sha }}
-        run: |
-          set -euo pipefail
-          if [ "$EVENT_NAME" != "pull_request" ]; then
-            echo "changed=true" >> "$GITHUB_OUTPUT"
-            echo "not a pull request: the model job runs on every push and dispatch"
-            exit 0
-          fi
-          touched=$(git diff --name-only "$BASE...HEAD" | grep -c '^crates/rutrix/' || true)
-          echo "touched: $touched file(s) under crates/rutrix"
-          if [ "$touched" -gt 0 ]; then
-            echo "changed=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "changed=false" >> "$GITHUB_OUTPUT"
-          fi
-
+  # model for three hundred steps, and nothing else in this workspace reads it.
+  #
+  # It runs on every run of this workflow, not only on a change under crates/rutrix. It used to
+  # be gated on the changed paths through a scope job, and that gate is how its training guard
+  # went red at #1224 and stayed red through five merges: each of those pull requests was green,
+  # because none of them touched crates/rutrix, so the job never started. The guard trains three
+  # hundred steps on a corpus it writes itself and takes about a minute on this runner, which is
+  # cheap enough to run every time rather than only when someone remembers it.
   rutrix:
     name: rutrix (tests, clippy, doc)
-    needs: [rutrix-scope]
-    if: needs.rutrix-scope.outputs.changed == 'true'
     runs-on: ubuntu-latest
     # The model's whole suite is under a minute on this runner; the bound is for a stall, and
     # hitting it means something is wrong rather than that the job needs longer.
