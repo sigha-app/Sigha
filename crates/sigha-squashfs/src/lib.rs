@@ -25,21 +25,21 @@ use sigha_compress::deflate::inflate::zlib_inflate;
 pub const MAGIC: [u8; 4] = *b"hsqs";
 
 /// The most bytes one metadata block holds before it is compressed.
-const METADATA_SIZE: usize = 8192;
+pub(crate) const METADATA_SIZE: usize = 8192;
 
 /// A metadata block's header: the top bit says the block is stored as it is.
 const UNCOMPRESSED_METADATA: u16 = 0x8000;
 
 /// A data block's size field: the top bit says the block is stored as it is, and
 /// the low 24 bits are its size. A size of zero is a sparse block, all zeros.
-const UNCOMPRESSED_DATA: u32 = 1 << 24;
+pub(crate) const UNCOMPRESSED_DATA: u32 = 1 << 24;
 
 /// A file inode with this in its fragment field has no fragment: its last bytes
 /// are in a block of its own.
-const NO_FRAGMENT: u32 = 0xffff_ffff;
+pub(crate) const NO_FRAGMENT: u32 = 0xffff_ffff;
 
 /// A table that is not there.
-const NO_TABLE: u64 = u64::MAX;
+pub(crate) const NO_TABLE: u64 = u64::MAX;
 
 /// How deep a tree may be walked. Nothing packaged here is deep, and the limit
 /// means a directory that somehow lists itself ends the walk instead of it.
