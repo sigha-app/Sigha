@@ -1517,6 +1517,82 @@ pub fn ch_mul(a: &str, b: &str, c: &str, d: &str, e: &str, f: &str) -> Prop {
     )
 }
 
+/// `Ord(a, k, d)`: `d` is the multiplicative order of `a` modulo `k` - the least
+/// exponent above zero whose power has remainder one.
+///
+/// THE RANK IS THE ONE PIECE OF THE RESIDUE CALCULUS THAT IS NOT A COMPUTATION: the
+/// exponentiation is `divmod_pow_step` and its square, the inverse is Bezout's, and
+/// both say what happens at ONE exponent. What tells a prime from a composite is that
+/// the units' exponents have a least element, and `divmod_pow_least` already produces
+/// that element - it produces it as four conjuncts and no name. This row is the name,
+/// and it is the statement the tripartite classification needs to write.
+///
+/// THE THREE CLAUSES ARE THE DEFINITION AND NOT THREE THEOREMS: `0 < d` (an order is
+/// never the empty exponent, which is why the modulus needs room - `divmod_pow_zero`
+/// is one at every modulus, so without the bound every order would be zero), the power
+/// at `d` has remainder one, and no exponent between zero and `d` has remainder one.
+/// The last clause is the whole of the "least" and the one a search cannot state about
+/// itself, which is what `divmod_pow_least`'s note records.
+///
+/// WHAT IT DOES NOT SAY: nothing about existence. A unit has an order because its
+/// powers repeat among finitely many remainders, and that is not proved anywhere in
+/// this tree - `ord_exists` gives one only from an exponent already known to return
+/// one, and the existence for a unit of `Z/n` is Euler's theorem, which needs `phi`
+/// and a counting argument this library does not have.
+pub fn ord(a: &str, k: &str, d: &str) -> Prop {
+    let t = Term::var;
+    Prop::And(
+        Box::new(Prop::Exists(intern("t"),
+            Box::new(Prop::Eq(Term::succ(Term::lit(0)) + Term::var("t"), t(d))))),
+        Box::new(ord_tail(a, k, d)),
+    )
+}
+
+/// `OrdTail(a, k, d)`: the two clauses of [`ord`] that carry the exponent - the power
+/// at `d` has remainder one, and nothing below `d` does.
+///
+/// A SECOND ROW AND NOT A NESTING INSIDE ONE: `and_left` and `and_right` name the
+/// conjunction they split, and a conjunction that only exists inside another one has
+/// no name to give them - measured, the split refuses with "no hypothesis is the
+/// conjunction ..." and prints the body it wanted. Naming the tail is what makes the
+/// two clauses reachable, and it is what `ord_is_least` and `ord_power_is_one` are
+/// written against.
+pub fn ord_tail(a: &str, k: &str, d: &str) -> Prop {
+    let t = Term::var;
+    let one = || Term::lit(1);
+    let power_is_one = |at: &str, q: &str, w: &str| {
+        Prop::Exists(intern(q),
+            Box::new(Prop::Exists(intern(w),
+                Box::new(divmod(
+                    &Term::pow(t(a), t(at)),
+                    &t(k),
+                    &Term::var(q),
+                    &one(),
+                    &Term::var(w),
+                )),
+            )),
+        )
+    };
+    let below = |e: &str| {
+        Prop::Exists(intern("t1"),
+            Box::new(Prop::Eq(Term::succ(t(e)) + Term::var("t1"), t(d))))
+    };
+    let least = Prop::All(intern("e"),
+        Box::new(Prop::Imp(
+            Box::new(Prop::Exists(intern("t"),
+                Box::new(Prop::Eq(Term::succ(Term::lit(0)) + Term::var("t"), t("e"))))),
+            Box::new(Prop::Imp(
+                Box::new(below("e")),
+                Box::new(Prop::Imp(
+                    Box::new(power_is_one("e", "q1", "w1")),
+                    Box::new(Prop::False),
+                )),
+            )),
+        )),
+    );
+    Prop::And(Box::new(power_is_one(d, "q0", "w0")), Box::new(least))
+}
+
 /// The conjunction of a list, right-nested.
 ///
 /// The shape a definition with more than one equation has, built in one place so
@@ -1691,6 +1767,16 @@ pub fn table() -> Defs {
             "ChSub",
             vec!["a", "b", "c", "d", "e", "f"],
             ch_sub("a", "b", "c", "d", "e", "f"),
+        ),
+        (
+            "Ord",
+            vec!["a", "k", "d"],
+            ord("a", "k", "d"),
+        ),
+        (
+            "OrdTail",
+            vec!["a", "k", "d"],
+            ord_tail("a", "k", "d"),
         ),
         (
             "ChMul",

@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 788 entries.
+# 791 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -19486,3 +19486,40 @@ goal: forall x0. forall x1. ChSame(4*(x0*x0 + x1*x1) + 2*((x0 + x1)*(x0 + x1)), 
 steps:
   intros
   identity
+
+=== ord_is_positive
+source: AN ORDER IS NEVER THE EMPTY EXPONENT: `Ord(a, k, d)` says `0 < d` first, and the proof is `and_left` on the name and then the hypothesis. NINE STEPS, and the nine is the definition's expansion and not the arithmetic - the clause is one of the three the row carries. WHY THE BOUND IS IN THE DEFINITION AND NOT A SIDE CONDITION: `divmod_pow_zero` has every base at remainder one at the exponent zero, so a "least exponent with remainder one" without the bound would be zero for every base and would say nothing about any of them. The bound is what makes the order an order. WHAT THIS DOES NOT SAY: nothing about existence - `0 < d` is a consequence of the order, not a proof that one exists.
+state: closed steps=9 aux_vars=3 witness_vars=0
+born: 2026-12-26
+cost_at_birth: steps=9 aux=3 witness=0
+script 1
+goal: forall a. forall k. forall d. Ord(a, k, d) -> (exists t. S(0) + t = d)
+steps:
+  intros
+  and_left (Ord(a, k, d))
+  assumption
+
+=== ord_power_is_one
+source: THE EXPONENT THE ORDER NAMES REALLY RETURNS ONE: `Ord(a, k, d)` gives a quotient and the room `S(1) + w = k` with `pow(a, d) = q*k + 1`, which is `a^d = 1 (mod k)`. Thirteen steps, and two of them are the two splits of the two conjunctions. THE TWO SPLITS ARE THE PRICE OF THE REPRESENTATION AND NOT OF THE MATHEMATICS: `and_left` and `and_right` name the conjunction they split, so `Ord` carries `0 < d` at the front and `OrdTail` carries the exponent clauses behind it, and each clause is reachable by a name instead of by a printed body. Measured, splitting a conjunction that exists only inside another one refuses with "no hypothesis is the conjunction ...", which is why the tail is a row of its own. WHAT THIS DOES NOT SAY: nothing about the leastness - that is `OrdTail`'s second half, and nothing about the order being the least is claimed here.
+state: closed steps=13 aux_vars=3 witness_vars=0
+born: 2026-12-26
+cost_at_birth: steps=13 aux=3 witness=0
+script 1
+goal: forall a. forall k. forall d. Ord(a, k, d) -> (exists q. exists w. DivMod(pow(a, d), k, q, 1, w))
+steps:
+  intros
+  and_right (Ord(a, k, d))
+  and_left (OrdTail(a, k, d))
+  assumption
+
+=== ord_tail_of_ord
+source: THE TAIL OF AN ORDER IS AN ORDER'S TAIL: the two exponent clauses pass from `Ord` to the named row `OrdTail`, which is the shape a caller hands to a proof that does not need the bound. Nine steps, one split and one hypothesis. THIS IS THE ENTRY THAT MAKES THE DEFINITION USABLE: without it a caller that wants the power clause and the leastness clause together has to print the conjunction out, and a printed conjunction is a spelling that goes stale the moment the definition moves. With it, `OrdTail` is the name both halves travel under. WHAT THIS DOES NOT SAY: nothing about the bound, which is the half this entry drops on purpose.
+state: closed steps=9 aux_vars=3 witness_vars=0
+born: 2026-12-26
+cost_at_birth: steps=9 aux=3 witness=0
+script 1
+goal: forall a. forall k. forall d. Ord(a, k, d) -> OrdTail(a, k, d)
+steps:
+  intros
+  and_right (Ord(a, k, d))
+  assumption
