@@ -12,14 +12,7 @@ pub struct Settings {
 impl Settings {
     
     pub fn path() -> Option<PathBuf> {
-        let base = match std::env::var_os("XDG_CONFIG_HOME") {
-            Some(dir) if !dir.is_empty() => PathBuf::from(dir),
-            _ => {
-                let home = std::env::var_os("HOME")?;
-                PathBuf::from(home).join(".config")
-            }
-        };
-        Some(base.join("sigha").join("settings"))
+        Some(super::config::dir()?.join("sigha").join("settings"))
     }
 
     pub fn load() -> Settings {
@@ -38,15 +31,7 @@ impl Settings {
 
     pub fn parse(text: &str) -> Settings {
         let mut out = Settings::default();
-        let mut lines = text.lines();
-        if lines.next().map(str::trim) != Some(HEADER) {
-            
-            return out;
-        }
-        for line in lines {
-            let Some((key, value)) = line.split_once(' ') else {
-                continue;
-            };
+        for (key, value) in super::config::entries(text, HEADER) {
             if key == "lang" {
                 
                 out.lang = super::strings::ALL
