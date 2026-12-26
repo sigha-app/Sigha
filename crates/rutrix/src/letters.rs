@@ -24,6 +24,13 @@ impl Alphabet {
         Self { tokens, index }
     }
 
+    /// The same alphabet from a list already in order: the dump carries the letters as they were
+    /// ranked, so a reader rebuilds the identical map instead of ranking again and hoping.
+    pub fn from_order(tokens: Vec<u32>) -> Self {
+        let index = tokens.iter().enumerate().map(|(slot, token)| (*token, slot as u8)).collect();
+        Self { tokens, index }
+    }
+
     /// How many letters it holds.
     pub fn len(&self) -> usize {
         self.tokens.len()

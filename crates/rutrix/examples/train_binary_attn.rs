@@ -146,12 +146,14 @@ fn main() {
             & 511;
         Some(usize::from(synth_table[context]))
     };
-    let (train, test) = if synth {
+    let (train, test, letters_used) = if synth {
         let table = synth_table;
         let shift = std::env::var("SHIFT").is_ok();
         (
             synthetic_stream(&table, 100_000, 0, shift),
             synthetic_stream(&table, 20_000, 377, shift),
+            // the synthetic text is symbols already, so there is no code point to carry
+            Vec::new(),
         )
     } else {
         // A second corpus is a second measurement, and the file a run read has to be the file
@@ -173,7 +175,11 @@ fn main() {
         };
         let letters = |text: &str| -> Vec<u32> { text.chars().map(|c| c as u32).collect() };
         let alphabet = Alphabet::from(&letters(&train_raw));
-        (alphabet.encode(&letters(&train_raw)), alphabet.encode(&letters(&test_raw)))
+        (
+            alphabet.encode(&letters(&train_raw)),
+            alphabet.encode(&letters(&test_raw)),
+            alphabet.tokens.clone(),
+        )
     };
 
     // The lag task: the target at a position is the symbol `LAG` positions back in the same
@@ -572,6 +578,7 @@ fn main() {
                 save(
                     checkpoint,
                     &model,
+                    &letters_used,
                     Moments {
                         head_m: &head_m,
                         head_v: &head_v,
