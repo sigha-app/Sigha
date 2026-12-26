@@ -1,5 +1,5 @@
 use std::ffi::{c_char, c_int, c_void, CStr, CString};
-use crate::dl::{dlclose, dlerror, dlopen, dlsym, RTLD_NOW};
+use crate::dl::{dlclose, dlopen, dlsym, last_error, RTLD_NOW};
 
 type ContextNew = unsafe extern "C" fn(u32) -> *mut c_void;
 type ContextUnref = unsafe extern "C" fn(*mut c_void);
@@ -93,17 +93,6 @@ impl Drop for Lib {
     fn drop(&mut self) {
         unsafe {
             dlclose(self.handle);
-        }
-    }
-}
-
-fn last_error() -> String {
-    unsafe {
-        let e = dlerror();
-        if e.is_null() {
-            "unknown error".to_string()
-        } else {
-            CStr::from_ptr(e).to_string_lossy().into_owned()
         }
     }
 }
