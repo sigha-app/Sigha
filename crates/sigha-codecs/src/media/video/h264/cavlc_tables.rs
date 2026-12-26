@@ -605,3 +605,45 @@ pub static RB_ZL_GT_6: [(u32, u8, u32); 15] = [
     (0b1, 10, 13),
     (0b1, 11, 14),
 ];
+
+/// The `coeff_token` table for a given `nC`, Table 9-5.
+///
+/// The reader and the writer both pick from here: a writer that chose a
+/// different table from the reader's would emit a stream that does not decode,
+/// and nothing else in the build would notice.
+pub(crate) fn coeff_token_table(n_c: i32) -> &'static [(u32, u8, (u32, u32))] {
+    match n_c {
+        -1 => &TABLE_9_5_COL_NC_M1,
+        -2 => &TABLE_9_5_COL_NC_M2,
+        0..=1 => &TABLE_9_5_COL0,
+        2..=3 => &TABLE_9_5_COL1,
+        4..=7 => &TABLE_9_5_COL2,
+        _ => &TABLE_9_5_COL3,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    type Entry = (u32, u8, (u32, u32));
+
+    /// Each `nC` range picks the table Table 9-5 names for it, and the two
+    /// values below zero are tables of their own rather than the nearest range.
+    #[test]
+    fn the_token_table_is_the_one_table_9_5_names() {
+        let cases: [(i32, &[Entry]); 8] = [
+            (-1, &TABLE_9_5_COL_NC_M1),
+            (-2, &TABLE_9_5_COL_NC_M2),
+            (0, &TABLE_9_5_COL0),
+            (1, &TABLE_9_5_COL0),
+            (3, &TABLE_9_5_COL1),
+            (7, &TABLE_9_5_COL2),
+            (8, &TABLE_9_5_COL3),
+            (16, &TABLE_9_5_COL3),
+        ];
+        for (n_c, want) in cases {
+            assert!(std::ptr::eq(coeff_token_table(n_c), want), "n_c = {n_c}");
+        }
+    }
+}
