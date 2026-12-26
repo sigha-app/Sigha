@@ -16,7 +16,7 @@ use std::collections::HashMap;
 use std::time::Instant;
 
 use rutrix::letters::Alphabet;
-use rutrix::reference::fold;
+use rutrix::hex::fold_bytes as fold;
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();

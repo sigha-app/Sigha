@@ -1,46 +1,69 @@
-//! The crate root: the modules the engine is made of.
+//! The crate root: one model, and the corpus its measurements run on.
 //!
-//! Nothing here is a document, a page or a table of cells. This crate is one model and the
-//! arithmetic under it: `eis` is the ring and `algebra` the ring with an increment beside the
-//! value, `gates` the same arithmetic as a circuit, `pattern` the state and the table,
-//! `reference` the ladder every comparison is against, `inverse` the table asked the other
-//! way, and `model_reference` the line that says which model a number is a number about.
+//! `hex` is the whole engine in one file - the stack of floors and cells, the ring the arithmetic
+//! is written on, the cells as a unit of computation, the readout, the reference ladder every
+//! number is against, and the store that keeps a cell in `memory.bin`.
 //!
-//! A context is carried by `transformer`, a byte-level decoder with a key-value cache. `cell`,
-//! `cell_contract` and `cell_row` are the cell as a unit of computation, and `ratio` is the
-//! policy ratio kept as a pair because the engine has no division.
-//!
-//! `tokenizer256` and `letters` are the bytes and the letters. `train` is the corpus the
-//! measurements run on and nothing else.
+//! `train` is the corpus and nothing else. The names the arms were written against - `letters`,
+//! `eis`, `pattern` and the rest - are kept below as thin paths into `hex`, so no arm had to change
+//! when the modules became one file.
 
-pub mod algebra;
-/// One step of learning, so the trainer and the binary that talks take the same one.
-pub mod eis;
-/// The arithmetic as a circuit of gates, sixty-four lanes to a wire.
-pub mod cell_contract;
-pub mod cell;
-pub mod gates;
-pub mod inverse;
-pub mod letters;
-/// The cell store: `memory.bin`, mapped, a cell at a time.
-/// Unix only: the mapping is four calls into the platform's C library, and there is no Windows
-/// path yet.
-#[cfg(unix)]
-pub mod store;
-/// Four floors of seven hexagonal cells: the shape the user asked for, beside the model and not in it.
 pub mod hex;
-/// Windows from a file no step reads, and the loss on them: the number a step's own loss is not.
-/// The model in bits: a pass that folds a window into a pattern, a table of the bytes that
-/// followed it, and the readout that answers with one.
-pub mod pattern;
-/// The policy-to-reference ratio as a pair, with the band that bounds it.
-pub mod ratio;
-/// The model's number and the line that says which model it is a number about.
-/// The model's number and the line that says which model it is a number about.
-/// The reference ladder: three letters, two, one, then the unigram. Every number is against it.
-pub mod reference;
 
 /// The corpus the measurements run on, and nothing else.
 pub mod train;
-pub mod tokenizer256;
-pub mod cell_row;
+
+// the paths the arms already use, kept as names on one model file
+#[allow(hidden_glob_reexports)]
+pub mod store {
+    pub use crate::hex::*;
+}
+#[allow(hidden_glob_reexports)]
+pub mod reference {
+    pub use crate::hex::*;
+}
+#[allow(hidden_glob_reexports)]
+pub mod letters {
+    pub use crate::hex::*;
+}
+#[allow(hidden_glob_reexports)]
+pub mod inverse {
+    pub use crate::hex::*;
+}
+#[allow(hidden_glob_reexports)]
+pub mod algebra {
+    pub use crate::hex::*;
+}
+#[allow(hidden_glob_reexports)]
+pub mod eis {
+    pub use crate::hex::*;
+}
+#[allow(hidden_glob_reexports)]
+pub mod cell_row {
+    pub use crate::hex::*;
+}
+#[allow(hidden_glob_reexports)]
+pub mod cell {
+    pub use crate::hex::*;
+}
+#[allow(hidden_glob_reexports)]
+pub mod cell_contract {
+    pub use crate::hex::*;
+}
+#[allow(hidden_glob_reexports)]
+pub mod gates {
+    pub use crate::hex::*;
+}
+#[allow(hidden_glob_reexports)]
+pub mod ratio {
+    pub use crate::hex::*;
+}
+#[allow(hidden_glob_reexports)]
+pub mod pattern {
+    pub use crate::hex::*;
+    #[allow(hidden_glob_reexports)]
+    pub use crate::hex::{
+        PatternLevel as Level, PatternReport as Report, PatternTable as Table,
+        PATTERN_BUCKETS as BUCKETS, PATTERN_LANES as LANES, pattern_measure as measure,
+    };
+}
