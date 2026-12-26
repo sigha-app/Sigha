@@ -29,6 +29,31 @@ pub enum LoopFilter {
     VerticalOnly,
 }
 
+/// Record one skipped macroblock: its cells carry the same vector, and its
+/// filter record says it is inter, coded nothing, and refers to the first
+/// reference.
+///
+/// Both skip paths wrote this out - the CABAC one inside its macroblock match,
+/// the CAVLC one inside its skip run. The deblocker reads these records to
+/// decide a boundary's strength, so a copy that drifted would filter edges of
+/// skipped macroblocks differently depending on which entropy path decoded the
+/// slice.
+fn record_skip(
+    grid: &mut [Neighbour],
+    w4: usize,
+    h4: usize,
+    mb_x: usize,
+    mb_y: usize,
+    mv: Mv,
+    filter: &mut MbFilter,
+) {
+    fill_cells(
+        Cells { grid, w4, h4, x0: mb_x * 4, y0: mb_y * 4, across: 4, down: 4 },
+        Neighbour::inter(0, mv),
+    );
+    *filter = MbFilter { intra: false, coeff: 0, ref_idx: [0; 16], mv: [mv; 16] };
+}
+
 pub fn decode_stream(stream: &[u8], filter: LoopFilter) -> Result<Vec<Frame>> {
     Ok(decode_pictures(stream, filter)?.into_iter().map(|p| p.frame).collect())
 }
@@ -351,13 +376,7 @@ fn decode_picture(
                     cabac_p::Kind::Skip => {
                         let mv = skip_vector(&grid, mb_x, mb_y, w4, h4);
                         copy_prediction(&mut frame, &refs, header.weights.as_ref(), mb_x, mb_y, mv)?;
-                        fill_cells(Cells { grid: &mut grid, w4, h4, x0: mb_x * 4, y0: mb_y * 4, across: 4, down: 4 }, Neighbour::inter(0, mv));
-                        mbs[addr] = MbFilter {
-                            intra: false,
-                            coeff: 0,
-                            ref_idx: [0; 16],
-                            mv: [mv; 16],
-                        };
+                        record_skip(&mut grid, w4, h4, mb_x, mb_y, mv, &mut mbs[addr]);
                     }
                     cabac_p::Kind::Inter => {
                         let cells = mb::partition_rects(mb.partition, &mb.sub_types)?;
@@ -484,13 +503,7 @@ fn decode_picture(
             // a second copy of the rule here.
             let mb_qp = reconstruct::mb_qp(qp, 0, slice_base);
             qp_y[addr] = mb_qp;
-            fill_cells(Cells { grid: &mut grid, w4, h4, x0: mb_x * 4, y0: mb_y * 4, across: 4, down: 4 }, Neighbour::inter(0, mv));
-            mbs[addr] = MbFilter {
-                intra: false,
-                coeff: 0,
-                ref_idx: [0; 16],
-                mv: [mv; 16],
-            };
+            record_skip(&mut grid, w4, h4, mb_x, mb_y, mv, &mut mbs[addr]);
             addr += 1;
         }
         if addr >= end {
