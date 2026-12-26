@@ -23,6 +23,10 @@ pub mod cell;
 pub mod gates;
 pub mod inverse;
 pub mod letters;
+/// Four floors of seven hexagonal cells: the shape the user asked for, beside the model and not in it.
+pub mod hex;
+/// Windows from a file no step reads, and the loss on them: the number a step's own loss is not.
+pub mod heldout;
 pub mod transformer;
 /// The model in bits: a pass that folds a window into a pattern, a table of the bytes that
 /// followed it, and the readout that answers with one.

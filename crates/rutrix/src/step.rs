@@ -5,7 +5,7 @@
 //! forward, one level up. So the step lives here, once, and every caller says at its call site
 //! what it learns with.
 
-use crate::model::{BATCH, D, LOOKUP_SLOTS, Model, RANK, T, V, bit_sign, lookup_key, lookup_row};
+use crate::model::{D, LOOKUP_SLOTS, Model, RANK, T, V, bit_sign, lookup_key, lookup_row};
 
 /// The shifted task's label: given the text and a position, the symbol the run is asked for.
 pub type Shifted<'a> = dyn Fn(&[u8], usize) -> Option<usize> + 'a;
@@ -23,6 +23,9 @@ pub struct Learning<'a> {
     pub lag: usize,
     /// The soft target: the row of what came next, and the step after which it is dropped.
     pub soft: Option<(&'a [f32], usize)>,
+    /// How many windows one step reads. A trainer reads eight; an exchange is one, and the step is
+    /// the same step either way.
+    pub batch: usize,
     /// Whether the pair's three tables take an Adam step or a plain one.
     pub pair_adam: bool,
     /// The lookup table's step, as a divisor of the shared one.
@@ -56,6 +59,7 @@ pub fn step(
     lr: f32,
     global: usize,
 ) -> f64 {
+    let batch = ctx.batch.max(1);
     let step_lr = lr * (1.0 - global as f32 / 2000.0 * 0.9).max(0.1);
     let (soft_on, soft_until, soft_table) = match ctx.soft {
         Some((table, until)) => (true, until, table),
@@ -71,7 +75,7 @@ pub fn step(
             let mut d_embed = vec![0f32; V * D];
             let mut d_state_decay = vec![0f32; D];
             let mut d_state_gain = 0f32;
-            for sample in 0..BATCH {
+            for sample in 0..batch {
                 // the window a step reads is a function of the seed and the step, not of how many
                 // windows were read before it: a run cut into two processes reads the same
                 // windows as a run that was never interrupted, and a number from a resume is the
@@ -250,13 +254,13 @@ pub fn step(
                         }
                         let block_mut = &mut model.blocks[index];
                         for (distance, gradient) in d_bias.iter().enumerate() {
-                            block_mut.bias[distance] -= step_lr * gradient / BATCH as f32;
+                            block_mut.bias[distance] -= step_lr * gradient / batch as f32;
                         }
                         // the gain's gradient is a sum over every position and lane, so it is divided by the
                         // number of terms: a scale that takes raw SGD against a sum is the fastest
                         // parameter in the block by two orders of magnitude
                         // the gain takes the same normalised step as every other weight
-                        let gradient = d_gain / (BATCH * T * D) as f32;
+                        let gradient = d_gain / (batch * T * D) as f32;
                         train.gain_m = 0.9 * train.gain_m + 0.1 * gradient;
                         train.gain_v = 0.999 * train.gain_v + 0.001 * gradient * gradient;
                         let count = (train.moment + 1) as i32;
@@ -264,8 +268,8 @@ pub fn step(
                         block_mut.gain -=
                             1e-3 * (train.gain_m / (1.0 - 0.9f32.powi(count))) / ((train.gain_v / corrected).sqrt() + 1e-8);
                         for at in 0..d_latent_q.len() {
-                            block_mut.latent_q[at] -= step_lr * d_latent_q[at] / BATCH as f32;
-                            block_mut.latent_k[at] -= step_lr * d_latent_k[at] / BATCH as f32;
+                            block_mut.latent_q[at] -= step_lr * d_latent_q[at] / batch as f32;
+                            block_mut.latent_k[at] -= step_lr * d_latent_k[at] / batch as f32;
                         }
                         block_mut.repack();
                     }
@@ -310,12 +314,12 @@ pub fn step(
             // with the weights of the last. It is invisible over thirty steps and 0.023 bits over
             // five hundred, and it made every figure taken across two processes a figure about a
             // run that nobody had specified.
-            let step_lr = lr * (1.0 - global as f32 / 2000.0 * 0.9).max(0.1);
+    let step_lr = lr * (1.0 - global as f32 / 2000.0 * 0.9).max(0.1);
             train.moment += 1;
             let correction = 1.0 - 0.999f32.powi(train.moment as i32);
             let first = 1.0 - 0.9f32.powi(train.moment as i32);
             for at in 0..d_head.len() {
-                let gradient = d_head[at] / BATCH as f32;
+                let gradient = d_head[at] / batch as f32;
                 train.head_m[at] = 0.9 * train.head_m[at] + 0.1 * gradient;
                 train.head_v[at] = 0.999 * train.head_v[at] + 0.001 * gradient * gradient;
                 let update = step_lr * (train.head_m[at] / first) / ((train.head_v[at] / correction).sqrt() + 1e-8);
@@ -329,8 +333,8 @@ pub fn step(
                 // already do. PAIRADAM turns it on for the measurement.
                 if ctx.pair_adam {
                     for at in 0..d_pair_a.len() {
-                        let ga = d_pair_a[at] / BATCH as f32;
-                        let gb = d_pair_b[at] / BATCH as f32;
+                        let ga = d_pair_a[at] / batch as f32;
+                        let gb = d_pair_b[at] / batch as f32;
                         train.pair_ma[at] = 0.9 * train.pair_ma[at] + 0.1 * ga;
                         train.pair_va[at] = 0.999 * train.pair_va[at] + 0.001 * ga * ga;
                         train.pair_mb[at] = 0.9 * train.pair_mb[at] + 0.1 * gb;
@@ -343,7 +347,7 @@ pub fn step(
                         d_pair_b[at] = 0.0;
                     }
                     for at in 0..d_pair_u.len() {
-                        let gu = d_pair_u[at] / BATCH as f32;
+                        let gu = d_pair_u[at] / batch as f32;
                         train.pair_mu[at] = 0.9 * train.pair_mu[at] + 0.1 * gu;
                         train.pair_vu[at] = 0.999 * train.pair_vu[at] + 0.001 * gu * gu;
                         model.pair_u[at] -= step_lr * (train.pair_mu[at] / first)
@@ -352,25 +356,25 @@ pub fn step(
                     }
                 } else {
                     for at in 0..d_pair_a.len() {
-                        model.pair_a[at] -= step_lr * d_pair_a[at] / BATCH as f32;
-                        model.pair_b[at] -= step_lr * d_pair_b[at] / BATCH as f32;
+                        model.pair_a[at] -= step_lr * d_pair_a[at] / batch as f32;
+                        model.pair_b[at] -= step_lr * d_pair_b[at] / batch as f32;
                         d_pair_a[at] = 0.0;
                         d_pair_b[at] = 0.0;
                     }
                     for at in 0..d_pair_u.len() {
-                        model.pair_u[at] -= step_lr * d_pair_u[at] / BATCH as f32;
+                        model.pair_u[at] -= step_lr * d_pair_u[at] / batch as f32;
                         d_pair_u[at] = 0.0;
                     }
                 }
             }
             if model.lookup_on {
                 for at in 0..d_lookup.len() {
-                    model.lookup[at] -= step_lr / ctx.lookup_rate * d_lookup[at] / BATCH as f32;
+                    model.lookup[at] -= step_lr / ctx.lookup_rate * d_lookup[at] / batch as f32;
                     d_lookup[at] = 0.0;
                 }
             }
             for at in 0..d_embed.len() {
-                let gradient = d_embed[at] / BATCH as f32;
+                let gradient = d_embed[at] / batch as f32;
                 train.embed_m[at] = 0.9 * train.embed_m[at] + 0.1 * gradient;
                 train.embed_v[at] = 0.999 * train.embed_v[at] + 0.001 * gradient * gradient;
                 let update = step_lr * (train.embed_m[at] / first) / ((train.embed_v[at] / correction).sqrt() + 1e-8);
@@ -378,7 +382,7 @@ pub fn step(
             }
             if model.state_on {
                 for col in 0..D {
-                    model.state_decay[col] -= step_lr * d_state_decay[col] / BATCH as f32;
+                    model.state_decay[col] -= step_lr * d_state_decay[col] / batch as f32;
                     // The decay is a weight on a running sum, so a value at or above one is not a
                     // slow memory but a product of sixty four factors above one. On the eight
                     // symbol corpus it reached 4.17 at step seven, the state was 1.3e38 on the same
@@ -394,7 +398,7 @@ pub fn step(
                     .ok()
                     .and_then(|v| v.parse().ok())
                     .unwrap_or(30.0);
-                model.state_gain -= state_rate * step_lr * d_state_gain / BATCH as f32;
+                model.state_gain -= state_rate * step_lr * d_state_gain / batch as f32;
 
     }
     if seen == 0 {

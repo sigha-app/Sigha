@@ -1,0 +1,139 @@
+//! The hex stack measured on the reference corpus, at the same seed, stream, window and steps as
+//! the arms it is compared with.
+//!
+//! The protocol is the corpus trainer's: the alphabet comes from the training text, the windows are
+//! drawn by the same little generator from the same step count, and the number reported is bits a
+//! symbol on the test text. What differs is the topology and nothing else.
+//!
+//! `GRADCHECK=1` compares the analytic gradient with a difference of two losses: a backward pass
+//! that is wrong prints a plausible number, and the only way to know it is not is to measure it.
+
+use rutrix::hex::{CELLS, FLOORS, Hex, WINDOW};
+use rutrix::letters::Alphabet;
+use rutrix::model::V;
+
+fn main() {
+    let train_path = std::env::var("TRAIN")
+        .unwrap_or_else(|_| "/downloads/arabic_train-98ded7d1.txt".to_string());
+    let test_path =
+        std::env::var("TEST").unwrap_or_else(|_| "/downloads/arabic_test-7c1e1cf0.txt".to_string());
+    let d: usize = std::env::var("D").ok().and_then(|value| value.parse().ok()).unwrap_or(256);
+    let steps: usize = std::env::var("STEPS").ok().and_then(|value| value.parse().ok()).unwrap_or(2100);
+    let seed: u64 = std::env::var("SEED").ok().and_then(|value| value.parse().ok()).unwrap_or(99);
+    let rate: f32 = std::env::var("LR").ok().and_then(|value| value.parse().ok()).unwrap_or(1e-2);
+    let every: usize = std::env::var("EVAL_EVERY").ok().and_then(|value| value.parse().ok()).unwrap_or(350);
+    let start: usize = std::env::var("STEP0").ok().and_then(|value| value.parse().ok()).unwrap_or(0);
+    let train_text = std::fs::read_to_string(&train_path).expect("the training text");
+    let test_text = std::fs::read_to_string(&test_path).expect("the test text");
+    let letters = |text: &str| -> Vec<u32> { text.chars().map(|c| c as u32).collect() };
+    let alphabet = Alphabet::from(&letters(&train_text));
+    let train = alphabet.encode(&letters(&train_text));
+    let test = alphabet.encode(&letters(&test_text));
+    let floors: usize = std::env::var("FLOORS").ok().and_then(|value| value.parse().ok()).unwrap_or(FLOORS);
+    let mut hex = Hex::new(seed, d, V, floors);
+    hex.temp = std::env::var("TEMP").ok().and_then(|value| value.parse().ok()).unwrap_or(1.0);
+    hex.residual = std::env::var("NORESIDUAL").is_err();
+    println!("HEX|temp {}|residual {}|the arm's two switches|measured", hex.temp, hex.residual);
+    let span = train.len() - WINDOW - 2;
+    println!(
+        "HEX|{} floors|{CELLS} cells a floor|window {WINDOW}|D {d}|{} symbols train|{} symbols test|{} letters|{}",
+        floors,
+        train.len(),
+        test.len(),
+        alphabet.len(),
+        hex.breakdown()
+    );
+    if std::env::var("GRADCHECK").is_ok() {
+        // A single parameter's gradient at this size is smaller than the loss can resolve in f32,
+        // so the check is a direction and not an entry: every parameter gets a sign from a fixed
+        // generator, the analytic gradient is dotted with that direction, and the two losses either
+        // side of a step along it are differenced. A sum over the whole table is large enough to
+        // see, where one entry is not.
+        let warm: usize = std::env::var("WARM").ok().and_then(|value| value.parse().ok()).unwrap_or(100);
+        for step in 1..=warm {
+            let draw = seed
+                .wrapping_add((step as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15))
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
+            let at = (draw >> 33) as usize % span;
+            hex.loss_and_grad(&train[at..at + WINDOW], train[at + WINDOW]);
+            hex.apply(rate);
+        }
+        let at = 1234usize;
+        let window = train[at..at + WINDOW].to_vec();
+        let target = train[at + WINDOW];
+        let (_, _) = hex.loss_and_grad(&window, target);
+        let analytic = hex.g.clone();
+        let mut signs = vec![0f32; hex.p.len()];
+        let mut state = 20261226u64;
+        for sign in signs.iter_mut() {
+            state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            *sign = if state >> 63 == 0 { 1.0 } else { -1.0 };
+        }
+        let epsilon = 1e-3f32;
+        let tables = [
+            ("embed", hex.layout.embed, hex.layout.head),
+            ("head", hex.layout.head, hex.layout.cell),
+            ("cell", hex.layout.cell, hex.layout.wq),
+            ("wq", hex.layout.wq, hex.layout.wk),
+            ("wk", hex.layout.wk, hex.layout.wv),
+            ("wv", hex.layout.wv, hex.layout.bias),
+            ("bias", hex.layout.bias, hex.layout.total),
+        ];
+        // what the loss can resolve at all: the same point measured twice, over the same step
+        let (one, _) = hex.loss_and_grad(&window, target);
+        let (two, _) = hex.loss_and_grad(&window, target);
+        let floor = ((one - two).abs() / f64::from(2.0 * epsilon)).max(1e-9);
+        println!("GRAD|noise|{floor:.6}|the smallest difference this loss can resolve|measured");
+        let mut worst = 0f64;
+        for (name, from, to) in tables {
+            let dot: f64 = (from..to).map(|i| f64::from(analytic[i]) * f64::from(signs[i])).sum();
+            for i in from..to {
+                hex.p[i] += epsilon * signs[i];
+            }
+            let (high, _) = hex.loss_and_grad(&window, target);
+            for i in from..to {
+                hex.p[i] -= 2.0 * epsilon * signs[i];
+            }
+            let (low, _) = hex.loss_and_grad(&window, target);
+            for i in from..to {
+                hex.p[i] += epsilon * signs[i];
+            }
+            let numeric = (high - low) / f64::from(2.0 * epsilon);
+            let size = numeric.abs().max(dot.abs()).max(1e-9);
+            let relative = ((numeric - dot).abs() / size).max((numeric - dot).abs() / floor.max(1e-9) * 0.0);
+            worst = worst.max(relative);
+            println!("GRAD|{name}|analytic {dot:.6}|numeric {numeric:.6}|relative {relative:.2e}");
+        }
+        println!("GRAD|worst relative {worst:.2e}|noise floor {floor:.6}|{} a pass|measured", if worst < 2.5e-2 { "agrees" } else { "DISAGREES" });
+        hex.g.iter_mut().for_each(|value| *value = 0.0);
+    }
+    let eval_positions: usize = std::env::var("EVAL_POS").ok().and_then(|value| value.parse().ok()).unwrap_or(512);
+    let test_positions: Vec<usize> = (WINDOW..WINDOW + eval_positions).collect();
+    let mut step_ms = 0f64;
+    for step in start + 1..=steps {
+        let draw = seed
+            .wrapping_add((step as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15))
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
+        let at = (draw >> 33) as usize % span;
+        let started = std::time::Instant::now();
+        let (loss, entropy) = hex.loss_and_grad(&train[at..at + WINDOW], train[at + WINDOW]);
+        hex.apply(rate);
+        step_ms += started.elapsed().as_secs_f64() * 1000.0;
+        if step % every == 0 || step == steps {
+            let train_positions: Vec<usize> = (0..512).map(|i| WINDOW + (i * 37) % span).collect();
+            let (train_bits, _) = hex.eval(&train, &train_positions);
+            let (test_bits, test_entropy) = hex.eval(&test, &test_positions);
+            let entropy_line: String =
+                test_entropy.iter().map(|bits| format!("{bits:.4}")).collect::<Vec<_>>().join("/");
+            println!(
+                "HEX|step {step}|loss {loss:.4} bits|train {train_bits:.4} bits|test {test_bits:.4} bits|{eval_positions} positions|entropy {entropy_line} bits|uniform {:.4}|{:.1} ms a step|measured",
+                (CELLS as f64).log2(),
+                step_ms / (step - start) as f64
+            );
+            let _ = entropy;
+        }
+    }
+    println!("HEX|done|step {steps}|{}|measured", hex.breakdown());
+}
