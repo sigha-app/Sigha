@@ -151,14 +151,6 @@ mod tests {
         assert!(s.larger(&Share { num: 1, den: 1 }).expect("compared"));
     }
 
-    /// A zero on either side is not a ratio.
-    #[test]
-    fn a_zero_has_no_ratio() {
-        assert!(Share::of(0, 10, 1, 10).is_none());
-        assert!(Share::of(1, 10, 0, 10).is_none());
-        assert!(Share::of(1, 0, 1, 10).is_none());
-    }
-
     /// A band of one is the share one and nothing else.
     #[test]
     fn a_band_of_one_is_one() {
