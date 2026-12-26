@@ -55,8 +55,14 @@ fn ground(test: &[u8], alpha: &[u8]) -> Vec<(usize, u8)> {
 }
 
 fn bits(model: &Transformer, encoded: &[u8], positions: &[(usize, u8)]) -> (f64, f64) {
+    let (b, a, _) = bits_vec(model, encoded, positions);
+    (b, a)
+}
+
+fn bits_vec(model: &Transformer, encoded: &[u8], positions: &[(usize, u8)]) -> (f64, f64, Vec<f64>) {
     let mut sum = 0f64;
     let mut hits = 0usize;
+    let mut per: Vec<f64> = Vec::with_capacity(positions.len());
     for (at, target) in positions {
         let window = &encoded[at + 1 - CONTEXT.min(at + 1)..at + 1];
         let full = model.logits(window);
@@ -64,7 +70,9 @@ fn bits(model: &Transformer, encoded: &[u8], positions: &[(usize, u8)]) -> (f64,
         let top = row.iter().cloned().fold(f32::MIN, f32::max);
         let total: f64 = row.iter().map(|v| f64::from((v - top).exp())).sum();
         let p = f64::from((row[usize::from(*target)] - top).exp()) / total;
-        sum += -p.ln() / std::f64::consts::LN_2;
+        let cost = -p.ln() / std::f64::consts::LN_2;
+        sum += cost;
+        per.push(cost);
         let best = row
             .iter()
             .enumerate()
@@ -76,7 +84,7 @@ fn bits(model: &Transformer, encoded: &[u8], positions: &[(usize, u8)]) -> (f64,
         }
     }
     let n = positions.len() as f64;
-    (sum / n, 100.0 * hits as f64 / n)
+    (sum / n, 100.0 * hits as f64 / n, per)
 }
 
 fn dead_ffn(model: &mut Transformer) {
@@ -113,7 +121,7 @@ fn freeze_ffn(grad: &mut TransformerGrad) {
     }
 }
 
-fn train(steps: usize, ffn: bool, train_text: &[u8], encoded: &[u8], test_encoded: &[u8], positions: &[(usize, u8)]) -> (f64, f64, usize) {
+fn train(steps: usize, ffn: bool, train_text: &[u8], encoded: &[u8], test_encoded: &[u8], positions: &[(usize, u8)]) -> (f64, f64, usize, Vec<f64>) {
     let mut model = Transformer::new(
         Config { d: D, layers: LAYERS, heads: HEADS, context: CONTEXT, vocab: VOCAB },
         SEED,
@@ -239,8 +247,8 @@ fn train(steps: usize, ffn: bool, train_text: &[u8], encoded: &[u8], test_encode
             println!("step {step} ffn={ffn} {b:.4} bits {a:.2}%");
         }
     }
-    let (b, a) = bits(&model, test_encoded, positions);
-    (b, a, parameters)
+    let (b, a, per) = bits_vec(&model, test_encoded, positions);
+    (b, a, parameters, per)
 }
 
 fn main() {
@@ -255,7 +263,14 @@ fn main() {
     let test_encoded = encode(&test_text, &alpha);
     let positions = ground(&test_text, &alpha);
     println!("PROBE|steps {steps}|d {D}|layers {LAYERS}|heads {HEADS}|context {CONTEXT}|positions {}", positions.len());
-    let (b_on, a_on, p) = train(steps, true, &train_text, &encoded, &test_encoded, &positions);
-    let (b_off, a_off, _) = train(steps, false, &train_text, &encoded, &test_encoded, &positions);
-    println!("RESULT|ffn on {b_on:.4} bits {a_on:.2}%|ffn off {b_off:.4} bits {a_off:.2}%|difference {:.4} bits|parameters {p}", b_off - b_on);
+    let (b_on, a_on, p, per_on) = train(steps, true, &train_text, &encoded, &test_encoded, &positions);
+    let (b_off, a_off, _, per_off) = train(steps, false, &train_text, &encoded, &test_encoded, &positions);
+    // paired difference: same data, same positions, so the bar is its own standard error
+    let n = per_on.len() as f64;
+    let diffs: Vec<f64> = per_off.iter().zip(per_on.iter()).map(|(a, b)| a - b).collect();
+    let mean = diffs.iter().sum::<f64>() / n;
+    let var = diffs.iter().map(|d| (d - mean) * (d - mean)).sum::<f64>() / (n - 1.0);
+    let se = (var / n).sqrt();
+    println!("RESULT|ffn on {b_on:.4} bits {a_on:.2}%|ffn off {b_off:.4} bits {a_off:.2}%|difference {mean:+.4} bits|paired se {se:.4}|t {:.2}|parameters {p}",
+        if se > 0.0 { mean / se } else { 0.0 });
 }
