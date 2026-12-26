@@ -26,7 +26,7 @@ use rutrix::letters::Alphabet;
 use rutrix::model::{
     BATCH, D, LOOKUP_SLOTS, Moments, Model, RANK, Shape, T, V, bit_sign, load, lookup_key,
     reportable,
-    lookup_row, moments, save,
+    lookup_row, moments, pair_moments, save,
 };
 
 /// The held-out figure for a model, on the windows the evaluation always uses.
@@ -357,11 +357,10 @@ fn main() {
         // three widest tables in the model
         {
             let span = V * RANK;
-            let tail = saved.values.len();
-            let start = tail.saturating_sub(2 * 3 * span);
-            if tail >= 2 * 3 * span {
-                pair_m.copy_from_slice(&saved.values[start..start + 3 * span]);
-                pair_v.copy_from_slice(&saved.values[start + 3 * span..tail]);
+            let (saved_pair_m, saved_pair_v) = pair_moments(&saved);
+            {
+                pair_m.copy_from_slice(&saved_pair_m);
+                pair_v.copy_from_slice(&saved_pair_v);
                 pair_ma.copy_from_slice(&pair_m[0..span]);
                 pair_mb.copy_from_slice(&pair_m[span..2 * span]);
                 pair_mu.copy_from_slice(&pair_m[2 * span..3 * span]);
