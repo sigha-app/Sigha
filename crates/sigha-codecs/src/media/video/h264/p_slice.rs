@@ -478,7 +478,11 @@ fn decode_picture(
             let mv = skip_vector(&grid, mb_x, mb_y, w4, h4);
             copy_prediction(&mut frame, &refs, header.weights.as_ref(), mb_x, mb_y, mv)?;
             
-            let mb_qp = if qp < 0 { slice_base } else { qp };
+            // A skipped macroblock carries no qp_delta, so its QP is the one
+            // the macroblock before it left, or the picture's when there is
+            // none - which is what mb_qp says with a delta of zero, rather than
+            // a second copy of the rule here.
+            let mb_qp = reconstruct::mb_qp(qp, 0, slice_base);
             qp_y[addr] = mb_qp;
             fill_cells(Cells { grid: &mut grid, w4, h4, x0: mb_x * 4, y0: mb_y * 4, across: 4, down: 4 }, Neighbour::inter(0, mv));
             mbs[addr] = MbFilter {
