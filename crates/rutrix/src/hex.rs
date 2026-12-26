@@ -4969,6 +4969,26 @@ pub fn counter_run() {
     let _ = mix;
 }
 /// The characters of a text, decoded from UTF-8, with the replacement character for anything broken.
+/// A combining mark: the Arabic diacritics, the Quranic annotation marks and the superscript alef.
+/// The counter has to predict each one as a symbol of its own, and a reader does not see them as
+/// letters at all.
+pub fn is_mark(character: u32) -> bool {
+    matches!(
+        character,
+        0x0610..=0x061A | 0x064B..=0x065F | 0x0670 | 0x06D6..=0x06ED
+    )
+}
+
+/// The same text with the marks taken out, which is what the letter unit looks like if the unit is
+/// the letter and not the letter plus its pointing.
+pub fn without_marks(characters: &[u32]) -> Vec<u32> {
+    characters
+        .iter()
+        .copied()
+        .filter(|character| !is_mark(*character))
+        .collect()
+}
+
 pub fn characters(bytes: &[u8]) -> Vec<u32> {
     let mut out = Vec::with_capacity(bytes.len() / 2);
     let mut at = 0usize;
@@ -5004,8 +5024,13 @@ pub fn char_cell_run() {
         std::env::var("TEST").unwrap_or_else(|_| "/downloads/arabic_test-7c1e1cf0.txt".to_string());
     let window: usize = std::env::var("CWINDOW").ok().and_then(|v| v.parse().ok()).unwrap_or(5);
     let depth: usize = std::env::var("DEPTH").ok().and_then(|v| v.parse().ok()).unwrap_or(5);
-    let train = characters(&std::fs::read(&train_path).expect("the training bytes"));
-    let test = characters(&std::fs::read(&test_path).expect("the test bytes"));
+    let strip = std::env::var("STRIP").map(|v| v == "1").unwrap_or(false);
+    let mut train = characters(&std::fs::read(&train_path).expect("the training bytes"));
+    let mut test = characters(&std::fs::read(&test_path).expect("the test bytes"));
+    if strip {
+        train = without_marks(&train);
+        test = without_marks(&test);
+    }
     let mut alphabet: Vec<u32> = Vec::new();
     for character in train.iter() {
         if !alphabet.contains(character) {
@@ -5149,9 +5174,11 @@ pub fn char_cell_run() {
         counted += 1;
     }
     println!(
-        "CHARCELL|window {window}|{symbols} symbols|{} fine keys|{counted} characters|{:.4} bits a character|measured",
+        "CHARCELL|window {window}|{}|{symbols} symbols|{} fine keys|{counted} characters|{:.4} bits a character|{:.1} bits over the whole test file|measured",
+        if strip { "marks stripped" } else { "marks kept" },
         fine_row.len(),
-        cost / counted.max(1) as f64
+        cost / counted.max(1) as f64,
+        cost
     );
 }
 
@@ -5165,7 +5192,9 @@ pub fn talk_run() {
     let length: usize = std::env::var("LENGTH").ok().and_then(|v| v.parse().ok()).unwrap_or(2000);
     let depth = 5usize;
     let discount = 0.75f64;
-    let train_chars = characters(&std::fs::read(&train_path).expect("the training bytes"));
+    let strip = std::env::var("STRIP").map(|v| v == "1").unwrap_or(false);
+    let raw_chars = characters(&std::fs::read(&train_path).expect("the training bytes"));
+    let train_chars = if strip { without_marks(&raw_chars) } else { raw_chars };
     let mut alphabet: Vec<u32> = Vec::new();
     for character in train_chars.iter() {
         if !alphabet.contains(character) {
@@ -5255,15 +5284,25 @@ pub fn talk_run() {
     // the words it wrote that the training text also holds, exactly and as a set
     let text: String = written.iter().filter_map(|c| char::from_u32(*c)).collect();
     let training: String = train_chars.iter().filter_map(|c| char::from_u32(*c)).collect();
-    let vocabulary: std::collections::HashSet<&str> = training
+    let stripped_training: String = without_marks(&train_chars)
+        .iter()
+        .filter_map(|c| char::from_u32(*c))
+        .collect();
+    let vocabulary: std::collections::HashSet<&str> = stripped_training
         .split(' ')
         .map(|word| word.trim())
         .filter(|word| word.chars().count() >= 3)
         .collect();
+    // one judge for both arms: the marks come out of the body and out of the vocabulary before the
+    // comparison, so a model that writes them and a model that does not are scored the same way.
     let judge = |body: &str| -> (usize, usize) {
+        let bare: String = without_marks(&body.chars().map(|c| c as u32).collect::<Vec<u32>>())
+            .iter()
+            .filter_map(|c| char::from_u32(*c))
+            .collect();
         let mut words = 0usize;
         let mut real = 0usize;
-        for word in body.split(' ') {
+        for word in bare.split(' ') {
             let trimmed = word.trim();
             if trimmed.chars().count() >= 3 {
                 words += 1;
@@ -5307,7 +5346,8 @@ pub fn talk_run() {
     println!("SAMPLE|{}", text.chars().take(220).collect::<String>().replace('\n', " "));
     println!("FLAT|{}", flat_text.chars().take(120).collect::<String>().replace('\n', " "));
     println!(
-        "TALK|counter|{length} letters|{words} words|{real} exact in the training vocabulary|{:.1}%|measured",
+        "TALK|{}|{length} letters|{words} words|{real} exact in the training vocabulary|{:.1}%|measured",
+        if strip { "counter, marks stripped" } else { "counter, marks kept" },
         100.0 * real as f64 / words.max(1) as f64
     );
     println!(
