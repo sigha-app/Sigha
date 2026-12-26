@@ -17,7 +17,7 @@ pub enum BlockKind {
 }
 
 impl BlockKind {
-    fn max_num_coeff(self) -> usize {
+    pub(crate) fn max_num_coeff(self) -> usize {
         match self {
             BlockKind::Luma4x4 | BlockKind::LumaDc420 => 16,
             BlockKind::LumaAc | BlockKind::Chroma4x4 => 15,
@@ -65,14 +65,7 @@ fn read_vlc(rbsp: &mut Rbsp, table: &[(u32, u8, u32)]) -> Result<u32> {
 }
 
 pub fn coeff_token(rbsp: &mut Rbsp, n_c: i32) -> Result<(usize, usize)> {
-    let table: &[(u32, u8, (u32, u32))] = match n_c {
-        -1 => &t::TABLE_9_5_COL_NC_M1,
-        -2 => &t::TABLE_9_5_COL_NC_M2,
-        0..=1 => &t::TABLE_9_5_COL0,
-        2..=3 => &t::TABLE_9_5_COL1,
-        4..=7 => &t::TABLE_9_5_COL2,
-        _ => &t::TABLE_9_5_COL3,
-    };
+    let table = t::coeff_token_table(n_c);
     let mut acc = 0u32;
     for len in 1..=16u8 {
         acc = (acc << 1) | rbsp.u(1)?;
