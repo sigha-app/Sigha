@@ -77,6 +77,19 @@ impl Layout {
     }
 }
 
+/// What the scores into a floor's softmax look like before the softmax: the smallest, the largest,
+/// the mean and the spread across the seven cells, summed over the positions of a pass. A near
+/// uniform entropy has two possible causes - scores that sit within a hair of each other, or scores
+/// that spread and are divided flat - and these four numbers say which.
+#[derive(Clone, Copy, Default)]
+pub struct ScoreStat {
+    pub min: f64,
+    pub max: f64,
+    pub mean: f64,
+    pub spread: f64,
+    pub count: f64,
+}
+
 #[derive(Clone)]
 pub struct Hex {
     pub d: usize,
@@ -96,6 +109,9 @@ pub struct Hex {
     /// Every cell's stencil, packed as [`edge_of`] writes it.
     pub edges: Vec<u32>,
     pub segments: Vec<Segment>,
+    /// Whether the forward pass also records what its scores looked like before the softmax.
+    pub collect: bool,
+    pub stats: Vec<ScoreStat>,
     pub temp: f32,
     /// Whether a cell adds the cell beneath it. Off, the softmax is the only route to the loss.
     pub residual: bool,
@@ -155,7 +171,8 @@ impl Hex {
             }
         }
         let segments = plan(&rows);
-        Hex { d, floors, v, layout, rows, edges, segments, g: vec![0f32; total], m: vec![0f32; total], s: vec![0f32; total], p, steps: 0, temp: 1.0, residual: true }
+        let learned = floors - 1;
+        Hex { d, floors, v, layout, rows, edges, segments, g: vec![0f32; total], m: vec![0f32; total], s: vec![0f32; total], p, steps: 0, collect: false, stats: vec![ScoreStat::default(); learned], temp: 1.0, residual: true }
     }
 
     /// The symbols as the bottom floor: the newest in the centre, the six before it around it.
@@ -226,6 +243,23 @@ impl Hex {
                         dot += queries[i * d + lane] * keys[j * d + lane];
                     }
                     scores[slot] = dot / root * self.temp + self.p[bias + apart];
+                }
+                if self.collect {
+                    let mut lo = f32::INFINITY;
+                    let mut hi = f32::NEG_INFINITY;
+                    let mut sum = 0f32;
+                    for slot in 0..stencil.len() {
+                        let value = scores[slot];
+                        lo = lo.min(value);
+                        hi = hi.max(value);
+                        sum += value;
+                    }
+                    let stat = &mut self.stats[k];
+                    stat.min += f64::from(lo);
+                    stat.max += f64::from(hi);
+                    stat.mean += f64::from(sum / stencil.len() as f32);
+                    stat.spread += f64::from(hi - lo);
+                    stat.count += 1.0;
                 }
                 let top = scores.iter().fold(f32::NEG_INFINITY, |a, b| a.max(*b));
                 let mut total = 0f32;

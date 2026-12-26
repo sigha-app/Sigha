@@ -125,6 +125,36 @@ fn main() {
             let train_positions: Vec<usize> = (0..512).map(|i| WINDOW + (i * 37) % span).collect();
             let (train_bits, _) = hex.eval(&train, &train_positions);
             let (test_bits, test_entropy) = hex.eval(&test, &test_positions);
+            // what the scores looked like before the softmax, per floor, averaged over the
+            // positions of the pass: min, max, mean and spread. A near uniform entropy is either
+            // scores within a hair of each other or scores that spread and are divided flat.
+            {
+                // on the model itself and not on a clone: eval clones, so a clone's stats are
+                // accumulated on the clone and read back as zeros
+                hex.collect = true;
+                for stat in hex.stats.iter_mut() {
+                    *stat = Default::default();
+                }
+                for position in &test_positions {
+                    let _ = hex.loss_and_grad(&test[position - WINDOW..*position], test[*position]);
+                }
+                let probe = hex.clone();
+                hex.collect = false;
+                let line: String = probe
+                    .stats
+                    .iter()
+                    .map(|stat| {
+                        let n = stat.count.max(1.0);
+                        format!("{:.3}/{:.3}/{:.3}/sp{:.3}", stat.min / n, stat.max / n, stat.mean / n, stat.spread / n)
+                    })
+                    .collect::<Vec<_>>()
+                    .join(" ");
+                let bias: String = (0..probe.floors - 1)
+                    .map(|k| format!("{:.4}/{:.4}/{:.4}", probe.p[probe.layout.bias + k * 3], probe.p[probe.layout.bias + k * 3 + 1], probe.p[probe.layout.bias + k * 3 + 2]))
+                    .collect::<Vec<_>>()
+                    .join(" ");
+                println!("SCORE|step {step}|per floor min/max/mean/spread {line}|temp {:.2}|divisor sqrt(D) {:.2}|bias d0/d1/d2 per floor {bias}|measured", probe.temp, (probe.d as f64).sqrt());
+            }
             let entropy_line: String =
                 test_entropy.iter().map(|bits| format!("{bits:.4}")).collect::<Vec<_>>().join("/");
             println!(
