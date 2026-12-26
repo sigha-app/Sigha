@@ -25,6 +25,19 @@ pub mod sps;
 /// Every byte taken from a stream is converted here, so the message names the
 /// field it came from. It always ends as `Err` and never as a substitute: a
 /// substituted value in a decoder is a wrong picture with no error to notice.
+/// The largest value an 8-bit sample can take.
+pub(crate) const SAMPLE_MAX: i32 = 255;
+
+/// The clip both prediction paths put a sample through.
+///
+/// Intra prediction and motion compensation each wrote `v.clamp(0, 255)` in
+/// their own file. A clip that differed between them is the same prediction
+/// value landing as two different pixels depending on which path produced it,
+/// with nothing failing - and it is one fact: a sample is eight bits.
+pub(crate) fn clip_pixel(v: i32) -> i32 {
+    v.clamp(0, SAMPLE_MAX)
+}
+
 pub(crate) fn byte<T>(v: T, what: &str) -> crate::media::util::Result<u8>
 where
     T: TryInto<u8>,

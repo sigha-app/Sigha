@@ -1,3 +1,4 @@
+use super::clip_pixel;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Neighbours {
     pub top: bool,
@@ -21,9 +22,6 @@ pub struct Samples4x4 {
     pub top_right: bool,
 }
 
-fn clip(v: i32) -> i32 {
-    v.clamp(0, 255)
-}
 
 fn fill(s: &Samples4x4) -> ([i32; 8], [i32; 5], i32) {
     let mut top = s.top;
@@ -207,7 +205,7 @@ pub fn predict_block(
                     for x in 0..size_i {
                         
                         let pred = (a + b * (x - centre) + c * (y - centre) + 16) >> 5;
-                        out[(y * size_i + x) as usize] = clip(pred);
+                        out[(y * size_i + x) as usize] = clip_pixel(pred);
                     }
                 }
             } else {
@@ -325,7 +323,7 @@ pub fn predict_4x4(mode: u32, s: &Samples4x4, out: &mut [i32; 16]) {
                 }
                 _ => return,
             };
-            out[(y * 4 + x) as usize] = clip(pred);
+            out[(y * 4 + x) as usize] = clip_pixel(pred);
         }
     }
 }

@@ -1,4 +1,5 @@
 use super::frame::Frame;
+use super::clip_pixel;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Mv {
@@ -82,9 +83,6 @@ fn tap6(a: i32, b: i32, c: i32, d: i32, e: i32, f: i32) -> i32 {
     a - 5 * b + 20 * c + 20 * d - 5 * e + f
 }
 
-fn clip(v: i32) -> i32 {
-    v.clamp(0, 255)
-}
 
 pub fn luma_block(ref_frame: &Frame, x0: i32, y0: i32, w: usize, h: usize, mv: Mv) -> Vec<i32> {
     let ix = x0 + (mv.x >> 2);
@@ -100,7 +98,7 @@ pub fn luma_block(ref_frame: &Frame, x0: i32, y0: i32, w: usize, h: usize, mv: M
     let h1 = |x: i32, y: i32| {
         tap6(g(x, y - 2), g(x, y - 1), g(x, y), g(x, y + 1), g(x, y + 2), g(x, y + 3))
     };
-    let half = |v: i32| clip((v + 16) >> 5);
+    let half = |v: i32| clip_pixel((v + 16) >> 5);
     let mut out = vec![0i32; w * h];
     for y in 0..i32::try_from(h).expect("a block is at most 16 rows") {
         for x in 0..i32::try_from(w).expect("a block is at most 16 columns") {
@@ -124,7 +122,7 @@ pub fn luma_block(ref_frame: &Frame, x0: i32, y0: i32, w: usize, h: usize, mv: M
                 }
             } else if fx == 2 {
                 
-                let j = clip(
+                let j = clip_pixel(
                     (tap6(b1(x, y - 2), b1(x, y - 1), b1(x, y), b1(x, y + 1), b1(x, y + 2), b1(x, y + 3))
                         + 512)
                         >> 10,
@@ -136,7 +134,7 @@ pub fn luma_block(ref_frame: &Frame, x0: i32, y0: i32, w: usize, h: usize, mv: M
                 }
             } else if fy == 2 {
                 
-                let j = clip(
+                let j = clip_pixel(
                     (tap6(h1(x - 2, y), h1(x - 1, y), h1(x, y), h1(x + 1, y), h1(x + 2, y), h1(x + 3, y))
                         + 512)
                         >> 10,
@@ -149,7 +147,7 @@ pub fn luma_block(ref_frame: &Frame, x0: i32, y0: i32, w: usize, h: usize, mv: M
                 let hx = if fx == 1 { x } else { x + 1 };
                 (half(b1(x, by)) + half(h1(hx, y)) + 1) >> 1
             };
-            out[(y as usize) * w + x as usize] = clip(v);
+            out[(y as usize) * w + x as usize] = clip_pixel(v);
         }
     }
     out
@@ -188,7 +186,7 @@ pub fn chroma_block(
             let c = at(ref_frame, plane, ix + x, iy + y + 1);
             let d = at(ref_frame, plane, ix + x + 1, iy + y + 1);
             out[(y as usize) * w + x as usize] =
-                clip((c00 * a + c10 * b + c01 * c + c11 * d + 32) >> 6);
+                clip_pixel((c00 * a + c10 * b + c01 * c + c11 * d + 32) >> 6);
         }
     }
     out
