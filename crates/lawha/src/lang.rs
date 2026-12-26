@@ -1,4 +1,3 @@
-use fileconv::ocr::OcrEngine;
 
 pub const DEFAULT_LANG: &str = "eng+ara";
 
@@ -82,9 +81,6 @@ pub struct Picker {
     pub scroll: f32,
     pub rows: Vec<Row>,
     pub guess: Option<Guess>,
-    engine: OcrEngine,
-    
-    qari: Result<(), fileconv::qari::Unavailable>,
 }
 
 impl Picker {
@@ -93,33 +89,16 @@ impl Picker {
     }
 
     pub fn with_installed(installed: &[String]) -> Picker {
-        Picker::with_state(installed, fileconv::qari::status().map(|_| ()))
+        Picker::with_state(installed)
     }
 
-    pub fn with_state(installed: &[String], qari: Result<(), fileconv::qari::Unavailable>) -> Picker {
+    pub fn with_state(installed: &[String]) -> Picker {
         Picker {
             chosen: None,
             scroll: 0.0,
             rows: rows(installed),
             guess: None,
-            engine: OcrEngine::default(),
-            qari,
         }
-    }
-
-    pub fn engine(&self) -> OcrEngine {
-        self.engine
-    }
-
-    pub fn qari_state(&self) -> &Result<(), fileconv::qari::Unavailable> {
-        &self.qari
-    }
-
-    pub fn choose_engine(&mut self, engine: OcrEngine) {
-        if engine == OcrEngine::Qari && self.qari.is_err() {
-            return;
-        }
-        self.engine = engine;
     }
 
     pub fn languages_enabled(&self) -> bool {
@@ -127,10 +106,6 @@ impl Picker {
     }
 
     pub fn tessdata(&self) -> String {
-        
-        if self.engine == OcrEngine::Qari {
-            return "ara".to_string();
-        }
         let code = match (&self.chosen, &self.guess) {
             (Some(c), _) => c.clone(),
             (None, Some(g)) if !g.unsure => g.code.clone(),

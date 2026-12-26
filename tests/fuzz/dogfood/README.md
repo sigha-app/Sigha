@@ -44,7 +44,7 @@ route to one of those four. What is missing, in the order it would pay:
   twice over - the corpus simply has none of them.
 - video (mp4, mkv, avi, ts): no route from the step to a video target, so a
   video file here would be converted to text and refused.
-- font (ttf, otf), svg, drawing (dxf), 3mf, ply, text gltf, der, gguf, m3u8:
+- font (ttf, otf), svg, drawing (dxf), 3mf, ply, text gltf, der, m3u8:
   same, no route, and no comparison that means anything for most of them.
 
 The corner count in a mesh line is per file, not across files: `cube.stl` reads

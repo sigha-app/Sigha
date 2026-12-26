@@ -159,13 +159,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "sigha-ocr"
-version = "0.1.0"
-dependencies = [
- "sigha",
-]
-
-[[package]]
 name = "sigha-scene"
 version = "0.1.0"
 dependencies = [
