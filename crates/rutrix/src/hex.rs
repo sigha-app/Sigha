@@ -5355,3 +5355,492 @@ pub fn talk_run() {
     );
 }
 
+
+/// A second table over the word being written, interpolated with the letter counter.
+///
+/// The word unit read 2.0307 bits a letter on arabic against the letter counter's 3.0593, which says
+/// five letters of context do not hold what a whole word holds when the vocabulary is closed. This
+/// puts the word beside the letters instead of replacing them: the prefix of the word so far is one
+/// more context, and its weight grows with how often that prefix was seen.
+pub fn word_table_run() {
+    use std::collections::HashMap;
+    type Row = HashMap<usize, f64>;
+    let train_path =
+        std::env::var("TRAIN").unwrap_or_else(|_| "/downloads/arabic_train.txt".to_string());
+    let test_path =
+        std::env::var("TEST").unwrap_or_else(|_| "/downloads/arabic_test.txt".to_string());
+    let length: usize = std::env::var("LENGTH").ok().and_then(|v| v.parse().ok()).unwrap_or(2000);
+    let train_chars = without_marks(&characters(&std::fs::read(&train_path).expect("train")));
+    let test_chars = without_marks(&characters(&std::fs::read(&test_path).expect("test")));
+    let mut alphabet: Vec<u32> = Vec::new();
+    for character in train_chars.iter() {
+        if !alphabet.contains(character) {
+            alphabet.push(*character);
+        }
+    }
+    let index = |character: u32| -> usize {
+        alphabet.iter().position(|item| *item == character).unwrap_or(0)
+    };
+    let symbols = alphabet.len();
+    let space = index(' ' as u32);
+    let train: Vec<usize> = train_chars.iter().map(|c| index(*c)).collect();
+    let test: Vec<usize> = test_chars.iter().map(|c| index(*c)).collect();
+    let letters = test.len();
+    let training_text: String = train_chars.iter().filter_map(|c| char::from_u32(*c)).collect();
+    let vocabulary: std::collections::HashSet<String> = training_text
+        .split(' ')
+        .map(|word| word.trim().to_string())
+        .filter(|word| word.chars().count() >= 3)
+        .collect();
+
+    // the letter counter: five letters of context, backed off to two
+    let order = 5usize;
+    let coarse_order = 2usize;
+    let key = |slice: &[usize]| -> Box<[usize]> { slice.to_vec().into_boxed_slice() };
+    let mut fine: HashMap<Box<[usize]>, Row> = HashMap::new();
+    let mut coarse: HashMap<Box<[usize]>, Row> = HashMap::new();
+    for at in order..train.len() {
+        *fine.entry(key(&train[at - order..at])).or_default().entry(train[at]).or_insert(0.0) += 1.0;
+    }
+    for at in order..train.len() {
+        let total: f64 = fine[&key(&train[at - order..at])].values().sum::<f64>().max(1.0);
+        *coarse.entry(key(&train[at - coarse_order..at])).or_default().entry(train[at]).or_insert(0.0) +=
+            1.0 / total;
+    }
+    let letter_dist = |context: &[usize]| -> Vec<f64> {
+        let coarse_row = coarse.get(&key(&context[context.len() - coarse_order..]));
+        let coarse_total: f64 = coarse_row.map(|row| row.values().sum()).unwrap_or(0.0);
+        let denominator = coarse_total + 0.5 * symbols as f64;
+        let mut out = vec![0.5 / denominator; symbols];
+        if let Some(row) = coarse_row {
+            for (symbol, value) in row.iter() {
+                out[*symbol] = (*value + 0.5) / denominator;
+            }
+        }
+        let fine_row = fine.get(&key(&context[context.len() - order..]));
+        let fine_total: f64 = fine_row.map(|row| row.values().sum()).unwrap_or(0.0);
+        if fine_total > 0.0 {
+            let distinct = fine_row.map(|row| row.len() as f64).unwrap_or(0.0);
+            let giveaway = 0.75 * distinct / fine_total;
+            if let Some(row) = fine_row {
+                for (symbol, count) in row.iter() {
+                    out[*symbol] = ((count - 0.75).max(0.0) + 0.75 * distinct * out[*symbol]) / fine_total;
+                }
+                for (symbol, value) in out.iter_mut().enumerate() {
+                    if !row.contains_key(&symbol) {
+                        *value *= giveaway;
+                    }
+                }
+            }
+        }
+        out
+    };
+
+    // the word so far: the letters since the last space, and the letters that followed each such
+    // prefix in the training text
+    let mut word_rows: HashMap<Box<[usize]>, Row> = HashMap::new();
+    let mut word_start = 0usize;
+    for at in 0..train.len() {
+        if train[at] == space {
+            word_start = at + 1;
+            continue;
+        }
+        let prefix = &train[word_start..at];
+        let keep = prefix.len().min(12);
+        *word_rows.entry(key(&prefix[prefix.len() - keep..])).or_default().entry(train[at]).or_insert(0.0) +=
+            1.0;
+    }
+
+    for strength in [1f64, 4.0, 16.0] {
+        let mut cost = 0f64;
+        for at in order..test.len() {
+            let mut start = at;
+            while start > 0 && test[start - 1] != space {
+                start -= 1;
+            }
+            let prefix = &test[start..at];
+            let mut weights = letter_dist(&test[at - order..at]);
+            // the word as a level with its own backoff: the shortest prefix first, so a prefix seen
+            // once cannot speak with the whole weight of one that was seen a thousand times
+            for level in [0usize, 2, 4, 8, 12] {
+                if prefix.len() < level || (level == 0 && !prefix.is_empty()) {
+                    continue;
+                }
+                let Some(row) = word_rows.get(&key(&prefix[prefix.len() - level..])) else { continue };
+                let total: f64 = row.values().sum();
+                let weight = total / (total + strength);
+                for (symbol, slot) in weights.iter_mut().enumerate() {
+                    let word_p = row.get(&symbol).copied().unwrap_or(0.0) / total.max(1.0);
+                    *slot = weight * word_p + (1.0 - weight) * *slot;
+                }
+            }
+            cost -= weights[test[at]].max(1e-12).log2();
+        }
+        println!(
+            "WORDTABLE|strength {strength}|{:.4} bits a letter|measured",
+            cost / letters.max(1) as f64
+        );
+    }
+
+    // and the words it writes, at the middle strength
+    let strength = 4f64;
+    let mut state: u64 = 20261226;
+    let mut next = || -> f64 {
+        state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        ((state >> 11) as f64) / ((1u64 << 53) as f64)
+    };
+    let mut context: Vec<usize> = train[..order].to_vec();
+    let mut written: Vec<usize> = Vec::with_capacity(length);
+    while written.len() < length {
+        let mut start = context.len();
+        while start > 0 && context[start - 1] != space {
+            start -= 1;
+        }
+        let prefix = &context[start..];
+        let keep = prefix.len().min(12);
+        let mut weights = letter_dist(&context[context.len() - order..]);
+        if let Some(row) = word_rows.get(&key(&prefix[prefix.len() - keep..])) {
+            let total: f64 = row.values().sum();
+            let weight = total / (total + strength);
+            for (symbol, slot) in weights.iter_mut().enumerate() {
+                let word_p = row.get(&symbol).copied().unwrap_or(0.0) / total.max(1.0);
+                *slot = weight * word_p + (1.0 - weight) * *slot;
+            }
+        }
+        let total: f64 = weights.iter().sum();
+        let mut pick = next() * total;
+        let mut chosen = symbols - 1;
+        for (symbol, weight) in weights.iter().enumerate() {
+            pick -= weight;
+            if pick <= 0.0 {
+                chosen = symbol;
+                break;
+            }
+        }
+        written.push(chosen);
+        context.remove(0);
+        context.push(chosen);
+    }
+    let body: String = written.iter().filter_map(|c| char::from_u32(alphabet[*c])).collect();
+    let mut words = 0usize;
+    let mut real = 0usize;
+    for word in body.split(' ') {
+        let trimmed = word.trim();
+        if trimmed.chars().count() >= 3 {
+            words += 1;
+            if vocabulary.contains(trimmed) {
+                real += 1;
+            }
+        }
+    }
+    println!("WORDTABLE|sample|{}", body.chars().take(200).collect::<String>().replace('\n', " "));
+    println!(
+        "WORDTABLE|words|{words} words|{real} real|{:.1}%|measured",
+        100.0 * real as f64 / words.max(1) as f64
+    );
+}
+
+#[allow(clippy::too_many_arguments)]
+fn unit_score(
+    train: &[usize],
+    test: &[usize],
+    test_letters: usize,
+    symbols: usize,
+    order: usize,
+    coarse_order: usize,
+    decode: &dyn Fn(&[usize]) -> Vec<u32>,
+    vocabulary: &std::collections::HashSet<String>,
+    length: usize,
+    seed: u64,
+) -> (f64, f64) {
+    use std::collections::HashMap;
+    type Row = HashMap<usize, f64>;
+    let key = |slice: &[usize]| -> Box<[usize]> { slice.to_vec().into_boxed_slice() };
+    let mut fine: HashMap<Box<[usize]>, Row> = HashMap::new();
+    let mut coarse: HashMap<Box<[usize]>, Row> = HashMap::new();
+    for at in order..train.len() {
+        *fine.entry(key(&train[at - order..at])).or_default().entry(train[at]).or_insert(0.0) += 1.0;
+    }
+    for at in order..train.len() {
+        let fine_total: f64 = fine[&key(&train[at - order..at])].values().sum::<f64>().max(1.0);
+        *coarse.entry(key(&train[at - coarse_order..at])).or_default().entry(train[at]).or_insert(0.0) +=
+            1.0 / fine_total;
+    }
+    let distribution = |context: &[usize]| -> Vec<f64> {
+        let coarse_row = coarse.get(&key(&context[context.len() - coarse_order..]));
+        let coarse_total: f64 = coarse_row.map(|row| row.values().sum()).unwrap_or(0.0);
+        let denominator = coarse_total + 0.5 * symbols as f64;
+        let mut out = vec![0.5 / denominator; symbols];
+        if let Some(row) = coarse_row {
+            for (symbol, value) in row.iter() {
+                out[*symbol] = (*value + 0.5) / denominator;
+            }
+        }
+        let fine_row = fine.get(&key(&context[context.len() - order..]));
+        let fine_total: f64 = fine_row.map(|row| row.values().sum()).unwrap_or(0.0);
+        if fine_total > 0.0 {
+            let distinct = fine_row.map(|row| row.len() as f64).unwrap_or(0.0);
+            let giveaway = 0.75 * distinct / fine_total;
+            if let Some(row) = fine_row {
+                for (symbol, count) in row.iter() {
+                    out[*symbol] = ((count - 0.75).max(0.0) + 0.75 * distinct * out[*symbol]) / fine_total;
+                }
+                for (symbol, value) in out.iter_mut().enumerate() {
+                    if !row.contains_key(&symbol) {
+                        *value *= giveaway;
+                    }
+                }
+            }
+        }
+        out
+    };
+    let mut cost = 0f64;
+    let mut counted = 0usize;
+    for at in order..test.len() {
+        let weights = distribution(&test[at - order..at]);
+        cost -= weights[test[at]].max(1e-12).log2();
+        counted += 1;
+    }
+    let bits = if counted > 0 { cost / test_letters.max(1) as f64 } else { 0.0 };
+
+    let mut state = seed | 1;
+    let mut next = || -> f64 {
+        state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        ((state >> 11) as f64) / ((1u64 << 53) as f64)
+    };
+    let mut context: Vec<usize> = train[..order].to_vec();
+    let mut written: Vec<usize> = Vec::with_capacity(length);
+    while written.len() < length {
+        let weights = distribution(&context);
+        let total: f64 = weights.iter().sum();
+        let mut pick = next() * total;
+        let mut chosen = symbols - 1;
+        for (symbol, weight) in weights.iter().enumerate() {
+            pick -= weight;
+            if pick <= 0.0 {
+                chosen = symbol;
+                break;
+            }
+        }
+        written.push(chosen);
+        context.remove(0);
+        context.push(chosen);
+    }
+    let body: String = decode(&written).iter().filter_map(|c| char::from_u32(*c)).collect();
+    let bare: String = without_marks(&body.chars().map(|c| c as u32).collect::<Vec<u32>>())
+        .iter()
+        .filter_map(|c| char::from_u32(*c))
+        .collect();
+    let mut words = 0usize;
+    let mut real = 0usize;
+    for word in bare.split(' ') {
+        let trimmed = word.trim();
+        if trimmed.chars().count() >= 3 {
+            words += 1;
+            if vocabulary.contains(trimmed) {
+                real += 1;
+            }
+        }
+    }
+    (bits, 100.0 * real as f64 / words.max(1) as f64)
+}
+
+/// The unit comparison, run again on the letters with the marks taken out: the alphabet is 39 now,
+/// so the decisions that were made on 63 are re-taken here.
+pub fn units_run() {
+    use std::collections::{HashMap, HashSet};
+    let train_path =
+        std::env::var("TRAIN").unwrap_or_else(|_| "/downloads/arabic_train.txt".to_string());
+    let test_path =
+        std::env::var("TEST").unwrap_or_else(|_| "/downloads/arabic_test.txt".to_string());
+    let length: usize = std::env::var("LENGTH").ok().and_then(|v| v.parse().ok()).unwrap_or(2000);
+    let train_chars = without_marks(&characters(&std::fs::read(&train_path).expect("train")));
+    let test_chars = without_marks(&characters(&std::fs::read(&test_path).expect("test")));
+    let mut alphabet: Vec<u32> = Vec::new();
+    for character in train_chars.iter() {
+        if !alphabet.contains(character) {
+            alphabet.push(*character);
+        }
+    }
+    let index = |character: u32| -> usize {
+        alphabet.iter().position(|item| *item == character).unwrap_or(0)
+    };
+    let symbols = alphabet.len();
+    let train: Vec<usize> = train_chars.iter().map(|c| index(*c)).collect();
+    let test: Vec<usize> = test_chars.iter().map(|c| index(*c)).collect();
+    let letters = test.len();
+    let training_text: String = train_chars.iter().filter_map(|c| char::from_u32(*c)).collect();
+    let vocabulary: HashSet<String> = training_text
+        .split(' ')
+        .map(|word| word.trim().to_string())
+        .filter(|word| word.chars().count() >= 3)
+        .collect();
+    let letters_of = |tokens: &[usize]| -> Vec<u32> { tokens.iter().map(|t| alphabet[*t]).collect() };
+    println!("UNITS|{symbols} letters|{} letters of training|{letters} letters of test", train.len());
+
+    // the letter counter, at five depths
+    for depth in 3..=7usize {
+        let (bits, words) = unit_score(
+            &train, &test, letters, symbols, depth, 2, &letters_of, &vocabulary, length, 20261226,
+        );
+        println!("UNIT|letters, depth {depth}|{bits:.4} bits a letter|{words:.1}% real words|measured");
+    }
+
+    // the word as the unit: the space ends it
+    let mut word_ids: HashMap<String, usize> = HashMap::new();
+    let mut tokens_of = |chars: &[u32]| -> Vec<usize> {
+        let text: String = chars.iter().filter_map(|c| char::from_u32(*c)).collect();
+        text.split(' ').map(|word| {
+            let trimmed = word.trim();
+            let next = word_ids.len();
+            *word_ids.entry(trimmed.to_string()).or_insert(next)
+        }).collect()
+    };
+    let train_words = tokens_of(&train_chars);
+    // the test text does not get to add words to the table: a word the training text never held is
+    // one unknown symbol, so the number is not bought with the answer sheet
+    let unk = word_ids.len().max(2);
+    let test_words: Vec<usize> = {
+        let text: String = test_chars.iter().filter_map(|c| char::from_u32(*c)).collect();
+        text.split(' ')
+            .map(|word| *word_ids.get(word.trim()).unwrap_or(&unk))
+            .collect()
+    };
+    let word_symbols = word_ids.len().max(2) + 1;
+    let mut words: Vec<Vec<u32>> = vec![Vec::new(); word_symbols];
+    for (word, id) in word_ids.iter() {
+        words[*id] = word.chars().map(|c| c as u32).collect();
+    }
+    let decode_words = |tokens: &[usize]| -> Vec<u32> {
+        let mut out: Vec<u32> = Vec::new();
+        for token in tokens {
+            if let Some(body) = words.get(*token) {
+                out.extend_from_slice(body);
+            }
+            out.push(' ' as u32);
+        }
+        out
+    };
+    let (bits, real) = unit_score(
+        &train_words, &test_words, letters, word_symbols, 5, 2, &decode_words, &vocabulary, length,
+        20261226,
+    );
+    println!("UNIT|word, order 5|{bits:.4} bits a letter|{real:.1}% real words|measured");
+
+    // PPM: the context that saw the symbol speaks, and the rest of the mass escapes to a shorter one
+    for order in [3usize, 5] {
+        let mut rows: HashMap<Box<[usize]>, HashMap<usize, u32>> = HashMap::new();
+        for at in order..train.len() {
+            *rows.entry(train[at - order..at].to_vec().into_boxed_slice()).or_default()
+                .entry(train[at]).or_insert(0) += 1;
+        }
+        let mut unigram = vec![0f64; symbols];
+        for token in train.iter() {
+            unigram[*token] += 1.0;
+        }
+        let unigram_total: f64 = unigram.iter().sum();
+        let mut cost = 0f64;
+        for at in order..test.len() {
+            let mut p = 0f64;
+            let mut escape = 1f64;
+            let mut settled = false;
+            for width in (1..=order).rev() {
+                let Some(row) = rows.get(&test[at - width..at].to_vec().into_boxed_slice()) else { continue };
+                let total: f64 = row.values().map(|c| f64::from(*c)).sum();
+                let distinct = row.len() as f64;
+                if let Some(count) = row.get(&test[at]) {
+                    p = escape * f64::from(*count) / (total + distinct);
+                    settled = true;
+                    break;
+                }
+                escape *= distinct / (total + distinct);
+            }
+            if !settled {
+                p = escape * unigram[test[at]] / unigram_total.max(1.0);
+            }
+            cost -= p.max(1e-12).log2();
+        }
+        println!(
+            "UNIT|PPM order {order}|{:.4} bits a letter|measured",
+            cost / letters.max(1) as f64
+        );
+    }
+
+    if std::env::var("SKIP_BPE").is_ok() {
+        return;
+    }
+
+    // BPE: the pair that repeats most becomes one unit, two thousand times over
+    let mut seq: Vec<usize> = train.clone();
+    let mut merges: Vec<(usize, usize)> = Vec::new();
+    let mut next_id = symbols;
+    for step in 1..=2000usize {
+        let mut pairs: HashMap<u64, u32> = HashMap::new();
+        for pair in seq.windows(2) {
+            *pairs.entry((pair[0] as u64) << 32 | pair[1] as u64).or_insert(0) += 1;
+        }
+        let Some((best, _)) = pairs.into_iter().max_by_key(|(_, count)| *count) else { break };
+        let best = ((best >> 32) as usize, (best & 0xFFFF_FFFF) as usize);
+        let mut merged: Vec<usize> = Vec::with_capacity(seq.len());
+        let mut at = 0usize;
+        while at < seq.len() {
+            if at + 1 < seq.len() && seq[at] == best.0 && seq[at + 1] == best.1 {
+                merged.push(next_id);
+                at += 2;
+            } else {
+                merged.push(seq[at]);
+                at += 1;
+            }
+        }
+        seq = merged;
+        merges.push(best);
+        next_id += 1;
+        if step == 100 || step == 500 || step == 2000 {
+            let mut pieces: Vec<Vec<u32>> = (0..next_id).map(|_| Vec::new()).collect();
+            for (id, letter) in alphabet.iter().enumerate() {
+                pieces[id] = vec![*letter];
+            }
+            for (step_index, (left, right)) in merges.iter().enumerate() {
+                let mut body = pieces[*left].clone();
+                body.extend_from_slice(&pieces[*right]);
+                pieces[symbols + step_index] = body;
+            }
+            let encode = |source: &[usize]| -> Vec<usize> {
+                let mut out: Vec<usize> = source.to_vec();
+                for (step_index, (left, right)) in merges.iter().enumerate() {
+                    let id = symbols + step_index;
+                    let mut merged: Vec<usize> = Vec::with_capacity(out.len());
+                    let mut at = 0usize;
+                    while at < out.len() {
+                        if at + 1 < out.len() && out[at] == *left && out[at + 1] == *right {
+                            merged.push(id);
+                            at += 2;
+                        } else {
+                            merged.push(out[at]);
+                            at += 1;
+                        }
+                    }
+                    out = merged;
+                }
+                out
+            };
+            let train_tokens = encode(&train);
+            let test_tokens = encode(&test);
+            let decode_bpe = |tokens: &[usize]| -> Vec<u32> {
+                let mut out: Vec<u32> = Vec::new();
+                for token in tokens {
+                    if let Some(body) = pieces.get(*token) {
+                        out.extend_from_slice(body);
+                    }
+                }
+                out
+            };
+            let (bits, real) = unit_score(
+                &train_tokens, &test_tokens, letters, next_id, 5, 2, &decode_bpe, &vocabulary,
+                length, 20261226,
+            );
+            println!("UNIT|BPE {step} merges|{} units|{bits:.4} bits a letter|{real:.1}% real words|measured", next_id);
+        }
+    }
+}
+
