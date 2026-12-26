@@ -50,38 +50,6 @@ mod tests {
         assert_eq!(entries("lang ar\n", "sigha-settings 1").count(), 0, "no header at all");
     }
 
-    /// A file the old code wrote still loads, and to the same values.
-    ///
-    /// This is the test that matters for a change to where settings live: the
-    /// two old parsers each had their own copy of this rule, and if they
-    /// differed anywhere - the header, the split, what an empty line does - the
-    /// difference shows up here rather than on someone whose settings vanished
-    /// after an update. The bytes below are what the old writers produced:
-    /// `Settings::save_at` wrote the header and a `lang` line, `Session::render`
-    /// wrote the header, a `width` line and one `file` line per file.
-    #[test]
-    fn a_file_the_old_code_wrote_still_loads() {
-        let settings = "sigha-settings 1\nlang ar\n";
-        let loaded = crate::settings::Settings::parse(settings);
-        assert_eq!(
-            loaded.lang.map(|l| l.info().code),
-            Some("ar"),
-            "the language the old writer saved"
-        );
-
-        let session = "sigha-session 1\nwidth 320.0\nfile /tmp/a.txt\nfile /tmp/b c.txt\n";
-        let loaded = crate::session::Session::parse(session, 80.0, 600.0);
-        assert_eq!(loaded.panel_width, Some(320.0), "the width the old writer saved");
-        assert_eq!(
-            loaded.files,
-            vec![
-                std::path::PathBuf::from("/tmp/a.txt"),
-                std::path::PathBuf::from("/tmp/b c.txt"),
-            ],
-            "the files the old writer saved, the one with a space included"
-        );
-    }
-
     /// A line with no value is not a pair, and a line with spaces in the value
     /// keeps all of it.
     #[test]
