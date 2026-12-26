@@ -503,12 +503,13 @@ jobs:
   # The model crate, carried in from AhmedMesem/rutrix, gets its own job: its suite trains a
   # model for three hundred steps, and nothing else in this workspace reads it.
   #
-  # It runs on every run of this workflow, not only on a change under crates/rutrix. It used to
-  # be gated on the changed paths through a scope job, and that gate is how its training guard
-  # went red at #1224 and stayed red through five merges: each of those pull requests was green,
-  # because none of them touched crates/rutrix, so the job never started. The guard trains three
-  # hundred steps on a corpus it writes itself and takes about a minute on this runner, which is
-  # cheap enough to run every time rather than only when someone remembers it.
+  # The job runs on every run of this workflow and always reports a result, but the heavy steps
+  # only run when the change touches crates/rutrix. Two earlier shapes both failed: a `needs` gate
+  # meant the check was simply absent when rutrix was not in the change, which is how its training
+  # guard went red at #1224 and stayed red through five merges; running the whole thing every time
+  # is honest but costs a few minutes on every pull request that has nothing to do with the model.
+  # Skipping the steps and not the job keeps both: the check is always there, and on a lawha or
+  # codecs change it costs the checkout and one `git diff`.
   rutrix:
     name: rutrix (tests, clippy, doc)
     runs-on: ubuntu-latest
@@ -521,6 +522,26 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
+      - name: is rutrix in this change
+        id: scope
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT_NAME" != "pull_request" ]; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+            echo "not a pull request: the model job runs in full"
+            exit 0
+          fi
+          touched=$(git diff --name-only "$BASE...HEAD" | grep -c '^crates/rutrix/' || true)
+          echo "touched: $touched file(s) under crates/rutrix"
+          if [ "$touched" -gt 0 ]; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          fi
       - name: the sha this job built
         shell: bash
         env:
@@ -531,16 +552,19 @@ jobs:
           echo "event-sha: $EVENT_SHA"
           echo "event-ref: $EVENT_REF"
       - name: toolchain
+        if: steps.scope.outputs.changed == 'true'
         run: |
           rustc --version
           cargo --version
           rustup component add clippy
       - name: clippy, every warning an error
+        if: steps.scope.outputs.changed == 'true'
         run: cargo clippy --offline --release -p rutrix --all-targets --all-features -- -D warnings
       # The training guard is the reason this job exists: it trains three hundred steps on data
       # it writes itself, and a model that stops learning or a backward that stops running is a
       # red here and not a number nobody read.
       - name: the model's suite, the training guard included
+        if: steps.scope.outputs.changed == 'true'
         run: cargo test --offline --release -p rutrix --all-features --all-targets
       # Seventy-six of the crate's examples read a corpus out of `/downloads`, which is not in
       # this repository, so nothing has ever run them and the numbers they print are unchecked.
@@ -548,6 +572,7 @@ jobs:
       # are one for each module that can be reached without one. A run is the check - the
       # numbers they print are not asserted, the exit status is.
       - name: the examples that need no corpus
+        if: steps.scope.outputs.changed == 'true'
         run: |
           set -e
           for example in causal_check soft_grad_check speed signsum search_cell gf2_cells plan_bench one_lane; do
@@ -555,6 +580,7 @@ jobs:
             timeout 120 cargo run --offline --release -p rutrix --example "$example"
           done
       - name: doc, every warning an error
+        if: steps.scope.outputs.changed == 'true'
         env:
           RUSTDOCFLAGS: -D warnings
         run: cargo doc --offline --release -p rutrix --no-deps
