@@ -4716,7 +4716,6 @@ pub use memory::*;
 // reference corpus this reads 3.8325 bits a byte and 7.0213 a character, against 8.00 for a uniform
 // byte. The stack it is meant to replace reads 4.5881 bits a character.
 
-const C_MOD: u32 = 65521;
 // the covering number: 120 floors of 7 cells, from the BCC covering density in three dimensions
 // one hypothesis for both numbers: the window is a volume of 63 unit cells, and the BCC covering
 // number in three dimensions is 119.77, so the flower is 120 cells. A floor holds seven of them, so
@@ -4757,19 +4756,6 @@ pub fn counter_run() {
 
     // the inverse in the ring: the division that makes a ratio, and a ratio does not change with the
     // scale, which is what makes a context seen at one size answer for the same shape at another
-    let inverse = |value: u32| -> u32 {
-        let mut result = 1u64;
-        let mut base = u64::from(value % C_MOD);
-        let mut power = u64::from(C_MOD - 2);
-        while power > 0 {
-            if power & 1 == 1 {
-                result = result * base % u64::from(C_MOD);
-            }
-            base = base * base % u64::from(C_MOD);
-            power >>= 1;
-        }
-        result as u32
-    };
 
     // one bit position a table: the key is the fold of the cells, and the bits of this byte already
     // known ride in the low eight bits of the key
@@ -4778,68 +4764,63 @@ pub fn counter_run() {
     // cell, and that needs a distance. The norm of Z[omega] is a2 - ab + b2, and it is a distance.
     let _ = 0;
     // the key: two folds over halves of the flower, so it spans more than one modulus
-    let _fold = |cells: &[[u32; 6]; C_CELLS], entered: &[u32; C_CELLS]| -> usize {
-        let mut first = 0u32;
-        let mut second = 0u32;
-        for (index, cell) in cells.iter().enumerate() {
-            // the mean, not the sum: the coordinate divided by how many entered, so the key is a
-            // ratio and a context of any size folds to the same place
-            let scale = if entered[index] > 0 { inverse(entered[index]) } else { 0 };
-            let term = (cell[0] + 7 * cell[1] + 49 * cell[2] + 343 * cell[3] + 2401 * cell[4]
-                + 16807 * cell[5])
-                % C_MOD
-                * scale
-                % C_MOD
-                + (index as u32 + 1) * 131;
-            if index < C_CELLS / 2 {
-                first = (first + term) % C_MOD;
-            } else {
-                second = (second + term) % C_MOD;
-            }
-        }
-        (first as usize) ^ ((second as usize) << 8)
-    };
     // the product in Z[omega]: (a0 + b0 w)(a1 + b1 w) = (a0a1 - b0b1) + (a0b1 + b0a1 - b0b1) w,
     // and the eps levels truncate at three. Subtraction is the ring's own: it is addition of the
     // modulus minus the value, so nothing here needs a minus sign of its own.
-    let times = |left: (u32, u32), right: (u32, u32)| -> (u32, u32) {
-        let (a0, b0) = (u64::from(left.0), u64::from(left.1));
-        let (a1, b1) = (u64::from(right.0), u64::from(right.1));
-        let modulus = u64::from(C_MOD);
-        let a = (a0 * a1 + modulus * modulus - b0 * b1) % modulus;
-        let b = (a0 * b1 + b0 * a1 + modulus * modulus - b0 * b1) % modulus;
-        (a as u32, b as u32)
+    // GF(4) = GF(2)[omega], omega^2 + omega + 1 = 0: four elements, two bits each, addition is xor
+    // and multiplication is a four by four table. The cell keeps six of them - twelve bits - so 126
+    // cells are 189 bytes, and a byte enters as its four bit pairs, multiplied by the offset's element
+    // and paired into two products so the multiplication law is in the state and not only in the sum.
+    const GF4: [[u8; 4]; 4] = [[0, 0, 0, 0], [0, 1, 2, 3], [0, 2, 3, 1], [0, 3, 1, 2]];
+    // the same product without the table: a and b as two bits each, and omega^2 = omega + 1 folded in
+    let mul = |a: u32, b: u32| -> u32 {
+        let (alo, ahi) = (a & 1, (a >> 1) & 1);
+        let (blo, bhi) = (b & 1, (b >> 1) & 1);
+        let lo = (alo & blo) ^ (ahi & bhi);
+        let hi = (alo & bhi) ^ (ahi & blo) ^ (ahi & bhi);
+        (hi << 1) | lo
     };
+    let table: bool = std::env::var("GF4_TABLE").map(|v| v != "0").unwrap_or(true);
     let enter = |cells: &mut [[u32; 6]; C_CELLS], entered: &mut [u32; C_CELLS], window: &[u8]| {
         for (position, byte) in window.iter().enumerate() {
-            // a position enters its own cell and the six around it in the flower, so the flower
-            // covers the window and the window does not leave most of it empty
             let floor = position % C_FLOORS;
             let slot = position / C_FLOORS;
-            let cell = floor * PER_FLOOR + slot % PER_FLOOR;
-            let offset = (slot + 1) as u32;
+            let factor = (slot + 1) & 3;
+            let byte = u32::from(*byte);
+            let pairs = [
+                (byte >> 6) & 3,
+                (byte >> 4) & 3,
+                (byte >> 2) & 3,
+                byte & 3,
+            ];
+            let product = |a: u32, b: u32| -> u32 {
+                if table {
+                    u32::from(GF4[a as usize][b as usize])
+                } else {
+                    mul(a, b)
+                }
+            };
+            let values = [
+                product(pairs[0], factor as u32),
+                product(pairs[1], factor as u32),
+                product(pairs[2], factor as u32),
+                product(pairs[3], factor as u32),
+                product(pairs[0], pairs[1]),
+                product(pairs[2], pairs[3]),
+            ];
             for around in 0..PER_FLOOR {
                 let target = (floor * PER_FLOOR + around) % C_CELLS;
                 entered[target] += 1;
-                // the byte enters as the ring element (byte, byte*offset), and each eps level takes
-                // it times the level: value, first, second
-                let point = (u32::from(*byte), u32::from(*byte) * offset % C_MOD);
-                let first = times(point, (offset, 1));
-                let second = times(first, (offset, 1));
-                cells[target][0] = (cells[target][0] + point.0) % C_MOD;
-                cells[target][1] = (cells[target][1] + point.1) % C_MOD;
-                cells[target][2] = (cells[target][2] + first.0) % C_MOD;
-                cells[target][3] = (cells[target][3] + first.1) % C_MOD;
-                cells[target][4] = (cells[target][4] + second.0) % C_MOD;
-                cells[target][5] = (cells[target][5] + second.1) % C_MOD;
+                for at in 0..6 {
+                    cells[target][at] ^= values[at];
+                }
             }
-            let _ = cell;
         }
     };
 
-    // the codebook: every cell's own summary over the whole training text, so the cells are the
-    // centres a context is measured against
-    let mut codebook = [[0f64; 6]; C_CELLS];
+    // the codebook in GF(4): there is no mean, so the centre of a cell is the element that appeared
+    // most often in that slot over the whole training text - a vote, not an average
+    let mut votes = [[[0u32; 4]; 6]; C_CELLS];
     {
         let mut whole: [[u32; 6]; C_CELLS];
         let mut seen: [u32; C_CELLS];
@@ -4848,31 +4829,37 @@ pub fn counter_run() {
             seen = [0u32; C_CELLS];
             enter(&mut whole, &mut seen, &train[at..at + C_WINDOW]);
             for (cell, row) in whole.iter().enumerate() {
-                for (value, at) in row.iter().enumerate() {
-                    codebook[cell][value] += f64::from(*at);
+                for (value, element) in row.iter().enumerate() {
+                    votes[cell][value][(*element & 3) as usize] += 1;
                 }
             }
         }
-        for row in codebook.iter_mut() {
-            for at in row.iter_mut() {
-                *at /= train.len() as f64;
+    }
+    let mut code_bits = [[0u32; 6]; C_CELLS];
+    for cell in 0..C_CELLS {
+        for value in 0..6 {
+            let mut best = (0u32, 0u32);
+            for (element, count) in votes[cell][value].iter().enumerate() {
+                if *count > best.0 {
+                    best = (*count, element as u32);
+                }
             }
+            code_bits[cell][value] = best.1;
         }
     }
+
     // the nearest cell by the norm of the difference, one norm a pair
-    let nearest = |cells: &[[u32; 6]; C_CELLS], entered: &[u32; C_CELLS], book: &[[f64; 6]; C_CELLS]| -> usize {
+    let nearest = |cells: &[[u32; 6]; C_CELLS], _entered: &[u32; C_CELLS], book: &[[u32; 6]; C_CELLS]| -> usize {
         // the k nearest cells, and the key is their indices in order: a context on the edge between
         // two cells is not the same as one at a centre
         let mut ranked: Vec<(f64, usize)> = Vec::with_capacity(C_CELLS);
-        for cell in 0..C_CELLS {
-            let scale = if entered[cell] > 0 { 1.0 / f64::from(entered[cell]) } else { 0.0 };
-            let mut distance = 0f64;
-            for level in 0..levels {
-                let da = f64::from(cells[cell][level * 2]) * scale - book[cell][level * 2];
-                let db = f64::from(cells[cell][level * 2 + 1]) * scale - book[cell][level * 2 + 1];
-                distance += (da * da - da * db + db * db).abs();
+        for (cell, row) in cells.iter().enumerate() {
+            // the Hamming distance over the twelve bits of the cell: two bits an element, six elements
+            let mut bits = 0u32;
+            for value in 0..6 {
+                bits += (row[value] ^ book[cell][value]).count_ones();
             }
-            ranked.push((distance, cell));
+            ranked.push((f64::from(bits), cell));
         }
         ranked.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
         let mut key = 0usize;
@@ -4891,7 +4878,7 @@ pub fn counter_run() {
         entered = [0u32; C_CELLS];
         enter(&mut cells, &mut entered, &train[at..at + C_WINDOW]);
         let target = train[at + C_WINDOW];
-        let shape = nearest(&cells, &entered, &codebook);
+        let shape = nearest(&cells, &entered, &code_bits);
         let last = usize::from(train[at + C_WINDOW - 1]);
         let before = usize::from(train[at + C_WINDOW - 2]);
         let key = (shape * 65536 + last * 256 + before) % slots;
@@ -4920,7 +4907,7 @@ pub fn counter_run() {
         if target & 0xC0 != 0x80 {
             characters += 1;
         }
-        let shape = nearest(&cells, &entered, &codebook);
+        let shape = nearest(&cells, &entered, &code_bits);
         let last = usize::from(test[at - 1]);
         let before = usize::from(test[at - 2]);
         let key = (shape * 65536 + last * 256 + before) % slots;
@@ -4938,7 +4925,7 @@ pub fn counter_run() {
             enter(&mut cells, &mut entered, &test[at + 1 - C_WINDOW..at + 1]);
         }
     }
-    let state_bytes = C_CELLS * 12;
+    let state_bytes = C_CELLS * 12 / 8;
     println!(
         "COUNTER|C_K {neighbours} levels {levels}|{C_CELLS} cells x 48 bits|state {state_bytes} bytes|key {key_bits} bits|{} keys|{trained} positions trained|{:.4} bits a byte|{:.4} bits a character|{characters} characters|measured",
         counts.iter().filter(|slot| slot[0] + slot[1] > 0).count(),
