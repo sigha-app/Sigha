@@ -4999,7 +4999,7 @@ mod tests {
                 "add_assoc",
                 Prop::Eq(
                     Term::add(Term::add(a.clone(), b.clone()), c.clone()),
-                    Term::add(a.clone(), Term::add(b.clone(), c.clone())),
+                    Term::add(a, Term::add(b, c)),
                 ),
             ),
         ];
@@ -5038,14 +5038,14 @@ mod tests {
         let (a, b) = (Term::var("a"), Term::var("b"));
         let goal = Prop::Eq(
             Term::call("sub", vec![a.clone(), b.clone()]),
-            Term::call("sub", vec![b.clone(), a.clone()]),
+            Term::call("sub", vec![b, a.clone()]),
         );
         let error = identity(&env, &goal).expect_err("the rule must refuse it");
         assert!(format!("{error:?}").contains("not one polynomial"), "{error:?}");
         // The same rule on the declared names is what closes the arithmetic.
         let two_a = Prop::Eq(
             Term::mul(Term::lit(2), a.clone()),
-            Term::add(a.clone(), a.clone()),
+            Term::add(a.clone(), a),
         );
         let t = identity(&env, &two_a).expect("2 * a = a + a is one polynomial");
         println!("kernel2 identity two_a {}", t.measure_line());
@@ -5064,12 +5064,12 @@ mod tests {
         let hyp = Prop::Eq(Term::succ(a.clone()), Term::succ(b.clone()));
         let premise = assume(&env, &hyp).unwrap();
         let at = nat_no_confusion(&env, &premise).unwrap();
-        assert_eq!(at.concl(), &Prop::Eq(a.clone(), b.clone()));
+        assert_eq!(at.concl(), &Prop::Eq(a.clone(), b));
         let closed = imp_intro(&env, &hyp, &at).unwrap();
         assert!(closed.hyps().is_empty());
         assert_eq!(closed.steps(), 3);
         // `S(a) = 0` gives `False`: the two heads are different constructors.
-        let hyp = Prop::Eq(Term::succ(a.clone()), Term::zero());
+        let hyp = Prop::Eq(Term::succ(a), Term::zero());
         let premise = assume(&env, &hyp).unwrap();
         let at = nat_no_confusion(&env, &premise).unwrap();
         assert_eq!(at.concl(), &Prop::False);
@@ -9300,7 +9300,7 @@ mod numeral_soundness_tests {
         let env = Env::nat();
         let two = Term::lit(2);
         let i = Term::var("i");
-        let premise = assume(&env, &Prop::Eq(Term::succ(Term::succ(i.clone())), two.clone())).unwrap();
+        let premise = assume(&env, &Prop::Eq(Term::succ(Term::succ(i.clone())), two)).unwrap();
         let at = nat_no_confusion(&env, &premise).expect("the same constructor eliminates");
         assert_eq!(at.concl(), &Prop::Eq(Term::succ(i.clone()), Term::lit(1)));
         // And the two ways the rule has to keep: a mixed equation is a falsehood,
@@ -9966,7 +9966,7 @@ mod opaque_atom_tests {
         // in the comment and not in the walk.
         let atom = Prop::Call(intern("R"), vec![Term::lit(0)]);
         assert!(assume(&env, &atom).is_ok(), "assume carries the atom");
-        match conclude(&env, "identity", &[], &[], atom.clone()) {
+        match conclude(&env, "identity", &[], &[], atom) {
             Err(Error::Refused(message)) => assert!(
                 message.contains("uninterpreted predicate cannot be the conclusion"),
                 "{message}"
@@ -10145,13 +10145,13 @@ mod neg_tests {
             Term::add(b.clone(), neg(a.clone())),
         );
         assert!(identity(&env, &Prop::Eq(lhs, Term::lit(0))).is_ok(), "(a-b)+(b-a) = 0");
-        let d3 = Prop::Eq(Term::add(a.clone(), neg(b.clone())), Term::add(b.clone(), neg(a.clone())));
+        let d3 = Prop::Eq(Term::add(a.clone(), neg(b.clone())), Term::add(b, neg(a.clone())));
         assert!(identity(&env, &d3).is_err(), "a - b = b - a is not an identity");
         let p = poly_of("add", "mul", &Term::add(a.clone(), neg(a.clone()))).expect("a polynomial");
         assert_eq!(poly_to_term(&p), Term::lit(0));
         let q = poly_of("add", "mul", &Term::add(neg(a.clone()), neg(a.clone()))).expect("a polynomial");
         assert!(
-            identity(&env, &Prop::Eq(poly_to_term(&q), neg(Term::mul(Term::lit(2), a.clone())))).is_ok(),
+            identity(&env, &Prop::Eq(poly_to_term(&q), neg(Term::mul(Term::lit(2), a)))).is_ok(),
             "-a + -a = -2a"
         );
     }
@@ -10168,8 +10168,8 @@ mod neg_tests {
             Prop::Eq(neg(Term::lit(3)), a.clone()),
             Prop::Eq(neg(Term::add(a.clone(), b.clone())), c.clone()),
             Prop::Eq(
-                Term::add(a.clone(), neg(b.clone())),
-                Term::add(c.clone(), neg(a.clone())),
+                Term::add(a.clone(), neg(b)),
+                Term::add(c, neg(a)),
             ),
         ];
         for prop in props {
@@ -10218,7 +10218,7 @@ mod neg_tests {
             assert!(bind.is_none(), "no clause matches `-b`: {clause:?}");
         }
 
-        let sum = Term::add(a.clone(), neg(b.clone()));
+        let sum = Term::add(a, neg(b));
         let mut red = 0usize;
         let mut memo = Memo::new();
         assert_eq!(
