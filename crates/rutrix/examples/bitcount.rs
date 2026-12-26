@@ -70,9 +70,31 @@ fn main() {
         context = ((context << 8) | u64::from(*byte)) & mask;
     }
 
+    let mix: f64 = env::var("MIX").ok().and_then(|value| value.parse().ok()).unwrap_or(1.0);
+    let mode = env::var("MODE").unwrap_or_else(|_| "mix".to_string());
     // the walk: the longest key that carries enough counts answers, and the shorter ones are the
     // backoff. Returns the probability of a one, and how deep the walk had to go.
     let mut predict = |context: u64, at: usize, partial: u32| -> (f64, usize) {
+        if mode == "mix" {
+            // interpolation: every order contributes, weighted by how many observations it has. A
+            // key seen once moves the answer a little instead of being thrown away for a shorter
+            // one - which is the difference between a rare key being useless and being weak.
+            let mut p = 0.5;
+            let mut deepest = 0usize;
+            for level in 0..=order {
+                let shorter =
+                    if level == 0 { 0 } else { context & ((1u64 << (8 * level)) - 1) };
+                let (c0, c1) = match tables[level].get(&key(shorter, at, partial)) {
+                    Some(entry) => (f64::from(entry[0]), f64::from(entry[1])),
+                    None => (0.0, 0.0),
+                };
+                if c0 + c1 > 0.0 {
+                    deepest = level;
+                }
+                p = (c1 + mix * p) / (c0 + c1 + mix);
+            }
+            return (p, deepest);
+        }
         for level in (0..=order).rev() {
             let shorter = if level == 0 { 0 } else { context & ((1u64 << (8 * level)) - 1) };
             if let Some(entry) = tables[level].get(&key(shorter, at, partial)) {
@@ -144,23 +166,77 @@ fn main() {
         set.dedup();
         set
     };
-    let mut tri_cost = 0f64;
-    let mut tri_n = 0usize;
-    for index in 1..test_chars.len() - 1 {
-        if tri_n >= positions {
+    // the same trigram, four ways, so the measure itself is settled and not just the model: add one,
+    // add a tenth, add a hundredth, and the trigram interpolated with the unigram. A reference
+    // number is only a reference if the arithmetic behind it is named.
+    let mut unigram: HashMap<char, u32> = HashMap::new();
+    for index in 1..train_chars.len() - 1 {
+        *unigram.entry(train_chars[index + 1]).or_insert(0) += 1;
+    }
+    let unigram_total: u32 = unigram.values().sum();
+    for (label, add) in [("add one", 1.0), ("add a tenth", 0.1), ("add a hundredth", 0.01)] {
+        let mut cost = 0f64;
+        let mut n = 0usize;
+        for index in 1..test_chars.len() - 1 {
+            if n >= positions {
+                break;
+            }
+            let (a, b, c) = (test_chars[index - 1], test_chars[index], test_chars[index + 1]);
+            let row = counts.get(&(a, b));
+            let total: u32 = row.map(|r| r.values().sum()).unwrap_or(0);
+            let seen_count = row.and_then(|r| r.get(&c)).copied().unwrap_or(0);
+            let p = (f64::from(seen_count) + add) / (f64::from(total) + add * alphabet.len() as f64);
+            cost -= p.max(1e-12).log2();
+            n += 1;
+        }
+        println!(
+            "TRIGRAM|{label}|{} letters|{:.4} bits a character|{n} characters|measured",
+            alphabet.len(),
+            cost / n as f64
+        );
+    }
+    for weight in [0.5f64, 1.0, 2.0] {
+        let mut cost = 0f64;
+        let mut n = 0usize;
+        for index in 1..test_chars.len() - 1 {
+            if n >= positions {
+                break;
+            }
+            let (a, b, c) = (test_chars[index - 1], test_chars[index], test_chars[index + 1]);
+            let uni = (f64::from(unigram.get(&c).copied().unwrap_or(0)) + 1.0)
+                / (f64::from(unigram_total) + alphabet.len() as f64);
+            let row = counts.get(&(a, b));
+            let total: u32 = row.map(|r| r.values().sum()).unwrap_or(0);
+            let seen_count = row.and_then(|r| r.get(&c)).copied().unwrap_or(0);
+            let p = (f64::from(seen_count) + weight * uni) / (f64::from(total) + weight);
+            cost -= p.max(1e-12).log2();
+            n += 1;
+        }
+        println!(
+            "TRIGRAM|interpolated weight {weight}|{} letters|{:.4} bits a character|{n} characters|measured",
+            alphabet.len(),
+            cost / n as f64
+        );
+    }
+    // and the same trigram scored on the training text itself: if a reference number sits near this
+    // one it was an in-sample figure and never a held-out measurement
+    let mut in_cost = 0f64;
+    let mut in_n = 0usize;
+    for index in 1..train_chars.len() - 1 {
+        if in_n >= positions {
             break;
         }
-        let (a, b, c) = (test_chars[index - 1], test_chars[index], test_chars[index + 1]);
+        let (a, b, c) = (train_chars[index - 1], train_chars[index], train_chars[index + 1]);
         let row = counts.get(&(a, b));
         let total: u32 = row.map(|r| r.values().sum()).unwrap_or(0);
         let seen_count = row.and_then(|r| r.get(&c)).copied().unwrap_or(0);
         let p = (f64::from(seen_count) + 1.0) / (f64::from(total) + alphabet.len() as f64);
-        tri_cost -= p.max(1e-12).log2();
-        tri_n += 1;
+        in_cost -= p.max(1e-12).log2();
+        in_n += 1;
     }
     println!(
-        "TRIGRAM|add one|{} letters|{:.4} bits a character|{tri_n} characters|measured",
+        "TRIGRAM|add one on the training text|{} letters|{:.4} bits a character|{in_n} characters|measured",
         alphabet.len(),
-        tri_cost / tri_n as f64
+        in_cost / in_n as f64
     );
 }
