@@ -216,14 +216,14 @@ pub const START: usize = 16;
 /// The ground, in full, because a number without it is the number of some other run: seed
 /// 424242, seven hundred steps, one block, the pair on and Adam on the pair's tables, the
 /// window's state on, its gain at thirty times the run's rate, the Arabic corpus, the same
-/// thirty two windows of sixty four that examples/train_binary_attn.rs prints - 2,048 held out
+/// thirty two windows of sixty four that the training arm printed - 2,048 held out
 /// positions. Without the state the same run reads 3.2608; at one times the rate 3.2409, at ten
 /// 3.2269, at a hundred 3.2360.
 ///
 /// It is measured, not guarded by the gate: the corpus is not in this repository, and a test
-/// that needs it is a test no runner can run. `cargo run --example train_binary_attn -- 700 32`
-/// with `STATE=1 PAIR=1 PAIRADAM=1 SEED=424242` prints it, and a run that moves it is a run
-/// that changed the model.
+/// that needs it is a test no runner can run. The training arm printed it at seven hundred
+/// steps and thirty two, with `STATE=1 PAIR=1 PAIRADAM=1 SEED=424242`, and a run that moves it
+/// is a run that changed the model.
 pub const MODEL_STATE_BITS: f64 = 3.2240;
 
 /// The multiplier of the window key, the same polynomial the rest of the tree folds with.

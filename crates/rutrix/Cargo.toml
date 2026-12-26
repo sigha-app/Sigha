@@ -14,23 +14,6 @@ publish = false
 name = "rutrix"
 path = "src/lib.rs"
 
-[[example]]
-name = "eis36"
-
-[[example]]
-name = "readout_bench"
-
-[[example]]
-name = "table_size"
-
-[[example]]
-name = "pattern_inc"
-
-[features]
-# The stage clock: `examples/stages.rs` prints the pass stage by stage, and a build without
-# this feature has no clock and no branch in it.
-stages = []
-
 [dependencies]
 # The cell row: one definition, in the crate every table already has.
 sigha-base = { path = "../sigha-base" }

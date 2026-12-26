@@ -10,11 +10,6 @@
 
 pub mod hex;
 
-/// The improvement loop: a change is proved, refuted, or unknown, and a refused one is a
-/// verdict of its own. The ledger, the replay and the report are its own; nothing here asks a
-/// prover.
-pub mod learn;
-
 /// The corpus the measurements run on, and nothing else.
 pub mod train;
 
