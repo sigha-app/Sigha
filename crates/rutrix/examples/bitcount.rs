@@ -29,8 +29,8 @@ const THRESHOLD: u32 = 4;
 
 /// The key of one bit: the context bytes, the bit position in the byte, and the bits of this byte
 /// already known. Content only - nothing about where in the text the byte sits.
-fn key(context: u64, at: usize, partial: u32) -> u64 {
-    (context << 11) | ((at as u64) << 8) | u64::from(partial)
+fn key(context: u128, at: usize, partial: u32) -> u128 {
+    (context << 11) | ((at as u128) << 8) | u128::from(partial)
 }
 
 fn main() {
@@ -52,29 +52,31 @@ fn main() {
     let test = std::fs::read(&test_path).expect("the test bytes");
 
     // the counts, one table an order, the longest first: the walk reads from the front
-    let mut tables: Vec<HashMap<u64, [u32; 2]>> = (0..=order).map(|_| HashMap::new()).collect();
-    let mask: u64 = if order == 0 { 0 } else { (1u64 << (8 * order.min(7))) - 1 };
+    let mut tables: Vec<HashMap<u128, [u32; 2]>> = (0..=order).map(|_| HashMap::new()).collect();
+    // fifteen bytes of context is the ceiling of a hundred and twenty eight bit key with the bit
+    // position and the partial byte in the low eleven bits
+    let mask: u128 = if order == 0 { 0 } else { (1u128 << (8 * order.min(15))) - 1 };
 
-    let mut context: u64 = 0;
+    let mut context: u128 = 0;
     for byte in &train {
         let mut partial = 0u32;
         for at in 0..8 {
             let bit = (byte >> (7 - at)) & 1;
             for level in 0..=order {
-                let shorter = if level == 0 { 0 } else { context & ((1u64 << (8 * level)) - 1) };
+                let shorter = if level == 0 { 0 } else { context & ((1u128 << (8 * level)) - 1) };
                 let entry = tables[level].entry(key(shorter, at, partial)).or_insert([0u32; 2]);
                 entry[usize::from(bit)] += 1;
             }
             partial = (partial << 1) | u32::from(bit);
         }
-        context = ((context << 8) | u64::from(*byte)) & mask;
+        context = ((context << 8) | u128::from(*byte)) & mask;
     }
 
     let mix: f64 = env::var("MIX").ok().and_then(|value| value.parse().ok()).unwrap_or(1.0);
     let mode = env::var("MODE").unwrap_or_else(|_| "mix".to_string());
     // the walk: the longest key that carries enough counts answers, and the shorter ones are the
     // backoff. Returns the probability of a one, and how deep the walk had to go.
-    let mut predict = |context: u64, at: usize, partial: u32| -> (f64, usize) {
+    let mut predict = |context: u128, at: usize, partial: u32| -> (f64, usize) {
         if mode == "mix" {
             // interpolation: every order contributes, weighted by how many observations it has. A
             // key seen once moves the answer a little instead of being thrown away for a shorter
@@ -83,7 +85,7 @@ fn main() {
             let mut deepest = 0usize;
             for level in 0..=order {
                 let shorter =
-                    if level == 0 { 0 } else { context & ((1u64 << (8 * level)) - 1) };
+                    if level == 0 { 0 } else { context & ((1u128 << (8 * level)) - 1) };
                 let (c0, c1) = match tables[level].get(&key(shorter, at, partial)) {
                     Some(entry) => (f64::from(entry[0]), f64::from(entry[1])),
                     None => (0.0, 0.0),
@@ -96,7 +98,7 @@ fn main() {
             return (p, deepest);
         }
         for level in (0..=order).rev() {
-            let shorter = if level == 0 { 0 } else { context & ((1u64 << (8 * level)) - 1) };
+            let shorter = if level == 0 { 0 } else { context & ((1u128 << (8 * level)) - 1) };
             if let Some(entry) = tables[level].get(&key(shorter, at, partial)) {
                 let total = entry[0] + entry[1];
                 if total >= threshold || level == 0 {
@@ -115,12 +117,12 @@ fn main() {
     let mut bytes = 0usize;
     let mut characters = 0usize;
     let mut deep = 0usize;
-    let mut context: u64 = 0;
+    let mut context: u128 = 0;
     let mut seen = 0usize;
     let start = order;
     // the context for the first evaluated byte comes from the test text before it
     for byte in &test[..start.min(test.len())] {
-        context = ((context << 8) | u64::from(*byte)) & mask;
+        context = ((context << 8) | u128::from(*byte)) & mask;
     }
     for byte in &test[start..] {
         if characters >= positions {
@@ -140,13 +142,23 @@ fn main() {
             seen += 1;
         }
         bytes += 1;
-        context = ((context << 8) | u64::from(*byte)) & mask;
+        context = ((context << 8) | u128::from(*byte)) & mask;
     }
     let bits_a_byte = cost / bytes as f64;
     let bits_a_char = cost / characters as f64;
     let table: usize = tables.iter().map(HashMap::len).sum();
+    // the memory the tables actually took, from the kernel and not from a sum of constants
+    let peak = std::fs::read_to_string("/proc/self/status")
+        .ok()
+        .and_then(|status| {
+            status
+                .lines()
+                .find(|line| line.starts_with("VmHWM:"))
+                .and_then(|line| line.split_whitespace().nth(1).map(|kb| kb.to_string()))
+        })
+        .unwrap_or_else(|| "?".to_string());
     println!(
-        "COUNT|order {order}|threshold {threshold}|{table} keys|{bits_a_byte:.4} bits a byte|{bits_a_char:.4} bits a character|{characters} characters|{bytes} bytes|mean backoff {:.2}|measured",
+        "COUNT|order {order}|threshold {threshold}|{table} keys|{bits_a_byte:.4} bits a byte|{bits_a_char:.4} bits a character|{characters} characters|{bytes} bytes|mean backoff {:.2}|peak {peak} kB|measured",
         deep as f64 / seen as f64
     );
 
