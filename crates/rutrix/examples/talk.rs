@@ -9,6 +9,7 @@
 
 use std::io::{BufRead, Write};
 
+use rutrix::heldout::HeldOut;
 use rutrix::letters::Alphabet;
 use rutrix::model::{D, Model, RANK, Shape, T, V, load, moments, pair_moments, save};
 use rutrix::step::{Learning, TrainState, step as take_step};
@@ -16,6 +17,11 @@ use rutrix::step::{Learning, TrainState, step as take_step};
 /// How many symbols an answer is: short on purpose, because the model at this size does not hold a
 /// sentence and a long answer would be a longer way of saying the same thing.
 const ANSWER: usize = 24;
+
+/// How many windows the held-out set holds: a fixed set, taken from a file the run never trains
+/// on, at positions that do not move between processes. The loss on them is the number that says
+/// whether the model is learning the letters or only the lines it was just shown.
+const HELD_WINDOWS: usize = 8;
 
 fn main() {
     let checkpoint = std::env::var("CKPT_PATH").unwrap_or_else(|_| "/tmp/talk.ckpt".to_string());
@@ -65,6 +71,20 @@ fn main() {
         model.embed.len() + model.head.len() + model.lookup.len() + model.pair_a.len(),
         model.carry.iter().map(|v| f64::from(*v) * f64::from(*v)).sum::<f64>().sqrt()
     );
+    let held_path = std::env::var("HELDOUT")
+        .unwrap_or_else(|_| "/downloads/arabic_test-7c1e1cf0.txt".to_string());
+    let held = match HeldOut::load(&held_path, &alphabet, HELD_WINDOWS) {
+        Ok(held) => {
+            println!("HELD|{}|not measured", held.header());
+            let (loss, seen) = held.loss(&model);
+            println!("HELD|at step {global}|{loss:.4} bits|{seen} positions|never trained on|measured");
+            Some(held)
+        }
+        Err(why) => {
+            println!("HELD|{why}|nothing held out|not measured");
+            None
+        }
+    };
     let stdin = std::io::stdin();
     for line in stdin.lock().lines() {
         let Ok(line) = line else { break };
@@ -91,6 +111,7 @@ fn main() {
             shifted: None,
             lag: 0,
             soft: None,
+            batch: 1,
             pair_adam: true,
             lookup_rate: 1.0,
         };
@@ -104,18 +125,35 @@ fn main() {
         if runs.len() >= D {
             model.carry.copy_from_slice(&runs[(history.len() - 1) * D..history.len() * D]);
         }
+        let (pair_m, pair_v) = moments_of(&train);
         save(
             &checkpoint,
             &model,
             &alphabet.tokens,
-            moments_of(&train),
+            rutrix::model::Moments {
+                gain_m: train.gain_m,
+                gain_v: train.gain_v,
+                head_m: &train.head_m,
+                head_v: &train.head_v,
+                embed_m: &train.embed_m,
+                embed_v: &train.embed_v,
+                pair_m: &pair_m,
+                pair_v: &pair_v,
+            },
             train.moment,
             train.draw,
             1,
             global,
         );
         let symbols_seen = history.len();
-        println!("STEP|step {global}|loss {loss:.4} bits|{took:.1} ms a step|{symbols_seen} symbols|saved|measured");
+        let held_line = match &held {
+            Some(held) => {
+                let (held_now, held_seen) = held.loss(&model);
+                format!("|held-out {held_now:.4} bits over {held_seen} positions")
+            }
+            None => String::new(),
+        };
+        println!("STEP|step {global}|loss {loss:.4} bits{held_line}|{took:.1} ms a step|{symbols_seen} symbols|saved|measured");
     }
 }
 
@@ -151,15 +189,19 @@ fn answer(model: &Model, prompt: &[u8], alphabet: &Alphabet) -> String {
 }
 
 /// The moments as `save` wants them: the head's two, the embedding's two, then the pair's six spans.
-fn moments_of(train: &TrainState) -> rutrix::model::Moments<'_> {
-    rutrix::model::Moments {
-        gain_m: train.gain_m,
-        gain_v: train.gain_v,
-        head_m: &train.head_m,
-        head_v: &train.head_v,
-        embed_m: &train.embed_m,
-        embed_v: &train.embed_v,
-        pair_m: &train.pair_ma,
-        pair_v: &train.pair_va,
-    }
+///
+/// The pair is three tables and each table has its own two moments, so the span a dump carries is
+/// `a, b, u` in that order and all three have to be written. Handing `save` the first table's span
+/// alone writes a shorter tail than [`pair_moments`] reads, and the next process starts the other
+/// two tables' Adam from whatever followed in the file.
+fn moments_of(train: &TrainState) -> (Vec<f32>, Vec<f32>) {
+    let mut pair_m = Vec::with_capacity(3 * V * RANK);
+    pair_m.extend_from_slice(&train.pair_ma);
+    pair_m.extend_from_slice(&train.pair_mb);
+    pair_m.extend_from_slice(&train.pair_mu);
+    let mut pair_v = Vec::with_capacity(3 * V * RANK);
+    pair_v.extend_from_slice(&train.pair_va);
+    pair_v.extend_from_slice(&train.pair_vb);
+    pair_v.extend_from_slice(&train.pair_vu);
+    (pair_m, pair_v)
 }

@@ -453,6 +453,7 @@ fn main() {
                 shifted: Some(&shifted),
                 lag,
                 soft: if soft_on { Some((&soft, soft_until)) } else { None },
+                batch: BATCH,
                 pair_adam,
                 lookup_rate,
             };
