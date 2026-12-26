@@ -6403,3 +6403,194 @@ pub fn word_or_letters_run() {
         );
     }
 }
+
+
+/// The unknown level gets help: a word the training text never held is usually an inflection of a
+/// word it did hold, so the prefix of the unknown word is priced against every known word that
+/// starts the same way, mixed with the letter counter by a weight that is measured.
+pub fn unknown_tree_run() {
+    use std::collections::HashMap;
+    type Row = HashMap<usize, f64>;
+    let train_path =
+        std::env::var("TRAIN").unwrap_or_else(|_| "/downloads/arabic_train.txt".to_string());
+    let test_path =
+        std::env::var("TEST").unwrap_or_else(|_| "/downloads/arabic_test.txt".to_string());
+    let train_chars = without_marks(&characters(&std::fs::read(&train_path).expect("train")));
+    let test_chars = without_marks(&characters(&std::fs::read(&test_path).expect("test")));
+    let mut alphabet: Vec<u32> = Vec::new();
+    for character in train_chars.iter() {
+        if !alphabet.contains(character) {
+            alphabet.push(*character);
+        }
+    }
+    let index = |character: u32| -> usize {
+        alphabet.iter().position(|item| *item == character).unwrap_or(0)
+    };
+    let symbols = alphabet.len();
+    let space = index(' ' as u32);
+    let train: Vec<usize> = train_chars.iter().map(|c| index(*c)).collect();
+    let test: Vec<usize> = test_chars.iter().map(|c| index(*c)).collect();
+    let letters = test.len();
+    let key = |slice: &[usize]| -> Box<[usize]> { slice.to_vec().into_boxed_slice() };
+
+    // the letter counter
+    let order = 5usize;
+    let coarse_order = 2usize;
+    let mut fine: HashMap<Box<[usize]>, Row> = HashMap::new();
+    let mut coarse: HashMap<Box<[usize]>, Row> = HashMap::new();
+    for at in order..train.len() {
+        *fine.entry(key(&train[at - order..at])).or_default().entry(train[at]).or_insert(0.0) += 1.0;
+    }
+    for at in order..train.len() {
+        let total: f64 = fine[&key(&train[at - order..at])].values().sum::<f64>().max(1.0);
+        *coarse.entry(key(&train[at - coarse_order..at])).or_default().entry(train[at]).or_insert(0.0) +=
+            1.0 / total;
+    }
+    let letter_p = |context: &[usize], symbol: usize| -> f64 {
+        let coarse_row = coarse.get(&key(&context[context.len() - coarse_order..]));
+        let coarse_total: f64 = coarse_row.map(|row| row.values().sum()).unwrap_or(0.0);
+        let denominator = coarse_total + 0.5 * symbols as f64;
+        let mut p = coarse_row
+            .map(|row| (row.get(&symbol).copied().unwrap_or(0.0) + 0.5) / denominator)
+            .unwrap_or(0.5 / denominator);
+        let fine_row = fine.get(&key(&context[context.len() - order..]));
+        let fine_total: f64 = fine_row.map(|row| row.values().sum()).unwrap_or(0.0);
+        if fine_total > 0.0 {
+            let distinct = fine_row.map(|row| row.len() as f64).unwrap_or(0.0);
+            let hit = fine_row.map(|row| row.get(&symbol).copied().unwrap_or(0.0)).unwrap_or(0.0);
+            p = ((hit - 0.75).max(0.0) + 0.75 * distinct * p) / fine_total;
+        }
+        p
+    };
+
+    // the words, and the prefix tree over them
+    let mut word_of: HashMap<Box<[usize]>, usize> = HashMap::new();
+    let mut bodies: Vec<Vec<usize>> = Vec::new();
+    let mut train_words: Vec<usize> = Vec::new();
+    {
+        let mut start = 0usize;
+        for at in 0..=train.len() {
+            if at == train.len() || train[at] == space {
+                let body = train[start..at].to_vec();
+                if !body.is_empty() {
+                    let next = bodies.len();
+                    let id = *word_of.entry(body.clone().into_boxed_slice()).or_insert(next);
+                    if id == bodies.len() {
+                        bodies.push(body);
+                    }
+                    train_words.push(id);
+                }
+                start = at + 1;
+            }
+        }
+    }
+    let mut tree: HashMap<Box<[usize]>, Row> = HashMap::new();
+    for body in bodies.iter() {
+        for at in 0..=body.len() {
+            let next = if at == body.len() { space } else { body[at] };
+            *tree.entry(key(&body[..at])).or_default().entry(next).or_insert(0.0) += 1.0;
+        }
+    }
+    let tree_p = |prefix: &[usize], symbol: usize, fallback: f64, smoothing: f64| -> f64 {
+        let keep = prefix.len().min(12);
+        let Some(row) = tree.get(&key(&prefix[prefix.len() - keep..])) else { return fallback };
+        let total: f64 = row.values().sum();
+        let hit = row.get(&symbol).copied().unwrap_or(0.0);
+        (hit + smoothing * fallback) / (total + smoothing)
+    };
+
+    let word_symbols = bodies.len().max(2);
+    let word_order = 5usize;
+    let word_coarse = 2usize;
+    let mut word_fine: HashMap<Box<[usize]>, Row> = HashMap::new();
+    let mut word_coarse_row: HashMap<Box<[usize]>, Row> = HashMap::new();
+    for at in word_order..train_words.len() {
+        *word_fine.entry(key(&train_words[at - word_order..at])).or_default()
+            .entry(train_words[at]).or_insert(0.0) += 1.0;
+    }
+    for at in word_order..train_words.len() {
+        let total: f64 =
+            word_fine[&key(&train_words[at - word_order..at])].values().sum::<f64>().max(1.0);
+        *word_coarse_row.entry(key(&train_words[at - word_coarse..at])).or_default()
+            .entry(train_words[at]).or_insert(0.0) += 1.0 / total;
+    }
+    let mut frequency: Vec<f64> = vec![0.0; word_symbols];
+    for word in train_words.iter() {
+        frequency[*word] += 1.0;
+    }
+    let frequency_total: f64 = frequency.iter().sum();
+    let types = frequency.iter().filter(|count| **count > 0.0).count() as f64;
+    for share in frequency.iter_mut() {
+        *share /= frequency_total.max(1.0);
+    }
+
+    for smoothing_step in [4f64, 16.0] {
+    for mix in [0.5f64, 1.0] {
+        let mut context: Vec<usize> = train[..order].to_vec();
+        let mut word_context: Vec<usize> = train_words[..word_order].to_vec();
+        let mut cost = 0f64;
+        let mut unknown = 0usize;
+        let mut unknown_bits = 0f64;
+        let mut start = 0usize;
+        for at in 0..=test.len() {
+            if at == test.len() || test[at] == space {
+                let body = &test[start..at];
+                let mut letter_bits = 0f64;
+                let mut tree_bits = 0f64;
+                for (offset, symbol) in body.iter().enumerate() {
+                    let p = letter_p(&context, *symbol);
+                    letter_bits -= p.max(1e-12).log2();
+                    tree_bits -= tree_p(&body[..offset], *symbol, p, smoothing_step).max(1e-12).log2();
+                    context.remove(0);
+                    context.push(*symbol);
+                }
+                let p = letter_p(&context, space);
+                letter_bits -= p.max(1e-12).log2();
+                tree_bits -= tree_p(body, space, p, smoothing_step).max(1e-12).log2();
+                context.remove(0);
+                context.push(space);
+
+                let mut p = 0f64;
+                let mut left = 1f64;
+                let id = word_of.get(body).copied();
+                if let Some(row) = word_fine.get(&key(&word_context[word_context.len() - word_order..])) {
+                    let total: f64 = row.values().sum();
+                    let distinct = row.len() as f64;
+                    if let Some(word) = id {
+                        p += (row.get(&word).copied().unwrap_or(0.0) - 0.75).max(0.0) / total.max(1.0);
+                    }
+                    left *= 0.75 * distinct / total.max(1.0);
+                }
+                if let Some(row) = word_coarse_row.get(&key(&word_context[word_context.len() - word_coarse..])) {
+                    let total: f64 = row.values().sum();
+                    let distinct = row.len() as f64;
+                    if let Some(word) = id {
+                        p += left * (row.get(&word).copied().unwrap_or(0.0) - 0.75).max(0.0) / total.max(1.0);
+                    }
+                    left *= 0.75 * distinct / total.max(1.0);
+                }
+                if let Some(word) = id {
+                    p += left * frequency[word];
+                }
+                left *= 0.75 * types / frequency_total.max(1.0);
+                p += left * 2f64.powf(-(mix * tree_bits + (1.0 - mix) * letter_bits));
+
+                let bits = -p.max(1e-12).log2();
+                cost += bits;
+                if id.is_none() {
+                    unknown += 1;
+                    unknown_bits += bits;
+                }
+                word_context.push(id.unwrap_or(word_symbols));
+                start = at + 1;
+            }
+        }
+        println!(
+            "TREE|smoothing {smoothing_step}|mix {mix}|{:.4} bits a letter|{:.1} bits an unknown word|measured",
+            cost / letters.max(1) as f64,
+            unknown_bits / unknown.max(1) as f64
+        );
+    }
+    }
+}
+
