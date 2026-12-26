@@ -11,7 +11,7 @@
 
 use rutrix::letters::Alphabet;
 use rutrix::model::{
-    BATCH, D, Moments, Model, RANK, Shape, T, V, bit_sign, load, moments, save,
+    BATCH, D, Moments, Model, RANK, Shape, T, V, bit_sign, load, lookup_row, moments, save,
 };
 
 fn main() {
@@ -298,6 +298,25 @@ fn main() {
                     // way round every step of the inner loop is a stride of V floats - six
                     // hundred and twelve bytes, a new cache line a read, on two matrices at once
                     let row = position * V;
+                    // the lookup's row for this position, added once and outside the column loop:
+                    // it is a row of the table and not a column of one, and inside that loop it
+                    // was added D times over
+                    if model.lookup_on {
+                        let (back, middle, front) =
+                            if model.shift { (2, 3, 4) } else { (2, 1, 0) };
+                        if position >= back.max(middle).max(front) {
+                            let context = ((usize::from(tokens[position - back]) << 6)
+                                | (usize::from(tokens[position - middle]) << 3)
+                                | usize::from(tokens[position - front]))
+                                & 511;
+                            let teacher = if soft_on && global <= soft_until {
+                                Some(&soft[usize::from(tokens[position]) * V..][..V])
+                            } else {
+                                None
+                            };
+                            lookup_row(&mut d_lookup, context, &probs[row..row + V], target, teacher);
+                        }
+                    }
                     for col in 0..D {
                         let hv = h[position * D + col] * inverse;
                         let mut back = 0.0f32;
@@ -308,17 +327,6 @@ fn main() {
                                 probs[row + symbol] - if symbol == target { 1.0 } else { 0.0 }
                             };
                             d_head[symbol * D + col] += d * hv;
-                            if model.lookup_on {
-                                let (back, middle, front) =
-                                    if model.shift { (2, 3, 4) } else { (2, 1, 0) };
-                                if position >= back.max(middle).max(front) {
-                                    let context = ((usize::from(tokens[position - back]) << 6)
-                                        | (usize::from(tokens[position - middle]) << 3)
-                                        | usize::from(tokens[position - front]))
-                                        & 511;
-                                    d_lookup[context * V + symbol] += d;
-                                }
-                            }
                             back += d * model.head[symbol * D + col];
                         }
                         d_h[position * D + col] += back * inverse;
