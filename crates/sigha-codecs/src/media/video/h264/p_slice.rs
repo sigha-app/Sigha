@@ -12,6 +12,7 @@ use super::reconstruct::{self, Counts, Modes};
 use super::slice;
 use super::sps::{self, Sps};
 use crate::media::util::{err, Result};
+use super::MB_SIZE;
 
 pub(crate) struct Picture {
     pub frame: Frame,
@@ -803,7 +804,7 @@ fn copy_prediction(
 ) -> Result<()> {
     
     let reference = inter_recon::pick(refs, 0)?;
-    let (px, py) = (mb_x * 16, mb_y * 16);
+    let (px, py) = (mb_x * MB_SIZE, mb_y * MB_SIZE);
     let (cx, cy) = (mb_x * 8, mb_y * 8);
     let mut luma = motion::luma_block(
         reference,
@@ -815,9 +816,9 @@ fn copy_prediction(
     );
     
     inter_recon::weight_block(&mut luma, weights, 0, 0)?;
-    for y in 0..16usize {
-        for x in 0..16usize {
-            frame.set_sample(0, px + x, py + y, luma[y * 16 + x].clamp(0, 255) as u8);
+    for y in 0..MB_SIZE {
+        for x in 0..MB_SIZE {
+            frame.set_sample(0, px + x, py + y, luma[y * MB_SIZE + x].clamp(0, 255) as u8);
         }
     }
     for plane in 1..3usize {
