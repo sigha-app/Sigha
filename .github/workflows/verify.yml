@@ -19,9 +19,11 @@ on:
   push:
     branches: [main]
   # a pull request runs the same checks a landing does, so a lane's branch is judged before
-  # it reaches main rather than after
+  # it reaches main rather than after. No branch filter: a pull request whose base was
+  # another lane branch matched no trigger and ran nothing at all, and nine of them sat in
+  # the queue on 26 December with zero check runs while the gate read them as waiting. A
+  # branch filter here does not make a lane PR cheaper, it makes it invisible.
   pull_request:
-    branches: [main]
   # A weekly run for the one check the daily gate no longer pays for: the four
   # portable crates have doctest = false, measured at zero doc tests, and this is
   # where a ```-block written tomorrow gets run. Monday, away from the two 03:1x

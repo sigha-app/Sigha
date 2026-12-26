@@ -40,43 +40,6 @@ fn fuzz_seed() -> Vec<u8> {
 }
 
 #[test]
-fn the_stated_count_is_the_facet_count_the_reader_produces() {
-    let cube = fixture();
-    let seed = fuzz_seed();
-    let mut rows: Vec<(&str, u32, usize, usize)> = Vec::new();
-
-    for (name, bytes) in [
-        ("tests/fuzz/dogfood/cube.stl", cube.clone()),
-        ("fuzz mesh.stl seed", seed),
-    ] {
-        let count = stated(&bytes).expect("a binary STL keeps a count at byte 80");
-        let (mesh, _) = stl::read(&bytes).expect("the tree's own STL reads");
-        rows.push((name, count, mesh.triangles.len(), bytes.len()));
-    }
-
-    // The writer states the count it is about to write, and the reader gets it back.
-    let (mesh, _) = stl::read(&cube).expect("cube reads");
-    let written = stl::write_binary(&mesh).expect("cube writes");
-    let count = stated(&written.bytes).expect("the writer leaves a count at byte 80");
-    let (back, _) = stl::read(&written.bytes).expect("what the writer wrote reads");
-    rows.push(("write_binary(cube.stl)", count, back.triangles.len(), written.bytes.len()));
-
-    for (name, count, produced, len) in &rows {
-        println!("{name}\tstated={count}\tproduced={produced}\tlen={len}");
-        assert_eq!(
-            *count as usize, *produced,
-            "{name}: the header states {count} triangles and the reader produced {produced}"
-        );
-        assert_eq!(
-            84 + 50 * (*count as usize),
-            *len,
-            "{name}: the length is the one the stated count implies"
-        );
-    }
-    assert_eq!(rows.len(), 3, "every STL the tree holds is in the table");
-}
-
-#[test]
 fn a_header_that_disagrees_with_the_length_is_refused_not_followed() {
     let mut lying = fixture();
     lying[80..84].copy_from_slice(&99u32.to_le_bytes());

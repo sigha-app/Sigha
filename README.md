@@ -294,6 +294,10 @@ not, each with the reason it cannot run there.
 Nothing has to pass before a push. What each check does, the two pins, and what
 none of them cover are in `CONTRIBUTING.md`.
 
+Open every pull request against `main`, never against another lane branch. A
+pull request based on a lane carries its parent's commits, so it cannot land on
+its own and the queue cannot tell it apart from one that is merely waiting.
+
 ## Licence
 
 MIT. Copyright (c) 2026 Ahmed Mesem. See `LICENSE`.

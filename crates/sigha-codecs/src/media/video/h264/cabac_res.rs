@@ -149,7 +149,7 @@ pub struct Reader<'a> {
 
 impl<'a> Reader<'a> {
     pub fn new(rbsp: Rbsp<'a>, sps: &Sps, pps: &Pps, header: &SliceHeader) -> Result<Reader<'a>> {
-        let qp = pps.pic_init_qp + header.slice_qp_delta;
+        let qp = super::slice_base_qp(pps, header);
         let ctx = init_contexts(qp, header.cabac_init_idc, header.slice_type.is_intra())?;
         let width_mbs = sps.pic_width_in_mbs;
         let height_mbs = sps.pic_height_in_map_units;
@@ -741,19 +741,6 @@ impl<'a> Reader<'a> {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// The run is twice the quantiser range, and the range is the 51 an 8-bit
-    /// luma picture has: a change to either number has to come here and argue.
-    #[test]
-    fn the_delta_run_is_twice_the_quantiser_range() {
-        assert_eq!(MAX_QP, 51, "the quantiser parameter an 8-bit luma picture has");
-        assert_eq!(MAX_QP_DELTA_BINS, 102, "two bins for every step of it");
-        assert_eq!(MAX_QP_DELTA_BINS, 2 * MAX_QP, "and the run is derived, not typed");
-    }
-}
 /// The sixteen Intra_4x4 prediction modes of one macroblock, Table 9-24 and
 /// Equation 8-41.
 ///
@@ -802,5 +789,19 @@ impl<'a> Reader<'a> {
             *m = raw;
         }
         Ok(modes)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The run is twice the quantiser range, and the range is the 51 an 8-bit
+    /// luma picture has: a change to either number has to come here and argue.
+    #[test]
+    fn the_delta_run_is_twice_the_quantiser_range() {
+        assert_eq!(MAX_QP, 51, "the quantiser parameter an 8-bit luma picture has");
+        assert_eq!(MAX_QP_DELTA_BINS, 102, "two bins for every step of it");
+        assert_eq!(MAX_QP_DELTA_BINS, 2 * MAX_QP, "and the run is derived, not typed");
     }
 }

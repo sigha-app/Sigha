@@ -3804,7 +3804,7 @@ impl Demo {
                     } else if let Some(paths) = self.browser.enter() {
                         
                         if self.persist {
-                            crate::fs_tree::save_picker_dir(&self.browser.path.clone());
+                            crate::fs_tree::save_picker_dir(&self.browser.path);
                         }
                         self.add_paths(&paths);
                     }

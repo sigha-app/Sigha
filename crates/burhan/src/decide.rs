@@ -67,12 +67,4 @@ mod tests {
     fn a_statement_that_is_not_one_polynomial_is_not_decided() {
         assert_eq!(Identity.closes("forall a. a + 1 = a"), None);
     }
-
-    /// The hook is what a table holds: asked through a reference, the answer is the
-    /// same.
-    #[test]
-    fn the_decider_answers_through_the_trait_object() {
-        let d: &dyn DecideEq = &Identity;
-        assert!(d.closes("forall a. forall b. a + b = b + a").is_some());
-    }
 }

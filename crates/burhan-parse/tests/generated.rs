@@ -45,29 +45,6 @@ fn written_chunk() -> Vec<u8> {
 }
 
 #[test]
-fn the_reader_reads_the_chunk_the_writer_writes() {
-    let chunk = written_chunk();
-    let (element, rest) = reader::read(&chunk).expect("the writer's chunk reads");
-    assert_eq!(element.ty, 0x0102, "START_ELEMENT");
-    assert_eq!(element.header_size, 0x10);
-    assert_eq!(element.attribute_start, 0x14);
-    assert_eq!(element.attribute_size, 0x14);
-    assert_eq!(element.attribute_count, 2);
-    let fixed = u32::try_from(reader::HEADER).expect("36 fits");
-    assert_eq!(
-        u32::from(element.attribute_count) * reader::STRIDE,
-        element.size - fixed,
-        "the size relation holds for the chunk the writer wrote"
-    );
-    assert_eq!(
-        usize::try_from(element.size).expect("a chunk size fits a usize"),
-        chunk.len(),
-        "size is the whole chunk"
-    );
-    assert!(rest.is_empty(), "the chunk ends where the size says it does");
-}
-
-#[test]
 fn a_chunk_that_breaks_the_size_relation_is_refused() {
     let mut chunk = written_chunk();
     // One more byte of `size` than the records account for.

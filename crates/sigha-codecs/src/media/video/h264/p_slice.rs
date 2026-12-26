@@ -12,6 +12,7 @@ use super::reconstruct::{self, Counts, Modes};
 use super::slice;
 use super::sps::{self, Sps};
 use crate::media::util::{err, Result};
+use super::MB_SIZE;
 
 pub(crate) struct Picture {
     pub frame: Frame,
@@ -189,9 +190,7 @@ impl Session {
                         };
 
                         self.poc_state = slice::PocState::new();
-                        let (top, bottom) =
-                            self.poc_state.picture_order_count(&first.slice, &first.sps)?;
-                        let poc = top.min(bottom);
+                        let poc = self.poc_state.picture_poc(&first.slice, &first.sps)?;
                         let buffer = self.dpb.get_or_insert_with(|| {
                             Dpb::new(
                                 first.sps.max_num_ref_frames as usize,
@@ -222,9 +221,7 @@ impl Session {
                             }
                             LoopFilter::Off => decode::decode_i_picture(&one)?,
                         };
-                        let (top, bottom) =
-                            self.poc_state.picture_order_count(&pic.slice, sps)?;
-                        let poc = top.min(bottom);
+                        let poc = self.poc_state.picture_poc(&pic.slice, sps)?;
                         if let Some(buffer) = self.dpb.as_mut() {
                             buffer.insert(
                                 Buffered {
@@ -247,10 +244,7 @@ impl Session {
                                 return err("h264: a P picture comes before the stream's first IDR picture, so there is no picture to predict it from")
                             }
                         };
-                        let (top, bottom) =
-                            self.poc_state.picture_order_count(&header, sps)?;
-
-                        let poc = top.min(bottom);
+                        let poc = self.poc_state.picture_poc(&header, sps)?;
                         let picture = {
                             decode_picture(&picture_slices, sps, pps, buffer, self.filter)?
                         };
@@ -346,7 +340,7 @@ fn decode_picture(
         let mut modes = Modes::new(width_mbs, height_mbs);
         let mut grid = vec![Neighbour::UNAVAILABLE; w4 * h4];
 
-        let slice_base = pps.pic_init_qp + header.slice_qp_delta;
+        let slice_base = super::slice_base_qp(pps, &header);
         let start = header.first_mb_in_slice as usize;
         
         let slice_start = reconstruct::SliceStart { first_mb: start, width_mbs };
@@ -358,17 +352,14 @@ fn decode_picture(
         // Exp-Golomb value it invents out of arithmetic-coded bytes.
         if pps.cabac {
             let parsed = {
-                let mut reader = Rbsp::new(rbsp);
-                for _ in 0..header.header_bits {
-                    reader.u(1)?;
-                }
+                let reader = Rbsp::after_slice_header(rbsp, header.header_bits)?;
                 let mut cabac = cabac_p::CabacP::new(reader, sps, pps, &header)?;
                 cabac.decode_slice(start, end - start)?
             };
             let mut qp = -1i32;
             for (i, mb) in parsed.iter().enumerate() {
                 let addr = start + i;
-                let (mb_x, mb_y) = (addr % width_mbs, addr / width_mbs);
+                let (mb_x, mb_y) = mb_position(addr, width_mbs);
                 let mb_qp = reconstruct::mb_qp(qp, mb.qp_delta, slice_base);
                 qp = mb_qp;
                 qp_y[addr] = mb_qp;
@@ -421,20 +412,17 @@ fn decode_picture(
                                 ref_idxs: &ref_idxs,
                             },
                         )
-                        .map_err(|e| crate::media::util::MediaError(format!("{} (macroblock {})", e, addr)))?;
+                        .map_err(|e| super::mb_error(e, addr, None))?;
                         let mut record_mv = [Mv::ZERO; 16];
                         let mut record_ref = [-1i8; 16];
                         for ((cell, mv), r) in cells.iter().zip(&mvs).zip(&ref_idxs) {
-                            for y in 0..cell.down {
-                                for x in 0..cell.across {
-                                    let k = (cell.y + y) * 4 + cell.x + x;
-                                    record_mv[k] = *mv;
-                                    record_ref[k] = i8::try_from(*r).map_err(|_| {
-                                        crate::media::util::MediaError(
-                                            "h264: reference index does not fit a signed byte".into(),
-                                        )
-                                    })?;
-                                }
+                            for k in cell.blocks() {
+                                record_mv[k] = *mv;
+                                record_ref[k] = i8::try_from(*r).map_err(|_| {
+                                    crate::media::util::MediaError(
+                                        "h264: reference index does not fit a signed byte".into(),
+                                    )
+                                })?;
                             }
                         }
                         let coeff = luma_coeff_mask(&mb.residuals);
@@ -465,7 +453,7 @@ fn decode_picture(
                             &mut modes,
                             slice_start,
                         )
-                        .map_err(|e| crate::media::util::MediaError(format!("{} (macroblock {})", e, addr)))?;
+                        .map_err(|e| super::mb_error(e, addr, None))?;
                         fill_cells(Cells { grid: &mut grid, w4, h4, x0: mb_x * 4, y0: mb_y * 4, across: 4, down: 4 }, Neighbour::no_prediction());
                         mbs[addr] = MbFilter::all_intra();
                     }
@@ -479,10 +467,7 @@ fn decode_picture(
             continue;
         }
 
-        let mut reader = Rbsp::new(rbsp);
-        for _ in 0..header.header_bits {
-            reader.u(1)?;
-        }
+        let mut reader = Rbsp::after_slice_header(rbsp, header.header_bits)?;
         let mut qp = -1i32;
         let mut addr = start;
         while addr < end {
@@ -493,7 +478,7 @@ fn decode_picture(
                     "h264: mb_skip_run runs past the last macroblock ({total})"
                 ));
             }
-            let (mb_x, mb_y) = (addr % width_mbs, addr / width_mbs);
+            let (mb_x, mb_y) = mb_position(addr, width_mbs);
             let mv = skip_vector(&grid, mb_x, mb_y, w4, h4);
             copy_prediction(&mut frame, &refs, header.weights.as_ref(), mb_x, mb_y, mv)?;
             
@@ -509,7 +494,7 @@ fn decode_picture(
         if addr >= end {
             break;
         }
-        let (mb_x, mb_y) = (addr % width_mbs, addr / width_mbs);
+        let (mb_x, mb_y) = mb_position(addr, width_mbs);
         let parsed = mb::parse_p(&mut reader, 1, header.num_ref_idx_l0).map_err(|e| {
             
             crate::media::util::MediaError(format!(
@@ -561,7 +546,7 @@ fn decode_picture(
                     &mut counts,
                     slice_start,
                 )
-                .map_err(|e| crate::media::util::MediaError(format!("{} (macroblock {})", e, addr)))?;
+                .map_err(|e| super::mb_error(e, addr, None))?;
                 
                 let mut record_mv = [Mv::ZERO; 16];
                 let mut record_ref = [-1i8; 16];
@@ -587,12 +572,9 @@ fn decode_picture(
                     .collect::<Result<Vec<i8>>>()?;
                 for ((cell, mv), r) in cells.iter().zip(&mvs).zip(&canonical) {
                     let r = *r;
-                    for y in 0..cell.down {
-                        for x in 0..cell.across {
-                            let i = (cell.y + y) * 4 + cell.x + x;
-                            record_mv[i] = *mv;
-                            record_ref[i] = r;
-                        }
+                    for i in cell.blocks() {
+                        record_mv[i] = *mv;
+                        record_ref[i] = r;
                     }
                 }
                 
@@ -615,7 +597,7 @@ fn decode_picture(
                     &mut counts,
                     slice_start,
                 )
-                .map_err(|e| crate::media::util::MediaError(format!("{} (macroblock {})", e, addr)))?;
+                .map_err(|e| super::mb_error(e, addr, None))?;
                 reconstruct::reconstruct_intra(
                     &parsed,
                     &residuals,
@@ -623,7 +605,7 @@ fn decode_picture(
                     &mut modes,
                     slice_start,
                 )
-                .map_err(|e| crate::media::util::MediaError(format!("{} (macroblock {})", e, addr)))?;
+                .map_err(|e| super::mb_error(e, addr, None))?;
                 fill_cells(Cells { grid: &mut grid, w4, h4, x0: mb_x * 4, y0: mb_y * 4, across: 4, down: 4 }, Neighbour::no_prediction());
                 
                 mbs[addr] = MbFilter::all_intra();
@@ -745,6 +727,17 @@ struct Cells<'a> {
     down: usize,
 }
 
+/// 6.4.1: a macroblock address is a position in raster scan order, so its
+/// column is the remainder and its row the quotient of the picture's width in
+/// macroblocks.
+///
+/// Three places in this file wrote that pair by hand. A copy that divided by
+/// the height instead would read every neighbour from the wrong row: a wrong
+/// prediction that still decodes, with nothing failing.
+fn mb_position(addr: usize, width_mbs: usize) -> (usize, usize) {
+    (addr % width_mbs, addr / width_mbs)
+}
+
 fn fill_cells(cells: Cells, n: Neighbour) {
     let Cells { grid, w4, h4, x0, y0, across, down } = cells;
     for y in 0..down {
@@ -811,7 +804,7 @@ fn copy_prediction(
 ) -> Result<()> {
     
     let reference = inter_recon::pick(refs, 0)?;
-    let (px, py) = (mb_x * 16, mb_y * 16);
+    let (px, py) = (mb_x * MB_SIZE, mb_y * MB_SIZE);
     let (cx, cy) = (mb_x * 8, mb_y * 8);
     let mut luma = motion::luma_block(
         reference,
@@ -823,9 +816,9 @@ fn copy_prediction(
     );
     
     inter_recon::weight_block(&mut luma, weights, 0, 0)?;
-    for y in 0..16usize {
-        for x in 0..16usize {
-            frame.set_sample(0, px + x, py + y, luma[y * 16 + x].clamp(0, 255) as u8);
+    for y in 0..MB_SIZE {
+        for x in 0..MB_SIZE {
+            frame.set_sample(0, px + x, py + y, luma[y * MB_SIZE + x].clamp(0, 255) as u8);
         }
     }
     for plane in 1..3usize {

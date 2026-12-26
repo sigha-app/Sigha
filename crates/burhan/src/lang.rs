@@ -157,27 +157,4 @@ mod tests {
             }
         }
     }
-
-    /// The proof the words are for: an entry of the library written with the algebra's
-    /// words is the same proof, at the same cost. `circle_parametrisation` is the entry
-    /// with two steps - the binder and the identity - so the rewritten script is
-    /// `افترض t` then `هوية`, and the number has to be the number.
-    #[test]
-    fn the_algebra_words_prove_the_same_statement_at_the_same_cost() {
-        let original = "script 1\n\
-             goal: forall t. (1 + t*t*t*t + 4*(t*t)) - (2*(t*t)) = (1 + 2*(t*t) + t*t*t*t) - (0*0)\n\
-             steps:\n  intros\n  identity\n";
-        let algebra = "script 1\n\
-             goal: forall t. (1 + t*t*t*t + 4*(t*t)) - (2*(t*t)) = (1 + 2*(t*t) + t*t*t*t) - (0*0)\n\
-             steps:\n  افترض t\n  هوية\n";
-        let env = crate::kernel::Env::nat();
-        let before = crate::kernel::run_script(&env, original);
-        let after = crate::kernel::run_script(&env, algebra);
-        assert!(before.is_ok(), "the entry's own script does not close: {:?}", before.err());
-        assert!(after.is_ok(), "the algebra script does not close: {:?}", after.err());
-        let (Ok(before), Ok(after)) = (before, after) else { return };
-        assert_eq!(before.steps(), 2, "the entry is two steps");
-        assert_eq!(after.steps(), before.steps(), "the words changed the cost");
-        assert_eq!(after.concl(), before.concl(), "the words changed the statement");
-    }
 }

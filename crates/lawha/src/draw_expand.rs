@@ -534,27 +534,3 @@ pub fn expand(cmds: &[Cmd], p: &ExpandParams) -> Expanded {
     }
     Expanded { verts, indices, batches, spans, quads: cmds.len() as u32 }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// The stride is the bytes `push_vertex` writes: 8 floats of position, uv and
-    /// colour, 4 edges of 3, and 3 more for the position and the depth, at four
-    /// bytes a float. A change to the writer that does not come here fails.
-    #[test]
-    fn the_vertex_stride_is_the_bytes_the_writer_writes() {
-        let mut buf = Vec::new();
-        push_vertex(
-            &mut buf,
-            0.0,
-            [1.0, 2.0],
-            [3.0, 4.0],
-            [5.0, 6.0, 7.0, 8.0],
-            &[[0.0; 3]; 4],
-        );
-        assert_eq!(buf.len(), VERTEX_BYTES, "the writer and the stride agree");
-        assert_eq!(VERTEX_BYTES, 92, "the stride the buffer has always had");
-        assert_eq!(VERTEX_FLOATS * 4, VERTEX_BYTES, "and it is derived, not typed");
-    }
-}

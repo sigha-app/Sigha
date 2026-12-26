@@ -116,11 +116,7 @@ fn decode_intra(stream: &[u8], require_idr: bool) -> Result<Decoded> {
         let mut counts = reconstruct::Counts::new(width_mbs, height_mbs);
         let mut modes = reconstruct::Modes::new(width_mbs, height_mbs);
         
-        let mut rbsp_reader = Rbsp::new(&rbsp);
-        
-        for _ in 0..header.header_bits {
-            rbsp_reader.u(1)?;
-        }
+        let mut rbsp_reader = Rbsp::after_slice_header(&rbsp, header.header_bits)?;
 
         let start = header.first_mb_in_slice as usize;
         let mut qp = -1i32;
@@ -134,7 +130,7 @@ fn decode_intra(stream: &[u8], require_idr: bool) -> Result<Decoded> {
                 let mut ci = cabac_i::CabacI::new(rbsp_reader, &sps, &pps, &header)?;
                 ci.decode_slice(start)?
             };
-            let slice_base = pps.pic_init_qp + header.slice_qp_delta;
+            let slice_base = super::slice_base_qp(&pps, &header);
             let slice_start = reconstruct::SliceStart { first_mb: start, width_mbs };
             for (i, m) in mbs.iter().enumerate() {
                 let a = start + i;
@@ -172,7 +168,7 @@ fn decode_intra(stream: &[u8], require_idr: bool) -> Result<Decoded> {
                     slice_start,
                 )
                 .map_err(|e| {
-                    crate::media::util::MediaError(format!("{} (macroblock {})", e, a))
+                    super::mb_error(e, a, None)
                 })?;
                 decoded_mbs += 1;
                 addr = a + 1;
@@ -186,9 +182,9 @@ fn decode_intra(stream: &[u8], require_idr: bool) -> Result<Decoded> {
             let mb_x = addr % width_mbs;
             let mb_y = addr / width_mbs;
             let parsed = mb::parse_i(&mut rbsp_reader, 1, pps.transform_8x8_mode)
-                .map_err(|e| crate::media::util::MediaError(format!("{} (macroblock {} at bit {})", e, addr, rbsp_reader.tell())))?;
+                .map_err(|e| super::mb_error(e, addr, Some(rbsp_reader.tell())))?;
             
-            let slice_base = pps.pic_init_qp + header.slice_qp_delta;
+            let slice_base = super::slice_base_qp(&pps, &header);
             let next_qp = reconstruct::mb_qp(qp, parsed.qp_delta, slice_base);
             qp = next_qp;
             qp_grid[addr] = next_qp;
@@ -201,7 +197,7 @@ fn decode_intra(stream: &[u8], require_idr: bool) -> Result<Decoded> {
                 &mut counts,
                 slice_start,
             )
-            .map_err(|e| crate::media::util::MediaError(format!("{} (macroblock {})", e, addr)))?;
+            .map_err(|e| super::mb_error(e, addr, None))?;
             let recon = reconstruct::reconstruct_intra(
                 &parsed,
                 &residuals,
@@ -209,7 +205,7 @@ fn decode_intra(stream: &[u8], require_idr: bool) -> Result<Decoded> {
                 &mut modes,
                 slice_start,
             );
-            recon.map_err(|e| crate::media::util::MediaError(format!("{} (macroblock {})", e, addr)))?;
+            recon.map_err(|e| super::mb_error(e, addr, None))?;
             decoded_mbs += 1;
             addr += 1;
         }

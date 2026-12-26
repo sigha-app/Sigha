@@ -7,6 +7,7 @@ use super::reconstruct::{Counts, Residuals};
 use super::slice::{PredWeights, Weight};
 use super::transform;
 use crate::media::util::{err, Result};
+use super::MB_SIZE;
 
 fn luma4x4_position(blk: usize) -> (usize, usize) {
     let quadrant = blk / 4;
@@ -156,7 +157,7 @@ fn place_inter(mb: &Macroblock, residuals: &Residuals, at: InterPlacement<'_>) -
             mvs.len()
         ));
     }
-    let (px, py) = (mb_x * 16, mb_y * 16);
+    let (px, py) = (mb_x * MB_SIZE, mb_y * MB_SIZE);
     let (cx, cy) = (mb_x * 8, mb_y * 8);
     let scaling = transform::scaling_for(false);
 
@@ -175,7 +176,7 @@ fn place_inter(mb: &Macroblock, residuals: &Residuals, at: InterPlacement<'_>) -
         weight_block(&mut block, weights, *idx, 0)?;
         for yy in 0..h {
             for xx in 0..w {
-                pred[(cell.y * 4 + yy) * 16 + cell.x * 4 + xx] = block[yy * w + xx];
+                pred[(cell.y * 4 + yy) * MB_SIZE + cell.x * 4 + xx] = block[yy * w + xx];
             }
         }
     }
@@ -215,7 +216,7 @@ fn place_inter(mb: &Macroblock, residuals: &Residuals, at: InterPlacement<'_>) -
         transform::inverse_transform(&mut block);
         for yy in 0..4 {
             for xx in 0..4 {
-                let v = pred[(by * 4 + yy) * 16 + bx * 4 + xx] + block[yy * 4 + xx];
+                let v = pred[(by * 4 + yy) * MB_SIZE + bx * 4 + xx] + block[yy * 4 + xx];
                 frame.set_sample(0, x + xx, y + yy, v.clamp(0, 255) as u8);
             }
         }
