@@ -6,24 +6,13 @@ pub type Fd = std::os::fd::RawFd;
 pub type Fd = std::os::windows::io::RawHandle;
 
 #[cfg(unix)]
-#[repr(C)]
-struct PollFd {
-    fd: i32,
-    events: i16,
-    revents: i16,
-}
-
-#[cfg(unix)]
-const POLLIN: i16 = 0x001;
+use crate::sys::{close, pipe, poll, PollFd, POLLIN};
 
 #[cfg(unix)]
 unsafe extern "C" {
-    fn pipe(fds: *mut i32) -> i32;
     fn fcntl(fd: i32, cmd: i32, ...) -> i32;
-    fn poll(fds: *mut PollFd, nfds: u64, timeout: i32) -> i32;
     fn read(fd: i32, buf: *mut c_void, count: usize) -> isize;
     fn write(fd: i32, buf: *const c_void, count: usize) -> isize;
-    fn close(fd: i32) -> i32;
 }
 
 #[cfg(unix)]
