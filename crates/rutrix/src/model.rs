@@ -59,7 +59,7 @@ pub const WORDS: usize = D / 64;
 /// not whether the run averaged it - a dump written that way is the same shape read back a
 /// different way, and it answers differently with nothing to say so. A dump from another order
 /// is refused rather than read.
-pub const DUMP_MARK: u64 = 0x5255_5452_4958_0005;
+pub const DUMP_MARK: u64 = 0x5255_5452_4958_0007;
 
 pub fn rand(state: &mut u64) -> f32 {
     *state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
@@ -228,6 +228,11 @@ pub struct Model {
     /// gradient back through it doubles with it, and the run diverges.
     pub state_gain: f32,
     pub state_on: bool,
+    /// The state carried across windows: the run's last row. It rides in the dump so that a
+    /// process that reopens it continues the state it had instead of starting at zero - without
+    /// it "accumulating" is a word, because every process begins with no context and the model is
+    /// a CLI that restarts.
+    pub carry: Vec<f32>,
     /// The state as a running mean rather than a sum: the embedding enters with `1 - decay`, so
     /// the state's magnitude does not grow with the horizon and a long decay stays stable.
     pub state_ema: bool,
@@ -279,6 +284,7 @@ impl Model {
                 D
             ],
             state_gain: 0.0,
+            carry: vec![0f32; D],
             state_on: shape.state,
             state_ema: std::env::var("EMA").is_ok(),
         }
@@ -418,8 +424,11 @@ impl Model {
         let n = tokens.len();
         let mut runs = vec![0f32; n * D];
         let mut run = vec![0f32; D];
+        // an empty carry is the model's own: the state it stopped at, read back out of the dump,
+        // so a window after a restart continues instead of starting from nothing
+        let seed: &[f32] = if carry.is_empty() { &self.carry } else { carry };
         for (col, value) in run.iter_mut().enumerate() {
-            *value = carry.get(col).copied().unwrap_or(0.0);
+            *value = seed.get(col).copied().unwrap_or(0.0);
         }
         for at in 0..n {
             let token = usize::from(tokens[at]);
@@ -655,6 +664,10 @@ pub fn save(
         put(*value, &mut bytes);
     }
     put(model.state_gain, &mut bytes);
+    // the carried state, so reopening the dump continues where the last window stopped
+    for value in model.carry.iter() {
+        put(*value, &mut bytes);
+    }
     for block in &model.blocks {
         put(block.scale, &mut bytes);
         for value in block.bias {
@@ -772,6 +785,8 @@ impl Model {
         at += D;
         let state_gain = saved.values[at];
         at += 1;
+        let carry = saved.values[at..at + D].to_vec();
+        at += D;
         let mut model = Model {
             embed,
             blocks: Vec::new(),
@@ -785,6 +800,7 @@ impl Model {
             shift: shape.shift,
             state_decay,
             state_gain,
+            carry,
             state_on: shape.state,
             state_ema: saved.ema,
         };
@@ -823,7 +839,7 @@ impl Model {
 
 /// Where the model's own weights end in a dump and the training moments begin.
 fn weights_end(saved: &Saved) -> usize {
-    V * D + D * V + D + 1 + saved.blocks * (1 + 64 + 1 + 2 * D * D) + LOOKUP_SLOTS * V + 3 * V * RANK
+    V * D + D * V + D + 1 + D + saved.blocks * (1 + 64 + 1 + 2 * D * D) + LOOKUP_SLOTS * V + 3 * V * RANK
 }
 
 /// The training moments a dump carries after the weights: the gain's two, then the head's and the
