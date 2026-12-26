@@ -1,4 +1,4 @@
-use crate::media::video::h264::transform;
+use crate::media::video::h264::{clip_qp, transform};
 
 pub fn scan_order() -> [usize; 16] {
     let mut out = [0usize; 16];
@@ -90,7 +90,7 @@ pub fn forward_transform(block: &[i32; 16]) -> [i32; 16] {
 }
 
 pub fn quantise(w: &[i32; 16], qp: i32, mf: &[[i32; 4]; 6]) -> [i32; 16] {
-    let qp = qp.clamp(0, 51);
+    let qp = clip_qp(qp);
     let m = (qp % 6) as usize;
     let qbits = 15 + qp / 6;
     let f = (1 << qbits) / 3;
@@ -147,7 +147,7 @@ fn div_round(numerator: i64, denominator: i64) -> i32 {
 }
 
 pub fn quantise_dc_luma(w00: &[i32; 16], qp: i32) -> [i32; 16] {
-    let qp = qp.clamp(0, 51);
+    let qp = clip_qp(qp);
     let m = (qp % 6) as usize;
     let q = qp / 6;
     let v = decoder_scale(m, 0) as i64;
@@ -162,7 +162,7 @@ pub fn quantise_dc_luma(w00: &[i32; 16], qp: i32) -> [i32; 16] {
 }
 
 pub fn quantise_dc_chroma(w00: &[i32; 4], qp: i32) -> [i32; 4] {
-    let qp = qp.clamp(0, 51);
+    let qp = clip_qp(qp);
     let m = (qp % 6) as usize;
     let q = qp / 6;
     let v = decoder_scale(m, 0) as i64;

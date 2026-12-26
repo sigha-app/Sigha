@@ -1,3 +1,4 @@
+use super::clip_qp;
 use super::nal::Rbsp;
 use crate::media::util::Result;
 
@@ -127,7 +128,7 @@ fn pos_class(i: usize) -> usize {
 }
 
 pub fn chroma_qp(qpi: i32, offset: i32) -> i32 {
-    let qpi = (qpi + offset).clamp(0, 51);
+    let qpi = clip_qp(qpi + offset);
     if qpi < 30 {
         qpi
     } else {
@@ -141,7 +142,7 @@ pub fn chroma_qp(qpi: i32, offset: i32) -> i32 {
 }
 
 pub fn dequantise(levels: &mut [i32; 16], q_p: i32, scaling: &[i32; 16]) {
-    let q_p = q_p.clamp(0, 51);
+    let q_p = clip_qp(q_p);
     let m = (q_p % 6) as usize;
     let shift = q_p / 6;
     for i in 0..16 {
@@ -196,7 +197,7 @@ pub fn scale_dc(values: &mut [i32], q_p: i32, scaling0: i32, shift: u32) {
         shift == 5 || shift == 6,
         "the DC rescale is defined for the luma block (shift 6) and the chroma block (shift 5) only"
     );
-    let q_p = q_p.clamp(0, 51);
+    let q_p = clip_qp(q_p);
     let m = (q_p % 6) as usize;
     let scale = scaling0 * norm_adjust_4x4(m, 0);
     let q = q_p / 6;
@@ -340,7 +341,7 @@ const LEVEL_SCALE_8X8_CLASS: [usize; 16] = [0, 3, 4, 3, 3, 1, 5, 1, 4, 5, 2, 5, 
 /// samples. `scaling` is the picture's eight-by-eight luma list, which is flat
 /// (16 everywhere) when the picture states none.
 pub fn dequantise_8x8(levels: &mut [i32; 64], q_p: i32, scaling: &[i32; 64]) {
-    let q_p = q_p.clamp(0, 51);
+    let q_p = clip_qp(q_p);
     let idx = (q_p % 6) as usize;
     let shift = (q_p / 6) as u32;
     for i in 0..64 {
