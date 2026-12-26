@@ -31,10 +31,13 @@ impl Pump {
 }
 
 pub enum Win {
+    // The two linux windows carry a whole backend each and the other two carry a
+    // handle, so the large variants are boxed: the enum is a choice of window,
+    // not a copy of the largest one.
     #[cfg(target_os = "linux")]
-    X11(X11Win),
+    X11(Box<X11Win>),
     #[cfg(target_os = "linux")]
-    Wayland(WlWin),
+    Wayland(Box<WlWin>),
     #[cfg(windows)]
     Win32(super::win32::Win32Win),
     #[cfg(target_os = "macos")]

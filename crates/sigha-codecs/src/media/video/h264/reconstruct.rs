@@ -7,21 +7,17 @@ use super::pps::Pps;
 use super::sps::Sps;
 use super::transform;
 use crate::media::util::Result;
+use super::MB_SIZE;
 
 pub fn dc_transform_luma(dc: &mut [i32; 16]) {
-    
     for y in 0..4 {
-        let d = [dc[y * 4], dc[y * 4 + 1], dc[y * 4 + 2], dc[y * 4 + 3]];
-        let e = [d[0] + d[2], d[0] - d[2], d[1] - d[3], d[1] + d[3]];
-        let f = [e[0] + e[3], e[1] + e[2], e[1] - e[2], e[0] - e[3]];
+        let f = transform::hadamard4([dc[y * 4], dc[y * 4 + 1], dc[y * 4 + 2], dc[y * 4 + 3]]);
         for x in 0..4 {
             dc[y * 4 + x] = f[x];
         }
     }
     for x in 0..4 {
-        let d = [dc[x], dc[4 + x], dc[8 + x], dc[12 + x]];
-        let e = [d[0] + d[2], d[0] - d[2], d[1] - d[3], d[1] + d[3]];
-        let f = [e[0] + e[3], e[1] + e[2], e[1] - e[2], e[0] - e[3]];
+        let f = transform::hadamard4([dc[x], dc[4 + x], dc[8 + x], dc[12 + x]]);
         for y in 0..4 {
             dc[y * 4 + x] = (f[y] + 32) >> 6;
         }
@@ -148,6 +144,28 @@ impl Modes {
 /// their own copy; a difference between the copies is a context that differs
 /// between the paths, which decodes a picture that looks plausible and is
 /// wrong.
+/// 9.2.1: nC for one block, from the total_coeff its left and top neighbours
+/// carry. A neighbour the slice cannot reach contributes nothing, so the counts
+/// are asked only where the caller says there is a block.
+///
+/// Four sites wrote this out by hand - the luma DC block, which asks the slice
+/// whether its macroblock has a neighbour at all; the luma AC blocks; the luma
+/// 4x4 blocks; and the chroma AC blocks. What nC decides is how the residual
+/// block that follows is read, so a copy that drifted would read coefficients
+/// that are not there and leave the rest of the slice out of step.
+pub(crate) fn block_n_c(
+    counts: &Counts,
+    plane: usize,
+    ax: usize,
+    ay: usize,
+    left: bool,
+    top: bool,
+) -> i32 {
+    let left_n = if left { counts.get(plane, ax - 1, ay) } else { None };
+    let top_n = if top { counts.get(plane, ax, ay - 1) } else { None };
+    n_c(left_n, top_n)
+}
+
 pub(crate) fn n_c(left: Option<u32>, top: Option<u32>) -> i32 {
     match (left, top) {
         (Some(a), Some(b)) => ((a + b + 1) >> 1) as i32,
@@ -254,9 +272,7 @@ pub fn parse_residuals_cavlc(
         MbKind::Intra16x16 { luma_cbp, .. } => {
             let luma_cbp = *luma_cbp;
             let (ax, ay) = (mb_x * 4, mb_y * 4);
-            let left_n = if slice.left(mb_x, mb_y) { counts.get(0, ax - 1, ay) } else { None };
-            let top_n = if slice.top(mb_x, mb_y) { counts.get(0, ax, ay - 1) } else { None };
-            let dc_n_c = n_c(left_n, top_n);
+            let dc_n_c = block_n_c(counts, 0, ax, ay, slice.left(mb_x, mb_y), slice.top(mb_x, mb_y));
             let dc_raw = cavlc::residual_block(rbsp, BlockKind::LumaDc420, dc_n_c)?.coeffs;
             out.luma_dc = transform::inverse_scan_4x4(&dc_raw);
 
@@ -265,9 +281,7 @@ pub fn parse_residuals_cavlc(
                     let (bx, by) = luma4x4_position(blk);
                     let (ax, ay) = (mb_x * 4 + bx, mb_y * 4 + by);
                     let have = neighbours_4x4(mb_x, mb_y, bx, by, slice);
-                    let left_n = if have.left { counts.get(0, ax - 1, ay) } else { None };
-                    let top_n = if have.top { counts.get(0, ax, ay - 1) } else { None };
-                    let n_c = n_c(left_n, top_n);
+                    let n_c = block_n_c(counts, 0, ax, ay, have.left, have.top);
                     let ac = cavlc::residual_block(rbsp, BlockKind::LumaAc, n_c)?;
                     counts.set(0, ax, ay, super::byte(ac.total_coeff, "total_coeff")?);
                     *slot = transform::inverse_scan_4x4_ac(&ac.coeffs);
@@ -318,9 +332,7 @@ pub(crate) fn read_luma_4x4_cavlc(
         let (bx, by) = luma4x4_position(blk);
         let (ax, ay) = (mb_x * 4 + bx, mb_y * 4 + by);
         let have = neighbours_4x4(mb_x, mb_y, bx, by, slice);
-        let left_n = if have.left { counts.get(0, ax - 1, ay) } else { None };
-        let top_n = if have.top { counts.get(0, ax, ay - 1) } else { None };
-        let n_c = n_c(left_n, top_n);
+        let n_c = block_n_c(counts, 0, ax, ay, have.left, have.top);
         let decoded = cavlc::residual_block(rbsp, BlockKind::Luma4x4, n_c)?;
         counts.set(0, ax, ay, super::byte(decoded.total_coeff, "total_coeff")?);
         out.set_luma_4x4_scan(blk, &decoded.coeffs);
@@ -359,9 +371,7 @@ pub(crate) fn read_chroma_cavlc(
                 for bx in 0..2 {
                     let (ax, ay) = (mb_x * 2 + bx, mb_y * 2 + by);
                     let have = neighbours_4x4(mb_x, mb_y, bx, by, slice);
-                    let left_n = if have.left { counts.get(plane, ax - 1, ay) } else { None };
-                    let top_n = if have.top { counts.get(plane, ax, ay - 1) } else { None };
-                    let n_c = n_c(left_n, top_n);
+                    let n_c = block_n_c(counts, plane, ax, ay, have.left, have.top);
                     let ac = cavlc::residual_block(rbsp, BlockKind::Chroma4x4, n_c)?;
                     counts.set(plane, ax, ay, super::byte(ac.total_coeff, "total_coeff")?);
                     out.set_chroma_ac_scan(plane - 1, by * 2 + bx, &ac.coeffs);
@@ -392,7 +402,7 @@ pub fn reconstruct_intra(
     slice: SliceStart,
 ) -> Result<()> {
     let IntraJob { frame, mb_x, mb_y, qp, sps: _sps, pps } = job;
-    let (px, py) = (mb_x * 16, mb_y * 16);
+    let (px, py) = (mb_x * MB_SIZE, mb_y * MB_SIZE);
     // An intra macroblock is dequantised with the Intra lists, and the two
     // chroma planes have one each (7.4.1.2.1.1). A picture that states no list
     // resolves to the flat default in `Pps::inherit_from`, which is the same
@@ -435,7 +445,7 @@ pub fn reconstruct_intra(
                     for y in 0..4 {
                         for x in 0..4 {
                             let i = y * 4 + x;
-                            let v = pred[(by * 4 + y) * 16 + bx * 4 + x] + block[i];
+                            let v = pred[(by * 4 + y) * MB_SIZE + bx * 4 + x] + block[i];
                             frame.set_sample(0, px + bx * 4 + x, py + by * 4 + y, v.clamp(0, 255) as u8);
                         }
                     }

@@ -1,3 +1,4 @@
+use super::MB_SIZE;
 #[derive(Debug, Clone)]
 pub struct Frame {
     pub width: usize,
@@ -18,7 +19,7 @@ pub struct Frame {
 /// takes 81,344 for the same two planes. It had no caller, and a ceiling written
 /// on it would have counted a number that is not the one the allocation makes.
 pub fn luma_plane(width: usize, height: usize) -> (usize, usize) {
-    (width.div_ceil(16) * 16, height.div_ceil(16) * 16)
+    (width.div_ceil(MB_SIZE) * MB_SIZE, height.div_ceil(MB_SIZE) * MB_SIZE)
 }
 
 /// What `Frame::new` allocates for a picture of this size: 384 bytes a

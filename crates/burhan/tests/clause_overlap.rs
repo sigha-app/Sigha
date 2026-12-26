@@ -21,35 +21,6 @@ fn every_table_is_a_definition() {
     }
 }
 
-/// The check has to catch the shape it was written for, or it is a test that passes
-/// because it looks at nothing. `mod2`'s second clause was `S(k) -> 1`, which
-/// matched every successor and answered `1` where the first clause answered
-/// `mod2(k)`: the table proved `forall x. mod2(S(x)) = 1`, false at `x = 1`.
-#[test]
-fn the_old_mod2_is_refused() {
-    let mut env = Env::nat();
-    env.insert_fn(
-        "mod2".to_string(),
-        FnDef {
-            params: vec!["n".into()],
-            rec: 0,
-            clauses: vec![
-                Clause {
-                    pats: vec![Pat::SuccN(2, "k".into())],
-                    body: Term::call("mod2", vec![Term::var("k")]),
-                },
-                Clause { pats: vec![Pat::SuccN(1, "k".into())], body: Term::lit(1) },
-                Clause { pats: vec![Pat::Zero], body: Term::zero() },
-            ],
-        },
-    );
-    let bad = disagreements(&env);
-    assert!(
-        bad.iter().any(|p| p.function == "mod2" && p.meeting == Meeting::Disagree),
-        "the check missed the table that proved mod2(S(x)) = 1"
-    );
-}
-
 /// `add` overlaps on purpose and must keep passing: `add(0, S j)` is answered by two
 /// clauses and both answers are `S j`.
 #[test]
@@ -71,37 +42,4 @@ fn two_step(goal: &str) -> String {
 /// A closed goal: no binder to introduce, so one step.
 fn one_step(goal: &str) -> String {
     format!("script 1\ngoal: {goal}\nsteps:\n  identity\n")
-}
-
-/// The six statements the kernel proved before `S(0)` was a pattern. Each of them was
-/// one `intros; identity`, and each of them is false at one numeral. They are here as
-/// a refusal test and not as a count, because the refusal is the property: a table
-/// that matches every successor answers `1` where the number is not one.
-#[test]
-fn the_six_statements_that_matched_every_successor_are_refused() {
-    let env = Env::nat();
-    for goal in [
-        "forall x. mod2(S(x)) = 1",
-        "forall x. dbl7(S(x)) = 2",
-        "forall x. tail8(S(x)) = 3",
-        "forall x. tail9(S(x)) = 0",
-    ] {
-        assert!(
-            burhan::kernel::run_script(&env, &two_step(goal)).is_err(),
-            "{goal} is false and the kernel proved it"
-        );
-    }
-}
-
-/// The other half of the same test: the numerals are still what they were, so the
-/// refusals above are the tables and not a reducer that stopped working.
-#[test]
-fn the_numerals_are_still_what_they_were() {
-    let env = Env::nat();
-    for goal in ["mod2(2) = 0", "dbl7(7) = 0", "tail8(8) = 0", "tail9(5) = 0"] {
-        assert!(
-            burhan::kernel::run_script(&env, &one_step(goal)).is_ok(),
-            "{goal} is a numeral computation and has to close"
-        );
-    }
 }

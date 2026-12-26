@@ -1,6 +1,7 @@
 use crate::media::util::{err, MediaError, Result};
 use crate::media::video::h264::nal::Rbsp;
 use crate::media::video::h264::transform;
+use super::MB_SIZE;
 
 #[derive(Debug, Clone)]
 pub struct Sps {
@@ -38,11 +39,11 @@ pub struct Sps {
 impl Sps {
     pub fn width(&self) -> usize {
         
-        self.pic_width_in_mbs * 16 - 2 * (self.crop.0 + self.crop.1)
+        self.pic_width_in_mbs * MB_SIZE - 2 * (self.crop.0 + self.crop.1)
     }
 
     pub fn height(&self) -> usize {
-        self.pic_height_in_map_units * 16 - 2 * (self.crop.2 + self.crop.3)
+        self.pic_height_in_map_units * MB_SIZE - 2 * (self.crop.2 + self.crop.3)
     }
 
     pub fn profile_name(&self) -> &'static str { profile_name(self.profile_idc) }
@@ -182,11 +183,11 @@ pub fn parse(rbsp: &[u8]) -> Result<Sps> {
     };
     
     let (crop_w, crop_h) = (2 * (crop.0 + crop.1), 2 * (crop.2 + crop.3));
-    if crop_w >= pic_width_in_mbs * 16 || crop_h >= pic_height_in_map_units * 16 {
+    if crop_w >= pic_width_in_mbs * MB_SIZE || crop_h >= pic_height_in_map_units * MB_SIZE {
         return err(format!(
             "h264: the crop removes {crop_w}x{crop_h} from a {0}x{1} macroblock grid, so the frame has no size",
-            pic_width_in_mbs * 16,
-            pic_height_in_map_units * 16
+            pic_width_in_mbs * MB_SIZE,
+            pic_height_in_map_units * MB_SIZE
         ));
     }
     let mut matrix_coefficients = None;

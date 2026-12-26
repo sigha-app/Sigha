@@ -385,13 +385,10 @@ impl<'a> CabacP<'a> {
             mvd.push((dx, dy));
             let cell = &cells[p];
             let st = &mut self.r.mbs[addr];
-            for y in 0..cell.down {
-                for x in 0..cell.across {
-                    let i = (cell.y + y) * 4 + cell.x + x;
-                    sigha_base::law!(halfmb, "the write is loop-carried and comes after the call");
-                    st.mvd_abs[0][i] = dx.unsigned_abs();
-                    st.mvd_abs[1][i] = dy.unsigned_abs();
-                }
+            for i in cell.blocks() {
+                sigha_base::law!(halfmb, "the write is loop-carried and comes after the call");
+                st.mvd_abs[0][i] = dx.unsigned_abs();
+                st.mvd_abs[1][i] = dy.unsigned_abs();
             }
         }
 

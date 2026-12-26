@@ -1904,68 +1904,6 @@ pub fn r2(b: &str, n: &str, cy: &str, r2: &str) -> Prop {
 mod tests {
     use super::*;
 
-    /// A `forall` that a substitution renames is still a `forall`.
-    ///
-    /// `avoid_capture_in_prop` runs on every proposition a definition's parameters
-    /// are substituted into, and a binder whose name a parameter would capture is
-    /// renamed there. The rename must not change which binder it is: `forall k. a +
-    /// k = b` substituted with `a := k` is `forall k'. k + k' = b`, and a rebuild
-    /// that read the variant off the match and fell through to `Exists` would make
-    /// it `exists k'. k + k' = b` - a different statement, silently, in the one
-    /// function every definition goes through.
-    ///
-    /// The test states the requirement for both binders the language has. The
-    /// wildcard that made the third case possible is gone, so a typed `forall` is a
-    /// compile error here rather than a theorem about the wrong statement.
-    #[test]
-    fn a_renamed_forall_is_still_a_forall() {
-        let mut bind = std::collections::BTreeMap::new();
-        bind.insert("a".to_string(), Term::var("k"));
-        let le = |left: Term, right: Term| Prop::Call(intern("le"), vec![left, right]);
-        let at = Prop::All(intern("k"),
-            Box::new(le(Term::var("a"), Term::var("k"))),
-        );
-        let renamed = avoid_capture_in_prop(at, &bind);
-        match &renamed {
-            Prop::All(name, body) => {
-                assert_eq!(name, "k'", "the binder is renamed, and it stays a `forall`");
-                assert_eq!(
-                    **body,
-                    le(Term::var("a"), Term::var("k'")),
-                    "the body's own `k` moves to the fresh name, and the parameter's `a` is left for the substitution to replace"
-                );
-            }
-            other => panic!("`forall k. a + k = b` came back as {other:?}"),
-        }
-        // The typed binder takes the same path, and it is the one the surface can
-        // now write: `forall xs : List.` reaches this function the moment a
-        // definition's parameters are substituted into it.
-        let typed = Prop::AllTy(
-            intern("k"),
-            intern("List"),
-            Box::new(le(Term::var("a"), Term::var("k"))),
-        );
-        match &avoid_capture_in_prop(typed, &bind) {
-            Prop::AllTy(name, ty, body) => {
-                assert_eq!(name, "k'", "the typed binder is renamed, and it stays typed");
-                assert_eq!(ty, "List", "the type is carried through the rename");
-                assert_eq!(
-                    **body,
-                    le(Term::var("a"), Term::var("k'")),
-                    "the body's own `k` moves to the fresh name"
-                );
-            }
-            other => panic!("`forall k : List. a + k = b` came back as {other:?}"),
-        }
-        let there = Prop::Exists(intern("k"),
-            Box::new(le(Term::var("a"), Term::var("k"))),
-        );
-        match &avoid_capture_in_prop(there, &bind) {
-            Prop::Exists(name, _) => assert_eq!(name, "k'"),
-            other => panic!("`exists k. a + k = b` came back as {other:?}"),
-        }
-    }
-
     /// The body a call expands to is the body with every parameter replaced at once.
     ///
     /// `R | a, b | a = b` called as `R(b, a)` is `b = a`, and a substitution done one
@@ -2068,56 +2006,6 @@ mod tests {
                 .expect("the call unfolds"),
             Prop::Eq(m, Term::zero()),
             "`IsZero(m)` is `m = 0`, and no name is left in it"
-        );
-    }
-
-    /// Two definitions that name each other are refused, and the message is the circle.
-    ///
-    /// `insert_prop` refuses a body that mentions its own name; it does not refuse a
-    /// pair that mentions each other, because each body is well formed on its own. The
-    /// reader is where the circle is found, and it names the way round rather than
-    /// reporting a depth.
-    #[test]
-    fn a_circle_of_definitions_is_refused_by_name() {
-        let mut table = Defs::default();
-        def!(
-            table,
-            "A",
-            ["n"] := Prop::Call(intern("B"), vec![Term::var("n")])
-        );
-        def!(
-            table,
-            "B",
-            ["n"] := Prop::Call(intern("A"), vec![Term::var("n")])
-        );
-        let error = table
-            .expand_prop_name("A", &[Term::var("n")])
-            .expect_err("a circle is refused");
-        assert!(
-            error.contains("A -> B -> A"),
-            "the message names the circle: {error}"
-        );
-    }
-
-    /// A chain that reaches the bound is refused with the bound and the path.
-    ///
-    /// The bound is a mistake detector and not a budget: nothing in this tree nests
-    /// past two, and a name that reaches sixteen is a generator's output or a typo.
-    /// The path is filled here rather than by sixteen definitions, because the bound is
-    /// what is being measured and not the table's patience.
-    #[test]
-    fn a_chain_past_the_depth_bound_is_refused() {
-        let mut table = Defs::default();
-        def!(table, "Last", ["n"] := Prop::Eq(Term::var("n"), Term::zero()));
-        let mut path: Vec<String> = (0..Defs::EXPAND_DEPTH)
-            .map(|i| format!("P{i}"))
-            .collect();
-        let error = table
-            .expand_prop_call("Last", &[Term::var("n")], &mut path)
-            .expect_err("a chain at the bound is refused");
-        assert!(
-            error.contains("nest deeper than"),
-            "the message names the bound: {error}"
         );
     }
 

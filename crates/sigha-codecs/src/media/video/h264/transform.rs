@@ -180,19 +180,28 @@ pub fn dequantise_ac(levels: &mut [i32; 16], q_p: i32, scaling: &[i32; 16]) {
     levels[0] = dc;
 }
 
+/// The forward four-point Hadamard butterfly of 8.5.12.1, one pass.
+///
+/// It is applied down the rows and then across the columns, and it was written
+/// out once per pass in two places - `hadamard_luma_dc` and
+/// `reconstruct::dc_transform_luma` - four copies of four lines. What the two
+/// callers do with the second pass differs (one applies the `+32) >> 6` of the
+/// inverse quantisation and one does not), and that difference is the whole
+/// reason the copies were dangerous: they read the same at a glance.
+pub(crate) fn hadamard4(d: [i32; 4]) -> [i32; 4] {
+    let e = [d[0] + d[2], d[0] - d[2], d[1] - d[3], d[1] + d[3]];
+    [e[0] + e[3], e[1] + e[2], e[1] - e[2], e[0] - e[3]]
+}
+
 pub fn hadamard_luma_dc(dc: &mut [i32; 16]) {
     for y in 0..4 {
-        let d = [dc[y * 4], dc[y * 4 + 1], dc[y * 4 + 2], dc[y * 4 + 3]];
-        let e = [d[0] + d[2], d[0] - d[2], d[1] - d[3], d[1] + d[3]];
-        let f = [e[0] + e[3], e[1] + e[2], e[1] - e[2], e[0] - e[3]];
+        let f = hadamard4([dc[y * 4], dc[y * 4 + 1], dc[y * 4 + 2], dc[y * 4 + 3]]);
         for x in 0..4 {
             dc[y * 4 + x] = f[x];
         }
     }
     for x in 0..4 {
-        let d = [dc[x], dc[4 + x], dc[8 + x], dc[12 + x]];
-        let e = [d[0] + d[2], d[0] - d[2], d[1] - d[3], d[1] + d[3]];
-        let f = [e[0] + e[3], e[1] + e[2], e[1] - e[2], e[0] - e[3]];
+        let f = hadamard4([dc[x], dc[4 + x], dc[8 + x], dc[12 + x]]);
         for y in 0..4 {
             dc[y * 4 + x] = f[y];
         }
@@ -237,35 +246,35 @@ pub fn scale_dc(values: &mut [i32], q_p: i32, scaling0: i32, shift: u32) {
 }
 
 pub fn inverse_transform(block: &mut [i32; 16]) {
-    
+    // 8.5.13.1: one four-point butterfly, run down the rows and then across the
+    // columns. The two passes differ only in where they read and write, and in
+    // the `+32) >> 6` of 8.5.13.2 that only the second one applies, so the
+    // butterfly itself is written once - the same shape inverse_transform_8x8
+    // already had.
+    let butterfly = |d: [i32; 4]| -> [i32; 4] {
+        let e = [
+            d[0] + d[2],
+            d[0] - d[2],
+            (d[1] >> 1) - d[3],
+            d[1] + (d[3] >> 1),
+        ];
+        [e[0] + e[3], e[1] + e[2], e[1] - e[2], e[0] - e[3]]
+    };
+
     for y in 0..4 {
-        let d = [
+        let f = butterfly([
             block[y * 4],
             block[y * 4 + 1],
             block[y * 4 + 2],
             block[y * 4 + 3],
-        ];
-        let e = [
-            d[0] + d[2],
-            d[0] - d[2],
-            (d[1] >> 1) - d[3],
-            d[1] + (d[3] >> 1),
-        ];
-        let f = [e[0] + e[3], e[1] + e[2], e[1] - e[2], e[0] - e[3]];
+        ]);
         for x in 0..4 {
             block[y * 4 + x] = f[x];
         }
     }
-    
+
     for x in 0..4 {
-        let d = [block[x], block[4 + x], block[8 + x], block[12 + x]];
-        let e = [
-            d[0] + d[2],
-            d[0] - d[2],
-            (d[1] >> 1) - d[3],
-            d[1] + (d[3] >> 1),
-        ];
-        let f = [e[0] + e[3], e[1] + e[2], e[1] - e[2], e[0] - e[3]];
+        let f = butterfly([block[x], block[4 + x], block[8 + x], block[12 + x]]);
         for y in 0..4 {
             block[y * 4 + x] = (f[y] + 32) >> 6;
         }
