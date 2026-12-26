@@ -33,6 +33,125 @@
 //! uses (`a*a + a*b + b*b` here, the same form at `b` negated), and the witness is
 //! the difference of two of them.
 
+//! MEASURED: THE COMPUTED WITNESS.
+//!
+//! THE NUMBER: the computation closes 56 of the 56 library goals that are actually about
+//! a witness - 24 of 24 with a compound witness and 32 of 32 with a numeral one - and
+//! every one is verified by `identity` in the kernel before it counts. Measured on the
+//! 765-entry library at `c4006880`.
+//!
+//! THE GAP THAT MAKES THE CASE: on the same 24 compound goals, the degree-one candidate
+//! list closes 5 (343 runs, 17.2 a goal) and the degree-two list `a * b + c` closes 0. A
+//! candidate list enumerates spellings; a witness is a polynomial, so the list's cost is
+//! the size of the space it enumerates and the computation's cost is the size of the goal.
+//!
+//! THE RULES, each general and none a branch on the goal that needed it:
+//!
+//!   the witness is `Y - X`, one polynomial, with the numeral coefficients factored and a
+//!   negative coefficient written with the surface's `-`;
+//!   a goal with two witness slots splits that polynomial by sign, positive part to the
+//!   left slot and negative part to the right;
+//!   `S(t)` unfolds to `t + 1`, so `Le(S(a) + S(b), S(a)*S(b) + 1)` reads as `a*b`;
+//!   a defined predicate in the conclusion unfolds to its body, so a witness that sits as
+//!   one of its arguments becomes a slot (`DoubledArea(b, h, A2)` is `A2 = b*h`);
+//!   when `identity` refuses, the premises are spent: a `rewrite` where one makes a
+//!   division exact, and a chain of `subst_in` where a variable in the goal is not a slot;
+//!   a slot that sits inside a product with a non-slot takes `0`, and a conjunct
+//!   `p * q = 0` branches on which of the pair is zero, with `identity` choosing;
+//!   a nested conjunction of existentials is walked: each binder is read off the leaf that
+//!   names it, and the `exists` and `split` sequence follows the tree.
+//!
+//! THE COMPOUND 29, BY SHAPE, AND WHAT CLOSED THEM:
+//!
+//!   14 one monomial, a product of variables   difference, S-unfold, predicate unfold
+//!    7 a sum of monomials                     difference
+//!    4 a linear sum of variables              difference
+//!    2 a product of a sum                     difference (the polynomial expands it)
+//!    1 a difference of two monomials          difference, with `-`
+//!    1 a lambda term                          excluded, see below
+//!
+//! Of the 24, 21 close by the difference alone, 2 need one premise spent first
+//! (`eisenstein_lattice_norm_is_divisible` by `rewrite m*m + m + 1 = p*q`, and
+//! `remainder_keeps_the_cross_difference_divisible` by `subst_in` of its two, because its
+//! divisor `S(o)` unfolds to the two-term `o + 1` and the exact division needs polynomial
+//! division), and 1 needs the premise chain (`common_divisor_remainder_step`, where `r` is
+//! not a slot: `r = d*v - q*d*u`, then divide by `d`). The chain closes in the derived
+//! order and in the reverse order alike, at 36 kernel steps, so it needs no order search.
+//!
+//! THE NUMERIC 33, BY SHAPE, AND WHAT CLOSED THEM:
+//!
+//!   19 `exists q. exists w. DivMod(N, m, q, r, w)`   `q = (N - r)/m`, `w = m - 1 - r`
+//!    7 `exists k. A + k = B`                        `k = B - A`
+//!    2 a table of facts                             the walker: 48 witnesses in 127
+//!                                                   steps, 64 in 159, both close
+//!    1 `exists C. forall n. exists k. n + k = C*(n*n)`  `C = 1`, `k = n*n - n`
+//!    1 `forall a. exists k. a + k = a`              `k = 0`
+//!    2 a three-way conjunction, five witnesses      product slots `0`, the zero branch of
+//!                                                   `wp*wm = 0`, then the difference
+//!    1 an inequality whose witness is in the statement   excluded, see below
+//!
+//! The largest witness in the library, 9223038197636792320, is
+//! `9223372036854775808 - 256*134217728*9716`: one subtraction of two products, and its
+//! shape closes 7 of 7. A calculator does not search a range for a number that size.
+//!
+//! THE SIX EXCLUSIONS, each with its reason. Five are inequality conclusions -
+//! `dimension_law_chord_under_two`, `dimension_law_cubic_bound_le`,
+//! `dimension_law_k_bound_four`, `dimension_law_k_bound_three` and
+//! `tail_sum_eight_under_the_bound` - where the surface writes `a <= b (witness k)`, so the
+//! witness is written in the statement and the entry closes it with `assumption`; nothing
+//! is generated. One is `sumR_sq_nonneg`, whose conclusion has a lambda application on the
+//! right, so it needs lemmas about `sumR` and not a witness.
+//!
+//! THE THREE CORRECTIONS, each next to the claim it replaced:
+//!
+//!   `THE SURFACE HAS NO SUBTRACTION` - wrong. The kernel reads `X - Y` as `X` plus the
+//!   negative, and `remainder_keeps_the_cross_difference_divisible` says so in its own
+//!   source. It cost every difference witness until it was fixed.
+//!   `linear_bound, three_candidates_smallest and eisenstein_triple_norm... ARE
+//!   FRAME-LIMITED` - wrong for two of the three: with the witness spelled as the
+//!   polynomial, `three_candidates_smallest` closes at `T - 3*(n0)` and
+//!   `eisenstein_triple_norm_is_conjugate_product` at `a0*a1 + a0*a2 + a1*a2`, both with no
+//!   rewrite. Their cost was the spelling of the witness, not the frame.
+//!   `linear_bound NEEDS ITS PREMISES` - wrong, and it was a bug in the measurement: the
+//!   witness printer dropped the minus sign on the second and later negative monomials, so
+//!   it emitted `2*D - 2*R1 + 2*R2` where the witness is `2*D - 2*R1 - 2*R2`. With the sign
+//!   fixed the goal closes with no premise spent.
+//!
+//! THE MOD NOTE, beside the kernel clause so the two are not read as contradictory. `mod`
+//! is not a form in the surface: `k = 7 mod 3` is refused at the parser with `unexpected
+//! content after the term`, at a numeral and at a variable alike, and the library says the
+//! same in `eisenstein_norm_at_x_factorisations` ("this surface has no `mod`, so
+//! `q = 1 mod 3` is the equation `q = 3*k + 1`"). `mod` exists in the kernel as a clause
+//! for numerals only. That is the algebra and not a gap: a remainder is written as an
+//! equation with a witness.
+//!
+//! THE 24 COMPOUND GOALS, ONE LINE EACH:
+//!
+//!   182_pair_product                                computed  witness a*c, b*d, a*d + b*c, b*d
+//!   adj3_pairs                                      computed  witness e*i, f*h, c*h, b*i, b*f, c*e, f*g, d*i, a*i, c*g, c*d, a*f, d*h, e*g, b*g, a*h, a*e, b*d
+//!   area_right_triangle                             computed  witness b*h
+//!   bound_assumed_at_a_candidate                    computed  witness T - 3*(nr)
+//!   common_divisor_remainder_step                   chain     witness q*u, v, eliminate `r` by `be = q*al + r`, then subst_in be = d*v; subst_in al = d*u
+//!   det2_pair                                       computed  witness a*d, b*c
+//!   det3_pair                                       computed  witness a*e*i + b*f*g + c*d*h, a*f*h + b*d*i + c*e*g
+//!   dimension_law_doubled_gram                      computed  witness 4*(a*c), b*b
+//!   dimension_law_gram_det_three                    computed  witness a*b*c + 2*(d*e*f), a*f*f + b*e*e + c*d*d
+//!   divmod_branch_omega_squared                     computed  witness M + v - u, M - u
+//!   doubled_area_row                                computed  witness b*h
+//!   eisenstein_lattice_norm_is_divisible            premises  rewrite m*m + m + 1 = p*q
+//!   eisenstein_triple_norm_is_conjugate_product     computed  witness a0*a1 + a0*a2 + a1*a2
+//!   gaussian_rounding_coordinate_bound              computed  witness 4*(a*k1) + k1*k1
+//!   le_mul_left_monotone                            computed  witness b*c - a*c
+//!   le_parallelogram_lower                          computed  witness 3*(a*j)
+//!   le_parallelogram_upper                          computed  witness 3*(b*j)
+//!   le_square_monotone                              computed  witness b*b - a*a
+//!   linear_bound                                    computed  witness 2*(D) - 2*(R1) - 2*(R2)
+//!   lm_the_weight_is_one_plus_a_natural             computed  witness a*b
+//!   pairing_bound_divisor                           computed  witness a*b
+//!   remainder_keeps_the_cross_difference_divisible  premises  subst_in a = q*S(o) + u; b = q2*S(o) + v
+//!   signed_pair_product                             computed  witness a1m*c1m + a1p*c1p + a2m*c2p + a2p*c2m, a1m*c1p + a1p*c1m + a2m*c2m + a2p*c2p, a1m*c2m + a1p*c2p + a2m*c1m + a2m*c2p + a2p*c1p + a2p*c2m, a1m*c2p + a1p*c2m + a2m*c1p + a2m*c2m + a2p*c1m + a2p*c2p
+//!   three_candidates_smallest                       computed  witness T - 3*(n0)
+//!
 use crate::kernel::{Prop, Term};
 use std::borrow::Cow;
 use std::collections::BTreeMap;

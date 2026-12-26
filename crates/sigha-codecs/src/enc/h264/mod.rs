@@ -764,72 +764,13 @@ impl Encoder {
         let ix = px as i32 + (mv.x >> 2);
         let iy = py as i32 + (mv.y >> 2);
         let (fx, fy) = (mv.x & 3, mv.y & 3);
-        let g = |x: i32, y: i32| me_at(r, ix + x, iy + y);
-        let b1 = |x: i32, y: i32| {
-            me_tap6(g(x - 2, y), g(x - 1, y), g(x, y), g(x + 1, y), g(x + 2, y), g(x + 3, y))
-        };
-        let h1 = |x: i32, y: i32| {
-            me_tap6(g(x, y - 2), g(x, y - 1), g(x, y), g(x, y + 1), g(x, y + 2), g(x, y + 3))
-        };
-        let half = |v: i32| me_clip((v + 16) >> 5);
+        let g = |x: i32, y: i32| motion::at(r, 0, ix + x, iy + y);
         let mut sad = 0i64;
         for y in (0..16i32).step_by(step) {
             for x in (0..16i32).step_by(step) {
-                let v = if fx == 0 && fy == 0 {
-                    g(x, y)
-                } else if fy == 0 {
-                    let b = half(b1(x, y));
-                    match fx {
-                        1 => (g(x, y) + b + 1) >> 1,
-                        2 => b,
-                        _ => (g(x + 1, y) + b + 1) >> 1,
-                    }
-                } else if fx == 0 {
-                    let hh = half(h1(x, y));
-                    match fy {
-                        1 => (g(x, y) + hh + 1) >> 1,
-                        2 => hh,
-                        _ => (g(x, y + 1) + hh + 1) >> 1,
-                    }
-                } else if fx == 2 {
-                    let j = me_clip(
-                        (me_tap6(
-                            b1(x, y - 2),
-                            b1(x, y - 1),
-                            b1(x, y),
-                            b1(x, y + 1),
-                            b1(x, y + 2),
-                            b1(x, y + 3),
-                        ) + 512)
-                            >> 10,
-                    );
-                    match fy {
-                        1 => (half(b1(x, y)) + j + 1) >> 1,
-                        2 => j,
-                        _ => (half(b1(x, y + 1)) + j + 1) >> 1,
-                    }
-                } else if fy == 2 {
-                    let j = me_clip(
-                        (me_tap6(
-                            h1(x - 2, y),
-                            h1(x - 1, y),
-                            h1(x, y),
-                            h1(x + 1, y),
-                            h1(x + 2, y),
-                            h1(x + 3, y),
-                        ) + 512)
-                            >> 10,
-                    );
-                    let side = if fx == 1 { h1(x, y) } else { h1(x + 1, y) };
-                    (half(side) + j + 1) >> 1
-                } else {
-                    let by = if fy == 1 { y } else { y + 1 };
-                    let hx = if fx == 1 { x } else { x + 1 };
-                    (half(b1(x, by)) + half(h1(hx, y)) + 1) >> 1
-                };
-                sad += (src.y[(py + y as usize) * src.stride_y + px + x as usize] as i32
-                    - me_clip(v))
-                    .abs() as i64;
+                let v = motion::subpel(g, fx, fy, x, y);
+                sad += (src.y[(py + y as usize) * src.stride_y + px + x as usize] as i32 - v).abs()
+                    as i64;
                 if sad > cap {
                     return sad;
                 }
@@ -1285,16 +1226,6 @@ fn sad_block(src: &Frame, plane: usize, x: usize, y: usize, pred: &[i32], w: usi
         }
     }
     sad
-}
-
-fn me_at(r: &Frame, x: i32, y: i32) -> i32 {
-    let x = x.max(0) as usize;
-    let y = y.max(0) as usize;
-    r.y[y * r.stride_y + x] as i32
-}
-
-fn me_tap6(a: i32, b: i32, c: i32, d: i32, e: i32, f: i32) -> i32 {
-    a - 5 * b + 20 * c + 20 * d - 5 * e + f
 }
 
 fn me_clip(v: i32) -> i32 {

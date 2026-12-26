@@ -87,47 +87,21 @@ impl<'a> CabacP<'a> {
         Ok(CabacP { r: Reader::new(rbsp, sps, pps, header)?, num_ref })
     }
 
-    fn decision(&mut self, ctx_idx: usize) -> Result<u32> {
-        self.r.decision(ctx_idx)
-    }
-
-    fn bypass(&mut self) -> Result<u32> {
-        self.r.bypass()
-    }
-
-    fn terminate(&mut self) -> Result<bool> {
-        self.r.terminate()
-    }
-
     /// 9.3.2.7: mb_qp_delta is a truncated unary run of bins, the first at the
     /// context the previous macroblock's delta selects and the rest at two
     /// contexts that do not move.
-    fn se(&mut self, inc: usize) -> Result<i32> {
-        let mut value = 0u32;
-        let mut i = 0usize;
-        while i < super::cabac_res::MAX_QP_DELTA_BINS && self.decision(60 + if i == 0 { inc } else if i == 1 { 2 } else { 3 })? == 1 {
-            value += 1;
-            i += 1;
-        }
-        if i >= super::cabac_res::MAX_QP_DELTA_BINS {
-            return err("h264 cabac: mb_qp_delta ran past 102 prefix bins");
-        }
-        let mapped = value;
-        Ok(if mapped.is_multiple_of(2) { -((mapped / 2) as i32) } else { (mapped / 2) as i32 + 1 })
-    }
-
     /// 9.3.2.3: mvd_lX is UEG3 with uCoff = 9. The prefix is a unary run of at
     /// most eight context-coded bins, and only a value past the eighth escapes
     /// into bypass bins. Reading the first context bin and jumping straight to
     /// the suffix is right for a difference of 0 or 1 and wrong for everything
     /// a real encoder writes.
     fn mvd(&mut self, off: usize, inc: usize) -> Result<i32> {
-        if self.decision(off + inc)? == 0 {
+        if self.r.decision(off + inc)? == 0 {
             return Ok(0);
         }
         let mut mag = 1u32;
         let mut ctx = off + 3;
-        while mag < 9 && self.decision(ctx)? == 1 {
+        while mag < 9 && self.r.decision(ctx)? == 1 {
             if mag < 4 {
                 ctx += 1;
             }
@@ -136,7 +110,7 @@ impl<'a> CabacP<'a> {
         if mag >= 9 {
             let mut k = 3u32;
             loop {
-                if self.bypass()? == 1 {
+                if self.r.bypass()? == 1 {
                     mag = mag.wrapping_add(1 << k);
                     k += 1;
                     if k > 24 {
@@ -145,74 +119,23 @@ impl<'a> CabacP<'a> {
                 } else {
                     let mut v = 0u32;
                     for _ in 0..k {
-                        v = (v << 1) | self.bypass()?;
+                        v = (v << 1) | self.r.bypass()?;
                     }
                     mag = mag.wrapping_add(v);
                     break;
                 }
             }
         }
-        let sign = self.bypass()?;
+        let sign = self.r.bypass()?;
         Ok(if sign == 1 { -(mag as i32) } else { mag as i32 })
     }
 
     /// Equation 9-4 for the four luma bins: a neighbour counts when it is
     /// decoded and does not code that 8x8 block, and the bins already read in
     /// this macroblock stand in for the neighbours that are inside it.
-    fn cbp_luma_inc(&self, x: usize, y: usize, bin: usize, decoded: u32) -> usize {
-        let (bx, by) = (bin % 2, bin / 2);
-        let flag = |codes: Option<bool>| usize::from(codes == Some(false));
-        let a = if bx == 1 {
-            Some(decoded & 1 != 0)
-        } else if x > 0 {
-            self.r
-                .mb_at(x - 1, y)
-                .filter(|m| m.kind.is_some())
-                .map(|m| (m.luma_cbp >> (by * 2 + 1)) & 1 != 0)
-        } else {
-            None
-        };
-        let b = if by == 1 {
-            Some((decoded >> 1) & 1 != 0)
-        } else if y > 0 {
-            self.r
-                .mb_at(x, y - 1)
-                .filter(|m| m.kind.is_some())
-                .map(|m| (m.luma_cbp >> (2 + bx)) & 1 != 0)
-        } else {
-            None
-        };
-        flag(a) + 2 * flag(b)
-    }
-
     /// Equation 9-5: the same shape as the luma bins, four contexts higher for
     /// the second bin, which asks whether the neighbour codes both chroma
     /// components rather than any.
-    fn cbp_chroma_inc(&self, x: usize, y: usize, bin: usize) -> usize {
-        let flag = |m: Option<&super::cabac_res::MbState>| -> usize {
-            match m {
-                Some(m) if m.kind.is_some() => {
-                    let hit = if bin == 0 { m.chroma_cbp != 0 } else { m.chroma_cbp == 2 };
-                    usize::from(hit)
-                }
-                _ => 0,
-            }
-        };
-        let a = if x > 0 { self.r.mb_at(x - 1, y) } else { None };
-        let b = if y > 0 { self.r.mb_at(x, y - 1) } else { None };
-        flag(a) + 2 * flag(b)
-    }
-
-    fn qp_delta_inc(&self, addr: usize) -> usize {
-        if addr == 0 {
-            return 0;
-        }
-        match self.r.mbs[addr - 1].kind {
-            Some(_) if self.r.mbs[addr - 1].qp_delta != 0 => 1,
-            _ => 0,
-        }
-    }
-
     /// 6.4.7.5 and 9.3.3.1.1.7: the two neighbouring partitions' absolute
     /// motion vector differences, taken from the 4x4 cell that touches this
     /// partition. A neighbour that is missing, skipped or intra contributes
@@ -257,13 +180,13 @@ impl<'a> CabacP<'a> {
                 (Some(a), Some(b)) => a.min(b),
                 _ => 2,
             };
-            let flag = self.decision(68)?;
+            let flag = self.r.decision(68)?;
             let (mode, raw) = if flag == 1 {
                 (pred, 255u8)
             } else {
-                let b0 = self.decision(69)?;
-                let b1 = self.decision(69)?;
-                let b2 = self.decision(69)?;
+                let b0 = self.r.decision(69)?;
+                let b1 = self.r.decision(69)?;
+                let b2 = self.r.decision(69)?;
                 // Three bits, so the value is 0..=7.
                 let rem = u8::try_from((b2 << 2) | (b1 << 1) | b0).expect("three bits fit a byte");
                 (if rem < pred { rem } else { rem + 1 }, rem)
@@ -285,13 +208,13 @@ impl<'a> CabacP<'a> {
                     inc += 1;
                 }
         }
-        if self.decision(64 + inc)? == 0 {
+        if self.r.decision(64 + inc)? == 0 {
             return Ok(0);
         }
-        if self.decision(67)? == 0 {
+        if self.r.decision(67)? == 0 {
             return Ok(1);
         }
-        if self.decision(67)? == 0 {
+        if self.r.decision(67)? == 0 {
             return Ok(2);
         }
         Ok(3)
@@ -349,7 +272,7 @@ impl<'a> CabacP<'a> {
 
     fn parse_mb(&mut self, addr: usize) -> Result<PMb> {
         let (mbx, mby) = (addr % self.r.width_mbs, addr / self.r.width_mbs);
-        if self.decision(SKIP_OFF + self.r.skip_inc(mbx, mby, KIND_SKIP))? == 1 {
+        if self.r.decision(SKIP_OFF + self.r.skip_inc(mbx, mby, KIND_SKIP))? == 1 {
             let st = &mut self.r.mbs[addr];
             st.kind = Some(KIND_SKIP);
             st.luma_cbp = 0;
@@ -360,7 +283,7 @@ impl<'a> CabacP<'a> {
             st.mvd_abs = [[0; 16]; 2];
             return Ok(PMb::skipped());
         }
-        if self.decision(MB_TYPE_OFF)? == 1 {
+        if self.r.decision(MB_TYPE_OFF)? == 1 {
             self.parse_intra(addr, mbx, mby)
         } else {
             self.parse_inter(addr, mbx, mby)
@@ -372,7 +295,7 @@ impl<'a> CabacP<'a> {
     /// the prefix's (14). Its first bin is the one that separates Intra_4x4
     /// from Intra_16x16, and the terminate bin after it marks I_PCM.
     fn parse_intra(&mut self, addr: usize, mbx: usize, mby: usize) -> Result<PMb> {
-        let i4x4 = self.decision(17)? == 0;
+        let i4x4 = self.r.decision(17)? == 0;
         let (luma_cbp, chroma_cbp, pred_mode) = if i4x4 {
             (0u32, 0u32, 0u32)
         } else {
@@ -382,12 +305,12 @@ impl<'a> CabacP<'a> {
             // never wrote, and every bin after it comes out of the wrong
             // arithmetic state - which is why a single Intra_4x4 macroblock in
             // a P slice used to take the rest of the slice with it.
-            if self.terminate()? {
+            if self.r.terminate()? {
                 return err("h264 cabac: an I_PCM macroblock inside a P slice is not read by this build");
             }
-            let luma = self.decision(18)? * 15;
-            let chroma = if self.decision(19)? == 1 { 1 + self.decision(19)? } else { 0 };
-            let mode = (self.decision(20)? << 1) | self.decision(20)?;
+            let luma = self.r.decision(18)? * 15;
+            let chroma = if self.r.decision(19)? == 1 { 1 + self.r.decision(19)? } else { 0 };
+            let mode = (self.r.decision(20)? << 1) | self.r.decision(20)?;
             (luma, chroma, mode)
         };
         let modes = if i4x4 { self.intra4x4_modes(mbx, mby)? } else { [255u8; 16] };
@@ -396,15 +319,15 @@ impl<'a> CabacP<'a> {
             let mut cbp = 0u32;
             let mut decoded = 0u32;
             for bin in 0..4 {
-                let inc = self.cbp_luma_inc(mbx, mby, bin, decoded);
-                let bit = self.decision(73 + inc)?;
+                let inc = self.r.cbp_luma_inc(mbx, mby, bin, decoded);
+                let bit = self.r.decision(73 + inc)?;
                 if bit == 1 {
                     cbp |= 1 << bin;
                 }
                 decoded = (decoded << 1) | bit;
             }
-            let chroma = if self.decision(77 + self.cbp_chroma_inc(mbx, mby, 0))? == 1 {
-                1 + self.decision(77 + 4 + self.cbp_chroma_inc(mbx, mby, 1))?
+            let chroma = if self.r.decision(77 + self.r.cbp_chroma_inc(mbx, mby, 0))? == 1 {
+                1 + self.r.decision(77 + 4 + self.r.cbp_chroma_inc(mbx, mby, 1))?
             } else {
                 0
             };
@@ -413,7 +336,7 @@ impl<'a> CabacP<'a> {
             (luma_cbp, chroma_cbp)
         };
         let qp_delta = if !i4x4 || luma_cbp != 0 || chroma_cbp != 0 {
-            self.se(self.qp_delta_inc(addr))?
+            self.r.se(self.r.qp_delta_inc(addr))?
         } else {
             0
         };
@@ -444,8 +367,8 @@ impl<'a> CabacP<'a> {
     }
 
     fn parse_inter(&mut self, addr: usize, mbx: usize, mby: usize) -> Result<PMb> {
-        let b1 = self.decision(15)?;
-        let b2 = self.decision(if b1 == 1 { 17 } else { 16 })?;
+        let b1 = self.r.decision(15)?;
+        let b2 = self.r.decision(if b1 == 1 { 17 } else { 16 })?;
         let partition = match (b1, b2) {
             (0, 0) => PPartition::P16x16,
             (0, 1) => PPartition::P8x8,
@@ -458,11 +381,11 @@ impl<'a> CabacP<'a> {
             // Table 9-28 at its own context offset (21): one bin for an 8x8
             // sub-macroblock, and three bins for the three shapes that split it.
             for _ in 0..4 {
-                let st = if self.decision(21)? == 1 {
+                let st = if self.r.decision(21)? == 1 {
                     0u8
-                } else if self.decision(22)? == 0 {
+                } else if self.r.decision(22)? == 0 {
                     1
-                } else if self.decision(23)? == 1 {
+                } else if self.r.decision(23)? == 1 {
                     2
                 } else {
                     3
@@ -511,20 +434,20 @@ impl<'a> CabacP<'a> {
         let mut luma_cbp = 0u32;
         let mut decoded = 0u32;
         for bin in 0..4 {
-            let inc = self.cbp_luma_inc(mbx, mby, bin, decoded);
-            let bit = self.decision(73 + inc)?;
+            let inc = self.r.cbp_luma_inc(mbx, mby, bin, decoded);
+            let bit = self.r.decision(73 + inc)?;
             if bit == 1 {
                 luma_cbp |= 1 << bin;
             }
             decoded = (decoded << 1) | bit;
         }
-        let chroma_cbp = if self.decision(77 + self.cbp_chroma_inc(mbx, mby, 0))? == 1 {
-            1 + self.decision(77 + 4 + self.cbp_chroma_inc(mbx, mby, 1))?
+        let chroma_cbp = if self.r.decision(77 + self.r.cbp_chroma_inc(mbx, mby, 0))? == 1 {
+            1 + self.r.decision(77 + 4 + self.r.cbp_chroma_inc(mbx, mby, 1))?
         } else {
             0
         };
         let qp_delta = if luma_cbp != 0 || chroma_cbp != 0 {
-            self.se(self.qp_delta_inc(addr))?
+            self.r.se(self.r.qp_delta_inc(addr))?
         } else {
             0
         };
@@ -583,7 +506,7 @@ impl<'a> CabacP<'a> {
             };
             out.push(mb);
             addr += 1;
-            if self.terminate()? {
+            if self.r.terminate()? {
                 break;
             }
             if out.len() > count {

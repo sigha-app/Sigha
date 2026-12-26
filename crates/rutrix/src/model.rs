@@ -1063,6 +1063,14 @@ impl Model {
 /// 325 slots and the fullest slot held 483 of them. Multiplying each symbol by a different odd
 /// constant and folding the top bits back down spreads the same triples over all 512 slots, with
 /// the fullest holding 46.
+/// Whether a figure can be reported at all. A run that prints the loss floor instead of failing
+/// is a measurement that cannot fail: the NaN arrived a step earlier and nothing said so, and
+/// every number after it inherits the silence. The check is a predicate so it can be tested
+/// without ending the test runner.
+pub fn reportable(value: f64) -> bool {
+    value.is_finite() && (0.0..=64.0).contains(&value)
+}
+
 pub fn lookup_key(back: u8, middle: u8, front: u8) -> usize {
     let mut hash = (u32::from(back).wrapping_mul(0x9E37_79B1))
         ^ (u32::from(middle).wrapping_mul(0x85EB_CA77))
@@ -1090,6 +1098,40 @@ pub fn summarize(state: &[f32], width: usize) -> Vec<f32> {
     out
 }
 
+
+    /// A poisoned figure is refused, and the refusal is a value a test can read.
+    #[test]
+    fn a_poisoned_figure_is_not_reportable() {
+        assert!(!reportable(f64::NAN), "a NaN is not a figure");
+        assert!(!reportable(f64::INFINITY), "an infinity is not a figure");
+        assert!(!reportable(f64::NEG_INFINITY));
+        assert!(!reportable(-0.5), "bits cannot be negative");
+        assert!(!reportable(64.1), "sixty four bits over a byte alphabet is not a measurement");
+        assert!(reportable(3.3004));
+        assert!(reportable(0.0));
+    }
+
+    /// The two keys this tree has built are not the same key, so a test that pins the readout
+    /// with an empty table pins nothing about the lookup.
+    #[test]
+    fn the_old_key_and_the_hashed_key_are_different_keys() {
+        let mut differ = 0usize;
+        for back in 0..8u8 {
+            for middle in 0..8u8 {
+                for front in 0..8u8 {
+                    let old = ((usize::from(back) << 6)
+                        | (usize::from(middle) << 3)
+                        | usize::from(front))
+                        & 511;
+                    if lookup_key(back, middle, front) != old {
+                        differ += 1;
+                    }
+                }
+            }
+        }
+        assert!(differ > 0, "the two keys agree everywhere, so the test above is vacuous");
+    }
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1107,7 +1149,14 @@ mod tests {
     /// rounding shows up here as a difference in the last place.
     #[test]
     fn the_blocked_readout_sums_every_symbol_in_the_same_order() {
-        let model = Model::new(11, Shape { lookup: true, pair: true, shift: false, state: false });
+        let mut model =
+            Model::new(11, Shape { lookup: true, pair: true, shift: false, state: false });
+        // A table of zeros makes every key read the same nothing, and this test passed for that
+        // reason: the oracle built its key one way and the pass built it another, and with an
+        // empty table the two agreed. Content is what makes the key a key.
+        for (index, value) in model.lookup.iter_mut().enumerate() {
+            *value = ((index * 37 % 101) as f32 - 50.0) / 250.0;
+        }
         let tokens: Vec<u8> = (0..T).map(|i| (i * 7 + 3) as u8 % 64).collect();
         let at = tokens.len() - 1;
         let mut state = 5u64;
@@ -1132,10 +1181,11 @@ mod tests {
             dot /= (D as f32).sqrt();
             let (back, middle, front) = if model.shift { (2, 3, 4) } else { (2, 1, 0) };
             if at >= back.max(middle).max(front) {
-                let context = ((usize::from(tokens[at - back]) << 6)
-                    | (usize::from(tokens[at - middle]) << 3)
-                    | usize::from(tokens[at - front]))
-                    & 511;
+                let context = lookup_key(
+                    tokens[at - back],
+                    tokens[at - middle],
+                    tokens[at - front],
+                );
                 dot += model.lookup[context * V + symbol];
             }
             for lane in 0..RANK {

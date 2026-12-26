@@ -75,7 +75,7 @@ pub fn skip(a: Neighbour, b: Neighbour, c: Neighbour) -> Mv {
     predict(a, b, c, 0)
 }
 
-fn at(frame: &Frame, plane: usize, x: i32, y: i32) -> i32 {
+pub(crate) fn at(frame: &Frame, plane: usize, x: i32, y: i32) -> i32 {
     frame.sample(plane, x.max(0) as usize, y.max(0) as usize) as i32
 }
 
@@ -90,67 +90,76 @@ pub fn luma_block(ref_frame: &Frame, x0: i32, y0: i32, w: usize, h: usize, mv: M
     let fx = mv.x & 3;
     let fy = mv.y & 3;
     let g = |x: i32, y: i32| at(ref_frame, 0, ix + x, iy + y);
-    
+    let mut out = vec![0i32; w * h];
+    for y in 0..i32::try_from(h).expect("a block is at most 16 rows") {
+        for x in 0..i32::try_from(w).expect("a block is at most 16 columns") {
+            out[(y as usize) * w + x as usize] = subpel(g, fx, fy, x, y);
+        }
+    }
+    out
+}
+
+/// One sample of a quarter-pel luma prediction.
+///
+/// `g` is the reference sample at an integer position, and `fx` and `fy` are the
+/// quarter-pel phases of the motion vector. This is the interpolation of
+/// 8.4.2.2.1: the six-tap `b1` along a row, `h1` down a column, `j` through both,
+/// and the rounded average when one of the two phases is a half.
+///
+/// The encoder's motion search asks the same question of the same reference, and
+/// wrote this chain a second time in `sad_luma_subpel` with its own copy of the
+/// tap and the clip beside it. A prediction that differed between the search and
+/// the reconstruction would make the encoder judge a vector by samples it never
+/// produces, so both read the chain here now.
+pub fn subpel(g: impl Fn(i32, i32) -> i32, fx: i32, fy: i32, x: i32, y: i32) -> i32 {
     let b1 = |x: i32, y: i32| {
         tap6(g(x - 2, y), g(x - 1, y), g(x, y), g(x + 1, y), g(x + 2, y), g(x + 3, y))
     };
-    
     let h1 = |x: i32, y: i32| {
         tap6(g(x, y - 2), g(x, y - 1), g(x, y), g(x, y + 1), g(x, y + 2), g(x, y + 3))
     };
     let half = |v: i32| clip_pixel((v + 16) >> 5);
-    let mut out = vec![0i32; w * h];
-    for y in 0..i32::try_from(h).expect("a block is at most 16 rows") {
-        for x in 0..i32::try_from(w).expect("a block is at most 16 columns") {
-            let v = if fx == 0 && fy == 0 {
-                g(x, y)
-            } else if fy == 0 {
-                
-                let b = half(b1(x, y));
-                match fx {
-                    1 => (g(x, y) + b + 1) >> 1,
-                    2 => b,
-                    _ => (g(x + 1, y) + b + 1) >> 1,
-                }
-            } else if fx == 0 {
-                
-                let hh = half(h1(x, y));
-                match fy {
-                    1 => (g(x, y) + hh + 1) >> 1,
-                    2 => hh,
-                    _ => (g(x, y + 1) + hh + 1) >> 1,
-                }
-            } else if fx == 2 {
-                
-                let j = clip_pixel(
-                    (tap6(b1(x, y - 2), b1(x, y - 1), b1(x, y), b1(x, y + 1), b1(x, y + 2), b1(x, y + 3))
-                        + 512)
-                        >> 10,
-                );
-                match fy {
-                    1 => (half(b1(x, y)) + j + 1) >> 1,
-                    2 => j,
-                    _ => (half(b1(x, y + 1)) + j + 1) >> 1,
-                }
-            } else if fy == 2 {
-                
-                let j = clip_pixel(
-                    (tap6(h1(x - 2, y), h1(x - 1, y), h1(x, y), h1(x + 1, y), h1(x + 2, y), h1(x + 3, y))
-                        + 512)
-                        >> 10,
-                );
-                let side = if fx == 1 { h1(x, y) } else { h1(x + 1, y) };
-                (half(side) + j + 1) >> 1
-            } else {
-                
-                let by = if fy == 1 { y } else { y + 1 };
-                let hx = if fx == 1 { x } else { x + 1 };
-                (half(b1(x, by)) + half(h1(hx, y)) + 1) >> 1
-            };
-            out[(y as usize) * w + x as usize] = clip_pixel(v);
+    let v = if fx == 0 && fy == 0 {
+        g(x, y)
+    } else if fy == 0 {
+        let b = half(b1(x, y));
+        match fx {
+            1 => (g(x, y) + b + 1) >> 1,
+            2 => b,
+            _ => (g(x + 1, y) + b + 1) >> 1,
         }
-    }
-    out
+    } else if fx == 0 {
+        let hh = half(h1(x, y));
+        match fy {
+            1 => (g(x, y) + hh + 1) >> 1,
+            2 => hh,
+            _ => (g(x, y + 1) + hh + 1) >> 1,
+        }
+    } else if fx == 2 {
+        let j = clip_pixel(
+            (tap6(b1(x, y - 2), b1(x, y - 1), b1(x, y), b1(x, y + 1), b1(x, y + 2), b1(x, y + 3))
+                + 512)
+                >> 10,
+        );
+        match fy {
+            1 => (half(b1(x, y)) + j + 1) >> 1,
+            2 => j,
+            _ => (half(b1(x, y + 1)) + j + 1) >> 1,
+        }
+    } else if fy == 2 {
+        let j = clip_pixel(
+            (tap6(h1(x - 2, y), h1(x - 1, y), h1(x, y), h1(x + 1, y), h1(x + 2, y), h1(x + 3, y))
+                + 512)
+                >> 10,
+        );
+        let side = if fx == 1 { h1(x, y) } else { h1(x + 1, y) };
+        (half(side) + j + 1) >> 1
+    } else {
+        let by = if fy == 1 { y } else { y + 1 };
+        let hx = if fx == 1 { x } else { x + 1 };
+        (half(b1(x, by)) + half(h1(hx, y)) + 1) >> 1
+    };
+    clip_pixel(v)
 }
 
 pub fn chroma_block(
@@ -190,4 +199,32 @@ pub fn chroma_block(
         }
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Past the right or the bottom edge, a read returns the last sample inside
+    /// the picture, not whatever sits beside it in the buffer.
+    ///
+    /// This is the read the reconstruction uses, and the encoder's motion search
+    /// now uses the same one: a search that read the neighbouring row at the
+    /// edge was scoring vectors against samples the picture never produces.
+    #[test]
+    fn the_edge_read_is_the_edge_sample() {
+        let (w, h) = (4usize, 3usize);
+        let mut f = Frame::new(w, h);
+        for y in 0..h {
+            for x in 0..w {
+                f.set_sample(0, x, y, (y * w + x) as u8 + 1);
+            }
+        }
+        let last = (h * w) as i32;
+        assert_eq!(at(&f, 0, 3, 2), last, "the last sample inside the picture");
+        assert_eq!(at(&f, 0, 4, 2), last, "one column past the right edge");
+        assert_eq!(at(&f, 0, 3, 3), last, "one row past the bottom edge");
+        assert_eq!(at(&f, 0, 99, 99), last, "well past both");
+        assert_eq!(at(&f, 0, 0, 1), 5, "and a sample inside is itself");
+    }
 }

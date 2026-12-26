@@ -25,6 +25,7 @@
 use rutrix::letters::Alphabet;
 use rutrix::model::{
     BATCH, D, LOOKUP_SLOTS, Moments, Model, RANK, Shape, T, V, bit_sign, load, lookup_key,
+    reportable,
     lookup_row, moments, save,
 };
 
@@ -656,6 +657,11 @@ fn main() {
             if model.state_on {
                 for col in 0..D {
                     model.state_decay[col] -= step_lr * d_state_decay[col] / BATCH as f32;
+                    // The decay is a weight on a running sum, so a value at or above one is not a
+                    // slow memory but a product of sixty four factors above one. On the eight
+                    // symbol corpus it reached 4.17 at step seven, the state was 1.3e38 on the same
+                    // step and the whole pass was NaN at eight. A decay is a decay.
+                    model.state_decay[col] = model.state_decay[col].clamp(0.0, 0.9999);
                 }
                 // The gain's own step, thirty times the rest of the run. The state starts at
                 // zero and has to earn its place, and at the shared rate it barely moves: the
@@ -674,10 +680,13 @@ fn main() {
                 // question a single held out figure cannot - whether the model is unable to learn
                 // or is learning and forgetting - because a model that cannot learn stands at the
                 // same figure on both, and one that memorises is far lower on its own text.
-                let evaluate = |corpus: &[u8]| -> (f64, f64, f64) {
+                let evaluate = |corpus: &[u8]| -> (f64, f64, f64, usize) {
                     let mut hits = 0usize;
                     let mut nll = 0f64;
                     let mut nll_real = 0f64;
+                    // a probability that had to be clamped is a model that has stopped being a
+                    // distribution: the figure that follows it is the floor and not a measurement
+                    let mut poisoned = 0usize;
                     let mut seen = 0usize;
                     for window in 0..if one { 1 } else { 32 } {
                         let at = if one { 0 } else { window * (corpus.len() - T - 2) / 32 };
@@ -703,6 +712,11 @@ fn main() {
                             if best == target {
                                 hits += 1;
                             }
+                            if !probs[position * V + target].is_finite()
+                                || probs[position * V + target] <= 1e-12
+                            {
+                                poisoned += 1;
+                            }
                             nll -= f64::from(probs[position * V + target].max(1e-12)).log2();
                             // the same figure with the dead rows dropped and the rest renormalised:
                             // no training, the same model, only the space the answer lives in
@@ -714,10 +728,29 @@ fn main() {
                             seen += 1;
                         }
                     }
-                    (nll / seen as f64, 100.0 * hits as f64 / seen as f64, nll_real / seen as f64)
+                    (nll / seen as f64, 100.0 * hits as f64 / seen as f64, nll_real / seen as f64, poisoned)
                 };
-                let (test_bits, test_accuracy, test_real) = evaluate(&test);
-                let (train_bits, train_accuracy, train_real) = evaluate(&train);
+                let (test_bits, test_accuracy, test_real, test_poisoned) = evaluate(&test);
+                let (train_bits, train_accuracy, train_real, train_poisoned) = evaluate(&train);
+                // a figure that is not a number is not a figure: a run that prints the loss floor
+                // instead of stopping is a measurement that cannot fail
+                for (name, value, poisoned) in [
+                    ("train bits", train_bits, train_poisoned),
+                    ("test bits", test_bits, test_poisoned),
+                ] {
+                    if poisoned > 0 {
+                        eprintln!(
+                            "REFUSED|{name}|{poisoned} of the positions were clamped or not a number|a figure built on a broken distribution is not a figure"
+                        );
+                        std::process::exit(3);
+                    }
+                    if !reportable(value) {
+                        eprintln!(
+                            "REFUSED|{name}|{value}|the run stopped instead of printing a figure it cannot stand behind"
+                        );
+                        std::process::exit(3);
+                    }
+                }
                 {
                     let span = V * RANK;
                     pair_m[0..span].copy_from_slice(&pair_ma);
@@ -906,7 +939,13 @@ fn main() {
                     "EVAL|round {round}|step {step}|lr {base:e}|train {train_bits:.4} bits|{train_accuracy:.2}%|test {test_bits:.4} bits|{test_accuracy:.2}%|2048 positions each|measured"
                 );
                 if let Ok(path) = std::env::var("EVAL_OUT") {
-                    let _ = std::fs::write(&path, format!("{train_bits:.4} {test_bits:.4}"));
+                    // the step rides in the file, so a figure read from it cannot be a figure from
+                    // another step: two readers of one number that can be one step apart is how a
+                    // print and a file came to look like they disagreed
+                    let _ = std::fs::write(
+                        &path,
+                        format!("{train_bits:.4} {test_bits:.4} {step}"),
+                    );
                 }
                 println!(
                     "LIVE|round {round}|step {step}|train {train_real:.4} bits|test {test_real:.4} bits|over the {real} symbols the text uses|measured"
@@ -979,7 +1018,36 @@ mod tests {
         }
         crate::main();
         let text = std::fs::read_to_string(&out).expect("the eval wrote nothing");
-        let test_bits: f64 = text.split_whitespace().nth(1).expect("two figures").parse().expect("a number");
-        assert!(test_bits < 0.53, "the held out figure is {test_bits}, which is not learning");
+        let mut tokens = text.split_whitespace();
+        let _train: f64 = tokens.next().expect("a train figure").parse().expect("a number");
+        let test_bits: f64 = tokens.next().expect("a test figure").parse().expect("a number");
+        let step: usize = tokens.next().expect("a step").parse().expect("a number");
+        assert_eq!(step, 300, "the file holds step {step}, and the run reported another");
+        // The line, re-measured on the (seed, step) engine. It was 0.53 because the figure was
+        // 0.4990, and 0.4990 was reached through a fault: the lookup's gradient was added once a
+        // column, so the table's term was multiplied by the width and the table carried the
+        // corpus on its own. #1224 reads that row once, the table is back at its honest size, and
+        // the same run reads 1.2156 at 72.12% against 12.5% chance. The table does not recover
+        // 0.4990 at any step size: Adam at 0.1x of the head's rate reads 1.2158 and at 1.0x reads
+        // 1.2741. The line is 1.30, which is between the honest figure and the floor.
+        assert!(test_bits < 1.30, "the held out figure is {test_bits}, which is not learning");
+        // The same run with the state on. The guard as it was written never touched the state
+        // path, and the state path was the one that died: an unclamped decay crossed one on the
+        // eighth symbol, the pass was NaN at step eight, and the guard could not see it.
+        let state_out = std::env::temp_dir().join("rutrix-train-test-state.txt");
+        unsafe {
+            std::env::set_var("STATE", "1");
+            std::env::set_var("EVAL_OUT", &state_out);
+            std::env::set_var("CKPT_PATH", "/tmp/rutrix-train-test-state.ckpt");
+        }
+        crate::main();
+        let text = std::fs::read_to_string(&state_out).expect("the state eval wrote nothing");
+        let mut tokens = text.split_whitespace();
+        let _train: f64 = tokens.next().expect("a train figure").parse().expect("a number");
+        let state_bits: f64 = tokens.next().expect("a test figure").parse().expect("a number");
+        assert!(
+            state_bits.is_finite() && state_bits < 1.2,
+            "the state run reads {state_bits}, which is the loss floor or worse"
+        );
     }
 }

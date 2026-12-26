@@ -502,12 +502,7 @@ impl Solver {
 
     // ------------------------------------------------------------ VMTF / heap
     fn vmtf_enqueue(&mut self, v: u32) {
-        self.prev[v as usize] = self.qlast;
-        self.next[v as usize] = 0;
-        if self.qlast != 0 { self.next[self.qlast as usize] = v; } else { self.qfirst = v; }
-        self.qlast = v;
-        self.stamp += 1;
-        self.btab[v as usize] = self.stamp;
+        self.vmtf_enqueue_keep(v);
         self.qunassigned = v;
     }
 
@@ -519,6 +514,12 @@ impl Solver {
         self.vmtf_enqueue_keep(v);
         if self.assigns[v as usize] == 0 { self.qunassigned = v; }
     }
+    /// Put `v` at the tail of the queue and stamp it, without moving the cursor
+    /// that says which variable the next decision takes.
+    ///
+    /// A plain enqueue is this and then that cursor, so the link is written
+    /// here once: two copies of it drifting apart is a queue whose order stops
+    /// matching its stamps.
     fn vmtf_enqueue_keep(&mut self, v: u32) {
         self.prev[v as usize] = self.qlast;
         self.next[v as usize] = 0;
@@ -1294,26 +1295,14 @@ impl Solver {
 
     fn proof_add(&mut self, lits: &[Lit]) {
         if self.proof.is_none() { return; }
-        let mut line = String::new();
-        for &l in lits {
-            let v = (l >> 1) as i32;
-            line.push_str(&format!("{} ", if l & 1 == 0 { v } else { -v }));
-        }
-        line.push_str("0\n");
-        use std::io::Write;
-        if let Some(p) = self.proof.as_mut() { p.write_all(line.as_bytes()).ok(); }
+        let line = drat_line("", lits);
+        write_proof(&mut self.proof, &line);
     }
 
     fn proof_del(&mut self, c: usize) {
         if self.proof.is_none() { return; }
-        let mut line = String::from("d ");
-        for &l in self.lits(c) {
-            let v = (l >> 1) as i32;
-            line.push_str(&format!("{} ", if l & 1 == 0 { v } else { -v }));
-        }
-        line.push_str("0\n");
-        use std::io::Write;
-        if let Some(p) = self.proof.as_mut() { p.write_all(line.as_bytes()).ok(); }
+        let line = drat_line("d ", self.lits(c));
+        write_proof(&mut self.proof, &line);
     }
 
     pub fn proof_finish(&mut self, unsat: bool) {
@@ -1557,3 +1546,26 @@ impl Solver {
 }
 
 pub fn lit_var(l: Lit) -> usize { var(l) }
+
+/// One line of the DRAT proof: the literals, then the closing zero.
+///
+/// An addition and a deletion are the same line, the deletion carrying only the
+/// `d ` prefix, so the format is written here once. A checker reads what these
+/// lines say, which is why the two were worth one writer rather than two.
+fn drat_line(prefix: &str, lits: &[Lit]) -> String {
+    let mut line = String::from(prefix);
+    for &l in lits {
+        let v = (l >> 1) as i32;
+        line.push_str(&format!("{} ", if l & 1 == 0 { v } else { -v }));
+    }
+    line.push_str("0\n");
+    line
+}
+
+/// Put one line in the proof, if a proof is being written.
+fn write_proof(proof: &mut Option<std::io::BufWriter<std::fs::File>>, line: &str) {
+    use std::io::Write;
+    if let Some(p) = proof.as_mut() {
+        p.write_all(line.as_bytes()).ok();
+    }
+}
