@@ -10,7 +10,7 @@
 use std::collections::HashMap;
 
 use rutrix::letters::Alphabet;
-use rutrix::reference::fold;
+use rutrix::hex::fold_bytes as fold;
 
 const SPAN: usize = 3000;
 
