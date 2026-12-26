@@ -172,7 +172,7 @@ fn decode_intra(stream: &[u8], require_idr: bool) -> Result<Decoded> {
                     slice_start,
                 )
                 .map_err(|e| {
-                    crate::media::util::MediaError(format!("{} (macroblock {})", e, a))
+                    super::mb_error(e, a, None)
                 })?;
                 decoded_mbs += 1;
                 addr = a + 1;
@@ -186,7 +186,7 @@ fn decode_intra(stream: &[u8], require_idr: bool) -> Result<Decoded> {
             let mb_x = addr % width_mbs;
             let mb_y = addr / width_mbs;
             let parsed = mb::parse_i(&mut rbsp_reader, 1, pps.transform_8x8_mode)
-                .map_err(|e| crate::media::util::MediaError(format!("{} (macroblock {} at bit {})", e, addr, rbsp_reader.tell())))?;
+                .map_err(|e| super::mb_error(e, addr, Some(rbsp_reader.tell())))?;
             
             let slice_base = pps.pic_init_qp + header.slice_qp_delta;
             let next_qp = reconstruct::mb_qp(qp, parsed.qp_delta, slice_base);
@@ -201,7 +201,7 @@ fn decode_intra(stream: &[u8], require_idr: bool) -> Result<Decoded> {
                 &mut counts,
                 slice_start,
             )
-            .map_err(|e| crate::media::util::MediaError(format!("{} (macroblock {})", e, addr)))?;
+            .map_err(|e| super::mb_error(e, addr, None))?;
             let recon = reconstruct::reconstruct_intra(
                 &parsed,
                 &residuals,
@@ -209,7 +209,7 @@ fn decode_intra(stream: &[u8], require_idr: bool) -> Result<Decoded> {
                 &mut modes,
                 slice_start,
             );
-            recon.map_err(|e| crate::media::util::MediaError(format!("{} (macroblock {})", e, addr)))?;
+            recon.map_err(|e| super::mb_error(e, addr, None))?;
             decoded_mbs += 1;
             addr += 1;
         }

@@ -62,6 +62,24 @@ pub(crate) fn clip_pixel(v: i32) -> i32 {
     v.clamp(0, SAMPLE_MAX)
 }
 
+/// An error raised inside one macroblock, reported with that macroblock's
+/// address - and, when the caller has it, the bit position it stopped at.
+///
+/// Eight call sites assembled this sentence by hand, in two files, and the
+/// address is the only part of it that locates a failure in a picture: a site
+/// that forgot it would leave a decode error naming a field and no place. The
+/// two shapes are one sentence, so they are built here.
+pub(crate) fn mb_error(
+    e: crate::media::util::MediaError,
+    addr: usize,
+    bit: Option<usize>,
+) -> crate::media::util::MediaError {
+    match bit {
+        Some(bit) => crate::media::util::MediaError(format!("{} (macroblock {addr} at bit {bit})", e)),
+        None => crate::media::util::MediaError(format!("{} (macroblock {addr})", e)),
+    }
+}
+
 pub(crate) fn byte<T>(v: T, what: &str) -> crate::media::util::Result<u8>
 where
     T: TryInto<u8>,

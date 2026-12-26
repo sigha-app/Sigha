@@ -421,7 +421,7 @@ fn decode_picture(
                                 ref_idxs: &ref_idxs,
                             },
                         )
-                        .map_err(|e| crate::media::util::MediaError(format!("{} (macroblock {})", e, addr)))?;
+                        .map_err(|e| super::mb_error(e, addr, None))?;
                         let mut record_mv = [Mv::ZERO; 16];
                         let mut record_ref = [-1i8; 16];
                         for ((cell, mv), r) in cells.iter().zip(&mvs).zip(&ref_idxs) {
@@ -465,7 +465,7 @@ fn decode_picture(
                             &mut modes,
                             slice_start,
                         )
-                        .map_err(|e| crate::media::util::MediaError(format!("{} (macroblock {})", e, addr)))?;
+                        .map_err(|e| super::mb_error(e, addr, None))?;
                         fill_cells(Cells { grid: &mut grid, w4, h4, x0: mb_x * 4, y0: mb_y * 4, across: 4, down: 4 }, Neighbour::no_prediction());
                         mbs[addr] = MbFilter::all_intra();
                     }
@@ -561,7 +561,7 @@ fn decode_picture(
                     &mut counts,
                     slice_start,
                 )
-                .map_err(|e| crate::media::util::MediaError(format!("{} (macroblock {})", e, addr)))?;
+                .map_err(|e| super::mb_error(e, addr, None))?;
                 
                 let mut record_mv = [Mv::ZERO; 16];
                 let mut record_ref = [-1i8; 16];
@@ -615,7 +615,7 @@ fn decode_picture(
                     &mut counts,
                     slice_start,
                 )
-                .map_err(|e| crate::media::util::MediaError(format!("{} (macroblock {})", e, addr)))?;
+                .map_err(|e| super::mb_error(e, addr, None))?;
                 reconstruct::reconstruct_intra(
                     &parsed,
                     &residuals,
@@ -623,7 +623,7 @@ fn decode_picture(
                     &mut modes,
                     slice_start,
                 )
-                .map_err(|e| crate::media::util::MediaError(format!("{} (macroblock {})", e, addr)))?;
+                .map_err(|e| super::mb_error(e, addr, None))?;
                 fill_cells(Cells { grid: &mut grid, w4, h4, x0: mb_x * 4, y0: mb_y * 4, across: 4, down: 4 }, Neighbour::no_prediction());
                 
                 mbs[addr] = MbFilter::all_intra();
