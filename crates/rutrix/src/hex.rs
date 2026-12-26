@@ -5844,3 +5844,200 @@ pub fn units_run() {
     }
 }
 
+/// Two tables, mixed where the choice is made rather than at the letter.
+///
+/// The word as a prefix table lost because a prefix is not a word: it knows the next letter and
+/// nothing about which words are due. This asks the word model instead, with the previous words as
+/// its context, and reads the answer back as a distribution over the next letter: every word the
+/// word model holds gets its mass, and the letter the word would write next takes it. What the word
+/// model leaves unspent goes to the letter counter, which is what writes the letters no known word
+/// continues.
+pub fn word_chain_run() {
+    use std::collections::HashMap;
+    type Row = HashMap<usize, f64>;
+    let train_path =
+        std::env::var("TRAIN").unwrap_or_else(|_| "/downloads/arabic_train.txt".to_string());
+    let test_path =
+        std::env::var("TEST").unwrap_or_else(|_| "/downloads/arabic_test.txt".to_string());
+    let train_chars = without_marks(&characters(&std::fs::read(&train_path).expect("train")));
+    let test_chars = without_marks(&characters(&std::fs::read(&test_path).expect("test")));
+    let mut alphabet: Vec<u32> = Vec::new();
+    for character in train_chars.iter() {
+        if !alphabet.contains(character) {
+            alphabet.push(*character);
+        }
+    }
+    let index = |character: u32| -> usize {
+        alphabet.iter().position(|item| *item == character).unwrap_or(0)
+    };
+    let symbols = alphabet.len();
+    let space = index(' ' as u32);
+    let train: Vec<usize> = train_chars.iter().map(|c| index(*c)).collect();
+    let test: Vec<usize> = test_chars.iter().map(|c| index(*c)).collect();
+    let letters = test.len();
+
+    // the letter counter, five letters of context backed off to two
+    let order = 5usize;
+    let coarse_order = 2usize;
+    let key = |slice: &[usize]| -> Box<[usize]> { slice.to_vec().into_boxed_slice() };
+    let mut fine: HashMap<Box<[usize]>, Row> = HashMap::new();
+    let mut coarse: HashMap<Box<[usize]>, Row> = HashMap::new();
+    for at in order..train.len() {
+        *fine.entry(key(&train[at - order..at])).or_default().entry(train[at]).or_insert(0.0) += 1.0;
+    }
+    for at in order..train.len() {
+        let total: f64 = fine[&key(&train[at - order..at])].values().sum::<f64>().max(1.0);
+        *coarse.entry(key(&train[at - coarse_order..at])).or_default().entry(train[at]).or_insert(0.0) +=
+            1.0 / total;
+    }
+    let letter_dist = |context: &[usize]| -> Vec<f64> {
+        let coarse_row = coarse.get(&key(&context[context.len() - coarse_order..]));
+        let coarse_total: f64 = coarse_row.map(|row| row.values().sum()).unwrap_or(0.0);
+        let denominator = coarse_total + 0.5 * symbols as f64;
+        let mut out = vec![0.5 / denominator; symbols];
+        if let Some(row) = coarse_row {
+            for (symbol, value) in row.iter() {
+                out[*symbol] = (*value + 0.5) / denominator;
+            }
+        }
+        let fine_row = fine.get(&key(&context[context.len() - order..]));
+        let fine_total: f64 = fine_row.map(|row| row.values().sum()).unwrap_or(0.0);
+        if fine_total > 0.0 {
+            let distinct = fine_row.map(|row| row.len() as f64).unwrap_or(0.0);
+            let giveaway = 0.75 * distinct / fine_total;
+            if let Some(row) = fine_row {
+                for (symbol, count) in row.iter() {
+                    out[*symbol] = ((count - 0.75).max(0.0) + 0.75 * distinct * out[*symbol]) / fine_total;
+                }
+                for symbol in 0..symbols {
+                    if !row.contains_key(&symbol) {
+                        out[symbol] *= giveaway;
+                    }
+                }
+            }
+        }
+        out
+    };
+
+    // the words: one symbol each, and the words before it as the context
+    let mut word_of: HashMap<Box<[usize]>, usize> = HashMap::new();
+    let mut bodies: Vec<Vec<usize>> = Vec::new();
+    let mut train_words: Vec<usize> = Vec::new();
+    {
+        let mut start = 0usize;
+        for at in 0..=train.len() {
+            if at == train.len() || train[at] == space {
+                let body = train[start..at].to_vec();
+                if !body.is_empty() {
+                    let next = bodies.len();
+                    let id = *word_of.entry(body.clone().into_boxed_slice()).or_insert(next);
+                    if id == bodies.len() {
+                        bodies.push(body);
+                    }
+                    train_words.push(id);
+                }
+                start = at + 1;
+            }
+        }
+    }
+    let word_symbols = bodies.len().max(2);
+    let word_order = 5usize;
+    let word_coarse = 2usize;
+    let mut word_fine: HashMap<Box<[usize]>, Row> = HashMap::new();
+    let mut word_coarse_row: HashMap<Box<[usize]>, Row> = HashMap::new();
+    for at in word_order..train_words.len() {
+        *word_fine.entry(key(&train_words[at - word_order..at])).or_default()
+            .entry(train_words[at]).or_insert(0.0) += 1.0;
+    }
+    for at in word_order..train_words.len() {
+        let total: f64 =
+            word_fine[&key(&train_words[at - word_order..at])].values().sum::<f64>().max(1.0);
+        *word_coarse_row.entry(key(&train_words[at - word_coarse..at])).or_default()
+            .entry(train_words[at]).or_insert(0.0) += 1.0 / total;
+    }
+
+    let mut word_frequency: Vec<f64> = vec![0.0; word_symbols];
+    for word in train_words.iter() {
+        word_frequency[*word] += 1.0;
+    }
+    let frequency_total: f64 = word_frequency.iter().sum();
+    for share in word_frequency.iter_mut() {
+        *share /= frequency_total.max(1.0);
+    }
+
+    // the walk: letter by letter, with the words so far as the word context
+    for strength in [1f64, 4.0, 16.0] {
+        let mut context: Vec<usize> = train[..order].to_vec();
+        let mut word_context: Vec<usize> = train_words[..word_order].to_vec();
+        let mut word_so_far: Vec<usize> = Vec::new();
+        let mut cost = 0f64;
+        for at in order..test.len() {
+            let mut weights = letter_dist(&test[at - order..at]);
+            if word_context.len() >= word_order {
+                let fine_row = word_fine.get(&key(&word_context[word_context.len() - word_order..]));
+                let fine_total: f64 = fine_row.map(|row| row.values().sum()).unwrap_or(0.0);
+                let coarse_row =
+                    word_coarse_row.get(&key(&word_context[word_context.len() - word_coarse..]));
+                let coarse_total: f64 = coarse_row.map(|row| row.values().sum()).unwrap_or(0.0);
+                let mut mass: Vec<(usize, f64)> = Vec::new();
+                if let Some(row) = fine_row {
+                    for (word, count) in row.iter() {
+                        let share = (count - 0.75).max(0.0) / fine_total.max(1.0);
+                        if share > 0.0 {
+                            mass.push((*word, share));
+                        }
+                    }
+                }
+                let spent_fine: f64 = mass.iter().map(|(_, share)| *share).sum();
+                let mut left = (1.0 - spent_fine).max(0.0);
+                if let Some(row) = coarse_row {
+                    for (word, count) in row.iter() {
+                        let share = (count - 0.75).max(0.0) / coarse_total.max(1.0);
+                        if share > 0.0 {
+                            mass.push((*word, left * share));
+                        }
+                    }
+                }
+                left = (1.0 - mass.iter().map(|(_, share)| *share).sum::<f64>()).max(0.0);
+                // the words the context never saw, at their own frequency: a word the last five words
+                // do not know is still a word the language uses
+                for (word, body) in bodies.iter().enumerate() {
+                    if body.len() < word_so_far.len() || body[..word_so_far.len()] != word_so_far[..] {
+                        continue;
+                    }
+                    let share = left * word_frequency[word];
+                    if share > 0.0 {
+                        mass.push((word, share));
+                    }
+                }
+                for (word, share) in mass.iter() {
+                    let body = &bodies[*word];
+                    if body.len() < word_so_far.len() {
+                        continue;
+                    }
+                    if body[..word_so_far.len()] != word_so_far[..] {
+                        continue;
+                    }
+                    let next = if body.len() == word_so_far.len() { space } else { body[word_so_far.len()] };
+                    weights[next] += strength * share;
+                }
+            }
+            let total: f64 = weights.iter().sum();
+            cost -= (weights[test[at]] / total).max(1e-12).log2();
+            let letter = test[at];
+            context.remove(0);
+            context.push(letter);
+            if letter == space {
+                let id = word_of.get(&word_so_far[..]).copied().unwrap_or(word_symbols);
+                word_context.push(id);
+                word_so_far.clear();
+            } else {
+                word_so_far.push(letter);
+            }
+        }
+        println!(
+            "WORDCHAIN|strength {strength}|{:.4} bits a letter|measured",
+            cost / letters.max(1) as f64
+        );
+    }
+}
