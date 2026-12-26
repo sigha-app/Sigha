@@ -215,6 +215,144 @@ pub fn read_body<S: crate::tcp::Stream>(conn: &mut Buf<S>, head: &Head, cap: u64
     Ok(Body { framing: "to close", chunks: 0, trailers: 0 })
 }
 
+/// The body, handed on as it arrives instead of collected.
+///
+/// The framing is the same three cases [`read_body`] reads - a length, a chunked
+/// body, or a body that ends with the connection - and the checks are the same
+/// ones, in the same order, because a second reader that checked less would be the
+/// one a caller reached for. What is different is where the bytes go: each piece
+/// is given to `sink` before the next is read, so a caller that trains on the
+/// bytes never holds the whole body. The cap still counts the whole body, not the
+/// piece, and a body over it is refused by name.
+///
+/// A sink that fails stops the transfer: its error is the answer, and the body is
+/// left unread on the connection, which the caller then closes.
+pub fn read_body_stream<S: crate::tcp::Stream>(
+    conn: &mut Buf<S>,
+    head: &Head,
+    cap: u64,
+    sink: &mut dyn FnMut(&[u8]) -> Result<(), Error>,
+) -> Result<Body, Error> {
+    let chunked = head
+        .get("transfer-encoding")
+        .map(|v| v.split(',').any(|t| t.trim().eq_ignore_ascii_case("chunked")))
+        .unwrap_or(false);
+    if chunked {
+        if content_length(head)?.is_some() {
+            return Err(Error::Protocol {
+                at: "the body framing",
+                detail: "the reply gives both a chunked encoding and a content length".into(),
+            });
+        }
+        return read_chunked_stream(conn, cap, sink);
+    }
+    if let Some(len) = content_length(head)? {
+        if len > cap {
+            return Err(Error::TooLarge { what: "the body".into(), cap });
+        }
+        let arrived = pump(conn, len, cap, sink)?;
+        if arrived != len {
+            // The same sentence the collected reader gives for the same failure: a
+            // body short of the length it promised is a broken reply, and a caller
+            // that took the bytes as a whole file would be told it succeeded.
+            return Err(Error::Protocol {
+                at: "the body",
+                detail: format!("the connection closed {} bytes early", len - arrived),
+            });
+        }
+        return Ok(Body { framing: "length", chunks: 0, trailers: 0 });
+    }
+    // A body with no length ends when the connection does, so the only limit is the cap.
+    pump(conn, cap, cap, sink)?;
+    Ok(Body { framing: "to close", chunks: 0, trailers: 0 })
+}
+
+/// Up to `left` bytes, in pieces of at most `PIECE`, each handed to the sink.
+///
+/// Answers how many arrived. A reply that stops early is not an error here: the
+/// length framing is checked by the caller that knows how long the body should be,
+/// and a body read to the close is finished when the stream is.
+fn pump<S: crate::tcp::Stream>(
+    conn: &mut Buf<S>,
+    left: u64,
+    cap: u64,
+    sink: &mut dyn FnMut(&[u8]) -> Result<(), Error>,
+) -> Result<u64, Error> {
+    const PIECE: usize = 16 * 1024;
+    let mut buf = [0u8; PIECE];
+    let mut got = 0u64;
+    while got < left {
+        let want = usize::try_from((left - got).min(PIECE as u64)).unwrap_or(PIECE);
+        let Some(part) = buf.get_mut(..want) else {
+            return Err(Error::Protocol { at: "the body", detail: "a piece larger than the buffer".into() });
+        };
+        let n = conn.take(part)?;
+        if n == 0 {
+            break;
+        }
+        if got + n as u64 > cap {
+            return Err(Error::TooLarge { what: "the body".into(), cap });
+        }
+        let Some(piece) = buf.get(..n) else {
+            return Err(Error::Protocol { at: "the body", detail: "a piece longer than it was asked for".into() });
+        };
+        sink(piece)?;
+        got += n as u64;
+    }
+    Ok(got)
+}
+
+fn read_chunked_stream<S: crate::tcp::Stream>(
+    conn: &mut Buf<S>,
+    cap: u64,
+    sink: &mut dyn FnMut(&[u8]) -> Result<(), Error>,
+) -> Result<Body, Error> {
+    let mut chunks = 0usize;
+    let mut trailers = 0usize;
+    let mut whole = 0u64;
+    loop {
+        let line = conn.read_line(1024).map_err(|e| Error::Protocol {
+            at: "a chunk size",
+            detail: format!("the reply announced a chunked body, and a chunk size line did not arrive: {e}"),
+        })?;
+        let text = std::str::from_utf8(&line)
+            .map_err(|_| Error::Protocol { at: "a chunk size", detail: "the chunk size line is not ascii".into() })?;
+        let size_text = text.split(';').next().unwrap_or("").trim();
+        if size_text.is_empty() {
+            return Err(Error::Protocol { at: "a chunk size", detail: "an empty chunk size line".into() });
+        }
+        let size = u64::from_str_radix(size_text, 16).map_err(|_| Error::Protocol {
+            at: "a chunk size",
+            detail: format!("{:?} is not a hex chunk size", clip(size_text)),
+        })?;
+        if size == 0 {
+            loop {
+                if conn.read_line(8192)?.is_empty() {
+                    break;
+                }
+                trailers += 1;
+            }
+            break;
+        }
+        if size > cap || whole + size > cap {
+            return Err(Error::TooLarge { what: "the body".into(), cap });
+        }
+        let arrived = pump(conn, size, cap, sink)?;
+        if arrived != size {
+            return Err(Error::Protocol {
+                at: "a chunk",
+                detail: format!("the chunk is {} bytes and the stream ended {} bytes early", size, size - arrived),
+            });
+        }
+        whole += size;
+        if !conn.read_line(8)?.is_empty() {
+            return Err(Error::Protocol { at: "a chunk", detail: "a chunk is not followed by CRLF".into() });
+        }
+        chunks += 1;
+    }
+    Ok(Body { framing: "chunked", chunks, trailers })
+}
+
 /// Chunk sizes are hex with an optional extension after a semicolon; the last
 /// chunk is size zero, and trailers follow it until a blank line. The trailers
 /// are counted and dropped: nothing here reads them, and a reply must not be

@@ -274,6 +274,30 @@ impl<S: Stream> Buf<S> {
         Ok(())
     }
 
+    /// Reads up to `out.len()` bytes and answers how many. Zero means the stream
+    /// ended. This is the primitive a body reader that hands its bytes on as they
+    /// arrive stands on: the bytes that came in with the head are already in this
+    /// buffer, so a caller that read the head and then took a socket read would
+    /// lose them.
+    pub fn take(&mut self, out: &mut [u8]) -> Result<usize, Error> {
+        if out.is_empty() {
+            return Ok(0);
+        }
+        if self.at >= self.end && !self.fill()? {
+            return Ok(0);
+        }
+        let want = out.len().min(self.end - self.at);
+        let Some(part) = self.buf.get(self.at..self.at + want) else {
+            return Ok(0);
+        };
+        let Some(slot) = out.get_mut(..want) else {
+            return Ok(0);
+        };
+        slot.copy_from_slice(part);
+        self.at += want;
+        Ok(want)
+    }
+
     /// Read until the other end closes, which is how a reply without a length
     /// says where it ends.
     pub fn read_to_close(&mut self, out: &mut Vec<u8>, cap: u64) -> Result<(), Error> {
