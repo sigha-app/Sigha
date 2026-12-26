@@ -44,14 +44,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "rutrix"
-version = "0.1.0"
-dependencies = [
- "sigha-base",
- "sigha-hash",
-]
-
-[[package]]
 name = "sigha"
 version = "0.1.0"
 dependencies = [
