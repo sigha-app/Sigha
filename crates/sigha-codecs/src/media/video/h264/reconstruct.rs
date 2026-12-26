@@ -297,13 +297,40 @@ pub fn parse_residuals_cavlc(
         }
     }
 
+    read_chroma_cavlc(&mut out, rbsp, mb, mb_x, mb_y, counts, slice)?;
+
+    Ok(out)
+}
+
+
+
+
+
+/// The chroma residuals of one macroblock, as the CAVLC reader leaves them.
+///
+/// The intra path and the inter path both read these: each plane's DC block when
+/// the macroblock codes it, then its four AC blocks, whose `nC` comes from the
+/// neighbours the counts hold. Two copies of this read drifting apart is chroma
+/// decoded differently depending on which kind of slice carried it.
+///
+/// `set_chroma_ac_scan` takes the first fifteen coefficients, and
+/// `inverse_scan_4x4_ac` reads `levels[0..15]`, so the sixteenth slot is unused
+/// on both sides of this call.
+pub(crate) fn read_chroma_cavlc(
+    out: &mut Residuals,
+    rbsp: &mut Rbsp,
+    mb: &Macroblock,
+    mb_x: usize,
+    mb_y: usize,
+    counts: &mut Counts,
+    slice: SliceStart,
+) -> Result<()> {
     if mb.chroma_dc_coded() {
         for plane in 1..3usize {
             let block = cavlc::residual_block(rbsp, BlockKind::ChromaDc420, -1)?;
-            out.chroma_dc[plane - 1].copy_from_slice(&block.coeffs[..4]);
+            out.set_chroma_dc(plane - 1, &block.coeffs[..4]);
         }
     }
-
     if mb.chroma_ac_coded() {
         for plane in 1..3usize {
             for by in 0..2 {
@@ -315,18 +342,13 @@ pub fn parse_residuals_cavlc(
                     let n_c = n_c(left_n, top_n);
                     let ac = cavlc::residual_block(rbsp, BlockKind::Chroma4x4, n_c)?;
                     counts.set(plane, ax, ay, super::byte(ac.total_coeff, "total_coeff")?);
-                    out.chroma_ac[plane - 1][by * 2 + bx] = transform::inverse_scan_4x4_ac(&ac.coeffs);
+                    out.set_chroma_ac_scan(plane - 1, by * 2 + bx, &ac.coeffs);
                 }
             }
         }
     }
-
-    Ok(out)
+    Ok(())
 }
-
-
-
-
 
 /// Where one intra macroblock is reconstructed: the frame it is written into, the
 /// macroblock's position in it, the QP its residuals are dequantised with, and
