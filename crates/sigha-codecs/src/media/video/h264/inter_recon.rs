@@ -137,28 +137,7 @@ fn inter_residuals_cavlc(
             out.set_luma_4x4_scan(blk, &decoded.coeffs);
         }
     }
-    if mb.chroma_dc_coded() {
-        for plane in 1..3usize {
-            let block = cavlc::residual_block(rbsp, BlockKind::ChromaDc420, -1)?;
-            out.set_chroma_dc(plane - 1, &block.coeffs[..4]);
-        }
-    }
-    if mb.chroma_ac_coded() {
-        for plane in 1..3usize {
-            for by in 0..2 {
-                for bx in 0..2 {
-                    let (ax, ay) = (mb_x * 2 + bx, mb_y * 2 + by);
-                    let have = neighbours_4x4(mb_x, mb_y, bx, by, slice);
-                    let left_n = if have.left { counts.get(plane, ax - 1, ay) } else { None };
-                    let top_n = if have.top { counts.get(plane, ax, ay - 1) } else { None };
-                    let n_c = n_c(left_n, top_n);
-                    let ac = cavlc::residual_block(rbsp, BlockKind::Chroma4x4, n_c)?;
-                    counts.set(plane, ax, ay, super::byte(ac.total_coeff, "total_coeff")?);
-                    out.set_chroma_ac_scan(plane - 1, by * 2 + bx, &ac.coeffs);
-                }
-            }
-        }
-    }
+    super::reconstruct::read_chroma_cavlc(&mut out, rbsp, mb, mb_x, mb_y, counts, slice)?;
     Ok(out)
 }
 
