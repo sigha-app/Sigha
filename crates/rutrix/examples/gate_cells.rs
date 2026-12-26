@@ -9,7 +9,7 @@
 //! `arabic_test.txt`, `arabic_train.txt` from `/downloads`, which is not in this repository.
 //! Last change to this file: 2026-12-25.
 
-use rutrix::cell_contract::{run, spec, Guarantee, ADD8, MUL8};
+use rutrix::cell_contract::{run, spec, ADD8, MUL8};
 use rutrix::letters::Alphabet;
 
 /// The cells actually run, counted, and the guarantee they carry.
@@ -431,7 +431,6 @@ fn main() {
         spec(ADD8).expect("stated").guarantee.is_exact(),
         spec(MUL8).expect("stated").guarantee.is_exact() && spec(ADD8).expect("stated").guarantee.is_exact()
     );
-    let _ = Guarantee::Exact { spec: "kept" };
     println!(
         "RESULT|accuracy {:.2}%|bits a character {:.4}|unigram {:.4}|{} positions|{:.0} cells a prediction|{:.0} ns a prediction|{:.1}s for {updates} updates = {:.1} us an update|measured",
         100.0 * right as f64 / scored,
