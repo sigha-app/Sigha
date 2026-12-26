@@ -4969,6 +4969,26 @@ pub fn counter_run() {
     let _ = mix;
 }
 /// The characters of a text, decoded from UTF-8, with the replacement character for anything broken.
+/// A combining mark: the Arabic diacritics, the Quranic annotation marks and the superscript alef.
+/// The counter has to predict each one as a symbol of its own, and a reader does not see them as
+/// letters at all.
+pub fn is_mark(character: u32) -> bool {
+    matches!(
+        character,
+        0x0610..=0x061A | 0x064B..=0x065F | 0x0670 | 0x06D6..=0x06ED
+    )
+}
+
+/// The same text with the marks taken out, which is what the letter unit looks like if the unit is
+/// the letter and not the letter plus its pointing.
+pub fn without_marks(characters: &[u32]) -> Vec<u32> {
+    characters
+        .iter()
+        .copied()
+        .filter(|character| !is_mark(*character))
+        .collect()
+}
+
 pub fn characters(bytes: &[u8]) -> Vec<u32> {
     let mut out = Vec::with_capacity(bytes.len() / 2);
     let mut at = 0usize;
@@ -5004,8 +5024,13 @@ pub fn char_cell_run() {
         std::env::var("TEST").unwrap_or_else(|_| "/downloads/arabic_test-7c1e1cf0.txt".to_string());
     let window: usize = std::env::var("CWINDOW").ok().and_then(|v| v.parse().ok()).unwrap_or(5);
     let depth: usize = std::env::var("DEPTH").ok().and_then(|v| v.parse().ok()).unwrap_or(5);
-    let train = characters(&std::fs::read(&train_path).expect("the training bytes"));
-    let test = characters(&std::fs::read(&test_path).expect("the test bytes"));
+    let strip = std::env::var("STRIP").map(|v| v == "1").unwrap_or(false);
+    let mut train = characters(&std::fs::read(&train_path).expect("the training bytes"));
+    let mut test = characters(&std::fs::read(&test_path).expect("the test bytes"));
+    if strip {
+        train = without_marks(&train);
+        test = without_marks(&test);
+    }
     let mut alphabet: Vec<u32> = Vec::new();
     for character in train.iter() {
         if !alphabet.contains(character) {
@@ -5149,9 +5174,184 @@ pub fn char_cell_run() {
         counted += 1;
     }
     println!(
-        "CHARCELL|window {window}|{symbols} symbols|{} fine keys|{counted} characters|{:.4} bits a character|measured",
+        "CHARCELL|window {window}|{}|{symbols} symbols|{} fine keys|{counted} characters|{:.4} bits a character|{:.1} bits over the whole test file|measured",
+        if strip { "marks stripped" } else { "marks kept" },
         fine_row.len(),
-        cost / counted.max(1) as f64
+        cost / counted.max(1) as f64,
+        cost
+    );
+}
+
+
+/// Does it talk? The counter is sampled and the text it produces is measured, because a number about
+/// prediction is not a number about writing. Two measures: how many of the words it writes are words
+/// the training text holds, and what the counter reads on its own output.
+pub fn talk_run() {
+    let train_path =
+        std::env::var("TRAIN").unwrap_or_else(|_| "/downloads/arabic_train.txt".to_string());
+    let length: usize = std::env::var("LENGTH").ok().and_then(|v| v.parse().ok()).unwrap_or(2000);
+    let depth = 5usize;
+    let discount = 0.75f64;
+    let strip = std::env::var("STRIP").map(|v| v == "1").unwrap_or(false);
+    let raw_chars = characters(&std::fs::read(&train_path).expect("the training bytes"));
+    let train_chars = if strip { without_marks(&raw_chars) } else { raw_chars };
+    let mut alphabet: Vec<u32> = Vec::new();
+    for character in train_chars.iter() {
+        if !alphabet.contains(character) {
+            alphabet.push(*character);
+        }
+    }
+    let index = |character: u32| -> usize {
+        alphabet.iter().position(|item| *item == character).unwrap_or(0)
+    };
+    let symbols = alphabet.len().max(2);
+    let codes: Vec<usize> = train_chars.iter().map(|c| index(*c)).collect();
+
+    let mut fine_row: std::collections::HashMap<u64, Vec<u32>> = std::collections::HashMap::new();
+    let mut coarse_row: std::collections::HashMap<u64, Vec<f64>> = std::collections::HashMap::new();
+    for at in depth..codes.len() {
+        let mut fine = 0u64;
+        for back in (1..=depth).rev() {
+            fine = fine * (symbols as u64 + 1) + codes[at - back] as u64;
+        }
+        fine_row.entry(fine).or_insert_with(|| vec![0u32; symbols])[codes[at]] += 1;
+    }
+    for at in depth..codes.len() {
+        let mut fine = 0u64;
+        for back in (1..=depth).rev() {
+            fine = fine * (symbols as u64 + 1) + codes[at - back] as u64;
+        }
+        let fine_count =
+            f64::from(fine_row.get(&fine).map(|row| row.iter().sum::<u32>()).unwrap_or(1)).max(1.0);
+        let coarse = codes[at - 2] as u64 * (symbols as u64 + 1) + codes[at - 1] as u64;
+        coarse_row.entry(coarse).or_insert_with(|| vec![0f64; symbols])[codes[at]] += 1.0 / fine_count;
+    }
+    // the distribution over the next letter, given the last five
+    let distribution = |context: &[usize]| -> Vec<f64> {
+        let mut fine = 0u64;
+        for back in (1..=depth).rev() {
+            fine = fine * (symbols as u64 + 1) + context[context.len() - back] as u64;
+        }
+        let coarse = context[context.len() - 2] as u64 * (symbols as u64 + 1) + context[context.len() - 1] as u64;
+        let coarse_ref = coarse_row.get(&coarse);
+        let coarse_total: f64 = coarse_ref.map(|row| row.iter().sum()).unwrap_or(0.0);
+        let coarse_p: Vec<f64> = (0..symbols)
+            .map(|symbol| {
+                let hit = coarse_ref.map(|row| row[symbol]).unwrap_or(0.0);
+                (hit + 0.5) / (coarse_total + 0.5 * symbols as f64)
+            })
+            .collect();
+        let fine_ref = fine_row.get(&fine);
+        let fine_total: f64 = fine_ref.map(|row| row.iter().map(|c| f64::from(*c)).sum()).unwrap_or(0.0);
+        let distinct = fine_ref.map(|row| row.iter().filter(|c| **c > 0).count() as f64).unwrap_or(0.0);
+        (0..symbols)
+            .map(|symbol| {
+                if fine_total > 0.0 {
+                    let hit = f64::from(fine_ref.map(|row| row[symbol]).unwrap_or(0));
+                    ((hit - discount).max(0.0) + discount * distinct * coarse_p[symbol]) / fine_total
+                } else {
+                    coarse_p[symbol]
+                }
+            })
+            .collect()
+    };
+
+    // sample, with a plain generator: the state is a word, and the words are taken from a seed
+    let mut state: u64 = std::env::var("SEED").ok().and_then(|v| v.parse().ok()).unwrap_or(20261226);
+    let mut next = || -> f64 {
+        state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        ((state >> 11) as f64) / ((1u64 << 53) as f64)
+    };
+    let mut context: Vec<usize> = codes[..depth].to_vec();
+    let mut written: Vec<u32> = Vec::with_capacity(length);
+    for _ in 0..length {
+        let weights = distribution(&context);
+        let total: f64 = weights.iter().sum();
+        let mut pick = next() * total;
+        let mut chosen = symbols - 1;
+        for (symbol, weight) in weights.iter().enumerate() {
+            pick -= weight;
+            if pick <= 0.0 {
+                chosen = symbol;
+                break;
+            }
+        }
+        written.push(alphabet[chosen]);
+        context.remove(0);
+        context.push(chosen);
+    }
+
+    // the words it wrote that the training text also holds, exactly and as a set
+    let text: String = written.iter().filter_map(|c| char::from_u32(*c)).collect();
+    let stripped_training: String = without_marks(&train_chars)
+        .iter()
+        .filter_map(|c| char::from_u32(*c))
+        .collect();
+    let vocabulary: std::collections::HashSet<&str> = stripped_training
+        .split(' ')
+        .map(|word| word.trim())
+        .filter(|word| word.chars().count() >= 3)
+        .collect();
+    // one judge for both arms: the marks come out of the body and out of the vocabulary before the
+    // comparison, so a model that writes them and a model that does not are scored the same way.
+    let judge = |body: &str| -> (usize, usize) {
+        let bare: String = without_marks(&body.chars().map(|c| c as u32).collect::<Vec<u32>>())
+            .iter()
+            .filter_map(|c| char::from_u32(*c))
+            .collect();
+        let mut words = 0usize;
+        let mut real = 0usize;
+        for word in bare.split(' ') {
+            let trimmed = word.trim();
+            if trimmed.chars().count() >= 3 {
+                words += 1;
+                if vocabulary.contains(trimmed) {
+                    real += 1;
+                }
+            }
+        }
+        (words, real)
+    };
+
+    // the same sampler fed by the plain letter frequency, for a floor
+    let mut unigram = vec![0f64; symbols];
+    for code in codes.iter() {
+        unigram[*code] += 1.0;
+    }
+    let unigram_total: f64 = unigram.iter().sum();
+    for weight in unigram.iter_mut() {
+        *weight /= unigram_total;
+    }
+    let mut flat_context = context.clone();
+    let mut flat: Vec<u32> = Vec::with_capacity(length);
+    for _ in 0..length {
+        let mut pick = next();
+        let mut chosen = symbols - 1;
+        for (symbol, weight) in unigram.iter().enumerate() {
+            pick -= weight;
+            if pick <= 0.0 {
+                chosen = symbol;
+                break;
+            }
+        }
+        flat.push(alphabet[chosen]);
+        flat_context.remove(0);
+        flat_context.push(chosen);
+    }
+    let flat_text: String = flat.iter().filter_map(|c| char::from_u32(*c)).collect();
+
+    let (words, real) = judge(&text);
+    let (flat_words, flat_real) = judge(&flat_text);
+    println!("SAMPLE|{}", text.chars().take(220).collect::<String>().replace('\n', " "));
+    println!("FLAT|{}", flat_text.chars().take(120).collect::<String>().replace('\n', " "));
+    println!(
+        "TALK|{}|{length} letters|{words} words|{real} exact in the training vocabulary|{:.1}%|measured",
+        if strip { "counter, marks stripped" } else { "counter, marks kept" },
+        100.0 * real as f64 / words.max(1) as f64
+    );
+    println!(
+        "TALK|unigram floor|{length} letters|{flat_words} words|{flat_real} exact|{:.1}%|measured",
+        100.0 * flat_real as f64 / flat_words.max(1) as f64
     );
 }
 
