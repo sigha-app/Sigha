@@ -129,6 +129,66 @@ fn main() {
         (alphabet.encode(&letters(&train_raw)), alphabet.encode(&letters(&test_raw)))
     };
 
+    // The lag task: the target at a position is the symbol `LAG` positions back in the same
+    // random stream, and nothing else in the stream carries it. The three-symbol ladder is then
+    // at its floor by construction - log2 of the alphabet - and the model's bits against that
+    // floor is the only question the run answers. `LAG` unset leaves every number exactly as it
+    // was: the target is the next symbol, read from the corpus itself, one code path.
+    let lag: usize = std::env::var("LAG")
+        .ok()
+        .and_then(|value| value.parse().ok())
+        .unwrap_or(0);
+    let target_at = |stream: &[u8], index: usize| -> u8 {
+        // the first `lag` positions have no symbol behind them; they fall back to the next symbol
+        // so that the soft-target table and the alignment probe still build, and no window starts
+        // there because the draw is offset by `lag`
+        if lag == 0 || index + 1 < lag {
+            stream[index + 1]
+        } else {
+            stream[index + 1 - lag]
+        }
+    };
+    // The stream the lag task reads is uniform over 147 symbols, so the floor is log2(147) and
+    // not the entropy of a text: a target drawn from a text would sit near 4.6 bits even for a
+    // model that knows nothing, and the floor would then be a property of the corpus.
+    let (train, test) = if lag > 0 {
+        const LAG_SYMBOLS: usize = 147;
+        let mut state = std::env::var("SEED")
+            .ok()
+            .and_then(|value| value.parse::<u64>().ok())
+            .unwrap_or(424242)
+            | 1;
+        let mut draw = |n: usize| -> Vec<u8> {
+            (0..n)
+                .map(|_| {
+                    state = state
+                        .wrapping_mul(6364136223846793005)
+                        .wrapping_add(1442695040888963407);
+                    ((state >> 33) % LAG_SYMBOLS as u64) as u8
+                })
+                .collect()
+        };
+        let length = train.len();
+        let test_length = test.len();
+        (draw(length), draw(test_length))
+    } else {
+        (train, test)
+    };
+    if lag > 0 {
+        let mut seen = [false; 256];
+        let mut live = 0usize;
+        for symbol in train.iter() {
+            if !seen[usize::from(*symbol)] {
+                seen[usize::from(*symbol)] = true;
+                live += 1;
+            }
+        }
+        println!(
+            "LAG|{lag} symbols back|{live} live symbols|floor {:.4} bits a target|the target is a copy of a symbol {lag} back, so no context shorter than {lag} carries it|measured",
+            (live as f64).log2()
+        );
+    }
+
     // The soft target: instead of the one symbol that came next, the distribution of what came
     // next after this symbol in the training text, smoothed by one count a row. A one-hot target
     // tells the model that every other symbol is equally wrong, including the ones that are
@@ -324,9 +384,10 @@ fn main() {
                 // `ONE` trains on one fixed window: a model that cannot memorise sixty four
                 // tokens it sees every step has a broken backward or a broken shape, and no
                 // amount of learning rate, blocks or recurrence will show it
-                let at = if one { 0 } else { (draw >> 33) as usize % (train.len() - T - 2) };
+                let at = if one { 0 } else { lag + (draw >> 33) as usize % (train.len() - T - 2 - lag) };
                 let tokens = &train[at..at + T];
-                let targets = &train[at + 1..at + T + 1];
+                let targets: Vec<u8> = (0..T).map(|position| target_at(&train, at + position)).collect();
+                let targets = &targets[..];
                 let (h, snapshots, queries, keys, weights) = model.forward(tokens, true);
                 let probs = model.logits(&h, tokens);
                 let mut d_h = vec![0f32; T * D];
@@ -658,7 +719,7 @@ fn main() {
                                     None => continue,
                                 }
                             } else {
-                                usize::from(corpus[at + position + 1])
+                                usize::from(target_at(corpus, at + position))
                             };
                             let mut best = 0usize;
                             let mut best_value = 0f32;
