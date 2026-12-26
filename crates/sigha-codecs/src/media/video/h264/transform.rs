@@ -1,4 +1,5 @@
 use super::{clip_qp, qp_parts};
+use super::pps::Pps;
 use super::nal::Rbsp;
 use crate::media::util::Result;
 
@@ -141,6 +142,21 @@ pub fn chroma_qp(qpi: i32, offset: i32) -> i32 {
         let idx = (qpi - 30) as usize;
         TABLE[idx.min(TABLE.len() - 1)]
     }
+}
+
+/// The three QPs a macroblock's chroma is dequantised with: luma's, and the two
+/// the picture's parameter set offsets it by.
+///
+/// The intra reconstruction and the inter reconstruction each built this array
+/// themselves. They are the same three numbers from the same two fields, and a
+/// pair that drifted would dequantise chroma differently depending on which kind
+/// of slice carried the macroblock.
+pub fn chroma_qps(qp: i32, pps: &Pps) -> [i32; 3] {
+    [
+        0,
+        chroma_qp(qp, pps.chroma_qp_index_offset),
+        chroma_qp(qp, pps.second_chroma_qp_index_offset),
+    ]
 }
 
 pub fn dequantise(levels: &mut [i32; 16], q_p: i32, scaling: &[i32; 16]) {

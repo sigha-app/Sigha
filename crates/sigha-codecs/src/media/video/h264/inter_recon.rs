@@ -234,11 +234,7 @@ fn place_inter(mb: &Macroblock, residuals: &Residuals, at: InterPlacement<'_>) -
         }
     }
 
-    let qp_c = [
-        0,
-        transform::chroma_qp(qp, pps.chroma_qp_index_offset),
-        transform::chroma_qp(qp, pps.second_chroma_qp_index_offset),
-    ];
+    let qp_c = transform::chroma_qps(qp, pps);
     let mut dc = [[0i32; 4]; 3];
     if mb.chroma_dc_coded() {
         for plane in 1..3usize {
