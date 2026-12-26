@@ -5099,7 +5099,7 @@ pub fn char_cell_run() {
     }
     // the counts per symbol, not per key alone: a table of the symbol that followed each key
     let mut fine_row: std::collections::HashMap<usize, Vec<u32>> = std::collections::HashMap::new();
-    let mut coarse_row: std::collections::HashMap<usize, Vec<u32>> = std::collections::HashMap::new();
+    let mut coarse_row: std::collections::HashMap<usize, Vec<f64>> = std::collections::HashMap::new();
     for at in window..codes.len() {
         let mut fine_key = shapes[at];
         for back in (1..=depth).rev() {
@@ -5107,7 +5107,12 @@ pub fn char_cell_run() {
         }
         let coarse_key = codes[at - 2] * symbols + codes[at - 1];
         fine_row.entry(fine_key).or_insert_with(|| vec![0u32; symbols])[codes[at]] += 1;
-        coarse_row.entry(coarse_key).or_insert_with(|| vec![0u32; symbols])[codes[at]] += 1;
+        // the coarse level counts continuations, not occurrences: an occurrence is worth one over the
+        // number of times its fine context was seen, so a symbol that continues many different
+        // contexts is worth more than one that only ever repeats in a single context
+        let fine_count =
+            f64::from(fine_row.get(&fine_key).map(|row| row.iter().sum::<u32>()).unwrap_or(1)).max(1.0);
+        coarse_row.entry(coarse_key).or_insert_with(|| vec![0f64; symbols])[codes[at]] += 1.0 / fine_count;
     }
     // the measurement
     let mut cost = 0f64;
@@ -5122,8 +5127,8 @@ pub fn char_cell_run() {
             fine_key = fine_key * symbols + test_codes[at - back];
         }
         let coarse_key = test_codes[at - 2] * symbols + test_codes[at - 1];
-        let coarse_total: f64 = coarse_row.get(&coarse_key).map(|row| row.iter().map(|c| f64::from(*c)).sum()).unwrap_or(0.0);
-        let coarse_hit = coarse_row.get(&coarse_key).map(|row| f64::from(row[test_codes[at]])).unwrap_or(0.0);
+        let coarse_total: f64 = coarse_row.get(&coarse_key).map(|row| row.iter().sum()).unwrap_or(0.0);
+        let coarse_hit = coarse_row.get(&coarse_key).map(|row| row[test_codes[at]]).unwrap_or(0.0);
         let coarse_p = (coarse_hit + 0.5) / (coarse_total + 0.5 * symbols as f64);
         let fine_total: f64 = fine_row.get(&fine_key).map(|row| row.iter().map(|c| f64::from(*c)).sum()).unwrap_or(0.0);
         let fine_hit = fine_row.get(&fine_key).map(|row| f64::from(row[test_codes[at]])).unwrap_or(0.0);
