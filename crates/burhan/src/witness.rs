@@ -38,19 +38,19 @@
 //! Of the 523 entries that `intros; identity` does not close (measured on the
 //! 762-entry library), 72 have a conclusion that starts with `exists`. Classified
 //! and re-run against the 765-entry library at `c4006880`; the three entries this
-//! round added are not among them.
+//! round added are not among them. 29 of the 72 have a compound witness, and five
+//! of those are not witness questions at all, so N is 24.
 //!
-//! 29 of the 72 have a compound witness, and five of those are not witness
-//! questions at all, so N is 24 (the exclusions are named at the end). Over those
-//! 24, on the same library and the same frame `intros; exists <witness>; identity`:
+//! Over those 24, same library, same frame:
 //!
-//!   the witness computed from the goal        20 of 24
-//!   the degree-one candidate list              5 of 24 (343 runs, 17.2 a goal)
-//!   the degree-two list, `a * b + c`           0 of 24 (24 candidates a goal)
+//!   the witness computed from the goal                21 of 24
+//!   the same, with one premise rewritten in first     22 of 24
+//!   the degree-one candidate list                      5 of 24 (343 runs, 17.2 a goal)
+//!   the degree-two list, `a * b + c`                   0 of 24 (24 candidates a goal)
 //!
 //! The list is not the tool. A candidate list enumerates spellings and a witness is
 //! a polynomial, so the list's cost is the size of the space it enumerates and the
-//! computation's cost is the size of the goal. Everything below is the computation.
+//! computation's cost is the size of the goal.
 //!
 //! THE WITNESS IS THE DIFFERENCE. The conclusion is one equation, `Y - X` is one
 //! polynomial, and the witness is that polynomial. Where the goal carries two
@@ -58,26 +58,66 @@
 //! part to the left slot and the negative part to the right, so the second witness
 //! is the sign of the first and never a second guess. Six of the 29 are that pair
 //! shape, two of them with two pairs at once. A numeral coefficient is factored
-//! (`3*(a*j)`), and a negative coefficient is written with the surface's `-`, which
-//! the kernel reads as a negative term: the library's own
-//! `remainder_keeps_the_cross_difference_divisible` says so in as many words, and
-//! `b*c - a*c`, `b*b - a*a`, `M + v - u`, `T - 3*(nr)` are all witnesses it closes.
+//! (`3*(a*j)`), and a negative coefficient is written with the surface's `-`.
 //!
-//! THE READER NORMALIZES BEFORE IT READS, and that is where the last three came
-//! from. `S(t)` unfolds to `t + 1` in the polynomial, so `Le(S(a) + S(b), S(a) *
-//! S(b) + 1)` reads as `a*b` and closes `pairing_bound_divisor`. A defined predicate
-//! in the conclusion is unfolded so the witness that sits as one of its arguments
-//! becomes a slot: `DoubledArea(b, h, A2)` is `A2 = b*h` and closes
-//! `doubled_area_row` at `b*h`, and `Adj3` is eighteen equations and closes
-//! `adj3_pairs` at the eighteen products. Those three are the whole of the reader's
-//! gain: 17 without it, 20 with it. Each is a general rule and not a branch on the
+//! THE READER NORMALIZES BEFORE IT READS. `S(t)` unfolds to `t + 1` in the
+//! polynomial, so `Le(S(a) + S(b), S(a) * S(b) + 1)` reads as `a*b` and closes
+//! `pairing_bound_divisor`. A defined predicate in the conclusion is unfolded so
+//! the witness that sits as one of its arguments becomes a slot: `DoubledArea(b, h,
+//! A2)` is `A2 = b*h` and closes `doubled_area_row`, and `Adj3` is eighteen
+//! equations and closes `adj3_pairs`. Each is a general rule and not a branch on the
 //! goal that needed it.
 //!
-//! The reader also settles two goals that the entries themselves spend rewrites on:
-//! `three_candidates_smallest` closes at `T - 3*(n0)` and
-//! `eisenstein_triple_norm_is_conjugate_product` at `a0*a1 + a0*a2 + a1*a2`, both
-//! with no rewrite at all. Their cost was the spelling of the witness and not the
-//! frame.
+//! WHEN `identity` STILL REFUSES, the frame gets one premise. For
+//! `eisenstein_lattice_norm_is_divisible` the computed witness is the quotient of
+//! `b*b*(m*m + m + 1)` by `p`, which is not exact, and the hypothesis
+//! `m*m + m + 1 = p*q` is what makes it exact: rewriting that hypothesis into the
+//! goal turns the dividend into `b*b*(p*q)`, the division becomes exact, and the
+//! witness is `b*b*q` - which is the entry's own witness. The rule is the same for
+//! every goal: rewrite with the premise whose left side makes a term of the witness
+//! divide, then retry `identity`.
+//!
+//! WHAT WAS WRONG IN THIS RECORD. Three claims were measured and then corrected, and
+//! they stay here because a reader who sees only the corrected version cannot tell
+//! how much of this was measured and how much was assumed:
+//!
+//!   `THE SURFACE HAS NO SUBTRACTION` - wrong. The kernel reads `X - Y` as `X` plus
+//!   the negative, and `remainder_keeps_the_cross_difference_divisible` says so in
+//!   its own source. It cost the computation the difference witnesses (`b*c - a*c`,
+//!   `M + v - u`, `T - 3*(n0)`) until it was fixed.
+//!   `linear_bound, three_candidates_smallest and eisenstein_triple_norm... ARE
+//!   FRAME-LIMITED` - wrong for two of the three. With the witness spelled as the
+//!   polynomial, `three_candidates_smallest` closes at `T - 3*(n0)` and
+//!   `eisenstein_triple_norm_is_conjugate_product` at `a0*a1 + a0*a2 + a1*a2`, both
+//!   with no rewrite at all. Their cost was the spelling of the witness, not the
+//!   frame, and they belong in the numerator.
+//!   `linear_bound NEEDS ITS PREMISES` - wrong, and it was a bug in the measurement
+//!   and not a fact about the goal: the witness printer dropped the minus sign on
+//!   the second and later negative monomials, so it emitted `2*D - 2*R1 + 2*R2`
+//!   where the witness is `2*D - 2*R1 - 2*R2`. With the sign fixed the goal closes
+//!   under `intros; exists ...; identity` with no premise rewritten in, so premises
+//!   are not what blocked it.
+//!
+//! THE 24, ONE LINE EACH:
+//!
+//!   computed      182_pair_product, adj3_pairs, area_right_triangle,
+//!                 bound_assumed_at_a_candidate, det2_pair, det3_pair,
+//!                 dimension_law_doubled_gram, dimension_law_gram_det_three,
+//!                 divmod_branch_omega_squared, doubled_area_row,
+//!                 eisenstein_triple_norm_is_conjugate_product,
+//!                 gaussian_rounding_coordinate_bound, le_mul_left_monotone,
+//!                 le_parallelogram_lower, le_parallelogram_upper,
+//!                 le_square_monotone, linear_bound,
+//!                 lm_the_weight_is_one_plus_a_natural, pairing_bound_divisor,
+//!                 signed_pair_product, three_candidates_smallest
+//!   one premise   eisenstein_lattice_norm_is_divisible (`m*m + m + 1 = p*q`)
+//!   division      common_divisor_remainder_step - `r + d*wm = d*wp`: both slots
+//!                 carry the coefficient `d`, so reading them needs division the
+//!                 surface does not have. A limit of this reading, not of the algebra.
+//!   division      remainder_keeps_the_cross_difference_divisible - the divisor is
+//!                 `S(o)`, and once `S` unfolds the divisor is the two-term `o + 1`,
+//!                 so the exact-division rule needs polynomial division and not
+//!                 monomial division. One more line in the reader.
 //!
 //! THE 29, BY SHAPE. Counted, not generated:
 //!
@@ -96,30 +136,13 @@
 //! generator cannot reach 39 of the 72. The ceiling is the frame and not the
 //! candidate list.
 //!
-//! THE DENOMINATOR, LINE BY LINE. Five of the 29 are not witness questions:
-//!
-//!   `dimension_law_chord_under_two`, `dimension_law_cubic_bound_le`,
-//!   `dimension_law_k_bound_four`, `dimension_law_k_bound_three` - the surface
-//!   writes an inequality as `a <= b (witness k)`, so the witness is written in the
-//!   statement and the entry closes it with `assumption`. Nothing is generated.
-//!   `sumR_sq_nonneg` - the conclusion is an equation whose right side is a lambda
-//!   application, so it needs lemmas about `sumR` and not a witness.
-//!
-//! The four of the 24 that the reader does not reach, each with its reason:
-//!
-//!   `common_divisor_remainder_step` - `r + d*wm = d*wp`: both witness slots carry
-//!   the coefficient `d`, so reading them off needs division, which the surface does
-//!   not have. A limit of this reading and not of the algebra, and it stays in the
-//!   denominator with this note.
-//!   `eisenstein_lattice_norm_is_divisible`, and
-//!   `remainder_keeps_the_cross_difference_divisible` - `Dvd(d, n)` is `exists q. d*q
-//!   = n`, so the slot sits under a product and reading it needs division too; what
-//!   the entries actually use is a premise (`m*m + m + 1 = p*q`, `a = q*S(o) + u`)
-//!   rewritten in first, which is a frame step and not a witness.
-//!   `linear_bound` - an equation, but the goal's own premises carry the linear
-//!   relations the witness needs. Unfolding `S` does not open it, so its blocker is
-//!   the frame and not the reader: the difference `2*D - 2*R1 + 2*R2` is the right
-//!   witness and the premises are what `identity` needs in the goal.
+//! THE FIVE THAT ARE NOT WITNESS QUESTIONS: `dimension_law_chord_under_two`,
+//! `dimension_law_cubic_bound_le`, `dimension_law_k_bound_four` and
+//! `dimension_law_k_bound_three` - the surface writes an inequality as
+//! `a <= b (witness k)`, so the witness is written in the statement and the entry
+//! closes it with `assumption`, and nothing is generated; and `sumR_sq_nonneg`,
+//! whose conclusion is an equation with a lambda application on the right, which
+//! needs lemmas about `sumR` and not a witness.
 //!
 use crate::kernel::{Prop, Term};
 use std::borrow::Cow;
