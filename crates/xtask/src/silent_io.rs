@@ -126,13 +126,6 @@ const PINNED: &[(&str, usize, usize, Role, &str)] = &[
         "cache directories removed before they are replaced; the extract that follows reports its own failure",
     ),
     (
-        "crates/sigha-xorsat/src/bin/xorsat.rs",
-        1,
-        0,
-        Role::Tool,
-        "pinned and it is a lost report: `--out` says nothing when the write fails, and the next one is this file",
-    ),
-    (
         "crates/xtask/src/gates.rs",
         1,
         0,
