@@ -82,11 +82,7 @@ pub fn vivify(s: &mut Solver, deadline: Option<Instant>) -> bool {
     s.ip_stats().vivified += tried;
     s.ip_stats().viv_strengthened += nshr;
     s.ip_reattach_all();
-    for u in units {
-        if !s.ip_enqueue(u, NONE) { s.ip_set_ok(false); return false; }
-    }
-    if s.ip_propagate().is_some() { s.ip_set_ok(false); return false; }
-    true
+    propagate_units(s, units)
 }
 
 struct Store {
@@ -456,10 +452,27 @@ pub fn bve(s: &mut Solver, deadline: Option<Instant>) -> bool {
         nnew += 1;
     }
     s.ip_gc();
-    for u in units {
-        if !s.ip_enqueue(u, NONE) { s.ip_set_ok(false); return false; }
-    }
-    if s.ip_propagate().is_some() { s.ip_set_ok(false); return false; }
+    if !propagate_units(s, units) { return false; }
     if verbose { eprintln!("c bve done: clauses {} -> {} eliminated {} substituted {} t={:.2}s", nclauses0, nnew, elim_total, subst_total, t0.elapsed().as_secs_f64()); }
+    true
+}
+
+/// Enqueue the units an inprocessing pass produced, then propagate them.
+///
+/// A conflict on either step means the formula is already decided: the solver
+/// is marked not-ok and the caller stops. Both passes wrote these five lines
+/// out; one of them forgetting the `ip_set_ok(false)` would leave the solver
+/// carrying on with a formula it knows is contradictory.
+fn propagate_units(s: &mut Solver, units: Vec<Lit>) -> bool {
+    for u in units {
+        if !s.ip_enqueue(u, NONE) {
+            s.ip_set_ok(false);
+            return false;
+        }
+    }
+    if s.ip_propagate().is_some() {
+        s.ip_set_ok(false);
+        return false;
+    }
     true
 }
