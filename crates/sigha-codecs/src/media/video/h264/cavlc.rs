@@ -194,33 +194,11 @@ pub fn residual_block(rbsp: &mut Rbsp, kind: BlockKind, n_c: i32) -> Result<Resi
     let levels = out.coeffs;
 
     let total_zeros = if total_coeff < max_num_coeff {
-        let table: &[(u32, u8, u32)] = match kind {
-            BlockKind::ChromaDc420 => match total_coeff {
-                1 => &t::TZ_CHROMA_420_TZVLC_1,
-                2 => &t::TZ_CHROMA_420_TZVLC_2,
-                3 => &t::TZ_CHROMA_420_TZVLC_3,
-                _ => return err("h264: chroma DC total_zeros index out of range"),
-            },
-            BlockKind::Luma4x4 | BlockKind::LumaAc | BlockKind::Chroma4x4 | BlockKind::LumaDc420 => {
-                match total_coeff {
-                    1 => &t::TZ_LUMA_TZVLC_1,
-                    2 => &t::TZ_LUMA_TZVLC_2,
-                    3 => &t::TZ_LUMA_TZVLC_3,
-                    4 => &t::TZ_LUMA_TZVLC_4,
-                    5 => &t::TZ_LUMA_TZVLC_5,
-                    6 => &t::TZ_LUMA_TZVLC_6,
-                    7 => &t::TZ_LUMA_TZVLC_7,
-                    8 => &t::TZ_LUMA_TZVLC_8,
-                    9 => &t::TZ_LUMA_TZVLC_9,
-                    10 => &t::TZ_LUMA_TZVLC_10,
-                    11 => &t::TZ_LUMA_TZVLC_11,
-                    12 => &t::TZ_LUMA_TZVLC_12,
-                    13 => &t::TZ_LUMA_TZVLC_13,
-                    14 => &t::TZ_LUMA_TZVLC_14,
-                    15 => &t::TZ_LUMA_TZVLC_15,
-                    _ => return err("h264: luma total_zeros index out of range"),
-                }
-            }
+        let Some(table) = t::total_zeros_table(kind, total_coeff) else {
+            return err(match kind {
+                BlockKind::ChromaDc420 => "h264: chroma DC total_zeros index out of range",
+                _ => "h264: luma total_zeros index out of range",
+            });
         };
         read_vlc(rbsp, table)? as usize
     } else {
@@ -237,16 +215,7 @@ pub fn residual_block(rbsp: &mut Rbsp, kind: BlockKind, n_c: i32) -> Result<Resi
     let mut zeros_left = total_zeros;
     for r in runs.iter_mut().take(total_coeff.saturating_sub(1)) {
         let run = if zeros_left > 0 {
-            let table: &[(u32, u8, u32)] = match zeros_left {
-                1 => &t::RB_ZL_1,
-                2 => &t::RB_ZL_2,
-                3 => &t::RB_ZL_3,
-                4 => &t::RB_ZL_4,
-                5 => &t::RB_ZL_5,
-                6 => &t::RB_ZL_6,
-                _ => &t::RB_ZL_GT_6,
-            };
-            read_vlc(rbsp, table)? as usize
+            read_vlc(rbsp, t::run_before_table(zeros_left))? as usize
         } else {
             0
         };
