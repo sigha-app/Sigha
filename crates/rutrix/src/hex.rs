@@ -4716,7 +4716,7 @@ pub use memory::*;
 // reference corpus this reads 3.8325 bits a byte and 7.0213 a character, against 8.00 for a uniform
 // byte. The stack it is meant to replace reads 4.5881 bits a character.
 
-const C_MOD: u32 = 65521;
+const C_MOD: u32 = 7;
 // the covering number: 120 floors of 7 cells, from the BCC covering density in three dimensions
 // one hypothesis for both numbers: the window is a volume of 63 unit cells, and the BCC covering
 // number in three dimensions is 119.77, so the flower is 120 cells. A floor holds seven of them, so
@@ -4938,7 +4938,10 @@ pub fn counter_run() {
             enter(&mut cells, &mut entered, &test[at + 1 - C_WINDOW..at + 1]);
         }
     }
-    let state_bytes = C_CELLS * 12;
+    // the state in bytes as it would be stored: six values a cell, each as many bits as the modulus
+    // needs - three for seven, sixteen for the ring
+    let value_bits = (32 - (C_MOD - 1).leading_zeros()) as usize;
+    let state_bytes = (C_CELLS * 6 * value_bits).div_ceil(8);
     println!(
         "COUNTER|C_K {neighbours} levels {levels}|{C_CELLS} cells x 48 bits|state {state_bytes} bytes|key {key_bits} bits|{} keys|{trained} positions trained|{:.4} bits a byte|{:.4} bits a character|{characters} characters|measured",
         counts.iter().filter(|slot| slot[0] + slot[1] > 0).count(),
