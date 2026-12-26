@@ -173,28 +173,7 @@ impl<'a> CabacP<'a> {
     }
 
     fn intra4x4_modes(&mut self, mbx: usize, mby: usize) -> Result<[u8; 16]> {
-        let mut modes = [255u8; 16];
-        for (blk, m) in modes.iter_mut().enumerate() {
-            let (left, top) = self.r.intra4x4_neighbours(mbx, mby, blk);
-            let pred = match (left, top) {
-                (Some(a), Some(b)) => a.min(b),
-                _ => 2,
-            };
-            let flag = self.r.decision(68)?;
-            let (mode, raw) = if flag == 1 {
-                (pred, 255u8)
-            } else {
-                let b0 = self.r.decision(69)?;
-                let b1 = self.r.decision(69)?;
-                let b2 = self.r.decision(69)?;
-                // Three bits, so the value is 0..=7.
-                let rem = u8::try_from((b2 << 2) | (b1 << 1) | b0).expect("three bits fit a byte");
-                (if rem < pred { rem } else { rem + 1 }, rem)
-            };
-            self.r.set_pred4x4(mbx, mby, blk, mode);
-            *m = raw;
-        }
-        Ok(modes)
+        self.r.intra4x4_modes(mbx, mby)
     }
 
     fn chroma_pred_mode(&mut self, mbx: usize, mby: usize) -> Result<u32> {
