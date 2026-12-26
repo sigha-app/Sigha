@@ -9,7 +9,7 @@
 //!
 //! They are written once here, and the three read them from here.
 
-use std::ffi::{c_char, c_int, c_void};
+use std::ffi::{c_char, c_int, c_void, CStr};
 
 /// Resolve every symbol when the library loads, so one that is missing fails
 /// there and can be reported, rather than at a call site inside a paint.
@@ -20,4 +20,20 @@ unsafe extern "C" {
     pub(crate) fn dlsym(handle: *mut c_void, symbol: *const c_char) -> *mut c_void;
     pub(crate) fn dlerror() -> *const c_char;
     pub(crate) fn dlclose(handle: *mut c_void) -> c_int;
+}
+
+/// The message `dlerror` holds, as the sentence a failed load reports.
+///
+/// XCB, xkbcommon and Wayland each wrote this same read beside their own
+/// loader. It is one question about one function - the text `libdl` set when the
+/// load failed - so it is answered here, and the three report it from here.
+pub(crate) fn last_error() -> String {
+    unsafe {
+        let e = dlerror();
+        if e.is_null() {
+            "unknown error".to_string()
+        } else {
+            CStr::from_ptr(e).to_string_lossy().into_owned()
+        }
+    }
 }
