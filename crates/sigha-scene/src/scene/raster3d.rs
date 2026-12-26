@@ -203,20 +203,21 @@ fn raster(
             continue;
         };
         stats.triangles += 1;
-        triangle(frame, first, b, c, shade, stats, depth_test, interp);
+        triangle(frame, [first, b, c], shade, stats, depth_test, interp);
     }
 }
 
 fn triangle(
     frame: &mut Frame,
-    a: Screen,
-    b: Screen,
-    c: Screen,
+    corners: [Screen; 3],
     shade: &mut dyn FnMut(Vec3, [f64; 2]) -> [u8; 3],
     stats: &mut Stats,
     depth_test: bool,
     interp: Interp,
 ) {
+    // The three corners are one triangle, so they travel as one value: a caller
+    // that swaps two of them is a caller that wrote the triangle wrong.
+    let [a, b, c] = corners;
     let twice_area = (b.y - c.y) * (a.x - c.x) + (c.x - b.x) * (a.y - c.y);
     if !twice_area.is_finite() || twice_area.abs() < 1e-12 {
         stats.degenerate += 1;
