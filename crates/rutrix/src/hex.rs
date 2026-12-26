@@ -6735,10 +6735,10 @@ pub fn pattern_unk_run() {
         let mut start = 0usize;
         for at in 0..=train.len() {
             if at == train.len() || train[at] == space {
-                if at > start {
-                    if let Some(id) = word_of.get(&train[start..at]) {
-                        train_words.push(*id);
-                    }
+                if at > start
+                    && let Some(id) = word_of.get(&train[start..at])
+                {
+                    train_words.push(*id);
                 }
                 start = at + 1;
             }
