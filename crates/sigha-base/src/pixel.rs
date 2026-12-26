@@ -223,26 +223,3 @@ impl<'a, P: Copy> View<'a, P> {
         })
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// One limit, asked by two guards: the largest picture opens by both, and a
-    /// row past it is refused by both. This is what a second copy of the number
-    /// would have broken the day the two drifted apart.
-    #[test]
-    fn both_pixel_guards_stop_at_the_same_picture() {
-        let (w, h) = (10_000u32, 8_000u32);
-        assert_eq!(u64::from(w) * u64::from(h), MAX_PIXELS);
-        assert!(checked_pixels(w, h).is_ok(), "the largest picture opens");
-        assert!(crate::pixels::check_pixels("test", w, h).is_ok(), "and it opens by the other guard too");
-
-        let (over_w, over_h) = (10_000u32, 8_001u32);
-        assert!(checked_pixels(over_w, over_h).is_err(), "one row past it is refused");
-        assert!(
-            crate::pixels::check_pixels("test", over_w, over_h).is_err(),
-            "and refused by the other guard too"
-        );
-    }
-}

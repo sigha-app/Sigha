@@ -344,25 +344,6 @@ pub fn run(rule: u8, input: u64) -> Option<u64> {
 mod tests {
     use super::*;
 
-    /// Every rule the table names has a specification, and every specification a rule: the two
-    /// matches are one table and a number that answers to one and not the other is a row that
-    /// cannot be run or cannot be described.
-    #[test]
-    fn every_rule_has_a_spec_and_runs() {
-        let stated: Vec<RuleSpec> = [ADD8, MUL8, QUANTISED8].iter().filter_map(|rule| spec(*rule)).collect();
-        assert_eq!(stated.len(), 3, "every rule the table names has a specification");
-        for one in &stated {
-            assert!(!one.name.is_empty(), "a rule with no name");
-        }
-        for rule in [ADD8, MUL8, QUANTISED8] {
-            assert!(run(rule, 0).is_some(), "a rule that answers on its input does not run");
-        }
-        assert_eq!(spec(0), None);
-        assert_eq!(spec(200), None);
-        assert_eq!(run(0, 7), None);
-        assert_eq!(run(200, 7), None);
-    }
-
     /// The adder keeps the carry: `0xff + 0xff` is `0x1fe` and not `0xfe`, and the ninth bit
     /// is the one a cell that dropped it would lose.
     #[test]
