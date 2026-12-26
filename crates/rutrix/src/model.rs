@@ -829,6 +829,22 @@ fn weights_end(saved: &Saved) -> usize {
 /// The training moments a dump carries after the weights: the gain's two, then the head's and the
 /// embedding's. A reader that only generates ignores them; a resumed run needs them or its Adam
 /// starts again from zero.
+/// The pair's two moments: the three tables of the first moment, then the three of the second, the
+/// last thing a dump carries.
+///
+/// They were read off the end of the file by whoever needed them, which is a reader that cannot
+/// say what it read: it takes the last six spans whatever they are. This one counts from where the
+/// weights end, the way [`Model::restore`] counts, so a dump that grows something after the moments
+/// is read wrong here loudly rather than quietly.
+pub fn pair_moments(saved: &Saved) -> (Vec<f32>, Vec<f32>) {
+    let span = 3 * V * RANK;
+    let start = weights_end(saved) + 4 * D * V;
+    (
+        saved.values[start..start + span].to_vec(),
+        saved.values[start + span..start + 2 * span].to_vec(),
+    )
+}
+
 pub fn moments(saved: &Saved) -> (f32, f32, Vec<f32>, Vec<f32>, Vec<f32>, Vec<f32>) {
     let start = weights_end(saved);
     let mut at = start;
