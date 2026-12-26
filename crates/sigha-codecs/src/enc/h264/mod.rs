@@ -764,7 +764,7 @@ impl Encoder {
         let ix = px as i32 + (mv.x >> 2);
         let iy = py as i32 + (mv.y >> 2);
         let (fx, fy) = (mv.x & 3, mv.y & 3);
-        let g = |x: i32, y: i32| me_at(r, ix + x, iy + y);
+        let g = |x: i32, y: i32| motion::at(r, 0, ix + x, iy + y);
         let b1 = |x: i32, y: i32| {
             me_tap6(g(x - 2, y), g(x - 1, y), g(x, y), g(x + 1, y), g(x + 2, y), g(x + 3, y))
         };
@@ -1285,12 +1285,6 @@ fn sad_block(src: &Frame, plane: usize, x: usize, y: usize, pred: &[i32], w: usi
         }
     }
     sad
-}
-
-fn me_at(r: &Frame, x: i32, y: i32) -> i32 {
-    let x = x.max(0) as usize;
-    let y = y.max(0) as usize;
-    r.y[y * r.stride_y + x] as i32
 }
 
 fn me_tap6(a: i32, b: i32, c: i32, d: i32, e: i32, f: i32) -> i32 {
