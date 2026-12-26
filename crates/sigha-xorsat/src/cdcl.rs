@@ -15,7 +15,12 @@ macro_rules! tp { ($s:ident, $i:expr, $e:expr) => {{
     #[cfg(not(feature = "prof"))] { $e }
 }}; }
 pub type Lit = u32;
-const NONE: u32 = u32::MAX;
+/// The literal id that names no literal.
+///
+/// `Lit` is a `u32`, so this is the one value a literal can never have, and
+/// both the search and the inprocessing passes read it: a sentinel that
+/// differed between them would be a real literal id in one of them.
+pub(crate) const NONE: u32 = u32::MAX;
 const BIN: u32 = 0x8000_0000;
 const XREASON: u32 = 0x8000_0000;
 const HDR: usize = 3;

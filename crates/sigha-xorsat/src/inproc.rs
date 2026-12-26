@@ -1,8 +1,6 @@
 //! Inprocessing: bounded variable elimination (preprocessing) and vivification.
-use crate::cdcl::{Lit, Solver};
+use crate::cdcl::{Lit, Solver, NONE};
 use std::time::Instant;
-
-const NONE: u32 = u32::MAX;
 
 pub fn vivify(s: &mut Solver, deadline: Option<Instant>) -> bool {
     if !s.ip_level0() { return true; }
