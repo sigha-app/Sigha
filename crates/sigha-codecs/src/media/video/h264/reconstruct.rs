@@ -9,34 +9,6 @@ use super::transform;
 use crate::media::util::Result;
 use super::MB_SIZE;
 
-pub fn dc_transform_luma(dc: &mut [i32; 16]) {
-    for y in 0..4 {
-        let f = transform::hadamard4([dc[y * 4], dc[y * 4 + 1], dc[y * 4 + 2], dc[y * 4 + 3]]);
-        for x in 0..4 {
-            dc[y * 4 + x] = f[x];
-        }
-    }
-    for x in 0..4 {
-        let f = transform::hadamard4([dc[x], dc[4 + x], dc[8 + x], dc[12 + x]]);
-        for y in 0..4 {
-            dc[y * 4 + x] = (f[y] + 32) >> 6;
-        }
-    }
-}
-
-pub fn dc_transform_chroma(dc: &mut [i32; 4]) {
-    let f = [
-        dc[0] + dc[2],
-        dc[1] + dc[3],
-        dc[0] - dc[2],
-        dc[1] - dc[3],
-    ];
-    let g = [f[0] + f[1], f[2] + f[3], f[0] - f[1], f[2] - f[3]];
-    for i in 0..4 {
-        dc[i] = (g[i] + 32) >> 6;
-    }
-}
-
 #[derive(Clone, Copy)]
 pub struct SliceStart {
     pub first_mb: usize,
