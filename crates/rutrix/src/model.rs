@@ -10,9 +10,8 @@ use std::sync::OnceLock;
 use sigha_base::cell::{plan, CellRow, Segment};
 
 pub const V: usize = 256;
-// The model's width and the lookup table's rows. Written by `build.rs` from `RUTRIX_D` and
-// `RUTRIX_SLOTS`, 256 and 512 when they are not set, so a wider model or a bigger table is a
-// rebuild rather than an edit.
+// The model's width. Written by `build.rs` from `RUTRIX_D`, 256 when it is not set, so a wider
+// model is a rebuild rather than an edit.
 include!(concat!(env!("OUT_DIR"), "/dim.rs"));
 pub const T: usize = 64;
 pub const BATCH: usize = 8;
@@ -53,13 +52,15 @@ pub const WORDS: usize = D / 64;
 /// run saved at step two would pass a check for order two - so the mark is eight bytes that no
 /// moment can be: the letters, then the order.
 ///
-/// The order is five now. Three was the dump the kv cache wrote, and a dump from before the
+/// The order is six now: six dropped the triple lookup, which on the reference corpus at twelve
+/// hundred steps read the same number with and without it. A dump from another order is refused
+/// rather than read. Three was the dump the kv cache wrote, and a dump from before the
 /// window's state carries no decay and no gain: read as if it did, every table after the head
 /// shifts and the model answers plausibly with the wrong weights. Four carried the state and
 /// not whether the run averaged it - a dump written that way is the same shape read back a
 /// different way, and it answers differently with nothing to say so. A dump from another order
 /// is refused rather than read.
-pub const DUMP_MARK: u64 = 0x5255_5452_4958_0009;
+pub const DUMP_MARK: u64 = 0x5255_5452_4958_000A;
 
 /// How many bits one symbol is. Eight now: a symbol is a byte, so an Arabic letter costs two
 /// positions of a window. Sixteen is the arm the user asked for - one letter, one position - and a
@@ -134,30 +135,6 @@ impl Block {
     }
 }
 
-/// The lookup's gradient at one position: one row, `p - target`, added once.
-///
-/// The table's entry is a row - the distribution over symbols at one context - so its gradient
-/// is a row and not a row a column. The caller used to add it inside its column loop, where the
-/// difference does not depend on the column, and the table took D times its gradient: a rate of
-/// two hundred and fifty six wearing a gradient's name. The signature is the guard, because there
-/// is no column here to loop over.
-pub fn lookup_row(
-    gradient: &mut [f32],
-    context: usize,
-    probs: &[f32],
-    target: usize,
-    teacher: Option<&[f32]>,
-) {
-    let base = context * V;
-    for symbol in 0..V {
-        let difference = match teacher {
-            Some(row) => probs[symbol] - row[symbol],
-            None => probs[symbol] - if symbol == target { 1.0 } else { 0.0 },
-        };
-        gradient[base + symbol] += difference;
-    }
-}
-
 pub fn bit_sign(packed: &[u64], at: usize, row: usize) -> f32 {
     let word = row / 64;
     let bit = (packed[at * WORDS + word] >> (row % 64)) & 1;
@@ -183,46 +160,71 @@ pub fn pack_sign(values: &[f32], out: &mut [u64]) {
 /// with the pair on and read back with it off was the same weights read as a different model, with
 /// nothing to say so - and the reader panicked somewhere later, in the middle of the tail, which is
 /// the worst place to learn it.
-#[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Shape {
-    /// The triple lookup, a learned table on the last three symbols.
-    pub lookup: bool,
     /// The factored pair in the head, read from the symbols.
     pub pair: bool,
-    /// Which window the lookup reads.
+    /// Which window the pair reads: the last two symbols, or the two the shifted corpus puts its
+    /// function in.
     pub shift: bool,
     /// The linear state carried across the positions of one window.
     pub state: bool,
+    /// The learned bias a distance, inside the attention score. On unless `NOBIAS` is set. It is
+    /// the one term of a score that prices a distance rather than a content, so a run with it off
+    /// asks what the scores are worth with no position in them at all.
+    pub bias: bool,
+}
+
+impl Default for Shape {
+    /// The shape a dump with no bits set names: nothing optional on, and the bias on, because the
+    /// bias is the one term that was here before there was a switch for it.
+    fn default() -> Shape {
+        Shape { pair: false, shift: false, state: false, bias: true }
+    }
 }
 
 impl Shape {
-    /// The shape the environment asks for: `LOOKUP`, `PAIR` and `SHIFT`, each on when it is set.
-    /// The lookup is on unless `NOLOOKUP` is set: it reads every symbol now, and on two seeds at
-    /// seven hundred steps it was 0.065 and 0.070 lower on the held-out row than the table on the
-    /// first eight, with a wider gap - a stronger model that memorises more, which is recorded
-    /// rather than hidden. The switch stays so the eight-symbol table can still be measured.
+    /// The shape the environment asks for: `PAIR`, `SHIFT` and `STATE`, each on when it is set,
+    /// and the bias on unless `NOBIAS` is set.
     /// The shape as bits, for a dump's header.
     pub fn bits(self) -> u64 {
-        u64::from(self.lookup) | u64::from(self.pair) << 1 | u64::from(self.shift) << 2 | u64::from(self.state) << 3
+        // the bias's bit is written as the one that means off, not on. Every dump that predates
+        // this switch has it clear, and every one of those dumps was written with the bias on, so
+        // an old dump reads back as the model it is instead of being refused for a term it has
+        u64::from(self.pair)
+            | u64::from(self.shift) << 1
+            | u64::from(self.state) << 2
+            | u64::from(!self.bias) << 3
     }
 
     /// The shape those bits name.
     pub fn from_bits(bits: u64) -> Shape {
-        Shape { lookup: bits & 1 != 0, pair: bits & 2 != 0, shift: bits & 4 != 0, state: bits & 8 != 0 }
+        Shape {
+            pair: bits & 1 != 0,
+            shift: bits & 2 != 0,
+            state: bits & 4 != 0,
+            bias: bits & 8 == 0,
+        }
     }
 
     /// The shape in words, for a refusal that names both sides.
     pub fn describe_bits(bits: u64) -> String {
         let on = |bit: u64, name: &str| if bits & bit != 0 { format!("{name} on") } else { format!("{name} off") };
-        format!("{}, {}, {}, {}", on(1, "lookup"), on(2, "pair"), on(4, "shift"), on(8, "state"))
+        format!(
+            "{}, {}, {}, bias {}",
+            on(1, "pair"),
+            on(2, "shift"),
+            on(4, "state"),
+            if bits & 8 == 0 { "on" } else { "off" }
+        )
     }
 
     pub fn from_env() -> Shape {
         Shape {
-            lookup: std::env::var("NOLOOKUP").is_err(),
             pair: std::env::var("PAIR").is_ok(),
             shift: std::env::var("SHIFT").is_ok(),
             state: std::env::var("STATE").is_ok(),
+            bias: std::env::var("NOBIAS").is_err(),
         }
     }
 }
@@ -231,13 +233,6 @@ pub struct Model {
     pub embed: Vec<f32>,
     pub blocks: Vec<Block>,
     pub head: Vec<f32>,
-    /// The triple lookup: a learned table on the last three symbols, five hundred and twelve
-    /// contexts by every symbol, added to the readout. It is the control a
-    /// conjunction is measured against - a table on three symbols cannot be a sum of separate
-    /// reads, and if it learns the ground and a factored product does not, the product is what
-    /// is wrong.
-    pub lookup: Vec<f32>,
-    pub lookup_on: bool,
     /// The factored pair, read from the symbols and not from the state: the state is one symbol,
     /// and anything read off it fails. `U * (A[s_p] * B[s_{p-1}])`, a product of two rows, which
     /// is a conjunction where a sum of them is a sum. Added to the readout, never in place of
@@ -256,6 +251,9 @@ pub struct Model {
     /// gradient back through it doubles with it, and the run diverges.
     pub state_gain: f32,
     pub state_on: bool,
+    /// The learned bias a distance, inside the attention score. A dump has to carry this or a
+    /// resumed `NOBIAS` run comes back with the term it was asked to drop.
+    pub bias_on: bool,
     /// The state carried across windows: the run's last row. It rides in the dump so that a
     /// process that reopens it continues the state it had instead of starting at zero - without
     /// it "accumulating" is a word, because every process begins with no context and the model is
@@ -264,8 +262,8 @@ pub struct Model {
     /// The state as a running mean rather than a sum: the embedding enters with `1 - decay`, so
     /// the state's magnitude does not grow with the horizon and a long decay stays stable.
     pub state_ema: bool,
-    /// Which window the lookup reads: the last three symbols, or the three the shifted corpus
-    /// puts its function in.
+    /// Which window the pair reads: the last two symbols, or the two the shifted corpus puts its
+    /// function in.
     pub shift: bool,
 }
 
@@ -290,8 +288,6 @@ impl Model {
             embed,
             blocks: Vec::new(),
             head,
-            lookup: vec![0f32; LOOKUP_SLOTS * V],
-            lookup_on: shape.lookup,
             pair_a: (0..V * RANK).map(|_| rand(&mut state) * 1.0).collect(),
             pair_b: (0..V * RANK).map(|_| rand(&mut state) * 1.0).collect(),
             // the draw that used to land at lane * V + symbol now lands at symbol * RANK + lane,
@@ -314,6 +310,7 @@ impl Model {
             state_gain: 0.0,
             carry: vec![0f32; D],
             state_on: shape.state,
+            bias_on: shape.bias,
             state_ema: std::env::var("EMA").is_ok(),
         }
     }
@@ -374,7 +371,7 @@ impl Model {
                         matches += (q[at * WORDS + word] ^ k[from * WORDS + word]).count_zeros();
                     }
                     let score = (2.0 * f32::from(matches as u16) - D as f32) * block.scale
-                        + block.bias[at - from];
+                        + block.bias[at - from] * if self.bias_on { 1.0 } else { 0.0 };
                     att[at * n + from] = score;
                     total += score.exp();
                 }
@@ -484,7 +481,7 @@ impl Model {
     }
 
     /// The same row, with the hidden state of the last position passed on its own and the window
-    /// passed for the pair and the lookup, which read the last symbols and not the state.
+    /// passed for the pair, which reads the last symbols and not the state.
     pub fn logits_position(&self, h: &[f32], tokens: &[u8]) -> Vec<f32> {
         const LANES: usize = 4;
         let at = tokens.len() - 1;
@@ -498,17 +495,9 @@ impl Model {
             }
         }
         let mut best = f32::NEG_INFINITY;
-        // the three terms the symbol loop used to recompute: the scale, the shift, and the
-        // context the lookup reads. None of them depends on the symbol.
+        // the term the symbol loop used to recompute: the scale, which does not depend on the
+        // symbol
         let scale = (D as f32).sqrt();
-        let (back, middle, front) = if self.shift { (2, 3, 4) } else { (2, 1, 0) };
-        let context = if self.lookup_on && at >= back.max(middle).max(front) {
-            Some(
-                lookup_key(tokens[at - back], tokens[at - middle], tokens[at - front]),
-            )
-        } else {
-            None
-        };
         // Four symbols at a time. Each symbol keeps its own accumulator and its own column
         // order, so every dot is summed in exactly the sequence it was summed in before; the
         // four chains just fill the pipeline that one chain leaves idle. The window is a
@@ -535,9 +524,6 @@ impl Model {
                 for (lane, dot) in dots.iter().enumerate() {
                     let slot = symbol + lane;
                     let mut dot = dot / scale;
-                    if let Some(context) = context {
-                        dot += self.lookup[context * V + slot];
-                    }
                     if self.pair_on && at >= 1 {
                         for rank in 0..RANK {
                             dot += self.pair_u[slot * RANK + rank] * z[rank];
@@ -556,9 +542,6 @@ impl Model {
                     dot += h[col] * self.head[slot * D + col];
                 }
                 dot /= scale;
-                if let Some(context) = context {
-                    dot += self.lookup[context * V + slot];
-                }
                 if self.pair_on && at >= 1 {
                     for rank in 0..RANK {
                         dot += self.pair_u[slot * RANK + rank] * z[rank];
@@ -605,16 +588,6 @@ impl Model {
                     dot += h[at * D + col] * self.head[symbol * D + col];
                 }
                 dot /= (D as f32).sqrt();
-                if self.lookup_on {
-                    let (back, middle, front) = if self.shift { (2, 3, 4) } else { (2, 1, 0) };
-                    if at >= back.max(middle).max(front) {
-                        let context = ((usize::from(tokens[at - back]) << 6)
-                            | (usize::from(tokens[at - middle]) << 3)
-                            | usize::from(tokens[at - front]))
-                            & 511;
-                        dot += self.lookup[context * V + symbol];
-                    }
-                }
                 if self.pair_on && at >= 1 {
                     for lane in 0..RANK {
                         dot += self.pair_u[symbol * RANK + lane] * z[lane];
@@ -696,7 +669,13 @@ pub fn save(
     // the shape, beside the mark: a reader with the wrong flags refuses this dump instead of
     // reading a different model out of the same weights
     put_int(
-        Shape { lookup: model.lookup_on, pair: model.pair_on, shift: model.shift, state: model.state_on }.bits(),
+        Shape {
+            pair: model.pair_on,
+            shift: model.shift,
+            state: model.state_on,
+            bias: model.bias_on,
+        }
+        .bits(),
         &mut bytes,
     );
     // the width of one symbol, beside the shape: the same argument as the shape and the letters
@@ -735,11 +714,6 @@ pub fn save(
         for value in block.latent_k.iter() {
             put(*value, &mut bytes);
         }
-    }
-    // the lookup table rides in the dump too: without it a resumed control run restarts the
-    // table at zero and measures a different model, which is the very trap this dump is for
-    for value in model.lookup.iter() {
-        put(*value, &mut bytes);
     }
     // the pair's three tables, in the same dump and the same order as everything else a model
     // carries: a parameter that is not here is a parameter that comes back at its seed, and a
@@ -875,8 +849,6 @@ impl Model {
             embed,
             blocks: Vec::new(),
             head,
-            lookup: vec![0f32; LOOKUP_SLOTS * V],
-            lookup_on: shape.lookup,
             pair_a: Vec::new(),
             pair_b: Vec::new(),
             pair_u: Vec::new(),
@@ -886,6 +858,7 @@ impl Model {
             state_gain,
             carry,
             state_on: shape.state,
+            bias_on: shape.bias,
             state_ema: saved.ema,
         };
         for _ in 0..saved.blocks {
@@ -910,8 +883,6 @@ impl Model {
             }
             block.repack();
         }
-        model.lookup = saved.values[at..at + LOOKUP_SLOTS * V].to_vec();
-        at += LOOKUP_SLOTS * V;
         model.pair_a = saved.values[at..at + V * RANK].to_vec();
         at += V * RANK;
         model.pair_b = saved.values[at..at + V * RANK].to_vec();
@@ -923,7 +894,7 @@ impl Model {
 
 /// Where the model's own weights end in a dump and the training moments begin.
 fn weights_end(saved: &Saved) -> usize {
-    V * D + D * V + D + 1 + D + saved.alphabet.len() + saved.blocks * (1 + 64 + 1 + 2 * D * D) + LOOKUP_SLOTS * V + 3 * V * RANK
+    V * D + D * V + D + 1 + D + saved.alphabet.len() + saved.blocks * (1 + 64 + 1 + 2 * D * D) + 3 * V * RANK
 }
 
 /// The training moments a dump carries after the weights: the gain's two, then the head's and the
@@ -1090,7 +1061,7 @@ impl Model {
                     matches += (q[word] ^ cache.keys[index][slot * WORDS + word]).count_zeros();
                 }
                 let score = (2.0 * f32::from(matches as u16) - D as f32) * block.scale
-                    + block.bias[distance];
+                    + block.bias[distance] * if self.bias_on { 1.0 } else { 0.0 };
                 scores[slot] = score;
                 total += score.exp();
             }
@@ -1139,27 +1110,6 @@ impl Model {
 }
 
 
-    /// The lookup takes one row a position. The row is the distribution minus the target, so its
-    /// sum is zero; added twice it is two rows and not one row two hundred and fifty six times,
-    /// which is what the column loop did to it.
-    #[test]
-    fn the_lookup_row_is_added_once() {
-        let mut gradient = vec![0f32; 512 * V];
-        let mut probs = vec![0.5 / (V - 1) as f32; V];
-        probs[7] = 0.5;
-        lookup_row(&mut gradient, 39, &probs, 7, None);
-        assert!((gradient[39 * V + 7] + 0.5).abs() < 1e-6, "the target's entry is {}", gradient[39 * V + 7]);
-        let sum: f32 = gradient[39 * V..39 * V + V].iter().sum();
-        assert!(sum.abs() < 1e-5, "the row sums to {sum}, which is not a distribution minus a point");
-        // a second position at the same context is a second row, and no entry of the row is
-        // touched more than once a position
-        lookup_row(&mut gradient, 39, &probs, 7, None);
-        assert!((gradient[39 * V + 7] + 1.0).abs() < 1e-6);
-        let untouched: f32 = gradient[0..39 * V].iter().sum::<f32>()
-            + gradient[40 * V..].iter().sum::<f32>();
-        assert_eq!(untouched, 0.0, "another context's rows moved");
-    }
-
 /// A state folded into fewer columns, so that carrying it costs less than the window it came from.
 ///
 /// The state is `D` columns and the window is `T` symbols, so a state carried as it is costs more
@@ -1170,29 +1120,12 @@ impl Model {
 /// What it keeps is the group means, which is to say the average of each block of columns over the
 /// window. What it loses is which column inside the block moved: two symbols that push different
 /// columns of one block in opposite directions fold to the same value.
-/// The slot the lookup table reads for three symbols.
-///
-/// The table is `LOOKUP_SLOTS` rows and the text uses far more distinct triples than that, so the
-/// key has to mix all twenty four bits of the three symbols into the slot count. Packing them as
-/// `(a << 6) | (b << 3) | c` does not: the shifts overlap, and masking to nine bits throws the
-/// first symbol's upper five bits away, so on the training text 13,649 distinct triples landed in
-/// 325 slots and the fullest slot held 483 of them. Multiplying each symbol by a different odd
-/// constant and folding the top bits back down spreads the same triples over all 512 slots, with
-/// the fullest holding 46.
 /// Whether a figure can be reported at all. A run that prints the loss floor instead of failing
 /// is a measurement that cannot fail: the NaN arrived a step earlier and nothing said so, and
 /// every number after it inherits the silence. The check is a predicate so it can be tested
 /// without ending the test runner.
 pub fn reportable(value: f64) -> bool {
     value.is_finite() && (0.0..=64.0).contains(&value)
-}
-
-pub fn lookup_key(back: u8, middle: u8, front: u8) -> usize {
-    let mut hash = (u32::from(back).wrapping_mul(0x9E37_79B1))
-        ^ (u32::from(middle).wrapping_mul(0x85EB_CA77))
-        ^ (u32::from(front).wrapping_mul(0xC2B2_AE3D));
-    hash ^= hash >> 15;
-    hash as usize % LOOKUP_SLOTS
 }
 
 pub fn summarize(state: &[f32], width: usize) -> Vec<f32> {
@@ -1237,56 +1170,13 @@ mod tests {
         Model::new(7, Shape::default())
     }
 
-    /// The lookup read the first eight symbols and the backward filled only those, so a run with
-    /// the table open to every symbol trained eight rows and measured a shape it never trained.
-    /// This is the forward half: a row past the eighth has to move the logit of its own symbol.
-    #[test]
-    fn the_lookup_reads_a_row_past_the_eighth() {
-        let mut model = Model::new(7, Shape { lookup: true, pair: false, shift: false, state: false });
-        let tokens = [1u8, 2, 3, 4];
-        let (h, _, _, _, _) = model.forward(&tokens, false);
-        let before = model.logits(&h, &tokens);
-        let context = ((2usize << 6) | (3usize << 3) | 4usize) & 511;
-        model.lookup[context * V + 24] = 6.0;
-        let after = model.logits(&h, &tokens);
-        let at = 3;
-        assert!(
-            after[at * V + 24] > before[at * V + 24] + 1e-3,
-            "row 24 of the lookup did not reach its own symbol: {} against {}",
-            after[at * V + 24],
-            before[at * V + 24]
-        );
-    }
-
-    /// The other half of the same bug: the dump and the restore have to carry the table at the
-    /// width the model has, or a resumed run starts every row past the eighth at its seed.
-    #[test]
-    fn the_checkpoint_carries_a_row_past_the_eighth() {
-        let mut model = Model::new(7, Shape { lookup: true, pair: false, shift: false, state: false });
-        let last = model.lookup.len() - 1;
-        model.lookup[last] = 3.5;
-        let path = std::env::temp_dir().join("rutrix-lookup-width.ckpt");
-        let path = path.to_string_lossy().to_string();
-        let head_m = vec![0f32; D * V];
-        let head_v = vec![0f32; D * V];
-        let embed_m = vec![0f32; V * D];
-        let embed_v = vec![0f32; V * D];
-        let moments = Moments { gain_m: 0.0, gain_v: 0.0, head_m: &head_m, head_v: &head_v, embed_m: &embed_m, embed_v: &embed_v, pair_m: &[], pair_v: &[] };
-        save(&path, &model, &[], moments, Progress { moment: 1, state: 7, round: 1, step: 1 })
-            .expect("the dump is written");
-        let saved = load(&path).expect("the dump it just wrote");
-        let back = Model::restore(&saved, Shape { lookup: true, pair: false, shift: false, state: false });
-        assert_eq!(back.lookup.len(), model.lookup.len());
-        assert!((back.lookup[last] - 3.5).abs() < 1e-6, "the last row came back as {}", back.lookup[last]);
-    }
-
     /// Adam's moments on the pair's tables are not parameters, but a run that loses them restarts
     /// the step on the three widest tables in the model. The dump carries them after the weights,
     /// and this holds the two ends of that: the values come back, and the model that reads the
     /// dump answers the way the model that wrote it did.
     #[test]
     fn the_pair_moments_come_back_from_the_dump() {
-        let shape = Shape { lookup: true, pair: true, shift: false, state: false };
+        let shape = Shape { pair: true, shift: false, state: false, bias: true };
         let model = Model::new(7, shape);
         let head_m = vec![0f32; D * V];
         let head_v = vec![0f32; D * V];
@@ -1325,7 +1215,7 @@ mod tests {
     /// the row the whole-window readout would have produced, to the bit.
     #[test]
     fn the_last_row_is_the_row_the_whole_window_gives() {
-        let shape = Shape { lookup: true, pair: true, shift: false, state: false };
+        let shape = Shape { pair: true, shift: false, state: false, bias: true };
         let mut model = Model::new(7, shape);
         model.add_block(11);
         let tokens: Vec<u8> = (0..T as u8).map(|i| i % 40).collect();
@@ -1355,7 +1245,7 @@ mod tests {
     /// And the dump written now carries the order and comes back answering the same.
     #[test]
     fn a_dump_written_now_answers_the_same() {
-        let shape = Shape { lookup: true, pair: true, shift: false, state: false };
+        let shape = Shape { pair: true, shift: false, state: false, bias: true };
         let mut model = Model::new(7, shape);
         model.add_block(11);
         let path = std::env::temp_dir().join("rutrix-order-now.ckpt");
@@ -1388,7 +1278,7 @@ mod tests {
     /// same prompt, same seed: the bytes have to be the same bytes, not close ones.
     #[test]
     fn the_cache_generates_what_the_window_generates() {
-        let shape = Shape { lookup: true, pair: true, shift: false, state: false };
+        let shape = Shape { pair: true, shift: false, state: false, bias: true };
         let mut model = Model::new(7, shape);
         model.add_block(11);
         let prompt: Vec<u8> = (0..20u8).map(|i| i % 30).collect();
@@ -1533,7 +1423,6 @@ mod tests {
         assert_eq!(back.pair_a, model.pair_a);
         assert_eq!(back.pair_b, model.pair_b);
         assert_eq!(back.pair_u, model.pair_u);
-        assert_eq!(back.lookup, model.lookup);
         assert_eq!(back.state_decay, model.state_decay);
         assert_eq!(back.state_gain, model.state_gain);
         assert_eq!(back.blocks.len(), 1);

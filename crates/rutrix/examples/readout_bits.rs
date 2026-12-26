@@ -14,7 +14,7 @@ fn main() {
     let letters: Vec<u32> = raw.chars().map(|c| c as u32).collect();
     let alphabet = Alphabet::from(&letters);
     let corpus = alphabet.encode(&letters);
-    let shape = Shape { lookup: true, pair: true, shift: false, state: true };
+    let shape = Shape { pair: true, shift: false, state: true, ..Shape::default() };
     let saved = load("/tmp/ckpt700.ckpt").expect("checkpoint");
     let model = Model::restore(&saved, shape);
     let mut out = String::new();

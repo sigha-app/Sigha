@@ -6,7 +6,7 @@ use std::time::Instant;
 use rutrix::model::{generate, Model, Shape};
 
 fn main() {
-    let shape = Shape { lookup: true, pair: true, shift: false, state: false };
+    let shape = Shape { pair: true, shift: false, state: false, ..Shape::default() };
     let mut model = Model::new(424242, shape);
     model.add_block(11);
     model.add_block(12);

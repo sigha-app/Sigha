@@ -5,7 +5,7 @@
 //! forward, one level up. So the step lives here, once, and every caller says at its call site
 //! what it learns with.
 
-use crate::model::{D, LOOKUP_SLOTS, Model, RANK, T, V, bit_sign, lookup_key, lookup_row};
+use crate::model::{D, Model, RANK, T, V, bit_sign};
 
 /// The shifted task's label: given the text and a position, the symbol the run is asked for.
 pub type Shifted<'a> = dyn Fn(&[u8], usize) -> Option<usize> + 'a;
@@ -28,8 +28,6 @@ pub struct Learning<'a> {
     pub batch: usize,
     /// Whether the pair's three tables take an Adam step or a plain one.
     pub pair_adam: bool,
-    /// The lookup table's step, as a divisor of the shared one.
-    pub lookup_rate: f32,
 }
 
 /// Everything a step carries between calls: the optimizer's moments and the counters.
@@ -68,7 +66,6 @@ pub fn step(
     let mut nll = 0f64;
     let mut seen = 0usize;
             let mut d_head = vec![0f32; D * V];
-            let mut d_lookup = vec![0f32; LOOKUP_SLOTS * V];
             let mut d_pair_a = vec![0f32; V * RANK];
             let mut d_pair_b = vec![0f32; V * RANK];
             let mut d_pair_u = vec![0f32; RANK * V];
@@ -120,26 +117,6 @@ pub fn step(
                     let row = position * V;
                     nll -= f64::from(probs[row + target].max(1e-12)).log2();
                     seen += 1;
-                    // the lookup's row for this position, added once and outside the column loop:
-                    // it is a row of the table and not a column of one, and inside that loop it
-                    // was added D times over
-                    if model.lookup_on {
-                        let (back, middle, front) =
-                            if model.shift { (2, 3, 4) } else { (2, 1, 0) };
-                        if position >= back.max(middle).max(front) {
-                            let context = lookup_key(
-                                tokens[position - back],
-                                tokens[position - middle],
-                                tokens[position - front],
-                            );
-                            let teacher = if soft_on && global <= soft_until {
-                                Some(&soft_table[usize::from(tokens[position]) * V..][..V])
-                            } else {
-                                None
-                            };
-                            lookup_row(&mut d_lookup, context, &probs[row..row + V], target, teacher);
-                        }
-                    }
                     for col in 0..D {
                         let hv = h[position * D + col] * inverse;
                         let mut back = 0.0f32;
@@ -365,12 +342,6 @@ pub fn step(
                         model.pair_u[at] -= step_lr * d_pair_u[at] / batch as f32;
                         d_pair_u[at] = 0.0;
                     }
-                }
-            }
-            if model.lookup_on {
-                for at in 0..d_lookup.len() {
-                    model.lookup[at] -= step_lr / ctx.lookup_rate * d_lookup[at] / batch as f32;
-                    d_lookup[at] = 0.0;
                 }
             }
             for at in 0..d_embed.len() {

@@ -26,7 +26,7 @@ const BITS: usize = 6;
 const BUCKETS: usize = 1 << BITS;
 
 fn main() {
-    let shape = Shape { lookup: true, pair: true, shift: false, state: true };
+    let shape = Shape { pair: true, shift: false, state: true, ..Shape::default() };
     let path = std::env::var("CKPT")
         .unwrap_or_else(|_| "/workspace/ckpt/rutrix_pairadam_424242_700.ckpt".to_string());
     let saved = match load(&path) {

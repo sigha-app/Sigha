@@ -78,7 +78,7 @@ fn main() {
     println!(
         "TALK|{} letters|{} parameters|state {:.4}|step {global}|measured",
         alphabet.len(),
-        model.embed.len() + model.head.len() + model.lookup.len() + model.pair_a.len(),
+        model.embed.len() + model.head.len() + model.pair_a.len(),
         model.carry.iter().map(|v| f64::from(*v) * f64::from(*v)).sum::<f64>().sqrt()
     );
     let held_path = std::env::var("HELDOUT")
@@ -123,7 +123,6 @@ fn main() {
             soft: None,
             batch: 1,
             pair_adam: true,
-            lookup_rate: 1.0,
         };
         global += 1;
         let started = std::time::Instant::now();

@@ -4,7 +4,7 @@ use std::time::Instant;
 use rutrix::model::{generate, load, Model, Shape, D, RANK, T, V};
 
 fn main() {
-    let shape = Shape { lookup: true, pair: true, shift: false, state: false };
+    let shape = Shape { pair: true, shift: false, state: false, ..Shape::default() };
     let path = std::env::var("CKPT").unwrap_or_else(|_| "/tmp/train_binary_attn.ckpt".to_string());
     let model = match load(&path) {
         Some(saved) => Model::restore(&saved, shape),
