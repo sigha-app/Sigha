@@ -361,7 +361,7 @@ fn decode_picture(
             let mut qp = -1i32;
             for (i, mb) in parsed.iter().enumerate() {
                 let addr = start + i;
-                let (mb_x, mb_y) = (addr % width_mbs, addr / width_mbs);
+                let (mb_x, mb_y) = mb_position(addr, width_mbs);
                 let mb_qp = reconstruct::mb_qp(qp, mb.qp_delta, slice_base);
                 qp = mb_qp;
                 qp_y[addr] = mb_qp;
@@ -486,7 +486,7 @@ fn decode_picture(
                     "h264: mb_skip_run runs past the last macroblock ({total})"
                 ));
             }
-            let (mb_x, mb_y) = (addr % width_mbs, addr / width_mbs);
+            let (mb_x, mb_y) = mb_position(addr, width_mbs);
             let mv = skip_vector(&grid, mb_x, mb_y, w4, h4);
             copy_prediction(&mut frame, &refs, header.weights.as_ref(), mb_x, mb_y, mv)?;
             
@@ -502,7 +502,7 @@ fn decode_picture(
         if addr >= end {
             break;
         }
-        let (mb_x, mb_y) = (addr % width_mbs, addr / width_mbs);
+        let (mb_x, mb_y) = mb_position(addr, width_mbs);
         let parsed = mb::parse_p(&mut reader, 1, header.num_ref_idx_l0).map_err(|e| {
             
             crate::media::util::MediaError(format!(
@@ -736,6 +736,17 @@ struct Cells<'a> {
     y0: usize,
     across: usize,
     down: usize,
+}
+
+/// 6.4.1: a macroblock address is a position in raster scan order, so its
+/// column is the remainder and its row the quotient of the picture's width in
+/// macroblocks.
+///
+/// Three places in this file wrote that pair by hand. A copy that divided by
+/// the height instead would read every neighbour from the wrong row: a wrong
+/// prediction that still decodes, with nothing failing.
+fn mb_position(addr: usize, width_mbs: usize) -> (usize, usize) {
+    (addr % width_mbs, addr / width_mbs)
 }
 
 fn fill_cells(cells: Cells, n: Neighbour) {
