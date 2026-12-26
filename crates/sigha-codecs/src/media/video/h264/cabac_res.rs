@@ -723,3 +723,53 @@ mod tests {
         assert_eq!(MAX_QP_DELTA_BINS, 2 * MAX_QP, "and the run is derived, not typed");
     }
 }
+/// The sixteen Intra_4x4 prediction modes of one macroblock, Table 9-24 and
+/// Equation 8-41.
+///
+/// `prev_intra4x4_pred_mode_flag` takes its context from whether the
+/// neighbouring blocks' modes are DC, so the modes have to be kept as they are
+/// read: reading every flag at one fixed context is right only for the first
+/// macroblock, where no neighbour exists. Both slice decoders read these - the
+/// I-slice one inline, the P-slice one through a function of its own - and a
+/// mode assembled differently on one of them still stays in sync and predicts
+/// from the wrong direction.
+impl<'a> Reader<'a> {
+    pub(crate) fn intra4x4_modes(&mut self, mbx: usize, mby: usize) -> Result<[u8; 16]> {
+        let mut modes = [255u8; 16];
+        for (blk, m) in modes.iter_mut().enumerate() {
+            let (left, top) = self.intra4x4_neighbours(mbx, mby, blk);
+            // Equation 8-39: the prediction is the smaller of the two neighbour
+            // modes, and DC when either neighbour is missing. This has to agree
+            // with reconstruct::predicted_mode to the letter: the three bits
+            // below are only a mode once the reader and the reconstruction
+            // subtract the same prediction.
+            let pred = match (left, top) {
+                (Some(a), Some(b)) => a.min(b),
+                _ => 2,
+            };
+            // prev_intra4x4_pred_mode_flag. A wrong reading here costs three
+            // bins and takes the rest of the slice out of step.
+            let flag = self.decision(68)?;
+            let (mode, raw) = if flag == 1 {
+                (pred, 255u8)
+            } else {
+                // The three bins carry the value least significant first:
+                // assembling them the other way round turns a mode into its bit
+                // reverse, which stays in sync and silently predicts from the
+                // wrong direction.
+                let b0 = self.decision(69)?;
+                let b1 = self.decision(69)?;
+                let b2 = self.decision(69)?;
+                // Equation 8-41: the three bits carry the mode with the
+                // predicted value removed from the range, so a value at or above
+                // the prediction is one higher than the bits say. Three bits, so
+                // the value is 0..=7.
+                let rem = u8::try_from((b2 << 2) | (b1 << 1) | b0).expect("three bits fit a byte");
+                (if rem < pred { rem } else { rem + 1 }, rem)
+            };
+            self.set_pred4x4(mbx, mby, blk, mode);
+            *m = raw;
+        }
+        Ok(modes)
+    }
+}

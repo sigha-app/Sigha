@@ -132,43 +132,7 @@ impl<'a> CabacI<'a> {
             // neighbouring blocks' modes are DC, so the modes have to be kept
             // as they are read. Reading every flag at one fixed context is
             // right only for the first macroblock, where no neighbour exists.
-            for (blk, m) in modes.iter_mut().enumerate() {
-                let (left, top) = self.r.intra4x4_neighbours(mbx, mby, blk);
-                // Equation 8-39: the prediction is the smaller of the two
-                // neighbour modes, and DC when either neighbour is missing.
-                // This has to agree with reconstruct::predicted_mode to the
-                // letter: the three bits below are only a mode once the reader
-                // and the reconstruction subtract the same prediction.
-                let pred = match (left, top) {
-                    (Some(a), Some(b)) => a.min(b),
-                    _ => 2,
-                };
-                // prev_intra4x4_pred_mode_flag. A wrong reading here costs
-                // three bins and takes the rest of the slice out of step, so
-                // the flag and the three bits that follow it are the pair that
-                // has to be right for the whole slice to line up.
-                let flag = self.r.decision(68)?;
-                let (mode, raw) = if flag == 1 {
-                    (pred, 255u8)
-                } else {
-                    // The three bins carry the value least significant first:
-                    // assembling them the other way round turns a mode into its
-                    // bit reverse, which stays in sync and silently predicts
-                    // from the wrong direction.
-                    let b0 = self.r.decision(69)?;
-                    let b1 = self.r.decision(69)?;
-                    let b2 = self.r.decision(69)?;
-                    let rem = (b2 << 2) | (b1 << 1) | b0;
-                    // Equation 8-41: the three bits carry the mode with the
-                    // predicted value removed from the range, so a value at or
-                    // above the prediction is one higher than the bits say.
-                    // Three bits, so the value is 0..=7.
-                    let rem = u8::try_from(rem).expect("three bits fit a byte");
-                    (if rem < pred { rem } else { rem + 1 }, rem)
-                };
-                self.r.set_pred4x4(mbx, mby, blk, mode);
-                *m = raw;
-            }
+            modes = self.r.intra4x4_modes(mbx, mby)?;
         }
         let cinc = self.chroma_pred_inc(mbx, mby);
         let nochroma = self.r.tuning.nochroma;
