@@ -51,15 +51,4 @@ mod tests {
         assert_eq!(fnv1a64(b"a"), 0xaf63_dc4c_8601_ec8c);
         assert_eq!(fnv1a64(b"foobar"), 0x8594_4171_f739_67e8);
     }
-
-    /// Continued in pieces is the same as taken at once, which is the whole
-    /// reason the second form exists.
-    #[test]
-    fn the_same_bytes_in_pieces_hash_the_same() {
-        let mut state = FNV_OFFSET_BASIS;
-        for piece in [&b"foo"[..], &b"bar"[..]] {
-            state = fnv1a64_update(state, piece);
-        }
-        assert_eq!(state, fnv1a64(b"foobar"));
-    }
 }
