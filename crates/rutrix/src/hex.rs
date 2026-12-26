@@ -86,6 +86,9 @@ pub struct Layout {
     pub lane_w_b: usize,
     pub lane_w_c: usize,
     pub ring: usize,
+    pub scale_q: usize,
+    pub scale_k: usize,
+    pub scale_v: usize,
     pub bucket_head: usize,
     pub within_head: usize,
     /// The pair's three tables, appended after everything else so the draws of the tables above
@@ -131,7 +134,12 @@ impl Layout {
         let lane_w_b = lane_w + LANES * d * d;
         let lane_w_c = lane_w_b + LANES * d * d;
         let ring = lane_w_c + LANES * d * d;
-        let bucket_head = ring + CELLS * 3;
+        // one scale a row for each of the three attention projections: the weight is a sign and the
+        // row's scale, and the scale is learned because a fixed one collapsed the model
+        let scale_q = ring + CELLS * 3;
+        let scale_k = scale_q + learned * d;
+        let scale_v = scale_k + learned * d;
+        let bucket_head = scale_v + learned * d;
         let within_head = bucket_head + d * BUCKETS;
         let pair_a = within_head + BUCKETS * PER_BUCKET * d;
         let pair_b = pair_a + v * RANK;
@@ -151,6 +159,9 @@ impl Layout {
             lane_w_b,
             lane_w_c,
             ring,
+            scale_q,
+            scale_k,
+            scale_v,
             bucket_head,
             within_head,
             pair_a,
@@ -224,6 +235,8 @@ pub struct Hex {
     /// Whether the readout carries the pair. An arm switch, on by default: a run with it off is
     /// the same weights and the same draws with the term left out, so the two differ in one thing.
     pub pair_on: bool,
+    /// Whether the attention's weights are one bit each with a learned scale a row.
+    pub q1: bool,
     /// Whether the linear state is on. An arm switch, on by default, same reason as the pair's.
     pub state_on: bool,
 }
@@ -276,6 +289,24 @@ impl Hex {
             *value = 0.5;
         }
         p[layout.state_gain] = 0.0;
+        for k in 0..floors.saturating_sub(1) {
+            for table in [layout.scale_q, layout.scale_k, layout.scale_v] {
+                let weights = if table == layout.scale_q {
+                    layout.wq
+                } else if table == layout.scale_k {
+                    layout.wk
+                } else {
+                    layout.wv
+                };
+                for row in 0..d {
+                    let mut sum = 0f32;
+                    for col in 0..d {
+                        sum += p[weights + k * d * d + row * d + col].abs();
+                    }
+                    p[table + k * d + row] = sum / d as f32;
+                }
+            }
+        }
         let total = layout.total;
         // the cells as rows: one row a cell, `rule` the floor it belongs to, and its edges the seven
         // cells of the floor beneath it - the flower, with the distance in the edge
@@ -317,7 +348,19 @@ impl Hex {
             members.push(run.to_vec());
         }
         let learned = floors - 1;
-        Hex { d, floors, v, layout, rows, edges, segments, bucket_of, members, g: vec![0f32; total], m: vec![0f32; total], s: vec![0f32; total], p, steps: 0, collect: false, last_top: Vec::new(), stats: vec![ScoreStat::default(); learned], residual: true, pair_on: std::env::var("PAIR").map(|v| v != "0").unwrap_or(true), state_on: std::env::var("STATE").map(|v| v != "0").unwrap_or(true) }
+        Hex { d, floors, v, layout, rows, edges, segments, bucket_of, members, g: vec![0f32; total], m: vec![0f32; total], s: vec![0f32; total], p, steps: 0, collect: false, last_top: Vec::new(), stats: vec![ScoreStat::default(); learned], residual: true, pair_on: std::env::var("PAIR").map(|v| v != "0").unwrap_or(true), state_on: std::env::var("STATE").map(|v| v != "0").unwrap_or(true), q1: std::env::var("Q1").map(|v| v != "0").unwrap_or(false) }
+    }
+
+    /// One weight as the forward reads it: the sign when the weights are one bit, the float itself
+    /// otherwise. A row's scale multiplies the sign, and the scale is a parameter.
+    fn weighed(&self, base: usize, scale: usize, row: usize, col: usize) -> f32 {
+        let raw = self.p[base + row * self.d + col];
+        if self.q1 {
+            let sign = if raw >= 0.0 { 1.0 } else { -1.0 };
+            self.p[scale + row] * sign
+        } else {
+            raw
+        }
     }
 
     /// The symbols as the bottom floor: the newest in the centre, the six before it around it.
@@ -388,12 +431,12 @@ impl Hex {
                 for out in 0..d {
                     let mut sum = 0f32;
                     for (inp, value) in below[j * d..j * d + d].iter().enumerate() {
-                        sum += self.p[wk + out * d + inp] * value;
+                        sum += self.weighed(wk, self.layout.scale_k + k * d, out, inp) * value;
                     }
                     keys[j * d + out] = sum;
                     let mut sum = 0f32;
                     for (inp, value) in below[j * d..j * d + d].iter().enumerate() {
-                        sum += self.p[wv + out * d + inp] * value;
+                        sum += self.weighed(wv, self.layout.scale_v + k * d, out, inp) * value;
                     }
                     values[j * d + out] = sum;
                 }
@@ -403,7 +446,7 @@ impl Hex {
                 for out in 0..d {
                     let mut sum = 0f32;
                     for (inp, value) in below[i * d..i * d + d].iter().enumerate() {
-                        sum += self.p[wq + out * d + inp] * value;
+                        sum += self.weighed(wq, self.layout.scale_q + k * d, out, inp) * value;
                     }
                     queries[i * d + out] = sum;
                 }
@@ -459,11 +502,18 @@ impl Hex {
                     stat.spread += f64::from(hi - lo);
                     stat.count += 1.0;
                 }
-                let top = scores.iter().fold(f32::NEG_INFINITY, |a, b| a.max(*b));
-                let mut total = 0f32;
-                for score in scores.iter_mut() {
-                    *score = (*score - top).exp();
-                    total += *score;
+                // the choice made directly: the best neighbour takes the weight and the rest take
+                // nothing. A softmax over seven neighbours that lands at the maximum entropy is not
+                // choosing, and every knob that reshaped its scale was measured and did not help.
+                let mut best = 0usize;
+                for slot in 0..stencil.len() {
+                    if scores[slot] > scores[best] {
+                        best = slot;
+                    }
+                }
+                let total = 1.0f32;
+                for (slot, score) in scores.iter_mut().enumerate() {
+                    *score = if slot == best { 1.0 } else { 0.0 };
                 }
                 let mut bits = 0f64;
                 for j in 0..CELLS {
@@ -784,13 +834,14 @@ impl Hex {
         let v = self.v;
         let learned = self.floors - 1;
         format!(
-            "floors {}|embed {}|head {}|cell {}|lane_w {}|ring {}|pair {}|wq {}|wk {}|wv {}|bias {}|total {}",
+            "floors {}|embed {}|head {}|cell {}|lane_w {}|ring {}|scale {}|pair {}|wq {}|wk {}|wv {}|bias {}|total {}",
             self.floors,
             v * d,
             d * v,
             learned * CELLS * d,
             3 * LANES * d * d,
             CELLS * 3,
+            3 * learned * d,
             3 * self.v * RANK,
             learned * d * d,
             learned * d * d,
