@@ -171,6 +171,31 @@
 //! no witness this reader could use, and the goal above closes by premise chaining
 //! instead.
 //!
+//! THE NUMERIC WITNESSES ARE ARITHMETIC AND NOT A SEARCH. Of the 33 numeral witnesses,
+//! 30 are closed goals with no binder at all: the witness is a number satisfying an
+//! equation, so it is computed. By shape, counted:
+//!
+//!   19  `exists q. exists w. DivMod(N, m, q, r, w)` - `DivMod(a, k, q, r, w)` is
+//!       `a = q*k + r` and `S(r) + w = k`, so `q = (N - r)/m` and `w = m - 1 - r`,
+//!       and both are one arithmetic step on constants. All 19 close.
+//!    7  `exists k. A + k = B` - `k = B - A`. All 7 close, including the four with
+//!       products in `A` (`32*127*127`, `128*127*9716`, `32*9716*9716`,
+//!       `256*134217728*9716`) and the largest witness in the library,
+//!       9223038197636792320, which is `9223372036854775808 - 256*134217728*9716` and
+//!       not a search over a range.
+//!    1  `exists C. forall n. exists k. n + k = C*(n*n)` - `C = 1` and `k = n*n - n`,
+//!       so the witness is a term in the goal's own variable and not a numeral. Closes.
+//!    2  a table of facts, `gf2_and_or_tables` (48 witnesses) and `gf2_unary_tables`
+//!       (64): a nested conjunction of existentials, each leaf the same arithmetic as
+//!       the `DivMod` rows. Not computed here: the reader has no walker for a nested
+//!       conjunction, and the count for those two is not attempted and not failed.
+//!    1  an inequality whose witness is written in the statement
+//!       (`tail_sum_eight_under_the_bound`), so it leaves the count like the four
+//!       inequalities above.
+//!
+//! So the numeric denominator is 29 and the computation closes 27 of those 29, every
+//! one verified by `identity` in the kernel before it counted.
+//!
 //! THE FIVE THAT ARE NOT WITNESS QUESTIONS: `dimension_law_chord_under_two`,
 //! `dimension_law_cubic_bound_le`, `dimension_law_k_bound_four` and
 //! `dimension_law_k_bound_three` - the surface writes an inequality as
