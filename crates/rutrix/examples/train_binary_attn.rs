@@ -903,7 +903,7 @@ fn main() {
                     // print and a file came to look like they disagreed
                     let _ = std::fs::write(
                         &path,
-                        format!("{train_bits:.4} {test_bits:.4} {step}"),
+                        format!("{train_bits:.4} {test_bits:.4} {global}"),
                     );
                 }
                 println!(
