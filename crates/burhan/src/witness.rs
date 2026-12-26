@@ -64,53 +64,55 @@
 //!   a difference of two monomials           1   `q*v - q2*u`
 //!   a lambda term                           1   `sumR(\i. mul(p(i), p(i)), n)`
 //!
-//! THE PAIR IS A COMPUTATION AND NOT A SEARCH. Six of the 29 conclude
-//! `p + X = Y + n`, and two of those six carry two pairs at once (four witnesses).
-//! The pair is read off the goal: `Y - X` is one polynomial, `p` is the part of it
-//! with a positive coefficient and `n` the part with a negative one, so the second
-//! witness is the sign of the same polynomial and never a second guess. All six
-//! close under `intros; exists p; exists n; identity` with the pair computed that
-//! way, and the four-witness ones close under the same frame with one `split`.
+//! THE WITNESS IS THE DIFFERENCE AND NOT A SEARCH. The generator that measures best
+//! reads the goal instead of guessing: the conclusion is one equation, `Y - X` is
+//! one polynomial, and the witness is that polynomial. Where the goal carries two
+//! witness slots (`p + X = Y + n`) the same polynomial splits by sign, the positive
+//! part to the left slot and the negative part to the right, so the second witness
+//! is the sign of the first and never a second guess. Six of the 29 are that pair
+//! shape, two of them with two pairs at once. A numeral coefficient is factored
+//! (`3*(a*j)`) and a negative coefficient is written with the surface's `-`, which
+//! the kernel reads as a negative term: the library's own
+//! `remainder_keeps_the_cross_difference_divisible` says so in as many words, and
+//! `b*c - a*c`, `b*b - a*a`, `M + v - u`, `T - 3*(nr)` are all witnesses it closes.
 //!
-//! WHAT THE COMPUTATION BUYS, AND WHAT A CANDIDATE LIST DOES NOT. 9 of the 29
-//! close by the computation alone. Among them is `gaussian_rounding_coordinate_bound`,
-//! whose witness `4*(a*k1) + k1*k1` is a sum of monomials that no list of products
-//! of two variables would ever spell. The degree-one candidate list (`0`, `S(0)`,
-//! a variable, a sum of two, a product of two: 343 runs, 17.2 a goal) closes 5 of
-//! the 20 single-witness compound goals, two of them already in the computation's
-//! 9, so the union is 12 of 29. A numeral coefficient in front of a monomial
-//! (`3*(a*j)`, `3*(b*j)`) closes two more: 14 of 29.
+//! WHAT THAT CLOSES: 17 of the 29, under `intros; exists <witness>; identity` with
+//! a `split` where the conclusion is a conjunction. For comparison, the degree-one
+//! candidate list (`0`, `S(0)`, a variable, a sum of two, a product of two: 343 runs,
+//! 17.2 a goal) closes 5, and degree two (`a * b + c`, 24 candidates a goal over the
+//! 15 that degree one leaves) closes 0. The list is not the tool. Two of the 17 are
+//! the goals whose own entries spend rewrites on the witness: `three_candidates_smallest`
+//! closes at `T - 3*(n0)` and `eisenstein_triple_norm_is_conjugate_product` at
+//! `a0*a1 + a0*a2 + a1*a2`, both with no rewrite at all, so those two were a spelling
+//! problem and not a frame problem.
 //!
-//! Degree two is not the missing degree. Over the 15 that degree one leaves open,
-//! `a * b + c` with `a` and `b` distinct variables of the conclusion, 24 candidates
-//! a goal in variable order, closes 0. The products still open are not a monomial
-//! times a variable: `k1*(4*a + k1)`, `2*a*k + k*k`, `q*v - q2*u`. The degree that
-//! is missing is in the sum, so the next step is the polynomial computation above
-//! and not a wider product search.
+//! THE DENOMINATOR, LINE BY LINE. 29 compound witnesses. Five leave the count and are
+//! not witness questions:
 //!
-//! THREE OF THE 29 ARE NOT A WITNESS PROBLEM, and leaving them in a denominator
-//! poisons every ratio quoted from it. On these the library's own witness does not
-//! close under `intros; exists c; identity`, because the frame needs the rewrites
-//! the entry spends its own steps on:
+//!   four inequality conclusions, `dimension_law_chord_under_two`,
+//!   `dimension_law_cubic_bound_le`, `dimension_law_k_bound_four`,
+//!   `dimension_law_k_bound_three` - the surface writes an inequality as
+//!   `a <= b (witness k)`, so the witness is written in the statement and the entry
+//!   closes it with `assumption`. Nothing is generated.
+//!   `sumR_sq_nonneg` - the conclusion is an equation whose right side is a lambda
+//!   application, so it needs lemmas about `sumR` and not a witness.
 //!
-//!   `linear_bound`                 `intros; exists k1 + k2; rewrite 2*R1 + k1 = D;
-//!                                  rewrite 2*R2 + k2 = D; identity` (35 kernel steps)
-//!   `three_candidates_smallest`    `intros; exists (u + v); subst T = n0 + n1 + n2;
-//!                                  subst n1 = n0 + u; subst n2 = n0 + v; identity`
-//!                                  (23 kernel steps)
-//!   `eisenstein_triple_norm_is_conjugate_product` `intros; exists ((a0*a1 + a1*a2 +
-//!                                  a2*a0)); split; identity; split; identity;
-//!                                  identity` (9 kernel steps)
+//! So N, the goals that are actually about a witness, is 24, and the computation
+//! closes 17 of those 24. The other 7, each with its reason:
 //!
-//! All three are measured closing with exactly those frames. A frame-limited goal
-//! can only be evidence about a frame, so these three are out of the witness ratios
-//! above and the count of goals a generator can be judged on is 26 of the 29.
-//!
-//! WHAT IS LEFT. 15 of the 29, and three of those are the frame-limited ones above,
-//! so 12 are open on the witness itself: 4 monomials that are not a product of two
-//! variables, 2 linear sums, 3 sums of monomials, 1 product of a sum, the difference
-//! `q*v - q2*u` (the surface has no subtraction to spell it with) and the lambda
-//! term (which needs the `sumR` lemmas and not a witness).
+//!   `adj3_pairs`, `doubled_area_row`, `eisenstein_lattice_norm_is_divisible`,
+//!   `remainder_keeps_the_cross_difference_divisible` - the conclusion is a defined
+//!   predicate (`Adj3`, `DoubledArea`, `Dvd`, `Dvd`) and the witness is one of its
+//!   arguments, so the definition has to be unfolded before there is anything to
+//!   read. A frame matter.
+//!   `linear_bound` - an equation, but the goal's own premises carry the linear
+//!   relations the witness needs, and the difference alone does not close it.
+//!   `common_divisor_remainder_step` - `r + d*wm = d*wp`: both witness slots carry
+//!   the coefficient `d`, so reading them off needs division, which the surface does
+//!   not have. A real limit of this reading and not of the algebra.
+//!   `pairing_bound_divisor` - `Le(S(a) + S(b), S(a) * S(b) + 1)`: the polynomial
+//!   reader treats `S(...)` as opaque, so it cannot read the difference `a*b`. The
+//!   successor has to be unfolded first, which is one more line in the reader.
 //!
 use crate::kernel::{Prop, Term};
 use std::borrow::Cow;
