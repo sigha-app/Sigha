@@ -7,6 +7,12 @@
 
 use crate::model::{BATCH, D, LOOKUP_SLOTS, Model, RANK, T, V, bit_sign, lookup_key, lookup_row};
 
+/// The shifted task's label. Named, because a bare `&dyn Fn(&[u8], usize) -> Option<usize>` inside
+/// an `Option` is a type clippy reads as too complex, and because the lifetime has to be on the
+/// alias: without it the closure is forced to `'static` and a table built in the caller stops
+/// living long enough.
+pub type Shifted<'a> = dyn Fn(&[u8], usize) -> Option<usize> + 'a;
+
 /// What a step learns with, as arguments and not as a mode: a reader can see at the call site
 /// whether this run learns from a soft target, and there is no second step for it to hide in.
 pub struct Learning<'a> {
@@ -14,7 +20,7 @@ pub struct Learning<'a> {
     pub one: bool,
     pub shift: bool,
     /// The shifted task's label, when the run is the synthetic one.
-    pub shifted: Option<&'a dyn Fn(&[u8], usize) -> Option<usize>>,
+    pub shifted: Option<&'a Shifted<'a>>,
     /// The ctx.lag task's distance: the label of a position is the symbol this many back, and zero is
     /// the ordinary next-symbol task.
     pub lag: usize,

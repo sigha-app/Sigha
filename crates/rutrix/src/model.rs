@@ -1147,12 +1147,6 @@ pub fn summarize(state: &[f32], width: usize) -> Vec<f32> {
 mod tests {
     use super::*;
 
-    /// A model with no blocks: the embedding, the head, and the readout. It is the cheapest shape
-    /// that still answers, and every figure below is about the loop and not about learning.
-    fn flat() -> Model {
-        Model::new(7, Shape::default())
-    }
-
     /// The lookup read the first eight symbols and the backward filled only those, so a run with
     /// the table open to every symbol trained eight rows and measured a shape it never trained.
     /// This is the forward half: a row past the eighth has to move the logit of its own symbol.

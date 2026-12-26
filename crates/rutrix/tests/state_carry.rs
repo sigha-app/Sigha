@@ -4,11 +4,7 @@
 //! zero carry is the same run as no carry, that a carry reaches the window, and that the folded
 //! copy is smaller and deterministic.
 
-use rutrix::model::{summarize, Shape, D};
-
-fn shape() -> Shape {
-    Shape { lookup: true, pair: true, shift: true, state: true }
-}
+use rutrix::model::{summarize, D};
 
 #[test]
 fn the_summary_is_smaller_and_keeps_the_block_means() {
