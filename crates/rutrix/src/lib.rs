@@ -10,14 +10,13 @@
 
 pub mod hex;
 
-/// The improvement loop with burhan's verdicts: proved, refuted, or unknown.
+/// The improvement loop: a change is proved, refuted, or unknown, and a refused one is a
+/// verdict of its own. The ledger, the replay and the report are its own; nothing here asks a
+/// prover.
 pub mod learn;
 
 /// The corpus the measurements run on, and nothing else.
 pub mod train;
-
-/// burhan's decision, for an answer that has to be computed and not counted.
-pub mod judge;
 
 // the paths the arms already use, kept as names on one model file
 #[allow(hidden_glob_reexports)]
