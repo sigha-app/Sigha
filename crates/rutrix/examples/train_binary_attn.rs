@@ -685,9 +685,13 @@ fn main() {
                 // question a single held out figure cannot - whether the model is unable to learn
                 // or is learning and forgetting - because a model that cannot learn stands at the
                 // same figure on both, and one that memorises is far lower on its own text.
-                let evaluate = |corpus: &[u8]| -> (f64, f64, f64, usize) {
+                let evaluate = |corpus: &[u8]| -> (f64, f64, f64, usize, f64, f64) {
                     let mut hits = 0usize;
                     let mut nll = 0f64;
+                    // the second moment of the same losses, so the figure comes with its own
+                    // sampling error: a difference between two runs smaller than twice this is a
+                    // difference between two draws, not between two models
+                    let mut nll2 = 0f64;
                     let mut nll_real = 0f64;
                     // a probability that had to be clamped is a model that has stopped being a
                     // distribution: the figure that follows it is the floor and not a measurement
@@ -722,7 +726,9 @@ fn main() {
                             {
                                 poisoned += 1;
                             }
-                            nll -= f64::from(probs[position * V + target].max(1e-12)).log2();
+                            let loss = -f64::from(probs[position * V + target].max(1e-12)).log2();
+                            nll += loss;
+                            nll2 += loss * loss;
                             // the same figure with the dead rows dropped and the rest renormalised:
                             // no training, the same model, only the space the answer lives in
                             let live: f32 = probs[position * V..position * V + real].iter().sum();
@@ -733,10 +739,21 @@ fn main() {
                             seen += 1;
                         }
                     }
-                    (nll / seen as f64, 100.0 * hits as f64 / seen as f64, nll_real / seen as f64, poisoned)
+                    let mean = nll / seen as f64;
+                    let variance = (nll2 / seen as f64 - mean * mean).max(0.0);
+                    (
+                        mean,
+                        100.0 * hits as f64 / seen as f64,
+                        nll_real / seen as f64,
+                        poisoned,
+                        (variance / seen as f64).sqrt(),
+                        variance.sqrt(),
+                    )
                 };
-                let (test_bits, test_accuracy, test_real, test_poisoned) = evaluate(&test);
-                let (train_bits, train_accuracy, train_real, train_poisoned) = evaluate(&train);
+                let (test_bits, test_accuracy, test_real, test_poisoned, test_se, test_sd) =
+                    evaluate(&test);
+                let (train_bits, train_accuracy, train_real, train_poisoned, train_se, train_sd) =
+                    evaluate(&train);
                 // a figure that is not a number is not a figure: a run that prints the loss floor
                 // instead of stopping is a measurement that cannot fail
                 for (name, value, poisoned) in [
@@ -941,7 +958,7 @@ fn main() {
                     );
                 }
                 println!(
-                    "EVAL|round {round}|step {global}|lr {base:e}|train {train_bits:.4} bits|{train_accuracy:.2}%|test {test_bits:.4} bits|{test_accuracy:.2}%|2048 positions each|measured"
+                    "EVAL|round {round}|step {global}|lr {base:e}|train {train_bits:.4} bits|{train_accuracy:.2}%|test {test_bits:.4} bits|{test_accuracy:.2}%|2048 positions each|test sd {test_sd:.4} se {test_se:.4}|train sd {train_sd:.4} se {train_se:.4}|measured"
                 );
                 if let Ok(path) = std::env::var("EVAL_OUT") {
                     // the step rides in the file, so a figure read from it cannot be a figure from
