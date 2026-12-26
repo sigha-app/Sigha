@@ -6149,8 +6149,52 @@ fn false_by_peeling(env: &Env, start: &Thm) -> Option<Thm> {
     }
 }
 
+/// Why a script did not close the goal it stated.
+///
+/// This is a type and not a rule. The interpreter already told these two apart, by
+/// writing one of two sentences, and a caller that needed the difference had to match
+/// the text. Which scripts apply, and what a step means, are exactly what they were.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ScriptEnd {
+    /// Every step applied and the goal is still open.
+    OutOfSteps,
+    /// The run stopped for another reason: a step that did not apply, a theorem that is
+    /// not the goal, a composition that failed. The sentence is the one the kernel has
+    /// always written.
+    Stopped(String),
+}
+
+impl ScriptEnd {
+    /// The sentence `run_script` returns for this end.
+    pub fn message(&self) -> &str {
+        match self {
+            ScriptEnd::OutOfSteps => "the script ran out of steps with the goal open",
+            ScriptEnd::Stopped(why) => why,
+        }
+    }
+}
+
+impl std::fmt::Display for ScriptEnd {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.message())
+    }
+}
+
+/// Every other stop in the interpreter already carries a sentence, so `?` keeps working
+/// and no message moves.
+impl From<String> for ScriptEnd {
+    fn from(why: String) -> Self {
+        ScriptEnd::Stopped(why)
+    }
+}
+
 pub fn run_script(env: &Env, text: &str) -> Result<Thm, String> {
-    run_script_traced(env, text, &mut |_, _, _| {}, &mut |_, _, _, _| {})
+    run_script_typed(env, text).map_err(|end| end.message().to_string())
+}
+
+/// The same run, with the reason it stopped as a value rather than a sentence.
+pub fn run_script_typed(env: &Env, text: &str) -> Result<Thm, ScriptEnd> {
+    run_script_traced_typed(env, text, &mut |_, _, _| {}, &mut |_, _, _, _| {})
 }
 
 /// The same interpreter, reporting the goal it is about to attack at each step.
@@ -7455,6 +7499,16 @@ pub fn run_script_traced<'e>(
     on_goal: &mut dyn FnMut(usize, &Prop, &[Prop]),
     on_after: &mut AfterStep<'_>,
 ) -> Result<Thm, String> {
+    run_script_traced_typed(env, text, on_goal, on_after).map_err(|end| end.message().to_string())
+}
+
+/// `run_script_traced`, with the reason it stopped as a value rather than a sentence.
+pub fn run_script_traced_typed<'e>(
+    env: &'e Env,
+    text: &str,
+    on_goal: &mut dyn FnMut(usize, &Prop, &[Prop]),
+    on_after: &mut AfterStep<'_>,
+) -> Result<Thm, ScriptEnd> {
     let parsed = crate::script::parse_text(text).map_err(|e| format!("{e:?}"))?;
     let quoted = quoted_names(text);
     run_steps(env, &parsed.goal, &parsed.steps, &[], &quoted, on_goal, on_after)
@@ -7658,7 +7712,7 @@ fn run_steps<'e>(
     quoted: &std::collections::BTreeSet<String>,
     on_goal: &mut dyn FnMut(usize, &Prop, &[Prop]),
     on_after: &mut AfterStep<'_>,
-) -> Result<Thm, String> {
+) -> Result<Thm, ScriptEnd> {
     let mut stack: Vec<Frame<'e>> = vec![Frame {
         goal: goal.clone(),
         // A top-level script starts with nothing assumed. A `have` hands its nested
@@ -7737,11 +7791,11 @@ fn after_the_close(
         // after that is a defect in the script, not a state the walker may assume
         // away, and it used to be a panic.
         let Some(frame) = stack.pop() else {
-            return Err(after_the_close(number, step, &closed_by));
+            return Err(after_the_close(number, step, &closed_by).into());
         };
         let Frame { mut goal, mut hyps, mut builds, mut closed, mut splits } = frame;
         if closed.is_some() {
-            return Err(after_the_close(number, step, &closed_by));
+            return Err(after_the_close(number, step, &closed_by).into());
         }
         on_goal(number, &goal, &hyps);
         use crate::source::Tactic as T;
@@ -7778,18 +7832,18 @@ fn after_the_close(
                 if applied == 0 {
                     return Err(format!(
                         "step {number} (`intros`): the goal has no binder: {goal:?}"
-                    ));
+                    ).into());
                 }
             }
             T::Rfl => {
                 let (a, b) = match &goal {
                     Prop::Eq(a, b) => (a.clone(), b.clone()),
-                    _ => return Err(format!("step {number} (`rfl`): the goal is not an equation")),
+                    _ => return Err(format!("step {number} (`rfl`): the goal is not an equation").into()),
                 };
                 if a != b {
                     return Err(format!(
                         "step {number} (`rfl`): the two sides are not the same term"
-                    ));
+                    ).into());
                 }
                 closed = Some(refl(env, &a).map_err(|e| format!("step {number}: {e:?}"))?);
             }
@@ -7807,7 +7861,7 @@ fn after_the_close(
                 if names.is_empty() {
                     return Err(format!(
                         "step {number} (`mitm`): the goal is not an `exists`, and a witness does not prove it: {goal:?}"
-                    ));
+                    ).into());
                 }
                 let body = cursor.clone();
                 let mut quantified = body.clone();
@@ -7824,7 +7878,7 @@ fn after_the_close(
                         "step {number} (`mitm`): no witness in the space it searched ({} forward, {} backward points). \
                          That is not a proof that none exists, so the step cannot close",
                         search.stats.forward, search.stats.backward
-                    ));
+                    ).into());
                 };
                 let instance = crate::mitm::instantiate(&quantified, &point);
                 let proof = match identity(env, &instance) {
@@ -7832,7 +7886,7 @@ fn after_the_close(
                     Err(e) => {
                         return Err(format!(
                             "step {number} (`mitm`): the witness {point:?} leaves an equation `identity` refuses: {e:?}"
-                        ))
+                        ).into())
                     }
                 };
                 // The chain is built from the inside out and the OUTER binders are the
@@ -7849,7 +7903,7 @@ fn after_the_close(
                             return Err(format!(
                                 "step {number} (`mitm`): the witness {} for `{name}` is not a natural",
                                 point[at].1
-                            ))
+                            ).into())
                         }
                     };
                     let mut inner = crate::mitm::instantiate(&body, &point[..at]);
@@ -7861,7 +7915,7 @@ fn after_the_close(
                         Err(e) => {
                             return Err(format!(
                                 "step {number} (`mitm`): `exists_intro` at `{name}` refused: {e:?}"
-                            ))
+                            ).into())
                         }
                     };
                 }
@@ -7882,7 +7936,7 @@ fn after_the_close(
                         // goal that `identity` closes.
                         None => match cite_from_library(env, &goal, &hyps) {
                             Some(t) => t,
-                            None => return Err(format!("step {number}: {e:?}")),
+                            None => return Err(format!("step {number}: {e:?}").into()),
                         },
                     },
                 });
@@ -7900,7 +7954,7 @@ fn after_the_close(
                 let Some(h) = hyps.last() else {
                     return Err(format!(
                         "step {number} (`quot_sound`): there is no hypothesis to sound"
-                    ));
+                    ).into());
                 };
                 let hyp = assume(env, h).map_err(|e| format!("step {number}: {e:?}"))?;
                 let target = env.expand(&goal).map_err(|e| format!("step {number}: {e:?}"))?;
@@ -7913,7 +7967,7 @@ fn after_the_close(
                 let Some(h) = hyps.last() else {
                     return Err(format!(
                         "step {number} (`quot_lift`): there is no respect statement in the frame"
-                    ));
+                    ).into());
                 };
                 let hyp = assume(env, h).map_err(|e| format!("step {number}: {e:?}"))?;
                 let target = env.expand(&goal).map_err(|e| format!("step {number}: {e:?}"))?;
@@ -7929,7 +7983,7 @@ fn after_the_close(
                 let Some(h) = hyps.last() else {
                     return Err(format!(
                         "step {number} (`succ_congr`): there is no hypothesis to take the successor of"
-                    ));
+                    ).into());
                 };
                 let hyp = assume(env, h).map_err(|e| format!("step {number}: {e:?}"))?;
                 let thm = succ_congr(env, &hyp).map_err(|e| format!("step {number}: {e:?}"))?;
@@ -7940,7 +7994,7 @@ fn after_the_close(
                     return Err(format!(
                         "step {number} (`succ_congr`): the goal is not the successor of the last hypothesis: goal {target:?}, successor of {h:?} is {:?}",
                         thm.concl()
-                    ));
+                    ).into());
                 }
                 closed = Some(thm);
             }
@@ -7948,7 +8002,7 @@ fn after_the_close(
                 let Some(h) = hyps.last() else {
                     return Err(format!(
                         "step {number} (`rewrite`): there is no hypothesis to rewrite with"
-                    ));
+                    ).into());
                 };
                 let (new_goal, build) = rewrite_goal(env, h, &goal, "rewrite", number)?;
                 goal = new_goal;
@@ -8007,7 +8061,7 @@ fn after_the_close(
                         } else {
                             std::borrow::Cow::Owned(frame.join("; "))
                         }
-                    ));
+                    ).into());
                 };
                 // The equation the frame states, which is the written one when the
                 // spelling matches and the rearranged one when it does not: the goal
@@ -8074,7 +8128,7 @@ fn after_the_close(
                                 } else {
                                     std::borrow::Cow::Owned(frame.join("; "))
                                 }
-                            ));
+                            ).into());
                         };
                         (left, right, flip)
                     }
@@ -8083,12 +8137,12 @@ fn after_the_close(
                             return Err(format!(
                                 "step {number} (`subst`): there is no hypothesis to substitute \
                                  with"
-                            ));
+                            ).into());
                         };
                         let Prop::Eq(a, b) = h else {
                             return Err(format!(
                                 "step {number} (`subst`): the last hypothesis is not an equation"
-                            ));
+                            ).into());
                         };
                         (a, b, false)
                     }
@@ -8122,7 +8176,7 @@ fn after_the_close(
                         hyps.iter()
                             .filter(|h| matches!(h, Prop::Eq(..)))
                             .count()
-                    ));
+                    ).into());
                 };
                 let before = hyps.len();
                 subst_in_frame(env, &from, &to, &mut hyps, &mut builds, number)?;
@@ -8142,7 +8196,7 @@ fn after_the_close(
                          and not in the goal",
                         crate::show::show_term(&from),
                         crate::show::show_term(&to)
-                    ));
+                    ).into());
                 }
             }
             T::Trans => {
@@ -8155,7 +8209,7 @@ fn after_the_close(
                     _ => {
                         return Err(format!(
                             "step {number} (`trans`): the goal is not an equation: {goal:?}"
-                        ))
+                        ).into())
                     }
                 };
                 let mut equations: Vec<(Term, Term, &Prop)> = Vec::new();
@@ -8214,7 +8268,7 @@ fn after_the_close(
                 let Some(theorem) = closed_by else {
                     return Err(format!(
                         "step {number} (`trans`): no two hypotheses chain from the goal's left side to its right: {goal:?}"
-                    ));
+                    ).into());
                 };
                 closed = Some(theorem);
             }
@@ -8240,7 +8294,7 @@ fn after_the_close(
                         return Err(format!(
                             "step {number} (`divmod`): the goal is not a DivMod, and this step \
                              concludes one"
-                        ))
+                        ).into())
                     }
                 }
                 let a = elaborate_in_frame(a, &frame_variables(&goal, &hyps))
@@ -8257,7 +8311,7 @@ fn after_the_close(
                          division gives. The rule states `{}` and the goal is `{}`",
                         crate::artifact::show_prop(made.concl()),
                         crate::artifact::show_prop(&target)
-                    ));
+                    ).into());
                 }
                 closed = Some(made);
             }
@@ -8408,7 +8462,7 @@ fn after_the_close(
                     return Err(format!(
                         "step {number} (`no_confusion`): no hypothesis is an equation between \
                          two different constructors: {goal:?}{extra}{named}"
-                    ));
+                    ).into());
                 }
             }
             T::Peel(statement) => {
@@ -8438,7 +8492,7 @@ fn after_the_close(
                     return Err(format!(
                         "step {number} (`peel`): there is no equation to peel: the frame holds \
                          {hyps:?}"
-                    ));
+                    ).into());
                 };
                 let assumed = assume(env, &h)
                     .map_err(|e| format!("step {number} (`peel`): {e:?}"))?;
@@ -8454,13 +8508,13 @@ fn after_the_close(
                             "step {number} (`peel`): the equation is a contradiction and not an \
                              injection - the rule reads it as `False`, so `no_confusion` is the \
                              word for it"
-                        ));
+                        ).into());
                     }
                     if !matches!(current.concl(), Prop::Eq(..)) {
                         return Err(format!(
                             "step {number} (`peel`): the rule concluded something that is neither \
                              an equation nor `False`"
-                        ));
+                        ).into());
                     }
                     match nat_no_confusion(env, &current) {
                         Ok(next) => current = next,
@@ -8482,7 +8536,7 @@ fn after_the_close(
                     _ => {
                         return Err(format!(
                             "step {number} (`exists`): the goal is not an existential: {goal:?}"
-                        ))
+                        ).into())
                     }
                 };
                 // Expanded here for the reason `exists_intro` expands: the rule
@@ -8506,7 +8560,7 @@ fn after_the_close(
                 let Some(text) = crate::library::script(name) else {
                     return Err(format!(
                         "step {number} (`exact_law {name}`): the library has no entry `{name}`"
-                    ));
+                    ).into());
                 };
                 let cited = run_script(env, &text)
                     .map_err(|e| format!("step {number} (`exact_law {name}`): {e}"))?;
@@ -8522,7 +8576,7 @@ fn after_the_close(
                 let Some(text) = crate::library::script(name) else {
                     return Err(format!(
                         "step {number} (`cite {name}`): the library has no entry `{name}`"
-                    ));
+                    ).into());
                 };
                 let cited = run_script(env, &text)
                     .map_err(|e| format!("step {number} (`cite {name}`): {e}"))?;
@@ -8531,7 +8585,7 @@ fn after_the_close(
                         "step {number} (`cite {name}`): the entry is proved from {} \
                          hypothesis(es), so it is not a law that can go into the frame",
                         cited.hyps().len()
-                    ));
+                    ).into());
                 }
                 let statement = cited.concl().clone();
                 // One rule and no binder, the count `exact_law` costs: the entry keeps
@@ -8607,7 +8661,7 @@ fn after_the_close(
                                 crate::show::show(&wanted.expanded),
                                 conjunctions.join(", ")
                             )
-                        });
+                        }.into());
                     }
                     let shown = hyps
                         .last()
@@ -8616,7 +8670,7 @@ fn after_the_close(
                     return Err(format!(
                         "step {number} (`{word}`): no hypothesis is a conjunction; the frame's \
                          newest is {shown}"
-                    ));
+                    ).into());
                 };
                 hyps.push(conjunct.clone());
                 builds.push(Box::new(move |t| {
@@ -8645,7 +8699,7 @@ fn after_the_close(
                         "step {number} (`rewrite_in`): no hypothesis states `{} = {}`",
                         crate::show::show_term(&left),
                         crate::show::show_term(&right)
-                    ));
+                    ).into());
                 };
                 let eq_thm = assume(env, &eq_h)
                     .map_err(|e| format!("step {number} (`rewrite_in`): {e:?}"))?;
@@ -8670,7 +8724,7 @@ fn after_the_close(
                         "step {number} (`rewrite_in`): no hypothesis carries `{}` as a subterm, so \
                          there is nothing for the equation to rewrite",
                         crate::show::show_term(&left)
-                    ));
+                    ).into());
                 };
                 let new_h = supplied.concl().clone();
                 hyps.push(new_h.clone());
@@ -8817,14 +8871,14 @@ fn after_the_close(
                             } else {
                                 shown.join(", ")
                             }
-                        ));
+                        ).into());
                     }
                     if !matches!(found, Some(Prop::Eq(..))) {
                         return Err(format!(
                             "step {number} (`symmetry` ({})): that hypothesis is in the frame and \
                              is not an equation, so it has no reverse",
                             crate::show::show(written)
-                        ));
+                        ).into());
                     }
                 }
             }
@@ -8895,7 +8949,7 @@ fn after_the_close(
                 if hyps.is_empty() {
                     return Err(format!(
                         "step {number} (`obtain`): there is no hypothesis to open"
-                    ));
+                    ).into());
                 }
                 let h = hyps.remove(0);
                 let (x, body) = match &h {
@@ -8903,7 +8957,7 @@ fn after_the_close(
                     _ => {
                         return Err(format!(
                             "step {number} (`obtain {fresh} first`): the first hypothesis is not an existential: {h:?}"
-                        ))
+                        ).into())
                     }
                 };
                 let assumed = subst_var(&body, x.as_str(), &Term::Var(intern(fresh)))
@@ -8918,14 +8972,14 @@ fn after_the_close(
                 let Some(h) = hyps.pop() else {
                     return Err(format!(
                         "step {number} (`obtain`): there is no hypothesis to open"
-                    ));
+                    ).into());
                 };
                 let (x, body) = match &h {
                     Prop::Exists(x, body) => (*x, (**body).clone()),
                     _ => {
                         return Err(format!(
                             "step {number} (`obtain`): the last hypothesis is not an existential: {h:?}"
-                        ))
+                        ).into())
                     }
                 };
                 // Not expanded, for the reason `exists_elim` reads the body off
@@ -8950,7 +9004,7 @@ fn after_the_close(
                 let Some(h) = hyps.pop() else {
                     return Err(format!(
                         "step {number} (`le_elim`): there is no hypothesis to open"
-                    ));
+                    ).into());
                 };
                 let (x, body) = match &h {
                     Prop::Exists(x, body) => (*x, (**body).clone()),
@@ -8958,7 +9012,7 @@ fn after_the_close(
                         return Err(format!(
                             "step {number} (`le_elim`): the last hypothesis is not an order, \
                              and `Le` is `exists k. a + k = b`: {h:?}"
-                        ))
+                        ).into())
                     }
                 };
                 let is_order = matches!(&body, Prop::Eq(lhs, rhs)
@@ -8970,7 +9024,7 @@ fn after_the_close(
                         "step {number} (`le_elim`): the last hypothesis is an existential and \
                          not an order: its body is not `a + k = b` with the bound variable in \
                          the second argument of the addition: {h:?}"
-                    ));
+                    ).into());
                 }
                 let assumed = subst_var(&body, x.as_str(), &Term::Var(intern(fresh)))
                     .map_err(|e| format!("step {number} (`le_elim`): {e:?}"))?;
@@ -8986,7 +9040,7 @@ fn after_the_close(
                     _ => {
                         return Err(format!(
                             "step {number} (`left`): the goal is not a disjunction: {goal:?}"
-                        ))
+                        ).into())
                     }
                 };
                 goal = p;
@@ -8998,7 +9052,7 @@ fn after_the_close(
                     _ => {
                         return Err(format!(
                             "step {number} (`right`): the goal is not a disjunction: {goal:?}"
-                        ))
+                        ).into())
                     }
                 };
                 goal = q;
@@ -9009,7 +9063,7 @@ fn after_the_close(
                     return Err(format!(
                         "step {number} (`false_elim`): no hypothesis is `false`, and the rule \
                          closes a goal from one that is"
-                    ));
+                    ).into());
                 }
                 let f = assume(env, &Prop::False).map_err(|e| format!("step {number}: {e:?}"))?;
                 closed = Some(false_elim(env, &f, &goal).map_err(|e| format!("step {number}: {e:?}"))?);
@@ -9094,7 +9148,7 @@ fn after_the_close(
                                 "step {number} (`imp_elim` ({shown})): that hypothesis is in the \
                                  frame, but it is not an arrow into the goal and not an arrow \
                                  whose consequent has the goal as an instance: {goal:?}"
-                            ));
+                            ).into());
                         }
                         let frame: Vec<String> = hyps.iter().map(crate::show::show).collect();
                         return Err(format!(
@@ -9105,7 +9159,7 @@ fn after_the_close(
                             } else {
                                 frame.join(", ")
                             }
-                        ));
+                        ).into());
                     }
                     // The commonest way to read this refusal as a defect in the entry is
                     // a citation with more than one premise: the frame does hold an arrow
@@ -9154,7 +9208,7 @@ fn after_the_close(
                         "step {number} (`imp_elim`): no hypothesis is an arrow into the goal: the \
                          goal is `{}`, and {listed}{hint}",
                         crate::show::show(&goal)
-                    ));
+                    ).into());
                 };
                 // THE PREMISE IS FOUND THE WAY AN EQUATION IS FOUND, and not by
                 // structural equality alone: the frame carries a hypothesis in the
@@ -9170,7 +9224,7 @@ fn after_the_close(
                     return Err(format!(
                         "step {number} (`imp_elim`): no hypothesis states the arrow's premise: \
                          {premise:?}"
-                    ));
+                    ).into());
                 };
                 let a = assume(env, &arrow).map_err(|e| format!("step {number}: {e:?}"))?;
                 let b = assume(env, &premise).map_err(|e| format!("step {number}: {e:?}"))?;
@@ -9188,7 +9242,7 @@ fn after_the_close(
                             return Err(format!(
                                 "step {number} (`imp_elim`): the instantiated consequent is \
                                  not the goal: {instance:?} against {goal:?}"
-                            ));
+                            ).into());
                         }
                         closed = Some(spelled_as(instance, &goal));
                     }
@@ -9245,11 +9299,11 @@ fn after_the_close(
                             } else {
                                 frame.join(", ")
                             }
-                        ));
+                        ).into());
                     }
                     return Err(format!(
                         "step {number} (`all_elim {shown}`): no hypothesis is a universal: {goal:?}"
-                    ));
+                    ).into());
                 };
                 let instance = subst_var_alpha(&body, x.as_str(), &at)
                     .map_err(|e| format!("step {number} (`all_elim {shown}`): {e:?}"))?;
@@ -9319,7 +9373,7 @@ fn after_the_close(
                         } else {
                             shown.join(", ")
                         }
-                    ));
+                    ).into());
                 };
                 closed = Some(made);
             }
@@ -9345,7 +9399,7 @@ fn after_the_close(
                          equation the witness has to satisfy: the frame holds {}",
                         crate::show::show(&want),
                         if shown.is_empty() { "nothing".to_string() } else { shown.join(", ") }
-                    ));
+                    ).into());
                 };
                 let assumed = assume(env, premise)
                     .map_err(|e| format!("step {number} (`le_intro`): {e:?}"))?;
@@ -9357,7 +9411,7 @@ fn after_the_close(
                          the goal is `{}`",
                         crate::show::show(made.concl()),
                         crate::show::show(&goal)
-                    ));
+                    ).into());
                 }
                 closed = Some(made);
             }
@@ -9367,7 +9421,7 @@ fn after_the_close(
                     _ => {
                         return Err(format!(
                             "step {number} (`and_intro`): the goal is not a conjunction: {goal:?}"
-                        ))
+                        ).into())
                     }
                 };
                 // The left conjunct is the goal from here, and the right one waits
@@ -9404,7 +9458,7 @@ fn after_the_close(
                                 } else {
                                     shown.join(", ")
                                 }
-                            ));
+                            ).into());
                         }
                         at
                     }
@@ -9414,7 +9468,7 @@ fn after_the_close(
                 else {
                     return Err(format!(
                         "step {number} (`or_elim`): no hypothesis is a disjunction: {goal:?}"
-                    ));
+                    ).into());
                 };
                 splits.push(made);
                 goal = first;
@@ -9449,11 +9503,11 @@ fn after_the_close(
                             } else {
                                 shown.join(", ")
                             }
-                        ));
+                        ).into());
                     }
                     return Err(format!(
                         "step {number} (`carry`): there is no hypothesis to keep"
-                    ));
+                    ).into());
                 };
                 builds.push(Box::new(move |t| {
                     let assumed = assume(env, &h)?;
@@ -9524,7 +9578,7 @@ fn after_the_close(
                             return Err(format!(
                                 "step {number} (`cases`): the goal is not a universal, and the last \
                                  hypothesis is neither a disjunction nor a conjunction: {goal:?}"
-                            ));
+                            ).into());
                         }
                     }
                 }
@@ -9551,23 +9605,23 @@ fn after_the_close(
                             "step {number} (`reduce`): no hypothesis is {}; the frame holds {}",
                             crate::show::show(&wanted.expanded),
                             if shown.is_empty() { "nothing".to_string() } else { shown.join(", ") }
-                        ));
+                        ).into());
                     }
                     return Err(format!(
                         "step {number} (`reduce`): there is no hypothesis to reduce"
-                    ));
+                    ).into());
                 };
                 let Some(h) = hyps.get(at).cloned() else {
                     return Err(format!(
                         "step {number} (`reduce`): there is no hypothesis to reduce"
-                    ));
+                    ).into());
                 };
                 let (a, b) = match &h {
                     Prop::Eq(a, b) => (a.clone(), b.clone()),
                     _ => {
                         return Err(format!(
                             "step {number} (`reduce`): the last hypothesis is not an equation: {h:?}"
-                        ))
+                        ).into())
                     }
                 };
                 let reduce_term = |t: &Term| -> Result<Term, Error> {
@@ -9584,7 +9638,7 @@ fn after_the_close(
                 if reduced == h {
                     return Err(format!(
                         "step {number} (`reduce`): the last hypothesis is already in constructor form: {h:?}"
-                    ));
+                    ).into());
                 }
                 hyps.remove(at);
                 hyps.push(reduced.clone());
@@ -9678,7 +9732,7 @@ fn after_the_close(
                             return Err(format!(
                                 "step {number} (`cases {named}`): the goal binds `{binder}`, not \
                                  `{named}`; write `cases {binder}` for the goal's own variable"
-                            ));
+                            ).into());
                         }
                         ((**body).clone(), false)
                     }
@@ -9697,7 +9751,7 @@ fn after_the_close(
                                 "step {number} (`cases {named}`): neither the goal nor a \
                                  hypothesis mentions `{named}`, so there is no variable to case \
                                  on: {goal:?}"
-                            ));
+                            ).into());
                         }
                         (goal.clone(), true)
                     }
@@ -9721,7 +9775,7 @@ fn after_the_close(
                             return Err(format!(
                                 "step {number} (`induction`): the goal is not a universal, so there is \
                                  no variable to induct on: {goal:?}"
-                            ))
+                            ).into())
                         }
                     },
                 };
@@ -9828,7 +9882,7 @@ fn after_the_close(
                 } else {
                     return Err(format!(
                         "step {number} (`assumption`): no hypothesis states the goal: {goal:?}"
-                    ));
+                    ).into());
                 }
             }
         }
@@ -9918,7 +9972,7 @@ fn after_the_close(
         }
     }
     let Some(theorem) = answer else {
-        return Err("the script ran out of steps with the goal open".to_string());
+        return Err(ScriptEnd::OutOfSteps.into());
     };
     // The theorem the steps built has to be the goal the script stated, with
     // nothing left assumed. Every step is a rule the kernel built, so this cannot
@@ -9930,7 +9984,7 @@ fn after_the_close(
             "the script states `{}` and the steps prove `{}`: the theorem is not the goal",
             crate::show::show(goal),
             crate::show::show(theorem.concl())
-        ));
+        ).into());
     }
     // Nothing may be left assumed that the run was not handed. A script is handed
     // nothing and so must close; a nested `have` is handed the enclosing frame's
@@ -9941,7 +9995,7 @@ fn after_the_close(
             return Err(format!(
                 "the script states a closed goal and the steps leave {} hypothesis(es) open",
                 theorem.hyps().len()
-            ));
+            ).into());
         }
     }
     Ok(theorem)
@@ -10470,8 +10524,8 @@ steps:\n\
             &mut |_, _, _, _| {},
         )
         .expect_err("a curried arrow is not an arrow into the goal");
-        assert!(err.contains("consequent is another arrow"), "{err}");
-        assert!(err.contains("`elim` spends the pair"), "{err}");
+        assert!(err.message().contains("consequent is another arrow"), "{err}");
+        assert!(err.message().contains("`elim` spends the pair"), "{err}");
     }
 
     /// The composition `imp_elim` gained: an arrow whose consequent is a universal,
@@ -10561,7 +10615,7 @@ steps:\n\
             &mut |_, _, _, _| {},
         )
         .expect_err("no instantiation makes this the goal");
-        assert!(err.contains("no hypothesis is an arrow into the goal"), "{err}");
+        assert!(err.message().contains("no hypothesis is an arrow into the goal"), "{err}");
     }
 
     /// A consequent that is the goal under another binder name IS the goal: the step

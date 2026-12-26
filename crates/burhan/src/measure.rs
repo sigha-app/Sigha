@@ -37,8 +37,10 @@ pub struct Row {
     pub hyps: usize,
     /// The statement as the kernel prints it.
     pub statement: String,
-    /// The refusal, when the script did not close.
-    pub refusal: Option<String>,
+    /// Why the script stopped, when it did not close. A value and not a sentence: a
+    /// caller that needs to tell "ran out of steps" from "a step did not apply" reads
+    /// the variant instead of matching the text.
+    pub refusal: Option<crate::kernel::ScriptEnd>,
 }
 
 impl Row {
@@ -63,7 +65,7 @@ impl Row {
 /// One script, measured.
 pub fn row_of(name: &'static str, source: &'static str, text: &str) -> Row {
     let env = Env::nat();
-    match kernel::run_script(&env, text) {
+    match kernel::run_script_typed(&env, text) {
         Ok(thm) => row_from(name, source, &thm),
         Err(why) => Row {
             name,
