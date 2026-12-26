@@ -521,7 +521,7 @@ fn walk(root: &Root, steps: &mut Vec<&'static str>, depth: usize, parent: Option
                 steps.pop();
                 continue;
             }
-            Some(why) if why.contains("ran out of steps") => {
+            Some(burhan::kernel::ScriptEnd::OutOfSteps) => {
                 w.t_recursed += dt;
                 if depth + 1 > w.deepest {
                     w.deepest = depth + 1;
