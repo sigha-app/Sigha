@@ -70,8 +70,8 @@ mod tests {
     fn the_mps_ladder_is_one_step_up_and_a_stop() {
         assert!(TRANS_IDX_MPS.windows(2).all(|w| w[0] <= w[1]), "the ladder is not monotone");
         assert!(TRANS_IDX_MPS.windows(2).all(|w| w[1] - w[0] <= 1), "the ladder skips a state");
-        for state in 0..62usize {
-            assert_eq!(TRANS_IDX_MPS[state], state as u8 + 1, "state {state} is not one step up");
+        for (state, &next) in TRANS_IDX_MPS.iter().enumerate().take(62) {
+            assert_eq!(next, state as u8 + 1, "state {state} is not one step up");
         }
         assert_eq!(TRANS_IDX_MPS[62], 62);
         assert_eq!(TRANS_IDX_MPS[63], 63);
