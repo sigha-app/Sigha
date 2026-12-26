@@ -12,15 +12,6 @@ pub fn scan_order() -> [usize; 16] {
     out
 }
 
-pub fn pos_class(i: usize) -> usize {
-    let (x, y) = (i % 4, i / 4);
-    match (x % 2, y % 2) {
-        (0, 0) => 0,
-        (1, 1) => 1,
-        _ => 2,
-    }
-}
-
 pub fn decoder_scale(m: usize, class: usize) -> i32 {
     
     let pos = match class {
@@ -96,7 +87,7 @@ pub fn quantise(w: &[i32; 16], qp: i32, mf: &[[i32; 4]; 6]) -> [i32; 16] {
     let f = (1 << qbits) / 3;
     let mut out = [0i32; 16];
     for i in 0..16 {
-        let scale = mf[m][pos_class(i)];
+        let scale = mf[m][transform::pos_class(i)];
         let v = w[i];
         let magnitude = ((v.unsigned_abs() as i64 * scale as i64 + f as i64) >> qbits) as i32;
         out[i] = if v < 0 { -magnitude } else { magnitude };
