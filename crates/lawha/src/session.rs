@@ -13,14 +13,7 @@ const HEADER: &str = "sigha-session 1";
 impl Session {
     
     pub fn path() -> Option<PathBuf> {
-        let base = match std::env::var_os("XDG_CONFIG_HOME") {
-            Some(dir) if !dir.is_empty() => PathBuf::from(dir),
-            _ => {
-                let home = std::env::var_os("HOME")?;
-                PathBuf::from(home).join(".config")
-            }
-        };
-        Some(base.join("sigha").join("session"))
+        Some(super::config::dir()?.join("sigha").join("session"))
     }
 
     pub fn load(min: f32, max: f32) -> Session {
@@ -39,15 +32,7 @@ impl Session {
 
     pub fn parse(text: &str, min: f32, max: f32) -> Session {
         let mut out = Session::default();
-        let mut lines = text.lines();
-        if lines.next().map(str::trim) != Some(HEADER) {
-            
-            return out;
-        }
-        for line in lines {
-            let Some((key, value)) = line.split_once(' ') else {
-                continue;
-            };
+        for (key, value) in super::config::entries(text, HEADER) {
             match key {
                 "width" => {
                     if let Ok(w) = value.trim().parse::<f32>()
