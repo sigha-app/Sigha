@@ -4968,3 +4968,182 @@ pub fn counter_run() {
     );
     let _ = mix;
 }
+/// The characters of a text, decoded from UTF-8, with the replacement character for anything broken.
+pub fn characters(bytes: &[u8]) -> Vec<u32> {
+    let mut out = Vec::with_capacity(bytes.len() / 2);
+    let mut at = 0usize;
+    while at < bytes.len() {
+        let byte = bytes[at];
+        let width = if byte < 0x80 {
+            1
+        } else if byte >> 5 == 0b110 {
+            2
+        } else if byte >> 4 == 0b1110 {
+            3
+        } else if byte >> 3 == 0b11110 {
+            4
+        } else {
+            1
+        };
+        let end = (at + width).min(bytes.len());
+        match std::str::from_utf8(&bytes[at..end]) {
+            Ok(text) => out.extend(text.chars().map(|c| c as u32)),
+            Err(_) => out.push(0xFFFD),
+        }
+        at = end;
+    }
+    out
+}
+
+/// The counter on characters with the cell over them: the key is the cell the last window sits in and
+/// three letters, and a coarser level of two letters stands behind it.
+pub fn char_cell_run() {
+    let train_path =
+        std::env::var("TRAIN").unwrap_or_else(|_| "/downloads/arabic_train-98ded7d1.txt".to_string());
+    let test_path =
+        std::env::var("TEST").unwrap_or_else(|_| "/downloads/arabic_test-7c1e1cf0.txt".to_string());
+    let window: usize = std::env::var("CWINDOW").ok().and_then(|v| v.parse().ok()).unwrap_or(5);
+    let backoff: f64 = std::env::var("BACKOFF").ok().and_then(|v| v.parse().ok()).unwrap_or(4.0);
+    let depth: usize = std::env::var("DEPTH").ok().and_then(|v| v.parse().ok()).unwrap_or(5);
+    let use_shape: bool = std::env::var("SHAPE").map(|v| v != "0").unwrap_or(true);
+    let train = characters(&std::fs::read(&train_path).expect("the training bytes"));
+    let test = characters(&std::fs::read(&test_path).expect("the test bytes"));
+    let mut alphabet: Vec<u32> = Vec::new();
+    for character in train.iter() {
+        if !alphabet.contains(character) {
+            alphabet.push(*character);
+        }
+    }
+    let index = |character: u32| -> usize {
+        alphabet.iter().position(|item| *item == character).unwrap_or(0)
+    };
+    let symbols = alphabet.len().max(2);
+    let codes: Vec<usize> = train.iter().map(|c| index(*c)).collect();
+    let test_codes: Vec<usize> = test.iter().map(|c| index(*c)).collect();
+
+    // the state: a letter enters the cell its position falls in, and the cell keeps the letter's code
+    let mut window_codes: Vec<usize> = Vec::with_capacity(window);
+    let window_state = |window_codes: &[usize]| {
+        let mut state = [[0u32; 6]; C_CELLS];
+        let mut seen = [0u32; C_CELLS];
+        for (position, code) in window_codes.iter().enumerate() {
+            let floor = position % C_FLOORS;
+            let slot = position / C_FLOORS;
+            let offset = (slot + 1) as u32;
+            let value = *code as u32;
+            for around in 0..PER_FLOOR {
+                let target = (floor * PER_FLOOR + around) % C_CELLS;
+                seen[target] += 1;
+                state[target][0] += value;
+                state[target][1] += value * offset;
+                state[target][2] += value ^ offset;
+                state[target][3] += value + offset;
+                state[target][4] += (value << 1) ^ offset;
+                state[target][5] += value * value;
+            }
+        }
+        (state, seen)
+    };
+
+    // the centres are past states, not means: an average over the whole text converges to one point,
+    // and every window is nearest to that same point - measured, a hundred and twenty five of the
+    // hundred and twenty six centres agreed. A hundred and twenty six states taken across the text
+    // stay apart, and the nearest of them says where the window sits.
+    // the centres are past states, not means, and each is kept as six numbers - the mean of every
+    // slot across the cells - so the distance is six subtractions instead of a hundred and twenty six
+    // cells: the state moves a letter at a time and the nearest centre has to be cheap to find.
+    let signature = |state: &[[u32; 6]; C_CELLS], seen: &[u32; C_CELLS]| -> [f64; 6] {
+        let mut sig = [0f64; 6];
+        for (cell, row) in state.iter().enumerate() {
+            let count = f64::from(seen[cell].max(1));
+            for value in 0..6 {
+                sig[value] += f64::from(row[value]) / count;
+            }
+        }
+        for value in sig.iter_mut() {
+            *value /= C_CELLS as f64;
+        }
+        sig
+    };
+    let mut codebook = [[0f64; 6]; C_CELLS];
+    {
+        let span = codes.len().saturating_sub(window);
+        let stride = (span / C_CELLS).max(1);
+        let mut taken = 0usize;
+        let mut at = 0usize;
+        while taken < C_CELLS && at + window <= codes.len() {
+            let (state, seen) = window_state(&codes[at..at + window]);
+            codebook[taken] = signature(&state, &seen);
+            taken += 1;
+            at += stride;
+        }
+        while taken < C_CELLS {
+            codebook[taken] = codebook[taken - 1];
+            taken += 1;
+        }
+    }
+    let shape_of = |state: &[[u32; 6]; C_CELLS], seen: &[u32; C_CELLS]| -> usize {
+        let sig = signature(state, seen);
+        let mut best = (f64::INFINITY, 0usize);
+        for (anchor, reference) in codebook.iter().enumerate() {
+            let mut distance = 0f64;
+            for value in 0..6 {
+                let da = sig[value] - reference[value];
+                distance += da * da;
+            }
+            if distance < best.0 {
+                best = (distance, anchor);
+            }
+        }
+        best.1
+    };
+
+    let mut shapes = vec![0usize; codes.len()];
+    for at in window..codes.len() {
+        window_codes.clear();
+        window_codes.extend_from_slice(&codes[at - window..at]);
+        let (state, seen) = window_state(&window_codes);
+        let shape = if use_shape { shape_of(&state, &seen) } else { 0usize };
+        shapes[at] = shape;
+    }
+    // the counts per symbol, not per key alone: a table of the symbol that followed each key
+    let mut fine_row: std::collections::HashMap<usize, Vec<u32>> = std::collections::HashMap::new();
+    let mut coarse_row: std::collections::HashMap<usize, Vec<u32>> = std::collections::HashMap::new();
+    for at in window..codes.len() {
+        let mut fine_key = shapes[at];
+        for back in (1..=depth).rev() {
+            fine_key = fine_key * symbols + codes[at - back];
+        }
+        let coarse_key = codes[at - 2] * symbols + codes[at - 1];
+        fine_row.entry(fine_key).or_insert_with(|| vec![0u32; symbols])[codes[at]] += 1;
+        coarse_row.entry(coarse_key).or_insert_with(|| vec![0u32; symbols])[codes[at]] += 1;
+    }
+    // the measurement
+    let mut cost = 0f64;
+    let mut counted = 0usize;
+    for at in window..test_codes.len() {
+        window_codes.clear();
+        window_codes.extend_from_slice(&test_codes[at - window..at]);
+        let (state, seen) = window_state(&window_codes);
+        let shape = if use_shape { shape_of(&state, &seen) } else { 0usize };
+        let mut fine_key = shape;
+        for back in (1..=depth).rev() {
+            fine_key = fine_key * symbols + test_codes[at - back];
+        }
+        let coarse_key = test_codes[at - 2] * symbols + test_codes[at - 1];
+        let coarse_total: f64 = coarse_row.get(&coarse_key).map(|row| row.iter().map(|c| f64::from(*c)).sum()).unwrap_or(0.0);
+        let coarse_hit = coarse_row.get(&coarse_key).map(|row| f64::from(row[test_codes[at]])).unwrap_or(0.0);
+        let coarse_p = (coarse_hit + 0.5) / (coarse_total + 0.5 * symbols as f64);
+        let fine_total: f64 = fine_row.get(&fine_key).map(|row| row.iter().map(|c| f64::from(*c)).sum()).unwrap_or(0.0);
+        let fine_hit = fine_row.get(&fine_key).map(|row| f64::from(row[test_codes[at]])).unwrap_or(0.0);
+        let p = (fine_hit + backoff * coarse_p) / (fine_total + backoff);
+        cost -= p.max(1e-12).log2();
+        counted += 1;
+    }
+    println!(
+        "CHARCELL|window {window}|{symbols} symbols|{} fine keys|{counted} characters|{:.4} bits a character|measured",
+        fine_row.len(),
+        cost / counted.max(1) as f64
+    );
+}
+
