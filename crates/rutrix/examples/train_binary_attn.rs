@@ -903,7 +903,7 @@ fn main() {
                     // print and a file came to look like they disagreed
                     let _ = std::fs::write(
                         &path,
-                        format!("{train_bits:.4} {test_bits:.4} {step}"),
+                        format!("{train_bits:.4} {test_bits:.4} {global}"),
                     );
                 }
                 println!(
@@ -970,6 +970,27 @@ mod tests {
         let test_bits: f64 = tokens.next().expect("a test figure").parse().expect("a number");
         let step: usize = tokens.next().expect("a step").parse().expect("a number");
         assert_eq!(step, 300, "the file holds step {step}, and the run reported another");
+        // The file and the line above it have to name the same step, and on a resumed run they
+        // did not: the line printed the global step and the file wrote the local one, so the file
+        // said 175 for step 875. A chunked run is exactly the case, so the case is a chunk.
+        unsafe {
+            let chunked = std::env::temp_dir().join("rutrix-train-test-chunked.txt");
+            std::env::set_var("STEPS", "30");
+            std::env::set_var("STEP0", "300");
+            std::env::set_var("EVAL_OUT", &chunked);
+            std::env::set_var("CKPT_PATH", "/tmp/rutrix-train-test-chunked.ckpt");
+            crate::main();
+            let text = std::fs::read_to_string(&chunked).expect("the chunk wrote nothing");
+            let mut tokens = text.split_whitespace();
+            let _train: f64 = tokens.next().expect("a train figure").parse().expect("a number");
+            let _test: f64 = tokens.next().expect("a test figure").parse().expect("a number");
+            let step: usize = tokens.next().expect("a step").parse().expect("a number");
+            assert_eq!(
+                step, 330,
+                "the file holds step {step} where the line printed 330: the file is writing the local step"
+            );
+            let _ = std::fs::remove_file(&chunked);
+        }
         // The line, re-measured on the (seed, step) engine. It was 0.53 because the figure was
         // 0.4990, and 0.4990 was reached through a fault: the lookup's gradient was added once a
         // column, so the table's term was multiplied by the width and the table carried the
