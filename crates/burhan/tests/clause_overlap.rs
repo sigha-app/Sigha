@@ -1,5 +1,5 @@
-use burhan::confluence::{disagreements, open_pairs, summary, Meeting};
-use burhan::kernel::{Clause, Env, FnDef, Pat, Term};
+use burhan::confluence::{disagreements, open_pairs, summary};
+use burhan::kernel::Env;
 
 /// Every table in both environments is a definition: where two clauses can both
 /// answer, they answer the same thing.

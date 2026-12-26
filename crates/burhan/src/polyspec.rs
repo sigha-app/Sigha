@@ -12,7 +12,7 @@
 //! thought of, and the arms of `poly_of` that a hand-written list misses are exactly
 //! the ones that were added after a law was refused.
 
-use crate::kernel::{Term, poly_of};
+use crate::kernel::Term;
 
 fn key(m: &[Term]) -> String {
     m.iter().map(crate::artifact::show_term).collect()

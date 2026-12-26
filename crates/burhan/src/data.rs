@@ -1309,7 +1309,6 @@ pub const LABEL: &str = "derived by computation";
 mod tests {
     use crate::sym::intern;
     use super::*;
-    use crate::defs::Defs;
 
     fn sym(name: &str, args: Vec<Term>) -> Term {
         Term::sym(name, args)
