@@ -1,0 +1,58 @@
+From 64e42d57ca51a291eaa4d9ed32cc69b0bc56acb0 Mon Sep 17 00:00:00 2001
+From: AhmedMesem <ahmedabdulrasul777@gmail.com>
+Date: Sun, 27 Dec 2026 00:20:12 +0200
+Subject: [PATCH 3/3] rutrix: the four lints the held branch was red on
+
+Two bindings that do not need a mut, one count nothing reads, and one loop
+that only indexed what it could have iterated. No number and no proof moves:
+clippy -p rutrix --all-targets --all-features -- -D warnings is clean and the
+lib's 49 tests pass.
+---
+ crates/rutrix/src/hex.rs | 10 +++++-----
+ 1 file changed, 5 insertions(+), 5 deletions(-)
+
+diff --git a/crates/rutrix/src/hex.rs b/crates/rutrix/src/hex.rs
+index d042e58b..a0e22624 100644
+--- a/crates/rutrix/src/hex.rs
++++ b/crates/rutrix/src/hex.rs
+@@ -7388,7 +7388,7 @@ pub fn attention_run() {
+         seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+         seed >> 11
+     };
+-    let mut noise = |next: &mut dyn FnMut() -> u64| -> f64 { ((next() % 2001) as f64 / 1000.0 - 1.0) * 0.1 };
++    let noise = |next: &mut dyn FnMut() -> u64| -> f64 { ((next() % 2001) as f64 / 1000.0 - 1.0) * 0.1 };
+ 
+     let mut embed = vec![vec![0f64; width]; symbols];
+     let mut wq = vec![vec![0f64; width]; width];
+@@ -7448,7 +7448,7 @@ pub fn attention_run() {
+     let mut gain = 4.0f64;
+     let total_span = train.len().saturating_sub(span).max(1);
+ 
+-    let mut forward = |codes: &Vec<usize>, at: usize, x: &mut Vec<Vec<f64>>, q: &mut Vec<f64>,
++    let forward = |codes: &Vec<usize>, at: usize, x: &mut Vec<Vec<f64>>, q: &mut Vec<f64>,
+                        k: &mut Vec<Vec<f64>>, v: &mut Vec<Vec<f64>>, scores: &mut Vec<f64>,
+                        attention: &mut Vec<f64>, context: &mut Vec<f64>, f: &mut Vec<f64>,
+                        o: &mut Vec<f64>, logits: &mut Vec<f64>, embed: &Vec<Vec<f64>>,
+@@ -7486,8 +7486,8 @@ pub fn attention_run() {
+         }
+         for position in 0..span {
+             let size = (0..width).map(|slot| k[position][slot] * k[position][slot]).sum::<f64>().sqrt() + 1e-9;
+-            for slot in 0..width {
+-                k[position][slot] /= size;
++            for cell in &mut k[position][..width] {
++                *cell /= size;
+             }
+             scores[position] =
+                 gain * (0..width).map(|slot| q[slot] * k[position][slot]).sum::<f64>();
+@@ -7747,7 +7747,7 @@ pub fn build_clean_split() {
+     let test = clean(&std::fs::read(&source_test).expect("the test text"), true);
+     std::fs::write(&clean_train, format!("{train} ")).expect("write the clean training text");
+     std::fs::write(&clean_test, format!("{test} ")).expect("write the clean test text");
+-    let words = train.split(' ').count();
++    let _words = train.split(' ').count();
+     let held = test.split(' ').count();
+     let known: std::collections::HashSet<&str> = train.split(' ').collect();
+     let unknown = test.split(' ').filter(|word| !known.contains(word)).count();
+-- 
+2.34.1
+
