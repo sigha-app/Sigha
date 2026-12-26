@@ -55,8 +55,12 @@ use std::path::{Path, PathBuf};
 /// follows them down: 99 entries are 86 and 7,067 steps are 6,640. The assertion is not weaker for
 /// it: a name that comes back into code moves these numbers up again, and the next change has to
 /// update them and say why.
-const ENTRIES: usize = 765;
-const STEPS: usize = 41_479;
+///
+/// One entry has been added since, `gram_det_three_quarters` (4*det = 3 = |D|). It is an index
+/// over roots the library already carried, so it is one entry and three steps against the same 52
+/// roots: 766 and 41,482.
+const ENTRIES: usize = 766;
+const STEPS: usize = 41_482;
 const ROOTS: usize = 52;
 const CONNECTED_ENTRIES: usize = 86;
 const CONNECTED_STEPS: usize = 6_640;

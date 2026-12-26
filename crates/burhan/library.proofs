@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 765 entries.
+# 766 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -15161,6 +15161,18 @@ script 1
 goal: forall a1p. forall a1m. forall a2p. forall a2m. forall b1p. forall b1m. forall b2p. forall b2m. ((2*2 - 1*1 = 3) /\ (4*((a1p*a1p + a1m*a1m + a2p*a2p + a2m*a2m + a1p*a2m + a1m*a2p) - (2*(a1p*a1m) + a1p*a2p + a1m*a2m + 2*(a2p*a2m)))*((b1p*b1p + b1m*b1m + b2p*b2p + b2m*b2m + b1p*b2m + b1m*b2p) - (2*(b1p*b1m) + b1p*b2p + b1m*b2m + 2*(b2p*b2m))) = 3*(((a1p - a1m)*(b2p - b2m) - (b1p - b1m)*(a2p - a2m))*((a1p - a1m)*(b2p - b2m) - (b1p - b1m)*(a2p - a2m))) + ((2*((a1p - a1m)*(b1p - b1m)) + 2*((a2p - a2m)*(b2p - b2m)) - (a1p - a1m)*(b2p - b2m) - (b1p - b1m)*(a2p - a2m)))*((2*((a1p - a1m)*(b1p - b1m)) + 2*((a2p - a2m)*(b2p - b2m)) - (a1p - a1m)*(b2p - b2m) - (b1p - b1m)*(a2p - a2m)))))
 steps:
   intros
+  and_intro
+  identity
+  identity
+
+=== gram_det_three_quarters
+source: THE GRAM DETERMINANT OF THE HEXAGONAL LATTICE IS THREE QUARTERS, and the entry is here to be FOUND BY NAME: `4*det = 3 = |D|`, the same 3 `gram_det_three` carries as its first conjunct, with the quarter cleared instead of written because the surface has no fractions. THE TWO CONJUNCTS ARE THE SAME NUMBER IN TWO ENCODINGS: the doubled Gram matrix of `{1, w}` is `[[2,1],[1,2]]`, and `2*2 - 1*1 = 3` is its determinant; the undoubled Gram is `[[1,1/2],[1/2,1]]`, whose determinant is `1*1 - (1/2)*(1/2)`, and multiplying by four clears the two halves into `4*(1*1) - 1*1 = 3`. WHAT THIS BUYS: an index and not a theorem. A later proof that needs `det = 3/4` cites this name instead of rebuilding it from `four_norm` and `gram_det_three`, and that is the whole reason the entry exists; it does not change what the model knows. WHAT THIS DOES NOT SAY: nothing about the covering radius - `rho` is not a term in this language - and nothing about a general lattice, since three quarters is the hexagonal case alone. It does not restate or cite `gram_det_equals_wedge_norm`: that is the Euclidean law at four variables, and a citation of it at a goal of numerals is a refusal and not a step.
+state: closed steps=3 aux_vars=0 witness_vars=0
+born: ea2b2065c7ef 2026-12-26
+cost_at_birth: steps=3 aux=0 witness=0
+script 1
+goal: (2*2 - 1*1 = 3) /\ (4*(1*1) - 1*1 = 3)
+steps:
   and_intro
   identity
   identity
