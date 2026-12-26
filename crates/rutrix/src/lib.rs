@@ -15,7 +15,6 @@
 
 pub mod algebra;
 /// One step of learning, so the trainer and the binary that talks take the same one.
-pub mod step;
 pub mod eis;
 /// The arithmetic as a circuit of gates, sixty-four lanes to a wire.
 pub mod cell_contract;
@@ -23,21 +22,21 @@ pub mod cell;
 pub mod gates;
 pub mod inverse;
 pub mod letters;
+/// The cell store: `memory.bin`, mapped, a cell at a time.
+/// Unix only: the mapping is four calls into the platform's C library, and there is no Windows
+/// path yet.
+#[cfg(unix)]
+pub mod store;
 /// Four floors of seven hexagonal cells: the shape the user asked for, beside the model and not in it.
 pub mod hex;
 /// Windows from a file no step reads, and the loss on them: the number a step's own loss is not.
-pub mod heldout;
-pub mod transformer;
 /// The model in bits: a pass that folds a window into a pattern, a table of the bytes that
 /// followed it, and the readout that answers with one.
 pub mod pattern;
 /// The policy-to-reference ratio as a pair, with the band that bounds it.
 pub mod ratio;
 /// The model's number and the line that says which model it is a number about.
-pub mod mcp;
-pub mod model;
 /// The model's number and the line that says which model it is a number about.
-pub mod model_reference;
 /// The reference ladder: three letters, two, one, then the unigram. Every number is against it.
 pub mod reference;
 
@@ -45,7 +44,3 @@ pub mod reference;
 pub mod train;
 pub mod tokenizer256;
 pub mod cell_row;
-/// The model as a library: a question in, an answer or the fact that there is none.
-pub mod answer;
-/// A model to a file and back, with the run's own draw beside the weights.
-pub mod dump;
