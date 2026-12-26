@@ -148,6 +148,28 @@ impl Modes {
 /// their own copy; a difference between the copies is a context that differs
 /// between the paths, which decodes a picture that looks plausible and is
 /// wrong.
+/// 9.2.1: nC for one block, from the total_coeff its left and top neighbours
+/// carry. A neighbour the slice cannot reach contributes nothing, so the counts
+/// are asked only where the caller says there is a block.
+///
+/// Four sites wrote this out by hand - the luma DC block, which asks the slice
+/// whether its macroblock has a neighbour at all; the luma AC blocks; the luma
+/// 4x4 blocks; and the chroma AC blocks. What nC decides is how the residual
+/// block that follows is read, so a copy that drifted would read coefficients
+/// that are not there and leave the rest of the slice out of step.
+pub(crate) fn block_n_c(
+    counts: &Counts,
+    plane: usize,
+    ax: usize,
+    ay: usize,
+    left: bool,
+    top: bool,
+) -> i32 {
+    let left_n = if left { counts.get(plane, ax - 1, ay) } else { None };
+    let top_n = if top { counts.get(plane, ax, ay - 1) } else { None };
+    n_c(left_n, top_n)
+}
+
 pub(crate) fn n_c(left: Option<u32>, top: Option<u32>) -> i32 {
     match (left, top) {
         (Some(a), Some(b)) => ((a + b + 1) >> 1) as i32,
@@ -254,9 +276,7 @@ pub fn parse_residuals_cavlc(
         MbKind::Intra16x16 { luma_cbp, .. } => {
             let luma_cbp = *luma_cbp;
             let (ax, ay) = (mb_x * 4, mb_y * 4);
-            let left_n = if slice.left(mb_x, mb_y) { counts.get(0, ax - 1, ay) } else { None };
-            let top_n = if slice.top(mb_x, mb_y) { counts.get(0, ax, ay - 1) } else { None };
-            let dc_n_c = n_c(left_n, top_n);
+            let dc_n_c = block_n_c(counts, 0, ax, ay, slice.left(mb_x, mb_y), slice.top(mb_x, mb_y));
             let dc_raw = cavlc::residual_block(rbsp, BlockKind::LumaDc420, dc_n_c)?.coeffs;
             out.luma_dc = transform::inverse_scan_4x4(&dc_raw);
 
@@ -265,9 +285,7 @@ pub fn parse_residuals_cavlc(
                     let (bx, by) = luma4x4_position(blk);
                     let (ax, ay) = (mb_x * 4 + bx, mb_y * 4 + by);
                     let have = neighbours_4x4(mb_x, mb_y, bx, by, slice);
-                    let left_n = if have.left { counts.get(0, ax - 1, ay) } else { None };
-                    let top_n = if have.top { counts.get(0, ax, ay - 1) } else { None };
-                    let n_c = n_c(left_n, top_n);
+                    let n_c = block_n_c(counts, 0, ax, ay, have.left, have.top);
                     let ac = cavlc::residual_block(rbsp, BlockKind::LumaAc, n_c)?;
                     counts.set(0, ax, ay, super::byte(ac.total_coeff, "total_coeff")?);
                     *slot = transform::inverse_scan_4x4_ac(&ac.coeffs);
@@ -318,9 +336,7 @@ pub(crate) fn read_luma_4x4_cavlc(
         let (bx, by) = luma4x4_position(blk);
         let (ax, ay) = (mb_x * 4 + bx, mb_y * 4 + by);
         let have = neighbours_4x4(mb_x, mb_y, bx, by, slice);
-        let left_n = if have.left { counts.get(0, ax - 1, ay) } else { None };
-        let top_n = if have.top { counts.get(0, ax, ay - 1) } else { None };
-        let n_c = n_c(left_n, top_n);
+        let n_c = block_n_c(counts, 0, ax, ay, have.left, have.top);
         let decoded = cavlc::residual_block(rbsp, BlockKind::Luma4x4, n_c)?;
         counts.set(0, ax, ay, super::byte(decoded.total_coeff, "total_coeff")?);
         out.set_luma_4x4_scan(blk, &decoded.coeffs);
@@ -359,9 +375,7 @@ pub(crate) fn read_chroma_cavlc(
                 for bx in 0..2 {
                     let (ax, ay) = (mb_x * 2 + bx, mb_y * 2 + by);
                     let have = neighbours_4x4(mb_x, mb_y, bx, by, slice);
-                    let left_n = if have.left { counts.get(plane, ax - 1, ay) } else { None };
-                    let top_n = if have.top { counts.get(plane, ax, ay - 1) } else { None };
-                    let n_c = n_c(left_n, top_n);
+                    let n_c = block_n_c(counts, plane, ax, ay, have.left, have.top);
                     let ac = cavlc::residual_block(rbsp, BlockKind::Chroma4x4, n_c)?;
                     counts.set(plane, ax, ay, super::byte(ac.total_coeff, "total_coeff")?);
                     out.set_chroma_ac_scan(plane - 1, by * 2 + bx, &ac.coeffs);
