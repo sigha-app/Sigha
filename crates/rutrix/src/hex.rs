@@ -5003,7 +5003,6 @@ pub fn char_cell_run() {
     let test_path =
         std::env::var("TEST").unwrap_or_else(|_| "/downloads/arabic_test-7c1e1cf0.txt".to_string());
     let window: usize = std::env::var("CWINDOW").ok().and_then(|v| v.parse().ok()).unwrap_or(5);
-    let backoff: f64 = std::env::var("BACKOFF").ok().and_then(|v| v.parse().ok()).unwrap_or(4.0);
     let depth: usize = std::env::var("DEPTH").ok().and_then(|v| v.parse().ok()).unwrap_or(5);
     let train = characters(&std::fs::read(&train_path).expect("the training bytes"));
     let test = characters(&std::fs::read(&test_path).expect("the test bytes"));
@@ -5132,7 +5131,20 @@ pub fn char_cell_run() {
         let coarse_p = (coarse_hit + 0.5) / (coarse_total + 0.5 * symbols as f64);
         let fine_total: f64 = fine_row.get(&fine_key).map(|row| row.iter().map(|c| f64::from(*c)).sum()).unwrap_or(0.0);
         let fine_hit = fine_row.get(&fine_key).map(|row| f64::from(row[test_codes[at]])).unwrap_or(0.0);
-        let p = (fine_hit + backoff * coarse_p) / (fine_total + backoff);
+        // absolute discounting on the fine level: every count gives up a fixed amount, and what it
+        // gives up is handed to the coarse level in proportion to how many different symbols the
+        // context held. This is the shape of Kneser-Ney, and the value is the textbook three quarters
+        // rather than one tuned on the test file.
+        let discount: f64 = 0.75;
+        let distinct = fine_row
+            .get(&fine_key)
+            .map(|row| row.iter().filter(|count| **count > 0).count() as f64)
+            .unwrap_or(0.0);
+        let p = if fine_total > 0.0 {
+            ((fine_hit - discount).max(0.0) + discount * distinct * coarse_p) / fine_total
+        } else {
+            coarse_p
+        };
         cost -= p.max(1e-12).log2();
         counted += 1;
     }
