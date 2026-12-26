@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 
-use rutrix::cell::Ensemble;
+use rutrix::cell::LagrangeCell;
 
 const FACTORS: [(u32, bool); 4] = [(7, false), (123, false), (3, true), (11, true)];
 
@@ -16,9 +16,9 @@ fn answer_of(a: u32, factor: u32, multiply: bool) -> u32 {
 
 fn main() {
     // the computing cell, exactly as the 1200/1200 measurement built it
-    let mut cells: Vec<Ensemble> = Vec::new();
+    let mut cells: Vec<LagrangeCell> = Vec::new();
     for (factor, multiply) in FACTORS {
-        let mut model = Ensemble::new(4, 16384);
+        let mut model = LagrangeCell::new(4, 16384);
         for a in 0..600u32 {
             model.learn(&window_of(a), (answer_of(a, factor, multiply) & 0xff) as u8);
         }

@@ -9,7 +9,7 @@
 
 use std::time::Instant;
 
-use rutrix::cell::Ensemble;
+use rutrix::cell::LagrangeCell;
 
 const LANES: usize = 64;
 const WIDTH: usize = 32;
@@ -270,9 +270,9 @@ fn main() {
 
     // speed, each operation on its own, and the exact cell for the same answers
     let count = asked.len() as f64;
-    let mut cells: Vec<Ensemble> = Vec::new();
+    let mut cells: Vec<LagrangeCell> = Vec::new();
     for (factor, multiply) in FACTORS {
-        let mut model = Ensemble::new(4, 16384);
+        let mut model = LagrangeCell::new(4, 16384);
         for a in 0..600u32 {
             let answer = if multiply { a * factor } else { a + factor };
             let mut window = Vec::new();
