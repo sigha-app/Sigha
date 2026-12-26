@@ -4900,7 +4900,9 @@ pub fn counter_run() {
         let last = usize::from(train[at + C_WINDOW - 1]);
         let before = usize::from(train[at + C_WINDOW - 2]);
         let third = usize::from(train[at + C_WINDOW - 3]);
-        let key = (shape * 16777216 + last * 65536 + before * 256 + third) % slots;
+        let fourth = usize::from(train[at + C_WINDOW - 4]);
+        let base = (shape * 16777216 + last * 65536 + before * 256 + third) as u64;
+        let key = ((base.wrapping_mul(0x9E37_79B9_7F4A_7C15) >> 20) as usize ^ fourth) % slots;
         let mut partial = 0usize;
         for position in 0..8 {
             let bit = usize::from((target >> (7 - position)) & 1);
@@ -4932,7 +4934,9 @@ pub fn counter_run() {
         let last = usize::from(test[at - 1]);
         let before = usize::from(test[at - 2]);
         let third = usize::from(test[at - 3]);
-        let key = (shape * 16777216 + last * 65536 + before * 256 + third) % slots;
+        let fourth = usize::from(test[at - 4]);
+        let base = (shape * 16777216 + last * 65536 + before * 256 + third) as u64;
+        let key = ((base.wrapping_mul(0x9E37_79B9_7F4A_7C15) >> 20) as usize ^ fourth) % slots;
         let mut partial = 0usize;
         for position in 0..8 {
             let bit = usize::from((target >> (7 - position)) & 1);
