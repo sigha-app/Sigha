@@ -8,7 +8,8 @@
 //! written out, because without it the order of the fields is the compiler's to choose and the
 //! twelve bytes are a hope.
 //!
-//! `table` is which of the tables a cell belongs to: 0 `burhan`, 1 `rutrix`, 2 `sigha-xorsat`.
+//! `table` is which of the tables a cell belongs to: 0 `burhan`, 1 the model (now its own
+//! repository, `sigha-app/rutrix`), 2 `sigha-xorsat`.
 //! Two tables that agree on the layout can pass a row to each other, and the number says whose
 //! it is when one of them reads it back.
 //!
@@ -28,7 +29,8 @@
 pub struct CellRow {
     /// What sort of cell this is: the router's key.
     pub kind: u16,
-    /// Which table the cell belongs to: 0 `burhan`, 1 `rutrix`, 2 `sigha-xorsat`.
+    /// Which table the cell belongs to: 0 `burhan`, 1 the model (now `sigha-app/rutrix`),
+    /// 2 `sigha-xorsat`.
     pub table: u8,
     /// Which rule of the environment's table this cell applies.
     pub rule: u8,
