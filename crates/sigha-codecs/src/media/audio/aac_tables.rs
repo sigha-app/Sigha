@@ -1421,6 +1421,21 @@ pub const HCOD_SF: [(u8, u32); 121] = [
 pub const DIM: [usize; 12] = [0, 4, 4, 4, 4, 2, 2, 2, 2, 2, 2, 2];
 pub const LAV: [u32; 12] = [0, 1, 1, 2, 2, 4, 4, 7, 7, 12, 12, 16];
 
+/// The codebook whose values carry an escape.
+///
+/// Codebook 11 is the one whose largest value is written as itself and then
+/// followed by the bits that name the real one, so a reader that treats it as
+/// an ordinary codebook stops at 16 and a writer that does the same loses
+/// everything past it.
+pub const ESC_CODEBOOK: usize = 11;
+
+/// The magnitude at which a codebook-11 value becomes an escape: the codebook's
+/// own largest value, which is what `LAV` says it is.
+///
+/// Derived rather than written as 16, because 16 is `LAV[11]` and a table edit
+/// that moved one would leave the other behind.
+pub const ESCAPE_ABSOLUTE: u32 = LAV[ESC_CODEBOOK];
+
 pub const UNSIGNED: [bool; 12] = [false, false, false, true, true, false, false, true, true, true, true, true];
 
 pub const NUM_SWB_LONG: [usize; 12] = [41, 41, 47, 49, 49, 51, 47, 47, 43, 43, 43, 40];
@@ -1456,3 +1471,19 @@ pub const SWB_SHORT: [&[u16]; 12] = [
     &[0, 4, 8, 12, 16, 20, 24, 28, 32, 40, 48, 60, 72, 88, 108, 128],
     &[0, 4, 8, 12, 16, 20, 24, 28, 36, 44, 52, 60, 72, 88, 108, 128],
 ];
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The escape is the codebook's own largest value, and the codebook that
+    /// has one is eleven. The two readers and the two writers of it now ask
+    /// these, so what is pinned is the derivation and the format's number.
+    #[test]
+    fn the_escape_is_the_eleventh_codebooks_largest_value() {
+        assert_eq!(ESC_CODEBOOK, 11);
+        assert_eq!(ESCAPE_ABSOLUTE, 16);
+        assert_eq!(LAV[ESC_CODEBOOK], ESCAPE_ABSOLUTE, "the escape is the codebook's largest value");
+        assert!(LAV.iter().take(ESC_CODEBOOK).all(|&lav| lav < ESCAPE_ABSOLUTE), "and it is the largest of them");
+    }
+}

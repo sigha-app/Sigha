@@ -1,7 +1,7 @@
 use super::aac_bits::BitWriter;
 use super::aac_enc::Codebook;
 use super::aac_search::{band_tuples, plan_band_at_offset, relative_error, BandPlan, Bands, FramePlan};
-use super::aac_tables::HCOD_SF;
+use super::aac_tables::{ESC_CODEBOOK, ESCAPE_ABSOLUTE, HCOD_SF};
 use crate::media::util::{err, Result};
 
 pub const MAX_SF_DELTA: i32 = 60;
@@ -95,9 +95,9 @@ pub fn write_channel_rest(
                         w.put_bit(orig < 0);
                     }
                 }
-                if band.book == 11 {
+                if band.book == ESC_CODEBOOK {
                     for &v in &t {
-                        if v.unsigned_abs() == 16 {
+                        if u32::from(v.unsigned_abs()) == ESCAPE_ABSOLUTE {
                             w.put(0, 1);
                             w.put(0, 4);
                         }

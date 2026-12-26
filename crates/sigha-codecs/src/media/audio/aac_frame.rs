@@ -1,7 +1,7 @@
 use super::aac_bits::BitWriter;
 use super::aac_enc::{adts_frame, Codebook};
 use super::aac_search::{band_tuples, search_frame_checked, Bands, FramePlan};
-use super::aac_tables::HCOD_SF;
+use super::aac_tables::{ESC_CODEBOOK, ESCAPE_ABSOLUTE, HCOD_SF};
 use super::mdct;
 use crate::media::util::{err, Result};
 
@@ -104,10 +104,10 @@ pub fn write_sce(w: &mut BitWriter, bands: &Bands, plan: &FramePlan) -> Result<(
                         w.put_bit(orig < 0);
                     }
                 }
-                if band.book == 11 {
+                if band.book == ESC_CODEBOOK {
                     
                     for &v in &t {
-                        if v.unsigned_abs() == 16 {
+                        if u32::from(v.unsigned_abs()) == ESCAPE_ABSOLUTE {
                             w.put(0, 1);
                             w.put(0, 4);
                         }

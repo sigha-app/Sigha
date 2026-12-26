@@ -307,9 +307,9 @@ impl AacDecoder {
                             let mut sg = b.read(nz)? << (32 - nz);
                             for v in vals.iter_mut().take(dim) { if *v != 0 { if sg & 0x8000_0000 != 0 { *v = -*v; } sg <<= 1; } }
                         }
-                        if codebook == 11 {
+                        if codebook == aac_tables::ESC_CODEBOOK {
                             for v in vals.iter_mut().take(dim) {
-                                if v.unsigned_abs() == 16 {
+                                if v.unsigned_abs() == aac_tables::ESCAPE_ABSOLUTE {
                                     let mut n = 0u32;
                                     while b.bit()? == 1 { n += 1; if n > 12 { return err("aac: escape prefix too long"); } }
                                     let mag = (1i32 << (n + 4)) + b.read(n + 4)? as i32;
