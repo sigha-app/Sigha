@@ -14,7 +14,7 @@ use sigha_draw::raster::scanline::{self, Stats as Profile};
 use fileconv::x11_shm::X11Shm;
 
 pub use super::gfx_backend::ATLAS_ID;
-use super::gfx_backend::{ATLAS_MAX, ATLAS_START};
+use super::gfx_backend::{AtlasPlacement, ATLAS_MAX, ATLAS_START};
 
 use super::gfx_backend::PICTURES_MAX;
 
@@ -28,13 +28,11 @@ use super::gfx_backend::PICTURES_MAX;
 const SURFACES_MAX: usize = 2;
 
 struct CpuAtlas {
-    
+    /// Where the next glyph goes and which picture is where: the same
+    /// placement the Vulkan backend uses, because the rule is the page's and
+    /// not the backend's.
+    place: AtlasPlacement,
     px: Vec<u8>,
-    size: u32,
-    cursor_x: u32,
-    cursor_y: u32,
-    row_h: u32,
-    map: HashMap<u64, [f32; 4]>,
 }
 
 impl CpuAtlas {
@@ -45,59 +43,11 @@ impl CpuAtlas {
         px[1] = 255;
         px[ATLAS_START as usize] = 255;
         px[ATLAS_START as usize + 1] = 255;
-        CpuAtlas { px, size: ATLAS_START, cursor_x: 2, cursor_y: 2, row_h: 0, map: HashMap::new() }
-    }
-
-    fn white_uv(&self) -> [f32; 4] {
-        let u = 0.5 / self.size as f32;
-        [u, u, u, u]
-    }
-
-    /// The transparent texel beside the white one. A picture that samples it
-    /// draws nothing, which is what a glyph with no room in the atlas should
-    /// do: the run still lays out, because an advance comes from the shape and
-    /// not from the raster.
-    fn blank_uv(&self) -> [f32; 4] {
-        let u = 2.5 / self.size as f32;
-        let v = 0.5 / self.size as f32;
-        [u, v, u, v]
-    }
-
-    fn alloc(&mut self, w: u32, h: u32) -> Option<(u32, u32)> {
-        let (pw, ph) = (w.saturating_add(2), h.saturating_add(2));
-        if pw > self.size || ph > self.size {
-            return None;
-        }
-        if self.cursor_x + pw > self.size {
-            self.cursor_x = 0;
-            self.cursor_y += self.row_h + 1;
-            self.row_h = 0;
-        }
-        if self.cursor_y + ph > self.size {
-            return None;
-        }
-        let pos = (self.cursor_x + 1, self.cursor_y + 1);
-        self.cursor_x += pw;
-        self.row_h = self.row_h.max(ph);
-        Some(pos)
-    }
-
-    fn reset(&mut self) {
-        self.cursor_x = 2;
-        self.cursor_y = 2;
-        self.row_h = 0;
-        self.map.clear();
-        
-        let s = self.size as usize;
-        self.px[0] = 255;
-        self.px[1] = 255;
-        self.px[2] = 0;
-        self.px[s] = 255;
-        self.px[s + 1] = 255;
+        CpuAtlas { place: AtlasPlacement::new(), px }
     }
 
     fn grow(&mut self) {
-        let size = self.size * 2;
+        let size = self.place.size * 2;
         let mut px = vec![0u8; (size * size) as usize];
         px[0] = 255;
         px[1] = 255;
@@ -105,11 +55,11 @@ impl CpuAtlas {
         px[size as usize] = 255;
         px[size as usize + 1] = 255;
         self.px = px;
-        self.size = size;
-        self.cursor_x = 2;
-        self.cursor_y = 2;
-        self.row_h = 0;
-        self.map.clear();
+        self.place.size = size;
+        self.place.cursor_x = 2;
+        self.place.cursor_y = 2;
+        self.place.row_h = 0;
+        self.place.map.clear();
     }
 }
 
@@ -468,16 +418,16 @@ impl CpuBackend {
             return;
         };
         let need = w.saturating_add(2).max(h.saturating_add(2));
-        let before = self.atlas.size;
-        while self.atlas.size < need && self.atlas.size < ATLAS_MAX {
+        let before = self.atlas.place.size;
+        while self.atlas.place.size < need && self.atlas.place.size < ATLAS_MAX {
             sigha_guardmax::law!(limits, unclassified);
             self.atlas.grow();
         }
-        if self.atlas.size == before {
+        if self.atlas.place.size == before {
             // Either the atlas is already big enough and full, or the glyph is
             // larger than the largest atlas. Growing cannot help in either
             // case, so everything else gets a fresh atlas.
-            self.atlas.reset();
+            self.atlas.place.reset();
         }
     }
 
@@ -863,7 +813,7 @@ impl CpuBackend {
         rows: Option<(u32, u32, u32, u32)>,
     ) {
         let t = Instant::now();
-        let ex = expand(cmds, &ExpandParams { scale, white_tex: ATLAS_ID, white_uv: self.atlas.white_uv() });
+        let ex = expand(cmds, &ExpandParams { scale, white_tex: ATLAS_ID, white_uv: self.atlas.place.white_uv() });
         stats.quads = ex.quads;
         stats.draws = ex.batches.len() as u32;
         
@@ -916,7 +866,7 @@ impl CpuBackend {
         }
         self.dump_done = dump.is_some();
 
-        let wuv = atlas.white_uv();
+        let wuv = atlas.place.white_uv();
         let white = [wuv[0], wuv[1]];
         let render_band = |tris: &mut Vec<scanline::Triangle>,
                            shade: &mut Vec<Shade>,
@@ -929,7 +879,7 @@ impl CpuBackend {
                            walk: &mut scanline::SpanWalk| {
             for b in &ex.spans {
                 let tex = if b.tex == ATLAS_ID {
-                    TexRef::Atlas(&atlas.px, atlas.size)
+                    TexRef::Atlas(&atlas.px, atlas.place.size)
                 } else {
                     match pictures.values().find(|p| p.id == b.tex) {
                         Some(p) => TexRef::Pic(&p.px, p.w, p.h),
@@ -1141,12 +1091,12 @@ impl CpuBackend {
 
 impl TextSink for CpuBackend {
     fn upload_glyph(&mut self, key: u64, raster: &GlyphRaster) -> (TexId, [f32; 4], bool) {
-        if let Some(uv) = self.atlas.map.get(&key) {
+        if let Some(uv) = self.atlas.place.map.get(&key) {
             return (ATLAS_ID, *uv, false);
         }
         let t0 = Instant::now();
         let (w, h) = (raster.w, raster.h);
-        let Some(pos) = self.atlas.alloc(w, h) else {
+        let Some(pos) = self.atlas.place.alloc(w, h) else {
             // The atlas is full, or the glyph is larger than the largest atlas.
             // Either way there is no room for it in this frame, so it draws
             // nothing, and the frame ends by growing the atlas or starting it
@@ -1155,19 +1105,19 @@ impl TextSink for CpuBackend {
             // used to draw text from the wrong glyphs instead of stopping on a
             // glyph it could not fit.
             self.atlas_want = Some((w, h));
-            return (ATLAS_ID, self.atlas.blank_uv(), false);
+            return (ATLAS_ID, self.atlas.place.blank_uv(), false);
         };
         if w > 0 && h > 0 {
-            let s = self.atlas.size as usize;
+            let s = self.atlas.place.size as usize;
             for row in 0..h as usize {
                 let dst = (pos.1 as usize + row) * s + pos.0 as usize;
                 let src = &raster.cov[row * w as usize..(row + 1) * w as usize];
                 self.atlas.px[dst..dst + w as usize].copy_from_slice(src);
             }
         }
-        let s = self.atlas.size as f32;
+        let s = self.atlas.place.size as f32;
         let uv = [pos.0 as f32 / s, pos.1 as f32 / s, (pos.0 + w) as f32 / s, (pos.1 + h) as f32 / s];
-        self.atlas.map.insert(key, uv);
+        self.atlas.place.map.insert(key, uv);
         self.upload_ms += t0.elapsed().as_secs_f32() * 1000.0;
         (ATLAS_ID, uv, true)
     }

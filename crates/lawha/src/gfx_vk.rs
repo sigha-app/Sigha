@@ -18,18 +18,17 @@ use crate::tree::TextSink;
 const WUI_SPV: &[u8] = include_bytes!("vk/wui.spv");
 
 pub use super::gfx_backend::ATLAS_ID;
-use super::gfx_backend::{ATLAS_MAX, ATLAS_START};
+use super::gfx_backend::{AtlasPlacement, ATLAS_MAX, ATLAS_START};
 
 use super::gfx_backend::PICTURES_MAX;
 
 struct VkAtlas {
     tex: Texture,
     set: u64,
-    size: u32,
-    cursor_x: u32,
-    cursor_y: u32,
-    row_h: u32,
-    map: HashMap<u64, [f32; 4]>,
+    /// Where the next glyph goes and which picture is where: the same
+    /// placement the CPU backend uses, because the rule is the page's and not
+    /// the backend's.
+    place: AtlasPlacement,
 }
 
 impl VkAtlas {
@@ -43,46 +42,6 @@ impl VkAtlas {
         px
     }
 
-    fn white_uv(&self) -> [f32; 4] {
-        let u = 0.5 / self.size as f32;
-        [u, u, u, u]
-    }
-
-    /// The transparent texel beside the white one. A picture that samples it
-    /// draws nothing, which is what a glyph with no room in the atlas should
-    /// do: the run still lays out, because an advance comes from the shape and
-    /// not from the raster.
-    fn blank_uv(&self) -> [f32; 4] {
-        let u = 2.5 / self.size as f32;
-        let v = 0.5 / self.size as f32;
-        [u, v, u, v]
-    }
-
-    fn alloc(&mut self, w: u32, h: u32) -> Option<(u32, u32)> {
-        let (pw, ph) = (w.saturating_add(2), h.saturating_add(2));
-        if pw > self.size || ph > self.size {
-            return None;
-        }
-        if self.cursor_x + pw > self.size {
-            self.cursor_x = 0;
-            self.cursor_y += self.row_h + 1;
-            self.row_h = 0;
-        }
-        if self.cursor_y + ph > self.size {
-            return None;
-        }
-        let pos = (self.cursor_x + 1, self.cursor_y + 1);
-        self.cursor_x += pw;
-        self.row_h = self.row_h.max(ph);
-        Some(pos)
-    }
-
-    fn reset(&mut self) {
-        self.cursor_x = 2;
-        self.cursor_y = 2;
-        self.row_h = 0;
-        self.map.clear();
-    }
 }
 
 struct VkPic {
@@ -231,7 +190,7 @@ impl VkBackend {
             sampler,
             sets0,
             uniforms,
-            atlas: VkAtlas { tex: atex, set: aset, size: ATLAS_START, cursor_x: 2, cursor_y: 2, row_h: 0, map: HashMap::new() },
+            atlas: VkAtlas { tex: atex, set: aset, place: AtlasPlacement::new() },
             atlas_want: None,
             pictures: HashMap::new(),
             pic_sets: HashMap::new(),
@@ -253,19 +212,19 @@ impl VkBackend {
             return;
         };
         let need = w.saturating_add(2).max(h.saturating_add(2));
-        let before = self.atlas.size;
-        while self.atlas.size < need && self.atlas.size < ATLAS_MAX {
+        let before = self.atlas.place.size;
+        while self.atlas.place.size < need && self.atlas.place.size < ATLAS_MAX {
             sigha_guardmax::law!(limits, unclassified);
             if self.atlas_grow().is_err() {
                 break;
             }
         }
-        if self.atlas.size == before {
+        if self.atlas.place.size == before {
             // Either the atlas is already big enough and full, or the glyph is
             // larger than the largest atlas, or the device would not give us a
             // larger one. Growing cannot help in any of them, so everything
             // else gets a fresh atlas.
-            self.atlas.reset();
+            self.atlas.place.reset();
         }
     }
 
@@ -308,7 +267,7 @@ impl VkBackend {
     }
 
     fn atlas_grow(&mut self) -> Result<(), String> {
-        let size = self.atlas.size * 2;
+        let size = self.atlas.place.size * 2;
         let tex = self.vk.create_texture(size, size, FORMAT_R8, 1, &VkAtlas::white_pixels(size))?;
         let set = match self.vk.create_set(self.l1) {
             Ok(s) => s,
@@ -325,25 +284,25 @@ impl VkBackend {
         self.vk.write_sampler(set, 1, self.sampler);
         let old = std::mem::replace(
             &mut self.atlas,
-            VkAtlas { tex, set, size, cursor_x: 2, cursor_y: 2, row_h: 0, map: HashMap::new() },
+            VkAtlas { tex, set, place: AtlasPlacement::new() },
         );
         self.vk.retire_texture(old.tex, &[old.set]);
         Ok(())
     }
 
     fn atlas_upload(&mut self, key: u64, raster: &GlyphRaster) -> ([f32; 4], bool) {
-        if let Some(uv) = self.atlas.map.get(&key) {
+        if let Some(uv) = self.atlas.place.map.get(&key) {
             return (*uv, false);
         }
         let (w, h) = (raster.w, raster.h);
-        let Some(pos) = self.atlas.alloc(w, h) else {
+        let Some(pos) = self.atlas.place.alloc(w, h) else {
             // The atlas is full, or the glyph is larger than the largest atlas.
             // Either way there is no room for it in this frame, so it draws
             // nothing, and the frame ends by growing the atlas or starting it
             // over. Growing it here would replace the texture every glyph the
             // frame has already asked for is pointing into.
             self.atlas_want = Some((w, h));
-            return (self.atlas.blank_uv(), false);
+            return (self.atlas.place.blank_uv(), false);
         };
         if w > 0 && h > 0 {
             let update = Update {
@@ -357,9 +316,9 @@ impl VkBackend {
             };
             let _ = self.vk.queue_texture_update(update);
         }
-        let s = self.atlas.size as f32;
+        let s = self.atlas.place.size as f32;
         let uv = [pos.0 as f32 / s, pos.1 as f32 / s, (pos.0 + w) as f32 / s, (pos.1 + h) as f32 / s];
-        self.atlas.map.insert(key, uv);
+        self.atlas.place.map.insert(key, uv);
         (uv, true)
     }
 }
@@ -483,11 +442,11 @@ impl Backend for VkBackend {
         let mut stats = FrameStats { upload_ms: self.upload_ms, ..FrameStats::default() };
         self.upload_ms = 0.0;
         let t = Instant::now();
-        let mut ex = expand(cmds, &ExpandParams { scale, white_tex: ATLAS_ID, white_uv: self.atlas.white_uv() });
+        let mut ex = expand(cmds, &ExpandParams { scale, white_tex: ATLAS_ID, white_uv: self.atlas.place.white_uv() });
         
         if std::env::var_os("SIGHA_VK_PROBE").is_some() {
             let (pw, ph) = self.vk.extent();
-            let uv = self.atlas.white_uv();
+            let uv = self.atlas.place.white_uv();
             let col = [0.18f32, 0.18, 0.27, 1.0];
             let mut verts = Vec::with_capacity(4 * VERTEX_BYTES);
             for (x, y) in [(0.0f32, 0.0f32), (pw as f32, 0.0), (0.0, ph as f32), (pw as f32, ph as f32)] {
@@ -569,7 +528,7 @@ impl Backend for VkBackend {
     }
 
     fn render_offscreen(&mut self, cmds: &[Cmd], scale: f32, clear: [f64; 4]) -> Res<Vec<u8>> {
-        let ex = expand(cmds, &ExpandParams { scale, white_tex: ATLAS_ID, white_uv: self.atlas.white_uv() });
+        let ex = expand(cmds, &ExpandParams { scale, white_tex: ATLAS_ID, white_uv: self.atlas.place.white_uv() });
         let clear = [clear[0] as f32, clear[1] as f32, clear[2] as f32, clear[3] as f32];
         let planned = self.plan(&ex);
         let sets0: Vec<u64> = self.sets0.clone();
