@@ -84,13 +84,6 @@ const PINNED: &[(&str, usize, usize, Role, &str)] = &[
         "the recent files list, the same kind of preference as the window's folder",
     ),
     (
-        "crates/lawha/src/session.rs",
-        1,
-        0,
-        Role::Program,
-        "pinned and it is a lost report: the atomic save returns nothing when the rename fails, and the next one is this file",
-    ),
-    (
         "crates/rutrix/src/model.rs",
         1,
         0,

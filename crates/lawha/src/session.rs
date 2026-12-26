@@ -67,27 +67,32 @@ impl Session {
         s
     }
 
-    pub fn save(&self) {
-        let Some(path) = Self::path() else { return };
-        self.save_at(&path);
+    /// Write the session where the platform keeps it, and say whether the write happened.
+    ///
+    /// No path is not a failure: a platform that names no configuration directory has
+    /// nothing to save to, and that is a fact about the platform rather than about the
+    /// write. A path that cannot be created or written is the write's own error and it
+    /// travels back to the caller, because a session that silently is not on disk is a
+    /// window that reopens where the last one closed and a person who does not know why.
+    pub fn save(&self) -> std::io::Result<()> {
+        let Some(path) = Self::path() else { return Ok(()) };
+        self.save_at(&path)
     }
 
-    pub fn save_at(&self, path: &Path) {
-        if let Some(dir) = path.parent()
-            && std::fs::create_dir_all(dir).is_err() {
-                return;
-            }
+    pub fn save_at(&self, path: &Path) -> std::io::Result<()> {
+        if let Some(dir) = path.parent() {
+            std::fs::create_dir_all(dir)?;
+        }
         let tmp = path.with_extension("tmp");
-        if std::fs::write(&tmp, self.render()).is_err() {
-            return;
-        }
-        let _ = std::fs::rename(&tmp, path);
+        std::fs::write(&tmp, self.render())?;
+        std::fs::rename(&tmp, path)
     }
 
-    pub fn save_if_changed(&self, last: &Session) {
+    pub fn save_if_changed(&self, last: &Session) -> std::io::Result<()> {
         if self != last {
-            self.save();
+            return self.save();
         }
+        Ok(())
     }
 }
 

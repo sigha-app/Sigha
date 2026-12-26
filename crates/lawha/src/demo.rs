@@ -3418,7 +3418,9 @@ impl Demo {
         }
         let now = self.session();
         if now != self.session_saved {
-            now.save();
+            if let Err(why) = now.save() {
+                eprintln!("wui: the session was not saved: {why}");
+            }
             self.session_saved = now;
         }
     }
