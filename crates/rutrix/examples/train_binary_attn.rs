@@ -158,6 +158,14 @@ fn main() {
     let shape = Shape::from_env();
     // the seed rides in the environment: a shape that has to hold needs a second draw, and a
     // number from one draw is a number from one draw
+    // The lookup table's step, as the divisor of the shared one. The table is V rows per context
+    // and its gradient is summed over 256 symbols, so it moves faster than every other weight; the
+    // rate is a divisor rather than a multiplier so that 1 is the plain run and a bigger number
+    // slows the table down. A run that does not set it is the run that was there before.
+    let lookup_rate: f32 = std::env::var("LOOKUP_RATE")
+        .ok()
+        .and_then(|value| value.parse().ok())
+        .unwrap_or(1.0);
     let seed: u64 = std::env::var("SEED")
         .ok()
         .and_then(|value| value.parse().ok())
@@ -541,7 +549,7 @@ fn main() {
             }
             if model.lookup_on {
                 for at in 0..d_lookup.len() {
-                    model.lookup[at] -= step_lr * d_lookup[at] / BATCH as f32;
+                    model.lookup[at] -= step_lr / lookup_rate * d_lookup[at] / BATCH as f32;
                     d_lookup[at] = 0.0;
                 }
             }
