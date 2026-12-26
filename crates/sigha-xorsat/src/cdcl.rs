@@ -1294,26 +1294,14 @@ impl Solver {
 
     fn proof_add(&mut self, lits: &[Lit]) {
         if self.proof.is_none() { return; }
-        let mut line = String::new();
-        for &l in lits {
-            let v = (l >> 1) as i32;
-            line.push_str(&format!("{} ", if l & 1 == 0 { v } else { -v }));
-        }
-        line.push_str("0\n");
-        use std::io::Write;
-        if let Some(p) = self.proof.as_mut() { p.write_all(line.as_bytes()).ok(); }
+        let line = drat_line("", lits);
+        write_proof(&mut self.proof, &line);
     }
 
     fn proof_del(&mut self, c: usize) {
         if self.proof.is_none() { return; }
-        let mut line = String::from("d ");
-        for &l in self.lits(c) {
-            let v = (l >> 1) as i32;
-            line.push_str(&format!("{} ", if l & 1 == 0 { v } else { -v }));
-        }
-        line.push_str("0\n");
-        use std::io::Write;
-        if let Some(p) = self.proof.as_mut() { p.write_all(line.as_bytes()).ok(); }
+        let line = drat_line("d ", self.lits(c));
+        write_proof(&mut self.proof, &line);
     }
 
     pub fn proof_finish(&mut self, unsat: bool) {
@@ -1557,3 +1545,26 @@ impl Solver {
 }
 
 pub fn lit_var(l: Lit) -> usize { var(l) }
+
+/// One line of the DRAT proof: the literals, then the closing zero.
+///
+/// An addition and a deletion are the same line, the deletion carrying only the
+/// `d ` prefix, so the format is written here once. A checker reads what these
+/// lines say, which is why the two were worth one writer rather than two.
+fn drat_line(prefix: &str, lits: &[Lit]) -> String {
+    let mut line = String::from(prefix);
+    for &l in lits {
+        let v = (l >> 1) as i32;
+        line.push_str(&format!("{} ", if l & 1 == 0 { v } else { -v }));
+    }
+    line.push_str("0\n");
+    line
+}
+
+/// Put one line in the proof, if a proof is being written.
+fn write_proof(proof: &mut Option<std::io::BufWriter<std::fs::File>>, line: &str) {
+    use std::io::Write;
+    if let Some(p) = proof.as_mut() {
+        p.write_all(line.as_bytes()).ok();
+    }
+}
