@@ -4743,7 +4743,7 @@ pub fn counter_run() {
         std::env::var("TEST").unwrap_or_else(|_| "/downloads/arabic_test-7c1e1cf0.txt".to_string());
     let positions: usize = std::env::var("EVAL_POS").ok().and_then(|v| v.parse().ok()).unwrap_or(512);
     let mix: f64 = std::env::var("MIX").ok().and_then(|v| v.parse().ok()).unwrap_or(4.0);
-    let key_bits: u32 = std::env::var("C_KEY_BITS").ok().and_then(|v| v.parse().ok()).unwrap_or(26);
+    let key_bits: u32 = std::env::var("C_KEY_BITS").ok().and_then(|v| v.parse().ok()).unwrap_or(30);
     let neighbours: usize = std::env::var("C_K").ok().and_then(|v| v.parse().ok()).unwrap_or(126);
     let levels: usize = std::env::var("C_LEVELS").ok().and_then(|v| v.parse().ok()).unwrap_or(1);
     let slots: usize = 1usize << key_bits;
@@ -4774,6 +4774,11 @@ pub fn counter_run() {
     // one bit position a table: the key is the fold of the cells, and the bits of this byte already
     // known ride in the low eight bits of the key
     let mut counts = vec![[0u32; 2]; 8 * slots];
+    // the coarse level: the cell and the nearest byte only, so a fine key with a handful of
+    // observations behind it borrows from one with thousands
+    let coarse_slots: usize = 1usize << 16;
+    let mut coarse_counts = vec![[0u32; 2]; 8 * coarse_slots];
+    let backoff: f64 = 4.0;
     // the key is the nearest cell, not a fold: covering means every context lies within rho of a
     // cell, and that needs a distance. The norm of Z[omega] is a2 - ab + b2, and it is a distance.
     let _ = 0;
@@ -4894,11 +4899,14 @@ pub fn counter_run() {
         let shape = nearest(&cells, &entered, &codebook);
         let last = usize::from(train[at + C_WINDOW - 1]);
         let before = usize::from(train[at + C_WINDOW - 2]);
-        let key = (shape * 65536 + last * 256 + before) % slots;
+        let third = usize::from(train[at + C_WINDOW - 3]);
+        let key = (shape * 16777216 + last * 65536 + before * 256 + third) % slots;
         let mut partial = 0usize;
         for position in 0..8 {
             let bit = usize::from((target >> (7 - position)) & 1);
             counts[position * slots + (key * 256 + partial) % slots][bit] += 1;
+            let coarse = (shape * 256 + last) % coarse_slots;
+            coarse_counts[position * coarse_slots + (coarse * 256 + partial) % coarse_slots][bit] += 1;
             partial = (partial << 1) | bit;
         }
         trained += 1;
@@ -4923,13 +4931,18 @@ pub fn counter_run() {
         let shape = nearest(&cells, &entered, &codebook);
         let last = usize::from(test[at - 1]);
         let before = usize::from(test[at - 2]);
-        let key = (shape * 65536 + last * 256 + before) % slots;
+        let third = usize::from(test[at - 3]);
+        let key = (shape * 16777216 + last * 65536 + before * 256 + third) % slots;
         let mut partial = 0usize;
         for position in 0..8 {
             let bit = usize::from((target >> (7 - position)) & 1);
             let slot = &counts[position * slots + (key * 256 + partial) % slots];
+            let coarse = (shape * 256 + last) % coarse_slots;
+            let below = &coarse_counts[position * coarse_slots + (coarse * 256 + partial) % coarse_slots];
+            let below_total = f64::from(below[0] + below[1]);
+            let below_p = (f64::from(below[bit]) + ALPHA * 0.5) / (below_total + ALPHA);
             let total = f64::from(slot[0] + slot[1]);
-            let p = (f64::from(slot[bit]) + ALPHA * 0.5) / (total + ALPHA);
+            let p = (f64::from(slot[bit]) + backoff * below_p) / (total + backoff);
             cost -= p.max(1e-12).log2();
             partial = (partial << 1) | bit;
         }
