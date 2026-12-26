@@ -1,12 +1,11 @@
 
 use std::cmp::Reverse;
 use std::collections::BinaryHeap;
+use super::{MAX_MATCH, MIN_MATCH};
 
 pub use crate::deflate::inflate::adler32;
 
 const WINDOW: usize = 32_768;
-const MIN_MATCH: usize = 3;
-const MAX_MATCH: usize = 258;
 /// The widest alphabet this encoder builds a code for: the literal/length table.
 const MAX_SYMBOLS: usize = 286;
 const HASH_BITS: u32 = 15;

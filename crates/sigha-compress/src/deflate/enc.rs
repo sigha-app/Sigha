@@ -1,7 +1,6 @@
+use super::{MAX_MATCH, MIN_MATCH};
 
-const MAX_MATCH: usize = 258;
 
-const MIN_MATCH: usize = 3;
 const WINDOW: usize = 32 * 1024;
 const HASH_BITS: u32 = 15;
 const HASH_SIZE: usize = 1 << HASH_BITS;

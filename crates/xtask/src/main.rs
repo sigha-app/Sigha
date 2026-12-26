@@ -12,6 +12,7 @@ mod ra_baseline;
 mod ra_diagnostics;
 mod ra_real;
 mod shaders;
+mod silent_io;
 mod shot;
 mod statements;
 mod test_errors;
@@ -157,6 +158,7 @@ fn main() {
         Some("regen-shaders") => std::process::exit(shaders::run(&args[1..])),
         Some("shot") => std::process::exit(shot::run(&args[1..])),
         Some("thread-sweep") => std::process::exit(thread_sweep::run(&args[1..])),
+        Some("silent-io") => std::process::exit(silent_io::run(&args[1..])),
         Some("queue") => std::process::exit(queue::run(&args[1..])),
         Some("test-errors") => std::process::exit(test_errors::run(&args[1..])),
         Some("predictions") => std::process::exit(predictions::run()),
@@ -201,6 +203,7 @@ fn main() {
             eprintln!("       cargo xtask clippy --check");
             eprintln!("       cargo xtask clippy-sites [--by-file] [--exclude PATH]... [--log FILE]");
             eprintln!("       cargo xtask clippy-pin-scan");
+            eprintln!("       cargo xtask silent-io [--list] [--check]");
             eprintln!("       cargo xtask laws [--check] [--list castwrite|catchall] [--root DIR]");
             std::process::exit(2);
         }

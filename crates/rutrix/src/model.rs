@@ -124,6 +124,30 @@ impl Block {
     }
 }
 
+/// The lookup's gradient at one position: one row, `p - target`, added once.
+///
+/// The table's entry is a row - the distribution over symbols at one context - so its gradient
+/// is a row and not a row a column. The caller used to add it inside its column loop, where the
+/// difference does not depend on the column, and the table took D times its gradient: a rate of
+/// two hundred and fifty six wearing a gradient's name. The signature is the guard, because there
+/// is no column here to loop over.
+pub fn lookup_row(
+    gradient: &mut [f32],
+    context: usize,
+    probs: &[f32],
+    target: usize,
+    teacher: Option<&[f32]>,
+) {
+    let base = context * V;
+    for symbol in 0..V {
+        let difference = match teacher {
+            Some(row) => probs[symbol] - row[symbol],
+            None => probs[symbol] - if symbol == target { 1.0 } else { 0.0 },
+        };
+        gradient[base + symbol] += difference;
+    }
+}
+
 pub fn bit_sign(packed: &[u64], at: usize, row: usize) -> f32 {
     let word = row / 64;
     let bit = (packed[at * WORDS + word] >> (row % 64)) & 1;
@@ -968,6 +992,28 @@ impl Model {
         out
     }
 }
+
+
+    /// The lookup takes one row a position. The row is the distribution minus the target, so its
+    /// sum is zero; added twice it is two rows and not one row two hundred and fifty six times,
+    /// which is what the column loop did to it.
+    #[test]
+    fn the_lookup_row_is_added_once() {
+        let mut gradient = vec![0f32; 512 * V];
+        let mut probs = vec![0.5 / (V - 1) as f32; V];
+        probs[7] = 0.5;
+        lookup_row(&mut gradient, 39, &probs, 7, None);
+        assert!((gradient[39 * V + 7] + 0.5).abs() < 1e-6, "the target's entry is {}", gradient[39 * V + 7]);
+        let sum: f32 = gradient[39 * V..39 * V + V].iter().sum();
+        assert!(sum.abs() < 1e-5, "the row sums to {sum}, which is not a distribution minus a point");
+        // a second position at the same context is a second row, and no entry of the row is
+        // touched more than once a position
+        lookup_row(&mut gradient, 39, &probs, 7, None);
+        assert!((gradient[39 * V + 7] + 1.0).abs() < 1e-6);
+        let untouched: f32 = gradient[0..39 * V].iter().sum::<f32>()
+            + gradient[40 * V..].iter().sum::<f32>();
+        assert_eq!(untouched, 0.0, "another context's rows moved");
+    }
 
 #[cfg(test)]
 mod tests {
