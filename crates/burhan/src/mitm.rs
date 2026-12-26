@@ -553,8 +553,7 @@ pub fn single(prop: &Prop, bound: i128) -> (Option<Vec<(String, i128)>>, u64) {
 
 #[cfg(test)]
 mod tests {
-    use super::{single, solve, Domain, Refusal};
-    use std::time::Instant;
+    use super::{solve, Domain, Refusal};
 
     fn parse(text: &str) -> crate::kernel::Prop {
         crate::script::parse_goal(text).expect("the statement reads")
