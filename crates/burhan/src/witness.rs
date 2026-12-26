@@ -52,31 +52,65 @@
 //!
 //! The count of witnesses, `witness_vars`: one for 33 goals, two for 26, three for
 //! 3, four for 5, five for 2, and 18, 48, 64 for one goal each. A generator that
-//! supplies a single `exists` cannot reach 39 of the 72 at all. The shape to build
-//! next is the pair: six of the compound goals conclude `p + X = Y + n` and the
-//! library's own witness there is the pair `(p, n)`, so the negative half is a
-//! second witness and not an afterthought.
+//! supplies a single `exists` cannot reach 39 of the 72 at all. The ceiling is the
+//! frame and not the candidate list, and that is the first number to read here.
 //!
-//! Degree one. Over the 20 compound goals that need exactly one witness, the frame
-//! `intros; exists c; identity` closes 5: `area_right_triangle` and
-//! `doubled_area_row` at `b * h`, `le_mul_left_monotone` at `k * c`,
-//! `pairing_bound_divisor` and `lm_the_weight_is_one_plus_a_natural` at `a * b`.
-//! The candidates were `0`, `S(0)`, each variable of the conclusion, every sum of
-//! two and every product of two: 343 runs, 17.2 a goal.
+//! THE 29 COMPOUND WITNESSES, BY SHAPE. Counted, not generated:
 //!
-//! Degree two. Over the 15 that degree one leaves open, `a * b + c` with `a` and
-//! `b` distinct variables of the conclusion, 24 candidates a goal in variable
-//! order, closes 0. The products in those goals are not a monomial times a
-//! variable: `k1*(4*a + k1)`, `3*(b*j)`, `2*a*k + k*k`, `q*v - q2*u`. That is a
-//! product of a sum, so the degree that is missing is in the sum and not in the
-//! product, and a generator that only multiplies two variables will not find them.
+//!   one monomial, a product of variables   14   `a*b`, `3*(a*j)`, `4*a*c`, `b*b*q`
+//!   a sum of monomials                      7   `2*a*k + k*k`, `a*b*c + 2*(d*e*f)`
+//!   a linear sum of variables               4   `k1 + k2`, `u + v`, `3*a + 3*ny + b`
+//!   a product of a sum                      2   `k1*(4*a + k1)`, `(b+2*n+2*m)*(b+2*n+2*m)`
+//!   a difference of two monomials           1   `q*v - q2*u`
+//!   a lambda term                           1   `sumR(\i. mul(p(i), p(i)), n)`
 //!
-//! Three of the 20 are not a witness problem. On `linear_bound`,
-//! `three_candidates_smallest` and `eisenstein_triple_norm_is_conjugate_product`
-//! the library's own witness does not close under `intros; exists c; identity`
-//! either, so the frame needs the rewrites the entry spends its own steps on.
-//! A generator has to be handed that frame before its witness count means
-//! anything.
+//! THE PAIR IS A COMPUTATION AND NOT A SEARCH. Six of the 29 conclude
+//! `p + X = Y + n`, and two of those six carry two pairs at once (four witnesses).
+//! The pair is read off the goal: `Y - X` is one polynomial, `p` is the part of it
+//! with a positive coefficient and `n` the part with a negative one, so the second
+//! witness is the sign of the same polynomial and never a second guess. All six
+//! close under `intros; exists p; exists n; identity` with the pair computed that
+//! way, and the four-witness ones close under the same frame with one `split`.
+//!
+//! WHAT THE COMPUTATION BUYS, AND WHAT A CANDIDATE LIST DOES NOT. 9 of the 29
+//! close by the computation alone. Among them is `gaussian_rounding_coordinate_bound`,
+//! whose witness `4*(a*k1) + k1*k1` is a sum of monomials that no list of products
+//! of two variables would ever spell. The degree-one candidate list (`0`, `S(0)`,
+//! a variable, a sum of two, a product of two: 343 runs, 17.2 a goal) closes 5 of
+//! the 20 single-witness compound goals, two of them already in the computation's
+//! 9, so the union is 12 of 29. A numeral coefficient in front of a monomial
+//! (`3*(a*j)`, `3*(b*j)`) closes two more: 14 of 29.
+//!
+//! Degree two is not the missing degree. Over the 15 that degree one leaves open,
+//! `a * b + c` with `a` and `b` distinct variables of the conclusion, 24 candidates
+//! a goal in variable order, closes 0. The products still open are not a monomial
+//! times a variable: `k1*(4*a + k1)`, `2*a*k + k*k`, `q*v - q2*u`. The degree that
+//! is missing is in the sum, so the next step is the polynomial computation above
+//! and not a wider product search.
+//!
+//! THREE OF THE 29 ARE NOT A WITNESS PROBLEM, and leaving them in a denominator
+//! poisons every ratio quoted from it. On these the library's own witness does not
+//! close under `intros; exists c; identity`, because the frame needs the rewrites
+//! the entry spends its own steps on:
+//!
+//!   `linear_bound`                 `intros; exists k1 + k2; rewrite 2*R1 + k1 = D;
+//!                                  rewrite 2*R2 + k2 = D; identity` (35 kernel steps)
+//!   `three_candidates_smallest`    `intros; exists (u + v); subst T = n0 + n1 + n2;
+//!                                  subst n1 = n0 + u; subst n2 = n0 + v; identity`
+//!                                  (23 kernel steps)
+//!   `eisenstein_triple_norm_is_conjugate_product` `intros; exists ((a0*a1 + a1*a2 +
+//!                                  a2*a0)); split; identity; split; identity;
+//!                                  identity` (9 kernel steps)
+//!
+//! All three are measured closing with exactly those frames. A frame-limited goal
+//! can only be evidence about a frame, so these three are out of the witness ratios
+//! above and the count of goals a generator can be judged on is 26 of the 29.
+//!
+//! WHAT IS LEFT. 15 of the 29, and three of those are the frame-limited ones above,
+//! so 12 are open on the witness itself: 4 monomials that are not a product of two
+//! variables, 2 linear sums, 3 sums of monomials, 1 product of a sum, the difference
+//! `q*v - q2*u` (the surface has no subtraction to spell it with) and the lambda
+//! term (which needs the `sumR` lemmas and not a witness).
 //!
 use crate::kernel::{Prop, Term};
 use std::borrow::Cow;
