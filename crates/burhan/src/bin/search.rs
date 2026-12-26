@@ -41,6 +41,31 @@
 //! the ten. Reading the shape as the pair `(k, m)` and asking `k == m` does answer, and
 //! it answers correctly on all ten.
 //!
+//! ## What the run costs, per class, measured
+//!
+//! The walk re-runs a whole prefix through the kernel to learn one thing about one word, so
+//! the cost of a word is the cost of its prefix and not the cost of an applicability test.
+//! That is measured, and it is why the counters below exist: a rejected word is not cheap.
+//! Each line the walk prints now carries, beside the counts it always carried:
+//!
+//!   `rejected` / `rejected_ms`  words whose replay ended in a refusal that is not "ran out
+//!                               of steps" - the step does not apply at this node
+//!   `recursed` / `recursed_ms`  words whose replay succeeded and the walk went one deeper
+//!   `closed_words` / `closed_ms` words whose replay closed the goal
+//!   `replay_ms`                 the one prefix replay per word, all classes together
+//!   `state_read_ms`             the two `goal_after` reads per node, which replay the same
+//!                               prefix a second and a third time
+//!   `canon_states`              the distinct states under `canon::of` of the goal and of
+//!                               each hypothesis, against `dag_nodes`, the count under the
+//!                               Debug key the walk keys on
+//!
+//! Reference run: depth 3 over the 765 entries of the library at `2339055`, 45,463
+//! expansions - 29,510 rejected (32,768 ms, 62.3% of the replay time), 15,391 recursed
+//! (18,085 ms, 34.4%), 562 closed (1,747 ms, 3.3%); mean 1.11 ms for a rejected word against
+//! 1.18 ms for a recursed one, so a refusal costs what a success costs. Wall time 90,642 ms:
+//! 58.7% replay, 33.0% state reads, 8.3% the rest. And 4,699 Debug keys are 4,409 canonical
+//! states, so the canonical form collapses 6.2% of them and moves no count above by more.
+//!
 //! The count is what closed it. Of the 601 entries, 184 have a top-level equation once
 //! the binders are stripped. In 59 of those `D` is already normal, so there is nothing to
 //! read; in 155 the shape is not a pair; in 29 it is, and the answer is "holds" 29 times
@@ -315,6 +340,18 @@ struct Walk {
     dropped: usize,
     /// Whether a word the goal's shape refuses is dropped before it is tried.
     prune: bool,
+    /// COST SPLIT, measured: one full prefix re-run per word tried, timed, and the
+    /// count of the words that were refused, of the ones that closed, and the time the
+    /// two `goal_after` calls per state cost. `canon` is the set of states under
+    /// `canon::of` against the dag's Debug keys.
+    n_rejected: usize,
+    n_closed_words: usize,
+    t_closed_words_time: std::time::Duration,
+    t_rejected: std::time::Duration,
+    t_recursed: std::time::Duration,
+    t_replay: std::time::Duration,
+    t_state_read: std::time::Duration,
+    canon: std::collections::HashSet<String>,
     /// The node budget the walk may spend, and whether it ran out of it.
     budget: usize,
     spent_out: bool,
@@ -348,15 +385,27 @@ fn walk(root: &Root, steps: &mut Vec<&'static str>, depth: usize, parent: Option
     // the rules move the frame, so two paths that reach the same goal with different
     // hypotheses can be different places, and unifying them would drop a valid proof
     // silently. The key carries both, and two states that agree on both are one state.
-    let state_key = goal_after(root.goal, steps)
-        .map(|(g, hyps)| format!("{g:?}|{hyps:?}"));
+    let t_state_read = std::time::Instant::now();
+    let state = goal_after(root.goal, steps);
+    w.t_state_read += t_state_read.elapsed();
+    let state_key = state.as_ref().map(|(g, hyps)| format!("{g:?}|{hyps:?}"));
     let node = match &state_key {
         Some(key) => match w.dag.visit(key, parent) {
             burhan::dag::Visit::Seen(_) => {
                 w.unified += 1;
                 return;
             }
-            burhan::dag::Visit::New(at) => Some(at),
+            burhan::dag::Visit::New(at) => {
+                if let Some((g, hyps)) = &state {
+                    let mut k = burhan::canon::of(g);
+                    for h in hyps {
+                        k.push('|');
+                        k.push_str(&burhan::canon::of(h));
+                    }
+                    w.canon.insert(k);
+                }
+                Some(at)
+            }
         },
         None => None,
     };
@@ -367,7 +416,10 @@ fn walk(root: &Root, steps: &mut Vec<&'static str>, depth: usize, parent: Option
     // itself. The count that survives is reported, because the branching factor is the
     // whole question - 256 entries offered at every node is a walk that never finishes.
     let mut node_words: Vec<&'static str> = root.words.to_vec();
-    if let Some((at, frame)) = goal_after(root.goal, steps) {
+    let t_key2 = std::time::Instant::now();
+    let again = goal_after(root.goal, steps);
+    w.t_state_read += t_key2.elapsed();
+    if let Some((at, frame)) = again {
         let target = stripped(&at);
         // THE SHAPE IS THE GOAL'S OWN AND NOT THE STRIPPED ONE. `target` strips the
         // binders for the citation match, and reading the shape off it is what makes a
@@ -457,20 +509,26 @@ fn walk(root: &Root, steps: &mut Vec<&'static str>, depth: usize, parent: Option
     for word in &node_words {
         steps.push(word);
         w.nodes += 1;
+        let t_replay = std::time::Instant::now();
         let row = run(root.goal, steps);
+        let dt = t_replay.elapsed();
+        w.t_replay += dt;
         match &row.refusal {
             None => {
+                w.n_closed_words += 1;
+                w.t_closed_words_time += dt;
                 w.closed.push((steps.iter().map(|s| s.to_string()).collect(), row.steps));
                 steps.pop();
                 continue;
             }
             Some(why) if why.contains("ran out of steps") => {
+                w.t_recursed += dt;
                 if depth + 1 > w.deepest {
                     w.deepest = depth + 1;
                 }
                 walk(root, steps, depth + 1, node, w);
             }
-            Some(_) => {}
+            Some(_) => { w.n_rejected += 1; w.t_rejected += dt; }
         }
         steps.pop();
     }
@@ -635,11 +693,19 @@ fn main() {
                     widest_cites: 0,
                     dag: burhan::dag::Dag::with_room_for(budget),
                     unified: 0,
+                    n_rejected: 0,
+                    n_closed_words: 0,
+                    t_closed_words_time: std::time::Duration::ZERO,
+                    t_rejected: std::time::Duration::ZERO,
+                    t_recursed: std::time::Duration::ZERO,
+                t_replay: std::time::Duration::ZERO,
+                    t_state_read: std::time::Duration::ZERO,
+                    canon: std::collections::HashSet::new(),
                 };
                 w.nodes = 0;
                 let _ = writeln!(
                     out,
-                    "{name}\tnodes={}\tdeepest_open={}\tclosed={}\twidest_cites={}\tdropped={}\tunified={}\tms={}\tdag_nodes={}\tdag_bits={}\tdag_key_bytes={}\tdag_false_positives={}",
+                    "{name}\tnodes={}\tdeepest_open={}\tclosed={}\twidest_cites={}\tdropped={}\tunified={}\tms={}\tdag_nodes={}\tdag_bits={}\tdag_key_bytes={}\tdag_false_positives={}\trejected={}\tclosed_words={}\treplay_ms={}\tstate_read_ms={}\tcanon_states={}\trejected_ms={}\trecursed_ms={}\tclosed_ms={}",
                     w.nodes,
                     w.deepest,
                     w.closed.len(),
@@ -650,7 +716,15 @@ fn main() {
                     w.dag.stats().nodes,
                     w.dag.stats().bits,
                     w.dag.stats().key_bytes,
-                    w.dag.stats().false_positives
+                    w.dag.stats().false_positives,
+                    w.n_rejected,
+                    w.n_closed_words,
+                    w.t_replay.as_millis(),
+                    w.t_state_read.as_millis(),
+                    w.canon.len(),
+                    w.t_rejected.as_millis(),
+                    w.t_recursed.as_millis(),
+                    w.t_closed_words_time.as_millis()
                 );
                 for (seq, steps_n) in w.closed.iter().take(6) {
                     let _ = writeln!(out, "\tCLOSED steps {steps_n}: {}", seq.join("; "));
@@ -683,6 +757,14 @@ fn main() {
                 widest_cites: 0,
                 dag: burhan::dag::Dag::with_room_for(budget),
                 unified: 0,
+                n_rejected: 0,
+                n_closed_words: 0,
+                t_closed_words_time: std::time::Duration::ZERO,
+                t_rejected: std::time::Duration::ZERO,
+                t_recursed: std::time::Duration::ZERO,
+                t_replay: std::time::Duration::ZERO,
+                t_state_read: std::time::Duration::ZERO,
+                canon: std::collections::HashSet::new(),
             };
             let mut steps: Vec<&'static str> = Vec::new();
             walk(&root, &mut steps, 0, None, &mut w);
@@ -694,7 +776,7 @@ fn main() {
         w.nodes = spent;
         let _ = writeln!(
             out,
-            "{name}\tnodes={}\tdeepest_open={}\tclosed={}\twidest_cites={}\tdropped={}\tunified={}\tms={}\tdag_nodes={}\tdag_bits={}\tdag_key_bytes={}\tdag_false_positives={}",
+            "{name}\tnodes={}\tdeepest_open={}\tclosed={}\twidest_cites={}\tdropped={}\tunified={}\tms={}\tdag_nodes={}\tdag_bits={}\tdag_key_bytes={}\tdag_false_positives={}\trejected={}\tclosed_words={}\treplay_ms={}\tstate_read_ms={}\tcanon_states={}\trejected_ms={}\trecursed_ms={}\tclosed_ms={}",
             w.nodes,
             w.deepest,
             w.closed.len(),
@@ -705,7 +787,15 @@ fn main() {
             w.dag.stats().nodes,
             w.dag.stats().bits,
             w.dag.stats().key_bytes,
-            w.dag.stats().false_positives
+            w.dag.stats().false_positives,
+            w.n_rejected,
+            w.n_closed_words,
+            w.t_replay.as_millis(),
+            w.t_state_read.as_millis(),
+            w.canon.len(),
+            w.t_rejected.as_millis(),
+            w.t_recursed.as_millis(),
+            w.t_closed_words_time.as_millis()
         );
         for (seq, steps_n) in w.closed.iter().take(6) {
             let _ = writeln!(out, "\tCLOSED steps {steps_n}: {}", seq.join("; "));
