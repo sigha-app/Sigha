@@ -39,5 +39,7 @@ pub mod reference;
 pub mod train;
 pub mod tokenizer256;
 pub mod cell_row;
+/// The model as a library: a question in, an answer or the fact that there is none.
+pub mod answer;
 /// A model to a file and back, with the run's own draw beside the weights.
 pub mod dump;
