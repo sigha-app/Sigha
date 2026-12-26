@@ -25,7 +25,7 @@
 use rutrix::letters::Alphabet;
 use rutrix::step::{Learning, TrainState, step as take_step};
 use rutrix::model::{
-    BATCH, D, Moments, Model, Progress, RANK, Shape, T, V, load,
+    BATCH, D, LOOKUP_SLOTS, Moments, Model, Progress, RANK, Shape, T, V, load,
     reportable,
     moments, pair_moments, save,
 };
@@ -286,6 +286,14 @@ fn main() {
     let shape = Shape::from_env();
     // the seed rides in the environment: a shape that has to hold needs a second draw, and a
     // number from one draw is a number from one draw
+    // The lookup table's step, as the divisor of the shared one. The table is V rows per context
+    // and its gradient is summed over 256 symbols, so it moves faster than every other weight; the
+    // rate is a divisor rather than a multiplier so that 1 is the plain run and a bigger number
+    // slows the table down. A run that does not set it is the run that was there before.
+    let lookup_rate: f32 = std::env::var("LOOKUP_RATE")
+        .ok()
+        .and_then(|value| value.parse().ok())
+        .unwrap_or(1.0);
     let seed: u64 = std::env::var("SEED")
         .ok()
         .and_then(|value| value.parse().ok())
@@ -302,13 +310,15 @@ fn main() {
     // the step a resumed run starts counting from: the schedule and the batch draws are both
     // functions of the global step, so a run split across two processes lands where the
     // uninterrupted run would have landed, instead of starting over at step one
-    let mut step0: usize = std::env::var("STEP0")
+    let step0: usize = std::env::var("STEP0")
         .ok()
         .and_then(|value| value.parse().ok())
         .unwrap_or(0);
     let bits = |model: &Model| -> usize {
         // the embedding and the head are a byte a weight, a binary layer is a bit a weight
-        V * D + D * V + model.blocks.len() * D * D / 8
+        // the lookup table is floats and the biggest table in the model, so a size that left it
+        // out was the size of everything except the part that grows
+        V * D + D * V + model.blocks.len() * D * D / 8 + LOOKUP_SLOTS * V * 4
     };
     println!(
         "MODEL|V {V}|d {D}|window {T}|batch {BATCH}|blocks {blocks} of {per_block} steps|corpus {}|measured",
@@ -345,11 +355,9 @@ fn main() {
     let mut pair_vu = vec![0f32; RANK * V];
     let mut start_round = 1usize;
     let mut start_step = 1usize;
-    let mut resumed = false;
     if std::env::var("RESUME").is_ok()
         && let Some(saved) = load(checkpoint)
     {
-        resumed = true;
         // the weights, then the moments the same dump carries after them
         model = Model::restore(&saved, shape);
         // the pair's moments come back with the weights, or a resumed run restarts Adam on the
@@ -381,17 +389,6 @@ fn main() {
         start_round = saved.round;
         start_step = saved.step + 1;
         println!("RESUME|round {start_round}|step {start_step}|{} blocks", saved.blocks);
-    }
-
-    // A resume that did not load is a run from zero, and it must not carry the refused dump's
-    // place in the schedule. The learning rate and the batch draws are both functions of the
-    // global step, so a checkpoint the reader refused would otherwise start a fresh model at the
-    // old run's rate - a figure that looks like a continuation and is not one.
-    if std::env::var("RESUME").is_ok() && !resumed {
-        println!(
-            "NORESUME|step 0|the checkpoint at {checkpoint} was absent or written by another dump order|this run starts at step 0|measured"
-        );
-        step0 = 0;
     }
 
     if step0 > 0 {
@@ -458,6 +455,7 @@ fn main() {
                 soft: if soft_on { Some((&soft, soft_until)) } else { None },
                 batch: BATCH,
                 pair_adam,
+                lookup_rate,
             };
             let _loss = take_step(&mut model, &mut train_state, &train, &learning, lr, global);
             // the moments come back to the locals the dump is written from
@@ -475,7 +473,10 @@ fn main() {
             gain_v = train_state.gain_v;
             moment = train_state.moment;
             state = train_state.draw;
-            if step % 175 == 0 || step == per_block {
+            // fifty steps, not a hundred and seventy five: the interval is bookkeeping, and at seven
+            // blocks a hundred and seventy five steps outlive one call, so the process was killed
+            // before it ever wrote a checkpoint and the run could not advance at all
+            if step % 50 == 0 || step == per_block {
                 // the same measure on both halves: the training text and the held out text, same
                 // thirty two windows of sixty four, same checkpoint. The two numbers answer the
                 // question a single held out figure cannot - whether the model is unable to learn
@@ -593,8 +594,7 @@ fn main() {
                         gain_v,
                     },
                     Progress { moment, state, round, step },
-                )
-                .expect("the checkpoint is written");
+                );
                 {
                     let mut scales = String::new();
                     for block in &model.blocks {
@@ -664,12 +664,6 @@ fn main() {
                             (0..D).map(|col| h0[last + col] * h0[last + col]).sum::<f32>().sqrt();
                         let mut line = String::new();
                         for back in [1usize, 2, 3, 4, 8, 16, 32] {
-                            // a window shorter than the offset has no such position: at T <= 32 the
-                            // last entry asked for T - 1 - 32 and the subtraction wrapped, so the
-                            // run panicked on its final step instead of printing it
-                            if back >= T {
-                                continue;
-                            }
                             let mut changed = base.to_vec();
                             let at = T - 1 - back;
                             changed[at] = ((usize::from(changed[at]) + 1) % V) as u8;

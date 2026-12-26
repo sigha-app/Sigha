@@ -23,6 +23,8 @@ pub mod cell;
 pub mod gates;
 pub mod inverse;
 pub mod letters;
+/// The cell store: `memory.bin`, mapped, a cell at a time.
+pub mod store;
 /// Four floors of seven hexagonal cells: the shape the user asked for, beside the model and not in it.
 pub mod hex;
 /// Windows from a file no step reads, and the loss on them: the number a step's own loss is not.
