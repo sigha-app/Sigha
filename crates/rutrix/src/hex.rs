@@ -10,6 +10,20 @@
 //! measured against the same corpus, the same window and the same step budget before anything is
 //! decided about it.
 
+use sigha_base::cell::{plan, CellRow, Segment};
+
+/// The hex stack's kind in the cell table: one kind, so the plan is one segment and the hot loop
+/// branches once for the whole stack, exactly as the readout does.
+pub const HEX_CELL: u16 = 0x4845;
+
+/// An edge packs the cell it points at and how far it is: the low sixteen bits are the cell, the
+/// high sixteen the hexagonal distance from the cell that owns it. The distance is in the edge and
+/// not in the loop, so a cell's neighbourhood is data the row owns rather than arithmetic in the
+/// forward pass.
+pub fn edge_of(cell: usize, apart: usize) -> u32 {
+    ((apart as u32) << 16) | cell as u32
+}
+
 /// Four floors.
 pub const FLOORS: usize = 4;
 /// Seven cells a floor: one centre and six around it.
@@ -70,6 +84,16 @@ pub struct Hex {
     pub m: Vec<f32>,
     pub s: Vec<f32>,
     pub steps: usize,
+    /// A multiplier on the score before the softmax. One is the shape as asked for; a larger one is
+    /// the arm that asks whether the flatness is scale or pressure.
+    /// The cells as rows in the one cell table, and the plan over them.
+    pub rows: Vec<CellRow>,
+    /// Every cell's stencil, packed as [`edge_of`] writes it.
+    pub edges: Vec<u32>,
+    pub segments: Vec<Segment>,
+    pub temp: f32,
+    /// Whether a cell adds the cell beneath it. Off, the softmax is the only route to the loss.
+    pub residual: bool,
 }
 
 /// A window's worth of activations and the softmax that made them, kept for the backward pass.
@@ -99,7 +123,34 @@ impl Hex {
             *value = 0.0;
         }
         let total = layout.total;
-        Hex { d, v, layout, g: vec![0f32; total], m: vec![0f32; total], s: vec![0f32; total], p, steps: 0 }
+        // the cells as rows: one row a cell, `rule` the floor it belongs to, and its edges the seven
+        // cells of the floor beneath it - the flower, with the distance in the edge
+        let mut rows = Vec::with_capacity(FLOORS * CELLS);
+        let mut edges = Vec::with_capacity(FLOORS * CELLS * CELLS);
+        for floor in 0..FLOORS {
+            for cell in 0..CELLS {
+                let first_edge = edges.len() as u32;
+                if floor == 0 {
+                    // the bottom floor reads the symbols themselves and has nothing beneath it
+                    for slot in 0..CELLS {
+                        edges.push(edge_of(slot, 0));
+                    }
+                } else {
+                    for other in 0..CELLS {
+                        edges.push(edge_of(other, distance(cell, other)));
+                    }
+                }
+                rows.push(CellRow {
+                    kind: HEX_CELL,
+                    table: 1,
+                    rule: floor as u8,
+                    first_edge,
+                    edge_count: CELLS as u32,
+                });
+            }
+        }
+        let segments = plan(&rows);
+        Hex { d, v, layout, rows, edges, segments, g: vec![0f32; total], m: vec![0f32; total], s: vec![0f32; total], p, steps: 0, temp: 1.0, residual: true }
     }
 
     /// The symbols as the bottom floor: the newest in the centre, the six before it around it.
@@ -158,13 +209,17 @@ impl Hex {
             let mut weights = vec![0f32; CELLS * CELLS];
             let mut above = vec![0f32; CELLS * d];
             for i in 0..CELLS {
+                let row = &self.rows[k * CELLS + i];
+                let stencil = &self.edges[row.first_edge as usize..][..row.edge_count as usize];
                 let mut scores = [0f32; CELLS];
-                for j in 0..CELLS {
+                for (slot, edge) in stencil.iter().enumerate() {
+                    let j = (*edge & 0xFFFF) as usize;
+                    let apart = (*edge >> 16) as usize;
                     let mut dot = 0f32;
                     for lane in 0..d {
                         dot += queries[i * d + lane] * keys[j * d + lane];
                     }
-                    scores[j] = dot / root + self.p[bias + distance(i, j)];
+                    scores[slot] = dot / root * self.temp + self.p[bias + apart];
                 }
                 let top = scores.iter().fold(f32::NEG_INFINITY, |a, b| a.max(*b));
                 let mut total = 0f32;
@@ -183,10 +238,12 @@ impl Hex {
                 entropy[k] += bits;
                 for lane in 0..d {
                     let mut sum = 0f32;
-                    for j in 0..CELLS {
-                        sum += weights[i * CELLS + j] * values[j * d + lane];
+                    for (slot, edge) in stencil.iter().enumerate() {
+                        let j = (*edge & 0xFFFF) as usize;
+                        sum += weights[i * CELLS + slot] * values[j * d + lane];
                     }
-                    above[i * d + lane] = sum + below[i * d + lane] + self.p[self.layout.cell + k * CELLS * d + i * d + lane];
+                    let carried = if self.residual { below[i * d + lane] } else { 0.0 };
+                    above[i * d + lane] = sum + carried + self.p[self.layout.cell + k * CELLS * d + i * d + lane];
                 }
             }
             trace.weights.push(weights);
@@ -250,31 +307,38 @@ impl Hex {
                 // the residual and the cell's own parameter take the gradient straight
                 for lane in 0..d {
                     let grad = d_a[k + 1][i * d + lane];
-                    d_below[i * d + lane] += grad;
+                    if self.residual {
+                        d_below[i * d + lane] += grad;
+                    }
                     self.g[self.layout.cell + k * CELLS * d + i * d + lane] += grad;
                 }
+                let row = &self.rows[k * CELLS + i];
+                let stencil = &self.edges[row.first_edge as usize..][..row.edge_count as usize];
                 let mut d_weights = [0f32; CELLS];
-                for j in 0..CELLS {
+                for (slot, edge) in stencil.iter().enumerate() {
+                    let j = (*edge & 0xFFFF) as usize;
                     let mut dot = 0f32;
                     for lane in 0..d {
                         dot += d_a[k + 1][i * d + lane] * values[j * d + lane];
                     }
-                    d_weights[j] = dot;
-                    let weight = weights[i * CELLS + j];
+                    d_weights[slot] = dot;
+                    let weight = weights[i * CELLS + slot];
                     for lane in 0..d {
                         d_values[j * d + lane] += weight * d_a[k + 1][i * d + lane];
                     }
                 }
                 let mut expected = 0f32;
-                for j in 0..CELLS {
-                    expected += weights[i * CELLS + j] * d_weights[j];
+                for slot in 0..stencil.len() {
+                    expected += weights[i * CELLS + slot] * d_weights[slot];
                 }
-                for j in 0..CELLS {
-                    let d_score = weights[i * CELLS + j] * (d_weights[j] - expected);
-                    self.g[bias + distance(i, j)] += d_score;
+                for (slot, edge) in stencil.iter().enumerate() {
+                    let j = (*edge & 0xFFFF) as usize;
+                    let apart = (*edge >> 16) as usize;
+                    let d_score = weights[i * CELLS + slot] * (d_weights[slot] - expected);
+                    self.g[bias + apart] += d_score;
                     for lane in 0..d {
-                        d_queries[i * d + lane] += d_score * keys[j * d + lane] / root;
-                        d_keys[j * d + lane] += d_score * queries[i * d + lane] / root;
+                        d_queries[i * d + lane] += d_score * keys[j * d + lane] / root * self.temp;
+                        d_keys[j * d + lane] += d_score * queries[i * d + lane] / root * self.temp;
                     }
                 }
             }

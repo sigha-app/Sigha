@@ -30,6 +30,9 @@ fn main() {
     let train = alphabet.encode(&letters(&train_text));
     let test = alphabet.encode(&letters(&test_text));
     let mut hex = Hex::new(seed, d, V);
+    hex.temp = std::env::var("TEMP").ok().and_then(|value| value.parse().ok()).unwrap_or(1.0);
+    hex.residual = std::env::var("NORESIDUAL").is_err();
+    println!("HEX|temp {}|residual {}|the arm's two switches|measured", hex.temp, hex.residual);
     let span = train.len() - WINDOW - 2;
     println!(
         "HEX|{} floors|{CELLS} cells a floor|window {WINDOW}|D {d}|{} symbols train|{} symbols test|{} letters|{}",
