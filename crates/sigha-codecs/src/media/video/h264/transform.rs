@@ -118,13 +118,15 @@ fn norm_adjust_4x4(m: usize, pos: usize) -> i32 {
     V[m][pos]
 }
 
-fn pos_class(i: usize) -> usize {
-    let (x, y) = (i % 4, i / 4);
-    match (x % 2, y % 2) {
-        (0, 0) => 0,
-        (1, 1) => 1,
-        _ => 2,
-    }
+/// The class Table 8-13 gives a position in a 4x4 block, from its row and
+/// column: both even is class 0, both odd is class 1, one of each is class 2.
+///
+/// The three cases are one statement. When the two parities agree the class is
+/// the parity itself, and when they differ it is 2, so the table's three arms
+/// are a comparison and its answer.
+pub(crate) fn pos_class(i: usize) -> usize {
+    let (px, py) = (i % 2, (i / 4) % 2);
+    if px == py { px } else { 2 }
 }
 
 pub fn chroma_qp(qpi: i32, offset: i32) -> i32 {
@@ -459,5 +461,15 @@ mod tests {
         flat[0] = 64 * 37;
         inverse_transform_8x8(&mut flat);
         assert!(flat.iter().all(|v| *v == 37), "the DC gain of the 8x8 transform is wrong");
+    }
+
+    /// The equation and the table it replaces agree on all sixteen positions:
+    /// both coordinates even is class 0, both odd is class 1, one of each is 2.
+    #[test]
+    fn every_position_gets_the_class_the_table_gives_it() {
+        let table = [[0, 2, 0, 2], [2, 1, 2, 1], [0, 2, 0, 2], [2, 1, 2, 1]];
+        for i in 0..16 {
+            assert_eq!(pos_class(i), table[i / 4][i % 4], "position {i}");
+        }
     }
 }
