@@ -14,7 +14,7 @@
 use std::collections::HashMap;
 
 use rutrix::letters::Alphabet;
-use rutrix::reference::fold;
+use rutrix::hex::fold_bytes as fold;
 
 fn fold_chars(word: &[char]) -> u64 {
     let mut key = 0xcbf2_9ce4_8422_2325u64;

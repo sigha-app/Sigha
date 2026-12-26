@@ -13,7 +13,7 @@ use std::collections::HashMap;
 
 use rutrix::letters::{Alphabet, LetterLadder};
 use rutrix::pattern::{Ladder, Pass};
-use rutrix::reference::fold;
+use rutrix::hex::fold_bytes as fold;
 
 /// The bits a letter costs when the cell's counters are mixed with the unigram at weight one.
 fn bits_from_slots(slots: &[u16], unigram: &[f64], target: u8) -> f64 {

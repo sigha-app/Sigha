@@ -7,7 +7,7 @@
 use std::collections::HashSet;
 
 use rutrix::letters::Alphabet;
-use rutrix::reference::fold;
+use rutrix::hex::fold_bytes as fold;
 
 /// An Eisenstein integer a + b w, with w^2 = -1 - w.
 #[derive(Clone, Copy, Default)]

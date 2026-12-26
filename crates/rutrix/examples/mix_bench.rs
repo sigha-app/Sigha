@@ -8,7 +8,7 @@
 use std::collections::{HashMap, HashSet};
 
 use rutrix::letters::Alphabet;
-use rutrix::reference::fold;
+use rutrix::hex::fold_bytes as fold;
 
 const DIRECTIONS: usize = 64;
 const NEAR: usize = 4;

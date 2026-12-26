@@ -7,7 +7,7 @@
 use std::collections::HashSet;
 
 use rutrix::letters::Alphabet;
-use rutrix::reference::fold;
+use rutrix::hex::fold_bytes as fold;
 
 fn grams(text: &[u8], n: usize) -> HashSet<u64> {
     text.windows(n).map(fold).collect()

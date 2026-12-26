@@ -12,7 +12,7 @@ use std::collections::HashSet;
 use std::time::Instant;
 
 use rutrix::letters::Alphabet;
-use rutrix::reference::fold;
+use rutrix::hex::fold_bytes as fold;
 
 const WRITTEN: usize = 600;
 const SEED: &str = "أعلنت وزارة التربية والتعليم نتائج";

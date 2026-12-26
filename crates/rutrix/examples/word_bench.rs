@@ -7,7 +7,7 @@
 use std::collections::HashMap;
 
 use rutrix::letters::{Alphabet, LetterLadder};
-use rutrix::reference::fold;
+use rutrix::hex::fold_bytes as fold;
 
 /// The letters of the word being written, from the space before it.
 fn word_before(text: &[u8], at: usize) -> Vec<u8> {

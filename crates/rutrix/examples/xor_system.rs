@@ -19,7 +19,7 @@ use std::collections::{HashMap, HashSet};
 use std::time::Instant;
 
 use rutrix::letters::Alphabet;
-use rutrix::reference::fold;
+use rutrix::hex::fold_bytes as fold;
 
 /// The span of held-out text the learned arms were measured on.
 const SPAN: usize = 3000;

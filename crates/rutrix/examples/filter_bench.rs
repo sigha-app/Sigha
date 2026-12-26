@@ -7,7 +7,7 @@
 use std::collections::{HashMap, HashSet};
 
 use rutrix::letters::{Alphabet, LetterLadder};
-use rutrix::reference::fold;
+use rutrix::hex::fold_bytes as fold;
 
 const WIDTH: usize = 6;
 const LENGTHS: [usize; 5] = [6, 5, 4, 3, 2];
