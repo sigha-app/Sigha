@@ -275,19 +275,7 @@ pub fn parse_residuals_cavlc(
             }
         }
         MbKind::Intra4x4 => {
-            for (blk, slot) in out.luma_ac.iter_mut().enumerate() {
-                let (bx, by) = luma4x4_position(blk);
-                let (ax, ay) = (mb_x * 4 + bx, mb_y * 4 + by);
-                let have = neighbours_4x4(mb_x, mb_y, bx, by, slice);
-                let left_n = if have.left { counts.get(0, ax - 1, ay) } else { None };
-                let top_n = if have.top { counts.get(0, ax, ay - 1) } else { None };
-                if mb.luma_coded(blk) {
-                    let n_c = n_c(left_n, top_n);
-                    let decoded = cavlc::residual_block(rbsp, BlockKind::Luma4x4, n_c)?;
-                    counts.set(0, ax, ay, super::byte(decoded.total_coeff, "total_coeff")?);
-                    *slot = transform::inverse_scan_4x4(&decoded.coeffs);
-                }
-            }
+            read_luma_4x4_cavlc(&mut out, rbsp, mb, mb_x, mb_y, counts, slice)?;
         }
         MbKind::Inter { .. } => {
             return Err(crate::media::util::MediaError(
@@ -305,6 +293,40 @@ pub fn parse_residuals_cavlc(
 
 
 
+
+/// The sixteen luma 4x4 blocks of an Intra_4x4 or an inter macroblock, as
+/// CAVLC leaves them: a block the macroblock codes carries its residual, and one
+/// it does not stays zero.
+///
+/// The intra path and the inter path each wrote this loop, and they read the
+/// neighbour counts at slightly different points - one before asking whether the
+/// block is coded, one after. Neither read has a side effect, so one loop says
+/// it once.
+pub(crate) fn read_luma_4x4_cavlc(
+    out: &mut Residuals,
+    rbsp: &mut Rbsp,
+    mb: &Macroblock,
+    mb_x: usize,
+    mb_y: usize,
+    counts: &mut Counts,
+    slice: SliceStart,
+) -> Result<()> {
+    for blk in 0..16usize {
+        if !mb.luma_coded(blk) {
+            continue;
+        }
+        let (bx, by) = luma4x4_position(blk);
+        let (ax, ay) = (mb_x * 4 + bx, mb_y * 4 + by);
+        let have = neighbours_4x4(mb_x, mb_y, bx, by, slice);
+        let left_n = if have.left { counts.get(0, ax - 1, ay) } else { None };
+        let top_n = if have.top { counts.get(0, ax, ay - 1) } else { None };
+        let n_c = n_c(left_n, top_n);
+        let decoded = cavlc::residual_block(rbsp, BlockKind::Luma4x4, n_c)?;
+        counts.set(0, ax, ay, super::byte(decoded.total_coeff, "total_coeff")?);
+        out.set_luma_4x4_scan(blk, &decoded.coeffs);
+    }
+    Ok(())
+}
 
 /// The chroma residuals of one macroblock, as the CAVLC reader leaves them.
 ///

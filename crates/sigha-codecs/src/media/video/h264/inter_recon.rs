@@ -1,10 +1,9 @@
-use super::cavlc::{self, BlockKind};
 use super::frame::Frame;
 use super::mb::{MbKind, Macroblock, PPartition, SubPartition};
 use super::motion::{self, Mv};
 use super::nal::Rbsp;
 use super::pps::Pps;
-use super::reconstruct::{n_c, neighbours_4x4, Counts, Residuals};
+use super::reconstruct::{Counts, Residuals};
 use super::slice::{PredWeights, Weight};
 use super::transform;
 use crate::media::util::{err, Result};
@@ -124,19 +123,7 @@ fn inter_residuals_cavlc(
     slice: crate::media::video::h264::reconstruct::SliceStart,
 ) -> Result<Residuals> {
     let mut out = Residuals::zero();
-    for blk in 0..16usize {
-        let (bx, by) = luma4x4_position(blk);
-        let (ax, ay) = (mb_x * 4 + bx, mb_y * 4 + by);
-        if mb.luma_coded(blk) {
-            let have = neighbours_4x4(mb_x, mb_y, bx, by, slice);
-            let left_n = if have.left { counts.get(0, ax - 1, ay) } else { None };
-            let top_n = if have.top { counts.get(0, ax, ay - 1) } else { None };
-            let n_c = n_c(left_n, top_n);
-            let decoded = cavlc::residual_block(rbsp, BlockKind::Luma4x4, n_c)?;
-            counts.set(0, ax, ay, super::byte(decoded.total_coeff, "total_coeff")?);
-            out.set_luma_4x4_scan(blk, &decoded.coeffs);
-        }
-    }
+    super::reconstruct::read_luma_4x4_cavlc(&mut out, rbsp, mb, mb_x, mb_y, counts, slice)?;
     super::reconstruct::read_chroma_cavlc(&mut out, rbsp, mb, mb_x, mb_y, counts, slice)?;
     Ok(out)
 }
