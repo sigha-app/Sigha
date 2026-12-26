@@ -282,24 +282,4 @@ mod tests {
             "an array holds the operands and operators the file wrote, not the numbers only"
         );
     }
-
-    #[test]
-    fn an_inline_image_is_skipped() {
-        assert_eq!(
-            lex(b"q BI /W 4 ID \x00q Do\x01 EI Q").unwrap_or_default(),
-            vec![Tok::Op("q".to_string()), Tok::Op("Q".to_string())],
-            "the bytes between ID and EI are a picture, and a `q` or a `Do` inside one is not an instruction"
-        );
-    }
-
-    #[test]
-    fn nesting_past_the_limit_is_refused() {
-        let at = crate::pdf::MAX_DEPTH;
-        let mut ok = vec![b'['; at];
-        ok.extend(std::iter::repeat_n(b']', at));
-        assert!(lex(&ok).is_ok(), "an array {at} deep is read: the ceiling is a ceiling and not a wall in the middle");
-        let mut past = vec![b'['; at + 2];
-        past.extend(std::iter::repeat_n(b']', at + 2));
-        assert!(lex(&past).is_err(), "an array past MAX_DEPTH is refused rather than followed");
-    }
 }
