@@ -28,6 +28,52 @@ use rutrix::model::{
     lookup_row, moments, save,
 };
 
+/// The held-out figure for a model, on the windows the evaluation always uses.
+fn evaluate_with(
+    model: &Model,
+    corpus: &[u8],
+    shift: bool,
+    shifted: &dyn Fn(&[u8], usize) -> Option<usize>,
+    one: bool,
+    real: usize,
+) -> (f64, f64, f64) {
+    let mut hits = 0usize;
+    let mut nll = 0f64;
+    let mut nll_real = 0f64;
+    let mut seen = 0usize;
+    for window in 0..if one { 1 } else { 32 } {
+        let at = if one { 0 } else { window * (corpus.len() - T - 2) / 32 };
+        let (h, _, _, _, _) = model.forward(&corpus[at..at + T], false);
+        let probs = model.logits(&h, &corpus[at..at + T]);
+        for position in 0..T {
+            let target = if shift {
+                match shifted(corpus, at + position) {
+                    Some(value) => value,
+                    None => continue,
+                }
+            } else {
+                usize::from(corpus[at + position + 1])
+            };
+            let mut best = 0usize;
+            let mut best_value = 0f32;
+            for symbol in 0..V {
+                if probs[position * V + symbol] > best_value {
+                    best_value = probs[position * V + symbol];
+                    best = symbol;
+                }
+            }
+            if best == target {
+                hits += 1;
+            }
+            nll -= f64::from(probs[position * V + target].max(1e-12)).log2();
+            let live: f32 = probs[position * V..position * V + real].iter().sum();
+            nll_real -= f64::from((probs[position * V + target] / live.max(1e-12)).max(1e-12)).log2();
+            seen += 1;
+        }
+    }
+    (nll / seen as f64, 100.0 * hits as f64 / seen as f64, nll_real / seen as f64)
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     // the step count and the round count come from the command line, and from the environment
@@ -418,7 +464,7 @@ fn main() {
                     let mut d_latent_q = vec![0f32; D * D];
                     let mut d_latent_k = vec![0f32; D * D];
                     let mut d_gain = 0f32;
-                    let mut d_bias = [0f32; 64];
+                    let mut d_bias = [0f32; T];
                     // the score gradient, the softmax behind it, then the two projections
                     let mut d_score = vec![0f32; T * T];
                     let mut d_q = vec![0f32; T * D];
@@ -883,6 +929,18 @@ fn main() {
                             .and_then(|line| line.split_whitespace().nth(1)?.parse::<usize>().ok())
                     })
                     .unwrap_or(0);
+                if std::env::var("VERIFY_RESTORE").is_ok() {
+                    // the model that was just saved, read back: a checkpoint that trains but does
+                    // not evaluate is a checkpoint nobody can use, and the two figures have to be
+                    // the same or the saving is what is broken
+                    if let Some(saved) = load(checkpoint) {
+                        let back = Model::restore(&saved, shape);
+                        let (bits_back, _, _) = evaluate_with(&back, &test, shift, &shifted, one, real);
+                        println!(
+                            "RESTORE|round {round}|step {step}|in memory {test_bits:.4} bits|read back {bits_back:.4} bits|measured"
+                        );
+                    }
+                }
                 println!(
                     "COST|round {round}|step {step}|peak {peak} kB|{} bytes a model|{:.3} s a step|measured",
                     bits(&model),
