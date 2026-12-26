@@ -42,6 +42,10 @@ pub const CELLS: usize = 7;
 /// of a cell and at the last is not the same evidence.
 pub const LANES: usize = 9;
 
+/// The modulus the cell's coordinates are kept in: the largest prime under two to the sixteenth, so
+/// a coordinate fits an i16 and two of them multiply inside an i64 without leaving it.
+pub const RING_MOD: i64 = 65521;
+
 /// The symbols one window holds: a cell's lanes, over the flower.
 pub const WINDOW: usize = CELLS * LANES;
 /// How many floors a stack has by default: forty nine, the shape the user asked for - seven cells a
@@ -79,6 +83,9 @@ pub struct Layout {
     /// hundred and fifty three symbols a text uses with room to spare. The loss counts both stages.
     /// One projection a lane: k matrices of D by D, shared across the cells and not one a cell.
     pub lane_w: usize,
+    pub lane_w_b: usize,
+    pub lane_w_c: usize,
+    pub ring: usize,
     pub bucket_head: usize,
     pub within_head: usize,
     /// The pair's three tables, appended after everything else so the draws of the tables above
@@ -119,7 +126,12 @@ impl Layout {
         let wv = wk + learned * d * d;
         let bias = wv + learned * d * d;
         let lane_w = bias + learned * 3;
-        let bucket_head = lane_w + LANES * d * d;
+        // the cell's three coordinates: one projection a coordinate, so the cell is an element of
+        // the truncated ring and not a vector that pretends to be one
+        let lane_w_b = lane_w + LANES * d * d;
+        let lane_w_c = lane_w_b + LANES * d * d;
+        let ring = lane_w_c + LANES * d * d;
+        let bucket_head = ring + CELLS * 3;
         let within_head = bucket_head + d * BUCKETS;
         let pair_a = within_head + BUCKETS * PER_BUCKET * d;
         let pair_b = pair_a + v * RANK;
@@ -136,6 +148,9 @@ impl Layout {
             wv,
             bias,
             lane_w,
+            lane_w_b,
+            lane_w_c,
+            ring,
             bucket_head,
             within_head,
             pair_a,
@@ -310,16 +325,42 @@ impl Hex {
         let d = self.d;
         let mut a = vec![0f32; CELLS * d];
         for cell in 0..CELLS {
-            for lane in 0..LANES {
-                let symbol = usize::from(symbols[cell * LANES + lane]);
-                let offset = self.layout.lane_w + lane * d * d;
-                for out in 0..d {
-                    let mut sum = 0f32;
-                    for inp in 0..d {
-                        sum += self.p[offset + out * d + inp] * self.p[self.layout.embed + symbol * d + inp];
+            // the cell's own element of the ring, one a cell and not one a coordinate
+            let u = f64::from(self.p[self.layout.ring + cell * 3]);
+            let v = f64::from(self.p[self.layout.ring + cell * 3 + 1]);
+            let w = f64::from(self.p[self.layout.ring + cell * 3 + 2]);
+            for out in 0..d {
+                let mut coords = [0f64; 3];
+                for lane in 0..LANES {
+                    let symbol = usize::from(symbols[cell * LANES + lane]);
+                    for (coordinate, base) in
+                        [(0usize, self.layout.lane_w), (1, self.layout.lane_w_b), (2, self.layout.lane_w_c)]
+                    {
+                        let offset = base + lane * d * d;
+                        let mut sum = 0f64;
+                        for inp in 0..d {
+                            sum += f64::from(self.p[offset + out * d + inp])
+                                * f64::from(self.p[self.layout.embed + symbol * d + inp]);
+                        }
+                        coords[coordinate] += sum;
                     }
-                    a[cell * d + out] += sum;
                 }
+                // the coordinates become whole numbers in the ring, then the cell's element
+                // multiplies them: (a, b, c)(u, v, w) = (au, av + bu, aw + bv + cu), six multiplies
+                // and five adds, and no subtraction anywhere
+                let a0 = (coords[0].round() as i64).rem_euclid(RING_MOD);
+                let b0 = (coords[1].round() as i64).rem_euclid(RING_MOD);
+                let c0 = (coords[2].round() as i64).rem_euclid(RING_MOD);
+                let uu = (u.round() as i64).rem_euclid(RING_MOD);
+                let vv = (v.round() as i64).rem_euclid(RING_MOD);
+                let ww = (w.round() as i64).rem_euclid(RING_MOD);
+                let a1 = a0 * uu % RING_MOD;
+                let b1 = (a0 * vv + b0 * uu) % RING_MOD;
+                let c1 = (a0 * ww + b0 * vv + c0 * uu) % RING_MOD;
+                // the flatten to the stack's own arithmetic: the three coordinates as one number,
+                // and the stack above reads a float as it always did
+                a[cell * d + out] =
+                    ((a1 + 2 * b1 + 3 * c1) % RING_MOD) as f32 / RING_MOD as f32;
             }
         }
         a
@@ -743,12 +784,13 @@ impl Hex {
         let v = self.v;
         let learned = self.floors - 1;
         format!(
-            "floors {}|embed {}|head {}|cell {}|lane_w {}|pair {}|wq {}|wk {}|wv {}|bias {}|total {}",
+            "floors {}|embed {}|head {}|cell {}|lane_w {}|ring {}|pair {}|wq {}|wk {}|wv {}|bias {}|total {}",
             self.floors,
             v * d,
             d * v,
             learned * CELLS * d,
-            LANES * d * d,
+            3 * LANES * d * d,
+            CELLS * 3,
             3 * self.v * RANK,
             learned * d * d,
             learned * d * d,
