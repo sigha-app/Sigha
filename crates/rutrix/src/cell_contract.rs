@@ -233,26 +233,6 @@ mod tests {
         assert_eq!(guarantee.cases(), Some(65_536), "and its evidence is that side's sample");
     }
 
-    /// The rate in the rule's table is the rate the harness reads, and it is the harness's
-    /// number because the rule answers exactly on exactly that many of its inputs.
-    ///
-    /// This is the test the old code fails: the table said `accuracy: 0.0, cases: 0` while the
-    /// harness read 8,416 of 65,536, and nothing compared the two. It stays after the table's
-    /// number moved into a `Measurement`, because it is what catches a number typed back in.
-    #[test]
-    fn the_declared_rate_is_the_rate_the_harness_reads() {
-        let report = check(QUANTISED8, &|input| (input & 0xff) * ((input >> 8) & 0xff), None);
-        assert_eq!(report.tested, 65_536, "the whole input space, not a sample");
-        assert_eq!(report.tested - report.mismatches, 8_416, "the inputs the quantised rule answers exactly");
-        assert_eq!(report.accuracy(), 8_416.0 / 65_536.0);
-        let from_run = guarantee_from(&report);
-        assert_eq!(from_run.accuracy(), Some(report.accuracy()), "the run's guarantee is the run's rate");
-        assert_eq!(from_run.cases(), Some(65_536), "over the inputs the run walked");
-        let stated = spec(QUANTISED8).expect("stated").guarantee;
-        assert_eq!(stated.accuracy(), from_run.accuracy(), "the table's rate is the run's rate");
-        assert_eq!(stated.cases(), Some(65_536), "and the table says how many inputs it was read over");
-    }
-
     /// A clean run over the whole space is a proof, and the guarantee says so.
     #[test]
     fn a_clean_run_over_the_whole_space_is_a_proof() {

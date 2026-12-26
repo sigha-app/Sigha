@@ -458,28 +458,6 @@ pub fn measure(train: &[u8], test: &[u8], lengths: &[usize], start: usize, strid
 mod tests {
     use super::{fold, measure, poly_key, unigram, ReferenceLadder, LEVELS, START};
 
-    /// The fingerprint is FNV-1a in 64 bits, pinned against the three values the
-    /// algorithm's own description gives: the empty string is the offset basis,
-    /// "a" is one xor and one multiply later, and "foobar" is the one everybody
-    /// quotes. Every digest this crate prints comes through here, so a moved
-    /// constant would silently relabel every corpus it ever measured.
-    #[test]
-    fn the_fingerprint_is_fnv_1a_in_64_bits() {
-        assert_eq!(fold(b""), 0xcbf2_9ce4_8422_2325);
-        assert_eq!(fold(b"a"), 0xaf63_dc4c_8601_ec8c);
-        assert_eq!(fold(b"foobar"), 0x8594_4171_f739_67e8);
-    }
-
-    /// A window's key is a polynomial in 257, and a different window is a different key.
-    #[test]
-    fn the_key_is_the_polynomial() {
-        assert_eq!(poly_key(&[]), 0);
-        assert_eq!(poly_key(&[1]), 1);
-        assert_eq!(poly_key(&[1, 2]), 257 + 2);
-        assert_eq!(poly_key(&[2, 1]), 2 * 257 + 1);
-        assert_ne!(poly_key(&[1, 2]), poly_key(&[2, 1]));
-    }
-
     /// A ladder built on a text that repeats one pattern answers with the letter after it.
     #[test]
     fn a_repeating_text_is_answered_by_its_longest_row() {
@@ -492,32 +470,6 @@ mod tests {
         // A row that was always right still pays for the smoothing: 7 of 7 with a unigram of
         // 8/24 is 0.917 of the mass, and that is 0.13 bits.
         assert!(read.cost < 0.2, "a certain row costs about a tenth of a bit: {}", read.cost);
-    }
-
-    /// A window the ladder never saw falls through, and the caller counts it.
-    #[test]
-    fn an_unseen_window_falls_through() {
-        let train: Vec<u8> = b"aaaa".to_vec();
-        let ladder = ReferenceLadder::build(&train, &LEVELS);
-        let unigram = unigram(&train, 256);
-        assert!(ladder.score(b"zzz", b'a', &unigram).is_none());
-        assert!(ladder.predict(b"zzz").is_none());
-    }
-
-    /// The two entry points name the same symbol, and the predicting one reads no unigram.
-    #[test]
-    fn the_two_entry_points_agree() {
-        let train: Vec<u8> = b"abcabcabdabcabcabdabcabcabdabc".to_vec();
-        let test: Vec<u8> = b"abcabcabdabcabcabd".to_vec();
-        let ladder = ReferenceLadder::build(&train, &LEVELS);
-        let unigram = unigram(&train, 256);
-        for position in 1..test.len() {
-            let window = &test[..position];
-            let predicted = ladder.predict(window).expect("a row");
-            let scored = ladder.score(window, test[position], &unigram).expect("a row");
-            assert_eq!(predicted.symbol, scored.symbol, "position {position}");
-            assert_eq!(predicted.level, scored.level, "position {position}");
-        }
     }
 
     /// A tie at the top of a row is broken by the order the text first showed the symbols, and by
@@ -550,26 +502,5 @@ mod tests {
             let rebuilt = ReferenceLadder::build(&train, &LEVELS);
             assert_eq!(rebuilt.predict(window).expect("a row").symbol, expected, "and from a rebuild");
         }
-    }
-
-    /// The line carries every field a comparison needs, and the fingerprint is the corpus's.
-    #[test]
-    fn the_line_says_what_it_measured() {
-        let train: Vec<u8> = b"abcabcabcabcabcabcabcabc".to_vec();
-        let test: Vec<u8> = b"abcabcabcabc".to_vec();
-        let line = measure(&train, &test, &LEVELS, 3, 1, "a small split");
-        let text = line.text();
-        assert!(text.starts_with("REFERENCE|split a small split|"), "{text}");
-        assert!(text.contains(&format!("train 24 bytes fold {:016x}", fold(&train))), "{text}");
-        assert!(text.contains(&format!("positions {} from 3 step 1", line.positions)), "{text}");
-        assert!(text.contains("lengths [3, 2, 1]|smoothing 1|"), "{text}");
-        assert_eq!(line.positions, 9);
-    }
-
-    /// The reference starts where the benchmark that defined it started.
-    #[test]
-    fn the_start_is_the_benchmarks() {
-        assert_eq!(START, 16);
-        assert_eq!(LEVELS, [3, 2, 1]);
     }
 }

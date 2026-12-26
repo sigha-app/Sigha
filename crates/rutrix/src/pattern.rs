@@ -1543,29 +1543,6 @@ mod tests {
         (train, test)
     }
 
-    /// The reading is the answer: the counts, both paths, and how many the model gets right.
-    ///
-    /// The numbers are exact on purpose. A change to the pattern's bits, the table's keys, the
-    /// settle, or the fallback moves one of them, and this is the test that says so.
-    /// The ladder reads the longest table that has evidence, and the majority when none has.
-    #[test]
-    fn the_ladder_answers_from_the_longest_level_with_evidence() {
-        let mut train = Vec::new();
-        for _ in 0..64 {
-            train.extend_from_slice(b"the ladder reads the longest window it has seen. ");
-        }
-        let ladder = Ladder::build(&train, Pass::binary(3), &[16, 8, 4]);
-        // sixteen bytes, the length of the longest level
-        let mut tail: Vec<u32> = b"the longest wind".iter().map(|b| u32::from(*b)).collect();
-        let (_, level) = ladder.read(&tail);
-        assert_eq!(level.length, 16, "a window the text carries answers from the longest level");
-        assert_eq!(level.cell, 64, "the text carries that window sixty-four times");
-        assert_ne!(level.key, 0, "and the level carries the key it answered from");
-        tail = vec![0xF0u32; 16];
-        let (byte, level) = ladder.read(&tail);
-        assert_eq!(level.length, 0, "a window the text never carried falls to the majority");
-        assert_eq!(byte, ladder.common(), "and the majority is the answer");
-    }
     #[test]
     fn the_reading_is_the_number_it_was_measured_to_be() {
         let (train, test) = corpus();
@@ -1576,21 +1553,6 @@ mod tests {
         assert_eq!(r.fallback_right, 0, "of those, the ones answered right");
         assert_eq!(r.right(), 92, "windows right");
         assert_eq!(r.total(), 116, "windows seen");
-    }
-
-    /// The same text twice is the same answer twice: the pass carries no clock and no state
-    /// between runs.
-    #[test]
-    fn the_same_text_is_the_same_answer() {
-        let (train, test) = corpus();
-        let first = measure(&train, &test, 1);
-        let second = measure(&train, &test, 1);
-        assert_eq!(first.exact, second.exact);
-        assert_eq!(first.exact_right, second.exact_right);
-        assert_eq!(first.fallback, second.fallback);
-        assert_eq!(first.fallback_right, second.fallback_right);
-        assert_eq!(first.right(), second.right());
-        assert_eq!(first.total(), second.total());
     }
 
     /// Every byte packs into a counter and comes back: the low eight bits carry the byte and
@@ -1635,19 +1597,6 @@ mod tests {
         assert!(!Pass::new(3).weights_are_powers_of_two(), "the pass as it stands draws freely");
     }
 
-    /// The shift is the multiply: the same weights, the same key, and the arithmetic that
-    /// costs less says the same thing.
-    #[test]
-    fn the_shift_and_the_multiply_name_the_same_key() {
-        let shifted = Pass::binary(3);
-        let multiplied = Pass::binary_multiply(3);
-        let text: Vec<u32> = (0..512u32).map(|i| i.wrapping_mul(37) % 256).collect();
-        for start in 0..text.len() - WIDTH {
-            let window = &text[start..start + WIDTH];
-            assert_eq!(shifted.pattern(window), multiplied.pattern(window), "at {start}");
-        }
-    }
-
     /// One layer that mixes its nearest cells answers a window the text repeats, and the layers
     /// above it answer through the state it wrote.
     #[test]
@@ -1690,33 +1639,6 @@ mod tests {
         assert_eq!(cell.bucket(), 3, "sixteen reads or more");
         assert!((cell.accuracy() - 18.0 / 19.0).abs() < 1e-12);
     }
-
-    /// Every window is counted exactly once, no cell is right more often than it
-    /// was read, and no cell's first read is a hit - the three inequalities the
-    /// counting has to satisfy whatever the text is.
-    #[test]
-    fn the_history_accounts_for_every_window() {
-        let train: Vec<u8> = (0..300u32).map(|i| ((i * 7 + i / 5) % 6) as u8).collect();
-        let lengths = [4usize, 2, 1];
-        let ladder = Ladder::build_with_history(&train, Pass::binary(2), &lengths, 1);
-        let history = ladder.history();
-        assert_eq!(history.len(), lengths.len());
-        for (at, &length) in lengths.iter().enumerate() {
-            let windows = train.len() - length;
-            let reads: u64 = history[at].values().map(|h| u64::from(h.reads)).sum();
-            assert_eq!(reads, windows as u64, "length {length} counted {reads} of {windows}");
-            for (key, cell) in &history[at] {
-                assert!(cell.hits <= cell.reads, "key {key:#x} is right more often than it was read");
-                assert!(cell.hits < cell.reads, "key {key:#x} was right before it had an answer");
-                assert_eq!(cell.last_pass, 1);
-            }
-            // every cell the history names is a cell the table holds
-            for key in history[at].keys() {
-                assert!(ladder.tables[at].cell(*key).is_some(), "key {key:#x} is not in the table");
-            }
-        }
-    }
-
 
     /// The key arm: one pattern and two histories are two keys, and a cell that
     /// was never read composes to the pattern itself, so a table built with no

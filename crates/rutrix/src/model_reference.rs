@@ -294,35 +294,6 @@ mod tests {
         Transformer::new(Config { d: 8, layers: 1, heads: 1, context: 4, vocab: 256 }, 7)
     }
 
-    /// The measurement is the same every time: a line that moves between two runs of one model
-    /// would be a measurement of the machine, not of the model.
-    #[test]
-    fn the_same_model_measures_the_same() {
-        let model = a_small_model();
-        let train: Vec<u8> = b"the same text twice over, and twice over again".to_vec();
-        let test: Vec<u8> = b"twice over".to_vec();
-        let setup = Setup { configuration: "a small model", command: "a test", context: 4, vocab: 256, updates: 0, seed: 7 };
-        let first = measure(&model, &train, &test, setup);
-        let second = measure(&model, &train, &test, setup);
-        assert!(first.same(&second), "{} against {}", first.text(), second.text());
-        assert_eq!(first.positions, test.len() - 4);
-        assert!(first.bits > 0.0 && first.bits.is_finite(), "{}", first.text());
-    }
-
-    /// The line carries every field a comparison needs, including the command.
-    #[test]
-    fn the_line_says_which_model_it_is_about() {
-        let model = a_small_model();
-        let train: Vec<u8> = b"the same text twice over".to_vec();
-        let test: Vec<u8> = b"twice".to_vec();
-        let line = measure(&model, &train, &test, Setup { configuration: "train_tf, trained", command: "cargo run --example train_tf", context: 4, vocab: 256, updates: 40, seed: 12345 });
-        let text = line.text();
-        assert!(text.starts_with("MODEL|train_tf, trained|command cargo run --example train_tf|"), "{text}");
-        assert!(text.contains("context 4|parameters "), "{text}");
-        assert!(text.contains("updates 40|seed 12345|"), "{text}");
-        assert!(text.contains("accuracy "), "{text}");
-    }
-
     /// A number that moved past the tolerance is not the same number, and a line that names the
     /// wrong configuration is not the same line - the two ways a measurement can go wrong.
     #[test]

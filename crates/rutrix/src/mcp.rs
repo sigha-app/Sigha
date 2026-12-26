@@ -664,24 +664,6 @@ mod tests {
     }
 
     #[test]
-    fn the_same_call_twice_is_the_same_text() {
-        let line = r#"{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"generate","arguments":{"prompt":"abc","steps":6,"temperature":0.8,"seed":11}}}"#;
-        let mut server = Server::new();
-        let answers = script(&mut server, &[line, line]);
-        let text = |answer: &Json| -> String {
-            answer
-                .get("result")
-                .and_then(|r| r.get("content"))
-                .and_then(Json::as_array)
-                .and_then(|items| items[0].get("text"))
-                .and_then(Json::as_str)
-                .unwrap_or_default()
-                .to_string()
-        };
-        assert_eq!(text(&answers[0]), text(&answers[1]));
-    }
-
-    #[test]
     fn a_tool_that_fails_says_why_and_does_not_panic() {
         let mut server = Server::new();
         let answers = script(

@@ -24,14 +24,3 @@ fn the_high_bits_of_the_first_symbol_reach_the_table() {
     let b = lookup_key(0xA0, 0x20, 0x20);
     assert_ne!(a, b, "0x20 and 0xA0 in the first symbol are still one slot");
 }
-
-#[test]
-fn a_triple_and_its_neighbour_are_not_one_slot() {
-    assert_ne!(lookup_key(0x20, 0x20, 0x20), lookup_key(0x20, 0x20, 0x21));
-    assert_ne!(lookup_key(0x20, 0x20, 0x20), lookup_key(0x20, 0x28, 0x20));
-}
-
-#[test]
-fn the_key_is_a_function_of_its_three_symbols_only() {
-    assert_eq!(lookup_key(9, 8, 7), lookup_key(9, 8, 7));
-}

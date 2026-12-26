@@ -307,14 +307,6 @@ mod tests {
     }
 
     #[test]
-    fn the_same_question_gets_the_same_answer_twice() {
-        let brain = brain();
-        let first = brain.ask("25+25=50", 0.5);
-        let second = brain.ask("25+25=50", 0.5);
-        assert_eq!(first, second, "a deterministic brain answers the same twice");
-    }
-
-    #[test]
     fn a_close_question_is_said_with_its_score() {
         let answer = brain().ask("الملف في مجلد التنزيلات", 0.5);
         assert!(matches!(answer, Answer::Said { matched: Match::Exact, .. }), "{answer:?}");

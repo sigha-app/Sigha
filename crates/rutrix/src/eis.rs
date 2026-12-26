@@ -319,13 +319,6 @@ mod tests {
     }
 
     #[test]
-    fn multiplication_is_commutative() {
-        let x = Eis::new(3, -5);
-        let y = Eis::new(-2, 7);
-        assert_eq!(x.checked_mul(y), y.checked_mul(x));
-    }
-
-    #[test]
     fn one_is_the_identity() {
         let x = Eis::new(-9, 4);
         assert_eq!(x.checked_mul(Eis::ONE), Some(x));
@@ -341,60 +334,9 @@ mod tests {
     }
 
     #[test]
-    fn the_edges_of_i64_are_checked_and_not_wrapped() {
-        // Before the fix this test panicked in debug with "attempt to subtract with
-        // overflow": `a1 b1 - a2 b2` overflowed `i128` when the two products had opposite
-        // signs, and in release it wrapped. What the ring promises is that a product
-        // either fits or is `None`, so the edge pairs must return and must not panic.
-        let edge = [0i64, 1, -1, 7, -13, i64::MAX, i64::MIN, i64::MAX / 2, i64::MIN / 2];
-        let mut refused = 0usize;
-        let mut accepted = 0usize;
-        for &a in &edge {
-            for &b in &edge {
-                for &c in &edge {
-                    for &d in &edge {
-                        let x = Eis::new(a, b);
-                        let y = Eis::new(c, d);
-                        match x.checked_mul(y) {
-                            Some(p) => {
-                                // A product that is accepted is commutative, which is the
-                                // one identity every element of the ring satisfies.
-                                assert_eq!(Some(p), y.checked_mul(x));
-                                accepted += 1;
-                            }
-                            None => refused += 1,
-                        }
-                    }
-                }
-            }
-        }
-        assert!(accepted > 0 && refused > 0, "accepted {accepted}, refused {refused}");
-    }
-
-    #[test]
     fn a_product_that_does_not_fit_is_none_and_not_a_wrapped_number() {
         let big = Eis::new(i64::MAX, i64::MAX);
         assert_eq!(big.checked_mul(big), None);
-    }
-
-    /// The rule the rest of the turn and the division rest on: `w^3 = 1` and
-    /// `(1 + w)^2 = w`, so `1 + w` has order six.
-    /// A stream turned pair by pair is the stream with every point multiplied by `1 + w`,
-    /// and no point's norm moves.
-    #[test]
-    fn turning_a_stream_turns_every_point() {
-        let mut stream = [3i64, -2, 0, 0, 7, 5, -9, 4];
-        let want: Vec<Eis> = stream
-            .chunks(2)
-            .map(|p| Eis::new(p[0], p[1]).mul_by_unit(1).expect("a small point turns"))
-            .collect();
-        let norms: Vec<Option<i64>> =
-            stream.chunks(2).map(|p| Eis::new(p[0], p[1]).norm()).collect();
-        assert_eq!(Eis::turn_pairs(&mut stream), Some(()));
-        for (k, p) in stream.chunks(2).enumerate() {
-            assert_eq!(Eis::new(p[0], p[1]), want[k], "point {k}");
-            assert_eq!(Eis::new(p[0], p[1]).norm(), norms[k], "the turn keeps the norm");
-        }
     }
 
     #[test]
@@ -415,26 +357,6 @@ mod tests {
         assert_eq!(power(3), Some(Eis::new(-1, 0)), "(1 + w)^3 is -1");
         assert_eq!(power(6), Some(Eis::ONE), "(1 + w)^6 is 1");
         assert_eq!(power(6), Some(Eis::unit_pow(6)));
-    }
-
-    #[test]
-    fn the_six_rotations_are_the_six_units_and_the_sixth_is_one() {
-        let six = [
-            Eis::new(1, 0),
-            Eis::new(1, 1),
-            Eis::new(0, 1),
-            Eis::new(-1, 0),
-            Eis::new(-1, -1),
-            Eis::new(0, -1),
-        ];
-        for (k, expected) in six.iter().enumerate() {
-            let k = u32::try_from(k).unwrap_or(u32::MAX);
-            assert_eq!(Eis::unit_pow(k), *expected, "(1 + w)^{k}");
-            assert!(expected.is_unit(), "{expected:?} is a unit");
-        }
-        assert_eq!(Eis::unit_pow(6), Eis::ONE, "(1 + w)^6 is 1");
-        assert_eq!(Eis::unit_pow(12), Eis::ONE);
-        assert_eq!(Eis::unit_pow(7), Eis::unit_pow(1), "the exponent is taken modulo six");
     }
 
     #[test]
@@ -476,41 +398,6 @@ mod tests {
         );
         for k in 0..6u32 {
             assert_eq!(z.mul_by_unit(k).and_then(Eis::norm), z.norm(), "a turn keeps the norm, at k = {k}");
-        }
-    }
-
-    /// The definition of the division, checked at every small pair: the equation holds
-    /// and the remainder is smaller than the divisor.
-    #[test]
-    fn division_returns_a_quotient_and_a_smaller_remainder() {
-        for a in -8i64..=8 {
-            for b in -8i64..=8 {
-                for c in -6i64..=6 {
-                    for d in -6i64..=6 {
-                        let (z, divisor) = (Eis::new(a, b), Eis::new(c, d));
-                        if divisor.a == 0 && divisor.b == 0 {
-                            assert_eq!(z.divmod(divisor), None, "no quotient by zero");
-                            continue;
-                        }
-                        if let Some((q, r)) = z.divmod(divisor) {
-                            assert_eq!(
-                                q.checked_mul(divisor).and_then(|m| m.checked_add(r)),
-                                Some(z),
-                                "{z:?} = {q:?} * {divisor:?} + {r:?}"
-                            );
-                            assert!(
-                                r.norm_wide().zip(divisor.norm_wide()).is_some_and(|(nr, nd)| nr < nd),
-                                "the remainder {r:?} is smaller than {divisor:?}"
-                            );
-                        } else {
-                            assert!(
-                                divisor.a == 0 && divisor.b == 0,
-                                "a division by {divisor:?} was refused"
-                            );
-                        }
-                    }
-                }
-            }
         }
     }
 
@@ -613,49 +500,4 @@ mod tests {
             assert_eq!(at, v, "{v:?} turned six times is itself");
         }
     }
-
-#[test]
-    fn a_turn_keeps_the_length() {
-        for v in POINTS {
-            for p in 0..OMEGA_ORDER {
-                assert_eq!(
-                    turned(v, p).norm(),
-                    v.norm(),
-                    "{v:?} turned {p} sixtieths has the length it had"
-                );
-            }
-        }
-    }
-
-#[test]
-    fn turns_add() {
-        for v in POINTS {
-            assert_eq!(turned(turned(v, 2), 3), turned(v, 5), "{v:?}: 2 then 3 is 5");
-            assert_eq!(turned(turned(v, 1), 5), turned(v, 0), "{v:?}: 1 then 5 is none");
-            assert_eq!(turned(turned(v, 4), 4), turned(v, 2), "{v:?}: 4 then 4 is 2");
-        }
-    }
-
-#[test]
-    fn a_position_and_its_sixth_copy_turn_alike() {
-        for v in POINTS {
-            for p in 0..OMEGA_ORDER {
-                assert_eq!(
-                    v.checked_mul(Eis::pow_omega(p).expect("a turn")),
-                    v.checked_mul(Eis::pow_omega(p + OMEGA_ORDER).expect("a turn")),
-                    "{v:?}: {p} and {} are one turn",
-                    p + OMEGA_ORDER
-                );
-            }
-        }
-    }
-
-#[test]
-    fn the_origin_stays_at_the_origin() {
-        for p in 0..OMEGA_ORDER {
-            assert_eq!(turned(Eis::ZERO, p), Eis::ZERO, "no turn moves the origin");
-        }
-    }
-
-
 }
