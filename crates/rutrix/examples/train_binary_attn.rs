@@ -11,7 +11,8 @@
 
 use rutrix::letters::Alphabet;
 use rutrix::model::{
-    BATCH, D, Moments, Model, RANK, Shape, T, V, bit_sign, load, lookup_row, moments, save,
+    BATCH, D, LOOKUP_SLOTS, Moments, Model, RANK, Shape, T, V, bit_sign, load, lookup_key,
+    lookup_row, moments, save,
 };
 
 fn main() {
@@ -158,6 +159,14 @@ fn main() {
     let shape = Shape::from_env();
     // the seed rides in the environment: a shape that has to hold needs a second draw, and a
     // number from one draw is a number from one draw
+    // The lookup table's step, as the divisor of the shared one. The table is V rows per context
+    // and its gradient is summed over 256 symbols, so it moves faster than every other weight; the
+    // rate is a divisor rather than a multiplier so that 1 is the plain run and a bigger number
+    // slows the table down. A run that does not set it is the run that was there before.
+    let lookup_rate: f32 = std::env::var("LOOKUP_RATE")
+        .ok()
+        .and_then(|value| value.parse().ok())
+        .unwrap_or(1.0);
     let seed: u64 = std::env::var("SEED")
         .ok()
         .and_then(|value| value.parse().ok())
@@ -173,7 +182,9 @@ fn main() {
     let mut state = 99u64;
     let bits = |model: &Model| -> usize {
         // the embedding and the head are a byte a weight, a binary layer is a bit a weight
-        V * D + D * V + model.blocks.len() * D * D / 8
+        // the lookup table is floats and the biggest table in the model, so a size that left it
+        // out was the size of everything except the part that grows
+        V * D + D * V + model.blocks.len() * D * D / 8 + LOOKUP_SLOTS * V * 4
     };
     println!(
         "MODEL|V {V}|d {D}|window {T}|batch {BATCH}|blocks {blocks} of {per_block} steps|corpus {}|measured",
@@ -248,6 +259,7 @@ fn main() {
             model.add_block(1000 + model.blocks.len() as u64 + 1);
         }
         let frozen = model.blocks.len() - 1;
+        let started = std::time::Instant::now();
         for step in 1..=per_block {
             if round == start_round && step < start_step {
                 continue;
@@ -265,7 +277,7 @@ fn main() {
             // hundred and fifty does not depend on how many blocks the caller plans to add later
             let step_lr = lr * (1.0 - global as f32 / 2000.0 * 0.9).max(0.1);
             let mut d_head = vec![0f32; D * V];
-            let mut d_lookup = vec![0f32; 512 * V];
+            let mut d_lookup = vec![0f32; LOOKUP_SLOTS * V];
             let mut d_pair_a = vec![0f32; V * RANK];
             let mut d_pair_b = vec![0f32; V * RANK];
             let mut d_pair_u = vec![0f32; RANK * V];
@@ -305,10 +317,11 @@ fn main() {
                         let (back, middle, front) =
                             if model.shift { (2, 3, 4) } else { (2, 1, 0) };
                         if position >= back.max(middle).max(front) {
-                            let context = ((usize::from(tokens[position - back]) << 6)
-                                | (usize::from(tokens[position - middle]) << 3)
-                                | usize::from(tokens[position - front]))
-                                & 511;
+                            let context = lookup_key(
+                                tokens[position - back],
+                                tokens[position - middle],
+                                tokens[position - front],
+                            );
                             let teacher = if soft_on && global <= soft_until {
                                 Some(&soft[usize::from(tokens[position]) * V..][..V])
                             } else {
@@ -549,7 +562,7 @@ fn main() {
             }
             if model.lookup_on {
                 for at in 0..d_lookup.len() {
-                    model.lookup[at] -= step_lr * d_lookup[at] / BATCH as f32;
+                    model.lookup[at] -= step_lr / lookup_rate * d_lookup[at] / BATCH as f32;
                     d_lookup[at] = 0.0;
                 }
             }
@@ -823,6 +836,23 @@ fn main() {
                     test_bits,
                     test_accuracy,
                     bits(&model)
+                );
+                // what the run cost: the peak the process reached, and the seconds a step took.
+                // The peak is the process and not the model - the training holds a gradient and
+                // two moment vectors the size of every table - so the two are printed apart.
+                let peak = std::fs::read_to_string("/proc/self/status")
+                    .ok()
+                    .and_then(|status| {
+                        status
+                            .lines()
+                            .find(|line| line.starts_with("VmHWM:"))
+                            .and_then(|line| line.split_whitespace().nth(1)?.parse::<usize>().ok())
+                    })
+                    .unwrap_or(0);
+                println!(
+                    "COST|round {round}|step {step}|peak {peak} kB|{} bytes a model|{:.3} s a step|measured",
+                    bits(&model),
+                    started.elapsed().as_secs_f64() / step as f64
                 );
             }
         }
