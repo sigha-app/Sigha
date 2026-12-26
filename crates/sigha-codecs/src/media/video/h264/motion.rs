@@ -84,6 +84,23 @@ fn tap6(a: i32, b: i32, c: i32, d: i32, e: i32, f: i32) -> i32 {
 }
 
 
+/// Fill a `w` by `h` prediction block with `f` of each sample's coordinates.
+///
+/// Three loops did this by hand - the luma prediction and the two chroma passes -
+/// each converting the block size to `i32` with the same `expect` and writing the
+/// same `y * w + x`. That index is the block's own layout, so a copy that walked
+/// one axis and indexed the other shifts every sample after the first row, and
+/// the picture decodes.
+fn fill_block(out: &mut [i32], w: usize, h: usize, f: impl Fn(i32, i32) -> i32) {
+    let rows = i32::try_from(h).expect("a block is at most 16 rows");
+    let cols = i32::try_from(w).expect("a block is at most 16 columns");
+    for y in 0..rows {
+        for x in 0..cols {
+            out[(y as usize) * w + x as usize] = f(x, y);
+        }
+    }
+}
+
 pub fn luma_block(ref_frame: &Frame, x0: i32, y0: i32, w: usize, h: usize, mv: Mv) -> Vec<i32> {
     let ix = x0 + (mv.x >> 2);
     let iy = y0 + (mv.y >> 2);
@@ -91,11 +108,7 @@ pub fn luma_block(ref_frame: &Frame, x0: i32, y0: i32, w: usize, h: usize, mv: M
     let fy = mv.y & 3;
     let g = |x: i32, y: i32| at(ref_frame, 0, ix + x, iy + y);
     let mut out = vec![0i32; w * h];
-    for y in 0..i32::try_from(h).expect("a block is at most 16 rows") {
-        for x in 0..i32::try_from(w).expect("a block is at most 16 columns") {
-            out[(y as usize) * w + x as usize] = subpel(g, fx, fy, x, y);
-        }
-    }
+    fill_block(&mut out, w, h, |x, y| subpel(g, fx, fy, x, y));
     out
 }
 
@@ -177,27 +190,20 @@ pub fn chroma_block(
     let fy = mv.y & 7;
     let mut out = vec![0i32; w * h];
     if fx == 0 && fy == 0 {
-        for y in 0..i32::try_from(h).expect("a block is at most 16 rows") {
-            for x in 0..i32::try_from(w).expect("a block is at most 16 columns") {
-                out[(y as usize) * w + x as usize] = at(ref_frame, plane, ix + x, iy + y);
-            }
-        }
+        fill_block(&mut out, w, h, |x, y| at(ref_frame, plane, ix + x, iy + y));
         return out;
     }
     let c00 = (8 - fx) * (8 - fy);
     let c10 = fx * (8 - fy);
     let c01 = (8 - fx) * fy;
     let c11 = fx * fy;
-    for y in 0..i32::try_from(h).expect("a block is at most 16 rows") {
-        for x in 0..i32::try_from(w).expect("a block is at most 16 columns") {
-            let a = at(ref_frame, plane, ix + x, iy + y);
-            let b = at(ref_frame, plane, ix + x + 1, iy + y);
-            let c = at(ref_frame, plane, ix + x, iy + y + 1);
-            let d = at(ref_frame, plane, ix + x + 1, iy + y + 1);
-            out[(y as usize) * w + x as usize] =
-                clip_pixel((c00 * a + c10 * b + c01 * c + c11 * d + 32) >> 6);
-        }
-    }
+    fill_block(&mut out, w, h, |x, y| {
+        let a = at(ref_frame, plane, ix + x, iy + y);
+        let b = at(ref_frame, plane, ix + x + 1, iy + y);
+        let c = at(ref_frame, plane, ix + x, iy + y + 1);
+        let d = at(ref_frame, plane, ix + x + 1, iy + y + 1);
+        clip_pixel((c00 * a + c10 * b + c01 * c + c11 * d + 32) >> 6)
+    });
     out
 }
 
