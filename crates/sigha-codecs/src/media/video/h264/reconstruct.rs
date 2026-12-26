@@ -500,11 +500,7 @@ pub fn reconstruct_intra(
         left: cx > 0 && slice.left(mb_x, mb_y),
         top_left: cy > 0 && cx > 0 && slice.top(mb_x, mb_y) && slice.left(mb_x, mb_y),
     };
-    let qp_c = [
-        0,
-        transform::chroma_qp(qp, pps.chroma_qp_index_offset),
-        transform::chroma_qp(qp, pps.second_chroma_qp_index_offset),
-    ];
+    let qp_c = transform::chroma_qps(qp, pps);
 
     let mut dc = [[0i32; 4]; 3];
     if mb.chroma_dc_coded() {
