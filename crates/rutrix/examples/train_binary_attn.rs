@@ -1035,6 +1035,42 @@ fn main() {
                 println!(
                     "EVAL|round {round}|step {global}|lr {base:e}|train {train_bits:.4} bits|{train_accuracy:.2}%|test {test_bits:.4} bits|{test_accuracy:.2}%|2048 positions each|test sd {test_sd:.4} se {test_se:.4}|train sd {train_sd:.4} se {train_se:.4}|measured"
                 );
+                // the state's own size, beside the figure it produces. The state is the one path
+                // that carries a position, so a norm that grows is a path that will run away, and
+                // the decay is what decides whether it does. Printed, not tested: a reader who sees
+                // the number can see the collapse coming.
+                //
+                // The mean decay is a bad summary of this vector - it sat at 0.50 for two thousand
+                // steps while the columns spread from 0.16 to 0.89 - so the range and the gain go
+                // beside it, and the gain is the weight the readout puts on the state at all.
+                if model.state_on {
+                    let runs = model.state_run_carry(&test[0..T], &[]);
+                    let last = &runs[(T - 1) * D..T * D];
+                    let norm = last
+                        .iter()
+                        .map(|value| f64::from(*value) * f64::from(*value))
+                        .sum::<f64>()
+                        .sqrt();
+                    let peak = last.iter().fold(0f32, |top, value| top.max(value.abs()));
+                    let decay = model
+                        .state_decay
+                        .iter()
+                        .map(|value| f64::from(*value))
+                        .sum::<f64>()
+                        / D as f64;
+                    let low = model
+                        .state_decay
+                        .iter()
+                        .fold(f32::INFINITY, |top, value| top.min(*value));
+                    let high = model
+                        .state_decay
+                        .iter()
+                        .fold(f32::NEG_INFINITY, |top, value| top.max(*value));
+                    println!(
+                        "STATE|round {round}|step {global}|norm {norm:.3}|max {peak:.3}|decay mean {decay:.4}|decay range {low:.4}..{high:.4}|state gain {:.4}|measured",
+                        model.state_gain
+                    );
+                }
                 if let Ok(path) = std::env::var("EVAL_OUT") {
                     // the step rides in the file, so a figure read from it cannot be a figure from
                     // another step: two readers of one number that can be one step apart is how a
