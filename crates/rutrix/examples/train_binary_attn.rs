@@ -662,6 +662,12 @@ fn main() {
                             (0..D).map(|col| h0[last + col] * h0[last + col]).sum::<f32>().sqrt();
                         let mut line = String::new();
                         for back in [1usize, 2, 3, 4, 8, 16, 32] {
+                            // a window shorter than the offset has no such position: at T <= 32 the
+                            // last entry asked for T - 1 - 32 and the subtraction wrapped, so the
+                            // run panicked on its final step instead of printing it
+                            if back >= T {
+                                continue;
+                            }
                             let mut changed = base.to_vec();
                             let at = T - 1 - back;
                             changed[at] = ((usize::from(changed[at]) + 1) % V) as u8;
