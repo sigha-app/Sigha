@@ -59,7 +59,14 @@ pub const WORDS: usize = D / 64;
 /// not whether the run averaged it - a dump written that way is the same shape read back a
 /// different way, and it answers differently with nothing to say so. A dump from another order
 /// is refused rather than read.
-pub const DUMP_MARK: u64 = 0x5255_5452_4958_0007;
+pub const DUMP_MARK: u64 = 0x5255_5452_4958_0009;
+
+/// How many bits one symbol is. Eight now: a symbol is a byte, so an Arabic letter costs two
+/// positions of a window. Sixteen is the arm the user asked for - one letter, one position - and a
+/// dump written with one width read as the other is a table read at the wrong stride, which is a
+/// plausible wrong number rather than an error, so the width is written into the dump and a reader
+/// whose width is not the dump's refuses it.
+pub const SYMBOL_BITS: u8 = 8;
 
 pub fn rand(state: &mut u64) -> f32 {
     *state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
@@ -169,9 +176,14 @@ pub fn pack_sign(values: &[f32], out: &mut [u64]) {
     }
 }
 
-/// Which optional parts of the model are on. The shape is not in the checkpoint: a dump carries
-/// the weights, and the shape a run was trained in is the shape that reads it back.
-#[derive(Clone, Copy, Default)]
+/// Which optional parts of the model are on.
+///
+/// The shape is written into the checkpoint, and [`Model::restore`] refuses a dump whose shape is
+/// not the one it was asked to read. It used to come from the environment alone, so a dump written
+/// with the pair on and read back with it off was the same weights read as a different model, with
+/// nothing to say so - and the reader panicked somewhere later, in the middle of the tail, which is
+/// the worst place to learn it.
+#[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
 pub struct Shape {
     /// The triple lookup, a learned table on the last three symbols.
     pub lookup: bool,
@@ -189,6 +201,22 @@ impl Shape {
     /// seven hundred steps it was 0.065 and 0.070 lower on the held-out row than the table on the
     /// first eight, with a wider gap - a stronger model that memorises more, which is recorded
     /// rather than hidden. The switch stays so the eight-symbol table can still be measured.
+    /// The shape as bits, for a dump's header.
+    pub fn bits(self) -> u64 {
+        u64::from(self.lookup) | u64::from(self.pair) << 1 | u64::from(self.shift) << 2 | u64::from(self.state) << 3
+    }
+
+    /// The shape those bits name.
+    pub fn from_bits(bits: u64) -> Shape {
+        Shape { lookup: bits & 1 != 0, pair: bits & 2 != 0, shift: bits & 4 != 0, state: bits & 8 != 0 }
+    }
+
+    /// The shape in words, for a refusal that names both sides.
+    pub fn describe_bits(bits: u64) -> String {
+        let on = |bit: u64, name: &str| if bits & bit != 0 { format!("{name} on") } else { format!("{name} off") };
+        format!("{}, {}, {}, {}", on(1, "lookup"), on(2, "pair"), on(4, "shift"), on(8, "state"))
+    }
+
     pub fn from_env() -> Shape {
         Shape {
             lookup: std::env::var("NOLOOKUP").is_err(),
@@ -630,15 +658,21 @@ pub struct Moments<'a> {
     pub pair_v: &'a [f32],
 }
 
+/// The counters a resumed run reads its first step from: which moment, the draw it continues, the
+/// round, and the step. Four numbers that always travel together, so `save` takes them as one.
+pub struct Progress {
+    pub moment: usize,
+    pub state: u64,
+    pub round: usize,
+    pub step: usize,
+}
+
 pub fn save(
     path: &str,
     model: &Model,
     alphabet: &[u32],
     moments: Moments<'_>,
-    moment: usize,
-    state: u64,
-    round: usize,
-    step: usize,
+    progress: Progress,
 ) {
     let mut bytes: Vec<u8> = Vec::new();
     let put = |value: f32, bytes: &mut Vec<u8>| bytes.extend_from_slice(&value.to_le_bytes());
@@ -646,13 +680,21 @@ pub fn save(
     // the layout marker: a dump written before the pair table changed order reads back
     // transposed, and a transposed table is a different model with no warning at all
     put_int(DUMP_MARK, &mut bytes);
-    put_int(moment as u64, &mut bytes);
-    put_int(state, &mut bytes);
-    put_int(round as u64, &mut bytes);
-    put_int(step as u64, &mut bytes);
+    put_int(progress.moment as u64, &mut bytes);
+    put_int(progress.state, &mut bytes);
+    put_int(progress.round as u64, &mut bytes);
+    put_int(progress.step as u64, &mut bytes);
     put_int(u64::from(model.state_ema), &mut bytes);
     put_int(model.blocks.len() as u64, &mut bytes);
     put_int(alphabet.len() as u64, &mut bytes);
+    // the shape, beside the mark: a reader with the wrong flags refuses this dump instead of
+    // reading a different model out of the same weights
+    put_int(
+        Shape { lookup: model.lookup_on, pair: model.pair_on, shift: model.shift, state: model.state_on }.bits(),
+        &mut bytes,
+    );
+    // the width of one symbol, beside the shape: the same argument as the shape and the letters
+    put_int(u64::from(SYMBOL_BITS), &mut bytes);
     put(moments.gain_m, &mut bytes);
     put(moments.gain_v, &mut bytes);
     for value in model.embed.iter() {
@@ -738,6 +780,10 @@ pub struct Saved {
     /// a checkpoint trained with the average on and read back with it off is the same weights
     /// read a different way, and it answers differently with nothing to say so.
     pub ema: bool,
+    /// The shape the run was trained in, as bits: what the dump says it is.
+    pub shape: u64,
+    /// How many bits one symbol is in the run that wrote it.
+    pub symbol_bits: u8,
     /// The letters the run was trained on, most common first. Without them a binary that talks
     /// has to read the corpus before it can turn text into symbols, which is the CLI problem in
     /// another coat: it restarts from the file every time.
@@ -770,6 +816,8 @@ pub fn load(path: &str) -> Option<Saved> {
     let ema = take_int(&mut at) != 0;
     let blocks = take_int(&mut at) as usize;
     let letters = take_int(&mut at) as usize;
+    let shape = take_int(&mut at);
+    let symbol_bits = take_int(&mut at) as u8;
     let gain_m = take_float(&mut at);
     let gain_v = take_float(&mut at);
     let mut values = Vec::new();
@@ -781,7 +829,7 @@ pub fn load(path: &str) -> Option<Saved> {
         .get(V * D + D * V + D + 1 + D..V * D + D * V + D + 1 + D + letters)
         .map(|slice| slice.iter().map(|value| *value as u32).collect())
         .unwrap_or_default();
-    Some(Saved { gain_m, gain_v, moment, state, round, step, blocks, ema, alphabet, values })
+    Some(Saved { gain_m, gain_v, moment, state, round, step, blocks, ema, shape, symbol_bits, alphabet, values })
 }
 
 
@@ -789,9 +837,22 @@ pub fn load(path: &str) -> Option<Saved> {
 impl Model {
     /// A model read back out of a checkpoint, in the order [`save`] wrote it.
     ///
-    /// The shape is not in the dump, so the caller passes the one the run was trained in: a
-    /// checkpoint read back with the pair off is the same weights and a different model.
+    /// The shape is in the dump, and the one passed has to be the same: a checkpoint read back
+    /// with the pair off is the same weights and a different model, so it is refused here rather
+    /// than misread into a tail that does not line up.
     pub fn restore(saved: &Saved, shape: Shape) -> Model {
+        assert!(
+            saved.symbol_bits == SYMBOL_BITS,
+            "the dump was written with {} bit symbols and this build reads {}: the tables would be read at the wrong stride, so it is refused",
+            saved.symbol_bits,
+            SYMBOL_BITS
+        );
+        assert!(
+            saved.shape == shape.bits(),
+            "the dump was written with {} and is being read with {}: the weights are the same and the model is not, so it is refused",
+            Shape::describe_bits(saved.shape),
+            Shape::describe_bits(shape.bits())
+        );
         let mut at = 0usize;
         let embed = saved.values[at..at + V * D].to_vec();
         at += V * D;
@@ -1164,6 +1225,12 @@ pub fn summarize(state: &[f32], width: usize) -> Vec<f32> {
 mod tests {
     use super::*;
 
+    /// A model with no blocks: the embedding, the head, and the readout. It is the cheapest shape
+    /// that still answers, and every figure below is about the loop and not about learning.
+    fn flat() -> Model {
+        Model::new(7, Shape::default())
+    }
+
     /// The lookup read the first eight symbols and the backward filled only those, so a run with
     /// the table open to every symbol trained eight rows and measured a shape it never trained.
     /// This is the forward half: a row past the eighth has to move the logit of its own symbol.
@@ -1199,7 +1266,7 @@ mod tests {
         let embed_m = vec![0f32; V * D];
         let embed_v = vec![0f32; V * D];
         let moments = Moments { gain_m: 0.0, gain_v: 0.0, head_m: &head_m, head_v: &head_v, embed_m: &embed_m, embed_v: &embed_v, pair_m: &[], pair_v: &[] };
-        save(&path, &model, &[], moments, 1, 7, 1, 1);
+        save(&path, &model, &[], moments, Progress { moment: 1, state: 7, round: 1, step: 1 });
         let saved = load(&path).expect("the dump it just wrote");
         let back = Model::restore(&saved, Shape { lookup: true, pair: false, shift: false, state: false });
         assert_eq!(back.lookup.len(), model.lookup.len());
@@ -1233,7 +1300,7 @@ mod tests {
             pair_m: &pair_m,
             pair_v: &pair_v,
         };
-        save(&path, &model, &[], moments, 1, 7, 1, 1);
+        save(&path, &model, &[], moments, Progress { moment: 1, state: 7, round: 1, step: 1 });
         let saved = load(&path).expect("the dump it just wrote");
         let tail = saved.values.len();
         assert!(tail >= 2 * span, "the dump is {} floats, the moments alone are {}", tail, 2 * span);
@@ -1299,7 +1366,7 @@ mod tests {
             pair_m: &[],
             pair_v: &[],
         };
-        save(&path, &model, &[], moments, 1, 7, 1, 1);
+        save(&path, &model, &[], moments, Progress { moment: 1, state: 7, round: 1, step: 1 });
         let saved = load(&path).expect("the dump it just wrote");
         let back = Model::restore(&saved, shape);
         let tokens: Vec<u8> = (0..T as u8).map(|i| i % 40).collect();
@@ -1384,7 +1451,7 @@ mod tests {
             pair_m: &[],
             pair_v: &[],
         };
-        save(path, &model, &[], carried, 3, 77, 2, 9);
+        save(path, &model, &[], carried, Progress { moment: 3, state: 77, round: 2, step: 9 });
         let saved = load(path).expect("the dump it just wrote");
         let back = Model::restore(&saved, Shape::default());
         assert_eq!(back.blocks.len(), 1);
@@ -1434,7 +1501,7 @@ mod tests {
         save(
             first,
             &model,
-            &[1, 2, 3],
+            &[],
             Moments {
                 gain_m: 0.5,
                 gain_v: 0.25,
@@ -1445,10 +1512,7 @@ mod tests {
                 pair_m: &pair_m,
                 pair_v: &pair_v,
             },
-            3,
-            77,
-            2,
-            9,
+            Progress { moment: 3, state: 77, round: 2, step: 9 },
         );
         let saved = load(first).expect("the dump it just wrote");
         let back = Model::restore(&saved, Shape::default());
@@ -1493,7 +1557,7 @@ mod tests {
         save(
             again,
             &back,
-            &saved.alphabet,
+            &[],
             Moments {
                 gain_m,
                 gain_v,
@@ -1504,10 +1568,7 @@ mod tests {
                 pair_m: &pair_m_back,
                 pair_v: &pair_v_back,
             },
-            saved.moment,
-            saved.state,
-            saved.round,
-            saved.step,
+            Progress { moment: saved.moment, state: saved.state, round: saved.round, step: saved.step },
         );
         assert_eq!(
             std::fs::read(first).expect("the dump that was read"),

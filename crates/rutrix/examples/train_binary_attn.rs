@@ -25,7 +25,7 @@
 use rutrix::letters::Alphabet;
 use rutrix::step::{Learning, TrainState, step as take_step};
 use rutrix::model::{
-    BATCH, D, LOOKUP_SLOTS, Moments, Model, RANK, Shape, T, V, load,
+    BATCH, D, LOOKUP_SLOTS, Moments, Model, Progress, RANK, Shape, T, V, load,
     reportable,
     moments, pair_moments, save,
 };
@@ -453,6 +453,7 @@ fn main() {
                 shifted: Some(&shifted),
                 lag,
                 soft: if soft_on { Some((&soft, soft_until)) } else { None },
+                batch: BATCH,
                 pair_adam,
                 lookup_rate,
             };
@@ -589,10 +590,7 @@ fn main() {
                         gain_m,
                         gain_v,
                     },
-                    moment,
-                    state,
-                    round,
-                    step,
+                    Progress { moment, state, round, step },
                 );
                 {
                     let mut scales = String::new();
