@@ -1232,7 +1232,6 @@ pub fn measure(train: &[u8], test: &[u8], lengths: &[usize], start: usize, strid
 
 #[cfg(test)]
 mod tests_reference {
-    use crate::hex::*;
     use crate::hex::{unigram, ReferenceLadder, LEVELS};
 
     /// A ladder built on a text that repeats one pattern answers with the letter after it.
@@ -1735,7 +1734,6 @@ pub fn covering(steps: i64, eisenstein: bool) -> Option<(i64, i64)> {
 
 #[cfg(test)]
 mod tests_algebra {
-    use crate::hex::*;
     use crate::hex::{Dual, QMAX};
     use crate::eis::Eis;
 
@@ -2101,7 +2099,6 @@ fn round_div(n: i128, d: i128) -> Option<i128> {
 
 #[cfg(test)]
 mod tests_eis {
-    use crate::hex::*;
     use crate::hex::*;
 
     #[test]
@@ -3256,7 +3253,6 @@ impl Share {
 
 #[cfg(test)]
 mod tests_ratio {
-    use crate::hex::*;
     use crate::hex::{Band, Share};
 
     /// The same distribution twice is a ratio of one, whatever the counts are.

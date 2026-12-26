@@ -21,6 +21,10 @@ pub mod store {
 #[allow(hidden_glob_reexports)]
 pub mod reference {
     pub use crate::hex::*;
+    // the byte fold the arms import from this path: it was `reference::fold` before the modules
+    // became one file, and `hex` carries it as `fold_bytes` because the coordinate fold took the
+    // shorter name.
+    pub use crate::hex::fold_bytes as fold;
 }
 #[allow(hidden_glob_reexports)]
 pub mod letters {
