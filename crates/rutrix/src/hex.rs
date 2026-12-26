@@ -7021,20 +7021,20 @@ pub fn learned_cell_run() {
     }
 }
 
-
-/// The cell stays what it is and the wiring learns: letters excite cells through a learned
-/// projection, each cell multiplies by its own ring element (fixed), the cells are joined by a
-/// sparse learned matrix over their neighbours on the ring, and a learned readout turns the cells
-/// into the next letter. Only the wiring moves during training.
+/// The cell stays exactly what it is, and it is stacked: the cells of one layer are the input of the
+/// next, each layer keeps the fixed ring multiplication, and every layer's wiring is learned. The
+/// question is whether depth turns a shallow function of five letters into something that builds a
+/// representation, and the other corpus is the judge.
 pub fn wired_cell_run() {
     let train_path =
         std::env::var("TRAIN").unwrap_or_else(|_| "/downloads/arabic_train_clean.txt".to_string());
     let test_path =
         std::env::var("TEST").unwrap_or_else(|_| "/downloads/arabic_test_clean.txt".to_string());
     let other_path = std::env::var("OTHER").ok();
-    let steps: usize = std::env::var("STEPS").ok().and_then(|v| v.parse().ok()).unwrap_or(400000);
+    let steps: usize = std::env::var("STEPS").ok().and_then(|v| v.parse().ok()).unwrap_or(150000);
     let rate: f64 = std::env::var("RATE").ok().and_then(|v| v.parse().ok()).unwrap_or(0.05);
     let window: usize = std::env::var("CWINDOW").ok().and_then(|v| v.parse().ok()).unwrap_or(5);
+    let layers: usize = std::env::var("LAYERS").ok().and_then(|v| v.parse().ok()).unwrap_or(2);
 
     let train_chars = characters(&std::fs::read(&train_path).expect("train"));
     let test_chars = characters(&std::fs::read(&test_path).expect("test"));
@@ -7059,7 +7059,6 @@ pub fn wired_cell_run() {
     };
     let test = encode(&test_chars);
 
-    // the ring: C cells, each with its own element, and its neighbours at one, two and three apart
     let cells = C_CELLS;
     let ring: Vec<f64> = (0..cells)
         .map(|cell| (2.0 * std::f64::consts::PI * cell as f64 / cells as f64).cos())
@@ -7072,8 +7071,13 @@ pub fn wired_cell_run() {
         }
     }
 
+    let mut incoming: Vec<Vec<(usize, usize)>> = vec![Vec::new(); cells];
+    for (index, (from, to)) in links.iter().enumerate() {
+        incoming[*to].push((index, *from));
+    }
+
     let mut projection = vec![vec![0f64; cells]; symbols];
-    let mut wiring = vec![0f64; links.len()];
+    let mut wirings: Vec<Vec<f64>> = vec![vec![0f64; links.len()]; layers];
     let mut readout = vec![vec![0f64; cells]; symbols];
     let mut bias = vec![0f64; symbols];
     for letter in 0..letters {
@@ -7090,36 +7094,48 @@ pub fn wired_cell_run() {
 
     let decay = 0.7f64;
     let span = train.len().saturating_sub(window).max(1);
-    let mut activation = vec![0f64; cells];
-    let mut wired = vec![0f64; cells];
+    let mut activation = vec![vec![0f64; cells]; layers + 1];
+    let mut turned = vec![vec![0f64; cells]; layers];
+    let mut carried = vec![vec![0f64; cells]; layers + 1];
     let mut logits = vec![0f64; symbols];
     let mut probabilities = vec![0f64; symbols];
-    let mut carried = vec![0f64; cells];
-    for step in 0..steps {
-        let at = window + (next() as usize) % span;
-        let target = train[at];
-        // letters excite cells, with the nearer letter speaking louder
-        activation.iter_mut().for_each(|value| *value = 0.0);
+
+    // the layers, forward and back
+    let forward = |codes: &Vec<usize>,
+                   at: usize,
+                   activation: &mut Vec<Vec<f64>>,
+                   turned: &mut Vec<Vec<f64>>,
+                   projection: &Vec<Vec<f64>>,
+                   wirings: &Vec<Vec<f64>>| {
+        activation[0].iter_mut().for_each(|value| *value = 0.0);
         let mut weight = 1.0f64;
         for back in 1..=window {
-            let letter = train[at - back];
+            let letter = codes[at - back];
             for cell in 0..cells {
-                activation[cell] += weight * projection[letter][cell];
+                activation[0][cell] += weight * projection[letter][cell];
             }
             weight *= decay;
         }
-        // the cell's own multiplication, fixed
-        for cell in 0..cells {
-            wired[cell] = ring[cell] * activation[cell];
+        for layer in 0..layers {
+            for cell in 0..cells {
+                turned[layer][cell] = ring[cell] * activation[layer][cell];
+                activation[layer + 1][cell] = turned[layer][cell];
+            }
+            for (index, (from, to)) in links.iter().enumerate() {
+                activation[layer + 1][*to] += wirings[layer][index] * turned[layer][*from] / 6.0;
+            }
         }
-        for (index, (from, to)) in links.iter().enumerate() {
-            wired[*to] += wiring[index] * ring[*to] * activation[*from];
-        }
+    };
+
+    for step in 0..steps {
+        let at = window + (next() as usize) % span;
+        let target = train[at];
+        forward(&train, at, &mut activation, &mut turned, &projection, &wirings);
+        let top = &activation[layers];
         for symbol in 0..symbols {
             let mut value = bias[symbol];
-            let row = &readout[symbol];
             for cell in 0..cells {
-                value += row[cell] * wired[cell];
+                value += readout[symbol][cell] * top[cell];
             }
             logits[symbol] = value;
         }
@@ -7135,29 +7151,37 @@ pub fn wired_cell_run() {
         for (symbol, value) in probabilities.iter_mut().enumerate() {
             *value -= if symbol == target { 1.0 } else { 0.0 };
         }
-        // the error carried back to every cell, then to the wires and the projection
-        carried.iter_mut().for_each(|value| *value = 0.0);
+        carried[layers].iter_mut().for_each(|value| *value = 0.0);
         for symbol in 0..symbols {
             let error = probabilities[symbol];
             bias[symbol] -= rate * error;
             for cell in 0..cells {
-                carried[cell] += error * readout[symbol][cell];
-                readout[symbol][cell] -= rate * error * wired[cell];
+                carried[layers][cell] += error * readout[symbol][cell];
+                readout[symbol][cell] -= rate * error * top[cell];
             }
         }
-        for (index, (from, to)) in links.iter().enumerate() {
-            wiring[index] -= rate * carried[*to] * ring[*to] * activation[*from];
+        for layer in (0..layers).rev() {
+            for (index, (from, to)) in links.iter().enumerate() {
+                wirings[layer][index] -= rate * carried[layer + 1][*to] * turned[layer][*from] / 6.0;
+            }
+            for cell in 0..cells {
+                let mut below = carried[layer + 1][cell];
+                for (index, from) in incoming[cell].iter() {
+                    below += wirings[layer][*index] * carried[layer + 1][*from] / 6.0;
+                }
+                carried[layer][cell] = ring[cell] * below;
+            }
         }
         let mut weight = 1.0f64;
         for back in 1..=window {
             let letter = train[at - back];
             for cell in 0..cells {
-                projection[letter][cell] -= rate * weight * carried[cell] * ring[cell];
+                projection[letter][cell] -= rate * weight * carried[0][cell];
             }
             weight *= decay;
         }
         if step % 100000 == 0 && step > 0 {
-            eprintln!("WIRED|step {step}|measured");
+            eprintln!("WIRED|layers {layers}|step {step}|measured");
         }
     }
 
@@ -7165,25 +7189,12 @@ pub fn wired_cell_run() {
         let mut cost = 0f64;
         let mut counted = 0usize;
         for at in window..codes.len() {
-            activation.iter_mut().for_each(|value| *value = 0.0);
-            let mut weight = 1.0f64;
-            for back in 1..=window {
-                let letter = codes[at - back];
-                for cell in 0..cells {
-                    activation[cell] += weight * projection[letter][cell];
-                }
-                weight *= decay;
-            }
-            for cell in 0..cells {
-                wired[cell] = ring[cell] * activation[cell];
-            }
-            for (index, (from, to)) in links.iter().enumerate() {
-                wired[*to] += wiring[index] * ring[*to] * activation[*from];
-            }
+            forward(codes, at, &mut activation, &mut turned, &projection, &wirings);
+            let top = &activation[layers];
             for symbol in 0..symbols {
                 let mut value = bias[symbol];
                 for cell in 0..cells {
-                    value += readout[symbol][cell] * wired[cell];
+                    value += readout[symbol][cell] * top[cell];
                 }
                 logits[symbol] = value;
             }
@@ -7197,7 +7208,7 @@ pub fn wired_cell_run() {
             counted += 1;
         }
         let bits = cost / counted.max(1) as f64;
-        println!("WIRED|{name}|{counted} positions|{bits:.4} bits a character|measured");
+        println!("WIRED|layers {layers}|{name}|{counted} positions|{bits:.4} bits a character|measured");
         bits
     };
     measure(&test, "arabic test");
