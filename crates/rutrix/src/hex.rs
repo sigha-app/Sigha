@@ -5004,8 +5004,25 @@ pub fn char_cell_run() {
         std::env::var("TEST").unwrap_or_else(|_| "/downloads/arabic_test-7c1e1cf0.txt".to_string());
     let window: usize = std::env::var("CWINDOW").ok().and_then(|v| v.parse().ok()).unwrap_or(5);
     let backoff: f64 = std::env::var("BACKOFF").ok().and_then(|v| v.parse().ok()).unwrap_or(4.0);
-    let depth: usize = std::env::var("DEPTH").ok().and_then(|v| v.parse().ok()).unwrap_or(5);
+    // a key deeper than the window would read letters the window does not hold
+    let depth: usize = std::env::var("DEPTH")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(5)
+        .min(window);
     let use_shape: bool = std::env::var("SHAPE").map(|v| v != "0").unwrap_or(true);
+    // a feature from outside the window: how often this context was seen, or where in the text it is
+    let feature: String = std::env::var("FEATURE").unwrap_or_else(|_| "none".to_string());
+    let bucket = |count: u32| -> usize {
+        match count {
+            0 | 1 => 0,
+            2..=3 => 1,
+            4..=7 => 2,
+            8..=15 => 3,
+            16..=63 => 4,
+            _ => 5,
+        }
+    };
     let train = characters(&std::fs::read(&train_path).expect("the training bytes"));
     let test = characters(&std::fs::read(&test_path).expect("the test bytes"));
     let mut alphabet: Vec<u32> = Vec::new();
@@ -5019,6 +5036,7 @@ pub fn char_cell_run() {
     };
     let symbols = alphabet.len().max(2);
     let codes: Vec<usize> = train.iter().map(|c| index(*c)).collect();
+    let space = alphabet.iter().position(|c| *c == 0x20).unwrap_or(usize::MAX);
     let test_codes: Vec<usize> = test.iter().map(|c| index(*c)).collect();
 
     // the state: a letter enters the cell its position falls in, and the cell keeps the letter's code
@@ -5118,6 +5136,47 @@ pub fn char_cell_run() {
         fine_row.entry(fine_key).or_insert_with(|| vec![0u32; symbols])[codes[at]] += 1;
         coarse_row.entry(coarse_key).or_insert_with(|| vec![0u32; symbols])[codes[at]] += 1;
     }
+    // how often each fine key was seen in the training text: history, not the window
+    let mut seen_before: std::collections::HashMap<usize, u32> = std::collections::HashMap::new();
+    if feature == "count" {
+        for at in window..codes.len() {
+            let mut fine_key = shapes[at];
+            for back in (1..=depth).rev() {
+                fine_key = fine_key * symbols + codes[at - back];
+            }
+            *seen_before.entry(fine_key).or_insert(0) += 1;
+        }
+    }
+    let mut history = std::collections::HashMap::new();
+    let mut with_history = std::collections::HashMap::new();
+    if feature != "none" {
+        for at in window..codes.len() {
+            let mut fine_key = shapes[at];
+            for back in (1..=depth).rev() {
+                fine_key = fine_key * symbols + codes[at - back];
+            }
+            let extra = if feature == "count" {
+                bucket(*seen_before.get(&fine_key).unwrap_or(&0))
+            } else if feature == "space" {
+                // the distance from the last space: how far into the word the next letter is, which
+                // the five letters do not say and which does predict the letter
+                let mut back = 0usize;
+                while back < at && codes[at - 1 - back] != space && back < 8 {
+                    back += 1;
+                }
+                back
+            } else {
+                let size = codes.len().max(2) as f64;
+                let place = at as f64 / size;
+                ((place * 6.0) as usize).min(5)
+            };
+            let key = fine_key * 6 + extra;
+            with_history.entry(key).or_insert_with(|| vec![0u32; symbols])[codes[at]] += 1;
+            history.insert(fine_key, key);
+        }
+    }
+    let _ = &history;
+
     // the measurement
     let mut cost = 0f64;
     let mut counted = 0usize;
@@ -5134,15 +5193,33 @@ pub fn char_cell_run() {
         let coarse_total: f64 = coarse_row.get(&coarse_key).map(|row| row.iter().map(|c| f64::from(*c)).sum()).unwrap_or(0.0);
         let coarse_hit = coarse_row.get(&coarse_key).map(|row| f64::from(row[test_codes[at]])).unwrap_or(0.0);
         let coarse_p = (coarse_hit + 0.5) / (coarse_total + 0.5 * symbols as f64);
-        let fine_total: f64 = fine_row.get(&fine_key).map(|row| row.iter().map(|c| f64::from(*c)).sum()).unwrap_or(0.0);
-        let fine_hit = fine_row.get(&fine_key).map(|row| f64::from(row[test_codes[at]])).unwrap_or(0.0);
+        let (table, key) = if feature == "none" {
+            (&fine_row, fine_key)
+        } else {
+            let extra = if feature == "count" {
+                bucket(*seen_before.get(&fine_key).unwrap_or(&0))
+            } else if feature == "space" {
+                let mut back = 0usize;
+                while back < at && test_codes[at - 1 - back] != space && back < 8 {
+                    back += 1;
+                }
+                back
+            } else {
+                let size = test_codes.len().max(2) as f64;
+                (((at as f64 / size) * 6.0) as usize).min(5)
+            };
+            (&with_history, fine_key * 6 + extra)
+        };
+        let fine_total: f64 = table.get(&key).map(|row| row.iter().map(|c| f64::from(*c)).sum()).unwrap_or(0.0);
+        let fine_hit = table.get(&key).map(|row| f64::from(row[test_codes[at]])).unwrap_or(0.0);
         let p = (fine_hit + backoff * coarse_p) / (fine_total + backoff);
         cost -= p.max(1e-12).log2();
         counted += 1;
     }
     println!(
-        "CHARCELL|window {window}|{symbols} symbols|{} fine keys|{counted} characters|{:.4} bits a character|measured",
+        "CHARCELL|{feature}|window {window}|{symbols} symbols|{} fine keys|{} with history|{counted} characters|{:.4} bits a character|measured",
         fine_row.len(),
+        with_history.len(),
         cost / counted.max(1) as f64
     );
 }
