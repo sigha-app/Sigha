@@ -533,8 +533,13 @@ fn main() {
             }
             // the update: adam on the head and the embedding, a plain step on the latent weight
             // the schedule runs on the global step, so a run split across two calls and a run
-            // that was never interrupted see the same learning rate at the same step
-            let global = (round - 1) * per_block + step;
+            // that was never interrupted see the same learning rate at the same step. The offset
+            // was missing here and only here: the draws above counted from `step0` and the rate
+            // below restarted from zero, so a resumed run replayed the first steps of the schedule
+            // with the weights of the last. It is invisible over thirty steps and 0.023 bits over
+            // five hundred, and it made every figure taken across two processes a figure about a
+            // run that nobody had specified.
+            let global = step0 + (round - 1) * per_block + step;
             // the base rate is the one number a sweep needs to move, so it comes from outside:
             // the packed weights step by a sign flip, and whether a step flips a weight at all is
             // the rate's business - too high and every weight turns every step, too low and none do
@@ -890,7 +895,7 @@ fn main() {
                     );
                 }
                 println!(
-                    "EVAL|round {round}|step {step}|lr {base:e}|train {train_bits:.4} bits|{train_accuracy:.2}%|test {test_bits:.4} bits|{test_accuracy:.2}%|2048 positions each|measured"
+                    "EVAL|round {round}|step {global}|lr {base:e}|train {train_bits:.4} bits|{train_accuracy:.2}%|test {test_bits:.4} bits|{test_accuracy:.2}%|2048 positions each|measured"
                 );
                 if let Ok(path) = std::env::var("EVAL_OUT") {
                     // the step rides in the file, so a figure read from it cannot be a figure from
@@ -923,7 +928,7 @@ fn main() {
                     })
                     .unwrap_or(0);
                 println!(
-                    "COST|round {round}|step {step}|peak {peak} kB|{} bytes a model|{:.3} s a step|measured",
+                    "COST|round {round}|step {global}|peak {peak} kB|{} bytes a model|{:.3} s a step|measured",
                     bits(&model),
                     started.elapsed().as_secs_f64() / step as f64
                 );
