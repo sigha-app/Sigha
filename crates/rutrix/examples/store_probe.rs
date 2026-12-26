@@ -2,8 +2,10 @@
 //! costs. The question is whether the disk is used as memory or only as storage, and the answer is
 //! two numbers - the resident set does not follow the store, and a read is a read from the mapping.
 
+#[cfg(unix)]
 use rutrix::store::{ROW, Store};
 
+#[cfg(unix)]
 fn probe(cells: usize, touches: usize) -> (f64, f64, u64) {
     let path = format!("/tmp/memory-{}.bin", cells);
     let _ = std::fs::remove_file(&path);
@@ -37,6 +39,7 @@ fn probe(cells: usize, touches: usize) -> (f64, f64, u64) {
     (took * 1e9 / touches as f64, after_release as f64 - before as f64, bytes as u64)
 }
 
+#[cfg(unix)]
 fn main() {
     tiers();
     let step_ms: f64 = std::env::var("STEP_MS").ok().and_then(|value| value.parse().ok()).unwrap_or(25.0);
@@ -104,4 +107,10 @@ fn rate(step_ms: f64) {
         bytes / 1e9,
         bytes * 365.0 / 1e12
     );
+}
+
+/// The store is a mapping through the platform's C library, so there is no Windows path yet.
+#[cfg(not(unix))]
+fn main() {
+    println!("STORE|the cell store is unix only|not measured");
 }
