@@ -79,7 +79,7 @@ pub struct Block {
     /// popcount score is a function of the two tokens alone, so without this the window is a bag
     /// and the model can only be a bigram with a long window; with it the score can prefer a
     /// neighbour to a distant twin, which is the one thing a trigram has and a bigram has not.
-    pub bias: [f32; 64],
+    pub bias: [f32; T],
 }
 
 impl Block {
@@ -100,7 +100,7 @@ impl Block {
             // measured attention entropy was 4.697 bits against the uniform 4.70, and a model
             // that averages its window is a bigram with a long window.
             scale: 1.0 / (D as f32).sqrt(),
-            bias: [0f32; 64],
+            bias: [0f32; T],
             gain,
         };
         block.repack();
@@ -791,7 +791,7 @@ impl Model {
         for _ in 0..saved.blocks {
             model.add_block(1000 + model.blocks.len() as u64 + 1);
             let block = model.blocks.last_mut().expect("a block");
-            // the order the dump writes: scale, the sixty four biases, then the gain
+            // the order the dump writes: scale, one bias a distance, then the gain
             block.scale = saved.values[at];
             at += 1;
             for slot in block.bias.iter_mut() {
