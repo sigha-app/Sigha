@@ -521,8 +521,7 @@ impl IntraFrame {
                         eprintln!("overrun mb=({mx},{my}) blk={blk} i={i} run={} last={} level={}",
                             ev.run, ev.last, ev.level);
                         if switch!("M4V_PARTIAL") {
-                            let mut out = self.f.y.clone(); out.extend_from_slice(&self.f.u); out.extend_from_slice(&self.f.v);
-                            std::fs::write("/tmp/partial.yuv", &out).ok();
+                            dump_partial(&self.f);
                         }
                         return err("mpeg4: coefficient run past the end of the block");
                     }
@@ -1150,6 +1149,24 @@ fn predict_mv(grid: &[(i32, i32)], mbw: usize, mx: usize, my: usize) -> (i32, i3
     let b = grid[(my - 1) * mbw + mx];
     let c = if mx + 1 < mbw { grid[(my - 1) * mbw + mx + 1] } else { (0, 0) };
     (mid_pred(a.0, b.0, c.0), mid_pred(a.1, b.1, c.1))
+}
+
+/// Write the frame as it stands to the platform's temporary directory, for a run that asked
+/// for it with `M4V_PARTIAL`.
+///
+/// A debug aid and nothing else: this is its only caller, it runs only when the variable is
+/// set, and the decode returns its error either way. The path comes from the platform rather
+/// than being `/tmp`, which is not a directory on windows, and a write that fails says so on
+/// stderr: a dump somebody asked for and did not get is a thing they need to know, and the
+/// `.ok()` that used to be here threw that away.
+fn dump_partial(frame: &Frame) {
+    let mut out = frame.y.clone();
+    out.extend_from_slice(&frame.u);
+    out.extend_from_slice(&frame.v);
+    let path = std::env::temp_dir().join("partial.yuv");
+    if let Err(why) = std::fs::write(&path, &out) {
+        eprintln!("mpeg4: the partial frame was not written to {}: {why}", path.display());
+    }
 }
 
 fn sign_extend(x: i32, bits: u32) -> i32 {

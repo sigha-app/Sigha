@@ -168,12 +168,20 @@ jobs:
       - name: workflows
         run: cargo xtask workflows --check
 
+      # A write that fails and says nothing: `.ok()` or `let _ =` on a filesystem call,
+      # outside `#[cfg(test)]` and outside examples. The pin lives in
+      # crates/xtask/src/silent_io.rs with the reason each file's sites may stay, and it
+      # fails in both directions, so a site the tree gains is one somebody writes down.
+      - name: silent-io
+        run: cargo xtask silent-io --check
+
       - name: what this job proved
         if: always()
         run: |
           {
             echo "### linux-gnu"
             echo "- ran: the workflow check (cargo xtask workflows --check), the one gate that reads the workflow files"
+            echo "- ran: the silent-io check (cargo xtask silent-io --check), the count of filesystem writes whose failure is dropped, against the pin in crates/xtask/src/silent_io.rs"
             echo "- nothing else runs here: the host build and the compile check left on 24 December, because the suite builds the tree anyway and a tree that does not compile fails there"
             echo "- the workspace suite, five shards, is in the suite job; windows and macos are their own jobs"
           } >> "$GITHUB_STEP_SUMMARY"
