@@ -59,7 +59,7 @@ pub const WORDS: usize = D / 64;
 /// not whether the run averaged it - a dump written that way is the same shape read back a
 /// different way, and it answers differently with nothing to say so. A dump from another order
 /// is refused rather than read.
-pub const DUMP_MARK: u64 = 0x5255_5452_4958_0007;
+pub const DUMP_MARK: u64 = 0x5255_5452_4958_0008;
 
 pub fn rand(state: &mut u64) -> f32 {
     *state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
@@ -169,9 +169,14 @@ pub fn pack_sign(values: &[f32], out: &mut [u64]) {
     }
 }
 
-/// Which optional parts of the model are on. The shape is not in the checkpoint: a dump carries
-/// the weights, and the shape a run was trained in is the shape that reads it back.
-#[derive(Clone, Copy, Default)]
+/// Which optional parts of the model are on.
+///
+/// The shape is written into the checkpoint, and [`Model::restore`] refuses a dump whose shape is
+/// not the one it was asked to read. It used to come from the environment alone, so a dump written
+/// with the pair on and read back with it off was the same weights read as a different model, with
+/// nothing to say so - and the reader panicked somewhere later, in the middle of the tail, which is
+/// the worst place to learn it.
+#[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
 pub struct Shape {
     /// The triple lookup, a learned table on the last three symbols.
     pub lookup: bool,
@@ -189,6 +194,22 @@ impl Shape {
     /// seven hundred steps it was 0.065 and 0.070 lower on the held-out row than the table on the
     /// first eight, with a wider gap - a stronger model that memorises more, which is recorded
     /// rather than hidden. The switch stays so the eight-symbol table can still be measured.
+    /// The shape as bits, for a dump's header.
+    pub fn bits(self) -> u64 {
+        u64::from(self.lookup) | u64::from(self.pair) << 1 | u64::from(self.shift) << 2 | u64::from(self.state) << 3
+    }
+
+    /// The shape those bits name.
+    pub fn from_bits(bits: u64) -> Shape {
+        Shape { lookup: bits & 1 != 0, pair: bits & 2 != 0, shift: bits & 4 != 0, state: bits & 8 != 0 }
+    }
+
+    /// The shape in words, for a refusal that names both sides.
+    pub fn describe_bits(bits: u64) -> String {
+        let on = |bit: u64, name: &str| if bits & bit != 0 { format!("{name} on") } else { format!("{name} off") };
+        format!("{}, {}, {}, {}", on(1, "lookup"), on(2, "pair"), on(4, "shift"), on(8, "state"))
+    }
+
     pub fn from_env() -> Shape {
         Shape {
             lookup: std::env::var("NOLOOKUP").is_err(),
@@ -653,6 +674,12 @@ pub fn save(
     put_int(u64::from(model.state_ema), &mut bytes);
     put_int(model.blocks.len() as u64, &mut bytes);
     put_int(alphabet.len() as u64, &mut bytes);
+    // the shape, beside the mark: a reader with the wrong flags refuses this dump instead of
+    // reading a different model out of the same weights
+    put_int(
+        Shape { lookup: model.lookup_on, pair: model.pair_on, shift: model.shift, state: model.state_on }.bits(),
+        &mut bytes,
+    );
     put(moments.gain_m, &mut bytes);
     put(moments.gain_v, &mut bytes);
     for value in model.embed.iter() {
@@ -738,6 +765,8 @@ pub struct Saved {
     /// a checkpoint trained with the average on and read back with it off is the same weights
     /// read a different way, and it answers differently with nothing to say so.
     pub ema: bool,
+    /// The shape the run was trained in, as bits: what the dump says it is.
+    pub shape: u64,
     /// The letters the run was trained on, most common first. Without them a binary that talks
     /// has to read the corpus before it can turn text into symbols, which is the CLI problem in
     /// another coat: it restarts from the file every time.
@@ -770,6 +799,7 @@ pub fn load(path: &str) -> Option<Saved> {
     let ema = take_int(&mut at) != 0;
     let blocks = take_int(&mut at) as usize;
     let letters = take_int(&mut at) as usize;
+    let shape = take_int(&mut at);
     let gain_m = take_float(&mut at);
     let gain_v = take_float(&mut at);
     let mut values = Vec::new();
@@ -781,7 +811,7 @@ pub fn load(path: &str) -> Option<Saved> {
         .get(V * D + D * V + D + 1 + D..V * D + D * V + D + 1 + D + letters)
         .map(|slice| slice.iter().map(|value| *value as u32).collect())
         .unwrap_or_default();
-    Some(Saved { gain_m, gain_v, moment, state, round, step, blocks, ema, alphabet, values })
+    Some(Saved { gain_m, gain_v, moment, state, round, step, blocks, ema, shape, alphabet, values })
 }
 
 
@@ -789,9 +819,16 @@ pub fn load(path: &str) -> Option<Saved> {
 impl Model {
     /// A model read back out of a checkpoint, in the order [`save`] wrote it.
     ///
-    /// The shape is not in the dump, so the caller passes the one the run was trained in: a
-    /// checkpoint read back with the pair off is the same weights and a different model.
+    /// The shape is in the dump, and the one passed has to be the same: a checkpoint read back
+    /// with the pair off is the same weights and a different model, so it is refused here rather
+    /// than misread into a tail that does not line up.
     pub fn restore(saved: &Saved, shape: Shape) -> Model {
+        assert!(
+            saved.shape == shape.bits(),
+            "the dump was written with {} and is being read with {}: the weights are the same and the model is not, so it is refused",
+            Shape::describe_bits(saved.shape),
+            Shape::describe_bits(shape.bits())
+        );
         let mut at = 0usize;
         let embed = saved.values[at..at + V * D].to_vec();
         at += V * D;

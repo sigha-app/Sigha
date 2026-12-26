@@ -33,6 +33,16 @@ fn main() {
         }
     };
     let shape = Shape::from_env();
+    // a dump that says it was written with other flags is refused, not read into a tail that does
+    // not line up: the weights would be the same and the model would not
+    if saved.shape != shape.bits() {
+        println!(
+            "TALK|the dump was written with {} and this process has {}|refused|not measured",
+            Shape::describe_bits(saved.shape),
+            Shape::describe_bits(shape.bits())
+        );
+        return;
+    }
     let mut model = Model::restore(&saved, shape);
     let alphabet = Alphabet::from_order(saved.alphabet.clone());
     if alphabet.is_empty() {

@@ -41,6 +41,17 @@ fn main() {
     // a resumed run continues the dump it was given, with the same step count and the same moments,
     // so a run cut into two processes is the run that was never interrupted
     let resumed = load(&checkpoint);
+    // a dump written with other flags is refused here, not read into a tail that does not line up
+    if let Some(saved) = &resumed {
+        if saved.shape != shape.bits() {
+            println!(
+                "TRAIN|the dump was written with {} and this run has {}|refused|not measured",
+                Shape::describe_bits(saved.shape),
+                Shape::describe_bits(shape.bits())
+            );
+            return;
+        }
+    }
     let mut model = match &resumed {
         Some(saved) => Model::restore(saved, shape),
         None => Model::new(seed, shape),
