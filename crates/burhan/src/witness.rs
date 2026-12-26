@@ -33,6 +33,51 @@
 //! uses (`a*a + a*b + b*b` here, the same form at `b` negated), and the witness is
 //! the difference of two of them.
 
+//! MEASURED: WHAT THE LIBRARY'S EXISTENTIAL GOALS ACTUALLY NEED.
+//!
+//! Of the 523 entries that `intros; identity` does not close (measured on the
+//! 762-entry library), 72 have a conclusion that starts with `exists`, which is
+//! the set a witness generator has to answer. The 72 are classified and re-run
+//! here against the 765-entry library at `c4006880`; the three entries this round
+//! added are not among them.
+//!
+//! The witness, by shape:
+//!
+//!   a numeral                 33   of which 30 are goals with no binder at all,
+//!                                  so the witness is a literal to know and not a
+//!                                  term to build: 8 are `0`, 1 is `1`, 24 are a
+//!                                  literal above 1, the largest 9223038197636792320
+//!   a compound term           29
+//!   a frame variable          10
+//!
+//! The count of witnesses, `witness_vars`: one for 33 goals, two for 26, three for
+//! 3, four for 5, five for 2, and 18, 48, 64 for one goal each. A generator that
+//! supplies a single `exists` cannot reach 39 of the 72 at all. The shape to build
+//! next is the pair: six of the compound goals conclude `p + X = Y + n` and the
+//! library's own witness there is the pair `(p, n)`, so the negative half is a
+//! second witness and not an afterthought.
+//!
+//! Degree one. Over the 20 compound goals that need exactly one witness, the frame
+//! `intros; exists c; identity` closes 5: `area_right_triangle` and
+//! `doubled_area_row` at `b * h`, `le_mul_left_monotone` at `k * c`,
+//! `pairing_bound_divisor` and `lm_the_weight_is_one_plus_a_natural` at `a * b`.
+//! The candidates were `0`, `S(0)`, each variable of the conclusion, every sum of
+//! two and every product of two: 343 runs, 17.2 a goal.
+//!
+//! Degree two. Over the 15 that degree one leaves open, `a * b + c` with `a` and
+//! `b` distinct variables of the conclusion, 24 candidates a goal in variable
+//! order, closes 0. The products in those goals are not a monomial times a
+//! variable: `k1*(4*a + k1)`, `3*(b*j)`, `2*a*k + k*k`, `q*v - q2*u`. That is a
+//! product of a sum, so the degree that is missing is in the sum and not in the
+//! product, and a generator that only multiplies two variables will not find them.
+//!
+//! Three of the 20 are not a witness problem. On `linear_bound`,
+//! `three_candidates_smallest` and `eisenstein_triple_norm_is_conjugate_product`
+//! the library's own witness does not close under `intros; exists c; identity`
+//! either, so the frame needs the rewrites the entry spends its own steps on.
+//! A generator has to be handed that frame before its witness count means
+//! anything.
+//!
 use crate::kernel::{Prop, Term};
 use std::borrow::Cow;
 use std::collections::BTreeMap;
