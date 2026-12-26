@@ -415,16 +415,13 @@ fn decode_picture(
                         let mut record_mv = [Mv::ZERO; 16];
                         let mut record_ref = [-1i8; 16];
                         for ((cell, mv), r) in cells.iter().zip(&mvs).zip(&ref_idxs) {
-                            for y in 0..cell.down {
-                                for x in 0..cell.across {
-                                    let k = (cell.y + y) * 4 + cell.x + x;
-                                    record_mv[k] = *mv;
-                                    record_ref[k] = i8::try_from(*r).map_err(|_| {
-                                        crate::media::util::MediaError(
-                                            "h264: reference index does not fit a signed byte".into(),
-                                        )
-                                    })?;
-                                }
+                            for k in cell.blocks() {
+                                record_mv[k] = *mv;
+                                record_ref[k] = i8::try_from(*r).map_err(|_| {
+                                    crate::media::util::MediaError(
+                                        "h264: reference index does not fit a signed byte".into(),
+                                    )
+                                })?;
                             }
                         }
                         let coeff = luma_coeff_mask(&mb.residuals);
@@ -574,12 +571,9 @@ fn decode_picture(
                     .collect::<Result<Vec<i8>>>()?;
                 for ((cell, mv), r) in cells.iter().zip(&mvs).zip(&canonical) {
                     let r = *r;
-                    for y in 0..cell.down {
-                        for x in 0..cell.across {
-                            let i = (cell.y + y) * 4 + cell.x + x;
-                            record_mv[i] = *mv;
-                            record_ref[i] = r;
-                        }
+                    for i in cell.blocks() {
+                        record_mv[i] = *mv;
+                        record_ref[i] = r;
                     }
                 }
                 

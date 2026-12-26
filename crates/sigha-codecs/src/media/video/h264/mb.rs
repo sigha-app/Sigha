@@ -56,6 +56,21 @@ pub struct SubPartition {
     pub down: usize,
 }
 
+impl SubPartition {
+    /// The macroblock's 4x4 blocks that this sub-partition covers, as indices
+    /// into the sixteen, `y * 4 + x` - the order every filter record and
+    /// neighbour grid in this decoder uses.
+    ///
+    /// Three places walked the cell by hand - the CABAC motion-vector
+    /// publication and both CAVLC motion-record writes - each with its own
+    /// `(cell.y + y) * 4 + cell.x + x`. What they fill is what the deblocker
+    /// reads to choose a boundary strength, so a copy that covered a different
+    /// area would filter edges by a vector that belongs to the block beside it.
+    pub fn blocks(&self) -> impl Iterator<Item = usize> + '_ {
+        (0..self.down).flat_map(move |y| (0..self.across).map(move |x| (self.y + y) * 4 + self.x + x))
+    }
+}
+
 pub fn partition_rects(partition: PPartition, sub_types: &[u8]) -> Result<Vec<SubPartition>> {
     Ok(match partition {
         PPartition::P16x16 => vec![SubPartition { x: 0, y: 0, across: 4, down: 4 }],
