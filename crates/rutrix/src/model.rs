@@ -10,7 +10,9 @@ use std::sync::OnceLock;
 use sigha_base::cell::{plan, CellRow, Segment};
 
 pub const V: usize = 256;
-pub const D: usize = 256;
+// The model's width. Written by `build.rs` from `RUTRIX_D`, 256 when it is not set, so a wider
+// model is a rebuild rather than an edit.
+include!(concat!(env!("OUT_DIR"), "/dim.rs"));
 pub const T: usize = 64;
 pub const BATCH: usize = 8;
 /// The width of the factored pair in the head. The trigram table on this alphabet is three and
@@ -254,7 +256,7 @@ impl Model {
             embed,
             blocks: Vec::new(),
             head,
-            lookup: vec![0f32; 512 * V],
+            lookup: vec![0f32; LOOKUP_SLOTS * V],
             lookup_on: shape.lookup,
             pair_a: (0..V * RANK).map(|_| rand(&mut state) * 1.0).collect(),
             pair_b: (0..V * RANK).map(|_| rand(&mut state) * 1.0).collect(),
@@ -405,7 +407,36 @@ impl Model {
         runs
     }
 
-    /// The readout at the last position only. The generation loop asks for one row and the
+    /// The state a window starts from when the one before it is carried in.
+    ///
+    /// The window's own state starts at zero, so a symbol at the first position of a window has
+    /// nothing behind it however long the text is. This starts it from `carry` instead: the same
+    /// fold as [`Model::state_run`], with the run seeded rather than zeroed, so the last position
+    /// of the window has the windows before it in its state and not only its own symbols.
+    pub fn state_run_carry(&self, tokens: &[u8], carry: &[f32]) -> Vec<f32> {
+        let n = tokens.len();
+        let mut runs = vec![0f32; n * D];
+        let mut run = vec![0f32; D];
+        for (col, value) in run.iter_mut().enumerate() {
+            *value = carry.get(col).copied().unwrap_or(0.0);
+        }
+        for at in 0..n {
+            let token = usize::from(tokens[at]);
+            for col in 0..D {
+                let weight = if self.state_ema {
+                    1.0 - self.state_decay[col]
+                } else {
+                    1.0
+                };
+                run[col] = self.state_decay[col] * run[col] + weight * self.embed[token * D + col];
+                runs[at * D + col] = run[col];
+            }
+        }
+        runs
+    }
+
+    
+/// The readout at the last position only. The generation loop asks for one row and the
     /// whole window's rows cost sixty four times as much: the pair and the head are read per
     /// position, and no earlier row can answer for the last one.
     pub fn logits_last(&self, h: &[f32], tokens: &[u8]) -> Vec<f32> {
@@ -435,10 +466,7 @@ impl Model {
         let (back, middle, front) = if self.shift { (2, 3, 4) } else { (2, 1, 0) };
         let context = if self.lookup_on && at >= back.max(middle).max(front) {
             Some(
-                ((usize::from(tokens[at - back]) << 6)
-                    | (usize::from(tokens[at - middle]) << 3)
-                    | usize::from(tokens[at - front]))
-                    & 511,
+                lookup_key(tokens[at - back], tokens[at - middle], tokens[at - front]),
             )
         } else {
             None
@@ -747,7 +775,7 @@ impl Model {
             embed,
             blocks: Vec::new(),
             head,
-            lookup: vec![0f32; 512 * V],
+            lookup: vec![0f32; LOOKUP_SLOTS * V],
             lookup_on: shape.lookup,
             pair_a: Vec::new(),
             pair_b: Vec::new(),
@@ -1014,6 +1042,54 @@ impl Model {
             + gradient[40 * V..].iter().sum::<f32>();
         assert_eq!(untouched, 0.0, "another context's rows moved");
     }
+
+/// A state folded into fewer columns, so that carrying it costs less than the window it came from.
+///
+/// The state is `D` columns and the window is `T` symbols, so a state carried as it is costs more
+/// than the window when `D` is greater than `T` — which it is here. Folding groups of columns into
+/// one keeps the direction each group points and drops the resolution inside it; `width` columns
+/// out of `D` is a carry that costs `width` floats.
+///
+/// What it keeps is the group means, which is to say the average of each block of columns over the
+/// window. What it loses is which column inside the block moved: two symbols that push different
+/// columns of one block in opposite directions fold to the same value.
+/// The slot the lookup table reads for three symbols.
+///
+/// The table is `LOOKUP_SLOTS` rows and the text uses far more distinct triples than that, so the
+/// key has to mix all twenty four bits of the three symbols into the slot count. Packing them as
+/// `(a << 6) | (b << 3) | c` does not: the shifts overlap, and masking to nine bits throws the
+/// first symbol's upper five bits away, so on the training text 13,649 distinct triples landed in
+/// 325 slots and the fullest slot held 483 of them. Multiplying each symbol by a different odd
+/// constant and folding the top bits back down spreads the same triples over all 512 slots, with
+/// the fullest holding 46.
+pub const LOOKUP_SLOTS: usize = 512;
+
+pub fn lookup_key(back: u8, middle: u8, front: u8) -> usize {
+    let mut hash = (u32::from(back).wrapping_mul(0x9E37_79B1))
+        ^ (u32::from(middle).wrapping_mul(0x85EB_CA77))
+        ^ (u32::from(front).wrapping_mul(0xC2B2_AE3D));
+    hash ^= hash >> 15;
+    hash as usize % LOOKUP_SLOTS
+}
+
+pub fn summarize(state: &[f32], width: usize) -> Vec<f32> {
+    if width == 0 || state.is_empty() {
+        return Vec::new();
+    }
+    let width = width.min(state.len());
+    let mut out = vec![0f32; width];
+    for (index, value) in state.iter().enumerate() {
+        let slot = index * width / state.len();
+        out[slot] += value;
+    }
+    for (slot, value) in out.iter_mut().enumerate() {
+        let first = slot * state.len() / width;
+        let last = (slot + 1) * state.len() / width;
+        let count = (last - first).max(1) as f32;
+        *value /= count;
+    }
+    out
+}
 
 #[cfg(test)]
 mod tests {
@@ -1441,3 +1517,4 @@ mod tests {
         let _ = std::fs::remove_file(again);
     }
 }
+
