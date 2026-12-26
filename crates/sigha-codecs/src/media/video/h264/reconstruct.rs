@@ -7,6 +7,7 @@ use super::pps::Pps;
 use super::sps::Sps;
 use super::transform;
 use crate::media::util::Result;
+use super::MB_SIZE;
 
 pub fn dc_transform_luma(dc: &mut [i32; 16]) {
     
@@ -406,7 +407,7 @@ pub fn reconstruct_intra(
     slice: SliceStart,
 ) -> Result<()> {
     let IntraJob { frame, mb_x, mb_y, qp, sps: _sps, pps } = job;
-    let (px, py) = (mb_x * 16, mb_y * 16);
+    let (px, py) = (mb_x * MB_SIZE, mb_y * MB_SIZE);
     // An intra macroblock is dequantised with the Intra lists, and the two
     // chroma planes have one each (7.4.1.2.1.1). A picture that states no list
     // resolves to the flat default in `Pps::inherit_from`, which is the same
@@ -449,7 +450,7 @@ pub fn reconstruct_intra(
                     for y in 0..4 {
                         for x in 0..4 {
                             let i = y * 4 + x;
-                            let v = pred[(by * 4 + y) * 16 + bx * 4 + x] + block[i];
+                            let v = pred[(by * 4 + y) * MB_SIZE + bx * 4 + x] + block[i];
                             frame.set_sample(0, px + bx * 4 + x, py + by * 4 + y, v.clamp(0, 255) as u8);
                         }
                     }
