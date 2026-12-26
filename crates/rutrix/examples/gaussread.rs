@@ -78,11 +78,11 @@ fn main() {
         a.swap(column, pivot);
         b.swap(column, pivot);
         let inverse = mod_pow(a[column][column], MOD - 2);
-        for j in column..d {
-            a[column][j] = a[column][j] * inverse % MOD;
+        for value in a[column][column..d].iter_mut() {
+            *value = *value * inverse % MOD;
         }
-        for j in 0..BUCKETS {
-            b[column][j] = b[column][j] * inverse % MOD;
+        for value in b[column].iter_mut() {
+            *value = *value * inverse % MOD;
         }
         for row in 0..d {
             if row == column {
