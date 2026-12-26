@@ -363,41 +363,40 @@ impl<'a> Reader<'a> {
         }
     }
 
-    // 9.3.3.1.1.9: condTermFlagN is 1 when the neighbouring macroblock is not
-    // available and the current macroblock is coded in Intra prediction mode, 0
-    // when it is not available and the current macroblock is Inter, and
-    // otherwise the neighbour block's own coded_block_flag. A neighbouring
-    // macroblock that is not in the grid has not been decoded, which is the
-    // unavailable case, and it is not the same as one whose block is not coded.
-    fn luma_block_cbf(&self, gx: usize, gy: usize, cur: (usize, usize), intra: bool) -> usize {
-        let (mx, my) = (gx / 4, gy / 4);
-        if (mx, my) != cur {
-            match self.mb_at(mx, my) {
-                None => return usize::from(intra),
-                Some(m) if m.kind.is_none() => return usize::from(intra),
-                Some(_) => {}
-            }
-        }
-        match self.luma_cbf[gy * self.width_mbs * 4 + gx] {
-            Some(true) => 1,
-            _ => 0,
-        }
+    /// 9.3.3.1.1.9, the whole rule in one place: condTermFlagN is 1 when the
+    /// neighbouring block is not available and this macroblock is Intra, 0 when
+    /// it is not available and this macroblock is Inter, and otherwise the
+    /// neighbouring block's own coded_block_flag.
+    ///
+    /// `None` is "there is no neighbour block to read": past the first column or
+    /// row of the block grid, or a neighbouring macroblock that is not in the
+    /// grid or was not decoded as Intra. A macroblock that is not in the grid
+    /// has not been decoded, which is the unavailable case, and it is not the
+    /// same as one whose block is not coded.
+    ///
+    /// This used to be spelled out at every use - four `if mbx == 0`/`if gx == 0`
+    /// branches and a `match self.mb_at` inside each of the two block helpers -
+    /// so one rule had six copies and could drift between the DC and the block
+    /// categories of the same macroblock.
+    fn cond_term(neighbour: Option<usize>, intra: bool) -> usize {
+        neighbour.unwrap_or(usize::from(intra))
     }
 
-    fn chroma_block_cbf(&self, plane: usize, gx: usize, gy: usize, cur: (usize, usize), intra: bool) -> usize {
-        let grid = if plane == 0 { &self.cb_cbf } else { &self.cr_cbf };
-        let (mx, my) = (gx / 2, gy / 2);
-        if (mx, my) != cur {
-            match self.mb_at(mx, my) {
-                None => return usize::from(intra),
-                Some(m) if m.kind.is_none() => return usize::from(intra),
-                Some(_) => {}
-            }
-        }
-        match grid[gy * self.width_mbs * 2 + gx] {
-            Some(true) => 1,
-            _ => 0,
-        }
+    fn luma_block_cbf(&self, nb: Option<(usize, usize)>, cur: (usize, usize), intra: bool) -> usize {
+        let flag = nb.and_then(|(gx, gy)| {
+            let available = (gx / 4, gy / 4) == cur || self.decoded(gx / 4, gy / 4).is_some();
+            available.then(|| usize::from(self.luma_cbf[gy * self.width_mbs * 4 + gx] == Some(true)))
+        });
+        Self::cond_term(flag, intra)
+    }
+
+    fn chroma_block_cbf(&self, plane: usize, nb: Option<(usize, usize)>, cur: (usize, usize), intra: bool) -> usize {
+        let flag = nb.and_then(|(gx, gy)| {
+            let available = (gx / 2, gy / 2) == cur || self.decoded(gx / 2, gy / 2).is_some();
+            let grid = if plane == 0 { &self.cb_cbf } else { &self.cr_cbf };
+            available.then(|| usize::from(grid[gy * self.width_mbs * 2 + gx] == Some(true)))
+        });
+        Self::cond_term(flag, intra)
     }
 
 
@@ -460,21 +459,21 @@ impl<'a> Reader<'a> {
                 let f = |m: &MbState| -> usize {
                     if m.kind == Some(KIND_INTRA_16X16) && m.dc[0] { 1 } else { 0 }
                 };
-                a = if mbx == 0 { usize::from(intra) } else { self.decoded(mbx - 1, mby).map(f).unwrap_or(usize::from(intra)) };
-                b = if mby == 0 { usize::from(intra) } else { self.decoded(mbx, mby - 1).map(f).unwrap_or(usize::from(intra)) };
+                a = Self::cond_term(mbx.checked_sub(1).and_then(|x| self.decoded(x, mby)).map(f), intra);
+                b = Self::cond_term(mby.checked_sub(1).and_then(|y| self.decoded(mbx, y)).map(f), intra);
             }
             CAT_CHROMA_DC => {
                 let f = |m: &MbState| -> usize {
                     if m.chroma_cbp != 0 && m.dc[1 + plane] { 1 } else { 0 }
                 };
-                a = if mbx == 0 { usize::from(intra) } else { self.decoded(mbx - 1, mby).map(f).unwrap_or(usize::from(intra)) };
-                b = if mby == 0 { usize::from(intra) } else { self.decoded(mbx, mby - 1).map(f).unwrap_or(usize::from(intra)) };
+                a = Self::cond_term(mbx.checked_sub(1).and_then(|x| self.decoded(x, mby)).map(f), intra);
+                b = Self::cond_term(mby.checked_sub(1).and_then(|y| self.decoded(mbx, y)).map(f), intra);
             }
             CAT_LUMA_AC | CAT_LUMA_4X4 => {
                 let (bx, by) = Self::luma_blk_xy(blk);
                 let (gx, gy) = (mbx * 4 + bx, mby * 4 + by);
-                a = if gx == 0 { usize::from(intra) } else { self.luma_block_cbf(gx - 1, gy, (mbx, mby), intra) };
-                b = if gy == 0 { usize::from(intra) } else { self.luma_block_cbf(gx, gy - 1, (mbx, mby), intra) };
+                a = self.luma_block_cbf(gx.checked_sub(1).map(|x| (x, gy)), (mbx, mby), intra);
+                b = self.luma_block_cbf(gy.checked_sub(1).map(|y| (gx, y)), (mbx, mby), intra);
                 if self.tuning.dc {
                     eprintln!("  nbr blk {blk} at ({bx},{by}) left ({},{}) {a} top ({},{}) {b}", gx as isize - 1, gy, gx, gy as isize - 1);
                 }
@@ -482,8 +481,8 @@ impl<'a> Reader<'a> {
             _ => {
                 let (bx, by) = (blk % 2, blk / 2);
                 let (gx, gy) = (mbx * 2 + bx, mby * 2 + by);
-                a = if gx == 0 { usize::from(intra) } else { self.chroma_block_cbf(plane, gx - 1, gy, (mbx, mby), intra) };
-                b = if gy == 0 { usize::from(intra) } else { self.chroma_block_cbf(plane, gx, gy - 1, (mbx, mby), intra) };
+                a = self.chroma_block_cbf(plane, gx.checked_sub(1).map(|x| (x, gy)), (mbx, mby), intra);
+                b = self.chroma_block_cbf(plane, gy.checked_sub(1).map(|y| (gx, y)), (mbx, mby), intra);
             }
         }
         a + 2 * b
