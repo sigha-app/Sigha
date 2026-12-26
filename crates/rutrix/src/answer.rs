@@ -6,16 +6,16 @@
 //!
 //! # Saying "I do not know"
 //!
-//! The rule the shell is built on is that a weak signal is not an answer. So [`Brain::ask`]
-//! returns [`Answer::Unknown`] and never the nearest thing:
+//! The rule the shell is built on is that a weak signal is not an answer. So [`Brain::ask`](crate::answer::Brain::ask)
+//! returns [`Answer::Unknown`](crate::answer::Answer::Unknown) and never the nearest thing:
 //!
-//! - a question the document or the table holds exactly is [`Match::Exact`];
-//! - a question that only resembles one is [`Match::Similar`] with the score, and it is said only
+//! - a question the document or the table holds exactly is [`Match::Exact`](crate::answer::Match::Exact);
+//! - a question that only resembles one is [`Match::Similar`](crate::answer::Match::Similar) with the score, and it is said only
 //!   when the caller's `bar` is met;
 //! - anything else is `Unknown`, with the reason, so the shell can tell a person why.
 //!
-//! [`Brain::compose`] is not an answer and does not return [`Answer`]: it is unchecked text from
-//! the weights, for writing. Anything a person reads as a fact goes through [`Brain::ask`].
+//! [`Brain::compose`](crate::answer::Brain::compose) is not an answer and does not return [`Answer`](crate::answer::Answer): it is unchecked text from
+//! the weights, for writing. Anything a person reads as a fact goes through [`Brain::ask`](crate::answer::Brain::ask).
 
 use crate::transformer::{Config, Transformer};
 
