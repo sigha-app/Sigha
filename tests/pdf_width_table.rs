@@ -32,45 +32,6 @@ fn convert_text_to_pdf(name: &str, text: &str) -> (std::path::PathBuf, String) {
     (out, read)
 }
 
-/// The `/W` array of the page a text makes: glyph id to the width the page
-/// states for it, in thousandths of an em.
-///
-/// The array is written as `[ 17 [278] 41 [611] ]`: a starting glyph id and then
-/// the widths of it and its successors, one run per gap in the ids.
-fn stated_widths(text: &str) -> std::collections::BTreeMap<u16, i32> {
-    let (path, _) = convert_text_to_pdf(&format!("w{}", text.len()), text);
-    let bytes = std::fs::read(&path).expect("the page is a file");
-    let pdf = String::from_utf8_lossy(&bytes).into_owned();
-    let at = pdf.find("/W [").expect("every font states its widths") + "/W [".len();
-    let mut out = std::collections::BTreeMap::new();
-    let mut gid: Option<u16> = None;
-    let mut depth = 0usize;
-    let body = pdf[at..].replace('[', " [ ").replace(']', " ] ");
-    for token in body.split_whitespace() {
-        match token {
-            "" => {}
-            "[" => depth += 1,
-            "]" => {
-                if depth == 0 {
-                    break;
-                }
-                depth -= 1;
-                gid = None;
-            }
-            number => {
-                if depth > 0 {
-                    if let (Some(g), Ok(w)) = (gid, number.parse::<i32>()) {
-                        out.insert(g, w);
-                        gid = None;
-                    }
-                } else if let Ok(g) = number.parse::<u16>() {
-                    gid = Some(g);
-                }
-            }
-        }
-    }
-    out
-}
 
 /// The reproducer as a person sees it: five characters in, five out.
 #[test]
