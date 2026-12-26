@@ -1181,6 +1181,15 @@ fn paint(path: &Path, gs: GState, stroke: bool, fill: bool, rules: &mut Vec<Rule
 }
 
 fn merge_rules(rules: &mut Vec<Rule>) {
+    // Two rules can only join when their `at` lines are within the tolerance, so the
+    // candidates for a rule are the ones whose `at` falls in its own bucket of width
+    // `tol` or in the two beside it. Keeping the buckets by that key is what makes this
+    // one pass: the scan it replaces walked the whole merged list for every rule and
+    // stopped at the last match, which is quadratic on a page of tables.
+    const TOL: f32 = 0.7;
+    fn bucket(at: f32) -> i64 {
+        (at / TOL).floor() as i64
+    }
     let mut out: Vec<Rule> = Vec::new();
     for horiz in [true, false] {
         let mut seg: Vec<Rule> = rules.iter().copied().filter(|r| r.horizontal == horiz).collect();
@@ -1190,23 +1199,37 @@ fn merge_rules(rules: &mut Vec<Rule>) {
                 .then(a.from.partial_cmp(&b.from).unwrap_or(std::cmp::Ordering::Equal))
         });
         let mut merged: Vec<Rule> = Vec::new();
+        let mut buckets: HashMap<i64, Vec<usize>> = HashMap::new();
         for r in seg {
-            let tol = 0.7f32;
-            let mut hit = false;
-            for m in merged.iter_mut().rev() {
-                if (m.at - r.at).abs() > tol {
-                    continue;
+            let key = bucket(r.at);
+            // The last match in list order, which is the one the reverse scan found.
+            let mut best: Option<usize> = None;
+            for beside in [key - 1, key, key + 1] {
+                let Some(candidates) = buckets.get(&beside) else { continue };
+                for &index in candidates {
+                    let m = merged[index];
+                    if (m.at - r.at).abs() > TOL {
+                        continue;
+                    }
+                    if r.from <= m.to + TOL && r.to >= m.from - TOL {
+                        best = Some(match best {
+                            Some(chosen) => chosen.max(index),
+                            None => index,
+                        });
+                    }
                 }
-                if r.from <= m.to + tol && r.to >= m.from - tol {
+            }
+            match best {
+                Some(index) => {
+                    let m = &mut merged[index];
                     m.from = m.from.min(r.from);
                     m.to = m.to.max(r.to);
                     m.width = m.width.max(r.width);
-                    hit = true;
-                    break;
                 }
-            }
-            if !hit {
-                merged.push(r);
+                None => {
+                    buckets.entry(key).or_default().push(merged.len());
+                    merged.push(r);
+                }
             }
         }
         out.extend(merged);

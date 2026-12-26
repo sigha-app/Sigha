@@ -151,7 +151,7 @@ fn main() {
                 pair_v: &pair_v,
             },
             Progress { moment: train.moment, state: train.draw, round: 1, step: global },
-        );
+        ).expect("the checkpoint is written");
         let symbols_seen = history.len();
         let held_line = match &held {
             Some(held) => {

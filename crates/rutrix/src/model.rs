@@ -658,6 +658,12 @@ pub struct Moments<'a> {
     pub pair_v: &'a [f32],
 }
 
+/// Write the model and its moments to `path`, and say whether the write happened.
+///
+/// The result is the write's own: a checkpoint that is not on disk is a run that
+/// resumes from a model it does not have, and a caller that ignores the answer is a
+/// caller that finds out three hours later. The signature carries the failure so the
+/// compiler asks for a decision at every call site.
 /// The counters a resumed run reads its first step from: which moment, the draw it continues, the
 /// round, and the step. Four numbers that always travel together, so `save` takes them as one.
 pub struct Progress {
@@ -673,7 +679,7 @@ pub fn save(
     alphabet: &[u32],
     moments: Moments<'_>,
     progress: Progress,
-) {
+) -> std::io::Result<()> {
     let mut bytes: Vec<u8> = Vec::new();
     let put = |value: f32, bytes: &mut Vec<u8>| bytes.extend_from_slice(&value.to_le_bytes());
     let put_int = |value: u64, bytes: &mut Vec<u8>| bytes.extend_from_slice(&value.to_le_bytes());
@@ -765,7 +771,7 @@ pub fn save(
     for value in moments.pair_v.iter() {
         put(*value, &mut bytes);
     }
-    let _ = std::fs::write(path, bytes);
+    std::fs::write(path, bytes)
 }
 
 pub struct Saved {
@@ -1266,7 +1272,8 @@ mod tests {
         let embed_m = vec![0f32; V * D];
         let embed_v = vec![0f32; V * D];
         let moments = Moments { gain_m: 0.0, gain_v: 0.0, head_m: &head_m, head_v: &head_v, embed_m: &embed_m, embed_v: &embed_v, pair_m: &[], pair_v: &[] };
-        save(&path, &model, &[], moments, Progress { moment: 1, state: 7, round: 1, step: 1 });
+        save(&path, &model, &[], moments, Progress { moment: 1, state: 7, round: 1, step: 1 })
+            .expect("the dump is written");
         let saved = load(&path).expect("the dump it just wrote");
         let back = Model::restore(&saved, Shape { lookup: true, pair: false, shift: false, state: false });
         assert_eq!(back.lookup.len(), model.lookup.len());
@@ -1300,7 +1307,8 @@ mod tests {
             pair_m: &pair_m,
             pair_v: &pair_v,
         };
-        save(&path, &model, &[], moments, Progress { moment: 1, state: 7, round: 1, step: 1 });
+        save(&path, &model, &[], moments, Progress { moment: 1, state: 7, round: 1, step: 1 })
+            .expect("the dump is written");
         let saved = load(&path).expect("the dump it just wrote");
         let tail = saved.values.len();
         assert!(tail >= 2 * span, "the dump is {} floats, the moments alone are {}", tail, 2 * span);
@@ -1366,7 +1374,8 @@ mod tests {
             pair_m: &[],
             pair_v: &[],
         };
-        save(&path, &model, &[], moments, Progress { moment: 1, state: 7, round: 1, step: 1 });
+        save(&path, &model, &[], moments, Progress { moment: 1, state: 7, round: 1, step: 1 })
+            .expect("the dump is written");
         let saved = load(&path).expect("the dump it just wrote");
         let back = Model::restore(&saved, shape);
         let tokens: Vec<u8> = (0..T as u8).map(|i| i % 40).collect();
@@ -1451,7 +1460,8 @@ mod tests {
             pair_m: &[],
             pair_v: &[],
         };
-        save(path, &model, &[], carried, Progress { moment: 3, state: 77, round: 2, step: 9 });
+        save(path, &model, &[], carried, Progress { moment: 3, state: 77, round: 2, step: 9 })
+            .expect("the dump is written");
         let saved = load(path).expect("the dump it just wrote");
         let back = Model::restore(&saved, Shape::default());
         assert_eq!(back.blocks.len(), 1);
@@ -1513,7 +1523,8 @@ mod tests {
                 pair_v: &pair_v,
             },
             Progress { moment: 3, state: 77, round: 2, step: 9 },
-        );
+        )
+        .expect("the dump is written");
         let saved = load(first).expect("the dump it just wrote");
         let back = Model::restore(&saved, Shape::default());
         // the weights, bit for bit
@@ -1569,7 +1580,8 @@ mod tests {
                 pair_v: &pair_v_back,
             },
             Progress { moment: saved.moment, state: saved.state, round: saved.round, step: saved.step },
-        );
+        )
+        .expect("the dump is written");
         assert_eq!(
             std::fs::read(first).expect("the dump that was read"),
             std::fs::read(again).expect("the dump written again"),

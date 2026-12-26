@@ -591,7 +591,8 @@ fn main() {
                         gain_v,
                     },
                     Progress { moment, state, round, step },
-                );
+                )
+                .expect("the checkpoint is written");
                 {
                     let mut scales = String::new();
                     for block in &model.blocks {
