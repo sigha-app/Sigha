@@ -4810,19 +4810,29 @@ pub fn counter_run() {
         let b = (a0 * b1 + b0 * a1 + modulus * modulus - b0 * b1) % modulus;
         (a as u32, b as u32)
     };
+    // the cell is solved, not updated. Each byte enters from both ends of the window - a forward
+    // half and a backward half - and each half answers with its own solution: the sum times the
+    // inverse of how many entered it, a ratio, which does not change with the scale. The two
+    // solutions meet at their average, and the identity between them is the check: when the two
+    // halves disagree the window has no single answer and the cell says so by sitting between them.
+    let two = inverse(2);
     let enter = |cells: &mut [[u32; 6]; C_CELLS], entered: &mut [u32; C_CELLS], window: &[u8]| {
+        let mut back = [[0u32; 6]; C_CELLS];
+        let mut seen = [0u32; C_CELLS];
+        let length = window.len();
         for (position, byte) in window.iter().enumerate() {
-            // a position enters its own cell and the six around it in the flower, so the flower
-            // covers the window and the window does not leave most of it empty
             let floor = position % C_FLOORS;
             let slot = position / C_FLOORS;
-            let cell = floor * PER_FLOOR + slot % PER_FLOOR;
+            let mirror = length - 1 - position;
+            let back_floor = mirror % C_FLOORS;
+            let back_slot = mirror / C_FLOORS;
             let offset = (slot + 1) as u32;
+            let back_offset = (back_slot + 1) as u32;
             for around in 0..PER_FLOOR {
                 let target = (floor * PER_FLOOR + around) % C_CELLS;
+                let back_target = (back_floor * PER_FLOOR + around) % C_CELLS;
                 entered[target] += 1;
-                // the byte enters as the ring element (byte, byte*offset), and each eps level takes
-                // it times the level: value, first, second
+                seen[back_target] += 1;
                 let point = (u32::from(*byte), u32::from(*byte) * offset % C_MOD);
                 let first = times(point, (offset, 1));
                 let second = times(first, (offset, 1));
@@ -4832,8 +4842,27 @@ pub fn counter_run() {
                 cells[target][3] = (cells[target][3] + first.1) % C_MOD;
                 cells[target][4] = (cells[target][4] + second.0) % C_MOD;
                 cells[target][5] = (cells[target][5] + second.1) % C_MOD;
+                let mirror_point = (u32::from(*byte), u32::from(*byte) * back_offset % C_MOD);
+                let mirror_first = times(mirror_point, (back_offset, 1));
+                let mirror_second = times(mirror_first, (back_offset, 1));
+                back[back_target][0] = (back[back_target][0] + mirror_point.0) % C_MOD;
+                back[back_target][1] = (back[back_target][1] + mirror_point.1) % C_MOD;
+                back[back_target][2] = (back[back_target][2] + mirror_first.0) % C_MOD;
+                back[back_target][3] = (back[back_target][3] + mirror_first.1) % C_MOD;
+                back[back_target][4] = (back[back_target][4] + mirror_second.0) % C_MOD;
+                back[back_target][5] = (back[back_target][5] + mirror_second.1) % C_MOD;
             }
-            let _ = cell;
+        }
+        for cell in 0..C_CELLS {
+            let front = if entered[cell] > 0 { inverse(entered[cell]) } else { 0 };
+            let rear = if seen[cell] > 0 { inverse(seen[cell]) } else { 0 };
+            for value in 0..6 {
+                let from_front =
+                    u64::from(cells[cell][value]) * u64::from(front) % u64::from(C_MOD);
+                let from_back = u64::from(back[cell][value]) * u64::from(rear) % u64::from(C_MOD);
+                cells[cell][value] =
+                    (((from_front + from_back) % u64::from(C_MOD)) as u32 * two) % C_MOD;
+            }
         }
     };
 
