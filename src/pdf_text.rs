@@ -1219,32 +1219,23 @@ fn page_content(doc: &Pdf, page: &RawPage) -> (Vec<Run>, Vec<Rule>, usize, Optio
         return (Vec::new(), Vec::new(), 0, None);
     }
     let res = page_resources(doc, page);
-    let mut cache: HashMap<Oid, Decoder> = HashMap::new();
-    let mut runs: Vec<Run> = Vec::new();
-    let mut rules: Vec<Rule> = Vec::new();
-    let mut undecodable = 0usize;
-    let mut refusal: Option<String> = None;
-    run_content(
-        doc,
-        &page.contents,
-        Some(&res),
-        [1.0, 0.0, 0.0, 1.0, 0.0, 0.0],
-        0,
-        &mut cache,
-        &mut runs,
-        &mut rules,
-        &mut undecodable,
-        &mut refusal,
-    );
-    merge_rules(&mut rules);
+    let mut out = Out {
+        cache: HashMap::new(),
+        runs: Vec::new(),
+        rules: Vec::new(),
+        undecodable: 0,
+        refusal: None,
+    };
+    run_content(doc, &page.contents, Some(&res), [1.0, 0.0, 0.0, 1.0, 0.0, 0.0], 0, &mut out);
+    merge_rules(&mut out.rules);
     
-    if runs.iter().any(|r| r.hidden) {
-        let visible: Vec<(f32, f32, f32)> = runs
+    if out.runs.iter().any(|r| r.hidden) {
+        let visible: Vec<(f32, f32, f32)> = out.runs
             .iter()
             .filter(|r| !r.hidden)
             .map(|r| (r.x, r.end_x.max(r.x), r.y))
             .collect();
-        runs.retain(|r| {
+        out.runs.retain(|r| {
             if !r.hidden {
                 return true;
             }
@@ -1254,7 +1245,21 @@ fn page_content(doc: &Pdf, page: &RawPage) -> (Vec<Run>, Vec<Rule>, usize, Optio
             })
         });
     }
-    (runs, rules, undecodable, refusal)
+    (out.runs, out.rules, out.undecodable, out.refusal)
+}
+
+/// What a content stream hands back while it is decoded: the decoders it built, the runs and
+/// rules it placed, how many images it could not decode, and the first refusal it met.
+///
+/// They travel together because every level of a stream - a page, a form inside it, a form
+/// inside that - feeds the same ones, and a signature that carries five out-parameters at every
+/// level is a signature nobody reads.
+struct Out {
+    cache: HashMap<Oid, Decoder>,
+    runs: Vec<Run>,
+    rules: Vec<Rule>,
+    undecodable: usize,
+    refusal: Option<String>,
 }
 
 fn run_content(
@@ -1263,11 +1268,7 @@ fn run_content(
     res: Option<&Dict>,
     base_ctm: [f32; 6],
     depth: u32,
-    cache: &mut HashMap<Oid, Decoder>,
-    runs: &mut Vec<Run>,
-    rules: &mut Vec<Rule>,
-    undecodable: &mut usize,
-    refusal: &mut Option<String>,
+    out: &mut Out,
 ) {
     let mut fonts: HashMap<String, Oid> = HashMap::new();
     if let Some(res) = res
@@ -1292,8 +1293,8 @@ fn run_content(
     let toks = match try_tokenize(content) {
         Ok(t) => t,
         Err(e) => {
-            if refusal.is_none() {
-                *refusal = Some(e.to_string());
+            if out.refusal.is_none() {
+                out.refusal = Some(e.to_string());
             }
             return;
         }
@@ -1386,16 +1387,16 @@ fn run_content(
                             tm = tlm;
                         }
                         if let Some(Tok::Str(s)) = stack.last() {
-                            let dec = cached_decoder(doc, cache, fonts.get(&font_name).copied());
+                            let dec = cached_decoder(doc, &mut out.cache, fonts.get(&font_name).copied());
                             let text = dec.decode(s);
                             let adv = dec.advance_spaced(s, font_size, gs.char_space, gs.word_space)
                                 * gs.h_scale;
                             
                             if gs.render != 7 {
-                                let first = runs.len();
-                                push_run(runs, undecodable, &text, tm, gs.ctm, font_size, adv);
+                                let first = out.runs.len();
+                                push_run(&mut out.runs, &mut out.undecodable, &text, tm, gs.ctm, font_size, adv);
                                 if gs.render == 3 {
-                                    for r in &mut runs[first..] {
+                                    for r in &mut out.runs[first..] {
                                         r.hidden = true;
                                     }
                                 }
@@ -1406,7 +1407,7 @@ fn run_content(
                     "Do" => {
                         if let (Some(Tok::Name(nm)), Some(res)) = (stack.last(), res)
                             && depth < 8 {
-                                do_form(doc, res, nm, gs.ctm, depth, cache, runs, rules, undecodable, refusal);
+                                do_form(doc, res, nm, gs.ctm, depth, out);
                             }
                     }
                     "TJ" => {
@@ -1416,7 +1417,7 @@ fn run_content(
                             for it in items {
                                 match it {
                                     Tok::Str(s) => {
-                                        let dec = cached_decoder(doc, cache, fonts.get(&font_name).copied());
+                                        let dec = cached_decoder(doc, &mut out.cache, fonts.get(&font_name).copied());
                                         text.push_str(&dec.decode(s));
                                         let adv = dec.advance_spaced(s, font_size, gs.char_space, gs.word_space)
                                             * gs.h_scale;
@@ -1432,11 +1433,11 @@ fn run_content(
                                     _ => {}
                                 }
                             }
-                            let first = runs.len();
+                            let first = out.runs.len();
                             if gs.render != 7 {
-                                push_run(runs, undecodable, &text, tm, gs.ctm, font_size, adv_total);
+                                push_run(&mut out.runs, &mut out.undecodable, &text, tm, gs.ctm, font_size, adv_total);
                                 if gs.render == 3 {
-                                    for r in &mut runs[first..] {
+                                    for r in &mut out.runs[first..] {
                                         r.hidden = true;
                                     }
                                 }
@@ -1518,7 +1519,7 @@ fn run_content(
                         let fill = matches!(op.as_str(), "f" | "F" | "f*" | "B" | "B*" | "b" | "b*");
                         
                         if !(clip_next && !stroke && !fill) {
-                            paint(&path, gs, stroke, fill, rules);
+                            paint(&path, gs, stroke, fill, &mut out.rules);
                         }
                         path.clear();
                         clip_next = false;
@@ -1545,18 +1546,7 @@ fn cached_decoder<'a>(
     })
 }
 
-fn do_form(
-    doc: &Pdf,
-    res: &Dict,
-    name: &str,
-    ctm: [f32; 6],
-    depth: u32,
-    cache: &mut HashMap<Oid, Decoder>,
-    runs: &mut Vec<Run>,
-    rules: &mut Vec<Rule>,
-    undecodable: &mut usize,
-    refusal: &mut Option<String>,
-) {
+fn do_form(doc: &Pdf, res: &Dict, name: &str, ctm: [f32; 6], depth: u32, out: &mut Out) {
     let xobjs = match res.get("XObject").and_then(|o| acc::deref_dict(doc, o)) {
         Some(d) => d,
         None => return,
@@ -1592,7 +1582,7 @@ fn do_form(
             merged.set(k, v.clone());
         }
     }
-    run_content(doc, &data, Some(&merged), mul(&m, ctm), depth + 1, cache, runs, rules, undecodable, refusal);
+    run_content(doc, &data, Some(&merged), mul(&m, ctm), depth + 1, out);
 }
 
 fn xform(x: f32, y: f32, ctm: [f32; 6]) -> (f32, f32) {

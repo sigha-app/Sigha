@@ -355,7 +355,7 @@ pub fn parse(bytes: &[u8]) -> Result<Scene, String> {
     };
 
     let style = Style::default();
-    walk(&root, Mat::ID, &style, &defs, &filters, &mut scene, 0, &[], &[])?;
+    walk(&root, Mat::ID, Inherited { style: &style, clips: &[], filters: &[] }, &defs, &filters, &mut scene, 0)?;
     Ok(scene)
 }
 
@@ -1084,21 +1084,38 @@ fn shape_path(el: &El, _w: f32, _h: f32) -> Option<Path> {
     (!path.is_empty()).then_some(path)
 }
 
-fn walk(el: &El, ctm: Mat, parent: &Style, defs: &HashMap<String, El>, filters: &HashMap<String, FxDef>, scene: &mut Scene, depth: u32, inherited: &[Clip], inherited_filter: &[Filter]) -> Result<(), String> {
+/// What a group inherits from the element that contains it: the style, the clip regions and the
+/// filters. They travel together because every level of the document carries the same three, and
+/// a signature that lists them one by one grows a parameter for every level it walks.
+struct Inherited<'a> {
+    style: &'a Style,
+    clips: &'a [Clip],
+    filters: &'a [Filter],
+}
+
+fn walk(
+    el: &El,
+    ctm: Mat,
+    inh: Inherited<'_>,
+    defs: &HashMap<String, El>,
+    filters: &HashMap<String, FxDef>,
+    scene: &mut Scene,
+    depth: u32,
+) -> Result<(), String> {
     if depth > 64 {
         return Err("the SVG nests groups more than 64 deep".to_string());
     }
-    let style = style_of(el, parent);
+    let style = style_of(el, inh.style);
     let own = match transform_of(el, &mut scene.dropped) {
         Some(m) => m,
         None => return Ok(()),
     };
     let ctm = ctm.then(own);
-    let mut clips: Vec<Clip> = inherited.to_vec();
+    let mut clips: Vec<Clip> = inh.clips.to_vec();
     if let Some(c) = clip_of(el, ctm, defs, &mut scene.dropped) {
         clips.push(c);
     }
-    let mut chain: Vec<Filter> = inherited_filter.to_vec();
+    let mut chain: Vec<Filter> = inh.filters.to_vec();
     if let Some(key) = filter_ref(el)
         && let Some(def) = filters.get(&key) {
             chain.push(Filter {
@@ -1118,7 +1135,7 @@ fn walk(el: &El, ctm: Mat, parent: &Style, defs: &HashMap<String, El>, filters: 
         }
         "g" | "a" | "svg" | "switch" => {
             for c in el.elements() {
-                walk(c, ctm, &style, defs, filters, scene, depth + 1, &clips, &chain)?;
+                walk(c, ctm, Inherited { style: &style, clips: &clips, filters: &chain }, defs, filters, scene, depth + 1)?;
             }
             return Ok(());
         }
@@ -1130,7 +1147,7 @@ fn walk(el: &El, ctm: Mat, parent: &Style, defs: &HashMap<String, El>, filters: 
                         && let Some(y) = el.attr("y").and_then(|s| length(s, scene.height, PX_PER_IN)) {
                             moved.attrs.push(("transform".to_string(), format!("translate({x},{y})")));
                         }
-                    walk(&moved, ctm, &style, defs, filters, scene, depth + 1, &clips, &chain)?;
+                    walk(&moved, ctm, Inherited { style: &style, clips: &clips, filters: &chain }, defs, filters, scene, depth + 1)?;
                 }
             return Ok(());
         }
