@@ -35,7 +35,8 @@ pub const SCORE_INIT: f32 = 3.0;
 /// The most floors one stack may have: the arm that varies depth needs a bound, and a bound that
 /// is a constant keeps the arrays off the heap.
 pub const MAX_FLOORS: usize = 64;
-/// Seven cells a floor: one centre and six around it.
+/// Seven cells a floor: one centre and six around it. A cell is the forty eight bit unit - three
+/// coordinates of sixteen bits - and a floor is the level that holds seven of them.
 pub const CELLS: usize = 7;
 /// How many symbols one cell holds, one a lane. A cell is a place in the flower and a lane is an
 /// offset inside it, and each offset has its own projection: the same symbol at the first position
@@ -2476,7 +2477,7 @@ pub const KIND: u16 = 0x0100;
 /// fills the map, `seal` sorts it into the plan and the flat edges, and `read` runs on the plan.
 /// A caller that reads before sealing reads from the map, which answers the same thing by the
 /// same rule - it is the path that allocates, and the one the plan exists to replace.
-pub struct Ensemble {
+pub struct LagrangeCell {
     width: usize,
     stride: i64,
     span: i64,
@@ -2487,7 +2488,7 @@ pub struct Ensemble {
     sealed: bool,
 }
 
-impl Ensemble {
+impl LagrangeCell {
     /// An ensemble of cuttings, one cell a class.
     pub fn new(width: usize, stride: i64) -> Self {
         Self {
@@ -5166,7 +5167,8 @@ mod tests_pattern {
 }
 
 // ------------------------------------------------ folded from store.rs
-// The cell store: one file, mapped, read and written a cell at a time.
+// The store: one file, mapped, read and written a row at a time. The row is a record of a place
+// in the flower and the value kept there; a cell is the forty eight bit unit and not a record.
 //
 // The model's persistent memory is `memory.bin`. It is not loaded at start: the file is mapped and
 // a cell is a row in that mapping, so a lookup is a read from the mapping and a change is a write

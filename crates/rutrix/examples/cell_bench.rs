@@ -6,7 +6,7 @@
 
 use std::collections::HashMap;
 
-use rutrix::cell::Ensemble;
+use rutrix::cell::LagrangeCell;
 
 const LENGTH: usize = 200;
 
@@ -56,7 +56,7 @@ fn main() {
     let mut exact_mul = 0usize;
     let mut asked = 0usize;
     for (label, factor, multiply) in [("add", 7u32, false), ("add", 123, false), ("mul", 3, true), ("mul", 11, true)] {
-        let mut model = Ensemble::new(4, 16384);
+        let mut model = LagrangeCell::new(4, 16384);
         for a in 0..600u32 {
             let result = if multiply { a * factor } else { a + factor };
             model.learn(&window_of(a), (result & 0xff) as u8);
@@ -78,7 +78,7 @@ fn main() {
 
     // the text
     let stride: i64 = std::env::args().nth(2).and_then(|a| a.parse().ok()).unwrap_or(16384);
-    let mut model = Ensemble::new(width, stride);
+    let mut model = LagrangeCell::new(width, stride);
     let started = std::time::Instant::now();
     model.read_through(&train);
     let learned = started.elapsed().as_secs_f64();
