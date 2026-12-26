@@ -7132,8 +7132,8 @@ pub fn wired_cell_run() {
         for value in probabilities.iter_mut() {
             *value /= total.max(1e-12);
         }
-        for symbol in 0..symbols {
-            probabilities[symbol] -= if symbol == target { 1.0 } else { 0.0 };
+        for (symbol, value) in probabilities.iter_mut().enumerate() {
+            *value -= if symbol == target { 1.0 } else { 0.0 };
         }
         // the error carried back to every cell, then to the wires and the projection
         carried.iter_mut().for_each(|value| *value = 0.0);
