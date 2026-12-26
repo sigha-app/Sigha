@@ -633,6 +633,7 @@ pub struct Moments<'a> {
 pub fn save(
     path: &str,
     model: &Model,
+    alphabet: &[u32],
     moments: Moments<'_>,
     moment: usize,
     state: u64,
@@ -651,6 +652,7 @@ pub fn save(
     put_int(step as u64, &mut bytes);
     put_int(u64::from(model.state_ema), &mut bytes);
     put_int(model.blocks.len() as u64, &mut bytes);
+    put_int(alphabet.len() as u64, &mut bytes);
     put(moments.gain_m, &mut bytes);
     put(moments.gain_v, &mut bytes);
     for value in model.embed.iter() {
@@ -667,6 +669,11 @@ pub fn save(
     // the carried state, so reopening the dump continues where the last window stopped
     for value in model.carry.iter() {
         put(*value, &mut bytes);
+    }
+    // then the letters, as the code points themselves: a f32 holds a code point exactly, and the
+    // count is in the header so a dump from before them is refused by the mark rather than read
+    for token in alphabet.iter() {
+        put(*token as f32, &mut bytes);
     }
     for block in &model.blocks {
         put(block.scale, &mut bytes);
@@ -731,6 +738,10 @@ pub struct Saved {
     /// a checkpoint trained with the average on and read back with it off is the same weights
     /// read a different way, and it answers differently with nothing to say so.
     pub ema: bool,
+    /// The letters the run was trained on, most common first. Without them a binary that talks
+    /// has to read the corpus before it can turn text into symbols, which is the CLI problem in
+    /// another coat: it restarts from the file every time.
+    pub alphabet: Vec<u32>,
     pub values: Vec<f32>,
 }
 
@@ -758,6 +769,7 @@ pub fn load(path: &str) -> Option<Saved> {
     let step = take_int(&mut at) as usize;
     let ema = take_int(&mut at) != 0;
     let blocks = take_int(&mut at) as usize;
+    let letters = take_int(&mut at) as usize;
     let gain_m = take_float(&mut at);
     let gain_v = take_float(&mut at);
     let mut values = Vec::new();
@@ -765,7 +777,11 @@ pub fn load(path: &str) -> Option<Saved> {
         values.push(f32::from_le_bytes(bytes[at..at + 4].try_into().ok()?));
         at += 4;
     }
-    Some(Saved { gain_m, gain_v, moment, state, round, step, blocks, ema, values })
+    let alphabet = values
+        .get(V * D + D * V + D + 1 + D..V * D + D * V + D + 1 + D + letters)
+        .map(|slice| slice.iter().map(|value| *value as u32).collect())
+        .unwrap_or_default();
+    Some(Saved { gain_m, gain_v, moment, state, round, step, blocks, ema, alphabet, values })
 }
 
 
@@ -787,6 +803,7 @@ impl Model {
         at += 1;
         let carry = saved.values[at..at + D].to_vec();
         at += D;
+        at += saved.alphabet.len();
         let mut model = Model {
             embed,
             blocks: Vec::new(),
@@ -839,7 +856,7 @@ impl Model {
 
 /// Where the model's own weights end in a dump and the training moments begin.
 fn weights_end(saved: &Saved) -> usize {
-    V * D + D * V + D + 1 + D + saved.blocks * (1 + 64 + 1 + 2 * D * D) + LOOKUP_SLOTS * V + 3 * V * RANK
+    V * D + D * V + D + 1 + D + saved.alphabet.len() + saved.blocks * (1 + 64 + 1 + 2 * D * D) + LOOKUP_SLOTS * V + 3 * V * RANK
 }
 
 /// The training moments a dump carries after the weights: the gain's two, then the head's and the
@@ -1168,6 +1185,177 @@ mod tests {
         );
     }
 
+    /// The other half of the same bug: the dump and the restore have to carry the table at the
+    /// width the model has, or a resumed run starts every row past the eighth at its seed.
+    #[test]
+    fn the_checkpoint_carries_a_row_past_the_eighth() {
+        let mut model = Model::new(7, Shape { lookup: true, pair: false, shift: false, state: false });
+        let last = model.lookup.len() - 1;
+        model.lookup[last] = 3.5;
+        let path = std::env::temp_dir().join("rutrix-lookup-width.ckpt");
+        let path = path.to_string_lossy().to_string();
+        let head_m = vec![0f32; D * V];
+        let head_v = vec![0f32; D * V];
+        let embed_m = vec![0f32; V * D];
+        let embed_v = vec![0f32; V * D];
+        let moments = Moments { gain_m: 0.0, gain_v: 0.0, head_m: &head_m, head_v: &head_v, embed_m: &embed_m, embed_v: &embed_v, pair_m: &[], pair_v: &[] };
+        save(&path, &model, &[], moments, 1, 7, 1, 1);
+        let saved = load(&path).expect("the dump it just wrote");
+        let back = Model::restore(&saved, Shape { lookup: true, pair: false, shift: false, state: false });
+        assert_eq!(back.lookup.len(), model.lookup.len());
+        assert!((back.lookup[last] - 3.5).abs() < 1e-6, "the last row came back as {}", back.lookup[last]);
+    }
+
+    /// Adam's moments on the pair's tables are not parameters, but a run that loses them restarts
+    /// the step on the three widest tables in the model. The dump carries them after the weights,
+    /// and this holds the two ends of that: the values come back, and the model that reads the
+    /// dump answers the way the model that wrote it did.
+    #[test]
+    fn the_pair_moments_come_back_from_the_dump() {
+        let shape = Shape { lookup: true, pair: true, shift: false, state: false };
+        let model = Model::new(7, shape);
+        let head_m = vec![0f32; D * V];
+        let head_v = vec![0f32; D * V];
+        let embed_m = vec![0f32; V * D];
+        let embed_v = vec![0f32; V * D];
+        let span = 3 * V * RANK;
+        let pair_m: Vec<f32> = (0..span).map(|i| i as f32 * 0.5).collect();
+        let pair_v: Vec<f32> = (0..span).map(|i| 1.0 + i as f32 * 0.25).collect();
+        let path = std::env::temp_dir().join("rutrix-pair-moments.ckpt");
+        let path = path.to_string_lossy().to_string();
+        let moments = Moments {
+            gain_m: 0.0,
+            gain_v: 0.0,
+            head_m: &head_m,
+            head_v: &head_v,
+            embed_m: &embed_m,
+            embed_v: &embed_v,
+            pair_m: &pair_m,
+            pair_v: &pair_v,
+        };
+        save(&path, &model, &[], moments, 1, 7, 1, 1);
+        let saved = load(&path).expect("the dump it just wrote");
+        let tail = saved.values.len();
+        assert!(tail >= 2 * span, "the dump is {} floats, the moments alone are {}", tail, 2 * span);
+        assert_eq!(&saved.values[tail - 2 * span..tail - span], &pair_m[..]);
+        assert_eq!(&saved.values[tail - span..], &pair_v[..]);
+        let back = Model::restore(&saved, shape);
+        let tokens = [1u8, 2, 3, 4];
+        let (h, _, _, _, _) = model.forward(&tokens, false);
+        let (h2, _, _, _, _) = back.forward(&tokens, false);
+        assert_eq!(model.logits(&h, &tokens), back.logits(&h2, &tokens));
+    }
+
+    /// The generation loop reads one row, so it reads it with `logits_last`. That row has to be
+    /// the row the whole-window readout would have produced, to the bit.
+    #[test]
+    fn the_last_row_is_the_row_the_whole_window_gives() {
+        let shape = Shape { lookup: true, pair: true, shift: false, state: false };
+        let mut model = Model::new(7, shape);
+        model.add_block(11);
+        let tokens: Vec<u8> = (0..T as u8).map(|i| i % 40).collect();
+        let (h, _, _, _, _) = model.forward(&tokens, false);
+        let whole = model.logits(&h, &tokens);
+        let last = model.logits_last(&h, &tokens);
+        assert_eq!(&whole[(T - 1) * V..T * V], &last[..], "the last row moved");
+    }
+
+    /// A dump written before the pair table changed order has no marker, and reading it as if it
+    /// did gives a transposed table: a different model that answers plausibly and never says so.
+    /// It is refused instead.
+    #[test]
+    fn a_dump_without_the_order_marker_is_refused() {
+        let path = std::env::temp_dir().join("rutrix-old-order.ckpt");
+        let path = path.to_string_lossy().to_string();
+        let mut bytes: Vec<u8> = Vec::new();
+        for value in [1u64, 7, 1, 1, 0] {
+            bytes.extend_from_slice(&value.to_le_bytes());
+        }
+        bytes.extend_from_slice(&0f32.to_le_bytes());
+        bytes.extend_from_slice(&0f32.to_le_bytes());
+        std::fs::write(&path, &bytes).expect("write");
+        assert!(load(&path).is_none(), "a dump from the old order was read");
+    }
+
+    /// And the dump written now carries the order and comes back answering the same.
+    #[test]
+    fn a_dump_written_now_answers_the_same() {
+        let shape = Shape { lookup: true, pair: true, shift: false, state: false };
+        let mut model = Model::new(7, shape);
+        model.add_block(11);
+        let path = std::env::temp_dir().join("rutrix-order-now.ckpt");
+        let path = path.to_string_lossy().to_string();
+        let head_m = vec![0f32; D * V];
+        let head_v = vec![0f32; D * V];
+        let embed_m = vec![0f32; V * D];
+        let embed_v = vec![0f32; V * D];
+        let moments = Moments {
+            gain_m: 0.0,
+            gain_v: 0.0,
+            head_m: &head_m,
+            head_v: &head_v,
+            embed_m: &embed_m,
+            embed_v: &embed_v,
+            pair_m: &[],
+            pair_v: &[],
+        };
+        save(&path, &model, &[], moments, 1, 7, 1, 1);
+        let saved = load(&path).expect("the dump it just wrote");
+        let back = Model::restore(&saved, shape);
+        let tokens: Vec<u8> = (0..T as u8).map(|i| i % 40).collect();
+        let (h, _, _, _, _) = model.forward(&tokens, false);
+        let (h2, _, _, _, _) = back.forward(&tokens, false);
+        assert_eq!(model.logits(&h, &tokens), back.logits(&h2, &tokens));
+    }
+
+    /// The cache is only worth having if it answers what the full forward answers. Same model,
+    /// same prompt, same seed: the bytes have to be the same bytes, not close ones.
+    #[test]
+    fn the_cache_generates_what_the_window_generates() {
+        let shape = Shape { lookup: true, pair: true, shift: false, state: false };
+        let mut model = Model::new(7, shape);
+        model.add_block(11);
+        let prompt: Vec<u8> = (0..20u8).map(|i| i % 30).collect();
+        let plain = generate(&model, &prompt, 24, 0.8, 99);
+        let cached = model.generate_cached(&prompt, 24, 0.8, 99);
+        assert_eq!(plain, cached, "the cache and the window disagree");
+    }
+
+    /// The mark is eight bytes no moment can be. A count would have collided: the first word of
+    /// the old layout was the moment, and a run saved at step two would have passed a check for
+    /// order two and been read transposed.
+    #[test]
+    fn a_dump_saved_at_step_two_is_still_refused() {
+        let path = std::env::temp_dir().join("rutrix-old-order-two.ckpt");
+        let path = path.to_string_lossy().to_string();
+        let mut bytes: Vec<u8> = Vec::new();
+        for value in [2u64, 2, 1, 2, 0] {
+            bytes.extend_from_slice(&value.to_le_bytes());
+        }
+        bytes.extend_from_slice(&0f32.to_le_bytes());
+        std::fs::write(&path, &bytes).expect("write");
+        assert!(load(&path).is_none(), "a dump at step two passed the order check");
+    }
+    #[test]
+    fn the_same_prompt_and_seed_give_the_same_bytes() {
+        let model = flat();
+        let first = generate(&model, b"abc", 8, 0.8, 42);
+        let second = generate(&model, b"abc", 8, 0.8, 42);
+        assert_eq!(first, second, "the draw is not repeatable");
+        assert_eq!(first.len(), 11, "the prompt and the length, and nothing else");
+    }
+
+    #[test]
+    fn zero_temperature_is_the_argmax_and_still_repeats() {
+        let model = flat();
+        let first = generate(&model, b"abc", 6, 0.0, 1);
+        let second = generate(&model, b"abc", 6, 0.0, 1);
+        assert_eq!(first, second);
+        // at zero the seed cannot matter: there is no draw to make
+        let other = generate(&model, b"abc", 6, 0.0, 999);
+        assert_eq!(first, other, "a zero temperature read a number it does not use");
+    }
+
     #[test]
     fn a_row_of_one_hot_is_its_own_argmax() {
         let mut row = [0f32; V];
@@ -1175,6 +1363,159 @@ mod tests {
         assert_eq!(argmax(&row), 42);
         let mut state = 5u64;
         assert_eq!(sample(&row, 0.7, &mut state), 42, "a certain row has one outcome");
+    }
+
+    #[test]
+    fn the_dump_round_trips_through_restore() {
+        // the temporary directory the platform names: "/tmp" is a directory on one family of
+        // systems, and a test that writes there fails on windows before it tests anything
+        let path = std::env::temp_dir()
+            .join(format!("rutrix-model-roundtrip-{}.ckpt", std::process::id()));
+        let path = path.to_str().expect("the temporary directory is utf-8");
+        let mut model = flat();
+        model.add_block(11);
+        let carried = Moments {
+            gain_m: 0.5,
+            gain_v: 0.25,
+            head_m: &vec![0.1f32; D * V],
+            head_v: &vec![0.2f32; D * V],
+            embed_m: &vec![0.3f32; V * D],
+            embed_v: &vec![0.4f32; V * D],
+            pair_m: &[],
+            pair_v: &[],
+        };
+        save(path, &model, &[], carried, 3, 77, 2, 9);
+        let saved = load(path).expect("the dump it just wrote");
+        let back = Model::restore(&saved, Shape::default());
+        assert_eq!(back.blocks.len(), 1);
+        assert_eq!(back.embed, model.embed);
+        assert_eq!(back.head, model.head);
+        assert_eq!(back.blocks[0].latent_q, model.blocks[0].latent_q);
+        assert_eq!(back.blocks[0].bias, model.blocks[0].bias);
+        assert_eq!(saved.round, 2);
+        assert_eq!(saved.step, 9);
+        assert_eq!(saved.moment, 3);
+        assert_eq!(saved.state, 77);
+        let (gain_m, _, head_m, _, embed_m, _) = moments(&saved);
+        assert_eq!(gain_m, 0.5);
+        assert_eq!(head_m[0], 0.1);
+        assert_eq!(embed_m[0], 0.3);
+        // a runner that keeps every temporary file the suite ever wrote grows a directory nobody
+        // reads; the file this test made is its own to remove
+        let _ = std::fs::remove_file(path);
+    }
+
+    /// A run that is saved and picked up again is the same run.
+    ///
+    /// Everything the dump carries comes back bit for bit - the weights, the gain's two moments,
+    /// the head's, the embedding's and the pair's three tables - and a dump written again from
+    /// what came back is the same bytes as the dump that was read. A resumed run that loses any
+    /// of the four restarts Adam on that group and is a different run from the one that was
+    /// interrupted, with nothing in the numbers to say so; this is the test that would have
+    /// caught the gain's moments being left out, and the pair's.
+    #[test]
+    fn a_resumed_run_is_the_run_that_was_saved() {
+        let first = std::env::temp_dir()
+            .join(format!("rutrix-resume-{}.ckpt", std::process::id()));
+        let again = std::env::temp_dir()
+            .join(format!("rutrix-resume-{}-again.ckpt", std::process::id()));
+        let first = first.to_str().expect("the temporary directory is utf-8");
+        let again = again.to_str().expect("the temporary directory is utf-8");
+        let mut model = flat();
+        model.add_block(11);
+        // one constant per group, and no two groups share one: a dump that writes the head's
+        // moments where the embedding's belong reads back a different number, not the same one
+        let head_m = vec![0.125f32; D * V];
+        let head_v = vec![0.25f32; D * V];
+        let embed_m = vec![0.375f32; V * D];
+        let embed_v = vec![0.5f32; V * D];
+        let pair_m = vec![0.625f32; 3 * V * RANK];
+        let pair_v = vec![0.75f32; 3 * V * RANK];
+        save(
+            first,
+            &model,
+            &[1, 2, 3],
+            Moments {
+                gain_m: 0.5,
+                gain_v: 0.25,
+                head_m: &head_m,
+                head_v: &head_v,
+                embed_m: &embed_m,
+                embed_v: &embed_v,
+                pair_m: &pair_m,
+                pair_v: &pair_v,
+            },
+            3,
+            77,
+            2,
+            9,
+        );
+        let saved = load(first).expect("the dump it just wrote");
+        let back = Model::restore(&saved, Shape::default());
+        // the weights, bit for bit
+        assert_eq!(back.embed, model.embed);
+        assert_eq!(back.head, model.head);
+        assert_eq!(back.pair_a, model.pair_a);
+        assert_eq!(back.pair_b, model.pair_b);
+        assert_eq!(back.pair_u, model.pair_u);
+        assert_eq!(back.lookup, model.lookup);
+        assert_eq!(back.state_decay, model.state_decay);
+        assert_eq!(back.state_gain, model.state_gain);
+        assert_eq!(back.blocks.len(), 1);
+        assert_eq!(back.blocks[0].latent_q, model.blocks[0].latent_q);
+        assert_eq!(back.blocks[0].latent_k, model.blocks[0].latent_k);
+        assert_eq!(back.blocks[0].bias, model.blocks[0].bias);
+        assert_eq!(back.blocks[0].gain, model.blocks[0].gain);
+        assert_eq!(back.blocks[0].scale, model.blocks[0].scale);
+        // the counters the resumed run reads its first step from
+        assert_eq!(
+            (saved.moment, saved.state, saved.round, saved.step),
+            (3, 77, 2, 9)
+        );
+        // the gain's, the head's and the embedding's, the way `moments` hands them back
+        let (gain_m, gain_v, head_m_back, head_v_back, embed_m_back, embed_v_back) = moments(&saved);
+        assert_eq!((gain_m, gain_v), (0.5, 0.25));
+        assert_eq!(head_m_back, head_m);
+        assert_eq!(head_v_back, head_v);
+        assert_eq!(embed_m_back, embed_m);
+        assert_eq!(embed_v_back, embed_v);
+        // the pair's, read the way a resumed runner reads them: the six spans at the end of the
+        // dump, the three of the first moment then the three of the second
+        let span = V * RANK;
+        let tail = saved.values.len();
+        assert!(tail >= 6 * span, "the dump carries the pair's six spans");
+        let pair_m_back = saved.values[tail - 6 * span..tail - 3 * span].to_vec();
+        let pair_v_back = saved.values[tail - 3 * span..tail].to_vec();
+        assert_eq!(pair_m_back, pair_m);
+        assert_eq!(pair_v_back, pair_v);
+        // and the whole run written again out of what came back: the same bytes, or something a
+        // resumed run needs did not survive the round trip
+        save(
+            again,
+            &back,
+            &saved.alphabet,
+            Moments {
+                gain_m,
+                gain_v,
+                head_m: &head_m_back,
+                head_v: &head_v_back,
+                embed_m: &embed_m_back,
+                embed_v: &embed_v_back,
+                pair_m: &pair_m_back,
+                pair_v: &pair_v_back,
+            },
+            saved.moment,
+            saved.state,
+            saved.round,
+            saved.step,
+        );
+        assert_eq!(
+            std::fs::read(first).expect("the dump that was read"),
+            std::fs::read(again).expect("the dump written again"),
+            "a resumed run writes the dump it read"
+        );
+        let _ = std::fs::remove_file(first);
+        let _ = std::fs::remove_file(again);
     }
 }
 
