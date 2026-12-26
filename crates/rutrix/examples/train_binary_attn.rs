@@ -5,6 +5,19 @@
 //!
 //! Run: `cargo run --release --example train_binary_attn -- <steps a block> <blocks>`
 //!
+//! A short run reads the lookup table as flat, and that is the table and not the run: at twenty
+//! steps, five hundred and twelve rows and two thousand and forty eight rows both come out at
+//! 3.8614 bits on the held out text, and so does the same run with `NOLOOKUP` set and the table
+//! switched off entirely. The table starts at zero and its rows are read one per position, so at
+//! twenty steps it has moved nothing worth a bit. A curve over the table's rows is a curve at
+//! seven hundred steps or more; anything shorter measures the rest of the model and reports the
+//! table as an axis that does nothing.
+//!
+//! The constants that size a run are build time: `RUTRIX_D` sets the width (256 by default) and
+//! `RUTRIX_SLOTS` the table's rows (512 by default). Every run prints `COST` with the peak memory
+//! of the process, the bytes of the model, and the seconds a step took, so a point on a curve
+//! carries its cost and not only its bits.
+//!
 //! Reference, not a check: nothing in CI runs this example, and it reads
 //! `arabic_test.txt` from `/downloads`, which is not in this repository.
 //! Last change to this file: 2026-12-26.
@@ -180,6 +193,13 @@ fn main() {
     let mut gain_m = 0f32;
     let mut gain_v = 0f32;
     let mut state = 99u64;
+    // the step a resumed run starts counting from: the schedule and the batch draws are both
+    // functions of the global step, so a run split across two processes lands where the
+    // uninterrupted run would have landed, instead of starting over at step one
+    let step0: usize = std::env::var("STEP0")
+        .ok()
+        .and_then(|value| value.parse().ok())
+        .unwrap_or(0);
     let bits = |model: &Model| -> usize {
         // the embedding and the head are a byte a weight, a binary layer is a bit a weight
         // the lookup table is floats and the biggest table in the model, so a size that left it
@@ -254,6 +274,13 @@ fn main() {
         println!("RESUME|round {start_round}|step {start_step}|{} blocks", saved.blocks);
     }
 
+    if step0 > 0 {
+        // a chunked run says where it is on the command line, so the checkpoint's own step is not
+        // used to skip: the chunk trains its own steps from the weights it was handed
+        start_round = 1;
+        start_step = 1;
+    }
+
     for round in 1..=blocks {
         while model.blocks.len() < round {
             model.add_block(1000 + model.blocks.len() as u64 + 1);
@@ -267,7 +294,7 @@ fn main() {
             // the last block trains, the ones before it are frozen
             // the schedule runs on the global step, so a run split across two calls and a run
             // that was never interrupted see the same learning rate at the same step
-            let global = (round - 1) * per_block + step;
+            let global = step0 + (round - 1) * per_block + step;
             // the base rate is the one number a sweep needs to move, so it comes from outside:
             // the packed weights step by a sign flip, and whether a step flips a weight at all is
             // the rate's business - too high and every weight turns every step, too low and none do
@@ -284,12 +311,19 @@ fn main() {
             let mut d_embed = vec![0f32; V * D];
             let mut d_state_decay = vec![0f32; D];
             let mut d_state_gain = 0f32;
-            for _ in 0..BATCH {
-                state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            for sample in 0..BATCH {
+                // the window a step reads is a function of the seed and the step, not of how many
+                // windows were read before it: a run cut into two processes reads the same
+                // windows as a run that was never interrupted, and a number from a resume is the
+                // number the single process would have printed
+                let mut draw = seed
+                    .wrapping_add((global as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15))
+                    .wrapping_add((sample as u64).wrapping_mul(0xD1B5_4A32_D192_ED03));
+                draw = draw.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
                 // `ONE` trains on one fixed window: a model that cannot memorise sixty four
                 // tokens it sees every step has a broken backward or a broken shape, and no
                 // amount of learning rate, blocks or recurrence will show it
-                let at = if one { 0 } else { (state >> 33) as usize % (train.len() - T - 2) };
+                let at = if one { 0 } else { (draw >> 33) as usize % (train.len() - T - 2) };
                 let tokens = &train[at..at + T];
                 let targets = &train[at + 1..at + T + 1];
                 let (h, snapshots, queries, keys, weights) = model.forward(tokens, true);
