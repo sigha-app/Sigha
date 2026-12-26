@@ -5044,7 +5044,13 @@ pub fn char_cell_run() {
         (state, seen)
     };
 
-    // the centres: the mean state of every cell over the training text
+    // the centres: the mean state of every cell over the training text.
+    //
+    // Measured, and it has to be said plainly: over the training text the nearest of these centres is
+    // the same cell at every position but five, so the shape is a constant and the key is the letters
+    // alone. Setting the shape to zero in both the training and the measurement reads 2.1757, which is
+    // exactly what the shape reads - the cell contributes nothing here. The gain in this model is the
+    // letter unit, the five letter key and the backoff behind it, not the state.
     let mut codebook = [[0f64; 6]; C_CELLS];
     {
         let mut total = 0f64;
