@@ -77,6 +77,9 @@ fn main() {
         let at = 1234usize;
         let window = train[at..at + WINDOW].to_vec();
         let target = train[at + WINDOW];
+        // the state's gain starts at zero, so at init the decay's gradient is zero through it and a
+        // check would be comparing nothing with noise. Lift the gain for the check only.
+        hex.p[hex.layout.state_gain] = 0.5;
         let (_, _) = hex.loss_and_grad(&window, target);
         let analytic = hex.g.clone();
         let mut signs = vec![0f32; hex.p.len()];
@@ -93,7 +96,15 @@ fn main() {
             ("wq", hex.layout.wq, hex.layout.wk),
             ("wk", hex.layout.wk, hex.layout.wv),
             ("wv", hex.layout.wv, hex.layout.bias),
-            ("bias", hex.layout.bias, hex.layout.total),
+            ("bias", hex.layout.bias, hex.layout.lane_w),
+            ("lane_w", hex.layout.lane_w, hex.layout.bucket_head),
+            ("bucket_head", hex.layout.bucket_head, hex.layout.within_head),
+            ("within_head", hex.layout.within_head, hex.layout.pair_a),
+            ("pair_a", hex.layout.pair_a, hex.layout.pair_b),
+            ("pair_b", hex.layout.pair_b, hex.layout.pair_u),
+            ("pair_u", hex.layout.pair_u, hex.layout.state_decay),
+            ("state_decay", hex.layout.state_decay, hex.layout.state_gain),
+            ("state_gain", hex.layout.state_gain, hex.layout.total),
         ];
         // what the loss can resolve at all: the same point measured twice, over the same step
         let (one, _) = hex.loss_and_grad(&window, target);

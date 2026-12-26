@@ -86,6 +86,11 @@ pub struct Layout {
     pub pair_a: usize,
     pub pair_b: usize,
     pub pair_u: usize,
+    /// The linear state: a decay a dimension, and one gain. Two hundred and sixty five parameters,
+    /// appended after the pair for the same reason the pair was appended - the draws above it stay
+    /// where they were.
+    pub state_decay: usize,
+    pub state_gain: usize,
     pub total: usize,
 }
 
@@ -115,7 +120,9 @@ impl Layout {
         let pair_a = within_head + BUCKETS * PER_BUCKET * d;
         let pair_b = pair_a + v * RANK;
         let pair_u = pair_b + v * RANK;
-        let total = pair_u + v * RANK;
+        let state_decay = pair_u + v * RANK;
+        let state_gain = state_decay + d;
+        let total = state_gain + 1;
         Layout {
             embed,
             head,
@@ -130,6 +137,8 @@ impl Layout {
             pair_a,
             pair_b,
             pair_u,
+            state_decay,
+            state_gain,
             total,
         }
     }
@@ -192,6 +201,8 @@ pub struct Hex {
     /// Whether the readout carries the pair. An arm switch, on by default: a run with it off is
     /// the same weights and the same draws with the term left out, so the two differ in one thing.
     pub pair_on: bool,
+    /// Whether the linear state is on. An arm switch, on by default, same reason as the pair's.
+    pub state_on: bool,
 }
 
 /// A window's worth of activations and the softmax that made them, kept for the backward pass.
@@ -233,9 +244,15 @@ impl Hex {
         // so the term begins at nothing and has to grow. Drawn at the old model's scale instead it
         // began at order one, and the run diverged - train 8.8374 bits against uniform's 7.2566 at
         // two thousand steps, the model confidently wrong.
-        for value in p[layout.pair_a..layout.total].iter_mut() {
+        for value in p[layout.pair_a..layout.state_decay].iter_mut() {
             *value = next();
         }
+        // the state's decay sits at a half - a memory a few symbols long - and its gain at zero, so
+        // a run begins at exactly the model without a state and the state has to earn its place
+        for value in p[layout.state_decay..layout.state_gain].iter_mut() {
+            *value = 0.5;
+        }
+        p[layout.state_gain] = 0.0;
         let total = layout.total;
         // the cells as rows: one row a cell, `rule` the floor it belongs to, and its edges the seven
         // cells of the floor beneath it - the flower, with the distance in the edge
@@ -277,7 +294,7 @@ impl Hex {
             members.push(run.to_vec());
         }
         let learned = floors - 1;
-        Hex { d, floors, v, layout, rows, edges, segments, bucket_of, members, g: vec![0f32; total], m: vec![0f32; total], s: vec![0f32; total], p, steps: 0, collect: false, stats: vec![ScoreStat::default(); learned], residual: true, pair_on: std::env::var("PAIR").map(|v| v != "0").unwrap_or(true) }
+        Hex { d, floors, v, layout, rows, edges, segments, bucket_of, members, g: vec![0f32; total], m: vec![0f32; total], s: vec![0f32; total], p, steps: 0, collect: false, stats: vec![ScoreStat::default(); learned], residual: true, pair_on: std::env::var("PAIR").map(|v| v != "0").unwrap_or(true), state_on: std::env::var("STATE").map(|v| v != "0").unwrap_or(true) }
     }
 
     /// The symbols as the bottom floor: the newest in the centre, the six before it around it.
@@ -433,7 +450,25 @@ impl Hex {
         // inside the bucket the target is in. The loss counts both, so a symbol is as unlikely as
         // its bucket and its place in it together. Thirty two buckets instead of two hundred and
         // fifty six rows: measured at 4.7646 bits against 5.0633 for the flat table.
-        let top = &trace.a[self.floors - 1];
+        let mut top = trace.a[self.floors - 1].clone();
+        // the state: a running sum of the window's embeddings in order, decayed a dimension at a
+        // time, added to the top before the readout. The window is the lanes in order, so the state
+        // sees the same sequence the cells do and nothing is reordered to make it fit.
+        let mut run = vec![0f32; d];
+        let mut runs: Vec<Vec<f32>> = Vec::with_capacity(WINDOW);
+        if self.state_on {
+            for symbol in symbols.iter() {
+                let base = self.layout.embed + usize::from(*symbol) * d;
+                for col in 0..d {
+                    run[col] = self.p[self.layout.state_decay + col] * run[col] + self.p[base + col];
+                }
+                runs.push(run.clone());
+            }
+            let gain = self.p[self.layout.state_gain];
+            for col in 0..d {
+                top[col] += gain * run[col];
+            }
+        }
         let bucket = usize::from(self.bucket_of[usize::from(target)]);
         let members = &self.members[bucket];
         let mut bucket_logits = vec![0f32; self.members.len()];
@@ -503,6 +538,24 @@ impl Hex {
                 self.g[row_u + lane] += grad * a * b;
                 self.g[self.layout.pair_a + newer * RANK + lane] += grad * u * b;
                 self.g[self.layout.pair_b + older * RANK + lane] += grad * u * a;
+            }
+        }
+        if self.state_on {
+            let gain = self.p[self.layout.state_gain];
+            let mut d_run = vec![0f32; d];
+            for col in 0..d {
+                self.g[self.layout.state_gain] += d_top[col] * runs[WINDOW - 1][col];
+                d_run[col] = d_top[col] * gain;
+            }
+            for at in (0..WINDOW).rev() {
+                let base = self.layout.embed + usize::from(symbols[at]) * d;
+                for col in 0..d {
+                    self.g[base + col] += d_run[col];
+                    if at > 0 {
+                        self.g[self.layout.state_decay + col] += d_run[col] * runs[at - 1][col];
+                        d_run[col] *= self.p[self.layout.state_decay + col];
+                    }
+                }
             }
         }
         let mut d_a = vec![vec![0f32; CELLS * d]; self.floors];
