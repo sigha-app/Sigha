@@ -1461,6 +1461,62 @@ pub fn neg(a: &str, b: &str) -> Prop {
     Prop::Eq(Term::add(t(a), t(b)), Term::zero())
 }
 
+/// `ChSame(a, b, c, d)`: the two channel pairs carry the same number, `a - b = c - d`.
+///
+/// THE OWNER'S DECISION, 26 December 2026: a number is carried by two channels, a
+/// positive one and a negative one, and the pair `(a, b)` IS the number `a - b`.
+/// Subtraction is then addition on the other channel and is total - there is no
+/// truncation at zero, because a pair never has to name a value that is not there.
+/// This row is the representation's equality, and it is stated WITHOUT a subtraction
+/// on purpose: `a - b = c - d` holds exactly when `a + d = c + b`, and the second
+/// form is an equation between two sums of naturals, which is the only shape this
+/// tree can decide. `Sub` says the same thing about ONE value (`a = b + v`, which is
+/// this row at `c = v`, `d = 0`) and refuses when the value is negative; this row
+/// does not refuse, which is the whole of what the decision buys.
+pub fn ch_same(a: &str, b: &str, c: &str, d: &str) -> Prop {
+    let t = Term::var;
+    Prop::Eq(t(a) + t(d), t(c) + t(b))
+}
+
+/// `ChAdd(a, b, c, d, e, f)`: `(a - b) + (c - d) = e - f`.
+///
+/// The channels add one per side - the positives with the positives and the
+/// negatives with the negatives - and the result is written as the pair `(e, f)`
+/// and not as a value, because a value would need a subtraction to name. Expanded,
+/// the equation is `(a + c) + f = e + (b + d)`: the right side's negative channel is
+/// added to the left, which is the same move `ChSub` makes with the sides crossed.
+pub fn ch_add(a: &str, b: &str, c: &str, d: &str, e: &str, f: &str) -> Prop {
+    let t = Term::var;
+    Prop::Eq((t(a) + t(c)) + t(f), t(e) + (t(b) + t(d)))
+}
+
+/// `ChSub(a, b, c, d, e, f)`: `(a - b) - (c - d) = e - f`.
+///
+/// THE ROW THE DECISION IS ABOUT. Subtracting the pair `(c, d)` is adding the pair
+/// `(d, c)` - the second pair with its channels swapped - so the equation is
+/// `ChAdd(a, b, d, c, e, f)` written out: `(a + d) + f = e + (b + c)`. Nothing here
+/// asks for `c <= d` or for `b <= a`: the four channels are naturals and the
+/// equation is satisfiable for every pair of pairs, which is `ch_sub_is_total`.
+pub fn ch_sub(a: &str, b: &str, c: &str, d: &str, e: &str, f: &str) -> Prop {
+    let t = Term::var;
+    Prop::Eq((t(a) + t(d)) + t(f), t(e) + (t(b) + t(c)))
+}
+
+/// `ChMul(a, b, c, d, e, f)`: `(a - b) * (c - d) = e - f`.
+///
+/// The product of two pairs is the pair of the two cross sums: the positive channel
+/// is `a*c + b*d` and the negative one is `a*d + b*c`, because a negative times a
+/// negative is a positive. Written as one equation, `(a*c + b*d) + f = e + (a*d + b*c)`,
+/// so the product never puts a difference inside a product - which is the shape the
+/// library recorded as unwritable in `normz_plus_basis` and `eisenstein_signed_norm_multiplicative`.
+pub fn ch_mul(a: &str, b: &str, c: &str, d: &str, e: &str, f: &str) -> Prop {
+    let t = Term::var;
+    Prop::Eq(
+        (t(a) * t(c) + t(b) * t(d)) + t(f),
+        t(e) + (t(a) * t(d) + t(b) * t(c)),
+    )
+}
+
 /// The conjunction of a list, right-nested.
 ///
 /// The shape a definition with more than one equation has, built in one place so
@@ -1621,6 +1677,26 @@ pub fn table() -> Defs {
             sub("a", "b", "c"),
         ),
         ("Neg", vec!["a", "b"], neg("a", "b")),
+        (
+            "ChSame",
+            vec!["a", "b", "c", "d"],
+            ch_same("a", "b", "c", "d"),
+        ),
+        (
+            "ChAdd",
+            vec!["a", "b", "c", "d", "e", "f"],
+            ch_add("a", "b", "c", "d", "e", "f"),
+        ),
+        (
+            "ChSub",
+            vec!["a", "b", "c", "d", "e", "f"],
+            ch_sub("a", "b", "c", "d", "e", "f"),
+        ),
+        (
+            "ChMul",
+            vec!["a", "b", "c", "d", "e", "f"],
+            ch_mul("a", "b", "c", "d", "e", "f"),
+        ),
         (
             "ProdOf",
             vec!["a", "n", "s"],

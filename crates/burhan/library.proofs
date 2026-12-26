@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 766 entries.
+# 788 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -19215,3 +19215,274 @@ steps:
   have hf : (False)
     imp_elim
   false_elim
+
+=== ch_same_is_the_shift
+source: A PAIR IS UNCHANGED BY ADDING THE SAME NUMBER TO BOTH CHANNELS: `(a + k, b + k)` carries the number `(a, b)` does, and the proof is the equation `(a + k) + b = a + (b + k)` - one `identity`. THE ZERO OF THE REPRESENTATION IS EVERY `(k, k)`, which is why the equality is stated as an equation between two sums and not as a normal form: a pair has no canonical zero to reduce to, and a definition that insisted on one would need a subtraction to reach it. WHAT THIS DOES NOT SAY: it does not choose `k`, so it does not say the zero is unique - any `k` is a zero, which is the price of carrying a number as a difference rather than as a numeral.
+state: closed steps=4 aux_vars=3 witness_vars=0
+born: 2026-12-26
+cost_at_birth: steps=4 aux=3 witness=0
+script 1
+goal: forall a. forall b. forall k. ChSame(a + k, b + k, a, b)
+steps:
+  intros
+  identity
+
+=== ch_same_of_the_value
+source: THE BRIDGE FROM THE TREE'S VALUE VOCABULARY TO THE CHANNELS: `Sub(a, b, v)`, which is `a = b + v`, is the channel equality `ChSame(a, b, v, 0)` - the pair `(v, 0)` is the value `v`, and the equation is `a + 0 = v + b`, which `identity` closes after it rewrites `a` with the premise. ONE DIRECTION ONLY, AND THE REASON IS THE KERNEL'S: `ChSame(a, b, v, 0) -> Sub(a, b, v)` refuses with `identity` - measured, "the two sides are not one polynomial", left `a` against right `b + v` - because the premise's sides are a variable and a sum, and `identity` rewrites a COMPOUND side and not a bare variable. A caller that holds the channel equality and wants the value equation has to reach it the other way round, and no entry here does that. WHAT THIS DOES NOT SAY: it says nothing about a negative value, where `Sub` has no solution and the pair still carries the number - that is `ch_sub_is_total`'s side of the decision.
+state: closed steps=13 aux_vars=3 witness_vars=0
+born: 2026-12-26
+cost_at_birth: steps=13 aux=3 witness=0
+script 1
+goal: forall a. forall b. forall v. Sub(a, b, v) -> ChSame(a, b, v, 0)
+steps:
+  intros
+  identity
+
+=== ch_same_is_symmetric
+source: THE REPRESENTATION'S EQUALITY IS SYMMETRIC, and the proof is one `rewrite` of the premise followed by `identity`: the rewrite puts `c + b` where `a + d` was, and what is left is `c + b = c + b`. `identity` ALONE REFUSES, and the refusal is the same one `ch_same_of_the_value` records from the other side: it normalises both sides of the goal before it looks at the frame, so `a + d` and `c + b` stop being subterms of the normalised goal and the premise cannot fire. The `rewrite` is what keeps the shape. WHAT THIS DOES NOT SAY: nothing about the transitivity of the equality - that is `ch_same_is_transitive`, and it costs four times as much because it has to cancel a common summand.
+state: closed steps=22 aux_vars=4 witness_vars=0
+born: 2026-12-26
+cost_at_birth: steps=22 aux=4 witness=0
+script 1
+goal: forall a. forall b. forall c. forall d. ChSame(a, b, c, d) -> ChSame(c, d, a, b)
+steps:
+  intros
+  rewrite a + d = c + b
+  identity
+
+=== ch_same_is_transitive
+source: TWO SHIFTS COMPOSE: if `(a, b)` is `(c, d)` and `(c, d)` is `(e, f)` then `(a, b)` is `(e, f)`, which is what makes the representation's equality an equality and not a relation that happens to hold both ways. With `ch_same_is_symmetric` it is the whole of the well-definedness. THE PRICE IS REARRANGEMENT AND NOT ARITHMETIC: the two equations are added (`have h3`, one `rewrite` each then `identity`), each side is reshaped to carry the common summand `(c + d)` (`have r1`, `have r2`, both polynomial identities closed by `identity`), the two `rewrite_in` steps put those reshapes into `h3`, and `cancel_common_summand_right` takes the common summand off. `identity` cannot do any of it in one step: it normalises the goal first, and `(a + d) + (c + f)` is then a flat sum that the premises no longer match. THE ORDER OF THE LAST `all_elim` IS LOAD-BEARING: the cancellation's conclusion has to be the goal as written, so `r2` is spelled with `e + b` on the right and not `b + e`. Measured, the other order leaves the goal `a + f = e + b` against a hypothesis `a + f = b + e` and `elim` refuses with "no hypothesis reaches the goal". WHAT THIS DOES NOT SAY: nothing about multiplying the equality by anything, and nothing about a canonical form for the pair.
+state: closed steps=73 aux_vars=6 witness_vars=0
+born: 2026-12-26
+cost_at_birth: steps=73 aux=6 witness=0
+script 1
+goal: forall a. forall b. forall c. forall d. forall e. forall f. ChSame(a, b, c, d) -> ChSame(c, d, e, f) -> ChSame(a, b, e, f)
+steps:
+  intros
+  have h3 : (a + d) + (c + f) = (c + b) + (e + d)
+    rewrite a + d = c + b
+    rewrite c + f = e + d
+    identity
+  have r1 : (a + d) + (c + f) = (a + f) + (c + d)
+    identity
+  rewrite_in (a + d) + (c + f) = (a + f) + (c + d)
+  have r2 : (c + b) + (e + d) = (e + b) + (c + d)
+    identity
+  rewrite_in (c + b) + (e + d) = (e + b) + (c + d)
+  cite cancel_common_summand_right
+  all_elim (a + f)
+  all_elim (c + d)
+  all_elim (e + b)
+  elim
+
+=== ch_sub_is_addition_on_the_other_channel
+source: THE DECISION ITSELF, AS A THEOREM: subtracting the pair `(c, d)` is adding the pair `(d, c)`, the second pair with its channels swapped. The owner's words on 26 December: subtraction becomes addition on the other channel. THE PROOF IS `assumption` BECAUSE THE TWO SIDES ARE THE SAME PROPOSITION once the definitions expand: `ChSub(a, b, c, d, e, f)` IS `(a + d) + f = e + (b + c)` and `ChAdd(a, b, d, c, e, f)` IS `(a + d) + f = e + (b + c)`. That is the point and not a shortcut - the law is definitional, so no caller pays for it twice and nothing about subtraction needs a separate proof. WHAT THIS DOES NOT SAY: it does not say the difference exists (that is `ch_sub_is_total`) and it does not say the result is canonical (any `k` shifts it).
+state: closed steps=8 aux_vars=6 witness_vars=0
+born: 2026-12-26
+cost_at_birth: steps=8 aux=6 witness=0
+script 1
+goal: forall a. forall b. forall c. forall d. forall e. forall f. ChSub(a, b, c, d, e, f) -> ChAdd(a, b, d, c, e, f)
+steps:
+  intros
+  assumption
+
+=== ch_sub_is_total
+source: NO TRUNCATION: for every two pairs there is a pair that is their difference, and the witnesses are the definition's own sides - `e = a + d` and `f = b + c`. THIS IS THE ROW THE DECISION IS ABOUT. `Sub`'s equation `a = b + c` has no solution when `b` is larger than `a`, which is why the tree has had to write every difference as a disjunction of two equations and every proof that needed a subtraction has paid for the sign. This one always has a solution, because the difference goes into the OTHER channel rather than below zero. WHAT THIS DOES NOT SAY: it does not say the witnesses are the only ones, and it does not name a subtraction function - the surface has no functions, so a caller that wants `x - y` names the pair.
+state: closed steps=7 aux_vars=4 witness_vars=2
+born: 2026-12-26
+cost_at_birth: steps=7 aux=4 witness=2
+script 1
+goal: forall a. forall b. forall c. forall d. exists e. exists f. ChSub(a, b, c, d, e, f)
+steps:
+  intros
+  exists a + d
+  exists b + c
+  identity
+
+=== ch_add_is_commutative
+source: THE SUM OF TWO PAIRS DOES NOT DEPEND ON THE ORDER, with the result pair named: if `(a, b) + (c, d)` is `(e, f)` then `(c, d) + (a, b)` is `(e, f)`. THE PRICE IS THE RESULT PAIR AND NOT THE LAW: the same statement on the coordinates alone - `ChSame(a + c, b + d, c + a, d + b)` - is five steps, because it is a polynomial identity. This one is 52, because `e` and `f` are parameters and the goal is not an identity: the two `have`s are the two sides' spellings, and `identity` cannot reach them in one step since it normalises the goal first and `(a + c) + f` is then no longer a subterm for the premise to match. WHAT THIS DOES NOT SAY: it does not say the sum is associative (a separate entry) and it does not say the pair sum agrees with the value sum - that is `ch_sub_is_addition_on_the_other_channel`'s side of the layer.
+state: closed steps=52 aux_vars=6 witness_vars=0
+born: 2026-12-26
+cost_at_birth: steps=52 aux=6 witness=0
+script 1
+goal: forall a. forall b. forall c. forall d. forall e. forall f. ChAdd(a, b, c, d, e, f) -> ChAdd(c, d, a, b, e, f)
+steps:
+  intros
+  have h1 : (c + a) + f = (a + c) + f
+    identity
+  rewrite (c + a) + f = (a + c) + f
+  have h2 : e + (d + b) = e + (b + d)
+    identity
+  rewrite e + (d + b) = e + (b + d)
+  assumption
+
+=== ch_add_is_associative
+source: THE SUM OF THREE PAIRS IS THE SAME IN EITHER GROUPING, on the coordinates: adding `(a, b)` and `(c, d)` and then `(g, h)` carries `((a + c) + g, (b + d) + h)`, and the other grouping carries `(a + (c + g), b + (d + h))`, and the two are one pair by the arithmetic of the naturals. WRITTEN ON THE COORDINATES AND NOT WITH A RESULT PAIR, for the reason `ch_add_is_commutative` records: with `e` and `f` as parameters the goal stops being an identity and the proof costs fifty steps instead of seven. WHAT THIS DOES NOT SAY: nothing about the order of the two additions beyond the grouping, which is the commutativity entry's.
+state: closed steps=7 aux_vars=6 witness_vars=0
+born: 2026-12-26
+cost_at_birth: steps=7 aux=6 witness=0
+script 1
+goal: forall a. forall b. forall c. forall d. forall g. forall h. ChSame((a + c) + g, (b + d) + h, a + (c + g), b + (d + h))
+steps:
+  intros
+  identity
+
+=== ch_mul_is_commutative
+source: THE PRODUCT OF TWO PAIRS DOES NOT DEPEND ON THE ORDER, with the result pair named. The two cross sums are the same two products in the other order - `a*c + b*d` against `c*a + d*b`, and `a*d + b*c` against `c*b + d*a` - so the law is the commutativity of the naturals applied to each channel. 52 STEPS, THE SAME PRICE `ch_add_is_commutative` PAYS and for the same reason: `e` and `f` are parameters, so the goal is not an identity, and the two `have`s are the spellings `identity` needs before it can close anything. WHAT THIS DOES NOT SAY: nothing about associativity (a separate entry) and nothing about the distributive law, which is what makes the pairs a ring rather than two commutative operations.
+state: closed steps=52 aux_vars=6 witness_vars=0
+born: 2026-12-26
+cost_at_birth: steps=52 aux=6 witness=0
+script 1
+goal: forall a. forall b. forall c. forall d. forall e. forall f. ChMul(a, b, c, d, e, f) -> ChMul(c, d, a, b, e, f)
+steps:
+  intros
+  have h1 : (c*a + d*b) + f = (a*c + b*d) + f
+    identity
+  rewrite (c*a + d*b) + f = (a*c + b*d) + f
+  have h2 : e + (c*b + d*a) = e + (a*d + b*c)
+    identity
+  rewrite e + (c*b + d*a) = e + (a*d + b*c)
+  assumption
+
+=== ch_mul_is_associative
+source: THE PRODUCT OF THREE PAIRS IS THE SAME IN EITHER GROUPING, with both products expanded: `((a, b)(c, d))(g, h)` has positive channel `(a*c + b*d)*g + (a*d + b*c)*h` and negative channel `(a*c + b*d)*h + (a*d + b*c)*g`, and `(a, b)((c, d)(g, h))` has `a*(c*g + d*h) + b*(c*h + d*g)` and `a*(c*h + d*g) + b*(c*g + d*h)`. The two are one pair, and the proof is `identity`: both sides are polynomials in the six names. WHAT THE INTERMEDIATES ARE NOT: they are not named. A caller cannot substitute its own pair for the first product, because a product's coordinates are terms here and the surface has no function to build them - the same limit `ch_add_is_commutative` pays for, in the direction of the statement rather than of the proof. WHAT THIS DOES NOT SAY: nothing about the units of the representation and nothing about its being a ring, which is this entry with `ch_distributes_over_add`.
+state: closed steps=7 aux_vars=6 witness_vars=0
+born: 2026-12-26
+cost_at_birth: steps=7 aux=6 witness=0
+script 1
+goal: forall a. forall b. forall c. forall d. forall g. forall h. ChSame((a*c + b*d)*g + (a*d + b*c)*h, (a*c + b*d)*h + (a*d + b*c)*g, a*(c*g + d*h) + b*(c*h + d*g), a*(c*h + d*g) + b*(c*g + d*h))
+steps:
+  intros
+  identity
+
+=== ch_distributes_over_add
+source: THE PRODUCT DISTRIBUTES OVER THE SUM ON THE COORDINATES: `(a, b)((c, d) + (g, h))` carries `(a*(c + g) + b*(d + h), a*(d + h) + b*(c + g))`, and `(a, b)(c, d) + (a, b)(g, h)` carries `((a*c + b*d) + (a*g + b*h), (a*d + b*c) + (a*h + b*g))`, and the two are one pair in the naturals. WITH `ch_add_is_associative`, `ch_add_is_commutative`, `ch_mul_is_associative` and `ch_mul_is_commutative` this is the last of the ring laws the representation needs, and every one of the five is an identity: the pair arithmetic costs the kernel nothing to believe, which is the point of choosing this representation. WHAT THIS DOES NOT SAY: it says nothing about a multiplicative identity - that is `ch_one_is_the_pair_one_zero` - and nothing about distributivity on the other side, which follows from the commutativity of the product.
+state: closed steps=7 aux_vars=6 witness_vars=0
+born: 2026-12-26
+cost_at_birth: steps=7 aux=6 witness=0
+script 1
+goal: forall a. forall b. forall c. forall d. forall g. forall h. ChSame(a*(c + g) + b*(d + h), a*(d + h) + b*(c + g), (a*c + b*d) + (a*g + b*h), (a*d + b*c) + (a*h + b*g))
+steps:
+  intros
+  identity
+
+=== ch_one_is_the_pair_one_zero
+source: THE PAIR `(S(0), 0)` IS ONE: multiplying any pair by it gives the pair back, because `a*1 + b*0` is `a` and `a*0 + b*1` is `b`. Three steps. WHAT THIS DOES NOT SAY: it does not say the one is unique. `(S(k), k)` is also one, by `ch_same_is_the_shift`, and that is the representation's price everywhere.
+state: closed steps=3 aux_vars=2 witness_vars=0
+born: 2026-12-26
+cost_at_birth: steps=3 aux=2 witness=0
+script 1
+goal: forall a. forall b. ChMul(a, b, S(0), 0, a, b)
+steps:
+  intros
+  identity
+
+=== ch_zero_is_the_pair_k_k
+source: ADDING THE ZERO PAIR SHIFTS BOTH CHANNELS AND CHANGES NOTHING: `(a, b) + (k, k)` is `(a + k, b + k)`, which is the pair `(a, b)` by `ch_same_is_the_shift`. Four steps, and the four is the shift entry's own arithmetic. WHAT THIS DOES NOT SAY: nothing about subtracting the zero pair, which is the same statement through `ch_sub_is_addition_on_the_other_channel`.
+state: closed steps=4 aux_vars=3 witness_vars=0
+born: 2026-12-26
+cost_at_birth: steps=4 aux=3 witness=0
+script 1
+goal: forall a. forall b. forall k. ChAdd(a, b, k, k, a + k, b + k)
+steps:
+  intros
+  identity
+
+=== ch_a_pair_and_its_swap_sum_to_zero
+source: A PAIR AND ITS SWAP SUM TO THE ZERO PAIR: `(a, b) + (b, a)` is `(a + b, b + a)`, which is the zero pair at `k = a + b`. This is the additive inverse of the representation, and it is why the swap is the negation - the same swap that turns subtraction into addition in `ch_sub_is_addition_on_the_other_channel`. Three steps. WHAT THIS DOES NOT SAY: it does not say the negation is an involution (it is, by inspection of the swap) and it does not say the sum is unique, which is `ch_same_is_the_shift`'s side of the representation.
+state: closed steps=3 aux_vars=2 witness_vars=0
+born: 2026-12-26
+cost_at_birth: steps=3 aux=2 witness=0
+script 1
+goal: forall a. forall b. ChAdd(a, b, b, a, a + b, a + b)
+steps:
+  intros
+  identity
+
+=== ch_square_is_the_pair_of_squares
+source: THE SQUARE OF A PAIR IS THE PAIR OF THE SUM OF THE SQUARES AND TWICE THE PRODUCT: `(p, q)^2 = (p*p + q*q, 2*(p*q))`. Three steps: `p*p + q*q` is the positive channel because a negative times a negative is a positive, and the cross terms `p*q` and `q*p` are the negative one. THIS IS THE ROW THE VARIANCE STANDS ON. `(p - q)^2` is `p*p - 2*p*q + q*q`, so a squared deviation is a pair whose channels are the squares and twice the product, and no difference ever appears inside a product - which is the shape `normz_plus_basis` and `eisenstein_signed_norm_multiplicative` recorded as unwritable before this layer. WHAT THIS DOES NOT SAY: nothing about the square being nonnegative. It is, and the reason is that a sum of squares dominates twice the product - an inequality this library does not have in that form yet.
+state: closed steps=3 aux_vars=2 witness_vars=0
+born: 2026-12-26
+cost_at_birth: steps=3 aux=2 witness=0
+script 1
+goal: forall p. forall q. ChMul(p, q, p, q, p*p + q*q, 2*(p*q))
+steps:
+  intros
+  identity
+
+=== ch_square_value_is_the_difference_squared
+source: THE VALUE THE SQUARE PAIR CARRIES IS THE SQUARE OF THE DIFFERENCE: if `s` is the pair's value - `s + 2*(p*q) = p*p + q*q` - then `s` is `p*p + q*q - 2*(p*q)`, which is `(p - q)^2`. THIRTEEN STEPS AND NOT THREE, and the extra ten are the premise: `identity` has to write `s` out of the equation before the two sides are one polynomial, and the sign that `- 2*(p*q)` carries is the kernel's `Neg`, a sign on a term and not a numeral. WHAT THIS DOES NOT SAY: it does not say `s` is a natural that exists without the premise - the premise IS the claim that the pair's value is nonnegative - and it does not bound `s`.
+state: closed steps=13 aux_vars=3 witness_vars=0
+born: 2026-12-26
+cost_at_birth: steps=13 aux=3 witness=0
+script 1
+goal: forall p. forall q. forall s. (s + 2*(p*q) = p*p + q*q) -> (s = p*p + q*q - 2*(p*q))
+steps:
+  intros
+  identity
+
+=== ch_deviation_from_the_mean_is_a_pair
+source: THE DEVIATION FROM THE MEAN IS A PAIR AND NOT A SUBTRACTION: with the mean carried scaled, `n*mu = s`, the scaled deviation of a point `x` is the value of the pair `(n*x, s)`, which is `n*x - s = n*(x - mu)`. THIS IS WHERE THE DECISION PAYS. A data point below the mean has `n*x < s`, and a value equation would have no solution there - the tree would have to write the sign as a disjunction. The pair carries it, and the deviation of every point, above the mean or below it, is one shape. WHAT THIS DOES NOT SAY: nothing about how the mean is found, and nothing about summing the deviations - that is `mean_two_points_the_deviations_sum_to_zero` at two points and needs `sum` beyond them.
+state: closed steps=6 aux_vars=4 witness_vars=0
+born: 2026-12-26
+cost_at_birth: steps=6 aux=4 witness=0
+script 1
+goal: forall n. forall x. forall s. forall mu. (n*mu = s) -> ChSame(n*x, s, n*x - s, 0)
+steps:
+  intros
+  identity
+
+=== mean_two_points_the_deviations_sum_to_zero
+source: THE MEAN'S OWN LAW AT TWO POINTS: the two scaled deviations sum to the zero pair. Each deviation is the pair `(2*xi, S)` with `S = x0 + x1` - the scaled deviation of `ch_deviation_from_the_mean_is_a_pair` at `n = 2` - and their sum is `(2*x0 + 2*x1, S + S)`, which is `(2*S, 2*S)`, the zero pair at `k = 2*S`. THIS IS THE STATEMENT THE MEAN IS FOR, and it needs no division: the mean itself never appears, only `2*mu = S`, so nothing here asks whether `S` is even. WHAT THIS DOES NOT SAY: nothing about `n > 2`, where the same sum is `(n*S, n*S)` and the proof needs `sum` over the data.
+state: closed steps=3 aux_vars=2 witness_vars=0
+born: 2026-12-26
+cost_at_birth: steps=3 aux=2 witness=0
+script 1
+goal: forall x0. forall x1. ChAdd(2*x0, x0 + x1, 2*x1, x0 + x1, 2*(x0 + x1), 2*(x0 + x1))
+steps:
+  intros
+  identity
+
+=== variance_two_points_is_the_square_of_the_gap
+source: THE TWO-POINT VARIANCE NUMERATOR IS THE SQUARE OF THE GAP: `V = n*sum(xi*xi) - S*S` at `n = 2` is `2*(x0*x0 + x1*x1) - (x0 + x1)*(x0 + x1)`, and that is `(x0 - x1)^2`. Three steps. THIS IS THE SMALLEST CASE WHERE THE VARIANCE'S ALGEBRA CAN BE CHECKED AGAINST A NUMBER ANYONE CAN COMPUTE: for two points the variance is half the squared gap, so a reader can verify the identity by hand at `x0 = 1`, `x1 = 3` - `V = 2*10 - 16 = 4` and the gap squared is `4`. WHAT THIS DOES NOT SAY: nothing about `n > 2`. The same identity holds there and its proof needs a sum over the data; at three points the same identity holds and the entry is not written, because the sum over the data is the general case and the general case is blocked on `sum`.
+state: closed steps=3 aux_vars=2 witness_vars=0
+born: 2026-12-26
+cost_at_birth: steps=3 aux=2 witness=0
+script 1
+goal: forall x0. forall x1. (2*(x0*x0 + x1*x1) - (x0 + x1)*(x0 + x1) = (x0 - x1)*(x0 - x1))
+steps:
+  intros
+  identity
+
+=== variance_two_points_is_carried_by_the_channels
+source: THE PAIR CARRIES THE NUMERATOR: `(x0*x0 + x1*x1, 2*(x0*x1))` is the square of the pair `(x0, x1)` - `ch_square_is_the_pair_of_squares` at `p = x0`, `q = x1` - and the value it carries is `V`, the two-point variance numerator of the entry above. SO THE TWO-POINT VARIANCE IS A SQUARE, not a sum of differences: the gap `x0 - x1` never has to be written, and the entry does not care which of the two points is larger. WHAT THIS DOES NOT SAY: nothing about the variance itself, which is `V/4` and needs a division the tree does not have as a term; the numerator is what every later entry will carry.
+state: closed steps=3 aux_vars=2 witness_vars=0
+born: 2026-12-26
+cost_at_birth: steps=3 aux=2 witness=0
+script 1
+goal: forall x0. forall x1. ChSame(x0*x0 + x1*x1, 2*(x0*x1), 2*(x0*x0 + x1*x1) - (x0 + x1)*(x0 + x1), 0)
+steps:
+  intros
+  identity
+
+=== variance_two_points_is_the_sum_of_the_squares
+source: THE SUM OF THE TWO SQUARED DEVIATIONS, as one pair: each deviation is `(2*xi, S)` with `S = x0 + x1`, its square is `(4*xi*xi + S*S, 4*xi*S)` by `ch_square_is_the_pair_of_squares`, and the two squares add to `(4*(x0*x0 + x1*x1) + 2*(S*S), 4*(S*S))`. THE CHANNELS ARE WHAT THE TWO POINTS CONTRIBUTE SEPARATELY AND WHAT THEY CONTRIBUTE TOGETHER: the positive channel is four times the sum of the squares plus twice the squared sum, the negative channel is four times the squared sum, and the entry says their difference is the sum of the squared deviations without ever writing one. WHAT THIS DOES NOT SAY: it does not say the pair's value is `n*V` - that is the entry below - and nothing about `n > 2`.
+state: closed steps=3 aux_vars=2 witness_vars=0
+born: 2026-12-26
+cost_at_birth: steps=3 aux=2 witness=0
+script 1
+goal: forall x0. forall x1. ChAdd(4*x0*x0 + (x0 + x1)*(x0 + x1), 4*x0*(x0 + x1), 4*x1*x1 + (x0 + x1)*(x0 + x1), 4*x1*(x0 + x1), 4*(x0*x0 + x1*x1) + 2*((x0 + x1)*(x0 + x1)), 4*((x0 + x1)*(x0 + x1)))
+steps:
+  intros
+  identity
+
+=== variance_two_points_sum_is_twice_the_numerator
+source: AND THE SUM IS `n` TIMES THE NUMERATOR, at `n = 2`: the pair the entry above builds carries `2*V`, so `sum (xi - mu)^2 = n*V` holds at two points with the deviations carried as channels and the mean carried scaled. WITH THE TWO ENTRIES ABOVE IT THIS IS THE WHOLE LAW AT `n = 2`: the deviations are pairs, their squares are pairs, the sum is a pair, and the value of that sum is `n` times the numerator - no division, no difference below zero, and every step an identity. WHAT THIS DOES NOT SAY: NOTHING HERE IS THE GENERAL `n`. The general statement needs `sum` over the data with the summand as a lambda, and the checker refuses a variable-headed application in a goal (`forall f. f(0) = f(0)` refuses with `Unknown("f")`), so the general law is written per `n` until that limit is lifted. That is the next blocker on this road and it is the kernel's, not the representation's.
+state: closed steps=3 aux_vars=2 witness_vars=0
+born: 2026-12-26
+cost_at_birth: steps=3 aux=2 witness=0
+script 1
+goal: forall x0. forall x1. ChSame(4*(x0*x0 + x1*x1) + 2*((x0 + x1)*(x0 + x1)), 4*((x0 + x1)*(x0 + x1)), 2*(2*(x0*x0 + x1*x1) - (x0 + x1)*(x0 + x1)), 0)
+steps:
+  intros
+  identity

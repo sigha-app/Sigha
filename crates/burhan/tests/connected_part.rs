@@ -59,8 +59,13 @@ use std::path::{Path, PathBuf};
 /// One entry has been added since, `gram_det_three_quarters` (4*det = 3 = |D|). It is an index
 /// over roots the library already carried, so it is one entry and three steps against the same 52
 /// roots: 766 and 41,482.
-const ENTRIES: usize = 766;
-const STEPS: usize = 41_482;
+///
+/// THE SIGNED CHANNELS CHANGE MOVES THE TOTALS AND NOTHING ELSE YET. It adds the entries that carry
+/// one number on two channels, where subtraction on one is addition on the other: the library goes
+/// from 766 entries and 41,482 steps to 788 and 41,781. The roots are read from the tree, so any
+/// name the change puts in code is a root the day it lands.
+const ENTRIES: usize = 788;
+const STEPS: usize = 41_781;
 const ROOTS: usize = 52;
 const CONNECTED_ENTRIES: usize = 86;
 const CONNECTED_STEPS: usize = 6_640;
