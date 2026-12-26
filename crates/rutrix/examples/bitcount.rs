@@ -62,9 +62,9 @@ fn main() {
         let mut partial = 0u32;
         for at in 0..8 {
             let bit = (byte >> (7 - at)) & 1;
-            for level in 0..=order {
+            for (level, table) in tables.iter_mut().enumerate() {
                 let shorter = if level == 0 { 0 } else { context & ((1u128 << (8 * level)) - 1) };
-                let entry = tables[level].entry(key(shorter, at, partial)).or_insert([0u32; 2]);
+                let entry = table.entry(key(shorter, at, partial)).or_insert([0u32; 2]);
                 entry[usize::from(bit)] += 1;
             }
             partial = (partial << 1) | u32::from(bit);
@@ -76,17 +76,17 @@ fn main() {
     let mode = env::var("MODE").unwrap_or_else(|_| "mix".to_string());
     // the walk: the longest key that carries enough counts answers, and the shorter ones are the
     // backoff. Returns the probability of a one, and how deep the walk had to go.
-    let mut predict = |context: u128, at: usize, partial: u32| -> (f64, usize) {
+    let predict = |context: u128, at: usize, partial: u32| -> (f64, usize) {
         if mode == "mix" {
             // interpolation: every order contributes, weighted by how many observations it has. A
             // key seen once moves the answer a little instead of being thrown away for a shorter
             // one - which is the difference between a rare key being useless and being weak.
             let mut p = 0.5;
             let mut deepest = 0usize;
-            for level in 0..=order {
+            for (level, table) in tables.iter().enumerate() {
                 let shorter =
                     if level == 0 { 0 } else { context & ((1u128 << (8 * level)) - 1) };
-                let (c0, c1) = match tables[level].get(&key(shorter, at, partial)) {
+                let (c0, c1) = match table.get(&key(shorter, at, partial)) {
                     Some(entry) => (f64::from(entry[0]), f64::from(entry[1])),
                     None => (0.0, 0.0),
                 };
