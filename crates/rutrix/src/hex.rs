@@ -130,15 +130,13 @@ impl Hex {
         for floor in 0..FLOORS {
             for cell in 0..CELLS {
                 let first_edge = edges.len() as u32;
-                if floor == 0 {
-                    // the bottom floor reads the symbols themselves and has nothing beneath it
-                    for slot in 0..CELLS {
-                        edges.push(edge_of(slot, 0));
-                    }
-                } else {
-                    for other in 0..CELLS {
-                        edges.push(edge_of(other, distance(cell, other)));
-                    }
+                // every row carries the flower beneath it with the real hexagonal distance, the
+                // bottom floor included: floor zero's row is the stencil the first attention reads,
+                // and giving it a distance of zero for every slot flattened that floor's bias to a
+                // single value - which moved the run by 0.008 bits and was found by rebuilding the
+                // same run twice, not by reasoning about it
+                for other in 0..CELLS {
+                    edges.push(edge_of(other, distance(cell, other)));
                 }
                 rows.push(CellRow {
                     kind: HEX_CELL,
