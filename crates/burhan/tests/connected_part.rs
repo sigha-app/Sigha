@@ -64,8 +64,8 @@ use std::path::{Path, PathBuf};
 /// one number on two channels, where subtraction on one is addition on the other: the library goes
 /// from 766 entries and 41,482 steps to 788 and 41,781. The roots are read from the tree, so any
 /// name the change puts in code is a root the day it lands.
-const ENTRIES: usize = 791;
-const STEPS: usize = 41_812;
+const ENTRIES: usize = 792;
+const STEPS: usize = 41_836;
 const ROOTS: usize = 52;
 const CONNECTED_ENTRIES: usize = 86;
 const CONNECTED_STEPS: usize = 6_640;

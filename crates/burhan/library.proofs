@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 791 entries.
+# 792 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -19523,3 +19523,16 @@ steps:
   intros
   and_right (Ord(a, k, d))
   assumption
+
+=== ord_is_least
+source: NO EXPONENT BELOW THE ORDER RETURNS ONE, and this is the clause that makes the order an order: given `Ord(a, k, d)` and an `e` above zero and below `d`, the assumption that `a^e` has remainder one is refuted. THE PROOF IS THREE STEPS AND THE FIRST ONE IS GREEDY: `intros` spends every binder and every arrow of the goal, so it leaves `False` as the goal with the order and the three premises in the frame - which is why the two splits come after it and not before, and why nothing has to be introduced by hand. `elim e` THEN DOES THE WHOLE OF THE WORK: it instantiates the leastness clause at `e` and spends its three arrows on the three premises the frame already holds, and the conclusion of that chain is `False`, which is the goal. Measured, `elim e` is 24 kernel steps and the three `imp_elim` spelling of the same thing refuses at the first step with "no hypothesis is an arrow into the goal", because the frame's newest arrow is the chain's own first link and not an arrow whose conclusion is `False`. WHAT THIS DOES NOT SAY: nothing about the order dividing an exponent that returns one. That is the next law and it needs the division of the exponent by the order, with the remainder's power and the cancellation of `a^(q*d)` - none of which is written here.
+state: closed steps=24 aux_vars=4 witness_vars=0
+born: 2026-12-26
+cost_at_birth: steps=24 aux=4 witness=0
+script 1
+goal: forall a. forall k. forall d. Ord(a, k, d) -> (forall e. (exists t. S(0) + t = e) -> (exists t1. S(e) + t1 = d) -> (exists q. exists w. DivMod(pow(a, e), k, q, 1, w)) -> False)
+steps:
+  intros
+  and_right (Ord(a, k, d))
+  and_right (OrdTail(a, k, d))
+  elim e
