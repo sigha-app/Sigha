@@ -226,8 +226,12 @@ impl Hex {
             let draw = next();
             *value = draw / 0.04 * SCORE_INIT;
         }
+        // the pair starts as small as every other table: three factors of a hair is a hair cubed,
+        // so the term begins at nothing and has to grow. Drawn at the old model's scale instead it
+        // began at order one, and the run diverged - train 8.8374 bits against uniform's 7.2566 at
+        // two thousand steps, the model confidently wrong.
         for value in p[layout.pair_a..layout.total].iter_mut() {
-            *value = next() / 0.04 * 1.0;
+            *value = next();
         }
         let total = layout.total;
         // the cells as rows: one row a cell, `rule` the floor it belongs to, and its edges the seven
