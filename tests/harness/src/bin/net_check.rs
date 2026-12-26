@@ -212,7 +212,7 @@ fn local_checks(t: &mut Tally) {
         .err()
         .map(|e| e.to_string())
         .unwrap_or_default();
-    t.has("a chunk cut short: refused", &got, "closed 50 bytes early");
+    t.has("a chunk cut short: refused", &got, "the stream ended 50 bytes early");
 
     // Nothing on the reply says what the bytes are, and the path suggests a
     // language this program does not run. What arrives is what comes back.
