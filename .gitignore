@@ -33,3 +33,8 @@ crates/xtask/data/ra-diagnostics.meta
 
 # Python bytecode from the one-off proof scripts under tools/.
 __pycache__/
+
+# The model's persistent state: `hex.rs` maps it at runtime and it is never a file the
+# tree carries. It was untracked only because nobody had staged it, which is not a
+# guarantee; this is.
+memory.bin
