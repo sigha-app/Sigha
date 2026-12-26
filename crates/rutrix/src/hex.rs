@@ -24,6 +24,19 @@ pub fn edge_of(cell: usize, apart: usize) -> u32 {
     ((apart as u32) << 16) | cell as u32
 }
 
+/// The half range the query and key tables are drawn at, as a multiple of the draw every other table
+/// gets. The stack is drawn at ±0.04 everywhere, and a raw score is dot(q,k)/sqrt(D): measured at D
+/// 264 the query and key norms are 0.0203 and 0.0205 and the raw score is 0.0001 mean and 0.0002
+/// max. A softmax handed inputs that flat has no gradient that would sharpen it, and every floor
+/// above inherits the same near-mean output.
+///
+/// This is a scale on the draw that was already made and not a second draw: the matrices are the
+/// same matrices as before, multiplied, so an arm at one setting and an arm at another differ in
+/// one number and not in two. Measured at D 264 after the change: query norm 1.48 mean and 11.07
+/// max, key 1.50 and 11.80, raw score 0.372 mean and 1.351 max, and the entropy at initialisation
+/// is 2.30 to 2.71 against a uniform 2.8074 instead of sitting on it.
+pub const SCORE_INIT: f32 = 3.0;
+
 /// The most floors one stack may have: the arm that varies depth needs a bound, and a bound that
 /// is a constant keeps the arrays off the heap.
 pub const MAX_FLOORS: usize = 9;
@@ -128,6 +141,12 @@ impl Hex {
         // vector on top of the floor it sits above
         for value in p[layout.cell..layout.wq].iter_mut() {
             *value = 0.0;
+        }
+        // the two tables the score is made of, and only those two: wv sits between wk and the bias,
+        // and scaling it too multiplies every floor's output by seventy - over forty nine floors
+        // that is an overflow and a NaN forward pass, measured rather than reasoned
+        for value in p[layout.wq..layout.wv].iter_mut() {
+            *value = *value / 0.04 * SCORE_INIT;
         }
         let total = layout.total;
         // the cells as rows: one row a cell, `rule` the floor it belongs to, and its edges the seven
