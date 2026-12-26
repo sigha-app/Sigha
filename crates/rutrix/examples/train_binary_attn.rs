@@ -25,6 +25,7 @@
 use rutrix::letters::Alphabet;
 use rutrix::model::{
     BATCH, D, LOOKUP_SLOTS, Moments, Model, RANK, Shape, T, V, bit_sign, load, lookup_key,
+    reportable,
     lookup_row, moments, save,
 };
 
@@ -628,10 +629,13 @@ fn main() {
                 // question a single held out figure cannot - whether the model is unable to learn
                 // or is learning and forgetting - because a model that cannot learn stands at the
                 // same figure on both, and one that memorises is far lower on its own text.
-                let evaluate = |corpus: &[u8]| -> (f64, f64, f64) {
+                let evaluate = |corpus: &[u8]| -> (f64, f64, f64, usize) {
                     let mut hits = 0usize;
                     let mut nll = 0f64;
                     let mut nll_real = 0f64;
+                    // a probability that had to be clamped is a model that has stopped being a
+                    // distribution: the figure that follows it is the floor and not a measurement
+                    let mut poisoned = 0usize;
                     let mut seen = 0usize;
                     for window in 0..if one { 1 } else { 32 } {
                         let at = if one { 0 } else { window * (corpus.len() - T - 2) / 32 };
@@ -657,6 +661,11 @@ fn main() {
                             if best == target {
                                 hits += 1;
                             }
+                            if !probs[position * V + target].is_finite()
+                                || probs[position * V + target] <= 1e-12
+                            {
+                                poisoned += 1;
+                            }
                             nll -= f64::from(probs[position * V + target].max(1e-12)).log2();
                             // the same figure with the dead rows dropped and the rest renormalised:
                             // no training, the same model, only the space the answer lives in
@@ -668,10 +677,29 @@ fn main() {
                             seen += 1;
                         }
                     }
-                    (nll / seen as f64, 100.0 * hits as f64 / seen as f64, nll_real / seen as f64)
+                    (nll / seen as f64, 100.0 * hits as f64 / seen as f64, nll_real / seen as f64, poisoned)
                 };
-                let (test_bits, test_accuracy, test_real) = evaluate(&test);
-                let (train_bits, train_accuracy, train_real) = evaluate(&train);
+                let (test_bits, test_accuracy, test_real, test_poisoned) = evaluate(&test);
+                let (train_bits, train_accuracy, train_real, train_poisoned) = evaluate(&train);
+                // a figure that is not a number is not a figure: a run that prints the loss floor
+                // instead of stopping is a measurement that cannot fail
+                for (name, value, poisoned) in [
+                    ("train bits", train_bits, train_poisoned),
+                    ("test bits", test_bits, test_poisoned),
+                ] {
+                    if poisoned > 0 {
+                        eprintln!(
+                            "REFUSED|{name}|{poisoned} of the positions were clamped or not a number|a figure built on a broken distribution is not a figure"
+                        );
+                        std::process::exit(3);
+                    }
+                    if !reportable(value) {
+                        eprintln!(
+                            "REFUSED|{name}|{value}|the run stopped instead of printing a figure it cannot stand behind"
+                        );
+                        std::process::exit(3);
+                    }
+                }
                 {
                     let span = V * RANK;
                     pair_m[0..span].copy_from_slice(&pair_ma);
