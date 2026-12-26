@@ -13,6 +13,10 @@ use super::term_probe;
 use super::text::{Fonts, GlyphRaster, TextEngine};
 use crate::gfx_backend::{Backend, RenderFail};
 
+/// The commands a scene page draws, and the scrollbar's track when it has one:
+/// the rectangle the thumb moves in, as `(x, y, width, height)`.
+type ScenePage = (Vec<Cmd>, Option<(f32, f32, f32, f32)>);
+
 pub struct DemoOpts {
     pub shot: Option<String>,
     pub bench: Option<u32>,
@@ -893,7 +897,7 @@ impl Shell {
         size: (f32, f32),
         scale: f32,
         offset: f32,
-    ) -> (Vec<Cmd>, Option<(f32, f32, f32, f32)>) {
+    ) -> ScenePage {
         let (w, h) = size;
         let scale = if scale > 0.0 { scale } else { 1.0 };
         let mut cmds: Vec<Cmd> = Vec::with_capacity(2000);
@@ -1914,9 +1918,9 @@ fn open_own_window(kind: &str, opts: &DemoOpts) -> Result<Win, String> {
                 (opts.width, opts.height),
                 (MIN_W as u32, MIN_H as u32),
             )
-                .map(Win::Wayland),
+                .map(|w| Win::Wayland(Box::new(w))),
             _ => X11Win::open("sigha", opts.width, opts.height, (MIN_W as u32, MIN_H as u32))
-                .map(Win::X11),
+                .map(|w| Win::X11(Box::new(w))),
         }
     }
     #[cfg(windows)]
