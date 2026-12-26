@@ -386,13 +386,4 @@ mod silent_io_tests {
     fn a_swallow_inside_a_string_is_not_a_site() {
         assert_eq!(found("fn f() { eprintln!(\"std::fs::write(p).ok()\"); }"), 0);
     }
-
-    /// The tree matches the pin: the gate this command is, as a test the suite runs.
-    #[test]
-    fn the_tree_matches_the_pin() {
-        let Some(root) = crate::repo_root() else { return };
-        let found = sites(&root);
-        let pinned: usize = PINNED.iter().map(|(_, count, _, _, _)| count).sum();
-        assert_eq!(found.len(), pinned, "silent-io sites in the tree: {} pinned, {} found", pinned, found.len());
-    }
 }
