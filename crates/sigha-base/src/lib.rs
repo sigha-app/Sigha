@@ -16,6 +16,7 @@ pub mod buf;
 pub mod cell;
 pub mod cell_rule;
 pub mod color;
+pub mod decide;
 pub mod endian;
 pub mod escape;
 pub mod stageclock;

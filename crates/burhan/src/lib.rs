@@ -17,6 +17,7 @@ pub mod chain;
 pub mod confluence;
 pub mod dag;
 pub mod data;
+pub mod decide;
 pub mod defs;
 pub mod eisenstein;
 pub mod elaborate;
