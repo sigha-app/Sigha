@@ -7710,3 +7710,53 @@ pub fn attention_run() {
     }
 }
 
+
+/// The clean split, built from the Tanzil files the measurements read. Two fixes on the way: the
+/// marks come out, every whitespace character becomes a space so a line break ends a word like a
+/// space does, and the licence block at the end of the test file is cut. The text itself is not in
+/// the repository; this is the recipe, and it writes into `/downloads`.
+pub fn build_clean_split() {
+    let source_train = std::env::var("SOURCE_TRAIN")
+        .unwrap_or_else(|_| "/downloads/arabic_train.txt".to_string());
+    let source_test =
+        std::env::var("SOURCE_TEST").unwrap_or_else(|_| "/downloads/arabic_test.txt".to_string());
+    let clean_train = std::env::var("CLEAN_TRAIN")
+        .unwrap_or_else(|_| "/downloads/arabic_train_clean.txt".to_string());
+    let clean_test =
+        std::env::var("CLEAN_TEST").unwrap_or_else(|_| "/downloads/arabic_test_clean.txt".to_string());
+
+    let clean = |bytes: &[u8], cut_licence: bool| -> String {
+        let mut text: String = characters(bytes)
+            .iter()
+            .filter(|character| !is_mark(**character))
+            .filter_map(|character| char::from_u32(*character))
+            .collect();
+        if cut_licence {
+            // the Tanzil footer starts at the first line that begins with a hash
+            if let Some(at) = text.find("\n#") {
+                text.truncate(at);
+            }
+        }
+        for character in ['\n', '\r', '\t'] {
+            text = text.replace(character, " ");
+        }
+        text.split_whitespace().collect::<Vec<&str>>().join(" ")
+    };
+
+    let train = clean(&std::fs::read(&source_train).expect("the training text"), false);
+    let test = clean(&std::fs::read(&source_test).expect("the test text"), true);
+    std::fs::write(&clean_train, format!("{train} ")).expect("write the clean training text");
+    std::fs::write(&clean_test, format!("{test} ")).expect("write the clean test text");
+    let words = train.split(' ').count();
+    let held = test.split(' ').count();
+    let known: std::collections::HashSet<&str> = train.split(' ').collect();
+    let unknown = test.split(' ').filter(|word| !known.contains(word)).count();
+    println!(
+        "CLEAN|{clean_train}|{} characters|{} words|{clean_test}|{} characters|{held} words|{unknown} unknown|{:.1}%|measured",
+        train.chars().count(),
+        train.split(' ').count(),
+        test.chars().count(),
+        100.0 * unknown as f64 / held.max(1) as f64
+    );
+}
+
