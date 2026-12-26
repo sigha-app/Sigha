@@ -56,6 +56,10 @@ fn main() {
     // fifteen bytes of context is the ceiling of a hundred and twenty eight bit key with the bit
     // position and the partial byte in the low eleven bits
     let mask: u128 = if order == 0 { 0 } else { (1u128 << (8 * order.min(15))) - 1 };
+    // how many low bits of a context byte the key throws away: zero keeps the exact byte
+    let drop: u32 = 8u32.saturating_sub(
+        env::var("CLASS").ok().and_then(|value| value.parse::<u32>().ok()).unwrap_or(8).min(8),
+    );
 
     let mut context: u128 = 0;
     for byte in &train {
@@ -72,6 +76,10 @@ fn main() {
         context = ((context << 8) | u128::from(*byte)) & mask;
     }
 
+    // the class: how many of a context byte's top bits the key keeps. Eight is the exact byte;
+    // fewer is the byte's shape, so two contexts that differ only in their low bits share a key and
+    // a table that has seen one answers for the other. The partial byte stays exact - it is the
+    // thing being predicted, not context.
     let mix: f64 = env::var("MIX").ok().and_then(|value| value.parse().ok()).unwrap_or(1.0);
     let mode = env::var("MODE").unwrap_or_else(|_| "mix".to_string());
     // the walk: the longest key that carries enough counts answers, and the shorter ones are the
@@ -122,7 +130,7 @@ fn main() {
     let start = order;
     // the context for the first evaluated byte comes from the test text before it
     for byte in &test[..start.min(test.len())] {
-        context = ((context << 8) | u128::from(*byte)) & mask;
+        context = ((context << 8) | u128::from(*byte & (0xFFu8 << drop))) & mask;
     }
     for byte in &test[start..] {
         if characters >= positions {

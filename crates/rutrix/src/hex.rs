@@ -95,6 +95,10 @@ pub struct Layout {
 }
 
 /// How many buckets the readout cuts the alphabet into.
+/// The alphabet: a byte is a symbol, and every byte value has a row whether the text uses it or
+/// not. It lived in the old model; that file is gone and the hex owns it now.
+pub const V: usize = 256;
+
 pub const BUCKETS: usize = 32;
 /// How many symbols a bucket may hold.
 pub const PER_BUCKET: usize = 8;
@@ -195,6 +199,10 @@ pub struct Hex {
     pub members: Vec<Vec<u8>>,
     /// Whether the forward pass also records what its scores looked like before the softmax.
     pub collect: bool,
+    /// The top floor's state after the last forward, before the readout. A counter that keys on the
+    /// cell's state reads it here instead of running the stack a second time; it is state and not a
+    /// gradient, so nothing in the training path changes.
+    pub last_top: Vec<f32>,
     pub stats: Vec<ScoreStat>,
     /// Whether a cell adds the cell beneath it. Off, the softmax is the only route to the loss.
     pub residual: bool,
@@ -294,7 +302,7 @@ impl Hex {
             members.push(run.to_vec());
         }
         let learned = floors - 1;
-        Hex { d, floors, v, layout, rows, edges, segments, bucket_of, members, g: vec![0f32; total], m: vec![0f32; total], s: vec![0f32; total], p, steps: 0, collect: false, stats: vec![ScoreStat::default(); learned], residual: true, pair_on: std::env::var("PAIR").map(|v| v != "0").unwrap_or(true), state_on: std::env::var("STATE").map(|v| v != "0").unwrap_or(true) }
+        Hex { d, floors, v, layout, rows, edges, segments, bucket_of, members, g: vec![0f32; total], m: vec![0f32; total], s: vec![0f32; total], p, steps: 0, collect: false, last_top: Vec::new(), stats: vec![ScoreStat::default(); learned], residual: true, pair_on: std::env::var("PAIR").map(|v| v != "0").unwrap_or(true), state_on: std::env::var("STATE").map(|v| v != "0").unwrap_or(true) }
     }
 
     /// The symbols as the bottom floor: the newest in the centre, the six before it around it.
@@ -451,6 +459,7 @@ impl Hex {
         // its bucket and its place in it together. Thirty two buckets instead of two hundred and
         // fifty six rows: measured at 4.7646 bits against 5.0633 for the flat table.
         let mut top = trace.a[self.floors - 1].clone();
+        self.last_top = trace.a[self.floors - 1].clone();
         // the state: a running sum of the window's embeddings in order, decayed a dimension at a
         // time, added to the top before the readout. The window is the lanes in order, so the state
         // sees the same sequence the cells do and nothing is reordered to make it fit.
