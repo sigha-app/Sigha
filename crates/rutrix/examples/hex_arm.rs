@@ -21,6 +21,13 @@ fn main() {
     let steps: usize = std::env::var("STEPS").ok().and_then(|value| value.parse().ok()).unwrap_or(2100);
     let seed: u64 = std::env::var("SEED").ok().and_then(|value| value.parse().ok()).unwrap_or(99);
     let rate: f32 = std::env::var("LR").ok().and_then(|value| value.parse().ok()).unwrap_or(1e-2);
+    // cosine from LR to LR_END over the whole run, and nothing else: an inner fade multiplied by a
+    // schedule is one rate the schedule did not choose. The old shape's inner fade took 1e-4 to 1e-5
+    // by step two thousand, so a long run was trained at a rate that had stopped moving.
+    let rate_end: f32 = std::env::var("LR_END")
+        .ok()
+        .and_then(|value| value.parse().ok())
+        .unwrap_or(rate * 0.1);
     let every: usize = std::env::var("EVAL_EVERY").ok().and_then(|value| value.parse().ok()).unwrap_or(350);
 
     let train_text = std::fs::read_to_string(&train_path).expect("the training text");
@@ -163,7 +170,9 @@ fn main() {
         let at = (draw >> 33) as usize % span;
         let started = std::time::Instant::now();
         let (loss, entropy) = hex.loss_and_grad(&train[at..at + WINDOW], train[at + WINDOW]);
-        hex.apply(rate);
+        let along = (step - 1) as f32 / steps as f32;
+        let now = rate_end + 0.5 * (rate - rate_end) * (1.0 + (std::f32::consts::PI * along).cos());
+        hex.apply(now);
         step_ms += started.elapsed().as_secs_f64() * 1000.0;
         if step % save_every == 0 {
             write_checkpoint(&checkpoint, &hex);

@@ -189,6 +189,9 @@ pub struct Hex {
     pub stats: Vec<ScoreStat>,
     /// Whether a cell adds the cell beneath it. Off, the softmax is the only route to the loss.
     pub residual: bool,
+    /// Whether the readout carries the pair. An arm switch, on by default: a run with it off is
+    /// the same weights and the same draws with the term left out, so the two differ in one thing.
+    pub pair_on: bool,
 }
 
 /// A window's worth of activations and the softmax that made them, kept for the backward pass.
@@ -274,7 +277,7 @@ impl Hex {
             members.push(run.to_vec());
         }
         let learned = floors - 1;
-        Hex { d, floors, v, layout, rows, edges, segments, bucket_of, members, g: vec![0f32; total], m: vec![0f32; total], s: vec![0f32; total], p, steps: 0, collect: false, stats: vec![ScoreStat::default(); learned], residual: true }
+        Hex { d, floors, v, layout, rows, edges, segments, bucket_of, members, g: vec![0f32; total], m: vec![0f32; total], s: vec![0f32; total], p, steps: 0, collect: false, stats: vec![ScoreStat::default(); learned], residual: true, pair_on: std::env::var("PAIR").map(|v| v != "0").unwrap_or(true) }
     }
 
     /// The symbols as the bottom floor: the newest in the centre, the six before it around it.
@@ -455,7 +458,7 @@ impl Hex {
                 sum += self.p[base + lane] * top[lane];
             }
             let row_u = self.layout.pair_u + usize::from(*symbol) * RANK;
-            for lane in 0..RANK {
+            for lane in 0..if self.pair_on { RANK } else { 0 } {
                 sum += self.p[row_u + lane]
                     * self.p[self.layout.pair_a + newer * RANK + lane]
                     * self.p[self.layout.pair_b + older * RANK + lane];
@@ -493,7 +496,7 @@ impl Hex {
             }
             let symbol = usize::from(members[at]);
             let row_u = self.layout.pair_u + symbol * RANK;
-            for lane in 0..RANK {
+            for lane in 0..if self.pair_on { RANK } else { 0 } {
                 let u = self.p[row_u + lane];
                 let a = self.p[self.layout.pair_a + newer * RANK + lane];
                 let b = self.p[self.layout.pair_b + older * RANK + lane];
