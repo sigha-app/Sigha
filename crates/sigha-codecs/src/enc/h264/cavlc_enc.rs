@@ -80,45 +80,6 @@ fn write_level(w: &mut Rbsp, level: i32, code_adjust: i64, suffix_length: &mut u
     }
 }
 
-fn total_zeros_table(kind: BlockKind, total_coeff: usize) -> &'static [(u32, u8, u32)] {
-    match kind {
-        BlockKind::ChromaDc420 => match total_coeff {
-            1 => &t::TZ_CHROMA_420_TZVLC_1,
-            2 => &t::TZ_CHROMA_420_TZVLC_2,
-            _ => &t::TZ_CHROMA_420_TZVLC_3,
-        },
-        _ => match total_coeff {
-            1 => &t::TZ_LUMA_TZVLC_1,
-            2 => &t::TZ_LUMA_TZVLC_2,
-            3 => &t::TZ_LUMA_TZVLC_3,
-            4 => &t::TZ_LUMA_TZVLC_4,
-            5 => &t::TZ_LUMA_TZVLC_5,
-            6 => &t::TZ_LUMA_TZVLC_6,
-            7 => &t::TZ_LUMA_TZVLC_7,
-            8 => &t::TZ_LUMA_TZVLC_8,
-            9 => &t::TZ_LUMA_TZVLC_9,
-            10 => &t::TZ_LUMA_TZVLC_10,
-            11 => &t::TZ_LUMA_TZVLC_11,
-            12 => &t::TZ_LUMA_TZVLC_12,
-            13 => &t::TZ_LUMA_TZVLC_13,
-            14 => &t::TZ_LUMA_TZVLC_14,
-            _ => &t::TZ_LUMA_TZVLC_15,
-        },
-    }
-}
-
-fn run_before_table(zeros_left: usize) -> &'static [(u32, u8, u32)] {
-    match zeros_left {
-        1 => &t::RB_ZL_1,
-        2 => &t::RB_ZL_2,
-        3 => &t::RB_ZL_3,
-        4 => &t::RB_ZL_4,
-        5 => &t::RB_ZL_5,
-        6 => &t::RB_ZL_6,
-        _ => &t::RB_ZL_GT_6,
-    }
-}
-
 pub fn write_residual(w: &mut Rbsp, levels: &[i32; 16], kind: BlockKind, n_c: i32) -> usize {
     let max = kind.max_num_coeff();
     // The count is what decides how much of the block is written, so a count
@@ -165,7 +126,14 @@ pub fn write_residual(w: &mut Rbsp, levels: &[i32; 16], kind: BlockKind, n_c: i3
     let total_zeros = if total_coeff < max {
         let last = coeffs[total_coeff - 1].0;
         let zeros = last + 1 - total_coeff;
-        write_vlc(w, total_zeros_table(kind, total_coeff), zeros as u32);
+        // The caller reads this only below the block's coefficient ceiling, and
+        // the tables cover every count under it - `every_count_a_block_can_hold
+        // _has_a_table` holds the two to each other. A count with no table is a
+        // bug here, and it stops the encoder rather than writing a stream the
+        // reader would refuse.
+        let table = t::total_zeros_table(kind, total_coeff)
+            .expect("cavlc: total_zeros is read only below the block's coefficient ceiling");
+        write_vlc(w, table, zeros as u32);
         zeros
     } else {
         0
@@ -177,7 +145,7 @@ pub fn write_residual(w: &mut Rbsp, levels: &[i32; 16], kind: BlockKind, n_c: i3
         let (next_pos, _) = coeffs[total_coeff - 2 - i];
         let run = pos - next_pos - 1;
         if zeros_left > 0 {
-            write_vlc(w, run_before_table(zeros_left), run as u32);
+            write_vlc(w, t::run_before_table(zeros_left), run as u32);
         }
         zeros_left = zeros_left.saturating_sub(run);
     }

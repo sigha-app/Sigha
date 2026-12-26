@@ -647,3 +647,85 @@ mod tests {
         }
     }
 }
+
+/// The `total_zeros` table for a block kind and a coefficient count, Table 9-7
+/// and Table 9-8.
+///
+/// The reader and the writer both pick from here. A count the tables do not
+/// cover has no table and comes back as `None`: the reader refuses it, and the
+/// writer, whose caller has already capped the count, falls back the way it
+/// always did.
+pub(crate) fn total_zeros_table(
+    kind: crate::media::video::h264::cavlc::BlockKind,
+    total_coeff: usize,
+) -> Option<&'static [(u32, u8, u32)]> {
+    use crate::media::video::h264::cavlc::BlockKind;
+    let table: &'static [(u32, u8, u32)] = match kind {
+        BlockKind::ChromaDc420 => match total_coeff {
+            1 => &TZ_CHROMA_420_TZVLC_1,
+            2 => &TZ_CHROMA_420_TZVLC_2,
+            3 => &TZ_CHROMA_420_TZVLC_3,
+            _ => return None,
+        },
+        BlockKind::Luma4x4 | BlockKind::LumaAc | BlockKind::Chroma4x4 | BlockKind::LumaDc420 => {
+            match total_coeff {
+                1 => &TZ_LUMA_TZVLC_1,
+                2 => &TZ_LUMA_TZVLC_2,
+                3 => &TZ_LUMA_TZVLC_3,
+                4 => &TZ_LUMA_TZVLC_4,
+                5 => &TZ_LUMA_TZVLC_5,
+                6 => &TZ_LUMA_TZVLC_6,
+                7 => &TZ_LUMA_TZVLC_7,
+                8 => &TZ_LUMA_TZVLC_8,
+                9 => &TZ_LUMA_TZVLC_9,
+                10 => &TZ_LUMA_TZVLC_10,
+                11 => &TZ_LUMA_TZVLC_11,
+                12 => &TZ_LUMA_TZVLC_12,
+                13 => &TZ_LUMA_TZVLC_13,
+                14 => &TZ_LUMA_TZVLC_14,
+                15 => &TZ_LUMA_TZVLC_15,
+                _ => return None,
+            }
+        }
+    };
+    Some(table)
+}
+
+/// The `run_before` table for the zeros left in a block, Table 9-10: one table
+/// for each of one to six, and one for more.
+pub(crate) fn run_before_table(zeros_left: usize) -> &'static [(u32, u8, u32)] {
+    let table: &'static [(u32, u8, u32)] = match zeros_left {
+        1 => &RB_ZL_1,
+        2 => &RB_ZL_2,
+        3 => &RB_ZL_3,
+        4 => &RB_ZL_4,
+        5 => &RB_ZL_5,
+        6 => &RB_ZL_6,
+        _ => &RB_ZL_GT_6,
+    };
+    table
+}
+
+/// Every count a block can hold has a table.
+///
+/// This is the invariant the writer leans on when it refuses a count with no
+/// table instead of falling back to the last one: the ceiling the residual
+/// writers enforce is the one the tables cover.
+#[test]
+fn every_count_a_block_can_hold_has_a_table() {
+    use crate::media::video::h264::cavlc::BlockKind;
+    for kind in [
+        BlockKind::Luma4x4,
+        BlockKind::LumaAc,
+        BlockKind::Chroma4x4,
+        BlockKind::LumaDc420,
+        BlockKind::ChromaDc420,
+    ] {
+        for total_coeff in 1..kind.max_num_coeff() {
+            assert!(
+                total_zeros_table(kind, total_coeff).is_some(),
+                "{kind:?} with {total_coeff} coefficients has no total_zeros table"
+            );
+        }
+    }
+}
