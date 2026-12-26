@@ -1,5 +1,34 @@
 use super::bits::Rbsp;
 
+/// How many bits the slice header carries `frame_num` and `pic_order_cnt_lsb`
+/// in, as the SPS declares them.
+///
+/// The SPS states both widths as "minus four" and the slice header then carries
+/// the fields in that many bits. Written as `w.ue(0)` in the SPS and `w.put(_,
+/// 4)` in the slice, that was one fact in two places: a slice written with a
+/// width its own SPS does not declare decodes every field after it from the
+/// wrong bit, and nothing in the file says so.
+/// Whether the picture is one frame rather than a pair of fields.
+///
+/// This encoder codes progressive frames and has no field mode, so the answer
+/// is `true` by construction - and it is not a free choice: a decoder reads
+/// this flag to know whether the picture is a frame, and `sps::parse` refuses a
+/// stream that says otherwise, by name, rather than decoding fields as if they
+/// were a frame.
+const FRAME_MBS_ONLY: bool = true;
+
+/// Whether a 4x4 block's motion vector is used directly by its neighbours.
+///
+/// Written because the syntax has the field; the decoder stores it and builds
+/// nothing on it yet, so this is a value the stream carries and not a fact two
+/// sides share.
+const DIRECT_8X8_INFERENCE: bool = true;
+
+const LOG2_MAX_FRAME_NUM_MINUS4: u32 = 0;
+const LOG2_MAX_PIC_ORDER_CNT_LSB_MINUS4: u32 = 0;
+const FRAME_NUM_BITS: u32 = 4 + LOG2_MAX_FRAME_NUM_MINUS4;
+const PIC_ORDER_CNT_LSB_BITS: u32 = 4 + LOG2_MAX_PIC_ORDER_CNT_LSB_MINUS4;
+
 pub struct Params {
     pub width: usize,
     pub height: usize,
@@ -42,15 +71,15 @@ pub fn sps(p: &Params, level_idc: u8, num_ref_frames: u32) -> Vec<u8> {
     w.put(level_idc as u64, 8);
     w.ue(0);
 
+    w.ue(LOG2_MAX_FRAME_NUM_MINUS4);
     w.ue(0);
-    w.ue(0);
-    w.ue(0);
+    w.ue(LOG2_MAX_PIC_ORDER_CNT_LSB_MINUS4);
     w.ue(num_ref_frames);
     w.flag(false);
     w.ue((p.width_mbs - 1) as u32);
     w.ue((p.height_mbs - 1) as u32);
-    w.flag(true);
-    w.flag(true);
+    w.flag(FRAME_MBS_ONLY);
+    w.flag(DIRECT_8X8_INFERENCE);
 
     let crop_right = (p.width_mbs * 16 - p.width) / 2;
     let crop_bottom = (p.height_mbs * 16 - p.height) / 2;
@@ -95,9 +124,9 @@ pub fn slice_header(w: &mut Rbsp, qp: i32, deblock: bool, idr_pic_id: u32, first
         true,
     ));
     w.ue(0);
-    w.put(0, 4);
+    w.put(0, FRAME_NUM_BITS);
     w.ue(idr_pic_id);
-    w.put(0, 4);
+    w.put(0, PIC_ORDER_CNT_LSB_BITS);
 
     w.flag(false);
     w.flag(false);
@@ -126,9 +155,9 @@ pub fn p_slice_header(
         false,
     ));
     w.ue(0);
-    w.put(frame_num as u64, 4);
+    w.put(frame_num as u64, FRAME_NUM_BITS);
 
-    w.put(poc_lsb as u64, 4);
+    w.put(poc_lsb as u64, PIC_ORDER_CNT_LSB_BITS);
     w.flag(false);
     w.flag(false);
     w.flag(false);

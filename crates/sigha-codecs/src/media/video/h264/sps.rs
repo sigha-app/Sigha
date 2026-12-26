@@ -265,3 +265,35 @@ impl Default for Sps {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::enc::h264::bits::Rbsp;
+
+    /// A stream that says it is interlaced is refused, by name.
+    ///
+    /// `frame_mbs_only_flag` is the field that decides whether a picture is a
+    /// frame or a pair of fields, and this decoder decodes progressive frames.
+    /// The encoder always writes it as one, so the other value cannot come out
+    /// of the encoder - which is why the reader's answer to it is pinned here,
+    /// built field by field rather than taken from a stream nothing produces.
+    #[test]
+    fn a_stream_that_says_it_is_interlaced_is_refused() {
+        let mut w = Rbsp::new();
+        w.put(66, 8); // profile_idc: baseline
+        w.put(0, 8); // constraint flags
+        w.put(30, 8); // level_idc
+        w.ue(0); // seq_parameter_set_id
+        w.ue(0); // log2_max_frame_num_minus4
+        w.ue(0); // pic_order_cnt_type
+        w.ue(0); // log2_max_pic_order_cnt_lsb_minus4
+        w.ue(1); // max_num_ref_frames
+        w.flag(false); // gaps_in_frame_num_value_allowed_flag
+        w.ue(3); // pic_width_in_mbs_minus1
+        w.ue(2); // pic_height_in_map_units_minus1
+        w.flag(false); // frame_mbs_only_flag: the value the encoder never writes
+        let e = parse(&w.finish()).expect_err("an SPS that says the stream is interlaced");
+        assert!(format!("{e}").contains("interlaced"), "{e}");
+    }
+}
