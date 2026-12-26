@@ -482,7 +482,7 @@ fn dot_rows_q4xq8_simd(weights: &[Q4Block], bpr: usize, xq: &XQ8, out: &mut [f32
     unsafe {
         macro_rules! go {
             ($g:literal, $pf:literal) => {
-                while r + $g <= n {
+                while n - r >= $g {
                     let mut o = [0.0f32; $g];
                     dot_q4xq8_rows_avx2::<$g, $pf>(weights.as_ptr().add(r * bpr), bpr, xq, &mut o);
                     out[r..r + $g].copy_from_slice(&o);

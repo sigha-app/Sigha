@@ -32,14 +32,3 @@ fn add_and_mul_are_not_refused() {
     let open = open_pairs(&env);
     assert!(open.iter().any(|p| p.function == "mul"), "mul's open pair is the one this classification exists for");
 }
-
-/// A script in the shape the surface writes: a goal and the two steps that used to
-/// close it.
-fn two_step(goal: &str) -> String {
-    format!("script 1\ngoal: {goal}\nsteps:\n  intros\n  identity\n")
-}
-
-/// A closed goal: no binder to introduce, so one step.
-fn one_step(goal: &str) -> String {
-    format!("script 1\ngoal: {goal}\nsteps:\n  identity\n")
-}

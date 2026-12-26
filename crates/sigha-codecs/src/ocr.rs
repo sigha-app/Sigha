@@ -12,7 +12,7 @@ pub mod gemm;
 pub mod gguf;
 pub mod knobs;
 pub mod model;
-pub mod ocr;
+pub mod engine;
 pub mod pool;
 pub mod q4;
 pub mod quant;

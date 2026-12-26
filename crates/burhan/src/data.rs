@@ -1090,7 +1090,6 @@ impl Env {
     }
 }
 
-
 /// `e` with `depth` successors peeled off, or `None` when `e` is not that deep.
 ///
 /// A case's depth is how many constructors its pattern names, so the head it matches
@@ -1322,10 +1321,6 @@ mod tests {
     fn append(ys: Term, xs: Term) -> Term {
         sym("append", vec![ys, xs])
     }
-    fn length(xs: Term) -> Term {
-        sym("length", vec![xs])
-    }
-
     fn list() -> Signature {
         Signature {
             name: "List".into(),
@@ -1356,26 +1351,6 @@ mod tests {
             ],
         }
     }
-
-    fn length_fn() -> Fn {
-        Fn {
-            name: "length".into(),
-            params: vec![],
-            ind: "List".into(),
-            cases: vec![
-                Case { depth: 0, ctor: "nil".into(), binders: vec![], body: Term::Lit(0) },
-                Case {
-            depth: 0,
-                    ctor: "cons".into(),
-                    binders: vec!["a".into(), "xs".into()],
-                    body: Term::Succ(Box::new(length(Term::var("xs")))),
-                },
-            ],
-        }
-    }
-
-    /// The one place a numeral is built past the largest one: the successor of
-    /// `u128::MAX` has no numeral, and `normalize` refuses instead of wrapping.
 
     /// `normalize` unfolds a definition: the case that matches the value is the
     /// body the call stands for, and the parameters are substituted into it.

@@ -1376,23 +1376,6 @@ mod tests {
         }
     }
 
-    /// A test double whose builder returns a theorem for some other proposition.
-    struct BuilderThatLies;
-
-    impl Tactic for BuilderThatLies {
-        fn name(&self) -> &'static str {
-            "builder-that-lies"
-        }
-
-        fn apply<'a>(&self, _goal: &'a Goal<'_>) -> Result<Option<Outcome<'a>>, Error> {
-            let x = Term::var("x");
-            Ok(Some(Outcome::Split {
-                goals: Vec::new(),
-                build: Box::new(move |_| recorder::refl(&x)),
-            }))
-        }
-    }
-
     #[test]
     fn intros_answers_with_a_subgoal_and_not_a_theorem() {
         let body = || Prop::Eq(Term::var("x"), Term::var("x"));

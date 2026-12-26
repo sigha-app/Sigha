@@ -2376,7 +2376,6 @@ pub enum Side {
     Both,
 }
 
-
 /// Whether a term carries a written negation anywhere inside it: what
 /// `exists_intro` refuses, because a witness is a natural number and a negative
 /// one makes `a + k = b` true of every pair, so an order written as an existential
@@ -3959,7 +3958,6 @@ pub fn elim_var(
     Ok(out)
 }
 
-
 /// The constructor a term is, written or reduced.
 ///
 /// A term of a declared type is written either as the constructor applied to its
@@ -4545,7 +4543,6 @@ pub fn nat_no_confusion(env: &Env, premise: &Thm) -> Result<Thm, Error> {
     Ok(with_reductions(t, left_spent + right_spent))
 }
 
-
 /// `nat_no_confusion` on two sides already chosen: the rule's own reading, with no
 /// normalisation, so the caller decides which spelling it is applied to.
 fn nat_no_confusion_at(
@@ -4915,158 +4912,6 @@ mod tests {
         Env::nat()
     }
 
-    /// Truncated subtraction: a declared function that is not a ring operation,
-    /// and the counterexample the negative control needs.
-    pub(crate) fn sub_def() -> FnDef {
-        FnDef {
-            params: vec!["m".into(), "n".into()],
-            rec: 0,
-            clauses: vec![
-                Clause { pats: vec![Pat::Zero, Pat::Bind("n".into())], body: Term::zero() },
-                Clause {
-                    pats: vec![Pat::succ("k"), Pat::Zero],
-                    body: Term::succ(Term::var("k")),
-                },
-                Clause {
-                    pats: vec![Pat::succ("k"), Pat::succ("j")],
-                    body: Term::call("sub", vec![Term::var("k"), Term::var("j")]),
-                },
-            ],
-        }
-    }
-
-    fn probe_fast_path_against_the_clauses() {
-        fn numeral(t: &Term) -> Option<u128> {
-            let mut n = 0u128;
-            let mut cur = t;
-            loop {
-                match cur {
-                    Term::Lit(v) => return Some(n + v),
-                    Term::Succ(inner) => {
-                        n += 1;
-                        cur = inner;
-                    }
-                    _ => return None,
-                }
-            }
-        }
-        // `whnf` and not `normal`: a numeral's head normal form is the whole tower,
-        // and `nf` re-walks every level of it - measured, that made the probe
-        // quadratic and the run outlast the test timeout.
-        fn run(env: &Env, op: &str, a: u128, b: u128) -> Result<Option<u128>, Error> {
-            let term = Term::call(op, vec![Term::lit(a), Term::lit(b)]);
-            let mut red = 0usize;
-            let mut memo = Memo::new();
-            let w = env.whnf(&term, &mut red, &mut memo)?;
-            Ok(numeral(&w))
-        }
-        // The clauses unfold one frame per unit of the first argument and one per
-        // unit of the tower they build, so this is the size they can reach without
-        // meeting the 512 bound.
-        fn reachable(op: &str, a: u128, b: u128) -> bool {
-            if op == "add" {
-                a + b <= 200
-            } else {
-                a * b <= 100
-            }
-        }
-
-        let fast = env();
-        let mut peano = Env::nat();
-        peano.zero_is_nat = false;
-
-        let mut pairs = Vec::new();
-        for a in 0..=40u128 {
-            for b in 0..=40u128 {
-                pairs.push((a, b));
-            }
-        }
-        for a in 0..=200u128 {
-            pairs.push((a, 2));
-        }
-        for v in [511u128, 512, 513, 2608, 100_000] {
-            pairs.push((v, 1));
-            pairs.push((1, v));
-            pairs.push((v, 2));
-            pairs.push((v, v));
-        }
-
-        let mut compared = 0usize;
-        let mut values = 0usize;
-        for &(a, b) in &pairs {
-            for (op, expect) in [("add", a.checked_add(b)), ("mul", a.checked_mul(b))] {
-                let expect = match expect {
-                    Some(v) => v,
-                    None => continue,
-                };
-                // 1. The fast path is the sum or the product.
-                let got = run(&fast, op, a, b)
-                    .unwrap_or_else(|e| panic!("{op}({a},{b}) on the fast path: {e:?}"));
-                assert_eq!(
-                    got,
-                    Some(expect),
-                    "{op}({a},{b}) on the fast path is not the sum or the product"
-                );
-                values += 1;
-                // 2. And the clauses say the same where they can run.
-                if !reachable(op, a, b) {
-                    continue;
-                }
-                match run(&peano, op, a, b) {
-                    Ok(Some(v)) => {
-                        assert_eq!(v, expect, "{op}({a},{b}) on the clauses");
-                        compared += 1;
-                    }
-                    Ok(None) => panic!("{op}({a},{b}) left the clauses stuck"),
-                    Err(e) => panic!("{op}({a},{b}) is inside the clauses' reach but refused: {e:?}"),
-                }
-            }
-        }
-
-        // 3. Past the reach, the clauses refuse, and the refusal is the bound's.
-        let mut beyond = 0usize;
-        for &(a, b) in &[(40u128, 40u128), (23, 2), (30, 2), (2608, 2), (100_000, 2)] {
-            for (op, expect) in [("add", a.checked_add(b)), ("mul", a.checked_mul(b))] {
-                let expect = match expect {
-                    Some(v) => v,
-                    None => continue,
-                };
-                if reachable(op, a, b) {
-                    // Already compared in part 2: this sample is only here to show
-                    // the bound refusing.
-                    continue;
-                }
-                beyond += 1;
-                assert_eq!(
-                    run(&fast, op, a, b).ok(),
-                    Some(Some(expect)),
-                    "{op}({a},{b}) on the fast path"
-                );
-                match run(&peano, op, a, b) {
-                    Err(Error::Refused(message)) => assert!(
-                        message.contains("nests deeper"),
-                        "the refusal names the bound: {message}"
-                    ),
-                    other => panic!("{op}({a},{b}) past the reach: {other:?}"),
-                }
-            }
-        }
-
-        eprintln!(
-            "fast path vs clauses: {values} values against the sum or product, \
-             {compared} of them also against the clauses, {beyond} past the reach refused"
-        );
-        assert!(beyond >= 5, "only {beyond} pairs past the reach were shown refusing");
-        assert!(
-            values > 3_000,
-            "the probe checked {values} values, which is too few to mean anything"
-        );
-        assert!(
-            compared > 1_000,
-            "the probe compared {compared} pairs against the clauses, which is too few"
-        );
-    }
-
     // `add_zero_closes_on_the_nineteen_rules` lived here. The law is a row in
     // `gates/probes.tsv` now - the `add_zero` entry, `intros; identity`, two steps -
     // and the row is a script the kernel runs, so the test that asserted the same
@@ -5205,25 +5050,6 @@ mod tests {
         let t = identity(&env, &two_a).expect("2 * a = a + a is one polynomial");
         println!("kernel2 identity two_a {}", t.measure_line());
         assert_eq!(t.steps(), 1);
-    }
-
-    /// `x < y`, the spelling section 3 of the page decides: `le` at a successor,
-    /// and `le` is a definition in the environment, so the rule reads the
-    /// existential the definition expands to and not a proposition of its own.
-    fn below(x: &Term, y: &Term) -> Prop {
-        Env::le(Term::succ(x.clone()), y.clone())
-    }
-
-    /// `all j. j < x -> j = j`: a course of values statement, and the body the
-    /// rule inducts on.
-    fn below_is_reflexive_at(x: &Term) -> Prop {
-        let j = Term::var("j");
-        Prop::All(intern("j"),
-            Box::new(Prop::Imp(
-                Box::new(below(&j, x)),
-                Box::new(Prop::Eq(j.clone(), j)),
-            )),
-        )
     }
 
     /// The one rule that is the eliminator for an equation between constructors, and
@@ -6681,7 +6507,6 @@ fn sub_polynomial_rewrite<'e>(
     });
     Ok((new_goal, build))
 }
-
 
 /// The term that makes `body` the `goal`, when `body` is a pattern with `x` as its
 /// only hole and `goal` is an instance of it.
@@ -9432,7 +9257,7 @@ fn after_the_close(
         }
     }
     let Some(theorem) = answer else {
-        return Err(ScriptEnd::OutOfSteps.into());
+        return Err(ScriptEnd::OutOfSteps);
     };
     // The theorem the steps built has to be the goal the script stated, with
     // nothing left assumed. Every step is a rule the kernel built, so this cannot
@@ -9460,7 +9285,6 @@ fn after_the_close(
     }
     Ok(theorem)
 }
-
 
 #[cfg(test)]
 mod numeral_soundness_tests {
@@ -10250,42 +10074,6 @@ steps:\n\
         assert_eq!(proved.steps(), 7);
     }
 
-    /// The frame the induction step leaves, read from the interpreter's own report.
-    /// These scripts stop after the step on purpose: the claim is the hypothesis it
-    /// built, and a run that is left open still reports the frame the step left.
-    fn frame_after_the_induction(text: &str) -> Vec<Prop> {
-        let env = Env::nat();
-        let mut after: Vec<Vec<Prop>> = Vec::new();
-        let _ = run_script_traced(
-            &env,
-            text,
-            &mut |_, _, _| {},
-            &mut |_, _, hyps, _| after.push(hyps.to_vec()),
-        );
-        after.pop().expect("the induction step is reported")
-    }
-
-    fn exists_sum_to(lhs: Term, rhs: Term) -> Prop {
-        Prop::Exists(
-            intern("k"),
-            Box::new(Prop::Eq(Term::add(lhs, Term::var("k")), rhs)),
-        )
-    }
-
-    /// The hypothesis `induction` builds: `all smaller. smaller < variable ->
-    /// all variable. property`.
-    fn induction_hypothesis(smaller: &str, variable: &str, property: Prop) -> Prop {
-        Prop::All(
-            intern(smaller),
-            Box::new(Prop::Imp(
-                Box::new(exists_sum_to(
-                    Term::succ(Term::var(smaller)),
-                    Term::var(variable),
-                )),
-                Box::new(Prop::All(intern(variable), Box::new(property))),
-            )),
-        )
-    }
 }
 
 #[cfg(test)]
@@ -10467,48 +10255,6 @@ steps:\n\
 mod clause_condition_tests {
     use super::*;
 
-    /// `div` with one condition: `div(a, b) = 0` when `a < b`, and otherwise
-    /// `S(div(a - b, b))`. The recursion subtracts the divisor, which is the only
-    /// way a clause language with patterns alone can count how many times `b` fits:
-    /// stepping the predecessor down one at a time counts the number itself, not the
-    /// quotient, and `div(3, 2)` comes out two.
-    ///
-    /// The condition is what makes the definition total and the second clause what
-    /// makes it a definition rather than a hole.
-    fn div_env() -> Env {
-        let mut env = Env::nat();
-        // `div` subtracts the divisor, so the environment needs truncated
-        // subtraction. Without it `sub(3, 2)` is a stuck call, the condition cannot be
-        // decided, the unconditional clause answers at a stuck argument, and the
-        // definition recurses for ever - which is the second thing this test found:
-        // the stack overflows before `FUEL` counts a single reduction, because the
-        // recursion is in the interpreter and not in the definition.
-        env.insert_fn("sub".to_string(), crate::kernel::tests::sub_def());
-        let a = Term::var("a");
-        let b = Term::var("b");
-        let clauses = vec![
-            Clause { pats: vec![Pat::Bind("a".into()), Pat::Bind("b".into())], body: Term::zero() },
-            Clause {
-                pats: vec![Pat::Bind("a".into()), Pat::Bind("b".into())],
-                body: Term::succ(Term::call(
-                    "div",
-                    vec![Term::call("sub", vec![Term::var("a"), Term::var("b")]), Term::var("b")],
-                )),
-            },
-        ];
-        env.insert_fn(
-            "div".to_string(),
-            FnDef { params: vec!["a".into(), "b".into()], rec: 0, clauses },
-        );
-        env.conds.insert(
-            ("div".to_string(), 0),
-            Cond::Lt(Term::var("a"), Term::var("b")),
-        );
-        env.check_clause_conditions("div").expect("the second clause is unconditional");
-        let _ = (a, b);
-        env
-    }
-
     /// `sub`, `div` and `mod` as an environment of their own, in the test module and
     /// not in `Env::nat()`.
     ///
@@ -10617,12 +10363,6 @@ mod clause_condition_tests {
         assert_eq!(val(m(0, 5)), 0);
     }
 
-    fn value(env: &Env, t: Term) -> u128 {
-        match env.normal(&t).expect("the definition reduces").0 {
-            Term::Lit(n) => n,
-            other => panic!("not a numeral: {other:?}"),
-        }
-    }
 }
 
 #[cfg(test)]
@@ -10793,4 +10533,3 @@ mod layer_tests {
 //   answers nothing: the name was in the comment and nowhere in the code, so a
 //   reader who went looking for it was looking for a function this tree does not
 //   have.
-

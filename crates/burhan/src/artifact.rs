@@ -1274,41 +1274,6 @@ mod tests {
         assert_eq!(back, prop, "written as {text}");
     }
 
-    /// A fixture body with the version line the reader wants on the front.
-    ///
-    /// Every fixture here is built through this, so a version bump cannot leave a
-    /// test asserting yesterday's version: the one place that writes the line is
-    /// `VERSION` itself.
-    fn art(body: &str) -> String {
-        format!("{VERSION}\n{body}")
-    }
-
-    /// A one-step artifact and a two-step one, so a refusal is shown by breaking
-    /// exactly one thing in a file that otherwise checks.
-    fn one_step() -> String {
-        art("env\t0\n\
-step\ts1\trefl\t(var a)\t\t(= (var a) (var a))\n\
-theorem\ts1\t(= (var a) (var a))\n")
-    }
-
-    fn two_steps() -> String {
-        art("env\t0\n\
-step\ts1\trefl\t(var a)\t\t(= (var a) (var a))\n\
-step\ts2\tsym\t\ts1\t(= (var a) (var a))\n\
-theorem\ts2\t(= (var a) (var a))\n")
-    }
-
-    /// A file that declares one inductive and uses its constructor, so the
-    /// environment refusals below are about the environment and not about
-    /// refusing every artifact that carries one.
-    fn with_env() -> String {
-        art("env\t1\n\
-inductive\tBool\t\n\
-ctor\tBool\ttrue\t\n\
-step\ts1\trefl\t(sym true)\t\t(= (sym true) (sym true))\n\
-theorem\ts1\t(= (sym true) (sym true))\n")
-    }
-
     /// A term survives the one spelling the artifact writes: `show_term` then
     /// `parse_term` is the term it started as, for every shape the language has.
     #[test]
@@ -1387,4 +1352,3 @@ theorem\ts1\t(= (sym true) (sym true))\n")
         }
     }
 }
-

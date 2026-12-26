@@ -303,12 +303,11 @@ impl Mesh {
     pub fn check_normals(&self) -> Option<NormalCheck> {
         let n = self.corner_normals.as_ref()?;
         let (mut checked, mut reversed) = (0, 0);
-        for t in 0..self.triangles.len() {
+        for (t, s) in n.iter().enumerate().take(self.triangles.len()) {
             let w = match self.winding_normal(t) {
                 Some(w) => w,
                 None => continue,
             };
-            let s = n[t];
             let sum = [s[0][0] + s[1][0] + s[2][0], s[0][1] + s[1][1] + s[2][1], s[0][2] + s[1][2] + s[2][2]];
             if len(sum) == 0.0 {
                 continue;

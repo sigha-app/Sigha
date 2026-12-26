@@ -1,4 +1,4 @@
-use fileconv::codecs::ocr::{gguf, ocr, pool, vit, vlimg};
+use fileconv::codecs::ocr::{engine, gguf, pool, vit, vlimg};
 
 fn die(msg: String) -> ! {
     eprintln!("{msg}");
@@ -25,7 +25,7 @@ fn main() {
     match args.get(1).map(|s| s.as_str()) {
         Some("ocr") => {
             let (mut model, mut mmproj, mut image) = (None::<String>, None::<String>, None::<String>);
-            let mut prompt = ocr::DEFAULT_PROMPT.to_string();
+            let mut prompt = engine::DEFAULT_PROMPT.to_string();
             let mut max_tokens = 2048usize;
             let mut threads: usize = std::env::var("THREADS").ok().and_then(|s| s.parse().ok()).unwrap_or(4);
             let mut ctx: usize = std::env::var("CTX").ok().and_then(|s| s.parse().ok()).unwrap_or(8192);
@@ -95,7 +95,7 @@ fn main() {
                 eprintln!("ocr: first run needs --mmproj and --image (or --embs)");
                 std::process::exit(2);
             }
-            let oargs = ocr::OcrArgs {
+            let oargs = engine::OcrArgs {
                 model: &model,
                 mmproj: mmproj.as_deref(),
                 image: image.as_deref(),
@@ -106,7 +106,7 @@ fn main() {
                 ctx,
                 ckpt: ckpt.as_deref(),
             };
-            match ocr::run(&oargs) {
+            match engine::run(&oargs) {
                 Ok(text) => println!("{text}"),
                 Err(e) => die(format!("ocr: {e}")),
             }

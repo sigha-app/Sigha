@@ -46,8 +46,6 @@ pub fn derivation(theorem: &kernel::Thm) -> Result<String, String> {
 
 pub mod script;
 pub mod show;
-#[cfg(test)]
-mod polyspec;
 pub mod sos;
 pub mod simplify;
 pub mod source;
