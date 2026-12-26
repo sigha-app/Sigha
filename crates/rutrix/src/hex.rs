@@ -5550,30 +5550,67 @@ pub fn counter_run() {
         let b = (a0 * b1 + b0 * a1 + modulus * modulus - b0 * b1) % modulus;
         (a as u32, b as u32)
     };
+    // the vertical choice: a cell on floor t chooses from the cells of floor t - 1, and the weight
+    // of the choice is the fourth power of the value below, normalised in the ring. Softmax without a
+    // transcendental: the fourth power orders the same way exp does, and the inverse divides it.
+    let softmax = |below: &[[u32; 6]], power: &mut [u32; PER_FLOOR]| -> u32 {
+        let mut sum = 0u32;
+        for (at, cell) in below.iter().enumerate() {
+            let value = u64::from(cell[0] % C_MOD);
+            let square = value * value % u64::from(C_MOD);
+            let fourth = square * square % u64::from(C_MOD);
+            power[at] = fourth as u32;
+            sum = (sum + fourth as u32) % C_MOD;
+        }
+        if sum == 0 {
+            return 0;
+        }
+        inverse(sum)
+    };
+
     let enter = |cells: &mut [[u32; 6]; C_CELLS], entered: &mut [u32; C_CELLS], window: &[u8]| {
+        // the bytes enter the bottom floor, one slot each, and nothing else touches it
         for (position, byte) in window.iter().enumerate() {
-            // a position enters its own cell and the six around it in the flower, so the flower
-            // covers the window and the window does not leave most of it empty
-            let floor = position % C_FLOORS;
-            let slot = position / C_FLOORS;
-            let cell = floor * PER_FLOOR + slot % PER_FLOOR;
-            let offset = (slot + 1) as u32;
-            for around in 0..PER_FLOOR {
-                let target = (floor * PER_FLOOR + around) % C_CELLS;
-                entered[target] += 1;
-                // the byte enters as the ring element (byte, byte*offset), and each eps level takes
-                // it times the level: value, first, second
-                let point = (u32::from(*byte), u32::from(*byte) * offset % C_MOD);
-                let first = times(point, (offset, 1));
-                let second = times(first, (offset, 1));
-                cells[target][0] = (cells[target][0] + point.0) % C_MOD;
-                cells[target][1] = (cells[target][1] + point.1) % C_MOD;
-                cells[target][2] = (cells[target][2] + first.0) % C_MOD;
-                cells[target][3] = (cells[target][3] + first.1) % C_MOD;
-                cells[target][4] = (cells[target][4] + second.0) % C_MOD;
-                cells[target][5] = (cells[target][5] + second.1) % C_MOD;
+            let slot = position % PER_FLOOR;
+            let offset = (position / PER_FLOOR + 1) as u32;
+            entered[slot] += 1;
+            let point = (u32::from(*byte), u32::from(*byte) * offset % C_MOD);
+            let first = times(point, (offset, 1));
+            let second = times(first, (offset, 1));
+            cells[slot][0] = (cells[slot][0] + point.0) % C_MOD;
+            cells[slot][1] = (cells[slot][1] + point.1) % C_MOD;
+            cells[slot][2] = (cells[slot][2] + first.0) % C_MOD;
+            cells[slot][3] = (cells[slot][3] + first.1) % C_MOD;
+            cells[slot][4] = (cells[slot][4] + second.0) % C_MOD;
+            cells[slot][5] = (cells[slot][5] + second.1) % C_MOD;
+        }
+        // every floor above chooses from the floor below, and the choice is what climbs
+        for floor in 1..C_FLOORS {
+            let base = (floor - 1) * PER_FLOOR;
+            let mut power = [0u32; PER_FLOOR];
+            let scale = softmax(&cells[base..base + PER_FLOOR], &mut power);
+            if scale == 0 {
+                continue;
             }
-            let _ = cell;
+            for above in 0..PER_FLOOR {
+                let target = floor * PER_FLOOR + above;
+                for value in 0..6 {
+                    let mut total = 0u64;
+                    for under in 0..PER_FLOOR {
+                        // the pair, not the row: the cell above shifts the choice by its own offset,
+                        // so fourteen cells above are fourteen different mixtures, not one repeated
+                        let shift = ((above + 1) * (under + 1)) as u32 % C_MOD;
+                        let weight = u64::from(power[under])
+                            * u64::from(scale)
+                            % u64::from(C_MOD)
+                            * u64::from(shift)
+                            % u64::from(C_MOD);
+                        total += weight * u64::from(cells[base + under][value]);
+                    }
+                    cells[target][value] = (cells[target][value] + (total % u64::from(C_MOD)) as u32) % C_MOD;
+                }
+                entered[target] += 1;
+            }
         }
     };
 
