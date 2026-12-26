@@ -8,29 +8,150 @@
 //!
 //! The specification travels with the rule, not with the caller: a name, the width in and the
 //! width out, and what the rule promises. `Guarantee::Exact` means the space was walked and
-//! the rule is a proof; `Guarantee::Measured` means a sample was walked and the promise is a
-//! rate. A rule that quantises on purpose is `Measured` with no promise at all, and saying so
-//! is the difference between a cell that is wrong and a cell that lies.
+//! the rule is a proof; `Guarantee::Measured` means a run walked some of it and the promise is
+//! the rate that run read; `Guarantee::Unmeasured` means nobody ran it and there is no rate at
+//! all. A rule that quantises on purpose is measured and says how wrong it is, and saying so is
+//! the difference between a cell that is wrong and a cell that lies.
+//!
+//! The rate is not a field anybody can write. A `Measured` guarantee carries a `Measurement`,
+//! which is two counts and a division, and a `Derived` guarantee carries a `DerivedRate`, which
+//! is the product of two other guarantees. No constructor takes a rate, so a number that no run
+//! produced cannot be spelled.
+
+/// What a run measured: how many of how many inputs the rule answered exactly.
+///
+/// The rate is not a field. It is `matched / total`, worked out when it is asked for, so no
+/// field anywhere can hold a rate that no run produced.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Measurement {
+    matched: u64,
+    total: u64,
+}
+
+impl Measurement {
+    /// A run over `total` inputs that answered `matched` of them exactly.
+    ///
+    /// `None` when there is nothing to measure: a run that walked no inputs, or one that claims
+    /// more matches than it walked. A run over nothing has no rate, and it says so with `None`
+    /// rather than with a rate of zero.
+    pub const fn of(matched: u64, total: u64) -> Option<Measurement> {
+        if total == 0 || matched > total {
+            None
+        } else {
+            Some(Measurement { matched, total })
+        }
+    }
+
+    /// How many inputs it answered exactly.
+    pub const fn matched(&self) -> u64 {
+        self.matched
+    }
+
+    /// How many inputs it walked.
+    pub const fn total(&self) -> u64 {
+        self.total
+    }
+
+    /// The share of them it answered exactly.
+    pub fn accuracy(&self) -> f64 {
+        self.matched as f64 / self.total as f64
+    }
+}
+
+/// A rate that follows from other rates, with the sample behind the smaller of them.
+///
+/// The fields are private and nothing builds one from a number: a rate arrives here by
+/// multiplying two guarantees, so a pair cannot promise a rate neither side measured.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct DerivedRate {
+    accuracy: Option<f64>,
+    cases: u64,
+}
+
+impl DerivedRate {
+    /// The product of the two rates, and the smaller sample behind it. An exact side has no
+    /// sample, so the evidence is the measured side's.
+    fn of(first: &Guarantee, second: &Guarantee) -> DerivedRate {
+        DerivedRate {
+            accuracy: match (first.accuracy(), second.accuracy()) {
+                (Some(left), Some(right)) => Some(left * right),
+                _ => None,
+            },
+            cases: match (first.cases(), second.cases()) {
+                (Some(left), Some(right)) => left.min(right),
+                (Some(only), None) | (None, Some(only)) => only,
+                (None, None) => 0,
+            },
+        }
+    }
+
+    /// The rate the pair promises, when it promises one.
+    pub fn accuracy(&self) -> Option<f64> {
+        self.accuracy
+    }
+
+    /// The sample that rate rests on, when there is a rate to rest on.
+    pub fn cases(&self) -> Option<u64> {
+        self.accuracy.map(|_| self.cases)
+    }
+}
 
 /// What a rule promises about its own answers.
+///
+/// A rate is never a field a caller can write: `Measured` carries a `Measurement`, which is
+/// built from two counts, and `Derived` carries a `DerivedRate`, which is built from two
+/// guarantees. A rule nobody ran is `Unmeasured`, which is a different thing from a rule that
+/// was run and always wrong.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Guarantee {
     /// Every input in the space was checked against the specification. The test is a proof.
     Exact { spec: &'static str },
-    /// A sample was checked, and this is what it read. The test is evidence, not a proof.
-    ///
-    /// `accuracy` is `None` when nothing was measured. It is not zero: a rate of zero is a
-    /// measurement like any other, and a field that spells "nobody looked" the same way it
-    /// spells "everything was wrong" is a field that cannot be read.
-    Measured { accuracy: Option<f64>, cases: u64, note: &'static str },
+    /// A run walked `measurement.total()` inputs and answered `measurement.matched()` of them
+    /// exactly. The test is evidence, not a proof.
+    Measured { measurement: Measurement, note: &'static str },
+    /// A rate that follows from other guarantees. No run of its own, so no measurement.
+    Derived { rate: DerivedRate, note: &'static str },
+    /// Nobody ran it. There is no rate, which is not the same as a rate of zero.
+    Unmeasured { note: &'static str },
 }
 
 impl Guarantee {
+    /// A proof: the whole space was walked and every answer matched.
+    pub const fn exact(spec: &'static str) -> Guarantee {
+        Guarantee::Exact { spec }
+    }
+
+    /// A measurement, which is the only way to put a rate on a rule: say what it was run over.
+    pub const fn measured(measurement: Measurement, note: &'static str) -> Guarantee {
+        Guarantee::Measured { measurement, note }
+    }
+
+    /// No run, so no rate.
+    pub const fn unmeasured(note: &'static str) -> Guarantee {
+        Guarantee::Unmeasured { note }
+    }
+
+    /// The guarantee of a pair whose output feeds the other's input.
+    ///
+    /// Exact only when both sides are exact. Otherwise the pair's rate is the product of the
+    /// two rates, which is arithmetic on two claims and not a run of the pair.
+    pub fn composed(first: &Guarantee, second: &Guarantee) -> Guarantee {
+        if let (Guarantee::Exact { spec }, Guarantee::Exact { .. }) = (*first, *second) {
+            return Guarantee::Exact { spec };
+        }
+        Guarantee::Derived {
+            rate: DerivedRate::of(first, second),
+            note: "one rule in this pair is not exact, so the pair cannot be exact; the rate is the product of the two rates and not a measurement of the pair",
+        }
+    }
+
     /// The accuracy the rule promises on one answer, when it is willing to promise one.
     pub fn accuracy(&self) -> Option<f64> {
         match self {
             Guarantee::Exact { .. } => Some(1.0),
-            Guarantee::Measured { accuracy, .. } => *accuracy,
+            Guarantee::Measured { measurement, .. } => Some(measurement.accuracy()),
+            Guarantee::Derived { rate, .. } => rate.accuracy(),
+            Guarantee::Unmeasured { .. } => None,
         }
     }
 
@@ -38,8 +159,9 @@ impl Guarantee {
     pub fn cases(&self) -> Option<u64> {
         match self {
             Guarantee::Exact { .. } => None,
-            Guarantee::Measured { accuracy: Some(_), cases, .. } => Some(*cases),
-            Guarantee::Measured { accuracy: None, .. } => None,
+            Guarantee::Measured { measurement, .. } => Some(measurement.total()),
+            Guarantee::Derived { rate, .. } => rate.cases(),
+            Guarantee::Unmeasured { .. } => None,
         }
     }
 
@@ -96,6 +218,13 @@ const QUANTISED8_MATCHES: u64 = {
     matches
 };
 
+/// The quantised rule's measurement, checked when the crate is compiled: the two counts are a
+/// measurement of a real run and not two numbers that happen to sit next to each other.
+const QUANTISED8_MEASUREMENT: Measurement = match Measurement::of(QUANTISED8_MATCHES, QUANTISED8_SPACE) {
+    Some(measurement) => measurement,
+    None => panic!("the quantised rule's counts are not a measurement"),
+};
+
 /// The specification of a rule, or `None` for a number no rule answers to.
 pub fn spec(rule: u8) -> Option<RuleSpec> {
     match rule {
@@ -103,33 +232,30 @@ pub fn spec(rule: u8) -> Option<RuleSpec> {
             name: "adder 8 and 8 to 9",
             input_bits: 16,
             output_bits: 9,
-            guarantee: Guarantee::Exact { spec: "the output is the sum of the two eight bit halves, carry kept" },
+            guarantee: Guarantee::exact("the output is the sum of the two eight bit halves, carry kept"),
         }),
         MUL8 => Some(RuleSpec {
             name: "multiplier 8 and 8 to 16",
             input_bits: 16,
             output_bits: 16,
-            guarantee: Guarantee::Exact { spec: "the output is the product of the two eight bit halves" },
+            guarantee: Guarantee::exact("the output is the product of the two eight bit halves"),
         }),
         LAGRANGE => Some(RuleSpec {
             name: "the polynomial through up to three points",
             input_bits: 32,
             output_bits: 8,
-            guarantee: Guarantee::Measured {
-                accuracy: None,
-                cases: 0,
-                note: "not measured: a polynomial through points that were counted, not a rule that was proved",
-            },
+            guarantee: Guarantee::unmeasured(
+                "not measured: a polynomial through points that were counted, not a rule that was proved",
+            ),
         }),
         QUANTISED8 => Some(RuleSpec {
             name: "multiplier 8 and 8, multiplier quantised to three bits",
             input_bits: 16,
             output_bits: 16,
-            guarantee: Guarantee::Measured {
-                accuracy: Some(QUANTISED8_MATCHES as f64 / QUANTISED8_SPACE as f64),
-                cases: QUANTISED8_SPACE,
-                note: "measured against the exact product over the whole input space, by the const fn below",
-            },
+            guarantee: Guarantee::measured(
+                QUANTISED8_MEASUREMENT,
+                "measured against the exact product over the whole input space, by the const fn above",
+            ),
         }),
         _ => None,
     }

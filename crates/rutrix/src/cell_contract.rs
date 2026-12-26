@@ -18,7 +18,7 @@
 //! the two apart on purpose: a proof and a rate are not the same kind of claim, and a
 //! composition that contains one measured rule cannot promise more than the rate.
 
-pub use sigha_base::cell_rule::{run, spec, Guarantee, RuleSpec, ADD8, MUL8, QUANTISED8};
+pub use sigha_base::cell_rule::{run, spec, Guarantee, Measurement, RuleSpec, ADD8, MUL8, QUANTISED8};
 
 /// What a run of tests found.
 pub struct Report {
@@ -72,6 +72,29 @@ pub fn check(rule: u8, specification: &dyn Fn(u64) -> u64, sample: Option<u64>) 
     report
 }
 
+/// The guarantee a run earns, built from the report and nothing else.
+///
+/// A run that walked the whole space without a mismatch is a proof. A run that walked some of
+/// it is a measurement, and the measurement is the two counts the report carries, never a rate
+/// worked out somewhere else. A run that walked nothing has no rate at all: `Unmeasured`, which
+/// is not the same claim as a rate of zero.
+///
+/// This is the only way a `Report` becomes a `Guarantee`, and `Guarantee` cannot hold a rate
+/// that did not come from a run or from other guarantees, so a number nobody measured has
+/// nowhere to be written.
+pub fn guarantee_from(report: &Report) -> Guarantee {
+    if report.tested == report.space && report.mismatches == 0 {
+        return Guarantee::exact("every input in the space was walked and every answer matched");
+    }
+    match Measurement::of(report.tested - report.mismatches, report.tested) {
+        Some(measurement) => Guarantee::measured(
+            measurement,
+            "measured by the harness against the specification, over the inputs it walked",
+        ),
+        None => Guarantee::unmeasured("the run walked no inputs, so it measured nothing"),
+    }
+}
+
 /// Two rules, one feeding the other, and what their tests can say together.
 #[derive(Clone, Copy, Debug)]
 pub struct Composed {
@@ -92,31 +115,13 @@ impl Composed {
     }
 
     /// The guarantee of the pair: exact only when both are, and otherwise the weaker rate.
+    ///
+    /// The arithmetic lives with the type, in `sigha_base::cell_rule`, because that is where
+    /// the only rate a pair can hold is built.
     pub fn guarantee(&self) -> Guarantee {
         let left = spec(self.first).expect("a rule number with no specification").guarantee;
         let right = spec(self.second).expect("a rule number with no specification").guarantee;
-        match (left, right) {
-            (Guarantee::Exact { spec: kept }, Guarantee::Exact { spec: _ }) => {
-                Guarantee::Exact { spec: kept }
-            }
-            (left, right) => Guarantee::Measured {
-                // The pair's rate is the product of the two rates, and it is `None` when either
-                // side was never measured. `unwrap_or(0.0)` here read "nobody measured this" as
-                // "this is always wrong", which is a claim the table never made.
-                accuracy: match (left.accuracy(), right.accuracy()) {
-                    (Some(first), Some(second)) => Some(first * second),
-                    _ => None,
-                },
-                // The evidence for that product is the smaller sample behind it. An exact side
-                // contributes no sample at all, so the pair's evidence is the measured side's.
-                cases: match (left.cases(), right.cases()) {
-                    (Some(first), Some(second)) => first.min(second),
-                    (Some(only), None) | (None, Some(only)) => only,
-                    (None, None) => 0,
-                },
-                note: "one rule in this pair is not exact, so the pair cannot be exact; the rate is the product of the two rates and not a measurement of the pair",
-            },
-        }
+        Guarantee::composed(&left, &right)
     }
 
     /// The share of the first rule's answers that the second rule's tests actually cover.
@@ -220,48 +225,75 @@ mod tests {
     #[test]
     fn one_approximate_rule_makes_the_pair_approximate() {
         let composed = Composed::new(QUANTISED8, ADD8);
-        assert!(!composed.guarantee().is_exact());
-        match composed.guarantee() {
-            // The pair's rate is the quantised rule's own rate. It used to be zero, because the
-            // table spelled "not measured" as `0.0` and the product carried that zero out.
-            Guarantee::Measured { accuracy, cases, .. } => {
-                assert_eq!(accuracy, Some(8_416.0 / 65_536.0), "the pair's rate is the approximate side's rate");
-                assert_eq!(cases, 65_536, "and its evidence is that side's sample");
-            }
-            Guarantee::Exact { .. } => panic!("an approximate rule cannot promise an exact pair"),
-        }
+        let guarantee = composed.guarantee();
+        assert!(!guarantee.is_exact());
+        // The pair's rate is the quantised rule's own rate. It used to be zero, because the
+        // table spelled "not measured" as `0.0` and the product carried that zero out.
+        assert_eq!(guarantee.accuracy(), Some(8_416.0 / 65_536.0), "the pair's rate is the approximate side's rate");
+        assert_eq!(guarantee.cases(), Some(65_536), "and its evidence is that side's sample");
     }
 
-    /// The rate in the rule's table is the rate the harness reads, and it is the harness's number
-    /// because the rule answers exactly on exactly that many of its inputs.
+    /// The rate in the rule's table is the rate the harness reads, and it is the harness's
+    /// number because the rule answers exactly on exactly that many of its inputs.
     ///
     /// This is the test the old code fails: the table said `accuracy: 0.0, cases: 0` while the
-    /// harness read 8,416 of 65,536, and nothing compared the two.
+    /// harness read 8,416 of 65,536, and nothing compared the two. It stays after the table's
+    /// number moved into a `Measurement`, because it is what catches a number typed back in.
     #[test]
     fn the_declared_rate_is_the_rate_the_harness_reads() {
         let report = check(QUANTISED8, &|input| (input & 0xff) * ((input >> 8) & 0xff), None);
         assert_eq!(report.tested, 65_536, "the whole input space, not a sample");
         assert_eq!(report.tested - report.mismatches, 8_416, "the inputs the quantised rule answers exactly");
         assert_eq!(report.accuracy(), 8_416.0 / 65_536.0);
+        let from_run = guarantee_from(&report);
+        assert_eq!(from_run.accuracy(), Some(report.accuracy()), "the run's guarantee is the run's rate");
+        assert_eq!(from_run.cases(), Some(65_536), "over the inputs the run walked");
         let stated = spec(QUANTISED8).expect("stated").guarantee;
-        assert_eq!(stated.accuracy(), Some(report.accuracy()), "the table's rate is the harness's rate");
+        assert_eq!(stated.accuracy(), from_run.accuracy(), "the table's rate is the run's rate");
         assert_eq!(stated.cases(), Some(65_536), "and the table says how many inputs it was read over");
     }
 
-    /// A rule nobody measured says so, and says it in a way a zero cannot.
+    /// A clean run over the whole space is a proof, and the guarantee says so.
+    #[test]
+    fn a_clean_run_over_the_whole_space_is_a_proof() {
+        let report = check(ADD8, &|input| (input & 0xff) + ((input >> 8) & 0xff), None);
+        let guarantee = guarantee_from(&report);
+        assert!(guarantee.is_exact(), "every input was walked and every answer matched");
+        assert_eq!(guarantee.accuracy(), Some(1.0));
+    }
+
+    /// A clean sample is a rate and not a proof: it walked a thousand inputs of sixty-five
+    /// thousand, and a proof is the whole space or nothing.
+    #[test]
+    fn a_clean_sample_is_a_rate_and_not_a_proof() {
+        let report = check(MUL8, &|input| (input & 0xff) * ((input >> 8) & 0xff), Some(1_024));
+        let guarantee = guarantee_from(&report);
+        assert!(!guarantee.is_exact(), "a sample is evidence, not a proof");
+        assert_eq!(guarantee.accuracy(), Some(1.0), "it was right on every input it walked");
+        assert_eq!(guarantee.cases(), Some(1_024));
+    }
+
+    /// A run that walked nothing has no rate, and it says so without a zero.
+    #[test]
+    fn a_run_over_nothing_has_no_rate() {
+        let report = check(MUL8, &|input| (input & 0xff) * ((input >> 8) & 0xff), Some(0));
+        let guarantee = guarantee_from(&report);
+        assert_eq!(report.tested, 0);
+        assert_eq!(guarantee.accuracy(), None, "no inputs walked, no rate");
+        assert_eq!(guarantee.cases(), None);
+    }
+
+    /// A rule nobody measured says so, and a pair with an unmeasured side has no rate either.
     #[test]
     fn an_unmeasured_rule_does_not_report_zero() {
         let stated = spec(sigha_base::cell_rule::LAGRANGE).expect("stated").guarantee;
         assert_eq!(stated.accuracy(), None, "not measured is None, not a rate of zero");
         assert_eq!(stated.cases(), None);
-        // No unmeasured rule's width meets another's input width, so the pair case is stated
-        // here rather than composed: an unmeasured side leaves the pair without a rate.
-        let unmeasured = Guarantee::Measured { accuracy: None, cases: 0, note: "not measured" };
-        let measured = Guarantee::Measured { accuracy: Some(0.5), cases: 10, note: "half" };
-        for pair in [(unmeasured, measured), (measured, unmeasured)] {
-            let left = pair.0.accuracy();
-            let right = pair.1.accuracy();
-            assert_eq!(left.zip(right).map(|(a, b)| a * b), None, "one unmeasured side, no rate");
+        let exact = spec(ADD8).expect("stated").guarantee;
+        for pair in [(stated, exact), (exact, stated)] {
+            let guarantee = Guarantee::composed(&pair.0, &pair.1);
+            assert_eq!(guarantee.accuracy(), None, "one unmeasured side, no rate for the pair");
+            assert_eq!(guarantee.cases(), None);
         }
     }
 
