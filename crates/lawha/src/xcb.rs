@@ -1,18 +1,10 @@
 use std::ffi::{c_char, c_int, c_void, CStr, CString};
+use crate::dl::{dlclose, dlerror, dlopen, dlsym, RTLD_NOW};
 
 type XcbConnect = unsafe extern "C" fn(*const c_char, *mut c_int) -> *mut c_void;
 type XcbDisconnect = unsafe extern "C" fn(*mut c_void);
 type XcbHasError = unsafe extern "C" fn(*mut c_void) -> c_int;
 type XcbGenerateId = unsafe extern "C" fn(*mut c_void) -> u32;
-
-unsafe extern "C" {
-    fn dlopen(filename: *const c_char, flag: c_int) -> *mut c_void;
-    fn dlsym(handle: *mut c_void, symbol: *const c_char) -> *mut c_void;
-    fn dlclose(handle: *mut c_void) -> c_int;
-    fn dlerror() -> *const c_char;
-}
-
-const RTLD_NOW: c_int = 2;
 
 pub struct Xcb {
     lib: *mut c_void,
