@@ -175,6 +175,24 @@ jobs:
       - name: silent-io
         run: cargo xtask silent-io --check
 
+      # `cargo test -p sigha-xorsat` reports three targets and zero tests, so the only
+      # check the solver has is its own selftest: 200 random 3-SAT instances and 200
+      # random XOR systems, each solved and then read against brute force. The seed and
+      # the count are pinned here, not in the binary, so the output is a constant: two
+      # lines and an md5. A different md5 means the solver answers something else, which
+      # is exactly what the imported code is supposed to keep from happening.
+      - name: xorsat selftest
+        run: |
+          out=$(cargo run --offline --release -p sigha-xorsat --bin xorsat -- selftest --n 200 --seed 12345)
+          echo "$out"
+          got=$(printf '%s\n' "$out" | md5sum | cut -d' ' -f1)
+          want=385b49fdb94244d7e910eb5e6239593a
+          if [ "$got" != "$want" ]; then
+            echo "xorsat selftest: the output hash is $got and the pin is $want, so the solver answers something else"
+            exit 1
+          fi
+          echo "xorsat selftest: 200 cnf and 200 xor instances, and the output hash is the pin"
+
       - name: what this job proved
         if: always()
         run: |
@@ -182,6 +200,7 @@ jobs:
             echo "### linux-gnu"
             echo "- ran: the workflow check (cargo xtask workflows --check), the one gate that reads the workflow files"
             echo "- ran: the silent-io check (cargo xtask silent-io --check), the count of filesystem writes whose failure is dropped, against the pin in crates/xtask/src/silent_io.rs"
+            echo "- ran: the xorsat selftest (200 cnf and 200 xor instances against brute force), and its output md5 is the pin: the crate has no tests of its own"
             echo "- nothing else runs here: the host build and the compile check left on 24 December, because the suite builds the tree anyway and a tree that does not compile fails there"
             echo "- the workspace suite, five shards, is in the suite job; windows and macos are their own jobs"
           } >> "$GITHUB_STEP_SUMMARY"
