@@ -4891,7 +4891,9 @@ pub fn counter_run() {
         entered = [0u32; C_CELLS];
         enter(&mut cells, &mut entered, &train[at..at + C_WINDOW]);
         let target = train[at + C_WINDOW];
-        let key = nearest(&cells, &entered, &codebook);
+        let shape = nearest(&cells, &entered, &codebook);
+        let last = usize::from(train[at + C_WINDOW - 1]);
+        let key = (shape * 256 + last) % slots;
         let mut partial = 0usize;
         for position in 0..8 {
             let bit = usize::from((target >> (7 - position)) & 1);
@@ -4917,7 +4919,9 @@ pub fn counter_run() {
         if target & 0xC0 != 0x80 {
             characters += 1;
         }
-        let key = nearest(&cells, &entered, &codebook);
+        let shape = nearest(&cells, &entered, &codebook);
+        let last = usize::from(test[at - 1]);
+        let key = (shape * 256 + last) % slots;
         let mut partial = 0usize;
         for position in 0..8 {
             let bit = usize::from((target >> (7 - position)) & 1);
