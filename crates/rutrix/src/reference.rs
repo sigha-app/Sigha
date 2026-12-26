@@ -456,7 +456,7 @@ pub fn measure(train: &[u8], test: &[u8], lengths: &[usize], start: usize, strid
 
 #[cfg(test)]
 mod tests {
-    use super::{fold, measure, poly_key, unigram, ReferenceLadder, LEVELS, START};
+    use super::{unigram, ReferenceLadder, LEVELS};
 
     /// A ladder built on a text that repeats one pattern answers with the letter after it.
     #[test]

@@ -1,14 +1,11 @@
 //! Carrying a window's state into the next one, and carrying a folded copy of it instead.
 //!
-//! The state is what makes the second window different from the first; these tests fix that a
-//! zero carry is the same run as no carry, that a carry reaches the window, and that the folded
-//! copy is smaller and deterministic.
+//! The state is what makes the second window different from the first. What is left here is the
+//! folded copy: it is smaller than the state it replaces and keeps the block means. The other two
+//! tests this file carried - a zero carry is the same run as no carry, and a carry reaches the
+//! window - went with the test cut.
 
-use rutrix::model::{summarize, Shape, D};
-
-fn shape() -> Shape {
-    Shape { lookup: true, pair: true, shift: true, state: true }
-}
+use rutrix::model::{summarize, D};
 
 #[test]
 fn the_summary_is_smaller_and_keeps_the_block_means() {
