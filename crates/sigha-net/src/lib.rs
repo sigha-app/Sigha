@@ -41,7 +41,7 @@ pub mod url;
 
 use std::fmt;
 
-pub use fetch::{Fetched, Options, fetch};
+pub use fetch::{Fetched, Options, Streamed, fetch, stream};
 pub use tcp::Deadline;
 pub use url::Url;
 
@@ -63,7 +63,15 @@ pub enum Error {
     /// A reply this client will not take: well formed, and carrying something it
     /// cannot undo. Not a protocol error, because nothing was malformed.
     Coding { detail: String },
-    Status { code: u16, reason: String, url: String },
+    Status {
+        code: u16,
+        reason: String,
+        url: String,
+        /// What the server asked the client to wait before asking again, in
+        /// seconds, when it said so. A client that ignores this is a client that
+        /// gets the next answer from a blocklist.
+        retry_after: Option<u64>,
+    },
     Range { detail: String },
     /// A primitive refused its input: more output than the construction can
     /// produce, or a key that is not a key.
@@ -86,7 +94,13 @@ impl fmt::Display for Error {
             Error::Protocol { at, detail } => write!(f, "malformed reply at {}: {}", at, detail),
             Error::Redirect { detail } => write!(f, "redirect: {}", detail),
             Error::Coding { detail } => write!(f, "refused: {}", detail),
-            Error::Status { code, reason, url } => write!(f, "the server answered {} {} for {}", code, reason, url),
+            Error::Status { code, reason, url, retry_after } => {
+                write!(f, "the server answered {} {} for {}", code, reason, url)?;
+                if let Some(seconds) = retry_after {
+                    write!(f, ", and asked for a wait of {} s", seconds)?;
+                }
+                Ok(())
+            }
             Error::Range { detail } => write!(f, "the byte range did not line up: {}", detail),
             Error::Crypto { what, detail } => write!(f, "refused in {}: {}", what, detail),
             Error::Io { at, detail } => write!(f, "io error while trying to {}: {}", at, detail),

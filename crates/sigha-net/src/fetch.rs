@@ -120,7 +120,7 @@ impl Fetched {
 
 enum Attempt {
     Body {
-        bytes: Vec<u8>,
+        bytes: u64,
         status: u16,
         reason: String,
         resumed_at: Option<u64>,
@@ -132,15 +132,73 @@ enum Attempt {
     Moved(String),
 }
 
-pub fn fetch(raw: &str, opts: &Options) -> Result<Fetched, Error> {
+/// The same fetch, with the body handed on as it arrives.
+///
+/// [`fetch`] collects the body because most callers want a file. A caller that
+/// trains on the bytes does not want the file: it wants each piece before the next
+/// arrives, and it never wants the whole body in memory. So the body reader is the
+/// streaming one in both cases - [`fetch`] is this function with a sink that
+/// appends - and there is one place where a reply is framed, not two.
+///
+/// Everything except the bytes is what [`Fetched`] carries, so a caller can still
+/// see the status, the redirects, the framing and the length. `bytes` is how many
+/// arrived.
+#[derive(Clone, Debug)]
+pub struct Streamed {
+    pub status: u16,
+    pub reason: String,
+    pub url: Url,
+    pub redirects: Vec<Url>,
+    pub resumed_at: Option<u64>,
+    pub range_ignored: bool,
+    pub framing: &'static str,
+    pub chunks: usize,
+    pub total: Option<u64>,
+    pub elapsed: Duration,
+    pub bytes: u64,
+}
+
+impl Streamed {
+    pub fn line(&self) -> String {
+        let reason = if self.reason.is_empty() { String::new() } else { format!(" {}", self.reason) };
+        let mut s = format!(
+            "{}{}, {} bytes ({}) from {} in {} ms",
+            self.status,
+            reason,
+            self.bytes,
+            self.framing,
+            self.url,
+            self.elapsed.as_millis()
+        );
+        if let Some(total) = self.total {
+            s.push_str(&format!(", the resource is {} bytes", total));
+        }
+        s
+    }
+}
+
+/// The bytes of a reply, given to `sink` in the order they arrive.
+///
+/// A sink that fails ends the transfer with its own error: the body is left where
+/// it is and the connection is closed, because a caller that stopped reading has
+/// no use for the rest.
+pub fn stream(raw: &str, opts: &Options, sink: &mut dyn FnMut(&[u8]) -> Result<(), Error>) -> Result<Streamed, Error> {
     let deadline = Deadline::new(opts.deadline);
     let mut url = Url::parse(raw)?;
     let mut redirects: Vec<Url> = Vec::new();
     loop {
-        match once(&url, opts, &deadline)? {
-            Attempt::Body { bytes, status, reason, resumed_at, range_ignored, framing, chunks, total } => {
-                return Ok(Fetched {
-                    bytes,
+        match once_stream(&url, opts, &deadline, sink)? {
+            Attempt::Body {
+                bytes,
+                status,
+                reason,
+                resumed_at,
+                range_ignored,
+                framing,
+                chunks,
+                total,
+            } => {
+                return Ok(Streamed {
                     status,
                     reason,
                     url,
@@ -151,6 +209,7 @@ pub fn fetch(raw: &str, opts: &Options) -> Result<Fetched, Error> {
                     chunks,
                     total,
                     elapsed: deadline.elapsed(),
+                    bytes,
                 });
             }
             Attempt::Moved(location) => {
@@ -170,7 +229,33 @@ pub fn fetch(raw: &str, opts: &Options) -> Result<Fetched, Error> {
     }
 }
 
-fn once(url: &Url, opts: &Options, deadline: &Deadline) -> Result<Attempt, Error> {
+pub fn fetch(raw: &str, opts: &Options) -> Result<Fetched, Error> {
+    let mut bytes: Vec<u8> = Vec::new();
+    let got = stream(raw, opts, &mut |piece| {
+        bytes.extend_from_slice(piece);
+        Ok(())
+    })?;
+    Ok(Fetched {
+        bytes,
+        status: got.status,
+        reason: got.reason,
+        url: got.url,
+        redirects: got.redirects,
+        resumed_at: got.resumed_at,
+        range_ignored: got.range_ignored,
+        framing: got.framing,
+        chunks: got.chunks,
+        total: got.total,
+        elapsed: got.elapsed,
+    })
+}
+
+fn once_stream(
+    url: &Url,
+    opts: &Options,
+    deadline: &Deadline,
+    sink: &mut dyn FnMut(&[u8]) -> Result<(), Error>,
+) -> Result<Attempt, Error> {
     let ips = dns::resolve(&url.host, deadline)?;
     let addrs: Vec<std::net::SocketAddr> = ips.iter().map(|ip| std::net::SocketAddr::new(*ip, url.port)).collect();
     let conn = Conn::open(&addrs, *deadline)?;
@@ -185,20 +270,25 @@ fn once(url: &Url, opts: &Options, deadline: &Deadline) -> Result<Attempt, Error
             .unwrap_or(0);
         let handshaken = tls::connect(&mut inner, &url.host, now)?;
         let mut conn = Buf::new(tls::Secure::new(&mut inner, &handshaken.session));
-        let attempt = exchange(&mut conn, url, opts)?;
+        let attempt = exchange_stream(&mut conn, url, opts, sink)?;
         // Said out loud, so that the server knows the reply arrived whole and not
         // merely that this end stopped listening.
         conn.inner_mut().close()?;
         return Ok(attempt);
     }
     let mut conn = Buffered::new(conn);
-    exchange(&mut conn, url, opts)
+    exchange_stream(&mut conn, url, opts, sink)
 }
 
 /// The request and the reply, over whichever stream got here: a socket, or a
 /// connection on the record layer. One implementation, because a second one is how
 /// two framings drift apart and then disagree about where a body ends.
-fn exchange<S: crate::tcp::Stream>(conn: &mut Buf<S>, url: &Url, opts: &Options) -> Result<Attempt, Error> {
+fn exchange_stream<S: crate::tcp::Stream>(
+    conn: &mut Buf<S>,
+    url: &Url,
+    opts: &Options,
+    sink: &mut dyn FnMut(&[u8]) -> Result<(), Error>,
+) -> Result<Attempt, Error> {
     let mut extra: Vec<(&str, String)> = Vec::new();
     // A span is asked for whenever either end of it is named. `bytes=0-99` is a
     // range request too, and a server that answers it with the whole file has
@@ -264,8 +354,11 @@ fn exchange<S: crate::tcp::Stream>(conn: &mut Buf<S>, url: &Url, opts: &Options)
             // Before the body, and only here: this is where bytes would be kept. A
             // redirect's body is discarded, so a compressed one there costs nothing.
             http::check_encoding(&head)?;
-            let mut bytes = Vec::new();
-            let body = http::read_body(conn, &head, opts.max_bytes, &mut bytes)?;
+            let mut bytes = 0u64;
+            let body = http::read_body_stream(conn, &head, opts.max_bytes, &mut |piece| {
+                bytes += piece.len() as u64;
+                sink(piece)
+            })?;
             Ok(Attempt::Body {
                 bytes,
                 status: head.status,
@@ -278,7 +371,7 @@ fn exchange<S: crate::tcp::Stream>(conn: &mut Buf<S>, url: &Url, opts: &Options)
             })
         }
         204 | 304 => Ok(Attempt::Body {
-            bytes: Vec::new(),
+            bytes: 0,
             status: head.status,
             reason: head.reason.clone(),
             resumed_at: None,
@@ -291,7 +384,7 @@ fn exchange<S: crate::tcp::Stream>(conn: &mut Buf<S>, url: &Url, opts: &Options)
             let total = head.get("content-range").and_then(|v| parse_content_range(v).ok()).and_then(|r| r.total);
             match total {
                 Some(t) if t == opts.resume_from => Ok(Attempt::Body {
-                    bytes: Vec::new(),
+                    bytes: 0,
                     status: 416,
                     reason: head.reason.clone(),
                     resumed_at: Some(opts.resume_from),
@@ -303,7 +396,7 @@ fn exchange<S: crate::tcp::Stream>(conn: &mut Buf<S>, url: &Url, opts: &Options)
                 Some(t) => Err(Error::Range {
                     detail: format!("asked to resume at byte {} but the file is {} bytes", opts.resume_from, t),
                 }),
-                None => Err(Error::Status { code: 416, reason: head.reason.clone(), url: url.to_string() }),
+                None => Err(Error::Status { code: 416, reason: head.reason.clone(), url: url.to_string(), retry_after: retry_after(&head) }),
             }
         }
         301 | 302 | 303 | 307 | 308 => {
@@ -312,8 +405,14 @@ fn exchange<S: crate::tcp::Stream>(conn: &mut Buf<S>, url: &Url, opts: &Options)
             };
             Ok(Attempt::Moved(location.to_string()))
         }
-        other => Err(Error::Status { code: other, reason: head.reason.clone(), url: url.to_string() }),
+        other => Err(Error::Status { code: other, reason: head.reason.clone(), url: url.to_string(), retry_after: retry_after(&head) }),
     }
+}
+
+/// What a server asked for, when it asked for a wait. Only the seconds form is
+/// read: the date form needs a clock comparison that has nothing to do with this.
+fn retry_after(head: &http::Head) -> Option<u64> {
+    head.get("retry-after")?.trim().parse::<u64>().ok()
 }
 
 struct ContentRange {
