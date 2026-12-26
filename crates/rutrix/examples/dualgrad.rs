@@ -61,7 +61,7 @@ fn main() {
     let window = &train[..63];
     let x = features(window);
     let y = f64::from((train[63] >> 7) & 1);
-    let mut weights = [1234i64; WEIGHTS];
+    let weights = [1234i64; WEIGHTS];
 
     // 1) one parameter, three ways
     let seed = (0..WEIGHTS).max_by_key(|at| x[*at]).unwrap_or(0);

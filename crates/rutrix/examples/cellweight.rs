@@ -30,9 +30,10 @@ fn main() {
     let train = std::fs::read(&train_path).expect("the training bytes");
     let test = std::fs::read(&test_path).expect("the test bytes");
 
-    // the state: forty nine cells of three coordinates, and nothing else
-    let mut cells = [[0u32; 3]; CELLS];
-    let mut entered = [0u32; CELLS];
+    // the state: forty nine cells of three coordinates, and nothing else. It is written before it
+    // is read on every pass, so it starts unset rather than zeroed and thrown away.
+    let mut cells: [[u32; 3]; CELLS];
+    let mut entered: [u32; CELLS];
 
     // the inverse in the ring: the division that makes a ratio, and a ratio does not change with the
     // scale, which is what makes a context seen at one size answer for the same shape at another
@@ -106,7 +107,7 @@ fn main() {
         let mut partial = 0usize;
         for position in 0..8 {
             let bit = usize::from((target >> (7 - position)) & 1);
-            counts[position * slots + (key ^ (partial << 4)) & key_mask][bit] += 1;
+            counts[(position * slots + (key ^ (partial << 4))) & key_mask][bit] += 1;
             partial = (partial << 1) | bit;
         }
         trained += 1;
@@ -132,7 +133,7 @@ fn main() {
         let mut partial = 0usize;
         for position in 0..8 {
             let bit = usize::from((target >> (7 - position)) & 1);
-            let slot = &counts[position * slots + (key ^ (partial << 4)) & key_mask];
+            let slot = &counts[(position * slots + (key ^ (partial << 4))) & key_mask];
             let total = f64::from(slot[0] + slot[1]);
             let p = (f64::from(slot[bit]) + ALPHA * 0.5) / (total + ALPHA);
             cost -= p.max(1e-12).log2();
