@@ -4743,7 +4743,7 @@ pub fn counter_run() {
         std::env::var("TEST").unwrap_or_else(|_| "/downloads/arabic_test-7c1e1cf0.txt".to_string());
     let positions: usize = std::env::var("EVAL_POS").ok().and_then(|v| v.parse().ok()).unwrap_or(512);
     let mix: f64 = std::env::var("MIX").ok().and_then(|v| v.parse().ok()).unwrap_or(4.0);
-    let key_bits: u32 = std::env::var("C_KEY_BITS").ok().and_then(|v| v.parse().ok()).unwrap_or(26);
+    let key_bits: u32 = std::env::var("C_KEY_BITS").ok().and_then(|v| v.parse().ok()).unwrap_or(30);
     let neighbours: usize = std::env::var("C_K").ok().and_then(|v| v.parse().ok()).unwrap_or(126);
     let levels: usize = std::env::var("C_LEVELS").ok().and_then(|v| v.parse().ok()).unwrap_or(1);
     let slots: usize = 1usize << key_bits;
@@ -4894,7 +4894,8 @@ pub fn counter_run() {
         let shape = nearest(&cells, &entered, &codebook);
         let last = usize::from(train[at + C_WINDOW - 1]);
         let before = usize::from(train[at + C_WINDOW - 2]);
-        let key = (shape * 65536 + last * 256 + before) % slots;
+        let third = usize::from(train[at + C_WINDOW - 3]);
+        let key = (shape * 16777216 + last * 65536 + before * 256 + third) % slots;
         let mut partial = 0usize;
         for position in 0..8 {
             let bit = usize::from((target >> (7 - position)) & 1);
@@ -4923,7 +4924,8 @@ pub fn counter_run() {
         let shape = nearest(&cells, &entered, &codebook);
         let last = usize::from(test[at - 1]);
         let before = usize::from(test[at - 2]);
-        let key = (shape * 65536 + last * 256 + before) % slots;
+        let third = usize::from(test[at - 3]);
+        let key = (shape * 16777216 + last * 65536 + before * 256 + third) % slots;
         let mut partial = 0usize;
         for position in 0..8 {
             let bit = usize::from((target >> (7 - position)) & 1);
