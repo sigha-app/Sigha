@@ -28,6 +28,20 @@ pub mod sps;
 /// The largest value an 8-bit sample can take.
 pub(crate) const SAMPLE_MAX: i32 = 255;
 
+/// The highest quantiser a picture can name.
+///
+/// QP takes 52 values, 0 to 51, and every table in the format is indexed by it:
+/// a QP is split into `% 6` for the row and `/ 6` for the shift. Eight places
+/// clamped one into this range before splitting it - four in `transform.rs`,
+/// one in `cabac_init.rs`, three in the encoder's `quant.rs` - and they are one
+/// fact, the format's range, so they read it here.
+pub(crate) const QP_MAX: i32 = 51;
+
+/// A QP brought into the range the format defines.
+pub(crate) fn clip_qp(qp: i32) -> i32 {
+    qp.clamp(0, QP_MAX)
+}
+
 /// The clip both prediction paths put a sample through.
 ///
 /// Intra prediction and motion compensation each wrote `v.clamp(0, 255)` in

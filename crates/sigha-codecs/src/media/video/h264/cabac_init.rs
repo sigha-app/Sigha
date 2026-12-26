@@ -10,6 +10,7 @@
 // boundaries were checked: 9-21 ends at ctxIdx 275 and 9-22 begins at 277,
 // which is why 276 is refused rather than guessed.
 
+use super::clip_qp;
 use crate::media::util::{MediaError, Result};
 
 pub const INIT_I: [Option<(i8, i16)>; 1024] = [
@@ -1596,7 +1597,7 @@ pub fn init_contexts(qp: i32, cabac_init_idc: u32, intra: bool) -> Result<[super
     if column > 3 {
         return Err(MediaError("h264: cabac_init_idc is outside 0..2".into()));
     }
-    let qp = qp.clamp(0, 51);
+    let qp = clip_qp(qp);
     let mut out = [super::cabac::Ctx::new(0, 0); 1024];
     // ctxIdx 276 keeps the table's zero. It is the terminate bin: no slice type
     // initialises it (9.3.3.2.4) and no path here reads it as a decision, because
