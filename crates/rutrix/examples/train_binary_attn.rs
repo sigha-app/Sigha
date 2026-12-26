@@ -473,7 +473,10 @@ fn main() {
             gain_v = train_state.gain_v;
             moment = train_state.moment;
             state = train_state.draw;
-            if step % 175 == 0 || step == per_block {
+            // fifty steps, not a hundred and seventy five: the interval is bookkeeping, and at seven
+            // blocks a hundred and seventy five steps outlive one call, so the process was killed
+            // before it ever wrote a checkpoint and the run could not advance at all
+            if step % 50 == 0 || step == per_block {
                 // the same measure on both halves: the training text and the held out text, same
                 // thirty two windows of sixty four, same checkpoint. The two numbers answer the
                 // question a single held out figure cannot - whether the model is unable to learn

@@ -128,7 +128,7 @@ fn main() {
             // what the scores looked like before the softmax, per floor, averaged over the
             // positions of the pass: min, max, mean and spread. A near uniform entropy is either
             // scores within a hair of each other or scores that spread and are divided flat.
-            {
+            if std::env::var("SCORE").is_ok() {
                 // on the model itself and not on a clone: eval clones, so a clone's stats are
                 // accumulated on the clone and read back as zeros
                 hex.collect = true;
@@ -153,6 +153,18 @@ fn main() {
                     .map(|k| format!("{:.4}/{:.4}/{:.4}", probe.p[probe.layout.bias + k * 3], probe.p[probe.layout.bias + k * 3 + 1], probe.p[probe.layout.bias + k * 3 + 2]))
                     .collect::<Vec<_>>()
                     .join(" ");
+                let gain: String = probe
+                    .stats
+                    .iter()
+                    .map(|stat| {
+                        let n = stat.count.max(1.0);
+                        let state = stat.state / n / CELLS as f64;
+                        let attention = stat.attention / n / CELLS as f64;
+                        format!("{:.5}/{:.5}/g{:.4}", state, attention, attention / state.max(1e-12))
+                    })
+                    .collect::<Vec<_>>()
+                    .join(" ");
+                println!("GAIN|step {step}|per floor state/attention/gain {gain}|measured");
                 println!("SCORE|step {step}|per floor min/max/mean/spread {line}|temp {:.2}|divisor sqrt(D) {:.2}|bias d0/d1/d2 per floor {bias}|measured", probe.temp, (probe.d as f64).sqrt());
             }
             let entropy_line: String =

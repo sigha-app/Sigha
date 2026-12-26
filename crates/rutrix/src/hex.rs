@@ -26,14 +26,16 @@ pub fn edge_of(cell: usize, apart: usize) -> u32 {
 
 /// The most floors one stack may have: the arm that varies depth needs a bound, and a bound that
 /// is a constant keeps the arrays off the heap.
-pub const MAX_FLOORS: usize = 9;
+pub const MAX_FLOORS: usize = 64;
 /// Seven cells a floor: one centre and six around it.
 pub const CELLS: usize = 7;
 /// The symbols one window holds: one a cell, the newest in the centre.
 pub const WINDOW: usize = CELLS;
-/// How many floors a stack has by default: seven, the shape the user drew - seven cells a floor,
-/// seven floors, with the block count on top of that a separate number.
-pub const FLOORS: usize = 7;
+/// How many floors a stack has by default: forty nine, the shape the user asked for - seven cells a
+/// floor, forty nine floors - with the block count on top of that a separate number. Every floor
+/// carries its own three projection matrices; they are not shared, so depth costs the square of the
+/// width per floor and not only the cell parameters.
+pub const FLOORS: usize = 49;
 
 /// The hexagonal distance between two cells of one flower: 0 to itself, 1 to a neighbour, 2 across
 /// the centre. A flower of seven has no distance above two.
@@ -88,6 +90,11 @@ pub struct ScoreStat {
     pub mean: f64,
     pub spread: f64,
     pub count: f64,
+    /// The mean size of the floor beneath (the state a floor is handed) and of the attention
+    /// output it produces. Their ratio is the floor's gain: a floor whose output is a thousandth
+    /// of what it was given passes the state through and adds nothing, whatever its softmax does.
+    pub state: f64,
+    pub attention: f64,
 }
 
 #[derive(Clone)]
@@ -281,6 +288,11 @@ impl Hex {
                     for (slot, edge) in stencil.iter().enumerate() {
                         let j = (*edge & 0xFFFF) as usize;
                         sum += weights[i * CELLS + slot] * values[j * d + lane];
+                    }
+                    if self.collect {
+                        let stat = &mut self.stats[k];
+                        stat.attention += f64::from(sum.abs());
+                        stat.state += f64::from(below[i * d + lane].abs());
                     }
                     let carried = if self.residual { below[i * d + lane] } else { 0.0 };
                     above[i * d + lane] = sum + carried + self.p[self.layout.cell + k * CELLS * d + i * d + lane];
