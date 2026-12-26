@@ -55,6 +55,7 @@ dependencies = [
 name = "rutrix"
 version = "0.1.0"
 dependencies = [
+ "burhan",
  "sigha-base",
  "sigha-hash",
 ]

@@ -13,6 +13,9 @@ pub mod hex;
 /// The corpus the measurements run on, and nothing else.
 pub mod train;
 
+/// burhan's decision, for an answer that has to be computed and not counted.
+pub mod judge;
+
 // the paths the arms already use, kept as names on one model file
 #[allow(hidden_glob_reexports)]
 pub mod store {

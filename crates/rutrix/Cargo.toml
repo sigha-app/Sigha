@@ -26,6 +26,9 @@ name = "table_size"
 [[example]]
 name = "pattern_inc"
 
+[[example]]
+name = "judge"
+
 [features]
 # The stage clock: `examples/stages.rs` prints the pass stage by stage, and a build without
 # this feature has no clock and no branch in it.
@@ -36,3 +39,7 @@ stages = []
 sigha-base = { path = "../sigha-base" }
 # The fingerprint a printed number is keyed by: one definition, with the digests.
 sigha-hash = { path = "../sigha-hash" }
+# The judge: the prover's decision, so an answer can be computed instead of counted. One way,
+# and it has to be: burhan proves statements about its own objects, and nothing here is a
+# statement burhan could read back.
+burhan = { path = "../burhan" }
