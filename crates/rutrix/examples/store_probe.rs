@@ -62,6 +62,7 @@ fn main() {
 /// The two tiers: what is younger than three days stays short, and at expiry a cell is promoted to
 /// the long tier when it earned it or dropped when it did not. The stamps are in the file, so the
 /// sweep is a function of the file and not of what the process remembers.
+#[cfg(unix)]
 fn tiers() {
     let path = "/tmp/memory-tiers.bin";
     let _ = std::fs::remove_file(path);
@@ -98,6 +99,7 @@ fn tiers() {
 }
 
 /// What the code actually writes a day, from the measured step cost and the rows a step writes.
+#[cfg(unix)]
 fn rate(step_ms: f64) {
     let steps = 86_400_000.0 / step_ms;
     let bytes = steps * ROW as f64;
