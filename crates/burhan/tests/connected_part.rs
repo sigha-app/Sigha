@@ -13,7 +13,7 @@
 //! constants below in the change that moves them, and say in the commit why the
 //! connected part grew or shrank.
 //!
-//! THE ROOTS ARE READ, NOT LISTED. Hard-coding the 74 names would make this a
+//! THE ROOTS ARE READ, NOT LISTED. Hard-coding the 52 names would make this a
 //! second copy of a fact the tree already carries, and the copy would be the one
 //! that goes stale. The scan reads the workspace the test is built in, so a file
 //! that starts naming an entry is a root the day it lands.
@@ -40,11 +40,26 @@ use std::path::{Path, PathBuf};
 /// `divmod_pow_one_dec`, and `divmod_pow_least` cites `divmod_pow_search` - reachability
 /// runs from a root down through citations, so an entry that cites a connected entry does
 /// not join it. 99 entries and 7,067 steps stay as they are.
+///
+/// MEASURED AGAIN ON `c0170c0` AFTER THE TEST CUT, AND THE CONNECTED PART SHRANK WITH THE ROOTS.
+/// Twenty-two roots left in the same change: the seven clause-gadget entries the library test named
+/// (`clause_eq_points`, `composition_two_clauses`, `gadget_unique`, `nat_no_zero_divisors`,
+/// `nat_one_divisors`, `size_two_clauses`, `sum_one`), the fourteen covering-family entries the
+/// witness tests named (`corner_arm_a` through `corner_arm_d`, `corner_bound`, `corner_mixed`,
+/// `corner_region`, `covering_norm_witness`, `edge_branch_b`, `edge_branch_d`, `norm_witness`,
+/// `parallelogram_bound`, `square_bound_pair`, `square_pair_bound`), and `even_or_odd`.
+///
+/// NOT ONE ENTRY LEFT THE LIBRARY. All 765 are still there and still close at the numbers they
+/// state, and each of the twenty-two is still closed by the library run itself - what went is the
+/// only line of code outside the library that named it. So 74 roots are 52, and the connected part
+/// follows them down: 99 entries are 86 and 7,067 steps are 6,640. The assertion is not weaker for
+/// it: a name that comes back into code moves these numbers up again, and the next change has to
+/// update them and say why.
 const ENTRIES: usize = 765;
 const STEPS: usize = 41_479;
-const ROOTS: usize = 74;
-const CONNECTED_ENTRIES: usize = 99;
-const CONNECTED_STEPS: usize = 7_067;
+const ROOTS: usize = 52;
+const CONNECTED_ENTRIES: usize = 86;
+const CONNECTED_STEPS: usize = 6_640;
 
 fn library() -> &'static str {
     include_str!("../library.proofs")
