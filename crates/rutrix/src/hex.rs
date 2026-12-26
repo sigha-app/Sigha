@@ -6603,3 +6603,281 @@ pub fn unknown_tree_run() {
     }
 }
 
+
+/// The Arabic pattern: a word is a root carried in a template, so an unknown word is priced by the
+/// template its letters are filling rather than by its literal prefix. The template here is the
+/// class of each letter so far, vowel or consonant, kept beside the letters themselves.
+pub fn pattern_unk_run() {
+    use std::collections::HashMap;
+    type Row = HashMap<usize, f64>;
+    let train_path =
+        std::env::var("TRAIN").unwrap_or_else(|_| "/downloads/arabic_train_clean.txt".to_string());
+    let test_path =
+        std::env::var("TEST").unwrap_or_else(|_| "/downloads/arabic_test_clean.txt".to_string());
+    let train_chars = characters(&std::fs::read(&train_path).expect("train"));
+    let test_chars = characters(&std::fs::read(&test_path).expect("test"));
+    let mut alphabet: Vec<u32> = Vec::new();
+    for character in train_chars.iter() {
+        if !alphabet.contains(character) {
+            alphabet.push(*character);
+        }
+    }
+    let index = |character: u32| -> usize {
+        alphabet.iter().position(|item| *item == character).unwrap_or(0)
+    };
+    let symbols = alphabet.len();
+    let space = index(' ' as u32);
+    let train: Vec<usize> = train_chars.iter().map(|c| index(*c)).collect();
+    let test: Vec<usize> = test_chars.iter().map(|c| index(*c)).collect();
+    let letters = test.len();
+    let key = |slice: &[usize]| -> Box<[usize]> { slice.to_vec().into_boxed_slice() };
+    // the long vowels: what a template holds between its root letters
+    let vowels: Vec<usize> = ['ا', 'و', 'ي', 'ى']
+        .iter()
+        .map(|c| index(*c as u32))
+        .filter(|v| *v != 0)
+        .collect();
+    let is_vowel = |symbol: usize| vowels.contains(&symbol);
+
+    // the letter counter
+    let order = 5usize;
+    let coarse_order = 2usize;
+    let mut fine: HashMap<Box<[usize]>, Row> = HashMap::new();
+    let mut coarse: HashMap<Box<[usize]>, Row> = HashMap::new();
+    for at in order..train.len() {
+        *fine.entry(key(&train[at - order..at])).or_default().entry(train[at]).or_insert(0.0) += 1.0;
+    }
+    for at in order..train.len() {
+        let total: f64 = fine[&key(&train[at - order..at])].values().sum::<f64>().max(1.0);
+        *coarse.entry(key(&train[at - coarse_order..at])).or_default().entry(train[at]).or_insert(0.0) +=
+            1.0 / total;
+    }
+    let letter_p = |context: &[usize], symbol: usize| -> f64 {
+        let coarse_row = coarse.get(&key(&context[context.len() - coarse_order..]));
+        let coarse_total: f64 = coarse_row.map(|row| row.values().sum()).unwrap_or(0.0);
+        let denominator = coarse_total + 0.5 * symbols as f64;
+        let mut p = coarse_row
+            .map(|row| (row.get(&symbol).copied().unwrap_or(0.0) + 0.5) / denominator)
+            .unwrap_or(0.5 / denominator);
+        let fine_row = fine.get(&key(&context[context.len() - order..]));
+        let fine_total: f64 = fine_row.map(|row| row.values().sum()).unwrap_or(0.0);
+        if fine_total > 0.0 {
+            let distinct = fine_row.map(|row| row.len() as f64).unwrap_or(0.0);
+            let hit = fine_row.map(|row| row.get(&symbol).copied().unwrap_or(0.0)).unwrap_or(0.0);
+            p = ((hit - 0.75).max(0.0) + 0.75 * distinct * p) / fine_total;
+        }
+        p
+    };
+
+    // the words, and the template table: the consonants so far and the vowel pattern so far
+    let mut word_of: HashMap<Box<[usize]>, usize> = HashMap::new();
+    let mut bodies: Vec<Vec<usize>> = Vec::new();
+    {
+        let mut start = 0usize;
+        for at in 0..=train.len() {
+            if at == train.len() || train[at] == space {
+                let body = train[start..at].to_vec();
+                if !body.is_empty() && !word_of.contains_key(&body.clone().into_boxed_slice()) {
+                    word_of.insert(body.clone().into_boxed_slice(), bodies.len());
+                    bodies.push(body);
+                }
+                start = at + 1;
+            }
+        }
+    }
+    // key: the consonants written so far, then the pattern of vowels and consonants so far
+    let mut template: HashMap<Box<[usize]>, Row> = HashMap::new();
+    for body in bodies.iter() {
+        let mut consonants: Vec<usize> = Vec::new();
+        let mut shape: Vec<usize> = Vec::new();
+        for at in 0..=body.len() {
+            let mut context = consonants.clone();
+            context.push(symbols + 1); // the boundary between the letters and the pattern
+            context.extend_from_slice(&shape);
+            let next = if at == body.len() { space } else { body[at] };
+            *template.entry(key(&context)).or_default().entry(next).or_insert(0.0) += 1.0;
+            if at < body.len() {
+                if is_vowel(body[at]) {
+                    shape.push(1);
+                } else {
+                    shape.push(2);
+                    consonants.push(body[at]);
+                }
+            }
+        }
+    }
+    let template_p = |word_so_far: &[usize], symbol: usize, fallback: f64, smoothing: f64| -> f64 {
+        let mut consonants: Vec<usize> = Vec::new();
+        let mut shape: Vec<usize> = Vec::new();
+        for letter in word_so_far {
+            if is_vowel(*letter) {
+                shape.push(1);
+            } else {
+                shape.push(2);
+                consonants.push(*letter);
+            }
+        }
+        let mut context = consonants;
+        context.push(symbols + 1);
+        context.extend_from_slice(&shape);
+        let Some(row) = template.get(&key(&context)) else { return fallback };
+        let total: f64 = row.values().sum();
+        let hit = row.get(&symbol).copied().unwrap_or(0.0);
+        (hit + smoothing * fallback) / (total + smoothing)
+    };
+
+    // the word chain, with the unknown level priced by the letters and the template together
+    let word_symbols = bodies.len().max(2);
+    let word_order = 5usize;
+    let word_coarse = 2usize;
+    let mut train_words: Vec<usize> = Vec::new();
+    {
+        let mut start = 0usize;
+        for at in 0..=train.len() {
+            if at == train.len() || train[at] == space {
+                if at > start
+                    && let Some(id) = word_of.get(&train[start..at])
+                {
+                    train_words.push(*id);
+                }
+                start = at + 1;
+            }
+        }
+    }
+    let mut word_fine: HashMap<Box<[usize]>, Row> = HashMap::new();
+    let mut word_coarse_row: HashMap<Box<[usize]>, Row> = HashMap::new();
+    for at in word_order..train_words.len() {
+        *word_fine.entry(key(&train_words[at - word_order..at])).or_default()
+            .entry(train_words[at]).or_insert(0.0) += 1.0;
+    }
+    for at in word_order..train_words.len() {
+        let total: f64 =
+            word_fine[&key(&train_words[at - word_order..at])].values().sum::<f64>().max(1.0);
+        *word_coarse_row.entry(key(&train_words[at - word_coarse..at])).or_default()
+            .entry(train_words[at]).or_insert(0.0) += 1.0 / total;
+    }
+    let mut frequency: Vec<f64> = vec![0.0; word_symbols];
+    for word in train_words.iter() {
+        frequency[*word] += 1.0;
+    }
+    let frequency_total: f64 = frequency.iter().sum();
+    let types = frequency.iter().filter(|count| **count > 0.0).count() as f64;
+    for share in frequency.iter_mut() {
+        *share /= frequency_total.max(1.0);
+    }
+    for weight in [0f64, 0.25, 0.5, 1.0] {
+        let smoothing = 32f64;
+        let mut context: Vec<usize> = train[..order].to_vec();
+        let mut word_context: Vec<usize> = train_words[..word_order].to_vec();
+        let mut cost = 0f64;
+        let mut unknown = 0usize;
+        let mut unk_bits = 0f64;
+        let mut start = 0usize;
+        for at in 0..=test.len() {
+            if at == test.len() || test[at] == space {
+                let body = &test[start..at];
+                let mut w_letters = 0f64;
+                let mut w_template = 0f64;
+                for (offset, symbol) in body.iter().enumerate() {
+                    let p = letter_p(&context, *symbol);
+                    w_letters -= p.max(1e-12).log2();
+                    w_template -= template_p(&body[..offset], *symbol, p, smoothing).max(1e-12).log2();
+                    context.remove(0);
+                    context.push(*symbol);
+                }
+                let p = letter_p(&context, space);
+                w_letters -= p.max(1e-12).log2();
+                w_template -= template_p(body, space, p, smoothing).max(1e-12).log2();
+                context.remove(0);
+                context.push(space);
+                let unknown_bits = weight * w_template + (1.0 - weight) * w_letters;
+
+                let mut p = 0f64;
+                let mut left = 1f64;
+                let id = word_of.get(body).copied();
+                if let Some(row) = word_fine.get(&key(&word_context[word_context.len() - word_order..])) {
+                    let total: f64 = row.values().sum();
+                    let distinct = row.len() as f64;
+                    if let Some(word) = id {
+                        p += (row.get(&word).copied().unwrap_or(0.0) - 0.75).max(0.0) / total.max(1.0);
+                    }
+                    left *= 0.75 * distinct / total.max(1.0);
+                }
+                if let Some(row) = word_coarse_row.get(&key(&word_context[word_context.len() - word_coarse..])) {
+                    let total: f64 = row.values().sum();
+                    let distinct = row.len() as f64;
+                    if let Some(word) = id {
+                        p += left * (row.get(&word).copied().unwrap_or(0.0) - 0.75).max(0.0) / total.max(1.0);
+                    }
+                    left *= 0.75 * distinct / total.max(1.0);
+                }
+                if let Some(word) = id {
+                    p += left * frequency[word];
+                }
+                left *= 0.75 * types / frequency_total.max(1.0);
+                p += left * 2f64.powf(-unknown_bits);
+                let bits = -p.max(1e-12).log2();
+                cost += bits;
+                if id.is_none() {
+                    unknown += 1;
+                    unk_bits += bits;
+                }
+                word_context.push(id.unwrap_or(word_symbols));
+                start = at + 1;
+            }
+        }
+        println!(
+            "PATTERN|weight {weight}|{:.4} bits a letter|{unknown} unknown|{:.1} bits an unknown word|measured",
+            cost / letters.max(1) as f64,
+            unk_bits / unknown.max(1) as f64
+        );
+    }
+
+    // the test walk: the letter counter's cost, and the template's, on every word
+    for smoothing in [1f64, 8.0, 32.0] {
+        let mut context: Vec<usize> = train[..order].to_vec();
+        let mut cost_letters = 0f64;
+        let mut cost_template = 0f64;
+        let mut unknown = 0usize;
+        let mut unk_letters = 0f64;
+        let mut unk_template = 0f64;
+        let mut start = 0usize;
+        for at in 0..=test.len() {
+            if at == test.len() || test[at] == space {
+                let body = &test[start..at];
+                let known = word_of.contains_key(body);
+                let mut w_letters = 0f64;
+                let mut w_template = 0f64;
+                for (offset, symbol) in body.iter().enumerate() {
+                    let p = letter_p(&context, *symbol);
+                    w_letters -= p.max(1e-12).log2();
+                    w_template -= template_p(&body[..offset], *symbol, p, smoothing).max(1e-12).log2();
+                    context.remove(0);
+                    context.push(*symbol);
+                }
+                let p = letter_p(&context, space);
+                w_letters -= p.max(1e-12).log2();
+                w_template -= template_p(body, space, p, smoothing).max(1e-12).log2();
+                context.remove(0);
+                context.push(space);
+                cost_letters += w_letters;
+                cost_template += w_template;
+                if !known {
+                    unknown += 1;
+                    unk_letters += w_letters;
+                    unk_template += w_template;
+                }
+                start = at + 1;
+            }
+        }
+        println!(
+            "PATTERN|smoothing {smoothing}|letters {:.4}|template {:.4}|unknown words {}|letters {:.1} bits each|template {:.1} bits each|measured",
+            cost_letters / letters.max(1) as f64,
+            cost_template / letters.max(1) as f64,
+            unknown,
+            unk_letters / unknown.max(1) as f64,
+            unk_template / unknown.max(1) as f64
+        );
+    }
+}
+
