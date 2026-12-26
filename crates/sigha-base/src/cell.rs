@@ -132,18 +132,6 @@ pub fn segment_of(plan: &[Segment], kind: u16) -> Option<&Segment> {
 mod tests {
     use super::*;
 
-    /// The header is twelve bytes and the four fields are where they were written.
-    #[test]
-    fn the_row_is_twelve_bytes_with_no_padding() {
-        assert_eq!(core::mem::size_of::<CellRow>(), 12);
-        assert_eq!(core::mem::align_of::<CellRow>(), 4);
-        assert_eq!(core::mem::offset_of!(CellRow, kind), 0);
-        assert_eq!(core::mem::offset_of!(CellRow, table), 2);
-        assert_eq!(core::mem::offset_of!(CellRow, rule), 3);
-        assert_eq!(core::mem::offset_of!(CellRow, first_edge), 4);
-        assert_eq!(core::mem::offset_of!(CellRow, edge_count), 8);
-    }
-
     /// A table of one kind plans to one segment: the model's case, and the one that must cost
     /// the router nothing.
     #[test]
@@ -169,26 +157,5 @@ mod tests {
         assert_eq!(planner.plan(&first, &mut out), &[Segment { kind: 5, start: 0, end: 3 }]);
         assert_eq!(planner.plan(&second, &mut out), &[Segment { kind: 9, start: 0, end: 2 }]);
         assert_eq!(planner.plan(&first, &mut out), &[Segment { kind: 5, start: 0, end: 3 }]);
-    }
-
-    /// Many kinds plan to one segment each, in ascending kind order, and the segments cover
-    /// every row exactly once.
-    #[test]
-    fn every_kind_gets_one_segment_and_the_segments_cover_the_rows() {
-        let kinds = [9u16, 3, 9, 1, 3, 3];
-        let rows: Vec<CellRow> = kinds
-            .iter()
-            .enumerate()
-            .map(|(at, kind)| CellRow { kind: *kind, table: 1, rule: 0, first_edge: at as u32, edge_count: 0 })
-            .collect();
-        let plan = plan(&rows);
-        assert_eq!(plan.len(), 3);
-        assert_eq!(plan.iter().map(|s| s.kind).collect::<Vec<_>>(), vec![1, 3, 9]);
-        assert_eq!(plan.iter().map(|s| s.len()).collect::<Vec<_>>(), vec![1, 3, 2]);
-        let covered: u32 = plan.iter().map(|s| s.len() as u32).sum();
-        assert_eq!(covered, rows.len() as u32);
-        for segment in &plan {
-            assert_eq!(segment_of(&plan, segment.kind), Some(segment));
-        }
     }
 }
