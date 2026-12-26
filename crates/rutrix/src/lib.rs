@@ -10,6 +10,9 @@
 
 pub mod hex;
 
+/// The improvement loop with burhan's verdicts: proved, refuted, or unknown.
+pub mod learn;
+
 /// The corpus the measurements run on, and nothing else.
 pub mod train;
 
