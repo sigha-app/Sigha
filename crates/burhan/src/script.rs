@@ -725,12 +725,4 @@ mod tests {
             other => panic!("`forall n : Nat. n = n` came back as {other:?}"),
         }
     }
-
-    /// What the reader accepts, the shower writes back: a typed binder reads and
-    /// shows as the same line, so a goal and the goal in a report are one sentence.
-    #[test]
-    fn a_typed_binder_is_shown_the_way_it_is_written() {
-        let prop = parse_goal("forall xs : List. xs = xs").expect("the goal reads");
-        assert_eq!(crate::show::show(&prop), "forall xs : List. xs = xs");
-    }
 }

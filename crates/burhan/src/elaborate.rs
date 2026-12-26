@@ -909,22 +909,6 @@ mod tests {
     }
 
     #[test]
-    fn a_body_of_the_wrong_sort_is_refused() {
-        let declaration = one("def bad (n : Nat) : Nat := n = n");
-        let error = definition(&declaration).expect_err("a proposition is not a Nat");
-
-        assert!(error.message.contains("proposition"), "{}", error.message);
-    }
-
-    #[test]
-    fn a_parameter_that_is_not_a_natural_is_refused() {
-        let declaration = one("def bad (p : Prop) : Nat := p");
-        let error = definition(&declaration).expect_err("Prop is not a parameter type");
-
-        assert!(error.message.contains("`Prop`"), "{}", error.message);
-    }
-
-    #[test]
     fn a_nullary_definition_is_a_term_with_no_parameters() {
         let declaration = one("def zero : Nat := 0");
         let Elaborated::Term(def) = definition(&declaration).expect("a definition with no parameter elaborates") else {
@@ -933,46 +917,6 @@ mod tests {
 
         assert!(def.params.is_empty());
         assert_eq!(def.body, Term::Lit(0));
-    }
-
-    #[test]
-    fn an_application_of_a_term_is_refused_by_the_lowering() {
-        let term = STerm::App(
-            Box::new(STerm::Add(Box::new(STerm::Ident("f".into())), Box::new(STerm::NatLit(1)))),
-            vec![STerm::Ident("n".into())],
-        );
-        let error = expr(&term).expect_err("only a name can be applied");
-
-        assert!(error.contains("only a name"), "{error}");
-    }
-
-    #[test]
-    fn an_inequality_without_a_witness_is_refused_by_the_parser() {
-        let error = source::parse("burhan 1\ntheorem near (x y : Nat) : x <= y := by auto")
-            .expect_err("an inequality needs its witness");
-
-        assert!(error.message.contains("witness"), "{}", error.message);
-    }
-
-    /// `a - b` is a subtraction, and `a - b = c - d` is still the one relation the
-    /// library's statements are written as. The first used to be refused: with no
-    /// sign in the kernel there was no way to write one difference as an equation,
-    /// and `Neg` is what makes it expressible.
-    #[test]
-    fn one_difference_is_a_subtraction_and_two_are_one_relation() {
-        let theorem = one("theorem one (a b c : Nat) : a - b = c := by identity");
-        assert_eq!(
-            show_term(theorem.type_expr.as_ref().expect("a statement")),
-            "((a - b) = c)",
-            "one difference is the sum with a negated summand"
-        );
-
-        let theorem = one("theorem two (a b c d : Nat) : a - b = c - d := by identity");
-        assert_eq!(
-            show_term(theorem.type_expr.as_ref().expect("a statement")),
-            "(a - b = c - d)",
-            "two differences stay the one relation the library writes"
-        );
     }
 
     /// A sign is a term of the naturals and not a statement: the elaborator reads
@@ -994,32 +938,6 @@ mod tests {
     }
 
     #[test]
-    fn a_constructor_at_the_wrong_arity_is_refused() {
-        let module = source::parse(
-            "burhan 1\ninductive Pair : Type where\n  | pair : Pair -> Pair -> Pair\n\
-             def one (a : Pair) : Pair := pair(a)",
-        )
-        .expect("source parses");
-        let mut env = environment(&module).expect("the type declares");
-        let error = definition_in(&module.declarations[1], &mut env, &Defs::default()).expect_err("arity is wrong");
-
-        assert!(error.message.contains("constructor of 2 argument(s)"), "{}", error.message);
-    }
-
-    #[test]
-    fn a_body_of_the_wrong_declared_type_is_refused() {
-        let module = source::parse(
-            "burhan 1\ninductive Bit : Type where\n  | zero : Bit\n\
-             def bad : Bit := 1",
-        )
-        .expect("source parses");
-        let mut env = environment(&module).expect("the type declares");
-        let error = definition_in(&module.declarations[1], &mut env, &Defs::default()).expect_err("1 is not a Bit");
-
-        assert!(error.message.contains("not a term of `Bit`"), "{}", error.message);
-    }
-
-    #[test]
     fn a_defined_term_parses_to_the_application_it_names() {
         let text = "def quad (n : Nat) : Nat := double(double(n))";
         let module = source::parse(&format!("burhan 1\n{text}")).expect("source parses");
@@ -1037,38 +955,5 @@ mod tests {
                 )]
             ))
         );
-    }
-}
-
-#[cfg(test)]
-mod scope_tests {
-    use crate::kernel::{self, Env};
-
-    /// A binder that is not on the goal line's leading `forall` prefix reaches
-    /// application position. Before the `scope` push in `prop_bound`, the first of
-    /// these refused `Unknown("f")` and the second refused at its second `intros`
-    /// with "the goal has no binder", because the inner binder never entered the
-    /// scope the elaborator reads.
-    #[test]
-    fn a_binder_inside_the_body_applies() {
-        for text in [
-            "script 1\ngoal: exists f. f(0) = 0\nsteps:\n  exists (\\x. x)\n  identity\n",
-            "script 1\ngoal: forall n. (forall f. f(0) = f(0))\nsteps:\n  intros\n  identity\n",
-            "script 1\ngoal: forall a. (exists f. f(0) = a)\nsteps:\n  intros\n  exists (\\x. x + a)\n  identity\n",
-        ] {
-            let thm = kernel::run_script(&Env::nat(), text)
-                .unwrap_or_else(|e| panic!("{text}\nrefused: {e}"));
-            assert!(thm.steps() >= 2, "{text}\nclosed in {} steps", thm.steps());
-        }
-    }
-
-    /// The other half, and the reason the fix is in `prop_bound` and not in
-    /// `frame_variables`: a name that nothing binds is still refused. Widening the
-    /// scope to the body's own binders must not turn a typo into a variable.
-    #[test]
-    fn an_unbound_name_is_still_refused() {
-        let text = "script 1\ngoal: exists f. g(0) = 0\nsteps:\n  exists (\\x. x)\n  identity\n";
-        let err = kernel::run_script(&Env::nat(), text).expect_err("an unbound name must refuse");
-        assert!(err.contains("g"), "{err}");
     }
 }

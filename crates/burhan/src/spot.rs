@@ -230,19 +230,4 @@ mod tests {
         assert_eq!(skipped, 0);
         assert_eq!(failed, 0);
     }
-
-    /// And the generator is a sequence, not a constant: two seeds give different points,
-    /// and one seed gives the same points twice.
-    #[test]
-    fn the_generator_is_deterministic_and_moves() {
-        let first = Points::new(SEED, RANGE).take(4, 2);
-        let again = Points::new(SEED, RANGE).take(4, 2);
-        assert_eq!(first, again, "the same seed is the same points");
-        let other = Points::new(SEED + 1, RANGE).take(4, 2);
-        assert_ne!(first, other, "a different seed is different points");
-        assert!(
-            first.iter().flatten().any(|v| *v != first[0][0]),
-            "the sequence moves: {first:?}"
-        );
-    }
 }

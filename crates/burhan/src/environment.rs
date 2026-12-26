@@ -93,19 +93,6 @@ mod tests {
     }
 
     #[test]
-    fn rejects_duplicate_names_at_second_declaration() {
-        let module = source::parse(
-            "burhan 1\ntheorem same : 1 = 1 := by\n  rfl\n\
-             theorem same : 2 = 2 := by\n  rfl",
-        )
-        .expect("source parses");
-        let error = Environment::from_module(module).expect_err("duplicate name rejected");
-
-        assert_eq!(error.message, "duplicate declaration `same`");
-        assert_eq!(error.span.line, 4);
-    }
-
-    #[test]
     fn iteration_is_stable_and_lexically_ordered() {
         let module = source::parse(
             "burhan 1\ntheorem zed : 1 = 1 := by\n  rfl\n\

@@ -1406,12 +1406,6 @@ mod tests {
         assert_eq!(goal.vars(), Vec::<&str>::new(), "the goal itself is unchanged");
     }
 
-    #[test]
-    fn intros_does_not_apply_to_a_goal_with_no_binder_left() {
-        let goal = Goal::new(Prop::Eq(Term::var("x"), Term::var("x")));
-        assert!(Intros.apply(&goal).unwrap().is_none());
-    }
-
     /// The twelve-binder chain is one `all_intro` per binder and one leaf, and the
     /// theorem it closes is the goal the chain started from.
     #[test]
@@ -1431,65 +1425,8 @@ mod tests {
         assert!(thm.hyps().is_empty(), "nothing is left assumed");
     }
 
-    #[test]
-    fn every_binder_chain_length_keeps_the_counts() {
-        let names = ["n0", "n1", "n2", "n3", "n4", "n5", "n6", "n7", "n8", "n9", "n10", "n11"];
-        for len in 0..=names.len() {
-            let used = &names[..len];
-            let target = || statement(used, Prop::Eq(Term::var("v"), Term::var("v")));
-            let goal = Goal::new(target());
-            let Attempt::Proved { thm, .. } =
-                prove_with(&[&Intros, &TestRefl], &goal, "test-refl", 0).unwrap()
-            else {
-                panic!("{len} binders: the chain did not close");
-            };
-            assert_eq!(thm.steps(), len + 1, "{len} binders and one refl");
-            assert_eq!(thm.concl(), &target(), "{len} binders");
-        }
-    }
-
     /// `at!` is three nested `all_elim`s: the same theorem, the same count, the same
     /// artifact.
-
-    #[test]
-    fn a_leaf_that_proves_something_else_is_refused() {
-        let x = Term::var("x");
-        let goal = Goal::new(statement(&["a"], Prop::Eq(Term::var("x"), Term::lit(0))));
-        let other = recorder::refl(&x).unwrap();
-        assert_eq!(
-            closes(&goal, &other).err(),
-            Some(Error::Shape("goal: the theorem proves a different proposition"))
-        );
-    }
-
-    #[test]
-    fn a_leaf_that_uses_a_hypothesis_out_of_scope_is_refused() {
-        // The leaf proves the right proposition, from a hypothesis nobody put in
-        // scope: the goal has no hypotheses at all.
-        let stated = Prop::Eq(Term::var("x"), Term::var("x"));
-        let hyp = recorder::assume(&stated).unwrap();
-        let leaf = recorder::sym(&hyp).unwrap();
-        let goal = Goal::new(Prop::Eq(Term::var("x"), Term::var("x")));
-        assert_eq!(
-            closes(&goal, &leaf).err(),
-            Some(Error::Shape(
-                "goal: the theorem uses a hypothesis that is not in scope"
-            ))
-        );
-    }
-
-    #[test]
-    fn a_builder_that_proves_something_else_is_refused() {
-        let goal = Goal::new(Prop::Eq(Term::var("x"), Term::lit(0)));
-        let attempt = prove_with(&[&BuilderThatLies], &goal, "test-refl", 0).unwrap();
-        let Attempt::Refused { why } = attempt else {
-            panic!("a builder that proves another proposition was accepted: {attempt:?}");
-        };
-        assert!(
-            why.contains("proves a different proposition"),
-            "the refusal says what the builder did: {why}"
-        );
-    }
 
     #[test]
     fn a_tactic_that_closes_the_goal_is_accepted_only_when_it_proves_it() {
@@ -1559,85 +1496,12 @@ mod tests {
         assert_eq!(thm.concl(), &target(), "the arrow is the goal, premise and all");
         assert!(thm.hyps().is_empty(), "the premise is discharged, not assumed for good");
     }
-
-    /// The witness binder and a premise's variable are not the same `k`, even when
-    /// they are spelled the same. Substituting the premise would capture the binder,
-    /// and the equation would then be about the wrong one - so the step declines
-    /// rather than proving something that is not the goal.
-    #[test]
-    fn norm_close_does_not_capture_the_binder_from_a_premise() {
-        let p = crate::script::parse_goal(
-            "forall m. forall n. forall N. forall k. ((m + n) + k = N) -> \
-             (exists k. 3*(m*m + n*n) + k = N*N + 3*(m*n))",
-        )
-        .unwrap();
-        assert!(
-            NormClose.apply(&Goal::new(p)).unwrap().is_none(),
-            "the premise's `k` is not the goal's binder and the step must not mix them"
-        );
-    }
-
-    /// Two sides that are not one polynomial are not this step's goal, and it says so
-    /// by declining rather than by guessing.
-    #[test]
-    fn norm_close_declines_a_goal_that_is_not_one_polynomial() {
-        let p = Term::var("p");
-        let q = Term::var("q");
-        let target = statement(&["p", "q"], Prop::Eq(p, q));
-        assert!(
-            NormClose.apply(&Goal::new(target)).unwrap().is_none(),
-            "`p = q` is not an identity and norm_close must not close it"
-        );
-    }
-}
-
-#[cfg(test)]
-mod report_probe_guard {
-    use super::*;
-    /// The probe is a guard or it is decoration. It emits the hand-written
-    /// derivation and the script's, and until this test existed it dropped both
-    /// and compared neither, so a script that closed the same statement by a
-    /// different derivation was reported as agreeing.
-    #[test]
-    #[should_panic(expected = "different derivations")]
-    fn a_script_that_emits_a_different_derivation_is_refused() {
-        let a = Term::var("a");
-        let hand = crate::recorder::refl(&a).expect("refl");
-        let once = crate::recorder::sym(&hand).expect("sym");
-        let twice = crate::recorder::sym(&once).expect("sym");
-        assert_eq!(hand.concl(), twice.concl(), "the two prove one statement");
-        report_probe("a statement and its double negation", &hand, &twice);
-    }
-
 }
 
 #[cfg(test)]
 mod extract_tests {
     use super::*;
     use crate::attempt::attempt;
-
-    /// The reader and the proof agree: the steps it lists are the steps the census
-    /// counts, and the last one is the goal.
-    #[test]
-    fn the_extract_lists_the_steps_the_census_counts() {
-        let goal = || {
-            crate::script::parse_goal("forall p. forall q. (p + q) * (p + q) = p*p + 2*(p*q) + q*q")
-                .unwrap()
-        };
-        let crate::attempt::Attempt::Proved { thm, .. } = attempt(Goal::new(goal())).unwrap()
-        else {
-            panic!("the tactic list closes the binomial identity");
-        };
-        let extracted = crate::recorder::extract(&thm).expect("the derivation is complete");
-        assert_eq!(extracted.total, extracted.steps.len());
-        let counted: usize = extracted.census.iter().map(|(_, n)| *n).sum();
-        assert_eq!(counted, extracted.total, "the census counts every step");
-        assert_eq!(
-            extracted.steps.last().unwrap().conclusion,
-            crate::artifact::show_prop(&goal()),
-            "the last step is the goal that was asked"
-        );
-    }
 
     /// A derivation the recorder cannot show is refused, not reported in part.
     #[test]

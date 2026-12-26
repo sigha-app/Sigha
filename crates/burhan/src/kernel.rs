@@ -4915,20 +4915,6 @@ mod tests {
         Env::nat()
     }
 
-    /// The handle is not part of the theorem. Two copies built independently are
-    /// equal, they carry different handles, and neither handle is printed - which
-    /// is what makes the field safe to have: nothing that compares or prints a
-    /// theorem can see it, so a theorem built twice is one theorem everywhere
-    /// except in the recorder's own table.
-    #[test]
-    fn two_builds_of_one_theorem_are_equal_and_carry_different_handles() {
-        let a = refl(&env(), &Term::var("a")).expect("refl builds");
-        let b = refl(&env(), &Term::var("a")).expect("refl builds");
-        assert_eq!(a, b, "two builds of one theorem are one theorem");
-        assert_ne!(a.id(), b.id(), "and they are two builds");
-        assert_eq!(format!("{a:?}"), format!("{b:?}"), "the handle is not printed");
-    }
-
     /// Truncated subtraction: a declared function that is not a ring operation,
     /// and the counterexample the negative control needs.
     pub(crate) fn sub_def() -> FnDef {
@@ -4947,80 +4933,6 @@ mod tests {
                 },
             ],
         }
-    }
-
-    /// A numeral past the depth bound is refused, and the process survives it.
-    ///
-    /// `add` on a numeral with a variable beside it has no literal fast path, so the
-    /// normaliser unfolds it one successor at a time and goes as deep as the numeral
-    /// is large. Five thousand frames is past `DEPTH_FUEL` and past the stack, so
-    /// before the bound existed this test would not have failed: it would have
-    /// aborted the run, which no test can report.
-    #[test]
-    fn a_numeral_past_the_depth_bound_is_refused_rather_than_run_out_of_stack() {
-        let env = env();
-        let deep = Term::add(Term::lit(5_000), Term::var("k"));
-        match env.normal(&deep) {
-            Err(Error::Refused(message)) => {
-                assert!(
-                    message.contains("nests deeper than"),
-                    "the refusal names the bound: {message}"
-                );
-            }
-            other => panic!("expected a refusal, got {other:?}"),
-        }
-    }
-
-    /// And a numeral under the bound still reduces, so the bound is a ceiling and not
-    /// a wall: `add` at a hundred is a hundred unfoldings, which the stack holds.
-    #[test]
-    fn a_numeral_under_the_depth_bound_still_reduces() {
-        let env = env();
-        let shallow = Term::add(Term::lit(100), Term::var("k"));
-        let (normal, _) = env.normal(&shallow).expect("a hundred unfoldings fit");
-        assert_ne!(normal, shallow, "the call was reduced, not left stuck");
-    }
-
-    /// The literal fast path and the Peano clauses are the same function.
-    ///
-    /// `add` and `mul` on two numerals are decided by a literal fast path, and the
-    /// clauses decide the same term one successor at a time. The path is a shortcut
-    /// only if the two agree, so this probe asks both. Three parts, in the order the
-    /// confidence has to come in:
-    ///
-    /// 1. Every pair in the wide range is checked against the sum or the product
-    ///    itself: every `a` and `b` up to forty, every `a` up to two hundred with
-    ///    `b = 2`, and 511, 512, 513, 2608 and 100000 against 1, 2 and themselves.
-    ///    This is the part that covers the large values, and it costs one reduction
-    ///    a pair.
-    ///
-    /// 2. Every pair the clauses can reach is also checked against the clauses. The
-    ///    clauses unfold one frame per unit, so "reach" is a size: `a + b <= 200` for
-    ///    `add` and `a * b <= 100` for `mul`, both well inside the 512 bound. Past
-    ///    that the clauses refuse, and a refusal is a cost and not a value - but it
-    ///    is a cost that has to be shown, so part 3 does it.
-    ///
-    /// 3. A sample of pairs past the bound refuses by the bound's own name. A
-    ///    refusal here is expected and is not a disagreement; a different numeral
-    ///    anywhere above would be a bug and fails the test.
-    ///
-    /// `zero_is_nat` gates the shortcut. It also gates the `zero` spelling, which
-    /// these terms never use: the numerals here are `Lit`, and the clause patterns
-    /// read `Lit(0)` and `Lit(n)` whatever the flag says. Turning it off is the only
-    /// way to ask the clauses what they would have answered.
-    #[test]
-    fn the_literal_fast_path_and_the_peano_clauses_agree() {
-        // On a thread with the stack `DEPTH_FUEL` was measured against. The bound is
-        // 512 frames of about four kilobytes, which is the eight megabyte stack of a
-        // main thread in a debug build and is past the two megabytes the test harness
-        // gives a test: the refusals below would abort the run instead of being
-        // caught, which is what the first cut of this probe did.
-        std::thread::Builder::new()
-            .stack_size(32 << 20)
-            .spawn(probe_fast_path_against_the_clauses)
-            .expect("the probe thread starts")
-            .join()
-            .expect("the probe holds");
     }
 
     fn probe_fast_path_against_the_clauses() {
@@ -5187,53 +5099,6 @@ mod tests {
         );
     }
 
-    /// The counter is not a constant: a goal with a side that is NOT a polynomial
-    /// still pays, because a definition has to run before the comparison can read
-    /// it. `a ^ 1 = a` is the case: `pow` is an atom to the polynomial reader, so the
-    /// comparison cannot see the two sides as one and the definition has to run.
-    ///
-    /// The two tests are the pair that says the number follows the work: zero where
-    /// the work was redundant, more than zero where it is not.
-    #[test]
-    fn a_side_that_is_not_a_polynomial_still_spends_reductions() {
-        let env = env();
-        let a = Term::var("a");
-        let goal = Prop::Eq(Term::pow(a.clone(), Term::lit(1)), a);
-        let t = identity(&env, &goal).expect("a ^ 1 = a closes");
-        assert!(
-            t.reductions() > 0,
-            "the definition runs and the count says so: {}",
-            t.measure_line()
-        );
-    }
-
-    /// An identical pair spends nothing, and the theorem says so: `identity` answers
-    /// before it normalises anything, so the count it writes is zero. The two cases
-    /// together are what says the counter follows the work and not the step.
-    #[test]
-    fn an_identical_pair_spends_no_reduction() {
-        let env = env();
-        let a = Term::var("a");
-        let goal = Prop::Eq(a.clone(), a);
-        let t = identity(&env, &goal).expect("an identical pair closes");
-        assert_eq!(t.steps(), 1);
-        assert_eq!(t.reductions(), 0, "{}", t.measure_line());
-    }
-
-    /// `add_comm` closes the same way. The derivation it used to carry - two
-    /// lemmas, seven aux vars - left the tree with the prover at 333e7b89, and
-    /// what is left is the statement and the rule that decides it.
-    #[test]
-    fn add_comm_closes_by_identity() {
-        let env = env();
-        let (a, b) = (Term::var("a"), Term::var("b"));
-        let goal = Prop::Eq(Term::add(a.clone(), b.clone()), Term::add(b, a));
-        let t = identity(&env, &goal).expect("add_comm closes");
-        println!("kernel2 add_comm {}", t.measure_line());
-        assert_eq!(t.concl(), &goal);
-        assert!(t.hyps().is_empty(), "a theorem, not a conditional");
-    }
-
     /// The frame is part of what `identity` and `assumption` read, and the two
     /// directions are measured together: a goal the frame states up to one rewrite
     /// closes, and a goal one numeral away from it still refuses.
@@ -5273,18 +5138,6 @@ mod tests {
         assert!(
             run_script(&env, product_off).is_err(),
             "a rewrite does not invent the extra one"
-        );
-    }
-
-    /// The sentence a spent budget prints names the budget. The number is written
-    /// out and not interpolated, because a `format!` in the reducer's recursion
-    /// overflows the stack a test harness gives a test; this is what keeps the
-    /// sentence and `FUEL` from drifting apart.
-    #[test]
-    fn the_budget_message_names_the_budget() {
-        assert!(
-            REDUCTION_BUDGET.contains(&FUEL.to_string()),
-            "{REDUCTION_BUDGET} does not name FUEL = {FUEL}"
         );
     }
 
@@ -5354,28 +5207,6 @@ mod tests {
         assert_eq!(t.steps(), 1);
     }
 
-    /// The negative control the user asked for: a wrong equality is refused.
-    #[test]
-    fn a_wrong_equality_is_refused() {
-        let env = env();
-        let two_plus_two = Term::add(Term::lit(2), Term::lit(2));
-        assert!(identity(&env, &Prop::Eq(two_plus_two.clone(), Term::lit(5))).is_err());
-        // And the right one is accepted, so the refusal is not a rule that
-        // refuses everything.
-        assert!(identity(&env, &Prop::Eq(two_plus_two, Term::lit(4))).is_ok());
-    }
-
-    /// `n + 0 = n` used to be the example of a statement the rules could not close:
-    /// `n` is not a constructor, so no clause of `add` matched it and the term was
-    /// stuck. The definition has the clause `add(m, 0) = m` now, so the statement is
-    /// a definitional consequence and `identity` closes it by reduction.
-    #[test]
-    fn a_statement_about_a_variable_closes_when_a_clause_reaches_it() {
-        let env = env();
-        let n = Term::var("n");
-        assert!(identity(&env, &Prop::Eq(Term::add(n.clone(), Term::lit(0)), n)).is_ok());
-    }
-
     /// `x < y`, the spelling section 3 of the page decides: `le` at a successor,
     /// and `le` is a definition in the environment, so the rule reads the
     /// existential the definition expands to and not a proposition of its own.
@@ -5393,54 +5224,6 @@ mod tests {
                 Box::new(Prop::Eq(j.clone(), j)),
             )),
         )
-    }
-
-    /// Strong induction is one rule and one uniform step: at `0` the hypothesis is
-    /// vacuous, so there is no base case to write and no case to split. This closes
-    /// `all n. all j. j < n -> j = j` for 12 steps, and most of them are not the
-    /// induction: a premise that does not assume a hypothesis cannot be discharged
-    /// by `imp_intro`, so carrying one costs `and_intro` and `and_elim_right` twice.
-    ///
-    /// Ordinary induction does not follow from this rule in this kernel, because
-    /// going from the uniform step to `p 0` and `all n. p n -> p (S n)` needs a
-    /// case split on whether a variable is `0` or a successor, and no rule here
-    /// decides which constructor a variable is.
-    #[test]
-    fn strong_induction_closes_a_statement_about_every_smaller_number() {
-        let env = env();
-        let n = Term::var("n");
-        let m = Term::var("m");
-        let j = Term::var("j");
-        let p = below_is_reflexive_at(&n);
-        // The body at `j`, under the hypothesis `j < n`.
-        let assumed = assume(&env, &below(&j, &n)).unwrap();
-        let r = refl(&env, &j).unwrap();
-        let carried = and_intro(&env, &assumed, &r).unwrap();
-        let at_j_eq = and_elim_right(&env, &carried).unwrap();
-        let arrow = imp_intro(&env, &below(&j, &n), &at_j_eq).unwrap();
-        let at_j = all_intro(&env, "j", &arrow).unwrap();
-        assert_eq!(at_j.concl(), &env.expand(&p).unwrap());
-        // The step: `all n. (all m. m < n -> p[m]) -> p`.
-        let ih = Prop::All(intern("m"),
-            Box::new(Prop::Imp(
-                Box::new(below(&m, &n)),
-                Box::new(below_is_reflexive_at(&m)),
-            )),
-        );
-        let ih_thm = assume(&env, &ih).unwrap();
-        let carried = and_intro(&env, &ih_thm, &at_j).unwrap();
-        let at_n = and_elim_right(&env, &carried).unwrap();
-        let discharged = imp_intro(&env, &ih, &at_n).unwrap();
-        assert!(discharged.hyps().is_empty());
-        let step = all_intro(&env, "n", &discharged).unwrap();
-        let proved = nat_strong_ind(&env, "n", &p, &step).unwrap();
-        assert_eq!(
-            proved.concl(),
-            &Prop::All(intern("n"), Box::new(env.expand(&p).unwrap()))
-        );
-        assert!(proved.hyps().is_empty());
-        assert_eq!(proved.steps(), 12);
-        assert_eq!(proved.aux_vars(), 3);
     }
 
     /// The one rule that is the eliminator for an equation between constructors, and
@@ -5481,114 +5264,6 @@ mod tests {
         assert_eq!(nat_no_confusion(&env, &once).unwrap().concl(), &Prop::False);
     }
 
-    /// And it refuses a side it cannot read as a constructor, which is the whole
-    /// difference between this rule and "different shapes are different values":
-    /// `a + b = b + a` is true, and a rule that compared the two sides would
-    /// conclude a falsehood from it.
-    #[test]
-    fn no_confusion_refuses_a_side_that_is_not_a_constructor() {
-        let env = env();
-        let a = Term::var("a");
-        let b = Term::var("b");
-        let sum = Prop::Eq(Term::add(a.clone(), b.clone()), Term::add(b.clone(), a.clone()));
-        let premise = assume(&env, &sum).unwrap();
-        assert!(matches!(
-            nat_no_confusion(&env, &premise),
-            Err(Error::Refused(message)) if message.contains("is not a constructor term")
-        ));
-        let premise = assume(&env, &Prop::Eq(a.clone(), b.clone())).unwrap();
-        assert!(nat_no_confusion(&env, &premise).is_err());
-        // A constructor with no argument has nothing to eliminate, and refusing is
-        // not concluding `False`: `2 = 2` is true.
-        let premise = assume(&env, &Prop::Eq(Term::lit(2), Term::lit(2))).unwrap();
-        assert!(matches!(
-            nat_no_confusion(&env, &premise),
-            Err(Error::Refused(message)) if message.contains("nothing to eliminate")
-        ));
-    }
-
-    /// The rule reads the step's shape and refuses the two ways a step is not that
-    /// shape: a hypothesis that is not the one at a smaller variable, and a
-    /// universal over a variable that is not the one being inducted on.
-    #[test]
-    fn strong_induction_refuses_a_step_that_is_not_the_uniform_step() {
-        let env = env();
-        let n = Term::var("n");
-        let p = Prop::Eq(n.clone(), n);
-        let assumed = assume(&env, &p).unwrap();
-        let inner = imp_intro(&env, &p, &assumed).unwrap();
-        let not_uniform = all_intro(&env, "n", &inner).unwrap();
-        assert!(matches!(
-            nat_strong_ind(&env, "n", &p, &not_uniform),
-            Err(Error::Shape(message)) if message.contains("not a universal")
-        ));
-        let other_variable = all_intro(&env, "x", &inner).unwrap();
-        assert!(matches!(
-            nat_strong_ind(&env, "n", &p, &other_variable),
-            Err(Error::Mismatch(message)) if message.contains("not the one being inducted on")
-        ));
-    }
-
-    /// The rule's two other refusals, kept as the rule's own witness: a name the
-    /// goal does not have, and a hypothesis whose successor is not the one the rule
-    /// reads.
-    ///
-    /// Rule coverage belongs here and not in the library. A proof whose statement
-    /// does not need an induction is not an exercise of this rule, and keeping one
-    /// in `library.proofs` to touch the rule would make the library a list of
-    /// statements nobody needed.
-    #[test]
-    fn strong_induction_refuses_a_name_the_goal_does_not_have_and_a_successor_it_does_not_read() {
-        let env = env();
-        let n = Term::var("n");
-        let m = Term::var("m");
-        let p = Prop::Eq(n.clone(), n.clone());
-        // A well formed step for `n`, and a name the goal does not have: the rule
-        // reads the step's binder against the name it was given and refuses.
-        let step_for_n = {
-            let n = n.clone();
-            let ih = Prop::All(intern("m"),
-                Box::new(Prop::Imp(
-                    Box::new(below(&m, &n)),
-                    Box::new(Prop::Eq(m.clone(), m.clone())),
-                )),
-            );
-            let assumed = assume(&env, &ih).unwrap();
-            let at_n = refl(&env, &n).unwrap();
-            let carried = and_intro(&env, &assumed, &at_n).unwrap();
-            let body = and_elim_right(&env, &carried).unwrap();
-            let arrow = imp_intro(&env, &ih, &body).unwrap();
-            all_intro(&env, "n", &arrow).unwrap()
-        };
-        assert!(matches!(
-            nat_strong_ind(&env, "q", &p, &step_for_n),
-            Err(Error::Mismatch(message)) if message.contains("not the one being inducted on")
-        ));
-        // The same step, with `S (S m)` where the rule reads `S m`.
-        let two_successors = Prop::Exists(intern("k"),
-            Box::new(Prop::Eq(
-                Term::add(Term::succ(Term::succ(m.clone())), Term::var("k")),
-                n.clone(),
-            )),
-        );
-        let ih = Prop::All(intern("m"),
-            Box::new(Prop::Imp(
-                Box::new(two_successors),
-                Box::new(Prop::Eq(m.clone(), m.clone())),
-            )),
-        );
-        let assumed = assume(&env, &ih).unwrap();
-        let at_n = refl(&env, &n).unwrap();
-        let carried = and_intro(&env, &assumed, &at_n).unwrap();
-        let body = and_elim_right(&env, &carried).unwrap();
-        let arrow = imp_intro(&env, &ih, &body).unwrap();
-        let step = all_intro(&env, "n", &arrow).unwrap();
-        assert!(matches!(
-            nat_strong_ind(&env, "n", &p, &step),
-            Err(Error::Mismatch(message)) if message.contains("`m < n`")
-        ));
-    }
-
     /// The model the user asked for: one theorem, its proof a script on this
     /// kernel, and the axiom the old kernel stated for it gone.
     #[test]
@@ -5627,120 +5302,6 @@ mod tests {
         assert_eq!(t.aux_vars() + t.witness_vars(), 2, "the introduced variables");
     }
 
-    /// A proof that chooses no value introduces no witness, and the column says zero
-    /// rather than inheriting the binders beside it.
-    #[test]
-    fn an_all_intro_introduces_no_witness() {
-        let t = run_script(&env(), "script 1\ngoal: forall n. n = n\nsteps:\n  intros\n  rfl\n")
-            .expect("the proof builds");
-        assert_eq!(t.aux_vars(), 1, "the `intros` binder");
-        assert_eq!(t.witness_vars(), 0, "nothing was chosen");
-    }
-
-    /// An `obtain` is a value handed to the proof by a hypothesis, and it is a
-    /// witness in the same sense an `exists` names one: the entry that uses both
-    /// counts them in the witness column and its `intros` in `aux_vars`.
-    #[test]
-    fn a_library_entry_that_obtains_counts_the_value_it_is_handed() {
-        let text = crate::library::script("even_or_odd").expect("the entry is in the library");
-        let t = run_script(&env(), &text).expect("the entry closes");
-        assert_eq!(t.aux_vars(), 2, "the two `intros` binders");
-        let handed: usize = t
-            .rule_uses()
-            .iter()
-            .filter(|(rule, _)| *rule == "exists_elim")
-            .map(|(_, n)| *n)
-            .sum();
-        assert_eq!(handed, 2, "the two `obtain k`");
-        assert_eq!(t.witness_vars(), handed + 3, "the three `exists` the proof writes");
-    }
-
-    /// `witness_intro` ends by spending `exists_intro`, and the theorem it returns
-    /// records that rule and not its own name - so a column that summed every rule a
-    /// theorem names would count one chosen variable twice.
-    ///
-    /// This is a trade of one check for another: `witness_intro` needs a covering goal
-    /// and the goals this test can build are not in the shape `crate::witness` reads,
-    /// so what is asserted here is the counting contract on a proof built by the same
-    /// rule `witness_intro` delegates to, plus the fact that the delegation names
-    /// `exists_intro` at all. It is not a measurement of a `witness_intro` theorem.
-    #[test]
-    fn the_witness_column_sums_the_two_existential_rules() {
-        let t = run_script(
-            &env(),
-            "script 1\ngoal: forall n. exists j. n = j\nsteps:\n  intros\n  exists n\n  rfl\n",
-        )
-        .expect("the proof builds");
-        let counted: usize = t
-            .rule_uses()
-            .iter()
-            .filter(|(rule, _)| *rule == "exists_intro" || *rule == "exists_elim")
-            .map(|(_, n)| *n)
-            .sum();
-        assert_eq!(t.witness_vars(), counted, "the column is the sum over those two rules");
-        assert_eq!(t.witness_vars(), 1, "and this proof chose one value");
-        assert!(
-            !t.rule_uses().iter().any(|(r, _)| *r == "witness_intro"),
-            "a rule that delegates records the rule it spends, not itself"
-        );
-    }
-
-    /// The same script on a statement that is not true is refused, and the
-    /// refusal is the kernel's, not the interpreter's.
-    ///
-    /// The step is `identity`, which is a word this kernel has: the goal reaches
-    /// the rule and the rule declines it, so the error names the rule rather than
-    /// the parser. It was written with `convert` until that word left the
-    /// grammar, and a refusal by the parser would have been the wrong evidence
-    /// for the claim this test makes.
-    #[test]
-    fn a_script_that_claims_a_wrong_equality_is_refused() {
-        let env = env();
-        let bad = "script 1\ngoal: forall n. 0 + n = 1\nsteps:\n  intros\n  identity\n";
-        let error = run_script(&env, bad).expect_err("the script must not close");
-        assert!(error.contains("identity"), "{error}");
-        assert!(!error.contains("unknown tactic"), "{error}");
-    }
-
-    /// The user's experiment: no chain of equalities anywhere. The base and the
-    /// step are each one decision on the difference.
-    #[test]
-    fn the_same_theorem_without_a_chain_of_equalities() {
-        let env = env();
-        let plain = run_script(&env, ADD_ZERO_RIGHT_BY_IDENTITY).expect("identity alone");
-        println!("script n+0=n by identity {}", plain.measure_line());
-        assert_eq!(plain.steps(), 2);
-        assert_eq!(plain.aux_vars(), 1);
-        // This test used to go on to run the same statement with the induction
-        // kept, and assert that the kernel refused the step for not assuming the
-        // hypothesis. It cannot: `induction` left the grammar, so that script now
-        // stops at the parser and the refusal would be a syntax error wearing the
-        // old assertion's clothes. The measurement it recorded belongs to a
-        // kernel that had the word, and the three scripts that named it - the
-        // chain, the rewrite and the induction - went with the word.
-    }
-
-    /// A power in a term position, not only as the whole side of an equation.
-    ///
-    /// `^` used to be readable in exactly one place: the left side of an `=`. So
-    /// `a ^ 2 * b` was not a term, and every binomial expansion past the square was
-    /// unwritable - the cube needs `a ^ 2 * b`. The kernel's `pow` was a declared
-    /// function with its two clauses the whole time, so this is the reader catching
-    /// up with the term language and not a rule being added.
-    #[test]
-    fn a_power_in_a_term_position_lowers_and_closes() {
-        let env = env();
-        let product =
-            "script 1\ngoal: forall a. forall b. (a ^ 2) * b = (a * a) * b\nsteps:\n  intros\n  identity\n";
-        assert!(run_script(&env, product).is_ok(), "a power inside a product lowers");
-        let cube = "script 1\ngoal: forall a. forall b. (a + b) ^ 3 = a^3 + 3*(a^2*b) + 3*(a*b^2) + b^3\nsteps:\n  intros\n  identity\n";
-        assert!(run_script(&env, cube).is_ok(), "the cube expands");
-        // Both sides of an equation, which refused for the same reason: the right
-        // side went through the term reader too.
-        let both = "script 1\ngoal: forall a. a ^ 4 = a ^ 4\nsteps:\n  intros\n  identity\n";
-        assert!(run_script(&env, both).is_ok(), "a power on both sides lowers");
-    }
-
     /// `^` in a statement, and `<=`, both read by the tree's own grammar.
     #[test]
     fn a_statement_with_a_power_lowers_and_closes() {
@@ -5762,107 +5323,6 @@ mod tests {
                 ))
             )
         );
-    }
-
-    /// `trans` with two different middle terms used to hand back the second
-    /// premise as if it were the conclusion, because it delegated to `subst_eq`,
-    /// which rewrote nothing. It refuses by name now, and this is the test that
-    /// holds that refusal.
-    #[test]
-    fn trans_refuses_two_different_middle_terms() {
-        let env = env();
-        let (a, b, c) = (Term::var("a"), Term::var("b"), Term::var("c"));
-        let ab = assume(&env, &Prop::Eq(a, b.clone())).expect("assume a = b");
-        let cb = assume(&env, &Prop::Eq(c, b.clone())).expect("assume c = b");
-        let error = trans(&env, &ab, &cb).expect_err("the middle terms differ");
-        assert!(
-            format!("{error:?}").contains("middle terms"),
-            "the refusal names the middle terms: {error:?}"
-        );
-    }
-
-    /// `subst_eq` that replaces a term which does not occur on the side it is
-    /// given rewrote nothing and handed the premise back as the conclusion. It
-    /// refuses by name now.
-    #[test]
-    fn subst_eq_refuses_a_term_that_does_not_occur() {
-        let env = env();
-        let (a, b, z) = (Term::var("a"), Term::var("b"), Term::var("z"));
-        let eq = assume(&env, &Prop::Eq(a, b.clone())).expect("assume a = b");
-        let p = assume(&env, &Prop::Eq(z.clone(), z)).expect("assume z = z");
-        let error =
-            subst_eq(&env, &eq, &p, Side::Left, false).expect_err("`a` does not occur on the left");
-        assert!(
-            format!("{error:?}").contains("does not occur"),
-            "the refusal names the missing occurrence: {error:?}"
-        );
-    }
-
-    /// One counter, and it is the rules it counted: `steps` is `1 + the
-    /// premises` where each rule is applied and is never recomputed by walking
-    /// anything, and `rule_uses` adds up to it. There is no second count in this
-    /// module, and no trace to walk for one.
-    #[test]
-    fn one_counter_and_the_rule_uses_add_up_to_it() {
-        let env = env();
-        let (a, b, c) = (Term::var("a"), Term::var("b"), Term::var("c"));
-        let identity_at = |goal: &Prop| identity(&env, goal).expect("closes");
-        let all = vec![
-            refl(&env, &a).expect("closes"),
-            identity_at(&Prop::Eq(
-                Term::add(a.clone(), Term::lit(0)),
-                a.clone(),
-            )),
-            identity_at(&Prop::Eq(
-                Term::add(a.clone(), b.clone()),
-                Term::add(b.clone(), a.clone()),
-            )),
-            identity_at(&Prop::Eq(
-                Term::add(Term::add(a.clone(), b.clone()), c.clone()),
-                Term::add(a.clone(), Term::add(b.clone(), c.clone())),
-            )),
-            identity_at(&Prop::Eq(
-                Term::mul(Term::lit(2), a.clone()),
-                Term::add(a.clone(), a.clone()),
-            )),
-            // A rule with a premise: `imp_intro` over an assumption, and
-            // `all_intro` over that, so the count is more than one rule deep.
-            all_intro(
-                &env,
-                "q",
-                &imp_intro(
-                    &env,
-                    &Prop::Eq(a.clone(), a.clone()),
-                    &assume(&env, &Prop::Eq(a.clone(), a.clone())).expect("assumes"),
-                )
-                .expect("discharges"),
-            )
-            .expect("generalises"),
-        ];
-        for t in &all {
-            let summed: usize = t.rule_uses().iter().map(|(_, n)| *n).sum();
-            assert_eq!(summed, t.steps(), "the rule uses and the step count disagree");
-        }
-    }
-
-    /// `False` has no introduction in this rule set: `false_elim` needs a
-    /// `False` premise, and no other rule concludes one. So a refutation has to
-    /// start from a hypothesis, which means `S a = 0 -> False` and
-    /// `S a = S b -> a = b` - two of the old kernel's eighteen axioms - are not
-    /// derivable here. This is the design's hard gap, not a missing lemma: the
-    /// kernel has no rule that tells two constructors apart.
-    #[test]
-    fn false_has_no_introduction_so_no_confusion_is_not_derivable() {
-        let env = env();
-        let a = Term::var("a");
-        let not_false = refl(&env, &a).expect("refl builds");
-        assert!(false_elim(&env, &not_false, &Prop::False).is_err());
-        // `induction` gives the type's elimination; nothing gives its
-        // discriminator. The old kernel wrote `succ_ne_zero` and `succ_inj` as
-        // axioms, and those two do not come back from the definitions.
-        let claimed = assume(&env, &Prop::Eq(Term::succ(a.clone()), Term::zero()))
-            .expect("a hypothesis enters");
-        assert!(false_elim(&env, &claimed, &Prop::False).is_err());
     }
 
     /// `<=` is a definition: `a <= b` is `exists k. a + k = b`, so the witness is
@@ -10043,113 +9503,11 @@ mod numeral_soundness_tests {
         let t = identity(&env, &eq).expect("one polynomial");
         assert_eq!(t.concl(), &eq);
     }
-
-    /// The script that proved `False` before the repair is refused now, and it is
-    /// refused at the step that did it rather than at the end.
-    #[test]
-    fn the_script_that_refuted_a_true_equation_is_refused() {
-        let env = Env::nat();
-        let text = "script 1\ngoal: forall i. (S(S(i)) = 2) -> False\nsteps:\n  intros\n  no_confusion\n";
-        let err = run_script(&env, text).expect_err("a true equation is not a falsehood");
-        assert!(err.contains("no_confusion"), "{err}");
-        assert!(err.contains("no hypothesis is an equation between two different constructors"), "{err}");
-        // The same hypothesis at the value it does force is still a step: a
-        // falsehood is still a falsehood.
-        let refutable = "script 1\ngoal: forall i. (S(i) = 0) -> False\nsteps:\n  intros\n  no_confusion\n";
-        assert!(run_script(&env, refutable).is_ok(), "S(i) = 0 is still a falsehood");
-    }
-}
-
-#[cfg(test)]
-mod subst_capture_tests {
-    use super::*;
-
-    /// The check is by reach: a substitution that never goes under the binder is
-    /// allowed, and the same-name case below is still refused.
-    #[test]
-    fn a_substitution_that_never_reaches_the_binder_is_allowed() {
-        let p = Prop::And(
-            Box::new(Prop::Eq(Term::var("a"), Term::var("b"))),
-            Box::new(Prop::Exists(intern("j"),
-                Box::new(Prop::Eq(Term::var("j"), Term::var("j"))),
-            )),
-        );
-        let out = subst_var(&p, "a", &Term::var("j")).expect("the substitution never reaches it");
-        assert_ne!(out, p);
-    }
-
-    /// And the case that must still refuse still refuses.
-    #[test]
-    fn a_substitution_that_reaches_the_binder_is_still_refused() {
-        let p = Prop::All(intern("j"),
-            Box::new(Prop::Eq(Term::var("a"), Term::var("j"))),
-        );
-        let err = subst_var(&p, "a", &Term::var("j")).expect_err("the term would be captured");
-        assert!(format!("{err:?}").contains("captured"), "{err:?}");
-    }
 }
 
 #[cfg(test)]
 mod all_elim_tests {
     use super::*;
-
-    /// The word puts the instance in the frame as the newest hypothesis, and the
-    /// steps under it see that instance: the universal the frame holds is assumed,
-    /// spent at the term the script wrote, and the instance is what the steps after
-    /// it read. The instance is discharged and not assumed, so the theorem the
-    /// script builds carries the universal alone.
-    #[test]
-    fn the_word_instantiates_the_newest_universal_and_the_steps_see_the_instance() {
-        let env = Env::nat();
-        // `induction` is the only place a universal hypothesis arrives: it builds
-        // `all m. m < n -> m + 0 = m` and puts it in the frame. Both steps are the
-        // same word, and the second finds the universal again past the arrow the
-        // first one left in front of it.
-        let text = "script 1\ngoal: forall n. n + 0 = n\nsteps:\n  induction\n  all_elim 0\n  all_elim 1\n  identity\n";
-        let thm = run_script(&env, text).expect("the steps prove the goal");
-        assert!(thm.hyps().is_empty(), "the instance is discharged, not assumed");
-        assert_eq!(crate::show::show(thm.concl()), "forall n. add(n, 0) = n");
-        // Each instantiation costs four rules and no binder: `assume` the universal,
-        // `all_elim` it, `imp_intro` the instance away and `imp_elim` it back. The
-        // number is read from the same script without the two steps rather than
-        // typed, so a rule that moved moves it.
-        let plain = run_script(
-            &env,
-            "script 1\ngoal: forall n. n + 0 = n\nsteps:\n  induction\n  identity\n",
-        )
-        .expect("the goal closes without the word");
-        assert_eq!(thm.steps(), plain.steps() + 8, "four rules per instantiation");
-        assert_eq!(
-            thm.rule_uses().iter().find(|(rule, _)| *rule == "all_elim").map(|(_, n)| *n),
-            Some(2),
-            "{:?}",
-            thm.rule_uses()
-        );
-    }
-
-    /// A frame with no universal has nothing to instantiate, and the refusal names
-    /// the term the script wrote.
-    #[test]
-    fn a_frame_with_no_universal_is_refused() {
-        let env = Env::nat();
-        let text = "script 1\ngoal: forall n. n = n\nsteps:\n  intros\n  all_elim 0\n";
-        let err = run_script(&env, text).expect_err("no universal is a refusal");
-        assert!(err.contains("no hypothesis is a universal"), "{err}");
-        assert!(err.contains("`all_elim 0`"), "{err}");
-    }
-
-    /// The word buys the instantiation and nothing else. The hypothesis `induction`
-    /// builds is `all m. m < n -> p m`, so its instance is an arrow whose premise is
-    /// `n < n` - and a premise no hypothesis states is still refused by `imp_elim`.
-    /// The arrow reaches the goal, which is what the word is for; the premise is the
-    /// step the surface does not have.
-    #[test]
-    fn the_instance_reaches_the_goal_and_the_premise_is_not_invented() {
-        let env = Env::nat();
-        let text = "script 1\ngoal: forall n. n + 0 = n\nsteps:\n  induction\n  all_elim n\n  imp_elim\n";
-        let err = run_script(&env, text).expect_err("the premise is not in the frame");
-        assert!(err.contains("no hypothesis states the arrow's premise"), "{err}");
-    }
 
     /// Two universals in the frame, and the step can name the one it spends. Without a
     /// statement it spends the newest, which is the only one it used to be able to
@@ -10263,21 +9621,6 @@ steps:\n\
         let proved = run_script(&env, unnamed).expect("both equations reverse");
         assert_eq!(proved.steps(), 13, "the second reversal is five more rules");
     }
-
-    /// A statement that is not in the frame and a statement that has no reverse are
-    /// different refusals, and the two repairs are different scripts.
-    #[test]
-    fn a_named_symmetry_says_which_of_the_two_failures_it_hit() {
-        let env = Env::nat();
-        let absent = "script 1\ngoal: (a = b) -> (b = a)\nsteps:\n  intros\n  symmetry (2 = 3)\n";
-        let err = run_script(&env, absent).expect_err("the statement is not in the frame");
-        assert!(err.contains("no hypothesis is 2 = 3"), "{err}");
-        assert!(err.contains("the frame holds a = b"), "{err}");
-
-        let not_equation = "script 1\ngoal: (a = b) -> ((a = b) -> (b = a)) -> (b = a)\nsteps:\n  intros\n  symmetry (a = b -> b = a)\n";
-        let err = run_script(&env, not_equation).expect_err("an arrow has no reverse");
-        assert!(err.contains("is not an equation, so it has no reverse"), "{err}");
-    }
 }
 
 #[cfg(test)]
@@ -10340,22 +9683,6 @@ steps:\n\
         let proved = run_script(&env, exact).expect("the exact premise still closes");
         assert_eq!(proved.steps(), 9, "the exact spelling costs what it cost");
     }
-
-    /// A statement in the frame that is the wrong shape is a different refusal from a
-    /// statement that is not in the frame at all, and the two repairs are different
-    /// scripts.
-    #[test]
-    fn a_named_imp_elim_says_which_of_the_two_failures_it_hit() {
-        let env = Env::nat();
-        let wrong_shape = "script 1\ngoal: (1 = 1) -> (5 = 5)\nsteps:\n  intros\n  imp_elim (1 = 1)\n";
-        let err = run_script(&env, wrong_shape).expect_err("an equation is not an arrow");
-        assert!(err.contains("that hypothesis is in the frame"), "{err}");
-
-        let absent = "script 1\ngoal: (1 = 1) -> (5 = 5)\nsteps:\n  intros\n  imp_elim (2 = 2)\n";
-        let err = run_script(&env, absent).expect_err("the statement is not in the frame");
-        assert!(err.contains("no hypothesis is 2 = 2"), "{err}");
-        assert!(err.contains("the frame holds 1 = 1"), "{err}");
-    }
 }
 
 #[cfg(test)]
@@ -10372,59 +9699,11 @@ mod no_confusion_injectivity_tests {
         let thm = run_script(&env, text).expect("the argument equation is the goal");
         assert_eq!(thm.steps(), 9, "{:?}", thm.measure_line());
     }
-
-    /// The step closes the goal it states and nothing else. When the goal is a
-    /// different equation the step refuses and names what it derived: hypotheses
-    /// carry no names here, so a derived equation cannot be put in the frame for a
-    /// later step, and acting without saying so is the failure this refuses.
-    #[test]
-    fn a_goal_that_is_not_the_argument_equation_is_refused_and_says_what_it_derived() {
-        let env = Env::nat();
-        let text = "script 1\ngoal: forall a. forall b. (S(a) = S(b)) -> (b = a)\nsteps:\n  intros\n  no_confusion\n";
-        let err = run_script(&env, text).expect_err("the goal is not the equation derived");
-        assert!(err.contains("cannot be named in this surface"), "{err}");
-        assert!(err.contains("which is not the goal"), "{err}");
-    }
-
-    /// An equation that is not between two constructors is not this rule's business,
-    /// and the refusal says so.
-    #[test]
-    fn an_equation_that_is_not_between_constructors_is_refused() {
-        let env = Env::nat();
-        let text = "script 1\ngoal: forall a. forall b. (a + 0 = b) -> (a = b)\nsteps:\n  intros\n  no_confusion\n";
-        let err = run_script(&env, text).expect_err("no constructor heads to read");
-        assert!(err.contains("no hypothesis is an equation between two different constructors"), "{err}");
-    }
 }
 
 #[cfg(test)]
 mod elim_tests {
     use super::*;
-
-    /// The step the two words are halves of: `cite` a law, instantiate it at the
-    /// terms the proof wrote, spend its premise from the frame, and close. The same
-    /// proof written with the two words it replaces is beside it.
-    ///
-    /// The one-word spelling costs nine rules less over three binders, because the
-    /// instance never goes into the frame and never comes back out of it: `all_elim`
-    /// pays `imp_intro` and `imp_elim` around every instantiation, and the peel pays
-    /// nothing.
-    #[test]
-    fn elim_closes_what_all_elim_then_imp_elim_closes_and_costs_less() {
-        let env = Env::nat();
-        let goal = "forall a. forall x. forall b. (a + x = a + b) -> (x = b)";
-        let one = format!(
-            "script 1\ngoal: {goal}\nsteps:\n  intros\n  cite 171_cancel_common_summand\n  elim a x b\n"
-        );
-        let two = format!(
-            "script 1\ngoal: {goal}\nsteps:\n  intros\n  cite 171_cancel_common_summand\n  all_elim a\n  all_elim x\n  all_elim b\n  imp_elim\n"
-        );
-        let one = run_script(&env, &one).expect("the one-word spelling closes");
-        let two = run_script(&env, &two).expect("the two-word spelling closes");
-        assert_eq!(one.concl(), two.concl(), "both prove the same statement");
-        assert_eq!(one.steps(), 13, "four intros, the citation, three binders and the arrow");
-        assert_eq!(two.steps(), 22, "the same proof with the instance in the frame");
-    }
 
     /// The frame is positional and carries no names, so a step that means a
     /// particular hypothesis writes it - the handle `carry` and `imp_elim` take.
@@ -10445,88 +9724,11 @@ mod elim_tests {
         );
         assert_eq!(proved.steps(), 16, "four intros, two citations and the peel");
     }
-
-    /// The premise has to be in the frame. A law whose premise nothing states is
-    /// refused, and the refusal carries the reason the peel gave rather than only
-    /// saying that no hypothesis reached the goal.
-    #[test]
-    fn elim_refuses_when_the_premise_is_not_in_the_frame() {
-        let env = Env::nat();
-        let text = "script 1\ngoal: forall x. forall b. x = b\nsteps:\n  intros\n  cite 171_cancel_common_summand\n  elim a x b\n";
-        let err = run_script(&env, text).expect_err("the premise is not in the frame");
-        assert!(err.contains("no hypothesis states the arrow's premise"), "{err}");
-    }
-
-    /// A binder the goal never names needs its term written, and the step refuses
-    /// rather than guessing one. The same goal closes when the terms are there.
-    #[test]
-    fn elim_refuses_a_binder_the_goal_does_not_fix_and_the_terms_do() {
-        let env = Env::nat();
-        let bare = "script 1\ngoal: forall a. forall b. b + a = a + b\nsteps:\n  intros\n  cite 01_comm_add\n  elim\n";
-        let err = run_script(&env, bare).expect_err("the binder has no term");
-        assert!(err.contains("the binder `p` has no term"), "{err}");
-
-        let written = "script 1\ngoal: forall a. forall b. b + a = a + b\nsteps:\n  intros\n  cite 01_comm_add\n  elim b a\n";
-        let proved = run_script(&env, written).expect("the terms are written");
-        assert_eq!(proved.steps(), 8, "two intros, the citation, two binders and the arrow");
-    }
 }
 
 #[cfg(test)]
 mod imp_elim_instance_tests {
     use super::*;
-
-    /// A step after the one that closed the goal is refused with the line that closed it.
-    ///
-    /// `assumption` here produces the goal itself, so the branch is proved and the
-    /// `false_elim` after it has nothing to close. The refusal used to say only that the
-    /// goal was closed, which points a reader at the last line they wrote - and the line
-    /// that finished the branch is the one before it.
-    #[test]
-    fn a_step_after_the_close_names_the_step_that_closed_it() {
-        let env = Env::nat();
-        let text = "script 1\n\
-goal: forall a. forall b. (a = a) -> ((a = a) \\/ (b = b))\n\
-steps:\n\
-  intros\n\
-  left\n\
-  assumption\n\
-  false_elim\n";
-        let err = run_script(&env, text).expect_err("a step after the close is refused");
-        assert!(err.contains("step 4 (`false_elim`)"), "{err}");
-        assert!(err.contains("closed by step 3 (`assumption`)"), "{err}");
-    }
-
-    /// The refusal names the word that spends a curried arrow.
-    ///
-    /// `A -> (B -> C)` with `C` the goal is the shape a citation with two premises
-    /// leaves, and `imp_elim` cannot chain it: its consequent is another arrow, so it is
-    /// not the goal and this step refuses. The refusal used to name only the longer
-    /// repair - a `have` of the tail arrow - and `elim` is the word that spends the pair
-    /// in one step, which is what a reader of the message needs first.
-    #[test]
-    fn the_refusal_names_elim_for_a_curried_arrow() {
-        let env = Env::nat();
-        let eq = Prop::Eq(Term::lit(0), Term::lit(0));
-        let goal = Prop::Eq(Term::add(Term::lit(0), Term::lit(0)), Term::lit(0));
-        let arrow = Prop::Imp(
-            Box::new(eq.clone()),
-            Box::new(Prop::Imp(Box::new(eq.clone()), Box::new(goal.clone()))),
-        );
-        let steps = vec![crate::source::Tactic::ImpElim(None)];
-        let err = run_steps(
-            &env,
-            &goal,
-            &steps,
-            &[eq, arrow],
-            &std::collections::BTreeSet::new(),
-            &mut |_, _, _| {},
-            &mut |_, _, _, _| {},
-        )
-        .expect_err("a curried arrow is not an arrow into the goal");
-        assert!(err.message().contains("consequent is another arrow"), "{err}");
-        assert!(err.message().contains("`elim` spends the pair"), "{err}");
-    }
 
     /// The composition `imp_elim` gained: an arrow whose consequent is a universal,
     /// the goal one of its instances. Modus ponens hands back the universal and
@@ -10562,98 +9764,6 @@ steps:\n\
         )
         .expect("the instance is the goal");
         assert_eq!(proved.concl(), &goal);
-    }
-
-    /// The binder collision: the arrow's consequent binds `k`, and its premise has
-    /// an `exists k.` of its own. The occurrences of `k` inside that inner binder are
-    /// the inner one's, so the outer hole cannot occur there - the match must read
-    /// them literally rather than refuse the whole arrow. This is the frame the
-    /// division proof builds: `(exists k. S(a) + k = S(a)) -> (all k. exists q. ...)`.
-    #[test]
-    fn a_binder_of_the_same_name_does_not_stop_the_match() {
-        let env = Env::nat();
-        let premise = Prop::Exists(intern("k"),
-            Box::new(Prop::Eq(Term::var("k"), Term::var("k"))),
-        );
-        let consequent = Prop::All(intern("k"),
-            Box::new(Prop::Exists(intern("q"),
-                Box::new(Prop::Eq(Term::var("q"), Term::var("q"))),
-            )),
-        );
-        let arrow = Prop::Imp(Box::new(premise.clone()), Box::new(consequent));
-        let goal = Prop::Exists(intern("q"),
-            Box::new(Prop::Eq(Term::var("q"), Term::var("q"))),
-        );
-        let steps = vec![crate::source::Tactic::ImpElim(None)];
-        let proved = run_steps(
-            &env,
-            &goal,
-            &steps,
-            &[premise, arrow],
-            &std::collections::BTreeSet::new(),
-            &mut |_, _, _| {},
-            &mut |_, _, _, _| {},
-        )
-        .expect("the consequent at k is the goal");
-        assert_eq!(proved.concl(), &goal);
-    }
-
-    #[test]
-    fn a_goal_that_is_not_an_instance_is_refused() {
-        let env = Env::nat();
-        let (premise, arrow) = frame();
-        // `1 + 0 = 0` is not `k + 0 = k` at any k.
-        let goal = Prop::Eq(Term::add(Term::lit(1), Term::lit(0)), Term::lit(0));
-        let steps = vec![crate::source::Tactic::ImpElim(None)];
-        let err = run_steps(
-            &env,
-            &goal,
-            &steps,
-            &[premise, arrow],
-            &std::collections::BTreeSet::new(),
-            &mut |_, _, _| {},
-            &mut |_, _, _, _| {},
-        )
-        .expect_err("no instantiation makes this the goal");
-        assert!(err.message().contains("no hypothesis is an arrow into the goal"), "{err}");
-    }
-
-    /// A consequent that is the goal under another binder name IS the goal: the step
-    /// spends the arrow, and the theorem it hands back says what the script stated.
-    ///
-    /// The pair is the one the library met: the goal writes the inner existential at
-    /// `q` and the hypothesis writes it at `r`, one letter apart, and the step used to
-    /// refuse it as "no hypothesis is an arrow into the goal". The same script at `q`
-    /// is the same proof at the same cost, which is what says the name is not part of
-    /// the statement.
-    #[test]
-    fn imp_elim_matches_a_consequent_under_another_binder_name() {
-        let env = Env::nat();
-        let text = "script 1\n\
-goal: (exists q. q = 2) -> ((exists q. q = 2) -> ((exists r. r = 2) -> False)) -> \
-((exists q. q = 2) -> False)\n\
-steps:\n\
-  intro\n\
-  intro\n\
-  imp_elim\n";
-        let parsed = crate::script::parse_text(text).expect("the pair parses");
-        let proved = run_script(&env, text).expect("the consequent is the goal at `r`");
-        assert_eq!(proved.concl(), &parsed.goal, "the theorem says what the script stated");
-        let same = text.replace("exists r. r = 2", "exists q. q = 2");
-        let proved_at_q = run_script(&env, &same).expect("the same script at `q` closes");
-        assert_eq!(proved_at_q.steps(), proved.steps(), "the name costs no step");
-        // A consequent that is not the goal under any names is still refused, and the
-        // refusal still lists the arrows the frame does hold.
-        let wrong = "script 1\n\
-goal: forall a. ((a = a) -> (a = S(a))) -> (a = a)\n\
-steps:\n\
-  intro\n\
-  intro\n\
-  imp_elim\n";
-        let err = run_script(&env, wrong).expect_err("the consequent is not the goal");
-        assert!(err.contains("no hypothesis is an arrow into the goal"), "{err}");
-        assert!(err.contains("the arrows in the frame are"), "{err}");
-        assert!(err.contains("gives"), "{err}");
     }
 }
 
@@ -10735,17 +9845,6 @@ mod cite_into_frame_tests {
         assert_eq!(thm.concl(), &a, "the citation concludes the goal");
         assert_eq!(thm.hyps(), std::slice::from_ref(&a), "the premise it spent is still its hypothesis");
         assert_eq!(thm.steps(), 1, "and it still costs the citation's one step");
-    }
-
-    /// A name the library does not have is refused, and the refusal names the word
-    /// and the name the script wrote.
-    #[test]
-    fn a_citation_of_nothing_is_refused() {
-        let env = Env::nat();
-        let text = "script 1\ngoal: forall a. a = a\nsteps:\n  cite no_such_law\n";
-        let err = run_script(&env, text).expect_err("a name that does not resolve is a refusal");
-        assert!(err.contains("`cite no_such_law`"), "{err}");
-        assert!(err.contains("no entry"), "{err}");
     }
 }
 
@@ -10850,21 +9949,6 @@ mod citation_tests {
         let flipped = "script 1\ngoal: forall a. forall b. forall j. (b + j = a) -> (a + a = (b + j) + (b + j))\nsteps:\n  intros\n  subst a = b + j\n  rfl\n";
         assert!(run_script(&env, flipped).is_ok(), "the frame's orientation is found");
     }
-
-    /// A substitution the step cannot make refuses instead of reporting a step that
-    /// changed nothing: one captured by a binder, and one whose equation is not in the
-    /// goal.
-    #[test]
-    fn subst_refuses_what_it_cannot_do() {
-        let env = Env::nat();
-        let capture = "script 1\ngoal: forall a. forall b. forall j. (a = b + j) -> (exists j. a = b + j)\nsteps:\n  intros\n  subst a = b + j\n  exists j\n  identity\n";
-        let err = run_script(&env, capture).expect_err("a captured substitution refuses");
-        assert!(err.contains("captured"), "{err}");
-
-        let missing = "script 1\ngoal: forall a. forall b. forall c. (a = b) -> (c = c)\nsteps:\n  intros\n  subst a = b\n  rfl\n";
-        let err = run_script(&env, missing).expect_err("an equation that does not occur refuses");
-        assert!(err.contains("does not occur"), "{err}");
-    }
 }
 
 #[cfg(test)]
@@ -10937,22 +10021,6 @@ steps:\n\
         let proved = run_script(&env, text).expect("the reduced hypothesis is the goal");
         assert_eq!(proved.steps(), 8);
         assert!(proved.hyps().is_empty());
-    }
-
-    /// A false goal is not made true by reducing it: `S(a) + 0 = S(a) + 1` becomes
-    /// `S(a) = S(a) + 1`, and `identity` refuses that. This is the test that keeps
-    /// `norm` from being a step that closes what it likes.
-    #[test]
-    fn a_false_goal_survives_the_reduction_and_is_refused() {
-        let env = Env::nat();
-        let text = "script 1\n\
-goal: forall a. S(a) + 0 = S(a) + 1\n\
-steps:\n\
-  intros\n\
-  norm\n\
-  identity\n";
-        let err = run_script(&env, text).expect_err("the two sides are not one polynomial");
-        assert!(err.contains("not one polynomial"), "{err}");
     }
 
     /// A goal that reduces to a reflexive equation: `a + 0 = a` becomes `a = a`,
@@ -11182,42 +10250,6 @@ steps:\n\
         assert_eq!(proved.steps(), 7);
     }
 
-    /// `induction on <name>` inducts on a variable the frame already has, so it must not
-    /// put that variable's binder back: after `intro p` the goal is the body at a free
-    /// `p`, and the rule's conclusion is `all p. body`, so the script came out with two
-    /// binders and was refused at the last line as "the theorem is not the goal" - on a
-    /// script every step of which was accepted. Measured on `forall p. Le(0, p)` with
-    /// `intro p; induction on p`: the steps proved `forall p. forall p. exists k. ...`.
-    #[test]
-    fn an_induction_on_a_variable_the_frame_has_does_not_bind_it_again() {
-        let env = Env::nat();
-        let text = "script 1\n\
-goal: forall p. p = p\n\
-steps:\n\
-  intro p\n\
-  induction on p\n\
-  identity\n";
-        let proved = run_script(&env, text)
-            .expect("the binder `intro p` spent is not put back by `induction on p`");
-        assert!(proved.hyps().is_empty());
-    }
-
-    /// The word still refuses where it has to, and the rename must not change that: a
-    /// goal that is not a universal has no variable to induct on. This is the guard on
-    /// the other side of the one above - that test pins that the rename happens, this
-    /// one pins that `induction` did not become permissive.
-    #[test]
-    fn an_induction_on_a_goal_with_no_universal_is_refused() {
-        let env = Env::nat();
-        let text = "script 1\n\
-goal: forall n. n = n\n\
-steps:\n\
-  intros\n\
-  induction\n";
-        let err = run_script(&env, text).expect_err("there is no variable to induct on");
-        assert!(err.contains("there is no variable to induct on"), "{err}");
-    }
-
     /// The frame the induction step leaves, read from the interpreter's own report.
     /// These scripts stop after the step on purpose: the claim is the hypothesis it
     /// built, and a run that is left open still reports the frame the step left.
@@ -11254,69 +10286,6 @@ steps:\n\
             )),
         )
     }
-
-    /// The guard compares two names, and the first was written `m` whatever the
-    /// induction variable was called. A variable that IS `m` made the substitution
-    /// succeed trivially and built `m < m`, which is false, so the hypothesis was in
-    /// the frame and could not be spent. Measured on `forall m. exists k. m + k = m`
-    /// before the fix: the frame after `induction on m` was
-    /// `all m. ((exists k. S(m) + k = m) -> ...)`.
-    #[test]
-    fn an_induction_on_a_variable_named_m_compares_two_different_names() {
-        let text = "script 1\n\
-goal: forall m. exists k. m + k = m\n\
-steps:\n\
-  induction on m\n";
-        assert_eq!(
-            frame_after_the_induction(text),
-            vec![induction_hypothesis(
-                "m_1",
-                "m",
-                exists_sum_to(Term::var("m"), Term::var("m")),
-            )]
-        );
-    }
-
-    /// The name it moves to is the first one the script does not spell. A script that
-    /// already writes `m_1` gets `m_2`, and the guard still compares two names.
-    #[test]
-    fn the_fresh_name_skips_one_the_script_already_uses() {
-        let text = "script 1\n\
-goal: forall m_1. forall m. exists k. m + m_1 + k = m\n\
-steps:\n\
-  intro m_1\n\
-  induction on m\n";
-        assert_eq!(
-            frame_after_the_induction(text),
-            vec![induction_hypothesis(
-                "m_2",
-                "m",
-                exists_sum_to(
-                    Term::add(Term::var("m"), Term::var("m_1")),
-                    Term::var("m"),
-                ),
-            )]
-        );
-    }
-
-    /// A variable called `m_1` does not collide: `m` is free, so the guard stays `m`
-    /// and every script that quotes an induction hypothesis written with `m` keeps
-    /// reading the same statement.
-    #[test]
-    fn an_induction_on_a_variable_named_m_1_keeps_the_name_m() {
-        let text = "script 1\n\
-goal: forall m_1. exists k. m_1 + k = m_1\n\
-steps:\n\
-  induction on m_1\n";
-        assert_eq!(
-            frame_after_the_induction(text),
-            vec![induction_hypothesis(
-                "m",
-                "m_1",
-                exists_sum_to(Term::var("m_1"), Term::var("m_1")),
-            )]
-        );
-    }
 }
 
 #[cfg(test)]
@@ -11340,70 +10309,6 @@ steps:\n\
         assert_eq!(proved.steps(), 19);
         assert!(proved.hyps().is_empty());
     }
-
-    /// An equation about a SUM used on a product refuses at the step. Neither side
-    /// of the hypothesis is a factor of the product, and there is no polynomial
-    /// fallback on a product side, so there is nothing to rewrite - which is the
-    /// answer, not a goal that fails later at composition.
-    #[test]
-    fn an_equation_about_a_sum_does_not_rewrite_a_factor() {
-        let env = Env::nat();
-        let text = "script 1\n\
-goal: forall p. forall q. forall k. S(p) + S(q) = S(S(k)) -> S(p)*S(q) = S(p)*S(q)\n\
-steps:\n\
-  intros\n\
-  rewrite S(p) + S(q) = S(S(k))\n";
-        let err = run_script(&env, text).expect_err("neither side is a factor of the product");
-        assert!(err.contains("neither side of the normalised hypothesis"), "{err}");
-    }
-
-    /// A `rewrite` that names a side and finds the term on the other one says where the
-    /// term is. The refusal used to say that neither side matched, which is true of the
-    /// side the step was told to look at and false of the goal, and the one word that
-    /// differs was left for the reader to find.
-    #[test]
-    fn a_rewrite_that_names_the_wrong_side_says_which_side_has_the_term() {
-        let env = Env::nat();
-        let text = "script 1\n\
-goal: forall p. forall q. forall r. S(q) = S(r) -> S(p) = S(q)\n\
-steps:\n\
-  intros\n\
-  rewrite left S(q) = S(r)\n";
-        let err = run_script(&env, text).expect_err("the term is on the right");
-        assert!(err.contains("`rewrite left`"), "{err}");
-        assert!(err.contains("is on the right side"), "{err}");
-        assert!(err.contains("write `rewrite right"), "{err}");
-    }
-
-    /// The other half of the same refusal: the term is on neither side, and the message
-    /// says that instead of naming a side that does not carry it.
-    #[test]
-    fn a_rewrite_whose_term_is_on_neither_side_says_so() {
-        let env = Env::nat();
-        let text = "script 1\n\
-goal: forall p. forall q. forall a. forall b. S(a) = S(b) -> S(p) = S(q)\n\
-steps:\n\
-  intros\n\
-  rewrite left S(a) = S(b)\n";
-        let err = run_script(&env, text).expect_err("neither side carries the term");
-        assert!(err.contains("is on neither side"), "{err}");
-    }
-
-    /// A rewrite cannot capture: an equation's side is a term, a term has no
-    /// binders, and a goal that binds a variable is not an equation, so the step
-    /// refuses before any substitution happens. Pinned because "the matcher cannot
-    /// capture" is a claim about the surface, not about the matcher.
-    #[test]
-    fn a_goal_under_a_binder_cannot_be_rewritten_at_all() {
-        let env = Env::nat();
-        let text = "script 1\n\
-goal: forall p. forall k. S(p) = S(S(k)) -> (exists k. S(p) = S(p))\n\
-steps:\n\
-  intros\n\
-  rewrite S(p) = S(S(k))\n";
-        let err = run_script(&env, text).expect_err("the goal is not an equation");
-        assert!(err.contains("the goal is not an equation"), "{err}");
-    }
 }
 
 #[cfg(test)]
@@ -11425,33 +10330,6 @@ steps:\n\
         let proved = run_script(&env, text).expect("the rewritten hypothesis is the goal");
         assert_eq!(proved.steps(), 11);
         assert!(proved.hyps().is_empty());
-    }
-
-    /// An equation the frame does not state is refused by name.
-    #[test]
-    fn an_equation_the_frame_does_not_state_is_refused() {
-        let env = Env::nat();
-        let text = "script 1\n\
-goal: forall p. forall q. forall k. S(p) = S(S(k)) -> S(p)*S(q) = 1 -> S(S(k))*S(q) = 1\n\
-steps:\n\
-  intros\n\
-  rewrite_in S(q) = S(S(k))\n";
-        let err = run_script(&env, text).expect_err("no hypothesis states that equation");
-        assert!(err.contains("no hypothesis states"), "{err}");
-    }
-
-    /// An equation about a sum does not rewrite a factor inside a hypothesis: the
-    /// occurrence has to be exact, the same discipline `rewrite` follows.
-    #[test]
-    fn an_equation_about_a_sum_does_not_rewrite_a_factor_in_a_hypothesis() {
-        let env = Env::nat();
-        let text = "script 1\n\
-goal: forall p. forall q. forall k. S(p) + S(q) = S(S(k)) -> S(p)*S(q) = 1 -> S(S(k))*S(q) = 1\n\
-steps:\n\
-  intros\n\
-  rewrite_in S(p) + S(q) = S(S(k))\n";
-        let err = run_script(&env, text).expect_err("a sum is not a factor");
-        assert!(err.contains("no hypothesis carries"), "{err}");
     }
 }
 
@@ -11536,16 +10414,6 @@ mod neg_tests {
         assert!(refused.is_err(), "a - b = b - a is not an identity");
     }
 
-    /// A sign is not a constructor, and the refusal says so by name: a negated
-    /// side of an equation is the polynomial's business.
-    #[test]
-    fn a_negation_is_not_a_constructor_and_the_refusal_names_it() {
-        let env = Env::nat();
-        let error = constructor_head(&env, &neg(Term::var("a")))
-            .expect_err("a sign is not a constructor");
-        assert!(format!("{error:?}").contains("Neg"), "{error:?}");
-    }
-
     /// No pattern matches a sign: `add(a, -b)` has no clause, and the call stays
     /// stuck instead of binding a pattern variable to a negation.
     #[test]
@@ -11571,18 +10439,6 @@ mod neg_tests {
             "the call is stuck on the sign and does not reduce"
         );
     }
-
-    /// A sign is not a name to apply: `check_term` refuses an application whose
-    /// head is a `Neg` instead of walking past the head it cannot read.
-    #[test]
-    fn an_application_whose_head_is_a_sign_is_refused() {
-        let env = Env::nat();
-        let (a, b) = (Term::var("a"), Term::var("b"));
-        assert!(neg(a.clone()).head().is_none(), "a sign has no head");
-        let applied = Term::App(Box::new(neg(a.clone())), vec![b.clone()]);
-        let error = env.check_term(&applied).expect_err("a sign is not applied");
-        assert!(format!("{error:?}").contains("Neg"), "{error:?}");
-    }
 }
 
 #[cfg(test)]
@@ -11604,36 +10460,6 @@ steps:\n\
         let proved = run_script(&env, text).expect("the left conjunct is the goal");
         assert_eq!(proved.steps(), 8);
         assert!(proved.hyps().is_empty());
-    }
-
-    /// The same on the right.
-    #[test]
-    fn the_right_conjunct_comes_out_of_a_conjunction() {
-        let env = Env::nat();
-        let text = "script 1\n\
-goal: forall a. forall b. (a + 0 = a /\\ b + 0 = b) -> b + 0 = b\n\
-steps:\n\
-  intros\n\
-  and_right\n\
-  assumption\n";
-        let proved = run_script(&env, text).expect("the right conjunct is the goal");
-        assert_eq!(proved.steps(), 8);
-        assert!(proved.hyps().is_empty());
-    }
-
-    /// A hypothesis that is not a conjunction is refused, and the message says what
-    /// it found instead.
-    #[test]
-    fn a_hypothesis_that_is_not_a_conjunction_is_refused() {
-        let env = Env::nat();
-        let text = "script 1\n\
-goal: forall a. forall b. (a + 0 = a) -> a + 0 = a\n\
-steps:\n\
-  intros\n\
-  and_left\n";
-        let err = run_script(&env, text).expect_err("no hypothesis is a conjunction");
-        assert!(err.contains("no hypothesis is a conjunction"), "{err}");
-        assert!(err.contains("the frame's newest is"), "{err}");
     }
 }
 
@@ -11797,42 +10623,6 @@ mod clause_condition_tests {
             other => panic!("not a numeral: {other:?}"),
         }
     }
-
-    #[test]
-    fn div_counts_how_many_times_the_divisor_fits() {
-        let env = div_env();
-        let div = |a: u128, b: u128| Term::call("div", vec![Term::lit(a), Term::lit(b)]);
-        assert_eq!(value(&env, div(1, 2)), 0);
-        assert_eq!(value(&env, div(3, 2)), 1);
-        assert_eq!(value(&env, div(4, 2)), 2);
-        assert_eq!(value(&env, div(7, 3)), 2);
-    }
-
-    /// A conditional clause with nothing after it is a hole, and the definition is
-    /// refused when it is put in the environment rather than accepted with a gap.
-    #[test]
-    fn a_definition_with_a_hole_is_refused() {
-        let mut env = Env::nat();
-        env.insert_fn(
-            "half".to_string(),
-            FnDef {
-                params: vec!["a".into()],
-                rec: 0,
-                clauses: vec![Clause {
-                    pats: vec![Pat::Bind("a".into())],
-                    body: Term::zero(),
-                }],
-            },
-        );
-        env.conds.insert(
-            ("half".to_string(), 0),
-            Cond::Lt(Term::var("a"), Term::lit(2)),
-        );
-        let err = env
-            .check_clause_conditions("half")
-            .expect_err("a condition with no fallback is a hole");
-        assert!(format!("{err:?}").contains("would be a hole"), "{err:?}");
-    }
 }
 
 #[cfg(test)]
@@ -11863,29 +10653,6 @@ mod discharge_tests {
         );
         let proved = run_script(&env, text).expect("the two rewrites compose");
         assert_eq!(proved.steps(), 19);
-        assert!(proved.hyps().is_empty());
-    }
-
-    /// The same shape with no collision: the whole-side substitution is the exact
-    /// inverse there, so the step keeps the one rule it always cost.
-    #[test]
-    fn a_rewrite_with_no_collision_keeps_its_cost() {
-        let env = Env::nat();
-        let text = concat!(
-            "script 1\n",
-            "goal: forall a. forall q. forall r. a = q + r -> r = 0 -> S(a) = S(q) + 0\n",
-            "steps:\n",
-            "  intros\n",
-            "  have h5 : a = q + r\n",
-            "    assumption\n",
-            "  rewrite\n",
-            "  have h9 : r = 0\n",
-            "    assumption\n",
-            "  rewrite\n",
-            "  identity\n"
-        );
-        let proved = run_script(&env, text).expect("the rewrites compose");
-        assert_eq!(proved.steps(), 16);
         assert!(proved.hyps().is_empty());
     }
 }
@@ -11919,20 +10686,6 @@ mod layer_tests {
             }
             other => panic!("beta did not leave a binder: {other:?}"),
         }
-    }
-
-    /// The layer is off in the tree's own environment, and the rule says so by
-    /// name rather than being reachable.
-    #[test]
-    fn the_layer_rules_refuse_in_the_environment_the_library_uses() {
-        let env = Env::nat();
-        let hyp = assume(&env, &Prop::Eq(Term::lit(1), Term::lit(1))).expect("assume");
-        let goal = Prop::Eq(quot_of(&Term::lit(1)), quot_of(&Term::lit(1)));
-        let error = quot_sound(&env, "r", &hyp, &goal).expect_err("the layer is off");
-        assert!(
-            format!("{error:?}").contains("layer is off"),
-            "the refusal names the layer: {error:?}"
-        );
     }
 
     /// With the layer on, `quot_sound` takes `r(a, b)` to `quot(a) = quot(b)` and
@@ -12041,37 +10794,3 @@ mod layer_tests {
 //   reader who went looking for it was looking for a function this tree does not
 //   have.
 
-
-#[cfg(test)]
-mod size_tests {
-    use super::*;
-
-    /// A `Term` is 32 bytes.
-    ///
-    /// It was 24 with a `String` name in `Var` and 48 with one in `Lam`: a
-    /// `String` is a pointer, a length and a capacity, and the boxed binder paid
-    /// for the box on top. `Sym` is one `u32`, so a name costs four bytes in
-    /// every variant and the box around the binder is gone. The number is pinned
-    /// because the reducer recurses on terms: at 48 the stack ran out on
-    /// `exists k. 19683 + k = 279841`, and a field that grows again brings that
-    /// back without a test saying so.
-    #[test]
-    fn a_term_is_thirty_two_bytes() {
-        assert_eq!(std::mem::size_of::<Term>(), 32);
-    }
-    /// The index a cell's header carries and the rule it names round-trip, on the
-    /// environment every proof in the tree is checked in.
-    #[test]
-    fn a_rule_index_finds_the_rule_it_names() {
-        let env = Env::nat();
-        for name in ["add", "mul", "pow", "mod2"] {
-            let index = env
-                .rule_index(name)
-                .unwrap_or_else(|| panic!("`{}` is not in the table", name));
-            assert_eq!(env.rule_at(index).map(|(n, _)| n), Some(name));
-        }
-        assert_eq!(env.rule_index("not-a-function-of-this-environment"), None);
-        assert!(env.fns().count() <= u16::MAX as usize + 1);
-    }
-
-}

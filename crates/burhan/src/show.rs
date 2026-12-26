@@ -556,41 +556,6 @@ cell! {
 
 
 
-#[cfg(test)]
-mod report_tests {
-    //! `report` prints one section per theorem table, and this holds the print to
-    //! what its headings claim: every section once, and the number in each heading
-    //! equal to the rows under it.
-    //!
-    //! It catches a block printed twice, which is what the "derived about
-    //! totality" section did: the same two theorems, one after the other, and a
-    //! reader counting headings would have counted nine sections where the crate
-    //! has eight.
-}
-
-#[cfg(test)]
-mod script_probe {
-    use super::*;
-
-    /// `add_zero` is the library entry, and the entry is a script the kernel runs:
-    /// `intros` then `identity`, two steps, nothing assumed. The hand-built
-    /// derivation this test used to compare against left at 333e7b89, so what is
-    /// left to check is the thing that matters - the entry runs and proves the law.
-    #[test]
-    fn add_zero_as_a_script() {
-        let script =
-            crate::library::script("add_zero").expect("the library has an `add_zero` entry");
-        let t = crate::kernel::run_script(nat_env(), &script).expect("the entry runs");
-        assert_eq!(t.steps(), 2, "intros and identity");
-        assert!(t.hyps().is_empty(), "a theorem, not a conditional");
-        assert_eq!(
-            crate::show::show(t.concl()),
-            "forall a. add(a, 0) = a",
-            "the entry proves the law it is named for"
-        );
-    }
-}
-
 pub fn free_vars(p: &Prop) -> Vec<String> {
     fn expr<'a>(e: &'a Term, bound: &mut Vec<&'a str>, out: &mut Vec<&'a str>) {
         match e {

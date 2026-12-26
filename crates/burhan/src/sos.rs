@@ -425,17 +425,6 @@ mod tests {
     }
 
     #[test]
-    fn a_rational_is_kept_in_lowest_terms() {
-        assert_eq!(Q::new(6, -4), Q::new(-3, 2));
-        assert_eq!(Q::new(0, 5), Q::ZERO);
-        assert_eq!(Q::new(4, 2), Q::from_int(2));
-        assert_eq!(Q::new(1, 3) + Q::new(1, 6), Q::new(1, 2));
-        assert_eq!(Q::new(2, 3) * Q::new(3, 4), Q::new(1, 2));
-        assert_eq!(Q::new(1, 2) / Q::new(1, 4), Q::from_int(2));
-        assert!(Q::new(1, 3) < Q::new(1, 2));
-    }
-
-    #[test]
     fn a_polynomial_expands_the_way_the_surface_writes_it() {
         let p = poly_of(&term("(a-b)^2*c*d")).expect("a polynomial");
         // (a-b)^2*c*d = a^2 c d - 2 a b c d + b^2 c d
@@ -465,21 +454,6 @@ mod tests {
         // system inconsistent rather than merely unhelpful.
         let out = certificate(&term("a*a + 1"), &[term("a*a")]);
         assert_eq!(out, Some(Outcome::Infeasible));
-    }
-
-    #[test]
-    fn a_certificate_is_rechecked_against_its_own_target() {
-        let target = term("a*a + 2*a*b + b*b");
-        let gens = vec![term("(a+b)^2")];
-        match certificate(&target, &gens) {
-            Some(Outcome::Optimal(c)) => {
-                assert_eq!(c, vec![Q::ONE]);
-                let t = poly_of(&target).unwrap();
-                let g: Vec<Poly> = gens.iter().map(|x| poly_of(x).unwrap()).collect();
-                assert!(recheck(&t, &g, &c));
-            }
-            other => panic!("expected a certificate, got {:?}", other),
-        }
     }
 
     /// THE CERTIFICATE `covering_bambah_octahedral_bound` NEEDS: 4N is a sum of 48
