@@ -37,6 +37,16 @@ pub(crate) const SAMPLE_MAX: i32 = 255;
 /// fact, the format's range, so they read it here.
 pub(crate) const QP_MAX: i32 = 51;
 
+/// A QP split the way the format splits it: the row of the six it picks in the
+/// scaling tables, and the shift that rises by one every six QPs.
+///
+/// `QP = 6 * q + m`. Six places wrote the pair out - three in `transform.rs`,
+/// three in the encoder's `quant.rs` - and each of them asks the same question
+/// of the same field, so it is asked once.
+pub(crate) fn qp_parts(qp: i32) -> (usize, i32) {
+    ((qp % 6) as usize, qp / 6)
+}
+
 /// A QP brought into the range the format defines.
 pub(crate) fn clip_qp(qp: i32) -> i32 {
     qp.clamp(0, QP_MAX)
