@@ -1253,19 +1253,32 @@ fn page_content(doc: &Pdf, page: &RawPage) -> (Vec<Run>, Vec<Rule>, usize, Optio
     merge_rules(&mut out.rules);
     
     if out.runs.iter().any(|r| r.hidden) {
-        let visible: Vec<(f32, f32, f32)> = out.runs
+        // A hidden run is dropped when a visible one sits on the same line and overlaps it, so
+        // the visible runs are kept sorted by line and a hidden run reads only the window its
+        // own line and size reach. The scan it replaces compared every hidden run with every
+        // visible one, which is the square of the page on a scan whose text layer is hidden.
+        let mut visible: Vec<(f32, f32, f32)> = out.runs
             .iter()
             .filter(|r| !r.hidden)
             .map(|r| (r.x, r.end_x.max(r.x), r.y))
+            // A line that is not a number is on no line at all: the comparison below is false
+            // for it whatever the hidden run is, so leaving it out of the index changes nothing
+            // and keeps the sort monotone.
+            .filter(|v| v.2.is_finite())
             .collect();
+        visible.sort_by(|a, b| a.2.partial_cmp(&b.2).unwrap_or(std::cmp::Ordering::Equal));
+        let lines: Vec<f32> = visible.iter().map(|v| v.2).collect();
         out.runs.retain(|r| {
             if !r.hidden {
                 return true;
             }
             let (hx, hx_end) = (r.x, r.end_x.max(r.x));
-            !visible.iter().any(|&(vx, vx_end, vy)| {
-                (vy - r.y).abs() <= r.size * 0.5 && vx < hx_end && hx < vx_end
-            })
+            let half = r.size * 0.5;
+            let low = lines.partition_point(|&y| y < r.y - half);
+            let high = lines.partition_point(|&y| y <= r.y + half);
+            !visible[low..high]
+                .iter()
+                .any(|&(vx, vx_end, _)| vx < hx_end && hx < vx_end)
         });
     }
     (out.runs, out.rules, out.undecodable, out.refusal)
