@@ -23,6 +23,9 @@ pub mod gates;
 pub mod inverse;
 pub mod letters;
 /// The cell store: `memory.bin`, mapped, a cell at a time.
+/// Unix only: the mapping is four calls into the platform's C library, and there is no Windows
+/// path yet.
+#[cfg(unix)]
 pub mod store;
 /// Four floors of seven hexagonal cells: the shape the user asked for, beside the model and not in it.
 pub mod hex;
