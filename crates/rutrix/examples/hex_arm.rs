@@ -8,7 +8,7 @@
 //! `GRADCHECK=1` compares the analytic gradient with a difference of two losses: a backward pass
 //! that is wrong prints a plausible number, and the only way to know it is not is to measure it.
 
-use rutrix::hex::{CELLS, FLOORS, Hex, LEARNED, WINDOW};
+use rutrix::hex::{CELLS, FLOORS, Hex, WINDOW};
 use rutrix::letters::Alphabet;
 use rutrix::model::V;
 
@@ -29,14 +29,15 @@ fn main() {
     let alphabet = Alphabet::from(&letters(&train_text));
     let train = alphabet.encode(&letters(&train_text));
     let test = alphabet.encode(&letters(&test_text));
-    let mut hex = Hex::new(seed, d, V);
+    let floors: usize = std::env::var("FLOORS").ok().and_then(|value| value.parse().ok()).unwrap_or(FLOORS);
+    let mut hex = Hex::new(seed, d, V, floors);
     hex.temp = std::env::var("TEMP").ok().and_then(|value| value.parse().ok()).unwrap_or(1.0);
     hex.residual = std::env::var("NORESIDUAL").is_err();
     println!("HEX|temp {}|residual {}|the arm's two switches|measured", hex.temp, hex.residual);
     let span = train.len() - WINDOW - 2;
     println!(
         "HEX|{} floors|{CELLS} cells a floor|window {WINDOW}|D {d}|{} symbols train|{} symbols test|{} letters|{}",
-        FLOORS,
+        floors,
         train.len(),
         test.len(),
         alphabet.len(),
@@ -124,11 +125,10 @@ fn main() {
             let train_positions: Vec<usize> = (0..512).map(|i| WINDOW + (i * 37) % span).collect();
             let (train_bits, _) = hex.eval(&train, &train_positions);
             let (test_bits, test_entropy) = hex.eval(&test, &test_positions);
+            let entropy_line: String =
+                test_entropy.iter().map(|bits| format!("{bits:.4}")).collect::<Vec<_>>().join("/");
             println!(
-                "HEX|step {step}|loss {loss:.4} bits|train {train_bits:.4} bits|test {test_bits:.4} bits|{eval_positions} positions|entropy floor1 {:.4} floor2 {:.4} floor3 {:.4} bits|uniform {:.4}|{:.1} ms a step|measured",
-                test_entropy[0],
-                test_entropy[1],
-                test_entropy[2],
+                "HEX|step {step}|loss {loss:.4} bits|train {train_bits:.4} bits|test {test_bits:.4} bits|{eval_positions} positions|entropy {entropy_line} bits|uniform {:.4}|{:.1} ms a step|measured",
                 (CELLS as f64).log2(),
                 step_ms / (step - start) as f64
             );
@@ -136,5 +136,4 @@ fn main() {
         }
     }
     println!("HEX|done|step {steps}|{}|measured", hex.breakdown());
-    let _ = LEARNED;
 }

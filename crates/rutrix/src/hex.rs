@@ -24,14 +24,15 @@ pub fn edge_of(cell: usize, apart: usize) -> u32 {
     ((apart as u32) << 16) | cell as u32
 }
 
-/// Four floors.
-pub const FLOORS: usize = 4;
+/// The most floors one stack may have: the arm that varies depth needs a bound, and a bound that
+/// is a constant keeps the arrays off the heap.
+pub const MAX_FLOORS: usize = 9;
 /// Seven cells a floor: one centre and six around it.
 pub const CELLS: usize = 7;
 /// The symbols one window holds: one a cell, the newest in the centre.
 pub const WINDOW: usize = CELLS;
-/// How many floors are learned: the first one is the symbols themselves.
-pub const LEARNED: usize = FLOORS - 1;
+/// How many floors a stack has by default: four, the shape the user named first.
+pub const FLOORS: usize = 4;
 
 /// The hexagonal distance between two cells of one flower: 0 to itself, 1 to a neighbour, 2 across
 /// the centre. A flower of seven has no distance above two.
@@ -61,15 +62,16 @@ pub struct Layout {
 }
 
 impl Layout {
-    pub fn new(d: usize, v: usize) -> Layout {
+    pub fn new(d: usize, v: usize, floors: usize) -> Layout {
+        let learned = floors.saturating_sub(1);
         let embed = 0;
         let head = embed + v * d;
         let cell = head + d * v;
-        let wq = cell + LEARNED * CELLS * d;
-        let wk = wq + LEARNED * d * d;
-        let wv = wk + LEARNED * d * d;
-        let bias = wv + LEARNED * d * d;
-        let total = bias + LEARNED * 3;
+        let wq = cell + learned * CELLS * d;
+        let wk = wq + learned * d * d;
+        let wv = wk + learned * d * d;
+        let bias = wv + learned * d * d;
+        let total = bias + learned * 3;
         Layout { embed, head, cell, wq, wk, wv, bias, total }
     }
 }
@@ -77,6 +79,8 @@ impl Layout {
 #[derive(Clone)]
 pub struct Hex {
     pub d: usize,
+    /// How many floors this stack has: the one variable an arm on depth changes.
+    pub floors: usize,
     pub v: usize,
     pub layout: Layout,
     pub p: Vec<f32>,
@@ -106,8 +110,10 @@ struct Trace {
 }
 
 impl Hex {
-    pub fn new(seed: u64, d: usize, v: usize) -> Hex {
-        let layout = Layout::new(d, v);
+    pub fn new(seed: u64, d: usize, v: usize, floors: usize) -> Hex {
+        let floors = floors.clamp(2, MAX_FLOORS);
+
+        let layout = Layout::new(d, v, floors);
         let mut state = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
         let mut next = || {
             state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
@@ -125,9 +131,9 @@ impl Hex {
         let total = layout.total;
         // the cells as rows: one row a cell, `rule` the floor it belongs to, and its edges the seven
         // cells of the floor beneath it - the flower, with the distance in the edge
-        let mut rows = Vec::with_capacity(FLOORS * CELLS);
-        let mut edges = Vec::with_capacity(FLOORS * CELLS * CELLS);
-        for floor in 0..FLOORS {
+        let mut rows = Vec::with_capacity(floors * CELLS);
+        let mut edges = Vec::with_capacity(floors * CELLS * CELLS);
+        for floor in 0..floors {
             for cell in 0..CELLS {
                 let first_edge = edges.len() as u32;
                 // every row carries the flower beneath it with the real hexagonal distance, the
@@ -148,7 +154,7 @@ impl Hex {
             }
         }
         let segments = plan(&rows);
-        Hex { d, v, layout, rows, edges, segments, g: vec![0f32; total], m: vec![0f32; total], s: vec![0f32; total], p, steps: 0, temp: 1.0, residual: true }
+        Hex { d, floors, v, layout, rows, edges, segments, g: vec![0f32; total], m: vec![0f32; total], s: vec![0f32; total], p, steps: 0, temp: 1.0, residual: true }
     }
 
     /// The symbols as the bottom floor: the newest in the centre, the six before it around it.
@@ -164,15 +170,16 @@ impl Hex {
 
     /// One window through the stack: the loss of the symbol after it, in bits, and the mean entropy
     /// of the softmax each cell takes over the floor beneath it, in bits.
-    pub fn loss_and_grad(&mut self, symbols: &[u8], target: u8) -> (f64, [f64; LEARNED]) {
+    pub fn loss_and_grad(&mut self, symbols: &[u8], target: u8) -> (f64, Vec<f64>) {
         let d = self.d;
         let v = self.v;
         let root = (d as f32).sqrt();
         self.g.iter_mut().for_each(|value| *value = 0.0);
         let mut trace = Trace { a: Vec::new(), weights: Vec::new(), queries: Vec::new(), keys: Vec::new(), values: Vec::new() };
         trace.a.push(self.floor_zero(symbols));
-        let mut entropy = [0f64; LEARNED];
-        for k in 0..LEARNED {
+        let learned = self.floors - 1;
+        let mut entropy = vec![0f64; learned];
+        for k in 0..learned {
             let below = &trace.a[k];
             let wq = self.layout.wq + k * d * d;
             let wk = self.layout.wk + k * d * d;
@@ -251,7 +258,7 @@ impl Hex {
             trace.a.push(above);
         }
         // the readout: the centre cell of the top floor, the column that ran straight through
-        let top = &trace.a[FLOORS - 1];
+        let top = &trace.a[self.floors - 1];
         let mut logits = vec![0f32; v];
         for symbol in 0..v {
             let mut sum = 0f32;
@@ -285,9 +292,9 @@ impl Hex {
                 d_top[lane] += self.p[self.layout.head + lane * v + symbol] * grad;
             }
         }
-        let mut d_a = vec![vec![0f32; CELLS * d]; FLOORS];
-        d_a[FLOORS - 1][..d].copy_from_slice(&d_top);
-        for k in (0..LEARNED).rev() {
+        let mut d_a = vec![vec![0f32; CELLS * d]; self.floors];
+        d_a[self.floors - 1][..d].copy_from_slice(&d_top);
+        for k in (0..learned).rev() {
             let wq = self.layout.wq + k * d * d;
             let wk = self.layout.wk + k * d * d;
             let wv = self.layout.wv + k * d * d;
@@ -408,14 +415,14 @@ impl Hex {
     /// The loss on a set of positions of a stream, with no gradient and no update: the seven
     /// symbols before a position are its window and the position itself is the target. One clone of
     /// the model for the whole pass, so a thousand positions do not copy a thousand models.
-    pub fn eval(&self, stream: &[u8], positions: &[usize]) -> (f64, [f64; LEARNED]) {
+    pub fn eval(&self, stream: &[u8], positions: &[usize]) -> (f64, Vec<f64>) {
         let mut probe = self.clone();
         let mut nll = 0f64;
-        let mut entropy = [0f64; LEARNED];
+        let mut entropy = vec![0f64; self.floors - 1];
         for position in positions {
             let (loss, bits) = probe.loss_and_grad(&stream[position - WINDOW..*position], stream[*position]);
             nll += loss;
-            for k in 0..LEARNED {
+            for k in 0..self.floors - 1 {
                 entropy[k] += bits[k];
             }
         }
@@ -430,15 +437,17 @@ impl Hex {
     pub fn breakdown(&self) -> String {
         let d = self.d;
         let v = self.v;
+        let learned = self.floors - 1;
         format!(
-            "embed {}|head {}|cell {}|wq {}|wk {}|wv {}|bias {}|total {}",
+            "floors {}|embed {}|head {}|cell {}|wq {}|wk {}|wv {}|bias {}|total {}",
+            self.floors,
             v * d,
             d * v,
-            LEARNED * CELLS * d,
-            LEARNED * d * d,
-            LEARNED * d * d,
-            LEARNED * d * d,
-            LEARNED * 3,
+            learned * CELLS * d,
+            learned * d * d,
+            learned * d * d,
+            learned * d * d,
+            learned * 3,
             self.p.len()
         )
     }

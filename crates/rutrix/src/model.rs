@@ -59,7 +59,14 @@ pub const WORDS: usize = D / 64;
 /// not whether the run averaged it - a dump written that way is the same shape read back a
 /// different way, and it answers differently with nothing to say so. A dump from another order
 /// is refused rather than read.
-pub const DUMP_MARK: u64 = 0x5255_5452_4958_0008;
+pub const DUMP_MARK: u64 = 0x5255_5452_4958_0009;
+
+/// How many bits one symbol is. Eight now: a symbol is a byte, so an Arabic letter costs two
+/// positions of a window. Sixteen is the arm the user asked for - one letter, one position - and a
+/// dump written with one width read as the other is a table read at the wrong stride, which is a
+/// plausible wrong number rather than an error, so the width is written into the dump and a reader
+/// whose width is not the dump's refuses it.
+pub const SYMBOL_BITS: u8 = 8;
 
 pub fn rand(state: &mut u64) -> f32 {
     *state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
@@ -680,6 +687,8 @@ pub fn save(
         Shape { lookup: model.lookup_on, pair: model.pair_on, shift: model.shift, state: model.state_on }.bits(),
         &mut bytes,
     );
+    // the width of one symbol, beside the shape: the same argument as the shape and the letters
+    put_int(u64::from(SYMBOL_BITS), &mut bytes);
     put(moments.gain_m, &mut bytes);
     put(moments.gain_v, &mut bytes);
     for value in model.embed.iter() {
@@ -767,6 +776,8 @@ pub struct Saved {
     pub ema: bool,
     /// The shape the run was trained in, as bits: what the dump says it is.
     pub shape: u64,
+    /// How many bits one symbol is in the run that wrote it.
+    pub symbol_bits: u8,
     /// The letters the run was trained on, most common first. Without them a binary that talks
     /// has to read the corpus before it can turn text into symbols, which is the CLI problem in
     /// another coat: it restarts from the file every time.
@@ -800,6 +811,7 @@ pub fn load(path: &str) -> Option<Saved> {
     let blocks = take_int(&mut at) as usize;
     let letters = take_int(&mut at) as usize;
     let shape = take_int(&mut at);
+    let symbol_bits = take_int(&mut at) as u8;
     let gain_m = take_float(&mut at);
     let gain_v = take_float(&mut at);
     let mut values = Vec::new();
@@ -811,7 +823,7 @@ pub fn load(path: &str) -> Option<Saved> {
         .get(V * D + D * V + D + 1 + D..V * D + D * V + D + 1 + D + letters)
         .map(|slice| slice.iter().map(|value| *value as u32).collect())
         .unwrap_or_default();
-    Some(Saved { gain_m, gain_v, moment, state, round, step, blocks, ema, shape, alphabet, values })
+    Some(Saved { gain_m, gain_v, moment, state, round, step, blocks, ema, shape, symbol_bits, alphabet, values })
 }
 
 
@@ -823,6 +835,12 @@ impl Model {
     /// with the pair off is the same weights and a different model, so it is refused here rather
     /// than misread into a tail that does not line up.
     pub fn restore(saved: &Saved, shape: Shape) -> Model {
+        assert!(
+            saved.symbol_bits == SYMBOL_BITS,
+            "the dump was written with {} bit symbols and this build reads {}: the tables would be read at the wrong stride, so it is refused",
+            saved.symbol_bits,
+            SYMBOL_BITS
+        );
         assert!(
             saved.shape == shape.bits(),
             "the dump was written with {} and is being read with {}: the weights are the same and the model is not, so it is refused",
