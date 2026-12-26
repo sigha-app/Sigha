@@ -189,9 +189,7 @@ impl Session {
                         };
 
                         self.poc_state = slice::PocState::new();
-                        let (top, bottom) =
-                            self.poc_state.picture_order_count(&first.slice, &first.sps)?;
-                        let poc = top.min(bottom);
+                        let poc = self.poc_state.picture_poc(&first.slice, &first.sps)?;
                         let buffer = self.dpb.get_or_insert_with(|| {
                             Dpb::new(
                                 first.sps.max_num_ref_frames as usize,
@@ -222,9 +220,7 @@ impl Session {
                             }
                             LoopFilter::Off => decode::decode_i_picture(&one)?,
                         };
-                        let (top, bottom) =
-                            self.poc_state.picture_order_count(&pic.slice, sps)?;
-                        let poc = top.min(bottom);
+                        let poc = self.poc_state.picture_poc(&pic.slice, sps)?;
                         if let Some(buffer) = self.dpb.as_mut() {
                             buffer.insert(
                                 Buffered {
@@ -247,10 +243,7 @@ impl Session {
                                 return err("h264: a P picture comes before the stream's first IDR picture, so there is no picture to predict it from")
                             }
                         };
-                        let (top, bottom) =
-                            self.poc_state.picture_order_count(&header, sps)?;
-
-                        let poc = top.min(bottom);
+                        let poc = self.poc_state.picture_poc(&header, sps)?;
                         let picture = {
                             decode_picture(&picture_slices, sps, pps, buffer, self.filter)?
                         };

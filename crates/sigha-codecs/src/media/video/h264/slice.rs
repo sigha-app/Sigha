@@ -496,6 +496,20 @@ impl PocState {
         PocState::default()
     }
 
+    /// 8.2.1: the picture order count of the picture this slice belongs to.
+    ///
+    /// `picture_order_count` derives a pair, one per field; a frame takes the
+    /// smaller of the two. Three places in `p_slice.rs` derived the pair and
+    /// then took the minimum by hand, once per kind of picture, so the "a frame
+    /// is the smaller count" half of the rule lived in three copies. A site
+    /// that took the top field's count would order the reference list by a
+    /// number the spec does not use for a frame - silently, since every count
+    /// is a plausible integer.
+    pub fn picture_poc(&mut self, h: &SliceHeader, sps: &Sps) -> Result<i32> {
+        let (top, bottom) = self.picture_order_count(h, sps)?;
+        Ok(top.min(bottom))
+    }
+
     pub fn picture_order_count(&mut self, h: &SliceHeader, sps: &Sps) -> Result<(i32, i32)> {
         let max_frame_num = 1u32 << sps.log2_max_frame_num;
         let (top, bottom) = match sps.pic_order_cnt_type {
