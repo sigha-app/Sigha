@@ -324,7 +324,8 @@ mod tests {
 
     #[test]
     fn a_file_that_is_not_text_is_refused() {
-        let path = "/tmp/rutrix-brain-not-text.bin";
+        let path = std::env::temp_dir().join("rutrix-brain-not-text.bin");
+        let path = path.to_str().expect("a temp path");
         std::fs::write(path, [0xffu8, 0xfe, 0x00]).expect("write");
         let mut brain = Brain::new();
         let error = brain.open(path).expect_err("not text");
@@ -333,7 +334,8 @@ mod tests {
 
     #[test]
     fn a_text_file_is_read_and_answered_from() {
-        let path = "/tmp/rutrix-brain-text.txt";
+        let path = std::env::temp_dir().join("rutrix-brain-text.txt");
+        let path = path.to_str().expect("a temp path");
         std::fs::write(path, "الملف في مجلد التنزيلات\n").expect("write");
         let mut brain = Brain::new();
         let bytes = brain.open(path).expect("text");
