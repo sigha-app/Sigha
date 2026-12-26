@@ -1,11 +1,15 @@
-# One version, so the owner's machine, the agents and the CI build with the same
-# compiler instead of whichever one each of them installed last. The manifests
-# already refuse anything older by name (`rust-version = "1.100"`); this is what
-# makes them all refuse the same thing.
+# One channel, so the owner's machine, the agents and the CI build with the same
+# compiler instead of whichever one each of them installed last. It is `stable`
+# and not a version: a pinned number is a toolchain the owner's editor and the
+# agents have to install beside their own, and every one of them drifted. The
+# manifests still carry the floor by name (`rust-version = "1.100"`), so nothing
+# older than 1.100 builds whatever stable happens to be.
 #
-# Components and targets are not named here on purpose: `rustup component add`
-# in the workflow that needs one says which, and a component pinned here that a
-# target cannot install would fail every cargo invocation on that target rather
-# than one step of one job.
+# The three components are the ones this tree actually uses: rustfmt and clippy
+# in the jobs that run them, and rust-analyzer because the owner works in an
+# editor and an analyzer that is not installed is an analyzer that does not run.
+# A target that cannot install one of them fails here rather than silently
+# building without it.
 [toolchain]
-channel = "1.100"
+channel = "stable"
+components = ["rustfmt", "clippy", "rust-analyzer"]

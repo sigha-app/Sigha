@@ -44,7 +44,7 @@ permissions:
 env:
   CARGO_TERM_COLOR: always
   # The manifests declare rust-version = "1.100", so an older compiler is refused by name.
-  RUST_VERSION: '1.100'
+  RUST_VERSION: 'stable'
 
 jobs:
   windows:

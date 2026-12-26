@@ -95,7 +95,7 @@ env:
   CARGO_TERM_COLOR: always
   # The manifests declare rust-version = "1.100", so a runner with an older rust
   # refuses by name rather than failing somewhere inside the build. Pin the floor.
-  RUST_VERSION: '1.100'
+  RUST_VERSION: 'stable'
 
 jobs:
   meta:
