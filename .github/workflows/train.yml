@@ -1,0 +1,135 @@
+name: train
+#
+# Long training arms, run on a runner instead of in an agent's box.
+#
+# An agent's box is bounded to about two minutes of wall clock per call and its background
+# processes are killed when the call returns, so a run of 1200 or 2100 steps cannot be taken
+# there. This workflow is the arm: it runs the training example with the environment each arm
+# needs, in parallel, and keeps the log of every arm as an artifact.
+#
+# The repository is public, so these minutes are free. Nothing here writes to the repository.
+#
+# Inputs (all strings, as workflow_dispatch gives them):
+#   steps   steps per arm, default 1200
+#   blocks  blocks per arm, default 1
+#   seed    seed, default 424242
+#   arms    comma-separated arm names, default state,pair,state-pair,nolookup,base
+#   example the example to run, default train_binary_attn
+#
+# An arm name is mapped to its environment in the `arm environment` step below. An unknown name
+# fails the job with a message rather than running a default arm under the wrong label.
+
+on:
+  workflow_dispatch:
+    inputs:
+      steps:
+        description: steps per arm
+        required: false
+        default: "1200"
+      blocks:
+        description: blocks per arm
+        required: false
+        default: "1"
+      seed:
+        description: seed
+        required: false
+        default: "424242"
+      arms:
+        description: comma-separated arm names
+        required: false
+        default: "state,pair,state-pair,nolookup,base"
+      example:
+        description: example to run
+        required: false
+        default: "train_binary_attn"
+
+permissions:
+  contents: read
+
+jobs:
+  arms:
+    name: arm
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      CARGO_INCREMENTAL: "0"
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: toolchain
+        run: |
+          rustc --version
+          cargo --version
+      - name: what this run is
+        shell: bash
+        env:
+          STEPS: ${{ github.event.inputs.steps }}
+          BLOCKS: ${{ github.event.inputs.blocks }}
+          SEED: ${{ github.event.inputs.seed }}
+          ARMS: ${{ github.event.inputs.arms }}
+          EXAMPLE: ${{ github.event.inputs.example }}
+        run: |
+          set -euo pipefail
+          echo "steps:   $STEPS"
+          echo "blocks:  $BLOCKS"
+          echo "seed:    $SEED"
+          echo "arms:    $ARMS"
+          echo "example: $EXAMPLE"
+          echo "sha:     $(git rev-parse HEAD)"
+          {
+            echo "### train"
+            echo "- steps: $STEPS, blocks: $BLOCKS, seed: $SEED"
+            echo "- arms: $ARMS"
+            echo "- example: $EXAMPLE"
+            echo "- sha: $(git rev-parse HEAD)"
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: the arms, in parallel
+        shell: bash
+        env:
+          STEPS: ${{ github.event.inputs.steps }}
+          BLOCKS: ${{ github.event.inputs.blocks }}
+          SEED: ${{ github.event.inputs.seed }}
+          ARMS: ${{ github.event.inputs.arms }}
+          EXAMPLE: ${{ github.event.inputs.example }}
+        run: |
+          set -euo pipefail
+          mkdir -p arms
+          pids=""
+          names=""
+          for arm in $(echo "$ARMS" | tr ',' ' '); do
+            case "$arm" in
+              base)        arm_env="";;
+              state)       arm_env="STATE=1";;
+              pair)        arm_env="PAIR=1 PAIRADAM=1";;
+              state-pair)  arm_env="STATE=1 PAIR=1 PAIRADAM=1";;
+              nolookup)    arm_env="STATE=1 NOLOOKUP=1";;
+              *) echo "unknown arm: $arm (add it to the case in .github/workflows/train.yml)" >&2; exit 1;;
+            esac
+            echo "### $arm: SYNTH=1 SEED=$SEED STEPS=$STEPS BLOCKS=$BLOCKS $arm_env"
+            env SYNTH=1 SEED="$SEED" STEPS="$STEPS" BLOCKS="$BLOCKS" $arm_env \
+              cargo run --offline --release -p rutrix --example "$EXAMPLE" \
+              > "arms/$arm.log" 2>&1 &
+            pids="$pids $!"
+            names="$names $arm"
+          done
+          status=0
+          i=0
+          for pid in $pids; do
+            i=$((i + 1))
+            name=$(echo $names | cut -d' ' -f"$i")
+            if wait "$pid"; then echo "arm $name: ok"; else echo "arm $name: failed"; status=1; fi
+          done
+          echo "--- the last figure each arm printed"
+          for f in arms/*.log; do
+            echo "== $f"
+            grep -E 'EVAL\|round|BLOCK\||REFUSED' "$f" | tail -3 || true
+          done
+          exit "$status"
+      - name: the logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: train-arms
+          path: arms/*.log
+          if-no-files-found: warn
