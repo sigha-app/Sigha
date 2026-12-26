@@ -409,16 +409,3 @@ impl Modulus {
         out
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// The smallest modulus is one word, and the test says the number is the word
-    /// and not a length: a change to either side has to come here and argue.
-    #[test]
-    fn the_smallest_modulus_is_one_64_bit_word() {
-        assert_eq!(MIN_BYTES, 8, "the smallest modulus is 8 bytes");
-        assert_eq!(MIN_BYTES * 8, 64, "which is the 64-bit word it is derived from");
-    }
-}

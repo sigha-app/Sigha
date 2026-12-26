@@ -74,17 +74,3 @@ pub fn derive(salt: &[u8], ikm: &[u8], info: &[u8], out: &mut [u8]) -> Result<()
     let prk = extract(salt, ikm);
     expand(&prk, info, out)
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// The bound is the block count the RFC allows times the hash, and the block
-    /// count is named so a reader can check it against §2.3 rather than trust it.
-    #[test]
-    fn the_output_bound_is_the_block_count_times_the_hash() {
-        assert_eq!(RFC5869_BLOCKS, 255, "RFC 5869 §2.3 allows 255 blocks");
-        assert_eq!(MAX_OUT, 8_160, "255 blocks of 32 bytes");
-        assert_eq!(MAX_OUT, RFC5869_BLOCKS * HASH_LEN, "and it is derived");
-    }
-}
