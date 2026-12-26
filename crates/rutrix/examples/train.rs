@@ -191,7 +191,7 @@ fn main() {
             pair_v: &pair_v,
         },
         Progress { moment: train.moment, state: train.draw, round: 1, step: global },
-    );
+    ).expect("the checkpoint is written");
     // the step and the held-out read are two costs and a line that divided one total by the steps
     // reported their sum as the step's
     println!(
