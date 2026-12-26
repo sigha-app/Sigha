@@ -1440,6 +1440,7 @@ mod tests {
         save(
             first,
             &model,
+            &[1, 2, 3],
             Moments {
                 gain_m: 0.5,
                 gain_v: 0.25,
@@ -1498,6 +1499,7 @@ mod tests {
         save(
             again,
             &back,
+            &saved.alphabet,
             Moments {
                 gain_m,
                 gain_v,
