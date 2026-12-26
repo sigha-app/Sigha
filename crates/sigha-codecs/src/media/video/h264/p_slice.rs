@@ -339,7 +339,7 @@ fn decode_picture(
         let mut modes = Modes::new(width_mbs, height_mbs);
         let mut grid = vec![Neighbour::UNAVAILABLE; w4 * h4];
 
-        let slice_base = pps.pic_init_qp + header.slice_qp_delta;
+        let slice_base = super::slice_base_qp(pps, &header);
         let start = header.first_mb_in_slice as usize;
         
         let slice_start = reconstruct::SliceStart { first_mb: start, width_mbs };

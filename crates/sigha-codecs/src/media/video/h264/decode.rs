@@ -134,7 +134,7 @@ fn decode_intra(stream: &[u8], require_idr: bool) -> Result<Decoded> {
                 let mut ci = cabac_i::CabacI::new(rbsp_reader, &sps, &pps, &header)?;
                 ci.decode_slice(start)?
             };
-            let slice_base = pps.pic_init_qp + header.slice_qp_delta;
+            let slice_base = super::slice_base_qp(&pps, &header);
             let slice_start = reconstruct::SliceStart { first_mb: start, width_mbs };
             for (i, m) in mbs.iter().enumerate() {
                 let a = start + i;
@@ -188,7 +188,7 @@ fn decode_intra(stream: &[u8], require_idr: bool) -> Result<Decoded> {
             let parsed = mb::parse_i(&mut rbsp_reader, 1, pps.transform_8x8_mode)
                 .map_err(|e| super::mb_error(e, addr, Some(rbsp_reader.tell())))?;
             
-            let slice_base = pps.pic_init_qp + header.slice_qp_delta;
+            let slice_base = super::slice_base_qp(&pps, &header);
             let next_qp = reconstruct::mb_qp(qp, parsed.qp_delta, slice_base);
             qp = next_qp;
             qp_grid[addr] = next_qp;

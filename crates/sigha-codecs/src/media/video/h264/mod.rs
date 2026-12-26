@@ -48,6 +48,18 @@ pub(crate) fn qp_parts(qp: i32) -> (usize, i32) {
 }
 
 /// A QP brought into the range the format defines.
+/// 7.4.3: the QP a slice's macroblocks start from.
+///
+/// `slice_qp_delta` is not a QP; it is the difference from the picture's initial
+/// QP, so the base is the sum of the two. Four places wrote that sum by hand -
+/// the CABAC reader's initial contexts, the CABAC slice, the CAVLC slice, and the
+/// P picture's macroblock loop - and a site that used the delta alone would
+/// dequantise every block of its slice at a QP near zero: a picture that still
+/// decodes, and is wrong everywhere.
+pub(crate) fn slice_base_qp(pps: &pps::Pps, header: &slice::SliceHeader) -> i32 {
+    pps.pic_init_qp + header.slice_qp_delta
+}
+
 pub(crate) fn clip_qp(qp: i32) -> i32 {
     qp.clamp(0, QP_MAX)
 }

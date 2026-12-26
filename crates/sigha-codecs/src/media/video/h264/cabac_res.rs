@@ -149,7 +149,7 @@ pub struct Reader<'a> {
 
 impl<'a> Reader<'a> {
     pub fn new(rbsp: Rbsp<'a>, sps: &Sps, pps: &Pps, header: &SliceHeader) -> Result<Reader<'a>> {
-        let qp = pps.pic_init_qp + header.slice_qp_delta;
+        let qp = super::slice_base_qp(pps, header);
         let ctx = init_contexts(qp, header.cabac_init_idc, header.slice_type.is_intra())?;
         let width_mbs = sps.pic_width_in_mbs;
         let height_mbs = sps.pic_height_in_map_units;
