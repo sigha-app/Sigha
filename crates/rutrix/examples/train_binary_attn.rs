@@ -27,7 +27,7 @@ use std::collections::HashMap;
 use rutrix::letters::Alphabet;
 use rutrix::model::{
     BATCH, D, LOOKUP_SLOTS, Moments, Model, RANK, Shape, T, V, bit_sign, load, lookup_key,
-    lookup_row, moments, save,
+    lookup_row, moments, rms_norm_backward, save,
 };
 
 /// An order three counting table over the model's own symbols, smoothed the way the baseline is.
@@ -107,7 +107,7 @@ fn evaluate_with(
     let mut seen = 0usize;
     for window in 0..if one { 1 } else { 32 } {
         let at = if one { 0 } else { window * (corpus.len() - T - 2) / 32 };
-        let (h, _, _, _, _) = model.forward(&corpus[at..at + T], false);
+        let (h, _, _, _, _, _) = model.forward(&corpus[at..at + T], false);
         let mut probs = model.logits(&h, &corpus[at..at + T]);
         if let Some((prior, gain)) = prior {
             for position in 0..T {
@@ -472,7 +472,7 @@ fn main() {
                 let at = if one { 0 } else { (draw >> 33) as usize % (train.len() - T - 2) };
                 let tokens = &train[at..at + T];
                 let targets = &train[at + 1..at + T + 1];
-                let (h, snapshots, queries, keys, weights) = model.forward(tokens, true);
+                let (h, snapshots, queries, keys, weights, scales) = model.forward(tokens, true);
                 let mut probs = model.logits(&h, tokens);
                 if std::env::var("DEBUG_FINITE").is_ok() && sample == 0 {
                     let bad = |values: &[f32]| values.iter().filter(|v| !v.is_finite()).count();
@@ -603,8 +603,44 @@ fn main() {
                         }
                     }
                 }
+                // the stream was normalised once more before the head when the state is on, so
+                // the head's gradient goes through that division before it reaches the blocks
+                if model.state_on {
+                    let offset = model.blocks.len() * T;
+                    let mut back = vec![0f32; T * D];
+                    for position in 0..T {
+                        let row = &h[position * D..(position + 1) * D];
+                        let piece = rms_norm_backward(
+                            &d_h[position * D..(position + 1) * D],
+                            row,
+                            scales[offset + position],
+                        );
+                        back[position * D..(position + 1) * D].copy_from_slice(&piece);
+                    }
+                    d_h = back;
+                }
                 // back through the attention blocks, newest first, and only the newest learns
                 for index in (0..model.blocks.len()).rev() {
+                    // the norm that followed this block, undone: `dx = scale*(g - y*(y.g)/D)`
+                    {
+                        let offset = index * T;
+                        let normalised: &[f32] = if index + 1 < model.blocks.len() {
+                            &snapshots[index + 1]
+                        } else {
+                            &h
+                        };
+                        let mut back = vec![0f32; T * D];
+                        for position in 0..T {
+                            let row = &normalised[position * D..(position + 1) * D];
+                            let piece = rms_norm_backward(
+                                &d_h[position * D..(position + 1) * D],
+                                row,
+                                scales[offset + position],
+                            );
+                            back[position * D..(position + 1) * D].copy_from_slice(&piece);
+                        }
+                        d_h = back;
+                    }
                     let block = &model.blocks[index];
                     let snapshot = &snapshots[index];
                     let att = &weights[index];
@@ -891,7 +927,7 @@ fn main() {
                             | usize::from(window[T - front]))
                             & 511;
                         let target = usize::from(synth_table[context]);
-                        let (h, _, _, _, _) = model.forward(&window, false);
+                        let (h, _, _, _, _, _) = model.forward(&window, false);
                         let probs = model.logits(&h, &window);
                         let row = (T - 1) * V;
                         let mut best = 0usize;
@@ -923,7 +959,7 @@ fn main() {
                     // every other measurement stands on.
                     {
                         let base = &test[0..T];
-                        let (h0, _, _, _, _) = model.forward(base, false);
+                        let (h0, _, _, _, _, _) = model.forward(base, false);
                         let last = (T - 1) * D;
                         let norm: f32 =
                             (0..D).map(|col| h0[last + col] * h0[last + col]).sum::<f32>().sqrt();
@@ -932,7 +968,7 @@ fn main() {
                             let mut changed = base.to_vec();
                             let at = T - 1 - back;
                             changed[at] = ((usize::from(changed[at]) + 1) % V) as u8;
-                            let (h1, _, _, _, _) = model.forward(&changed, false);
+                            let (h1, _, _, _, _, _) = model.forward(&changed, false);
                             let delta: f32 = (0..D)
                                 .map(|col| {
                                     let d = h1[last + col] - h0[last + col];
@@ -949,7 +985,7 @@ fn main() {
                     // the two positions. A row as wide as uniform says the block averages its
                     // window; a flat distance profile says the order of the window is not read.
                     {
-                        let (_, _, _, _, weights) = model.forward(&test[0..T], true);
+                        let (_, _, _, _, weights, _) = model.forward(&test[0..T], true);
                         let att = &weights[0];
                         let mut entropy = 0f64;
                         let mut uniform = 0f64;
@@ -999,7 +1035,7 @@ fn main() {
                         let mut seen = 0usize;
                         for window in 0..8 {
                             let at = window * (test.len() - T - 4) / 8;
-                            let (h, _, _, _, _) = model.forward(&test[at..at + T], false);
+                            let (h, _, _, _, _, _) = model.forward(&test[at..at + T], false);
                             let probs = model.logits(&h, &test[at..at + T]);
                             for position in 0..T {
                                 let target = usize::from(test[at + position + offset]);

@@ -236,7 +236,7 @@ pub struct Model {
     pub shift: bool,
 }
 
-pub type Forward = (Vec<f32>, Vec<Vec<f32>>, Vec<Vec<u64>>, Vec<Vec<u64>>, Vec<Vec<f32>>);
+pub type Forward = (Vec<f32>, Vec<Vec<f32>>, Vec<Vec<u64>>, Vec<Vec<u64>>, Vec<Vec<f32>>, Vec<f32>);
 
 impl Model {
     pub fn new(seed: u64, shape: Shape) -> Self {
@@ -304,6 +304,9 @@ impl Model {
         let mut queries: Vec<Vec<u64>> = Vec::new();
         let mut keys: Vec<Vec<u64>> = Vec::new();
         let mut weights: Vec<Vec<f32>> = Vec::new();
+        // one scale per boundary per position, in the order the boundaries are crossed, so the
+        // backward can undo exactly the division the forward did
+        let mut scales: Vec<f32> = Vec::new();
         for block in &self.blocks {
             let snapshot = h.clone();
             let mut q = vec![0u64; n * WORDS];
@@ -361,6 +364,13 @@ impl Model {
             for at in 0..n * D {
                 h[at] += block.gain * mixed[at];
             }
+            // the stream is normalised before the next reader sees it: the residual sum is not
+            // bounded by anything, and an unbounded one reaches infinity in a few steps
+            for at in 0..n {
+                let (row, scale) = rms_norm(&h[at * D..(at + 1) * D]);
+                h[at * D..(at + 1) * D].copy_from_slice(&row);
+                scales.push(scale);
+            }
             if record {
                 inputs.push(snapshot);
                 queries.push(q);
@@ -381,9 +391,13 @@ impl Model {
                     run[col] = self.state_decay[col] * run[col] + weight * self.embed[token * D + col];
                     h[at * D + col] += self.state_gain * run[col];
                 }
+                // and once more before the head, so the readout sees the same scale the blocks do
+                let (row, scale) = rms_norm(&h[at * D..(at + 1) * D]);
+                h[at * D..(at + 1) * D].copy_from_slice(&row);
+                scales.push(scale);
             }
         }
-        (h, inputs, queries, keys, weights)
+        (h, inputs, queries, keys, weights, scales)
     }
 
     /// The linear state at every position of a window, recomputed rather than carried: it is a
@@ -901,7 +915,7 @@ pub fn generate(model: &Model, prompt: &[u8], length: usize, temperature: f32, s
     for _ in 0..length {
         let start = out.len().saturating_sub(T);
         let window = &out[start..];
-        let (hidden, _, _, _, _) = model.forward(window, false);
+        let (hidden, _, _, _, _, _) = model.forward(window, false);
         let probabilities = model.logits_last(&hidden, window);
         let row = &probabilities[..V];
         let symbol = sample(row, temperature, &mut state);
@@ -991,6 +1005,9 @@ impl Model {
             for col in 0..D {
                 h[col] += block.gain * mixed[col];
             }
+            // the same normalisation the window does, so the cache answers what the window answers
+            let (row, _) = rms_norm(&h);
+            h.copy_from_slice(&row);
             // T - 1, not T: the full forward's window holds T positions and the bias is indexed
             // by a distance of at most T - 1, so a cache that keeps T past rows reaches T
             if cache.keys[index].len() / WORDS > T - 1 {
@@ -1069,6 +1086,42 @@ pub fn lookup_key(back: u8, middle: u8, front: u8) -> usize {
         ^ (u32::from(front).wrapping_mul(0xC2B2_AE3D));
     hash ^= hash >> 15;
     hash as usize % LOOKUP_SLOTS
+}
+
+/// The residual stream's scale, taken out of every position before the next reader sees it.
+///
+/// The stream is a sum of attention outputs and of the state's contribution, and nothing bounds
+/// that sum: on a small alphabet the embedding moves fast enough that |h| went 0.96, 1.88, 6.01,
+/// 11.84, 28.67, 16,910 and then infinity by the seventh step, with every table still healthy.
+/// The norm divides each position by its own root mean square, so the next block and the head
+/// read a vector of a known size whatever the weights do.
+///
+/// Returns the normalised row and the reciprocal scale that produced it: the backward needs that
+/// scale, and it cannot be recovered from the normalised row, which has the same length by
+/// construction.
+pub fn rms_norm(row: &[f32]) -> (Vec<f32>, f32) {
+    let mut sum = 0f32;
+    for value in row {
+        sum += value * value;
+    }
+    let rms = (sum / row.len() as f32).sqrt().max(1e-6);
+    let scale = 1.0 / rms;
+    (row.iter().map(|value| value * scale).collect(), scale)
+}
+
+/// The gradient through [`rms_norm`], with the projection term the derivative carries:
+/// `dx = scale * (g - y * (y . g) / D)`, where `y` is the normalised row the forward produced.
+pub fn rms_norm_backward(gradient: &[f32], normalised: &[f32], scale: f32) -> Vec<f32> {
+    let mut dot = 0f32;
+    for (g, y) in gradient.iter().zip(normalised.iter()) {
+        dot += g * y;
+    }
+    let pull = dot / normalised.len() as f32;
+    gradient
+        .iter()
+        .zip(normalised.iter())
+        .map(|(g, y)| scale * (g - y * pull))
+        .collect()
 }
 
 pub fn summarize(state: &[f32], width: usize) -> Vec<f32> {
@@ -1171,7 +1224,7 @@ mod tests {
     fn the_lookup_reads_a_row_past_the_eighth() {
         let mut model = Model::new(7, Shape { lookup: true, pair: false, shift: false, state: false });
         let tokens = [1u8, 2, 3, 4];
-        let (h, _, _, _, _) = model.forward(&tokens, false);
+        let (h, _, _, _, _, _) = model.forward(&tokens, false);
         let before = model.logits(&h, &tokens);
         let context = ((2usize << 6) | (3usize << 3) | 4usize) & 511;
         model.lookup[context * V + 24] = 6.0;
@@ -1241,8 +1294,8 @@ mod tests {
         assert_eq!(&saved.values[tail - span..], &pair_v[..]);
         let back = Model::restore(&saved, shape);
         let tokens = [1u8, 2, 3, 4];
-        let (h, _, _, _, _) = model.forward(&tokens, false);
-        let (h2, _, _, _, _) = back.forward(&tokens, false);
+        let (h, _, _, _, _, _) = model.forward(&tokens, false);
+        let (h2, _, _, _, _, _) = back.forward(&tokens, false);
         assert_eq!(model.logits(&h, &tokens), back.logits(&h2, &tokens));
     }
 
@@ -1254,7 +1307,7 @@ mod tests {
         let mut model = Model::new(7, shape);
         model.add_block(11);
         let tokens: Vec<u8> = (0..T as u8).map(|i| i % 40).collect();
-        let (h, _, _, _, _) = model.forward(&tokens, false);
+        let (h, _, _, _, _, _) = model.forward(&tokens, false);
         let whole = model.logits(&h, &tokens);
         let last = model.logits_last(&h, &tokens);
         assert_eq!(&whole[(T - 1) * V..T * V], &last[..], "the last row moved");
@@ -1303,8 +1356,8 @@ mod tests {
         let saved = load(&path).expect("the dump it just wrote");
         let back = Model::restore(&saved, shape);
         let tokens: Vec<u8> = (0..T as u8).map(|i| i % 40).collect();
-        let (h, _, _, _, _) = model.forward(&tokens, false);
-        let (h2, _, _, _, _) = back.forward(&tokens, false);
+        let (h, _, _, _, _, _) = model.forward(&tokens, false);
+        let (h2, _, _, _, _, _) = back.forward(&tokens, false);
         assert_eq!(model.logits(&h, &tokens), back.logits(&h2, &tokens));
     }
 
