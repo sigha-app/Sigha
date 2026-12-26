@@ -646,6 +646,70 @@ impl<'a> Reader<'a> {
     }
 }
 
+
+/// The context increments and the signed Exp-Golomb read, which the I-slice and
+/// the P-slice decoders both asked the reader for.
+///
+/// Both wrote these four out in full - the coded-block-pattern bins, the
+/// quantiser-delta bin, and `se` - against the same reader state. They belong to
+/// the reader, which is the only thing they read, so they are written here once.
+impl<'a> Reader<'a> {
+    pub(crate) fn se(&mut self, inc: usize) -> Result<i32> {
+        let mut value = 0u32;
+        let mut i = 0usize;
+        while i < super::cabac_res::MAX_QP_DELTA_BINS && self.decision(60 + if i == 0 { inc } else if i == 1 { 2 } else { 3 })? == 1 {
+            value += 1;
+            i += 1;
+        }
+        if i >= super::cabac_res::MAX_QP_DELTA_BINS {
+            return err("h264 cabac: mb_qp_delta ran past 102 prefix bins");
+        }
+        let mapped = value;
+        Ok(if mapped.is_multiple_of(2) { -((mapped / 2) as i32) } else { (mapped / 2) as i32 + 1 })
+    }
+
+    pub(crate) fn cbp_luma_inc(&self, x: usize, y: usize, bin: usize, decoded: u32) -> usize {
+        let (bx, by) = (bin % 2, bin / 2);
+        let flag = |codes: Option<bool>| usize::from(codes == Some(false));
+        let a = if bx == 1 {
+            Some(decoded & 1 != 0)
+        } else if x > 0 {
+            self
+                .mb_at(x - 1, y)
+                .filter(|m| m.kind.is_some())
+                .map(|m| (m.luma_cbp >> (by * 2 + 1)) & 1 != 0)
+        } else {
+            None
+        };
+        let b = if by == 1 {
+            Some((decoded >> 1) & 1 != 0)
+        } else if y > 0 {
+            self
+                .mb_at(x, y - 1)
+                .filter(|m| m.kind.is_some())
+                .map(|m| (m.luma_cbp >> (2 + bx)) & 1 != 0)
+        } else {
+            None
+        };
+        flag(a) + 2 * flag(b)
+    }
+
+    pub(crate) fn cbp_chroma_inc(&self, x: usize, y: usize, bin: usize) -> usize {
+        let flag = |m: Option<&super::cabac_res::MbState>| -> usize {
+            match m {
+                Some(m) if m.kind.is_some() => {
+                    let hit = if bin == 0 { m.chroma_cbp != 0 } else { m.chroma_cbp == 2 };
+                    usize::from(hit)
+                }
+                _ => 0,
+            }
+        };
+        let a = if x > 0 { self.mb_at(x - 1, y) } else { None };
+        let b = if y > 0 { self.mb_at(x, y - 1) } else { None };
+        flag(a) + 2 * flag(b)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
