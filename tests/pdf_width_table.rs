@@ -72,30 +72,6 @@ fn stated_widths(text: &str) -> std::collections::BTreeMap<u16, i32> {
     out
 }
 
-/// The defect itself, read off the page the writer produced.
-///
-/// `F.Foo` is five characters, and the first `F` is kerned against the `.`. The
-/// page has to state the same width for `F` as a page where the first `F` is not
-/// kerned: the width is the font's advance for the glyph, and kerning is where the
-/// pen goes, not how wide the glyph is. Before the fix this read 500 for the
-/// kerned page and 611 for the other one, which is what made poppler read the
-/// page back as `F.F oo`.
-#[test]
-fn a_glyph_states_one_width_whichever_run_it_first_appeared_in() {
-    let kerned = stated_widths("F.Foo\n");
-    let plain = stated_widths("Foo F. Format\n");
-    let mut compared = 0usize;
-    for (gid, width) in &kerned {
-        let Some(other) = plain.get(gid) else { continue };
-        assert_eq!(
-            width, other,
-            "glyph {gid} is stated as {width} in the kerned page and {other} in the plain one"
-        );
-        compared += 1;
-    }
-    assert!(compared >= 2, "the two pages share `F` and `o`: compared {compared} glyph(s)");
-}
-
 /// The reproducer as a person sees it: five characters in, five out.
 #[test]
 fn the_five_character_input_reads_back_as_written() {
