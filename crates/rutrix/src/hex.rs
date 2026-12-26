@@ -7343,3 +7343,370 @@ pub fn bit_run() {
         }
     }
 }
+
+/// A transformer, small enough to train here: learned Q, K and V projections, scores that are
+/// learned dot products over the square root of the width, softmax over the scores, a weighted sum,
+/// a feed-forward layer with a rectifier, and a readout to the next letter. Every parameter is
+/// learned by backpropagation; no score is a distance.
+pub fn attention_run() {
+    let train_path =
+        std::env::var("TRAIN").unwrap_or_else(|_| "/downloads/arabic_train_clean.txt".to_string());
+    let test_path =
+        std::env::var("TEST").unwrap_or_else(|_| "/downloads/arabic_test_clean.txt".to_string());
+    let other_path = std::env::var("OTHER").ok();
+    let steps: usize = std::env::var("STEPS").ok().and_then(|v| v.parse().ok()).unwrap_or(300000);
+    let rate: f64 = std::env::var("RATE").ok().and_then(|v| v.parse().ok()).unwrap_or(0.02);
+    let width: usize = std::env::var("DIM").ok().and_then(|v| v.parse().ok()).unwrap_or(8);
+    let span: usize = std::env::var("CWINDOW").ok().and_then(|v| v.parse().ok()).unwrap_or(8);
+    let hidden: usize = std::env::var("HIDDEN").ok().and_then(|v| v.parse().ok()).unwrap_or(16);
+
+    let train_chars = characters(&std::fs::read(&train_path).expect("train"));
+    let test_chars = characters(&std::fs::read(&test_path).expect("test"));
+    let mut alphabet: Vec<u32> = Vec::new();
+    for character in train_chars.iter() {
+        if !alphabet.contains(character) {
+            alphabet.push(*character);
+        }
+    }
+    let index = |character: u32| -> usize {
+        alphabet.iter().position(|item| *item == character).unwrap_or(0)
+    };
+    let letters = alphabet.len();
+    let unknown = letters;
+    let symbols = letters + 1;
+    let train: Vec<usize> = train_chars.iter().map(|c| index(*c)).collect();
+    let encode = |chars: &[u32]| -> Vec<usize> {
+        chars
+            .iter()
+            .map(|c| alphabet.iter().position(|item| item == c).unwrap_or(unknown))
+            .collect()
+    };
+    let test = encode(&test_chars);
+
+    let mut seed: u64 = 20261226;
+    let mut next = || -> u64 {
+        seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        seed >> 11
+    };
+    let mut noise = |next: &mut dyn FnMut() -> u64| -> f64 { ((next() % 2001) as f64 / 1000.0 - 1.0) * 0.1 };
+
+    let mut embed = vec![vec![0f64; width]; symbols];
+    let mut wq = vec![vec![0f64; width]; width];
+    let mut wk = vec![vec![0f64; width]; width];
+    let mut wv = vec![vec![0f64; width]; width];
+    let mut w1 = vec![vec![0f64; width]; hidden];
+    let mut b1 = vec![0f64; hidden];
+    let mut w2 = vec![vec![0f64; hidden]; width];
+    let mut b2 = vec![0f64; width];
+    let mut wr = vec![vec![0f64; width]; symbols];
+    let mut br = vec![0f64; symbols];
+    for symbol in 0..symbols {
+        for value in embed[symbol].iter_mut() {
+            *value = noise(&mut next);
+        }
+        for value in wr[symbol].iter_mut() {
+            *value = noise(&mut next);
+        }
+    }
+    for row in [&mut wq, &mut wk, &mut wv] {
+        for vector in row.iter_mut() {
+            for value in vector.iter_mut() {
+                *value = 3.0 * noise(&mut next);
+            }
+        }
+    }
+    for vector in w1.iter_mut() {
+        for value in vector.iter_mut() {
+            *value = noise(&mut next);
+        }
+    }
+    for vector in w2.iter_mut() {
+        for value in vector.iter_mut() {
+            *value = noise(&mut next);
+        }
+    }
+
+    let mut x = vec![vec![0f64; width]; span];
+    let mut q = vec![0f64; width];
+    let mut k = vec![vec![0f64; width]; span];
+    let mut v = vec![vec![0f64; width]; span];
+    let mut scores = vec![0f64; span];
+    let mut attention = vec![0f64; span];
+    let mut context = vec![0f64; width];
+    let mut f = vec![0f64; hidden];
+    let mut o = vec![0f64; width];
+    let mut logits = vec![0f64; symbols];
+    let mut probabilities = vec![0f64; symbols];
+    let mut dx = vec![vec![0f64; width]; span];
+    let mut dq = vec![0f64; width];
+    let mut dk = vec![vec![0f64; width]; span];
+    let mut dv = vec![vec![0f64; width]; span];
+    let mut dc = vec![0f64; width];
+    let mut df = vec![0f64; hidden];
+    let mut dout = vec![0f64; width];
+    let mut dlogits = vec![0f64; symbols];
+    let mut gain = 4.0f64;
+    let total_span = train.len().saturating_sub(span).max(1);
+
+    let mut forward = |codes: &Vec<usize>, at: usize, x: &mut Vec<Vec<f64>>, q: &mut Vec<f64>,
+                       k: &mut Vec<Vec<f64>>, v: &mut Vec<Vec<f64>>, scores: &mut Vec<f64>,
+                       attention: &mut Vec<f64>, context: &mut Vec<f64>, f: &mut Vec<f64>,
+                       o: &mut Vec<f64>, logits: &mut Vec<f64>, embed: &Vec<Vec<f64>>,
+                       wq: &Vec<Vec<f64>>, wk: &Vec<Vec<f64>>, wv: &Vec<Vec<f64>>,
+                       w1: &Vec<Vec<f64>>, b1: &Vec<f64>, w2: &Vec<Vec<f64>>, b2: &Vec<f64>,
+                       wr: &Vec<Vec<f64>>, br: &Vec<f64>, gain: f64| {
+        for (position, slot) in x.iter_mut().enumerate() {
+            slot.copy_from_slice(&embed[codes[at - span + position]]);
+        }
+        for value in q.iter_mut() {
+            *value = 0.0;
+        }
+        for slot in 0..width {
+            let mut sum = 0f64;
+            for (source, value) in x[span - 1].iter().enumerate() {
+                sum += value * wq[slot][source];
+            }
+            q[slot] = sum;
+        }
+        for position in 0..span {
+            for slot in 0..width {
+                let mut sum_k = 0f64;
+                let mut sum_v = 0f64;
+                for (source, value) in x[position].iter().enumerate() {
+                    sum_k += value * wk[slot][source];
+                    sum_v += value * wv[slot][source];
+                }
+                k[position][slot] = sum_k;
+                v[position][slot] = sum_v;
+            }
+        }
+        let q_size = (0..width).map(|slot| q[slot] * q[slot]).sum::<f64>().sqrt() + 1e-9;
+        for value in q.iter_mut() {
+            *value /= q_size;
+        }
+        for position in 0..span {
+            let size = (0..width).map(|slot| k[position][slot] * k[position][slot]).sum::<f64>().sqrt() + 1e-9;
+            for slot in 0..width {
+                k[position][slot] /= size;
+            }
+            scores[position] =
+                gain * (0..width).map(|slot| q[slot] * k[position][slot]).sum::<f64>();
+        }
+        let peak = scores.iter().cloned().fold(f64::NEG_INFINITY, f64::max);
+        let mut total = 0f64;
+        for position in 0..span {
+            attention[position] = (scores[position] - peak).exp();
+            total += attention[position];
+        }
+        for value in attention.iter_mut() {
+            *value /= total.max(1e-12);
+        }
+        for slot in 0..width {
+            context[slot] = (0..span).map(|position| attention[position] * v[position][slot]).sum();
+        }
+        for unit in 0..hidden {
+            let mut sum = b1[unit];
+            for (slot, value) in context.iter().enumerate() {
+                sum += value * w1[unit][slot];
+            }
+            f[unit] = sum.max(0.0);
+        }
+        for slot in 0..width {
+            let mut sum = b2[slot];
+            for (unit, value) in f.iter().enumerate() {
+                sum += value * w2[slot][unit];
+            }
+            o[slot] = sum;
+        }
+        for symbol in 0..symbols {
+            let mut sum = br[symbol];
+            for (slot, value) in o.iter().enumerate() {
+                sum += value * wr[symbol][slot];
+            }
+            logits[symbol] = sum;
+        }
+    };
+
+    for step in 0..steps {
+        let at = span + (next() as usize) % total_span;
+        let target = train[at];
+        forward(&train, at, &mut x, &mut q, &mut k, &mut v, &mut scores, &mut attention, &mut context, &mut f, &mut o, &mut logits, &embed, &wq, &wk, &wv, &w1, &b1, &w2, &b2, &wr, &br, gain);
+        let peak = logits.iter().cloned().fold(f64::NEG_INFINITY, f64::max);
+        let mut total = 0f64;
+        for symbol in 0..symbols {
+            probabilities[symbol] = (logits[symbol] - peak).exp();
+            total += probabilities[symbol];
+        }
+        for value in probabilities.iter_mut() {
+            *value /= total.max(1e-12);
+        }
+        for symbol in 0..symbols {
+            dlogits[symbol] = probabilities[symbol] - if symbol == target { 1.0 } else { 0.0 };
+        }
+        dout.iter_mut().for_each(|value| *value = 0.0);
+        for symbol in 0..symbols {
+            br[symbol] -= rate * dlogits[symbol];
+            for slot in 0..width {
+                dout[slot] += dlogits[symbol] * wr[symbol][slot];
+                wr[symbol][slot] -= rate * dlogits[symbol] * o[slot];
+            }
+        }
+        df.iter_mut().for_each(|value| *value = 0.0);
+        for slot in 0..width {
+            b2[slot] -= rate * dout[slot];
+            for unit in 0..hidden {
+                df[unit] += dout[slot] * w2[slot][unit];
+                w2[slot][unit] -= rate * dout[slot] * f[unit];
+            }
+        }
+        dc.iter_mut().for_each(|value| *value = 0.0);
+        for unit in 0..hidden {
+            let live = if f[unit] > 0.0 { df[unit] } else { 0.0 };
+            b1[unit] -= rate * live;
+            for slot in 0..width {
+                dc[slot] += live * w1[unit][slot];
+                w1[unit][slot] -= rate * live * context[slot];
+            }
+        }
+        // back through the attention
+        let mut weighted = 0f64;
+        let mut dgain = 0f64;
+        for position in 0..span {
+            let dot: f64 = (0..width).map(|slot| dc[slot] * v[position][slot]).sum();
+            scores[position] = dot;
+            weighted += attention[position] * dot;
+        }
+        dq.iter_mut().for_each(|value| *value = 0.0);
+        for position in 0..span {
+            let da = attention[position] * (scores[position] - weighted);
+            let mut pair = 0f64;
+            for slot in 0..width {
+                pair += q[slot] * k[position][slot];
+            }
+            dgain += da * pair;
+            for slot in 0..width {
+                dv[position][slot] = attention[position] * dc[slot];
+                dk[position][slot] = da * gain * q[slot];
+                dq[slot] += da * gain * k[position][slot];
+            }
+        }
+        gain = (gain - rate * 0.01 * dgain).clamp(0.05, 50.0);
+        dx.iter_mut().for_each(|row| row.iter_mut().for_each(|value| *value = 0.0));
+        for source in 0..width {
+            for slot in 0..width {
+                wq[slot][source] -= rate * dq[slot] * x[span - 1][source];
+            }
+        }
+        for slot in 0..width {
+            dx[span - 1][slot] += (0..width).map(|source| dq[source] * wq[source][slot]).sum::<f64>();
+        }
+        for position in 0..span {
+            for source in 0..width {
+                for slot in 0..width {
+                    wk[slot][source] -= rate * dk[position][slot] * x[position][source];
+                    wv[slot][source] -= rate * dv[position][slot] * x[position][source];
+                }
+            }
+            for slot in 0..width {
+                dx[position][slot] += (0..width).map(|source| dk[position][source] * wk[source][slot]).sum::<f64>();
+                dx[position][slot] += (0..width).map(|source| dv[position][source] * wv[source][slot]).sum::<f64>();
+            }
+        }
+        for position in 0..span {
+            let letter = train[at - span + position];
+            for slot in 0..width {
+                embed[letter][slot] -= rate * dx[position][slot];
+            }
+        }
+        if step % 100000 == 0 && step > 0 {
+            eprintln!("ATTENTION|step {step}|measured");
+        }
+    }
+
+    // step one: every learned weight becomes a + b*omega with a and b residues mod 7, and the
+    // weight acts by the real part of that element, a - b/2
+    let mut quantised = 0usize;
+    if std::env::var("Q7").is_ok() {
+        let nearest = |value: f64| -> f64 {
+            let mut best = (f64::INFINITY, 0f64);
+            for a in 0..7i64 {
+                for b in 0..7i64 {
+                    let real = a as f64 - b as f64 / 2.0;
+                    let distance = (real - value).abs();
+                    if distance < best.0 {
+                        best = (distance, real);
+                    }
+                }
+            }
+            best.1
+        };
+        for symbol in 0..symbols {
+            for value in embed[symbol].iter_mut() {
+                *value = nearest(*value);
+                quantised += 1;
+            }
+            for value in wr[symbol].iter_mut() {
+                *value = nearest(*value);
+                quantised += 1;
+            }
+            br[symbol] = nearest(br[symbol]);
+            quantised += 1;
+        }
+        for row in [&mut wq, &mut wk, &mut wv, &mut w2] {
+            for vector in row.iter_mut() {
+                for value in vector.iter_mut() {
+                    *value = nearest(*value);
+                    quantised += 1;
+                }
+            }
+        }
+        for vector in w1.iter_mut() {
+            for value in vector.iter_mut() {
+                *value = nearest(*value);
+                quantised += 1;
+            }
+        }
+        for value in b1.iter_mut() {
+            *value = nearest(*value);
+            quantised += 1;
+        }
+        for value in b2.iter_mut() {
+            *value = nearest(*value);
+            quantised += 1;
+        }
+        println!("QUANTISED|{quantised} weights into Z[omega]/7|{:.1} MB of pairs|measured", quantised as f64 * 2.0 * 8.0 / 1e6);
+    }
+
+    let mut measure = |codes: &Vec<usize>, name: &str| -> f64 {
+        let mut cost = 0f64;
+        let mut counted = 0usize;
+        let mut sharpest = 0f64;
+        let mut spread = 0f64;
+        for at in span..codes.len() {
+            forward(codes, at, &mut x, &mut q, &mut k, &mut v, &mut scores, &mut attention, &mut context, &mut f, &mut o, &mut logits, &embed, &wq, &wk, &wv, &w1, &b1, &w2, &b2, &wr, &br, gain);
+            let peak = logits.iter().cloned().fold(f64::NEG_INFINITY, f64::max);
+            let mut total = 0f64;
+            for symbol in 0..symbols {
+                probabilities[symbol] = (logits[symbol] - peak).exp();
+                total += probabilities[symbol];
+            }
+            cost -= (probabilities[codes[at]] / total.max(1e-12)).max(1e-12).log2();
+            sharpest = sharpest.max(attention.iter().cloned().fold(0f64, f64::max));
+            let low = scores.iter().cloned().fold(f64::INFINITY, f64::min);
+            let high = scores.iter().cloned().fold(f64::NEG_INFINITY, f64::max);
+            spread = spread.max(high - low);
+            counted += 1;
+        }
+        let bits = cost / counted.max(1) as f64;
+        println!(
+            "ATTENTION|{name}|{counted} positions|{bits:.4} bits a character|sharpest weight {sharpest:.3}|score spread {spread:.5}|measured"
+        );
+        bits
+    };
+    measure(&test, "arabic test");
+    if let Some(path) = other_path {
+        let other_chars = characters(&std::fs::read(&path).expect("other"));
+        measure(&encode(&other_chars), "the other corpus, same weights");
+    }
+}
+
