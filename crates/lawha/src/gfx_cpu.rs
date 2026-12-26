@@ -13,11 +13,10 @@ use sigha_draw::raster::scanline::{self, Stats as Profile};
 #[cfg(target_os = "linux")]
 use fileconv::x11_shm::X11Shm;
 
-pub const ATLAS_ID: TexId = 1;
-const ATLAS_START: u32 = 1024;
-const ATLAS_MAX: u32 = 4096;
+pub use super::gfx_backend::ATLAS_ID;
+use super::gfx_backend::{ATLAS_MAX, ATLAS_START};
 
-const PICTURES_MAX: usize = 4;
+use super::gfx_backend::PICTURES_MAX;
 
 /// Live surfaces are counted apart from pictures.
 ///

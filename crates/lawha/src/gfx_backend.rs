@@ -1,7 +1,28 @@
 use fileconv::util::Res;
-use sigha_draw::raster::draw::Cmd;
+use sigha_draw::raster::draw::{Cmd, TexId};
 use crate::text::GlyphRaster;
 use crate::tree::TextSink;
+
+/// The texture the glyph atlas lives in.
+///
+/// A drawing names a texture id and every backend has to put the same pixels
+/// behind the same id, so this is stated once for all of them rather than once
+/// a backend.
+pub const ATLAS_ID: TexId = 1;
+
+/// Where the atlas stops being the glyph cache and starts taking the pictures
+/// a drawing hands it.
+///
+/// Both backends place the same glyph at the same offset into the same texture;
+/// a start that differs between them is the same drawing landing in two places,
+/// with nothing failing.
+pub const ATLAS_START: u32 = 1024;
+
+/// The largest side the atlas texture can have.
+pub const ATLAS_MAX: u32 = 4096;
+
+/// How many pictures the backends keep resident at once.
+pub const PICTURES_MAX: usize = 4;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PresentMode {
@@ -117,4 +138,20 @@ pub fn init_failure(requested: &str, err: &str) -> String {
         "SIGHA_BACKEND={requested} was asked for but {requested} could not start: {err}; \
          refusing to run on another backend - unset SIGHA_BACKEND to let the default chain choose"
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The atlas is one texture with two regions: the glyph cache, and the
+    /// pictures a drawing hands over, which start at `ATLAS_START`. Every
+    /// backend places its glyphs and pictures by these two numbers, so the one
+    /// relation between them is that the second region starts inside the first
+    /// one's texture.
+    #[test]
+    fn the_dynamic_part_of_the_atlas_starts_inside_it() {
+        assert!(ATLAS_START < ATLAS_MAX, "the pictures start inside the atlas, not past it");
+        assert!(ATLAS_START > 0, "the glyph cache is not empty, so the pictures start after it");
+    }
 }
