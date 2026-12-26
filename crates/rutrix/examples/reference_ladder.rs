@@ -16,8 +16,10 @@ fn median(mut times: Vec<f64>) -> f64 {
 }
 
 fn main() {
-    let train_raw = std::fs::read("/downloads/arabic_train.txt").expect("train");
-    let test_raw = std::fs::read("/downloads/arabic_test.txt").expect("test");
+    let train_path = std::env::var("TRAIN").unwrap_or_else(|_| "/downloads/arabic_train.txt".to_string());
+    let test_path = std::env::var("TEST").unwrap_or_else(|_| "/downloads/arabic_test.txt".to_string());
+    let train_raw = std::fs::read(&train_path).expect("train");
+    let test_raw = std::fs::read(&test_path).expect("test");
     let train_letters: Vec<u32> = String::from_utf8_lossy(&train_raw).chars().map(|c| c as u32).collect();
     let test_letters: Vec<u32> = String::from_utf8_lossy(&test_raw).chars().map(|c| c as u32).collect();
     let alphabet = Alphabet::from(&train_letters);

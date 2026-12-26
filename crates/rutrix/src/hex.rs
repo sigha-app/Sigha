@@ -6220,6 +6220,15 @@ pub fn word_unk_run() {
         known_bits / (words - unknown).max(1) as f64,
         unknown_bits / unknown.max(1) as f64
     );
+    println!(
+        "UNK|total {:.0} bits|known {:.0} bits on {} words|unknown {:.0} bits on {} words|letters alone {:.0} bits|measured",
+        cost,
+        known_bits,
+        words - unknown,
+        unknown_bits,
+        unknown,
+        letter_cost_only
+    );
 }
 
 /// The choice between the two tables, made where the text is: a word at a time, the word model and
