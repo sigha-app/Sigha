@@ -44,14 +44,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "qwen-abl"
-version = "0.1.0"
-dependencies = [
- "burhan",
- "sigha-codecs",
-]
-
-[[package]]
 name = "rutrix"
 version = "0.1.0"
 dependencies = [
