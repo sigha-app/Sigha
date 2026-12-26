@@ -66,7 +66,7 @@ fn main() {
     let letters = |text: &str| -> Vec<u32> { text.chars().map(|c| c as u32).collect() };
     let alphabet = Alphabet::from(&letters(&train_raw));
     let test = alphabet.encode(&letters(&test_raw));
-    let shape = Shape { lookup: true, pair: true, shift: false, state: false };
+    let shape = Shape { pair: true, shift: false, state: false, ..Shape::default() };
     let path = env_or_exit("CKPT", "/tmp/train_binary_attn.ckpt");
     let saved = match load(&path) {
         Some(saved) => saved,

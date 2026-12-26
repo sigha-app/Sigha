@@ -121,7 +121,7 @@ fn main() {
         "TRAIN|{corpus_path}|{} symbols|{} letters|{} parameters|{blocks} blocks|{batch} windows a step|step {global}{}|measured",
         corpus.len(),
         alphabet.len(),
-        model.embed.len() + model.head.len() + model.lookup.len() + model.pair_a.len(),
+        model.embed.len() + model.head.len() + model.pair_a.len(),
         if resumed.is_some() { "|resumed from the dump" } else { "|from scratch" }
     );
     let held = match HeldOut::load(&held_path, &alphabet, HELD_WINDOWS) {
@@ -151,7 +151,6 @@ fn main() {
             soft: None,
             batch,
             pair_adam: true,
-            lookup_rate: 1.0,
         };
         let step_started = std::time::Instant::now();
         let loss = take_step(&mut model, &mut train, &corpus, &ctx, rate, global);

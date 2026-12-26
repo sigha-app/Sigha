@@ -25,7 +25,7 @@
 use rutrix::letters::Alphabet;
 use rutrix::step::{Learning, TrainState, step as take_step};
 use rutrix::model::{
-    BATCH, D, LOOKUP_SLOTS, Moments, Model, Progress, RANK, Shape, T, V, load,
+    BATCH, D, Moments, Model, Progress, RANK, Shape, T, V, load,
     reportable,
     moments, pair_moments, save,
 };
@@ -286,14 +286,6 @@ fn main() {
     let shape = Shape::from_env();
     // the seed rides in the environment: a shape that has to hold needs a second draw, and a
     // number from one draw is a number from one draw
-    // The lookup table's step, as the divisor of the shared one. The table is V rows per context
-    // and its gradient is summed over 256 symbols, so it moves faster than every other weight; the
-    // rate is a divisor rather than a multiplier so that 1 is the plain run and a bigger number
-    // slows the table down. A run that does not set it is the run that was there before.
-    let lookup_rate: f32 = std::env::var("LOOKUP_RATE")
-        .ok()
-        .and_then(|value| value.parse().ok())
-        .unwrap_or(1.0);
     let seed: u64 = std::env::var("SEED")
         .ok()
         .and_then(|value| value.parse().ok())
@@ -316,9 +308,7 @@ fn main() {
         .unwrap_or(0);
     let bits = |model: &Model| -> usize {
         // the embedding and the head are a byte a weight, a binary layer is a bit a weight
-        // the lookup table is floats and the biggest table in the model, so a size that left it
-        // out was the size of everything except the part that grows
-        V * D + D * V + model.blocks.len() * D * D / 8 + LOOKUP_SLOTS * V * 4
+        V * D + D * V + model.blocks.len() * D * D / 8
     };
     println!(
         "MODEL|V {V}|d {D}|window {T}|batch {BATCH}|blocks {blocks} of {per_block} steps|corpus {}|measured",
@@ -455,7 +445,6 @@ fn main() {
                 soft: if soft_on { Some((&soft, soft_until)) } else { None },
                 batch: BATCH,
                 pair_adam,
-                lookup_rate,
             };
             let _loss = take_step(&mut model, &mut train_state, &train, &learning, lr, global);
             // the moments come back to the locals the dump is written from
