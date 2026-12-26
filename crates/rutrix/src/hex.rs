@@ -238,6 +238,9 @@ pub struct Hex {
     pub pair_on: bool,
     /// Whether the attention's weights are one bit each with a learned scale a row.
     pub q1: bool,
+    /// Whether each floor is a fixed linear map: the stencil's average, with nothing that reads the
+    /// data. The stack then composes to one linear map and the readout is the only nonlinearity.
+    pub linear: bool,
     /// Whether the linear state is on. An arm switch, on by default, same reason as the pair's.
     pub state_on: bool,
 }
@@ -349,7 +352,7 @@ impl Hex {
             members.push(run.to_vec());
         }
         let learned = floors - 1;
-        Hex { d, floors, v, layout, rows, edges, segments, bucket_of, members, g: vec![0f32; total], m: vec![0f32; total], s: vec![0f32; total], p, steps: 0, collect: false, last_top: Vec::new(), stats: vec![ScoreStat::default(); learned], residual: true, pair_on: std::env::var("PAIR").map(|v| v != "0").unwrap_or(true), state_on: std::env::var("STATE").map(|v| v != "0").unwrap_or(true), q1: std::env::var("Q1").map(|v| v != "0").unwrap_or(false) }
+        Hex { d, floors, v, layout, rows, edges, segments, bucket_of, members, g: vec![0f32; total], m: vec![0f32; total], s: vec![0f32; total], p, steps: 0, collect: false, last_top: Vec::new(), stats: vec![ScoreStat::default(); learned], residual: true, pair_on: std::env::var("PAIR").map(|v| v != "0").unwrap_or(true), state_on: std::env::var("STATE").map(|v| v != "0").unwrap_or(true), q1: std::env::var("Q1").map(|v| v != "0").unwrap_or(false), linear: std::env::var("LINEAR").map(|v| v != "0").unwrap_or(false) }
     }
 
     /// One weight as the forward reads it: the sign when the weights are one bit, the float itself
@@ -502,6 +505,29 @@ impl Hex {
                     stat.mean += f64::from(sum / stencil.len() as f32);
                     stat.spread += f64::from(hi - lo);
                     stat.count += 1.0;
+                }
+                // the fixed linear floor: the stencil's average and nothing that looks at the data.
+                // Composing these is composing linear maps, so the whole stack is one map and the
+                // only nonlinearity left is the readout.
+                if self.linear {
+                    let mut bits = 0f64;
+                    for j in 0..CELLS {
+                        let weight = 1.0 / stencil.len() as f32;
+                        weights[i * CELLS + j] = weight;
+                        bits -= f64::from(weight) * f64::from(weight).log2();
+                    }
+                    entropy[k] += bits;
+                    for lane in 0..d {
+                        let mut sum = 0f32;
+                        for (slot, edge) in stencil.iter().enumerate() {
+                            let j = (*edge & 0xFFFF) as usize;
+                            sum += weights[i * CELLS + slot] * values[j * d + lane];
+                        }
+                        let carried = if self.residual { below[i * d + lane] } else { 0.0 };
+                        above[i * d + lane] =
+                            sum + carried + self.p[self.layout.cell + k * CELLS * d + i * d + lane];
+                    }
+                    continue;
                 }
                 // the choice made directly: the best neighbour takes the weight and the rest take
                 // nothing. A softmax over seven neighbours that lands at the maximum entropy is not
