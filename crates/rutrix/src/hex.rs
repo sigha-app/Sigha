@@ -24,6 +24,14 @@ pub fn edge_of(cell: usize, apart: usize) -> u32 {
     ((apart as u32) << 16) | cell as u32
 }
 
+/// The half-range the query and key projections are drawn at, and the one number the score's initial
+/// scale is set by. The rest of the stack is drawn at ±0.04, which leaves a raw score of order 1e-4:
+/// a softmax handed inputs that flat has no gradient that would sharpen it, and every floor above
+/// inherits the same near-mean output. Drawing these two tables wider is what puts the spread at
+/// order one, and it is an initialisation and not a parameter: nothing is added and nothing is
+/// learned. The value is measured, not guessed - see the QK line in the arm.
+pub const SCORE_INIT: f32 = 3.0;
+
 /// The most floors one stack may have: the arm that varies depth needs a bound, and a bound that
 /// is a constant keeps the arrays off the heap.
 pub const MAX_FLOORS: usize = 64;
@@ -99,6 +107,14 @@ pub struct ScoreStat {
     /// of what it was given passes the state through and adds nothing, whatever its softmax does.
     pub state: f64,
     pub attention: f64,
+    /// The mean and the largest norm of a query and of a key, and the mean and the largest raw score
+    /// `dot(q,k)/sqrt(D)` before the temperature and the bias: what the softmax is actually handed.
+    pub query: f64,
+    pub query_max: f64,
+    pub key: f64,
+    pub key_max: f64,
+    pub raw: f64,
+    pub raw_max: f64,
 }
 
 #[derive(Clone)]
@@ -157,6 +173,13 @@ impl Hex {
         }
         for value in p[layout.temp..layout.total].iter_mut() {
             *value = 1.0;
+        }
+        // the two tables the score is made of - and only those two: wv sits between wk and the bias
+        // and scaling it too would multiply every floor's output by seventy, which over forty nine
+        // floors is an overflow and not a wider score
+        for value in p[layout.wq..layout.wv].iter_mut() {
+            let draw = next();
+            *value = draw / 0.04 * SCORE_INIT;
         }
         let total = layout.total;
         // the cells as rows: one row a cell, `rule` the floor it belongs to, and its edges the seven
@@ -243,6 +266,21 @@ impl Hex {
                     queries[i * d + out] = sum;
                 }
             }
+            if self.collect {
+                for cell in 0..CELLS {
+                    let mut qn = 0f32;
+                    let mut kn = 0f32;
+                    for lane in 0..d {
+                        qn += queries[cell * d + lane] * queries[cell * d + lane];
+                        kn += keys[cell * d + lane] * keys[cell * d + lane];
+                    }
+                    let stat = &mut self.stats[k];
+                    stat.query += f64::from(qn.sqrt());
+                    stat.query_max = stat.query_max.max(f64::from(qn.sqrt()));
+                    stat.key += f64::from(kn.sqrt());
+                    stat.key_max = stat.key_max.max(f64::from(kn.sqrt()));
+                }
+            }
             let mut weights = vec![0f32; CELLS * CELLS];
             let mut above = vec![0f32; CELLS * d];
             for i in 0..CELLS {
@@ -255,6 +293,11 @@ impl Hex {
                     let mut dot = 0f32;
                     for lane in 0..d {
                         dot += queries[i * d + lane] * keys[j * d + lane];
+                    }
+                    if self.collect {
+                        let stat = &mut self.stats[k];
+                        stat.raw += f64::from((dot / root).abs());
+                        stat.raw_max = stat.raw_max.max(f64::from((dot / root).abs()));
                     }
                     scores[slot] = dot / root / temperature + self.p[bias + apart];
                 }

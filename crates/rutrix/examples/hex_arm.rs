@@ -195,6 +195,16 @@ fn main() {
                     .collect::<Vec<_>>()
                     .join(" ");
                 println!("GAIN|step {step}|per floor state/attention/gain {gain}|measured");
+                let norms: String = probe
+                    .stats
+                    .iter()
+                    .map(|stat| {
+                        let n = stat.count.max(1.0) * CELLS as f64;
+                        format!("{:.4}/{:.4}|{:.4}/{:.4}|{:.4}/{:.4}", stat.query / n, stat.query_max, stat.key / n, stat.key_max, stat.raw / n, stat.raw_max)
+                    })
+                    .collect::<Vec<_>>()
+                    .join(" ");
+                println!("QK|step {step}|per floor |q| mean/max |k| mean/max raw score mean/max {norms}|measured");
                 let temps: String = (0..probe.floors - 1)
                     .map(|k| format!("{:.3}", probe.p[probe.layout.temp + k]))
                     .collect::<Vec<_>>()
