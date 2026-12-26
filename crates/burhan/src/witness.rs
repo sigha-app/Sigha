@@ -44,7 +44,7 @@
 //! Over those 24, same library, same frame:
 //!
 //!   the witness computed from the goal                21 of 24
-//!   the same, with one premise rewritten in first     22 of 24
+//!   the same, with the goal's premises spent first     23 of 24
 //!   the degree-one candidate list                      5 of 24 (343 runs, 17.2 a goal)
 //!   the degree-two list, `a * b + c`                   0 of 24 (24 candidates a goal)
 //!
@@ -68,14 +68,18 @@
 //! equations and closes `adj3_pairs`. Each is a general rule and not a branch on the
 //! goal that needed it.
 //!
-//! WHEN `identity` STILL REFUSES, the frame gets one premise. For
+//! WHEN `identity` STILL REFUSES, the premises go in first. For
 //! `eisenstein_lattice_norm_is_divisible` the computed witness is the quotient of
 //! `b*b*(m*m + m + 1)` by `p`, which is not exact, and the hypothesis
 //! `m*m + m + 1 = p*q` is what makes it exact: rewriting that hypothesis into the
 //! goal turns the dividend into `b*b*(p*q)`, the division becomes exact, and the
-//! witness is `b*b*q` - which is the entry's own witness. The rule is the same for
-//! every goal: rewrite with the premise whose left side makes a term of the witness
-//! divide, then retry `identity`.
+//! witness is `b*b*q` - which is the entry's own witness. For
+//! `remainder_keeps_the_cross_difference_divisible` the divisor is `S(o)`, which
+//! unfolds to the two-term `o + 1`, so the exact-division rule needs polynomial
+//! division and not single-monomial division: with `a = q*S(o) + u` and
+//! `b = q2*S(o) + v` substituted in, the dividend is `S(o)*(q*v - q2*u)` and the
+//! quotient is `q*v - q2*u`. The rule is the same for every goal: spend the premise
+//! that makes the division exact, then retry `identity`.
 //!
 //! WHAT WAS WRONG IN THIS RECORD. Three claims were measured and then corrected, and
 //! they stay here because a reader who sees only the corrected version cannot tell
@@ -110,14 +114,15 @@
 //!                 le_square_monotone, linear_bound,
 //!                 lm_the_weight_is_one_plus_a_natural, pairing_bound_divisor,
 //!                 signed_pair_product, three_candidates_smallest
-//!   one premise   eisenstein_lattice_norm_is_divisible (`m*m + m + 1 = p*q`)
-//!   division      common_divisor_remainder_step - `r + d*wm = d*wp`: both slots
-//!                 carry the coefficient `d`, so reading them needs division the
-//!                 surface does not have. A limit of this reading, not of the algebra.
-//!   division      remainder_keeps_the_cross_difference_divisible - the divisor is
-//!                 `S(o)`, and once `S` unfolds the divisor is the two-term `o + 1`,
-//!                 so the exact-division rule needs polynomial division and not
-//!                 monomial division. One more line in the reader.
+//!   premises      eisenstein_lattice_norm_is_divisible (`rewrite m*m + m + 1 = p*q`)
+//!   premises      remainder_keeps_the_cross_difference_divisible (`subst_in a = q*S(o)
+//!                 + u`, `subst_in b = q2*S(o) + v`)
+//!   chaining      common_divisor_remainder_step - the last one, and NOT a limit of
+//!                 the surface: the pair `(q*u, v)` closes it in 36 kernel steps with
+//!                 `subst_in be = d*v` and `subst_in al = d*u`. What the reader lacks
+//!                 is a rule that chains two premises to eliminate a variable the goal
+//!                 still carries (`r`), because the difference rule reads slots and
+//!                 `r` is not a slot. A reader gap, one rule wide.
 //!
 //! THE 29, BY SHAPE. Counted, not generated:
 //!
@@ -135,6 +140,16 @@
 //! four for 5, five for 2, and 18, 48, 64 for one goal each, so a single-`exists`
 //! generator cannot reach 39 of the 72. The ceiling is the frame and not the
 //! candidate list.
+//!
+//! THE MOD ROUTE, TESTED AND EMPTY. The rule for this algebra is that subtraction and
+//! division come from `mod`, so a slot that needs division was checked against it
+//! before being recorded as a limit. `mod` is not a surface form at all: `k = 7 mod 3`
+//! is refused at the parser with `unexpected content after the term`, at a numeral and
+//! at a variable alike, and `mod` exists in the kernel only as a numeral clause. The
+//! library records the same thing in `eisenstein_norm_at_x_factorisations`: "this surface has no
+//! `mod`, so `q = 1 mod 3` is the equation `q = 3*k + 1`". A residue is written as an
+//! equation with a witness here, so the mod route gives no witness this reader could
+//! use, and the goal above closes by premise chaining instead.
 //!
 //! THE FIVE THAT ARE NOT WITNESS QUESTIONS: `dimension_law_chord_under_two`,
 //! `dimension_law_cubic_bound_le`, `dimension_law_k_bound_four` and
