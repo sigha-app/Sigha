@@ -1,0 +1,154 @@
+name: learn
+#
+# A training run that carries its own history: a checkpoint from the cache, a fresh batch of
+# text from Wikipedia, a few hundred steps, the checkpoint back into the cache, and a sample of
+# what the model now says.
+#
+# Why the sample is part of the job and not an extra: progress on a changing stream is not a
+# bits-per-character figure on text the model has seen. The figure moves because the text moved.
+# What can be read is what the model says now, so the job prints it every time.
+#
+# Two things never go in the repository: the Wikipedia text and the checkpoint. The corpus is
+# written under the runner's temporary directory and thrown away; the checkpoint lives in the
+# actions cache (663,552 bytes, well inside the limit) under a rolling key.
+#
+# The cron is deliberately quiet - one run an hour - because the actions minutes are shared with
+# the pull request checks, and those come first.
+
+on:
+  schedule:
+    - cron: '17 * * * *'
+  workflow_dispatch:
+    inputs:
+      articles:
+        description: articles to fetch per language
+        required: false
+        default: "20"
+      steps:
+        description: training steps this run
+        required: false
+        default: "300"
+
+permissions:
+  contents: read
+
+jobs:
+  learn:
+    name: learn
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      CARGO_INCREMENTAL: "0"
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: the checkpoint, if the cache has one
+        id: ckpt
+        uses: actions/cache/restore@v4
+        with:
+          path: ckpt
+          key: rutrix-ckpt-${{ github.run_id }}
+          restore-keys: |
+            rutrix-ckpt-
+      - name: what this run starts from
+        shell: bash
+        env:
+          HIT: ${{ steps.ckpt.outputs.cache-matched-key }}
+        run: |
+          set -euo pipefail
+          if [ -f ckpt/model.bin ]; then
+            echo "resuming from checkpoint $HIT, at step $(cat ckpt/step.txt 2>/dev/null || echo unknown)"
+          else
+            # A run from zero has to say so, not pass quietly as if it continued.
+            echo "no checkpoint in cache, starting from step 0"
+          fi
+      - name: a batch of text, English and Arabic
+        shell: bash
+        env:
+          ARTICLES: ${{ github.event.inputs.articles || '20' }}
+        run: |
+          set -euo pipefail
+          python3 - "$ARTICLES" <<'PY'
+          import json, sys, urllib.parse, urllib.request
+          per_lang = int(sys.argv[1])
+          out = []
+          for lang in ("en", "ar"):
+              query = urllib.parse.urlencode({
+                  "action": "query", "prop": "extracts", "explaintext": "1",
+                  "format": "json", "generator": "random", "grnnamespace": "0",
+                  "grnlimit": str(per_lang), "exintro": "0",
+              })
+              url = f"https://{lang}.wikipedia.org/w/api.php?{query}"
+              req = urllib.request.Request(url, headers={"User-Agent": "sigha-learn/1.0"})
+              with urllib.request.urlopen(req, timeout=60) as r:
+                  data = json.load(r)
+              pages = data.get("query", {}).get("pages", {})
+              got = 0
+              for page in pages.values():
+                  text = page.get("extract") or ""
+                  if len(text) > 200:
+                      out.append(text)
+                      got += 1
+              print(f"{lang}: {got} article(s)")
+              if got == 0:
+                  sys.exit(f"no text came back from {lang}.wikipedia.org")
+          if not out:
+              sys.exit("no text at all; refusing to train on an empty corpus")
+          body = "\n\n".join(out)
+          cut = int(len(body) * 0.9)
+          open("train.txt", "w", encoding="utf-8").write(body[:cut])
+          open("test.txt", "w", encoding="utf-8").write(body[cut:])
+          print(f"corpus: {len(body)} characters, {cut} train, {len(body) - cut} test")
+          PY
+      - name: the toolchain
+        run: |
+          rustc --version
+          cargo --version
+      - name: train
+        shell: bash
+        env:
+          STEPS: ${{ github.event.inputs.steps || '300' }}
+        run: |
+          set -euo pipefail
+          mkdir -p ckpt
+          step0="0"
+          if [ -f ckpt/step.txt ] && [ -f ckpt/model.bin ]; then
+            step0="$(cat ckpt/step.txt)"
+            export RESUME=1
+          fi
+          echo "training $STEPS steps from step $step0"
+          env TRAIN=train.txt TEST=test.txt CKPT_PATH=ckpt/model.bin STEP0="$step0" \
+              STEPS="$STEPS" cargo run --offline --release -p rutrix --example train_binary_attn \
+              2>&1 | tee train.log
+          grep -E 'EVAL\|' train.log | tail -1 | sed -E 's/.*step ([0-9]+).*/\1/' > ckpt/step.txt
+          echo "checkpoint now at step $(cat ckpt/step.txt)"
+      - name: what the model says now
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -f crates/rutrix/examples/sample_model.rs ]; then
+            env CKPT_PATH=ckpt/model.bin PROMPT="The " \
+              cargo run --offline --release -p rutrix --example sample_model 2>&1 | tee sample.log
+          else
+            # The sampler is not on this tree yet (it is WIP, and a sampler that speaks a different
+            # alphabet than the trainer produced control bytes). Until it lands, the honest reading
+            # is the last figure with its step - and this line says so rather than printing nothing.
+            echo "SAMPLE|none|no sampler on this tree yet; the figure below is not a sample"
+            grep -E 'EVAL\|' train.log | tail -1 || true
+          fi
+      - name: the checkpoint, for the next run
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: ckpt
+          key: rutrix-ckpt-${{ github.run_id }}
+      - name: the log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: learn-log
+          path: |
+            train.log
+            sample.log
+          if-no-files-found: warn
