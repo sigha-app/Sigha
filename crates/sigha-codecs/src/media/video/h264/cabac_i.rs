@@ -146,26 +146,8 @@ impl<'a> CabacI<'a> {
             3
         };
         if kind == MbKind::NxN {
-            let mut cbp = 0u32;
-            let mut decoded = 0u32;
-            for bin in 0..4 {
-                let cinc = self.r.cbp_luma_inc(mbx, mby, bin, decoded);
-                let bit = self.r.decision(73 + cinc)?;
-                if bit == 1 {
-                    cbp |= 1 << bin;
-                }
-                decoded = (decoded << 1) | bit;
-            }
-            luma_cbp = cbp;
-            // Table 9-34 gives coded_block_pattern a suffix with maxBinIdxCtx 1,
-            // so both of its bins are context coded. The second one sits four
-            // contexts higher (Equation 9-11), and reading it as a bypass bin
-            // costs a bin and desynchronises everything after it.
-            chroma_cbp = if self.r.decision(77 + self.r.cbp_chroma_inc(mbx, mby, 0))? == 1 {
-                1 + self.r.decision(77 + 4 + self.r.cbp_chroma_inc(mbx, mby, 1))?
-            } else {
-                0
-            };
+            // Table 9-34, read once: the four luma bins and the two chroma bins.
+            (luma_cbp, chroma_cbp) = self.r.coded_block_pattern(mbx, mby)?;
         }
 
         let skip: u32 = self.r.tuning.skip;
