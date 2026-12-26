@@ -658,15 +658,21 @@ pub struct Moments<'a> {
     pub pair_v: &'a [f32],
 }
 
+/// The counters a resumed run reads its first step from: which moment, the draw it continues, the
+/// round, and the step. Four numbers that always travel together, so `save` takes them as one.
+pub struct Progress {
+    pub moment: usize,
+    pub state: u64,
+    pub round: usize,
+    pub step: usize,
+}
+
 pub fn save(
     path: &str,
     model: &Model,
     alphabet: &[u32],
     moments: Moments<'_>,
-    moment: usize,
-    state: u64,
-    round: usize,
-    step: usize,
+    progress: Progress,
 ) {
     let mut bytes: Vec<u8> = Vec::new();
     let put = |value: f32, bytes: &mut Vec<u8>| bytes.extend_from_slice(&value.to_le_bytes());
@@ -674,10 +680,10 @@ pub fn save(
     // the layout marker: a dump written before the pair table changed order reads back
     // transposed, and a transposed table is a different model with no warning at all
     put_int(DUMP_MARK, &mut bytes);
-    put_int(moment as u64, &mut bytes);
-    put_int(state, &mut bytes);
-    put_int(round as u64, &mut bytes);
-    put_int(step as u64, &mut bytes);
+    put_int(progress.moment as u64, &mut bytes);
+    put_int(progress.state, &mut bytes);
+    put_int(progress.round as u64, &mut bytes);
+    put_int(progress.step as u64, &mut bytes);
     put_int(u64::from(model.state_ema), &mut bytes);
     put_int(model.blocks.len() as u64, &mut bytes);
     put_int(alphabet.len() as u64, &mut bytes);
@@ -1260,7 +1266,7 @@ mod tests {
         let embed_m = vec![0f32; V * D];
         let embed_v = vec![0f32; V * D];
         let moments = Moments { gain_m: 0.0, gain_v: 0.0, head_m: &head_m, head_v: &head_v, embed_m: &embed_m, embed_v: &embed_v, pair_m: &[], pair_v: &[] };
-        save(&path, &model, &[], moments, 1, 7, 1, 1);
+        save(&path, &model, &[], moments, Progress { moment: 1, state: 7, round: 1, step: 1 });
         let saved = load(&path).expect("the dump it just wrote");
         let back = Model::restore(&saved, Shape { lookup: true, pair: false, shift: false, state: false });
         assert_eq!(back.lookup.len(), model.lookup.len());
@@ -1294,7 +1300,7 @@ mod tests {
             pair_m: &pair_m,
             pair_v: &pair_v,
         };
-        save(&path, &model, &[], moments, 1, 7, 1, 1);
+        save(&path, &model, &[], moments, Progress { moment: 1, state: 7, round: 1, step: 1 });
         let saved = load(&path).expect("the dump it just wrote");
         let tail = saved.values.len();
         assert!(tail >= 2 * span, "the dump is {} floats, the moments alone are {}", tail, 2 * span);
@@ -1360,7 +1366,7 @@ mod tests {
             pair_m: &[],
             pair_v: &[],
         };
-        save(&path, &model, &[], moments, 1, 7, 1, 1);
+        save(&path, &model, &[], moments, Progress { moment: 1, state: 7, round: 1, step: 1 });
         let saved = load(&path).expect("the dump it just wrote");
         let back = Model::restore(&saved, shape);
         let tokens: Vec<u8> = (0..T as u8).map(|i| i % 40).collect();
@@ -1445,7 +1451,7 @@ mod tests {
             pair_m: &[],
             pair_v: &[],
         };
-        save(path, &model, &[], carried, 3, 77, 2, 9);
+        save(path, &model, &[], carried, Progress { moment: 3, state: 77, round: 2, step: 9 });
         let saved = load(path).expect("the dump it just wrote");
         let back = Model::restore(&saved, Shape::default());
         assert_eq!(back.blocks.len(), 1);
@@ -1506,10 +1512,7 @@ mod tests {
                 pair_m: &pair_m,
                 pair_v: &pair_v,
             },
-            3,
-            77,
-            2,
-            9,
+            Progress { moment: 3, state: 77, round: 2, step: 9 },
         );
         let saved = load(first).expect("the dump it just wrote");
         let back = Model::restore(&saved, Shape::default());
@@ -1565,10 +1568,7 @@ mod tests {
                 pair_m: &pair_m_back,
                 pair_v: &pair_v_back,
             },
-            saved.moment,
-            saved.state,
-            saved.round,
-            saved.step,
+            Progress { moment: saved.moment, state: saved.state, round: saved.round, step: saved.step },
         );
         assert_eq!(
             std::fs::read(first).expect("the dump that was read"),

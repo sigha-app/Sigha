@@ -10,7 +10,7 @@
 
 use rutrix::heldout::HeldOut;
 use rutrix::letters::Alphabet;
-use rutrix::model::{D, Model, RANK, Shape, V, load, moments, pair_moments, save};
+use rutrix::model::{D, Model, Progress, RANK, Shape, V, load, moments, pair_moments, save};
 use rutrix::step::{Learning, TrainState, step as take_step};
 
 /// How many windows the held-out set holds. Fixed, and taken from a file no step reads.
@@ -42,15 +42,15 @@ fn main() {
     // so a run cut into two processes is the run that was never interrupted
     let resumed = load(&checkpoint);
     // a dump written with other flags is refused here, not read into a tail that does not line up
-    if let Some(saved) = &resumed {
-        if saved.shape != shape.bits() {
-            println!(
-                "TRAIN|the dump was written with {} and this run has {}|refused|not measured",
-                Shape::describe_bits(saved.shape),
-                Shape::describe_bits(shape.bits())
-            );
-            return;
-        }
+    if let Some(saved) = &resumed
+        && saved.shape != shape.bits()
+    {
+        println!(
+            "TRAIN|the dump was written with {} and this run has {}|refused|not measured",
+            Shape::describe_bits(saved.shape),
+            Shape::describe_bits(shape.bits())
+        );
+        return;
     }
     let mut model = match &resumed {
         Some(saved) => Model::restore(saved, shape),
@@ -190,10 +190,7 @@ fn main() {
             pair_m: &pair_m,
             pair_v: &pair_v,
         },
-        train.moment,
-        train.draw,
-        1,
-        global,
+        Progress { moment: train.moment, state: train.draw, round: 1, step: global },
     );
     // the step and the held-out read are two costs and a line that divided one total by the steps
     // reported their sum as the step's

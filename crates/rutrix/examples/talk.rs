@@ -11,7 +11,7 @@ use std::io::{BufRead, Write};
 
 use rutrix::heldout::HeldOut;
 use rutrix::letters::Alphabet;
-use rutrix::model::{D, Model, RANK, Shape, T, V, load, moments, pair_moments, save};
+use rutrix::model::{D, Model, Progress, RANK, Shape, T, V, load, moments, pair_moments, save};
 use rutrix::step::{Learning, TrainState, step as take_step};
 
 /// How many symbols an answer is: short on purpose, because the model at this size does not hold a
@@ -150,10 +150,7 @@ fn main() {
                 pair_m: &pair_m,
                 pair_v: &pair_v,
             },
-            train.moment,
-            train.draw,
-            1,
-            global,
+            Progress { moment: train.moment, state: train.draw, round: 1, step: global },
         );
         let symbols_seen = history.len();
         let held_line = match &held {
@@ -189,10 +186,10 @@ fn answer(model: &Model, prompt: &[u8], alphabet: &Alphabet) -> String {
             }
         }
         window.push(best as u8);
-        if let Some(code) = alphabet.tokens.get(best) {
-            if let Some(character) = char::from_u32(*code) {
-                text.push(character);
-            }
+        if let Some(code) = alphabet.tokens.get(best)
+            && let Some(character) = char::from_u32(*code)
+        {
+            text.push(character);
         }
     }
     text
