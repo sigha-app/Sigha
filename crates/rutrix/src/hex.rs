@@ -61,6 +61,9 @@ pub struct Layout {
     pub wk: usize,
     pub wv: usize,
     pub bias: usize,
+    /// One learned temperature a floor: it divides the scores before the softmax, which is what
+    /// lets a floor pick a cell instead of averaging the seven.
+    pub temp: usize,
     pub total: usize,
 }
 
@@ -74,8 +77,9 @@ impl Layout {
         let wk = wq + learned * d * d;
         let wv = wk + learned * d * d;
         let bias = wv + learned * d * d;
-        let total = bias + learned * 3;
-        Layout { embed, head, cell, wq, wk, wv, bias, total }
+        let temp = bias + learned * 3;
+        let total = temp + learned;
+        Layout { embed, head, cell, wq, wk, wv, bias, temp, total }
     }
 }
 
@@ -119,7 +123,6 @@ pub struct Hex {
     /// Whether the forward pass also records what its scores looked like before the softmax.
     pub collect: bool,
     pub stats: Vec<ScoreStat>,
-    pub temp: f32,
     /// Whether a cell adds the cell beneath it. Off, the softmax is the only route to the loss.
     pub residual: bool,
 }
@@ -152,6 +155,9 @@ impl Hex {
         for value in p[layout.cell..layout.wq].iter_mut() {
             *value = 0.0;
         }
+        for value in p[layout.temp..layout.total].iter_mut() {
+            *value = 1.0;
+        }
         let total = layout.total;
         // the cells as rows: one row a cell, `rule` the floor it belongs to, and its edges the seven
         // cells of the floor beneath it - the flower, with the distance in the edge
@@ -179,7 +185,7 @@ impl Hex {
         }
         let segments = plan(&rows);
         let learned = floors - 1;
-        Hex { d, floors, v, layout, rows, edges, segments, g: vec![0f32; total], m: vec![0f32; total], s: vec![0f32; total], p, steps: 0, collect: false, stats: vec![ScoreStat::default(); learned], temp: 1.0, residual: true }
+        Hex { d, floors, v, layout, rows, edges, segments, g: vec![0f32; total], m: vec![0f32; total], s: vec![0f32; total], p, steps: 0, collect: false, stats: vec![ScoreStat::default(); learned], residual: true }
     }
 
     /// The symbols as the bottom floor: the newest in the centre, the six before it around it.
@@ -210,6 +216,7 @@ impl Hex {
             let wk = self.layout.wk + k * d * d;
             let wv = self.layout.wv + k * d * d;
             let bias = self.layout.bias + k * 3;
+            let temperature = self.p[self.layout.temp + k].max(1e-2);
             let mut keys = vec![0f32; CELLS * d];
             let mut values = vec![0f32; CELLS * d];
             for j in 0..CELLS {
@@ -249,7 +256,7 @@ impl Hex {
                     for lane in 0..d {
                         dot += queries[i * d + lane] * keys[j * d + lane];
                     }
-                    scores[slot] = dot / root * self.temp + self.p[bias + apart];
+                    scores[slot] = dot / root / temperature + self.p[bias + apart];
                 }
                 if self.collect {
                     let mut lo = f32::INFINITY;
@@ -346,6 +353,7 @@ impl Hex {
             let wk = self.layout.wk + k * d * d;
             let wv = self.layout.wv + k * d * d;
             let bias = self.layout.bias + k * 3;
+            let temperature = self.p[self.layout.temp + k].max(1e-2);
             let weights = &trace.weights[k];
             let queries = &trace.queries[k];
             let keys = &trace.keys[k];
@@ -388,9 +396,18 @@ impl Hex {
                     let apart = (*edge >> 16) as usize;
                     let d_score = weights[i * CELLS + slot] * (d_weights[slot] - expected);
                     self.g[bias + apart] += d_score;
+                    let mut dot = 0f32;
                     for lane in 0..d {
-                        d_queries[i * d + lane] += d_score * keys[j * d + lane] / root * self.temp;
-                        d_keys[j * d + lane] += d_score * queries[i * d + lane] / root * self.temp;
+                        dot += queries[i * d + lane] * keys[j * d + lane];
+                    }
+                    // the temperature sits under the score, so its gradient is minus the score
+                    // over itself: d(score)/d(temp) = -(dot/root)/temp^2
+                    if self.p[self.layout.temp + k] > 1e-2 {
+                        self.g[self.layout.temp + k] += d_score * (-dot / root / (temperature * temperature));
+                    }
+                    for lane in 0..d {
+                        d_queries[i * d + lane] += d_score * keys[j * d + lane] / root / temperature;
+                        d_keys[j * d + lane] += d_score * queries[i * d + lane] / root / temperature;
                     }
                 }
             }
@@ -486,7 +503,7 @@ impl Hex {
         let v = self.v;
         let learned = self.floors - 1;
         format!(
-            "floors {}|embed {}|head {}|cell {}|wq {}|wk {}|wv {}|bias {}|total {}",
+            "floors {}|embed {}|head {}|cell {}|wq {}|wk {}|wv {}|bias {}|temp {}|total {}",
             self.floors,
             v * d,
             d * v,
@@ -495,6 +512,7 @@ impl Hex {
             learned * d * d,
             learned * d * d,
             learned * 3,
+            learned,
             self.p.len()
         )
     }

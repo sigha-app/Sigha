@@ -22,7 +22,7 @@ fn main() {
     let seed: u64 = std::env::var("SEED").ok().and_then(|value| value.parse().ok()).unwrap_or(99);
     let rate: f32 = std::env::var("LR").ok().and_then(|value| value.parse().ok()).unwrap_or(1e-2);
     let every: usize = std::env::var("EVAL_EVERY").ok().and_then(|value| value.parse().ok()).unwrap_or(350);
-    let start: usize = std::env::var("STEP0").ok().and_then(|value| value.parse().ok()).unwrap_or(0);
+
     let train_text = std::fs::read_to_string(&train_path).expect("the training text");
     let test_text = std::fs::read_to_string(&test_path).expect("the test text");
     let letters = |text: &str| -> Vec<u32> { text.chars().map(|c| c as u32).collect() };
@@ -31,9 +31,8 @@ fn main() {
     let test = alphabet.encode(&letters(&test_text));
     let floors: usize = std::env::var("FLOORS").ok().and_then(|value| value.parse().ok()).unwrap_or(FLOORS);
     let mut hex = Hex::new(seed, d, V, floors);
-    hex.temp = std::env::var("TEMP").ok().and_then(|value| value.parse().ok()).unwrap_or(1.0);
     hex.residual = std::env::var("NORESIDUAL").is_err();
-    println!("HEX|temp {}|residual {}|the arm's two switches|measured", hex.temp, hex.residual);
+    println!("HEX|residual {}|the arm's switch|measured", hex.residual);
     let span = train.len() - WINDOW - 2;
     println!(
         "HEX|{} floors|{CELLS} cells a floor|window {WINDOW}|D {d}|{} symbols train|{} symbols test|{} letters|{}",
@@ -109,6 +108,37 @@ fn main() {
         hex.g.iter_mut().for_each(|value| *value = 0.0);
     }
     let eval_positions: usize = std::env::var("EVAL_POS").ok().and_then(|value| value.parse().ok()).unwrap_or(512);
+    // resume: the parameter vector and the step count, so a run at depth does not have to finish
+    // inside one call. A raw f32 vector with a small header, because this is an arm and not a dump.
+    let checkpoint = std::env::var("CKPT").unwrap_or_else(|_| "/tmp/hex.ckpt".to_string());
+    let mut start = 0usize;
+    if std::env::var("RESUME").is_ok() {
+        if let Ok(bytes) = std::fs::read(&checkpoint) {
+            if bytes.len() > 24 && &bytes[0..4] == b"HX01" {
+                let read = |at: usize| -> u64 {
+                    let mut word = [0u8; 8];
+                    word.copy_from_slice(&bytes[at..at + 8]);
+                    u64::from_le_bytes(word)
+                };
+                let saved_d = read(4) as usize;
+                let saved_floors = read(12) as usize;
+                let saved_steps = read(20) as usize;
+                if saved_d == d && saved_floors == hex.floors {
+                    let body = &bytes[28..];
+                    let values: Vec<f32> = body
+                        .chunks_exact(4)
+                        .map(|chunk| f32::from_le_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]))
+                        .collect();
+                    if values.len() == hex.p.len() {
+                        hex.p.copy_from_slice(&values);
+                        hex.steps = saved_steps;
+                        start = saved_steps;
+                        println!("RESUME|step {start}|{} parameters|from {checkpoint}|measured", values.len());
+                    }
+                }
+            }
+        }
+    }
     let test_positions: Vec<usize> = (WINDOW..WINDOW + eval_positions).collect();
     let mut step_ms = 0f64;
     for step in start + 1..=steps {
@@ -165,7 +195,11 @@ fn main() {
                     .collect::<Vec<_>>()
                     .join(" ");
                 println!("GAIN|step {step}|per floor state/attention/gain {gain}|measured");
-                println!("SCORE|step {step}|per floor min/max/mean/spread {line}|temp {:.2}|divisor sqrt(D) {:.2}|bias d0/d1/d2 per floor {bias}|measured", probe.temp, (probe.d as f64).sqrt());
+                let temps: String = (0..probe.floors - 1)
+                    .map(|k| format!("{:.3}", probe.p[probe.layout.temp + k]))
+                    .collect::<Vec<_>>()
+                    .join("/");
+                println!("SCORE|step {step}|per floor min/max/mean/spread {line}|temp per floor {temps}|divisor sqrt(D) {:.2}|bias d0/d1/d2 per floor {bias}|measured", (probe.d as f64).sqrt());
             }
             let entropy_line: String =
                 test_entropy.iter().map(|bits| format!("{bits:.4}")).collect::<Vec<_>>().join("/");
@@ -176,6 +210,17 @@ fn main() {
             );
             let _ = entropy;
         }
+    }
+    {
+        let mut bytes: Vec<u8> = Vec::with_capacity(28 + hex.p.len() * 4);
+        bytes.extend_from_slice(b"HX01");
+        bytes.extend_from_slice(&(hex.d as u64).to_le_bytes());
+        bytes.extend_from_slice(&(hex.floors as u64).to_le_bytes());
+        bytes.extend_from_slice(&(hex.steps as u64).to_le_bytes());
+        for value in hex.p.iter() {
+            bytes.extend_from_slice(&value.to_le_bytes());
+        }
+        let _ = std::fs::write(&checkpoint, bytes);
     }
     println!("HEX|done|step {steps}|{}|measured", hex.breakdown());
 }
