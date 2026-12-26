@@ -56,21 +56,12 @@ impl From<std::io::Error> for WlError {
     }
 }
 
+use crate::sys::{close, pipe, poll, PollFd, POLLIN};
+
 unsafe extern "C" {
-    fn pipe(fds: *mut i32) -> i32;
-    fn close(fd: i32) -> i32;
-    
     #[link_name = "read"]
     fn sys_read(fd: i32, buf: *mut core::ffi::c_void, n: usize) -> isize;
-    fn poll(fds: *mut PollFd, n: u64, timeout: i32) -> i32;
     pub(super) fn sendmsg(fd: i32, msg: *const MsgHdr, flags: i32) -> isize;
-}
-
-#[repr(C)]
-struct PollFd {
-    fd: i32,
-    events: i16,
-    revents: i16,
 }
 
 #[repr(C)]
@@ -92,7 +83,6 @@ pub(super) struct MsgHdr {
 
 const SOL_SOCKET: i32 = 1;
 const SCM_RIGHTS: i32 = 1;
-const POLLIN: i16 = 1;
 
 fn put_u32(v: &mut Vec<u8>, x: u32) {
     v.extend_from_slice(&x.to_le_bytes());
