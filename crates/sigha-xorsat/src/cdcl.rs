@@ -502,12 +502,7 @@ impl Solver {
 
     // ------------------------------------------------------------ VMTF / heap
     fn vmtf_enqueue(&mut self, v: u32) {
-        self.prev[v as usize] = self.qlast;
-        self.next[v as usize] = 0;
-        if self.qlast != 0 { self.next[self.qlast as usize] = v; } else { self.qfirst = v; }
-        self.qlast = v;
-        self.stamp += 1;
-        self.btab[v as usize] = self.stamp;
+        self.vmtf_enqueue_keep(v);
         self.qunassigned = v;
     }
 
@@ -519,6 +514,12 @@ impl Solver {
         self.vmtf_enqueue_keep(v);
         if self.assigns[v as usize] == 0 { self.qunassigned = v; }
     }
+    /// Put `v` at the tail of the queue and stamp it, without moving the cursor
+    /// that says which variable the next decision takes.
+    ///
+    /// A plain enqueue is this and then that cursor, so the link is written
+    /// here once: two copies of it drifting apart is a queue whose order stops
+    /// matching its stamps.
     fn vmtf_enqueue_keep(&mut self, v: u32) {
         self.prev[v as usize] = self.qlast;
         self.next[v as usize] = 0;
