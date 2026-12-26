@@ -7217,3 +7217,129 @@ pub fn wired_cell_run() {
         measure(&encode(&other_chars), "the other corpus, same wiring");
     }
 }
+
+/// The bit, not the symbol: the key is the last N bits and the prediction is the next bit, so the
+/// model needs no alphabet and any file is the same kind of input. Bits a byte, then bits a
+/// character so it can be put beside the letter arms.
+pub fn bit_run() {
+    use std::collections::HashMap;
+    let train_path =
+        std::env::var("TRAIN").unwrap_or_else(|_| "/downloads/arabic_train_clean.txt".to_string());
+    let test_path =
+        std::env::var("TEST").unwrap_or_else(|_| "/downloads/arabic_test_clean.txt".to_string());
+    let other_path = std::env::var("OTHER").ok();
+    let train = std::fs::read(&train_path).expect("train");
+    let test = std::fs::read(&test_path).expect("test");
+    let test_chars = characters(&test).len().max(1) as f64;
+    let test_bytes = test.len().max(1) as f64;
+
+    for width in [16usize, 24, 32, 40] {
+        let half = width / 2;
+        let mut fine: HashMap<u64, [u32; 2]> = HashMap::new();
+        let mut coarse: HashMap<u64, [u32; 2]> = HashMap::new();
+        let mut ones = 0u64;
+        let mut total = 0u64;
+        let mut key: u64 = 0;
+        let mask = if width >= 64 { u64::MAX } else { (1u64 << width) - 1 };
+        let half_mask = (1u64 << half) - 1;
+        let mut at = 0usize;
+        let mut bit_at = 0usize;
+        while at < train.len() {
+            let bit = (train[at] >> (7 - bit_at)) & 1;
+            if total >= width as u64 {
+                fine.entry(key & mask).or_insert([0, 0])[bit as usize] += 1;
+                coarse.entry(key & half_mask).or_insert([0, 0])[bit as usize] += 1;
+            }
+            key = (key << 1) | bit as u64;
+            ones += bit as u64;
+            total += 1;
+            bit_at += 1;
+            if bit_at == 8 {
+                bit_at = 0;
+                at += 1;
+            }
+        }
+        let prior = (ones as f64 + 1.0) / (total as f64 + 2.0);
+        let mut cost = 0f64;
+        let mut counted = 0u64;
+        let mut key: u64 = 0;
+        let mut at = 0usize;
+        let mut bit_at = 0usize;
+        while at < test.len() {
+            let bit = (test[at] >> (7 - bit_at)) & 1;
+            if counted >= width as u64 {
+                let fine_row = fine.get(&(key & mask));
+                let coarse_row = coarse.get(&(key & half_mask));
+                let coarse_total: f64 = coarse_row.map(|row| row[0] as f64 + row[1] as f64).unwrap_or(0.0);
+                let coarse_p = coarse_row
+                    .map(|row| (row[bit as usize] as f64 + 0.5) / (coarse_total + 1.0))
+                    .unwrap_or(prior);
+                let p = match fine_row {
+                    Some(row) => {
+                        let total: f64 = row[0] as f64 + row[1] as f64;
+                        let hit = row[bit as usize] as f64;
+                        let distinct = row.iter().filter(|count| **count > 0).count() as f64;
+                        ((hit - 0.75).max(0.0) + 0.75 * distinct * coarse_p) / total.max(1.0)
+                    }
+                    None => coarse_p,
+                };
+                cost -= p.max(1e-12).log2();
+            }
+            key = (key << 1) | bit as u64;
+            counted += 1;
+            bit_at += 1;
+            if bit_at == 8 {
+                bit_at = 0;
+                at += 1;
+            }
+        }
+        let bits_a_byte = cost / test_bytes;
+        println!(
+            "BIT|width {width}|{} keys|{bits_a_byte:.4} bits a byte|{:.4} bits a character|measured",
+            fine.len(),
+            cost / test_chars
+        );
+        if let Some(path) = &other_path {
+            let other = std::fs::read(path).expect("other");
+            let other_chars = characters(&other).len().max(1) as f64;
+            let mut cost = 0f64;
+            let mut counted = 0u64;
+            let mut key: u64 = 0;
+            let mut at = 0usize;
+            let mut bit_at = 0usize;
+            while at < other.len() {
+                let bit = (other[at] >> (7 - bit_at)) & 1;
+                if counted >= width as u64 {
+                    let fine_row = fine.get(&(key & mask));
+                    let coarse_row = coarse.get(&(key & half_mask));
+                    let coarse_total: f64 = coarse_row.map(|row| row[0] as f64 + row[1] as f64).unwrap_or(0.0);
+                    let coarse_p = coarse_row
+                        .map(|row| (row[bit as usize] as f64 + 0.5) / (coarse_total + 1.0))
+                        .unwrap_or(prior);
+                    let p = match fine_row {
+                        Some(row) => {
+                            let total: f64 = row[0] as f64 + row[1] as f64;
+                            let hit = row[bit as usize] as f64;
+                            let distinct = row.iter().filter(|count| **count > 0).count() as f64;
+                            ((hit - 0.75).max(0.0) + 0.75 * distinct * coarse_p) / total.max(1.0)
+                        }
+                        None => coarse_p,
+                    };
+                    cost -= p.max(1e-12).log2();
+                }
+                key = (key << 1) | bit as u64;
+                counted += 1;
+                bit_at += 1;
+                if bit_at == 8 {
+                    bit_at = 0;
+                    at += 1;
+                }
+            }
+            println!(
+                "BIT|width {width}|other corpus|{:.4} bits a byte|{:.4} bits a character|measured",
+                cost / other.len().max(1) as f64,
+                cost / other_chars
+            );
+        }
+    }
+}
