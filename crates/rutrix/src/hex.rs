@@ -6881,3 +6881,328 @@ pub fn pattern_unk_run() {
     }
 }
 
+/// The cell's six values as free parameters, learned by gradient on the prediction error instead of
+/// computed by a rule. Every position gives six features from its window; the six weights turn them
+/// into a score for every symbol, and the softmax of those scores is the model. Trained on one
+/// corpus and then read on another, which is the only way to see whether this is a model or still a
+/// counter.
+pub fn learned_cell_run() {
+    let train_path =
+        std::env::var("TRAIN").unwrap_or_else(|_| "/downloads/arabic_train_clean.txt".to_string());
+    let test_path =
+        std::env::var("TEST").unwrap_or_else(|_| "/downloads/arabic_test_clean.txt".to_string());
+    let other_path = std::env::var("OTHER").ok();
+    let epochs: usize = std::env::var("EPOCHS").ok().and_then(|v| v.parse().ok()).unwrap_or(6);
+    let rate: f64 = std::env::var("RATE").ok().and_then(|v| v.parse().ok()).unwrap_or(0.05);
+    let window: usize = std::env::var("CWINDOW").ok().and_then(|v| v.parse().ok()).unwrap_or(5);
+
+    let train_chars = characters(&std::fs::read(&train_path).expect("train"));
+    let test_chars = characters(&std::fs::read(&test_path).expect("test"));
+    let mut alphabet: Vec<u32> = Vec::new();
+    for character in train_chars.iter() {
+        if !alphabet.contains(character) {
+            alphabet.push(*character);
+        }
+    }
+    let index = |character: u32| -> usize {
+        alphabet.iter().position(|item| *item == character).unwrap_or(0)
+    };
+    let symbols = alphabet.len() + 1; // the last one is a symbol the training text never held
+    let unknown = alphabet.len();
+    let train: Vec<usize> = train_chars.iter().map(|c| index(*c)).collect();
+    let test: Vec<usize> = test_chars
+        .iter()
+        .map(|c| match alphabet.iter().position(|item| item == c) {
+            Some(at) => at,
+            None => unknown,
+        })
+        .collect();
+
+    // the six features of a window: the same aggregates the cell holds, scaled to a unit range
+    let features = |context: &[usize]| -> [f64; 6] {
+        let mut out = [0f64; 6];
+        let count = context.len().max(1) as f64;
+        for (position, code) in context.iter().enumerate() {
+            let offset = (position + 1) as f64;
+            let value = *code as f64 / symbols as f64;
+            out[0] += value;
+            out[1] += value * offset;
+            out[2] += (value * offset).fract();
+            out[3] += value + offset / count;
+            out[4] += (value * 2.0).fract();
+            out[5] += value * value;
+        }
+        for value in out.iter_mut() {
+            *value /= count;
+        }
+        out
+    };
+
+    // the model: one weight per feature per symbol, and a bias
+    let mut weight = vec![vec![0f64; 6]; symbols];
+    let mut bias = vec![0f64; symbols];
+    let mut logits = vec![0f64; symbols];
+    let mut order: Vec<usize> = (window..train.len()).collect();
+    let mut state: u64 = 20261226;
+    let span = order.len().max(1);
+    let mut next = || -> usize {
+        state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        ((state >> 33) as usize) % span
+    };
+    let score = |logits: &mut Vec<f64>, weight: &Vec<Vec<f64>>, bias: &Vec<f64>, f: &[f64; 6]| {
+        for symbol in 0..symbols {
+            let mut value = bias[symbol];
+            for k in 0..6 {
+                value += weight[symbol][k] * f[k];
+            }
+            logits[symbol] = value;
+        }
+    };
+    let softmax = |logits: &Vec<f64>, out: &mut Vec<f64>| {
+        let peak = logits.iter().cloned().fold(f64::NEG_INFINITY, f64::max);
+        let mut total = 0f64;
+        for (symbol, value) in logits.iter().enumerate() {
+            out[symbol] = (value - peak).exp();
+            total += out[symbol];
+        }
+        for value in out.iter_mut() {
+            *value /= total.max(1e-12);
+        }
+    };
+    let mut probabilities = vec![0f64; symbols];
+    for _ in 0..epochs {
+        for _ in 0..order.len() {
+            let at = order[next()];
+            let f = features(&train[at - window..at]);
+            let target = train[at];
+            score(&mut logits, &weight, &bias, &f);
+            softmax(&logits, &mut probabilities);
+            for symbol in 0..symbols {
+                let error = probabilities[symbol] - if symbol == target { 1.0 } else { 0.0 };
+                bias[symbol] -= rate * error;
+                if std::env::var("NOFEATURES").is_err() {
+                    for k in 0..6 {
+                        weight[symbol][k] -= rate * error * f[k];
+                    }
+                }
+            }
+        }
+    }
+    for at in (1..order.len()).rev() {
+        let swap = next() % (at + 1);
+        order.swap(at, swap);
+    }
+
+    let mut measure = |codes: &Vec<usize>, name: &str| -> f64 {
+        let mut cost = 0f64;
+        let mut counted = 0usize;
+        for at in window..codes.len() {
+            let f = features(&codes[at - window..at]);
+            score(&mut logits, &weight, &bias, &f);
+            softmax(&logits, &mut probabilities);
+            cost -= probabilities[codes[at]].max(1e-12).log2();
+            counted += 1;
+        }
+        let bits = cost / counted.max(1) as f64;
+        println!("LEARNED|{name}|{counted} positions|{bits:.4} bits a character|measured");
+        bits
+    };
+    measure(&test, "arabic test");
+    if let Some(path) = other_path {
+        let other_chars = characters(&std::fs::read(&path).expect("other"));
+        let other: Vec<usize> = other_chars
+            .iter()
+            .map(|c| match alphabet.iter().position(|item| item == c) {
+                Some(at) => at,
+                None => unknown,
+            })
+            .collect();
+        measure(&other, "the other corpus, same weights");
+    }
+}
+
+
+/// The cell stays what it is and the wiring learns: letters excite cells through a learned
+/// projection, each cell multiplies by its own ring element (fixed), the cells are joined by a
+/// sparse learned matrix over their neighbours on the ring, and a learned readout turns the cells
+/// into the next letter. Only the wiring moves during training.
+pub fn wired_cell_run() {
+    let train_path =
+        std::env::var("TRAIN").unwrap_or_else(|_| "/downloads/arabic_train_clean.txt".to_string());
+    let test_path =
+        std::env::var("TEST").unwrap_or_else(|_| "/downloads/arabic_test_clean.txt".to_string());
+    let other_path = std::env::var("OTHER").ok();
+    let steps: usize = std::env::var("STEPS").ok().and_then(|v| v.parse().ok()).unwrap_or(400000);
+    let rate: f64 = std::env::var("RATE").ok().and_then(|v| v.parse().ok()).unwrap_or(0.05);
+    let window: usize = std::env::var("CWINDOW").ok().and_then(|v| v.parse().ok()).unwrap_or(5);
+
+    let train_chars = characters(&std::fs::read(&train_path).expect("train"));
+    let test_chars = characters(&std::fs::read(&test_path).expect("test"));
+    let mut alphabet: Vec<u32> = Vec::new();
+    for character in train_chars.iter() {
+        if !alphabet.contains(character) {
+            alphabet.push(*character);
+        }
+    }
+    let index = |character: u32| -> usize {
+        alphabet.iter().position(|item| *item == character).unwrap_or(0)
+    };
+    let letters = alphabet.len();
+    let unknown = letters;
+    let symbols = letters + 1;
+    let train: Vec<usize> = train_chars.iter().map(|c| index(*c)).collect();
+    let encode = |chars: &[u32]| -> Vec<usize> {
+        chars
+            .iter()
+            .map(|c| alphabet.iter().position(|item| item == c).unwrap_or(unknown))
+            .collect()
+    };
+    let test = encode(&test_chars);
+
+    // the ring: C cells, each with its own element, and its neighbours at one, two and three apart
+    let cells = C_CELLS;
+    let ring: Vec<f64> = (0..cells)
+        .map(|cell| (2.0 * std::f64::consts::PI * cell as f64 / cells as f64).cos())
+        .collect();
+    let mut links: Vec<(usize, usize)> = Vec::new();
+    for cell in 0..cells {
+        for apart in 1..=3usize {
+            links.push((cell, (cell + apart) % cells));
+            links.push((cell, (cell + cells - apart) % cells));
+        }
+    }
+
+    let mut projection = vec![vec![0f64; cells]; symbols];
+    let mut wiring = vec![0f64; links.len()];
+    let mut readout = vec![vec![0f64; cells]; symbols];
+    let mut bias = vec![0f64; symbols];
+    for letter in 0..letters {
+        for cell in 0..cells {
+            projection[letter][cell] = ((letter * 31 + cell * 17) % 13) as f64 / 13.0 - 0.5;
+            readout[letter][cell] = ((letter * 7 + cell * 11) % 11) as f64 / 11.0 - 0.5;
+        }
+    }
+    let mut state: u64 = 20261226;
+    let mut next = || -> u64 {
+        state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        state >> 11
+    };
+
+    let decay = 0.7f64;
+    let span = train.len().saturating_sub(window).max(1);
+    let mut activation = vec![0f64; cells];
+    let mut wired = vec![0f64; cells];
+    let mut logits = vec![0f64; symbols];
+    let mut probabilities = vec![0f64; symbols];
+    let mut carried = vec![0f64; cells];
+    for step in 0..steps {
+        let at = window + (next() as usize) % span;
+        let target = train[at];
+        // letters excite cells, with the nearer letter speaking louder
+        activation.iter_mut().for_each(|value| *value = 0.0);
+        let mut weight = 1.0f64;
+        for back in 1..=window {
+            let letter = train[at - back];
+            for cell in 0..cells {
+                activation[cell] += weight * projection[letter][cell];
+            }
+            weight *= decay;
+        }
+        // the cell's own multiplication, fixed
+        for cell in 0..cells {
+            wired[cell] = ring[cell] * activation[cell];
+        }
+        for (index, (from, to)) in links.iter().enumerate() {
+            wired[*to] += wiring[index] * ring[*to] * activation[*from];
+        }
+        for symbol in 0..symbols {
+            let mut value = bias[symbol];
+            let row = &readout[symbol];
+            for cell in 0..cells {
+                value += row[cell] * wired[cell];
+            }
+            logits[symbol] = value;
+        }
+        let peak = logits.iter().cloned().fold(f64::NEG_INFINITY, f64::max);
+        let mut total = 0f64;
+        for symbol in 0..symbols {
+            probabilities[symbol] = (logits[symbol] - peak).exp();
+            total += probabilities[symbol];
+        }
+        for value in probabilities.iter_mut() {
+            *value /= total.max(1e-12);
+        }
+        for symbol in 0..symbols {
+            probabilities[symbol] -= if symbol == target { 1.0 } else { 0.0 };
+        }
+        // the error carried back to every cell, then to the wires and the projection
+        carried.iter_mut().for_each(|value| *value = 0.0);
+        for symbol in 0..symbols {
+            let error = probabilities[symbol];
+            bias[symbol] -= rate * error;
+            for cell in 0..cells {
+                carried[cell] += error * readout[symbol][cell];
+                readout[symbol][cell] -= rate * error * wired[cell];
+            }
+        }
+        for (index, (from, to)) in links.iter().enumerate() {
+            wiring[index] -= rate * carried[*to] * ring[*to] * activation[*from];
+        }
+        let mut weight = 1.0f64;
+        for back in 1..=window {
+            let letter = train[at - back];
+            for cell in 0..cells {
+                projection[letter][cell] -= rate * weight * carried[cell] * ring[cell];
+            }
+            weight *= decay;
+        }
+        if step % 100000 == 0 && step > 0 {
+            eprintln!("WIRED|step {step}|measured");
+        }
+    }
+
+    let mut measure = |codes: &Vec<usize>, name: &str| -> f64 {
+        let mut cost = 0f64;
+        let mut counted = 0usize;
+        for at in window..codes.len() {
+            activation.iter_mut().for_each(|value| *value = 0.0);
+            let mut weight = 1.0f64;
+            for back in 1..=window {
+                let letter = codes[at - back];
+                for cell in 0..cells {
+                    activation[cell] += weight * projection[letter][cell];
+                }
+                weight *= decay;
+            }
+            for cell in 0..cells {
+                wired[cell] = ring[cell] * activation[cell];
+            }
+            for (index, (from, to)) in links.iter().enumerate() {
+                wired[*to] += wiring[index] * ring[*to] * activation[*from];
+            }
+            for symbol in 0..symbols {
+                let mut value = bias[symbol];
+                for cell in 0..cells {
+                    value += readout[symbol][cell] * wired[cell];
+                }
+                logits[symbol] = value;
+            }
+            let peak = logits.iter().cloned().fold(f64::NEG_INFINITY, f64::max);
+            let mut total = 0f64;
+            for symbol in 0..symbols {
+                probabilities[symbol] = (logits[symbol] - peak).exp();
+                total += probabilities[symbol];
+            }
+            cost -= (probabilities[codes[at]] / total.max(1e-12)).max(1e-12).log2();
+            counted += 1;
+        }
+        let bits = cost / counted.max(1) as f64;
+        println!("WIRED|{name}|{counted} positions|{bits:.4} bits a character|measured");
+        bits
+    };
+    measure(&test, "arabic test");
+    if let Some(path) = other_path {
+        let other_chars = characters(&std::fs::read(&path).expect("other"));
+        measure(&encode(&other_chars), "the other corpus, same wiring");
+    }
+}
