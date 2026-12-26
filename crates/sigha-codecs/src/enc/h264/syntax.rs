@@ -36,73 +36,78 @@ pub fn level_for(width_mbs: usize, height_mbs: usize, fps: u32) -> Option<u8> {
 
 pub fn sps(p: &Params, level_idc: u8, num_ref_frames: u32) -> Vec<u8> {
     let mut w = Rbsp::new();
-    w.put(66, 8); 
-    
+    w.put(66, 8);
+
     w.put(0xC0, 8);
     w.put(level_idc as u64, 8);
-    w.ue(0); 
-    
-    w.ue(0); 
-    w.ue(0); 
-    w.ue(0); 
-    w.ue(num_ref_frames); 
-    w.flag(false); 
+    w.ue(0);
+
+    w.ue(0);
+    w.ue(0);
+    w.ue(0);
+    w.ue(num_ref_frames);
+    w.flag(false);
     w.ue((p.width_mbs - 1) as u32);
     w.ue((p.height_mbs - 1) as u32);
-    w.flag(true); 
-    w.flag(true); 
-    
+    w.flag(true);
+    w.flag(true);
+
     let crop_right = (p.width_mbs * 16 - p.width) / 2;
     let crop_bottom = (p.height_mbs * 16 - p.height) / 2;
     let cropped = crop_right > 0 || crop_bottom > 0;
     w.flag(cropped);
     if cropped {
-        w.ue(0); 
+        w.ue(0);
         w.ue(crop_right as u32);
-        w.ue(0); 
+        w.ue(0);
         w.ue(crop_bottom as u32);
     }
-    w.flag(false); 
+    w.flag(false);
     super::bits::nal(3, 7, &w.finish())
 }
 
 pub fn pps() -> Vec<u8> {
     let mut w = Rbsp::new();
-    w.ue(0); 
-    w.ue(0); 
-    w.flag(false); 
-    w.flag(false); 
-    w.ue(0); 
-    w.ue(0); 
-    w.ue(0); 
-    w.flag(false); 
-    w.put(0, 2); 
-    w.se(0); 
-    w.se(0); 
-    w.se(0); 
-    w.flag(true); 
-    w.flag(false); 
-    w.flag(false); 
+    w.ue(0);
+    w.ue(0);
+    w.flag(false);
+    w.flag(false);
+    w.ue(0);
+    w.ue(0);
+    w.ue(0);
+    w.flag(false);
+    w.put(0, 2);
+    w.se(0);
+    w.se(0);
+    w.se(0);
+    w.flag(true);
+    w.flag(false);
+    w.flag(false);
     super::bits::nal(3, 8, &w.finish())
 }
 
 pub fn slice_header(w: &mut Rbsp, qp: i32, deblock: bool, idr_pic_id: u32, first_mb: u32) {
     w.ue(first_mb);
-    w.ue(7); 
-    w.ue(0); 
-    w.put(0, 4); 
-    w.ue(idr_pic_id); 
-    w.put(0, 4); 
-    
+    // Every slice in this picture is an I slice, which is what the fifth of the
+    // code says.
+    w.ue(crate::media::video::h264::slice::slice_type_code(
+        crate::media::video::h264::slice::SliceType::I,
+        true,
+    ));
+    w.ue(0);
+    w.put(0, 4);
+    w.ue(idr_pic_id);
+    w.put(0, 4);
+
     w.flag(false);
     w.flag(false);
-    w.se(qp - 26); 
+    w.se(qp - 26);
     if deblock {
-        w.ue(0); 
-        w.se(0); 
-        w.se(0); 
+        w.ue(0);
+        w.se(0);
+        w.se(0);
     } else {
-        w.ue(1); 
+        w.ue(1);
     }
 }
 
@@ -115,20 +120,24 @@ pub fn p_slice_header(
     first_mb: u32,
 ) {
     w.ue(first_mb);
-    w.ue(0); 
-    w.ue(0); 
-    w.put(frame_num as u64, 4); 
-    
-    w.put(poc_lsb as u64, 4); 
-    w.flag(false); 
-    w.flag(false); 
-    w.flag(false); 
-    w.se(qp - 26); 
+    // A P slice, and the picture's slices are not all of one type.
+    w.ue(crate::media::video::h264::slice::slice_type_code(
+        crate::media::video::h264::slice::SliceType::P,
+        false,
+    ));
+    w.ue(0);
+    w.put(frame_num as u64, 4);
+
+    w.put(poc_lsb as u64, 4);
+    w.flag(false);
+    w.flag(false);
+    w.flag(false);
+    w.se(qp - 26);
     if deblock {
-        w.ue(0); 
-        w.se(0); 
-        w.se(0); 
+        w.ue(0);
+        w.se(0);
+        w.se(0);
     } else {
-        w.ue(1); 
+        w.ue(1);
     }
 }
