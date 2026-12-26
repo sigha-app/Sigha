@@ -1,13 +1,13 @@
 use std::ffi::c_void;
 
 use super::wl_ffi::{self, Proxy};
+use crate::sys::close;
 
 unsafe extern "C" {
     fn syscall(num: i64, ...) -> i64;
     fn ftruncate(fd: i32, len: i64) -> i32;
     fn mmap(addr: *mut c_void, len: usize, prot: i32, flags: i32, fd: i32, off: i64) -> *mut c_void;
     fn munmap(addr: *mut c_void, len: usize) -> i32;
-    fn close(fd: i32) -> i32;
 }
 
 const SYS_MEMFD_CREATE: i64 = 319;

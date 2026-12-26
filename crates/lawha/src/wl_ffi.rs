@@ -1,4 +1,5 @@
 use std::ffi::{c_char, c_int, c_void, CStr, CString};
+use crate::dl::{dlclose, dlerror, dlopen, dlsym, RTLD_NOW};
 
 pub type Proxy = c_void;
 
@@ -218,13 +219,6 @@ type ProxyMarshalFlags = unsafe extern "C" fn(
     ...
 ) -> *mut Proxy;
 
-unsafe extern "C" {
-    fn dlopen(filename: *const c_char, flag: c_int) -> *mut c_void;
-    fn dlsym(handle: *mut c_void, symbol: *const c_char) -> *mut c_void;
-    fn dlerror() -> *const c_char;
-    fn dlclose(handle: *mut c_void) -> c_int;
-}
-
 pub struct Lib {
     handle: *mut c_void,
     pub display_connect: DisplayConnect,
@@ -262,7 +256,7 @@ impl Lib {
     
     fn load() -> Result<Lib, String> {
         let name = c"libwayland-client.so.0";
-        let handle = unsafe { dlopen(name.as_ptr(), 2) };
+        let handle = unsafe { dlopen(name.as_ptr(), RTLD_NOW) };
         if handle.is_null() {
             return Err(format!("cannot load libwayland-client.so.0: {}", last_error()));
         }

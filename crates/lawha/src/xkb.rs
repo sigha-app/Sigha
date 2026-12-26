@@ -1,4 +1,5 @@
 use std::ffi::{c_char, c_int, c_void, CStr, CString};
+use crate::dl::{dlclose, dlerror, dlopen, dlsym, RTLD_NOW};
 
 type ContextNew = unsafe extern "C" fn(u32) -> *mut c_void;
 type ContextUnref = unsafe extern "C" fn(*mut c_void);
@@ -19,15 +20,6 @@ struct RuleNames {
     variant: *const c_char,
     options: *const c_char,
 }
-
-unsafe extern "C" {
-    fn dlopen(filename: *const c_char, flag: c_int) -> *mut c_void;
-    fn dlsym(handle: *mut c_void, symbol: *const c_char) -> *mut c_void;
-    fn dlclose(handle: *mut c_void) -> c_int;
-    fn dlerror() -> *const c_char;
-}
-
-const RTLD_NOW: c_int = 2;
 
 const KEYMAP_FORMAT_TEXT: u32 = 1;
 

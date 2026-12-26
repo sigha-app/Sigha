@@ -26,9 +26,13 @@ pub mod text;
 pub mod touch;
 
 #[cfg(target_os = "linux")]
+mod dl;
+#[cfg(target_os = "linux")]
 pub mod xcb;
 pub mod win;
 pub mod win_msg;
+#[cfg(unix)]
+mod sys;
 pub mod wake;
 #[cfg(windows)]
 pub mod win32;

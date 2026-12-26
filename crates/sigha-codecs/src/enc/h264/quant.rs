@@ -1,4 +1,4 @@
-use crate::media::video::h264::transform;
+use crate::media::video::h264::{clip_qp, qp_parts, transform};
 
 pub fn scan_order() -> [usize; 16] {
     let mut out = [0usize; 16];
@@ -90,9 +90,9 @@ pub fn forward_transform(block: &[i32; 16]) -> [i32; 16] {
 }
 
 pub fn quantise(w: &[i32; 16], qp: i32, mf: &[[i32; 4]; 6]) -> [i32; 16] {
-    let qp = qp.clamp(0, 51);
-    let m = (qp % 6) as usize;
-    let qbits = 15 + qp / 6;
+    let qp = clip_qp(qp);
+    let (m, q) = qp_parts(qp);
+    let qbits = 15 + q;
     let f = (1 << qbits) / 3;
     let mut out = [0i32; 16];
     for i in 0..16 {
@@ -147,9 +147,8 @@ fn div_round(numerator: i64, denominator: i64) -> i32 {
 }
 
 pub fn quantise_dc_luma(w00: &[i32; 16], qp: i32) -> [i32; 16] {
-    let qp = qp.clamp(0, 51);
-    let m = (qp % 6) as usize;
-    let q = qp / 6;
+    let qp = clip_qp(qp);
+    let (m, q) = qp_parts(qp);
     let v = decoder_scale(m, 0) as i64;
     let mut h = *w00;
     forward_hadamard_luma(&mut h);
@@ -162,9 +161,8 @@ pub fn quantise_dc_luma(w00: &[i32; 16], qp: i32) -> [i32; 16] {
 }
 
 pub fn quantise_dc_chroma(w00: &[i32; 4], qp: i32) -> [i32; 4] {
-    let qp = qp.clamp(0, 51);
-    let m = (qp % 6) as usize;
-    let q = qp / 6;
+    let qp = clip_qp(qp);
+    let (m, q) = qp_parts(qp);
     let v = decoder_scale(m, 0) as i64;
     let mut h = *w00;
     forward_hadamard_chroma(&mut h);
