@@ -58,7 +58,10 @@ jobs:
         run: |
           set -euo pipefail
           if [ -f ckpt/model.bin ]; then
-            echo "resuming from checkpoint $HIT, at step $(cat ckpt/step.txt 2>/dev/null || echo unknown)"
+            # The file being there is not a resume. The reader decides, and it refuses a dump
+            # written by another order, so the only honest thing this step can say is what it
+            # found; what the run did with it is the trainer's own line, printed by the next step.
+            echo "checkpoint file in the cache, last written at step $(cat ckpt/step.txt 2>/dev/null || echo unknown); whether this run reads it is the trainer's line"
           else
             # A run from zero has to say so, not pass quietly as if it continued.
             echo "no checkpoint in cache, starting from step 0"
@@ -121,6 +124,13 @@ jobs:
           env TRAIN=train.txt TEST=test.txt CKPT_PATH=ckpt/model.bin STEP0="$step0" \
               STEPS="$STEPS" cargo run --offline --release -p rutrix --example train_binary_attn \
               2>&1 | tee train.log
+          if grep -q '^RESUME|' train.log; then
+            echo "resumed: $(grep -m1 '^RESUME|' train.log)"
+          elif grep -q '^NORESUME|' train.log; then
+            echo "did not resume: $(grep -m1 '^NORESUME|' train.log)"
+          else
+            echo "no resume was asked for: this run started at step 0"
+          fi
           grep -E 'EVAL\|' train.log | tail -1 | sed -E 's/.*step ([0-9]+).*/\1/' > ckpt/step.txt
           echo "checkpoint now at step $(cat ckpt/step.txt)"
       - name: what the model says now

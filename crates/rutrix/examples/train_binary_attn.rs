@@ -302,7 +302,7 @@ fn main() {
     // the step a resumed run starts counting from: the schedule and the batch draws are both
     // functions of the global step, so a run split across two processes lands where the
     // uninterrupted run would have landed, instead of starting over at step one
-    let step0: usize = std::env::var("STEP0")
+    let mut step0: usize = std::env::var("STEP0")
         .ok()
         .and_then(|value| value.parse().ok())
         .unwrap_or(0);
@@ -345,9 +345,11 @@ fn main() {
     let mut pair_vu = vec![0f32; RANK * V];
     let mut start_round = 1usize;
     let mut start_step = 1usize;
+    let mut resumed = false;
     if std::env::var("RESUME").is_ok()
         && let Some(saved) = load(checkpoint)
     {
+        resumed = true;
         // the weights, then the moments the same dump carries after them
         model = Model::restore(&saved, shape);
         // the pair's moments come back with the weights, or a resumed run restarts Adam on the
@@ -379,6 +381,17 @@ fn main() {
         start_round = saved.round;
         start_step = saved.step + 1;
         println!("RESUME|round {start_round}|step {start_step}|{} blocks", saved.blocks);
+    }
+
+    // A resume that did not load is a run from zero, and it must not carry the refused dump's
+    // place in the schedule. The learning rate and the batch draws are both functions of the
+    // global step, so a checkpoint the reader refused would otherwise start a fresh model at the
+    // old run's rate - a figure that looks like a continuation and is not one.
+    if std::env::var("RESUME").is_ok() && !resumed {
+        println!(
+            "NORESUME|step 0|the checkpoint at {checkpoint} was absent or written by another dump order|this run starts at step 0|measured"
+        );
+        step0 = 0;
     }
 
     if step0 > 0 {
