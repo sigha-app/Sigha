@@ -100,9 +100,21 @@ impl Composed {
                 Guarantee::Exact { spec: kept }
             }
             (left, right) => Guarantee::Measured {
-                accuracy: left.accuracy().unwrap_or(0.0) * right.accuracy().unwrap_or(0.0),
-                cases: 0,
-                note: "one rule in this pair is not exact, so the pair cannot be exact",
+                // The pair's rate is the product of the two rates, and it is `None` when either
+                // side was never measured. `unwrap_or(0.0)` here read "nobody measured this" as
+                // "this is always wrong", which is a claim the table never made.
+                accuracy: match (left.accuracy(), right.accuracy()) {
+                    (Some(first), Some(second)) => Some(first * second),
+                    _ => None,
+                },
+                // The evidence for that product is the smaller sample behind it. An exact side
+                // contributes no sample at all, so the pair's evidence is the measured side's.
+                cases: match (left.cases(), right.cases()) {
+                    (Some(first), Some(second)) => first.min(second),
+                    (Some(only), None) | (None, Some(only)) => only,
+                    (None, None) => 0,
+                },
+                note: "one rule in this pair is not exact, so the pair cannot be exact; the rate is the product of the two rates and not a measurement of the pair",
             },
         }
     }
@@ -210,8 +222,46 @@ mod tests {
         let composed = Composed::new(QUANTISED8, ADD8);
         assert!(!composed.guarantee().is_exact());
         match composed.guarantee() {
-            Guarantee::Measured { accuracy, .. } => assert!(accuracy < 1.0),
+            // The pair's rate is the quantised rule's own rate. It used to be zero, because the
+            // table spelled "not measured" as `0.0` and the product carried that zero out.
+            Guarantee::Measured { accuracy, cases, .. } => {
+                assert_eq!(accuracy, Some(8_416.0 / 65_536.0), "the pair's rate is the approximate side's rate");
+                assert_eq!(cases, 65_536, "and its evidence is that side's sample");
+            }
             Guarantee::Exact { .. } => panic!("an approximate rule cannot promise an exact pair"),
+        }
+    }
+
+    /// The rate in the rule's table is the rate the harness reads, and it is the harness's number
+    /// because the rule answers exactly on exactly that many of its inputs.
+    ///
+    /// This is the test the old code fails: the table said `accuracy: 0.0, cases: 0` while the
+    /// harness read 8,416 of 65,536, and nothing compared the two.
+    #[test]
+    fn the_declared_rate_is_the_rate_the_harness_reads() {
+        let report = check(QUANTISED8, &|input| (input & 0xff) * ((input >> 8) & 0xff), None);
+        assert_eq!(report.tested, 65_536, "the whole input space, not a sample");
+        assert_eq!(report.tested - report.mismatches, 8_416, "the inputs the quantised rule answers exactly");
+        assert_eq!(report.accuracy(), 8_416.0 / 65_536.0);
+        let stated = spec(QUANTISED8).expect("stated").guarantee;
+        assert_eq!(stated.accuracy(), Some(report.accuracy()), "the table's rate is the harness's rate");
+        assert_eq!(stated.cases(), Some(65_536), "and the table says how many inputs it was read over");
+    }
+
+    /// A rule nobody measured says so, and says it in a way a zero cannot.
+    #[test]
+    fn an_unmeasured_rule_does_not_report_zero() {
+        let stated = spec(sigha_base::cell_rule::LAGRANGE).expect("stated").guarantee;
+        assert_eq!(stated.accuracy(), None, "not measured is None, not a rate of zero");
+        assert_eq!(stated.cases(), None);
+        // No unmeasured rule's width meets another's input width, so the pair case is stated
+        // here rather than composed: an unmeasured side leaves the pair without a rate.
+        let unmeasured = Guarantee::Measured { accuracy: None, cases: 0, note: "not measured" };
+        let measured = Guarantee::Measured { accuracy: Some(0.5), cases: 10, note: "half" };
+        for pair in [(unmeasured, measured), (measured, unmeasured)] {
+            let left = pair.0.accuracy();
+            let right = pair.1.accuracy();
+            assert_eq!(left.zip(right).map(|(a, b)| a * b), None, "one unmeasured side, no rate");
         }
     }
 

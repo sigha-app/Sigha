@@ -18,7 +18,11 @@ pub enum Guarantee {
     /// Every input in the space was checked against the specification. The test is a proof.
     Exact { spec: &'static str },
     /// A sample was checked, and this is what it read. The test is evidence, not a proof.
-    Measured { accuracy: f64, cases: u64, note: &'static str },
+    ///
+    /// `accuracy` is `None` when nothing was measured. It is not zero: a rate of zero is a
+    /// measurement like any other, and a field that spells "nobody looked" the same way it
+    /// spells "everything was wrong" is a field that cannot be read.
+    Measured { accuracy: Option<f64>, cases: u64, note: &'static str },
 }
 
 impl Guarantee {
@@ -26,7 +30,16 @@ impl Guarantee {
     pub fn accuracy(&self) -> Option<f64> {
         match self {
             Guarantee::Exact { .. } => Some(1.0),
-            Guarantee::Measured { accuracy, .. } => Some(*accuracy),
+            Guarantee::Measured { accuracy, .. } => *accuracy,
+        }
+    }
+
+    /// How many inputs the rate was read over, when there is a rate to read.
+    pub fn cases(&self) -> Option<u64> {
+        match self {
+            Guarantee::Exact { .. } => None,
+            Guarantee::Measured { accuracy: Some(_), cases, .. } => Some(*cases),
+            Guarantee::Measured { accuracy: None, .. } => None,
         }
     }
 
@@ -59,6 +72,30 @@ pub const QUANTISED8: u8 = 3;
 /// is a rule whose function needs what the row points at.
 pub const LAGRANGE: u8 = 4;
 
+/// The whole of a rule's input space: sixteen bits, so 65,536 inputs.
+const QUANTISED8_SPACE: u64 = 1 << 16;
+
+/// How many of those inputs `QUANTISED8` answers exactly, counted by running its own arithmetic
+/// over its own space at compile time.
+///
+/// The rate in the table above is this number and not a figure somebody typed: `QUANTISED8` is
+/// `left * (right & 0xf8)` against the exact product, so it is right exactly when
+/// `left * (right & 7)` is zero, and a number written by hand would drift from the rule the day
+/// either changed.
+const QUANTISED8_MATCHES: u64 = {
+    let mut matches = 0u64;
+    let mut input = 0u64;
+    while input < QUANTISED8_SPACE {
+        let left = input & 0xff;
+        let right = (input >> 8) & 0xff;
+        if left * (right & 0xf8) == left * right {
+            matches += 1;
+        }
+        input += 1;
+    }
+    matches
+};
+
 /// The specification of a rule, or `None` for a number no rule answers to.
 pub fn spec(rule: u8) -> Option<RuleSpec> {
     match rule {
@@ -79,9 +116,9 @@ pub fn spec(rule: u8) -> Option<RuleSpec> {
             input_bits: 32,
             output_bits: 8,
             guarantee: Guarantee::Measured {
-                accuracy: 0.0,
+                accuracy: None,
                 cases: 0,
-                note: "a polynomial through points that were counted, not a rule that was proved",
+                note: "not measured: a polynomial through points that were counted, not a rule that was proved",
             },
         }),
         QUANTISED8 => Some(RuleSpec {
@@ -89,9 +126,9 @@ pub fn spec(rule: u8) -> Option<RuleSpec> {
             input_bits: 16,
             output_bits: 16,
             guarantee: Guarantee::Measured {
-                accuracy: 0.0,
-                cases: 0,
-                note: "measured by the harness against the exact product, not promised in advance",
+                accuracy: Some(QUANTISED8_MATCHES as f64 / QUANTISED8_SPACE as f64),
+                cases: QUANTISED8_SPACE,
+                note: "measured against the exact product over the whole input space, by the const fn below",
             },
         }),
         _ => None,
