@@ -4733,7 +4733,7 @@ const C_CELLS: usize = 126;
 const PER_FLOOR: usize = 14;
 const C_FLOORS: usize = C_CELLS / PER_FLOOR;
 
-const C_WINDOW: usize = 63;
+const C_WINDOW: usize = 35;
 const ALPHA: f64 = 0.5;
 
 pub fn counter_run() {
