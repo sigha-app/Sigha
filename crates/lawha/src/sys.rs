@@ -5,9 +5,9 @@
 //! written twice or three times over: `pipe`, `poll`, `close`, and the `pollfd`
 //! the last two fill. A `#[repr(C)]` struct is the ABI, so a copy that gained a
 //! field is not a compile error - `poll` fills the kernel's layout into a
-//! different one. POLLIN had drifted in spelling already, `1` in one file and
-//! `0x001` in the other, which is the same number written two ways until one of
-//! them is edited.
+//! different one. POLLIN was written two ways, `1` in one file and `0x001` in
+//! the other: the same number, so nothing was wrong yet, but two spellings of
+//! one flag is how a later edit to one of them becomes a divergence.
 
 /// One entry in `poll`'s array, in the kernel's layout.
 #[repr(C)]
