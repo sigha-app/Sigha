@@ -452,6 +452,19 @@ fn walk(root: &Root, steps: &mut Vec<&'static str>, depth: usize, parent: Option
         if !frame.iter().any(|h| matches!(h, Prop::Or(..) | Prop::And(..))) {
             node_words.retain(|word| *word != "cases");
         }
+        // `symmetry` REVERSES AN EQUATION IN THE FRAME, AND A FRAME WITH NO EQUATION HAS
+        // NOTHING FOR IT TO REVERSE. The step adds the reverse beside the equation it
+        // came from and leaves the goal alone (kernel.rs, the `T::Symmetry` arm), so at a
+        // node whose frame carries no equation, or whose equations are all there both
+        // ways, it applies and changes nothing: the state after it is the state before it
+        // and the dag prunes the child. Measured at `wilson_at_seven`, where the walk
+        // spent a node on it and recursed into its own parent.
+        if !frame.iter().any(|h| match h {
+            Prop::Eq(l, r) => !frame.contains(&Prop::Eq(r.clone(), l.clone())),
+            _ => false,
+        }) {
+            node_words.retain(|word| *word != "symmetry");
+        }
         // THE FRAME'S EQUATIONS, NAMED ONE BY ONE. A bare `rewrite` reads the last
         // hypothesis, so a goal that needs two of them cannot reach the first: the
         // second `rewrite` rewrites with the same one again and the goal never moves.
