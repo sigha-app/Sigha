@@ -212,7 +212,15 @@ fn train(steps: usize, ffn: bool, train_text: &[u8], encoded: &[u8], test_encode
                 grads.push(&mut layer.w2);
                 grads.push(&mut layer.b2);
             }
-            let lr = std::env::var("PROBE_LR").ok().and_then(|v| v.parse().ok()).unwrap_or(1e-3f32);
+            let base_lr: f32 = std::env::var("PROBE_LR").ok().and_then(|v| v.parse().ok()).unwrap_or(3e-3f32);
+            let warmup = 100.0f32;
+            let lr = base_lr
+                * if (step as f32) < warmup {
+                    step as f32 / warmup
+                } else {
+                    0.5 * (1.0 + ((step as f32 - warmup) / (steps as f32) * std::f32::consts::PI).cos())
+                }
+                .max(0.05);
             let b1c = 0.9f32;
             let b2c = 0.999f32;
             let eps = 1e-8f32;
