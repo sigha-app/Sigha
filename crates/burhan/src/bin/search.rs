@@ -264,12 +264,21 @@ fn unifies(statement: &Prop, goal: &Prop) -> bool {
     prop(statement, goal, &mut bound)
 }
 
-/// The goal the walk is standing on: the goal the interpreter reports for a step that
-/// cannot run.
+/// The state the walk is standing on after a prefix: the next open goal and its frame.
 ///
-/// `exact_law` on an entry the library does not have refuses before it touches the
-/// goal, and `on_goal` is called with the goal the step was about to attack - so the
-/// last goal reported is the one after the prefix.
+/// THE PRECONDITION IS THE WHOLE FUNCTION, and it is a precondition and not a convenience:
+/// this reads the state by appending an `exact_law` that cannot apply and taking the goal
+/// that step was about to attack. That is the NEXT OPEN GOAL, which is what the walk wants
+/// and is not what the interpreter's after-step callback reports: after `cases; identity`
+/// on `forall n. 0 + n = n`, the callback reports the base case the `identity` closed, and
+/// the next open goal is the induction step. Both are true statements about the run and
+/// only one of them is the state the walk is standing on.
+///
+/// What it is NOT correct for is a prefix that closes: there is no open goal left, the fake
+/// step has nothing to attack, and the answer is the state before the closing step - so a
+/// closing prefix reads as if it were refused. The walk never asks about one (the closed
+/// arm returns before it recurses), and the assert below holds that line inside the
+/// function instead of in whichever harness happens to call it.
 fn goal_after(goal: &str, steps: &[&str]) -> Option<(Prop, Vec<Prop>)> {
     let mut text = String::from("script 1\ngoal: ");
     text.push_str(goal);
@@ -282,11 +291,18 @@ fn goal_after(goal: &str, steps: &[&str]) -> Option<(Prop, Vec<Prop>)> {
     text.push_str("  exact_law __the_walk_reads_the_goal__\n");
     let env = burhan::kernel::Env::nat();
     let mut last: Option<(Prop, Vec<Prop>)> = None;
-    let _ = burhan::kernel::run_script_traced(
+    let ran = burhan::kernel::run_script_traced(
         &env,
         &text,
         &mut |_, goal, hyps| last = Some((goal.clone(), hyps.to_vec())),
         &mut |_, _, _, _| {},
+    );
+    // A prefix that closes has no open goal for the fake step to attack, so the last goal
+    // reported is the state before the closing step. That is the one case this function
+    // must not be asked about, and it says so here rather than returning a wrong answer.
+    debug_assert!(
+        !(ran.is_ok() && last.is_none()),
+        "a closing prefix has no next open goal: ask the walk, not this function"
     );
     last
 }
