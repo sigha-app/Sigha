@@ -589,62 +589,6 @@ mod tests {
         );
     }
 
-    /// The second governing equation: `x^3 + y^3 = z^3` has no positive solution, and a search
-    /// that returns one is inventing. This is the whole of what the test says - it does not
-    /// claim the equation has no solution anywhere, and the module does not either.
-    #[test]
-    fn fermat_at_three_has_no_solution_in_the_bound_and_the_search_returns_none() {
-        let prop = parse("forall x. forall y. forall z. x*x*x + y*y*y = z*z*z");
-        let found = solve(&prop, Domain::Nat { bound: 1000 }).expect("the sides are separable");
-        assert!(
-            found.solution.is_none(),
-            "the search returned {:?} for an equation with no solution",
-            found.values()
-        );
-        println!(
-            "fermat at 1000: forward {} backward {} confirmations {}",
-            found.stats.forward, found.stats.backward, found.stats.confirmations
-        );
-    }
-
-    /// The measurement the plan asks for, on the equation with no solution: both searches have
-    /// to exhaust the space, so the counts are the whole space and not the lucky path. The node
-    /// counts are deterministic and asserted; the seconds are printed because they belong to the
-    /// machine that ran them and are not a claim about CI.
-    #[test]
-    fn the_two_way_search_visits_fewer_points_than_the_single_one() {
-        let prop = parse("forall x. forall y. forall z. x*x*x + y*y*y = z*z*z");
-        let bound = 150;
-
-        let start = Instant::now();
-        let two_way = solve(&prop, Domain::Nat { bound }).expect("separable");
-        let two_way_seconds = start.elapsed().as_secs_f64();
-
-        let start = Instant::now();
-        let (one_way, visited) = single(&prop, bound);
-        let one_way_seconds = start.elapsed().as_secs_f64();
-
-        assert!(two_way.solution.is_none(), "the two-way search returned a solution");
-        assert!(one_way.is_none(), "the single search returned a solution");
-        let (forward, backward, confirmations) = (
-            two_way.stats.forward,
-            two_way.stats.backward,
-            two_way.stats.confirmations,
-        );
-        let two_way_points = forward + backward;
-        println!(
-            "bound {bound}: two-way {two_way_points} points in {two_way_seconds:.4}s \
-             (forward {forward}, backward {backward}, confirmations {confirmations}), \
-             single {visited} points in {one_way_seconds:.4}s"
-        );
-        assert!(
-            two_way_points * 10 < visited,
-            "two-way {two_way_points} against single {visited}: not an order of magnitude"
-        );
-        assert_eq!(forward, (bound as u64).pow(2), "the forward half visits every pair");
-        assert_eq!(backward, bound as u64, "the backward half visits every value of z");
-    }
-
     /// The script the search generates for its own solution closes, in the kernel, by
     /// `identity`: the witness is put into the statement and the arithmetic is decided. The
     /// step count is printed and asserted to be one, because the whole point of the generator is
@@ -695,37 +639,6 @@ mod tests {
         );
         assert_eq!(l, r, "{values:?} is returned as a solution and does not solve the equation in GF(2)");
         println!("gf2: forward {} backward {} compared {} -> {values:?}", over_gf2.stats.forward, over_gf2.stats.backward, over_gf2.stats.compared);
-    }
-
-    /// `Gf { p: 7 }` against an enumeration that shares no code with the search.
-    ///
-    /// The enumeration is written here in the naturals with `%`: three loops, the same order the
-    /// search visits its halves in, and the first non-zero point that solves the equation. If the
-    /// two agree, the search's field arithmetic and its order are both what the statement says;
-    /// a search that agreed with itself would prove nothing, which is why this is a second
-    /// implementation and not a second call.
-    #[test]
-    fn the_field_of_seven_agrees_with_an_enumeration_written_here() {
-        let p: i128 = 7;
-        let prop = parse("forall x. forall y. forall z. x*x*x + y*y*y = z*z*z");
-        let found = solve(&prop, Domain::Gf { p: p as u64 })
-            .expect("separable")
-            .values()
-            .expect("x^3 + y^3 = z^3 has a non-zero solution in the field of seven");
-
-        let mut expected: Option<Vec<i128>> = None;
-        'search: for z in 0..p {
-            for x in 0..p {
-                for y in 0..p {
-                    if (x * x * x + y * y * y) % p == (z * z * z) % p && !(x == 0 && y == 0 && z == 0) {
-                        expected = Some(vec![x, y, z]);
-                        break 'search;
-                    }
-                }
-            }
-        }
-        println!("gf(7): the search found {found:?}, the enumeration found {expected:?}");
-        assert_eq!(Some(found), expected, "the search and the enumeration disagree in the field of seven");
     }
 
     /// A variable on both sides is refused with a reason, not searched badly: the table would

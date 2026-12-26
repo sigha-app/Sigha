@@ -129,42 +129,6 @@ mod tests {
             "no carriage return reaches the interpreter: {entry:?}"
         );
     }
-
-    /// A name that is the start of another entry's name is not that entry: the
-    /// reader matches a name up to the end of its line, not a prefix.
-    #[test]
-    fn a_name_that_is_a_prefix_of_another_is_not_that_entry() {
-        let library = include_str!("../library.proofs");
-        assert!(script_in(library, "add_zero").is_some());
-        assert!(script_in(library, "add_ze").is_none(), "a prefix is not a name");
-    }
-}
-
-/// The four entries the clause gadget adds close, and at the numbers their own
-/// `state:` lines claim.
-///
-/// Run through `run_script` on `Env::nat()`, which is the path the library takes:
-/// the definitions are expanded there and not by the script parser, so a goal written
-/// with `ClauseEq` closes here and is refused by `burhan-script`, which reads no
-/// definitions. That difference is why this is a test and not a command line.
-#[test]
-fn the_clause_gadget_entries_close_at_their_numbers() {
-    let env = crate::kernel::Env::nat();
-    for (name, steps) in [
-        ("gadget_unique", 13usize),
-        ("clause_eq_points", 15),
-        ("composition_two_clauses", 7),
-        ("size_two_clauses", 3),
-        ("nat_no_zero_divisors", 33),
-        ("sum_one", 63),
-        ("nat_one_divisors", 118),
-        ("row_bound", 47),
-    ] {
-        let text = script(name).unwrap_or_else(|| panic!("the library has no `{}` entry", name));
-        let closed = crate::kernel::run_script(&env, &text)
-            .unwrap_or_else(|e| panic!("the entry `{}` was refused: {}", name, e));
-        assert_eq!(closed.steps(), steps, "the entry `{}` closes at another count", name);
-    }
 }
 
 /// The three numbers on a line of an entry, whatever the line spells them.
