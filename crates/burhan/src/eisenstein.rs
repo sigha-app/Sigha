@@ -27,7 +27,6 @@ pub const BOX_HALF: i64 = 8;
 /// The box the `- 1` version is shown to fail in: `[-1, 1]`, three points a side.
 pub const SMALL_BOX_HALF: i64 = 1;
 
-
 /// The norm form of `Z[omega]`: `N(a, b) = a*a - a*b + b*b`.
 pub fn norm(a: i64, b: i64) -> i64 {
     a * a - a * b + b * b
@@ -193,31 +192,6 @@ pub fn scan(half: i64, slack: i64) -> Scan {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    /// The window `nearest` had before it was one expression, kept as the oracle.
-    ///
-    /// This is the algorithm the four corners replaced - two `for`s over the cell and an
-    /// `Option` - and it is here, under `cfg(test)`, because an equivalence claim needs
-    /// the thing it is equivalent to. It is not a second implementation: nothing but the
-    /// test below calls it, and the tree has one `nearest`.
-    fn nearest_by_window(beta: (i64, i64), alpha: (i64, i64)) -> (i64, i64) {
-        let den = norm(alpha.0, alpha.1);
-        let x = (beta.0 * alpha.0 - beta.0 * alpha.1 + beta.1 * alpha.1).div_euclid(den);
-        let y = (beta.1 * alpha.0 - beta.0 * alpha.1).div_euclid(den);
-        let mut best: Option<((i64, i64), i64)> = None;
-        for i in 0..=1 {
-            for j in 0..=1 {
-                let c = (x + i, y + j);
-                let product = mul(c, alpha);
-                let remainder = (beta.0 - product.0, beta.1 - product.1);
-                let size = norm(remainder.0, remainder.1);
-                if best.is_none_or(|(_, smallest)| size < smallest) {
-                    best = Some((c, size));
-                }
-            }
-        }
-        best.expect("the window is not empty").0
-    }
 
     /// The sharp bound holds over the box, and the constant is attained in it.
     ///

@@ -115,7 +115,7 @@ fn main() -> ExitCode {
                     .map(|line| line.trim_start_matches("canonical: ").to_string())
             })
     };
-    let canonical_of = |term: &Option<Term>| term.as_ref().and_then(&canonical);
+    let canonical_of = |term: &Option<Term>| term.as_ref().and_then(canonical);
     let (ours_canonical, theirs_canonical) = (canonical_of(&computed), canonical_of(&library_witness));
     let matches = match (&computed, &library_witness) {
         (Some(ours), Some(theirs)) => match (canonical(ours), canonical(theirs)) {

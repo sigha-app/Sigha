@@ -46,8 +46,8 @@ mod tests {
         }
         data.extend_from_slice(&[0u8; 300]);
         for (name, packed) in [("enc", enc::deflate(&data)), ("zlib", zlib::deflate_raw(&data))] {
-            let back = inflate::inflate(&packed, data.len() + 1).expect("a stream this crate wrote");
-            assert_eq!(back, data, "{name}");
+            let back = inflate::inflate(&packed, data.len() + 1);
+            assert_eq!(back.ok().as_deref(), Some(data.as_slice()), "{name}: the inflater refused a stream this crate wrote");
         }
     }
 }

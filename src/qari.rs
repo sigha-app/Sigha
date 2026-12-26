@@ -180,12 +180,12 @@ fn run_engine(models: &Models, ppm: &str, o: &OcrOpts) -> Res<String> {
     if o.verbose {
         eprintln!("  qari: {model} + {mmproj}, {threads} thread(s)");
     }
-    crate::codecs::ocr::ocr::run(&crate::codecs::ocr::ocr::OcrArgs {
+    crate::codecs::ocr::engine::run(&crate::codecs::ocr::engine::OcrArgs {
         model: &model,
         mmproj: Some(&mmproj),
         image: Some(ppm),
         embs: None,
-        prompt: crate::codecs::ocr::ocr::DEFAULT_PROMPT,
+        prompt: crate::codecs::ocr::engine::DEFAULT_PROMPT,
         max_tokens: PAGE_TOKENS,
         threads,
         ctx: CTX,

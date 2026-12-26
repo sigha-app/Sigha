@@ -531,13 +531,13 @@ fn type3_declared_widths(doc: &Pdf, dict: &Dict) -> Vec<(u32, f32)> {
             other => other.clone(),
         }
     };
-    let procs = match dict.get("CharProcs").map(&deref) {
+    let procs = match dict.get("CharProcs").map(deref) {
         Some(Obj::Dict(d)) => d,
         _ => return out,
     };
     let mut codes: Vec<(String, u32)> = Vec::new();
-    if let Some(Obj::Dict(ed)) = dict.get("Encoding").map(&deref)
-        && let Some(Obj::Array(arr)) = ed.get("Differences").map(&deref) {
+    if let Some(Obj::Dict(ed)) = dict.get("Encoding").map(deref)
+        && let Some(Obj::Array(arr)) = ed.get("Differences").map(deref) {
             let mut code = 0u32;
             for t in &arr {
                 let t = deref(t);

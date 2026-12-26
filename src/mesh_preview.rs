@@ -81,7 +81,8 @@ pub fn paint_counted(mesh: &Mesh, view: &View) -> (Vec<Cmd>, Stats) {
     }
     let eye = radius * 3.0;
     let near = radius * 0.05;
-    let side = view.width.min(view.height) * (1.0 - 2.0 * view.margin.max(0.0).min(0.45));
+    let margin = if view.margin.is_nan() { 0.0 } else { view.margin.clamp(0.0, 0.45) };
+    let side = view.width.min(view.height) * (1.0 - 2.0 * margin);
     let focal = side * eye / (2.0 * radius);
     let (cx, cy) = (view.width * 0.5, view.height * 0.5);
     let light = normalize3(view.light).unwrap_or([0.0, 0.0, 1.0]);
