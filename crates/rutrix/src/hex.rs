@@ -5909,9 +5909,9 @@ pub fn word_chain_run() {
                 for (symbol, count) in row.iter() {
                     out[*symbol] = ((count - 0.75).max(0.0) + 0.75 * distinct * out[*symbol]) / fine_total;
                 }
-                for symbol in 0..symbols {
+                for (symbol, value) in out.iter_mut().enumerate() {
                     if !row.contains_key(&symbol) {
-                        out[symbol] *= giveaway;
+                        *value *= giveaway;
                     }
                 }
             }
