@@ -84,20 +84,6 @@ const PINNED: &[(&str, usize, usize, Role, &str)] = &[
         "the recent files list, the same kind of preference as the window's folder",
     ),
     (
-        "crates/sigha-codecs/src/ocr/engine.rs",
-        3,
-        2,
-        Role::Program,
-        "the devtools dumps behind RUTRIX_VIT_DUMP and RUTRIX_OUT, and the checkpoint removed once the run finished",
-    ),
-    (
-        "crates/sigha-codecs/src/ocr/vit.rs",
-        1,
-        1,
-        Role::Program,
-        "a devtools dump behind RUTRIX_VIT_DUMP, written only when the variable is set",
-    ),
-    (
         "crates/sigha-fuzz/src/main.rs",
         7,
         0,
