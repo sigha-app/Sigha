@@ -74,7 +74,7 @@ permissions:
 
 env:
   CARGO_TERM_COLOR: always
-  RUST_VERSION: '1.100'
+  RUST_VERSION: 'stable'
 
 jobs:
   macos-check:

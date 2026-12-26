@@ -157,7 +157,7 @@ permissions:
 env:
   CARGO_TERM_COLOR: always
   # The manifests declare rust-version = "1.100", so an older compiler is refused by name.
-  RUST_VERSION: '1.100'
+  RUST_VERSION: 'stable'
   # The identity any git write in this workflow commits or tags under, so a runner that
   # has no identity of its own cannot fall back to a placeholder. Commits made outside CI
   # use the same one; .github/COMMIT-IDENTITY says why.
