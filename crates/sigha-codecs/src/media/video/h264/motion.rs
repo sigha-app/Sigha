@@ -75,7 +75,7 @@ pub fn skip(a: Neighbour, b: Neighbour, c: Neighbour) -> Mv {
     predict(a, b, c, 0)
 }
 
-fn at(frame: &Frame, plane: usize, x: i32, y: i32) -> i32 {
+pub(crate) fn at(frame: &Frame, plane: usize, x: i32, y: i32) -> i32 {
     frame.sample(plane, x.max(0) as usize, y.max(0) as usize) as i32
 }
 
@@ -190,4 +190,32 @@ pub fn chroma_block(
         }
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Past the right or the bottom edge, a read returns the last sample inside
+    /// the picture, not whatever sits beside it in the buffer.
+    ///
+    /// This is the read the reconstruction uses, and the encoder's motion search
+    /// now uses the same one: a search that read the neighbouring row at the
+    /// edge was scoring vectors against samples the picture never produces.
+    #[test]
+    fn the_edge_read_is_the_edge_sample() {
+        let (w, h) = (4usize, 3usize);
+        let mut f = Frame::new(w, h);
+        for y in 0..h {
+            for x in 0..w {
+                f.set_sample(0, x, y, (y * w + x) as u8 + 1);
+            }
+        }
+        let last = (h * w) as i32;
+        assert_eq!(at(&f, 0, 3, 2), last, "the last sample inside the picture");
+        assert_eq!(at(&f, 0, 4, 2), last, "one column past the right edge");
+        assert_eq!(at(&f, 0, 3, 3), last, "one row past the bottom edge");
+        assert_eq!(at(&f, 0, 99, 99), last, "well past both");
+        assert_eq!(at(&f, 0, 0, 1), 5, "and a sample inside is itself");
+    }
 }

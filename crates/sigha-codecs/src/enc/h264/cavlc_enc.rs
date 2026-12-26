@@ -2,14 +2,6 @@ use super::bits::Rbsp;
 use crate::media::video::h264::cavlc::BlockKind;
 use crate::media::video::h264::cavlc_tables as t;
 
-fn max_num_coeff(kind: BlockKind) -> usize {
-    match kind {
-        BlockKind::Luma4x4 | BlockKind::LumaDc420 => 16,
-        BlockKind::LumaAc | BlockKind::Chroma4x4 => 15,
-        BlockKind::ChromaDc420 => 4,
-    }
-}
-
 fn write_vlc(w: &mut Rbsp, table: &[(u32, u8, u32)], value: u32) {
     for &(bits, len, v) in table {
         if v == value {
@@ -21,19 +13,8 @@ fn write_vlc(w: &mut Rbsp, table: &[(u32, u8, u32)], value: u32) {
     panic!("cavlc: no codeword for value {value} in a table of {} rows", table.len());
 }
 
-fn coeff_token_table(n_c: i32) -> &'static [(u32, u8, (u32, u32))] {
-    match n_c {
-        -1 => &t::TABLE_9_5_COL_NC_M1,
-        -2 => &t::TABLE_9_5_COL_NC_M2,
-        0..=1 => &t::TABLE_9_5_COL0,
-        2..=3 => &t::TABLE_9_5_COL1,
-        4..=7 => &t::TABLE_9_5_COL2,
-        _ => &t::TABLE_9_5_COL3,
-    }
-}
-
 fn write_coeff_token(w: &mut Rbsp, n_c: i32, total_coeff: usize, trailing_ones: usize) {
-    let table = coeff_token_table(n_c);
+    let table = t::coeff_token_table(n_c);
     let want = (total_coeff as u32, trailing_ones as u32);
     for &(bits, len, value) in table {
         if value == want {
@@ -139,7 +120,7 @@ fn run_before_table(zeros_left: usize) -> &'static [(u32, u8, u32)] {
 }
 
 pub fn write_residual(w: &mut Rbsp, levels: &[i32; 16], kind: BlockKind, n_c: i32) -> usize {
-    let max = max_num_coeff(kind);
+    let max = kind.max_num_coeff();
     // The count is what decides how much of the block is written, so a count
     // past the array is a coefficient nobody encodes and nothing complains
     // about. `take` stops quietly; this is the line that would not.
