@@ -667,6 +667,38 @@ impl<'a> Reader<'a> {
         Ok(if mapped.is_multiple_of(2) { -((mapped / 2) as i32) } else { (mapped / 2) as i32 + 1 })
     }
 
+    /// Table 9-34, in one place: coded_block_pattern, luma then chroma.
+    ///
+    /// The luma suffix is four context-coded bins, and the context of each one
+    /// depends on the bins already read, so the running value is shifted left as
+    /// each bit arrives. The chroma suffix is two bins, and the second sits four
+    /// contexts higher (Equation 9-11) - reading it as a bypass bin costs a bin
+    /// and desynchronises everything after it.
+    ///
+    /// This was written out three times - once on the Intra path, once on the
+    /// Intra_4x4 branch of the P path, once on its Inter branch. What it returns
+    /// decides how many residual blocks are read next, so a copy that drifted
+    /// would not produce a wrong sample, it would leave the arithmetic decoder
+    /// at a position the encoder never wrote.
+    pub(crate) fn coded_block_pattern(&mut self, mbx: usize, mby: usize) -> Result<(u32, u32)> {
+        let mut luma = 0u32;
+        let mut decoded = 0u32;
+        for bin in 0..4 {
+            let inc = self.cbp_luma_inc(mbx, mby, bin, decoded);
+            let bit = self.decision(73 + inc)?;
+            if bit == 1 {
+                luma |= 1 << bin;
+            }
+            decoded = (decoded << 1) | bit;
+        }
+        let chroma = if self.decision(77 + self.cbp_chroma_inc(mbx, mby, 0))? == 1 {
+            1 + self.decision(77 + 4 + self.cbp_chroma_inc(mbx, mby, 1))?
+        } else {
+            0
+        };
+        Ok((luma, chroma))
+    }
+
     pub(crate) fn cbp_luma_inc(&self, x: usize, y: usize, bin: usize, decoded: u32) -> usize {
         let (bx, by) = (bin % 2, bin / 2);
         let flag = |codes: Option<bool>| usize::from(codes == Some(false));

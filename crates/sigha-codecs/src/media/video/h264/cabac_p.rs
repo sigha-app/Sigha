@@ -295,22 +295,7 @@ impl<'a> CabacP<'a> {
         let modes = if i4x4 { self.intra4x4_modes(mbx, mby)? } else { [255u8; 16] };
         let chroma_pred = self.chroma_pred_mode(mbx, mby)?;
         let (luma_cbp, chroma_cbp) = if i4x4 {
-            let mut cbp = 0u32;
-            let mut decoded = 0u32;
-            for bin in 0..4 {
-                let inc = self.r.cbp_luma_inc(mbx, mby, bin, decoded);
-                let bit = self.r.decision(73 + inc)?;
-                if bit == 1 {
-                    cbp |= 1 << bin;
-                }
-                decoded = (decoded << 1) | bit;
-            }
-            let chroma = if self.r.decision(77 + self.r.cbp_chroma_inc(mbx, mby, 0))? == 1 {
-                1 + self.r.decision(77 + 4 + self.r.cbp_chroma_inc(mbx, mby, 1))?
-            } else {
-                0
-            };
-            (cbp, chroma)
+            self.r.coded_block_pattern(mbx, mby)?
         } else {
             (luma_cbp, chroma_cbp)
         };
@@ -410,21 +395,7 @@ impl<'a> CabacP<'a> {
             }
         }
 
-        let mut luma_cbp = 0u32;
-        let mut decoded = 0u32;
-        for bin in 0..4 {
-            let inc = self.r.cbp_luma_inc(mbx, mby, bin, decoded);
-            let bit = self.r.decision(73 + inc)?;
-            if bit == 1 {
-                luma_cbp |= 1 << bin;
-            }
-            decoded = (decoded << 1) | bit;
-        }
-        let chroma_cbp = if self.r.decision(77 + self.r.cbp_chroma_inc(mbx, mby, 0))? == 1 {
-            1 + self.r.decision(77 + 4 + self.r.cbp_chroma_inc(mbx, mby, 1))?
-        } else {
-            0
-        };
+        let (luma_cbp, chroma_cbp) = self.r.coded_block_pattern(mbx, mby)?;
         let qp_delta = if luma_cbp != 0 || chroma_cbp != 0 {
             self.r.se(self.r.qp_delta_inc(addr))?
         } else {
