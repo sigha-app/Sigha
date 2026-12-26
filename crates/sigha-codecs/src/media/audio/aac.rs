@@ -304,7 +304,7 @@ fn ics_stream(b: &mut Bits, info: &IcsInfo, fs_index: usize, have_ics: bool,
                     while k < dim { vals[dim - 1 - k] = rem % (lav + 1); rem /= lav + 1; k += 1; }
                     
                     for &x in vals.iter().take(dim) { if x != 0 { let _sign = b.read(1)?; } }
-                    if codebook == 11 {
+                    if codebook == aac_tables::ESC_CODEBOOK {
                         for &x in vals.iter().take(dim) {
                             if x == lav {
                                 let mut n = 0u32;
