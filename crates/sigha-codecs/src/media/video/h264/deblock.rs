@@ -1,6 +1,7 @@
 use super::frame::Frame;
 use super::motion::Mv;
 use crate::media::util::{err, Result};
+use super::clip_qp;
 
 const ALPHA: [u8; 52] = [
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 
@@ -120,8 +121,11 @@ fn filter_edge(
     if bs == 0 {
         return;
     }
-    let index_a = clip3(0, 51, qp_avg + alpha_offset) as usize;
-    let index_b = clip3(0, 51, qp_avg + beta_offset) as usize;
+    // The two indices the tables are read at, clamped to the QP range like
+    // every other QP in this decoder: `clip_qp` is that range, and 51 written
+    // here as a bound was the last place in the crate it was spelled out.
+    let index_a = clip_qp(qp_avg + alpha_offset) as usize;
+    let index_b = clip_qp(qp_avg + beta_offset) as usize;
     let alpha = ALPHA[index_a] as i32;
     let beta = BETA[index_b] as i32;
 
