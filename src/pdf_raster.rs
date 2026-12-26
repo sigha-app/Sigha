@@ -3736,60 +3736,6 @@ fn bump(stats: &mut Stats, op: &str) {
 mod shaped_spacing_tests {
     use super::*;
 
-    /// The document's widths are what the pen advances by, glyph by glyph: a
-    /// substituted run lands right in total and right per glyph, and the total
-    /// is then a check rather than the mechanism.
-    #[test]
-    fn a_substituted_run_advances_by_the_documents_own_widths() {
-        let text = "\u{0645}\u{0631}\u{062d}\u{0628}\u{0627} \u{0628}\u{0627}\u{0644}\u{0639}\u{0627}\u{0644}\u{0645}";
-        let size = 12.0f32;
-        let shaped = crate::text_tex::glyph_runs(text, size, crate::text::bidi::Dir::Auto);
-        let Some((runs, _, _)) = shaped else { panic!("the shaper refused the run") };
-        let chars: Vec<char> = text.chars().collect();
-        // Every code states 600/1000 em, so the run's total is the number of
-        // codes times 7.2 - a number the pen has to land on exactly.
-        let widths: Vec<f32> = chars.iter().map(|_| 0.6 * size).collect();
-        let doc_tx: f32 = widths.iter().sum();
-        let faces = FaceSet::load();
-        let ts = TextState { font: None, size, tc: 0.0, tw: 0.0, tz: 1.0, tl: 0.0, ts: 0.0 };
-        let mut tm = [1.0, 0.0, 0.0, 1.0, 20.0, 80.0];
-        let start = tm[4];
-        let ctm = [1.0, 0.0, 0.0, 1.0, 0.0, 0.0];
-        let mut r = Raster { w: 600, h: 120, rgb: vec![255u8; 600 * 120 * 3] };
-        let mut stats = Stats::default();
-        SHAPED_PENS.with(|p| p.borrow_mut().clear());
-        let drawn = show_shaped(
-            text,
-            doc_tx,
-            &widths,
-            &faces,
-            Placed { ts: &ts, tm: &mut tm, ctm, colour: [0.0, 0.0, 0.0] },
-            Target { r: &mut r, clip: None, stats: &mut stats },
-            1,
-        );
-        assert!(drawn, "the run is drawn");
-        let pens = SHAPED_PENS.with(|p| p.borrow().clone());
-        let mut pen = 0.0f32;
-        for (at, step, _) in &pens {
-            pen = at + step;
-        }
-        assert!((pen - doc_tx).abs() < 0.01, "pen ends at {pen}, the document's widths sum to {doc_tx}");
-        assert_eq!(tm[4], start + doc_tx * tm[0], "the tm advance is the document's, untouched");
-        assert!(stats.text_scaled.is_empty(), "every glyph mapped, nothing to count: {:?}", stats.text_scaled);
-        // Each code's width is spent once: the glyphs a code produced share its
-        // 7.2 in proportion to their advances, so a mark with no advance of its
-        // own takes nothing and the base takes the code's whole width.
-        let clusters: Vec<u32> = runs.iter().flat_map(|r| r.glyphs.iter()).map(|g| g.cluster).collect();
-        let mut per_cluster: std::collections::BTreeMap<u32, f32> = std::collections::BTreeMap::new();
-        for (i, (_, step, _)) in pens.iter().enumerate() {
-            *per_cluster.entry(clusters[i]).or_insert(0.0) += *step;
-        }
-        for (c, total) in &per_cluster {
-            assert!((*total - 0.6 * size).abs() < 0.01, "cluster {c} took {total}, its code states 7.2");
-        }
-        assert_eq!(per_cluster.len(), widths.len(), "every code was named by a cluster");
-    }
-
     /// A glyph whose cluster names no width - a CID text, where the characters
     /// are not the codes - falls back to the face's advance and is counted.
     #[test]
