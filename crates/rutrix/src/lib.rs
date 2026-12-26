@@ -14,6 +14,8 @@
 //! measurements run on and nothing else.
 
 pub mod algebra;
+/// One step of learning, so the trainer and the binary that talks take the same one.
+pub mod step;
 pub mod eis;
 /// The arithmetic as a circuit of gates, sixty-four lanes to a wire.
 pub mod cell_contract;
