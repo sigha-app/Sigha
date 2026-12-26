@@ -44,7 +44,8 @@
 //! Over those 24, same library, same frame:
 //!
 //!   the witness computed from the goal                21 of 24
-//!   the same, with the goal's premises spent first     23 of 24
+//!   plus the goal's premises spent first              23 of 24
+//!   plus a premise chain for a residual variable      24 of 24
 //!   the degree-one candidate list                      5 of 24 (343 runs, 17.2 a goal)
 //!   the degree-two list, `a * b + c`                   0 of 24 (24 candidates a goal)
 //!
@@ -81,6 +82,17 @@
 //! quotient is `q*v - q2*u`. The rule is the same for every goal: spend the premise
 //! that makes the division exact, then retry `identity`.
 //!
+//! THE LAST ONE IS A CHAIN AND NOT A DIVISION. `common_divisor_remainder_step` concludes
+//! `r + d*wm = d*wp` and `r` is not a slot, so the difference rule has nothing to read.
+//! The premise `be = q*al + r` isolates `r`, and the premises `be = d*v` and
+//! `al = d*u` expand that isolation until no isolated variable is left: `r = d*v -
+//! q*d*u`. Substituting it into the conclusion and dividing the whole equation by the
+//! monomial `d` leaves `v - q*u + wm = wp`, whose slots are `wm` and `wp`, and the sign
+//! split gives `q*u` and `v`. The steps are the expansion's premises - `subst_in
+//! be = d*v` and `subst_in al = d*u` - and the isolating premise is not a step, because
+//! `subst_in` spends it on the frame. The rule needs no order: the derived order and its
+//! reverse both close at 36 kernel steps.
+//!
 //! WHAT WAS WRONG IN THIS RECORD. Three claims were measured and then corrected, and
 //! they stay here because a reader who sees only the corrected version cannot tell
 //! how much of this was measured and how much was assumed:
@@ -102,27 +114,32 @@
 //!   under `intros; exists ...; identity` with no premise rewritten in, so premises
 //!   are not what blocked it.
 //!
-//! THE 24, ONE LINE EACH:
+//! THE 24, ONE LINE EACH - THE OUTCOME AND THE REASON:
 //!
-//!   computed      182_pair_product, adj3_pairs, area_right_triangle,
-//!                 bound_assumed_at_a_candidate, det2_pair, det3_pair,
-//!                 dimension_law_doubled_gram, dimension_law_gram_det_three,
-//!                 divmod_branch_omega_squared, doubled_area_row,
-//!                 eisenstein_triple_norm_is_conjugate_product,
-//!                 gaussian_rounding_coordinate_bound, le_mul_left_monotone,
-//!                 le_parallelogram_lower, le_parallelogram_upper,
-//!                 le_square_monotone, linear_bound,
-//!                 lm_the_weight_is_one_plus_a_natural, pairing_bound_divisor,
-//!                 signed_pair_product, three_candidates_smallest
-//!   premises      eisenstein_lattice_norm_is_divisible (`rewrite m*m + m + 1 = p*q`)
-//!   premises      remainder_keeps_the_cross_difference_divisible (`subst_in a = q*S(o)
-//!                 + u`, `subst_in b = q2*S(o) + v`)
-//!   chaining      common_divisor_remainder_step - the last one, and NOT a limit of
-//!                 the surface: the pair `(q*u, v)` closes it in 36 kernel steps with
-//!                 `subst_in be = d*v` and `subst_in al = d*u`. What the reader lacks
-//!                 is a rule that chains two premises to eliminate a variable the goal
-//!                 still carries (`r`), because the difference rule reads slots and
-//!                 `r` is not a slot. A reader gap, one rule wide.
+//!   182_pair_product                                computed  witness a*c, b*d, a*d + b*c, b*d
+//!   adj3_pairs                                      computed  witness e*i, f*h, c*h, b*i, b*f, c*e, f*g, d*i, a*i, c*g, c*d, a*f, d*h, e*g, b*g, a*h, a*e, b*d
+//!   area_right_triangle                             computed  witness b*h
+//!   bound_assumed_at_a_candidate                    computed  witness T - 3*(nr)
+//!   common_divisor_remainder_step                   chain     witness q*u, v, eliminate `r` by `be = q*al + r`, then subst_in be = d*v; subst_in al = d*u
+//!   det2_pair                                       computed  witness a*d, b*c
+//!   det3_pair                                       computed  witness a*e*i + b*f*g + c*d*h, a*f*h + b*d*i + c*e*g
+//!   dimension_law_doubled_gram                      computed  witness 4*(a*c), b*b
+//!   dimension_law_gram_det_three                    computed  witness a*b*c + 2*(d*e*f), a*f*f + b*e*e + c*d*d
+//!   divmod_branch_omega_squared                     computed  witness M + v - u, M - u
+//!   doubled_area_row                                computed  witness b*h
+//!   eisenstein_lattice_norm_is_divisible            premises  rewrite m*m + m + 1 = p*q
+//!   eisenstein_triple_norm_is_conjugate_product     computed  witness a0*a1 + a0*a2 + a1*a2
+//!   gaussian_rounding_coordinate_bound              computed  witness 4*(a*k1) + k1*k1
+//!   le_mul_left_monotone                            computed  witness b*c - a*c
+//!   le_parallelogram_lower                          computed  witness 3*(a*j)
+//!   le_parallelogram_upper                          computed  witness 3*(b*j)
+//!   le_square_monotone                              computed  witness b*b - a*a
+//!   linear_bound                                    computed  witness 2*(D) - 2*(R1) - 2*(R2)
+//!   lm_the_weight_is_one_plus_a_natural             computed  witness a*b
+//!   pairing_bound_divisor                           computed  witness a*b
+//!   remainder_keeps_the_cross_difference_divisible  premises  subst_in a = q*S(o) + u; b = q2*S(o) + v
+//!   signed_pair_product                             computed  witness a1m*c1m + a1p*c1p + a2m*c2p + a2p*c2m, a1m*c1p + a1p*c1m + a2m*c2m + a2p*c2p, a1m*c2m + a1p*c2p + a2m*c1m + a2m*c2p + a2p*c1p + a2p*c2m, a1m*c2p + a1p*c2m + a2m*c1p + a2m*c2m + a2p*c1m + a2p*c2p
+//!   three_candidates_smallest                       computed  witness T - 3*(n0)
 //!
 //! THE 29, BY SHAPE. Counted, not generated:
 //!
@@ -147,9 +164,12 @@
 //! is refused at the parser with `unexpected content after the term`, at a numeral and
 //! at a variable alike, and `mod` exists in the kernel only as a numeral clause. The
 //! library records the same thing in `eisenstein_norm_at_x_factorisations`: "this surface has no
-//! `mod`, so `q = 1 mod 3` is the equation `q = 3*k + 1`". A residue is written as an
-//! equation with a witness here, so the mod route gives no witness this reader could
-//! use, and the goal above closes by premise chaining instead.
+//! `mod`, so `q = 1 mod 3` is the equation `q = 3*k + 1`". That is not a gap, it is the
+//! algebra: a remainder is written as an equation with a witness, and `mod` exists in
+//! the kernel as a clause for numerals only (the `mod` clause in `kernel.rs`) and never
+//! as a term, so the two statements are not in conflict. The mod route therefore supplies
+//! no witness this reader could use, and the goal above closes by premise chaining
+//! instead.
 //!
 //! THE FIVE THAT ARE NOT WITNESS QUESTIONS: `dimension_law_chord_under_two`,
 //! `dimension_law_cubic_bound_le`, `dimension_law_k_bound_four` and
