@@ -54,18 +54,6 @@ impl<'a> CabacI<'a> {
         self.r.tuning = t;
     }
 
-    fn decision(&mut self, ctx_idx: usize) -> Result<u32> {
-        self.r.decision(ctx_idx)
-    }
-
-    fn bypass(&mut self) -> Result<u32> {
-        self.r.bypass()
-    }
-
-    fn terminate(&mut self) -> Result<bool> {
-        self.r.terminate()
-    }
-
     fn mb_type_inc(&self, x: usize, y: usize) -> usize {
         let mut inc = 0usize;
         let left = if x > 0 { self.r.mb_at(x - 1, y) } else { None };
@@ -99,60 +87,9 @@ impl<'a> CabacI<'a> {
     // neighbours are the left and top 8x8 blocks of this bin's own 8x8 block,
     // and a neighbour counts when it does NOT code that block. A neighbour
     // inside the current macroblock is a bin decoded earlier in this loop.
-    fn cbp_luma_inc(&self, x: usize, y: usize, bin: usize, decoded: u32) -> usize {
-        let (bx, by) = (bin % 2, bin / 2);
-        let flag = |codes: Option<bool>| usize::from(codes == Some(false));
-        let a = if bx == 1 {
-            Some(decoded & 1 != 0)
-        } else if x > 0 {
-            self.r
-                .mb_at(x - 1, y)
-                .filter(|m| m.kind.is_some())
-                .map(|m| (m.luma_cbp >> (by * 2 + 1)) & 1 != 0)
-        } else {
-            None
-        };
-        let b = if by == 1 {
-            Some((decoded >> 1) & 1 != 0)
-        } else if y > 0 {
-            self.r
-                .mb_at(x, y - 1)
-                .filter(|m| m.kind.is_some())
-                .map(|m| (m.luma_cbp >> (2 + bx)) & 1 != 0)
-        } else {
-            None
-        };
-        flag(a) + 2 * flag(b)
-    }
-
     // Equation 9-11: ctxIdxInc = condTermFlagA + 2 * condTermFlagB, plus 4 for
     // the second bin. The two bins ask different questions of a neighbour: the
     // first asks whether it codes any chroma, the second whether it codes both.
-    fn cbp_chroma_inc(&self, x: usize, y: usize, bin: usize) -> usize {
-        let flag = |m: Option<&super::cabac_res::MbState>| -> usize {
-            match m {
-                Some(m) if m.kind.is_some() => {
-                    let hit = if bin == 0 { m.chroma_cbp != 0 } else { m.chroma_cbp == 2 };
-                    usize::from(hit)
-                }
-                _ => 0,
-            }
-        };
-        let a = if x > 0 { self.r.mb_at(x - 1, y) } else { None };
-        let b = if y > 0 { self.r.mb_at(x, y - 1) } else { None };
-        flag(a) + 2 * flag(b)
-    }
-
-    fn qp_delta_inc(&self, addr: usize) -> usize {
-        if addr == 0 {
-            return 0;
-        }
-        match self.r.mbs[addr - 1].kind {
-            Some(_) if self.r.mbs[addr - 1].qp_delta != 0 => 1,
-            _ => 0,
-        }
-    }
-
     fn parse_mb(&mut self, addr: usize) -> Result<MbSyntax> {
         let (mbx, mby) = (addr % self.r.width_mbs, addr / self.r.width_mbs);
         let mut modes = [255u8; 16];
@@ -160,24 +97,24 @@ impl<'a> CabacI<'a> {
         if self.r.tuning.inc0 {
             inc = 0;
         }
-        let mut b0 = self.decision(3 + inc)?;
+        let mut b0 = self.r.decision(3 + inc)?;
         if let Some(v) = self.r.tuning.force_b0 {
             b0 = v;
         }
         let (kind, mb_type, pred_mode, mut luma_cbp, mut chroma_cbp) = if b0 == 0 {
             (MbKind::NxN, 0u32, 0u32, 0u32, 0u32)
         } else {
-            if self.terminate()? {
+            if self.r.terminate()? {
                 return err("h264 cabac: this macroblock is I_PCM, which this build does not read");
             }
 
-            let mut b2 = self.decision(6)?;
+            let mut b2 = self.r.decision(6)?;
             if let Some(v) = self.r.tuning.force_b2 {
                 b2 = v;
             }
-            let b3 = self.decision(7)?;
-            let chroma = if b3 == 1 { 1 + self.decision(8)? } else { 0 };
-            let mode = (self.decision(9)? << 1) | self.decision(10)?;
+            let b3 = self.r.decision(7)?;
+            let chroma = if b3 == 1 { 1 + self.r.decision(8)? } else { 0 };
+            let mode = (self.r.decision(9)? << 1) | self.r.decision(10)?;
             let ty = 1 + b2 * 12 + chroma * 4 + mode;
             // Table 7-11 gives CodedBlockPatternLuma only two values for an
             // Intra_16x16 macroblock: 0 when b2 is 0 and 15 when it is 1. Storing
@@ -188,7 +125,7 @@ impl<'a> CabacI<'a> {
         };
 
         for _ in 0..self.r.tuning.extra {
-            let _ = self.decision(7)?;
+            let _ = self.r.decision(7)?;
         }
         if kind == MbKind::NxN {
             // prev_intra4x4_pred_mode_flag takes its context from whether the
@@ -210,7 +147,7 @@ impl<'a> CabacI<'a> {
                 // three bins and takes the rest of the slice out of step, so
                 // the flag and the three bits that follow it are the pair that
                 // has to be right for the whole slice to line up.
-                let flag = self.decision(68)?;
+                let flag = self.r.decision(68)?;
                 let (mode, raw) = if flag == 1 {
                     (pred, 255u8)
                 } else {
@@ -218,9 +155,9 @@ impl<'a> CabacI<'a> {
                     // assembling them the other way round turns a mode into its
                     // bit reverse, which stays in sync and silently predicts
                     // from the wrong direction.
-                    let b0 = self.decision(69)?;
-                    let b1 = self.decision(69)?;
-                    let b2 = self.decision(69)?;
+                    let b0 = self.r.decision(69)?;
+                    let b1 = self.r.decision(69)?;
+                    let b2 = self.r.decision(69)?;
                     let rem = (b2 << 2) | (b1 << 1) | b0;
                     // Equation 8-41: the three bits carry the mode with the
                     // predicted value removed from the range, so a value at or
@@ -235,11 +172,11 @@ impl<'a> CabacI<'a> {
         }
         let cinc = self.chroma_pred_inc(mbx, mby);
         let nochroma = self.r.tuning.nochroma;
-        let chroma_pred = if nochroma || self.decision(64 + cinc)? == 0 {
+        let chroma_pred = if nochroma || self.r.decision(64 + cinc)? == 0 {
             0u32
-        } else if self.decision(64 + 3)? == 0 {
+        } else if self.r.decision(64 + 3)? == 0 {
             1
-        } else if self.decision(64 + 3)? == 0 {
+        } else if self.r.decision(64 + 3)? == 0 {
             2
         } else {
             3
@@ -248,8 +185,8 @@ impl<'a> CabacI<'a> {
             let mut cbp = 0u32;
             let mut decoded = 0u32;
             for bin in 0..4 {
-                let cinc = self.cbp_luma_inc(mbx, mby, bin, decoded);
-                let bit = self.decision(73 + cinc)?;
+                let cinc = self.r.cbp_luma_inc(mbx, mby, bin, decoded);
+                let bit = self.r.decision(73 + cinc)?;
                 if bit == 1 {
                     cbp |= 1 << bin;
                 }
@@ -260,8 +197,8 @@ impl<'a> CabacI<'a> {
             // so both of its bins are context coded. The second one sits four
             // contexts higher (Equation 9-11), and reading it as a bypass bin
             // costs a bin and desynchronises everything after it.
-            chroma_cbp = if self.decision(77 + self.cbp_chroma_inc(mbx, mby, 0))? == 1 {
-                1 + self.decision(77 + 4 + self.cbp_chroma_inc(mbx, mby, 1))?
+            chroma_cbp = if self.r.decision(77 + self.r.cbp_chroma_inc(mbx, mby, 0))? == 1 {
+                1 + self.r.decision(77 + 4 + self.r.cbp_chroma_inc(mbx, mby, 1))?
             } else {
                 0
             };
@@ -269,8 +206,8 @@ impl<'a> CabacI<'a> {
 
         let skip: u32 = self.r.tuning.skip;
         let qp_delta = if skip & 1 == 0 && (kind == MbKind::I16x16 || luma_cbp != 0 || chroma_cbp != 0) {
-            let inc = self.qp_delta_inc(addr);
-            self.se(inc)?
+            let inc = self.r.qp_delta_inc(addr);
+            self.r.se(inc)?
         } else {
             0
         };
@@ -287,7 +224,7 @@ impl<'a> CabacI<'a> {
             dc[0] = coded;
             res.set_luma_dc_scan(&c);
             for _ in 0..self.r.tuning.postj {
-                self.bypass()?;
+                self.r.bypass()?;
             }
         }
         // 7.3.5 / 9.3.3.1.3: a luma 4x4 block has residual data only when its
@@ -370,20 +307,6 @@ impl<'a> CabacI<'a> {
         })
     }
 
-    fn se(&mut self, inc: usize) -> Result<i32> {
-        let mut value = 0u32;
-        let mut i = 0usize;
-        while i < super::cabac_res::MAX_QP_DELTA_BINS && self.decision(60 + if i == 0 { inc } else if i == 1 { 2 } else { 3 })? == 1 {
-            value += 1;
-            i += 1;
-        }
-        if i >= super::cabac_res::MAX_QP_DELTA_BINS {
-            return err("h264 cabac: mb_qp_delta ran past 102 prefix bins");
-        }
-        let mapped = value;
-        Ok(if mapped.is_multiple_of(2) { -((mapped / 2) as i32) } else { (mapped / 2) as i32 + 1 })
-    }
-
     pub fn decode_slice(&mut self, first_mb: usize) -> Result<Vec<MbSyntax>> {
         let total = self.r.width_mbs * self.r.height_mbs;
         let mut addr = first_mb;
@@ -406,7 +329,7 @@ impl<'a> CabacI<'a> {
             }
             out.push(mb);
             addr += 1;
-            if self.terminate()? {
+            if self.r.terminate()? {
                 break;
             }
         }
