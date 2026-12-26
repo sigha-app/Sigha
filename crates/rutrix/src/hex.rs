@@ -5283,7 +5283,6 @@ pub fn talk_run() {
 
     // the words it wrote that the training text also holds, exactly and as a set
     let text: String = written.iter().filter_map(|c| char::from_u32(*c)).collect();
-    let training: String = train_chars.iter().filter_map(|c| char::from_u32(*c)).collect();
     let stripped_training: String = without_marks(&train_chars)
         .iter()
         .filter_map(|c| char::from_u32(*c))
