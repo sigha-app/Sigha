@@ -22,11 +22,74 @@
 //! `arabic_test.txt` from `/downloads`, which is not in this repository.
 //! Last change to this file: 2026-12-26.
 
+use std::collections::HashMap;
+
 use rutrix::letters::Alphabet;
 use rutrix::model::{
     BATCH, D, LOOKUP_SLOTS, Moments, Model, RANK, Shape, T, V, bit_sign, load, lookup_key,
     lookup_row, moments, save,
 };
+
+/// An order three counting table over the model's own symbols, smoothed the way the baseline is.
+///
+/// Each order is mixed into the one below it with a Witten-Bell weight, so a context seen once
+/// backs off to the context below it instead of claiming certainty. Built from the training text
+/// alone: a table that had seen the held-out text would be a leak, not a baseline.
+struct Prior {
+    counts: Vec<HashMap<u64, u32>>,
+    totals: Vec<HashMap<u64, u32>>,
+    types: Vec<HashMap<u64, u32>>,
+    unigram: Vec<f64>,
+    total: f64,
+}
+
+impl Prior {
+    fn build(train: &[u8], order: usize) -> Self {
+        let mut counts: Vec<HashMap<u64, u32>> = vec![HashMap::new(); order];
+        let mut totals: Vec<HashMap<u64, u32>> = vec![HashMap::new(); order];
+        let mut types: Vec<HashMap<u64, u32>> = vec![HashMap::new(); order];
+        for rank in 1..=order {
+            for i in rank - 1..train.len() {
+                let key: u64 = train[i - rank + 1..=i]
+                    .iter()
+                    .fold(0u64, |acc, symbol| (acc << 8) | u64::from(*symbol));
+                *counts[rank - 1].entry(key).or_insert(0) += 1;
+                *totals[rank - 1].entry(key >> 8).or_insert(0) += 1;
+            }
+            for key in counts[rank - 1].keys() {
+                *types[rank - 1].entry(key >> 8).or_insert(0) += 1;
+            }
+        }
+        let mut unigram = vec![0f64; V];
+        for symbol in train {
+            unigram[usize::from(*symbol)] += 1.0;
+        }
+        Prior { counts, totals, types, unigram, total: train.len() as f64 }
+    }
+
+    /// The log probability of `symbol` after the symbols that end at `at`.
+    fn log_prob(&self, stream: &[u8], at: usize, symbol: usize) -> f64 {
+        let mut p = (self.unigram[symbol] + 1.0) / (self.total + V as f64);
+        for rank in 1..=self.counts.len() {
+            if at + 2 < rank {
+                continue;
+            }
+            let context: u64 = stream[at + 2 - rank..=at]
+                .iter()
+                .fold(0u64, |acc, item| (acc << 8) | u64::from(*item));
+            let key = (context << 8) | symbol as u64;
+            let denominator = f64::from(*self.totals[rank - 1].get(&context).unwrap_or(&0));
+            if denominator == 0.0 {
+                continue;
+            }
+            let numerator = f64::from(*self.counts[rank - 1].get(&key).unwrap_or(&0));
+            let distinct = f64::from(*self.types[rank - 1].get(&context).unwrap_or(&0));
+            let weight = denominator / (denominator + distinct);
+            p = weight * (numerator / denominator) + (1.0 - weight) * p;
+        }
+        p.max(1e-12).ln()
+    }
+}
 
 /// The held-out figure for a model, on the windows the evaluation always uses.
 fn evaluate_with(
@@ -36,6 +99,7 @@ fn evaluate_with(
     shifted: &dyn Fn(&[u8], usize) -> Option<usize>,
     one: bool,
     real: usize,
+    prior: Option<(&Prior, f32)>,
 ) -> (f64, f64, f64) {
     let mut hits = 0usize;
     let mut nll = 0f64;
@@ -44,7 +108,23 @@ fn evaluate_with(
     for window in 0..if one { 1 } else { 32 } {
         let at = if one { 0 } else { window * (corpus.len() - T - 2) / 32 };
         let (h, _, _, _, _) = model.forward(&corpus[at..at + T], false);
-        let probs = model.logits(&h, &corpus[at..at + T]);
+        let mut probs = model.logits(&h, &corpus[at..at + T]);
+        if let Some((prior, gain)) = prior {
+            for position in 0..T {
+                let row = position * V;
+                let mut blended = vec![0f32; V];
+                let mut sum = 0f64;
+                for symbol in 0..V {
+                    let p = f64::from(probs[row + symbol]).max(1e-12).ln();
+                    let value = p + f64::from(gain) * prior.log_prob(&corpus[at..at + T], position, symbol);
+                    blended[symbol] = value as f32;
+                    sum += value.exp();
+                }
+                for symbol in 0..V {
+                    probs[row + symbol] = ((blended[symbol] as f64).exp() / sum) as f32;
+                }
+            }
+        }
         for position in 0..T {
             let target = if shift {
                 match shifted(corpus, at + position) {
@@ -264,6 +344,19 @@ fn main() {
         }
     );
 
+    // the counts as an input: `PRIOR=1` gives the model the order three table's log probability
+    // with a coefficient of its own, so training decides how much of it to keep and the model can
+    // disagree with the table instead of being multiplied by it
+    let prior_on = std::env::var("PRIOR").is_ok();
+    let prior = Prior::build(&train, 3);
+    // a chunked run carries the coefficient on the command line: the checkpoint does not hold it,
+    // and starting every chunk at zero would train the weight from scratch four times and report
+    // the last chunk's opinion instead of the run's
+    let mut prior_gain: f32 = std::env::var("PRIOR_GAIN")
+        .ok()
+        .and_then(|value| value.parse().ok())
+        .unwrap_or(0.0);
+    let mut prior_gradient = 0f32;
     let one = std::env::var("ONE").is_ok();
     let checkpoint = match std::env::var("CKPT_PATH") {
         Ok(path) => path,
@@ -357,6 +450,13 @@ fn main() {
             let mut d_embed = vec![0f32; V * D];
             let mut d_state_decay = vec![0f32; D];
             let mut d_state_gain = 0f32;
+            // the coefficient's step, once a batch and not once a symbol: the gradient is summed
+            // over every position in the batch, so stepping it per element would divide it by the
+            // table's own size and leave the weight where it started
+            if prior_on {
+                prior_gain -= step_lr * prior_gradient / (BATCH * T) as f32;
+                prior_gradient = 0.0;
+            }
             for sample in 0..BATCH {
                 // the window a step reads is a function of the seed and the step, not of how many
                 // windows were read before it: a run cut into two processes reads the same
@@ -373,7 +473,58 @@ fn main() {
                 let tokens = &train[at..at + T];
                 let targets = &train[at + 1..at + T + 1];
                 let (h, snapshots, queries, keys, weights) = model.forward(tokens, true);
-                let probs = model.logits(&h, tokens);
+                let mut probs = model.logits(&h, tokens);
+                if std::env::var("DEBUG_FINITE").is_ok() && sample == 0 {
+                    let bad = |values: &[f32]| values.iter().filter(|v| !v.is_finite()).count();
+                    let peak = |values: &[f32]| {
+                        values.iter().fold(0f32, |acc, v| if v.abs() > acc { v.abs() } else { acc })
+                    };
+                    println!(
+                        "FINITE|step {step}|h bad {} peak {:.3e}|probs bad {} peak {:.3e}|pair_a bad {} peak {:.3e}|pair_b bad {} peak {:.3e}|pair_u bad {} peak {:.3e}|embed bad {} peak {:.3e}|head bad {} peak {:.3e}|measured",
+                        bad(&h),
+                        peak(&h),
+                        bad(&probs),
+                        peak(&probs),
+                        bad(&model.pair_a),
+                        peak(&model.pair_a),
+                        bad(&model.pair_b),
+                        peak(&model.pair_b),
+                        bad(&model.pair_u),
+                        peak(&model.pair_u),
+                        bad(&model.embed),
+                        peak(&model.embed),
+                        bad(&model.head),
+                        peak(&model.head)
+                    );
+                }
+                if prior_on {
+                    // the table enters as one more term in the logits, weighted by a coefficient
+                    // that training moves; the gradient into the model's logits stays the
+                    // difference of the blended distribution and the target
+                    for position in 0..T {
+                        let row = position * V;
+                        let mut blended = vec![0f32; V];
+                        let mut sum = 0f64;
+                        for symbol in 0..V {
+                            let p = f64::from(probs[row + symbol]).max(1e-12).ln();
+                            let q = prior.log_prob(tokens, position, symbol);
+                            let value = p + f64::from(prior_gain) * q;
+                            blended[symbol] = value as f32;
+                            sum += value.exp();
+                        }
+                        let target = usize::from(targets[position]);
+                        for symbol in 0..V {
+                            let value = (blended[symbol] as f64).exp() / sum;
+                            probs[row + symbol] = value as f32;
+                            // the coefficient's gradient is over every symbol, not the target
+                            // alone: the probabilities sum to one, so a target-only term cancels
+                            // to nothing at all
+                            let q = prior.log_prob(tokens, position, symbol) as f32;
+                            prior_gradient +=
+                                (value as f32 - if symbol == target { 1.0 } else { 0.0 }) * q;
+                        }
+                    }
+                }
                 let mut d_h = vec![0f32; T * D];
                 let inverse = 1.0 / (D as f32).sqrt();
                 for position in 0..T {
@@ -675,46 +826,10 @@ fn main() {
                 // or is learning and forgetting - because a model that cannot learn stands at the
                 // same figure on both, and one that memorises is far lower on its own text.
                 let evaluate = |corpus: &[u8]| -> (f64, f64, f64) {
-                    let mut hits = 0usize;
-                    let mut nll = 0f64;
-                    let mut nll_real = 0f64;
-                    let mut seen = 0usize;
-                    for window in 0..if one { 1 } else { 32 } {
-                        let at = if one { 0 } else { window * (corpus.len() - T - 2) / 32 };
-                        let (h, _, _, _, _) = model.forward(&corpus[at..at + T], false);
-                        let probs = model.logits(&h, &corpus[at..at + T]);
-                        for position in 0..T {
-                            let target = if shift {
-                                match shifted(corpus, at + position) {
-                                    Some(value) => value,
-                                    None => continue,
-                                }
-                            } else {
-                                usize::from(corpus[at + position + 1])
-                            };
-                            let mut best = 0usize;
-                            let mut best_value = 0f32;
-                            for symbol in 0..V {
-                                if probs[position * V + symbol] > best_value {
-                                    best_value = probs[position * V + symbol];
-                                    best = symbol;
-                                }
-                            }
-                            if best == target {
-                                hits += 1;
-                            }
-                            nll -= f64::from(probs[position * V + target].max(1e-12)).log2();
-                            // the same figure with the dead rows dropped and the rest renormalised:
-                            // no training, the same model, only the space the answer lives in
-                            let live: f32 = probs[position * V..position * V + real].iter().sum();
-                            nll_real -= f64::from(
-                                (probs[position * V + target] / live.max(1e-12)).max(1e-12),
-                            )
-                            .log2();
-                            seen += 1;
-                        }
-                    }
-                    (nll / seen as f64, 100.0 * hits as f64 / seen as f64, nll_real / seen as f64)
+                    // one evaluation path for the run and for the read-back, so the two figures
+                    // are the same measurement and not two implementations of it
+                    let prior_arg = if prior_on { Some((&prior, prior_gain)) } else { None };
+                    evaluate_with(&model, corpus, shift, &shifted, one, real, prior_arg)
                 };
                 let (test_bits, test_accuracy, test_real) = evaluate(&test);
                 let (train_bits, train_accuracy, train_real) = evaluate(&train);
@@ -903,7 +1018,7 @@ fn main() {
                     );
                 }
                 println!(
-                    "EVAL|round {round}|step {step}|lr {base:e}|train {train_bits:.4} bits|{train_accuracy:.2}%|test {test_bits:.4} bits|{test_accuracy:.2}%|2048 positions each|measured"
+                    "EVAL|round {round}|step {step}|lr {base:e}|train {train_bits:.4} bits|{train_accuracy:.2}%|test {test_bits:.4} bits|{test_accuracy:.2}%|2048 positions each|prior gain {prior_gain:.4}|measured"
                 );
                 if let Ok(path) = std::env::var("EVAL_OUT") {
                     let _ = std::fs::write(&path, format!("{train_bits:.4} {test_bits:.4}"));
@@ -935,7 +1050,7 @@ fn main() {
                     // the same or the saving is what is broken
                     if let Some(saved) = load(checkpoint) {
                         let back = Model::restore(&saved, shape);
-                        let (bits_back, _, _) = evaluate_with(&back, &test, shift, &shifted, one, real);
+                        let (bits_back, _, _) = evaluate_with(&back, &test, shift, &shifted, one, real, None);
                         println!(
                             "RESTORE|round {round}|step {step}|in memory {test_bits:.4} bits|read back {bits_back:.4} bits|measured"
                         );
