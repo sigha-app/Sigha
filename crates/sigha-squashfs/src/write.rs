@@ -26,12 +26,13 @@ use std::collections::BTreeMap;
 use sigha_compress::deflate::enc::deflate;
 use sigha_compress::deflate::inflate::adler32;
 
-const MAGIC: u32 = 0x7371_7368;
-const METADATA_SIZE: usize = 8192;
-const SUPERBLOCK_BYTES: usize = 96;
-const NO_FRAGMENT: u32 = 0xffff_ffff;
-const NO_TABLE: u64 = u64::MAX;
-const UNCOMPRESSED_DATA: u32 = 1 << 24;
+use crate::{METADATA_SIZE, NO_FRAGMENT, NO_TABLE, SUPERBLOCK_BYTES, UNCOMPRESSED_DATA};
+
+/// The reader's four bytes, as the little-endian word the superblock starts
+/// with. These six are the reader's too: the writer puts them in an image and
+/// the reader looks for them, so a copy that drifted would be a file this crate
+/// writes and cannot read back.
+const MAGIC: u32 = u32::from_le_bytes(crate::MAGIC);
 /// No fragments: every file's last block is its own, which is what keeps the
 /// writer from having to hold every small file in memory until a fragment fills.
 const FLAG_NO_FRAGMENTS: u16 = 0x0010;
@@ -388,4 +389,22 @@ fn put32(out: &mut [u8], at: usize, value: u32) {
 
 fn put64(out: &mut [u8], at: usize, value: u64) {
     out[at..at + 8].copy_from_slice(&value.to_le_bytes());
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The writer stamps the four bytes the reader checks for, and an image it
+    /// writes opens again. The constants the two halves share are one now, and
+    /// this is the failure a drifted copy would have caused.
+    #[test]
+    fn an_image_opens_with_the_magic_it_was_written_with() {
+        let bytes = b"hello, squashfs. ".repeat(64);
+        let image = write(&[File { path: "a.txt", bytes: &bytes, mode: 0o644 }], 131_072)
+            .expect("writes an image");
+        assert_eq!(image.get(..4), Some(crate::MAGIC.as_slice()));
+        let opened = crate::Image::open(&image).expect("opens what it wrote");
+        assert_eq!(opened.read("a.txt").expect("reads the file back"), bytes);
+    }
 }
