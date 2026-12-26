@@ -255,7 +255,15 @@ fn cmd_rup(args: &[String]) {
         total += 1;
         if s.rup_check(&lits) { passed += 1; keep.push_str(line); keep.push('\n'); }
     }
-    if let Some(op) = get("--out") { std::fs::write(&op, &keep).ok(); }
+    if let Some(op) = get("--out") {
+        // The file is what the run was asked for: a `rup --out` that did not write it is a
+        // run that failed, not a run that finished. The error goes to stderr and the exit
+        // code says so, because a caller that pipes the output reads the code.
+        if let Err(why) = std::fs::write(&op, &keep) {
+            eprintln!("xorsat: the verified lemmas were not written to {op}: {why}");
+            std::process::exit(1);
+        }
+    }
     println!("rup: {} checked, {} verified, {} dropped", total, passed, total - passed);
 }
 
