@@ -31,8 +31,9 @@ pub const MAX_FLOORS: usize = 9;
 pub const CELLS: usize = 7;
 /// The symbols one window holds: one a cell, the newest in the centre.
 pub const WINDOW: usize = CELLS;
-/// How many floors a stack has by default: four, the shape the user named first.
-pub const FLOORS: usize = 4;
+/// How many floors a stack has by default: seven, the shape the user drew - seven cells a floor,
+/// seven floors, with the block count on top of that a separate number.
+pub const FLOORS: usize = 7;
 
 /// The hexagonal distance between two cells of one flower: 0 to itself, 1 to a neighbour, 2 across
 /// the centre. A flower of seven has no distance above two.
