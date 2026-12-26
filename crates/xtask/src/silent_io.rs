@@ -84,7 +84,7 @@ const PINNED: &[(&str, usize, usize, Role, &str)] = &[
         "the recent files list, the same kind of preference as the window's folder",
     ),
     (
-        "crates/sigha-codecs/src/ocr/ocr.rs",
+        "crates/sigha-codecs/src/ocr/engine.rs",
         3,
         2,
         Role::Program,
