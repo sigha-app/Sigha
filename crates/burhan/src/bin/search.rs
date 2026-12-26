@@ -758,6 +758,10 @@ fn main() {
                 for (seq, steps_n) in w.closed.iter().take(6) {
                     let _ = writeln!(out, "\tCLOSED steps {steps_n}: {}", seq.join("; "));
                 }
+                if w.closed.len() > 6 {
+                    let more = w.closed.len() - 6;
+            let _ = writeln!(out, "\t... {more} more closure{} not printed", if more == 1 { "" } else { "s" });
+                }
                 continue 'goals;
             }
         }
@@ -828,6 +832,15 @@ fn main() {
         );
         for (seq, steps_n) in w.closed.iter().take(6) {
             let _ = writeln!(out, "\tCLOSED steps {steps_n}: {}", seq.join("; "));
+        }
+        // THE LIST IS A SAMPLE AND IT SAYS SO. `closed=` is the count; this prints at most
+        // six sequences, and a reader who counted these lines against that number found
+        // them short by an amount nothing on the line explained - 562 closures printed as
+        // 505 lines, and 57 closures that existed and were not shown. A cap that keeps
+        // quiet is a cap a reader has to guess at.
+        if w.closed.len() > 6 {
+            let more = w.closed.len() - 6;
+            let _ = writeln!(out, "\t... {more} more closure{} not printed", if more == 1 { "" } else { "s" });
         }
         let _ = out.flush();
     }
