@@ -109,6 +109,22 @@ impl<'a> Rbsp<'a> {
     pub fn len_bits(&self) -> usize { self.d.len() * 8 }
     pub fn is_empty(&self) -> bool { self.bit >= self.d.len() * 8 }
 
+    /// A reader positioned at the macroblock layer.
+    ///
+    /// The slice header is parsed once to find out how long it is
+    /// (`SliceHeader::header_bits`), and the macroblock data starts right after
+    /// it, so every reader of that data starts by reading the header's bits
+    /// again and throwing them away. Three places did that by hand, one bit at
+    /// a time; a reader that started one bit early or late does not fail, it
+    /// decodes the macroblock layer from the middle of the header.
+    pub fn after_slice_header(rbsp: &'a [u8], header_bits: usize) -> Result<Rbsp<'a>> {
+        let mut r = Rbsp::new(rbsp);
+        for _ in 0..header_bits {
+            r.u(1)?;
+        }
+        Ok(r)
+    }
+
     pub fn u(&mut self, n: u32) -> Result<u32> {
         let mut v = 0u32;
         for _ in 0..n {

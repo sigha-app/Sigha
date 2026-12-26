@@ -351,10 +351,7 @@ fn decode_picture(
         // Exp-Golomb value it invents out of arithmetic-coded bytes.
         if pps.cabac {
             let parsed = {
-                let mut reader = Rbsp::new(rbsp);
-                for _ in 0..header.header_bits {
-                    reader.u(1)?;
-                }
+                let reader = Rbsp::after_slice_header(rbsp, header.header_bits)?;
                 let mut cabac = cabac_p::CabacP::new(reader, sps, pps, &header)?;
                 cabac.decode_slice(start, end - start)?
             };
@@ -472,10 +469,7 @@ fn decode_picture(
             continue;
         }
 
-        let mut reader = Rbsp::new(rbsp);
-        for _ in 0..header.header_bits {
-            reader.u(1)?;
-        }
+        let mut reader = Rbsp::after_slice_header(rbsp, header.header_bits)?;
         let mut qp = -1i32;
         let mut addr = start;
         while addr < end {
