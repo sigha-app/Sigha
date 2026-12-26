@@ -12,6 +12,27 @@ pub enum SliceType {
     Si,
 }
 
+/// The five slice types in the order the header numbers them.
+///
+/// A slice header carries the type as one value in 0..9: the low three bits
+/// name the type (`code % 5`) and the fifth says every slice in the picture has
+/// that type. The reader used to state that as a match and the writer as two
+/// bare numbers - `0` for a P slice and `7` for an I one - which is one table
+/// written twice with nothing keeping the two equal.
+pub const SLICE_TYPE_CODES: [SliceType; 5] = [SliceType::P, SliceType::B, SliceType::I, SliceType::Sp, SliceType::Si];
+
+/// The type a slice header's code names, or `None` for a code that names none.
+pub fn slice_type_of(code: u32) -> Option<SliceType> {
+    SLICE_TYPE_CODES.get((code % 5) as usize).copied()
+}
+
+/// The code a slice header carries for a type, and whether every slice in the
+/// picture has it.
+pub fn slice_type_code(kind: SliceType, all_slices_same: bool) -> u32 {
+    let at = SLICE_TYPE_CODES.iter().position(|k| *k == kind).unwrap_or(0) as u32;
+    at + if all_slices_same { 5 } else { 0 }
+}
+
 impl SliceType {
     pub fn name(self) -> &'static str {
         match self {
@@ -30,11 +51,11 @@ impl SliceType {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ListMod {
-    
+
     Sub { abs_diff_pic_num_minus1: u32 },
-    
+
     Add { abs_diff_pic_num_minus1: u32 },
-    
+
     LongTerm { long_term_pic_num: u32 },
 }
 
@@ -51,7 +72,7 @@ pub struct PredWeights {
     pub luma_log2: u32,
     pub chroma_log2: u32,
     pub l0: Vec<Weight>,
-    
+
     pub l1: Vec<Weight>,
 }
 
@@ -70,41 +91,41 @@ pub struct SliceHeader {
     pub delta_pic_order_cnt_bottom: i32,
     pub delta_pic_order_cnt: [i32; 2],
     pub redundant_pic_cnt: u32,
-    
+
     pub marking: Option<RefPicMarking>,
     pub direct_spatial_mv_pred: bool,
     pub num_ref_idx_l0: u32,
     pub num_ref_idx_l1: u32,
-    
+
     pub list_modification: bool,
-    
+
     pub list_mod_l0: Vec<ListMod>,
-    
+
     pub weights: Option<PredWeights>,
-    
+
     pub cabac_init_idc: u32,
-    
-    
-    
+
+
+
     /// Set when the stream writes something other than ones where the standard wants
     /// cabac_alignment_one_bit. The decode path warns rather than dropping the file.
     pub cabac_padding_nonconforming: bool,
-    
+
     pub slice_qp_delta: i32,
-    
+
     pub sp_for_switch_flag: bool,
-    
+
     pub slice_qs_delta: i32,
-    
+
     pub disable_deblocking_filter_idc: u32,
     pub slice_alpha_c0_offset_div2: i32,
     pub slice_beta_offset_div2: i32,
-    
+
     pub header_bits: usize,
 }
 
 pub fn parse(rbsp: &[u8], sps: &Sps, pps: &Pps, nal_type: u8, nal_ref_idc: u8) -> Result<SliceHeader> {
-    
+
     let mut r = Rbsp::new(rbsp);
     let first_mb_in_slice = r.ue()?;
     let raw_type = r.ue()?;
@@ -112,12 +133,8 @@ pub fn parse(rbsp: &[u8], sps: &Sps, pps: &Pps, nal_type: u8, nal_ref_idc: u8) -
         return err(format!("h264: slice_type is {raw_type}, which is not a slice type"));
     }
     let all_slices_same = raw_type >= 5;
-    let slice_type = match raw_type % 5 {
-        0 => SliceType::P,
-        1 => SliceType::B,
-        2 => SliceType::I,
-        3 => SliceType::Sp,
-        _ => SliceType::Si,
+    let Some(slice_type) = slice_type_of(raw_type) else {
+        return err(format!("h264: slice_type {raw_type} names no slice type"));
     };
     let idr = nal_type == 5;
     if idr && !slice_type.is_intra() {
@@ -203,7 +220,7 @@ pub fn parse(rbsp: &[u8], sps: &Sps, pps: &Pps, nal_type: u8, nal_ref_idc: u8) -
             list_mod_l0 = read_list_modification(&mut r)?;
         }
         if slice_type == SliceType::B && r.flag()? {
-            
+
             list_modification = true;
             read_list_modification(&mut r)?;
         }
@@ -232,7 +249,7 @@ pub fn parse(rbsp: &[u8], sps: &Sps, pps: &Pps, nal_type: u8, nal_ref_idc: u8) -
             "h264: slice_qp_delta is {slice_qp_delta}, outside the -26..=25 the spec allows"
         ));
     }
-    
+
     let sp_for_switch_flag = if slice_type == SliceType::Sp { r.flag()? } else { false };
     let slice_qs_delta = if matches!(slice_type, SliceType::Sp | SliceType::Si) { r.se()? } else { 0 };
     let mut disable_deblocking_filter_idc = 0;
@@ -383,27 +400,27 @@ fn read_pred_weight_table(r: &mut Rbsp, l0: u32, l1: u32, is_b: bool) -> Result<
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Mmco {
-    
+
     ShortTermUnused { difference_of_pic_nums_minus1: u32 },
-    
+
     LongTermUnused { long_term_pic_num: u32 },
-    
+
     ShortTermToLong { difference_of_pic_nums_minus1: u32, long_term_frame_idx: u32 },
-    
+
     SetMaxLongTermIndex { max_long_term_frame_idx_plus1: u32 },
-    
+
     ClearAll { long_term_frame_idx: u32 },
-    
+
     CurrentToLong { long_term_frame_idx: u32 },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RefPicMarking {
-    
+
     pub no_output_of_prior_pics: bool,
-    
+
     pub long_term_reference: bool,
-    
+
     pub adaptive: bool,
     pub ops: Vec<Mmco>,
 }
@@ -682,5 +699,31 @@ mod picture_order_count_guards {
             .picture_order_count(&header((i32::MAX / 2 - (1 << 16)) as u32, 1), &sps)
             .expect("a frame number whose doubled count is still an i32");
         assert_eq!(top, i32::MAX - 1, "twice the sum, one below the largest i32");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A slice header carries the type as one value in 0..9: the low three bits
+    /// name the type, and adding five says every slice in the picture has it.
+    ///
+    /// The reader used to state this as a match and the writer as two bare
+    /// numbers, so the table is pinned from both ends: the five codes and the
+    /// round trip through the pair of functions the two sides now share.
+    #[test]
+    fn a_slice_type_is_a_code_in_zero_to_nine() {
+        for (at, kind) in SLICE_TYPE_CODES.iter().enumerate() {
+            let code = at as u32;
+            assert_eq!(slice_type_code(*kind, false), code, "{kind:?} names no slice type");
+            assert_eq!(slice_type_code(*kind, true), code + 5, "{kind:?} with every slice the same");
+            assert_eq!(slice_type_of(code), Some(*kind));
+            assert_eq!(slice_type_of(code + 5), Some(*kind), "the fifth bit does not change the type");
+        }
+        // The two codes the encoder writes, spelled out: an I picture whose
+        // slices are all I is 7, and a P slice that is not alone is 0.
+        assert_eq!(slice_type_code(SliceType::I, true), 7);
+        assert_eq!(slice_type_code(SliceType::P, false), 0);
     }
 }
