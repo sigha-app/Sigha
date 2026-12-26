@@ -180,19 +180,28 @@ pub fn dequantise_ac(levels: &mut [i32; 16], q_p: i32, scaling: &[i32; 16]) {
     levels[0] = dc;
 }
 
+/// The forward four-point Hadamard butterfly of 8.5.12.1, one pass.
+///
+/// It is applied down the rows and then across the columns, and it was written
+/// out once per pass in two places - `hadamard_luma_dc` and
+/// `reconstruct::dc_transform_luma` - four copies of four lines. What the two
+/// callers do with the second pass differs (one applies the `+32) >> 6` of the
+/// inverse quantisation and one does not), and that difference is the whole
+/// reason the copies were dangerous: they read the same at a glance.
+pub(crate) fn hadamard4(d: [i32; 4]) -> [i32; 4] {
+    let e = [d[0] + d[2], d[0] - d[2], d[1] - d[3], d[1] + d[3]];
+    [e[0] + e[3], e[1] + e[2], e[1] - e[2], e[0] - e[3]]
+}
+
 pub fn hadamard_luma_dc(dc: &mut [i32; 16]) {
     for y in 0..4 {
-        let d = [dc[y * 4], dc[y * 4 + 1], dc[y * 4 + 2], dc[y * 4 + 3]];
-        let e = [d[0] + d[2], d[0] - d[2], d[1] - d[3], d[1] + d[3]];
-        let f = [e[0] + e[3], e[1] + e[2], e[1] - e[2], e[0] - e[3]];
+        let f = hadamard4([dc[y * 4], dc[y * 4 + 1], dc[y * 4 + 2], dc[y * 4 + 3]]);
         for x in 0..4 {
             dc[y * 4 + x] = f[x];
         }
     }
     for x in 0..4 {
-        let d = [dc[x], dc[4 + x], dc[8 + x], dc[12 + x]];
-        let e = [d[0] + d[2], d[0] - d[2], d[1] - d[3], d[1] + d[3]];
-        let f = [e[0] + e[3], e[1] + e[2], e[1] - e[2], e[0] - e[3]];
+        let f = hadamard4([dc[x], dc[4 + x], dc[8 + x], dc[12 + x]]);
         for y in 0..4 {
             dc[y * 4 + x] = f[y];
         }
