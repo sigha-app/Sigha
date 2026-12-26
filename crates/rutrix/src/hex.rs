@@ -5426,9 +5426,9 @@ pub fn word_table_run() {
                 for (symbol, count) in row.iter() {
                     out[*symbol] = ((count - 0.75).max(0.0) + 0.75 * distinct * out[*symbol]) / fine_total;
                 }
-                for symbol in 0..symbols {
+                for (symbol, value) in out.iter_mut().enumerate() {
                     if !row.contains_key(&symbol) {
-                        out[symbol] *= giveaway;
+                        *value *= giveaway;
                     }
                 }
             }
@@ -5469,9 +5469,9 @@ pub fn word_table_run() {
                 let Some(row) = word_rows.get(&key(&prefix[prefix.len() - level..])) else { continue };
                 let total: f64 = row.values().sum();
                 let weight = total / (total + strength);
-                for symbol in 0..symbols {
+                for (symbol, slot) in weights.iter_mut().enumerate() {
                     let word_p = row.get(&symbol).copied().unwrap_or(0.0) / total.max(1.0);
-                    weights[symbol] = weight * word_p + (1.0 - weight) * weights[symbol];
+                    *slot = weight * word_p + (1.0 - weight) * *slot;
                 }
             }
             cost -= weights[test[at]].max(1e-12).log2();
@@ -5502,9 +5502,9 @@ pub fn word_table_run() {
         if let Some(row) = word_rows.get(&key(&prefix[prefix.len() - keep..])) {
             let total: f64 = row.values().sum();
             let weight = total / (total + strength);
-            for symbol in 0..symbols {
+            for (symbol, slot) in weights.iter_mut().enumerate() {
                 let word_p = row.get(&symbol).copied().unwrap_or(0.0) / total.max(1.0);
-                weights[symbol] = weight * word_p + (1.0 - weight) * weights[symbol];
+                *slot = weight * word_p + (1.0 - weight) * *slot;
             }
         }
         let total: f64 = weights.iter().sum();
@@ -5540,6 +5540,7 @@ pub fn word_table_run() {
     );
 }
 
+#[allow(clippy::too_many_arguments)]
 fn unit_score(
     train: &[usize],
     test: &[usize],
@@ -5584,9 +5585,9 @@ fn unit_score(
                 for (symbol, count) in row.iter() {
                     out[*symbol] = ((count - 0.75).max(0.0) + 0.75 * distinct * out[*symbol]) / fine_total;
                 }
-                for symbol in 0..symbols {
+                for (symbol, value) in out.iter_mut().enumerate() {
                     if !row.contains_key(&symbol) {
-                        out[symbol] *= giveaway;
+                        *value *= giveaway;
                     }
                 }
             }
@@ -5804,7 +5805,7 @@ pub fn units_run() {
                 body.extend_from_slice(&pieces[*right]);
                 pieces[symbols + step_index] = body;
             }
-            let mut encode = |source: &[usize]| -> Vec<usize> {
+            let encode = |source: &[usize]| -> Vec<usize> {
                 let mut out: Vec<usize> = source.to_vec();
                 for (step_index, (left, right)) in merges.iter().enumerate() {
                     let id = symbols + step_index;
