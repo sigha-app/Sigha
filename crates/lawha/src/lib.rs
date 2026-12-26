@@ -4,6 +4,7 @@ pub mod cad;
 
 pub mod recents;
 pub mod demo;
+mod config;
 pub mod docx_view;
 pub mod fileicon;
 pub mod fileicon_data;
