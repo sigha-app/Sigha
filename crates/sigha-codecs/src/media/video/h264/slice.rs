@@ -47,6 +47,17 @@ impl SliceType {
     pub fn is_intra(self) -> bool {
         matches!(self, SliceType::I | SliceType::Si)
     }
+
+    /// Whether this is a B slice, the one whose header carries the extra
+    /// syntax: the direct-prediction flag, the second reference list and its
+    /// modifications, and the biprediction weights.
+    ///
+    /// The header asked `slice_type.is_b()` four times, once before
+    /// each of those fields. They are one question about one field, asked where
+    /// each field is read, so it is named once here beside `is_intra`.
+    pub fn is_b(self) -> bool {
+        matches!(self, SliceType::B)
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -200,7 +211,7 @@ pub fn parse(rbsp: &[u8], sps: &Sps, pps: &Pps, nal_type: u8, nal_ref_idc: u8) -
     let mut list_modification = false;
     let mut list_mod_l0: Vec<ListMod> = Vec::new();
     let mut weights: Option<PredWeights> = None;
-    if slice_type == SliceType::B {
+    if slice_type.is_b() {
         direct_spatial_mv_pred = r.flag()?;
     }
     if matches!(slice_type, SliceType::P | SliceType::Sp | SliceType::B)
@@ -210,7 +221,7 @@ pub fn parse(rbsp: &[u8], sps: &Sps, pps: &Pps, nal_type: u8, nal_ref_idc: u8) -
             // read. Bounded where it is read, through the same function the
             // parameter set's default goes through.
             num_ref_idx_l0 = pps::ref_idx_count(r.ue()?, "num_ref_idx_l0_active_minus1")?;
-            if slice_type == SliceType::B {
+            if slice_type.is_b() {
                 num_ref_idx_l1 = pps::ref_idx_count(r.ue()?, "num_ref_idx_l1_active_minus1")?;
             }
         }
@@ -219,19 +230,19 @@ pub fn parse(rbsp: &[u8], sps: &Sps, pps: &Pps, nal_type: u8, nal_ref_idc: u8) -
             list_modification = true;
             list_mod_l0 = read_list_modification(&mut r)?;
         }
-        if slice_type == SliceType::B && r.flag()? {
+        if slice_type.is_b() && r.flag()? {
 
             list_modification = true;
             read_list_modification(&mut r)?;
         }
         let wants_weights = (pps.weighted_pred && matches!(slice_type, SliceType::P | SliceType::Sp))
-            || (pps.weighted_bipred_idc == 1 && slice_type == SliceType::B);
+            || (pps.weighted_bipred_idc == 1 && slice_type.is_b());
         if wants_weights {
             weights = Some(read_pred_weight_table(
                 &mut r,
                 num_ref_idx_l0,
                 num_ref_idx_l1,
-                slice_type == SliceType::B,
+                slice_type.is_b(),
             )?);
         }
     }
