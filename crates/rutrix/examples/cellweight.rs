@@ -30,19 +30,41 @@ fn main() {
     let train = std::fs::read(&train_path).expect("the training bytes");
     let test = std::fs::read(&test_path).expect("the test bytes");
 
-    // the state: forty nine cells of three coordinates, and nothing else. It is written before it
-    // is read on every pass, so it starts unset rather than zeroed and thrown away.
+    // the state: forty nine cells of three coordinates, and nothing else
     let mut cells: [[u32; 3]; CELLS];
+    let mut entered: [u32; CELLS];
+
+    // the inverse in the ring: the division that makes a ratio, and a ratio does not change with the
+    // scale, which is what makes a context seen at one size answer for the same shape at another
+    let inverse = |value: u32| -> u32 {
+        let mut result = 1u64;
+        let mut base = u64::from(value % MOD);
+        let mut power = u64::from(MOD - 2);
+        while power > 0 {
+            if power & 1 == 1 {
+                result = result * base % u64::from(MOD);
+            }
+            base = base * base % u64::from(MOD);
+            power >>= 1;
+        }
+        result as u32
+    };
 
     // one bit position a table: the key is the fold of the cells, and the bits of this byte already
     // known ride in the low eight bits of the key
     let mut counts = vec![[0u32; 2]; 8 * slots];
     // the key: two folds over halves of the flower, so it spans more than one modulus
-    let fold = |cells: &[[u32; 3]; CELLS]| -> usize {
+    let fold = |cells: &[[u32; 3]; CELLS], entered: &[u32; CELLS]| -> usize {
         let mut first = 0u32;
         let mut second = 0u32;
         for (index, cell) in cells.iter().enumerate() {
-            let term = cell[0] + 7 * cell[1] + 49 * cell[2] + (index as u32 + 1) * 131;
+            // the mean, not the sum: the coordinate divided by how many entered, so the key is a
+            // ratio and a context of any size folds to the same place
+            let scale = if entered[index] > 0 { inverse(entered[index]) } else { 0 };
+            let term = cell[0] * scale % MOD
+                + 7 * (cell[1] * scale % MOD)
+                + 49 * (cell[2] * scale % MOD)
+                + (index as u32 + 1) * 131;
             if index < CELLS / 2 {
                 first = (first + term) % MOD;
             } else {
@@ -51,7 +73,7 @@ fn main() {
         }
         (first as usize) ^ ((second as usize) << 8)
     };
-    let enter = |cells: &mut [[u32; 3]; CELLS], window: &[u8]| {
+    let enter = |cells: &mut [[u32; 3]; CELLS], entered: &mut [u32; CELLS], window: &[u8]| {
         for (position, byte) in window.iter().enumerate() {
             // a position enters its own cell and the six around it in the flower, so the flower
             // covers the window and the window does not leave most of it empty
@@ -61,6 +83,7 @@ fn main() {
             let offset = (slot + 1) as u32;
             for around in 0..PER_FLOOR {
                 let target = floor * PER_FLOOR + around;
+                entered[target] += 1;
                 cells[target][0] = (cells[target][0] + u32::from(*byte)) % MOD;
                 cells[target][1] = (cells[target][1] + u32::from(*byte) * offset) % MOD;
                 cells[target][2] =
@@ -76,9 +99,10 @@ fn main() {
         // the state is built from this window alone: the same distribution in training and in the
         // measurement, and no drift from the text before it
         cells = [[0u32; 3]; CELLS];
-        enter(&mut cells, &train[at..at + WINDOW]);
+        entered = [0u32; CELLS];
+        enter(&mut cells, &mut entered, &train[at..at + WINDOW]);
         let target = train[at + WINDOW];
-        let key = fold(&cells);
+        let key = fold(&cells, &entered);
         let mut partial = 0usize;
         for position in 0..8 {
             let bit = usize::from((target >> (7 - position)) & 1);
@@ -93,8 +117,9 @@ fn main() {
     let mut bytes = 0usize;
     let mut characters = 0usize;
     let mut cells = [[0u32; 3]; CELLS];
+    let mut entered = [0u32; CELLS];
     let start = WINDOW.min(test.len());
-    enter(&mut cells, &test[..start]);
+    enter(&mut cells, &mut entered, &test[..start]);
     for at in start..test.len() {
         if characters >= positions {
             break;
@@ -103,7 +128,7 @@ fn main() {
         if target & 0xC0 != 0x80 {
             characters += 1;
         }
-        let key = fold(&cells) & key_mask;
+        let key = fold(&cells, &entered) & key_mask;
         let mut partial = 0usize;
         for position in 0..8 {
             let bit = usize::from((target >> (7 - position)) & 1);
@@ -115,7 +140,7 @@ fn main() {
         }
         bytes += 1;
         if at + 1 < test.len() {
-            enter(&mut cells, &test[at + 1 - WINDOW..at + 1]);
+            enter(&mut cells, &mut entered, &test[at + 1 - WINDOW..at + 1]);
         }
     }
     let state_bytes = CELLS * 6;
