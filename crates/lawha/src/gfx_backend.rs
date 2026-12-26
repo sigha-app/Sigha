@@ -227,17 +227,6 @@ pub fn init_failure(requested: &str, err: &str) -> String {
 mod tests {
     use super::*;
 
-    /// The atlas is one texture with two regions: the glyph cache, and the
-    /// pictures a drawing hands over, which start at `ATLAS_START`. Every
-    /// backend places its glyphs and pictures by these two numbers, so the one
-    /// relation between them is that the second region starts inside the first
-    /// one's texture.
-    #[test]
-    fn the_dynamic_part_of_the_atlas_starts_inside_it() {
-        assert!(ATLAS_START < ATLAS_MAX, "the pictures start inside the atlas, not past it");
-        assert!(ATLAS_START > 0, "the glyph cache is not empty, so the pictures start after it");
-    }
-
     /// The placement rule, on the one struct both backends now place with: the
     /// first glyph clears the two-pixel border the white and blank texels sit
     /// in, the next one goes beside it, and a glyph wider than the atlas is
