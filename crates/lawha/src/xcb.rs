@@ -1,5 +1,5 @@
 use std::ffi::{c_char, c_int, c_void, CStr, CString};
-use crate::dl::{dlclose, dlerror, dlopen, dlsym, RTLD_NOW};
+use crate::dl::{dlclose, dlopen, dlsym, last_error, RTLD_NOW};
 
 type XcbConnect = unsafe extern "C" fn(*const c_char, *mut c_int) -> *mut c_void;
 type XcbDisconnect = unsafe extern "C" fn(*mut c_void);
@@ -85,13 +85,3 @@ impl Drop for Xcb {
     }
 }
 
-fn last_error() -> String {
-    unsafe {
-        let e = dlerror();
-        if e.is_null() {
-            "unknown error".to_string()
-        } else {
-            CStr::from_ptr(e).to_string_lossy().into_owned()
-        }
-    }
-}

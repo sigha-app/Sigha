@@ -1,5 +1,5 @@
 use std::ffi::{c_char, c_int, c_void, CStr, CString};
-use crate::dl::{dlclose, dlerror, dlopen, dlsym, RTLD_NOW};
+use crate::dl::{dlclose, dlopen, dlsym, last_error, RTLD_NOW};
 
 pub type Proxy = c_void;
 
@@ -335,17 +335,6 @@ unsafe fn data(handle: *mut c_void, name: &CStr) -> Result<*const Interface, Str
     }
     Ok(p as *const Interface)
 }}
-
-fn last_error() -> String {
-    unsafe {
-        let e = dlerror();
-        if e.is_null() {
-            "unknown error".to_string()
-        } else {
-            CStr::from_ptr(e).to_string_lossy().into_owned()
-        }
-    }
-}
 
 pub fn lib() -> Result<&'static Lib, String> {
     static ONCE: std::sync::OnceLock<Result<Lib, String>> = std::sync::OnceLock::new();
