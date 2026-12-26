@@ -34,3 +34,5 @@ stages = []
 [dependencies]
 # The cell row: one definition, in the crate every table already has.
 sigha-base = { path = "../sigha-base" }
+# The fingerprint a printed number is keyed by: one definition, with the digests.
+sigha-hash = { path = "../sigha-hash" }

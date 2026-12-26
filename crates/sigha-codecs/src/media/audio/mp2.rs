@@ -22,9 +22,7 @@ use super::synth::Synth;
 use super::AudioBuffer;
 use crate::media::util::{err, Result};
 
-/// The bitrates of MPEG-1 Layer II, in kbit/s, indexed by the header field.
-const BITRATES: [u32; 15] = [0, 32, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320, 384];
-use super::MPEG_SAMPLE_RATES;
+use super::{mpeg_indices_name_a_frame, MPEG_BITRATES_V1_L2, MPEG_SAMPLE_RATES};
 
 /// A quantizer as Table B.4 of ISO 11172-3 names it: the number of levels, the
 /// width of a codeword, and whether three samples share one codeword.
@@ -174,16 +172,16 @@ fn parse_hdr(d: &[u8]) -> Option<Hdr> {
     let br_idx = (d[2] >> 4) as usize;
     let sr_idx = ((d[2] >> 2) & 3) as usize;
     let pad = ((d[2] >> 1) & 1) as usize;
-    if br_idx == 0 || br_idx == 15 || sr_idx == 3 {
+    if !mpeg_indices_name_a_frame(br_idx, sr_idx) {
         return None;
     }
     let mode = d[3] >> 6;
     let mode_ext = (d[3] >> 4) & 3;
     let nch = if mode == 3 { 1 } else { 2 };
     let sample_rate = MPEG_SAMPLE_RATES[0][sr_idx];
-    let bitrate = BITRATES[br_idx] * 1000;
+    let bitrate = MPEG_BITRATES_V1_L2[br_idx] * 1000;
     let frame_len = 144 * bitrate as usize / sample_rate as usize + pad;
-    let table = select_table(BITRATES[br_idx], nch, sr_idx);
+    let table = select_table(MPEG_BITRATES_V1_L2[br_idx], nch, sr_idx);
     let sblimit = table.sblimit();
     // In joint stereo the two channels are coded separately only below a bound
     // the header states; above it one coded sample serves both channels, each

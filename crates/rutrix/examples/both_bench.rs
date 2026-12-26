@@ -1,19 +1,15 @@
 //! Counted in both directions: what came after a context, and what came before it.
+//!
+//! Reference, not a check: nothing in CI runs this example, and it reads
+//! `arabic_test.txt`, `arabic_train.txt`, `quran_test.txt`, `quran_train.txt` from `/downloads`, which is not in this repository.
+//! Last change to this file: 2026-12-25.
 
 use std::collections::{HashMap, HashSet};
 
 use rutrix::letters::Alphabet;
+use rutrix::reference::fold;
 
 const WIDTH: usize = 6;
-
-fn fold(bytes: &[u8]) -> u64 {
-    let mut key = 0xcbf2_9ce4_8422_2325u64;
-    for byte in bytes {
-        key ^= u64::from(*byte);
-        key = key.wrapping_mul(0x0000_0100_0000_01b3);
-    }
-    key
-}
 
 fn grams(text: &[u8], n: usize) -> HashSet<u64> {
     text.windows(n).map(fold).collect()

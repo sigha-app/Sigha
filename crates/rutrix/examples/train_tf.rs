@@ -1,18 +1,15 @@
 //! A real training run: AdamW, batches, a schedule, and a holdout that is never trained on.
+//!
+//! Reference, not a check: nothing in CI runs this example, and it reads
+//! `arabic_test.txt`, `arabic_train.txt`, `quran_test.txt`, `quran_train.txt` from `/downloads`, which is not in this repository.
+//! Last change to this file: 2026-12-25.
 
 use std::collections::HashSet;
 
 use rutrix::letters::Alphabet;
+use rutrix::dump::{load, save, Schedule};
 use rutrix::transformer::{Config, Transformer, TransformerGrad};
-
-fn fold(bytes: &[u8]) -> u64 {
-    let mut key = 0xcbf2_9ce4_8422_2325u64;
-    for byte in bytes {
-        key ^= u64::from(*byte);
-        key = key.wrapping_mul(0x0000_0100_0000_01b3);
-    }
-    key
-}
+use rutrix::reference::fold;
 
 fn grams(text: &[u8], n: usize) -> HashSet<u64> {
     text.windows(n).map(fold).collect()
@@ -56,48 +53,6 @@ fn zeros(n: usize) -> Vec<f32> {
     vec![0.0; n]
 }
 
-/// Every weight of the model, in one order, to and from a file.
-fn tensors(model: &mut Transformer) -> Vec<&mut Vec<f32>> {
-    let mut out: Vec<&mut Vec<f32>> = vec![&mut model.embed, &mut model.norm];
-    for layer in model.layers.iter_mut() {
-        out.push(&mut layer.norm1);
-        out.push(&mut layer.wq);
-        out.push(&mut layer.wk);
-        out.push(&mut layer.wv);
-        out.push(&mut layer.wo);
-        out.push(&mut layer.norm2);
-        out.push(&mut layer.w1);
-        out.push(&mut layer.b1);
-        out.push(&mut layer.w2);
-        out.push(&mut layer.b2);
-    }
-    out
-}
-
-fn save(model: &mut Transformer, step: u32, path: &str) {
-    let mut bytes: Vec<u8> = Vec::new();
-    bytes.extend_from_slice(&step.to_le_bytes());
-    for tensor in tensors(model) {
-        for value in tensor.iter() {
-            bytes.extend_from_slice(&value.to_le_bytes());
-        }
-    }
-    std::fs::write(path, &bytes).expect("write");
-}
-
-fn load(model: &mut Transformer, path: &str) -> u32 {
-    let bytes = std::fs::read(path).expect("read");
-    let step = u32::from_le_bytes(bytes[0..4].try_into().expect("four"));
-    let mut at = 4usize;
-    for tensor in tensors(model) {
-        for value in tensor.iter_mut() {
-            *value = f32::from_le_bytes(bytes[at..at + 4].try_into().expect("four"));
-            at += 4;
-        }
-    }
-    step
-}
-
 fn apply(model: &mut Transformer, grad: &TransformerGrad, opt: &mut Opt, lr: f32) {
     let step = opt.step;
     adam(&mut model.embed, &grad.embed, &mut opt.m[0], &mut opt.v[0], step, lr);
@@ -129,13 +84,17 @@ fn main() {
     let batch: usize = args.get(7).and_then(|a| a.parse().ok()).unwrap_or(16);
     let resume = args.get(8).cloned().unwrap_or_default();
     let upto: usize = args.get(9).and_then(|a| a.parse().ok()).unwrap_or(steps);
-    let (train_path, test_path) = if label == "quran" {
+    // A path from the environment wins over the label: the corpora live outside the repo and a
+    // run that names its own files is a run whose number says which text it is a number about.
+    let (default_train, default_test) = if label == "quran" {
         ("/downloads/quran_train.txt", "/downloads/quran_test.txt")
     } else {
         ("/downloads/arabic_train.txt", "/downloads/arabic_test.txt")
     };
-    let train_raw = std::fs::read(train_path).expect("train");
-    let test_raw = std::fs::read(test_path).expect("test");
+    let train_path = std::env::var("TRAIN").unwrap_or_else(|_| String::from(default_train));
+    let test_path = std::env::var("TEST").unwrap_or_else(|_| String::from(default_test));
+    let train_raw = std::fs::read(&train_path).expect("train");
+    let test_raw = std::fs::read(&test_path).expect("test");
     let train_letters: Vec<u32> = String::from_utf8_lossy(&train_raw).chars().map(|c| c as u32).collect();
     let test_letters: Vec<u32> = String::from_utf8_lossy(&test_raw).chars().map(|c| c as u32).collect();
     let alphabet = Alphabet::from(&train_letters);
@@ -180,12 +139,24 @@ fn main() {
     }
 
     let mut done = 0u32;
+    let mut draw_state = 0x243f_6a88_85a3_08d3u64;
     if !resume.is_empty() && std::path::Path::new(&resume).exists() {
-        done = load(&mut model, &resume);
+        let (step, draw, planned) = load(&mut model, &resume);
+        // The schedule is a function of the step and of the plan, and a file that carries one and
+        // not the other resumes into a different run that looks like the same one. Refuse instead.
+        if let Some(planned) = planned.filter(|planned| planned.total != steps) {
+            panic!(
+                "the dump was written for {total} steps and this run asks for {steps}: the learning rate would be a different curve, so this is a different run",
+                total = planned.total,
+                steps = steps
+            );
+        }
+        done = step;
+        draw_state = draw;
         println!("{label}: resumed at step {done}");
     }
 
-    let mut state = 0x243f_6a88_85a3_08d3u64;
+    let mut state = draw_state;
     let mut next = || {
         state ^= state << 13;
         state ^= state >> 7;
@@ -239,7 +210,7 @@ fn main() {
         }
     }
     if !resume.is_empty() {
-        save(&mut model, upto as u32, &resume);
+        save(&mut model, upto as u32, state, Schedule { total: steps, peak: 3e-3, warmup: 100.0 }, &resume);
         println!("{label}: saved at step {upto}");
     }
 

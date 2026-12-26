@@ -8,23 +8,19 @@
 //! That forward is parity and AND only: no multiply, no carry, no float.
 //!
 //! Run: `cargo run --release --example gf2_model -- <context> <steps> <batch>`
+//!
+//! Reference, not a check: nothing in CI runs this example, and it reads
+//! `arabic_test.txt`, `arabic_train.txt` from `/downloads`, which is not in this repository.
+//! Last change to this file: 2026-12-25.
 
 use std::collections::HashMap;
 use std::time::Instant;
 
 use rutrix::letters::Alphabet;
+use rutrix::reference::fold;
 
 const WRITTEN: usize = 600;
 const SEED: &str = "أعلنت وزارة التربية والتعليم نتائج";
-
-fn fold(bytes: &[u8]) -> u64 {
-    let mut key = 0xcbf2_9ce4_8422_2325u64;
-    for byte in bytes {
-        key ^= u64::from(*byte);
-        key = key.wrapping_mul(0x0000_0100_0000_01b3);
-    }
-    key
-}
 
 fn grams(text: &[u8], n: usize) -> std::collections::HashSet<u64> {
     text.windows(n).map(fold).collect()

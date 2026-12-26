@@ -8,22 +8,18 @@
 //!   4. bits a character by position inside the word
 //!
 //! Run: `cargo run --release --example level_probe`
+//!
+//! Reference, not a check: nothing in CI runs this example, and it reads
+//! `arabic_test.txt`, `arabic_train.txt`, `quran_test.txt`, `quran_train.txt` from `/downloads`, which is not in this repository.
+//! Last change to this file: 2026-12-25.
 
 use std::collections::HashMap;
 
 use rutrix::letters::Alphabet;
 use rutrix::transformer::{Config, Transformer};
+use rutrix::reference::fold;
 
 const SPAN: usize = 3000;
-
-fn fold(bytes: &[u8]) -> u64 {
-    let mut key = 0xcbf2_9ce4_8422_2325u64;
-    for byte in bytes {
-        key ^= u64::from(*byte);
-        key = key.wrapping_mul(0x0000_0100_0000_01b3);
-    }
-    key
-}
 
 /// A crude morphological signature: how long the word is, and the letter it opens and closes on.
 fn class_of(word: &[char]) -> u64 {

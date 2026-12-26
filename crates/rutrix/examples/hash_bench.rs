@@ -1,4 +1,8 @@
 //! A key that keeps the order, against the key that is a sum.
+//!
+//! Reference, not a check: nothing in CI runs this example, and it reads
+//! `quran_test.txt`, `quran_train.txt` from `/downloads`, which is not in this repository.
+//! Last change to this file: 2026-12-25.
 
 use std::collections::{HashMap, HashSet};
 

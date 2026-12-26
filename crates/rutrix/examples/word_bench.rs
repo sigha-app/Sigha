@@ -1,17 +1,13 @@
 //! The word the writer is inside, as one more table above the windows.
+//!
+//! Reference, not a check: nothing in CI runs this example, and it reads
+//! `arabic_test.txt`, `arabic_train.txt` from `/downloads`, which is not in this repository.
+//! Last change to this file: 2026-12-25.
 
 use std::collections::HashMap;
 
 use rutrix::letters::{Alphabet, LetterLadder};
-
-fn fold(bytes: &[u8]) -> u64 {
-    let mut key = 0xcbf2_9ce4_8422_2325u64;
-    for byte in bytes {
-        key ^= u64::from(*byte);
-        key = key.wrapping_mul(0x0000_0100_0000_01b3);
-    }
-    key
-}
+use rutrix::reference::fold;
 
 /// The letters of the word being written, from the space before it.
 fn word_before(text: &[u8], at: usize) -> Vec<u8> {

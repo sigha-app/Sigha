@@ -118,6 +118,36 @@ pub struct Macroblock {
     pub cbp_chroma: u32,
 }
 
+impl Macroblock {
+    /// Whether luma block `blk` carries coefficients.
+    ///
+    /// The coded block pattern holds one bit a quadrant - four bits for the
+    /// sixteen 4x4 blocks - so the bit a block asks for is `blk / 4`. Both
+    /// entropy paths read this, and a copy that shifted by the block number
+    /// instead of the quadrant would find a block coded when the bit next to it
+    /// was set.
+    pub fn luma_coded(&self, blk: usize) -> bool {
+        (self.cbp_luma >> (blk / 4)) & 1 != 0
+    }
+
+    /// Whether the chroma blocks carry a DC coefficient.
+    ///
+    /// The chroma pattern is three values and not a mask: zero codes nothing,
+    /// one codes the DC coefficient alone, two codes DC and AC. So "some
+    /// chroma" is `> 0`, and both entropy paths ask it in four places.
+    pub fn chroma_dc_coded(&self) -> bool {
+        self.cbp_chroma > 0
+    }
+
+    /// Whether the chroma blocks carry AC coefficients as well as DC.
+    ///
+    /// Only a pattern of two does: a pattern of one is the DC coefficient and
+    /// nothing else, which is why this is an equality and not a `>=`.
+    pub fn chroma_ac_coded(&self) -> bool {
+        self.cbp_chroma == 2
+    }
+}
+
 pub fn i_mb_type(mb_type: u32) -> Option<(u32, u32, u32)> {
     if mb_type == 0 {
         return None; 
@@ -364,4 +394,58 @@ pub fn parse_p(
         cbp_chroma,
         qp_delta,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn macroblock_with_chroma(cbp_chroma: u32) -> Macroblock {
+        Macroblock { cbp_chroma, ..macroblock(0) }
+    }
+
+    fn macroblock(cbp_luma: u32) -> Macroblock {
+        Macroblock {
+            kind: MbKind::Intra4x4,
+            intra4x4_modes: Vec::new(),
+            chroma_pred_mode: 0,
+            qp_delta: 0,
+            cbp_luma,
+            cbp_chroma: 0,
+        }
+    }
+
+    /// The coded block pattern is four bits for sixteen blocks: bit zero is the
+    /// four blocks of the first quadrant, bit one the next four, and so on.
+    ///
+    /// Pinned because the two entropy paths read it in four places between
+    /// them, and a shift by the block number instead of the quadrant would mark
+    /// a block coded when its neighbour's bit was the one set.
+    #[test]
+    fn a_luma_block_is_coded_by_the_bit_of_its_quadrant() {
+        let mb = macroblock(0b0101);
+        for blk in 0..16 {
+            let quadrant = blk / 4;
+            let expected = quadrant == 0 || quadrant == 2;
+            assert_eq!(mb.luma_coded(blk), expected, "block {blk} of 0b0101");
+        }
+        let none = macroblock(0);
+        assert!((0..16).all(|blk| !none.luma_coded(blk)), "a pattern of zero codes nothing");
+        let all = macroblock(0b1111);
+        assert!((0..16).all(|blk| all.luma_coded(blk)), "a pattern of fifteen codes everything");
+    }
+
+    /// The chroma pattern is three values, not a mask: zero codes nothing, one
+    /// codes the DC coefficient alone, two codes DC and AC. A copy that read
+    /// "AC as well" as `>= 1` would decode an AC block the encoder never wrote.
+    #[test]
+    fn the_chroma_pattern_is_three_values_and_not_a_mask() {
+        let dc_and_ac = macroblock_with_chroma(2);
+        assert!(dc_and_ac.chroma_dc_coded() && dc_and_ac.chroma_ac_coded());
+        let dc_only = macroblock_with_chroma(1);
+        assert!(dc_only.chroma_dc_coded());
+        assert!(!dc_only.chroma_ac_coded(), "a pattern of one is the DC coefficient alone");
+        let none = macroblock_with_chroma(0);
+        assert!(!none.chroma_dc_coded() && !none.chroma_ac_coded());
+    }
 }

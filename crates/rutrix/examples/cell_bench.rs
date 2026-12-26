@@ -1,4 +1,8 @@
 //! The cell as a function: the polynomial through what it saw, averaged, on text and on numbers.
+//!
+//! Reference, not a check: nothing in CI runs this example, and it reads
+//! `quran_test.txt`, `quran_train.txt` from `/downloads`, which is not in this repository.
+//! Last change to this file: 2026-12-25.
 
 use std::collections::HashMap;
 
@@ -57,6 +61,8 @@ fn main() {
             let result = if multiply { a * factor } else { a + factor };
             model.learn(&window_of(a), (result & 0xff) as u8);
         }
+        // the learning is done, so the cells sort into the plan the reads run on
+        model.seal();
         let mut right = 0usize;
         for a in 600..900u32 {
             let result = if multiply { a * factor } else { a + factor };

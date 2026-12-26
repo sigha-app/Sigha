@@ -1,16 +1,12 @@
 //! The ladder teaches, the transformer learns: can the table's function fit in a network?
+//!
+//! Reference, not a check: nothing in CI runs this example, and it reads
+//! `arabic_test.txt`, `arabic_train.txt` from `/downloads`, which is not in this repository.
+//! Last change to this file: 2026-12-25.
 
 use rutrix::letters::{Alphabet, LetterLadder};
 use rutrix::transformer::{Config, Transformer, TransformerGrad};
-
-fn fold(bytes: &[u8]) -> u64 {
-    let mut key = 0xcbf2_9ce4_8422_2325u64;
-    for byte in bytes {
-        key ^= u64::from(*byte);
-        key = key.wrapping_mul(0x0000_0100_0000_01b3);
-    }
-    key
-}
+use rutrix::reference::fold;
 
 fn adam(param: &mut [f32], grad: &[f32], m: &mut [f32], v: &mut [f32], step: u32, lr: f32) {
     let (b1, b2, eps) = (0.9f32, 0.999f32, 1e-8f32);

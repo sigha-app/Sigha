@@ -7,6 +7,8 @@
 
 use std::collections::HashMap;
 
+use super::reference::fold;
+
 /// The table, one map a view.
 pub struct Inverse {
     width: usize,
@@ -79,16 +81,6 @@ pub struct Answer {
     pub contradiction: bool,
 }
 
-/// A chunk as one number: FNV-1a over its bytes.
-fn pack(bytes: &[u8]) -> u64 {
-    let mut key = 0xcbf2_9ce4_8422_2325u64;
-    for byte in bytes {
-        key ^= u64::from(*byte);
-        key = key.wrapping_mul(0x0000_0100_0000_01b3);
-    }
-    key
-}
-
 impl Inverse {
     /// Build the sets from the corpus, one map for each view of the window.
     pub fn build(train: &[u8], width: usize, views: &[(usize, usize)]) -> Self {
@@ -99,7 +91,7 @@ impl Inverse {
             let next = train[position];
             counts[usize::from(next)] += 1;
             for (slot, (from, to)) in views.iter().enumerate() {
-                let key = pack(&window[*from..*to]);
+                let key = fold(&window[*from..*to]);
                 *tables[slot].entry(key).or_insert(Set::NONE) = tables[slot].get(&key).copied().unwrap_or(Set::NONE).or(Set::of(next));
             }
         }
@@ -129,7 +121,7 @@ impl Inverse {
         let mut spoken = 0;
         let mut contradiction = false;
         for (slot, (from, to)) in self.views.iter().enumerate() {
-            let key = pack(&window[*from..*to]);
+            let key = fold(&window[*from..*to]);
             if let Some(set) = self.tables[slot].get(&key) {
                 spoken += 1;
                 let narrowed = candidates.and(*set);

@@ -12,6 +12,36 @@ pub const MPEG_SAMPLE_RATES: [[u32; 3]; 3] = [
     [11025, 12000, 8000],
 ];
 
+/// The bitrates MPEG audio names in its header, in kbit/s, by version and by
+/// layer.
+///
+/// One table a version and a layer, because the format states five of them and
+/// the index means the same thing in all five: entry zero is "free", entry
+/// fifteen is forbidden, and the fourteen between them are the rates a frame
+/// can carry. The container reads them to find a frame's length and the
+/// decoders read them to find a frame's bitrate; they were four copies of the
+/// same rows - the transport stream held all five, Layer II held its own, and
+/// Layer III held two more inside its header parser - and a bitrate that drifts
+/// on one side gives frames of the wrong length with no error anywhere.
+pub const MPEG_BITRATES_V1_L1: [u32; 15] = [0, 32, 64, 96, 128, 160, 192, 224, 256, 288, 320, 352, 384, 416, 448];
+pub const MPEG_BITRATES_V1_L2: [u32; 15] = [0, 32, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320, 384];
+pub const MPEG_BITRATES_V1_L3: [u32; 15] = [0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320];
+pub const MPEG_BITRATES_V2_L1: [u32; 15] = [0, 32, 48, 56, 64, 80, 96, 112, 128, 144, 160, 176, 192, 224, 256];
+pub const MPEG_BITRATES_V2_L23: [u32; 15] = [0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160];
+
+/// Whether a frame header's two index fields name a frame at all.
+///
+/// The bitrate index runs from one to fourteen: zero says the frame carries
+/// its bitrate rather than naming it, and fifteen is forbidden. The sample-rate
+/// index runs from zero to two: three is reserved. A header that fails either
+/// is not a frame, and the container and the three decoders each said so in
+/// their own words, in four places - the same three inequalities written out
+/// four times, where one of them going stale reads a forbidden header as a
+/// frame of some length.
+pub const fn mpeg_indices_name_a_frame(bitrate_index: usize, rate_index: usize) -> bool {
+    bitrate_index >= 1 && bitrate_index <= 14 && rate_index <= 2
+}
+
 pub mod aac;
 pub mod aac_bits;
 pub mod aac_cpe;
@@ -201,7 +231,7 @@ fn mpeg_audio_layer(d: &[u8]) -> Option<u8> {
     };
     let bitrate = d[2] >> 4;
     let rate = (d[2] >> 2) & 3;
-    if bitrate == 0 || bitrate == 15 || rate == 3 {
+    if !mpeg_indices_name_a_frame(usize::from(bitrate), usize::from(rate)) {
         return None;
     }
     Some(layer)

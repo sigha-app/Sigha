@@ -1,4 +1,16 @@
+use crate::media::container::avi_fourccs::*;
 use crate::media::util::{err, MediaError, Result};
+
+/// The bit an index entry's flag word sets when the chunk it points at is a
+/// keyframe.
+///
+/// This is the flag word of an `idx1` entry, at byte four of its sixteen. It is
+/// not `AVIF_HASINDEX`, which the writer states as `0x10` in the file header
+/// because that flag word is a different word in a different place: the header
+/// says the file carries an index, the entry says this chunk is a keyframe. The
+/// two numbers are equal and nothing more - tying them together would make one
+/// of them move when the other is meant.
+pub const AVIIF_KEYFRAME: u32 = 0x0000_0010;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
@@ -207,10 +219,10 @@ struct Ctx {
 }
 
 pub fn read(d: &[u8]) -> Result<Demux> {
-    if d.len() < 12 || &d[0..4] != b"RIFF" {
+    if d.len() < 12 || &d[0..4] != RIFF {
         return err("avi: not a RIFF file");
     }
-    if &d[8..12] != b"AVI " {
+    if &d[8..12] != AVI_ {
         return err("avi: a RIFF file, but not an AVI form");
     }
     let size = le32(d, 4).unwrap_or(0) as usize;
@@ -276,7 +288,11 @@ pub fn read(d: &[u8]) -> Result<Demux> {
             }
             continue;
         }
-        let key = flags.binary_search_by_key(at, |e| e.0).ok().map(|i| flags[i].1 & 0x10 != 0).unwrap_or(false);
+        let key = flags
+            .binary_search_by_key(at, |e| e.0)
+            .ok()
+            .map(|i| flags[i].1 & AVIIF_KEYFRAME != 0)
+            .unwrap_or(false);
         let (pts, duration) = match code {
 
             [b'd', b'c'] | [b'd', b'b'] => {
@@ -336,26 +352,26 @@ impl Ctx {
     fn walk(&mut self, d: &[u8], at: usize, end: usize) -> Result<()> {
         for ch in chunks(d, at, end)? {
             match &ch.id {
-                b"RIFF" => {
+                RIFF => {
 
-                    if ch.body.starts_with(b"AVI ") || ch.body.starts_with(b"AVIX") {
+                    if ch.body.starts_with(AVI_) || ch.body.starts_with(b"AVIX") {
                         self.containers += 1;
                         self.walk(d, ch.at + 12, ch.at + 8 + ch.body.len())?;
                     }
                 }
-                b"LIST" => {
+                LIST => {
                     let sub_at = ch.at + 12;
                     let sub_end = ch.at + 8 + ch.body.len();
-                    if ch.body.starts_with(b"hdrl") {
+                    if ch.body.starts_with(HDRL) {
                         self.header(d, sub_at, sub_end)?;
-                    } else if ch.body.starts_with(b"movi") || ch.body.starts_with(b"rec ") {
+                    } else if ch.body.starts_with(MOVI) || ch.body.starts_with(b"rec ") {
                         if self.movi_base.is_none() {
                             self.movi_base = Some(ch.at + 8);
                         }
                         self.movi(d, sub_at, sub_end)?;
                     }
                 }
-                b"idx1" => {
+                IDX1 => {
                     let mut entries = Vec::with_capacity(ch.body.len() / 16);
                     for e in ch.body.as_chunks::<16>().0 {
                         entries.push((le32(e, 8).unwrap_or(0), le32(e, 4).unwrap_or(0)));
@@ -372,7 +388,7 @@ impl Ctx {
         for ch in chunks(d, at, end)? {
             match &ch.id {
 
-                b"LIST" => self.movi(d, ch.at + 12, ch.at + 8 + ch.body.len())?,
+                LIST => self.movi(d, ch.at + 12, ch.at + 8 + ch.body.len())?,
                 b"JUNK" | b"ix00" | b"ix01" | b"ix02" | b"ix03" => {
                     if ch.padded {
                         self.padding += 1;
@@ -392,13 +408,13 @@ impl Ctx {
     fn header(&mut self, d: &[u8], at: usize, end: usize) -> Result<()> {
         for ch in chunks(d, at, end)? {
             match &ch.id {
-                b"avih" => {
+                AVIH => {
                     self.frame_micros = le32(ch.body, 0).unwrap_or(0);
                     self.width = le32(ch.body, 32).unwrap_or(0);
                     self.height = le32(ch.body, 36).unwrap_or(0);
                 }
-                b"LIST"
-                    if ch.body.starts_with(b"strl") => {
+                LIST
+                    if ch.body.starts_with(STRL) => {
                         self.strl(d, ch.at + 12, ch.at + 8 + ch.body.len())?;
                     }
                 _ => {}
@@ -427,22 +443,25 @@ impl Ctx {
         let mut config: Vec<u8> = Vec::new();
         for ch in &chs {
             match &ch.id {
-                b"strh" => {
+                STRH => {
                     if ch.body.len() < 56 {
                         return err("avi: a stream header shorter than the 56 bytes the format gives it");
                     }
                     stream_type.copy_from_slice(&ch.body[0..4]);
-                    kind = match &ch.body[0..4] {
-                        b"vids" => Kind::Video,
-                        b"auds" => Kind::Audio,
-                        _ => Kind::Other,
+                    let stream_fourcc = &ch.body[0..4];
+                    kind = if stream_fourcc == VIDS.as_slice() {
+                        Kind::Video
+                    } else if stream_fourcc == AUDS.as_slice() {
+                        Kind::Audio
+                    } else {
+                        Kind::Other
                     };
                     time_base = (le32(ch.body, 20).unwrap_or(0), le32(ch.body, 24).unwrap_or(0));
                     start = le32(ch.body, 28).unwrap_or(0);
                     length = le32(ch.body, 32).unwrap_or(0);
                     block_align = le16(ch.body, 44).unwrap_or(0);
                 }
-                b"strf" => match kind {
+                STRF => match kind {
                     Kind::Video => {
                         let fourcc: [u8; 4] = ch.body.get(16..20).map(|s| [s[0], s[1], s[2], s[3]]).unwrap_or([0; 4]);
                         compression = fourcc;

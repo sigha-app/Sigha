@@ -108,14 +108,17 @@ pub fn poly_key(bytes: &[u8]) -> u64 {
     key
 }
 
-/// A fingerprint of a corpus, so a printed number says which bytes it was measured on.
+/// A fingerprint of a corpus, so a printed number says which bytes it was
+/// measured on: FNV-1a over the bytes, in 64 bits.
+///
+/// The whole of the hash is the offset basis, the xor and the multiply by the
+/// prime, and this crate wrote it out three times before - as `fold` here, as
+/// `fold` again in `letters`, and as `pack` in `inverse`. A fingerprint that
+/// differs between two of them is two numbers about the same bytes, which is the
+/// one thing a fingerprint may not be, so the hash itself is stated once in
+/// `sigha-hash` beside the digests and this is the name this crate calls it.
 pub fn fold(bytes: &[u8]) -> u64 {
-    let mut key = 0xcbf2_9ce4_8422_2325u64;
-    for byte in bytes {
-        key ^= u64::from(*byte);
-        key = key.wrapping_mul(0x0000_0100_0000_01b3);
-    }
-    key
+    sigha_hash::fnv::fnv1a64(bytes)
 }
 
 /// The reference ladder: one table a length, longest first.
@@ -454,6 +457,18 @@ pub fn measure(train: &[u8], test: &[u8], lengths: &[usize], start: usize, strid
 #[cfg(test)]
 mod tests {
     use super::{fold, measure, poly_key, unigram, ReferenceLadder, LEVELS, START};
+
+    /// The fingerprint is FNV-1a in 64 bits, pinned against the three values the
+    /// algorithm's own description gives: the empty string is the offset basis,
+    /// "a" is one xor and one multiply later, and "foobar" is the one everybody
+    /// quotes. Every digest this crate prints comes through here, so a moved
+    /// constant would silently relabel every corpus it ever measured.
+    #[test]
+    fn the_fingerprint_is_fnv_1a_in_64_bits() {
+        assert_eq!(fold(b""), 0xcbf2_9ce4_8422_2325);
+        assert_eq!(fold(b"a"), 0xaf63_dc4c_8601_ec8c);
+        assert_eq!(fold(b"foobar"), 0x8594_4171_f739_67e8);
+    }
 
     /// A window's key is a polynomial in 257, and a different window is a different key.
     #[test]

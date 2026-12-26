@@ -1,5 +1,9 @@
 //! The reference ladder's number, with the line that says what it measured, and what predicting
 //! costs against what scoring costs.
+//!
+//! Reference, not a check: nothing in CI runs this example, and it reads
+//! `arabic_test.txt`, `arabic_train.txt` from `/downloads`, which is not in this repository.
+//! Last change to this file: 2026-12-25.
 use std::time::Instant;
 
 use rutrix::letters::Alphabet;

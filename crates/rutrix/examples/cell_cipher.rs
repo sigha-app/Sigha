@@ -6,6 +6,10 @@
 //! keystream from a split mix generator is breakable by anyone who keeps the file and has time.
 //!
 //! Run: `cargo run --release --example cell_cipher -- <chars|words>`
+//!
+//! Reference, not a check: nothing in CI runs this example, and it reads
+//! `arabic_test.txt`, `arabic_train.txt`, `hadith_train.txt` from `/downloads`, which is not in this repository.
+//! Last change to this file: 2026-12-25.
 
 use std::collections::HashMap;
 
@@ -268,6 +272,9 @@ fn main() {
     let widest = written.iter().map(|bytes| bytes.len()).max().unwrap_or(0);
     let mut buffer: Vec<u8> = vec![0u8; widest];
     let started = std::time::Instant::now();
+    // sink only keeps the loop from being optimised away. `written` is filled from a HashMap,
+    // so its order changes between processes and this number is not comparable across runs:
+    // never read it as a result, only the ns figures beside it.
     let mut sink = 0u8;
     for (at, bytes) in written.iter().enumerate() {
         buffer[..bytes.len()].copy_from_slice(bytes);
@@ -282,6 +289,7 @@ fn main() {
         "INPLACE|keystream in place over a loaded cell {in_place_ns:.2} ns a cell|sink {sink}|measured"
     );
     let started = std::time::Instant::now();
+    // same as sink: a map order artefact, not a number to compare.
     let mut sink2 = 0u32;
     for bytes in written.iter() {
         let mut at = 0usize;

@@ -1,8 +1,13 @@
 //! Attention with the quadratic form: phi(k) = (1, k, k (x) k), the state accumulated as integers.
+//!
+//! Reference, not a check: nothing in CI runs this example, and it reads
+//! `arabic_test.txt`, `arabic_train.txt`, `quran_test.txt`, `quran_train.txt` from `/downloads`, which is not in this repository.
+//! Last change to this file: 2026-12-25.
 
 use std::collections::HashSet;
 
 use rutrix::letters::Alphabet;
+use rutrix::reference::fold;
 
 /// An Eisenstein integer a + b w, with w^2 = -1 - w.
 #[derive(Clone, Copy, Default)]
@@ -17,15 +22,6 @@ fn mul(a: Eis, b: Eis) -> Eis {
 
 fn add(a: Eis, b: Eis) -> Eis {
     Eis { re: a.re + b.re, im: a.im + b.im }
-}
-
-fn fold(bytes: &[u8]) -> u64 {
-    let mut key = 0xcbf2_9ce4_8422_2325u64;
-    for byte in bytes {
-        key ^= u64::from(*byte);
-        key = key.wrapping_mul(0x0000_0100_0000_01b3);
-    }
-    key
 }
 
 fn grams(text: &[u8], n: usize) -> HashSet<u64> {

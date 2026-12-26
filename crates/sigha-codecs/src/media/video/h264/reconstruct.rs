@@ -140,11 +140,18 @@ impl Modes {
     }
 }
 
-fn n_c(left: Option<u32>, top: Option<u32>) -> i32 {
+/// The context a residual block is read in, from how many coefficients its two
+/// neighbours hold (H.264 9.2.1).
+///
+/// Two neighbours are averaged, one stands alone, and none is zero. The two
+/// entropy paths - CAVLC here and CABAC in `inter_recon` - each stated this in
+/// their own copy; a difference between the copies is a context that differs
+/// between the paths, which decodes a picture that looks plausible and is
+/// wrong.
+pub(crate) fn n_c(left: Option<u32>, top: Option<u32>) -> i32 {
     match (left, top) {
         (Some(a), Some(b)) => ((a + b + 1) >> 1) as i32,
-        (Some(a), None) => a as i32,
-        (None, Some(b)) => b as i32,
+        (Some(a), None) | (None, Some(a)) => a as i32,
         (None, None) => 0,
     }
 }
@@ -257,8 +264,9 @@ pub fn parse_residuals_cavlc(
                 for (blk, slot) in out.luma_ac.iter_mut().enumerate() {
                     let (bx, by) = luma4x4_position(blk);
                     let (ax, ay) = (mb_x * 4 + bx, mb_y * 4 + by);
-                    let left_n = if bx > 0 || slice.left(mb_x, mb_y) { counts.get(0, ax - 1, ay) } else { None };
-                    let top_n = if by > 0 || slice.top(mb_x, mb_y) { counts.get(0, ax, ay - 1) } else { None };
+                    let have = neighbours_4x4(mb_x, mb_y, bx, by, slice);
+                    let left_n = if have.left { counts.get(0, ax - 1, ay) } else { None };
+                    let top_n = if have.top { counts.get(0, ax, ay - 1) } else { None };
                     let n_c = n_c(left_n, top_n);
                     let ac = cavlc::residual_block(rbsp, BlockKind::LumaAc, n_c)?;
                     counts.set(0, ax, ay, super::byte(ac.total_coeff, "total_coeff")?);
@@ -270,9 +278,10 @@ pub fn parse_residuals_cavlc(
             for (blk, slot) in out.luma_ac.iter_mut().enumerate() {
                 let (bx, by) = luma4x4_position(blk);
                 let (ax, ay) = (mb_x * 4 + bx, mb_y * 4 + by);
-                let left_n = if bx > 0 || slice.left(mb_x, mb_y) { counts.get(0, ax - 1, ay) } else { None };
-                let top_n = if by > 0 || slice.top(mb_x, mb_y) { counts.get(0, ax, ay - 1) } else { None };
-                if (mb.cbp_luma >> (blk / 4)) & 1 != 0 {
+                let have = neighbours_4x4(mb_x, mb_y, bx, by, slice);
+                let left_n = if have.left { counts.get(0, ax - 1, ay) } else { None };
+                let top_n = if have.top { counts.get(0, ax, ay - 1) } else { None };
+                if mb.luma_coded(blk) {
                     let n_c = n_c(left_n, top_n);
                     let decoded = cavlc::residual_block(rbsp, BlockKind::Luma4x4, n_c)?;
                     counts.set(0, ax, ay, super::byte(decoded.total_coeff, "total_coeff")?);
@@ -288,28 +297,21 @@ pub fn parse_residuals_cavlc(
         }
     }
 
-    if mb.cbp_chroma > 0 {
+    if mb.chroma_dc_coded() {
         for plane in 1..3usize {
             let block = cavlc::residual_block(rbsp, BlockKind::ChromaDc420, -1)?;
             out.chroma_dc[plane - 1].copy_from_slice(&block.coeffs[..4]);
         }
     }
 
-    if mb.cbp_chroma == 2 {
+    if mb.chroma_ac_coded() {
         for plane in 1..3usize {
             for by in 0..2 {
                 for bx in 0..2 {
                     let (ax, ay) = (mb_x * 2 + bx, mb_y * 2 + by);
-                    let left_n = if bx > 0 || slice.left(mb_x, mb_y) {
-                        counts.get(plane, ax - 1, ay)
-                    } else {
-                        None
-                    };
-                    let top_n = if by > 0 || slice.top(mb_x, mb_y) {
-                        counts.get(plane, ax, ay - 1)
-                    } else {
-                        None
-                    };
+                    let have = neighbours_4x4(mb_x, mb_y, bx, by, slice);
+                    let left_n = if have.left { counts.get(plane, ax - 1, ay) } else { None };
+                    let top_n = if have.top { counts.get(plane, ax, ay - 1) } else { None };
                     let n_c = n_c(left_n, top_n);
                     let ac = cavlc::residual_block(rbsp, BlockKind::Chroma4x4, n_c)?;
                     counts.set(plane, ax, ay, super::byte(ac.total_coeff, "total_coeff")?);
@@ -428,7 +430,7 @@ pub fn reconstruct_intra(
                     let mut pred = [0i32; 16];
                     intra::predict_4x4(mode, &samples, &mut pred);
 
-                    let mut block = if (mb.cbp_luma >> (blk / 4)) & 1 != 0 {
+                    let mut block = if mb.luma_coded(blk) {
                         residuals.luma_ac[blk]
                     } else {
                         [0i32; 16]
@@ -461,7 +463,7 @@ pub fn reconstruct_intra(
     ];
 
     let mut dc = [[0i32; 4]; 3];
-    if mb.cbp_chroma > 0 {
+    if mb.chroma_dc_coded() {
         for plane in 1..3usize {
             dc[plane] = residuals.chroma_dc[plane - 1];
             transform::hadamard_chroma_dc(&mut dc[plane]);
@@ -535,4 +537,44 @@ pub fn mb_qp(previous: i32, delta: i32, pic_init_qp: i32) -> i32 {
     // `rem_euclid(52)` answers 0..=51 for every i64, which is the whole reason
     // the conversion cannot fail.
     i32::try_from(folded).expect("a remainder below 52 fits i32")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The neighbour count is the law in 9.2.1, pinned where both entropy
+    /// paths now read it: two neighbours averaged with the odd sum rounding
+    /// up, one neighbour standing alone, none at zero.
+    #[test]
+    fn the_neighbour_count_averages_two_neighbours_and_carries_one_alone() {
+        assert_eq!(n_c(Some(4), Some(7)), 6, "(4 + 7 + 1) >> 1");
+        assert_eq!(n_c(Some(7), Some(4)), 6, "the order of the two does not matter");
+        assert_eq!(n_c(Some(3), Some(4)), 4, "an odd sum rounds up, which is the + 1");
+        assert_eq!(n_c(Some(0), Some(0)), 0);
+        assert_eq!(n_c(Some(9), None), 9, "one neighbour stands alone");
+        assert_eq!(n_c(None, Some(9)), 9);
+        assert_eq!(n_c(None, None), 0, "no neighbour is the zero context");
+    }
+
+    /// A block's neighbour is there when the block is not against its
+    /// macroblock's edge, or when the macroblock itself has one.
+    ///
+    /// The rule is one sentence and the decoder asked it in ten places before
+    /// this: at the frame's edge a block one along inside the macroblock still
+    /// has its left neighbour, and a macroblock that starts a slice does not
+    /// inherit the one before it.
+    #[test]
+    fn a_block_inside_a_macroblock_has_its_neighbour_whatever_the_slice_says() {
+        let slice = SliceStart { first_mb: 0, width_mbs: 4 };
+        let corner = neighbours_4x4(0, 0, 0, 0, slice);
+        assert!(!corner.left && !corner.top && !corner.top_left, "the frame's first block has neither");
+        assert!(neighbours_4x4(0, 0, 1, 0, slice).left, "one block along, the neighbour is inside the macroblock");
+        assert!(neighbours_4x4(0, 0, 0, 1, slice).top);
+        assert!(neighbours_4x4(1, 0, 0, 0, slice).left, "a macroblock with a left neighbour gives every block one");
+        assert!(!neighbours_4x4(0, 1, 0, 0, slice).left, "a macroblock that starts a row has none");
+        let later = SliceStart { first_mb: 2, width_mbs: 4 };
+        assert!(!neighbours_4x4(2, 0, 0, 0, later).left, "the first macroblock of a slice does not inherit one");
+        assert!(neighbours_4x4(3, 0, 0, 0, later).left, "the next macroblock in that slice does");
+    }
 }
