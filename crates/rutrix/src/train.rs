@@ -63,3 +63,37 @@ pub fn generated(seed: u64, symbols: usize) -> Vec<u8> {
     }
     out
 }
+
+/// A corpus with a language in it: fifty words, in the order a generator picks them.
+///
+/// [`generated`] has no structure at all, so it can tell a loop that memorises from a loop that
+/// learns nothing, and it cannot tell a loop that learns from one that does not: there is nothing
+/// in it to learn. This one has the structure text has and a generator does not - the next letter
+/// inside a word is close to fixed by the two before it, and the word after a space is not - so a
+/// refinement of the context can be measured against a corpus that rewards the ones that are
+/// real and refutes the ones that are noise.
+///
+/// The words are common English and the order is a linear generator's, so two seeds give two
+/// texts in the same language and no shared sentences: a number measured on one of them is a
+/// number about the language and not about the text.
+pub fn prose(seed: u64, symbols: usize) -> Vec<u8> {
+    const WORDS: [&str; 50] = [
+        "the", "of", "and", "to", "in", "that", "it", "is", "was", "for", "on", "are", "as",
+        "with", "his", "they", "at", "be", "this", "have", "from", "or", "one", "had", "by",
+        "word", "but", "not", "what", "all", "were", "when", "we", "there", "can", "an", "your",
+        "which", "their", "said", "if", "do", "will", "each", "about", "how", "up", "out", "them",
+        "then",
+    ];
+    let mut state = seed | 1;
+    let mut out = Vec::with_capacity(symbols + 8);
+    while out.len() < symbols {
+        state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        let word = WORDS[(state >> 33) as usize % WORDS.len()];
+        if !out.is_empty() {
+            out.push(b' ');
+        }
+        out.extend_from_slice(word.as_bytes());
+    }
+    out.truncate(symbols);
+    out
+}
