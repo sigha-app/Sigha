@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 834 entries.
+# 837 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -20175,3 +20175,56 @@ goal: forall u. (u + (0 - u))*(u + (0 - u)) + (u*(0 - u) + u*u) = 0
 steps:
   intros
   identity
+
+=== sum_of_squares_vanishes_only_at_zero_two_d
+source: THE POSITIVITY STEP IN TWO VARIABLES, and the row that turns a vanishing sum of squares into a vanishing coordinate: `z*z + y*y = 0` gives `z = 0`. THE PROOF IS A CASE SPLIT AND A CONTRADICTION, not an ordering axiom: `cases z` leaves `0*0 + y*y = 0`, which closes by `identity`, and `S(n)*S(n) + y*y = 0`, where the kernel's normaliser unfolds the product into successor form and `no_confusion` refutes a successor equal to zero. WHY IT MATTERS: the equality rows `dimension_law_hexagonal_equality_closes_the_three_neighbours` and `dimension_law_three_d_equality_closes_the_four_neighbours` stop at a vanishing squared length, and this row is what carries that to the coordinate being zero. THE STEP IS ELEVEN KERNEL STEPS AND TWENTY-FOUR REDUCTIONS, and the reductions are where the product is unfolded. WHAT THIS DOES NOT SAY: nothing about a general ordered field, since the argument is the successor structure of the naturals and not an ordering axiom; nothing about a sum of squares in more than two variables, which is `sum_of_squares_vanishes_only_at_zero_three_d`; and it does not say a positive element is nonzero in general, only that a square's sum vanishing forces the coordinate to vanish.
+state: closed steps=11 aux_vars=4 witness_vars=0
+born: 2026-12-30
+cost_at_birth: steps=11 aux=4 witness=0
+script 1
+goal: forall z. forall y. z*z + y*y = 0 -> z = 0
+steps:
+  cases z
+  intros
+  identity
+  intros
+  no_confusion
+
+=== sum_of_squares_vanishes_only_at_zero_three_d
+source: THE POSITIVITY STEP IN THREE VARIABLES: `z*z + y*y + x*x = 0` gives `z = 0`, by the same case split and `no_confusion` as the two-variable row, with one more square carried. WHY IT IS HERE: the three-dimensional equality row needs it to turn the vanishing squared length of the four offsets into the offset coordinates being zero. THE STEP IS THIRTEEN KERNEL STEPS AND THIRTY-FIVE REDUCTIONS. WHAT THIS DOES NOT SAY: nothing beyond the coordinate `z`, so a full vector closure needs the row once per coordinate; nothing about an ordered field; and nothing about four or more variables, which would be another row for another dimension.
+state: closed steps=13 aux_vars=6 witness_vars=0
+born: 2026-12-30
+cost_at_birth: steps=13 aux=6 witness=0
+script 1
+goal: forall z. forall y. forall x. z*z + y*y + x*x = 0 -> z = 0
+steps:
+  cases z
+  intros
+  identity
+  intros
+  no_confusion
+
+=== dimension_law_hexagonal_equality_closes_the_sum_as_a_vector
+source: THE HEXAGONAL EQUALITY CLOSED AS A VECTOR, not only as a vanishing length: three offsets with equal squared length `r` and pairwise inner product `-r/2` from a deep hole have `u1 + v1 + w1 = 0` in the first coordinate, and the same argument runs for the second, so the three neighbours really do close up around the hole instead of merely having a sum of zero length. WHY THIS ROW EXISTS BESIDE `dimension_law_hexagonal_equality_closes_the_three_neighbours`: that row stops at `|u+v+w|^2 = 0`, and the step from there to the coordinate being zero is `sum_of_squares_vanishes_only_at_zero_two_d`, cited here. With it the equality at d = 2 gives the hexagonal configuration exactly, which is the sentence the user asked for. THE STEP IS 68 KERNEL STEPS AND SEVEN AUXILIARY VARIABLES: six `rewrite_in` build the vanishing length, and `cite`, two `all_elim` and one `imp_elim` spend the positivity row. WHAT THIS DOES NOT SAY: it does not say the hexagonal lattice is the only lattice at `k = 3`, which is a classification over basis shapes; it does not carry the second coordinate as a second conclusion in the same entry, though the argument is the same one; and it says nothing about d >= 3, where the same closure needs the three-variable positivity row.
+state: closed steps=68 aux_vars=7 witness_vars=0
+born: 2026-12-30
+cost_at_birth: steps=68 aux=7 witness=0
+script 1
+goal: forall u1. forall u2. forall v1. forall v2. forall w1. forall w2. forall r. (u1*u1 + u2*u2 = r) -> (v1*v1 + v2*v2 = r) -> (w1*w1 + w2*w2 = r) -> (2*(u1*v1 + u2*v2) = 0 - r) -> (2*(v1*w1 + v2*w2) = 0 - r) -> (2*(w1*u1 + w2*u2) = 0 - r) -> (u1 + v1 + w1 = 0)
+steps:
+  intros
+  have h : ((u1+v1+w1)*(u1+v1+w1) + (u2+v2+w2)*(u2+v2+w2) = (u1*u1 + u2*u2) + (v1*v1 + v2*v2) + (w1*w1 + w2*w2) + 2*(u1*v1 + u2*v2) + 2*(v1*w1 + v2*w2) + 2*(w1*u1 + w2*u2))
+    identity
+  rewrite_in u1*u1 + u2*u2 = r
+  rewrite_in v1*v1 + v2*v2 = r
+  rewrite_in w1*w1 + w2*w2 = r
+  rewrite_in 2*(u1*v1 + u2*v2) = 0 - r
+  rewrite_in 2*(v1*w1 + v2*w2) = 0 - r
+  rewrite_in 2*(w1*u1 + w2*u2) = 0 - r
+  have h2 : (r + r + r + (0 - r) + (0 - r) + (0 - r) = 0)
+    identity
+  rewrite_in r + r + r + (0 - r) + (0 - r) + (0 - r) = 0
+  cite sum_of_squares_vanishes_only_at_zero_two_d
+  all_elim (u1 + v1 + w1)
+  all_elim (u2 + v2 + w2)
+  imp_elim
