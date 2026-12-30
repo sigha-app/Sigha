@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 817 entries.
+# 818 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -19823,6 +19823,25 @@ steps:
   exists ((n+1)*(10+3*j)*R + 5*(n+1)*n*q + 2*w)
   subst (2*((n+1)*n*l) + 2*w = 2*(n+1)*(n+1)*R)
   subst n = 4 + j
+  identity
+
+=== dimension_law_pair_sum_four_axes_with_a_centre
+source: THE COORDINATE STEP AT EVERY VERTEX COUNT IN FOUR DIMENSIONS, the sibling of `dimension_law_pair_sum_three_axes_with_a_centre`: given the scalar identity on each of the four axes and the shift law on each, the pair sum over the points plus `|P - n*c|^2` is `n` times the four shifted sums. THE PROOF IS EIGHT SUBSTITUTIONS AND ONE IDENTITY. WHY IT IS A ROW: the three-axis version is what the d = 3 bound consumes, and this is the same sentence with one more coordinate, so the d = 4 arithmetic (`dimension_law_four_d_every_cell`) has the identity it needs at every vertex count and not only at the simplex. WHAT THIS DOES NOT SAY: nothing about a lattice or a covering radius, and nothing about the defect being non-negative, which is `|P - n*c|^2` being a sum of squares and not a fact this entry states. TWENTY-ONE VARIABLES IS THE PRICE OF FOUR AXES WITHOUT A VECTOR TYPE, and it is the second data point on that price: three axes cost sixteen, four cost twenty-one.
+state: closed steps=46 aux_vars=21 witness_vars=0
+born: 2026-12-30
+cost_at_birth: steps=46 aux=21 witness=0
+script 1
+goal: forall n. forall Sa. forall Sb. forall Sc. forall Sd. forall A. forall B. forall C. forall D. forall u. forall v. forall w. forall t. forall Xa. forall Xb. forall Xc. forall Xd. forall Ta. forall Tb. forall Tc. forall Td. (Sa = n*Xa - A*A) -> (Sb = n*Xb - B*B) -> (Sc = n*Xc - C*C) -> (Sd = n*Xd - D*D) -> (Ta = n*(u*u) - 2*u*A + Xa) -> (Tb = n*(v*v) - 2*v*B + Xb) -> (Tc = n*(w*w) - 2*w*C + Xc) -> (Td = n*(t*t) - 2*t*D + Xd) -> (Sa + Sb + Sc + Sd + ((A - n*u)*(A - n*u) + (B - n*v)*(B - n*v) + (C - n*w)*(C - n*w) + (D - n*t)*(D - n*t)) = n*(Ta + Tb + Tc + Td))
+steps:
+  intros
+  subst (Sa = n*Xa - A*A)
+  subst (Sb = n*Xb - B*B)
+  subst (Sc = n*Xc - C*C)
+  subst (Sd = n*Xd - D*D)
+  subst (Ta = n*(u*u) - 2*u*A + Xa)
+  subst (Tb = n*(v*v) - 2*v*B + Xb)
+  subst (Tc = n*(w*w) - 2*w*C + Xc)
+  subst (Td = n*(t*t) - 2*t*D + Xd)
   identity
 
 === dimension_law_line_k_four

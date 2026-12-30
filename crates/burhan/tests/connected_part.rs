@@ -68,8 +68,8 @@ use std::path::{Path, PathBuf};
 /// classification, the entries that refuse the floor of 2.0314 as a proof step, and the
 /// arithmetic ones that follow them: the library goes from 792 entries and 41,836 steps to
 /// 809 and 42,055.
-const ENTRIES: usize = 817;
-const STEPS: usize = 42_272;
+const ENTRIES: usize = 818;
+const STEPS: usize = 42_318;
 const ROOTS: usize = 52;
 const CONNECTED_ENTRIES: usize = 86;
 const CONNECTED_STEPS: usize = 6_640;
