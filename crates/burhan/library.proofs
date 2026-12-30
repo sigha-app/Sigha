@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 814 entries.
+# 816 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -19778,6 +19778,37 @@ steps:
   subst (sum(x, S(n)) = sum(x, n) + x(n))
   subst (sum(\j. (x(n) - x(j))*(x(n) - x(j)), n) = n*(x(n)*x(n)) - 2*x(n)*sum(x, n) + sum(\i. x(i)*x(i), n))
   subst (sum(\i. sum(\j. (x(i) - x(j))*(x(i) - x(j)), i), n) = n*sum(\i. x(i)*x(i), n) - sum(x, n)*sum(x, n))
+  identity
+
+=== dimension_law_pair_sum_three_axes_with_a_centre
+source: THE COORDINATE STEP AT EVERY VERTEX COUNT, as arithmetic: given the scalar identity on each of the three axes - `Sa = n*Xa - A*A` and its two siblings, with `Xa` the sum of squares and `A` the sum - and the shift law on each axis - `Ta = n*(u*u) - 2*u*A + Xa`, the sum of squared distances from the axis values to the centre's coordinate - the pair sum over the points plus `|P - n*c|^2` is `n` times the three shifted sums. THE PROOF IS SIX SUBSTITUTIONS AND ONE IDENTITY, and the identity is the vector statement written out in coordinates: the sum of `|p_i - p_j|^2` over the pairs plus `|P - n*c|^2` is `n` times the sum of `|p_i - c|^2`. WHY IT IS A ROW: the tree had the identity at four points in three coordinates (`dimension_law_lagrange_three_axes`) and at three points in two (`dimension_law_lagrange_two_axes`), and the scalar identity is now at every vertex count (`sum_of_pair_squares_is_n_sigma_minus_p_squared`); this is the join at every count, and the six hypotheses are exactly what those entries deliver - three scalar identities and three shift laws. WHAT THIS DOES NOT SAY: nothing about a lattice, a Delaunay cell or a covering radius - the right-hand side is the radii only after the caller says the vertices are equidistant from the centre, and `|P - n*c|^2` is the defect `D` and not a term of the geometry. SIXTEEN VARIABLES IS THE PRICE OF THREE AXES WITHOUT A VECTOR TYPE: a vector-typed identity would say the same sentence at six variables, and this surface has no vectors, so the coordinates are written out and the cost shows in the aux count.
+state: closed steps=35 aux_vars=16 witness_vars=0
+born: 2026-12-30
+cost_at_birth: steps=35 aux=16 witness=0
+script 1
+goal: forall n. forall Sa. forall Sb. forall Sc. forall A. forall B. forall C. forall u. forall v. forall w. forall Xa. forall Xb. forall Xc. forall Ta. forall Tb. forall Tc. (Sa = n*Xa - A*A) -> (Sb = n*Xb - B*B) -> (Sc = n*Xc - C*C) -> (Ta = n*(u*u) - 2*u*A + Xa) -> (Tb = n*(v*v) - 2*v*B + Xb) -> (Tc = n*(w*w) - 2*w*C + Xc) -> (Sa + Sb + Sc + ((A - n*u)*(A - n*u) + (B - n*v)*(B - n*v) + (C - n*w)*(C - n*w)) = n*(Ta + Tb + Tc))
+steps:
+  intros
+  subst (Sa = n*Xa - A*A)
+  subst (Sb = n*Xb - B*B)
+  subst (Sc = n*Xc - C*C)
+  subst (Ta = n*(u*u) - 2*u*A + Xa)
+  subst (Tb = n*(v*v) - 2*v*B + Xb)
+  subst (Tc = n*(w*w) - 2*w*C + Xc)
+  identity
+
+=== dimension_law_table_rows_under_the_bound
+source: THE TWO ROWS OF THE LAW'S TABLE THAT WERE STILL MISSING, so that every lattice the table checks is under the bound in the tree and not only on paper: the square `Z^2` at `lambda_1^2 = 2` and `rho_cov^2 = 1` has `k = 2` against the two-dimensional bound 3, and `Z^3` at `lambda_1^2 = 4` and `rho_cov^2 = 3` has `k = 4/3` against the three-dimensional bound `8/3`. BOTH ARE CROSS-MULTIPLIED WITH THE WITNESSES WRITTEN: `2 <= 3*1` with the gap 1, and `3*4 <= 8*3` with the gap 12 - and neither gap is zero, which is the difference between these rows and the three sharp cases (`Z`, the hexagonal lattice and FCC), where the gap is zero and the entry says so by giving the witness 0. WHAT THIS DOES NOT SAY: nothing proves `2 + 2/d` is the bound for the lattice class - the file this table comes from says the same thing in as many words, and a table of checked rows is a check and not a proof; and the four radii are the classical values written in this note, the way `dimension_law_hex_k_three` carries its numbers.
+state: closed steps=5 aux_vars=0 witness_vars=2
+born: 2026-12-30
+cost_at_birth: steps=5 aux=0 witness=2
+script 1
+goal: (2 <= 3*1 (witness 1)) /\ (3*4 <= 8*3 (witness 12))
+steps:
+  and_intro
+  exists 1
+  identity
+  exists 12
   identity
 
 === dimension_law_line_k_four
