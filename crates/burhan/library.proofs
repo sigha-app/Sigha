@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 832 entries.
+# 833 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -20137,4 +20137,30 @@ steps:
   have h2 : (r + r + r + (0 - r) + (0 - r) + (0 - r) = 0)
     identity
   rewrite_in r + r + r + (0 - r) + (0 - r) + (0 - r) = 0
+  assumption
+
+=== dimension_law_three_d_equality_closes_the_four_neighbours
+source: THE SHAPE THE EQUALITY FORCES IN THREE DIMENSIONS, the companion of `dimension_law_hexagonal_equality_closes_the_three_neighbours`. Four nearest lattice neighbours at equal squared distance `rho^2 = r` from a deep hole, sitting at the tetrahedral angle: each pair of offsets has inner product `-r/3`, so the pairwise squared distance is `2r + 2r/3 = 8r/3`, which is the equality `lambda_1^2 = (8/3)*rho^2` at d = 3 - the same `8/3` that `dimension_law_fcc_at_eight_thirds` carries as a bare number. The entry proves that the four offsets close up: three times the squared length of their sum is zero, as a polynomial identity in the twelve coordinates and `r`. WHY THE FACTOR THREE: the surface has no fractions, so the angle is carried as `3*(u.v) = -r` and the goal is scaled by three to meet it; without the scale the hypothesis would need `-2r/3`. WHY IT IS THE TETRAHEDRON AND NOT SOMETHING TETRAHEDRON-LIKE: four vectors at the tetrahedral angle in three dimensions span the body-centred cubic pattern, so the equality at d = 3 has the tetrahedral configuration's angles, which is what makes the `8/3` a shape and not just a ratio. THE STEP IS 85 KERNEL STEPS AND THIRTEEN AUXILIARY VARIABLES, and the count is what the rewrite chain costs: ten `rewrite_in` on the accumulated identity, since `identity` does not consume hypotheses. WHAT THIS DOES NOT SAY: it does not say the four offsets sum to the zero vector, only that their sum has zero squared length, which needs the positivity rule the kernel has not got; it does not say a lattice with this configuration is the only one at `8/3`, which is a classification over basis shapes; and it does not say the four neighbours form a lattice basis, only that the equality's angles are the tetrahedral ones.
+state: closed steps=85 aux_vars=13 witness_vars=0
+born: 2026-12-30
+cost_at_birth: steps=85 aux=13 witness=0
+script 1
+goal: forall u1. forall u2. forall u3. forall v1. forall v2. forall v3. forall w1. forall w2. forall w3. forall z1. forall z2. forall z3. forall r. ((u1*u1 + u2*u2 + u3*u3) = r) -> ((v1*v1 + v2*v2 + v3*v3) = r) -> ((w1*w1 + w2*w2 + w3*w3) = r) -> ((z1*z1 + z2*z2 + z3*z3) = r) -> (3*(u1*v1 + u2*v2 + u3*v3) = 0 - r) -> (3*(u1*w1 + u2*w2 + u3*w3) = 0 - r) -> (3*(u1*z1 + u2*z2 + u3*z3) = 0 - r) -> (3*(v1*w1 + v2*w2 + v3*w3) = 0 - r) -> (3*(v1*z1 + v2*z2 + v3*z3) = 0 - r) -> (3*(w1*z1 + w2*z2 + w3*z3) = 0 - r) -> (3*((u1+v1+w1+z1)*(u1+v1+w1+z1) + (u2+v2+w2+z2)*(u2+v2+w2+z2) + (u3+v3+w3+z3)*(u3+v3+w3+z3)) = 0)
+steps:
+  intros
+  have h : (3*((u1+v1+w1+z1)*(u1+v1+w1+z1) + (u2+v2+w2+z2)*(u2+v2+w2+z2) + (u3+v3+w3+z3)*(u3+v3+w3+z3)) = 3*(u1*u1 + u2*u2 + u3*u3) + 3*(v1*v1 + v2*v2 + v3*v3) + 3*(w1*w1 + w2*w2 + w3*w3) + 3*(z1*z1 + z2*z2 + z3*z3) + 2*(3*(u1*v1 + u2*v2 + u3*v3)) + 2*(3*(u1*w1 + u2*w2 + u3*w3)) + 2*(3*(u1*z1 + u2*z2 + u3*z3)) + 2*(3*(v1*w1 + v2*w2 + v3*w3)) + 2*(3*(v1*z1 + v2*z2 + v3*z3)) + 2*(3*(w1*z1 + w2*z2 + w3*z3)))
+    identity
+  rewrite_in (u1*u1 + u2*u2 + u3*u3) = r
+  rewrite_in (v1*v1 + v2*v2 + v3*v3) = r
+  rewrite_in (w1*w1 + w2*w2 + w3*w3) = r
+  rewrite_in (z1*z1 + z2*z2 + z3*z3) = r
+  rewrite_in 3*(u1*v1 + u2*v2 + u3*v3) = 0 - r
+  rewrite_in 3*(u1*w1 + u2*w2 + u3*w3) = 0 - r
+  rewrite_in 3*(u1*z1 + u2*z2 + u3*z3) = 0 - r
+  rewrite_in 3*(v1*w1 + v2*w2 + v3*w3) = 0 - r
+  rewrite_in 3*(v1*z1 + v2*z2 + v3*z3) = 0 - r
+  rewrite_in 3*(w1*z1 + w2*z2 + w3*z3) = 0 - r
+  have h2 : (3*r + 3*r + 3*r + 3*r + 2*(0 - r) + 2*(0 - r) + 2*(0 - r) + 2*(0 - r) + 2*(0 - r) + 2*(0 - r) = 0)
+    identity
+  rewrite_in 3*r + 3*r + 3*r + 3*r + 2*(0 - r) + 2*(0 - r) + 2*(0 - r) + 2*(0 - r) + 2*(0 - r) + 2*(0 - r) = 0
   assumption
