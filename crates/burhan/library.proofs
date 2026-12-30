@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 818 entries.
+# 820 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -19842,6 +19842,34 @@ steps:
   subst (Tb = n*(v*v) - 2*v*B + Xb)
   subst (Tc = n*(w*w) - 2*w*C + Xc)
   subst (Td = n*(t*t) - 2*t*D + Xd)
+  identity
+
+=== dimension_law_one_d_every_cell
+source: THE d = 1 BOUND FOR A CELL OF ANY VERTEX COUNT, and the first row of the family `dimension_law_three_d_every_cell` and `dimension_law_four_d_every_cell` belong to: with `m = n+1` vertices, `N = m*(m-1)` edges, the identity as `N*lambda_1^2 + w = m^2*R^2`, and `m >= 2` carried as `n = 1 + j`, the bound is `2*N*lambda_1^2 <= 4*N*rho_cov^2`, which is `lambda_1^2/rho_cov^2 <= 4 = 2 + 2/1` multiplied by `N`. A one-dimensional cell is a segment, so `m = 2` is the only case and the bound is the sharp one `Z` attains (`dimension_law_line_k_four`); the arithmetic does not need to know that and covers every `m >= 2` anyway. THE WITNESS IS THE GAP: `m*(2j)*R + 4*N*q + 2*w`, whose first term is `m*(2m-4)*R^2`, the amount by which `2m` falls short of `4(m-1)`. WHAT THIS DOES NOT SAY: nothing about a general `d`, which is not a variable here - the four rows exist so the substitution `n = d + j` can be read off them; and nothing about the identity at `m`, which in one axis is `sum_of_pair_squares_is_n_sigma_minus_p_squared`.
+state: closed steps=14 aux_vars=6 witness_vars=1
+born: 2026-12-30
+cost_at_birth: steps=14 aux=6 witness=1
+script 1
+goal: forall n. forall j. forall l. forall R. forall w. forall q. (n = 1 + j) -> ((2*((n+1)*n*l) + 2*w = 2*(n+1)*(n+1)*R) -> 2*((n+1)*n*l) + 2*w <= 4*(n+1)*n*(R+q) + 2*w (witness ((n+1)*(2*j)*R + 4*(n+1)*n*q + 2*w)))
+steps:
+  intros
+  exists ((n+1)*(2*j)*R + 4*(n+1)*n*q + 2*w)
+  subst (2*((n+1)*n*l) + 2*w = 2*(n+1)*(n+1)*R)
+  subst n = 1 + j
+  identity
+
+=== dimension_law_two_d_every_cell
+source: THE d = 2 BOUND FOR A CELL OF ANY VERTEX COUNT, the second row of the same family: with `m = n+1` vertices, `N = m*(m-1)` edges, the identity as `N*lambda_1^2 + w = m^2*R^2`, and `m >= 3` carried as `n = 2 + j`, the bound is `2*N*lambda_1^2 <= 3*N*rho_cov^2`, which is `lambda_1^2/rho_cov^2 <= 3 = 2 + 2/2` multiplied by `N`. IN TWO DIMENSIONS EVERY DELAUNAY CELL IS A TRIANGLE, so `m = 3` is the only case and this row is the same bound as `dimension_law_triangle_bound_three` reached from the other end: that entry fixes the cell and leaves `m` implicit, this one leaves the cell open and fixes `m >= 3`. THE WITNESS IS THE GAP: `m*j*R + 3*N*q + 2*w`, whose first term is `m*(m-3)*R^2`. WHAT THIS DOES NOT SAY: nothing about a general `d`; and nothing about the identity at `m`, which in two axes is `dimension_law_lagrange_two_axes` at `m = 3` and the scalar identity plus the coordinate join above that.
+state: closed steps=14 aux_vars=6 witness_vars=1
+born: 2026-12-30
+cost_at_birth: steps=14 aux=6 witness=1
+script 1
+goal: forall n. forall j. forall l. forall R. forall w. forall q. (n = 2 + j) -> ((2*((n+1)*n*l) + 2*w = 2*(n+1)*(n+1)*R) -> 2*((n+1)*n*l) + 2*w <= 3*(n+1)*n*(R+q) + 2*w (witness ((n+1)*j*R + 3*(n+1)*n*q + 2*w)))
+steps:
+  intros
+  exists ((n+1)*j*R + 3*(n+1)*n*q + 2*w)
+  subst (2*((n+1)*n*l) + 2*w = 2*(n+1)*(n+1)*R)
+  subst n = 2 + j
   identity
 
 === dimension_law_line_k_four
