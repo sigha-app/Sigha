@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 827 entries.
+# 831 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -20069,6 +20069,50 @@ born: 2026-12-30
 cost_at_birth: steps=4 aux=3 witness=0
 script 1
 goal: forall a. forall b. forall c. (a+b+c)*((0-a)+b+c)*(a+(0-b)+c)*(a+b+(0-c)) = 2*(a*a*b*b + b*b*c*c + c*c*a*a) - (a*a*a*a + b*b*b*b + c*c*c*c)
+steps:
+  intros
+  identity
+
+=== gram_det_two_d_under_a_basis_change
+source: THE GRAM DETERMINANT UNDER A CHANGE OF BASIS, in two dimensions: for two vectors and a two-by-two matrix acting on the right, `det G(uU, vU) = det(U)^2 * det G(u, v)`, written out in the eight coordinates with no matrix notation. THE PROOF IS ONE `identity` AND NINE STEPS: both sides are degree-four polynomials in eight variables, so the kernel normalises them and compares. WHY IT IS A ROW: it is the rule that makes `det G` a MEASURE rather than a number attached to a basis - the determinant of the Gram matrix changes by the square of the basis change, so the squared area it carries is the same area - and every later statement about volumes up to a choice of basis cites it. WHAT THIS DOES NOT SAY: nothing about an invertible `U` - the identity holds for every matrix and `det(U) = 0` is the degenerate case where both sides vanish; and nothing about a general `n`, which is not a variable here, so the three-dimensional sibling is a separate row.
+state: closed steps=9 aux_vars=8 witness_vars=0
+born: 2026-12-30
+cost_at_birth: steps=9 aux=8 witness=0
+script 1
+goal: forall u1. forall u2. forall v1. forall v2. forall p. forall q. forall r. forall s. ((u1*p + u2*r)*(u1*p + u2*r) + (u1*q + u2*s)*(u1*q + u2*s))*((v1*p + v2*r)*(v1*p + v2*r) + (v1*q + v2*s)*(v1*q + v2*s)) - ((u1*p + u2*r)*(v1*p + v2*r) + (u1*q + u2*s)*(v1*q + v2*s))*((u1*p + u2*r)*(v1*p + v2*r) + (u1*q + u2*s)*(v1*q + v2*s)) = (p*s - q*r)*(p*s - q*r)*((u1*u1 + u2*u2)*(v1*v1 + v2*v2) - (u1*v1 + u2*v2)*(u1*v1 + u2*v2))
+steps:
+  intros
+  identity
+
+=== gram_det_three_d_under_a_basis_change
+source: THE GRAM DETERMINANT UNDER A CHANGE OF BASIS, in three dimensions: `det G(uU, vU, wU) = det(U)^2 * det G(u, v, w)` for three vectors and a three-by-three matrix, in the eighteen coordinates. THE PROOF IS ONE `identity` AND NINETEEN STEPS at eighteen variables and degree six, and that is the measurement worth recording: the kernel normalises a degree-six polynomial in eighteen variables without a case split, so the rule costs one step more than its two-dimensional sibling and not a search. WHY IT IS A ROW: with `dimension_law_gram_det_three` (the determinant as the squared volume) it says the volume is a property of the lattice and not of the basis chosen to write it - the same sentence the two-dimensional row makes about areas. WHAT THIS DOES NOT SAY: nothing about `U` being invertible; nothing about four dimensions, which would be another row; and nothing about the sign, since the surface has no absolute value and both sides are squared.
+state: closed steps=19 aux_vars=18 witness_vars=0
+born: 2026-12-30
+cost_at_birth: steps=19 aux=18 witness=0
+script 1
+goal: forall a1. forall a2. forall a3. forall b1. forall b2. forall b3. forall c1. forall c2. forall c3. forall p. forall q. forall r. forall s. forall t. forall u. forall x. forall y. forall z. ((a1*p + a2*s + a3*x)*(a1*p + a2*s + a3*x) + (a1*q + a2*t + a3*y)*(a1*q + a2*t + a3*y) + (a1*r + a2*u + a3*z)*(a1*r + a2*u + a3*z))*(((b1*p + b2*s + b3*x)*(b1*p + b2*s + b3*x) + (b1*q + b2*t + b3*y)*(b1*q + b2*t + b3*y) + (b1*r + b2*u + b3*z)*(b1*r + b2*u + b3*z))*((c1*p + c2*s + c3*x)*(c1*p + c2*s + c3*x) + (c1*q + c2*t + c3*y)*(c1*q + c2*t + c3*y) + (c1*r + c2*u + c3*z)*(c1*r + c2*u + c3*z)) - ((b1*p + b2*s + b3*x)*(c1*p + c2*s + c3*x) + (b1*q + b2*t + b3*y)*(c1*q + c2*t + c3*y) + (b1*r + b2*u + b3*z)*(c1*r + c2*u + c3*z))*((b1*p + b2*s + b3*x)*(c1*p + c2*s + c3*x) + (b1*q + b2*t + b3*y)*(c1*q + c2*t + c3*y) + (b1*r + b2*u + b3*z)*(c1*r + c2*u + c3*z))) - ((a1*p + a2*s + a3*x)*(b1*p + b2*s + b3*x) + (a1*q + a2*t + a3*y)*(b1*q + b2*t + b3*y) + (a1*r + a2*u + a3*z)*(b1*r + b2*u + b3*z))*(((b1*p + b2*s + b3*x)*(a1*p + a2*s + a3*x) + (b1*q + b2*t + b3*y)*(a1*q + a2*t + a3*y) + (b1*r + b2*u + b3*z)*(a1*r + a2*u + a3*z))*((c1*p + c2*s + c3*x)*(c1*p + c2*s + c3*x) + (c1*q + c2*t + c3*y)*(c1*q + c2*t + c3*y) + (c1*r + c2*u + c3*z)*(c1*r + c2*u + c3*z)) - ((b1*p + b2*s + b3*x)*(c1*p + c2*s + c3*x) + (b1*q + b2*t + b3*y)*(c1*q + c2*t + c3*y) + (b1*r + b2*u + b3*z)*(c1*r + c2*u + c3*z))*((c1*p + c2*s + c3*x)*(a1*p + a2*s + a3*x) + (c1*q + c2*t + c3*y)*(a1*q + a2*t + a3*y) + (c1*r + c2*u + c3*z)*(a1*r + a2*u + a3*z))) + ((a1*p + a2*s + a3*x)*(c1*p + c2*s + c3*x) + (a1*q + a2*t + a3*y)*(c1*q + c2*t + c3*y) + (a1*r + a2*u + a3*z)*(c1*r + c2*u + c3*z))*(((b1*p + b2*s + b3*x)*(a1*p + a2*s + a3*x) + (b1*q + b2*t + b3*y)*(a1*q + a2*t + a3*y) + (b1*r + b2*u + b3*z)*(a1*r + a2*u + a3*z))*((c1*p + c2*s + c3*x)*(b1*p + b2*s + b3*x) + (c1*q + c2*t + c3*y)*(b1*q + b2*t + b3*y) + (c1*r + c2*u + c3*z)*(b1*r + b2*u + b3*z)) - ((b1*p + b2*s + b3*x)*(b1*p + b2*s + b3*x) + (b1*q + b2*t + b3*y)*(b1*q + b2*t + b3*y) + (b1*r + b2*u + b3*z)*(b1*r + b2*u + b3*z))*((c1*p + c2*s + c3*x)*(a1*p + a2*s + a3*x) + (c1*q + c2*t + c3*y)*(a1*q + a2*t + a3*y) + (c1*r + c2*u + c3*z)*(a1*r + a2*u + a3*z))) = (p*(t*z - u*y) - q*(s*z - u*x) + r*(s*y - t*x))*(p*(t*z - u*y) - q*(s*z - u*x) + r*(s*y - t*x))*((a1*a1 + a2*a2 + a3*a3)*((b1*b1 + b2*b2 + b3*b3)*(c1*c1 + c2*c2 + c3*c3) - (b1*c1 + b2*c2 + b3*c3)*(b1*c1 + b2*c2 + b3*c3)) - (a1*b1 + a2*b2 + a3*b3)*((b1*a1 + b2*a2 + b3*a3)*(c1*c1 + c2*c2 + c3*c3) - (b1*c1 + b2*c2 + b3*c3)*(c1*a1 + c2*a2 + c3*a3)) + (a1*c1 + a2*c2 + a3*c3)*((b1*a1 + b2*a2 + b3*a3)*(c1*b1 + c2*b2 + c3*b3) - (b1*b1 + b2*b2 + b3*b3)*(c1*a1 + c2*a2 + c3*a3)))
+steps:
+  intros
+  identity
+
+=== triangulation_four_gon_fan_covers_the_area
+source: THE TRIANGULATION OF A QUADRILATERAL, GIVEN AS DATA. The fan from the first vertex draws the one diagonal (1,3) and cuts the quadrilateral into the two triangles (1,2,3) and (1,3,4), and the entry proves that the sum of their doubled areas is the shoelace doubled area of the quadrilateral, in the eight coordinates. THE COUNT IS IN THE DATA: at n = 4 two triangles is n - 2 and one diagonal is n - 3, and the right-hand side has exactly two terms, so the count appears as the number of terms proven to cover the area and not as a separate assumption. WHY THE AREA IS THE CONTENT AND NOT THE COUNT: that a given triangulation has n - 2 triangles is a count of the data handed in; that the pieces cover the polygon without overlap or gap is not arithmetic at all, it is the area equality, and that is the statement here. WHAT THIS DOES NOT SAY: nothing about a general n-gon, where n would have to be a variable and the triangulation a list of variable length, which this surface has not got; nothing about a non-convex quadrilateral, where the fan's two triangles do not both lie inside; and nothing about which triangulations exist, only that this one covers.
+state: closed steps=9 aux_vars=8 witness_vars=0
+born: 2026-12-30
+cost_at_birth: steps=9 aux=8 witness=0
+script 1
+goal: forall x0. forall x1. forall x2. forall x3. forall y0. forall y1. forall y2. forall y3. (x0*y1 - x1*y0 + x1*y2 - x2*y1 + x2*y3 - x3*y2 + x3*y0 - x0*y3) = ((x1-x0)*(y2-y0) - (x2-x0)*(y1-y0)) + ((x2-x0)*(y3-y0) - (x3-x0)*(y2-y0))
+steps:
+  intros
+  identity
+
+=== triangulation_five_gon_fan_covers_the_area
+source: THE TRIANGULATION OF A PENTAGON, GIVEN AS DATA. The fan from the first vertex draws the two diagonals (1,3) and (1,4) and cuts the pentagon into the three triangles (1,2,3), (1,3,4) and (1,4,5), and the entry proves that the sum of their doubled areas is the shoelace doubled area of the pentagon, in the ten coordinates. THE COUNT IS IN THE DATA: at n = 5 three triangles is n - 2 and two diagonals is n - 3, and the right-hand side has exactly three terms, so the count is the number of terms proven to cover the area. THE STEP FROM FOUR TO FIVE: one more vertex costs one more triangle, one more diagonal and one more shoelace edge, and the proof stays a single `identity` - eleven steps against nine, so the extra vertex costs two kernel steps and no case split. WHAT THIS DOES NOT SAY: nothing about a general n-gon, since n would have to be a variable and the triangulation a list of variable length; nothing about a non-convex pentagon; and nothing about a triangulation that is not the fan, which would be different data with the same count.
+state: closed steps=11 aux_vars=10 witness_vars=0
+born: 2026-12-30
+cost_at_birth: steps=11 aux=10 witness=0
+script 1
+goal: forall x0. forall x1. forall x2. forall x3. forall x4. forall y0. forall y1. forall y2. forall y3. forall y4. (x0*y1 - x1*y0 + x1*y2 - x2*y1 + x2*y3 - x3*y2 + x3*y4 - x4*y3 + x4*y0 - x0*y4) = ((x1-x0)*(y2-y0) - (x2-x0)*(y1-y0)) + ((x2-x0)*(y3-y0) - (x3-x0)*(y2-y0)) + ((x3-x0)*(y4-y0) - (x4-x0)*(y3-y0))
 steps:
   intros
   identity
