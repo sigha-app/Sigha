@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 792 entries.
+# 809 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -19536,3 +19536,226 @@ steps:
   and_right (Ord(a, k, d))
   and_right (OrdTail(a, k, d))
   elim e
+
+=== dimension_law_lagrange_three_axes
+source: THE LAGRANGE IDENTITY IN THREE AXES, which is where the centroid identity's fourth power comes from: for four points `p1..p4`, a centre `c` and `P = p1+p2+p3+p4`, the sum of the six squared edges plus `|P - 4c|^2` is `4*(|p1-c|^2 + |p2-c|^2 + |p3-c|^2 + |p4-c|^2)`. THE ONE-AXIS STATEMENT IS `4*(x1^2+x2^2+x3^2+x4^2) = (x1+x2+x3+x4)^2 + (x2-x1)^2 + (x3-x1)^2 + (x4-x1)^2 + (x3-x2)^2 + (x4-x2)^2 + (x4-x3)^2`, which is Lagrange's identity read on one coordinate, and this entry is that statement summed over the three axes with the centre subtracted. THE RIGHT-HAND SIDE IS THE POINT OF THE SHAPE: it is the four radii, so a Delaunay cell - whose vertices are equidistant from its circumcentre - turns it into `16*R^2` by `dimension_law_four_equal_radii`; and the left-hand side's second term is the defect `|P-4c|^2 = 16*|g-c|^2`, non-negative, which is the `D` that `dimension_law_tetra_bound_eight_thirds` spends. WHAT THIS DOES NOT SAY: nothing about a lattice, a Delaunay cell or a covering radius - it is one polynomial identity in fifteen variables and the geometry is in the entries that read it. The four radii are on the right-hand side and nothing here says they are equal; that is the next entry's premise.
+state: closed steps=16 aux_vars=15 witness_vars=0
+born: 2026-12-30
+cost_at_birth: steps=16 aux=15 witness=0
+script 1
+goal: forall x1. forall y1. forall z1. forall x2. forall y2. forall z2. forall x3. forall y3. forall z3. forall x4. forall y4. forall z4. forall u. forall v. forall w. (x2-x1)*(x2-x1) + (y2-y1)*(y2-y1) + (z2-z1)*(z2-z1) + (x3-x1)*(x3-x1) + (y3-y1)*(y3-y1) + (z3-z1)*(z3-z1) + (x4-x1)*(x4-x1) + (y4-y1)*(y4-y1) + (z4-z1)*(z4-z1) + (x3-x2)*(x3-x2) + (y3-y2)*(y3-y2) + (z3-z2)*(z3-z2) + (x4-x2)*(x4-x2) + (y4-y2)*(y4-y2) + (z4-z2)*(z4-z2) + (x4-x3)*(x4-x3) + (y4-y3)*(y4-y3) + (z4-z3)*(z4-z3) + (x1+x2+x3+x4-4*u)*(x1+x2+x3+x4-4*u) + (y1+y2+y3+y4-4*v)*(y1+y2+y3+y4-4*v) + (z1+z2+z3+z4-4*w)*(z1+z2+z3+z4-4*w) = 4*((x1-u)*(x1-u) + (y1-v)*(y1-v) + (z1-w)*(z1-w) + (x2-u)*(x2-u) + (y2-v)*(y2-v) + (z2-w)*(z2-w) + (x3-u)*(x3-u) + (y3-v)*(y3-v) + (z3-w)*(z3-w) + (x4-u)*(x4-u) + (y4-v)*(y4-v) + (z4-w)*(z4-w))
+steps:
+  intros
+  identity
+
+=== dimension_law_four_equal_radii
+source: THE FOUR RADII OF A DELAUNAY CELL ARE ONE NUMBER, and this is the arithmetic that spends it: from `r1 = R`, `r2 = R`, `r3 = R` and `r4 = R`, `4*(r1+r2+r3+r4) = 16*R`. THE STEPS ARE FOUR SUBSTITUTIONS AND ONE IDENTITY: each radius is replaced by `R` and the last step is `4*(R+R+R+R) = 16*R`. WHAT THIS BUYS: with `dimension_law_lagrange_three_axes` it turns `sum of the six squared edges + |P-4c|^2 = 4*(r1+r2+r3+r4)` into `sum + D = 16*R^2`, which is the hypothesis `dimension_law_tetra_bound_eight_thirds` takes. WHAT THIS DOES NOT SAY: nothing about the four radii being equal - a cell whose vertices are not equidistant from a point is not a Delaunay cell and this entry is silent about it; and nothing about `R` being the covering radius, which is a maximum over cells and is not a term in this language.
+state: closed steps=26 aux_vars=5 witness_vars=0
+born: 2026-12-30
+cost_at_birth: steps=26 aux=5 witness=0
+script 1
+goal: forall r1. forall r2. forall r3. forall r4. forall R. (r1 = R) -> ((r2 = R) -> ((r3 = R) -> ((r4 = R) -> (4*(r1+r2+r3+r4) = 16*R))))
+steps:
+  intros
+  subst r1 = R
+  subst r2 = R
+  subst r3 = R
+  subst r4 = R
+  identity
+
+=== dimension_law_tetra_bound_eight_thirds
+source: THE DIMENSION LAW AT d = 3 FOR A CELL THAT IS A SIMPLEX, as the only arithmetic the covering argument has: if the six squared edges of a tetrahedron are `l+d1, ..., l+d6` - `l` the squared shortest vector, each `di` the surplus of one edge over it - and their sum plus a non-negative defect `D` is `16*R^2`, and the covering radius squared is `R^2+m`, then `6*l <= 16*(R^2+m)`, which is `lambda_1^2/rho_cov^2 <= 8/3 = 2 + 2/3`. THE PROOF IS ONE WITNESS AND ONE REWRITE: the gap `16*rho_cov^2 - 6*lambda_1^2` is `d1+...+d6+D+16*m`, non-negative by construction, so `exists` supplies it and `identity` closes it once the hypothesis is rewritten into the goal. WHY THE SUM AND NOT THE SMALLEST EDGE: the smallest of six edges is a case split over which one it is, and the sum avoids it - every edge of a Delaunay cell is a lattice vector, so each is at least `lambda_1^2` and the sum is at least `6*lambda_1^2`; and the sum is at most `16*R^2` by `dimension_law_lagrange_three_axes`. WHAT THIS DOES NOT SAY: it does not derive its hypothesis. The identity that gives it is `dimension_law_lagrange_three_axes` with `dimension_law_four_equal_radii` applied, and the hypothesis is carried here rather than proved, the way the cosine is carried in `dimension_law_chord_under_two`. It also says nothing about a Delaunay cell that is not a simplex: a truncated octahedron has more than four vertices and this argument does not see it, so this is the simplex case at d = 3 and not the d = 3 bound over every lattice.
+state: closed steps=27 aux_vars=10 witness_vars=1
+born: 2026-12-30
+cost_at_birth: steps=27 aux=10 witness=1
+script 1
+goal: forall l. forall d1. forall d2. forall d3. forall d4. forall d5. forall d6. forall R. forall m. forall D. (16*R = (l+d1) + (l+d2) + (l+d3) + (l+d4) + (l+d5) + (l+d6) + D) -> 6*l <= 16*R + 16*m (witness (d1+d2+d3+d4+d5+d6+D+16*m))
+steps:
+  intros
+  exists (d1+d2+d3+d4+d5+d6+D+16*m)
+  rewrite left (16*R = (l+d1) + (l+d2) + (l+d3) + (l+d4) + (l+d5) + (l+d6) + D)
+  identity
+
+=== dimension_law_tetra_identity_meets_equal_radii
+source: THE JOIN BETWEEN THE IDENTITY AND THE FOUR RADII, which is the step that turns `dimension_law_lagrange_three_axes` into the hypothesis `dimension_law_tetra_bound_eight_thirds` takes: given `r1 = R`, `r2 = R`, `r3 = R`, `r4 = R` and the identity's conclusion `sum of the six squared edges + D = 4*(r1+r2+r3+r4)`, the same sum is `16*R`. THE PROOF IS TWO STEPS OF ALGEBRA AND A CHAIN: four substitutions turn the four radii into `R`, `identity` gives `4*(R+R+R+R) = 16*R`, and `trans` joins that to the hypothesis at the middle term `4*(r1+r2+r3+r4)` - the middle term is one the goal does not mention, which is exactly the case `trans` exists for. WHAT IS NOT HERE, AND WHY IT IS NOT A GAP IN THE MATHEMATICS: the identity itself is carried in the letters `r1..r4`, and applying it to a cell means instantiating fifteen bound variables with the cell's coordinates - fifteen `all_elim`s and no algebra. The rewrites cannot do that instantiation because a literal multiplication distributes in the normal form (`4*(r1+r2+r3+r4)` becomes four copies of the expanded radius) while the same radius in a hypothesis stays `(x1-u)*(x1-u) + ...`; the two shapes are one polynomial and not one term, so the join is a citation and not a rewrite. WHAT THIS DOES NOT SAY: nothing about a lattice, a Delaunay cell or a covering radius; and nothing about the six edges, which enter only through the sum.
+state: closed steps=40 aux_vars=13 witness_vars=0
+born: 2026-12-30
+cost_at_birth: steps=40 aux=13 witness=0
+script 1
+goal: forall r1. forall r2. forall r3. forall r4. forall R. forall l. forall d1. forall d2. forall d3. forall d4. forall d5. forall d6. forall D. (r1 = R) -> (r2 = R) -> (r3 = R) -> (r4 = R) -> ((l+d1) + (l+d2) + (l+d3) + (l+d4) + (l+d5) + (l+d6) + D = 4*(r1+r2+r3+r4)) -> ((l+d1) + (l+d2) + (l+d3) + (l+d4) + (l+d5) + (l+d6) + D = 16*R)
+steps:
+  intros
+  have h4r : (4*(r1+r2+r3+r4) = 16*R)
+    subst r1 = R
+    subst r2 = R
+    subst r3 = R
+    subst r4 = R
+    identity
+  trans
+
+=== covering_fcc_voronoi_vertex_is_three
+source: THE VORONOI VERTEX OF FCC, as numerals, at cube side 4: the four points `(0,0,0)`, `(0,2,2)`, `(2,0,2)` and `(2,2,0)` are the lattice's nearest neighbours, mutually at squared distance 8 - the shortest vector `(2,2,0)` has `lambda_1^2 = 8` - and the point `(1,1,1)` is at squared distance 3 from each of them. THE EQUIDISTANCE IS THE CHECK: those four points are a regular tetrahedron of squared edge 8 and `(1,1,1)` is its circumcentre, so `rho_cov^2 = 3` is the squared radius of the tetrahedral hole, which is the deepest point of the rhombic dodecahedral cell. WHAT THIS DOES NOT SAY: nothing here proves that no point of the cell is farther than 3 - the other Voronoi vertices are the images of this one under the lattice and the faces sit at squared distance 2, and both are measurements in the note and not maxima in the proof; and `lambda_1^2 = 8` is the norm of one vector, not the minimum over the lattice.
+state: closed steps=9 aux_vars=0 witness_vars=0
+born: 2026-12-30
+cost_at_birth: steps=9 aux=0 witness=0
+script 1
+goal: (2*2 + 2*2 + 0*0 = 8) /\ ((1*1 + 1*1 + 1*1 = 3) /\ (((1-0)*(1-0) + (1-2)*(1-2) + (1-2)*(1-2) = 3) /\ (((1-2)*(1-2) + (1-0)*(1-0) + (1-2)*(1-2) = 3) /\ ((1-2)*(1-2) + (1-2)*(1-2) + (1-0)*(1-0) = 3))))
+steps:
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  and_intro
+  identity
+  identity
+
+=== dimension_law_fcc_at_eight_thirds
+source: FCC ATTAINS THE d = 3 VALUE, `lambda_1^2/rho_cov^2 = 8/3`, as the cross-multiplied pair: `6*8 <= 16*3` is `48 <= 48` with the witness zero, so the inequality is an equality. THE TWO NUMBERS ARE `covering_fcc_voronoi_vertex_is_three`'s: `lambda_1^2 = 8` at cube side 4 and `rho_cov^2 = 3` at the tetrahedral hole. WHAT THIS BUYS: the sharp case of the dimension law in the one dimension above two where it is sharp, in the tree and not on paper - `2 + 2/3 = 8/3`. WHAT THIS DOES NOT SAY: it does not say that no 3D lattice exceeds `8/3`, which is the bound and not the value, and it does not say FCC is the only lattice at `8/3`.
+state: closed steps=2 aux_vars=0 witness_vars=1
+born: 2026-12-30
+cost_at_birth: steps=2 aux=0 witness=1
+script 1
+goal: 6*8 <= 16*3 (witness 0)
+steps:
+  exists 0
+  identity
+
+=== dimension_law_bcc_value_is_not_a_three_d_bound
+source: THE BCC VALUE IS NOT A BOUND IN THREE DIMENSIONS, and the lattice that says so is FCC: `12*rho_cov^2 >= 5*lambda_1^2` is the same sentence as `rho_cov^2 >= (5/12)*lambda_1^2`, and at FCC's own numbers - `lambda_1^2 = 8`, `rho_cov^2 = 3` - the two sides are 36 and 40, so `12*3 = 36 < 40 = 5*8` and the sentence is false. THE ENTRY IS THE NUMERAL THAT REFUTES IT: `S(12*3) + 3 = 5*8` is `36 + 1 + 3 = 40`, one step. WHY IT MATTERS: `5/12` is `dimension_law_bcc_k_twelve_fifths`'s value at BCC and BCC's own equality - `12*5 = 60 = 5*12` - and an equality at one lattice is not a bound over the others; FCC sits at `8/3`, which is larger, so the number that holds for both is `8/3` and it is `dimension_law_fcc_at_eight_thirds`. WHAT THIS DOES NOT SAY: nothing about which 3D lattice minimises the ratio, which is the packing-covering problem, and nothing above three dimensions.
+state: closed steps=1 aux_vars=0 witness_vars=0
+born: 2026-12-30
+cost_at_birth: steps=1 aux=0 witness=0
+script 1
+goal: S(12*3) + 3 = 5*8
+steps:
+  identity
+
+=== dimension_law_bcc_under_the_three_d_bound
+source: BCC SITS UNDER THE d = 3 BOUND, and both of its numbers are here: the equality `12*5 = 5*12` is `lambda_1^2/rho_cov^2 = 12/5` - `lambda_1^2 = 12` at `(2,2,-2)` and `rho_cov^2 = 5` at `(2,1,0)`, both measured in `dimension_law_bcc_k_twelve_fifths` and `covering_bcc_voronoi_vertex_is_five` - and `6*12 <= 16*5` is `72 <= 80` with the witness 8, which is BCC inside the `8/3` of `dimension_law_fcc_at_eight_thirds`. WHY IT IS HERE: `5/12` is an equality at one lattice and `dimension_law_bcc_value_is_not_a_three_d_bound` says it is not a bound; this entry says the lattice that gives it is still inside the bound, and the gap is the 8. WHAT THIS DOES NOT SAY: nothing about which 3D lattice comes closest to `8/3` from below, and nothing above three dimensions.
+state: closed steps=4 aux_vars=0 witness_vars=1
+born: 2026-12-30
+cost_at_birth: steps=4 aux=0 witness=1
+script 1
+goal: (12*5 = 5*12) /\ (6*12 <= 16*5 (witness 8))
+steps:
+  and_intro
+  identity
+  exists 8
+  identity
+
+=== dimension_law_d4_and_z4_under_the_four_d_bound
+source: THE d = 4 ROWS OF THE LAW'S TABLE, both under the bound: `D_4` has `lambda_1^2 = 2` and `rho_cov^2 = 1`, so `k = 2`; `Z^4` has `lambda_1^2 = 1` and `rho_cov^2 = 1`, so `k = 1`; and `2 + 2/4 = 5/2`, cross-multiplied to `2*lambda_1^2 <= 5*rho_cov^2`, is `4 <= 5` and `2 <= 5`. THE TWO WITNESSES ARE THE GAPS: 1 for `D_4` and 3 for `Z^4`, and neither is zero, which is the difference between this entry and the three sharp cases - in four dimensions the bound is not attained by any lattice checked. WHAT THIS DOES NOT SAY: nothing proves `2 + 2/d` is the bound in four dimensions - the file this comes from says so in as many words, and the table is a check and not a proof; and the two lattices' radii are the classical values written in this note and not measured here, the way `dimension_law_hex_k_three` carries its numbers.
+state: closed steps=5 aux_vars=0 witness_vars=2
+born: 2026-12-30
+cost_at_birth: steps=5 aux=0 witness=2
+script 1
+goal: (2*2 <= 5*1 (witness 1)) /\ (2*1 <= 5*1 (witness 3))
+steps:
+  and_intro
+  exists 1
+  identity
+  exists 3
+  identity
+
+=== coupling_return_is_sixty_one_times_the_price
+source: THE MIXTURE'S RETURN IS 61 TIMES ITS PRICE, checked as the division it is: `0.2047/0.00334 = 61` scaled by `10^5` is `20470/334`, and the entry proves `61*334 + 96 = 20470` together with `S(96) <= 334`, so the quotient's floor is 61 and the remainder is 96. WHY THE SECOND CONJUNCT IS NOT DECORATION: an equation `61*334 + 96 = 20470` alone is also true at `q = 50` with a remainder of 3770 - `50*334 + 3770 = 20470` - and a remainder larger than the divisor is not a quotient's remainder. The floor is what makes 61 the number and 50 not; the figure 50 that the file carried was computed at `w_mix = 0.5` and this entry is the arithmetic of the correction. WHAT THIS DOES NOT SAY: the two numbers `0.2047` and `0.00334` are measurements and are not proved here - what is proved is the arithmetic between them, so an error in either measurement is an error this entry cannot see. It also says nothing about `0.29`, the part of the gap the mixture does not reach.
+state: closed steps=4 aux_vars=0 witness_vars=1
+born: 2026-12-30
+cost_at_birth: steps=4 aux=0 witness=1
+script 1
+goal: (61*334 + 96 = 20470) /\ (S(96) <= 334 (witness 237))
+steps:
+  and_intro
+  identity
+  exists 237
+  identity
+
+=== dimension_law_lagrange_two_axes
+source: THE LAGRANGE IDENTITY IN TWO AXES, the d = 2 sibling of `dimension_law_lagrange_three_axes`: for three points, a centre `c` and `P = p1+p2+p3`, the three squared edges plus `|P - 3c|^2` is `3*(|p1-c|^2 + |p2-c|^2 + |p3-c|^2)`. THE ONE-AXIS STATEMENT IS `3*(x1^2+x2^2+x3^2) = (x1+x2+x3)^2 + (x2-x1)^2 + (x3-x1)^2 + (x3-x2)^2`, and the entry is it summed over the two axes with the centre subtracted. WHY IT IS WORTH A ROW OF ITS OWN: the two-dimensional bound `k <= 3` is in this library twice now - once through the chord formula with a non-negative cosine (`dimension_law_chord_under_two`, where the geometry is carried as a hypothesis) and once through this identity, where the geometry is the equal radii and the edge bound and nothing else. WHAT THIS DOES NOT SAY: nothing about a lattice, a Delaunay triangle or a covering radius - it is one polynomial identity in eight variables; the three radii are on the right-hand side and nothing here says they are equal.
+state: closed steps=9 aux_vars=8 witness_vars=0
+born: 2026-12-30
+cost_at_birth: steps=9 aux=8 witness=0
+script 1
+goal: forall x1. forall y1. forall x2. forall y2. forall x3. forall y3. forall u. forall v. (x2-x1)*(x2-x1) + (y2-y1)*(y2-y1) + (x3-x1)*(x3-x1) + (y3-y1)*(y3-y1) + (x3-x2)*(x3-x2) + (y3-y2)*(y3-y2) + (x1+x2+x3-3*u)*(x1+x2+x3-3*u) + (y1+y2+y3-3*v)*(y1+y2+y3-3*v) = 3*((x1-u)*(x1-u) + (y1-v)*(y1-v) + (x2-u)*(x2-u) + (y2-v)*(y2-v) + (x3-u)*(x3-u) + (y3-v)*(y3-v))
+steps:
+  intros
+  identity
+
+=== dimension_law_triangle_bound_three
+source: THE SHARP 2-D BOUND AS THE SAME ARGUMENT THE 3-D ONE USES: if the three squared edges of a triangle are `l+d1, l+d2, l+d3` and their sum plus a non-negative defect `D` is `9*R^2`, and the covering radius squared is `R^2+m`, then `3*l <= 9*(R^2+m)`, which is `lambda_1^2/rho_cov^2 <= 3 = 2 + 2/2`. THE PROOF IS ONE WITNESS AND ONE REWRITE, the same four steps as the three-dimensional case: the gap `9*rho_cov^2 - 3*lambda_1^2` is `d1+d2+d3+D+9*m`. WHY THE SUM AND NOT THE SMALLEST EDGE: a triangle's smallest edge is a case split over which of three it is, and the sum avoids it - every edge is a lattice vector and so at least `lambda_1^2`. WHAT THIS DOES NOT SAY: it does not derive its hypothesis, which is `dimension_law_lagrange_two_axes` plus `dimension_law_triangle_identity_meets_equal_radii`; and it says nothing about a cell that is not a triangle, which is what `dimension_law_rectangle_under_two` and `dimension_law_chord_under_two` are for - in two dimensions every Delaunay cell is a triangle, so there the sum argument does cover every cell and this is a second proof of the sharp bound and not a weaker one.
+state: closed steps=24 aux_vars=7 witness_vars=1
+born: 2026-12-30
+cost_at_birth: steps=24 aux=7 witness=1
+script 1
+goal: forall l. forall d1. forall d2. forall d3. forall R. forall m. forall D. (9*R = (l+d1) + (l+d2) + (l+d3) + D) -> 3*l <= 9*R + 9*m (witness (d1+d2+d3+D+9*m))
+steps:
+  intros
+  exists (d1+d2+d3+D+9*m)
+  rewrite left (9*R = (l+d1) + (l+d2) + (l+d3) + D)
+  identity
+
+=== dimension_law_triangle_identity_meets_equal_radii
+source: THE JOIN AT d = 2, the sibling of `dimension_law_tetra_identity_meets_equal_radii`: from `r1 = R`, `r2 = R`, `r3 = R` and the identity's conclusion `sum of the three squared edges + D = 3*(r1+r2+r3)`, the same sum is `9*R`. THE PROOF IS THE SAME TWO MOVES: three substitutions make the three radii one number, `identity` gives `3*(R+R+R) = 9*R`, and `trans` joins at the middle term the goal does not mention. WHAT THIS DOES NOT SAY: it carries the identity in the letters `r1..r3` for the reason written in the three-dimensional entry - a literal multiplication distributes in the normal form, so the instantiation at a cell's coordinates is a citation and not a rewrite.
+state: closed steps=31 aux_vars=9 witness_vars=0
+born: 2026-12-30
+cost_at_birth: steps=31 aux=9 witness=0
+script 1
+goal: forall r1. forall r2. forall r3. forall R. forall l. forall d1. forall d2. forall d3. forall D. (r1 = R) -> (r2 = R) -> (r3 = R) -> ((l+d1) + (l+d2) + (l+d3) + D = 3*(r1+r2+r3)) -> ((l+d1) + (l+d2) + (l+d3) + D = 9*R)
+steps:
+  intros
+  have h3r : (3*(r1+r2+r3) = 9*R)
+    subst r1 = R
+    subst r2 = R
+    subst r3 = R
+    identity
+  trans
+
+=== coupling_return_at_the_old_weight_is_fifty
+source: THE OTHER RATIO IN THE SAME TABLE, as the same division: `0.1681/0.00334` scaled by `10^5` is `16810/334`, and the entry proves `50*334 + 110 = 16810` together with `S(110) <= 334`, so the floor is 50 and the remainder is 110. WHY BOTH RATIOS ARE ROWS: `coupling_return_is_sixty_one_times_the_price` is this division at `w_mix = 0.8` and this is it at `w_mix = 0.5`, so the sentence "61 replaces 50" is arithmetic and not a preference - the return at the best fixed weight is 61 times the price and at the weight that was written down it is 50, and `0.2047 - 0.1681 = 0.0366` is what the difference costs a position. WHAT THIS DOES NOT SAY: the two numbers are measurements and are not proved here - what is proved is the division between them; and nothing here says `w_mix = 0.5` is a bad choice on a slice that is not this one.
+state: closed steps=4 aux_vars=0 witness_vars=1
+born: 2026-12-30
+cost_at_birth: steps=4 aux=0 witness=1
+script 1
+goal: (50*334 + 110 = 16810) /\ (S(110) <= 334 (witness 223))
+steps:
+  and_intro
+  identity
+  exists 223
+  identity
+
+=== entropy_floor_sits_above_a_code_that_exists
+source: THE FILE'S ENTROPY FLOOR IS ABOVE A CODE THAT EXISTS, which is enough to strike it: the mixture at the best fixed weight is a valid code of length `1.9542` bits a position on the same slice, so any true floor is at most `1.9542`; the number the file carried as the floor, `2.0314`, is above it, and the entry proves the strict inequality at the file's four decimals - `S(19542) + 771 = 20314`, which is `1.9542 < 2.0314`. WHY A NUMERAL IS THE WHOLE ARGUMENT: a floor is a lower bound on the length of every code for the source, so one code shorter than the claimed floor is a counterexample, and the entry is that counterexample's arithmetic - the validity of the code is the measurement `1.9542` and is not proved here. WHAT THIS DOES NOT SAY: nothing about what the floor actually is; `1.9542` is an upper bound on it and this entry only refuses `2.0314`. The same refusal reaches `2.1440` and `2.4497`, which are above `1.9542` for the same reason and are not separate rows.
+state: closed steps=1 aux_vars=0 witness_vars=0
+born: 2026-12-30
+cost_at_birth: steps=1 aux=0 witness=0
+script 1
+goal: S(19542) + 771 = 20314
+steps:
+  identity
+
+=== dimension_law_three_d_every_cell_not_only_the_simplex
+source: THE d = 3 BOUND FOR A CELL OF ANY VERTEX COUNT, which is what makes it a bound over lattices and not over tetrahedra: with \`m = n+1\` vertices, \`N = m*(m-1) = (n+1)*n\` edges, each edge at least \`lambda_1^2\`, and the identity's conclusion written as \`N*lambda_1^2 + w = m^2*R^2\` - \`w\` being the slack, that is the edges' surplus over \`N*lambda_1^2\` plus the defect \`D\`, so \`w\` is a natural number and nothing is assumed away - the bound is \`6*N*lambda_1^2 <= 16*N*rho_cov^2\`, which is \`lambda_1^2/rho_cov^2 <= 8/3\` multiplied by \`N\`. THE ONLY FACT ABOUT THE CELL THAT IS USED IS \`m >= 4\`, carried as \`n = 3 + j\`: a three-dimensional polytope has at least four vertices, and for \`m >= 4\` the ratio \`2m/(m-1)\` is at most \`8/3\` - \`12m <= 16(m-1)\` is \`16 <= 4m\` - so the SIMPLEX IS THE WORST CASE AND EVERY OTHER CELL IS LOOSER. That is why this entry needs no classification of Delaunay cells: the octahedron, the truncated octahedron's cells and every other type are covered by the same \`m >= 4\`, and a classification could only say which cells exist and which lattice attains the bound, never raise the number. THE WITNESS IS THE GAP: \`4*m*j*R + 16*N*q + 6*w\`, and it is a sum of three non-negative terms - the first is \`4m(m-4)R^2\`, the amount by which \`12m\` falls short of \`16(m-1)\`, the second carries \`rho_cov^2 - R^2\`, and the third is the slack \`w\` itself. WHAT THIS DOES NOT SAY, IN THE SENTENCE A READER NEEDS: the bound is for EVERY CELL GIVEN THE IDENTITY AT ITS OWN `m`, and the identity is proven at `m = 4` - so this is NOT 'proven for every lattice', and the gap is exactly one identity per vertex count. And it does not prove the identity it consumes. \`N*lambda_1^2 + w = m^2*R^2\` comes from \`sum of the squared edges + D = m^2*R^2\` and \`sum >= N*lambda_1^2\`, and the first of those is proved at \`m = 4\` by \`dimension_law_lagrange_three_axes\` and is a separate entry at every other vertex count - so what is here is the arithmetic for every \`m\` and the identity for one \`m\`. It also says nothing about dimension: the same computation at \`d\` would carry \`n = d + j\` and give \`2 + 2/d\`, and \`d\` is not a variable in this language.
+state: closed steps=14 aux_vars=6 witness_vars=1
+born: 2026-12-30
+cost_at_birth: steps=14 aux=6 witness=1
+script 1
+goal: forall n. forall j. forall l. forall R. forall w. forall q. (n = 3 + j) -> (((n+1)*n*l + w = 2*(n+1)*(n+1)*R) -> 6*((n+1)*n*l + w) <= 16*(n+1)*n*(R+q) + 6*w (witness (4*(n+1)*j*R + 16*(n+1)*n*q + 6*w)))
+steps:
+  intros
+  exists (4*(n+1)*j*R + 16*(n+1)*n*q + 6*w)
+  subst ((n+1)*n*l + w = 2*(n+1)*(n+1)*R)
+  subst n = 3 + j
+  identity
+
+=== dimension_law_line_k_four
+source: THE SHARP CASE IN ONE DIMENSION, as the same cross-multiplied pair the other two carry: `Z` at side 2 has `lambda_1^2 = 4` and `rho_cov^2 = 1`, so `lambda_1^2/rho_cov^2 = 4 = 2 + 2/1` and `4 <= 4*1` is an equality with the witness zero. WHAT THIS BUYS: the d = 1 row of the law as an entry, beside `dimension_law_hex_k_three` at d = 2 and `dimension_law_fcc_at_eight_thirds` at d = 3, so the three dimensions in which the law is known to be sharp are in the tree together. WHAT THIS DOES NOT SAY: nothing about a general `d`, which is not a variable in this language, and nothing about the bound at d = 1, which is `dimension_law_k_bound_four`'s `k <= 4`.
+state: closed steps=2 aux_vars=0 witness_vars=1
+born: 2026-12-30
+cost_at_birth: steps=2 aux=0 witness=1
+script 1
+goal: 4 <= 4*1 (witness 0)
+steps:
+  exists 0
+  identity
