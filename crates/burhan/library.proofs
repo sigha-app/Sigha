@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 822 entries.
+# 823 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -20006,4 +20006,15 @@ steps:
   subst (sum(\i. (c - f(i)) * (c - f(i)), S(n)) = sum(\i. (c - f(i)) * (c - f(i)), n) + ((c - f(n)) * (c - f(n))))
   subst (S(n)*(c*c) - 2*c*sum(f, S(n)) + sum(\i. f(i) * f(i), S(n)) = (n*(c*c) - 2*c*sum(f, n) + sum(\i. f(i) * f(i), n)) + (c*c - 2*c*f(n) + f(n)*f(n)))
   subst (sum(\i. (c - f(i)) * (c - f(i)), n) = n*(c*c) - 2*c*sum(f, n) + sum(\i. f(i) * f(i), n))
+  identity
+
+=== gram_determinant_zomega
+source: THE GRAM DETERMINANT IN Z[omega] IS THREE QUARTERS THE COORDINATE DETERMINANT SQUARED. For `u = a + b*omega` and `v = c + d*omega` the norm is `N(x, y) = x*x - x*y + y*y` and the pairing is `2*B = 2*(a*c + b*d) - (a*d + b*c)`, so `4*(N(u)*N(v) - B^2) = 3*(a*d - b*c)^2`. The factor is three and not four because of the lattice: the basis vectors meet at 60 degrees, so the unit cell's area is `sqrt(3)/2` and a triangle's doubled area is `(a*d - b*c)*sqrt(3)`. WRITTEN WITHOUT SUBTRACTION: the surface's `Sub` is truncated at zero and `2*(a*c + b*d) - (a*d + b*c)` changes sign, so the identity is carried in the positive form, which is the same polynomial with the negative terms moved to the other side. WHAT THIS DOES NOT SAY: nothing about `sqrt(3)` itself, which is not a term in this language; and nothing about a signed `omega`, so `omega^2 = -1 - omega` is carried by the coordinate pair and not by a rule.
+state: closed steps=5 aux_vars=4 witness_vars=0
+born: 2026-12-30
+cost_at_birth: steps=5 aux=4 witness=0
+script 1
+goal: forall a. forall b. forall c. forall d. (4*((a*a)*(c*c) + (a*a)*(d*d) + (b*b)*(c*c) + (b*b)*(d*d)) + 10*((a*b)*(c*d))) - (0*0) = ((2*(a*c) + 2*(b*d))*(2*(a*c) + 2*(b*d)) + (a*d + b*c)*(a*d + b*c) + 3*((a*a)*(d*d) + (b*b)*(c*c))) - (0*0)
+steps:
+  intros
   identity
