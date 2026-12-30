@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 809 entries.
+# 810 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -19758,4 +19758,30 @@ script 1
 goal: 4 <= 4*1 (witness 0)
 steps:
   exists 0
+  identity
+=== double_sum_of_constant
+source: THE FIRST NESTED SUM IN THIS LIBRARY: the sum over `i < n` of the sum over `j < i` of a constant is the sum over `i < n` of `c*i`. THE TWO INGREDIENTS ARE ONE LAW AND ONE INDUCTION: the outer sum unfolds by its clause and a beta, and the inner one is `sum_of_constant` cited at the length `i`, so the step is `sum(..., n) + sum(\j. c, n)` on one side and `sum(\i. c*i, n) + c*n` on the other and the induction hypothesis joins them. WHY IT IS WORTH A ROW: every law about `sum` in this tree before it has a summand and no sum inside a summand, and the Lagrange identity at a general vertex count needs exactly that shape - a sum over the indices of a sum over the earlier ones, which is the sum over the pairs `i < j`. The smallest statement with a nested sum is therefore the cheapest place for a later proof to fail, and it is here. WHAT THIS DOES NOT SAY: nothing about a summand that varies with the inner index, which is where the pair sum actually lives; nothing about SWAPPING the two sums, which is the law the identity needs and is not here; and nothing about the pairs `i < j` as opposed to `j < i` - the two index sets are equal and the nesting is not, so the swap is a real step and not a rewriting.
+state: closed steps=38 aux_vars=4 witness_vars=0
+born: 2026-12-30
+cost_at_birth: steps=38 aux=4 witness=0
+script 1
+goal: forall c. forall n. sum(\i. sum(\j. c, i), n) = sum(\i. c * i, n)
+steps:
+  intros
+  cases n
+  identity
+  intros
+  have e1 : (sum(\i. sum(\j. c, i), S(n)) = sum(\i. sum(\j. c, i), n) + sum(\j. c, n))
+    identity
+  have e2 : (sum(\j. c, n) = c * n)
+    cite sum_of_constant
+    all_elim c
+    all_elim n
+    assumption
+  have e3 : (sum(\i. c * i, S(n)) = sum(\i. c * i, n) + c * n)
+    identity
+  subst (sum(\i. sum(\j. c, i), S(n)) = sum(\i. sum(\j. c, i), n) + sum(\j. c, n))
+  subst (sum(\j. c, n) = c * n)
+  subst (sum(\i. c * i, S(n)) = sum(\i. c * i, n) + c * n)
+  subst (sum(\i. sum(\j. c, i), n) = sum(\i. c * i, n))
   identity
