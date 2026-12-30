@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 840 entries.
+# 843 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -20286,3 +20286,43 @@ steps:
   identity
   identity
   identity
+
+=== j_floor_at_a_fixed_model
+source: THE FLOOR UNDER J AT A FIXED MODEL. `J = H*N + 8*M` with `H` the bits a byte on the data, `N` the bytes of data and `M` the bytes of model, and the entry proves `8*M <= J` with the witness `H*N`: the model's own storage is a floor under the objective that no amount of data removes, because the prediction term is a non-negative number of bits and adds to it. WHY IT IS A ROW AND NOT A REMARK: every comparison of two models at one corpus is a comparison of two such sums, so the floor is the end the argument runs against - a model with `H = 0` still costs `8*M`, and a model that halves `M` at a cost in `H` is trading against that floor. THE STEP IS FIVE KERNEL STEPS WITH ONE WITNESS, because the statement is the associativity of addition and nothing else. WHAT THIS DOES NOT SAY: it says nothing about how small `H` can be - the floor here is on the storage term and not on the prediction term; nothing about `N`, which does not appear on the floor's side at all; and nothing about a change of model, which is `j_bigger_model_wins_above_n_star`.
+state: closed steps=5 aux_vars=3 witness_vars=1
+born: 2026-12-30
+cost_at_birth: steps=5 aux=3 witness=1
+script 1
+goal: forall h. forall n. forall m. exists w. (8*m) + w = h*n + 8*m
+steps:
+  intros
+  exists (h*n)
+  identity
+
+=== j_crossover_exists_at_eight_times_the_model_difference
+source: THE CROSSOVER POINT EXISTS AS SOON AS THE BETTER MODEL IS BETTER BY ONE BIT A BYTE. For a change that adds `dm` bytes and saves at least one bit a byte (`dh` a successor, the integer scale), the point `N* = S(8*dm)` satisfies `8*dm < dh*N*` with the witness `k*S(8*dm)`: at `dh = S(k)` the product `dh*N*` is `N* + k*N*`, which is past `8*dm` by construction. WHY IT IS THE ANSWER TO `WHEN DOES N* EXIST`: the break-even of a change is `N > 8*dm/dh`, so it exists exactly when `dh` is positive, and this row exhibits one for every such `dh` without dividing. THE STEP IS FIFTEEN KERNEL STEPS WITH TWO WITNESSES. WHAT THIS DOES NOT SAY: it does not say `N*` is the smallest such point, which would need the division; nothing about `dh = 0`, where no point exists at any `N` because the gain never arrives; and nothing about fractional gains, which have to be carried on an integer scale before this row applies.
+state: closed steps=15 aux_vars=2 witness_vars=2
+born: 2026-12-30
+cost_at_birth: steps=15 aux=2 witness=2
+script 1
+goal: forall dh. forall dm. (exists k. S(k) = dh) -> (exists w. S(8*dm) + w = dh*S(8*dm))
+steps:
+  intros
+  obtain k
+  exists (k*S(8*dm))
+  identity
+
+=== j_bigger_model_wins_above_n_star
+source: THE CROSSOVER ITSELF: a model that is `dh` bits a byte better and `dm` bytes bigger has the lower `J` at every `N` where `8*dm < dh*N`, and the entry carries that as the witness `S(w0)` for `J_old - J_new`. THE PROOF IS ONE RING IDENTITY AND ONE REWRITE: the difference of the two sums is `(h2*N + 8*M1) + (S(8*dm) + w0) - (h2*N + 8*M1) - dh*N`, so after the hypothesis replaces `S(8*dm) + w0` by `dh*N` the two sides are the same polynomial, and the step that carries it is `have` then `rewrite_in` then `assumption` because `identity` does not add a term to both sides of a hypothesis. WITH `j_crossover_exists_at_eight_times_the_model_difference` THIS IS THE THEOREM: at `M` fixed, a change with `dh >= 1` and `dm >= 0` wins at every `N` with `8*dm < dh*N`. THE POINT `S(8*dm)` IS SUFFICIENT AND NOT THE SMALLEST: below it the model wins or loses by the same inequality, and `dm = 1`, `dh = 2`, `N = 8` is the case that says so - `8` is under `S(8) = 9` and the bigger model already wins there by `2*8 - 8 = 8` bits. THE STEP IS 25 KERNEL STEPS AND SIX AUXILIARY VARIABLES. WHAT THIS DOES NOT SAY: it says nothing about `dh = 0`, where `J_new - J_old = 8*dm` at every `N` and the bigger model never wins; nothing about `dm < 0`, a model that is both smaller and better, which wins at every `N`; and nothing about the cost of reading the extra weights once per position, which the gate binary of `AhmedMesem/rutrix` at `93d6304c` prices in its `cell` function as `8.0 + 4.0*rho*c*n` bits a cell - `55.4` bits at `N = 1,192,559`, its own doc comment - and which this row leaves out.
+state: closed steps=25 aux_vars=6 witness_vars=1
+born: 2026-12-30
+cost_at_birth: steps=25 aux=6 witness=1
+script 1
+goal: forall h2. forall dh. forall n. forall m1. forall dm. forall w0. (S(8*dm) + w0 = dh*n) -> exists w. (h2*n + 8*(m1 + dm)) + S(w) = ((h2 + dh)*n + 8*m1)
+steps:
+  intros
+  exists w0
+  have h1 : ((h2*n + 8*(m1 + dm)) + S(w0) = (h2*n + 8*m1) + (S(8*dm) + w0))
+    identity
+  rewrite_in S(8*dm) + w0 = dh*n
+  assumption
