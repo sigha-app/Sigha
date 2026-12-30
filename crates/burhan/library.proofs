@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 810 entries.
+# 813 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -19784,4 +19784,75 @@ steps:
   subst (sum(\j. c, n) = c * n)
   subst (sum(\i. c * i, S(n)) = sum(\i. c * i, n) + c * n)
   subst (sum(\i. sum(\j. c, i), n) = sum(\i. c * i, n))
+  identity
+=== sum_linear_over_add
+source: THE SUM IS LINEAR OVER ADDITION, and this is the first law in the tree that adds two sums of two DIFFERENT summands: `sum(\i. f(i) + g(i), n) = sum(f, n) + sum(g, n)`. THE PROOF IS THE CLAUSE TWICE AND A REARRANGEMENT: the outer unfolding gives `sum(..., n) + (f(n) + g(n))`, the two right-hand sums unfold at `n`, the induction hypothesis replaces the inner sum, and the last step is associativity and commutativity of `+` on four terms, which `identity` decides. WHY IT MATTERS: every law about `sum` before it either had one summand or compared two sums of the SAME summand (`sum_pointwise`); a sum whose summand is a sum is what the Lagrange identity's induction step is made of. WHAT THIS DOES NOT SAY: nothing about a summand that is a product of a constant and a function, which is `sum_scale`; and nothing about a sum of more than two summands, which is this law twice.
+state: closed steps=26 aux_vars=5 witness_vars=0
+born: 2026-12-30
+cost_at_birth: steps=26 aux=5 witness=0
+script 1
+goal: forall n. forall f. forall g. sum(\i. f(i) + g(i), n) = sum(f, n) + sum(g, n)
+steps:
+  intros
+  cases n
+  identity
+  intros
+  have e1 : (sum(\i. f(i) + g(i), S(n)) = sum(\i. f(i) + g(i), n) + (f(n) + g(n)))
+    identity
+  have e2 : (sum(f, S(n)) = sum(f, n) + f(n))
+    identity
+  have e3 : (sum(g, S(n)) = sum(g, n) + g(n))
+    identity
+  subst (sum(\i. f(i) + g(i), S(n)) = sum(\i. f(i) + g(i), n) + (f(n) + g(n)))
+  subst (sum(f, S(n)) = sum(f, n) + f(n))
+  subst (sum(g, S(n)) = sum(g, n) + g(n))
+  subst (sum(\i. f(i) + g(i), n) = sum(f, n) + sum(g, n))
+  identity
+
+=== sum_scale
+source: A CONSTANT COMES OUT OF A SUM: `sum(\i. c * f(i), n) = c * sum(f, n)`. THE STEP IS ONE UNFOLDING ON EACH SIDE AND THE INDUCTION HYPOTHESIS, and the last step is distributivity - `c * (sum(f, n) + f(n))` against `c*sum(f, n) + c*f(n)`. WHAT THIS BUYS: with `sum_linear_over_add` the sum is linear, so a summand that is a polynomial in the index comes apart term by term, which is what the identity's increment needs. WHAT THIS DOES NOT SAY: nothing about `f(i) * c` with the constant on the right, which is commutativity and not this entry; and nothing about a sum of a product of TWO functions of the index, which no entry in this tree states.
+state: closed steps=21 aux_vars=5 witness_vars=0
+born: 2026-12-30
+cost_at_birth: steps=21 aux=5 witness=0
+script 1
+goal: forall c. forall n. forall f. sum(\i. c * f(i), n) = c * sum(f, n)
+steps:
+  intros
+  cases n
+  identity
+  intros
+  have e1 : (sum(\i. c * f(i), S(n)) = sum(\i. c * f(i), n) + c * f(n))
+    identity
+  have e2 : (c * sum(f, S(n)) = c * (sum(f, n) + f(n)))
+    identity
+  subst (sum(\i. c * f(i), S(n)) = sum(\i. c * f(i), n) + c * f(n))
+  subst (c * sum(f, S(n)) = c * (sum(f, n) + f(n)))
+  subst (sum(\i. c * f(i), n) = c * sum(f, n))
+  identity
+
+=== sum_of_a_square_around_a_centre
+source: THE SUM OF SQUARED DISTANCES TO A CENTRE, which is the polynomial the pair-sum identity's induction step needs: `sum(\i. (c - f(i))*(c - f(i)), n) = n*c*c - 2*c*sum(f, n) + sum(\i. f(i)*f(i), n)`. THE STEP IS TWO UNFOLDINGS AND THE INDUCTION HYPOTHESIS: the increment is `(c - f(n))^2 = c*c - 2*c*f(n) + f(n)*f(n)`, and the entry writes the right-hand side at `S(n)` as the hypothesis plus that square, so the step is one rearrangement. THE TWO INNER UNFOLDINGS ARE WRITTEN AS `have`s AND SUBSTITUTED, and that is not decoration: `identity` normalises before it rewrites and does not unfold a clause under a product, so without them the goal keeps `sum(f, S(n))` under `-2*c*` and refuses. WHAT THIS BUYS: with it the induction step of the pair sum is arithmetic - `S(n+1) = S(n) + (n*x_n^2 - 2*x_n*P + Sigma)` against `(n+1)*Sigma' - P'^2` with `Sigma' = Sigma + x_n^2` and `P' = P + x_n`. WHAT THIS DOES NOT SAY: nothing about the pair sum itself, which is not a term in this language; and nothing about `c` being one of the points the sum runs over, which is the caller's choice of index.
+state: closed steps=33 aux_vars=5 witness_vars=0
+born: 2026-12-30
+cost_at_birth: steps=33 aux=5 witness=0
+script 1
+goal: forall c. forall n. forall f. sum(\i. (c - f(i)) * (c - f(i)), n) = n*(c*c) - 2*c*sum(f, n) + sum(\i. f(i) * f(i), n)
+steps:
+  intros
+  cases n
+  identity
+  intros
+  have e1 : (sum(\i. (c - f(i)) * (c - f(i)), S(n)) = sum(\i. (c - f(i)) * (c - f(i)), n) + ((c - f(n)) * (c - f(n))))
+    identity
+  have e2 : (S(n)*(c*c) - 2*c*sum(f, S(n)) + sum(\i. f(i) * f(i), S(n)) = (n*(c*c) - 2*c*sum(f, n) + sum(\i. f(i) * f(i), n)) + (c*c - 2*c*f(n) + f(n)*f(n)))
+    have u1 : (sum(f, S(n)) = sum(f, n) + f(n))
+      identity
+    have u2 : (sum(\i. f(i) * f(i), S(n)) = sum(\i. f(i) * f(i), n) + f(n) * f(n))
+      identity
+    subst (sum(f, S(n)) = sum(f, n) + f(n))
+    subst (sum(\i. f(i) * f(i), S(n)) = sum(\i. f(i) * f(i), n) + f(n) * f(n))
+    identity
+  subst (sum(\i. (c - f(i)) * (c - f(i)), S(n)) = sum(\i. (c - f(i)) * (c - f(i)), n) + ((c - f(n)) * (c - f(n))))
+  subst (S(n)*(c*c) - 2*c*sum(f, S(n)) + sum(\i. f(i) * f(i), S(n)) = (n*(c*c) - 2*c*sum(f, n) + sum(\i. f(i) * f(i), n)) + (c*c - 2*c*f(n) + f(n)*f(n)))
+  subst (sum(\i. (c - f(i)) * (c - f(i)), n) = n*(c*c) - 2*c*sum(f, n) + sum(\i. f(i) * f(i), n))
   identity
