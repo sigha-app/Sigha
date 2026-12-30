@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 813 entries.
+# 814 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -19747,6 +19747,37 @@ steps:
   exists (4*(n+1)*j*R + 16*(n+1)*n*q + 6*w)
   subst ((n+1)*n*l + w = 2*(n+1)*(n+1)*R)
   subst n = 3 + j
+  identity
+
+=== sum_of_pair_squares_is_n_sigma_minus_p_squared
+source: THE LAGRANGE IDENTITY AT EVERY VERTEX COUNT, which is the identity the dimension law's bound consumes: for a function `x` on the indices below `n`, the sum of the squared differences over the PAIRS `j < i` is `n*sum(x^2) - (sum x)^2`. THE PROOF IS ONE INDUCTION, AND THE STEP IS THE ENTRY THAT ALREADY EXISTS: peeling the last index adds `sum(\j. (x(n) - x(j))^2)` to the left side and `(n+1)*Sigma' - P'^2 - (n*Sigma - P^2)` to the right, and `sum_of_a_square_around_a_centre` at `c = x(n)` is exactly that increment - `n*x(n)^2 - 2*x(n)*P + Sigma`. THE THREE UNFOLDINGS ARE `have`s AND SUBSTITUTED, for the reason that entry records: `identity` does not unfold a clause under a product, so `sum(x, S(n))` inside `P'^2` and `sum(x^2, S(n))` inside the product have to be handed to it. WHAT THIS BUYS: the identity at `m = n` for EVERY `m`, where `dimension_law_lagrange_three_axes` had it at four points in three coordinates and `dimension_law_lagrange_two_axes` at three points in two. WHAT THIS DOES NOT SAY: it is the SCALAR statement - one coordinate of one axis. Turning it into the identity for points in three dimensions needs it applied once per axis and the centre subtracted, which is what the two coordinate entries do at their own vertex counts; and it says nothing about the defect `D` or about the radii being equal, which is the geometric reading and not this entry.
+state: closed steps=45 aux_vars=4 witness_vars=0
+born: 2026-12-30
+cost_at_birth: steps=45 aux=4 witness=0
+script 1
+goal: forall n. forall x. sum(\i. sum(\j. (x(i) - x(j))*(x(i) - x(j)), i), n) = n*sum(\i. x(i)*x(i), n) - sum(x, n)*sum(x, n)
+steps:
+  intros
+  cases n
+  identity
+  intros
+  have e1 : (sum(\i. sum(\j. (x(i) - x(j))*(x(i) - x(j)), i), S(n)) = sum(\i. sum(\j. (x(i) - x(j))*(x(i) - x(j)), i), n) + sum(\j. (x(n) - x(j))*(x(n) - x(j)), n))
+    identity
+  have u1 : (sum(\i. x(i)*x(i), S(n)) = sum(\i. x(i)*x(i), n) + x(n)*x(n))
+    identity
+  have u2 : (sum(x, S(n)) = sum(x, n) + x(n))
+    identity
+  have e3 : (sum(\j. (x(n) - x(j))*(x(n) - x(j)), n) = n*(x(n)*x(n)) - 2*x(n)*sum(x, n) + sum(\i. x(i)*x(i), n))
+    cite sum_of_a_square_around_a_centre
+    all_elim (forall c. forall n. forall f. sum(\i. (c - f(i))*(c - f(i)), n) = n*(c*c) - 2*c*sum(f, n) + sum(\i. f(i)*f(i), n)) (x(n))
+    all_elim (forall n_0. forall f. sum(\i. (x(n) - f(i))*(x(n) - f(i)), n_0) = n_0*(x(n)*x(n)) - 2*x(n)*sum(f, n_0) + sum(\i. f(i)*f(i), n_0)) n
+    all_elim (forall f. sum(\i. (x(n) - f(i))*(x(n) - f(i)), n) = n*(x(n)*x(n)) - 2*x(n)*sum(f, n) + sum(\i. f(i)*f(i), n)) x
+    assumption
+  subst (sum(\i. sum(\j. (x(i) - x(j))*(x(i) - x(j)), i), S(n)) = sum(\i. sum(\j. (x(i) - x(j))*(x(i) - x(j)), i), n) + sum(\j. (x(n) - x(j))*(x(n) - x(j)), n))
+  subst (sum(\i. x(i)*x(i), S(n)) = sum(\i. x(i)*x(i), n) + x(n)*x(n))
+  subst (sum(x, S(n)) = sum(x, n) + x(n))
+  subst (sum(\j. (x(n) - x(j))*(x(n) - x(j)), n) = n*(x(n)*x(n)) - 2*x(n)*sum(x, n) + sum(\i. x(i)*x(i), n))
+  subst (sum(\i. sum(\j. (x(i) - x(j))*(x(i) - x(j)), i), n) = n*sum(\i. x(i)*x(i), n) - sum(x, n)*sum(x, n))
   identity
 
 === dimension_law_line_k_four
