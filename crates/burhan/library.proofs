@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 823 entries.
+# 825 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -20017,4 +20017,34 @@ script 1
 goal: forall a. forall b. forall c. forall d. (4*((a*a)*(c*c) + (a*a)*(d*d) + (b*b)*(c*c) + (b*b)*(d*d)) + 10*((a*b)*(c*d))) - (0*0) = ((2*(a*c) + 2*(b*d))*(2*(a*c) + 2*(b*d)) + (a*d + b*c)*(a*d + b*c) + 3*((a*a)*(d*d) + (b*b)*(c*c))) - (0*0)
 steps:
   intros
+  identity
+
+=== det3_basic_rules
+source: THE THREE RULES THE THREE-BY-THREE DETERMINANT OBEYS, in one row and in the language's own arithmetic: linear in the first row, antisymmetric under swapping the first two rows, and zero when those two rows are equal. EACH IS ONE `identity` AND NOTHING ELSE, because the determinant is a polynomial - with `D` written `a*e*i + b*f*g + c*d*h - (c*e*g + b*d*i + a*f*h)` the three sentences are polynomial identities, and `identity` decides a polynomial identity by normalising both sides. WHAT THIS BUYS: the three rules that define an alternating multilinear function, stated where a proof can reach them, so an entry about columns, areas or the Gram determinant cites a rule instead of expanding six terms again. WHAT THIS DOES NOT SAY: nothing about uniqueness - that the three rules CHARACTERISE the determinant is the theorem about alternating multilinear functions, and it needs a statement quantified over functions, which this surface can make and no entry makes; and nothing about a COLUMN as opposed to a row: linearity in a column is the same identity written out at the transpose and is not here.
+state: closed steps=20 aux_vars=15 witness_vars=0
+born: 2026-12-30
+cost_at_birth: steps=20 aux=15 witness=0
+script 1
+goal: forall a. forall b. forall c. forall d. forall e. forall f. forall g. forall h. forall i. forall a1. forall b1. forall c1. forall a2. forall b2. forall c2. (((a1+a2)*e*i + (b1+b2)*f*g + (c1+c2)*d*h) - ((c1+c2)*e*g + (b1+b2)*d*i + (a1+a2)*f*h) = ((a1)*e*i + (b1)*f*g + (c1)*d*h) - ((c1)*e*g + (b1)*d*i + (a1)*f*h) + ((a2)*e*i + (b2)*f*g + (c2)*d*h) - ((c2)*e*g + (b2)*d*i + (a2)*f*h)) /\ (((d*b*i + e*c*g + f*a*h) - (f*b*g + e*a*i + d*c*h) = 0 - ((a*e*i + b*f*g + c*d*h) - (c*e*g + b*d*i + a*f*h))) /\ ((a*b*i + b*c*g + c*a*h) - (c*b*g + b*a*i + a*c*h) = 0))
+steps:
+  intros
+  and_intro
+  identity
+  and_intro
+  identity
+  identity
+
+=== omega_cube_from_the_quadratic
+source: THE CUBE OF `w` FROM ITS QUADRATIC, which is the relation that makes the unit a unit of order three: from `w*w + w + 1 = 0` follows `w*w*w = 1`. THE PROOF IS THE FACTORISATION AND ONE SUBSTITUTION: `w^3 - 1 = (w - 1)*(w^2 + w + 1)` is a polynomial identity, so with the quadratic zero the cube is one. WHY IT IS A ROW: the tree has `eisenstein_omega_cube` as a numeral and `clifford_sixty_degree_relation` as `1 + w + w^2 = 0`; this is the step between them, and it shows the cube does not need coordinates - the quadratic alone forces it. WHAT THIS DOES NOT SAY: nothing about the order being THREE rather than one - `w = 1` also satisfies `w^3 = 1`, and the row that refuses it under the quadratic (peel `1*1 + 1 + 1 = 0` to `1 = 0` and cite `178_no_fixed_point_of_succ`) is not here, so the two rows together are what says the order is exactly three.
+state: closed steps=10 aux_vars=1 witness_vars=0
+born: 2026-12-30
+cost_at_birth: steps=10 aux=1 witness=0
+script 1
+goal: forall w. (w*w + w + 1 = 0) -> (w*w*w = 1)
+steps:
+  intros
+  have e : (w*w*w = (w - 1)*(w*w + w + 1) + 1)
+    identity
+  subst (w*w*w = (w - 1)*(w*w + w + 1) + 1)
+  subst (w*w + w + 1 = 0)
   identity
