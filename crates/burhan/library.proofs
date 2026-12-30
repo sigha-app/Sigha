@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 831 entries.
+# 832 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -20116,3 +20116,25 @@ goal: forall x0. forall x1. forall x2. forall x3. forall x4. forall y0. forall y
 steps:
   intros
   identity
+
+=== dimension_law_hexagonal_equality_closes_the_three_neighbours
+source: THE SHAPE THE EQUALITY FORCES, in two dimensions. Take a deep hole `p` with three nearest lattice neighbours at equal squared distance `rho^2 = r`, and suppose the equality `lambda_1^2 = 3*rho^2` holds, so that two neighbours are at squared distance `3r` from each other. Then their offsets from `p` have equal squared length `r` and pairwise inner product `-r/2`, which is the 120-degree angle, and the entry proves that the three offsets close up: the squared length of their sum is zero, `|u+v+w|^2 = 0`, as a polynomial identity in the six coordinates and `r`. WHY THIS IS THE HEXAGON AND NOT A HEXAGON-LIKE THING: three vectors at 120 degrees in the plane span the triangular lattice, so the equality at d = 2 has exactly the hexagonal configuration's angles - the row is the algebraic form of that, and it is the reason `dimension_law_hex_k_three` is not just a number. THE STEP IS 55 KERNEL STEPS AND SEVEN AUXILIARY VARIABLES, and most of them are `rewrite_in` on the accumulated identity, since `identity` does not consume hypotheses. WHAT THIS DOES NOT SAY: it does not say the three offsets are zero-sum as a vector, only that their sum has zero squared length, because turning a vanishing sum of squares into a vanishing vector needs a positivity rule the kernel has not got; it does not say the hexagonal lattice is the only lattice at `k = 3`, which is a classification over basis shapes and not a polynomial identity; and it does not cover d >= 3, where the same closure argument needs a different count of neighbours.
+state: closed steps=55 aux_vars=7 witness_vars=0
+born: 2026-12-30
+cost_at_birth: steps=55 aux=7 witness=0
+script 1
+goal: forall u1. forall u2. forall v1. forall v2. forall w1. forall w2. forall r. (u1*u1 + u2*u2 = r) -> (v1*v1 + v2*v2 = r) -> (w1*w1 + w2*w2 = r) -> (2*(u1*v1 + u2*v2) = 0 - r) -> (2*(v1*w1 + v2*w2) = 0 - r) -> (2*(w1*u1 + w2*u2) = 0 - r) -> ((u1+v1+w1)*(u1+v1+w1) + (u2+v2+w2)*(u2+v2+w2) = 0)
+steps:
+  intros
+  have h : ((u1+v1+w1)*(u1+v1+w1) + (u2+v2+w2)*(u2+v2+w2) = (u1*u1 + u2*u2) + (v1*v1 + v2*v2) + (w1*w1 + w2*w2) + 2*(u1*v1 + u2*v2) + 2*(v1*w1 + v2*w2) + 2*(w1*u1 + w2*u2))
+    identity
+  rewrite_in u1*u1 + u2*u2 = r
+  rewrite_in v1*v1 + v2*v2 = r
+  rewrite_in w1*w1 + w2*w2 = r
+  rewrite_in 2*(u1*v1 + u2*v2) = 0 - r
+  rewrite_in 2*(v1*w1 + v2*w2) = 0 - r
+  rewrite_in 2*(w1*u1 + w2*u2) = 0 - r
+  have h2 : (r + r + r + (0 - r) + (0 - r) + (0 - r) = 0)
+    identity
+  rewrite_in r + r + r + (0 - r) + (0 - r) + (0 - r) = 0
+  assumption
