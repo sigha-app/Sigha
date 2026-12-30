@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 838 entries.
+# 839 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -20258,3 +20258,17 @@ steps:
   all_elim (u2 + v2 + w2 + z2)
   all_elim (u3 + v3 + w3 + z3)
   imp_elim
+
+=== sum_of_squares_vanishes_only_at_zero_four_d
+source: THE POSITIVITY STEP IN FOUR VARIABLES: `w*w + z*z + y*y + x*x = 0` gives `w = 0`, by the same case split and `no_confusion` as the two- and three-variable rows. WHY IT IS HERE: a four-dimensional closure row - the d = 4 case of the law's table, where `D_4` gives 2 against a bound of 5/2 - needs it to turn a vanishing squared length into a coordinate being zero, and the two- and three-variable rows do not reach a sum of four squares. THE STEP IS FIFTEEN KERNEL STEPS AND FORTY-SIX REDUCTIONS, the reductions growing with the number of squares the normaliser carries. WHAT THIS DOES NOT SAY: nothing beyond the coordinate `w`, so a full vector closure needs the row once per coordinate; nothing about an ordered field; and nothing about five or more squares, which would be another row for another dimension.
+state: closed steps=15 aux_vars=8 witness_vars=0
+born: 2026-12-30
+cost_at_birth: steps=15 aux=8 witness=0
+script 1
+goal: forall w. forall z. forall y. forall x. w*w + z*z + y*y + x*x = 0 -> w = 0
+steps:
+  cases w
+  intros
+  identity
+  intros
+  no_confusion
