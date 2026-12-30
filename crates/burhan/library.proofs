@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 816 entries.
+# 817 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -19809,6 +19809,20 @@ steps:
   exists 1
   identity
   exists 12
+  identity
+
+=== dimension_law_four_d_every_cell
+source: THE d = 4 BOUND FOR A CELL OF ANY VERTEX COUNT, which is `dimension_law_three_d_every_cell_not_only_the_simplex` one dimension up and the same computation: with `m = n+1` vertices, `N = m*(m-1)` edges, the identity's conclusion as `N*lambda_1^2 + w = m^2*R^2` (the slack `w` is the edges' surplus over `N*lambda_1^2` plus the defect), and `m >= 5` carried as `n = 4 + j`, the bound is `2*N*lambda_1^2 <= 5*N*rho_cov^2`, which is `lambda_1^2/rho_cov^2 <= 5/2 = 2 + 2/4` multiplied by `N`. THE ONLY FACT ABOUT THE CELL IS `m >= 5`, and that is the dimension: a four-dimensional polytope has at least five vertices, and for `m >= 5` the ratio `2m/(m-1)` is at most `5/2` - `4m <= 5(m-1)` is `m >= 5` - so the simplex is again the worst case. THE WITNESS IS THE GAP AGAIN: `m*(10+3j)*R + 5*N*q + 2*w`, whose first term is `m*(3m-5)*R^2`, the amount by which `2m` falls short of `5(m-1)`. WHY THE STATEMENT CARRIES `2*N*lambda_1^2 + 2*w` ON BOTH SIDES: the surface normalises a literal multiplication before it rewrites, so the hypothesis has to be written in the distributed form the goal's left side has, or the substitution does not fire - the same lesson as `sum_of_a_square_around_a_centre`'s inner unfoldings. WHAT THIS DOES NOT SAY: nothing about a general `d` - the same substitution with `n = d + j` gives `2 + 2/d`, and `d` is not a variable in this language, so each dimension is a row and this is the fourth; and nothing about the identity at `m`, which is `sum_of_pair_squares_is_n_sigma_minus_p_squared` with `dimension_law_pair_sum_three_axes_with_a_centre` for three axes and would be four more coordinates here.
+state: closed steps=14 aux_vars=6 witness_vars=1
+born: 2026-12-30
+cost_at_birth: steps=14 aux=6 witness=1
+script 1
+goal: forall n. forall j. forall l. forall R. forall w. forall q. (n = 4 + j) -> ((2*((n+1)*n*l) + 2*w = 2*(n+1)*(n+1)*R) -> 2*((n+1)*n*l) + 2*w <= 5*(n+1)*n*(R+q) + 2*w (witness ((n+1)*(10+3*j)*R + 5*(n+1)*n*q + 2*w)))
+steps:
+  intros
+  exists ((n+1)*(10+3*j)*R + 5*(n+1)*n*q + 2*w)
+  subst (2*((n+1)*n*l) + 2*w = 2*(n+1)*(n+1)*R)
+  subst n = 4 + j
   identity
 
 === dimension_law_line_k_four
