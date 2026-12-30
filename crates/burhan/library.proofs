@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 825 entries.
+# 826 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -20048,3 +20048,16 @@ steps:
   subst (w*w*w = (w - 1)*(w*w + w + 1) + 1)
   subst (w*w + w + 1 = 0)
   identity
+
+=== omega_is_not_one_under_the_quadratic
+source: THE UNIT IS NOT ONE, which with `omega_cube_from_the_quadratic` makes its order exactly three: under `w*w + w + 1 = 0` the value `w = 1` is refused, because it turns the quadratic into `1*1 + 1 + 1 = 0`. THE PROOF IS THREE STEPS: `rewrite_in` puts `w = 1` into the quadratic, `norm` reduces the left side to the numeral 3, and `no_confusion` refuses `3 = 0` - the same shape `178_no_fixed_point_of_succ` uses to refuse `S(n) = n`. WHY THE TWO ROWS ARE ONE FACT: a cube of one says the order divides three and this row says it is not one, so the order is three; neither row alone says it, and that is why they are two entries and not one. WHAT THIS DOES NOT SAY: nothing about `w = 0` or any other candidate - the quadratic refuses those by the same three steps and the row is not written; and nothing about the ring: this is the equation `w^2 + w + 1 = 0` in one variable, and that it has a solution in `Z[omega]` and not in the integers is a fact about the lattice and not about this entry.
+state: closed steps=20 aux_vars=1 witness_vars=0
+born: 2026-12-30
+cost_at_birth: steps=20 aux=1 witness=0
+script 1
+goal: forall w. (w = 1) -> (w*w + w + 1 = 0) -> False
+steps:
+  intros
+  rewrite_in w = 1
+  norm
+  no_confusion
