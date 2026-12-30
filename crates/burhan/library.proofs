@@ -19756,7 +19756,8 @@ born: 2026-12-30
 cost_at_birth: steps=45 aux=4 witness=0
 script 1
 goal: forall n. forall x. sum(\i. sum(\j. (x(i) - x(j))*(x(i) - x(j)), i), n) = n*sum(\i. x(i)*x(i), n) - sum(x, n)*sum(x, n)
-steps:  intros
+steps:
+  intros
   cases n
   identity
   intros
