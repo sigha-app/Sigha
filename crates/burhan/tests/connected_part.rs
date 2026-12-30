@@ -64,8 +64,12 @@ use std::path::{Path, PathBuf};
 /// one number on two channels, where subtraction on one is addition on the other: the library goes
 /// from 766 entries and 41,482 steps to 788 and 41,781. The roots are read from the tree, so any
 /// name the change puts in code is a root the day it lands.
-const ENTRIES: usize = 792;
-const STEPS: usize = 41_836;
+/// THE DIMENSION LAW AT d=3 MOVES THE TOTALS. It adds the bound for every cell without a
+/// classification, the entries that refuse the floor of 2.0314 as a proof step, and the
+/// arithmetic ones that follow them: the library goes from 792 entries and 41,836 steps to
+/// 809 and 42,055.
+const ENTRIES: usize = 809;
+const STEPS: usize = 42_055;
 const ROOTS: usize = 52;
 const CONNECTED_ENTRIES: usize = 86;
 const CONNECTED_STEPS: usize = 6_640;
