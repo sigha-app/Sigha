@@ -1,7 +1,7 @@
 # The library: every proof this tree carries, as one entry each.
 # One file, one entry per proof, each with its own steps. The content of each
 # entry is the proof exactly as it was written.
-# 839 entries.
+# 840 entries.
 #
 # An entry is its own proof: the `state:`, `goal:` and `steps:` lines are the whole
 # of it, and a `source:` line, where there is one, is a note about where the
@@ -20272,3 +20272,17 @@ steps:
   identity
   intros
   no_confusion
+
+=== section27_composite_row_is_two_on_m_and_one_on_g
+source: THE COMPOSITION OF THE FIRST TWO ROWS OF THE MATRIX IN SECTION 27, as integers: row one is `log B_cap = log A - log G + 195.876` and row two is `log A = 2*log M + 2*log G - 106.986`, and substituting the second into the first gives `log B_cap = 2*log M + 1*log G + 88.890`. The entry carries the three numbers the substitution produces: the `log M` exponent is `1*2 = 2`, the `log G` exponent is `1*2 + (0 - 1) = 1` because the two rows meet on `log G` with opposite signs, and the offset is `195.876 - 106.986 = 88.890`, which is what the section says to the digit. WHY IT IS HERE: this is the whole arithmetic content of the matrix - the exponent vector of a composition is the substitution of one row into another, and the offsets add - so a section that says the chain composes into one row has this identity behind it. THE STEP IS FIVE KERNEL STEPS WITH NO AUXILIARY VARIABLE, because the statement is arithmetic on six integers. WHAT THIS DOES NOT SAY: it says nothing about the four other rows, which are the coordinate projections; nothing about the third moving row `log E_erase = log B_cap + log T - 76.468`, which composes with the first to give `log A - log G + log T + 119.408`; and nothing about the real constants behind the offsets, which are `4*pi/(hbar*c*ln2)` and `16*pi/c^4` and are not ring elements - the entry carries the offsets as the decimals the section prints, not as the constants.
+state: closed steps=5 aux_vars=0 witness_vars=0
+born: 2026-12-30
+cost_at_birth: steps=5 aux=0 witness=0
+script 1
+goal: ((1*2 = 2) /\ ((1*2 + (0 - 1)) = 1)) /\ ((195876 + (0 - 106986)) = 88890)
+steps:
+  and_intro
+  and_intro
+  identity
+  identity
+  identity
